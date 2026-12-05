@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.27.2",
+    "date": "2026-12-05",
+    "en": "The WYSIWYG view stays responsive while typing in a long note with many tables.",
+    "ko": "표가 많은 긴 노트에서도 위지윅 보기에서 입력이 느려지지 않습니다."
+  },
+  {
     "version": "0.27.1",
     "date": "2026-12-05",
     "en": "Group tree fixes: a renamed or moved group stays expanded after a reload, the groups above it open, and the focus reaches it even in a long list. Keys that belong to Korean or other IME input no longer move around the tree. The Menu key opens the group menu once, so the arrow keys pressed right after it are not lost.",

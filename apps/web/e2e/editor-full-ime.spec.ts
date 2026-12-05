@@ -1,0 +1,102 @@
+import type { CDPSession, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+// Full WYSIWYG mode and Korean IME (Chromium, real composition events through the DevTools protocol): composing
+// right next to a hidden marker, inside a link's hidden destination edge, after an escape, inside a table cell and
+// across a mode switch never drops or doubles a character, and every other byte (CRLF included) stays as stored.
+
+interface Hook {
+  getValue(): string;
+  setValue(text: string): void;
+  setSelection(from: number, to?: number): void;
+}
+const hook = "__postapadEditor";
+const value = (page: Page) =>
+  page.evaluate((h) => (window as unknown as Record<string, Hook>)[h]!.getValue(), hook);
+const setValue = (page: Page, text: string) =>
+  page.evaluate(
+    ([h, t]) => (window as unknown as Record<string, Hook>)[h!]!.setValue(t!),
+    [hook, text],
+  );
+const select = (page: Page, at: number) =>
+  page.evaluate(
+    ([h, p]) => (window as unknown as Record<string, Hook>)[h as string]!.setSelection(p as number),
+    [hook, at] as const,
+  );
+const content = (page: Page) => page.locator(".editor-host .cm-content");
+
+async function compose(cdp: CDPSession, steps: readonly string[], commit: boolean) {
+  for (const step of steps)
+    await cdp.send("Input.imeSetComposition", {
+      text: step,
+      selectionStart: step.length,
+      selectionEnd: step.length,
+    });
+  if (commit) await cdp.send("Input.insertText", { text: steps[steps.length - 1]! });
+}
+const HANGUL = ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"] as const;
+
+/** `text` with "한글" inserted once, at one of `positions` (where the browser puts it next to a hidden mark). */
+const oneOf = (text: string, positions: number[]) =>
+  positions.map((p) => text.slice(0, p) + "한글" + text.slice(p));
+
+test.beforeEach(async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "IME events are driven through the Chromium protocol");
+  await page.addInitScript(() => {
+    (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
+  });
+  await page.goto("/");
+  await expect(content(page)).toBeVisible();
+  await page.waitForFunction((h) => h in window, hook);
+  await page.getByTestId("new-note").click();
+  await expect(content(page)).toHaveAttribute("contenteditable", "true");
+  await page.getByTestId("mode-full").click();
+  await expect(page.locator(".cm-full")).toHaveCount(1);
+});
+
+for (const c of [
+  // [name, text, caret, positions the composed text may land at (both sides of a hidden marker look the same)]
+  ["after a hidden closing marker", "**굵게** 다음\r\n끝\r\n", 6, [4, 6]],
+  ["before a hidden closing marker", "**굵게** 다음\r\n끝\r\n", 4, [4, 6]],
+  ["at the end of a link text", "[링크](https://e.com) 끝\r\n", 3, [3, 19]],
+  ["after an escape", "a\\*b 다음\r\n", 3, [3]],
+  ["after a strike in a quote", "> ~~취소~~ 끝\r\n", 8, [6, 8]],
+] as const) {
+  test(`composition ${c[0]}: no lost or doubled Hangul`, async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await setValue(page, c[1]);
+    await content(page).click();
+    await select(page, c[2]);
+    await compose(cdp, HANGUL, true);
+    await expect.poll(() => value(page)).toMatch(/한글/);
+    expect(oneOf(c[1], [...c[3]])).toContain(await value(page));
+  });
+}
+
+test("composition in a table cell reaches only that cell; CRLF kept", async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const text = "| 이름 | 수량 |\r\n|:--|--:|\r\n| 사과 |  3 |\r\n";
+  await setValue(page, text);
+  await page.locator('.cm-full-cell[data-row="1"][data-col="0"]').click();
+  await page.keyboard.press("End");
+  await compose(cdp, HANGUL, true);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => value(page)).toBe(text.replace("사과", "사과한글"));
+});
+
+test("a mode switch during a composition commits it once and keeps every byte", async ({
+  page,
+}) => {
+  const cdp = await page.context().newCDPSession(page);
+  const text = "**굵게** 다음\r\n- [ ] 할 일\r\n";
+  await setValue(page, text);
+  await content(page).click();
+  await select(page, 9);
+  await compose(cdp, HANGUL, false); // still composing
+  await page.getByTestId("mode-markdown").click();
+  await expect(page.getByTestId("mode-markdown")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => value(page)).toBe("**굵게** 다음한글\r\n- [ ] 할 일\r\n");
+  await page.getByTestId("mode-full").click();
+  await expect(page.locator(".cm-full")).toHaveCount(1);
+  expect(await value(page)).toBe("**굵게** 다음한글\r\n- [ ] 할 일\r\n");
+});

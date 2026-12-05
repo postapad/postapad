@@ -89,8 +89,20 @@ export function computeFullPreview(
   });
   // Formatted-mode rendering with no selection = every element rendered; table rows are left to the widget and
   // the prefix to the metadata lines.
-  const inTable = (from: number, to: number) => tables.some((t) => from < t.to && to > t.from);
-  const lineInTable = (at: number) => tables.some((t) => at >= t.from && at < t.to);
+  // Tables come in document order and never overlap: only the last one starting before `pos` can contain it (a
+  // binary search, so a long note with many tables stays linear).
+  const lastBefore = (pos: number): TableModel | undefined => {
+    let lo = 0;
+    let hi = tables.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (tables[mid]!.from < pos) lo = mid + 1;
+      else hi = mid;
+    }
+    return tables[lo - 1];
+  };
+  const inTable = (from: number, to: number) => (lastBefore(to)?.to ?? -1) > from;
+  const lineInTable = (at: number) => (lastBefore(at + 1)?.to ?? -1) > at;
   const keep = (s: FullSpec) =>
     s.type === "table" ||
     (s.type === "line"
