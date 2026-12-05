@@ -5,7 +5,8 @@
 //   intent, so a save writes the prefix of the stored version it is based on plus the editor body (byte-exact, CRLF
 //   and Korean included): a metadata change made meanwhile is never written back over. Metadata changes only go
 //   through store actions; when one lands while the note is open, the new prefix is adopted in place (body, caret
-//   and undo history are kept).
+//   and undo history are kept). A closing `---` that ends the file without a line break gets one in the editor
+//   only (editorPrefix), so typing never joins it; the break is written once the body has text (joinNote).
 // * Edits go through the SaveScheduler (500 ms debounce, synchronous localStorage mirror that records the base
 //   rev, flush on visibilitychange/pagehide). A debounced save never interrupts an IME composition: it waits and
 //   retries. Only a page that is hidden or going away writes the text as it is.
@@ -31,7 +32,7 @@ import {
 import { SaveScheduler } from "../storage/save-scheduler";
 import { setSaveNow } from "./save-now";
 import type { EditorAdapter } from "./adapter";
-import { splitForEditor } from "./note-split";
+import { editorPrefix, joinNote, splitForEditor } from "./note-split";
 import { isCodeText } from "./code-mode";
 import { lineOffset, subscribeReveal, takeReveal } from "./reveal";
 
@@ -361,7 +362,7 @@ export class NoteBinding {
       } else if (this.scheduler.hasPending(rec.id) && pending && base) {
         // Unsaved text on top of the stored metadata. Its base stays the version it was typed on, so if the
         // stored body changed meanwhile the write reports a conflict instead of overwriting it.
-        shown = prefix + pending.body;
+        shown = joinNote(prefix, pending.body);
       } else {
         this.known.set(rec.id, { rev: rec.rev, prefix, body });
       }
@@ -381,10 +382,11 @@ export class NoteBinding {
     this.id = rec ? rec.id : null;
     this.applying = true;
     try {
+      const locked = editorPrefix(prefix);
       this.editor.setCodeMode(isCodeText(prefix));
-      this.editor.setValue(text);
-      this.editor.setLockedPrefix(prefix);
-      this.shownPrefix = prefix;
+      this.editor.setValue(text === prefix ? locked : text);
+      this.editor.setLockedPrefix(locked);
+      this.shownPrefix = locked;
     } finally {
       this.applying = false;
     }
@@ -457,13 +459,14 @@ export class NoteBinding {
 
   /** Shows the stored metadata of the open note in place; body, selection and undo history stay. */
   private adoptPrefix(prefix: string): void {
-    if (prefix === this.shownPrefix) return;
+    const locked = editorPrefix(prefix);
+    if (locked === this.shownPrefix) return;
     if (this.editor.isComposing()) return this.soon("prefix", () => this.adoptKnownPrefix());
     this.applying = true;
     try {
-      this.editor.replacePrefix(prefix);
+      this.editor.replacePrefix(locked);
       this.editor.setCodeMode(isCodeText(prefix)); // the `code` key may have been added or removed
-      this.shownPrefix = prefix;
+      this.shownPrefix = locked;
     } finally {
       this.applying = false;
     }
@@ -482,10 +485,11 @@ export class NoteBinding {
     const before = base();
     this.applying = true;
     try {
+      const locked = editorPrefix(prefix);
       this.editor.setCodeMode(isCodeText(prefix));
-      this.editor.setValue(text);
-      this.editor.setLockedPrefix(prefix);
-      this.shownPrefix = prefix;
+      this.editor.setValue(text === prefix ? locked : text);
+      this.editor.setLockedPrefix(locked);
+      this.shownPrefix = locked;
       const after = base();
       const max = this.editor.getLineView().length;
       const at = (p: number) => Math.max(after, Math.min(max, p - before + after));
@@ -505,7 +509,7 @@ export class NoteBinding {
     // What will be written: the stored metadata of the base version + the editor body.
     const body = this.editorBody(value);
     this.parts.set(id, { prefix: k.prefix, body });
-    this.scheduler.schedule(id, k.prefix + body);
+    this.scheduler.schedule(id, joinNote(k.prefix, body));
   }
 
   private async persist(id: string, text: string): Promise<void> {
@@ -516,7 +520,7 @@ export class NoteBinding {
     if (!k) throw new Error("note was never loaded");
     const mine = this.partsOf(id, text);
     // The prefix of the base version, even if the text was scheduled on an older one (a merge moved the base).
-    const out = k.prefix + mine.body;
+    const out = joinNote(k.prefix, mine.body);
     this.writing++;
     try {
       const rev = await saveText(id, out, k.rev);
@@ -540,7 +544,7 @@ export class NoteBinding {
 
   private partsOf(id: string, text: string): Parts {
     const p = this.parts.get(id);
-    return p && p.prefix + p.body === text ? p : splitForEditor(text);
+    return p && joinNote(p.prefix, p.body) === text ? p : splitForEditor(text);
   }
 
   private async onConflict(id: string, text: string, mine: Parts): Promise<void> {
@@ -553,7 +557,7 @@ export class NoteBinding {
     const base = this.known.get(id)?.body;
     if (theirs.body === base || theirs.body === mine.body) {
       // Only metadata (or nothing) changed elsewhere: put the edit on top of it.
-      const merged = theirs.prefix + mine.body;
+      const merged = joinNote(theirs.prefix, mine.body);
       const rev = await saveText(id, merged, rec.rev); // a second conflict throws and is retried
       this.known.set(id, { rev, prefix: theirs.prefix, body: mine.body });
       this.parts.set(id, { prefix: theirs.prefix, body: mine.body });
@@ -583,7 +587,7 @@ export class NoteBinding {
 
   private async onTrashed(id: string, mine: Parts): Promise<void> {
     const rec = await readNote(id);
-    const title = copyTitle(rec?.text ?? mine.prefix + mine.body);
+    const title = copyTitle(rec?.text ?? joinNote(mine.prefix, mine.body));
     const copy = await createCopy(getBackend(), mine.body, title);
     if (id === this.id) setStatus({ copiedAs: copy });
     // The text now lives in the copy; the pending write for the trashed note is complete.
@@ -634,8 +638,8 @@ export class NoteBinding {
       this.scheduler.schedule(c.id, c.theirsText);
     } else {
       this.parts.set(c.id, { prefix: base.prefix, body: c.mineBody });
-      this.replaceText(base.prefix + c.mineBody, base.prefix);
-      this.scheduler.schedule(c.id, base.prefix + c.mineBody);
+      this.replaceText(joinNote(base.prefix, c.mineBody), base.prefix);
+      this.scheduler.schedule(c.id, joinNote(base.prefix, c.mineBody));
     }
     setStatus({ conflict: null });
     this.refreshReadOnly();

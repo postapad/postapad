@@ -41,7 +41,8 @@ function clampHidden(sel: EditorSelection, lock: number): EditorSelection | null
  *   inside the prefix stays (it can be copied).
  * - A change entirely inside the prefix is dropped; a change that still starts inside and reaches into the body
  *   (commands, multi-cursor) is clamped to its body part. IME composition and undo/redo steps that would touch
- *   the prefix are cancelled whole (rewriting them would desynchronise the DOM or the history).
+ *   the prefix are cancelled whole (rewriting them would desynchronise the DOM or the history). A drop onto the
+ *   prefix is moved to the body start.
  * - With `hidden` the prefix is not drawn: every selection is also kept at or after the body start, so the caret
  *   never sits inside the hidden block. The text itself is never changed by hiding.
  */
@@ -67,10 +68,18 @@ export function lockFilter(
   if (tr.isUserEvent("input.type.compose") || tr.isUserEvent("undo") || tr.isUserEvent("redo"))
     return [];
   const kept: { from: number; to: number; insert: Text }[] = [];
+  // Text dropped onto the prefix (the hidden block, the top edge of the editor) lands at the body start. Dropping
+  // it would lose a moved text: the drag's deletion in the body is kept.
+  const drop = tr.isUserEvent("input.drop") || tr.isUserEvent("move.drop");
+  let dropped = false;
   tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
     if (fromA >= lock) kept.push({ from: fromA, to: toA, insert: inserted });
     else if (toA > lock || (toA === lock && inserted.length > 0))
       kept.push({ from: lock, to: Math.max(lock, toA), insert: inserted });
+    else if (drop && inserted.length > 0) {
+      kept.push({ from: lock, to: lock, insert: inserted });
+      dropped = true;
+    }
   });
   const real = kept.filter((c) => c.from < c.to || c.insert.length > 0);
   if (real.length === 0) return [];
@@ -79,7 +88,9 @@ export function lockFilter(
   const userEvent = tr.annotation(Transaction.userEvent);
   return {
     changes,
-    selection: EditorSelection.create(cursors),
+    selection: dropped
+      ? EditorSelection.single(changes.mapPos(lock, -1), changes.mapPos(lock, 1))
+      : EditorSelection.create(cursors),
     effects: tr.effects,
     scrollIntoView: tr.scrollIntoView,
     ...(userEvent ? { userEvent } : {}),

@@ -439,7 +439,7 @@
   "properties.close": "속성 닫기",
   "properties.error": "변경 내용을 저장하지 못했습니다.",
   "properties.info": "Postapad가 관리하는 항목",
-  "properties.invalid": "프런트매터가 올바른 YAML이 아니어서 여기서 편집할 수 없습니다. 보기 > 편집기에 프런트매터 표시로 원문을 확인하세요.",
+  "properties.invalid": "프런트매터가 올바른 YAML이 아니어서 여기서 편집할 수 없습니다. 내용은 바뀌지 않고 노트 맨 위에 표시됩니다.",
   "properties.key.archived": "보관됨",
   "properties.key.code": "코드 노트",
   "properties.key.color": "색",

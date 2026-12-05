@@ -90,6 +90,32 @@ describe("lockFilter", () => {
     expect(ok.state.selection.main.from).toBe(lock + 1);
   });
 
+  it("moves text dropped onto the prefix to the body start (a moved text is never lost)", () => {
+    for (const hidden of [false, true]) {
+      const lock = PREFIX.length;
+      const state = EditorState.create({
+        doc: PREFIX + "one\ntwo",
+        extensions: [EditorState.transactionFilter.of((tr) => lockFilter(tr, lock, hidden))],
+      });
+      const from = lock + 4;
+      const moved = state.update({
+        changes: [
+          { from: 0, insert: "two" },
+          { from, to: from + 3 },
+        ],
+        userEvent: "move.drop",
+      });
+      expect(moved.state.sliceDoc()).toBe(PREFIX + "twoone\n");
+      expect(moved.state.selection.main.from).toBe(lock);
+      expect(moved.state.selection.main.to).toBe(lock + 3);
+      const copied = state.update({ changes: { from: 2, insert: "x" }, userEvent: "input.drop" });
+      expect(copied.state.sliceDoc()).toBe(PREFIX + "xone\ntwo");
+      // Typing or pasting inside the prefix is still dropped.
+      const typed = state.update({ changes: { from: 2, insert: "x" }, userEvent: "input.paste" });
+      expect(typed.state.sliceDoc()).toBe(PREFIX + "one\ntwo");
+    }
+  });
+
   it("keeps a multi-cursor edit's body parts", () => {
     const { state, lock } = make(PREFIX + "body");
     const tr = state.update({

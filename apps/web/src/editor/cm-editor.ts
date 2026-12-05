@@ -9,6 +9,7 @@
 // Formatted and Full fields); commands and mode switches wait for commitComposition() first.
 import "./cm-styles"; // before any EditorView exists: CodeMirror CSS via constructable stylesheets (CSP)
 import { Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
+import { parseNote } from "@postapad/core";
 import {
   EditorView,
   highlightActiveLine,
@@ -59,6 +60,17 @@ export interface CmEditorOptions {
 
 const COMPOSITION_FALLBACK_MS = 300;
 const LF = "\n";
+
+/**
+ * End of the block hidden for `prefix` (its line view `view`); 0 = nothing to hide: no frontmatter (a BOM alone
+ * shares its line with the body) or one that is not valid YAML (shown as text, FORMAT.md section 3.2).
+ */
+function hideEnd(prefix: string, view: string): number {
+  if (view.length === 0) return 0;
+  const note = parseNote(prefix);
+  if (note.source.frontmatter === null || note.metadata.state === "invalid") return 0;
+  return view.endsWith(LF) ? view.length - 1 : view.length;
+}
 
 const inTableCell = (el: EventTarget | null): boolean =>
   el instanceof Element && el.closest(`.${TABLE_CELL_CLASS}, .${TABLE_WRAP_CLASS}`) !== null;
@@ -303,7 +315,10 @@ export class CmEditor implements EditorAdapter {
   }
 
   private lockTo = 0;
-  /** End of the hidden block: the prefix without its last line break (the break stays between block and body). */
+  /**
+   * End of the hidden block: the prefix without its last line break (the break stays between block and body);
+   * 0 when nothing is hidden (hideEnd).
+   */
   private hideTo = 0;
   /** Whether the prefix is to be hidden, and the length actually hidden now (0 = shown). */
   private hidePrefix = false;
@@ -317,7 +332,7 @@ export class CmEditor implements EditorAdapter {
   private setLock(prefix: string): void {
     const view = toLineView(prefix); // positions: a line break counts as one
     this.lockTo = view.length;
-    this.hideTo = view.endsWith(LF) ? view.length - 1 : view.length;
+    this.hideTo = hideEnd(prefix, view);
   }
 
   setPrefixHidden(hidden: boolean): void {
@@ -350,7 +365,7 @@ export class CmEditor implements EditorAdapter {
     if (this.destroyed) return;
     const view = toLineView(prefix);
     const next = view.length;
-    const nextHide = view.endsWith(LF) ? next - 1 : next;
+    const nextHide = hideEnd(prefix, view);
     const hidden = this.hidePrefix && nextHide > 0;
     const exact = replaceExact(0, this.lockTo, prefix); // the new prefix keeps its own line endings
     const sel = this.view.state.selection;

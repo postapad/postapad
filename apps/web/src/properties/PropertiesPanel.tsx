@@ -1,7 +1,7 @@
 // Properties panel: every frontmatter field of the open note. Known fields are edited here (each edit goes
 // through the note store, which rewrites only that key's lines); unknown keys and Postapad's own fields are shown
 // read-only and are never changed. Everything is rendered as text nodes, never innerHTML.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { NOTE_COLORS, NOTE_SHAPES, type NoteColor, type NoteShape } from "@postapad/core";
 import { t, useLang } from "../i18n";
 import { canWrite, getEntry, getText, patchMetadata } from "../notes/store";
@@ -16,6 +16,56 @@ function useVisible(): boolean {
   const [, set] = useState(0);
   useEffect(() => subscribeProperties(() => set((n) => n + 1)), []);
   return isPropertiesVisible();
+}
+
+/**
+ * A text field that keeps what is being typed: a stored change that lands meanwhile (an editor save, a metadata
+ * change elsewhere) updates the field only while it is not being edited. Saved on change (Enter or leaving it).
+ */
+function TextField(props: {
+  id: string;
+  value: string;
+  disabled: boolean;
+  placeholder?: string;
+  onCommit: (value: string) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const initial = useRef(props.value); // the DOM value is managed below, not by re-rendering
+  const latest = useRef(props.value);
+  latest.current = props.value;
+  /** The value when the field got focus, and whether the stored value changed while it had focus. */
+  const atFocus = useRef<string | null>(null);
+  const missed = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.ownerDocument.activeElement === el) missed.current = true;
+    else if (el.value !== props.value) el.value = props.value;
+  }, [props.value]);
+  return (
+    <input
+      ref={ref}
+      id={props.id}
+      type="text"
+      data-testid={props.id}
+      defaultValue={initial.current}
+      disabled={props.disabled}
+      placeholder={props.placeholder}
+      onFocus={(e) => {
+        atFocus.current = (e.currentTarget as HTMLInputElement).value;
+        missed.current = false;
+      }}
+      onBlur={(e) => {
+        // Left unchanged, or the stored value moved on meanwhile: show the stored value (a change typed here is
+        // already being saved and comes back the same way).
+        const el = e.currentTarget as HTMLInputElement;
+        if (missed.current || el.value === atFocus.current) el.value = latest.current;
+        atFocus.current = null;
+        missed.current = false;
+      }}
+      onChange={(e) => props.onCommit((e.currentTarget as HTMLInputElement).value)}
+    />
+  );
 }
 
 const keyLabel = (k: string): string => {
@@ -131,18 +181,17 @@ export function PropertiesPanel() {
         </select>
       );
     } else {
+      // Keyed by note only (not by revision): a save landing while the user types must not replace the field.
       control = (
-        <input
-          key={k}
+        <TextField
+          key={`${d.id}:${key}`}
           id={fid}
-          type="text"
-          data-testid={fid}
-          defaultValue={String(v)}
+          value={String(v)}
           disabled={off}
           placeholder={
             key === "topics" ? t("properties.topics.hint", "Comma separated") : undefined
           }
-          onChange={(e) => save(key, (e.currentTarget as HTMLInputElement).value)}
+          onCommit={(value) => save(key, value)}
         />
       );
     }
@@ -197,7 +246,7 @@ export function PropertiesPanel() {
               <p class="properties-note" data-testid="properties-invalid">
                 {t(
                   "properties.invalid",
-                  "The frontmatter is not valid YAML, so it cannot be edited here. Use View > Show frontmatter in editor to see the text.",
+                  "The frontmatter is not valid YAML, so it cannot be edited here. It is kept unchanged and shown at the top of the note.",
                 )}
               </p>
               <pre class="properties-value">{data.model.rawBlock}</pre>

@@ -325,7 +325,7 @@
   "properties.close": "Close properties",
   "properties.error": "This change could not be saved.",
   "properties.info": "Managed by Postapad",
-  "properties.invalid": "The frontmatter is not valid YAML, so it cannot be edited here. Use View > Show frontmatter in editor to see the text.",
+  "properties.invalid": "The frontmatter is not valid YAML, so it cannot be edited here. It is kept unchanged and shown at the top of the note.",
   "properties.key.archived": "Archived",
   "properties.key.code": "Code note",
   "properties.key.color": "Color",

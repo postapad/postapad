@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MemoryBackend, createNoteText, ulid } from "@postapad/core";
-import { splitForEditor } from "../src/editor/note-split";
+import { editorPrefix, joinNote, splitForEditor } from "../src/editor/note-split";
 import { copyText, recoverNotes } from "../src/notes/recovery";
 import {
   PENDING_PREFIX,
@@ -25,6 +25,23 @@ describe("splitForEditor", () => {
     }
     expect(splitForEditor("---\nid: X\n---\nbody").body).toBe("body");
     expect(splitForEditor("﻿hello").prefix).toBe("﻿");
+  });
+});
+
+describe("editorPrefix / joinNote", () => {
+  it("a closing line without a line break gets one in the editor, and in the file once the body has text", () => {
+    const bare = "---\r\nid: X\r\n---";
+    expect(splitForEditor(bare)).toEqual({ prefix: bare, body: "" });
+    expect(editorPrefix(bare)).toBe(bare + "\r\n");
+    expect(editorPrefix("---\rid: X\r---")).toBe("---\rid: X\r---\r");
+    expect(joinNote(bare, "")).toBe(bare); // nothing typed: byte-exact
+    expect(joinNote(bare, "한글")).toBe(bare + "\r\n한글");
+    const closed = "﻿---\nid: X\n---\n";
+    expect(editorPrefix(closed)).toBe(closed);
+    expect(joinNote(closed, "body")).toBe(closed + "body");
+    expect(editorPrefix("")).toBe("");
+    expect(editorPrefix("﻿")).toBe("﻿");
+    expect(joinNote("﻿", "x")).toBe("﻿x");
   });
 });
 

@@ -86,3 +86,182 @@ test("the properties panel shows every field, edits a known one and keeps unknow
   await page.getByTestId("note-row").first().click();
   await expect(content(page)).toContainText("owner: ada");
 });
+
+const sel = (page: Page) =>
+  page.evaluate(() =>
+    (
+      window as unknown as { __postapadEditor: { getSelection(): { from: number; to: number } } }
+    ).__postapadEditor.getSelection(),
+  );
+
+test("a closing --- at the end of the file: typing starts a body line and never joins it", async ({
+  page,
+}) => {
+  const id = await open(page);
+  const bare = (await stored(page, id)).replace(/\n$/, "");
+  expect(bare.endsWith("\n---")).toBe(true);
+  await hook(page, (s, i, t) => s.setText(i!, t!), id, bare);
+  await expect.poll(() => stored(page, id)).toBe(bare);
+  await content(page).click();
+  // Nothing typed: nothing written (byte-exact).
+  await page.waitForTimeout(700);
+  expect(await stored(page, id)).toBe(bare);
+  await page.keyboard.type("ab");
+  await expect(content(page)).toContainText("ab");
+  await expect.poll(() => stored(page, id)).toBe(bare + "\nab");
+  // Backspace at the body start cannot remove the line break and join the closing line.
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("End");
+  await page.keyboard.type("c");
+  await expect.poll(() => stored(page, id)).toBe(bare + "\nabc");
+});
+
+test("caret keys and select all stay in the body; text dropped at the top is moved, not lost", async ({
+  page,
+}) => {
+  const id = await open(page);
+  await content(page).click();
+  await page.keyboard.type("first line");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("drag me");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowUp");
+  expect(await sel(page)).toEqual({ from: 0, to: 0 });
+  await page.keyboard.press("ControlOrMeta+a");
+  expect(await sel(page)).toEqual({ from: 0, to: "first line\ndrag me".length });
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Shift+Home");
+  await expect.poll(async () => body(await stored(page, id))).toBe("first line\ndrag me");
+  // Drag "drag me" and drop it on the top edge of the editor (where the hidden block is).
+  await page.evaluate(() => {
+    const el = document.querySelector(".editor-host .cm-content") as HTMLElement;
+    const box = el.getBoundingClientRect();
+    const line = [...el.querySelectorAll(".cm-line")].find((l) => l.textContent === "drag me")!;
+    const out = new DataTransfer();
+    line.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: out }));
+    const dt = new DataTransfer();
+    dt.setData("Text", out.getData("Text"));
+    el.dispatchEvent(
+      new DragEvent("drop", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: dt,
+        clientX: box.x + 5,
+        clientY: box.y + 1,
+      }),
+    );
+  });
+  await expect.poll(async () => body(await stored(page, id))).toBe("drag mefirst line\n");
+  await expect(content(page)).not.toContainText("postapad");
+});
+
+test("a frontmatter that is not valid YAML stays shown in the editor and read-only in the panel", async ({
+  page,
+}) => {
+  const id = await open(page);
+  const text = await stored(page, id);
+  const bad = text.replace(/\n---\n/, "\ntitle: [oops\n---\n") + "body";
+  await hook(page, (s, i, t) => s.setText(i!, t!), id, bad);
+  await expect(content(page)).toContainText("title: [oops");
+  await page.getByTestId("properties-toggle").click();
+  await expect(page.getByTestId("properties-invalid")).toBeVisible();
+  await expect(page.getByTestId("prop-title")).toHaveCount(0);
+  // Fixed elsewhere: the block is hidden again, the body and caret stay.
+  await hook(page, (s, i, t) => s.setText(i!, t!), id, text + "body");
+  await expect(content(page)).not.toContainText("postapad");
+  await expect(content(page)).toContainText("body");
+  expect(await stored(page, id)).toBe(text + "body");
+});
+
+test("a title being typed is kept when an editor save lands meanwhile", async ({ page }) => {
+  const id = await open(page);
+  await page.getByTestId("properties-toggle").click();
+  await content(page).click();
+  await page.keyboard.type("body text");
+  const title = page.getByTestId("prop-title");
+  await title.click();
+  // The body save (500 ms debounce) lands while the title is typed.
+  await page.keyboard.type("Hello world", { delay: 120 });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("Hello world");
+  await title.press("Enter");
+  await expect.poll(() => stored(page, id)).toContain("title: Hello world\n");
+  expect(body(await stored(page, id))).toBe("body text");
+  // A change made elsewhere shows in the field once it is not being edited.
+  await content(page).click();
+  const now = await stored(page, id);
+  await hook(
+    page,
+    (s, i, t) => s.setText(i!, t!),
+    id,
+    now.replace("title: Hello world", "title: Other"),
+  );
+  await expect(title).toHaveValue("Other");
+});
+
+test("Korean typed at the body start: no decoration change mid-composition, nothing lost or doubled", async ({
+  page,
+  browserName,
+}) => {
+  const id = await open(page);
+  await content(page).click();
+  const composing = (on: boolean) =>
+    page.evaluate(
+      (start) =>
+        document.querySelector(".editor-host .cm-content")!.dispatchEvent(
+          new CompositionEvent(start ? "compositionstart" : "compositionend", {
+            bubbles: true,
+            data: "",
+          }),
+        ),
+      on,
+    );
+  const showYaml = (on: boolean) =>
+    page.evaluate((show) => {
+      localStorage.setItem("postapad:settings", JSON.stringify({ showFrontmatter: show }));
+      window.dispatchEvent(new StorageEvent("storage", { key: "postapad:settings" }));
+    }, on);
+  // Simulated composition (both engines): the View option (changed in another tab) waits for its end.
+  await composing(true);
+  await showYaml(true);
+  await page.waitForTimeout(200);
+  await expect(content(page)).not.toContainText("postapad");
+  await composing(false);
+  await expect(content(page)).toContainText("postapad: 1");
+  await composing(true);
+  await showYaml(false);
+  await page.waitForTimeout(200);
+  await expect(content(page)).toContainText("postapad: 1");
+  await composing(false);
+  await expect(content(page)).not.toContainText("postapad");
+  if (browserName !== "chromium") return; // a real IME is driven through the Chromium protocol only
+  const cdp = await page.context().newCDPSession(page);
+  for (const step of ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"])
+    await cdp.send("Input.imeSetComposition", {
+      text: step,
+      selectionStart: step.length,
+      selectionEnd: step.length,
+    });
+  await cdp.send("Input.insertText", { text: "한글" });
+  await expect.poll(async () => body(await stored(page, id))).toBe("한글");
+  // A metadata change lands mid-composition at the very start of the body: adopted after the commit.
+  await page.keyboard.press("ControlOrMeta+Home");
+  for (const step of ["ㄱ", "가"])
+    await cdp.send("Input.imeSetComposition", {
+      text: step,
+      selectionStart: step.length,
+      selectionEnd: step.length,
+    });
+  const before = await stored(page, id);
+  await hook(
+    page,
+    (s, i, t) => s.setText(i!, t!),
+    id,
+    before.replace("\n---\n", "\ntitle: Zed\n---\n"),
+  );
+  await page.waitForTimeout(300);
+  await cdp.send("Input.imeSetComposition", { text: "강", selectionStart: 1, selectionEnd: 1 });
+  await cdp.send("Input.insertText", { text: "강" });
+  await expect.poll(async () => await stored(page, id)).toContain("title: Zed\n---\n강한글");
+  await expect(content(page)).toHaveText("강한글");
+});
