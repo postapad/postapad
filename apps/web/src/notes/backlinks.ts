@@ -7,6 +7,7 @@ import {
   type LinkSource,
   type NoteLink,
   type NoteLinkTarget,
+  type OutgoingProblem,
   type Resolution,
   type Ulid,
 } from "@postapad/core";
@@ -66,6 +67,11 @@ export function dropLinks(id: string): void {
 /** Links from other notes outside the trash that resolve to the note with this id. */
 export function backlinksOf(id: string): Backlink[] {
   return index.backlinks(id);
+}
+
+/** Links of the note with this id that are missing, in the trash or ambiguous, in body order. */
+export function brokenLinksOf(id: string): OutgoingProblem[] {
+  return index.brokenFrom(id);
 }
 
 /** What a note link points at, as the index knows the notes now (`keys` are note ids). */

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-05",
+    "en": "The link index can list the broken, trashed and ambiguous links of one note, with the notes each one matches, without scanning the other notes.",
+    "ko": "링크 색인이 한 노트의 깨진 링크, 휴지통 링크, 모호한 링크를 일치하는 노트와 함께 다른 노트를 훑지 않고 알려 줍니다."
+  },
+  {
     "version": "0.19.0",
     "date": "2026-12-05",
     "en": "Code notes (code: true or a language id) have no Markdown body: markdownBody returns an empty body for them, and checkbox toggles, label resolve and label rename leave a code note unchanged. An empty code value is not a code note, also for the derived title.",

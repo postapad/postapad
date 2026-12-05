@@ -51,4 +51,16 @@ describe("backlink index at 10k notes", () => {
     expect(median(times)).toBeLessThan(1);
     expect(ix.size).toBe(COUNT);
   });
+
+  it("answers the broken and ambiguous links of one note in under 50 ms", () => {
+    const ix = createBacklinkIndex(all);
+    const times: number[] = [];
+    for (let r = 0; r < 200; r++) {
+      const t0 = performance.now();
+      const found = ix.brokenFrom(all[(r * 37) % COUNT]!.key);
+      times.push(performance.now() - t0);
+      expect(found.length).toBeGreaterThanOrEqual(1); // the link to a title nobody has
+    }
+    expect(Math.max(...times)).toBeLessThan(50);
+  });
 });

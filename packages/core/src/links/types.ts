@@ -108,6 +108,14 @@ export interface Backlink {
   readonly link: NoteLink;
 }
 
+/** A link of one note whose state is not `ok`, with the notes that match it. */
+export interface OutgoingProblem {
+  readonly link: NoteLink;
+  readonly state: Exclude<LinkState, "ok">;
+  /** Same as `Resolution.keys` for the link's target. */
+  readonly keys: readonly string[];
+}
+
 /** Result of resolving a link target against the index. */
 export interface Resolution {
   readonly state: LinkState;
@@ -137,6 +145,12 @@ export interface BacklinkIndex {
   backlinks(key: string): Backlink[];
   /** Links of notes outside the trash whose state is not `ok`, ordered by source key, then offset. */
   broken(): Array<Backlink & { readonly state: Exclude<LinkState, "ok"> }>;
+  /**
+   * Links of the note with `key` whose state is not `ok`, in body order, with the matching keys.
+   * Empty for an unknown or trashed note (its links are not indexed). Same entries as `broken()`
+   * for that source, at the cost of the note's own links.
+   */
+  brokenFrom(key: string): OutgoingProblem[];
   /** Number of indexed notes. */
   readonly size: number;
 }

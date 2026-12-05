@@ -9,6 +9,7 @@ import type {
   LinkSource,
   LinkState,
   NoteLinkTarget,
+  OutgoingProblem,
   Resolution,
 } from "./types";
 
@@ -167,6 +168,20 @@ export const createBacklinkIndex: CreateBacklinkIndex = (sources) => {
         }
       }
       return out.sort(bySourceThenOffset);
+    },
+    brokenFrom(key) {
+      const me = notes.get(key);
+      if (!me || me.source.trashed) return [];
+      const out: OutgoingProblem[] = [];
+      for (const link of me.source.links) {
+        const t = link.target;
+        const r =
+          t.kind === "id"
+            ? resolveIn(ids, t.id.toUpperCase())
+            : resolveIn(titles, topicKey(t.title));
+        if (r.state !== "ok") out.push({ link, state: r.state, keys: r.keys });
+      }
+      return out.sort((a, b) => a.link.from - b.link.from);
     },
     get size() {
       return notes.size;

@@ -4,8 +4,9 @@ import { useEffect, useState } from "preact/hooks";
 import { splitNoteSource } from "@postapad/core";
 import { t, useLang } from "../../i18n";
 import { getEntry, getText, openNote } from "../../notes/store";
-import { backlinksOf } from "../../notes";
+import { backlinksOf, brokenLinksOf } from "../../notes";
 import { useNotes } from "../../notes/useNotes";
+import { BrokenLinks } from "./BrokenLinks";
 import { contextLine } from "./context";
 import { isBacklinksVisible, subscribeBacklinksPanel } from "./store";
 import "./backlinks.css";
@@ -26,7 +27,13 @@ export function BacklinksPanel() {
   const [, setLoaded] = useState(0);
   const id = state.selectedId;
   const links = visible && id !== null ? backlinksOf(id) : [];
-  const sourceKey = [...new Set(links.map((b) => b.source))]
+  const problems = visible && id !== null ? brokenLinksOf(id) : [];
+  const sourceKey = [
+    ...new Set([
+      ...(problems.length > 0 && id !== null ? [id] : []),
+      ...links.map((b) => b.source),
+    ]),
+  ]
     .map((s) => `${s}:${getEntry(s)?.rev ?? ""}`)
     .join("\n");
 
@@ -68,6 +75,7 @@ export function BacklinksPanel() {
     <aside
       class="backlinks-panel"
       data-testid="backlinks-panel"
+      onKeyDown={onKeyDown}
       aria-label={t("backlinks.title", "Backlinks")}
     >
       <div class="backlinks-head">
@@ -85,7 +93,7 @@ export function BacklinksPanel() {
           {t("backlinks.empty", "No other note links to this note.")}
         </p>
       ) : (
-        <ul class="backlinks-list" data-testid="backlinks-list" onKeyDown={onKeyDown}>
+        <ul class="backlinks-list" data-testid="backlinks-list">
           {links.map((b) => {
             const e = getEntry(b.source);
             const cached = texts.get(b.source);
@@ -113,6 +121,18 @@ export function BacklinksPanel() {
             );
           })}
         </ul>
+      )}
+      {id !== null && problems.length > 0 && (
+        <BrokenLinks
+          noteId={id}
+          problems={problems}
+          contextOf={(from, to) => {
+            const cached = texts.get(id);
+            return cached && cached.rev === getEntry(id)?.rev
+              ? contextLine(cached.text, from, to)
+              : "";
+          }}
+        />
       )}
     </aside>
   );

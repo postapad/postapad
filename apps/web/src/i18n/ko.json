@@ -448,5 +448,11 @@
   "properties.none": "노트를 선택하면 속성이 표시됩니다.",
   "properties.other": "기타 항목(읽기 전용)",
   "properties.title": "속성",
-  "properties.topics.hint": "쉼표로 구분"
+  "properties.topics.hint": "쉼표로 구분",
+  "backlinks.broken": "깨진 링크",
+  "backlinks.chooseTarget": "이 노트로 링크",
+  "backlinks.openTarget": "열기",
+  "backlinks.state.ambiguous": "일치하는 노트가 여러 개",
+  "backlinks.state.missing": "노트를 찾을 수 없음",
+  "backlinks.state.trashed": "휴지통에 있음"
 }

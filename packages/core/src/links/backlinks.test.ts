@@ -57,4 +57,28 @@ describe("backlink index updates", () => {
     expect(ix.broken()).toHaveLength(0);
     expect(from(ix, "l")).toEqual([["b", 0]]);
   });
+
+  it("brokenFrom lists one note's links that are missing, trashed or ambiguous", () => {
+    const C = "01JFD3Q8ZK7W2N5V9XGMRT4B6E" as Ulid;
+    const D = "01JFD3Q8ZK7W2N5V9XGMRT4B6F" as Ulid;
+    const Z = "01JFD3Q8ZK7W2N5V9XGMRT4B71";
+    const body = `[[${A}]] [[nope]] [[${B}]] [[Twin]] [[${Z}]]`;
+    const ix = createBacklinkIndex([
+      src("a", A, "Alpha", "x"),
+      src("t", B, "Gone", "x", true),
+      src("c", C, "Twin", "x"),
+      src("d", D, "twin", "x"),
+      src("m", "01JFD3Q8ZK7W2N5V9XGMRT4B70" as Ulid, "Me", body),
+    ]);
+    const at = (s: string) => body.indexOf(s);
+    expect(ix.brokenFrom("m").map((p) => [p.link.from, p.state, p.keys])).toEqual([
+      [at("[[nope"), "missing", []],
+      [at(`[[${B}`), "trashed", ["t"]],
+      [at("[[Twin"), "ambiguous", ["c", "d"]],
+      [at(`[[${Z}`), "missing", []],
+    ]);
+    expect(ix.brokenFrom("a")).toEqual([]);
+    expect(ix.brokenFrom("t")).toEqual([]);
+    expect(ix.brokenFrom("unknown")).toEqual([]);
+  });
 });

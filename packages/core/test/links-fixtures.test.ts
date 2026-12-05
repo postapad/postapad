@@ -119,6 +119,10 @@ describe("links corpus: resolve", () => {
       expect(
         ix.broken().map((b) => ({ source: b.source, from: b.link.from, state: b.state })),
       ).toEqual(c.broken);
+      for (const n of c.notes)
+        expect(
+          ix.brokenFrom(n.key).map((b) => ({ source: n.key, from: b.link.from, state: b.state })),
+        ).toEqual(c.broken.filter((b) => b.source === n.key));
     });
   }
 });

@@ -685,7 +685,7 @@ fn check_links_resolve(c: &Value) -> Check {
             .collect();
         eq("backlinks", got, want)?;
     }
-    let got: Vec<(String, usize, String)> = ix
+    let got_all: Vec<(String, usize, String)> = ix
         .broken()
         .into_iter()
         .map(|b| {
@@ -708,7 +708,21 @@ fn check_links_resolve(c: &Value) -> Check {
             )
         })
         .collect();
-    eq("broken", got, want)
+    for n in notes {
+        let key = str_of(n, "key");
+        let got: Vec<(usize, String)> = ix
+            .broken_from(key)
+            .into_iter()
+            .map(|p| (from16(key, p.link.from), p.state.as_str().to_string()))
+            .collect();
+        let want_own: Vec<(usize, String)> = want
+            .iter()
+            .filter(|w| w.0 == key)
+            .map(|w| (w.1, w.2.clone()))
+            .collect();
+        eq("broken_from", got, want_own)?;
+    }
+    eq("broken", got_all, want)
 }
 
 fn run_links_corpus(r: &mut Runner) {

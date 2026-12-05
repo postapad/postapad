@@ -7,7 +7,9 @@ pub mod backlinks;
 pub mod find;
 pub mod syntax;
 
-pub use backlinks::{Backlink, BacklinkIndex, BrokenLink, LinkSource, LinkState, Resolution};
+pub use backlinks::{
+    Backlink, BacklinkIndex, BrokenLink, LinkSource, LinkState, OutgoingProblem, Resolution,
+};
 pub use find::{find_links, find_note_links};
 pub use syntax::{
     FormatNoteLinkOptions, format_note_link, format_quote, is_openable_url, parse_note_link_inside,

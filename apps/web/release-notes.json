@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.45.0",
+    "date": "2026-12-05",
+    "en": "The Backlinks panel now also lists the open note's own broken links: links to a note that no longer exists, links to a note in the trash, and title links that match several notes. Each shows the line it sits on. You can open a note that matches, and for a title link that matches several notes you can pick the one you mean; only then is the link rewritten to an id link, as one undo step.",
+    "ko": "백링크 패널에 열려 있는 노트 자신의 깨진 링크도 표시됩니다. 더 이상 없는 노트로 가는 링크, 휴지통에 있는 노트로 가는 링크, 여러 노트와 일치하는 제목 링크입니다. 각 링크가 있는 줄도 함께 보입니다. 일치하는 노트를 열 수 있고, 여러 노트와 일치하는 제목 링크는 원하는 노트를 골라 연결할 수 있습니다. 직접 고른 경우에만 링크가 ID 링크로 바뀌며, 실행 취소 한 번으로 되돌릴 수 있습니다."
+  },
+  {
     "version": "0.44.0",
     "date": "2026-12-05",
     "en": "The YAML frontmatter at the top of a note is no longer shown in the editor. A new Properties panel (the Properties button above the editor, or View > Show properties) lists every frontmatter field: title, topics, color, shape, pinned, archived, code and source can be edited there, while other keys are shown read-only and kept as they are. View > Show frontmatter in editor brings the raw YAML back for power users.",

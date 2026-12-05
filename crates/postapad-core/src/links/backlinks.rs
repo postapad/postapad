@@ -65,6 +65,15 @@ pub struct BrokenLink {
     pub state: LinkState,
 }
 
+/// A link of one note whose state is not `Ok`, with the notes that match it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutgoingProblem {
+    pub link: NoteLink,
+    pub state: LinkState,
+    /// Same as `Resolution::keys` for the link's target.
+    pub keys: Vec<String>,
+}
+
 /// Result of resolving a link target against the index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolution {
@@ -88,6 +97,8 @@ struct Stored {
     title_name: String,
     id_targets: Vec<String>,
     title_targets: Vec<String>,
+    /// The note's own links (empty when it is in the trash), for `broken_from`.
+    links: Vec<NoteLink>,
 }
 
 /// Compares by UTF-16 code units.
@@ -187,6 +198,11 @@ impl BacklinkIndex {
                 title_name,
                 id_targets,
                 title_targets,
+                links: if source.trashed {
+                    Vec::new()
+                } else {
+                    source.links
+                },
             },
         );
     }
@@ -275,6 +291,29 @@ impl BacklinkIndex {
         out.sort_by(|a, b| {
             by_source_then_offset((&a.source, a.link.from), (&b.source, b.link.from))
         });
+        out
+    }
+
+    /// Links of the note with `key` whose state is not `Ok`, in body order, with the matching
+    /// keys. Empty for an unknown or trashed note. Same entries as `broken` for that source.
+    #[must_use]
+    pub fn broken_from(&self, key: &str) -> Vec<OutgoingProblem> {
+        let Some(me) = self.notes.get(key) else {
+            return Vec::new();
+        };
+        let mut out: Vec<OutgoingProblem> = me
+            .links
+            .iter()
+            .filter_map(|link| {
+                let r = self.resolve(&link.target);
+                (r.state != LinkState::Ok).then(|| OutgoingProblem {
+                    link: link.clone(),
+                    state: r.state,
+                    keys: r.keys,
+                })
+            })
+            .collect();
+        out.sort_by_key(|p| p.link.from);
         out
     }
 
