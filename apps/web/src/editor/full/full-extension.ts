@@ -6,6 +6,7 @@
 // IME rule (as in Formatted mode): while a composition is active the decorations are only mapped through changes,
 // never rebuilt, and nothing moves the caret; compositionend makes the editor dispatch refreshEffect.
 import {
+  Prec,
   RangeSetBuilder,
   StateField,
   type EditorState,
@@ -13,14 +14,14 @@ import {
   type Range,
   type RangeSet,
 } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { labelDefsOf, refreshEffect, setLabelsEffect, type PreviewCtx } from "../cm-extensions";
 import { viewText } from "../doc-text";
 import { TaskWidget } from "../task-widget";
 import { atomicRanges, computeFullPreview } from "./full-model";
 import type { TableModel } from "./table";
-import { TableWidget, type TableLookup } from "./table-widget";
+import { TableWidget, focusTableCell, type TableLookup } from "./table-widget";
 
 /** Classes on the editor element in full mode (Formatted-mode styles apply too). */
 export const FULL_MODE_CLASS = "cm-formatted cm-full";
@@ -113,7 +114,40 @@ export function fullModeField(ctx: PreviewCtx): StateField<FullValue> {
   return field;
 }
 
+type ArrowKey = "ArrowDown" | "ArrowUp" | "ArrowRight" | "ArrowLeft";
+
+/**
+ * Arrow keys at the edge of a table move the caret into it: Down from the line above lands in its first cell, Up
+ * from the line below in its last row; Right / Left from the end / start of the neighbouring line likewise. Only
+ * when the key would leave the line anyway (a wrapped line keeps its own vertical movement), never in a composition.
+ */
+function enterTable(field: StateField<FullValue>, key: ArrowKey) {
+  return (view: EditorView): boolean => {
+    const sel = view.state.selection.main;
+    if (!sel.empty || view.composing || view.state.readOnly) return false;
+    const tables = view.state.field(field, false)?.tables ?? [];
+    const line = view.state.doc.lineAt(sel.head);
+    if (key === "ArrowDown" || key === "ArrowRight") {
+      const t = tables.find((x) => x.from === line.to + 1);
+      if (!t) return false;
+      if (key === "ArrowRight" && sel.head !== line.to) return false;
+      if (key === "ArrowDown" && view.moveVertically(sel, true).head <= line.to) return false;
+      return focusTableCell(view, t.from, "first");
+    }
+    const t = tables.find((x) => x.to + 1 === line.from);
+    if (!t) return false;
+    if (key === "ArrowLeft" && sel.head !== line.from) return false;
+    if (key === "ArrowUp" && view.moveVertically(sel, false).head >= line.from) return false;
+    return focusTableCell(view, t.from, "last");
+  };
+}
+
 /** Full-mode extensions for one editor (pass the editor's own composition context). */
 export function fullModeExtensions(field: StateField<FullValue>): Extension {
-  return [field, EditorView.editorAttributes.of({ class: FULL_MODE_CLASS })];
+  const keys: ArrowKey[] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"];
+  return [
+    field,
+    EditorView.editorAttributes.of({ class: FULL_MODE_CLASS }),
+    Prec.high(keymap.of(keys.map((key) => ({ key, run: enterTable(field, key) })))),
+  ];
 }

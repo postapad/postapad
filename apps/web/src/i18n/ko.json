@@ -255,5 +255,9 @@
   "label.rename.refused": "노트 {count}개는 새 이름을 쓸 수 없어(같은 이름의 링크 참조, ~~가 들어간 이름, 읽기 전용 또는 더 새 버전 노트) [{from}]로 그대로 두었습니다: {titles}",
   "label.rename.stale": "라벨 정의가 그사이 바뀌어 아무것도 바꾸지 않았습니다. 다시 이름을 바꿔 주세요.",
   "label.unmerged.keep": "= {name}: {kept} 유지 (사본은 {other})",
-  "label.unmerged.rule": "양쪽에 있는 라벨은 지금의 색을 유지합니다. 새 라벨은 그 라벨이 있는 첫 사본의 색을 받습니다."
+  "label.unmerged.rule": "양쪽에 있는 라벨은 지금의 색을 유지합니다. 새 라벨은 그 라벨이 있는 첫 사본의 색을 받습니다.",
+  "editor.table.addColumn": "열 추가",
+  "editor.table.addRow": "행 추가",
+  "editor.table.removeColumn": "열 삭제",
+  "editor.table.removeRow": "행 삭제"
 }

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2026-12-05",
+    "en": "WYSIWYG view tables are easier to use: text typed in a cell is saved as you type, cells show bold, italic, code and links while you are not editing them, Tab and Shift+Tab move between cells (Tab in the last cell adds a row), the arrow keys move into, between and out of tables, and you can add or delete rows and columns with the buttons that appear under a table or with Alt+Shift+arrow keys. A backslash typed before a pipe now stays as typed.",
+    "ko": "위지윅 보기의 표를 더 쓰기 편하게 했습니다. 칸에 입력한 글이 입력하는 즉시 저장되고, 편집 중이 아닌 칸은 굵게·기울임·코드·링크를 서식대로 보여 주며, Tab과 Shift+Tab으로 칸 사이를 옮기고(마지막 칸에서 Tab을 누르면 행이 추가됩니다), 방향키로 표 안으로 들어가고 칸 사이를 옮기고 표 밖으로 나올 수 있습니다. 표 아래에 나타나는 버튼이나 Alt+Shift+방향키로 행과 열을 추가하거나 삭제할 수 있습니다. 파이프 앞에 입력한 역슬래시는 입력한 그대로 유지됩니다."
+  },
+  {
     "version": "0.27.3",
     "date": "2026-12-05",
     "en": "Reloading in the middle of a save no longer leaves the note with an older text and a needless \"Recovered\" copy. When the closing page's save lands late, the text typed after it is now restored into the same note.",

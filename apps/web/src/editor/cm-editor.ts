@@ -37,7 +37,7 @@ import {
   viewText,
 } from "./doc-text";
 import { fullModeExtensions, fullModeField } from "./full/full-extension";
-import { TABLE_CELL_CLASS } from "./full/table-widget";
+import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
 
 export interface CmEditorOptions {
   label: string;
@@ -50,7 +50,7 @@ export interface CmEditorOptions {
 const COMPOSITION_FALLBACK_MS = 300;
 
 const inTableCell = (el: EventTarget | null): boolean =>
-  el instanceof Element && el.closest(`.${TABLE_CELL_CLASS}`) !== null;
+  el instanceof Element && el.closest(`.${TABLE_CELL_CLASS}, .${TABLE_WRAP_CLASS}`) !== null;
 
 export class CmEditor implements EditorAdapter {
   readonly view: EditorView;
