@@ -190,6 +190,7 @@ export function ImportHost() {
         ref={dialogRef}
         class="dialog"
         data-testid="import-conflict-dialog"
+        data-backdrop="keep"
         aria-labelledby="import-conflict-title"
         onCancel={(e) => {
           e.preventDefault();

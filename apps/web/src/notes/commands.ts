@@ -1,7 +1,7 @@
 // Note commands in the shared registry (menu, palette, shortcuts). They act on the selected note.
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
-import { isAppWindow } from "../commands/platform";
+import { isAppWindow, isMac } from "../commands/platform";
 import { getBindingStatus, subscribeBinding } from "../editor/binding";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
@@ -91,8 +91,9 @@ export function registerNoteCommands(): void {
   registerCommand({
     id: "file.newNote",
     title: () => t("cmd.file.newNote", "New note"),
-    // A browser tab keeps Ctrl/Cmd+N for a new window and never passes it on: no binding, no hint there.
-    shortcut: isAppWindow() ? "Mod+N" : undefined,
+    // A browser tab keeps Ctrl/Cmd+N for a new window and never passes it on: it gets Alt+N (Ctrl+Option+N on a
+    // Mac, where plain Option+N is a dead key) instead. Matched by key code, so Korean layouts work too.
+    shortcut: isAppWindow() ? "Mod+N" : isMac() ? "Ctrl+Alt+N" : "Alt+N",
     run: async () => {
       focusEditorWhenReady(await createNote());
     },

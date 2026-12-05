@@ -53,6 +53,7 @@ export function FormDialog({
       ref={ref}
       class="dialog"
       data-testid={testid}
+      data-backdrop="guard"
       aria-labelledby={`${testid}-title`}
       onCancel={(e) => {
         e.preventDefault();

@@ -11,6 +11,7 @@ import { registerEditorCommands } from "./editor/commands";
 import { registerEmbedCommands } from "./editor/embed/embed-commands";
 import { registerAttachmentCommands } from "./attachments";
 import { isViewerSearch } from "./viewer/route";
+import { installBackdropClose } from "./commands/backdrop";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands } from "./notes";
 import { registerNoteStyleCommands } from "./note-style";
@@ -67,6 +68,7 @@ if (isViewerSearch(window.location.search)) {
     registerLinkCommands();
     registerSettingsCommands();
     installShortcutLayer();
+    installBackdropClose();
 
     render(<Shell />, document.getElementById("app")!);
     installTestHooks(started);

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.54.0",
+    "date": "2026-12-06",
+    "en": "Clicking outside a dialog now closes it, like Esc: the command palette, note picker, settings, shortcuts, history, update and confirmation dialogs. A drag that starts inside a dialog never closes it, a name or label form with typed text ignores outside clicks, and the import conflict question always waits for your choice. Picking a note in the sidebar now closes an open Labels, Checkboxes, Graph, Split view or Board and shows the note in the editor. In a normal browser tab, where the browser keeps Ctrl+N for a new window, New note is Alt+N (Ctrl+Option+N on a Mac) and the menu shows it; the installed app keeps Ctrl+N.",
+    "ko": "대화 상자 바깥을 누르면 Esc처럼 닫힙니다. 명령 팔레트, 노트 선택, 설정, 단축키, 기록, 업데이트, 확인 대화 상자가 해당합니다. 대화 상자 안에서 시작한 드래그는 닫지 않으며, 글을 입력한 이름·라벨 입력 창은 바깥 클릭을 무시하고, 가져오기 충돌 질문은 항상 선택을 기다립니다. 사이드바에서 노트를 고르면 열려 있던 라벨, 체크박스, 그래프, 분할 보기, 보드가 닫히고 편집기에 노트가 나타납니다. 일반 브라우저 탭에서는 브라우저가 Ctrl+N을 새 창에 쓰므로 새 노트가 Alt+N(Mac은 Ctrl+Option+N)이며 메뉴에 표시됩니다. 설치한 앱은 Ctrl+N을 그대로 씁니다."
+  },
+  {
     "version": "0.53.1",
     "date": "2026-12-06",
     "en": "Reloading or closing the page right after you stop typing no longer leaves an extra \"Recovered\" copy of the note behind when the save finished late.",

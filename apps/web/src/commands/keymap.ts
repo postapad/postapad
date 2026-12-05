@@ -219,6 +219,7 @@ export const RESERVED_CHORDS: readonly string[] = [
   "Alt+ArrowUp", // editor keymap
   "Alt+ArrowDown",
   // Mod+N is not listed: New note binds it only in an installed app window, where the browser leaves it to the page.
+  // In a browser tab it uses Alt+N (Ctrl+Option+N on a Mac), so those two are taken by New note.
   "Mod+T",
   "Mod+W",
   "Mod+Q",

@@ -400,6 +400,7 @@ export function LabelsDialog() {
       ref={ref}
       class="dialog"
       data-testid="labels-dialog"
+      data-backdrop="guard"
       aria-labelledby="labels-title"
       onClose={() => setLabelsDialogOpen(false)}
     >

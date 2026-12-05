@@ -14,7 +14,6 @@ import {
   createGroup,
   getBackend,
   moveNote,
-  openNote,
   setGroupFilter,
   renameGroup,
   restoreGroup,
@@ -22,6 +21,7 @@ import {
 } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
 import { requestNoteMenu } from "./noteMenuRequest";
+import { showNoteInEditor } from "./showNote";
 import { revealOffset, visibleRange } from "../notes/virtual";
 import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
 import {
@@ -453,7 +453,7 @@ function Tree({
     }
     if (row.kind === "note" && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      void openNote(row.id!);
+      showNoteInEditor(row.id!);
       return;
     }
     if (e.key === "F2" && row.kind === "group") {
@@ -564,7 +564,7 @@ function Tree({
                   style={{ top: `${i * rowHeight}px`, height: `${rowHeight}px` }}
                   onClick={() => {
                     focusRow(g.path);
-                    void openNote(g.id!);
+                    showNoteInEditor(g.id!);
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();

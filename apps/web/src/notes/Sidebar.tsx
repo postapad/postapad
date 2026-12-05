@@ -12,7 +12,6 @@ import { formatModified, type NoteEntry, type NoteView } from "./model";
 import {
   archiveNote,
   canWrite,
-  openNote,
   restoreNote,
   setPinned,
   setPinnedOnly,
@@ -28,6 +27,7 @@ import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { ViewsNav } from "../views/ViewsNav";
 import { ImportHost } from "../io";
+import { showNoteInEditor } from "../sidebar/showNote";
 import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
 import { MoveNoteDialog } from "../sidebar/MoveNoteDialog";
 import { requestMoveNote } from "../sidebar/moveNote";
@@ -152,7 +152,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
         type="button"
         class="note-open"
         aria-current={selected ? "true" : undefined}
-        onClick={() => void openNote(e.id)}
+        onClick={() => showNoteInEditor(e.id)}
       >
         <span class="note-title" data-testid="note-title">
           {e.pinned && !trashed && (

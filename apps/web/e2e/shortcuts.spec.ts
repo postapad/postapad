@@ -71,13 +71,30 @@ test("File > New note works from the menu and focuses the editor", async ({ page
   await expect(page.locator(".cm-content")).toBeFocused();
 });
 
-test("in a browser tab, which keeps Ctrl+N for a new window, the menu offers no Ctrl+N", async ({
+test("in a browser tab, which keeps Ctrl+N for a new window, New note is Alt+N", async ({
   page,
 }) => {
   await page.getByRole("menuitem", { name: "File" }).click();
+  await expect(page.getByRole("menuitem", { name: /New note/ })).toContainText("Alt+N");
   await expect(page.getByRole("menuitem", { name: /New note/ })).not.toContainText("Ctrl+N");
   await expect(page.getByRole("menuitem", { name: /^Save/ })).toContainText("Ctrl+S");
   await page.keyboard.press("Escape");
+  const before = (await titles(page)).length;
+  await page.locator(".note-open").first().focus();
+  await page.keyboard.press("Alt+KeyN");
+  await expect(page.getByTestId("note-row")).toHaveCount(before + 1);
+  await expect(page.locator(".cm-content")).toBeFocused();
+});
+
+test("on a Mac in a browser tab, New note is Ctrl+Option+N", async ({ page }) => {
+  await asMac(page);
+  await page.getByRole("menuitem", { name: "File" }).click();
+  await expect(page.getByRole("menuitem", { name: /New note/ })).toContainText("Ctrl+Option+N");
+  await page.keyboard.press("Escape");
+  const before = (await titles(page)).length;
+  await page.locator(".note-open").first().focus();
+  await page.keyboard.press("Control+Alt+KeyN");
+  await expect(page.getByTestId("note-row")).toHaveCount(before + 1);
 });
 
 test("Ctrl+S in the middle of a Korean syllable saves the finished syllable once, after the commit", async ({
