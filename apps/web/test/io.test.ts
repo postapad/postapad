@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryBackend, createNoteText, formatDateTime, parseNote, ulid } from "@postapad/core";
+import { MemoryBackend, createNoteText, parseNote, ulid } from "@postapad/core";
 import { crc32, readZip, writeZip } from "../src/io/zip";
 import { planExport, textBytes, exportArchiveName } from "../src/io/exportPlan";
 import { decodeUtf8Strict, planImport, withNewId, type ImportFile } from "../src/io/importPlan";
@@ -87,9 +87,17 @@ describe("planImport", () => {
     const n = parseNote(it.text);
     expect(n.id).toBe(it.id);
     expect(n.metadata.known.source).toBe("notes 한글.txt");
-    expect(n.metadata.known.created).toBe(formatDateTime(now - 5000, 540));
-    expect(n.metadata.known.created).toMatch(/[+-]\d\d:\d\d$/u);
+    expect(n.metadata.known.created).toBe("2026-12-05T20:59:55+09:00");
+    expect(n.metadata.known.updated).toBe("2026-12-05T21:00:00+09:00");
     expect(n.source.body).toBe("just text\r\nmore");
+  });
+  it("uses the import time as created when the file date is missing or cannot be written", () => {
+    for (const bad of [undefined, NaN, 8.64e15]) {
+      const [it] = planImport([file("a.txt", "x", bad)], new Set(), ctx());
+      expect(it!.status).toBe("ready");
+      if (it!.status !== "ready") return;
+      expect(parseNote(it.text).metadata.known.created).toBe("2026-12-05T21:00:00+09:00");
+    }
   });
   it("keeps a file with a new valid id byte for byte", () => {
     const text = "﻿" + noteText(ulid(), "본문\r\n");

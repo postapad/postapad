@@ -76,8 +76,16 @@ export function baseName(name: string): string {
   return parts[parts.length - 1] ?? name;
 }
 
-function iso(ms: number, offsetMinutes?: number): DateTimeString {
-  return formatDateTime(Number.isFinite(ms) ? ms : Date.now(), offsetMinutes);
+/** The file's own date, or `now` when it is missing or cannot be written (year past 9999). */
+function createdStamp(f: ImportFile, ctx: ImportContext): DateTimeString {
+  if (f.lastModified !== undefined && Number.isFinite(f.lastModified)) {
+    try {
+      return formatDateTime(f.lastModified, ctx.offsetMinutes);
+    } catch {
+      // fall through to the import time
+    }
+  }
+  return formatDateTime(ctx.now, ctx.offsetMinutes);
 }
 
 /**
@@ -120,8 +128,9 @@ export function planImport(
     }
     try {
       const id = ctx.newId();
-      const created = iso(f.lastModified ?? ctx.now, ctx.offsetMinutes);
-      let adopted = adoptNote(text, { id, created, updated: iso(ctx.now, ctx.offsetMinutes) });
+      const created = createdStamp(f, ctx);
+      const updated = formatDateTime(ctx.now, ctx.offsetMinutes);
+      let adopted = adoptNote(text, { id, created, updated });
       if (!parseNote(adopted).entries.some((e) => e.key === "source")) {
         adopted = updateMetadata(adopted, { source: name });
       }

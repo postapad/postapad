@@ -123,7 +123,7 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `source` | string | Original file name when the note was created from a dropped or imported file. Base name only, no folder. | On import |
 | `postapad` | positive integer | Format version of this file (§7). | On creation or first edit |
 
-**Date-time strings** follow RFC 3339 with seconds and an explicit offset: `2026-12-05T13:20:00+09:00` or `2026-12-05T04:20:00Z`. Postapad writes the local offset of the device. Fractional seconds are accepted on read.
+**Date-time strings** follow RFC 3339 with seconds and an explicit offset: `2026-12-05T13:20:00+09:00` or `2026-12-05T04:20:00Z`. Postapad writes whole seconds (a fraction is dropped, not rounded) and the device's local offset at that instant, as `+HH:MM` or `-HH:MM`, so a zero offset is written `+00:00`, not `Z`. A reader accepts `Z`, any offset and fractional seconds.
 
 **Topics** are compared after trimming, Unicode NFC normalization and case folding; the first spelling seen is displayed. Empty strings are ignored.
 

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.13.1",
+    "date": "2026-12-05",
+    "en": "The time formatter rounds a fractional device offset (old local mean time) to whole minutes and refuses a year outside 0000-9999 instead of writing a value the format does not allow.",
+    "ko": "시각 서식 함수가 소수 분 단위의 기기 오프셋(옛 지방 평균시)을 분 단위로 반올림하고, 0000-9999 범위 밖의 연도는 형식에 맞지 않는 값을 쓰는 대신 거부합니다."
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-05",
     "en": "Added a function that renames a label in a note text: every [old] and ~~[old]~~ becomes the new name, only the name changes, and code, links and task boxes are left alone. No visible change by itself.",

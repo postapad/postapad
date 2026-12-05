@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.23.1",
+    "date": "2026-12-05",
+    "en": "Importing a file whose modified date is missing or cannot be written now uses the import time as its created time instead of refusing the file.",
+    "ko": "수정 날짜가 없거나 기록할 수 없는 파일을 가져올 때, 파일을 거부하지 않고 가져온 시각을 created 시각으로 씁니다."
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-05",
     "en": "Renaming a label in the label definitions window now offers to rewrite it in your notes too. The window first shows how many labels in how many notes would change; you can rename and rewrite, rename only, or cancel. Only the label names change (labels already marked done stay crossed out, and code is left alone); all other text stays byte for byte the same. A note that changed while the rewrite ran is skipped and listed. Nothing is deleted.",

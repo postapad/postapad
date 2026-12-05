@@ -40,10 +40,25 @@ describe("formatDateTime", () => {
     expect(formatDateTime(at)).toBe(formatDateTime(at, o));
     expect(formatDateTime(at)).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/u);
   });
+  it("rounds a fractional device offset to whole minutes, never -0", () => {
+    const at = (o: number) => ({ getTimezoneOffset: () => o }) as Date;
+    expect(localOffsetMinutes(at(-49.933))).toBe(50); // local mean time +00:49:56
+    expect(localOffsetMinutes(at(19.6))).toBe(-20);
+    expect(Object.is(localOffsetMinutes(at(0.4)), 0)).toBe(true);
+    expect(Object.is(localOffsetMinutes(at(0)), 0)).toBe(true);
+  });
   it("rejects an invalid date or offset", () => {
     expect(() => formatDateTime(NaN, 0)).toThrow(RangeError);
     expect(() => formatDateTime(T, 24 * 60)).toThrow(RangeError);
     expect(() => formatDateTime(T, 1.5)).toThrow(RangeError);
+  });
+  it("rejects a local year outside 0000-9999 instead of writing a malformed value", () => {
+    expect(formatDateTime(Date.UTC(9999, 11, 31, 23, 59, 59), 0)).toBe("9999-12-31T23:59:59+00:00");
+    expect(() => formatDateTime(Date.UTC(9999, 11, 31, 23, 59, 59), 60)).toThrow(RangeError);
+    const year0 = new Date(Date.UTC(2000, 0, 1)).setUTCFullYear(0); // Date.UTC(0, ...) is 1900
+    expect(formatDateTime(year0, 0)).toBe("0000-01-01T00:00:00+00:00");
+    expect(() => formatDateTime(year0, -60)).toThrow(RangeError);
+    expect(() => formatDateTime(8.64e15, 0)).toThrow(RangeError);
   });
   it("is read back by the readers in its own offset", () => {
     expect(createdDate(formatDateTime(Date.UTC(2026, 11, 5, 20, 0, 0), 540))).toBe("2026-12-06");
