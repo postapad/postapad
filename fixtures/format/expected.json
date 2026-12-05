@@ -651,7 +651,7 @@
     },
     {
       "file": "title-embed.md",
-      "purpose": "An embed `![[name]]` in the derived title counts as its attachment name, escapes removed (FORMAT.md 3.5, 6.4).",
+      "purpose": "An embed `![[name]]` in the derived title counts as its attachment name, escapes removed (FORMAT.md 3.5, 6.5).",
       "frontmatter": "valid",
       "id": "01JFDE1A2B3C4D5E6F7G8H9J0K",
       "bom": false,

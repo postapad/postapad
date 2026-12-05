@@ -57,7 +57,7 @@ What a v1 reader must get from each fixture:
 | `title-link-text.md` | Derived title with a note link that has text (FORMAT.md 3.5, 6.3): the title shows the text, not `[[...]]`. |
 | `title-link-target.md` | Derived title with links without text: the title link's title, the id link's id in upper case; anchor dropped; text trimmed; inside a block quote. |
 | `title-link-code.md` | Derived title: a link in a code span stays text, link text is not stripped of markup, an escaped `\[[` is not a link. |
-| `title-embed.md` | Derived title starting with an embed `![[name]]` (FORMAT.md 3.5, 6.4): the title is the attachment name, escapes removed. |
+| `title-embed.md` | Derived title starting with an embed `![[name]]` (FORMAT.md 3.5, 6.5): the title is the attachment name, escapes removed. |
 | `table-indented-delimiter.md` | A table delimiter row with four spaces of indentation is not one: the lines are a paragraph and its label counts. A table with three spaces is skipped. |
 
 ## Resolve stamps (`stamps/`)

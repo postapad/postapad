@@ -1,5 +1,5 @@
 //! Note link grammar and URL rules of docs/FORMAT.md 6.3 that work on one run of inline text:
-//! `[[target#anchor|text]]`, embeds `![[name]]` (6.4), autolinks, inline link destinations, bare
+//! `[[target#anchor|text]]`, embeds `![[name]]` (6.5), autolinks, inline link destinations, bare
 //! URLs, writing a link or an embed.
 //!
 //! Mirrors `packages/core/src/links/syntax.ts`. Its regular expressions are written out by hand

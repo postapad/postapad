@@ -1,5 +1,5 @@
 //! Finds the links of a note body (docs/FORMAT.md 6.3): note links, URL links and quotes, and its
-//! embeds (6.4).
+//! embeds (6.5).
 //! Read-only: never changes text, never fetches anything. Mirrors `links/find.ts`.
 
 use super::syntax::{
@@ -435,7 +435,7 @@ fn is_block_embed(lines: &[ScannedLine], from: usize, to: usize) -> bool {
         && line.text[b..].chars().all(is_whitespace)
 }
 
-/// Every link and embed of a note body in body order (FORMAT.md 6.3, 6.4). `body` is the note text after the
+/// Every link and embed of a note body in body order (FORMAT.md 6.3, 6.5). `body` is the note text after the
 /// frontmatter; offsets are byte indices into it. Nothing in code spans, code blocks (also an
 /// unclosed fence) or HTML blocks is a link.
 #[must_use]

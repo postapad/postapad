@@ -1,5 +1,5 @@
 //! Link model (docs/FORMAT.md 6.3, link convention 1): note links `[[target|text]]`, URL links
-//! (standard Markdown), quotes and embeds `![[name]]` (6.4). Mirrors `packages/core/src/links`.
+//! (standard Markdown), quotes and embeds `![[name]]` (6.5). Mirrors `packages/core/src/links`.
 //!
 //! Offsets are UTF-8 byte offsets into the body; the corpus states UTF-16 code units.
 

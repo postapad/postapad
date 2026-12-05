@@ -61,7 +61,7 @@ describe("note link grammar", () => {
   });
   it("extra brackets around a link", () => {
     expect(raw("[[[a]]]")).toEqual(["[[a]]"]);
-    expect(raw("![[a]] and [[a]]]]")).toEqual(["[[a]]"]); // `![[a]]` is an embed (6.4)
+    expect(raw("![[a]] and [[a]]]]")).toEqual(["[[a]]"]); // `![[a]]` is an embed (6.5)
   });
   it("not in code spans, fenced (also unclosed), indented code or HTML blocks", () => {
     expect(raw("`[[a]]` ``x [[b]] `` [[c]]")).toEqual(["[[c]]"]);

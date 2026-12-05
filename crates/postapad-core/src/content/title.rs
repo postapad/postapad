@@ -336,7 +336,7 @@ fn replace_note_links(input: &str, esc: &mut Vec<String>) -> String {
             out.push_str(&input[i..end]);
             i = end;
         } else if c == b'!' && b.get(i + 1) == Some(&b'[') && b.get(i + 2) == Some(&b'[') {
-            // An embed `![[name]]` (6.4) counts as its name.
+            // An embed `![[name]]` (6.5) counts as its name.
             let end = note_link_end(input, i + 1);
             let name = end.and_then(|e| parse_embed_inside(&input[i + 3..e - 2]));
             if let (Some(name), Some(end)) = (name, end) {

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "manifest.schema.json",
   "title": "Link convention 1 and embeds golden corpus manifest",
-  "description": "Index of every case in fixtures/links/ (docs/FORMAT.md 6.3, embeds 6.4). Paths are relative to fixtures/links/. Offsets are UTF-16 code units into the note body (the text after the frontmatter block). See fixtures/README.md.",
+  "description": "Index of every case in fixtures/links/ (docs/FORMAT.md 6.3, embeds 6.5). Paths are relative to fixtures/links/. Offsets are UTF-16 code units into the note body (the text after the frontmatter block). See fixtures/README.md.",
   "type": "object",
   "required": ["$schema", "corpus", "convention", "offsetUnit", "scan", "writes", "embedWrites", "resolve", "openable"],
   "additionalProperties": false,
@@ -104,7 +104,7 @@
       }
     },
     "embed": {
-      "description": "An embed `![[name]]` (FORMAT.md 6.4). `block`: alone on a paragraph line.",
+      "description": "An embed `![[name]]` (FORMAT.md 6.5). `block`: alone on a paragraph line.",
       "type": "object",
       "required": ["raw", "from", "to", "name", "block"],
       "additionalProperties": false,
