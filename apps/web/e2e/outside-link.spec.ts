@@ -1,4 +1,4 @@
-// An outside link dropped or pasted into the editor never navigates the app window (I-14).
+// An outside link dropped or pasted into the editor never navigates the app window.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
