@@ -21,7 +21,10 @@ import { Shell } from "./shell/Shell";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
+import { startFrameLock } from "./embeds/frame-lock";
 
+// First: while embeds are off, a second CSP blocks every frame before anything could create one.
+startFrameLock();
 startSettingsEffects();
 registerBuiltinCommands();
 registerNoteCommands();

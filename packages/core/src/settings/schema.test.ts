@@ -19,6 +19,13 @@ describe("schema", () => {
       expect(normalizeSettings({ editorMode: m }).editorMode).toBe(m);
     expect(normalizeSettings({ editorMode: "wysiwyg" }).editorMode).toBe("formatted");
   });
+  it("keeps link preview and embeds off unless a stored boolean turns them on", () => {
+    expect(DEFAULT_SETTINGS.linkPreview).toBe(false);
+    expect(DEFAULT_SETTINGS.embeds).toBe(false);
+    expect(normalizeSettings({ linkPreview: "yes", embeds: 1 })).toEqual(DEFAULT_SETTINGS);
+    const on = normalizeSettings({ linkPreview: true, embeds: true });
+    expect([on.linkPreview, on.embeds]).toEqual([true, true]);
+  });
   it("rejects bad types and enum junk per field", () => {
     const s = normalizeSettings({ lang: 5, theme: "neon", filenameMode: ["x"] });
     expect(s).toEqual(DEFAULT_SETTINGS);

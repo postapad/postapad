@@ -8,6 +8,7 @@ import { isMac, useCommandState } from "../commands/platform";
 import { getSettings } from "../settings";
 import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
+import { LinkStrip } from "../embeds/LinkStrip";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
@@ -182,6 +183,7 @@ export function EditorPane() {
           </p>
         )}
       </div>
+      <LinkStrip />
     </div>
   );
 }

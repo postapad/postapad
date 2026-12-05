@@ -334,5 +334,18 @@
   "split.split": "나누기",
   "views.graph": "그래프",
   "views.split": "나누기",
-  "editor.full.image": "이미지"
+  "editor.full.image": "이미지",
+  "embeds.frameTitle": "{provider} 동영상: {title}",
+  "embeds.load": "{provider} 동영상 불러오기",
+  "embeds.loadNote": "불러오면 {host}에 연결합니다.",
+  "embeds.reload": "새로고침",
+  "embeds.reloadNeeded": "앱을 시작할 때 동영상이 차단되었습니다. 동영상을 불러오려면 앱을 새로고침하세요.",
+  "links.openOutside": "새 창에서 열기: {url}",
+  "links.strip": "이 노트의 링크",
+  "settings.embeds": "동영상 임베드 허용",
+  "settings.embeds.note": "YouTube와 Vimeo 링크에 클릭해야만 불러오는 플레이어가 붙습니다. 불러오면 해당 사이트에 연결합니다.",
+  "settings.embeds.reload": "동영상을 불러오려면 앱을 새로고침하세요.",
+  "settings.linkPreview": "링크 미리보기 표시",
+  "settings.linkPreview.note": "노트 아래 카드에 각 링크의 글과 사이트가 표시됩니다. 아무것도 내려받지 않습니다.",
+  "settings.section.links": "링크와 임베드"
 }

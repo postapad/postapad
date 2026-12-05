@@ -61,6 +61,10 @@ export interface Settings {
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
   editorMode: EditorModeSetting;
+  /** Link preview cards (the link's own text and site name; nothing is fetched). Off by default (opt-in). */
+  linkPreview: boolean;
+  /** Click-to-load video players for allowlisted sites. Off by default (opt-in; loading one contacts that site). */
+  embeds: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -76,6 +80,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   noteSort: "modified",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
+  linkPreview: false,
+  embeds: false,
 };
 
 /** Renamed option ids: never drop an old id, add a row here. */
@@ -155,6 +161,8 @@ export function normalizeSettings(raw: RawSettings): Settings {
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
+    linkPreview: typeof raw.linkPreview === "boolean" ? raw.linkPreview : d.linkPreview,
+    embeds: typeof raw.embeds === "boolean" ? raw.embeds : d.embeds,
   };
 }
 

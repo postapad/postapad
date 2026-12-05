@@ -17,6 +17,7 @@ import {
 import { getSettings, setSettings, subscribeSettings } from "./store";
 import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
 import { uiScaleAvailable } from "./apply";
+import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -108,9 +109,12 @@ export function SettingsDialog() {
   const lang = useLang();
   const [, setN] = useState(0);
   useEffect(() => {
-    const off = subscribeSettings(() => setN((n) => n + 1));
+    const offs = [
+      subscribeSettings(() => setN((n) => n + 1)),
+      subscribeFrameLock(() => setN((n) => n + 1)),
+    ];
     setN((n) => n + 1); // a change may have landed between the render and this subscription
-    return off;
+    return () => offs.forEach((off) => off());
   }, []);
   const open = useSettingsDialogOpen();
   const ref = useRef<HTMLDialogElement>(null);
@@ -224,6 +228,58 @@ export function SettingsDialog() {
               name={filenameName}
               onPick={(v) => void setSettings({ filenameMode: v })}
             />
+          </section>
+
+          <section aria-labelledby="settings-links">
+            <h3 id="settings-links">{t("settings.section.links", "Links and embeds")}</h3>
+            <div class="settings-row">
+              <label for="settings-link-preview">
+                {t("settings.linkPreview", "Show link previews")}
+              </label>
+              <input
+                id="settings-link-preview"
+                data-testid="settings-link-preview"
+                type="checkbox"
+                aria-describedby="settings-link-preview-note"
+                checked={s.linkPreview}
+                onChange={(e) =>
+                  void setSettings({ linkPreview: (e.currentTarget as HTMLInputElement).checked })
+                }
+              />
+            </div>
+            <p id="settings-link-preview-note" class="settings-note">
+              {t(
+                "settings.linkPreview.note",
+                "Cards under the note show each link's text and site. Nothing is downloaded.",
+              )}
+            </p>
+            <div class="settings-row">
+              <label for="settings-embeds">{t("settings.embeds", "Allow video embeds")}</label>
+              <input
+                id="settings-embeds"
+                data-testid="settings-embeds"
+                type="checkbox"
+                aria-describedby="settings-embeds-note"
+                checked={s.embeds}
+                onChange={(e) =>
+                  void setSettings({ embeds: (e.currentTarget as HTMLInputElement).checked })
+                }
+              />
+            </div>
+            <p id="settings-embeds-note" class="settings-note">
+              {t(
+                "settings.embeds.note",
+                "YouTube and Vimeo links get a player that loads only when you click it. Loading one connects to that site.",
+              )}
+            </p>
+            {s.embeds && framesLocked() && (
+              <p class="settings-note" role="status" data-testid="settings-embeds-reload">
+                {t("settings.embeds.reload", "Reload the app to load videos.")}{" "}
+                <button type="button" class="btn btn--sm" onClick={() => location.reload()}>
+                  {t("embeds.reload", "Reload")}
+                </button>
+              </p>
+            )}
           </section>
 
           <div class="dialog-actions">

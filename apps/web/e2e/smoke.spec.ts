@@ -9,6 +9,7 @@ test("page carries the CSP meta tag", async ({ page }) => {
   await page.goto("/");
   const csp = await page
     .locator('meta[http-equiv="Content-Security-Policy"]')
+    .first() // the build-time policy; a second one (frames off) is added at startup
     .getAttribute("content");
   expect(csp).toContain("default-src 'self'");
   expect(csp).not.toContain("unsafe-inline");

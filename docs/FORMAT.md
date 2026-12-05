@@ -414,7 +414,7 @@ Links to web pages are ordinary Markdown; this convention adds no syntax for the
 
 **Opening.** A URL may be opened only if it starts with `http://`, `https://` or `mailto:` (any case) and has no control character; anything else (`javascript:`, `data:`, `file:`, relative paths such as `other.md`) is shown as text with its URL visible and cannot be opened. An opened URL always goes outside the app: a new browser tab without access to the app (`noopener`, `noreferrer`) on the web, the system browser on desktop. A click on a link inside a note never navigates the app window.
 
-**No requests.** Postapad does not fetch anything a note points to: no page titles, previews, icons or remote images. A remote image is shown as a link. Fetching a link preview, if ever offered, is opt-in, off by default and listed in [SECURITY.md](SECURITY.md).
+**No requests.** Postapad does not fetch anything a note points to: no page titles, previews, icons or remote images. A remote image is shown as a link. The optional link preview (off by default) shows only the link text and the URL's host, without fetching. Optional video embeds (off by default, YouTube and Vimeo) load a player only after a click on that embed; the note keeps the plain link. Fetching a link preview, if ever offered, is opt-in, off by default and listed in [SECURITY.md](SECURITY.md).
 
 #### 6.3.7 Split and merge views (informative)
 

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.17.0",
+    "date": "2026-12-05",
+    "en": "The shared settings know two new opt-in switches, link previews and video embeds; both are off unless turned on.",
+    "ko": "공유 설정에 링크 미리보기와 동영상 임베드라는 두 가지 선택 스위치가 추가되었습니다. 켜지 않으면 둘 다 꺼져 있습니다."
+  },
+  {
     "version": "0.16.0",
     "date": "2026-12-05",
     "en": "Added a search query parser with the operators label:, topic:, color:, after:, before:, is: and has:, negation with a leading minus, quoted values and local-time dates with optional offsets.",

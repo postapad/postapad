@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.36.0",
+    "date": "2026-12-05",
+    "en": "New optional link previews and video embeds, both off by default (Settings > Links and embeds). Link previews list the links of the open note under the editor as cards with the link text you wrote and the site name; nothing is downloaded. With video embeds on, YouTube and Vimeo links get a player that loads only when you click it (YouTube in its privacy-enhanced mode); loading one connects to that site. While embeds are off, the app blocks every embedded frame. Links open in a new window, and your notes keep plain links.",
+    "ko": "링크 미리보기와 동영상 임베드를 선택해서 쓸 수 있습니다. 둘 다 기본으로 꺼져 있습니다(설정 > 링크와 임베드). 링크 미리보기는 열린 노트의 링크를 편집기 아래에 카드로 보여 주며, 직접 쓴 링크 글과 사이트 이름만 표시하고 아무것도 내려받지 않습니다. 동영상 임베드를 켜면 YouTube와 Vimeo 링크에 클릭해야만 불러오는 플레이어가 붙습니다(YouTube는 개인정보 보호 강화 모드). 플레이어를 불러오면 해당 사이트에 연결합니다. 임베드가 꺼져 있는 동안 앱은 모든 삽입 프레임을 차단합니다. 링크는 새 창에서 열리고, 노트에는 일반 링크가 그대로 남습니다."
+  },
+  {
     "version": "0.35.2",
     "date": "2026-12-05",
     "en": "WYSIWYG view fixes: deleting all the text of a link now removes the whole link instead of leaving an invisible one behind. Deleting the space between two bold (or italic, strikethrough, code) words joins them into one instead of showing stray asterisks. Right after bold text the Bold button is off and pressing it continues the bold without changing the text. Typing > or # directly followed by another marker such as - and then a letter no longer hides the first one.",
