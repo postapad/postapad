@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.21.1",
+    "date": "2026-12-05",
+    "en": "The window's title bar colour now follows the app bar in light, dark and high contrast modes, both at start-up and when the theme changes, so the browser frame or an installed app's title bar matches the app.",
+    "ko": "창의 제목 표시줄 색이 이제 라이트, 다크, 고대비 모드에서 앱 상단 막대 색을 따르며, 시작할 때와 테마를 바꿀 때 모두 적용됩니다. 그래서 브라우저 테두리나 설치된 앱의 제목 표시줄이 앱과 어울립니다."
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-05",
     "en": "Groups now appear in the sidebar. Open a group's menu (right-click, the Menu key, Shift+F10 or the ... button) and choose Delete group: after a confirmation that shows how many notes are affected, the notes move to the Trash, where you can restore them. In the Trash, Restore group brings the notes and their folders back in one step.",

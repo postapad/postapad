@@ -52,3 +52,38 @@ test("icon buttons have accessible names and tooltips", async ({ page }) => {
   await expect(button).toBeVisible();
   await expect(button).toHaveAttribute("title", "New note");
 });
+
+test("theme-color follows the app bar: boot, dark toggle from another window, system scheme, high contrast", async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("seeded")) {
+      localStorage.setItem("postapad:settings", '{"theme":"light"}');
+      sessionStorage.setItem("seeded", "1");
+    }
+  });
+  await page.goto("/");
+  const meta = page.locator('meta[name="theme-color"]');
+  await expect(meta).toHaveAttribute("content", "#f7f8fa");
+
+  // Another window changes the setting; the storage event reaches this window (same path as a toggle elsewhere).
+  const other = await context.newPage();
+  await other.goto("/");
+  const set = (v: string) =>
+    other.evaluate((x: string) => localStorage.setItem("postapad:settings", x), v);
+  await set('{"theme":"dark"}');
+  await expect(meta).toHaveAttribute("content", "#252a30");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+  await set('{"theme":"dark","highContrast":true}');
+  await expect(meta).toHaveAttribute("content", "#000000");
+
+  // System: the bar follows the OS scheme without any stored change.
+  await set('{"theme":"system"}');
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(meta).toHaveAttribute("content", "#f7f8fa");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(meta).toHaveAttribute("content", "#252a30");
+  await other.close();
+});

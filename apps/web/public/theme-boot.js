@@ -15,4 +15,16 @@
   if (s.highContrast === true) root.setAttribute("data-contrast", "high");
   var f = typeof s.fontScale === "number" ? s.fontScale : 1;
   if (f >= 0.8 && f <= 2) root.style.setProperty("--font-scale", String(f));
+  // Browser theme-color = app bar colour (--app-bar-bg). Same values as APP_BAR_COLORS in src/appearance/appearance.ts.
+  var BAR = { light: "#f7f8fa", dark: "#252a30", hcLight: "#ffffff", hcDark: "#000000" };
+  var theme = root.getAttribute("data-theme");
+  var dark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof matchMedia === "function" &&
+      matchMedia("(prefers-color-scheme: dark)").matches);
+  var bar =
+    s.highContrast === true ? (dark ? BAR.hcDark : BAR.hcLight) : dark ? BAR.dark : BAR.light;
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", bar);
 })();

@@ -16,7 +16,7 @@ body {
 .shell-top {
   flex: none;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
+  background: var(--app-bar-bg);
 }
 .shell-main {
   flex: 1;

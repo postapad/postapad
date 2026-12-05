@@ -142,6 +142,8 @@
   --bg: var(--gray-100);
   --surface: var(--gray-0);
   --surface-2: var(--gray-50);
+  /* The app bar (menubar strip). Its resolved colour is also the browser theme-color (appearance.ts). */
+  --app-bar-bg: var(--surface-2);
   --surface-3: var(--gray-100);
   --surface-raised: var(--gray-0);
   --border: var(--gray-200);

@@ -58,6 +58,58 @@ export function applyAppearance(root: HTMLElement, a: Appearance): void {
   root.style.setProperty("--font-scale", String(a.fontScale));
 }
 
+/**
+ * Browser theme-color per effective scheme and contrast. These are the app bar colour (--app-bar-bg, which is
+ * --surface-2) in each mode. public/theme-boot.js carries the same values for the first paint; a unit test keeps them equal.
+ */
+export const APP_BAR_COLORS = {
+  light: "#f7f8fa",
+  dark: "#252a30",
+  hcLight: "#ffffff",
+  hcDark: "#000000",
+} as const;
+
+/** "rgb(r, g, b)" (comma or space form, opaque) to "#rrggbb"; null for anything else (e.g. a transparent fallback). */
+export function toHexColor(css: string): string | null {
+  const m =
+    /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+(?:1|1\.0+|100%))?\s*\)$/.exec(
+      css.trim(),
+    );
+  if (!m) return null;
+  return "#" + [m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("");
+}
+
+let probe: HTMLElement | null = null;
+/** Resolves the app bar token to a real colour through a hidden element (the token may be color-mix()). */
+function resolveAppBar(doc: Document): string | null {
+  if (!probe) {
+    probe = doc.createElement("span");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.position = "absolute";
+    probe.style.visibility = "hidden";
+    probe.style.pointerEvents = "none";
+    doc.documentElement.append(probe);
+  }
+  probe.style.backgroundColor = "var(--app-bar-bg)";
+  return toHexColor(getComputedStyle(probe).backgroundColor);
+}
+
+/**
+ * Writes the resolved app bar colour to <meta name="theme-color">, so the browser and an installed app's title bar
+ * match the bar. Skips the write when the token does not resolve (stylesheet not yet applied): the boot value stays.
+ */
+export function syncThemeColor(doc: Document = document): void {
+  const hex = resolveAppBar(doc);
+  if (!hex) return;
+  let meta = doc.querySelector('meta[name="theme-color"]');
+  if (!meta) {
+    meta = doc.createElement("meta");
+    meta.setAttribute("name", "theme-color");
+    doc.head.append(meta);
+  }
+  if (meta.getAttribute("content") !== hex) meta.setAttribute("content", hex);
+}
+
 let started = false;
 /** Applies the stored appearance now (module evaluation, before the first render) and follows other windows. */
 export function initAppearance(): void {
@@ -68,6 +120,15 @@ export function initAppearance(): void {
     if (e.key === SETTINGS_KEY || e.key === null)
       applyAppearance(document.documentElement, readStoredAppearance());
   });
+  syncThemeColor();
+  // Any writer of the theme attributes (this module, the settings apply-effects) and an OS light/dark switch.
+  new MutationObserver(() => syncThemeColor()).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "data-accent", "data-contrast"],
+  });
+  globalThis
+    .matchMedia?.("(prefers-color-scheme: dark)")
+    .addEventListener("change", () => syncThemeColor());
 }
 
 initAppearance();
