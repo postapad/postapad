@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-05",
+    "en": "New command palette: press Ctrl+K (Cmd+K on Mac) or choose View > Command palette to search every available command by name, including Korean names, and run it with Enter. Commands you use most appear first.",
+    "ko": "명령 팔레트가 추가되었습니다. Ctrl+K(Mac은 Cmd+K)를 누르거나 보기 > 명령 팔레트를 선택하면 사용할 수 있는 모든 명령을 이름(한글 포함)으로 검색하고 Enter로 실행합니다. 자주 쓰는 명령이 먼저 표시됩니다."
+  },
+  {
     "version": "0.5.0",
     "date": "2026-12-05",
     "en": "New app layout: a menu bar (File, Edit, View, Help), a resizable sidebar and an editor area. Press ? for the keyboard shortcut list; Ctrl+= / Ctrl+- / Ctrl+0 change the interface size. Shortcuts are paused while you compose text with a Korean or other input method.",

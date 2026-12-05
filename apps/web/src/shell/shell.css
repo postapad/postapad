@@ -196,3 +196,47 @@ body {
   justify-content: flex-end;
   margin-top: 12px;
 }
+
+.palette {
+  width: min(560px, 92vw);
+  max-width: 92vw;
+  margin-top: 12vh;
+  margin-bottom: auto;
+}
+.palette-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 14px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px 8px 0 0;
+}
+.palette-list {
+  max-height: 50vh;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.palette-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.palette-item[aria-selected="true"] {
+  background: var(--hover);
+}
+.palette-key {
+  color: var(--text-muted);
+}
+.palette-empty {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--text-muted);
+}

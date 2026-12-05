@@ -91,3 +91,90 @@ test("Korean UI strings", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("menuitem", { name: "파일" })).toBeVisible();
 });
+
+test.describe("command palette", () => {
+  test("opens with Ctrl+K, filters, runs a command and returns focus", async ({ page }) => {
+    await page.goto("/");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    const splitter = page.getByTestId("splitter");
+    await splitter.focus();
+    await page.keyboard.press("Control+k");
+    await expect(palette).toBeVisible();
+    const input = palette.getByRole("combobox");
+    await expect(input).toBeFocused();
+    // disabled placeholders are not listed
+    await expect(palette.getByText("New note")).toHaveCount(0);
+
+    await input.fill("sidebar");
+    const items = palette.getByTestId("palette-item");
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toContainText("Show sidebar");
+    await expect(items.first().locator("kbd")).toHaveText(/Ctrl\+\\|Cmd\+\\/);
+    await page.keyboard.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(page.getByTestId("sidebar")).toBeHidden();
+
+    // Esc closes and focus returns to the previous element
+    await page.keyboard.press("Control+\\");
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await page.getByTestId("splitter").focus();
+    await page.keyboard.press("Control+k");
+    await expect(palette).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette).toBeHidden();
+    await expect(page.getByTestId("splitter")).toBeFocused();
+
+    // most used first with an empty query
+    await page.keyboard.press("Control+k");
+    await expect(palette.getByTestId("palette-item").first()).toContainText("Show sidebar");
+    await page.keyboard.press("ArrowDown");
+    await expect(palette.getByTestId("palette-item").nth(1)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  test("opens from the View menu", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("menuitem", { name: "View" }).click();
+    await page.getByRole("menuitem", { name: /Command palette/ }).click();
+    await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+  });
+
+  test("Enter during an IME composition does not run a command", async ({ page }) => {
+    await page.goto("/");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await page.getByTestId("splitter").focus();
+    await page.keyboard.press("Control+k");
+    const input = palette.getByRole("combobox");
+    await input.fill("sidebar");
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await input.evaluate((el) => {
+      el.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          bubbles: true,
+          cancelable: true,
+          isComposing: true,
+        }),
+      );
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Process",
+          keyCode: 229,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await expect(palette).toBeVisible();
+    await expect(page.getByTestId("sidebar")).toBeVisible();
+    await input.evaluate((el) =>
+      el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })),
+    );
+    await page.keyboard.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(page.getByTestId("sidebar")).toBeHidden();
+  });
+});

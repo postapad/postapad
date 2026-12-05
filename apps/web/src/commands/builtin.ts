@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { getSettings, setSettings, uiScaleAvailable } from "../settings";
 import { stepScale } from "./keymap";
 import { registerCommand, registerMenu, registerMenuItems } from "./registry";
-import { setShortcutsOpen } from "./ui";
+import { setPaletteOpen, setShortcutsOpen } from "./ui";
 
 export const MENU = { file: "file", edit: "edit", view: "view", help: "help" } as const;
 
@@ -37,6 +37,12 @@ export function registerBuiltinCommands(): void {
     enabled: () => false,
   });
 
+  registerCommand({
+    id: "view.commandPalette",
+    title: () => t("cmd.view.commandPalette", "Command palette"),
+    shortcut: "Mod+K",
+    run: () => setPaletteOpen(true),
+  });
   registerCommand({
     id: "view.toggleSidebar",
     title: () => t("cmd.view.toggleSidebar", "Show sidebar"),
@@ -81,6 +87,8 @@ export function registerBuiltinCommands(): void {
   registerMenuItems(MENU.file, ["file.newNote"]);
   registerMenuItems(MENU.edit, ["edit.undo", "edit.redo"]);
   registerMenuItems(MENU.view, [
+    "view.commandPalette",
+    "-",
     "view.toggleSidebar",
     "-",
     "view.zoomIn",

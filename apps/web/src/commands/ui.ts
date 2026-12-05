@@ -12,6 +12,23 @@ export function setShortcutsOpen(v: boolean): void {
   notify();
 }
 
+let paletteOpen = false;
+export const isPaletteOpen = (): boolean => paletteOpen;
+export function setPaletteOpen(v: boolean): void {
+  if (paletteOpen === v) return;
+  paletteOpen = v;
+  notify();
+}
+export function usePaletteOpen(): boolean {
+  const [v, setV] = useState(paletteOpen);
+  useEffect(() => {
+    const fn = () => setV(paletteOpen);
+    listeners.add(fn);
+    return () => void listeners.delete(fn);
+  }, []);
+  return v;
+}
+
 export function useShortcutsOpen(): boolean {
   const [v, setV] = useState(shortcutsOpen);
   useEffect(() => {

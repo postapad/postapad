@@ -5,6 +5,7 @@ import { useCommandState } from "../commands/platform";
 import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import { IconButton } from "../icons/IconButton";
 import { MenuBar } from "./MenuBar";
+import { CommandPalette } from "./CommandPalette";
 import { ShortcutDialog } from "./ShortcutDialog";
 
 const STEP = 16;
@@ -112,6 +113,7 @@ export function Shell() {
         </main>
       </div>
       <ShortcutDialog />
+      <CommandPalette />
     </div>
   );
 }

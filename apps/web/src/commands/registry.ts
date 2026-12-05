@@ -1,6 +1,7 @@
 // Command registry: one definition drives the menubar, the shortcut dialog and (later) toolbar and palette.
 // Titles are functions so t() is evaluated at render time and follows the UI language.
 import type { KeyBinding } from "./keymap";
+import { noteCommandUse } from "./usage";
 
 export interface Command {
   id: string;
@@ -103,6 +104,7 @@ export async function runCommand(id: string): Promise<boolean> {
   if (!c || !isEnabled(c)) return false;
   try {
     await c.run();
+    noteCommandUse(id);
     return true;
   } catch (err) {
     console.warn(`command ${id} failed`, err);
