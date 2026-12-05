@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.53.1",
+    "date": "2026-12-06",
+    "en": "Reloading or closing the page right after you stop typing no longer leaves an extra \"Recovered\" copy of the note behind when the save finished late.",
+    "ko": "글을 멈춘 직후 페이지를 새로 고치거나 닫아도, 저장이 늦게 끝났을 때 \"Recovered\" 사본 메모가 따로 생기지 않습니다."
+  },
+  {
     "version": "0.53.0",
     "date": "2026-12-06",
     "en": "Note link follow-ups. After you rename a note, a message offers Update link texts (also in the Notes menu and command palette): it lists the notes whose links still show the old title and changes only those link texts after you confirm. Insert > Convert title link to ID link turns the [[title]] at the caret into an ID link, and Convert all title links does it for the whole note (a title shared by several notes asks which one). In the WYSIWYG view, Backspace and Delete no longer remove the hidden start or end of a link without the link itself. A link with no text shows the current title of its note. Ctrl/Cmd+click on a link to a note in the Trash offers Restore and open.",
