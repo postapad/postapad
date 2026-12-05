@@ -281,6 +281,31 @@ export async function linkReport(req) {
   };
 }
 
+/**
+ * Backlink index report for `{ notes: [{ key, id, title, trashed, body }], targets }`: how each
+ * target resolves, the backlinks of every note (source and UTF-16 offset) and the broken links
+ * (FORMAT.md 6.3.4-6.3.5).
+ */
+export async function backlinksReport(req) {
+  const core = await loadCore();
+  const ix = core.createBacklinkIndex(
+    req.notes.map((n) => ({
+      key: n.key,
+      id: n.id,
+      title: n.title,
+      trashed: n.trashed,
+      links: core.findLinks(n.body).notes,
+    })),
+  );
+  const pos = (b) => ({ source: b.source, from: b.link.from });
+  return {
+    size: ix.size,
+    resolve: req.targets.map((t) => ix.resolve(t)),
+    backlinks: req.notes.map((n) => ix.backlinks(n.key).map(pos)),
+    broken: ix.broken().map((b) => ({ ...pos(b), state: b.state })),
+  };
+}
+
 /** One batch request (same protocol as `postapad debug batch`). */
 export async function runRequest(req) {
   if (req.cmd === "parse") return parseReport(req.text, req.labels ?? []);
@@ -288,5 +313,6 @@ export async function runRequest(req) {
   if (req.cmd === "labels") return labelsReport(req);
   if (req.cmd === "name") return nameReport(req);
   if (req.cmd === "link") return linkReport(req);
+  if (req.cmd === "backlinks") return backlinksReport(req);
   return { error: `unknown cmd ${req.cmd}` };
 }

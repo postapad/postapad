@@ -90,3 +90,43 @@ export function generateLinkCase(seed, i) {
     },
   };
 }
+
+const IDS = [
+  "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+  "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+  "7ZZZZZZZZZZZZZZZZZZZZZZZZZ",
+];
+const TITLES = ["Alpha", "alpha ", "ALPHA", "Beta", "한글", "é", "é", "", "😀", "ǅ", "ß", "SS"];
+const KEYS = ["a", "b", "c", "d", "\u{1F600}", "～", "x/y.md", "B", "é"];
+
+/** Backlink index request `i` of run `seed`: a few notes with links among them (FORMAT.md 6.3.4-6.3.5). */
+export function generateBacklinksCase(seed, i) {
+  const r = makeRng(caseSeed(seed, i) ^ 0x626c6b73);
+  const target = () => {
+    if (r.chance(0.5)) {
+      const id = r.pick(IDS);
+      return { kind: "id", id: r.chance(0.5) ? id : id.toLowerCase() };
+    }
+    return { kind: "title", title: r.pick(TITLES) };
+  };
+  const linkText = () => {
+    const t = target();
+    const inside = t.kind === "id" ? t.id : r.pick(["", " ", "\t"]) + t.title + r.pick(["", " "]);
+    const tail = r.chance(0.3) ? "|" + pieces(r, 2) : r.chance(0.2) ? "#" + pieces(r, 2) : "";
+    return "[[" + inside + tail + "]]";
+  };
+  const keys = [...KEYS].sort(() => r.int(3) - 1).slice(0, 2 + r.int(4));
+  const notes = keys.map((key) => {
+    let body = "";
+    for (let n = r.int(5); n > 0; n--) body += pieces(r, 2) + linkText() + r.pick(["", " ", "\n"]);
+    return {
+      key,
+      id: r.chance(0.15) ? null : r.pick(IDS),
+      title: r.pick(TITLES),
+      trashed: r.chance(0.25),
+      body,
+    };
+  });
+  const targets = Array.from({ length: 4 }, target);
+  return { index: i, name: { cmd: "backlinks", notes, targets } };
+}

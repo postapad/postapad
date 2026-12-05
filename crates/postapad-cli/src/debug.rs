@@ -18,8 +18,8 @@ use postapad_core::format::{
     remove_metadata_key, resolve_collision, sanitize_title, serialize_note, set_metadata_value,
 };
 use postapad_core::links::{
-    FormatNoteLinkOptions, NoteLinkTarget, find_links, format_note_link, format_quote,
-    is_openable_url,
+    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_links, format_note_link,
+    format_quote, is_openable_url,
 };
 use postapad_core::utf16_len;
 use postapad_core::vault::{
@@ -423,6 +423,59 @@ fn link_report(req: &Value) -> Value {
     })
 }
 
+/// Backlink index report for `{ notes: [{ key, id, title, trashed, body }], targets }` (the shape of
+/// `backlinksReport` in `scripts/lib/debug-json.mjs`).
+fn backlinks_report(req: &Value) -> Result<Value, String> {
+    let notes = req["notes"].as_array().ok_or("missing notes")?;
+    let mut ix = BacklinkIndex::new();
+    let mut offsets = std::collections::HashMap::new();
+    for n in notes {
+        let body = str_of(n, "body")?;
+        let key = str_of(n, "key")?.to_string();
+        offsets.insert(key.clone(), U16Offsets::new(body));
+        ix.update(LinkSource {
+            key,
+            id: n["id"].as_str().map(str::to_string),
+            title: str_of(n, "title")?.to_string(),
+            trashed: n["trashed"].as_bool() == Some(true),
+            links: find_links(body).notes,
+        });
+    }
+    let pos = |source: &str, from: usize| json!({"source": source, "from": offsets.get(source).map_or(-1, |u| u.at(from))});
+    let mut resolve = Vec::new();
+    for t in req["targets"].as_array().ok_or("missing targets")? {
+        let target = if t["kind"] == "id" {
+            NoteLinkTarget::Id(str_of(t, "id")?.to_string())
+        } else {
+            NoteLinkTarget::Title(str_of(t, "title")?.to_string())
+        };
+        let r = ix.resolve(&target);
+        resolve.push(json!({"state": r.state.as_str(), "keys": r.keys}));
+    }
+    let backlinks: Vec<Value> = notes
+        .iter()
+        .map(|n| {
+            let key = n["key"].as_str().unwrap_or("");
+            Value::Array(
+                ix.backlinks(key)
+                    .iter()
+                    .map(|b| pos(&b.source, b.link.from))
+                    .collect(),
+            )
+        })
+        .collect();
+    let broken: Vec<Value> = ix
+        .broken()
+        .iter()
+        .map(|b| {
+            let mut v = pos(&b.source, b.link.from);
+            v["state"] = json!(b.state.as_str());
+            v
+        })
+        .collect();
+    Ok(json!({"size": ix.len(), "resolve": resolve, "backlinks": backlinks, "broken": broken}))
+}
+
 /// One batch request: `{ "cmd": "parse", "text", "labels" }`, `{ "cmd": "edit", ... }`,
 /// `{ "cmd": "labels", "text", "write" }`, `{ "cmd": "name", ... }` or `{ "cmd": "link", ... }`.
 fn run_request(req: &Value) -> Result<Value, String> {
@@ -432,6 +485,7 @@ fn run_request(req: &Value) -> Result<Value, String> {
         "labels" => labels_report(req),
         "name" => name_report(req),
         "link" => Ok(link_report(req)),
+        "backlinks" => backlinks_report(req),
         other => Err(format!("unknown cmd {other}")),
     }
 }

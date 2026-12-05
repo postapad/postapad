@@ -20,7 +20,8 @@ use postapad_core::format::{
     resolve_collision, sanitize_title, serialize_note, set_metadata_value, update_metadata,
 };
 use postapad_core::links::{
-    FormatNoteLinkOptions, NoteLinkTarget, find_links, format_note_link, is_openable_url,
+    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_links, format_note_link,
+    is_openable_url,
 };
 use postapad_core::vault::{
     LabelsFileLabel, LabelsFileParse, LabelsFileStatus, parse_labels_file, resolve_labels,
@@ -640,6 +641,76 @@ fn check_links_write(c: &Value) -> Check {
     )
 }
 
+fn check_links_resolve(c: &Value) -> Check {
+    let notes = c["notes"].as_array().expect("notes");
+    let mut offsets = BTreeMap::new();
+    let mut ix = BacklinkIndex::new();
+    for n in notes {
+        let body = str_of(n, "body");
+        offsets.insert(str_of(n, "key").to_string(), utf16_table(body));
+        ix.update(LinkSource {
+            key: str_of(n, "key").to_string(),
+            id: opt_str(&n["id"]),
+            title: str_of(n, "title").to_string(),
+            trashed: n["trashed"].as_bool().unwrap_or(false),
+            links: find_links(body).notes,
+        });
+    }
+    let from16 = |source: &str, from: usize| offsets[source][from];
+    for w in c["resolve"].as_array().expect("resolve") {
+        let t = &w["target"];
+        let target = if t["kind"] == "id" {
+            NoteLinkTarget::Id(str_of(t, "id").to_string())
+        } else {
+            NoteLinkTarget::Title(str_of(t, "title").to_string())
+        };
+        let got = ix.resolve(&target);
+        eq("state", got.state.as_str(), str_of(w, "state"))?;
+        eq("keys", got.keys, strings(&w["keys"]))?;
+    }
+    for n in notes {
+        let key = str_of(n, "key");
+        let want: Vec<(String, usize)> = c["backlinks"]
+            .as_array()
+            .expect("backlinks")
+            .iter()
+            .filter(|b| b["key"] == key)
+            .flat_map(|b| b["links"].as_array().expect("links").iter())
+            .map(|l| (str_of(l, "source").to_string(), num(l, "from")))
+            .collect();
+        let got: Vec<(String, usize)> = ix
+            .backlinks(key)
+            .into_iter()
+            .map(|b| (b.source.clone(), from16(&b.source, b.link.from)))
+            .collect();
+        eq("backlinks", got, want)?;
+    }
+    let got: Vec<(String, usize, String)> = ix
+        .broken()
+        .into_iter()
+        .map(|b| {
+            (
+                b.source.clone(),
+                from16(&b.source, b.link.from),
+                b.state.as_str().to_string(),
+            )
+        })
+        .collect();
+    let want: Vec<(String, usize, String)> = c["broken"]
+        .as_array()
+        .expect("broken")
+        .iter()
+        .map(|b| {
+            (
+                str_of(b, "source").to_string(),
+                num(b, "from"),
+                str_of(b, "state").to_string(),
+            )
+        })
+        .collect();
+    eq("broken", got, want)
+}
+
 fn run_links_corpus(r: &mut Runner) {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/links");
     let manifest: Value =
@@ -663,8 +734,9 @@ fn run_links_corpus(r: &mut Runner) {
             )
         });
     }
-    if let Some(cases) = manifest["resolve"].as_array() {
-        assert!(cases.is_empty(), "resolve cases need a runner");
+    for c in manifest["resolve"].as_array().expect("resolve") {
+        let name = format!("links-resolve/{}", str_of(c, "id"));
+        r.case("links-resolve", name, |_| check_links_resolve(c));
     }
 }
 

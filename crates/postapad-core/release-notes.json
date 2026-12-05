@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.5.0",
+    "date": "2026-12-05",
+    "en": "Adds the backlink index (resolving note links to ok, ambiguous, trashed or missing, backlinks and broken links) matching the TypeScript core. No visible change in the app yet.",
+    "ko": "TypeScript 코어와 동일한 백링크 색인(노트 링크의 ok/ambiguous/trashed/missing 판정, 백링크, 끊어진 링크)을 추가합니다. 앱에는 아직 보이는 변화가 없습니다."
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-05",
     "en": "Added the same label rename as the TypeScript code (every [old] and ~~[old]~~ becomes the new name, byte for byte), checked by the same test files. No visible change in the app yet.",
