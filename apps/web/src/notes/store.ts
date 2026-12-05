@@ -10,6 +10,10 @@
 //                                        a conflict-safe editor. Rejects with StorageError (`conflict`, ...).
 // The editor never parses or rewrites frontmatter itself; metadata edits go through updateMetadata.
 // The index follows the backend's change events, so edits made anywhere update the list.
+//
+// Startup is two steps so a large vault shows its list at once: the index is built from the storage summaries
+// (no note text; `ready`), then the texts are read in chunks in the background for search (`indexed`). Until
+// then a search matches unindexed notes by title only and the sidebar says it is still reading notes.
 import {
   StorageError,
   createNoteText,
@@ -25,15 +29,19 @@ import { createBackend } from "./backend";
 import {
   buildEntry,
   countViews,
+  entryFromSummary,
   selectNotes,
+  withText,
   type NoteEntry,
   type NoteView,
   type ViewCounts,
 } from "./model";
 
 export interface NotesState {
-  /** The first full index build finished. */
+  /** The first full index build finished (titles, times, flags of every note). */
   ready: boolean;
+  /** Every note's text is in the search index (false while the background read after a (re)load runs). */
+  indexed: boolean;
   view: NoteView;
   /** Committed search text (never a half-composed IME string). */
   query: string;
@@ -45,7 +53,14 @@ export interface NotesState {
 let backend: StorageBackend | null = null;
 let unwatch: (() => void) | null = null;
 let entries = new Map<string, NoteEntry>();
-let state: NotesState = { ready: false, view: "notes", query: "", selectedId: null, revision: 0 };
+let state: NotesState = {
+  ready: false,
+  indexed: false,
+  view: "notes",
+  query: "",
+  selectedId: null,
+  revision: 0,
+};
 let cache: { key: string; list: NoteEntry[] } | null = null;
 let startPromise: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -159,25 +174,47 @@ async function loadAll(): Promise<void> {
   const b = getBackend();
   const [live, trash] = await Promise.all([b.list(), b.list({ in: "trash" })]);
   const next = new Map<string, NoteEntry>();
-  const fresh = [...live, ...trash];
-  await Promise.all(
-    fresh.map(async (s) => {
-      const old = entries.get(s.id);
-      if (old && old.rev === s.rev) {
-        next.set(s.id, old);
-        return;
-      }
-      try {
-        next.set(s.id, buildEntry(await b.read(s.id)));
-      } catch (err) {
-        console.warn("could not index note", err);
-      }
-    }),
-  );
+  for (const s of [...live, ...trash]) {
+    const old = entries.get(s.id);
+    next.set(s.id, old && old.rev === s.rev ? old : entryFromSummary(s));
+  }
   entries = next;
   if (state.selectedId !== null && !entries.has(state.selectedId))
     state = { ...state, selectedId: null };
-  publish({ ready: true });
+  const run = ++indexRun;
+  publish({ ready: true, indexed: false });
+  void indexTexts(b, run);
+}
+
+/** Notes read per transaction while indexing texts; between chunks the page stays responsive. */
+const INDEX_CHUNK = 500;
+/** Bumped by every full (re)load; an older background indexing run stops. */
+let indexRun = 0;
+
+const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Background step of a (re)load: reads the texts of every entry without a search text, in chunks. */
+async function indexTexts(b: StorageBackend, run: number): Promise<void> {
+  const ids = [...entries.values()].filter((e) => e.haystack === null).map((e) => e.id);
+  try {
+    for (let i = 0; i < ids.length; i += INDEX_CHUNK) {
+      const records = await b.readMany(ids.slice(i, i + INDEX_CHUNK));
+      if (run !== indexRun || backend !== b) return;
+      for (const rec of records) {
+        const cur = rec && entries.get(rec.id);
+        // A note that changed meanwhile is (or will be) rebuilt from its change event.
+        if (rec && cur && cur.haystack === null && cur.rev === rec.rev)
+          entries.set(rec.id, withText(cur, rec.text));
+      }
+      if (state.query !== "") publish(); // a running search sees the notes indexed so far
+      await yieldToEventLoop();
+      if (run !== indexRun || backend !== b) return;
+    }
+  } catch (err) {
+    // Search keeps matching titles of what could not be read; the next (re)load tries again.
+    console.warn("could not index note texts", err);
+  }
+  if (run === indexRun && backend === b) publish({ indexed: true });
 }
 
 // ---- bulk changes ----
@@ -234,8 +271,10 @@ export async function resetNotesForTests(): Promise<void> {
   bulkDepth = 0;
   bulkDirty = false;
   startPromise = null;
+  indexRun++;
   state = {
     ready: false,
+    indexed: false,
     view: "notes",
     query: "",
     selectedId: null,

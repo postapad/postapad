@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.17.0",
+    "date": "2026-12-05",
+    "en": "Large collections of notes open much faster. The note list appears right away even with thousands of notes: titles no longer wait for every note's text to be read, and only the rows you can see are drawn. Search reads the note texts in the background just after the app starts; until that is done, a short notice under the search box says more results may appear. In the note list, the Up and Down arrow keys, Page Up, Page Down, Home and End move between notes. Notes saved by an earlier version are moved to the new storage layout once, the first time this version starts; no note, attachment or label is changed or lost. A tab still running the earlier version is asked to reload.",
+    "ko": "노트가 많아도 훨씬 빨리 열립니다. 노트가 수천 개여도 노트 목록이 바로 나타납니다. 제목을 보여 주기 전에 모든 노트의 텍스트를 읽지 않고, 화면에 보이는 줄만 그립니다. 검색은 앱이 시작된 직후 노트 텍스트를 뒤에서 읽으며, 그동안에는 검색 상자 아래에 결과가 더 나타날 수 있다는 짧은 안내가 보입니다. 노트 목록에서 위/아래 화살표, Page Up, Page Down, Home, End 키로 노트 사이를 이동할 수 있습니다. 이전 버전이 저장한 노트는 이 버전을 처음 시작할 때 한 번 새 저장 구조로 옮겨지며, 노트·첨부 파일·라벨은 바뀌거나 사라지지 않습니다. 이전 버전을 실행 중인 다른 탭에는 새로 고침 안내가 표시됩니다."
+  },
+  {
     "version": "0.16.0",
     "date": "2026-12-05",
     "en": "Importing many files at once is now fast and complete. Importing 3,000 files used to take minutes, and closing or reloading the page before it finished silently left some files out. Now the list updates once at the end, a progress line shows how many files are done, and the browser asks before you leave the page during an import. Every file is either stored or listed in the result with a reason; a file that cannot be stored no longer stops the rest.",

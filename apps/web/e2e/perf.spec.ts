@@ -1,13 +1,14 @@
-// AC-1.9 perf measurement with 10k generated notes (desktop Chromium). Opt-in: PERF=1. Reports numbers, no gate on
+// Large-vault performance measurement with 10k generated notes (desktop Chromium). Opt-in: PERF=1. Reports numbers, no gate on
 // CI timing; the budgets below are only asserted when PERF_ENFORCE=1.
 import type { Page } from "@playwright/test";
 import { generateNotes } from "../../../fixtures/perf/generate";
 import { expect, test } from "./fixtures";
+import { seedNotes } from "./support/seed";
 
 const COUNT = Number(process.env.PERF_NOTES ?? 10_000);
 const RUNS = 10;
 const ENFORCE = process.env.PERF_ENFORCE === "1";
-// AC-1.9: list first page < 200 ms, search < 300 ms p95.
+// Budgets: note list first page < 200 ms, search < 300 ms, both p95.
 const BUDGET = { sidebar: 200, search: 300 };
 
 const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.ceil(xs.length * 0.95) - 1]!;
@@ -18,75 +19,47 @@ test.skip(!process.env.PERF, "opt-in: set PERF=1");
 test.describe.configure({ timeout: 600_000 });
 
 test("10k notes: sidebar open, search, note switch", async ({ page, browserName }, testInfo) => {
-  test.skip(browserName !== "chromium", "AC-1.9 is defined for desktop Chromium");
+  test.skip(browserName !== "chromium", "the budget is defined for desktop Chromium");
   await page.addInitScript(() => {
     (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
   });
   await page.goto("/");
   await page.waitForFunction(() => "__postapadTest" in globalThis && "__postapadEditor" in window);
 
-  // Seed IndexedDB directly (importing 10k files one by one is far slower than the measured paths). One real
-  // note is imported first and its stored row is the template: each generated note is that row with its own
-  // id, text and size, so the row shape always matches what IdbBackend itself wrote.
+  // Seed IndexedDB directly (importing 10k files one by one is far slower than the measured paths).
   const notes = generateNotes(COUNT);
   const seedStart = Date.now();
-  await page.getByTestId("import-input").setInputFiles({
-    name: "template.md",
-    mimeType: "text/markdown",
-    buffer: Buffer.from(notes[0]!.text, "utf8"),
-  });
-  await expect(page.getByTestId("note-row")).toHaveCount(1);
-  const BATCH = 1000;
-  for (let i = 0; i < notes.length; i += BATCH) {
-    await page.evaluate(
-      async ({ batch, first }) => {
-        const db = await new Promise<IDBDatabase>((res, rej) => {
-          const r = indexedDB.open("postapad-notes");
-          r.onsuccess = () => res(r.result);
-          r.onerror = () => rej(r.error);
-        });
-        const tx = db.transaction("notes", "readwrite");
-        const store = tx.objectStore("notes");
-        const all = await new Promise<Record<string, unknown>[]>((res) => {
-          const q = store.getAll();
-          q.onsuccess = () => res(q.result as Record<string, unknown>[]);
-        });
-        const tpl = all[0]!;
-        for (const [k, n] of batch.entries()) {
-          const id = /^---\nid: (\w{26})\n/.exec(n.text)![1]!;
-          const row = {
-            ...tpl,
-            id,
-            textId: id,
-            text: n.text,
-            size: new TextEncoder().encode(n.text).length,
-            modifiedAt: 1_700_000_000_000 + (first + k) * 1000,
-            rev: `perf-${first + k}`,
-          };
-          store.put(row);
-        }
-        await new Promise<void>((res, rej) => {
-          tx.oncomplete = () => res();
-          tx.onerror = () => rej(tx.error);
-        });
-        db.close();
-      },
-      { batch: notes.slice(i, i + BATCH), first: i },
-    );
-  }
+  await seedNotes(
+    page,
+    notes.map((n) => n.text),
+  );
   const seedMs = Date.now() - seedStart;
 
-  // Sidebar open: reload until the first note row is painted.
+  // Sidebar open: reload until the first note row is painted. Then (not part of the budget) the time until the
+  // background read of every note text for search has finished.
   const open: number[] = [];
+  const indexed: number[] = [];
+  const searchReady = () =>
+    page.waitForFunction(
+      () =>
+        (
+          globalThis as unknown as { __postapadTest?: { indexed(): boolean } }
+        ).__postapadTest?.indexed(),
+      undefined,
+      { polling: 10 },
+    );
   for (let r = 0; r < RUNS; r++) {
     const t0 = Date.now();
     await page.reload();
     await page.getByTestId("note-row").first().waitFor();
     await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => res(null))));
     open.push(Date.now() - t0);
+    await searchReady();
+    indexed.push(Date.now() - t0);
   }
 
-  // Search: from typing the (unique-token) query to the single filtered row.
+  // Search (steady state, after the search index is complete): from typing the (unique-token) query to the
+  // single filtered row.
   const search: number[] = [];
   const box = page.getByTestId("note-search");
   for (let r = 0; r < RUNS; r++) {
@@ -123,6 +96,7 @@ test("10k notes: sidebar open, search, note switch", async ({ page, browserName 
     rowsInDom: rows,
     seedMs,
     sidebarOpenMs: { median: median(open), p95: p95(open) },
+    searchIndexReadyMs: { median: median(indexed), p95: p95(indexed) },
     searchMs: { median: median(search), p95: p95(search) },
     noteSwitchMs: { median: median(sw), p95: p95(sw) },
     budgets: BUDGET,

@@ -266,6 +266,7 @@ test("basics", "a closed backend rejects calls with unavailable", async ({ backe
   await backend.close();
   await rejects(backend.list(), "unavailable", "list after close");
   await rejects(backend.read(newId()), "unavailable", "read after close");
+  await rejects(backend.readMany([newId()]), "unavailable", "readMany after close");
   await backend.close(); // idempotent
 });
 
@@ -371,6 +372,86 @@ test("exact text", "summaries reflect the stored text without changing it", asyn
   });
   same(ro.readOnly, "unsupported-version", "readOnly for a newer format version");
 });
+
+test("exact text", "summaries carry the display title of the stored text", async ({ backend }) => {
+  const titled = newId();
+  await backend.create(noteText(titled, "# Heading\n", 'title: "Own: title"\n'));
+  const derived = newId();
+  const created = await backend.create(noteText(derived, "\n# 장보기 목록\n\nbody\n"));
+  same(created.title, "장보기 목록", "create(): title derived from the first heading");
+  const blankOwn = newId();
+  await backend.create(noteText(blankOwn, "first line\n", 'title: "  "\n'));
+  const none = newId();
+  await backend.create(noteText(none, ""));
+
+  const byId = new Map<string, NoteSummary>((await backend.list()).map((s) => [s.id, s]));
+  same(byId.get(titled.toUpperCase())?.title, "Own: title", "frontmatter title");
+  same(byId.get(derived.toUpperCase())?.title, "장보기 목록", "derived title in list()");
+  same(byId.get(blankOwn.toUpperCase())?.title, "first line", "blank frontmatter title -> derived");
+  same(byId.get(none.toUpperCase())?.title, null, "nothing to derive -> null");
+  same((await backend.read(derived)).title, "장보기 목록", "read().title");
+
+  // The title follows every write, also into and out of states without frontmatter.
+  const rev = (await backend.read(none)).rev;
+  const w1 = await backend.write(none, noteText(none, "Now titled\n"), { expectedRev: rev });
+  same(w1.title, "Now titled", "title after write");
+  const w2 = await backend.write(none, "", { expectedRev: w1.rev });
+  same(w2.title, null, "title after writing an empty text");
+  await backend.trash(titled);
+  same(
+    (await backend.list({ in: "trash" })).find((s) => s.id === titled.toUpperCase())?.title,
+    "Own: title",
+    "title of a trashed note",
+  );
+});
+
+test(
+  "exact text",
+  "readMany returns exact texts in request order, null for missing ids",
+  async (ctx) => {
+    const { backend } = ctx;
+    sameJson(await backend.readMany([]), [], "readMany([])");
+    const notes: Array<{ id: string; text: string }> = [];
+    for (const sample of SAMPLES.slice(0, 6)) {
+      const id = newId();
+      const text = sample.text(id);
+      await backend.create(text);
+      notes.push({ id, text });
+    }
+    const trashed = notes[1]!;
+    await backend.trash(trashed.id);
+    const missing = newId();
+    const ids = [notes[3]!.id.toLowerCase(), missing, ...notes.map((n) => n.id), notes[0]!.id];
+    const verify = async (b: StorageBackend, what: string): Promise<void> => {
+      const got = await b.readMany(ids);
+      same(got.length, ids.length, `${what}: one entry per id`);
+      same(got[1], null, `${what}: unknown id -> null`);
+      for (let i = 0; i < ids.length; i++) {
+        if (i === 1) continue;
+        const rec = got[i];
+        check(rec, `${what}: entry ${i} present`);
+        same(rec.id, ids[i]!.toUpperCase(), `${what}: entry ${i} id (request order)`);
+        const single = await b.read(ids[i]!);
+        sameText(rec.text, single.text, `${what}: entry ${i} text equals read()`);
+        same(rec.rev, single.rev, `${what}: entry ${i} rev equals read()`);
+        same(rec.trashedAt, single.trashedAt, `${what}: entry ${i} trashedAt`);
+        same(rec.title, single.title, `${what}: entry ${i} title`);
+      }
+      for (const n of notes) {
+        const rec = got[ids.indexOf(n.id)];
+        sameText(rec?.text ?? "", n.text, `${what}: exact text of ${n.id}`);
+      }
+      check(
+        got[ids.indexOf(trashed.id)]?.trashedAt !== null,
+        `${what}: trashed notes are readable`,
+      );
+    };
+    await verify(backend, "readMany");
+    await rejects(backend.readMany([notes[0]!.id, "nope"]), "invalid-input", "malformed id");
+    const again = await ctx.reopen(backend);
+    if (again) await verify(again, "readMany after reopen");
+  },
+);
 
 // ---- identity
 

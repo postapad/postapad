@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
 import { NOTE_SORTS, getSettings, type NoteSort } from "../settings";
 import { createCompositionTracker } from "../commands/keymap";
@@ -21,6 +21,7 @@ import {
   visibleNotes,
 } from "./store";
 import { useNotes } from "./useNotes";
+import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { ViewsNav } from "../views/ViewsNav";
 import { ImportHost } from "../io";
 
@@ -91,7 +92,17 @@ function SearchBox() {
   );
 }
 
-function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: NoteView }) {
+interface RowProps {
+  e: NoteEntry;
+  selected: boolean;
+  view: NoteView;
+  index: number;
+  count: number;
+  top: number;
+  height: number;
+}
+
+function Row({ e, selected, view, index, count, top, height }: RowProps) {
   const title = e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
   const when = e.trashedAt ?? e.modified;
   const trashed = view === "trash";
@@ -100,7 +111,15 @@ function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: Not
   const act = (fn: () => Promise<unknown>) => () =>
     writable ? void fn().catch((err) => console.warn("note action failed", err)) : undefined;
   return (
-    <li class="note-row" data-selected={selected ? "true" : undefined} data-testid="note-row">
+    <li
+      class="note-row"
+      data-selected={selected ? "true" : undefined}
+      data-testid="note-row"
+      data-index={index}
+      aria-setsize={count}
+      aria-posinset={index + 1}
+      style={{ top: `${top}px`, height: `${height}px` }}
+    >
       <button
         type="button"
         class="note-open"
@@ -169,6 +188,178 @@ function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: Not
   );
 }
 
+/** Rows rendered above and below the visible part of the list. */
+const OVERSCAN = 8;
+/** Row height used until the first row is measured. */
+const DEFAULT_ROW_HEIGHT = 48;
+
+/** Natural height of a row: its tallest child (the row box itself has a fixed height). */
+function measureRow(li: HTMLElement): number {
+  let h = 0;
+  for (const child of Array.from(li.children)) h = Math.max(h, (child as HTMLElement).offsetHeight);
+  return h;
+}
+
+/**
+ * The note list, virtualized: only the rows in view (plus a margin, plus the focused row) are in the DOM, each
+ * positioned at `index * rowHeight` inside a list as tall as all rows. Each row carries its position in the
+ * whole list (`aria-posinset` / `aria-setsize`). Arrow keys, Page Up/Down, Home and End move the focus between
+ * rows, scrolling rows into the DOM as needed.
+ */
+function NoteList({
+  list,
+  selectedId,
+  view,
+}: {
+  list: readonly NoteEntry[];
+  selectedId: string | null;
+  view: NoteView;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewport, setViewport] = useState(() =>
+    typeof window === "undefined" ? 800 : window.innerHeight,
+  );
+  const [focused, setFocused] = useState<number | null>(null);
+  const pendingFocus = useRef<number | null>(null);
+  const measured = useRef<{ el: Element | null; ro: ResizeObserver | null }>({
+    el: null,
+    ro: null,
+  });
+  const count = list.length;
+
+  // Viewport size, and the row height whenever the first row's content changes size (font size, UI zoom).
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver !== "function") return;
+    const ro = new ResizeObserver(() => {
+      setViewport(el.clientHeight);
+      const li = el.querySelector<HTMLElement>(".note-row");
+      const h = li ? measureRow(li) : 0;
+      if (h > 0) setRowHeight(h);
+    });
+    ro.observe(el);
+    measured.current.ro = ro;
+    return () => {
+      ro.disconnect();
+      measured.current = { el: null, ro: null };
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const li = el.querySelector<HTMLElement>(".note-row");
+    if (li) {
+      const h = measureRow(li);
+      if (h > 0 && h !== rowHeight) setRowHeight(h);
+      const content = li.firstElementChild;
+      const m = measured.current;
+      if (m.ro && content && content !== m.el) {
+        if (m.el) m.ro.unobserve(m.el);
+        m.ro.observe(content);
+        m.el = content;
+      }
+    }
+    if (el.clientHeight > 0 && el.clientHeight !== viewport) setViewport(el.clientHeight);
+    if (el.scrollTop !== scrollTop) setScrollTop(el.scrollTop); // clamped after the list shrank
+    const target = pendingFocus.current;
+    if (target !== null) {
+      const btn = el.querySelector<HTMLElement>(`.note-row[data-index="${target}"] .note-open`);
+      if (btn) {
+        pendingFocus.current = null;
+        btn.focus({ preventScroll: true });
+      }
+    }
+  });
+
+  const scrollTo = (index: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    const next = revealOffset(index, rowHeight, el.scrollTop, el.clientHeight || viewport);
+    if (next !== null) {
+      el.scrollTop = next;
+      setScrollTop(el.scrollTop);
+    }
+  };
+
+  // Keep the selected note in view when the selection changes (it may not be rendered yet).
+  useEffect(() => {
+    if (selectedId === null) return;
+    const index = list.findIndex((e) => e.id === selectedId);
+    if (index >= 0) scrollTo(index);
+  }, [selectedId]); // only on selection changes, as before virtualization
+
+  const indexOf = (target: EventTarget | null): number | null => {
+    const li = (target as HTMLElement | null)?.closest?.<HTMLElement>(".note-row[data-index]");
+    const n = li ? Number(li.dataset.index) : NaN;
+    return Number.isInteger(n) ? n : null;
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const from = indexOf(e.target);
+    if (from === null) return;
+    const pageRows = Math.max(
+      1,
+      Math.floor((scroller.current?.clientHeight ?? viewport) / rowHeight),
+    );
+    const to = navigateIndex(e.key, from, count, pageRows);
+    if (to === null) return;
+    e.preventDefault();
+    pendingFocus.current = to;
+    setFocused(to);
+    scrollTo(to);
+  };
+
+  const keep = focused !== null && focused < count ? [focused] : [];
+  const rows = visibleRange({
+    count,
+    rowHeight,
+    scrollTop,
+    viewportHeight: viewport,
+    overscan: OVERSCAN,
+    keep,
+  });
+
+  return (
+    <div
+      class="note-list"
+      ref={scroller}
+      onScroll={(e) => setScrollTop((e.currentTarget as HTMLDivElement).scrollTop)}
+    >
+      <ul
+        class="note-list-items"
+        data-testid="note-list"
+        style={{ height: `${count * rowHeight}px` }}
+        onKeyDown={onKeyDown}
+        onFocusIn={(e) => setFocused(indexOf(e.target))}
+        onFocusOut={(e) => {
+          const next = (e as FocusEvent).relatedTarget as Node | null;
+          if (!next || !(e.currentTarget as HTMLElement).contains(next)) setFocused(null);
+        }}
+      >
+        {rows.map((i) => {
+          const entry = list[i]!;
+          return (
+            <Row
+              key={entry.id}
+              e={entry}
+              selected={entry.id === selectedId}
+              view={view}
+              index={i}
+              count={count}
+              top={i * rowHeight}
+              height={rowHeight}
+            />
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function EmptyState({ view, searching }: { view: NoteView; searching: boolean }) {
   const [title, hint] = searching
     ? [
@@ -203,10 +394,7 @@ export function Sidebar() {
   const list = visibleNotes();
   const counts = viewCounts();
   const sort = getSettings().noteSort;
-  const listRef = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    listRef.current?.querySelector("[data-selected]")?.scrollIntoView?.({ block: "nearest" });
-  }, [st.selectedId]);
+  const searching = st.query.trim() !== "";
 
   return (
     <>
@@ -250,14 +438,15 @@ export function Sidebar() {
         </select>
       </div>
       <ViewsNav />
+      {searching && st.ready && !st.indexed && (
+        <p class="sidebar-status" role="status" data-testid="search-indexing">
+          {t("sidebar.search.indexing", "Still reading notes; more results may appear.")}
+        </p>
+      )}
       {!st.ready ? null : list.length === 0 ? (
-        <EmptyState view={st.view} searching={st.query.trim() !== ""} />
+        <EmptyState view={st.view} searching={searching} />
       ) : (
-        <ul class="note-list" ref={listRef} data-testid="note-list">
-          {list.map((e) => (
-            <Row key={e.id} e={e} selected={e.id === st.selectedId} view={st.view} />
-          ))}
-        </ul>
+        <NoteList list={list} selectedId={st.selectedId} view={st.view} />
       )}
       <ImportHost />
     </>

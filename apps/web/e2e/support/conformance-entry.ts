@@ -4,12 +4,26 @@ import {
   defineStorageConformance,
   type ConformanceHarness,
 } from "@postapad/core/storage/conformance";
-import type { StorageBackend } from "@postapad/core";
+import type { NoteRecord, NoteSummary, StorageBackend } from "@postapad/core";
 import { IdbBackend, type BlobPlacement } from "../../src/storage/idb-backend";
+
+/** What `inspect` reports about a database opened (and upgraded when older) by IdbBackend. */
+export interface Inspection {
+  notes: NoteSummary[];
+  trash: NoteSummary[];
+  records: Array<NoteRecord | null>;
+  groups: string[];
+  labels: string | null;
+  blob: number[] | null;
+  /** Rev of a write made after opening (shows the rev counter carried over). */
+  writeRev: string;
+}
 
 interface Api {
   run(mode: BlobPlacement, key: string): Promise<void>;
   usesOpfs(): Promise<boolean>;
+  /** Opens database `name` with IdbBackend, reads everything, writes `noteId` once, closes. */
+  inspect(name: string, noteId: string, blobName: string): Promise<Inspection>;
 }
 declare global {
   interface Window {
@@ -62,6 +76,31 @@ window.__conformance = {
     const fn = registry.get(mode)?.get(key);
     if (!fn) throw new Error(`Unknown case: ${mode} / ${key}`);
     await fn();
+  },
+  async inspect(name, noteId, blobName) {
+    const b = await IdbBackend.open({ name, blobs: "idb" });
+    try {
+      const notes = await b.list();
+      const trash = await b.list({ in: "trash" });
+      const ids = [...notes, ...trash].map((s) => s.id).sort();
+      const records = await b.readMany(ids);
+      const groups = await b.listGroups();
+      const labels = await b.readVaultFile("labels.json").then(
+        (r) => r.text,
+        () => null,
+      );
+      const blob = await b.getBlob(noteId, blobName).then(
+        (bytes) => Array.from(bytes),
+        () => null,
+      );
+      const current = await b.read(noteId);
+      const written = await b.write(noteId, current.text + "after upgrade\n", {
+        expectedRev: current.rev,
+      });
+      return { notes, trash, records, groups, labels, blob, writeRev: written.rev };
+    } finally {
+      await b.close();
+    }
   },
   async usesOpfs() {
     const probe = await IdbBackend.open({ name: "postapad-conf-probe" });

@@ -1,4 +1,4 @@
-// Deterministic generator for the 10k-note perf fixture (AC-1.9). Pure and DOM-free: same (count, seed) gives
+// Deterministic generator for the 10k-note perf fixture (large-vault performance budget). Pure and DOM-free: same (count, seed) gives
 // the same bytes on every run. All text is invented from the word lists below; nothing comes from real notes.
 
 export interface GeneratedNote {

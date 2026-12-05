@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MemoryBackend, StorageError, parseNote } from "@postapad/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryBackend, StorageError, createNoteText, parseNote, ulid } from "@postapad/core";
 import {
   archiveNote,
   createNote,
+  getEntry,
   getNotesState,
   getText,
   openNote,
@@ -126,5 +127,40 @@ describe("notes store", () => {
     const { text, rev } = await getText(id);
     await saveText(id, text + "x", rev);
     await expect(saveText(id, text + "y", rev)).rejects.toBeInstanceOf(StorageError);
+  });
+});
+
+describe("loading a vault", () => {
+  it("lists from summaries first, then indexes the texts for search in the background", async () => {
+    await resetNotesForTests();
+    const backend = new MemoryBackend();
+    const ids: string[] = [];
+    for (let i = 0; i < 1200; i++) {
+      const id = ulid();
+      ids.push(id);
+      const body = `# Note ${i}\n\nbody tok${i}x\n`;
+      await backend.create(createNoteText({ id, created: "2026-01-01T00:00:00Z" }, body));
+    }
+    const reads: number[] = [];
+    const readMany = backend.readMany.bind(backend);
+    backend.readMany = async (list) => {
+      reads.push(list.length);
+      return readMany(list);
+    };
+    await startNotes(backend);
+    // The list is complete at once, built from summaries alone.
+    expect(getNotesState().ready).toBe(true);
+    expect(visibleNotes()).toHaveLength(1200);
+    expect(getEntry(ids[5]!)!.title).toBe("Note 5");
+    // While texts are read, a search matches titles only.
+    setQuery("note 7");
+    expect(visibleNotes().map((e) => e.title)).toContain("Note 7");
+    setQuery("tok7x");
+    if (!getNotesState().indexed) expect(visibleNotes()).toEqual([]);
+    await vi.waitFor(() => expect(getNotesState().indexed).toBe(true));
+    expect(visibleNotes().map((e) => e.title)).toEqual(["Note 7"]);
+    // In chunks, never one read per note.
+    expect(reads.reduce((a, b) => a + b, 0)).toBe(1200);
+    expect(Math.max(...reads)).toBeLessThanOrEqual(500);
   });
 });

@@ -130,6 +130,7 @@
   "sidebar.empty.trashHint": "삭제한 노트는 복원할 때까지 여기에 남습니다.",
   "sidebar.empty.trashTitle": "휴지통이 비어 있습니다",
   "sidebar.pinned": "고정됨",
+  "sidebar.search.indexing": "아직 노트를 읽는 중이라 결과가 더 나타날 수 있습니다.",
   "sidebar.search.label": "노트 검색",
   "sidebar.search.placeholder": "노트 검색",
   "sidebar.sort.created": "만든 날짜",

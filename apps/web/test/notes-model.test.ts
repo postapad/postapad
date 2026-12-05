@@ -4,12 +4,14 @@ import { MemoryBackend } from "@postapad/core";
 import {
   buildEntry,
   countViews,
+  entryFromSummary,
   formatModified,
   inView,
   normalizeForSearch,
   parseQuery,
   selectNotes,
   sortEntries,
+  withText,
   type NoteEntry,
 } from "../src/notes/model";
 
@@ -124,7 +126,6 @@ describe("search", () => {
       ...base,
       id: `N${i}`,
       haystack: `title ${i}\nlorem ipsum dolor ${i} 한국어 본문`,
-      titleLength: 7,
       modified: i,
     }));
     const t0 = performance.now();
@@ -152,4 +153,31 @@ it("record type is accepted by buildEntry", async () => {
   );
   const rec: NoteRecord = await b.read(id);
   expect(buildEntry(rec).id).toBe(id);
+});
+
+describe("entries from summaries", () => {
+  it("match the full entry except for the search text, which comes later", async () => {
+    const b = new MemoryBackend();
+    const id = ulid();
+    const text = createNoteText(
+      { id, created: "2026-01-01T00:00:00Z", updated: "2026-01-01T00:00:00Z", pinned: true },
+      "# Plan\nbody words",
+    );
+    await b.create(text);
+    const [sum] = await b.list();
+    const quick = entryFromSummary(sum!);
+    const full = buildEntry(await b.read(id));
+    expect({ ...quick, haystack: full.haystack }).toEqual(full);
+    expect(quick.haystack).toBeNull();
+    expect(withText(quick, text)).toEqual(full);
+    expect(entryFromSummary({ ...sum!, title: null }).untitled).toBe(true);
+  });
+
+  it("an entry without search text matches on its title only", async () => {
+    const full = await entry("# Plan\nbody words");
+    const quick: NoteEntry = { ...full, haystack: null };
+    expect(selectNotes([quick], "notes", "modified", "plan")).toEqual([quick]);
+    expect(selectNotes([quick], "notes", "modified", "words")).toEqual([]);
+    expect(selectNotes([full], "notes", "modified", "words")).toEqual([full]);
+  });
 });

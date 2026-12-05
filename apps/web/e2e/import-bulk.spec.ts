@@ -37,7 +37,7 @@ test("importing 3,000 files (150 in WebKit) stores every one, byte-exact", async
       r.onerror = () => rej(r.error);
     });
     const all = await new Promise<{ id: string; text: string }[]>((res) => {
-      const q = db.transaction("notes").objectStore("notes").getAll();
+      const q = db.transaction("texts").objectStore("texts").getAll(); // exact note texts (schema v2)
       q.onsuccess = () => res(q.result as { id: string; text: string }[]);
     });
     db.close();

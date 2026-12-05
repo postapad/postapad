@@ -1,8 +1,21 @@
-// IndexedDB `StorageBackend` (docs/STORAGE.md). One record per note, groups in their own
-// store, attachment bytes in OPFS (IndexedDB ArrayBuffer rows as fallback). Every check
-// runs inside the same IndexedDB transaction as the write that depends on it, so
-// concurrent writers (also from other tabs) cannot interleave between check and write.
-// `MemoryBackend` in core is the behavioural reference.
+// IndexedDB `StorageBackend` (docs/STORAGE.md). Note summaries and note texts are kept apart so a
+// listing never reads texts: the exact text of each note is one row of `texts`; its summary sits in
+// a bucket row of `summaries` (all notes in, or all outside, the trash whose id ends in the same
+// character). Both are always written in the same transaction. Groups have their own store,
+// attachment bytes go to OPFS (IndexedDB ArrayBuffer rows as fallback). Every check runs inside the
+// same IndexedDB transaction as the write that depends on it, so concurrent writers (also from
+// other tabs) cannot interleave between check and write. `MemoryBackend` in core is the
+// behavioural reference.
+//
+// Why buckets: each row read has a fixed cost that dominates small rows. In Chromium, 10k per-note
+// summary rows took ~200 ms to list, 1024 buckets ~45 ms, 32 buckets ~10 ms. With at most 32 rows
+// per trash state, a write rewrites about 1/32 of the summaries (~100 KB at 10k notes).
+//
+// Schema versions (an upgrade runs in the version-change transaction: all or nothing):
+//   1  `notes`: one row per note with the summary fields and the text.
+//   2  `texts` (exact text per note) + `summaries` (summary rows, which gained `title`,
+//      NoteSummary.title, in buckets keyed by trash state + id suffix). The upgrade moves every
+//      v1 row, then drops `notes`; revs, times, groups, trash state and texts are unchanged.
 
 import {
   StorageError,
@@ -45,15 +58,47 @@ export const DEFAULT_DB_NAME = "postapad-notes";
 /** BroadcastChannel that carries change events to other tabs. */
 export const CHANNEL_NAME = "postapad:storage";
 
-const DB_VERSION = 1;
+/** Current schema version; see the header comment. */
+export const DB_VERSION = 2;
 
+/** Summary of a note (inside a `summaries` bucket). The text is in `texts` under the same id. */
 interface NoteRow extends TextFacts {
   readonly id: string;
-  readonly text: string;
   readonly group: GroupPath;
   readonly rev: Rev;
   readonly modifiedAt: EpochMs;
   readonly trashedAt: EpochMs | null;
+}
+
+/**
+ * A `summaries` row: the summaries of the notes outside the trash (`b` = `n` + suffix) or in the trash
+ * (`t` + suffix) whose id ends in that character. Never stored empty.
+ */
+interface BucketRow {
+  readonly b: string;
+  readonly notes: Record<string, NoteRow>;
+}
+
+/** Bucket key prefix of the notes outside (`n`) and inside (`t`) the trash. */
+const LIVE = "n";
+const TRASH = "t";
+
+/** Bucket of a summary row: trash state + the last character of the (upper-case) id. */
+const bucketOf = (row: Pick<NoteRow, "id" | "trashedAt">): string =>
+  (row.trashedAt === null ? LIVE : TRASH) + row.id.slice(-1);
+
+/** Key range of every bucket with the given prefix. */
+const bucketsWith = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, prefix + "\uffff");
+
+/** A version 1 `notes` row. */
+interface V1NoteRow extends Omit<NoteRow, "title"> {
+  readonly text: string;
+}
+
+/** Exact text of a note (store `texts`). */
+interface TextRow {
+  readonly id: string;
+  readonly text: string;
 }
 
 interface GroupRow {
@@ -100,7 +145,7 @@ function vaultRecord(name: VaultFileName, row: VaultFileRow): VaultFileRecord {
   };
 }
 
-type StoreName = "notes" | "groups" | "blobs" | "meta";
+type StoreName = "summaries" | "texts" | "groups" | "blobs" | "meta";
 type WithoutOrigin<E> = E extends unknown ? Omit<E, "origin"> : never;
 type EventBody = WithoutOrigin<StorageEvent>;
 
@@ -143,6 +188,16 @@ function mapError(error: unknown): unknown {
   return error;
 }
 
+/** A summary row without its text row: never written that way; report it instead of inventing a text. */
+function missingText(): StorageError {
+  return new StorageError("unavailable", "The note text is missing from the database.");
+}
+
+/** `record[key]` when it is an own property. */
+function own<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
 function blobInfo(row: BlobRow): BlobInfo {
   return { name: row.name, size: row.size, type: row.type, modifiedAt: row.modifiedAt };
 }
@@ -159,18 +214,56 @@ function summaryOf(row: NoteRow): NoteSummary {
     metadata: row.metadata,
     textId: row.textId,
     readOnly: row.readOnly,
+    title: row.title,
   };
+}
+
+/** Creates the stores of the current schema, or upgrades older ones in place (one transaction). */
+function upgradeSchema(db: IDBDatabase, tx: IDBTransaction, oldVersion: number): void {
+  if (oldVersion < 1) {
+    db.createObjectStore("groups", { keyPath: "key" });
+    const blobs = db.createObjectStore("blobs", { keyPath: ["noteId", "key"] });
+    blobs.createIndex("noteId", "noteId");
+    db.createObjectStore("meta", { keyPath: "k" });
+  }
+  if (oldVersion < 2) {
+    const texts = db.createObjectStore("texts", { keyPath: "id" });
+    const summaries = db.createObjectStore("summaries", { keyPath: "b" });
+    if (oldVersion < 1) return;
+    // Move every version 1 row: its text to `texts`, its summary (plus the new `title`) into its bucket;
+    // then drop the old store. All in this transaction: a failure aborts the upgrade and leaves version 1.
+    const buckets = new Map<string, Record<string, NoteRow>>();
+    const cursor = tx.objectStore("notes").openCursor();
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (c) {
+        const { text, ...rest } = c.value as V1NoteRow;
+        texts.put({ id: rest.id, text } satisfies TextRow);
+        const b = bucketOf(rest);
+        const bucket = buckets.get(b) ?? {};
+        bucket[rest.id] = { ...rest, title: textFacts(text).title };
+        buckets.set(b, bucket);
+        c.continue();
+        return;
+      }
+      for (const [b, notes] of buckets) summaries.put({ b, notes } satisfies BucketRow);
+      db.deleteObjectStore("notes");
+    };
+  }
 }
 
 /** The open transaction handed to a mutation body. Await only these calls inside it. */
 class Tx {
+  /** Buckets read in this transaction; changes are made to these objects, then put. */
+  private readonly buckets = new Map<string, Promise<BucketRow>>();
+
   constructor(private readonly tx: IDBTransaction) {}
 
   get<T>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
     return promisify(this.tx.objectStore(store).get(key)) as Promise<T | undefined>;
   }
-  all<T>(store: StoreName): Promise<T[]> {
-    return promisify(this.tx.objectStore(store).getAll()) as Promise<T[]>;
+  all<T>(store: StoreName, range?: IDBKeyRange): Promise<T[]> {
+    return promisify(this.tx.objectStore(store).getAll(range)) as Promise<T[]>;
   }
   blobsOf(noteId: string): Promise<BlobRow[]> {
     return promisify(
@@ -182,6 +275,56 @@ class Tx {
   }
   delete(store: StoreName, key: IDBValidKey): Promise<unknown> {
     return promisify(this.tx.objectStore(store).delete(key));
+  }
+
+  private bucket(b: string): Promise<BucketRow> {
+    let p = this.buckets.get(b);
+    if (!p) {
+      p = this.get<BucketRow>("summaries", b).then((row) => row ?? { b, notes: {} });
+      this.buckets.set(b, p);
+    }
+    return p;
+  }
+  /** The summary row of a note, if any (it is in one of its two possible buckets). */
+  async note(id: string): Promise<NoteRow | undefined> {
+    const suffix = id.slice(-1);
+    const [live, trash] = await Promise.all([
+      this.bucket(LIVE + suffix),
+      this.bucket(TRASH + suffix),
+    ]);
+    return own(live.notes, id) ?? own(trash.notes, id);
+  }
+  /** Every summary row outside (`trash` false) or inside the trash. */
+  async notesIn(trash: boolean): Promise<NoteRow[]> {
+    const prefix = trash ? TRASH : LIVE;
+    const rows = await this.all<BucketRow>("summaries", bucketsWith(prefix));
+    const out: NoteRow[] = [];
+    for (const row of rows) {
+      const cached = this.buckets.get(row.b);
+      const bucket = cached ? await cached : row;
+      if (!cached) this.buckets.set(row.b, Promise.resolve(row));
+      for (const id in bucket.notes) out.push(bucket.notes[id]!);
+    }
+    return out;
+  }
+  /** Stores a summary row in its bucket (and drops it from the other one when the trash state changed). */
+  async putNote(row: NoteRow): Promise<void> {
+    const target = bucketOf(row);
+    const other = (row.trashedAt === null ? TRASH : LIVE) + target.slice(1);
+    const old = await this.bucket(other);
+    if (own(old.notes, row.id)) await this.removeFrom(old, row.id);
+    const bucket = await this.bucket(target);
+    bucket.notes[row.id] = row;
+    await this.put("summaries", bucket);
+  }
+  /** Removes a summary row. */
+  async deleteNote(row: NoteRow): Promise<void> {
+    await this.removeFrom(await this.bucket(bucketOf(row)), row.id);
+  }
+  private async removeFrom(bucket: BucketRow, id: string): Promise<void> {
+    delete bucket.notes[id];
+    if (Object.keys(bucket.notes).length === 0) await this.delete("summaries", bucket.b);
+    else await this.put("summaries", bucket);
   }
   async nextRev(): Promise<Rev> {
     const row = await this.get<MetaRow>("meta", "rev");
@@ -240,24 +383,19 @@ export class IdbBackend implements StorageBackend {
     if (typeof indexedDB === "undefined") {
       throw new StorageError("unavailable", "IndexedDB is not available.");
     }
+    // The OPFS probe runs alongside the database open (it never rejects; `null` = keep bytes in IndexedDB).
+    const opfs = options.blobs === "idb" ? Promise.resolve(null) : openOpfsBlobStore(name);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const d = request.result;
-        d.createObjectStore("notes", { keyPath: "id" });
-        d.createObjectStore("groups", { keyPath: "key" });
-        const blobs = d.createObjectStore("blobs", { keyPath: ["noteId", "key"] });
-        blobs.createIndex("noteId", "noteId");
-        d.createObjectStore("meta", { keyPath: "k" });
-      };
+      request.onupgradeneeded = (e) =>
+        upgradeSchema(request.result, request.transaction!, e.oldVersion);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
       request.onblocked = () => undefined; // waits until the other tab closes its connection
     }).catch(() => {
       throw new StorageError("unavailable", "The database could not be opened.");
     });
-    const files = options.blobs === "idb" ? null : await openOpfsBlobStore(name);
-    return new IdbBackend(name, db, files, options);
+    return new IdbBackend(name, db, await opfs, options);
   }
 
   /** Deletes a database and its OPFS files. Close every backend on it first. */
@@ -282,17 +420,38 @@ export class IdbBackend implements StorageBackend {
 
   async list(options: ListOptions = {}): Promise<NoteSummary[]> {
     const inTrash = (options.in ?? "notes") === "trash";
-    return this.run(["notes"], "readonly", async (t) => {
-      const rows = await t.all<NoteRow>("notes");
-      return rows.filter((r) => (r.trashedAt !== null) === inTrash).map(summaryOf);
-    });
+    return this.run(["summaries"], "readonly", async (t) =>
+      (await t.notesIn(inTrash)).map(summaryOf),
+    );
   }
 
   async read(id: string): Promise<NoteRecord> {
     const key = normalizeId(id);
-    return this.run(["notes"], "readonly", async (t) => {
+    return this.run(["summaries", "texts"], "readonly", async (t) => {
       const row = await this.getNote(t, key);
-      return { ...summaryOf(row), text: row.text };
+      return { ...summaryOf(row), text: await this.getText(t, key) };
+    });
+  }
+
+  async readMany(ids: readonly string[]): Promise<Array<NoteRecord | null>> {
+    const keys = ids.map((id) => normalizeId(id));
+    if (keys.length === 0) {
+      this.assertOpen();
+      return [];
+    }
+    return this.run(["summaries", "texts"], "readonly", async (t) => {
+      // Issue every request at once (one transaction, one snapshot), then collect.
+      const rows = keys.map((key) => t.note(key));
+      const texts = keys.map((key) => t.get<TextRow>("texts", key));
+      const out: Array<NoteRecord | null> = [];
+      for (let i = 0; i < keys.length; i++) {
+        const row = await rows[i]!;
+        const text = await texts[i]!;
+        if (!row) out.push(null);
+        else if (!text) throw missingText();
+        else out.push({ ...summaryOf(row), text: text.text });
+      }
+      return out;
     });
   }
 
@@ -304,8 +463,8 @@ export class IdbBackend implements StorageBackend {
       throw new StorageError("invalid-input", "A new note needs a valid id in its frontmatter.");
     }
     const id = facts.textId;
-    return this.mutate(["notes", "groups", "meta"], async (t, events) => {
-      if (await t.get("notes", id)) {
+    return this.mutate(["summaries", "texts", "groups", "meta"], async (t, events) => {
+      if (await t.note(id)) {
         throw new StorageError("already-exists", "A note with this id exists.");
       }
       const groups = await this.loadGroups(t);
@@ -315,13 +474,13 @@ export class IdbBackend implements StorageBackend {
       const row: NoteRow = {
         ...facts,
         id,
-        text,
         group,
         rev: await t.nextRev(),
         modifiedAt: this.now(),
         trashedAt: null,
       };
-      await t.put("notes", row);
+      await t.putNote(row);
+      await t.put("texts", { id, text } satisfies TextRow);
       events.push({ kind: "note", change: "created", id: row.id as Ulid, rev: row.rev });
       return summaryOf(row);
     });
@@ -334,21 +493,21 @@ export class IdbBackend implements StorageBackend {
     }
     const key = normalizeId(id);
     const facts = textFacts(text);
-    return this.mutate(["notes", "meta"], async (t, events) => {
+    return this.mutate(["summaries", "texts", "meta"], async (t, events) => {
       const row = await this.getNote(t, key);
       this.checkRev(row, options.expectedRev);
       this.assertNotTrashed(row);
-      if (row.text === text) return summaryOf(row);
+      if ((await this.getText(t, key)) === text) return summaryOf(row);
       const next: NoteRow = {
         ...facts,
         id: row.id,
-        text,
         group: row.group,
         rev: await t.nextRev(),
         modifiedAt: this.now(),
         trashedAt: null,
       };
-      await t.put("notes", next);
+      await t.putNote(next);
+      await t.put("texts", { id: row.id, text } satisfies TextRow);
       events.push({ kind: "note", change: "updated", id: key, rev: next.rev });
       return summaryOf(next);
     });
@@ -357,7 +516,7 @@ export class IdbBackend implements StorageBackend {
   async move(id: string, group: GroupPath, options: MutationOptions = {}): Promise<NoteSummary> {
     checkGroupPath(group, true);
     const key = normalizeId(id);
-    return this.mutate(["notes", "groups", "meta"], async (t, events) => {
+    return this.mutate(["summaries", "groups", "meta"], async (t, events) => {
       const row = await this.getNote(t, key);
       this.checkRev(row, options.expectedRev);
       this.assertNotTrashed(row);
@@ -365,7 +524,7 @@ export class IdbBackend implements StorageBackend {
       const groups = await this.loadGroups(t);
       const created = await this.ensureGroups(t, groups, group);
       const next: NoteRow = { ...row, group, rev: await t.nextRev(), modifiedAt: this.now() };
-      await t.put("notes", next);
+      await t.putNote(next);
       for (const path of created) events.push({ kind: "group", change: "created", path });
       events.push({ kind: "note", change: "moved", id: key, rev: next.rev });
       return summaryOf(next);
@@ -376,12 +535,12 @@ export class IdbBackend implements StorageBackend {
 
   async trash(id: string, options: MutationOptions = {}): Promise<NoteSummary> {
     const key = normalizeId(id);
-    return this.mutate(["notes", "meta"], async (t, events) => {
+    return this.mutate(["summaries", "meta"], async (t, events) => {
       const row = await this.getNote(t, key);
       this.checkRev(row, options.expectedRev);
       this.assertNotTrashed(row);
       const next: NoteRow = { ...row, trashedAt: this.now(), rev: await t.nextRev() };
-      await t.put("notes", next);
+      await t.putNote(next);
       events.push({ kind: "note", change: "trashed", id: key, rev: next.rev });
       return summaryOf(next);
     });
@@ -389,7 +548,7 @@ export class IdbBackend implements StorageBackend {
 
   async restore(id: string, options: MutationOptions = {}): Promise<NoteSummary> {
     const key = normalizeId(id);
-    return this.mutate(["notes", "groups", "meta"], async (t, events) => {
+    return this.mutate(["summaries", "groups", "meta"], async (t, events) => {
       const row = await this.getNote(t, key);
       this.checkRev(row, options.expectedRev);
       if (row.trashedAt === null) {
@@ -401,7 +560,7 @@ export class IdbBackend implements StorageBackend {
       const group = this.resolveSpelling(groups, row.group);
       const created = await this.ensureGroups(t, groups, group);
       const next: NoteRow = { ...row, group, trashedAt: null, rev: await t.nextRev() };
-      await t.put("notes", next);
+      await t.putNote(next);
       for (const path of created) events.push({ kind: "group", change: "created", path });
       events.push({ kind: "note", change: "restored", id: key, rev: next.rev });
       return summaryOf(next);
@@ -410,7 +569,7 @@ export class IdbBackend implements StorageBackend {
 
   async purge(id: string, options: MutationOptions = {}): Promise<void> {
     const key = normalizeId(id);
-    await this.mutate(["notes", "blobs"], async (t, events) => {
+    await this.mutate(["summaries", "texts", "blobs"], async (t, events) => {
       const row = await this.getNote(t, key);
       this.checkRev(row, options.expectedRev);
       if (row.trashedAt === null) {
@@ -420,7 +579,8 @@ export class IdbBackend implements StorageBackend {
         );
       }
       for (const blob of await t.blobsOf(key)) await t.delete("blobs", [key, blob.key]);
-      await t.delete("notes", key);
+      await t.delete("texts", key);
+      await t.deleteNote(row);
       events.push({ kind: "note", change: "purged", id: key, rev: null });
     });
     // Rows are gone for good; drop the bytes. A crash before this leaves only orphan files.
@@ -451,7 +611,7 @@ export class IdbBackend implements StorageBackend {
     checkGroupPath(to, false);
     const fromKey = groupKey(from);
     const toKey = groupKey(to);
-    await this.mutate(["notes", "groups", "meta"], async (t, events) => {
+    await this.mutate(["summaries", "groups", "meta"], async (t, events) => {
       const groups = await this.loadGroups(t);
       if (groups.get(fromKey) !== from) throw new StorageError("not-found", "No such group.");
       if (from === to) return;
@@ -482,8 +642,8 @@ export class IdbBackend implements StorageBackend {
         await t.put("groups", { key: groupKey(next), path: next } satisfies GroupRow);
       }
       const movedNotes: NoteRow[] = [];
-      for (const row of await t.all<NoteRow>("notes")) {
-        if (row.trashedAt !== null) continue; // trashed notes keep their original group
+      for (const row of await t.notesIn(false)) {
+        // Trashed notes keep their original group.
         const k = groupKey(row.group);
         if (k === fromKey || k.startsWith(fromKey + "/")) {
           const next: NoteRow = {
@@ -492,7 +652,7 @@ export class IdbBackend implements StorageBackend {
             rev: await t.nextRev(),
             modifiedAt: this.now(),
           };
-          await t.put("notes", next);
+          await t.putNote(next);
           movedNotes.push(next);
         }
       }
@@ -507,15 +667,15 @@ export class IdbBackend implements StorageBackend {
   async deleteGroup(path: GroupPath): Promise<void> {
     checkGroupPath(path, false);
     const key = groupKey(path);
-    await this.mutate(["notes", "groups"], async (t, events) => {
+    await this.mutate(["summaries", "groups"], async (t, events) => {
       const groups = await this.loadGroups(t);
       if (groups.get(key) !== path) throw new StorageError("not-found", "No such group.");
       for (const k of groups.keys()) {
         if (k.startsWith(key + "/"))
           throw new StorageError("not-empty", "The group has subgroups.");
       }
-      for (const row of await t.all<NoteRow>("notes")) {
-        if (row.trashedAt === null && groupKey(row.group) === key) {
+      for (const row of await t.notesIn(false)) {
+        if (groupKey(row.group) === key) {
           throw new StorageError("not-empty", "The group has notes.");
         }
       }
@@ -555,7 +715,7 @@ export class IdbBackend implements StorageBackend {
     }
     let replaced: BlobRow | undefined;
     try {
-      const info = await this.mutate(["notes", "blobs"], async (t, events) => {
+      const info = await this.mutate(["summaries", "blobs"], async (t, events) => {
         const row = await this.getNote(t, id);
         this.assertNotTrashed(row);
         const old = await t.get<BlobRow>("blobs", [id, key]);
@@ -589,7 +749,7 @@ export class IdbBackend implements StorageBackend {
     checkBlobName(name);
     const id = normalizeId(noteId);
     const key = nameKey(name);
-    const row = await this.run(["notes", "blobs"], "readonly", async (t) => {
+    const row = await this.run(["summaries", "blobs"], "readonly", async (t) => {
       await this.getNote(t, id);
       const blob = await t.get<BlobRow>("blobs", [id, key]);
       if (!blob || blob.name !== name) throw new StorageError("not-found", "No such attachment.");
@@ -605,7 +765,7 @@ export class IdbBackend implements StorageBackend {
 
   async listBlobs(noteId: string): Promise<BlobInfo[]> {
     const id = normalizeId(noteId);
-    return this.run(["notes", "blobs"], "readonly", async (t) => {
+    return this.run(["summaries", "blobs"], "readonly", async (t) => {
       await this.getNote(t, id);
       return (await t.blobsOf(id))
         .map(blobInfo)
@@ -769,9 +929,16 @@ export class IdbBackend implements StorageBackend {
   }
 
   private async getNote(t: Tx, id: string): Promise<NoteRow> {
-    const row = await t.get<NoteRow>("notes", id);
+    const row = await t.note(id);
     if (!row) throw new StorageError("not-found", "No such note.");
     return row;
+  }
+
+  /** The exact text of a note whose summary row exists. */
+  private async getText(t: Tx, id: string): Promise<string> {
+    const row = await t.get<TextRow>("texts", id);
+    if (!row) throw missingText();
+    return row.text;
   }
 
   private checkRev(row: NoteRow, expectedRev: Rev | undefined): void {

@@ -1,19 +1,14 @@
 // Pure, DOM-free model of the note list: index entries, views, sort and search.
 // Built from stored notes; the UI and the store only call these functions.
-import {
-  deriveTitle,
-  displayTitle,
-  parseNote,
-  UNTITLED,
-  ulidTime,
-  type NoteRecord,
-  type NoteSummary,
-} from "@postapad/core";
+import { splitNoteSource, UNTITLED, ulidTime, type NoteSummary } from "@postapad/core";
 import type { NoteSort } from "../settings/schema";
 
 export type NoteView = "notes" | "archive" | "trash";
 
-/** What the sidebar needs to know about one note. Never holds the full text twice (see `haystack`). */
+/**
+ * What the sidebar needs to know about one note. Built from the storage summary (no text), so the list shows
+ * at once; `haystack` is filled when the text has been indexed. Never holds the full text twice.
+ */
 export interface NoteEntry {
   id: string;
   rev: string;
@@ -22,10 +17,11 @@ export interface NoteEntry {
   untitled: boolean;
   /** Sort key of `title` (NFC, case folded). */
   titleKey: string;
-  /** NFC + case-folded title and body (frontmatter excluded), joined by a newline. */
-  haystack: string;
-  /** Length of the title part of `haystack`. */
-  titleLength: number;
+  /**
+   * NFC + case-folded title and body (frontmatter excluded), joined by a newline. `null` until the text was
+   * indexed: such an entry matches a search on its title only.
+   */
+  haystack: string | null;
   created: number;
   modified: number;
   trashedAt: number | null;
@@ -46,37 +42,43 @@ export function toTime(value: string | undefined, fallback: number): number {
   return Number.isFinite(t) ? t : fallback;
 }
 
-export function buildEntry(rec: NoteRecord | (NoteSummary & { text: string })): NoteEntry {
-  const parsed = parseNote(rec.text);
-  const known = rec.metadata;
-  const title = displayTitle(parsed).normalize("NFC");
-  const body = parsed.source.body;
-  const hasTitle = known.title !== undefined && known.title.trim() !== "";
-  const code = known.code !== undefined && known.code !== false;
-  const untitled = !hasTitle && deriveTitle(body, { code }) === UNTITLED;
+/** An entry from a summary alone: title, times and flags; the text is indexed later (`withText`). */
+export function entryFromSummary(sum: NoteSummary): NoteEntry {
+  const known = sum.metadata;
+  const title = (sum.title ?? UNTITLED).normalize("NFC");
   const titleKey = normalizeForSearch(title);
   const idTime = ((): number => {
     try {
-      return ulidTime(rec.id);
+      return ulidTime(sum.id);
     } catch {
-      return rec.modifiedAt;
+      return sum.modifiedAt;
     }
   })();
   return {
-    id: rec.id,
-    rev: rec.rev,
+    id: sum.id,
+    rev: sum.rev,
     title,
-    untitled,
+    untitled: sum.title === null,
     titleKey,
-    haystack: titleKey + "\n" + normalizeForSearch(body),
-    titleLength: titleKey.length,
+    haystack: null,
     created: toTime(known.created, idTime),
-    modified: rec.modifiedAt,
-    trashedAt: rec.trashedAt,
+    modified: sum.modifiedAt,
+    trashedAt: sum.trashedAt,
     pinned: known.pinned === true,
     archived: known.archived === true,
-    readOnly: rec.readOnly !== null,
+    readOnly: sum.readOnly !== null,
   };
+}
+
+/** `entry` with its search text built from `text` (the note text the summary was made from). */
+export function withText(entry: NoteEntry, text: string): NoteEntry {
+  const body = splitNoteSource(text).body;
+  return { ...entry, haystack: entry.titleKey + "\n" + normalizeForSearch(body) };
+}
+
+/** A complete entry (summary + search text) from a stored record. */
+export function buildEntry(rec: NoteSummary & { text: string }): NoteEntry {
+  return withText(entryFromSummary(rec), rec.text);
 }
 
 export function inView(e: NoteEntry, view: NoteView): boolean {
@@ -112,14 +114,14 @@ export function parseQuery(query: string): string[] {
   return normalizeForSearch(query).split(/\s+/u).filter(Boolean);
 }
 
-/** Every term must occur in the title or the body. */
+/** Every term must occur in the title or the body (the title only while the text is not indexed). */
 export function matchesTerms(e: NoteEntry, terms: readonly string[]): boolean {
-  return terms.every((t) => e.haystack.includes(t));
+  const hay = e.haystack ?? e.titleKey;
+  return terms.every((t) => hay.includes(t));
 }
 
 function titleHits(e: NoteEntry, terms: readonly string[]): boolean {
-  const head = e.haystack.slice(0, e.titleLength);
-  return terms.every((t) => head.includes(t));
+  return terms.every((t) => e.titleKey.includes(t));
 }
 
 /** Entries of a view, filtered by the query (title matches first when searching) and sorted. */

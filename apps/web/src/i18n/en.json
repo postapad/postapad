@@ -130,6 +130,7 @@
   "sidebar.empty.trashHint": "Deleted notes wait here until you restore them.",
   "sidebar.empty.trashTitle": "Trash is empty",
   "sidebar.pinned": "Pinned",
+  "sidebar.search.indexing": "Still reading notes; more results may appear.",
   "sidebar.search.label": "Search notes",
   "sidebar.search.placeholder": "Search notes",
   "sidebar.sort.created": "Date created",

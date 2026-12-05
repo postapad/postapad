@@ -1,4 +1,5 @@
-// M1 acceptance scenarios (AC-1.1, 1.2, 1.3, 1.6) as whole user journeys, Chromium + WebKit.
+// First-release acceptance scenarios (create, edit, reload, export, labels) as whole user journeys,
+// Chromium + WebKit.
 // Finer-grained cases live in the other specs; this file keeps the end-to-end flows together.
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";

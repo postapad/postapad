@@ -153,6 +153,15 @@ export class MemoryBackend implements StorageBackend {
     return { ...this.summary(note), text: note.text };
   }
 
+  async readMany(ids: readonly string[]): Promise<Array<NoteRecord | null>> {
+    this.assertOpen();
+    const keys = ids.map((id) => normalizeId(id));
+    return keys.map((key) => {
+      const note = this.store.notes.get(key);
+      return note ? { ...this.summary(note), text: note.text } : null;
+    });
+  }
+
   async create(text: string, options: CreateOptions = {}): Promise<NoteSummary> {
     this.assertOpen();
     checkText(text);
@@ -469,6 +478,7 @@ export class MemoryBackend implements StorageBackend {
       metadata: note.facts.metadata,
       textId: note.facts.textId,
       readOnly: note.facts.readOnly,
+      title: note.facts.title,
     };
   }
 

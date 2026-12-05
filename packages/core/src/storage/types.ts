@@ -71,6 +71,12 @@ export interface NoteSummary {
   readonly textId: Ulid | null;
   /** Set when the stored text must be opened read-only (FORMAT.md §2.1, §7). */
   readonly readOnly: ReadOnlyReason | null;
+  /**
+   * Display title of the stored text: the frontmatter `title` when not blank, else the title derived from
+   * the body (FORMAT.md §3.5). `null` when neither gives one (the app shows its own placeholder). Lets a
+   * note list show titles without reading every text.
+   */
+  readonly title: string | null;
 }
 
 /** A stored note with its exact text. */
@@ -197,6 +203,12 @@ export interface StorageBackend {
   list(options?: ListOptions): Promise<NoteSummary[]>;
   /** The note with its exact text; also works for a note in the trash. */
   read(id: string): Promise<NoteRecord>;
+  /**
+   * Several notes with their exact texts at once (one consistent snapshot where the backend can give one).
+   * The result has one entry per requested id, in order: the record, or `null` for an id with no note.
+   * Malformed ids reject with `invalid-input`. Used to index many notes without one `read` per note.
+   */
+  readMany(ids: readonly string[]): Promise<Array<NoteRecord | null>>;
   /**
    * Stores a new note. The id is taken from the text's frontmatter, which must hold a
    * valid ULID not used by any note (trash included).

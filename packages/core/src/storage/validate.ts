@@ -1,9 +1,11 @@
 // Input checks and text facts shared by storage backends (docs/STORAGE.md).
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
+import { displayTitle } from "../content/title";
 import {
   ATTACHMENTS_DIR,
   FILENAME_FORBIDDEN_CHARS,
+  UNTITLED,
   WINDOWS_RESERVED_NAMES,
 } from "../format/constants";
 import { collisionKey } from "../format/filename";
@@ -105,6 +107,19 @@ export interface TextFacts {
   readonly textId: Ulid | null;
   readonly readOnly: ReadOnlyReason | null;
   readonly size: number;
+  /** Display title (`NoteSummary.title`). */
+  readonly title: string | null;
+}
+
+/**
+ * The frontmatter `title` when not blank, else the title derived from the body (FORMAT.md §3.5); `null` when
+ * neither gives one (the derivation falls back to `Untitled`), so the app can show its own placeholder.
+ */
+function summaryTitle(parsed: ReturnType<typeof parseNote>): string | null {
+  const own = parsed.metadata.known.title;
+  if (own !== undefined && own.trim() !== "") return own;
+  const derived = displayTitle(parsed);
+  return derived === UNTITLED ? null : derived;
 }
 
 export function textFacts(text: string): TextFacts {
@@ -115,6 +130,7 @@ export function textFacts(text: string): TextFacts {
     textId: parsed.id === null ? null : (parsed.id.toUpperCase() as Ulid),
     readOnly: parsed.readOnly,
     size: utf8Length(text),
+    title: summaryTitle(parsed),
   };
 }
 

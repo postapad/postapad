@@ -26,7 +26,7 @@ The note file format itself is defined in [FORMAT.md](FORMAT.md). Storage never 
 | Rev | Opaque string. Changes on every change of the note's text, group or trash state. Compare by equality only. |
 | Vault file | A file in the vault's `.postapad/` folder that storage carries for the app (capability `vaultFiles`): exact `text`, `rev`, `modifiedAt`. Only names on an allowlist; today `labels.json` (FORMAT.md §5.4). Not a note. |
 
-A summary (`NoteSummary`) adds facts derived from the stored text by a read-only parse: `frontmatter` state (`none`/`valid`/`invalid`), valid known `metadata`, `textId` (the id written in the text, or `null`), `readOnly` reason, and `size` in UTF-8 bytes.
+A summary (`NoteSummary`) adds facts derived from the stored text by a read-only parse: `frontmatter` state (`none`/`valid`/`invalid`), valid known `metadata`, `textId` (the id written in the text, or `null`), `readOnly` reason, `size` in UTF-8 bytes, and `title`: the frontmatter `title` when it is not blank, else the title derived from the body (FORMAT.md §3.5), or `null` when neither gives one (the app shows its own placeholder). With `title` a note list needs no note text.
 
 ## 3. Operations
 
@@ -38,6 +38,7 @@ All operations are asynchronous and fail with a `StorageError` carrying a stable
 | --- | --- |
 | `list({in})` | Summaries of notes outside the trash (`in: "notes"`, default) or in the trash (`in: "trash"`). Order unspecified. |
 | `read(id)` | Summary + exact text. Works for trashed notes. |
+| `readMany(ids)` | Summary + exact text of several notes at once, one entry per requested id in request order: the record, or `null` for an id with no note. Works for trashed notes. A malformed id fails the whole call (`invalid-input`). For indexing many notes without one `read` per note; a backend reads them from one consistent snapshot where it can. |
 | `create(text, {group})` | Stores a new note. The id is read from the text's frontmatter and must be a valid ULID not used by any note, trash included (`invalid-input`, `already-exists`). Missing folders of `group` are created. |
 | `write(id, text, {expectedRev})` | Replaces the text exactly. `expectedRev` is required. The content is **never** validated: text with missing, invalid or changed frontmatter is stored as given and the note keeps its id (the summary's `textId` shows the difference, so the app can warn). The only rejected text is one that cannot be encoded as UTF-8 (lone surrogates, `invalid-input`). Writing the text that is already stored is a no-op: same rev, no event. |
 | `move(id, group, {expectedRev?})` | Changes only the group. |
@@ -163,7 +164,8 @@ New flags may be added; a missing flag means "not supported". Planned directions
 
 - **Text encoding.** A backend that stores bytes writes UTF-8 without adding a BOM (a BOM in the text is a U+FEFF character and is stored as such). When it reads a file that is not valid UTF-8, it reports `readOnly: "invalid-utf8"` and fails `write` to that note with `read-only` so the original bytes are never replaced.
 - **Folder vaults.** The group of a note is its folder (FORMAT.md §5.2); the file name follows the vault's naming setting and is not identity. Trash location is backend-defined but must be restorable through `restore`.
-- **Browser storage.** All origin-shared names (databases, keys, channels, locks) start with `postapad`. The group is stored as a field next to the text. Vault files are rows of the database's `meta` store under `vault:<name>`; their revs come from the same counter as note revs.
+- **Browser storage.** All origin-shared names (databases, keys, channels, locks) start with `postapad`. The group is stored as a field of the note's summary. Vault files are rows of the database's `meta` store under `vault:<name>`; their revs come from the same counter as note revs.
+- **Browser storage layout (IndexedDB schema version 2).** A note's exact text is one row of `texts`; its summary sits in a row of `summaries` that holds every summary of the notes outside (`n…`) or inside (`t…`) the trash whose id ends in the same character. Both are written in the same transaction. `list` therefore never reads a note text, and reads at most 32 rows per trash state however large the vault is (each row read has a fixed cost, so per-note summary rows were the slow part of listing; in exchange a write rewrites one bucket, about 1/32 of the summaries). Version 1 kept summary and text in one `notes` row per note; opening a version 1 database upgrades it in the version-change transaction (texts to `texts`, summaries with their new `title` into buckets, then `notes` is dropped). The upgrade is all or nothing and keeps every text, rev, time, group, trash state, attachment and vault file. A tab still running an older app version is closed by the upgrade (`onversionchange`) and asked to reload.
 
 ## 8. Conformance suite
 
@@ -175,6 +177,6 @@ New flags may be added; a missing flag means "not supported". Planned directions
 
 The harness supplies `create()` (a new, empty backend) and optionally `peer(backend)` (a second open instance over the same data, required when `externalChanges` is true), `reopen(backend)` (close and open the same data again, required when `persistent` is true), and `dispose(backends)` (delete the data after a case).
 
-The suite covers: byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; vault files (exact text, allowlist, `null`-rev creation, conflicts, no-op writes, events, not notes, peers, reopen); event order and origin; cross-instance changes; persistence across reopen.
+The suite covers: summary titles; `readMany` (request order, `null` for missing ids, trashed notes, malformed ids, after reopen); byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; vault files (exact text, allowlist, `null`-rev creation, conflicts, no-op writes, events, not notes, peers, reopen); event order and origin; cross-instance changes; persistence across reopen.
 
 A backend is complete when the whole suite passes.

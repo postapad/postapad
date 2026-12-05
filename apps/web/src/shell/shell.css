@@ -88,17 +88,34 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
+/* Virtualized list (notes/Sidebar.tsx): the scroller holds a list as tall as all rows; only rows near the
+   viewport are rendered, each absolutely positioned at its index (top/height set inline from JS). */
 .note-list {
   flex: 1;
+  /* Scrolls by itself; on a very short sidebar it keeps a few rows and the sidebar scrolls instead. */
+  min-height: 8em;
+  overflow-y: auto;
+}
+.note-list-items {
+  position: relative;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 .note-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   border-left: 3px solid transparent;
+}
+.sidebar-status {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 .note-row:hover,
 .note-row[data-selected] {

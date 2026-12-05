@@ -1,11 +1,21 @@
 // Test-only hook, compiled in only when the build sets VITE_E2E=1 (browser tests). It stands in for the editor,
 // which will call saveText itself: it replaces a note's body and keeps the frontmatter bytes as they are.
 import { StorageError, parseNote, updateMetadata, type VaultFileName } from "@postapad/core";
-import { allEntries, getBackend, getText, saveText, setPinned, startNotes } from "./store";
+import {
+  allEntries,
+  getBackend,
+  getNotesState,
+  getText,
+  saveText,
+  setPinned,
+  startNotes,
+} from "./store";
 
 export interface PostapadTestHook {
   setBody(id: string, body: string): Promise<void>;
   ids(): string[];
+  /** Every note text is in the search index (the background read after loading finished). */
+  indexed(): boolean;
   text(id: string): Promise<string>;
   pin(id: string, pinned: boolean): Promise<void>;
   /** Stored rev of a note. */
@@ -28,6 +38,7 @@ export function installTestHook(): void {
       await saveText(id, s.bom + fm + body, rev);
     },
     ids: () => allEntries().map((e) => e.id),
+    indexed: () => getNotesState().indexed,
     text: async (id) => {
       await startNotes();
       return (await getText(id)).text;

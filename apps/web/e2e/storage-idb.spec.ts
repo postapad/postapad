@@ -4,6 +4,7 @@
 import { build } from "vite";
 import { fileURLToPath } from "node:url";
 import type { BrowserContext, Page } from "@playwright/test";
+import { groupKey, nameKey, textFacts, ulid } from "@postapad/core";
 import { storageConformanceCases } from "@postapad/core/storage/conformance";
 import { expect, test } from "./fixtures";
 
@@ -74,4 +75,105 @@ test("no console errors or page errors during the suite", () => {
 test("attachments use OPFS where the browser supports it", async ({ browserName }) => {
   test.skip(browserName !== "chromium", "OPFS writable support differs per engine");
   expect(await page.evaluate(() => window.__conformance.usesOpfs())).toBe(true);
+});
+
+test("a version 1 database is upgraded to version 2 without losing anything", async () => {
+  // A version 1 database as the M1 app wrote it: one `notes` row per note with summary fields and text.
+  const name = `postapad-conf-v1-${Date.now().toString(36)}`;
+  const live = ulid();
+  const trashed = ulid();
+  const liveText = `---\r\nid: ${live}\r\npostapad: 1\r\n---\r\n# 장보기 목록\r\n우유\r\n`;
+  const trashedText = `---\nid: ${trashed}\ntitle: Old plan\nx-keep: yes\npostapad: 1\n---\nbody\n`;
+  const v1Row = (
+    id: string,
+    text: string,
+    group: string,
+    rev: string,
+    trashedAt: number | null,
+  ) => {
+    const facts: Record<string, unknown> = { ...textFacts(text) };
+    delete facts.title; // version 1 rows had no title
+    return { ...facts, id, text, group, rev, modifiedAt: 1_700_000_000_000, trashedAt };
+  };
+  const rows = [
+    v1Row(live, liveText, "업무/회의", "5", null),
+    v1Row(trashed, trashedText, "old", "6", 1_700_000_500_000),
+  ];
+  const groups = ["업무", "업무/회의", "old"].map((path) => ({ key: groupKey(path), path }));
+  const blobKey = nameKey("a.bin");
+  await page.evaluate(
+    async ({ name, rows, live, groups, blobKey }) => {
+      const db = await new Promise<IDBDatabase>((res, rej) => {
+        const r = indexedDB.open(name, 1);
+        r.onupgradeneeded = () => {
+          const d = r.result;
+          d.createObjectStore("notes", { keyPath: "id" });
+          d.createObjectStore("groups", { keyPath: "key" });
+          d.createObjectStore("blobs", { keyPath: ["noteId", "key"] }).createIndex(
+            "noteId",
+            "noteId",
+          );
+          d.createObjectStore("meta", { keyPath: "k" });
+        };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      const tx = db.transaction(["notes", "groups", "blobs", "meta"], "readwrite");
+      for (const row of rows) tx.objectStore("notes").put(row);
+      for (const g of groups) tx.objectStore("groups").put(g);
+      tx.objectStore("blobs").put({
+        noteId: live,
+        key: blobKey,
+        name: "a.bin",
+        type: "",
+        size: 3,
+        modifiedAt: 1,
+        file: null,
+        data: new Uint8Array([0, 255, 1]).buffer,
+      });
+      tx.objectStore("meta").put({ k: "rev", n: 7 });
+      tx.objectStore("meta").put({ k: "vault:labels.json", text: "{}\n", rev: "4", modifiedAt: 1 });
+      await new Promise<void>((res, rej) => {
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+      db.close();
+    },
+    { name, rows, live, groups, blobKey },
+  );
+
+  const seen = await page.evaluate(
+    ([n, id]) => window.__conformance.inspect(n!, id!, "a.bin"),
+    [name, live],
+  );
+  const byId = Object.fromEntries(seen.records.map((r) => [r!.id, r!]));
+  expect(byId[live]!.text).toBe(liveText);
+  expect(byId[trashed]!.text).toBe(trashedText);
+  expect(seen.notes.map((s) => [s.id, s.rev, s.group, s.title, s.trashedAt])).toEqual([
+    [live, "5", "업무/회의", "장보기 목록", null],
+  ]);
+  expect(seen.trash.map((s) => [s.id, s.rev, s.group, s.title, s.trashedAt])).toEqual([
+    [trashed, "6", "old", "Old plan", 1_700_000_500_000],
+  ]);
+  expect(byId[trashed]!.metadata).toEqual(textFacts(trashedText).metadata);
+  expect(seen.groups).toEqual(["old", "업무", "업무/회의"]);
+  expect(seen.labels).toBe("{}\n");
+  expect(seen.blob).toEqual([0, 255, 1]);
+  expect(seen.writeRev).toBe("8"); // the rev counter carried over
+
+  const schema = await page.evaluate(async (n) => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(n);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const out = { version: db.version, stores: Array.from(db.objectStoreNames).sort() };
+    db.close();
+    indexedDB.deleteDatabase(n);
+    return out;
+  }, name);
+  expect(schema).toEqual({
+    version: 2,
+    stores: ["blobs", "groups", "meta", "summaries", "texts"],
+  });
 });
