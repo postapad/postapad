@@ -7,8 +7,8 @@
 
 use std::collections::HashMap;
 
+use super::date_marks::strip_marks;
 use super::scan::{LineKind, ScannedLine, scan_body};
-use super::stamps::strip_stamps;
 use crate::format::constants::UNTITLED;
 use crate::format::lines::{is_js_space, js_trim};
 use crate::format::parse::ParsedNote;
@@ -432,10 +432,10 @@ fn restore_escapes(s: &str, esc: &[String]) -> String {
     })
 }
 
-fn line_title_text(l: &ScannedLine) -> String {
+pub(crate) fn line_title_text(l: &ScannedLine) -> String {
     if let Some(task) = l.task_from {
         // The space after a task marker can be a stamp's leading space (`- [x] ✅ <time>`).
-        let stripped = strip_stamps(&l.text[task + 3..]);
+        let stripped = strip_marks(&l.text[task + 3..]);
         return strip_inline_markup(stripped.trim_start_matches([' ', '\t']));
     }
     let mut t = &l.text[l.inline_from..];
@@ -451,7 +451,7 @@ fn line_title_text(l: &ScannedLine) -> String {
             t = "";
         }
     }
-    strip_inline_markup(&strip_stamps(t))
+    strip_inline_markup(&strip_marks(t))
 }
 
 /// The display title taken from a body: the first line of the first heading or paragraph (also

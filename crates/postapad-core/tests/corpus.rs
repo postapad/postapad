@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use postapad_core::content::{
-    derive_title, find_checkboxes, find_label_matches, find_labels, markdown_body,
-    rename_note_label, resolve_note_label, toggle_note_checkbox, unresolve_note_label,
+    DateKind, derive_title, find_checkboxes, find_dated_lines, find_label_matches, find_labels,
+    markdown_body, rename_note_label, resolve_note_label, set_line_date, toggle_note_checkbox,
+    unresolve_note_label,
 };
 use postapad_core::format::yaml::format_yaml_string;
 use postapad_core::format::{
@@ -833,6 +834,91 @@ fn run_links_corpus(r: &mut Runner) {
     }
 }
 
+fn run_dates_corpus(r: &mut Runner, dates: &Value) {
+    let set = strings(&dates["labelSet"]);
+    for c in dates["reads"].as_array().expect("dates reads") {
+        r.case("dates", format!("dates/reads/{}", str_of(c, "id")), |_| {
+            let got: Vec<(usize, Option<String>, Option<String>)> =
+                find_dated_lines(str_of(c, "body"))
+                    .into_iter()
+                    .map(|d| (d.line, d.start.map(|m| m.time), d.due.map(|m| m.time)))
+                    .collect();
+            let want: Vec<(usize, Option<String>, Option<String>)> = c["lines"]
+                .as_array()
+                .expect("lines")
+                .iter()
+                .map(|x| {
+                    (
+                        x["line"].as_u64().expect("line") as usize,
+                        x["start"].as_str().map(str::to_string),
+                        x["due"].as_str().map(str::to_string),
+                    )
+                })
+                .collect();
+            eq("lines", got, want)
+        });
+    }
+    for c in dates["keys"].as_array().expect("dates keys") {
+        r.case("dates", format!("dates/keys/{}", str_of(c, "id")), |_| {
+            let note = parse_note(str_of(c, "text"));
+            let k = &note.metadata.known;
+            eq(
+                "start",
+                k.start.clone(),
+                c["start"].as_str().map(str::to_string),
+            )?;
+            eq("due", k.due.clone(), c["due"].as_str().map(str::to_string))
+        });
+    }
+    for c in dates["keyEdits"].as_array().expect("dates keyEdits") {
+        r.case(
+            "dates",
+            format!("dates/keyEdits/{}", str_of(c, "id")),
+            |_| {
+                let mut text = Some(str_of(c, "text").to_string());
+                for op in c["ops"].as_array().expect("ops") {
+                    apply_op(&mut text, op, &set).map_err(|e| e.message)?;
+                }
+                eq(
+                    "output",
+                    text.unwrap_or_default(),
+                    str_of(c, "output").to_string(),
+                )
+            },
+        );
+    }
+    for c in dates["edits"].as_array().expect("dates edits") {
+        r.case("dates", format!("dates/edits/{}", str_of(c, "id")), |_| {
+            let mut body = str_of(c, "body").to_string();
+            for op in c["ops"].as_array().expect("ops") {
+                let name = str_of(op, "op");
+                body = if name == "toggleCheckbox" {
+                    let index = op["index"].as_u64().unwrap_or(0) as usize;
+                    postapad_core::content::toggle_checkbox(&body, index, op["at"].as_str(), &set)
+                } else {
+                    let kind = if name == "setDue" {
+                        DateKind::Due
+                    } else {
+                        DateKind::Start
+                    };
+                    let line = op["line"].as_u64().expect("line") as usize;
+                    set_line_date(&body, line, kind, op["time"].as_str(), &set)
+                };
+            }
+            eq("output", body, str_of(c, "output").to_string())
+        });
+    }
+    for c in dates["titles"].as_array().expect("dates titles") {
+        r.case("dates", format!("dates/titles/{}", str_of(c, "id")), |_| {
+            eq(
+                "title",
+                derive_title(str_of(c, "body"), false),
+                str_of(c, "title").to_string(),
+            )
+        });
+    }
+}
+
 fn main() -> ExitCode {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/format");
     let mut r = Runner {
@@ -940,6 +1026,7 @@ fn main() -> ExitCode {
             },
         );
     }
+    run_dates_corpus(&mut r, &manifest["dates"]);
     let all_fixtures: Vec<String> = r.read_json("expected.json")["fixtures"]
         .as_array()
         .expect("fixtures")

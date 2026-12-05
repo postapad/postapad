@@ -63,6 +63,10 @@ export interface KnownMetadata {
   readonly updated?: DateTimeString;
   readonly title?: string;
   readonly topics?: readonly string[];
+  /** A date (`YYYY-MM-DD`) or a date-time, as written (§3.3, §6.7). */
+  readonly start?: string;
+  /** A date (`YYYY-MM-DD`) or a date-time, as written (§3.3, §6.7). */
+  readonly due?: string;
   /** Any string is kept; names outside NOTE_COLORS display as the default. */
   readonly color?: NoteColor | (string & {});
   /** Any string is kept; names outside NOTE_SHAPES display as the default. */

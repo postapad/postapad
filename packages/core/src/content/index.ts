@@ -4,3 +4,16 @@ export { findLabelMatches, findLabels, type LabelMatch, type LabelSet } from "./
 export { markdownBody } from "./markdown-body";
 export { deriveTitle, displayTitle, stripInlineMarkup, type DeriveTitleOptions } from "./title";
 export { STAMP_MARK, isStampTime, stripStamps, type StampSpan } from "./stamps";
+export { DUE_MARK, START_MARK, stripMarks, type DateKind, type DateMarkSpan } from "./date-marks";
+export {
+  findDatedItems,
+  findDatedLines,
+  noteDates,
+  setLineDate,
+  setLineDateChanges,
+  setNoteLineDate,
+  type DateMark,
+  type DatedItem,
+  type DatedItemKind,
+  type DatedLine,
+} from "./dates";

@@ -6,7 +6,7 @@ use std::fmt::{self, Write as _};
 
 use super::constants::{
     DEFAULT_LINE_ENDING, DEFAULT_NOTE_COLOR, DEFAULT_NOTE_SHAPE, FORMAT_VERSION,
-    FRONTMATTER_DELIMITER, NoteKey, is_date_time,
+    FRONTMATTER_DELIMITER, NoteKey, is_date_or_date_time, is_date_time,
 };
 use super::parse::{
     CodeMode, FrontmatterEntry, ParsedNote, ReadOnlyReason, normalize_topics, parse_note,
@@ -170,6 +170,10 @@ pub fn format_metadata_value(
         NoteKey::Created | NoteKey::Updated => match v {
             MetaValue::Str(s) if is_date_time(s) => Ok(Some(s.clone())),
             _ => bad(key, "not an RFC 3339 date-time"),
+        },
+        NoteKey::Start | NoteKey::Due => match v {
+            MetaValue::Str(s) if is_date_or_date_time(s) => Ok(Some(s.clone())),
+            _ => bad(key, "not a date or an RFC 3339 date-time"),
         },
         NoteKey::Title | NoteKey::Source => match v {
             MetaValue::Str(s) => Ok(Some(format_yaml_string(s, false))),
@@ -392,6 +396,8 @@ fn known_value(note: &ParsedNote, key: NoteKey) -> Option<MetaValue> {
         NoteKey::Updated => k.updated.clone().map(MetaValue::Str),
         NoteKey::Title => k.title.clone().map(MetaValue::Str),
         NoteKey::Topics => k.topics.clone().map(MetaValue::List),
+        NoteKey::Start => k.start.clone().map(MetaValue::Str),
+        NoteKey::Due => k.due.clone().map(MetaValue::Str),
         NoteKey::Color => k.color.clone().map(MetaValue::Str),
         NoteKey::Shape => k.shape.clone().map(MetaValue::Str),
         NoteKey::Code => k.code.clone().map(|c| match c {

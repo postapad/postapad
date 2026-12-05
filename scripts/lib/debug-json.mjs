@@ -66,6 +66,8 @@ export async function parseReport(text, labels = []) {
     "updated",
     "title",
     "topics",
+    "start",
+    "due",
     "color",
     "shape",
     "code",
@@ -87,6 +89,25 @@ export async function parseReport(text, labels = []) {
       text: c.text,
       resolvedAt: c.resolvedAt,
     })),
+    dates: core.isCodeNote(note.metadata.known)
+      ? []
+      : core.findDatedItems(src.body, labels).map((i) => ({
+          checkbox: i.checkbox,
+          doneAt: i.doneAt,
+          due: i.due
+            ? { from: i.due.from, to: i.due.to, time: i.due.time, valid: i.due.valid }
+            : null,
+          from: i.from,
+          kind: i.kind,
+          labels: i.labels,
+          line: i.line,
+          start: i.start
+            ? { from: i.start.from, to: i.start.to, time: i.start.time, valid: i.start.valid }
+            : null,
+          status: i.status,
+          text: i.text,
+          to: i.to,
+        })),
     displayTitle: core.displayTitle(note),
     entries: note.entries.map((e) => ({
       key: e.key,
@@ -160,6 +181,16 @@ export async function editReport(req) {
     switch (op.op) {
       case "toggleCheckbox":
         next = core.toggleNoteCheckbox(text, index, op.at, labels);
+        break;
+      case "setDue":
+      case "setStart":
+        next = core.setNoteLineDate(
+          text,
+          Number.isInteger(op.line) && op.line >= 0 ? op.line : 0,
+          op.op === "setDue" ? "due" : "start",
+          op.time ?? null,
+          labels,
+        );
         break;
       case "resolveLabel":
         next = core.resolveNoteLabel(text, labels, index, op.at);

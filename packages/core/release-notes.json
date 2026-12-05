@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-06",
+    "en": "Due and start dates: a line can end in ` 📅 <date>` (due) or ` 🛫 <date>` (start), before a resolve stamp; notes get the `start` and `due` frontmatter keys. New findDatedLines and findDatedItems read them (tasks, labelled lines, headings, with status), setLineDate and setNoteLineDate set, change or clear one byte-exactly, and derived titles skip date marks.",
+    "ko": "마감일과 시작일: 줄 끝에 ` 📅 <날짜>`(마감) 또는 ` 🛫 <날짜>`(시작)를 쓸 수 있고(해결 시각 스탬프 앞), 노트에는 `start`와 `due` 머리말 키가 생깁니다. findDatedLines와 findDatedItems가 이를 읽고(할 일, 라벨 줄, 제목, 상태 포함), setLineDate와 setNoteLineDate가 바이트 단위로 정확하게 설정, 변경, 삭제하며, 노트 제목을 구할 때 날짜 표시는 건너뜁니다."
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-06",
     "en": "New topic suggestion helpers: suggestTopics finds existing topics similar to what is being typed (NFC and case folded, prefix, substring, initials of a hyphenated topic, and a small edit distance that compares Hangul at the jamo level), ranked by use; mergeTopicInList renames a topic inside a note's topic list.",

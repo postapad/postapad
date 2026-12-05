@@ -9,8 +9,9 @@ use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use postapad_core::content::{
-    display_title, find_checkboxes, find_label_matches, rename_note_label, resolve_note_label,
-    toggle_note_checkbox, unresolve_note_label,
+    DateKind, DateMark, DatedItemKind, ItemStatus, display_title, find_checkboxes,
+    find_dated_items, find_label_matches, rename_note_label, resolve_note_label,
+    set_note_line_date, toggle_note_checkbox, unresolve_note_label,
 };
 use postapad_core::format::{
     CodeMode, EditOptions, FileNameSource, FilenameStrategy, FrontmatterEntry, MetaValue, NoteKey,
@@ -144,6 +145,8 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
     put("updated", k.updated.as_ref().map(|s| json!(s)));
     put("title", k.title.as_ref().map(|s| json!(s)));
     put("topics", k.topics.as_ref().map(|t| json!(t)));
+    put("start", k.start.as_ref().map(|s| json!(s)));
+    put("due", k.due.as_ref().map(|s| json!(s)));
     put("color", k.color.as_ref().map(|s| json!(s)));
     put("shape", k.shape.as_ref().map(|s| json!(s)));
     put(
@@ -188,6 +191,45 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
             })
         })
         .collect();
+    let mark_json = |m: &Option<DateMark>| {
+        m.as_ref().map(|m| {
+            json!({
+                "from": body_u16.at(m.from),
+                "to": body_u16.at(m.to),
+                "time": m.time,
+                "valid": m.valid,
+            })
+        })
+    };
+    let dates_json: Vec<Value> = if note.metadata.known.is_code_note() {
+        Vec::new()
+    } else {
+        find_dated_items(&src.body, labels)
+            .iter()
+            .map(|i| {
+                json!({
+                    "checkbox": i.checkbox,
+                    "doneAt": i.done_at,
+                    "due": mark_json(&i.due),
+                    "from": body_u16.at(i.from),
+                    "kind": match i.kind {
+                        DatedItemKind::Task => "task",
+                        DatedItemKind::Line => "line",
+                        DatedItemKind::Heading => "heading",
+                    },
+                    "labels": i.labels,
+                    "line": i.line,
+                    "start": mark_json(&i.start),
+                    "status": i.status.map(|s| match s {
+                        ItemStatus::Open => "open",
+                        ItemStatus::Done => "done",
+                    }),
+                    "text": i.text,
+                    "to": body_u16.at(i.to),
+                })
+            })
+            .collect()
+    };
     let links_json = links_report(&body_u16, &src.body);
     let invalid: Vec<&str> = note
         .metadata
@@ -205,6 +247,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
     json!({
         "bom": !src.bom.is_empty(),
         "checkboxes": boxes,
+        "dates": dates_json,
         "displayTitle": display_title(&note),
         "entries": entries,
         "finalNewline": note.final_newline,
@@ -281,6 +324,18 @@ pub fn edit_report(req: &Value) -> Result<Value, String> {
         "toggleCheckbox" => toggle_note_checkbox(text, index, op["at"].as_str(), &labels),
         "resolveLabel" => resolve_note_label(text, &labels, index, op["at"].as_str()),
         "unresolveLabel" => unresolve_note_label(text, &labels, index),
+        name @ ("setDue" | "setStart") => {
+            let line = op["line"]
+                .as_u64()
+                .and_then(|i| usize::try_from(i).ok())
+                .unwrap_or(0);
+            let kind = if name == "setDue" {
+                DateKind::Due
+            } else {
+                DateKind::Start
+            };
+            set_note_line_date(text, line, kind, op["time"].as_str(), &labels)
+        }
         "renameLabel" => {
             rename_note_label(text, str_of(op, "from")?, str_of(op, "to")?).map(|r| r.text)
         }

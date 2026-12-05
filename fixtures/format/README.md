@@ -85,7 +85,7 @@ Every implementation runs the whole section (`fixtures.test.ts`, `corpus.rs`); `
 
 ## Dates (`dates` section)
 
-Cases for FORMAT.md §6.7 (date marks) and the `start` / `due` keys (§3.3, §3.4). Bodies and file texts are inline strings in `manifest.json`, not files. The section has `"status": "pending"`: the implementations do not run it until they implement dates, then the status is removed in the same change.
+Cases for FORMAT.md §6.7 (date marks) and the `start` / `due` keys (§3.3, §3.4). Bodies and file texts are inline strings in `manifest.json`, not files.
 
 | Part | A case passes when |
 | --- | --- |

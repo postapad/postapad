@@ -17,6 +17,8 @@ pub enum NoteKey {
     Updated,
     Title,
     Topics,
+    Start,
+    Due,
     Color,
     Shape,
     Code,
@@ -28,12 +30,14 @@ pub enum NoteKey {
 
 impl NoteKey {
     /// Known keys in canonical write order (section 3.4).
-    pub const ALL: [NoteKey; 12] = [
+    pub const ALL: [NoteKey; 14] = [
         NoteKey::Id,
         NoteKey::Created,
         NoteKey::Updated,
         NoteKey::Title,
         NoteKey::Topics,
+        NoteKey::Start,
+        NoteKey::Due,
         NoteKey::Color,
         NoteKey::Shape,
         NoteKey::Code,
@@ -52,6 +56,8 @@ impl NoteKey {
             NoteKey::Updated => "updated",
             NoteKey::Title => "title",
             NoteKey::Topics => "topics",
+            NoteKey::Start => "start",
+            NoteKey::Due => "due",
             NoteKey::Color => "color",
             NoteKey::Shape => "shape",
             NoteKey::Code => "code",
@@ -175,9 +181,62 @@ pub fn is_date_time(s: &str) -> bool {
         && offset_ok
 }
 
+/// A date string `YYYY-MM-DD` naming a real Gregorian date (3.3).
+#[must_use]
+pub fn is_date_string(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || ![0, 1, 2, 3, 5, 6, 8, 9]
+            .iter()
+            .all(|&i| b[i].is_ascii_digit())
+    {
+        return false;
+    }
+    let num = |from: usize, n: usize| {
+        b[from..from + n]
+            .iter()
+            .fold(0u32, |acc, d| acc * 10 + u32::from(d - b'0'))
+    };
+    let (y, m, d) = (num(0, 4), num(5, 2), num(8, 2));
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = match m {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    (1..=12).contains(&m) && (1..=days).contains(&d)
+}
+
+/// A valid `start` / `due` value: a date string or a valid date-time (3.3).
+#[must_use]
+pub fn is_date_or_date_time(s: &str) -> bool {
+    is_date_string(s) || is_date_time(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn date_strings_need_a_real_calendar_date() {
+        assert!(is_date_string("2026-12-05"));
+        assert!(is_date_string("2028-02-29"));
+        for bad in [
+            "2026-02-30",
+            "2027-02-29",
+            "2026-13-01",
+            "2026-12-00",
+            "2026-1-05",
+            "20261205",
+        ] {
+            assert!(!is_date_string(bad), "{bad}");
+        }
+        assert!(is_date_or_date_time("2026-12-05T13:20:00Z"));
+        assert!(!is_date_or_date_time("2026-12-05T13:20"));
+    }
 
     #[test]
     fn date_time_needs_a_real_calendar_date() {

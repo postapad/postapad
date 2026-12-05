@@ -42,7 +42,7 @@ All `.md` files are byte-exact (`.gitattributes`: `fixtures/** -text`). Edit the
 | `sanitize` | title → file name stem (5.3) | Sanitizing `title` gives `stem`. |
 | `filenames` | file name derivation (5.3) | Strategy `strategy` applied to the parse case `input` (its display title, id and `created`), or to the given `meta`, gives `name`. No last-modified time is given, so `date-title` without a valid `created` gives `{title}.md`. |
 | `stamps` | resolve stamps (FORMAT.md 6.4) | `reads`, `edits` and `titles` as listed in `format/README.md` (Resolve stamps). |
-| `dates` | due and start dates (FORMAT.md 6.7, keys 3.3) | `reads`, `keys`, `keyEdits`, `edits` and `titles` as listed in `format/README.md` (Dates). Pending: not run by the implementations yet. |
+| `dates` | due and start dates (FORMAT.md 6.7, keys 3.3) | `reads`, `keys`, `keyEdits`, `edits` and `titles` as listed in `format/README.md` (Dates). |
 | `collisions` | collision suffixes (5.3) | Placing `name` in a folder holding `existing` gives `result`. `own` is the note's own current file, which does not count as a collision. |
 
 ### Edit operations

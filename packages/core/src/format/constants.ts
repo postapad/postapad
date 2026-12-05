@@ -20,6 +20,8 @@ export const NOTE_KEYS = [
   "updated",
   "title",
   "topics",
+  "start",
+  "due",
   "color",
   "shape",
   "code",
@@ -78,6 +80,22 @@ export function isDateTime(s: unknown): s is string {
   }
   const off = s.length - 6;
   return s.endsWith("Z") || (n(off + 1) <= 23 && n(off + 4) <= 59);
+}
+
+/** A date string `YYYY-MM-DD` naming a real Gregorian date (§3.3). */
+export function isDateString(s: unknown): s is string {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const y = Number(s.slice(0, 4));
+  const m = Number(s.slice(5, 7));
+  const d = Number(s.slice(8, 10));
+  const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  const days = m === 2 ? (leap ? 29 : 28) : m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31;
+  return m >= 1 && m <= 12 && d >= 1 && d <= days;
+}
+
+/** A valid `start` / `due` value: a date string or a valid date-time (§3.3). */
+export function isDateOrDateTime(s: unknown): s is string {
+  return isDateString(s) || isDateTime(s);
 }
 
 /** Note file extension; matched case-insensitively on read, written lower case (§5.1). */

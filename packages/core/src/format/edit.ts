@@ -10,6 +10,7 @@ import {
   FORMAT_VERSION,
   FRONTMATTER_DELIMITER,
   NOTE_KEYS,
+  isDateOrDateTime,
   isDateTime,
 } from "./constants";
 import { normalizeTopics, parseNote, type FrontmatterEntry, type ParsedNote } from "./parse";
@@ -79,6 +80,10 @@ export function formatMetadataValue<K extends NoteKey>(
     case "created":
     case "updated":
       if (!isDateTime(v)) bad(key, "not an RFC 3339 date-time");
+      return v;
+    case "start":
+    case "due":
+      if (!isDateOrDateTime(v)) bad(key, "not a date or an RFC 3339 date-time");
       return v;
     case "title":
     case "source":

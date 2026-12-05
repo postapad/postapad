@@ -13,7 +13,7 @@ import {
   type NoteLinkParts,
 } from "../links/syntax";
 import { scanBody, type ScannedLine } from "./scan";
-import { stripStamps } from "./stamps";
+import { stripMarks } from "./date-marks";
 
 export interface DeriveTitleOptions {
   /** Note in code mode: the first non-blank line, trimmed. */
@@ -283,14 +283,14 @@ export function stripClosingHashes(input: string): string {
   return k === t.length ? "" : t;
 }
 
-function lineTitleText(l: ScannedLine): string {
+export function lineTitleText(l: ScannedLine): string {
   if (l.taskFrom >= 0) {
     // The space after a task marker can be a stamp's leading space (`- [x] ✅ <time>`).
-    return stripInlineMarkup(stripStamps(l.text.slice(l.taskFrom + 3)).replace(/^[ \t]+/, ""));
+    return stripInlineMarkup(stripMarks(l.text.slice(l.taskFrom + 3)).replace(/^[ \t]+/, ""));
   }
   let t = l.text.slice(l.inlineFrom);
   if (l.kind === "heading") t = stripClosingHashes(t);
-  return stripInlineMarkup(stripStamps(t));
+  return stripInlineMarkup(stripMarks(t));
 }
 
 /**

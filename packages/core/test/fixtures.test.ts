@@ -18,6 +18,7 @@ import {
   deriveTitle,
   displayTitle,
   findCheckboxes,
+  findDatedLines,
   findLabelMatches,
   findLabels,
   markdownBody,
@@ -28,7 +29,9 @@ import {
   toggleNoteCheckbox,
   unresolveNoteLabel,
   serializeNote,
+  setLineDate,
   setMetadataValue,
+  toggleCheckbox,
   updateMetadata,
   type KnownMetadata,
   type LineEnding,
@@ -128,7 +131,23 @@ interface Manifest {
     edits: { id: string; input: string; ops: Op[]; output: string }[];
     titles: { id: string; body: string; title: string }[];
   };
+  dates: {
+    labelSet: string[];
+    reads: {
+      id: string;
+      body: string;
+      lines: { line: number; start: string | null; due: string | null }[];
+    }[];
+    keys: { id: string; text: string; start: string | null; due: string | null }[];
+    keyEdits: { id: string; text: string; ops: Op[]; output: string }[];
+    edits: { id: string; body: string; ops: DateOp[]; output: string }[];
+    titles: { id: string; body: string; title: string }[];
+  };
 }
+
+type DateOp =
+  | { op: "setDue" | "setStart"; line: number; time: string | null }
+  | { op: "toggleCheckbox"; index: number; at?: string };
 
 const manifest = readJson<Manifest>("manifest.json");
 const ENDINGS: Record<ParseExpectation["lineEnding"], LineEnding> = {
@@ -276,6 +295,56 @@ describe("stamps", () => {
   }
   for (const c of manifest.stamps.titles) {
     it(`stamps/titles/${c.id}`, () => {
+      expect(deriveTitle(c.body)).toBe(c.title);
+    });
+  }
+});
+
+describe("dates", () => {
+  const dates = manifest.dates;
+  for (const c of dates.reads) {
+    it(`dates/reads/${c.id}`, () => {
+      expect(
+        findDatedLines(c.body).map((d) => ({
+          line: d.line,
+          start: d.start?.time ?? null,
+          due: d.due?.time ?? null,
+        })),
+      ).toEqual(c.lines);
+    });
+  }
+  for (const c of dates.keys) {
+    it(`dates/keys/${c.id}`, () => {
+      const known = parseNote(c.text).metadata.known;
+      expect({ start: known.start ?? null, due: known.due ?? null }).toEqual({
+        start: c.start,
+        due: c.due,
+      });
+    });
+  }
+  for (const c of dates.keyEdits) {
+    it(`dates/keyEdits/${c.id}`, () => {
+      let text = c.text;
+      for (const op of c.ops) text = applyOp(text, op);
+      expect(text).toBe(c.output);
+    });
+  }
+  for (const c of dates.edits) {
+    it(`dates/edits/${c.id}`, () => {
+      let body = c.body;
+      for (const op of c.ops) {
+        if (op.op === "toggleCheckbox") {
+          body = toggleCheckbox(body, op.index, op.at, dates.labelSet);
+        } else {
+          const kind = op.op === "setDue" ? "due" : "start";
+          body = setLineDate(body, op.line, kind, op.time, dates.labelSet);
+        }
+      }
+      expect(body).toBe(c.output);
+    });
+  }
+  for (const c of dates.titles) {
+    it(`dates/titles/${c.id}`, () => {
       expect(deriveTitle(c.body)).toBe(c.title);
     });
   }

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::constants::{BOM, FORMAT_VERSION, NoteKey, is_date_time};
+use super::constants::{BOM, FORMAT_VERSION, NoteKey, is_date_or_date_time, is_date_time};
 use super::lines::{
     first_line_ending, has_final_line_ending, line_at, split_lines, trim_whitespace,
 };
@@ -86,6 +86,10 @@ pub struct KnownMetadata {
     pub updated: Option<String>,
     pub title: Option<String>,
     pub topics: Option<Vec<String>>,
+    /// A date or a date-time as written (3.3, 6.7).
+    pub start: Option<String>,
+    /// A date or a date-time as written (3.3, 6.7).
+    pub due: Option<String>,
     pub color: Option<String>,
     pub shape: Option<String>,
     pub code: Option<CodeMode>,
@@ -280,6 +284,17 @@ fn validate_known(key: NoteKey, node: &YamlNode, known: &mut KnownMetadata) -> V
                     known.created = Some(s);
                 } else {
                     known.updated = Some(s);
+                }
+                Ok
+            }
+            _ => Invalid,
+        },
+        NoteKey::Start | NoteKey::Due => match str_of(node) {
+            Some(s) if is_date_or_date_time(&s) => {
+                if key == NoteKey::Start {
+                    known.start = Some(s);
+                } else {
+                    known.due = Some(s);
                 }
                 Ok
             }

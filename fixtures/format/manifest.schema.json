@@ -49,7 +49,7 @@
       }
     },
     "dates": {
-      "description": "Due and start dates (FORMAT.md 6.7, keys 3.3). While `status` is `pending`, implementations do not run this section yet. Bodies and texts are inline strings, not files.",
+      "description": "Due and start dates (FORMAT.md 6.7, keys 3.3). Bodies and texts are inline strings, not files.",
       "type": "object",
       "required": [
         "labelSet",
@@ -61,11 +61,6 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "status": {
-          "enum": [
-            "pending"
-          ]
-        },
         "labelSet": {
           "description": "The labels defined for every case of this section (read-back checks of edits).",
           "type": "array",

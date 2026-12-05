@@ -261,6 +261,9 @@ function keyLines(r, key) {
       const t = topics(r);
       return [`topics:${t.rest}`, ...t.more];
     }
+    case "start":
+    case "due":
+      return [`${key}:${sp}${r.pick(DATE_VALUES)}${eol}`];
     case "color":
       return [
         `color:${sp}${r.pick(["yellow", "red", "blue", "green", "pink", "purple", "orange", "teal", "gray", "Red", "zzz", '"red"', "1"])}${eol}`,
@@ -306,6 +309,8 @@ const KNOWN_KEYS = [
   "updated",
   "title",
   "topics",
+  "start",
+  "due",
   "color",
   "shape",
   "code",
@@ -313,6 +318,39 @@ const KNOWN_KEYS = [
   "archived",
   "source",
   "postapad",
+];
+
+/** Written `start` / `due` values: valid, invalid and look-alikes. */
+const DATE_VALUES = [
+  "2026-12-10",
+  "2026-12-10",
+  '"2026-12-10"',
+  "'2026-12-07'",
+  "2026-12-11T17:00:00Z",
+  "2026-12-11T17:00:00+09:00",
+  "2026-12-11T17:00:00.5-05:00",
+  "2026-02-30",
+  "2027-02-29",
+  "2026-12-05 17:00:00",
+  "2026-12-05T17:00",
+  "2026-1-5",
+  "20261210",
+  "[2026-12-07]",
+  "now",
+  "",
+  "~",
+];
+
+/** Date marks and stamps that a dated line can end in: valid, not real, odd spacing, look-alikes. */
+const DATE_TIMES = [
+  "2026-12-10",
+  "2026-12-11T17:00:00+09:00",
+  "2026-12-12T09:30:00Z",
+  "2026-12-13T09:30:00.25-05:00",
+  "2026-02-30",
+  "2026-12-05T17:00",
+  "2026-12-05T25:00:00Z",
+  "2026-12-1",
 ];
 
 function unknownKey(r) {
@@ -417,6 +455,7 @@ function bodyLine(r, st) {
     ["setext", 1],
     ["tilde", 2],
     ["linky", 6],
+    ["dated", 8],
   ]);
   const words = (m) =>
     Array.from({ length: 1 + r.int(m) }, () => word(r)).join(r.pick([" ", " ", "  "]));
@@ -424,6 +463,29 @@ function bodyLine(r, st) {
   const check = () =>
     `${marker()} [${r.pick([" ", " ", "x", "X", "-", "  ", "", "xx"])}] ${r.chance(0.7) ? words(3) : label(r)}`;
   switch (k) {
+    case "dated": {
+      const base = r.weighted([
+        [() => check(), 5],
+        [() => words(3), 3],
+        [() => `${words(2)} ${label(r)}`, 2],
+        [() => `~~${label(r)}~~ ${words(1)}`, 1],
+        [() => `${"#".repeat(1 + r.int(3))} ${words(2)}`, 1],
+        [() => `> ${words(2)}`, 1],
+        [() => `\`${words(1)}\` ${words(1)}`, 1],
+        [() => `| ${words(1)} |`, 1],
+        [() => `- [x] ${words(2)} ~~${label(r)}~~`, 1],
+      ])();
+      const sign = () => r.pick(["📅", "📅", "🛫", "📅️", "🛫️"]);
+      const gap = () => r.pick([" ", " ", " ", "  ", "	", ""]);
+      const mark = () => `${gap()}${sign()}${r.pick([" ", " ", "	", ""])}${r.pick(DATE_TIMES)}`;
+      const stamp = () =>
+        ` ✅ ${r.pick(["2026-12-05T14:02:11+09:00", "2026-12-05", "2026-12-04T"])}`;
+      let out = base;
+      for (let n = r.int(4); n > 0; n--) out += mark();
+      if (r.chance(0.3)) out += stamp();
+      if (r.chance(0.15)) out += mark();
+      return out + r.pick(["", "", "", " ", "  ", " \\", "\\", " text", "`"]);
+    }
     case "heading":
       return `${"#".repeat(1 + r.int(7))}${r.chance(0.9) ? " " : ""}${words(3)}${r.chance(0.1) ? " ##" : ""}`;
     case "check":
@@ -776,6 +838,9 @@ function opValue(r, key) {
         ["a: b", "#c", "'d'"],
         "str",
       ]);
+    case "start":
+    case "due":
+      return r.chance(0.8) ? r.pick(DATE_VALUES) : r.pick([null, 3, true]);
     case "color":
       return r.pick(["red", "yellow", "nope", "", null, 3]);
     case "shape":
@@ -829,8 +894,17 @@ function generateOp(r, text) {
       ["remove", 2],
       ["adopt", 2],
       ["create", 1],
+      ["setDue", 4],
+      ["setStart", 3],
     ])
   ) {
+    case "setDue":
+    case "setStart":
+      return {
+        op: r.pick(["setDue", "setStart"]),
+        line: r.int(Math.min(12, text.split("\n").length + 1)),
+        time: r.chance(0.2) ? null : r.pick(DATE_TIMES),
+      };
     case "toggleCheckbox":
       return withTime(r, { op: "toggleCheckbox", index: idx() });
     case "resolveLabel":
@@ -906,6 +980,11 @@ const MUTATION_TOKENS = [
   " ✅ 2026-12-05T14:02:11+09:00",
   "✅",
   " ✅️ 2026-12-05",
+  " 📅 2026-12-10",
+  " 🛫 2026-12-07",
+  "📅",
+  "🛫",
+  " 📅️ 2026-12-10T17:00:00+09:00",
   "한",
   "하",
   "😀",

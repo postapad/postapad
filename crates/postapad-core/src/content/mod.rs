@@ -1,6 +1,8 @@
 //! Note body: labels, checkboxes, derived title and body edits (docs/FORMAT.md section 6).
 
 pub mod checkboxes;
+pub mod date_marks;
+pub mod dates;
 pub mod edit;
 pub mod inline;
 pub mod labels;
@@ -10,6 +12,11 @@ pub mod stamps;
 pub mod title;
 
 pub use checkboxes::{CheckboxItem, find_checkboxes};
+pub use date_marks::{DUE_MARK, DateKind, DateMarkSpan, START_MARK, strip_marks};
+pub use dates::{
+    DateMark, DatedItem, DatedItemKind, DatedLine, ItemStatus, find_dated_items, find_dated_lines,
+    note_dates, set_line_date, set_line_date_changes, set_note_line_date,
+};
 pub use edit::{
     LabelRename, TextChange, apply_changes, rename_label, rename_note_label, resolve_label,
     resolve_label_changes, resolve_note_label, toggle_checkbox, toggle_checkbox_changes,
