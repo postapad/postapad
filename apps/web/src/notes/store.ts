@@ -58,6 +58,8 @@ export interface NotesState {
   query: string;
   /** Show only pinned notes (not kept between sessions). */
   pinnedOnly: boolean;
+  /** List only the notes in this group and below it (`null` = every note). Not kept between sessions. */
+  groupFilter: string | null;
   selectedId: string | null;
   /** Bumps on every change of entries, view, query, selection or sort. */
   revision: number;
@@ -72,6 +74,7 @@ let state: NotesState = {
   view: "notes",
   query: "",
   pinnedOnly: false,
+  groupFilter: null,
   selectedId: null,
   revision: 0,
 };
@@ -139,7 +142,9 @@ export function visibleNotes(): NoteEntry[] {
   const sort = getSettings().noteSort;
   const key = `${state.revision}|${sort}`;
   if (cache?.key === key) return cache.list;
-  const list = selectNotes(entries.values(), state.view, sort, state.query, state.pinnedOnly);
+  const all = selectNotes(entries.values(), state.view, sort, state.query, state.pinnedOnly);
+  const only = state.groupFilter;
+  const list = only === null ? all : all.filter((e) => isInGroup(e.group, only));
   cache = { key, list };
   return list;
 }
@@ -155,6 +160,10 @@ export function setQuery(query: string): void {
 }
 export function setPinnedOnly(pinnedOnly: boolean): void {
   if (pinnedOnly !== state.pinnedOnly) publish({ pinnedOnly });
+}
+/** Shows only the notes of a group (and its subgroups); `null` shows every note again. */
+export function setGroupFilter(group: string | null): void {
+  if (group !== state.groupFilter) publish({ groupFilter: group });
 }
 export function setSort(sort: NoteSort): void {
   setSettings({ noteSort: sort });
@@ -323,6 +332,7 @@ export async function resetNotesForTests(): Promise<void> {
     view: "notes",
     query: "",
     pinnedOnly: false,
+    groupFilter: null,
     selectedId: null,
     revision: state.revision + 1,
   };

@@ -14,11 +14,14 @@ import {
   createGroup,
   getBackend,
   moveNote,
+  openNote,
+  setGroupFilter,
   renameGroup,
   restoreGroup,
   trashGroup,
 } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
+import { requestNoteMenu } from "./noteMenuRequest";
 import { revealOffset, visibleRange } from "../notes/virtual";
 import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
 import {
@@ -36,6 +39,7 @@ import {
   trashedGroups,
   typeaheadIndex,
   type GroupRow,
+  type TreeNote,
   type TrashedGroup,
   type TreeRow,
 } from "./groups";
@@ -52,12 +56,25 @@ const TYPEAHEAD_MS = 700;
 interface Data {
   rows: GroupRow[];
   groups: GroupPath[];
+  /** Notes (outside the trash) by the group they sit in directly, with their group (`""` has none listed). */
+  notes: Map<GroupPath, TreeNote[]>;
+  /** Notes that are in no group. */
+  loose: number;
+  /** The groups were read at least once. */
+  loaded: boolean;
   trashed: TrashedGroup[];
 }
 
 /** Reads the groups again after the note list or a group changed (debounced; the notes themselves are not read). */
 function useGroupData(revision: number, ready: boolean): Data {
-  const [data, setData] = useState<Data>({ rows: [], groups: [], trashed: [] });
+  const [data, setData] = useState<Data>({
+    rows: [],
+    groups: [],
+    notes: new Map(),
+    loose: 0,
+    loaded: false,
+    trashed: [],
+  });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!ready) return;
@@ -72,9 +89,22 @@ function useGroupData(revision: number, ready: boolean): Data {
       void (async () => {
         const b = getBackend();
         const groups = (await b.listGroups()).filter((p) => p !== "");
-        const rows = groups.length === 0 ? [] : groupRows(groups, await b.list());
+        const sums = await b.list();
+        const rows = groups.length === 0 ? [] : groupRows(groups, sums);
+        const notes = new Map<GroupPath, TreeNote[]>();
+        let loose = 0;
+        for (const n of sums) {
+          if (n.group === "") loose++;
+          else {
+            const list = notes.get(n.group) ?? [];
+            list.push({ id: n.id, title: n.title ?? t("sidebar.untitled", "Untitled") });
+            notes.set(n.group, list);
+          }
+        }
+        for (const list of notes.values())
+          list.sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1));
         const trashed = trashedGroups(await b.list({ in: "trash" }));
-        if (!stale) setData({ rows, groups, trashed });
+        if (!stale) setData({ rows, groups, notes, loose, loaded: true, trashed });
       })().catch((err) => console.warn("could not read the groups", err));
     }, 100);
     return () => {
@@ -175,9 +205,17 @@ interface MenuState {
   y: number;
 }
 
-const MENU_HEIGHT = 150;
+const MENU_HEIGHT = 190;
 
-function Tree({ data }: { data: Data }) {
+function Tree({
+  data,
+  filter,
+  selectedId,
+}: {
+  data: Data;
+  filter: string | null;
+  selectedId: string | null;
+}) {
   const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
   const [focusPath, setFocusPath] = useState<GroupPath | null>(null);
   const [menu, setMenuState] = useState<MenuState | null>(null);
@@ -205,7 +243,10 @@ function Tree({ data }: { data: Data }) {
   const typed = useRef({ text: "", at: 0 });
   const writable = canWrite();
 
-  const rows = useMemo(() => treeRows(data.rows, expanded), [data.rows, expanded]);
+  const rows = useMemo(
+    () => treeRows(data.rows, expanded, data.notes),
+    [data.rows, expanded, data.notes],
+  );
   const tabPath =
     focusPath !== null && rows.some((r) => r.path === focusPath) ? focusPath : rows[0]?.path;
   const tabIndex = rows.findIndex((r) => r.path === tabPath);
@@ -330,6 +371,10 @@ function Tree({ data }: { data: Data }) {
     // `data.groups` still has the old paths until the groups are read again: prune against the new ones.
     const live = [...renameExpanded(new Set(data.groups), from, to)];
     return renameGroup(from, to).then(() => {
+      if (filter !== null) {
+        const [moved] = [...renameExpanded(new Set([filter]), from, to)];
+        if (moved !== filter) setGroupFilter(moved ?? null);
+      }
       remember(next, live);
       reveal(to);
     });
@@ -397,12 +442,21 @@ function Tree({ data }: { data: Data }) {
     const path = li.dataset.path as GroupPath;
     const index = rows.findIndex((r) => r.path === path);
     if (index < 0) return;
+    const row = rows[index]!;
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
-      openMenuAt(path);
+      if (row.kind === "note") {
+        const r = li.getBoundingClientRect();
+        openNoteMenu(row, r.left + 24, r.bottom, li);
+      } else openMenuAt(path);
       return;
     }
-    if (e.key === "F2") {
+    if (row.kind === "note" && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      void openNote(row.id!);
+      return;
+    }
+    if (e.key === "F2" && row.kind === "group") {
       e.preventDefault();
       opener.current = li;
       if (writable) startDialog({ kind: "rename", path });
@@ -430,6 +484,21 @@ function Tree({ data }: { data: Data }) {
       }
     }
   };
+
+  // The filter follows a renamed or moved group and is dropped when its group no longer exists.
+  useEffect(() => {
+    if (filter !== null && data.loaded && !data.groups.includes(filter)) setGroupFilter(null);
+  }, [filter, data.loaded, data.groups]);
+
+  const openNoteMenu = (row: TreeRow, x: number, y: number, from: HTMLElement | null) =>
+    requestNoteMenu({
+      id: row.id!,
+      group: row.parent,
+      readOnly: false,
+      x,
+      y,
+      opener: from,
+    });
 
   const menuRow = menu ? data.rows.find((r) => r.path === menu.path) : undefined;
   const choices = dlg?.kind === "move" ? groupChoices(data.groups, dlg.path) : [];
@@ -476,6 +545,47 @@ function Tree({ data }: { data: Data }) {
         >
           {shown.map((i) => {
             const g = rows[i]!;
+            if (g.kind === "note")
+              return (
+                <li
+                  key={g.path}
+                  class="group-row group-note"
+                  role="treeitem"
+                  data-testid="group-note"
+                  data-path={g.path}
+                  data-note-id={g.id}
+                  data-selected={g.id === selectedId ? "true" : undefined}
+                  aria-level={g.depth + 1}
+                  aria-posinset={g.posinset}
+                  aria-setsize={g.setsize}
+                  aria-selected={g.id === selectedId}
+                  tabIndex={g.path === tabPath ? 0 : -1}
+                  draggable={writable}
+                  style={{ top: `${i * rowHeight}px`, height: `${rowHeight}px` }}
+                  onClick={() => {
+                    focusRow(g.path);
+                    void openNote(g.id!);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    openNoteMenu(g, e.clientX, e.clientY, e.currentTarget as HTMLElement);
+                  }}
+                  onDragStart={(e) => {
+                    e.dataTransfer?.setData(NOTE_MIME, g.id!);
+                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+                  }}
+                >
+                  <div
+                    class="group-row-inner"
+                    style={{ paddingLeft: `calc(var(--space-2) + ${g.depth} * 1em)` }}
+                  >
+                    <span class="group-twisty" aria-hidden="true" />
+                    <span class="group-name">
+                      <span class="group-label">{g.name}</span>
+                    </span>
+                  </div>
+                </li>
+              );
             return (
               <li
                 key={g.path}
@@ -488,6 +598,8 @@ function Tree({ data }: { data: Data }) {
                 aria-posinset={g.posinset}
                 aria-setsize={g.setsize}
                 aria-expanded={g.hasChildren ? g.expanded : undefined}
+                aria-current={g.path === filter ? "true" : undefined}
+                data-filtered={g.path === filter ? "true" : undefined}
                 tabIndex={g.path === tabPath ? 0 : -1}
                 draggable={writable}
                 style={{ top: `${i * rowHeight}px`, height: `${rowHeight}px` }}
@@ -495,6 +607,10 @@ function Tree({ data }: { data: Data }) {
                   if ((e.target as HTMLElement).closest(".group-more")) return;
                   focusRow(g.path);
                   if (g.hasChildren) setOpen(g.path, !g.expanded);
+                }}
+                onDblClick={(e) => {
+                  if ((e.target as HTMLElement).closest(".group-more")) return;
+                  setGroupFilter(g.path);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -522,7 +638,13 @@ function Tree({ data }: { data: Data }) {
                   </span>
                   <span class="group-name" data-testid="group-name">
                     <span class="group-label">{g.name}</span>
-                    <span class="group-count">{g.count}</span>
+                    <span
+                      class="group-count"
+                      data-testid="group-count"
+                      title={t("group.count", "{count} notes in this group", { count: g.count })}
+                    >
+                      {g.count}
+                    </span>
                   </span>
                   <button
                     type="button"
@@ -545,6 +667,16 @@ function Tree({ data }: { data: Data }) {
             );
           })}
         </ul>
+      </div>
+      <div
+        class="group-root"
+        data-testid="group-root-drop"
+        data-drop={dropPath === "" ? "true" : undefined}
+        title={t("group.root.hint", "Drop a note here to take it out of its group")}
+        {...dragTarget("")}
+      >
+        <span class="group-label">{t("group.root", "No group")}</span>
+        <span class="group-count">{data.loose}</span>
       </div>
       {error && (
         <p class="sidebar-status" role="alert">
@@ -577,6 +709,11 @@ function Tree({ data }: { data: Data }) {
           {(
             [
               [
+                "group-show-notes",
+                t("group.filter.show", "Show notes in this group"),
+                () => setGroupFilter(menu.path),
+              ],
+              [
                 "group-new-sub",
                 t("group.newSub", "New subgroup…"),
                 () => startDialog({ kind: "create", parent: menu.path }),
@@ -606,10 +743,10 @@ function Tree({ data }: { data: Data }) {
               role="menuitem"
               class="menu-item"
               data-testid={id}
-              aria-disabled={!writable}
+              aria-disabled={!writable && id !== "group-show-notes"}
               onClick={() => {
                 setMenu(null);
-                if (writable) go();
+                if (writable || id === "group-show-notes") go();
               }}
             >
               <span class="menu-label">{text}</span>
@@ -722,5 +859,5 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
       </section>
     );
   }
-  return <Tree data={data} />;
+  return <Tree data={data} filter={st.groupFilter} selectedId={st.selectedId} />;
 }

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.39.0",
+    "date": "2026-12-05",
+    "en": "Groups in the sidebar are easier to understand. A group now opens to show the notes inside it, with a note count badge; double-click a group (or choose Show notes in this group) to list only its notes, with a breadcrumb and a Show all notes button to go back. To take a note out of a group, right-click it and choose Remove from group, or drag it onto the No group row under the group list. The note moves to the top level; nothing is deleted.",
+    "ko": "사이드바의 그룹을 더 알기 쉽게 바꿨습니다. 그룹을 펼치면 안에 있는 노트가 보이고 노트 개수도 표시됩니다. 그룹을 더블클릭하거나 '이 그룹의 노트 보기'를 고르면 그 그룹의 노트만 목록에 나오며, 위쪽 경로와 '모든 노트 보기' 버튼으로 돌아갈 수 있습니다. 노트를 그룹에서 빼려면 노트를 우클릭해 '그룹에서 빼기'를 고르거나 그룹 목록 아래의 '그룹 없음' 줄로 끌어다 놓으세요. 노트는 맨 위 단계로 옮겨질 뿐 삭제되지 않습니다."
+  },
+  {
     "version": "0.38.1",
     "date": "2026-12-05",
     "en": "In the Labels and Checkboxes views, clicking a note now closes the view and opens that note with the caret on the matching line. Both views also have a Hide resolved option (resolved labels, checked checkboxes) that is remembered on this device.",

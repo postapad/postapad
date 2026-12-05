@@ -29,6 +29,9 @@ import { ImportHost } from "../io";
 import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
 import { MoveNoteDialog } from "../sidebar/MoveNoteDialog";
 import { requestMoveNote } from "../sidebar/moveNote";
+import { requestNoteMenu } from "../sidebar/noteMenuRequest";
+import { NoteMenu } from "../sidebar/NoteMenu";
+import { GroupFilterBar } from "../sidebar/GroupFilterBar";
 import { NoteBadge, NoteStyleDialog, hasCustomStyle, requestNoteStyle } from "../note-style";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
@@ -126,6 +129,18 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
       aria-posinset={index + 1}
       style={{ top: `${top}px`, height: `${height}px` }}
       draggable={writable && !trashed}
+      onContextMenu={(ev) => {
+        if (trashed) return;
+        ev.preventDefault();
+        requestNoteMenu({
+          id: e.id,
+          group: e.group,
+          readOnly: e.readOnly,
+          x: ev.clientX,
+          y: ev.clientY,
+          opener: ev.currentTarget.querySelector<HTMLElement>(".note-open"),
+        });
+      }}
       onDragStart={(ev) => {
         ev.dataTransfer?.setData(NOTE_MIME, e.id);
         if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
@@ -412,35 +427,45 @@ function EmptyState({
   view,
   searching,
   pinnedOnly,
+  grouped,
 }: {
   view: NoteView;
   searching: boolean;
   pinnedOnly: boolean;
+  grouped: boolean;
 }) {
-  const [title, hint] = pinnedOnly
+  const [title, hint] = grouped
     ? [
-        t("sidebar.empty.pinnedTitle", "No pinned notes"),
-        t("sidebar.empty.pinnedHint", "Pin a note, or show all notes again."),
+        t("sidebar.empty.groupTitle", "No notes in this group"),
+        t("sidebar.empty.groupHint", "Show all notes, or drag a note onto the group."),
       ]
-    : searching
+    : pinnedOnly
       ? [
-          t("sidebar.empty.noMatchTitle", "No matching notes"),
-          t("sidebar.empty.noMatchHint", "Try different words."),
+          t("sidebar.empty.pinnedTitle", "No pinned notes"),
+          t("sidebar.empty.pinnedHint", "Pin a note, or show all notes again."),
         ]
-      : view === "archive"
+      : searching
         ? [
-            t("sidebar.empty.archiveTitle", "Archive is empty"),
-            t("sidebar.empty.archiveHint", "Archived notes are kept here, out of your main list."),
+            t("sidebar.empty.noMatchTitle", "No matching notes"),
+            t("sidebar.empty.noMatchHint", "Try different words."),
           ]
-        : view === "trash"
+        : view === "archive"
           ? [
-              t("sidebar.empty.trashTitle", "Trash is empty"),
-              t("sidebar.empty.trashHint", "Deleted notes wait here until you restore them."),
+              t("sidebar.empty.archiveTitle", "Archive is empty"),
+              t(
+                "sidebar.empty.archiveHint",
+                "Archived notes are kept here, out of your main list.",
+              ),
             ]
-          : [
-              t("shell.sidebar.emptyTitle", "No notes yet"),
-              t("shell.sidebar.emptyHint", "Notes you create will appear here."),
-            ];
+          : view === "trash"
+            ? [
+                t("sidebar.empty.trashTitle", "Trash is empty"),
+                t("sidebar.empty.trashHint", "Deleted notes wait here until you restore them."),
+              ]
+            : [
+                t("shell.sidebar.emptyTitle", "No notes yet"),
+                t("shell.sidebar.emptyHint", "Notes you create will appear here."),
+              ];
   return (
     <div class="empty-state" data-testid="sidebar-empty">
       <p class="empty-title">{title}</p>
@@ -555,17 +580,24 @@ export function Sidebar() {
       </div>
       <ViewsNav />
       <GroupList view={st.view} />
+      <GroupFilterBar group={st.groupFilter} />
       {searching && st.ready && !st.indexed && (
         <p class="sidebar-status" role="status" data-testid="search-indexing">
           {t("sidebar.search.indexing", "Still reading notes; more results may appear.")}
         </p>
       )}
       {!st.ready ? null : list.length === 0 ? (
-        <EmptyState view={st.view} searching={searching} pinnedOnly={st.pinnedOnly} />
+        <EmptyState
+          view={st.view}
+          searching={searching}
+          pinnedOnly={st.pinnedOnly}
+          grouped={st.groupFilter !== null}
+        />
       ) : (
         <NoteList list={list} selectedId={st.selectedId} view={st.view} />
       )}
       <MoveNoteDialog />
+      <NoteMenu />
       <NoteStyleDialog />
       <ImportHost />
     </>

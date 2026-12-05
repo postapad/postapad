@@ -89,6 +89,26 @@ describe("treeRows", () => {
     expect(rows[0]!.expanded).toBe(true);
   });
 
+  it("lists the notes of an open group after its subgroups", () => {
+    const notes = new Map([
+      ["a", [{ id: "n1", title: "One" }]],
+      ["e", [{ id: "n2", title: "Two" }]],
+    ]);
+    const closed = treeRows(sample(), new Set(), notes);
+    expect(closed.map((r) => [r.path, r.hasChildren])).toEqual([
+      ["a", true],
+      ["e", true],
+    ]);
+    const rows = treeRows(sample(), new Set(["a", "e"]), notes);
+    expect(rows.map((r) => r.kind)).toEqual(["group", "group", "group", "note", "group", "note"]);
+    const n = rows.find((r) => r.id === "n1")!;
+    expect([n.parent, n.depth, n.posinset, n.setsize]).toEqual(["a", 1, 3, 3]);
+    expect(treeKey("ArrowLeft", rows, rows.indexOf(n))).toEqual({
+      type: "focus",
+      index: 0,
+    });
+  });
+
   it("ignores expanded state of a group without children", () => {
     expect(treeRows(sample(), new Set(["e"])).find((r) => r.path === "e")!.expanded).toBe(false);
   });

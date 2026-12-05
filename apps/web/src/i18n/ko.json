@@ -401,5 +401,14 @@
   "settings.embeds.reload": "동영상을 불러오려면 앱을 새로고침하세요.",
   "settings.linkPreview": "링크 미리보기 표시",
   "settings.linkPreview.note": "노트 아래 카드에 각 링크의 글과 사이트가 표시됩니다. 아무것도 내려받지 않습니다.",
-  "settings.section.links": "링크와 임베드"
+  "settings.section.links": "링크와 임베드",
+  "group.count": "이 그룹의 노트 {count}개",
+  "group.filter.clear": "모든 노트 보기",
+  "group.filter.label": "그룹의 노트 보는 중",
+  "group.filter.show": "이 그룹의 노트 보기",
+  "group.removeFromGroup": "그룹에서 빼기",
+  "group.root": "그룹 없음",
+  "group.root.hint": "노트를 여기에 놓으면 그룹에서 빠집니다",
+  "sidebar.empty.groupHint": "모든 노트를 보거나 노트를 그룹으로 끌어다 놓으세요.",
+  "sidebar.empty.groupTitle": "이 그룹에는 노트가 없습니다"
 }

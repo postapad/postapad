@@ -30,7 +30,7 @@ test("keyboard: arrows, Home/End, typeahead, expand and collapse", async ({ page
   await expect(rows).toHaveCount(2);
   await expect(page.getByRole("tree")).toBeVisible();
   await expect(rows.nth(0)).toHaveAttribute("aria-expanded", "false");
-  await expect(rows.nth(1)).not.toHaveAttribute("aria-expanded", /.*/);
+  await expect(rows.nth(1)).toHaveAttribute("aria-expanded", "false"); // beta holds a note
   await expect(rows.nth(0)).toHaveAttribute("aria-level", "1");
 
   await page.keyboard.press("Tab"); // reach the app first: focus the first group directly

@@ -79,8 +79,23 @@ export function trashedGroups(
 /** The `localStorage` key that remembers which groups are expanded (a JSON array of group paths). */
 export const EXPANDED_KEY = "postapad:group-expanded";
 
+/** A note listed under its group in the tree. */
+export interface TreeNote {
+  id: string;
+  title: string;
+}
+
+/** Row key of a note in the tree (never equal to a group path). */
+export const noteKey = (id: string): string => `${id}`;
+
 export interface TreeRow extends GroupRow {
-  /** The group has subgroups. */
+  /** "group" for a group, "note" for a note listed under its group. */
+  kind: "group" | "note";
+  /** Set on note rows. */
+  id?: string;
+  /** The group this row sits in (`""` for a top-level group). */
+  parent: GroupPath;
+  /** The group has subgroups or notes of its own, so it can be opened. */
   hasChildren: boolean;
   expanded: boolean;
   /** Position among its siblings (1-based) and the number of siblings, for the tree's ARIA attributes. */
@@ -88,34 +103,52 @@ export interface TreeRow extends GroupRow {
   setsize: number;
 }
 
-/** Rows in view: a group is listed when every group above it is expanded. */
-export function treeRows(rows: readonly GroupRow[], expanded: ReadonlySet<string>): TreeRow[] {
+/**
+ * Rows in view: a group is listed when every group above it is expanded. An open group lists its subgroups,
+ * then the notes that sit directly in it (`notes`, keyed by group path).
+ */
+export function treeRows(
+  rows: readonly GroupRow[],
+  expanded: ReadonlySet<string>,
+  notes: ReadonlyMap<GroupPath, readonly TreeNote[]> = new Map(),
+): TreeRow[] {
   const known = new Set(rows.map((r) => r.path));
+  const byPath = new Map(rows.map((r) => [r.path, r]));
   const children = new Map<string, string[]>();
+  const roots: string[] = [];
   for (const r of rows) {
     const parent = groupParent(r.path);
-    const list = children.get(parent) ?? [];
-    list.push(r.path);
-    children.set(parent, list);
+    if (parent === "" || !known.has(parent)) roots.push(r.path);
+    else children.set(parent, [...(children.get(parent) ?? []), r.path]);
   }
   const out: TreeRow[] = [];
-  const open = new Set<string>();
-  for (const r of rows) {
-    const parent = groupParent(r.path);
-    // `rows` is in tree order, so a parent is decided before its children.
-    if (parent !== "" && known.has(parent) && !open.has(parent)) continue;
-    const hasChildren = (children.get(r.path)?.length ?? 0) > 0;
-    const isOpen = hasChildren && expanded.has(r.path);
-    if (isOpen) open.add(r.path);
-    const siblings = children.get(parent) ?? [];
-    out.push({
-      ...r,
-      hasChildren,
-      expanded: isOpen,
-      posinset: siblings.indexOf(r.path) + 1,
-      setsize: siblings.length,
-    });
-  }
+  const emit = (path: string, parent: GroupPath, posinset: number, setsize: number) => {
+    const r = byPath.get(path)!;
+    const subs = children.get(path) ?? [];
+    const own = notes.get(path) ?? [];
+    const hasChildren = subs.length + own.length > 0;
+    const isOpen = hasChildren && expanded.has(path);
+    out.push({ ...r, kind: "group", parent, hasChildren, expanded: isOpen, posinset, setsize });
+    if (!isOpen) return;
+    const total = subs.length + own.length;
+    subs.forEach((c, i) => emit(c, path, i + 1, total));
+    own.forEach((n, i) =>
+      out.push({
+        kind: "note",
+        id: n.id,
+        path: noteKey(n.id),
+        name: n.title,
+        depth: r.depth + 1,
+        count: 0,
+        parent: path,
+        hasChildren: false,
+        expanded: false,
+        posinset: subs.length + i + 1,
+        setsize: total,
+      }),
+    );
+  };
+  roots.forEach((p, i) => emit(p, groupParent(p), i + 1, roots.length));
   return out;
 }
 
@@ -150,8 +183,8 @@ export function treeKey(
       return row.expanded ? { type: "focus", index: index + 1 } : { type: "expand" };
     case back: {
       if (row.hasChildren && row.expanded) return { type: "collapse" };
-      const parent = groupParent(row.path);
-      const at = rows.findIndex((r) => r.path === parent);
+      const parent = row.parent;
+      const at = rows.findIndex((r) => r.kind === "group" && r.path === parent);
       return at >= 0 ? { type: "focus", index: at } : null;
     }
     default:
