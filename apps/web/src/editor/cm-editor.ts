@@ -7,7 +7,7 @@
 // by the user's edit.
 // IME: decorations are mapped (not rebuilt) while composing; commands wait for commitComposition() first.
 import "./cm-styles"; // before any EditorView exists: CodeMirror CSS via constructable stylesheets (CSP)
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import {
   EditorView,
   highlightActiveLine,
@@ -26,6 +26,7 @@ import {
   type PreviewCtx,
 } from "./cm-extensions";
 import type { LabelStyle } from "./live-preview";
+import { lockFilter, prefixReplace } from "./prefix-lock";
 import { docText, editToChanges, lineSeparatorFor, normalizeInsert, viewText } from "./doc-text";
 
 export interface CmEditorOptions {
@@ -99,16 +100,9 @@ export class CmEditor implements EditorAdapter {
         baseExtensions(),
         highlightSpecialChars(), // a foreign line ending inside a line stays visible as a marker, never lost
         highlightActiveLine(),
-        // Frontmatter protection: a transaction that changes anything before lockTo is cancelled as a whole
-        // (typing, paste, commands, undo alike). Edits at lockTo or later - the body - pass.
-        EditorState.transactionFilter.of((tr) => {
-          if (!tr.docChanged || this.lockTo === 0) return tr;
-          let touches = false;
-          tr.changes.iterChangedRanges((fromA) => {
-            if (fromA < this.lockTo) touches = true;
-          });
-          return touches ? [] : tr;
-        }),
+        // Frontmatter protection (lockTo = end of the BOM + frontmatter). Edits at lockTo or later - the body -
+        // pass unchanged.
+        EditorState.transactionFilter.of((tr) => lockFilter(tr, this.lockTo)),
         labelsExtension(this.labelDefs),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
@@ -223,9 +217,16 @@ export class CmEditor implements EditorAdapter {
   private lockTo = 0;
 
   setLockedPrefix(prefix: string): void {
-    const sep = this.view.state.lineBreak;
-    const parts = prefix.split(sep);
-    this.lockTo = parts.reduce((n, p) => n + p.length, 0) + (parts.length - 1);
+    this.lockTo = this.view.state.toText(prefix).length; // positions: a line separator counts as one
+  }
+
+  replacePrefix(prefix: string): void {
+    if (this.destroyed) return;
+    this.view.dispatch({
+      changes: { from: 0, to: this.lockTo, insert: this.view.state.toText(prefix) },
+      annotations: [Transaction.addToHistory.of(false), prefixReplace.of(true)],
+    });
+    this.setLockedPrefix(prefix);
   }
 
   setReadOnly(ro: boolean): void {

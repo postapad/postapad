@@ -7,6 +7,8 @@ interface Store {
   text(id: string): Promise<string>;
   setBody(id: string, body: string): Promise<void>;
   pin(id: string, pinned: boolean): Promise<void>;
+  rev(id: string): Promise<string>;
+  rawPin(id: string, pinned: boolean): Promise<void>;
 }
 interface Ed {
   getValue(): string;
@@ -20,6 +22,16 @@ const setBody = (page: Page, id: string, body: string) =>
   page.evaluate(
     ([i, b]) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.setBody(i!, b!),
     [id, body],
+  );
+const storedRev = (page: Page, id: string) =>
+  page.evaluate(
+    (i) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.rev(i),
+    id,
+  );
+const rawPin = (page: Page, id: string) =>
+  page.evaluate(
+    (i) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.rawPin(i, true),
+    id,
   );
 const ids = (page: Page) =>
   page.evaluate(() => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.ids());
@@ -78,10 +90,17 @@ test("the frontmatter is locked: typing, Backspace and Delete cannot reach it", 
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");
   await page.waitForTimeout(800);
+  await waitSaved(page, id, ""); // select all + Delete empties the body only
   const now = await stored(page, id);
   expect(now.slice(0, now.length - body(now).length)).toBe(full.slice(0, full.length - 3));
   expect(now.startsWith("---\n")).toBe(true);
   expect(await editorValue(page)).toBe(body(now));
+  // Select all + type replaces the body; the frontmatter stays.
+  await type(page, "x");
+  await page.keyboard.press("ControlOrMeta+a");
+  await type(page, "new 본문");
+  await waitSaved(page, id, "new 본문");
+  expect((await stored(page, id)).startsWith(full.slice(0, full.length - 3))).toBe(true);
 });
 
 // New lines use the note's first line ending (the LF frontmatter); existing CRLF lines stay as they are.
@@ -128,7 +147,7 @@ test("a metadata change while editing is merged without a dialog", async ({ page
 
 for (const [name, at, expected] of [
   ["text typed just before a crash is restored in place", "now", "recovered text"],
-  ["text older than a newer stored version is saved as a new note", "old", "stale text"],
+  ["text based on an older stored version is saved as a new note", "old", "stale text"],
 ] as const) {
   test(name, async ({ page }) => {
     await open(page);
@@ -138,13 +157,15 @@ for (const [name, at, expected] of [
     await waitSaved(page, id, "base");
     const full = await stored(page, id);
     const text = full.slice(0, full.length - "base".length) + expected;
+    // "old": the mirror names a base rev the stored note no longer has (its timestamp claims to be newer).
+    const base = at === "old" ? "not-the-stored-rev" : await storedRev(page, id);
     await page.evaluate(
-      ([i, t, when]) =>
+      ([i, t, b]) =>
         localStorage.setItem(
           `postapad:pending:${i}`,
-          JSON.stringify({ text: t, at: when === "old" ? 1 : Date.now() + 1000 }),
+          JSON.stringify({ text: t, at: Date.now() + 1000, base: b }),
         ),
-      [id, text, at],
+      [id, text, base],
     );
     await page.reload();
     await page.waitForFunction(() => "__postapadTest" in globalThis);
@@ -203,6 +224,29 @@ test("conflict: load the other version saves mine as a new note", async ({ page,
   await expect(page.getByTestId("banner-conflict")).toHaveCount(0);
 });
 
+test("a metadata change written elsewhere is never reverted by later typing", async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "abc");
+  await waitSaved(page, id, "abc");
+  const other = await context.newPage();
+  await open(other);
+  await type(page, "d"); // pending...
+  await rawPin(other, id); // ...while another writer changes only the metadata
+  await waitSaved(page, id, "abcd"); // merged on top of it
+  expect(await stored(page, id)).toContain("pinned: true");
+  await type(page, "ef"); // the editor's old frontmatter must not be written back
+  await waitSaved(page, id, "abcdef");
+  expect(await stored(page, id)).toContain("pinned: true");
+  await page.keyboard.press("ControlOrMeta+z"); // body undo history survived the metadata update
+  await expect.poll(() => editorValue(page)).not.toBe("abcdef");
+  await expect.poll(async () => stored(page, id)).toContain("pinned: true");
+});
+
 test("a second tab is read-only until the first one closes", async ({ page, context }) => {
   await open(page);
   const id = await newNote(page);
@@ -215,9 +259,23 @@ test("a second tab is read-only until the first one closes", async ({ page, cont
   await second.getByTestId("note-row").first().click();
   await expect(content(second)).toHaveAttribute("contenteditable", "false");
   await expect.poll(() => editorValue(second)).toBe("mine");
+  // Mutating actions are off in the read-only tab.
+  await expect(second.getByTestId("new-note")).toHaveAttribute("aria-disabled", "true");
+  await second.getByTestId("new-note").click({ force: true });
+  await second.waitForTimeout(300);
+  expect(await ids(second)).toHaveLength(1);
+  // The first tab's last words reach storage; the second re-reads before it allows editing.
+  await type(page, " more");
   await page.close();
   await expect(second.getByTestId("banner-other-tab")).toHaveCount(0);
   await expect(content(second)).toHaveAttribute("contenteditable", "true");
+  await expect.poll(() => editorValue(second)).toBe("mine more");
+  await content(second).click();
+  await second.keyboard.press("ControlOrMeta+End");
+  await type(second, "!");
+  await waitSaved(second, id, "mine more!");
+  await expect(second.getByTestId("banner-conflict")).toHaveCount(0);
+  expect(await ids(second)).toHaveLength(1);
 });
 
 test("autosave waits for an IME composition to end", async ({ page }) => {
@@ -234,7 +292,7 @@ test("autosave waits for an IME composition to end", async ({ page }) => {
     );
   await fire("compositionstart");
   await page.keyboard.insertText("한");
-  await page.waitForTimeout(650); // past the 500 ms debounce
+  await page.waitForTimeout(1300); // well past the debounce: the save waits, it never forces a commit
   expect(body(await stored(page, id))).toBe(""); // not saved mid-composition
   await fire("compositionend");
   await waitSaved(page, id, "한");

@@ -27,6 +27,11 @@ export interface PendingEntry {
   readonly text: string;
   /** When the text was last scheduled (ms since the epoch). */
   readonly at: number;
+  /**
+   * The storage rev the text is based on (see `SaveSchedulerOptions.baseOf`). Recovery may write the text in
+   * place only while the stored note still has this rev. Absent in entries written without `baseOf`.
+   */
+  readonly base?: string;
 }
 
 export interface SaveSchedulerOptions {
@@ -34,6 +39,12 @@ export interface SaveSchedulerOptions {
   write(id: string, text: string): Promise<void>;
   /** Called when a write failed; the text stays pending and is retried on the next flush. */
   onError?(id: string, error: unknown): void;
+  /**
+   * The rev the text of `id` is based on, recorded next to it in the mirror (refreshed after every successful
+   * write while newer text waits). Lets recovery tell "stored note unchanged since" from "changed meanwhile"
+   * without comparing clocks.
+   */
+  baseOf?(id: string): string | null | undefined;
   delayMs?: number;
   /** Default: `globalThis.localStorage` when usable, else no mirror. */
   storage?: PendingStorage | null;
@@ -48,16 +59,19 @@ function defaultStorage(): PendingStorage | null {
   }
 }
 
-function encode(text: string, at: number): string {
-  return JSON.stringify({ text, at });
+function encode(text: string, at: number, base: string | null | undefined): string {
+  return JSON.stringify(typeof base === "string" ? { text, at, base } : { text, at });
 }
 
 function decode(id: string, raw: string | null): PendingEntry | null {
   if (raw === null) return null;
   try {
-    const value = JSON.parse(raw) as { text?: unknown; at?: unknown };
+    const value = JSON.parse(raw) as { text?: unknown; at?: unknown; base?: unknown };
     if (typeof value.text !== "string") return null;
-    return { id, text: value.text, at: typeof value.at === "number" ? value.at : 0 };
+    const at = typeof value.at === "number" ? value.at : 0;
+    return typeof value.base === "string"
+      ? { id, text: value.text, at, base: value.base }
+      : { id, text: value.text, at };
   } catch {
     return null;
   }
@@ -157,7 +171,7 @@ export class SaveScheduler {
     slot.at = at;
     // Synchronous safety net first: this runs before the page could be gone.
     try {
-      this.storage?.setItem(PENDING_PREFIX + id, encode(text, at));
+      this.storage?.setItem(PENDING_PREFIX + id, encode(text, at, this.options.baseOf?.(id)));
     } catch {
       // Full or blocked: the debounced write below still runs.
     }
@@ -222,7 +236,18 @@ export class SaveScheduler {
         this.options.onError?.(id, error);
         return; // stays pending (slot and mirror) for the next flush
       }
-      if (slot.at !== at || slot.text !== text) return; // newer text arrived while writing
+      if (slot.at !== at || slot.text !== text) {
+        // Newer text arrived while writing: it is now based on the rev just written.
+        try {
+          this.storage?.setItem(
+            PENDING_PREFIX + id,
+            encode(slot.text, slot.at, this.options.baseOf?.(id)),
+          );
+        } catch {
+          // The mirror is only a safety net.
+        }
+        return;
+      }
       this.slots.delete(id);
       try {
         this.storage?.removeItem(PENDING_PREFIX + id);

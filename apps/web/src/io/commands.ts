@@ -1,7 +1,7 @@
 // File menu commands for export and import.
 import { t } from "../i18n";
 import { registerCommand, registerMenuItems } from "../commands/registry";
-import { selectedEntry } from "../notes/store";
+import { canWrite, getNotesState, selectedEntry } from "../notes/store";
 import { exportAllNotes, exportCurrentNote } from "./actions";
 import { openFilePicker, setIoState } from "./state";
 
@@ -21,11 +21,13 @@ export function registerIoCommands(): void {
     id: "file.exportAll",
     title: () => t("cmd.file.exportAll", "Export all notes (.zip)"),
     run: () => void exportAllNotes().catch(fail),
+    enabled: () => getNotesState().ready,
   });
   registerCommand({
     id: "file.import",
     title: () => t("cmd.file.import", "Import notes (.md, .txt)"),
     run: () => openFilePicker(),
+    enabled: canWrite,
   });
   registerMenuItems("file", ["-", "file.import", "file.exportNote", "file.exportAll"]);
 }

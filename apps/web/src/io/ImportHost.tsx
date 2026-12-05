@@ -2,6 +2,7 @@
 // Mounted once inside the sidebar. Imported text is only ever set as text (never HTML).
 import { useEffect, useRef } from "preact/hooks";
 import { t } from "../i18n";
+import { canWrite } from "../notes/store";
 import { importFiles, type ConflictChoice } from "./actions";
 import type { ImportFile, RefusedReason } from "./importPlan";
 import { registerPicker, setIoState, useIoState } from "./state";
@@ -26,6 +27,14 @@ const reasonText = (r: string): string => {
 
 async function runImport(files: File[]): Promise<void> {
   if (files.length === 0) return;
+  if (!canWrite()) {
+    // Read-only tab (another tab owns the notes) or still starting.
+    setIoState({
+      summary: null,
+      error: t("io.error.readOnly", "Notes cannot be changed in this tab right now."),
+    });
+    return;
+  }
   setIoState({ summary: null, error: null });
   try {
     const read: ImportFile[] = await Promise.all(

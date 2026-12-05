@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { MemoryBackend, createNoteText, ulid } from "@postapad/core";
 import { splitForEditor } from "../src/editor/note-split";
-import { recoverNotes } from "../src/notes/recovery";
-import { PENDING_PREFIX, type PendingStorage } from "../src/storage/save-scheduler";
+import { copyText, recoverNotes } from "../src/notes/recovery";
+import {
+  PENDING_PREFIX,
+  SaveScheduler,
+  readPending,
+  type PendingStorage,
+} from "../src/storage/save-scheduler";
 
 describe("splitForEditor", () => {
   it("prefix + body is always the original text", () => {
@@ -47,31 +52,38 @@ async function seed(b: MemoryBackend, body: string) {
   const now = new Date().toISOString();
   const text = createNoteText({ id, created: now, updated: now }, body);
   const sum = await b.create(text);
-  return { id: sum.id, text, modifiedAt: sum.modifiedAt };
+  return { id: sum.id, text, modifiedAt: sum.modifiedAt, rev: sum.rev };
 }
-const pend = (s: FakeStorage, id: string, text: string, at: number) =>
-  s.setItem(PENDING_PREFIX + id, JSON.stringify({ text, at }));
+const pend = (s: FakeStorage, id: string, text: string, at: number, base?: string) =>
+  s.setItem(
+    PENDING_PREFIX + id,
+    JSON.stringify(base === undefined ? { text, at } : { text, at, base }),
+  );
 
 describe("recoverNotes", () => {
-  it("restores newer pending text in place and clears the mirror", async () => {
+  it("restores pending text in place while the stored note is still its base rev", async () => {
     const b = new MemoryBackend();
     const s = new FakeStorage();
     const n = await seed(b, "old");
-    pend(s, n.id, n.text.replace("old", "새 text\r\n"), n.modifiedAt + 10);
+    // An "older" timestamp does not matter: the rev says nothing was stored since.
+    pend(s, n.id, n.text.replace("old", "새 text\r\n"), n.modifiedAt - 1000, n.rev);
     const r = await recoverNotes(b, s);
     expect(r).toEqual({ restored: 1, copies: 0, failed: 0 });
     expect((await b.read(n.id)).text).toBe(n.text.replace("old", "새 text\r\n"));
     expect(s.length).toBe(0);
   });
 
-  it("saves a copy when the stored note changed after the pending text", async () => {
+  it("saves a copy when the stored note changed since the base rev, whatever the clocks say", async () => {
     const b = new MemoryBackend();
     const s = new FakeStorage();
     const n = await seed(b, "old");
-    pend(s, n.id, n.text.replace("old", "mine"), n.modifiedAt - 1);
+    const w = await b.write(n.id, n.text.replace("old", "newer stored"), { expectedRev: n.rev });
+    expect(w.rev).not.toBe(n.rev);
+    // A "newer" timestamp (clock skew, another device) must not let it overwrite.
+    pend(s, n.id, n.text.replace("old", "mine"), Date.now() + 3_600_000, n.rev);
     const r = await recoverNotes(b, s);
     expect(r).toEqual({ restored: 0, copies: 1, failed: 0 });
-    expect((await b.read(n.id)).text).toBe(n.text); // untouched
+    expect((await b.read(n.id)).text).toBe(n.text.replace("old", "newer stored")); // untouched
     const all = await b.list();
     expect(all).toHaveLength(2);
     const copy = all.find((x) => x.id !== n.id)!;
@@ -85,7 +97,7 @@ describe("recoverNotes", () => {
     const n = await seed(b, "old");
     const m = await seed(b, "same");
     await b.trash(n.id);
-    pend(s, n.id, n.text.replace("old", "late edit"), n.modifiedAt + 1000);
+    pend(s, n.id, n.text.replace("old", "late edit"), n.modifiedAt + 1000, n.rev);
     pend(s, m.id, m.text, 1);
     const r = await recoverNotes(b, s);
     expect(r.copies).toBe(1);
@@ -102,5 +114,61 @@ describe("recoverNotes", () => {
     const r = await recoverNotes(b, s);
     expect(r.restored).toBe(1);
     expect((await b.read(id)).text.endsWith("lost")).toBe(true);
+  });
+});
+
+describe("recoverNotes without a base rev", () => {
+  it("never writes in place: the text becomes a copy", async () => {
+    const b = new MemoryBackend();
+    const s = new FakeStorage();
+    const n = await seed(b, "old");
+    pend(s, n.id, n.text.replace("old", "mine"), Date.now() + 1000);
+    const r = await recoverNotes(b, s);
+    expect(r).toEqual({ restored: 0, copies: 1, failed: 0 });
+    expect((await b.read(n.id)).text).toBe(n.text);
+  });
+});
+
+describe("copyText", () => {
+  it("gives the frontmatter the body's own line ending", () => {
+    const id = ulid();
+    const now = "2026-01-01T00:00:00.000Z";
+    const crlf = copyText(id, "a\r\nb\r\n", "T", now);
+    expect(crlf.endsWith("---\r\na\r\nb\r\n")).toBe(true);
+    expect(crlf.replace(/\r\n/g, "")).not.toContain("\n");
+    expect(splitForEditor(crlf).body).toBe("a\r\nb\r\n");
+    const lf = copyText(id, "x\ny", "T", now);
+    expect(lf).not.toContain("\r");
+    expect(splitForEditor(lf).body).toBe("x\ny");
+    expect(splitForEditor(copyText(id, "", "T", now)).body).toBe("");
+  });
+});
+
+describe("SaveScheduler base rev", () => {
+  it("mirrors the base rev and refreshes it when newer text waits behind a write", async () => {
+    const s = new FakeStorage();
+    let rev = "r1";
+    let release: () => void = () => undefined;
+    const sch = new SaveScheduler({
+      storage: s,
+      baseOf: () => rev,
+      write: () =>
+        new Promise<void>((res) => {
+          release = () => {
+            rev = "r2";
+            res();
+          };
+        }),
+    });
+    sch.schedule("A", "one");
+    expect(readPending(s)[0]).toMatchObject({ text: "one", base: "r1" });
+    const done = sch.flush("A");
+    await new Promise((r) => setTimeout(r, 0));
+    sch.schedule("A", "two"); // typed while "one" is being written
+    expect(readPending(s)[0]).toMatchObject({ text: "two", base: "r1" });
+    release();
+    await done;
+    expect(readPending(s)[0]).toMatchObject({ text: "two", base: "r2" });
+    sch.dispose();
   });
 });

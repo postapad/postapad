@@ -71,6 +71,7 @@
   "io.conflict.title": "이미 있는 노트",
   "io.error.export": "내보내기에 실패했습니다.",
   "io.error.import": "가져오기에 실패했습니다.",
+  "io.error.readOnly": "지금 이 탭에서는 노트를 바꿀 수 없습니다.",
   "io.reason.frontmatter": "프런트매터가 올바르지 않음",
   "io.reason.id": "id가 올바르지 않음",
   "io.reason.reserved": "Postapad 자체 데이터이거나 숨김 폴더에 있어 노트가 아님",

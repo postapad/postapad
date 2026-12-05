@@ -1,14 +1,20 @@
 // Vault session state shared by the shell: which tab may write (Web Lock `postapad:vault`), whether storage is
 // volatile, version-change notice, and the result of the startup recovery. Not persisted.
-import { startNotes, getBackend } from "./store";
+//
+// A tab may write only after it holds the lock, the notes are loaded and the leftovers of an unfinished session
+// were recovered. A second tab stays read-only; when the first one goes away it takes the lock, recovers what that
+// tab left in the mirror, and only then becomes writable (the editor re-reads the open note before editing).
+import { getBackend, refreshAccess, setWriteCheck, startNotes } from "./store";
 import { setBackendHooks } from "./backend";
 import { recoverNotes, type RecoveryResult } from "./recovery";
 
 export const VAULT_LOCK = "postapad:vault";
 
 export interface SessionState {
-  /** This tab owns the vault lock and may write. Another tab holding it makes this one read-only. */
+  /** This tab owns the vault lock, its notes are loaded and recovered: it may write. */
   writable: boolean;
+  /** Another tab holds the lock: this one is read-only until that tab goes away. */
+  otherTab: boolean;
   /** IndexedDB could not be opened: notes exist in memory only. */
   volatile: boolean;
   /** The database was closed for an upgrade elsewhere: reload. */
@@ -16,12 +22,19 @@ export interface SessionState {
   recovery: RecoveryResult | null;
 }
 
-let state: SessionState = { writable: true, volatile: false, needsReload: false, recovery: null };
+let state: SessionState = {
+  writable: false,
+  otherTab: false,
+  volatile: false,
+  needsReload: false,
+  recovery: null,
+};
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<SessionState>): void {
   state = { ...state, ...patch };
   listeners.forEach((fn) => fn());
+  if ("writable" in patch) refreshAccess();
 }
 export const getSession = (): SessionState => state;
 export function subscribeSession(fn: () => void): () => void {
@@ -33,11 +46,14 @@ export const dismissRecovery = (): void => set({ recovery: null });
 
 const never = () => new Promise<void>(() => undefined);
 
-/** Takes the vault lock if free (true). Otherwise this tab is read-only until the holder goes away. */
-function acquireVaultLock(onLater: () => void): Promise<boolean> {
+/**
+ * Takes the vault lock if free (true). Otherwise (false) this tab waits for it in the background and calls
+ * `onLater` once it is granted.
+ */
+function acquireVaultLock(onLater: () => Promise<void>): Promise<boolean> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
   if (!locks) return Promise.resolve(true); // no Web Locks: cannot tell, behave as the only tab
-  return new Promise((resolve) => {
+  return new Promise<boolean>((resolve) => {
     void locks.request(VAULT_LOCK, { ifAvailable: true }, (lock) => {
       if (lock) {
         resolve(true);
@@ -48,14 +64,13 @@ function acquireVaultLock(onLater: () => void): Promise<boolean> {
     });
   }).then((got) => {
     if (!got) {
-      set({ writable: false });
-      void locks.request(VAULT_LOCK, () => {
-        set({ writable: true });
-        onLater();
+      set({ otherTab: true });
+      void locks.request(VAULT_LOCK, async () => {
+        await onLater();
         return never();
       });
     }
-    return got as boolean;
+    return got;
   });
 }
 
@@ -68,13 +83,21 @@ async function recover(): Promise<void> {
   }
 }
 
+/** Lock holder: load, recover, then allow writes (nothing can write while recovery decides). */
+async function becomeWriter(): Promise<void> {
+  await startNotes();
+  await recover();
+  set({ writable: true, otherTab: false });
+}
+
 /** Startup: lock, open storage, recover leftovers (lock holder only). */
 export async function startSession(): Promise<void> {
   setBackendHooks({
     onVolatile: () => set({ volatile: true }),
     onVersionChange: () => set({ needsReload: true }),
   });
-  const holder = await acquireVaultLock(() => void startNotes().then(recover));
-  await startNotes();
-  if (holder) await recover();
+  setWriteCheck(isVaultWritable);
+  const holder = await acquireVaultLock(becomeWriter);
+  if (holder) await becomeWriter();
+  else await startNotes();
 }

@@ -1,24 +1,29 @@
 // Binds the editor to the selected stored note.
 //
 // * The editor holds the full stored text, but the BOM and frontmatter (the "prefix") are protected with
-//   setLockedPrefix: no edit can touch them, so typing cannot corrupt metadata, and the saved text is exactly the
-//   editor text (byte-exact, CRLF and Korean included). Metadata changes only go through store actions; when one
-//   lands while the note is open, the new prefix is adopted (no dialog, the body is untouched).
-// * Edits go through the SaveScheduler (500 ms debounce, synchronous localStorage mirror, flush on
-//   visibilitychange/pagehide). A save never starts in the middle of an IME composition.
+//   setLockedPrefix: no edit can touch them, so typing cannot corrupt metadata. The editor's prefix carries no user
+//   intent, so a save writes the prefix of the stored version it is based on plus the editor body (byte-exact, CRLF
+//   and Korean included): a metadata change made meanwhile is never written back over. Metadata changes only go
+//   through store actions; when one lands while the note is open, the new prefix is adopted in place (body, caret
+//   and undo history are kept).
+// * Edits go through the SaveScheduler (500 ms debounce, synchronous localStorage mirror that records the base
+//   rev, flush on visibilitychange/pagehide). A debounced save never interrupts an IME composition: it waits and
+//   retries. Only a page that is hidden or going away writes the text as it is.
 // * Every write names the rev it is based on. On a conflict the stored version is re-read: if only the frontmatter
 //   (or nothing) changed elsewhere the edit is applied on top of it; otherwise the editor stops and the user
 //   chooses which version stays here. The other one is saved as a new note, so no version is dropped.
+// * A tab that becomes writable (the other tab closed) re-reads the open note before editing is enabled.
 import { StorageError, type NoteRecord } from "@postapad/core";
 import { requestPersistentStorage } from "../pwa/offline";
 import { copyTitle, createCopy } from "../notes/recovery";
-import { isVaultWritable, subscribeSession } from "../notes/session";
+import { getSession, isVaultWritable, subscribeSession } from "../notes/session";
 import {
   getBackend,
   getEntry,
   readNote,
   saveText,
   selectedId,
+  setBeforeChange,
   subscribeNotes,
 } from "../notes/store";
 import { SaveScheduler } from "../storage/save-scheduler";
@@ -85,18 +90,32 @@ interface Parts {
 
 /** Thrown by a write that must stay pending (unresolved conflict). */
 class Held extends Error {}
+/** Thrown by a debounced write that found an IME composition in progress: retried shortly, never forced. */
+class Deferred extends Error {}
+
+const RETRY_MS = 5000;
+const COMPOSING_RETRY_MS = 500;
 
 export class NoteBinding {
   private id: string | null = null;
   /** Last requested selection (undefined: nothing requested yet). */
   private requested: string | null | undefined;
   private seq = 0;
+  private seqBusy = false;
   private applying = false;
   private writing = 0;
+  /** > 0 while a flush must write now (page hidden or going away, dispose): no waiting for a composition. */
+  private urgent = 0;
+  /** Re-reading the open note after this tab became writable; editing stays off until it is done. */
+  private syncing = false;
+  private wasWritable: boolean;
+  /** The prefix currently locked in the editor (may lag behind the stored one until it can be adopted). */
+  private shownPrefix = "";
   private readonly known = new Map<string, Known>();
   private readonly parts = new Map<string, Parts>();
   private readonly conflicts = new Map<string, ConflictInfo>();
   private retry: ReturnType<typeof setTimeout> | null = null;
+  private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly offs: Array<() => void> = [];
   private readonly scheduler: SaveScheduler;
   private disposed = false;
@@ -104,12 +123,17 @@ export class NoteBinding {
   constructor(private readonly editor: EditorAdapter) {
     this.scheduler = new SaveScheduler({
       write: (id, text) => this.persist(id, text),
-      onError: (_id, err) => this.onSaveError(err),
+      onError: (id, err) => this.onSaveError(id, err),
+      baseOf: (id) => this.known.get(id)?.rev,
     });
-    this.offs.push(this.scheduler.bindPageEvents());
+    this.wasWritable = isVaultWritable();
+    this.offs.push(this.bindPageEvents());
     this.offs.push(editor.onChange((value) => this.onEdit(value)));
     this.offs.push(subscribeNotes(() => this.onStore()));
-    this.offs.push(subscribeSession(() => this.refreshReadOnly()));
+    this.offs.push(subscribeSession(() => this.onSession()));
+    // Store actions on a note (trash, metadata) first write what is pending for it.
+    setBeforeChange((id) => this.flushNow(id));
+    this.offs.push(() => setBeforeChange(null));
     editor.setReadOnly(true);
     this.onStore();
   }
@@ -118,16 +142,51 @@ export class NoteBinding {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    void this.scheduler.flush();
+    void this.flushNow();
     this.scheduler.dispose();
     if (this.retry) clearTimeout(this.retry);
+    this.later.forEach((t) => clearTimeout(t));
     this.offs.forEach((f) => f());
     setStatus({ ...initial });
   }
 
   /** Writes any pending text now (menus that leave the page, tests). */
   flush(): Promise<void> {
-    return this.scheduler.flush();
+    return this.flushNow();
+  }
+
+  /** Writes now, also in the middle of a composition (the text as it is; the mirror holds it too). */
+  private flushNow(id?: string): Promise<void> {
+    this.urgent++;
+    return this.scheduler.flush(id).finally(() => {
+      this.urgent--;
+    });
+  }
+
+  private bindPageEvents(): () => void {
+    if (typeof document === "undefined" || typeof window === "undefined") return () => undefined;
+    const onHide = () => void this.flushNow();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onHide();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }
+
+  /** Runs `fn` shortly (one pending timer per key; used while a composition blocks a save or an update). */
+  private soon(key: "store" | "prefix" | "save", fn: () => void): void {
+    if (this.later.has(key) || this.disposed) return;
+    this.later.set(
+      key,
+      setTimeout(() => {
+        this.later.delete(key);
+        if (!this.disposed) fn();
+      }, COMPOSING_RETRY_MS),
+    );
   }
 
   // ---- selection ----
@@ -152,7 +211,28 @@ export class NoteBinding {
     this.refreshReadOnly();
   }
 
-  private seqBusy = false;
+  private onSession(): void {
+    if (this.disposed) return;
+    const writable = isVaultWritable();
+    const became = writable && !this.wasWritable;
+    this.wasWritable = writable;
+    if (became && this.id !== null) void this.resync(this.id);
+    else this.refreshReadOnly();
+  }
+
+  /** This tab just became writable: what it shows may be older than storage. Re-read before editing. */
+  private async resync(id: string): Promise<void> {
+    this.syncing = true;
+    this.refreshReadOnly();
+    try {
+      await this.reload(id);
+    } catch (err) {
+      console.warn("could not re-read the note", err);
+    } finally {
+      this.syncing = false;
+      this.refreshReadOnly();
+    }
+  }
 
   private async select(id: string | null): Promise<void> {
     const seq = ++this.seq;
@@ -162,7 +242,7 @@ export class NoteBinding {
       if (prev !== null) {
         await this.editor.commitComposition();
         this.editor.setReadOnly(true); // nothing can be typed into the old note while we switch
-        await this.scheduler.flush(prev);
+        await this.flushNow(prev);
         if (seq !== this.seq) return;
       }
       if (id === null) return this.show(null, "", "", "none-selected");
@@ -171,21 +251,25 @@ export class NoteBinding {
       if (seq !== this.seq) return;
       if (!rec) return this.show(null, "", "", "none-selected");
       const { prefix, body } = splitForEditor(rec.text);
-      this.known.set(rec.id, { rev: rec.rev, prefix, body });
       const conflict = this.conflicts.get(rec.id);
       const pending = this.parts.get(rec.id);
+      const base = this.known.get(rec.id);
       // Text that could not be saved yet (failed write, unresolved conflict) comes back as it was typed.
       let shown = rec.text;
       let shownPrefix = prefix;
       if (conflict) {
+        this.known.set(rec.id, { rev: rec.rev, prefix, body });
         shown = conflict.mineText;
         shownPrefix = conflict.minePrefix;
-      } else if (this.scheduler.hasPending(rec.id) && pending) {
-        shown = prefix + pending.body; // unsaved text on top of the stored metadata
-        if (shown !== pending.prefix + pending.body) this.scheduler.schedule(rec.id, shown);
-        this.parts.set(rec.id, { prefix, body: pending.body });
+      } else if (this.scheduler.hasPending(rec.id) && pending && base) {
+        // Unsaved text on top of the stored metadata. Its base stays the version it was typed on, so if the
+        // stored body changed meanwhile the write reports a conflict instead of overwriting it.
+        shown = prefix + pending.body;
+      } else {
+        this.known.set(rec.id, { rev: rec.rev, prefix, body });
       }
       this.show(rec, shown, shownPrefix, null);
+      if (this.scheduler.hasPending(rec.id)) void this.scheduler.flush(rec.id);
     } finally {
       if (seq === this.seq) this.seqBusy = false;
     }
@@ -202,6 +286,7 @@ export class NoteBinding {
     try {
       this.editor.setValue(text);
       this.editor.setLockedPrefix(prefix);
+      this.shownPrefix = prefix;
     } finally {
       this.applying = false;
     }
@@ -216,7 +301,8 @@ export class NoteBinding {
   private computeReadOnly(rec?: NoteRecord): ReadOnlyReason | null {
     const id = this.id;
     if (id === null) return "none-selected";
-    if (!isVaultWritable()) return "other-tab";
+    if (!isVaultWritable()) return getSession().otherTab ? "other-tab" : "loading";
+    if (this.syncing) return "loading";
     if (this.conflicts.has(id)) return "conflict";
     const entry = getEntry(id);
     const trashed = rec ? rec.trashedAt !== null : entry ? entry.trashedAt !== null : false;
@@ -234,18 +320,47 @@ export class NoteBinding {
     if (reason !== status.readOnly) setStatus({ readOnly: reason });
   }
 
+  /** The body currently in the editor. */
+  private editorBody(value = this.editor.getValue()): string {
+    return value.startsWith(this.shownPrefix)
+      ? value.slice(this.shownPrefix.length)
+      : splitForEditor(value).body;
+  }
+
   /** The stored text of the open note changed elsewhere. */
   private async reload(id: string): Promise<void> {
-    await this.editor.commitComposition();
     if (id !== this.id || this.scheduler.hasPending(id) || this.conflicts.has(id)) return;
+    // Never replace text under an IME composition; look again once it is over.
+    if (this.editor.isComposing()) return this.soon("store", () => this.onStore());
     const rec = await readNote(id);
-    if (!rec || id !== this.id || this.scheduler.hasPending(id)) return;
+    if (!rec || id !== this.id || this.scheduler.hasPending(id) || this.conflicts.has(id)) return;
+    if (this.editor.isComposing()) return this.soon("store", () => this.onStore());
     const k = this.known.get(id);
     if (k && k.rev === rec.rev) return;
     const { prefix, body } = splitForEditor(rec.text);
     this.known.set(id, { rev: rec.rev, prefix, body });
-    if (rec.text !== this.editor.getValue()) this.replaceText(rec.text, prefix);
+    if (body === this.editorBody()) this.adoptPrefix(prefix);
+    else if (rec.text !== this.editor.getValue()) this.replaceText(rec.text, prefix);
     this.refreshReadOnly(rec);
+  }
+
+  /** Shows the stored metadata of the open note in place; body, selection and undo history stay. */
+  private adoptPrefix(prefix: string): void {
+    if (prefix === this.shownPrefix) return;
+    if (this.editor.isComposing()) return this.soon("prefix", () => this.adoptKnownPrefix());
+    this.applying = true;
+    try {
+      this.editor.replacePrefix(prefix);
+      this.shownPrefix = prefix;
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  private adoptKnownPrefix(): void {
+    const id = this.id;
+    const k = id === null ? undefined : this.known.get(id);
+    if (k && !this.conflicts.has(id!)) this.adoptPrefix(k.prefix);
   }
 
   /** Replaces the whole text (not a user edit), keeping the caret in the same place relative to the body. */
@@ -257,6 +372,7 @@ export class NoteBinding {
     try {
       this.editor.setValue(text);
       this.editor.setLockedPrefix(prefix);
+      this.shownPrefix = prefix;
       const after = base();
       const max = this.editor.getLineView().length;
       const at = (p: number) => Math.max(after, Math.min(max, p - before + after));
@@ -273,29 +389,31 @@ export class NoteBinding {
     if (this.applying || id === null || this.disposed) return;
     const k = this.known.get(id);
     if (!k) return;
-    const body = value.startsWith(k.prefix)
-      ? value.slice(k.prefix.length)
-      : splitForEditor(value).body;
+    // What will be written: the stored metadata of the base version + the editor body.
+    const body = this.editorBody(value);
     this.parts.set(id, { prefix: k.prefix, body });
-    this.scheduler.schedule(id, value);
+    this.scheduler.schedule(id, k.prefix + body);
   }
 
   private async persist(id: string, text: string): Promise<void> {
     if (this.conflicts.has(id)) throw new Held();
-    // Never save in the middle of an IME composition.
-    if (id === this.id) await this.editor.commitComposition();
+    // A debounced save waits for an IME composition to end (forcing a commit would break the syllable).
+    if (id === this.id && this.urgent === 0 && this.editor.isComposing()) throw new Deferred();
     const k = this.known.get(id);
     if (!k) throw new Error("note was never loaded");
     const mine = this.partsOf(id, text);
+    // The prefix of the base version, even if the text was scheduled on an older one (a merge moved the base).
+    const out = k.prefix + mine.body;
     this.writing++;
     try {
-      const rev = await saveText(id, text, k.rev);
-      this.known.set(id, { rev, prefix: mine.prefix, body: mine.body });
+      const rev = await saveText(id, out, k.rev);
+      this.known.set(id, { rev, prefix: k.prefix, body: mine.body });
       setStatus({ saveFailed: false });
+      if (id === this.id) this.adoptPrefix(k.prefix);
       void requestPersistentStorage(); // asked at the first save, once per browser profile
     } catch (err) {
       if (err instanceof StorageError && err.code === "conflict")
-        await this.onConflict(id, text, mine);
+        await this.onConflict(id, out, { prefix: k.prefix, body: mine.body });
       else if (err instanceof StorageError && err.code === "trashed")
         await this.onTrashed(id, mine);
       else throw err;
@@ -321,6 +439,7 @@ export class NoteBinding {
       this.known.set(id, { rev, prefix: theirs.prefix, body: mine.body });
       this.parts.set(id, { prefix: theirs.prefix, body: mine.body });
       setStatus({ saveFailed: false });
+      if (id === this.id) this.adoptPrefix(theirs.prefix);
       return;
     }
     const info: ConflictInfo = {
@@ -335,6 +454,8 @@ export class NoteBinding {
     };
     this.conflicts.set(id, info);
     if (id === this.id) {
+      // The editor shows my text with the prefix it was based on (what the conflict banner describes).
+      if (this.editorBody() === mine.body) this.adoptPrefix(mine.prefix);
       setStatus({ conflict: info });
       this.refreshReadOnly();
     }
@@ -349,15 +470,19 @@ export class NoteBinding {
     // The text now lives in the copy; the pending write for the trashed note is complete.
   }
 
-  private onSaveError(err: unknown): void {
+  private onSaveError(id: string, err: unknown): void {
     if (err instanceof Held) return;
+    if (err instanceof Deferred) {
+      this.soon("save", () => void this.scheduler.flush(id));
+      return;
+    }
     console.warn("save failed; the text is kept and will be retried", err);
     setStatus({ saveFailed: true });
     if (this.retry === null && !this.disposed) {
       this.retry = setTimeout(() => {
         this.retry = null;
         void this.scheduler.flush();
-      }, 5000);
+      }, RETRY_MS);
     }
   }
 

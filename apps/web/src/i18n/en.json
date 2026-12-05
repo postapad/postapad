@@ -71,6 +71,7 @@
   "io.conflict.title": "Notes already exist",
   "io.error.export": "Export failed.",
   "io.error.import": "Import failed.",
+  "io.error.readOnly": "Notes cannot be changed in this tab right now.",
   "io.reason.frontmatter": "its frontmatter is not valid",
   "io.reason.id": "its id is not valid",
   "io.reason.reserved": "it is Postapad's own data or in a hidden folder, not a note",

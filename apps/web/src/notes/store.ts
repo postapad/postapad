@@ -71,6 +71,37 @@ export const getBackend = (): StorageBackend => {
   return backend;
 };
 
+// ---- write access ----
+// The session (session.ts) decides whether this tab may change notes (it owns the vault lock and finished the
+// startup recovery). Until then, and in a read-only second tab, actions are disabled and refuse to run.
+let writeCheck: () => boolean = () => true;
+let beforeChange: ((id: string) => Promise<void>) | null = null;
+
+export function setWriteCheck(fn: () => boolean): void {
+  writeCheck = fn;
+}
+/** Re-render subscribers after the write access changed. */
+export function refreshAccess(): void {
+  publish();
+}
+/** The store is loaded and this tab may change notes. */
+export const canWrite = (): boolean => backend !== null && state.ready && writeCheck();
+/** The editor binding writes the pending text of a note before a store action changes that note. */
+export function setBeforeChange(fn: ((id: string) => Promise<void>) | null): void {
+  beforeChange = fn;
+}
+function writableBackend(): StorageBackend {
+  if (!canWrite()) throw new StorageError("unavailable", "notes cannot be changed in this tab now");
+  return getBackend();
+}
+async function settle(id: string): Promise<void> {
+  try {
+    await beforeChange?.(id.toUpperCase());
+  } catch {
+    // A failed save stays pending (mirror); the action itself is rev-checked.
+  }
+}
+
 /** The visible list for the current view, query and (persisted) sort. Memoized per state revision. */
 export function visibleNotes(): NoteEntry[] {
   const sort = getSettings().noteSort;
@@ -229,7 +260,7 @@ export async function createNote(): Promise<string> {
   const now = new Date().toISOString();
   const id = ulid();
   const text = createNoteText({ id, created: now, updated: now });
-  const sum = await getBackend().create(text);
+  const sum = await writableBackend().create(text);
   await refreshOne(sum.id);
   // A new note is shown in the main list.
   publish({ selectedId: sum.id, view: "notes", query: "" });
@@ -237,18 +268,22 @@ export async function createNote(): Promise<string> {
 }
 
 export async function trashNote(id: string): Promise<void> {
-  const sum = await getBackend().trash(id);
+  writableBackend();
+  await settle(id); // text typed just before is saved into the note, not left to become a copy
+  const sum = await writableBackend().trash(id);
   await refreshOne(sum.id);
   if (state.selectedId === id.toUpperCase()) publish({ selectedId: null });
 }
 export async function restoreNote(id: string): Promise<void> {
-  const sum = await getBackend().restore(id);
+  const sum = await writableBackend().restore(id);
   await refreshOne(sum.id);
 }
 
 /** Frontmatter edit without regenerating the block (updateMetadata keeps every other byte). */
 export async function patchMetadata(id: string, patch: MetadataPatch): Promise<void> {
-  const rec = await getBackend().read(id);
+  writableBackend();
+  await settle(id);
+  const rec = await writableBackend().read(id);
   const next = updateMetadata(rec.text, patch);
   if (next !== rec.text) await saveText(rec.id, next, rec.rev);
 }

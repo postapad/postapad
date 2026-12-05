@@ -8,6 +8,7 @@ import { runCommand } from "../commands/registry";
 import { formatModified, type NoteEntry, type NoteView } from "./model";
 import {
   archiveNote,
+  canWrite,
   openNote,
   restoreNote,
   setPinned,
@@ -94,8 +95,10 @@ function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: Not
   const title = e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
   const when = e.trashedAt ?? e.modified;
   const trashed = view === "trash";
+  // Mutating actions are off until the notes are ready, and in a read-only second tab.
+  const writable = canWrite();
   const act = (fn: () => Promise<unknown>) => () =>
-    void fn().catch((err) => console.warn("note action failed", err));
+    writable ? void fn().catch((err) => console.warn("note action failed", err)) : undefined;
   return (
     <li class="note-row" data-selected={selected ? "true" : undefined} data-testid="note-row">
       <button
@@ -122,6 +125,7 @@ function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: Not
             icon="restore"
             size="sm"
             label={t("cmd.note.restore", "Restore note from trash")}
+            aria-disabled={!writable}
             onClick={act(() => restoreNote(e.id))}
           />
         ) : (
@@ -131,7 +135,7 @@ function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: Not
               size="sm"
               label={e.pinned ? t("cmd.note.unpin", "Unpin note") : t("cmd.note.pin", "Pin note")}
               aria-pressed={e.pinned}
-              aria-disabled={e.readOnly}
+              aria-disabled={e.readOnly || !writable}
               onClick={act(() => (e.readOnly ? Promise.resolve() : setPinned(e.id, !e.pinned)))}
             />
             <IconButton
@@ -142,7 +146,7 @@ function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: Not
                   ? t("cmd.note.unarchive", "Unarchive note")
                   : t("cmd.note.archive", "Archive note")
               }
-              aria-disabled={e.readOnly}
+              aria-disabled={e.readOnly || !writable}
               onClick={act(() =>
                 e.readOnly
                   ? Promise.resolve()
@@ -155,6 +159,7 @@ function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: Not
               icon="trash"
               size="sm"
               label={t("cmd.note.delete", "Move note to trash")}
+              aria-disabled={!writable}
               onClick={act(() => trashNote(e.id))}
             />
           </>
@@ -211,6 +216,7 @@ export function Sidebar() {
           icon="plus"
           label={t("cmd.file.newNote", "New note")}
           data-testid="new-note"
+          aria-disabled={!canWrite()}
           onClick={() => void runCommand("file.newNote")}
         />
       </div>

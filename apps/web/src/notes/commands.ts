@@ -3,8 +3,8 @@ import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import {
   archiveNote,
+  canWrite,
   createNote,
-  getBackend,
   restoreNote,
   selectedEntry,
   setPinned,
@@ -28,18 +28,11 @@ export function registerNoteCommands(): void {
     id: "file.newNote",
     title: () => t("cmd.file.newNote", "New note"),
     run: async () => void (await createNote()),
-    enabled: () => {
-      try {
-        getBackend();
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    enabled: canWrite,
   });
   const live = () => {
     const e = selectedEntry();
-    return e !== undefined && e.trashedAt === null;
+    return canWrite() && e !== undefined && e.trashedAt === null;
   };
   registerCommand({
     id: "note.delete",
@@ -51,7 +44,7 @@ export function registerNoteCommands(): void {
     id: "note.restore",
     title: () => t("cmd.note.restore", "Restore note from trash"),
     run: onSelected(restoreNote),
-    enabled: () => selectedEntry()?.trashedAt != null,
+    enabled: () => canWrite() && selectedEntry()?.trashedAt != null,
   });
   registerCommand({
     id: "note.archive",

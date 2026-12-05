@@ -64,7 +64,7 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
       </p>,
     );
   }
-  if (!session.writable)
+  if (session.otherTab)
     out.push(
       <p
         key="other"

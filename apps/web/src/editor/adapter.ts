@@ -37,8 +37,15 @@ export interface EditorAdapter {
   /**
    * Protect the start of the document (BOM + frontmatter): no edit may touch the first `prefix` characters of the
    * text as given to setValue ("" removes the protection). setValue clears it; call this after every setValue.
+   * An edit that starts inside the prefix and reaches into the body (select all + type, paste over the boundary)
+   * is applied to the body part only; an edit entirely inside the prefix is cancelled.
    */
   setLockedPrefix(prefix: string): void;
+  /**
+   * Replace the locked prefix by `prefix` (metadata changed in storage) and lock the new one. The body, the
+   * selection relative to the body and the undo history of body edits are kept. Not an undo step.
+   */
+  replacePrefix(prefix: string): void;
   /** Defined labels (name + colour role) drawn as chips in Formatted mode. Display only: never changes the text. */
   setLabelDefs(defs: readonly { name: string; color: string }[]): void;
   /** Accessible name and placeholder text (they follow the UI language). */

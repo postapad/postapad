@@ -1,6 +1,6 @@
 // Test-only hook, compiled in only when the build sets VITE_E2E=1 (browser tests). It stands in for the editor,
 // which will call saveText itself: it replaces a note's body and keeps the frontmatter bytes as they are.
-import { parseNote } from "@postapad/core";
+import { parseNote, updateMetadata } from "@postapad/core";
 import { allEntries, getText, saveText, setPinned, startNotes } from "./store";
 
 export interface PostapadTestHook {
@@ -8,6 +8,10 @@ export interface PostapadTestHook {
   ids(): string[];
   text(id: string): Promise<string>;
   pin(id: string, pinned: boolean): Promise<void>;
+  /** Stored rev of a note. */
+  rev(id: string): Promise<string>;
+  /** Metadata write that bypasses the store actions (as another writer would; works in a read-only tab). */
+  rawPin(id: string, pinned: boolean): Promise<void>;
 }
 
 export function installTestHook(): void {
@@ -23,6 +27,15 @@ export function installTestHook(): void {
     text: async (id) => {
       await startNotes();
       return (await getText(id)).text;
+    },
+    rev: async (id) => {
+      await startNotes();
+      return (await getText(id)).rev;
+    },
+    rawPin: async (id, pinned) => {
+      await startNotes();
+      const { text, rev } = await getText(id);
+      await saveText(id, updateMetadata(text, { pinned: pinned ? true : null }), rev);
     },
     pin: async (id, pinned) => {
       await startNotes();
