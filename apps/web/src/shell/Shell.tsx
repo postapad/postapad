@@ -2,8 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { clampSidebarWidth, getSettings, SIDEBAR_WIDTH, setSettings } from "../settings";
 import { useCommandState } from "../commands/platform";
-import { getCommand, isEnabled, runCommand } from "../commands/registry";
-import { IconButton } from "../icons/IconButton";
+import { Sidebar } from "../notes/Sidebar";
 import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutDialog } from "./ShortcutDialog";
@@ -63,22 +62,7 @@ export function Shell() {
               data-testid="sidebar"
               aria-label={t("shell.sidebar.label", "Notes")}
             >
-              <div class="sidebar-head">
-                <IconButton
-                  icon="plus"
-                  label={t("cmd.file.newNote", "New note")}
-                  aria-disabled={
-                    !(getCommand("file.newNote") && isEnabled(getCommand("file.newNote")!))
-                  }
-                  onClick={() => void runCommand("file.newNote")}
-                />
-              </div>
-              <div class="empty-state" data-testid="sidebar-empty">
-                <p class="empty-title">{t("shell.sidebar.emptyTitle", "No notes yet")}</p>
-                <p class="empty-hint">
-                  {t("shell.sidebar.emptyHint", "Notes you create will appear here.")}
-                </p>
-              </div>
+              <Sidebar />
             </aside>
             <div
               class="splitter"

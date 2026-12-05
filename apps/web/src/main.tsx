@@ -7,13 +7,19 @@ import { render } from "preact";
 import "./shell/shell.css";
 import { registerBuiltinCommands } from "./commands/builtin";
 import { installShortcutLayer } from "./commands/listener";
+import { registerNoteCommands, startNotes } from "./notes";
 import { Shell } from "./shell/Shell";
 import { startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
 
 startSettingsEffects();
 registerBuiltinCommands();
+registerNoteCommands();
+void startNotes();
 installShortcutLayer();
 startPwa();
 
 render(<Shell />, document.getElementById("app")!);
+
+// Production builds made for the browser tests (VITE_E2E=1) expose a small hook; normal builds drop it.
+if (import.meta.env.VITE_E2E) void import("./notes/testHook").then((m) => m.installTestHook());

@@ -1,0 +1,255 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { getLang, t, useLang } from "../i18n";
+import { NOTE_SORTS, getSettings, type NoteSort } from "../settings";
+import { createCompositionTracker } from "../commands/keymap";
+import { Icon } from "../icons/Icon";
+import { IconButton } from "../icons/IconButton";
+import { runCommand } from "../commands/registry";
+import { formatModified, type NoteEntry, type NoteView } from "./model";
+import {
+  archiveNote,
+  openNote,
+  restoreNote,
+  setPinned,
+  setQuery,
+  setSort,
+  setView,
+  trashNote,
+  unarchiveNote,
+  viewCounts,
+  visibleNotes,
+} from "./store";
+import { useNotes } from "./useNotes";
+
+const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
+
+const viewLabel = (v: NoteView): string =>
+  v === "notes"
+    ? t("sidebar.view.notes", "Notes")
+    : v === "archive"
+      ? t("sidebar.view.archive", "Archive")
+      : t("sidebar.view.trash", "Trash");
+
+const sortLabel = (s: NoteSort): string =>
+  s === "modified"
+    ? t("sidebar.sort.modified", "Last modified")
+    : s === "created"
+      ? t("sidebar.sort.created", "Date created")
+      : t("sidebar.sort.title", "Title");
+
+/** Search box: the query is committed only outside an IME composition (and once more when it ends). */
+function SearchBox() {
+  const composition = useRef(createCompositionTracker());
+  const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const commit = (v: string) => setQuery(v);
+  // Preact binds `onCompositionEnd` under a mixed-case event name that the browser never fires, so use the
+  // real (lower-case) event names.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const start = () => composition.current.start();
+    const end = () => {
+      composition.current.end();
+      setQuery(el.value);
+    };
+    el.addEventListener("compositionstart", start);
+    el.addEventListener("compositionend", end);
+    return () => {
+      el.removeEventListener("compositionstart", start);
+      el.removeEventListener("compositionend", end);
+    };
+  }, []);
+  return (
+    <input
+      type="search"
+      class="sidebar-search"
+      data-testid="note-search"
+      aria-label={t("sidebar.search.label", "Search notes")}
+      placeholder={t("sidebar.search.placeholder", "Search notes")}
+      autocomplete="off"
+      spellcheck={false}
+      value={text}
+      ref={inputRef}
+      onInput={(e) => {
+        const v = (e.currentTarget as HTMLInputElement).value;
+        setText(v);
+        if (composition.current.composing || (e as InputEvent).isComposing) return;
+        commit(v);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !composition.current.shouldIgnore(e) && text !== "") {
+          e.preventDefault();
+          setText("");
+          commit("");
+        }
+      }}
+    />
+  );
+}
+
+function Row({ e, selected, view }: { e: NoteEntry; selected: boolean; view: NoteView }) {
+  const title = e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
+  const when = e.trashedAt ?? e.modified;
+  const trashed = view === "trash";
+  const act = (fn: () => Promise<unknown>) => () =>
+    void fn().catch((err) => console.warn("note action failed", err));
+  return (
+    <li class="note-row" data-selected={selected ? "true" : undefined} data-testid="note-row">
+      <button
+        type="button"
+        class="note-open"
+        aria-current={selected ? "true" : undefined}
+        onClick={() => void openNote(e.id)}
+      >
+        <span class="note-title" data-testid="note-title">
+          {e.pinned && !trashed && (
+            <span class="note-pin" role="img" aria-label={t("sidebar.pinned", "Pinned")}>
+              <Icon name="pin" size="sm" />
+            </span>
+          )}
+          {title}
+        </span>
+        <time class="note-time" dateTime={new Date(when).toISOString()}>
+          {formatModified(when, Date.now(), getLang())}
+        </time>
+      </button>
+      <span class="note-actions">
+        {trashed ? (
+          <IconButton
+            icon="restore"
+            size="sm"
+            label={t("cmd.note.restore", "Restore note from trash")}
+            onClick={act(() => restoreNote(e.id))}
+          />
+        ) : (
+          <>
+            <IconButton
+              icon="pin"
+              size="sm"
+              label={e.pinned ? t("cmd.note.unpin", "Unpin note") : t("cmd.note.pin", "Pin note")}
+              aria-pressed={e.pinned}
+              aria-disabled={e.readOnly}
+              onClick={act(() => (e.readOnly ? Promise.resolve() : setPinned(e.id, !e.pinned)))}
+            />
+            <IconButton
+              icon="archive"
+              size="sm"
+              label={
+                e.archived
+                  ? t("cmd.note.unarchive", "Unarchive note")
+                  : t("cmd.note.archive", "Archive note")
+              }
+              aria-disabled={e.readOnly}
+              onClick={act(() =>
+                e.readOnly
+                  ? Promise.resolve()
+                  : e.archived
+                    ? unarchiveNote(e.id)
+                    : archiveNote(e.id),
+              )}
+            />
+            <IconButton
+              icon="trash"
+              size="sm"
+              label={t("cmd.note.delete", "Move note to trash")}
+              onClick={act(() => trashNote(e.id))}
+            />
+          </>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function EmptyState({ view, searching }: { view: NoteView; searching: boolean }) {
+  const [title, hint] = searching
+    ? [
+        t("sidebar.empty.noMatchTitle", "No matching notes"),
+        t("sidebar.empty.noMatchHint", "Try different words."),
+      ]
+    : view === "archive"
+      ? [
+          t("sidebar.empty.archiveTitle", "Archive is empty"),
+          t("sidebar.empty.archiveHint", "Archived notes are kept here, out of your main list."),
+        ]
+      : view === "trash"
+        ? [
+            t("sidebar.empty.trashTitle", "Trash is empty"),
+            t("sidebar.empty.trashHint", "Deleted notes wait here until you restore them."),
+          ]
+        : [
+            t("shell.sidebar.emptyTitle", "No notes yet"),
+            t("shell.sidebar.emptyHint", "Notes you create will appear here."),
+          ];
+  return (
+    <div class="empty-state" data-testid="sidebar-empty">
+      <p class="empty-title">{title}</p>
+      <p class="empty-hint">{hint}</p>
+    </div>
+  );
+}
+
+export function Sidebar() {
+  useLang();
+  const st = useNotes();
+  const list = visibleNotes();
+  const counts = viewCounts();
+  const sort = getSettings().noteSort;
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    listRef.current?.querySelector("[data-selected]")?.scrollIntoView?.({ block: "nearest" });
+  }, [st.selectedId]);
+
+  return (
+    <>
+      <div class="sidebar-head">
+        <SearchBox />
+        <IconButton
+          icon="plus"
+          label={t("cmd.file.newNote", "New note")}
+          data-testid="new-note"
+          onClick={() => void runCommand("file.newNote")}
+        />
+      </div>
+      <div class="sidebar-bar">
+        <div class="sidebar-views" role="group" aria-label={t("sidebar.views", "Show")}>
+          {VIEWS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              class="view-tab"
+              data-testid={`view-${v}`}
+              aria-pressed={st.view === v}
+              onClick={() => setView(v)}
+            >
+              {viewLabel(v)} <span class="view-count">{counts[v]}</span>
+            </button>
+          ))}
+        </div>
+        <select
+          class="sidebar-sort"
+          data-testid="note-sort"
+          aria-label={t("sidebar.sort.label", "Sort by")}
+          value={sort}
+          onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as NoteSort)}
+        >
+          {NOTE_SORTS.map((s) => (
+            <option key={s} value={s}>
+              {sortLabel(s)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {!st.ready ? null : list.length === 0 ? (
+        <EmptyState view={st.view} searching={st.query.trim() !== ""} />
+      ) : (
+        <ul class="note-list" ref={listRef} data-testid="note-list">
+          {list.map((e) => (
+            <Row key={e.id} e={e} selected={e.id === st.selectedId} view={st.view} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

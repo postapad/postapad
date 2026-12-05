@@ -8,6 +8,7 @@ const PATHS = {
   archive: "M3.5 5.5h17v3h-17z M5 8.5v10h14v-10 M9.5 12.5h5",
   pin: "M9 4h6l-1 6 3 3H7l3-3z M12 13v7",
   label: "M3.5 12.2V5.5a1 1 0 0 1 1-1h6.7l9.3 9.3-7.7 7.7z M7.5 8.5h.01",
+  restore: "M4 12a8 8 0 1 0 2.6-5.9 M4 4v4.5h4.5",
   check: "M5 12.5l4.5 4.5L19 7.5",
 } as const;
 

@@ -119,3 +119,11 @@ describe("store", () => {
     expect(setSettings({ theme: "light" }).theme).toBe("light");
   });
 });
+
+describe("noteSort", () => {
+  it("accepts the known orders and falls back to modified", () => {
+    expect(normalizeSettings({ noteSort: "title" }).noteSort).toBe("title");
+    expect(normalizeSettings({ noteSort: "created" }).noteSort).toBe("created");
+    expect(normalizeSettings({ noteSort: "size" }).noteSort).toBe("modified");
+  });
+});

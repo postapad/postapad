@@ -1,0 +1,247 @@
+// App-level notes store: owns the StorageBackend, an in-memory index of every note (live and trashed),
+// the selected note and the sidebar view/search state. DOM-free (the UI reads it through ./useNotes).
+//
+// Editor binding (for the editor task):
+//   selectedId()/subscribeNotes()        which note is open and when that changes
+//   openNote(id)                         select a note and return its record ({ text, rev, ... }) or null
+//   getText(id)                          the exact stored text and its rev
+//   saveText(id, text, expectedRev?)     write exact text; returns the new rev. expectedRev defaults to the
+//                                        rev this store last saw; pass the rev from getText/saveText for
+//                                        a conflict-safe editor. Rejects with StorageError (`conflict`, ...).
+// The editor never parses or rewrites frontmatter itself; metadata edits go through updateMetadata.
+// The index follows the backend's change events, so edits made anywhere update the list.
+import {
+  StorageError,
+  createNoteText,
+  ulid,
+  updateMetadata,
+  type MetadataPatch,
+  type NoteRecord,
+  type StorageBackend,
+} from "@postapad/core";
+import { getSettings, setSettings } from "../settings";
+import type { NoteSort } from "../settings/schema";
+import { createBackend } from "./backend";
+import {
+  buildEntry,
+  countViews,
+  selectNotes,
+  type NoteEntry,
+  type NoteView,
+  type ViewCounts,
+} from "./model";
+
+export interface NotesState {
+  /** The first full index build finished. */
+  ready: boolean;
+  view: NoteView;
+  /** Committed search text (never a half-composed IME string). */
+  query: string;
+  selectedId: string | null;
+  /** Bumps on every change of entries, view, query, selection or sort. */
+  revision: number;
+}
+
+let backend: StorageBackend | null = null;
+let unwatch: (() => void) | null = null;
+let entries = new Map<string, NoteEntry>();
+let state: NotesState = { ready: false, view: "notes", query: "", selectedId: null, revision: 0 };
+let cache: { key: string; list: NoteEntry[] } | null = null;
+let startPromise: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+const inflight = new Map<string, Promise<void>>();
+
+function publish(patch: Partial<NotesState> = {}): void {
+  state = { ...state, ...patch, revision: state.revision + 1 };
+  cache = null;
+  listeners.forEach((fn) => fn());
+}
+
+export function subscribeNotes(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+export const getNotesState = (): NotesState => state;
+export const selectedId = (): string | null => state.selectedId;
+export const getEntry = (id: string): NoteEntry | undefined => entries.get(id);
+export const selectedEntry = (): NoteEntry | undefined =>
+  state.selectedId === null ? undefined : entries.get(state.selectedId);
+export const getBackend = (): StorageBackend => {
+  if (!backend) throw new Error("notes store not started");
+  return backend;
+};
+
+/** The visible list for the current view, query and (persisted) sort. Memoized per state revision. */
+export function visibleNotes(): NoteEntry[] {
+  const sort = getSettings().noteSort;
+  const key = `${state.revision}|${sort}`;
+  if (cache?.key === key) return cache.list;
+  const list = selectNotes(entries.values(), state.view, sort, state.query);
+  cache = { key, list };
+  return list;
+}
+export const viewCounts = (): ViewCounts => countViews(entries.values());
+export const allEntries = (): NoteEntry[] => [...entries.values()];
+
+export function setView(view: NoteView): void {
+  if (view !== state.view) publish({ view });
+}
+/** Commit a search query. Callers must not pass text from an unfinished IME composition. */
+export function setQuery(query: string): void {
+  if (query !== state.query) publish({ query });
+}
+export function setSort(sort: NoteSort): void {
+  setSettings({ noteSort: sort });
+  publish();
+}
+
+// ---- index maintenance ----
+
+async function loadOne(id: string): Promise<void> {
+  const b = backend;
+  if (!b) return;
+  try {
+    const rec = await b.read(id);
+    entries.set(rec.id, buildEntry(rec));
+  } catch (err) {
+    if (err instanceof StorageError && err.code === "not-found") entries.delete(id.toUpperCase());
+    else console.warn("could not index note", err);
+  }
+}
+
+function refreshOne(id: string): Promise<void> {
+  // Serialize per id so a slow read never overwrites a newer one.
+  const prev = inflight.get(id) ?? Promise.resolve();
+  const next = prev
+    .then(() => loadOne(id))
+    .then(() => {
+      if (inflight.get(id) === next) inflight.delete(id);
+      if (state.selectedId !== null && !entries.has(state.selectedId))
+        state = { ...state, selectedId: null };
+      publish();
+    });
+  inflight.set(id, next);
+  return next;
+}
+
+async function loadAll(): Promise<void> {
+  const b = getBackend();
+  const [live, trash] = await Promise.all([b.list(), b.list({ in: "trash" })]);
+  const next = new Map<string, NoteEntry>();
+  const fresh = [...live, ...trash];
+  await Promise.all(
+    fresh.map(async (s) => {
+      const old = entries.get(s.id);
+      if (old && old.rev === s.rev) {
+        next.set(s.id, old);
+        return;
+      }
+      try {
+        next.set(s.id, buildEntry(await b.read(s.id)));
+      } catch (err) {
+        console.warn("could not index note", err);
+      }
+    }),
+  );
+  entries = next;
+  if (state.selectedId !== null && !entries.has(state.selectedId))
+    state = { ...state, selectedId: null };
+  publish({ ready: true });
+}
+
+/** Create the backend, index its notes and follow its changes. Safe to call twice. */
+export function startNotes(custom?: StorageBackend): Promise<void> {
+  if (startPromise) return startPromise;
+  backend = custom ?? createBackend();
+  unwatch = backend.watch((ev) => {
+    if (ev.kind === "note") {
+      if (ev.change === "purged") {
+        entries.delete(ev.id);
+        publish();
+      } else void refreshOne(ev.id);
+    } else if (ev.kind === "reset") void loadAll();
+  });
+  startPromise = loadAll();
+  return startPromise;
+}
+
+/** Test hook: close the backend and forget everything. */
+export async function resetNotesForTests(): Promise<void> {
+  unwatch?.();
+  await backend?.close();
+  backend = null;
+  unwatch = null;
+  entries = new Map();
+  inflight.clear();
+  startPromise = null;
+  state = {
+    ready: false,
+    view: "notes",
+    query: "",
+    selectedId: null,
+    revision: state.revision + 1,
+  };
+  cache = null;
+  listeners.clear();
+}
+
+// ---- editor binding ----
+
+export async function openNote(id: string): Promise<NoteRecord | null> {
+  try {
+    const rec = await getBackend().read(id);
+    publish({ selectedId: rec.id });
+    return rec;
+  } catch (err) {
+    if (err instanceof StorageError && err.code === "not-found") return null;
+    throw err;
+  }
+}
+export function closeNote(): void {
+  if (state.selectedId !== null) publish({ selectedId: null });
+}
+export async function getText(id: string): Promise<{ text: string; rev: string }> {
+  const rec = await getBackend().read(id);
+  return { text: rec.text, rev: rec.rev };
+}
+export async function saveText(id: string, text: string, expectedRev?: string): Promise<string> {
+  const rev = expectedRev ?? entries.get(id.toUpperCase())?.rev;
+  if (rev === undefined) throw new StorageError("not-found", "note is not in the index");
+  const sum = await getBackend().write(id, text, { expectedRev: rev });
+  await refreshOne(sum.id); // the new rev is known when this resolves
+  return sum.rev;
+}
+
+// ---- actions (commands and sidebar buttons) ----
+
+export async function createNote(): Promise<string> {
+  const now = new Date().toISOString();
+  const id = ulid();
+  const text = createNoteText({ id, created: now, updated: now });
+  const sum = await getBackend().create(text);
+  await refreshOne(sum.id);
+  // A new note is shown in the main list.
+  publish({ selectedId: sum.id, view: "notes", query: "" });
+  return sum.id;
+}
+
+export async function trashNote(id: string): Promise<void> {
+  const sum = await getBackend().trash(id);
+  await refreshOne(sum.id);
+  if (state.selectedId === id.toUpperCase()) publish({ selectedId: null });
+}
+export async function restoreNote(id: string): Promise<void> {
+  const sum = await getBackend().restore(id);
+  await refreshOne(sum.id);
+}
+
+/** Frontmatter edit without regenerating the block (updateMetadata keeps every other byte). */
+export async function patchMetadata(id: string, patch: MetadataPatch): Promise<void> {
+  const rec = await getBackend().read(id);
+  const next = updateMetadata(rec.text, patch);
+  if (next !== rec.text) await saveText(rec.id, next, rec.rev);
+}
+export const archiveNote = (id: string) => patchMetadata(id, { archived: true });
+export const unarchiveNote = (id: string) => patchMetadata(id, { archived: null });
+export const setPinned = (id: string, pinned: boolean) =>
+  patchMetadata(id, { pinned: pinned ? true : null });

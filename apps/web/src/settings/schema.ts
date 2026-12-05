@@ -9,10 +9,12 @@ export const LANG_CODES = ["en", "ko"] as const; // must equal LANGS in ../i18n 
 export const THEME_MODES = ["system", "light", "dark"] as const;
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interface size steps
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
+export const NOTE_SORTS = ["modified", "created", "title"] as const; // sidebar order (pinned notes always first)
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 
 export type LangCode = (typeof LANG_CODES)[number];
 export type ThemeMode = (typeof THEME_MODES)[number];
+export type NoteSort = (typeof NOTE_SORTS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 
 export interface Settings {
@@ -24,6 +26,7 @@ export interface Settings {
   uiScale: number;
   sidebarWidth: number;
   sidebarVisible: boolean;
+  noteSort: NoteSort;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -33,6 +36,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   uiScale: 1,
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,
+  noteSort: "modified",
 };
 
 /** Renamed option ids: never drop an old id, add a row here. */
@@ -84,6 +88,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
         : d.uiScale,
     sidebarWidth: isNum(raw.sidebarWidth) ? clampSidebarWidth(raw.sidebarWidth) : d.sidebarWidth,
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
+    noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
   };
 }
 

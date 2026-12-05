@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-05",
+    "en": "The sidebar now lists your notes. Create a note with the + button or File > New note, search titles and text (Korean included), sort by last modified, date created or title, pin notes, archive them out of the way, and move notes to the Trash and restore them from there. Notes are kept in memory for now, so they are lost when you reload the page until saving to this device arrives.",
+    "ko": "사이드바에 노트 목록이 표시됩니다. + 버튼이나 파일 > 새 노트로 노트를 만들고, 제목과 본문(한글 포함)을 검색하고, 수정한 날짜·만든 날짜·제목순으로 정렬하고, 노트를 고정하거나 보관하고, 휴지통으로 옮겼다가 복원할 수 있습니다. 아직은 노트가 메모리에만 있어서 페이지를 새로 고치면 사라집니다. 이 기기에 저장하는 기능이 추가되면 유지됩니다."
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-05",
     "en": "New command palette: press Ctrl+K (Cmd+K on Mac) or choose View > Command palette to search every available command by name, including Korean names, and run it with Enter. Commands you use most appear first.",

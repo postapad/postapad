@@ -13,13 +13,7 @@ export function registerBuiltinCommands(): void {
   registerMenu({ id: MENU.view, title: () => t("menu.view", "View"), order: 30 });
   registerMenu({ id: MENU.help, title: () => t("menu.help", "Help"), order: 90 });
 
-  // Placeholders: enabled by the note list and editor features.
-  registerCommand({
-    id: "file.newNote",
-    title: () => t("cmd.file.newNote", "New note"),
-    run: () => undefined,
-    enabled: () => false,
-  });
+  // Undo/redo are placeholders until the editor lands. Note commands live in ../notes/commands.
   registerCommand({
     id: "edit.undo",
     title: () => t("cmd.edit.undo", "Undo"),
@@ -84,7 +78,6 @@ export function registerBuiltinCommands(): void {
     run: () => setShortcutsOpen(true),
   });
 
-  registerMenuItems(MENU.file, ["file.newNote"]);
   registerMenuItems(MENU.edit, ["edit.undo", "edit.redo"]);
   registerMenuItems(MENU.view, [
     "view.commandPalette",

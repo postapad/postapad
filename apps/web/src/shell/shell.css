@@ -29,10 +29,114 @@ body {
   overflow: auto;
   background: var(--surface-2);
 }
+.sidebar {
+  display: flex;
+  flex-direction: column;
+}
 .sidebar-head {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
   padding: var(--space-2);
+}
+.sidebar-search {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.sidebar-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+}
+.sidebar-views {
+  display: flex;
+  gap: 2px;
+}
+.view-tab {
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.view-tab:hover {
+  background: var(--hover);
+}
+.view-tab[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--hover);
+}
+.sidebar-sort {
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.note-list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.note-row {
+  display: flex;
+  align-items: center;
+  border-left: 3px solid transparent;
+}
+.note-row:hover,
+.note-row[data-selected] {
+  background: var(--hover);
+}
+.note-row[data-selected] {
+  border-left-color: var(--accent);
+}
+.note-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px var(--space-2);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.note-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-time {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.note-actions {
+  display: flex;
+  flex: none;
+  padding-right: var(--space-1);
+}
+.note-pin {
+  margin-right: 4px;
 }
 .splitter {
   flex: none;
