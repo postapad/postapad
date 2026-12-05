@@ -50,14 +50,14 @@ describe("label rewrite across notes", () => {
     await startNotes(b);
     expect(await planLabelRewrite("중요", "핵심")).toEqual({ notes: 1, occurrences: 2 });
 
-    const r = await renameLabelInNotes("중요", "핵심", () => NOW);
+    const r = await renameLabelInNotes("중요", "핵심", () => NOW, 540);
     expect(r).toEqual({ notes: 1, occurrences: 2, skipped: [] });
     const got = (await b.read(ID_A)).text;
     expect(got).toBe(
       a
         .replace("[중요] 첫", "[핵심] 첫")
         .replace("~~[중요]~~", "~~[핵심]~~")
-        .replace("updated: 2026-12-05T13:20:00+09:00", "updated: 2027-01-02T03:04:05.000Z"),
+        .replace("updated: 2026-12-05T13:20:00+09:00", "updated: 2027-01-02T12:04:05+09:00"),
     );
     expect((await b.read(ID_B)).text).toBe(c);
     expect((await b.read(ID_C)).text).toContain("[중요] in the trash");

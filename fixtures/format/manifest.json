@@ -717,6 +717,22 @@
       "output": "edit/label-rename-link-clash-refused.out.md"
     },
     {
+      "id": "korean-rename-label-merge",
+      "purpose": "Renaming to a name the note already uses merges the two: `[중요]` becomes `[긴급]` next to `~~[긴급]~~`, which stays resolved.",
+      "spec": "6.2",
+      "input": "korean.md",
+      "ops": [{ "op": "renameLabel", "from": "중요", "to": "긴급" }],
+      "output": "edit/korean-rename-label-merge.out.md"
+    },
+    {
+      "id": "label-rename-strike-refused",
+      "purpose": "A new name with `~~` would close the unpaired `~~` before `[긴급]` and strike that other label through, so the text is left unchanged.",
+      "spec": "6.2",
+      "input": "edit/label-rename-strike.md",
+      "ops": [{ "op": "renameLabel", "from": "중요", "to": "a~~" }],
+      "output": "edit/label-rename-strike.md"
+    },
+    {
       "id": "crlf-korean-toggle-open",
       "purpose": "Toggling an open Korean item in a CRLF file writes `x` and keeps every CRLF.",
       "spec": "6.1",

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.14.1",
+    "date": "2026-12-05",
+    "en": "Renaming a label in a note text now also works when the note already uses the new name (the two merge), and it leaves the text alone when the new name would strike another label through.",
+    "ko": "노트 텍스트의 라벨 이름 바꾸기가 이제 노트에 새 이름이 이미 있을 때도 동작하고(두 라벨이 합쳐집니다), 새 이름 때문에 다른 라벨에 취소선이 생길 때는 텍스트를 그대로 둡니다."
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-05",
     "en": "Builds the list of links between notes in memory while notes are read for search: which notes link to a note (by id or by title), links whose target is missing, in the trash, or shared by several notes, with an incremental update when one note changes. Nothing is stored in your notes. No visible change in the app yet.",

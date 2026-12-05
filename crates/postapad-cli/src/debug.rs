@@ -9,8 +9,8 @@ use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use postapad_core::content::{
-    display_title, find_checkboxes, find_label_matches, resolve_note_label, toggle_note_checkbox,
-    unresolve_note_label,
+    display_title, find_checkboxes, find_label_matches, rename_note_label, resolve_note_label,
+    toggle_note_checkbox, unresolve_note_label,
 };
 use postapad_core::format::{
     CodeMode, EditOptions, FileNameSource, FilenameStrategy, FrontmatterEntry, MetaValue, NoteKey,
@@ -272,6 +272,9 @@ pub fn edit_report(req: &Value) -> Result<Value, String> {
         "toggleCheckbox" => toggle_note_checkbox(text, index),
         "resolveLabel" => resolve_note_label(text, &labels, index),
         "unresolveLabel" => unresolve_note_label(text, &labels, index),
+        "renameLabel" => {
+            rename_note_label(text, str_of(op, "from")?, str_of(op, "to")?).map(|r| r.text)
+        }
         "create" => {
             let mut patch = Patch::new();
             for (k, v) in op["meta"].as_object().ok_or("missing meta")? {

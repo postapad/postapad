@@ -87,13 +87,43 @@ fn writable_name(n: &str) -> bool {
     !n.is_empty() && !n.contains(['[', ']', '\r', '\n'])
 }
 
+/// The text of every `[text]` of `body` with no bracket or line break inside: each name a label
+/// could have.
+fn bracket_texts(body: &str) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    let bytes = body.as_bytes();
+    let mut i = 0;
+    while let Some(off) = body[i..].find('[') {
+        let open = i + off;
+        let rest = &bytes[open + 1..];
+        match rest
+            .iter()
+            .position(|b| matches!(b, b'[' | b']' | b'\r' | b'\n'))
+        {
+            Some(n) if n > 0 && rest[n] == b']' => {
+                let text = &body[open + 1..open + 1 + n];
+                if !out.contains(&text) {
+                    out.push(text);
+                }
+                i = open + 1 + n + 1;
+            }
+            _ => i = open + 1,
+        }
+    }
+    out
+}
+
 /// Renames every `[from]` and `~~[from]~~` label of `body` to `[to]`. Only the name between the
 /// brackets is replaced, so a resolved label stays struck through and every other byte stays. The
 /// text is left alone (count 0) when both names are the same after NFC, when `to` cannot be written
-/// as a label, or when the result would not read back as the same labels in the same states.
+/// as a label, or when the result would not read back with every bracketed name (as if each were a
+/// label) in the same place and state, `from` read as `to`: for example `[to]` is also a link
+/// reference definition of the note, or `~~` in `to` would strike other labels through. `[to]`
+/// already in the note is fine (the two labels merge).
 #[must_use]
 pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
-    let same = from.nfc().eq(to.nfc());
+    let nfc = |s: &str| s.nfc().collect::<String>();
+    let same = nfc(from) == nfc(to);
     let matches = if same || !writable_name(to) {
         Vec::new()
     } else {
@@ -110,12 +140,15 @@ pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
     for m in matches.iter().rev() {
         next.replace_range(m.from + 1..m.to - 1, to);
     }
-    let after = find_label_matches(&next, &[to]);
-    let ok = after.len() == matches.len()
-        && after
-            .iter()
-            .zip(&matches)
-            .all(|(a, b)| a.resolved == b.resolved);
+    let before = find_label_matches(body, &bracket_texts(body));
+    let after = find_label_matches(&next, &bracket_texts(&next));
+    let (from_nfc, to_nfc) = (nfc(from), nfc(to));
+    let ok = after.len() == before.len()
+        && after.iter().zip(&before).all(|(a, b)| {
+            let was = nfc(&b.name);
+            let name = if was == from_nfc { &to_nfc } else { &was };
+            a.resolved == b.resolved && nfc(&a.name) == *name
+        });
     if ok {
         LabelRename {
             text: next,
@@ -222,6 +255,12 @@ mod tests {
         assert_eq!(r.text, "a [생각] ~~[생각]~~ `[idea]`\r\n");
         assert_eq!(r.count, 2);
         assert_eq!(rename_label("[idea]", "idea", "a]").count, 0);
+        let merged = rename_label("[a] [b] ~~[b]~~\n", "a", "b");
+        assert_eq!(merged.text, "[b] [b] ~~[b]~~\n");
+        assert_eq!(merged.count, 1);
+        let strike = "~~[b] open, and [a]\n";
+        assert_eq!(rename_label(strike, "a", "x~~").count, 0);
+        assert_eq!(rename_label(strike, "a", "x~").count, 1);
     }
 
     #[test]

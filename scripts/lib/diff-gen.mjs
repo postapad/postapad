@@ -788,6 +788,23 @@ function opValue(r, key) {
   }
 }
 
+/** New names for `renameLabel`: defined names (merge), NFD forms, and characters that can re-pair markup. */
+const RENAME_TARGETS = [
+  ...LABEL_SET,
+  "중요".normalize("NFD"),
+  "핵심",
+  "a~~",
+  "~~",
+  "~",
+  "x`y",
+  "a\\",
+  "<b",
+  "*a",
+  " sp ",
+  "a]",
+  "",
+];
+
 /** A random edit operation for `text`. */
 function generateOp(r, text) {
   const idx = () => r.int(Math.min(6, listCount(text) + 1));
@@ -796,6 +813,7 @@ function generateOp(r, text) {
       ["toggleCheckbox", 4],
       ["resolveLabel", 3],
       ["unresolveLabel", 3],
+      ["renameLabel", 3],
       ["set", 6],
       ["remove", 2],
       ["adopt", 2],
@@ -808,6 +826,8 @@ function generateOp(r, text) {
       return { op: "resolveLabel", index: idx() };
     case "unresolveLabel":
       return { op: "unresolveLabel", index: idx() };
+    case "renameLabel":
+      return { op: "renameLabel", from: r.pick(LABEL_SET), to: r.pick(RENAME_TARGETS) };
     case "set": {
       const key = r.pick(KNOWN_KEYS);
       return { op: "set", key, value: opValue(r, key) };

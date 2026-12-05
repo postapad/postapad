@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.5.1",
+    "date": "2026-12-05",
+    "en": "The label rename matches the TypeScript code again: a note that already uses the new name is renamed (the labels merge), and a new name that would strike another label through leaves the text unchanged.",
+    "ko": "라벨 이름 바꾸기가 다시 TypeScript 코드와 같아졌습니다. 새 이름을 이미 쓰는 노트도 바뀌고(라벨이 합쳐집니다), 다른 라벨에 취소선이 생기게 하는 새 이름이면 텍스트를 바꾸지 않습니다."
+  },
+  {
     "version": "0.5.0",
     "date": "2026-12-05",
     "en": "Adds the backlink index (resolving note links to ok, ambiguous, trashed or missing, backlinks and broken links) matching the TypeScript core. No visible change in the app yet.",

@@ -145,6 +145,8 @@ function corpusCases() {
       { op: "toggleCheckbox", index: 0 },
       { op: "resolveLabel", index: 0 },
       { op: "unresolveLabel", index: 0 },
+      { op: "renameLabel", from: "중요", to: "긴급" },
+      { op: "renameLabel", from: "긴급", to: "a~~" },
     ],
     file: f,
   }));

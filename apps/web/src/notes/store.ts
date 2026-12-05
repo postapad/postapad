@@ -448,6 +448,7 @@ export async function renameLabelInNotes(
   from: string,
   to: string,
   now: () => Date = () => new Date(),
+  offsetMinutes?: number,
 ): Promise<LabelRewriteResult> {
   const b = writableBackend();
   const result: LabelRewriteResult = { notes: 0, occurrences: 0, skipped: [] };
@@ -463,7 +464,7 @@ export async function renameLabelInNotes(
           ({ text: next, count } = renameNoteLabel(rec.text, from, to));
           if (count === 0) continue;
           try {
-            next = updateMetadata(next, { updated: now().toISOString() });
+            next = updateMetadata(next, { updated: formatDateTime(now(), offsetMinutes) });
           } catch {
             // The block cannot be rewritten (invalid frontmatter): the label rename alone is saved.
           }

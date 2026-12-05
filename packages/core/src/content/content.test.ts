@@ -134,6 +134,15 @@ describe("renameLabel", () => {
       expect(renameLabel(t, "a", bad).text).toBe(t);
     expect(renameLabel(t, "a", "b")).toEqual({ text: t, count: 0 });
   });
+  it("merges into a name already in the text and refuses to change another label's state", () => {
+    expect(renameLabel("[a] [b] ~~[b]~~\n", "a", "b")).toEqual({
+      text: "[b] [b] ~~[b]~~\n",
+      count: 1,
+    });
+    const strike = "~~[b] open, and [a]\n";
+    expect(renameLabel(strike, "a", "x~~")).toEqual({ text: strike, count: 0 });
+    expect(renameLabel(strike, "a", "x~").count).toBe(1);
+  });
   it("note-level rename keeps BOM, frontmatter and \rLF, and refuses read-only notes", () => {
     const fm = "---\r\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\r\npostapad: 1\r\n---\r\n";
     const BOM = String.fromCharCode(0xfeff);

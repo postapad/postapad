@@ -164,6 +164,9 @@ export async function editReport(req) {
       case "unresolveLabel":
         next = core.unresolveNoteLabel(text, labels, index);
         break;
+      case "renameLabel":
+        next = core.renameNoteLabel(text, op.from, op.to).text;
+        break;
       case "create":
         for (const key of Object.keys(op.meta ?? {})) {
           if (!core.NOTE_KEYS.includes(key)) throw new BadRequest(`unknown key ${key}`);

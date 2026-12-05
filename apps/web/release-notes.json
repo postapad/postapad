@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.24.1",
+    "date": "2026-12-05",
+    "en": "Rewriting a renamed label in your notes now also changes notes that already use the new name, and the updated time it writes uses your device's time zone like every other save.",
+    "ko": "이름을 바꾼 라벨을 노트에서 고칠 때 새 이름을 이미 쓰고 있는 노트도 고치며, 기록하는 수정 시각은 다른 저장과 마찬가지로 기기의 시간대를 씁니다."
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-05",
     "en": "Notes whose header and text use different line endings (for example a Windows file with CRLF lines under an LF header) are edited correctly: new lines you type, paste or continue in a list use the line ending of the lines around them, typing at the end of a line no longer leaves a stray carriage return, and undo and redo bring back the exact line endings. A file whose lines end with a lone carriage return now shows those lines as separate lines.",

@@ -54,15 +54,23 @@ export interface LabelRename {
   readonly count: number;
 }
 
+/** The text of every `[text]` of `body` with no bracket or line break inside: each name a label could have. */
+function bracketTexts(body: string): string[] {
+  return [...new Set(Array.from(body.matchAll(/\[([^[\]\r\n]+)\]/g), (m) => m[1]!))];
+}
+
 /**
  * Renames every `[from]` and `~~[from]~~` label of `body` to `[to]`. Only the name between the brackets is
  * replaced, so a resolved label stays struck through and every other byte stays as it was. Code and link
  * text are not labels, so they are not touched. The text is left alone (count 0) when `from` and `to` are
- * the same name, when `to` cannot be written as a label, or when the result would not read back as the same
- * labels in the same states (for example `[to]` is also a link reference definition of the note).
+ * the same name, when `to` cannot be written as a label, or when the result would not read back with every
+ * bracketed name (as if each were a label) in the same place and state, `from` read as `to`: for example
+ * `[to]` is also a link reference definition of the note, or `~~` in `to` would strike other labels through.
+ * `[to]` already in the note is fine (the two labels merge).
  */
 export function renameLabel(body: string, from: string, to: string): LabelRename {
-  const same = from.normalize("NFC") === to.normalize("NFC");
+  const nfc = (s: string) => s.normalize("NFC");
+  const same = nfc(from) === nfc(to);
   const matches = same || !writableName(to) ? [] : findLabelMatches(body, [from]);
   if (matches.length === 0) return { text: body, count: 0 };
   let next = body;
@@ -70,9 +78,15 @@ export function renameLabel(body: string, from: string, to: string): LabelRename
     const m = matches[i]!;
     next = next.slice(0, m.from + 1) + to + next.slice(m.to - 1);
   }
-  const after = findLabelMatches(next, [to]);
+  const before = findLabelMatches(body, bracketTexts(body));
+  const after = findLabelMatches(next, bracketTexts(next));
   const ok =
-    after.length === matches.length && after.every((a, i) => a.resolved === matches[i]!.resolved);
+    after.length === before.length &&
+    after.every((a, i) => {
+      const b = before[i]!;
+      const name = nfc(b.name) === nfc(from) ? nfc(to) : nfc(b.name);
+      return a.resolved === b.resolved && nfc(a.name) === name;
+    });
   return ok ? { text: next, count: matches.length } : { text: body, count: 0 };
 }
 

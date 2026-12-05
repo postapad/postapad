@@ -115,6 +115,24 @@
       ]
     },
     {
+      "file": "label-rename-strike.md",
+      "purpose": "An open label after an unpaired `~~` and a second label, for a rename whose new name would close that strikethrough.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 0, "yaml": 0, "close": 0, "body": 59 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Rename and strikethrough",
+      "labels": [
+        { "name": "긴급", "resolved": false },
+        { "name": "중요", "resolved": false }
+      ]
+    },
+    {
       "file": "label-links.md",
       "purpose": "Link text is not a label: an inline link `[x](url)`, a reference link `[x][ref]` with a defined `ref`. `[x][undefined]` is still a label, because the reference is not defined.",
       "frontmatter": "none",

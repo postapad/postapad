@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.5",
+    "date": "2026-12-05",
+    "en": "The developer-only debug edit command also renames labels, so the label rename is compared with the TypeScript code. No visible change in the app.",
+    "ko": "개발자용 debug 편집 명령이 라벨 이름 바꾸기도 실행해 TypeScript 코드와 비교합니다. 앱에는 보이는 변화가 없습니다."
+  },
+  {
     "version": "0.1.4",
     "date": "2026-12-05",
     "en": "The developer-only debug commands also compare how note links resolve and which backlinks they produce. No visible change in the app.",
