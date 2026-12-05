@@ -5,14 +5,16 @@
 //   node scripts/diff-fuzz.mjs [--cases N] [--seed S] [--budget SECONDS] [--only INDEX]
 //                              [--bin PATH] [--out DIR] [--max-failures K]
 //
-// Defaults: 2000 cases, random seed (printed), no time budget, `target/{release,debug}/postapad`
-// (built with cargo when missing). A failing case is minimized and written to a temp directory;
+// Defaults: 2000 cases, random seed (printed), no time budget, `target/debug/postapad`, which is
+// always rebuilt with `cargo build -p postapad-cli` first (unless --bin or POSTAPAD_BIN is given).
+// A failing case is minimized and written to a temp directory;
 // reproduce with the printed seed and `--only`. Exit code 1 on any mismatch.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveCliBin } from "./lib/cli-bin.mjs";
 import { canonical, runRequest } from "./lib/debug-json.mjs";
 import { LABEL_SET, generateCase } from "./lib/diff-gen.mjs";
 import { generateLabelsCase } from "./lib/labels-gen.mjs";
@@ -43,25 +45,6 @@ function parseArgs(argv) {
   }
   o.seed ??= Math.floor(Math.random() * 2 ** 32) >>> 0;
   return o;
-}
-
-function findBin(explicit) {
-  const exe = process.platform === "win32" ? "postapad.exe" : "postapad";
-  const candidates = [
-    explicit,
-    process.env.POSTAPAD_BIN,
-    join(ROOT, "target", "release", exe),
-    join(ROOT, "target", "debug", exe),
-  ].filter(Boolean);
-  for (const c of candidates) if (existsSync(c)) return c;
-  console.log("diff-fuzz: building the postapad CLI (cargo build -p postapad-cli --locked)");
-  const r = spawnSync("cargo", ["build", "-p", "postapad-cli", "--locked"], {
-    cwd: ROOT,
-    stdio: "inherit",
-  });
-  const built = join(ROOT, "target", "debug", exe);
-  if (r.status !== 0 || !existsSync(built)) throw new Error("cannot build the postapad CLI");
-  return built;
 }
 
 /** Rust side: one line of canonical JSON per request; `{"error":"crash"}` when the process dies. */
@@ -183,7 +166,7 @@ function labelsCorpusCases() {
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
-  const bin = findBin(o.bin);
+  const bin = resolveCliBin({ explicit: o.bin, root: ROOT });
   const started = Date.now();
   const outDir = o.out ?? join(tmpdir(), `postapad-diff-fuzz-${o.seed}`);
   console.log(`diff-fuzz: seed=${o.seed} cases=${o.only ?? o.cases} bin=${bin}`);
