@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-12-05",
+    "en": "Groups now appear in the sidebar. Open a group's menu (right-click, the Menu key, Shift+F10 or the ... button) and choose Delete group: after a confirmation that shows how many notes are affected, the notes move to the Trash, where you can restore them. In the Trash, Restore group brings the notes and their folders back in one step.",
+    "ko": "사이드바에 그룹이 표시됩니다. 그룹의 메뉴(오른쪽 클릭, 메뉴 키, Shift+F10 또는 ... 버튼)에서 그룹 삭제를 고르면, 영향을 받는 노트 수를 보여 주는 확인 창 뒤에 노트가 휴지통으로 이동하며 거기서 복원할 수 있습니다. 휴지통에서 그룹 복원을 누르면 노트와 폴더가 한 번에 돌아옵니다."
+  },
+  {
     "version": "0.20.3",
     "date": "2026-12-05",
     "en": "Reloading right after typing is safer. If the page that was closing finishes saving a moment late, the note list and the open note now show that saved text instead of an older version, and the text is not saved a second time as a \"Recovered\" copy. The \"note is missing\" notice now appears only after the note has been looked up directly and is really gone.",

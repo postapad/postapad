@@ -25,6 +25,7 @@ import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { ViewsNav } from "../views/ViewsNav";
 import { ImportHost } from "../io";
+import { GroupList } from "../sidebar/GroupList";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
 
@@ -441,6 +442,7 @@ export function Sidebar() {
         </select>
       </div>
       <ViewsNav />
+      <GroupList view={st.view} />
       {searching && st.ready && !st.indexed && (
         <p class="sidebar-status" role="status" data-testid="search-indexing">
           {t("sidebar.search.indexing", "Still reading notes; more results may appear.")}

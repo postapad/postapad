@@ -231,6 +231,8 @@ async function indexTexts(b: StorageBackend, run: number): Promise<void> {
 // A bulk operation (import) makes thousands of writes. Re-indexing and re-rendering after each one is quadratic
 // (3,000 files took minutes), so while one runs, backend events are only counted; the index is rebuilt once at
 // the end. Nothing is skipped: loadAll reads every stored note.
+/** A group with more notes than this is changed under `runBulk`. */
+const BULK_GROUP_NOTES = 20;
 let bulkDepth = 0;
 let bulkDirty = false;
 
@@ -365,16 +367,36 @@ export async function restoreNote(id: string): Promise<void> {
  * first, so it ends up in the trashed note and not in a copy. All or nothing in the backend.
  */
 export async function trashGroup(path: GroupPath): Promise<GroupTrashResult> {
-  for (const sum of await writableBackend().list()) {
-    if (isInGroup(sum.group, path)) await settle(sum.id);
-  }
+  const members = (await writableBackend().list()).filter((sum) => isInGroup(sum.group, path));
+  for (const sum of members) await settle(sum.id);
+  // A large group changes many notes: the list is rebuilt once at the end instead of once per note.
+  const run = <T>(fn: () => Promise<T>): Promise<T> =>
+    members.length > BULK_GROUP_NOTES ? runBulk(fn) : fn();
   // Write access is checked again after the awaits, as trashNote does.
-  const result = await writableBackend().trashGroup(path);
-  for (const sum of result.notes) await refreshOne(sum.id);
+  const result = await run(() => writableBackend().trashGroup(path));
+  if (members.length <= BULK_GROUP_NOTES) for (const sum of result.notes) await refreshOne(sum.id);
   if (state.selectedId !== null && result.notes.some((n) => n.id === state.selectedId)) {
     publish({ selectedId: null });
   }
   return result;
+}
+
+/**
+ * Brings a deleted group back: every note in the trash that is in `path` (or below it) and was trashed at
+ * `trashedAt` is restored into its own folder, which is re-created. Returns how many notes came back.
+ */
+export async function restoreGroup(path: GroupPath, trashedAt: number): Promise<number> {
+  const trash = await writableBackend().list({ in: "trash" });
+  const members = trash.filter((sum) => sum.trashedAt === trashedAt && isInGroup(sum.group, path));
+  const restoreAll = async (): Promise<void> => {
+    for (const sum of members) await writableBackend().restore(sum.id);
+  };
+  if (members.length > BULK_GROUP_NOTES) await runBulk(restoreAll);
+  else {
+    await restoreAll();
+    for (const sum of members) await refreshOne(sum.id);
+  }
+  return members.length;
 }
 
 /**

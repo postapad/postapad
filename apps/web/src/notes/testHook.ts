@@ -1,6 +1,13 @@
 // Test-only hook, compiled in only when the build sets VITE_E2E=1 (browser tests). It stands in for the editor,
 // which will call saveText itself: it replaces a note's body and keeps the frontmatter bytes as they are.
-import { StorageError, parseNote, updateMetadata, type VaultFileName } from "@postapad/core";
+import {
+  StorageError,
+  createNoteText,
+  parseNote,
+  ulid,
+  updateMetadata,
+  type VaultFileName,
+} from "@postapad/core";
 import { addUnmergedForTests } from "../labels/store";
 import {
   allEntries,
@@ -28,6 +35,8 @@ export interface PostapadTestHook {
   /** A vault file `.postapad/<name>` (text + rev), or null when there is none. */
   /** Adds a copy to the unmerged label list, as a closed page that lost a write race would. */
   addUnmergedLabels(text: string): void;
+  /** Creates a note with a title in a group (the folders are created too); returns its id. */
+  createInGroup(group: string, title: string): Promise<string>;
   vaultFile(name: string): Promise<{ text: string; rev: string } | null>;
 }
 
@@ -60,6 +69,17 @@ export function installTestHook(): void {
       const b = getBackend();
       await b.trash(id);
       await b.purge(id);
+    },
+    createInGroup: async (group, title) => {
+      await startNotes();
+      const id = ulid();
+      const now = new Date().toISOString();
+      const text = createNoteText(
+        { id, created: now, updated: now },
+        `# ${title}
+`,
+      );
+      return (await getBackend().create(text, { group })).id;
     },
     vaultFile: async (name) => {
       await startNotes();
