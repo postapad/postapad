@@ -284,8 +284,10 @@ function NoteList({
     }
   };
 
-  // Keep the selected note in view when the selection changes (it may not be rendered yet).
-  useEffect(() => {
+  // Keep the selected note in view when the selection changes (it may not be rendered yet). A layout effect, so
+  // it runs with the render that changed the selection: a deferred effect can run after the next key press
+  // (WebKit delays it to the next frame) and scroll away from the row that key just focused.
+  useLayoutEffect(() => {
     if (selectedId === null) return;
     const index = list.findIndex((e) => e.id === selectedId);
     if (index >= 0) scrollTo(index);
