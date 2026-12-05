@@ -37,7 +37,7 @@ All `.md` files are byte-exact (`.gitattributes`: `fixtures/** -text`). Edit the
 | --- | --- | --- |
 | `parse` | parse + round trip | For each fixture in each listed expectations file: parsing the bytes gives every field in its entry (fields marked optional in the schema are checked only when present), and `serialize(parse(bytes))` equals the bytes. |
 | (all `.md`) | round trip | Every `.md` file in the corpus, including edit outputs, round-trips byte for byte. |
-| `edits` | metadata edits, adoption, creation, checkbox toggle, label resolve/unresolve | Applying `ops` in order to `input` gives exactly the bytes of `output`, or the first op that is refused gives `error` and nothing is written. `output` equal to `input` means nothing changes. |
+| `edits` | metadata edits, adoption, creation, checkbox toggle, label resolve/unresolve and rename | Applying `ops` in order to `input` gives exactly the bytes of `output`, or the first op that is refused gives `error` and nothing is written. `output` equal to `input` means nothing changes. |
 | `yamlScalars` | value quoting (FORMAT.md 3.4) | Writing `value` gives exactly `yaml`: after `key: ` for `context: "string"` (title, source, code language), or as one element of a flow-style `topics` list for `context: "topic"`. |
 | `sanitize` | title → file name stem (5.3) | Sanitizing `title` gives `stem`. |
 | `filenames` | file name derivation (5.3) | Strategy `strategy` applied to the parse case `input` (its display title, id and `created`), or to the given `meta`, gives `name`. |
@@ -55,6 +55,7 @@ Operations are pure, primitive edits of the file text. They never bump `updated`
 | `create` | `meta`, `body` | New note: frontmatter in canonical key order with the keys of `meta` that have a non-default value plus `postapad: 1`, LF line endings, then `body` verbatim directly after the closing `---` line (no line-ending conversion, no final newline added). Only valid with `input: null`. |
 | `toggleCheckbox` | `index` | Toggle the n-th task list item (0-based, code excluded): write a space or a lower-case `x`. |
 | `resolveLabel` | `index` | Wrap the n-th label in `~~`. A label that is already resolved stays unchanged. |
+| `renameLabel` | `from`, `to` | Rename every label `[from]` and `~~[from]~~` of the body (code, link text and other non-labels excluded; names compared after NFC) to `[to]`: only the name between the brackets is replaced, so resolved labels stay struck through. The text stays unchanged when the names are equal after NFC, when `to` is empty or has `[`, `]`, CR or LF, or when the result would not read back as the same labels in the same states (for example `to` is also a link reference definition of the note). |
 | `unresolveLabel` | `index` | Remove a `~~` pair that wraps exactly the n-th label. A label resolved by a wider strikethrough stays unchanged. |
 
 Errors (the edit is refused, nothing is written):

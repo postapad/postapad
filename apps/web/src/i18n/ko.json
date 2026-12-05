@@ -112,7 +112,7 @@
   "label.color.purple": "보라",
   "label.color.red": "빨강",
   "label.color.yellow": "노랑",
-  "label.dialog.note": "[이름] 형태로 쓴 글 중 여기 정의된 이름만 라벨이 됩니다. 앞의 {n}개에는 단축키가 있습니다. 라벨 이름을 바꾸거나 지워도 노트는 바뀌지 않습니다. 예전 이름의 글은 그대로 남고 더 이상 라벨로 표시되지 않습니다.",
+  "label.dialog.note": "[이름] 형태로 쓴 글 중 여기 정의된 이름만 라벨이 됩니다. 앞의 {n}개에는 단축키가 있습니다. 라벨을 지워도 노트는 바뀌지 않습니다. 그 이름의 글은 그대로 남고 더 이상 라벨로 표시되지 않습니다. 이름을 바꿀 때는 노트 안의 이름도 함께 바꿀지 고를 수 있습니다.",
   "label.dialog.title": "라벨 정의",
   "label.err.duplicate": "이미 사용 중인 이름입니다.",
   "label.err.empty": "이름을 입력하세요.",
@@ -219,5 +219,12 @@
   "views.msg.failed": "노트를 저장하지 못했습니다. 아무것도 바뀌지 않았습니다.",
   "views.msg.readOnly": "읽기 전용 노트라 변경하지 않았습니다.",
   "views.msg.stale": "노트가 바뀌어 아무것도 쓰지 않았습니다. 목록을 새로 고쳤습니다.",
-  "views.title": "노트 간 보기"
+  "views.title": "노트 간 보기",
+  "label.rename.offer": "노트에서도 [{from}]을(를) [{to}](으)로 바꿀까요? 노트 {notes}개의 라벨 {occurrences}개가 바뀝니다. 라벨 이름만 바뀌고, 이미 완료로 표시된 라벨은 취소선이 유지됩니다.",
+  "label.rename.rewrite": "이름 바꾸고 노트도 고치기",
+  "label.rename.only": "이름만 바꾸기",
+  "label.rename.cancel": "취소",
+  "label.rename.done": "노트 {notes}개의 라벨 {occurrences}개를 바꿨습니다.",
+  "label.rename.skipped": "노트 {count}개는 그사이 바뀌었거나 저장하지 못해 그대로 두었습니다: {titles}",
+  "label.rename.failed": "노트를 고치지 못했습니다."
 }

@@ -20,6 +20,7 @@ import {
   findLabels,
   parseNote,
   removeMetadataKey,
+  renameNoteLabel,
   resolveNoteLabel,
   toggleNoteCheckbox,
   unresolveNoteLabel,
@@ -67,6 +68,7 @@ type Op =
   | { op: "remove"; key: NoteKey }
   | { op: "adopt"; id: string; created: string; updated: string }
   | { op: "create"; meta: Record<string, unknown>; body: string }
+  | { op: "renameLabel"; from: string; to: string }
   | { op: "toggleCheckbox" | "resolveLabel" | "unresolveLabel"; index: number };
 
 interface EditCase {
@@ -195,6 +197,8 @@ function applyOp(text: string | null, op: Op): string {
       return resolveNoteLabel(text ?? "", labelSet, op.index);
     case "unresolveLabel":
       return unresolveNoteLabel(text ?? "", labelSet, op.index);
+    case "renameLabel":
+      return renameNoteLabel(text ?? "", op.from, op.to).text;
     case "create":
       return createNoteText(op.meta as unknown as NewNoteMetadata, op.body);
     case "adopt":

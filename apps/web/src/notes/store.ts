@@ -19,6 +19,7 @@ import {
   createNoteText,
   formatDateTime,
   isInGroup,
+  renameNoteLabel,
   ulid,
   updateMetadata,
   type GroupPath,
@@ -379,6 +380,96 @@ export async function trashGroup(path: GroupPath): Promise<GroupTrashResult> {
   if (state.selectedId !== null && result.notes.some((n) => n.id === state.selectedId)) {
     publish({ selectedId: null });
   }
+  return result;
+}
+
+export interface LabelRewritePlan {
+  /** Notes (outside the trash) that hold the label. */
+  notes: number;
+  /** Labels `[name]` and `~~[name]~~` in them. */
+  occurrences: number;
+}
+
+export interface LabelRewriteResult {
+  notes: number;
+  occurrences: number;
+  /** Notes that changed while the rewrite ran (or could not be written); left as they were. */
+  skipped: string[];
+}
+
+const REWRITE_CHUNK = 200;
+
+/** Counts, without writing, what `renameLabelInNotes` would rewrite. Read-only notes and the trash are left out. */
+export async function planLabelRewrite(from: string, to: string): Promise<LabelRewritePlan> {
+  const b = getBackend();
+  const ids = (await b.list()).map((x) => x.id);
+  const plan: LabelRewritePlan = { notes: 0, occurrences: 0 };
+  for (let i = 0; i < ids.length; i += REWRITE_CHUNK) {
+    for (const rec of await b.readMany(ids.slice(i, i + REWRITE_CHUNK))) {
+      if (!rec) continue;
+      const n = countRewrite(rec.text, from, to);
+      if (n > 0) {
+        plan.notes++;
+        plan.occurrences += n;
+      }
+    }
+    await yieldToEventLoop();
+  }
+  return plan;
+}
+
+function countRewrite(text: string, from: string, to: string): number {
+  try {
+    return renameNoteLabel(text, from, to).count;
+  } catch {
+    return 0; // a read-only note is never rewritten
+  }
+}
+
+/**
+ * Rewrites `[from]` and `~~[from]~~` to `[to]` in every note outside the trash, as one bulk operation. Only the
+ * label names change (and `updated`, as for any saved change); open and pending notes are saved first, each
+ * note is written against the rev it was read at, and a note that changed meanwhile is skipped and reported.
+ * Nothing is deleted.
+ */
+export async function renameLabelInNotes(
+  from: string,
+  to: string,
+  now: () => Date = () => new Date(),
+): Promise<LabelRewriteResult> {
+  const b = writableBackend();
+  const result: LabelRewriteResult = { notes: 0, occurrences: 0, skipped: [] };
+  const ids = (await b.list()).map((x) => x.id);
+  for (const id of ids) await settle(id);
+  await runBulk(async () => {
+    for (let i = 0; i < ids.length; i += REWRITE_CHUNK) {
+      for (const rec of await b.readMany(ids.slice(i, i + REWRITE_CHUNK))) {
+        if (!rec) continue;
+        let next: string;
+        let count: number;
+        try {
+          ({ text: next, count } = renameNoteLabel(rec.text, from, to));
+          if (count === 0) continue;
+          try {
+            next = updateMetadata(next, { updated: now().toISOString() });
+          } catch {
+            // The block cannot be rewritten (invalid frontmatter): the label rename alone is saved.
+          }
+        } catch {
+          continue; // read-only note
+        }
+        try {
+          await writableBackend().write(rec.id, next, { expectedRev: rec.rev });
+          result.notes++;
+          result.occurrences += count;
+        } catch (err) {
+          console.warn("label rewrite: a note was not written", err);
+          result.skipped.push(rec.id);
+        }
+      }
+      await yieldToEventLoop();
+    }
+  });
   return result;
 }
 

@@ -85,7 +85,8 @@
         { "$ref": "#/$defs/removeOp" },
         { "$ref": "#/$defs/adoptOp" },
         { "$ref": "#/$defs/createOp" },
-        { "$ref": "#/$defs/indexOp" }
+        { "$ref": "#/$defs/indexOp" },
+        { "$ref": "#/$defs/renameLabelOp" }
       ]
     },
     "setStringOp": {
@@ -175,6 +176,16 @@
           }
         },
         "body": { "type": "string" }
+      }
+    },
+    "renameLabelOp": {
+      "type": "object",
+      "required": ["op", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "renameLabel" },
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 }
       }
     },
     "indexOp": {

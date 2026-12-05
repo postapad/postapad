@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-05",
+    "en": "Added a function that renames a label in a note text: every [old] and ~~[old]~~ becomes the new name, only the name changes, and code, links and task boxes are left alone. No visible change by itself.",
+    "ko": "노트 텍스트에서 라벨 이름을 바꾸는 함수가 추가되었습니다. [이전 이름]과 ~~[이전 이름]~~이 모두 새 이름으로 바뀌며 이름만 달라지고, 코드·링크·할 일 상자는 그대로입니다. 이것만으로 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-05",
     "en": "A note whose first line contains a note link now gets the link's display text as its title instead of the raw [[...]] (a link without text shows its target). Link scanning also stays fast on very long or odd lines.",

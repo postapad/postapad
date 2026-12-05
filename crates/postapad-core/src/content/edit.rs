@@ -6,6 +6,7 @@ use super::checkboxes::find_checkboxes;
 use super::labels::find_label_matches;
 use crate::format::edit::{EditError, EditErrorReason};
 use crate::format::parse::parse_note;
+use unicode_normalization::UnicodeNormalization;
 
 /// Writes a space or a lower-case `x` for the n-th checkbox of `body`.
 #[must_use]
@@ -74,8 +75,59 @@ pub fn unresolve_label<S: AsRef<str>>(body: &str, label_set: &[S], index: usize)
     if ok { next } else { body.to_string() }
 }
 
+/// The text after a label rename and how many labels were renamed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabelRename {
+    pub text: String,
+    pub count: usize,
+}
+
+/// A name that can be written as `[name]`: not empty, no brackets, no line breaks.
+fn writable_name(n: &str) -> bool {
+    !n.is_empty() && !n.contains(['[', ']', '\r', '\n'])
+}
+
+/// Renames every `[from]` and `~~[from]~~` label of `body` to `[to]`. Only the name between the
+/// brackets is replaced, so a resolved label stays struck through and every other byte stays. The
+/// text is left alone (count 0) when both names are the same after NFC, when `to` cannot be written
+/// as a label, or when the result would not read back as the same labels in the same states.
+#[must_use]
+pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
+    let same = from.nfc().eq(to.nfc());
+    let matches = if same || !writable_name(to) {
+        Vec::new()
+    } else {
+        find_label_matches(body, &[from])
+    };
+    let unchanged = || LabelRename {
+        text: body.to_string(),
+        count: 0,
+    };
+    if matches.is_empty() {
+        return unchanged();
+    }
+    let mut next = body.to_string();
+    for m in matches.iter().rev() {
+        next.replace_range(m.from + 1..m.to - 1, to);
+    }
+    let after = find_label_matches(&next, &[to]);
+    let ok = after.len() == matches.len()
+        && after
+            .iter()
+            .zip(&matches)
+            .all(|(a, b)| a.resolved == b.resolved);
+    if ok {
+        LabelRename {
+            text: next,
+            count: matches.len(),
+        }
+    } else {
+        unchanged()
+    }
+}
+
 /// Applies a body edit to a whole note text; the frontmatter and BOM are never touched.
-fn in_note(text: &str, edit: impl Fn(&str) -> String) -> Result<String, EditError> {
+fn in_note(text: &str, mut edit: impl FnMut(&str) -> String) -> Result<String, EditError> {
     let note = parse_note(text);
     if let Some(r) = note.read_only {
         return Err(EditError::new(
@@ -123,6 +175,20 @@ pub fn unresolve_note_label<S: AsRef<str>>(
     in_note(text, |b| unresolve_label(b, label_set, index))
 }
 
+/// `rename_label` on a whole note text.
+///
+/// # Errors
+/// A read-only note.
+pub fn rename_note_label(text: &str, from: &str, to: &str) -> Result<LabelRename, EditError> {
+    let mut count = 0;
+    let next = in_note(text, |b| {
+        let r = rename_label(b, from, to);
+        count = r.count;
+        r.text
+    })?;
+    Ok(LabelRename { text: next, count })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +214,14 @@ mod tests {
         assert_eq!(r, "x ~~[idea]~~ y\n");
         assert_eq!(resolve_label(&r, &SET, 0), r);
         assert_eq!(unresolve_label(&r, &SET, 0), "x [idea] y\n");
+    }
+
+    #[test]
+    fn renames() {
+        let r = rename_label("a [idea] ~~[idea]~~ `[idea]`\r\n", "idea", "생각");
+        assert_eq!(r.text, "a [생각] ~~[생각]~~ `[idea]`\r\n");
+        assert_eq!(r.count, 2);
+        assert_eq!(rename_label("[idea]", "idea", "a]").count, 0);
     }
 
     #[test]

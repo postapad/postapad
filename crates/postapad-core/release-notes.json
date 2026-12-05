@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-05",
+    "en": "Added the same label rename as the TypeScript code (every [old] and ~~[old]~~ becomes the new name, byte for byte), checked by the same test files. No visible change in the app yet.",
+    "ko": "TypeScript 코드와 같은 라벨 이름 바꾸기(모든 [이전 이름]과 ~~[이전 이름]~~을 새 이름으로, 바이트 단위로 동일)가 추가되었고 같은 테스트 파일로 검증합니다. 아직 앱에서 보이는 변화는 없습니다."
+  },
+ {
     "version": "0.3.0",
     "date": "2026-12-05",
     "en": "Adds the link parser (note links, URL links, quotes, writing links, openable URLs) matching the TypeScript core, and the derived title now uses a note link's display text. No visible change in the app yet.",

@@ -3,6 +3,8 @@ import {
   deriveTitle,
   findCheckboxes,
   findLabels,
+  renameLabel,
+  renameNoteLabel,
   resolveLabel,
   resolveNoteLabel,
   toggleCheckbox,
@@ -109,6 +111,39 @@ describe("edit ops", () => {
     expect(unresolveNoteLabel(r, SET, 0)).toBe(t);
     const future = "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\npostapad: 99\n---\n- [ ] a\n";
     expect(() => toggleNoteCheckbox(future, 0)).toThrow(MetadataEditError);
+  });
+});
+
+describe("renameLabel", () => {
+  it("renames open and resolved labels, only the name changes", () => {
+    const r = renameLabel("a [idea] b ~~[idea]~~ c [other] `[idea]`\n", "idea", "생각");
+    expect(r).toEqual({ text: "a [생각] b ~~[생각]~~ c [other] `[idea]`\n", count: 2 });
+  });
+  it("matches after NFC and skips fences, links and task markers", () => {
+    const nfd = "중요".normalize("NFD");
+    const body = `[${nfd}] [x](u) [중요](u)\n\n\`\`\`\n[중요]\n\`\`\`\n- [ ] [중요]\n`;
+    const r = renameLabel(body, "중요", "핵심");
+    expect(r.count).toBe(2);
+    expect(r.text).toBe(`[핵심] [x](u) [중요](u)\n\n\`\`\`\n[중요]\n\`\`\`\n- [ ] [핵심]\n`);
+  });
+  it("leaves the text alone for the same name, an unwritable name or a link clash", () => {
+    const t = "[a] x\n\n[b]: http://e\n";
+    expect(renameLabel(t, "a", "a").count).toBe(0);
+    expect(renameLabel(t, "a", "a".normalize("NFD")).count).toBe(0);
+    for (const bad of ["", "x]", "[x", "a\nb", "a\rb"])
+      expect(renameLabel(t, "a", bad).text).toBe(t);
+    expect(renameLabel(t, "a", "b")).toEqual({ text: t, count: 0 });
+  });
+  it("note-level rename keeps BOM, frontmatter and \rLF, and refuses read-only notes", () => {
+    const fm = "---\r\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\r\npostapad: 1\r\n---\r\n";
+    const BOM = String.fromCharCode(0xfeff);
+    const t = `${BOM}${fm}[중요] 할 일\r\n~~[중요]~~\r\n- [x] 끝\r\n`;
+    const r = renameNoteLabel(t, "중요", "핵심");
+    expect(r.count).toBe(2);
+    expect(r.text).toBe(`${BOM}${fm}[핵심] 할 일\r\n~~[핵심]~~\r\n- [x] 끝\r\n`);
+    expect(renameNoteLabel(t, "없음", "x")).toEqual({ text: t, count: 0 });
+    const future = "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\npostapad: 99\n---\n[a]\n";
+    expect(() => renameNoteLabel(future, "a", "b")).toThrow(MetadataEditError);
   });
 });
 

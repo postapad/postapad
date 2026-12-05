@@ -14,6 +14,14 @@ import {
   slotOf,
   type NameCheck,
 } from "./defs";
+import {
+  canWrite,
+  getEntry,
+  planLabelRewrite,
+  renameLabelInNotes,
+  type LabelRewritePlan,
+  type LabelRewriteResult,
+} from "../notes/store";
 import { previewMerge, type UnmergedCopy } from "./unmerged";
 import {
   getLabelDefs,
@@ -182,6 +190,86 @@ function UnmergedNotice({ labels, defs }: { labels: LabelsState; defs: readonly 
   );
 }
 
+interface RenameOffer {
+  from: string;
+  to: string;
+  index: number;
+  plan: LabelRewritePlan;
+}
+
+function RenameOffer({
+  offer,
+  busy,
+  onChoose,
+}: {
+  offer: RenameOffer;
+  busy: boolean;
+  onChoose: (rewrite: boolean | null) => void;
+}) {
+  return (
+    <div class="label-warning" role="alertdialog" data-testid="label-rename-offer">
+      <p>
+        {t(
+          "label.rename.offer",
+          "Rewrite [{from}] as [{to}] in your notes too? {occurrences} labels in {notes} notes would change; only the label names are replaced, and labels already marked done stay crossed out.",
+          {
+            from: offer.from,
+            to: offer.to,
+            occurrences: offer.plan.occurrences,
+            notes: offer.plan.notes,
+          },
+        )}
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        data-testid="label-rename-rewrite"
+        onClick={() => onChoose(true)}
+      >
+        {t("label.rename.rewrite", "Rename and rewrite notes")}
+      </button>{" "}
+      <button
+        type="button"
+        disabled={busy}
+        data-testid="label-rename-only"
+        onClick={() => onChoose(false)}
+      >
+        {t("label.rename.only", "Rename only")}
+      </button>{" "}
+      <button
+        type="button"
+        disabled={busy}
+        data-testid="label-rename-cancel"
+        onClick={() => onChoose(null)}
+      >
+        {t("label.rename.cancel", "Cancel")}
+      </button>
+    </div>
+  );
+}
+
+function RewriteResult({ result }: { result: LabelRewriteResult }) {
+  const titles = result.skipped.slice(0, 5).map((id) => getEntry(id)?.title || id);
+  return (
+    <p role="status" data-testid="label-rename-result">
+      {t("label.rename.done", "Rewrote {occurrences} labels in {notes} notes.", {
+        occurrences: result.occurrences,
+        notes: result.notes,
+      })}
+      {result.skipped.length > 0 && (
+        <span data-testid="label-rename-skipped">
+          {" "}
+          {t(
+            "label.rename.skipped",
+            "{count} notes changed meanwhile or could not be saved and were left as they were: {titles}",
+            { count: result.skipped.length, titles: titles.join(", ") },
+          )}
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** Native modal dialog. Name fields commit on `change` (Enter or blur), never per keystroke, so a Korean IME
  * composition is never cut in half by a re-render. */
 export function LabelsDialog() {
@@ -193,6 +281,9 @@ export function LabelsDialog() {
   const [error, setError] = useState("");
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<LabelColor>("blue");
+  const [offer, setOffer] = useState<RenameOffer | null>(null);
+  const [rewriting, setRewriting] = useState(false);
+  const [rewritten, setRewritten] = useState<LabelRewriteResult | null>(null);
   const mac = isMac();
 
   useEffect(() => {
@@ -216,7 +307,7 @@ export function LabelsDialog() {
     if (!open && el.open) el.close();
   }, [open]);
 
-  const rename = (i: number, input: HTMLInputElement) => {
+  const rename = async (i: number, input: HTMLInputElement) => {
     const check = checkLabelName(defs, input.value, i);
     if (check !== "ok") {
       setError(problem(check));
@@ -224,7 +315,38 @@ export function LabelsDialog() {
       return;
     }
     setError("");
-    save(renameLabel(defs, i, input.value));
+    setRewritten(null);
+    const next = renameLabel(defs, i, input.value);
+    const from = defs[i]!.name;
+    const to = next[i]!.name;
+    if (from === to) return;
+    let plan: LabelRewritePlan | null = null;
+    if (canWrite()) {
+      try {
+        plan = await planLabelRewrite(from, to);
+      } catch (err) {
+        console.warn("could not count the labels to rewrite", err);
+      }
+    }
+    if (plan !== null && plan.occurrences > 0) {
+      input.value = from; // shown as it is stored until the user chooses
+      setOffer({ from, to, index: i, plan });
+    } else save(next);
+  };
+  const choose = async (rewrite: boolean | null) => {
+    const o = offer;
+    if (!o) return;
+    if (rewrite === null) return setOffer(null);
+    setRewriting(true);
+    try {
+      const saved = await setLabelDefs(renameLabel(defs, o.index, o.to));
+      if (saved && rewrite) setRewritten(await renameLabelInNotes(o.from, o.to));
+    } catch (err) {
+      console.warn("label rename failed", err);
+      setError(t("label.rename.failed", "The notes could not be rewritten."));
+    }
+    setRewriting(false);
+    setOffer(null);
   };
   const add = () => {
     const check = checkLabelName(defs, newName);
@@ -251,7 +373,7 @@ export function LabelsDialog() {
           <p class="dialog-note">
             {t(
               "label.dialog.note",
-              "Only these names are labels when written as [name]. The first {n} get a shortcut. Renaming or removing a label does not change your notes: text using the old name stays as it is and is no longer shown as a label.",
+              "Only these names are labels when written as [name]. The first {n} get a shortcut. Removing a label does not change your notes: text using that name stays as it is and is no longer shown as a label. When you rename one, you can choose to rewrite it in your notes too.",
               { n: MAX_SLOTS },
             )}
           </p>
@@ -261,6 +383,8 @@ export function LabelsDialog() {
             </p>
           )}
           <UnmergedNotice labels={labels} defs={defs} />
+          {offer && <RenameOffer offer={offer} busy={rewriting} onChoose={(r) => void choose(r)} />}
+          {rewritten && <RewriteResult result={rewritten} />}
           <ul class="label-defs" data-testid="label-defs">
             {defs.map((d, i) => (
               <li class="label-def" key={`${i}:${d.name}`} data-testid="label-def">
@@ -275,7 +399,7 @@ export function LabelsDialog() {
                   disabled={locked}
                   aria-label={t("label.field.name", "Label name")}
                   data-testid="label-name"
-                  onChange={(e) => rename(i, e.currentTarget)}
+                  onChange={(e) => void rename(i, e.currentTarget)}
                 />
                 <select
                   value={d.color}

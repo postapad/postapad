@@ -677,6 +677,46 @@
       "output": "edit/code-contexts-resolve-continuation-label.out.md"
     },
     {
+      "id": "korean-rename-label",
+      "purpose": "Renaming rewrites `[중요]` and keeps `~~[긴급]~~` untouched; only the name between the brackets changes.",
+      "spec": "6.2",
+      "input": "korean.md",
+      "ops": [{ "op": "renameLabel", "from": "중요", "to": "매우중요" }],
+      "output": "edit/korean-rename-label.out.md"
+    },
+    {
+      "id": "rename-label-resolved",
+      "purpose": "A resolved label stays struck through when it is renamed (`~~[긴급]~~` to `~~[급함]~~`).",
+      "spec": "6.2",
+      "input": "korean.md",
+      "ops": [{ "op": "renameLabel", "from": "긴급", "to": "급함" }],
+      "output": "edit/rename-label-resolved.out.md"
+    },
+    {
+      "id": "code-contexts-rename-label",
+      "purpose": "Only the label in the list continuation is renamed; the `[중요]` in inline code is not a label.",
+      "spec": "6.2",
+      "input": "edit/code-contexts.md",
+      "ops": [{ "op": "renameLabel", "from": "중요", "to": "핵심" }],
+      "output": "edit/code-contexts-rename-label.out.md"
+    },
+    {
+      "id": "crlf-rename-label",
+      "purpose": "Renaming in a CRLF file with a Korean name changes the labels (open and resolved) and keeps every CRLF and the code span.",
+      "spec": "6.2",
+      "input": "edit/label-rename-crlf.md",
+      "ops": [{ "op": "renameLabel", "from": "중요", "to": "핵심" }],
+      "output": "edit/crlf-rename-label.out.md"
+    },
+    {
+      "id": "label-rename-link-clash-refused",
+      "purpose": "Renaming to a name that is a link reference definition of the note would turn the label into a link, so the text is left unchanged.",
+      "spec": "6.2",
+      "input": "edit/label-links.md",
+      "ops": [{ "op": "renameLabel", "from": "idea", "to": "ref" }],
+      "output": "edit/label-rename-link-clash-refused.out.md"
+    },
+    {
       "id": "crlf-korean-toggle-open",
       "purpose": "Toggling an open Korean item in a CRLF file writes `x` and keeps every CRLF.",
       "spec": "6.1",

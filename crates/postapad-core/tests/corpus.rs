@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use postapad_core::content::{
-    find_checkboxes, find_labels, resolve_note_label, toggle_note_checkbox, unresolve_note_label,
+    find_checkboxes, find_labels, rename_note_label, resolve_note_label, toggle_note_checkbox,
+    unresolve_note_label,
 };
 use postapad_core::format::yaml::format_yaml_string;
 use postapad_core::format::{
@@ -215,6 +216,7 @@ fn apply_op(text: &mut Option<String>, op: &Value, label_set: &[String]) -> Resu
         "toggleCheckbox" => toggle_note_checkbox(&cur, index)?,
         "resolveLabel" => resolve_note_label(&cur, label_set, index)?,
         "unresolveLabel" => unresolve_note_label(&cur, label_set, index)?,
+        "renameLabel" => rename_note_label(&cur, str_of(op, "from"), str_of(op, "to"))?.text,
         "create" => create_note_text(
             &patch_of(op["meta"].as_object().expect("meta")),
             str_of(op, "body"),

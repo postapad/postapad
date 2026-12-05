@@ -45,6 +45,37 @@ export function unresolveLabel(body: string, labelSet: LabelSet, index: number):
   return ok ? next : body;
 }
 
+/** A name that can be written as `[name]`: not empty, no brackets, no line breaks (FORMAT.md 5.4). */
+const writableName = (n: string): boolean => n !== "" && !/[[\]\r\n]/.test(n);
+
+/** Result of renaming a label in a text: the new text and how many labels were renamed. */
+export interface LabelRename {
+  readonly text: string;
+  readonly count: number;
+}
+
+/**
+ * Renames every `[from]` and `~~[from]~~` label of `body` to `[to]`. Only the name between the brackets is
+ * replaced, so a resolved label stays struck through and every other byte stays as it was. Code and link
+ * text are not labels, so they are not touched. The text is left alone (count 0) when `from` and `to` are
+ * the same name, when `to` cannot be written as a label, or when the result would not read back as the same
+ * labels in the same states (for example `[to]` is also a link reference definition of the note).
+ */
+export function renameLabel(body: string, from: string, to: string): LabelRename {
+  const same = from.normalize("NFC") === to.normalize("NFC");
+  const matches = same || !writableName(to) ? [] : findLabelMatches(body, [from]);
+  if (matches.length === 0) return { text: body, count: 0 };
+  let next = body;
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const m = matches[i]!;
+    next = next.slice(0, m.from + 1) + to + next.slice(m.to - 1);
+  }
+  const after = findLabelMatches(next, [to]);
+  const ok =
+    after.length === matches.length && after.every((a, i) => a.resolved === matches[i]!.resolved);
+  return ok ? { text: next, count: matches.length } : { text: body, count: 0 };
+}
+
 /** Applies a body edit to a whole note text; the frontmatter and BOM are never touched. */
 function inNote(text: string, edit: (body: string) => string): string {
   const note = parseNote(text);
@@ -69,4 +100,15 @@ export function resolveNoteLabel(text: string, labelSet: LabelSet, index: number
 /** `unresolveLabel` on a whole note text. Throws `MetadataEditError` for a read-only note. */
 export function unresolveNoteLabel(text: string, labelSet: LabelSet, index: number): string {
   return inNote(text, (b) => unresolveLabel(b, labelSet, index));
+}
+
+/** `renameLabel` on a whole note text. Throws `MetadataEditError` for a read-only note. */
+export function renameNoteLabel(text: string, from: string, to: string): LabelRename {
+  let count = 0;
+  const next = inNote(text, (b) => {
+    const r = renameLabel(b, from, to);
+    count = r.count;
+    return r.text;
+  });
+  return { text: next, count };
 }

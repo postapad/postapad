@@ -9,8 +9,8 @@ pub mod title;
 
 pub use checkboxes::{CheckboxItem, find_checkboxes};
 pub use edit::{
-    resolve_label, resolve_note_label, toggle_checkbox, toggle_note_checkbox, unresolve_label,
-    unresolve_note_label,
+    LabelRename, rename_label, rename_note_label, resolve_label, resolve_note_label,
+    toggle_checkbox, toggle_note_checkbox, unresolve_label, unresolve_note_label,
 };
 pub use labels::{LabelMatch, LabelOccurrence, find_label_matches, find_labels};
 pub use title::{derive_title, display_title, strip_inline_markup};

@@ -162,6 +162,25 @@
       "checkboxes": [{ "checked": false }, { "checked": true }, { "checked": true }, { "checked": false }]
     },
     {
+      "file": "label-rename-crlf.md",
+      "purpose": "CRLF with valid frontmatter and Korean labels, one open, one resolved and one in a code span, for the label rename edit.",
+      "frontmatter": "valid",
+      "id": "01JFD4A1B2C3D4E5F6G7H8J9KM",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 5, "yaml": 117, "close": 5, "body": 38 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "[중요] 첫 줄",
+      "labels": [
+        { "name": "중요", "resolved": false },
+        { "name": "중요", "resolved": true },
+        { "name": "중요", "resolved": false }
+      ]
+    },
+    {
       "file": "empty-heading-title.md",
       "purpose": "An empty ATX heading gives no title text and is skipped; the derived title is the next paragraph.",
       "frontmatter": "none",
