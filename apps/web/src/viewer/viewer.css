@@ -1,0 +1,42 @@
+/* The attachment viewer window. It has no menubar, so it carries its own drag region for the installed app. */
+.viewer {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg, Canvas);
+  color: var(--text, CanvasText);
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  border-bottom: var(--border-w, 1px) solid var(--border, currentColor);
+}
+.viewer-name {
+  margin: 0;
+  font-size: var(--fs-md, 1rem);
+  overflow-wrap: anywhere;
+}
+.viewer-badge {
+  font-size: var(--fs-xs, 0.75rem);
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border: var(--border-w, 1px) solid var(--border-strong, currentColor);
+  border-radius: var(--radius-sm, 4px);
+}
+.viewer-body {
+  padding: var(--space-4, 16px);
+}
+.viewer-saved {
+  margin-inline-start: var(--space-2, 8px);
+}
+@media (display-mode: window-controls-overlay) {
+  .viewer-bar {
+    min-height: max(32px, env(titlebar-area-height, 0px));
+    padding-left: calc(env(titlebar-area-x, 0px) + 8px);
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+}

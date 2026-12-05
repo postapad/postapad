@@ -3,6 +3,7 @@
 // (binding.ts); the pane shows what the binding reports (read-only reasons, conflicts, save problems).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
+import { Icon } from "../icons/Icon";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
 import { getSettings } from "../settings";
@@ -23,6 +24,8 @@ import { setLinkResolver } from "./links/link-resolver";
 import { subscribeNotes } from "../notes";
 import { LINK_SHORTCUT } from "../shell/commands-links";
 import "./links/links.css";
+import { ATTACH_COMMAND, installChipLayer, installEditorDrop } from "../attachments";
+import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import "./editor.css";
 
 /** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
@@ -56,6 +59,8 @@ export function EditorPane() {
   const [pressed, setPressed] = useState<ReadonlySet<FormatKind>>(new Set());
   const [codeNote, setCodeNote] = useState(false);
   const mac = isMac();
+  const attachCmd = getCommand(ATTACH_COMMAND);
+  const attachEnabled = attachCmd ? isEnabled(attachCmd) : false;
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +118,18 @@ export function EditorPane() {
       setLinkResolver(undefined);
     };
   }, [editor]);
+
+  // Files dropped on the editor become attachments; attachments that are not text are drawn as file chips.
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const offDrop = installEditorDrop(el);
+    const offChips = installChipLayer(el);
+    return () => {
+      offDrop();
+      offChips();
+    };
+  }, []);
 
   // Bind the editor to the selected note for as long as it lives.
   const [binding, setBinding] = useState<NoteBinding | null>(null);
@@ -222,6 +239,18 @@ export function EditorPane() {
           onClick={() => editor && void runInsertLink(editor)}
         >
           <span aria-hidden="true">[[ ]]</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          aria-label={t("cmd.insert.attachFile", "Attach file…")}
+          title={t("cmd.insert.attachFile", "Attach file…")}
+          disabled={!editor || !attachEnabled}
+          data-testid="attach-file"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void runCommand(ATTACH_COMMAND)}
+        >
+          <Icon name="paperclip" size="sm" />
         </button>
         <span class="editor-toolbar-spacer" aria-hidden="true" />
         <button

@@ -9,6 +9,8 @@ import "./shell/shell.css";
 import { registerBuiltinCommands } from "./commands/builtin";
 import { registerEditorCommands } from "./editor/commands";
 import { registerEmbedCommands } from "./editor/embed/embed-commands";
+import { registerAttachmentCommands } from "./attachments";
+import { isViewerSearch } from "./viewer/route";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands } from "./notes";
 import { registerNoteStyleCommands } from "./note-style";
@@ -36,32 +38,41 @@ startSettingsEffects();
 // can still be replaced: the "could not start" message reloads onto a newer release when one is waiting.
 startPwa();
 
-try {
-  registerBuiltinCommands();
-  registerUpdateCommands();
-  registerBeforeReload(flushLabels);
-  registerNoteCommands();
-  registerNoteStyleCommands();
-  registerRevisionCommands();
-  registerViewCommands();
-  registerBacklinksCommands();
-  registerPropertiesCommands();
-  registerBoardCommands();
-  registerIoCommands();
-  const started = startSession();
-  void started.then(startRevisions, () => undefined);
-  scheduleOrphanSweep();
-  registerEditorCommands();
-  registerEmbedCommands();
-  registerLabelCommands();
-  registerLinkCommands();
-  registerSettingsCommands();
-  installShortcutLayer();
+if (isViewerSearch(window.location.search)) {
+  // The attachment viewer window: only the viewer starts here, never the note session or the editor.
+  import("./viewer/start").then(
+    (m) => m.startViewer(document.getElementById("app")!),
+    showStartFailure,
+  );
+} else {
+  try {
+    registerBuiltinCommands();
+    registerUpdateCommands();
+    registerBeforeReload(flushLabels);
+    registerNoteCommands();
+    registerNoteStyleCommands();
+    registerRevisionCommands();
+    registerViewCommands();
+    registerBacklinksCommands();
+    registerPropertiesCommands();
+    registerBoardCommands();
+    registerIoCommands();
+    const started = startSession();
+    void started.then(startRevisions, () => undefined);
+    scheduleOrphanSweep();
+    registerEditorCommands();
+    registerEmbedCommands();
+    registerAttachmentCommands();
+    registerLabelCommands();
+    registerLinkCommands();
+    registerSettingsCommands();
+    installShortcutLayer();
 
-  render(<Shell />, document.getElementById("app")!);
-  installTestHooks(started);
-} catch (err) {
-  showStartFailure(err);
+    render(<Shell />, document.getElementById("app")!);
+    installTestHooks(started);
+  } catch (err) {
+    showStartFailure(err);
+  }
 }
 
 // Production builds made for the browser tests (VITE_E2E=1) expose a small hook (once the notes are loaded);

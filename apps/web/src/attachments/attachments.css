@@ -1,0 +1,88 @@
+/* File chips (chip.ts) shown for attachments that are not text, and the "Attach file" drop highlight. */
+.att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  margin: var(--space-1) var(--space-2);
+  padding: 0.2rem var(--space-2);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+  cursor: default;
+  user-select: none;
+}
+.att-chip:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+.att-badge {
+  flex: none;
+  min-width: 2.4em;
+  padding: 0 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: center;
+}
+.att-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.att-size {
+  flex: none;
+  color: var(--text-muted, inherit);
+  font-size: var(--fs-xs);
+}
+/* A chip needs no box title row: the chip itself shows the name. */
+.cm-embed[data-state="file"] {
+  display: flex;
+  flex-direction: row-reverse; /* the remove button follows the chip */
+  justify-content: flex-end;
+  align-items: center;
+  border-color: transparent;
+  background: transparent;
+}
+.cm-embed[data-state="file"] .cm-embed-head {
+  border-bottom: 0;
+  padding: 0;
+}
+.cm-embed[data-state="file"] .cm-embed-name,
+.cm-embed[data-state="file"] .cm-embed-status {
+  display: none;
+}
+.cm-embed[data-state="file"] .cm-embed-body {
+  display: flex;
+}
+.att-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 9rem;
+  padding: var(--space-1);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop, 0 4px 16px rgb(0 0 0 / 0.25));
+}
+.att-menu-item {
+  display: block;
+  width: 100%;
+  padding: 0.3rem var(--space-2);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.att-menu-item:hover,
+.att-menu-item:focus-visible {
+  background: var(--hover);
+}
+.editor-host[data-drop-active="true"] {
+  outline: var(--focus-w) dashed var(--focus);
+  outline-offset: -2px;
+}
