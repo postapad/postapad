@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.1",
+    "date": "2026-12-05",
+    "en": "Added a Content Security Policy: the app now refuses to load scripts, styles, fonts or connections from anywhere other than its own address.",
+    "ko": "콘텐츠 보안 정책(CSP)을 추가했습니다. 이제 앱은 자신의 주소가 아닌 곳에서 스크립트, 스타일, 글꼴을 불러오거나 연결하지 않습니다."
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-05",
     "en": "The interface now supports language switching. Korean is available when the browser language is Korean; other languages show English.",

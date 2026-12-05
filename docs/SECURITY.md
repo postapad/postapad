@@ -14,7 +14,7 @@ Defined once in `apps/web/csp.ts`, injected as a `<meta>` tag at build time (and
 | img-src | 'self' data: blob: | data: for small inline icons, blob: for local object URLs |
 | font-src | 'self' | Bundled fonts only |
 | connect-src | 'self' | No network beyond the app origin |
-| worker-src | 'self' blob: | Same-origin workers |
+| worker-src | 'self' | Same-origin workers and service worker only |
 | manifest-src | 'self' | Web app manifest |
 | object-src | 'none' | No plugins |
 | base-uri, form-action | 'self' | Prevent base/form hijacking |

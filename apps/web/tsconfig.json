@@ -17,6 +17,7 @@
     "src",
     "vite.config.ts",
     "vite-plugin-csp.ts",
-    "csp.ts"
+    "csp.ts",
+    "e2e"
   ]
 }

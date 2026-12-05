@@ -16,8 +16,8 @@ export const CSP_DIRECTIVES: Record<string, string[]> = {
   "font-src": ["'self'"],
   // Network starts at own origin only; opt-in features (embeds, AI, relay) add a commented line each.
   "connect-src": ["'self'"],
-  // Web workers / service worker are same-origin; blob: for workers created from bundled code.
-  "worker-src": ["'self'", "blob:"],
+  // Web workers / service worker are same-origin only.
+  "worker-src": ["'self'"],
   "manifest-src": ["'self'"],
   "object-src": ["'none'"],
   "base-uri": ["'self'"],

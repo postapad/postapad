@@ -10,13 +10,14 @@ test("page carries the CSP meta tag", async ({ page }) => {
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
   expect(csp).toContain("default-src 'self'");
   expect(csp).not.toContain("unsafe-inline");
+  expect(csp).not.toContain("unsafe-eval");
 });
 
 test("fixture catches a CSP violation and blocks the external request", async ({ page, allowProblems }) => {
   const problems = allowProblems();
   const external: string[] = [];
   // Abort anything off-origin so a regression can never reach the network.
-  await page.route(/^https?:\/\/(?!localhost)/, (route) => {
+  await page.route((url) => url.hostname !== "localhost", (route) => {
     external.push(route.request().url());
     return route.abort();
   });
@@ -29,4 +30,7 @@ test("fixture catches a CSP violation and blocks the external request", async ({
   await expect.poll(() => problems.csp.length).toBeGreaterThan(0);
   expect(problems.csp[0]).toContain("script-src");
   expect(external).toEqual([]); // CSP blocked it before any request was made
+  // The opt-out covers only the provoked violation: nothing else may slip through.
+  expect(problems.pageErrors).toEqual([]);
+  for (const m of problems.console) expect(m).toMatch(/Content Security Policy/i);
 });
