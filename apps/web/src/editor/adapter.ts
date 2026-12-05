@@ -34,6 +34,8 @@ export interface EditorAdapter {
   getMode(): EditorMode;
   setMode(mode: EditorMode): void;
   setReadOnly(readOnly: boolean): void;
+  /** Defined labels (name + colour role) drawn as chips in Formatted mode. Display only: never changes the text. */
+  setLabelDefs(defs: readonly { name: string; color: string }[]): void;
   /** Accessible name and placeholder text (they follow the UI language). */
   setLabels(label: string, placeholder: string): void;
   focus(): void;

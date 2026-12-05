@@ -1,0 +1,154 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+interface Hook {
+  getValue(): string;
+  setValue(text: string): void;
+  setSelection(from: number, to?: number): void;
+}
+const ed = <T>(page: Page, fn: (h: Hook, a: unknown) => T, arg?: unknown) =>
+  page.evaluate(
+    ([src, a]) =>
+      new Function("h", "a", `return (${src})(h, a)`)(
+        (window as unknown as { __postapadEditor: Hook }).__postapadEditor,
+        a,
+      ) as T,
+    [fn.toString(), arg] as [string, unknown],
+  );
+const value = (page: Page) => ed(page, (h) => h.getValue());
+const setValue = (page: Page, text: string) => ed(page, (h, a) => h.setValue(a as string), text);
+const select = (page: Page, from: number, to = from) =>
+  ed(page, (h, a) => h.setSelection((a as number[])[0]!, (a as number[])[1]), [from, to]);
+const content = (page: Page) => page.locator(".editor-host .cm-content");
+const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 30 });
+const chip = (page: Page) => page.locator(".cm-formatted .cm-md-label");
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
+  });
+  await page.goto("/");
+  await expect(content(page)).toBeVisible();
+  await page.waitForFunction(() => "__postapadEditor" in window);
+});
+
+test("Ctrl+Shift+1 inserts the first label, shown as a chip once the caret leaves it", async ({
+  page,
+}) => {
+  await content(page).click();
+  await type(page, "할 일 ");
+  await page.keyboard.press("Control+Shift+Digit1");
+  expect(await value(page)).toBe("할 일 [중요]");
+  await type(page, " 끝");
+  expect(await value(page)).toBe("할 일 [중요] 끝");
+  await expect(chip(page)).toHaveText("중요"); // brackets hidden
+  await expect(chip(page)).toHaveClass(/cm-md-label-red/);
+  await page.keyboard.press("Control+Shift+Digit2");
+  expect(await value(page)).toBe("할 일 [중요] 끝[긴급]");
+  await page.keyboard.press("ControlOrMeta+z"); // one undo step per insert
+  expect(await value(page)).toBe("할 일 [중요] 끝");
+  await page.keyboard.press("Control+Shift+Digit9"); // no ninth label defined: nothing happens
+  expect(await value(page)).toBe("할 일 [중요] 끝");
+});
+
+test("resolve wraps the label in ~~ and reopening removes only that pair; one undo each", async ({
+  page,
+}) => {
+  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급] 뒤 [중요]\n";
+  await setValue(page, text);
+  await select(page, text.indexOf("[긴급]") + 2);
+  const run = async () => {
+    await page.getByRole("menuitem", { name: "Labels" }).click();
+    await page.getByRole("menuitem", { name: /Resolve or reopen/ }).click();
+  };
+  await run();
+  const resolved = text.replace("[긴급]", "~~[긴급]~~");
+  expect(await value(page)).toBe(resolved);
+  await page.mouse.click(1, 1); // leave the label
+  await select(page, resolved.length);
+  await expect(page.locator(".cm-md-label-done")).toHaveCount(1);
+  await select(page, resolved.indexOf("[긴급]") + 2);
+  await run();
+  expect(await value(page)).toBe(text);
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await value(page)).toBe(resolved);
+});
+
+test("a Korean label name typed by hand is a chip; undefined names stay text", async ({ page }) => {
+  await setValue(page, "[확인] 그리고 [없음] 그리고 `[중요]`\n");
+  await select(page, 38);
+  await expect(chip(page)).toHaveCount(1);
+  await expect(chip(page)).toHaveText("확인");
+  await expect(chip(page)).toHaveClass(/cm-md-label-blue/);
+});
+
+test("the label chord during a composition waits for the commit (simulated events)", async ({
+  page,
+}) => {
+  await content(page).click();
+  await type(page, "abc");
+  await page.evaluate(() =>
+    document
+      .querySelector(".editor-host .cm-content")!
+      .dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" })),
+  );
+  await page.keyboard.press("Control+Shift+Digit1");
+  expect(await value(page)).toBe("abc");
+  await page.evaluate(() =>
+    document
+      .querySelector(".editor-host .cm-content")!
+      .dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" })),
+  );
+  await expect.poll(() => value(page)).toBe("abc[중요]");
+});
+
+test("real IME composition (Chromium): the chord commits the syllable first, nothing lost or doubled", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "IME events are driven through the DevTools protocol");
+  const cdp = await page.context().newCDPSession(page);
+  await content(page).click();
+  await type(page, "다음 ");
+  for (const step of ["ㅎ", "하", "한"])
+    await cdp.send("Input.imeSetComposition", {
+      text: step,
+      selectionStart: step.length,
+      selectionEnd: step.length,
+    });
+  await page.keyboard.press("Control+Shift+Digit1");
+  await expect.poll(() => value(page)).toBe("다음 한[중요]");
+});
+
+test("the label dialog adds, renames, recolors and reorders; notes are not rewritten", async ({
+  page,
+}) => {
+  await setValue(page, "[중요] 메모\n");
+  await page.getByRole("menuitem", { name: "Labels" }).click();
+  await page.getByRole("menuitem", { name: /Edit label definitions/ }).click();
+  const dialog = page.getByTestId("labels-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId("label-new-name").fill("나중에");
+  await dialog.getByTestId("label-add").click();
+  await expect(dialog.getByTestId("label-def")).toHaveCount(4);
+  // Duplicate is refused with a message.
+  await dialog.getByTestId("label-new-name").fill("긴급");
+  await dialog.getByTestId("label-add").click();
+  await expect(dialog.getByTestId("label-error")).not.toBeEmpty();
+  // Reorder: the new label moves to slot 1; recolor it.
+  await dialog.getByTestId("label-def").nth(3).getByTestId("label-up").click();
+  await dialog.getByTestId("label-def").nth(2).getByTestId("label-up").click();
+  await dialog.getByTestId("label-def").nth(1).getByTestId("label-up").click();
+  await expect(dialog.getByTestId("label-name").first()).toHaveValue("나중에");
+  await dialog.getByTestId("label-color").first().selectOption("green");
+  // Rename 중요 (now slot 2): the note text is untouched.
+  const name = dialog.getByTestId("label-name").nth(1);
+  await name.fill("핵심");
+  await name.press("Enter");
+  expect(await value(page)).toBe("[중요] 메모\n");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await content(page).click();
+  await page.keyboard.press("Control+Shift+Digit1");
+  expect(await value(page)).toContain("[나중에]");
+});

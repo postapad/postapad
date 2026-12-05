@@ -4,7 +4,8 @@
 import type { EditorAdapter } from "./adapter";
 import { applyFormat, continueList, type FormatKind } from "./formatting";
 import { indentEdit } from "./indent";
-import { TAB_SIZE, formatForKey, isIndentKey, isPlainEnter } from "./keys";
+import { TAB_SIZE, formatForKey, isIndentKey, isPlainEnter, labelSlotForKey } from "./keys";
+import { runLabelInsert } from "../labels/run";
 
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
@@ -40,6 +41,14 @@ export function createTypingKeyHandler(
       e.preventDefault();
       e.stopPropagation();
       void runIndent(ed, e.shiftKey);
+      return;
+    }
+
+    const slot = labelSlotForKey(e, opts.mac());
+    if (slot !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      void runLabelInsert(ed, slot);
       return;
     }
 

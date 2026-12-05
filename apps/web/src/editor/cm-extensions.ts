@@ -19,7 +19,7 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tagHighlighter, tags } from "@lezer/highlight";
-import { computeLivePreview, type SelRange } from "./live-preview";
+import { computeLivePreview, type LabelStyle, type SelRange } from "./live-preview";
 import { markdownParser } from "./markdown";
 import { normalizeInsert, viewText } from "./doc-text";
 import { TaskWidget } from "./task-widget";
@@ -118,7 +118,7 @@ const lineDeco = (cls: string) => {
 /** Live-preview decorations for `state` (selections empty = render everything). */
 export function buildDecorations(state: EditorState, sels: readonly SelRange[]): DecorationSet {
   const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? undefined;
-  const specs = computeLivePreview(viewText(state), sels, tree);
+  const specs = computeLivePreview(viewText(state), sels, tree, state.field(labelsState, false));
   const interactive = !state.readOnly;
   const out: Range<Decoration>[] = [];
   for (const s of specs) {
@@ -131,6 +131,19 @@ export function buildDecorations(state: EditorState, sels: readonly SelRange[]):
   }
   return Decoration.set(out, true);
 }
+
+/** Replace the defined label set used for chips (the stored text is never touched). */
+export const setLabelsEffect = StateEffect.define<readonly LabelStyle[]>();
+const labelsState = StateField.define<readonly LabelStyle[]>({
+  create: () => [],
+  update: (v, tr) => {
+    for (const e of tr.effects) if (e.is(setLabelsEffect)) v = e.value;
+    return v;
+  },
+});
+/** The label set as editor state, with its initial value (a document switch keeps the set). */
+export const labelsExtension = (initial: readonly LabelStyle[]): Extension =>
+  labelsState.init(() => initial);
 
 /** Force a decoration rebuild (composition ended, mode or read-only changed). */
 export const refreshEffect = StateEffect.define<null>();
@@ -164,7 +177,9 @@ export function previewField(ctx: PreviewCtx): StateField<DecorationSet> {
     create: (state) => buildDecorations(state, sels(state)),
     update(deco, tr) {
       if (ctx.composing || tr.isUserEvent("input.type.compose")) return deco.map(tr.changes);
-      const force = tr.effects.some((e) => e.is(refreshEffect) || e.is(focusEffect));
+      const force = tr.effects.some(
+        (e) => e.is(refreshEffect) || e.is(focusEffect) || e.is(setLabelsEffect),
+      );
       if (!force && !tr.docChanged && !tr.selection && tr.startState.readOnly === tr.state.readOnly)
         return deco;
       return buildDecorations(tr.state, sels(tr.state));

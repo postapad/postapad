@@ -9,6 +9,7 @@
 //     the selection is inside the block); task items "- [ ]" become checkboxes.
 //   * Empty selection list = editor not focused: everything renders.
 import type { Tree } from "@lezer/common";
+import { findLabelMatches, parseNote } from "@postapad/core";
 import { markdownParser } from "./markdown";
 
 export interface SelRange {
@@ -70,6 +71,7 @@ export function computeLivePreview(
   text: string,
   selections: readonly SelRange[],
   tree: Tree = markdownParser.parse(text),
+  labels: readonly LabelStyle[] = [],
 ): InlineSpec[] {
   const starts = lineStarts(text);
   const startOf = (l: number) => starts[l] ?? 0;
@@ -204,5 +206,44 @@ export function computeLivePreview(
       return true;
     },
   });
+  if (labels.length) pushLabels(out, text, selections, labels);
   return out;
+}
+
+/** A defined label as the preview needs it: its name and the colour role (a CSS class suffix). */
+export interface LabelStyle {
+  name: string;
+  color: string;
+}
+
+/**
+ * Label chips (FORMAT.md 6.2): `[name]` of a defined label becomes a coloured chip with the brackets hidden; a
+ * resolved one (`~~[name]~~`) is a struck chip. Raw (brackets shown, still coloured) while a selection touches the
+ * label or its `~~` pair. Only the note body is scanned, never the frontmatter.
+ */
+function pushLabels(
+  out: InlineSpec[],
+  text: string,
+  selections: readonly SelRange[],
+  labels: readonly LabelStyle[],
+): void {
+  if (!text.includes("[")) return;
+  const body = parseNote(text).source.body;
+  const start = text.length - body.length;
+  const color = new Map(labels.map((l) => [l.name, l.color]));
+  for (const m of findLabelMatches(body, [...color.keys()])) {
+    const from = start + m.from;
+    const to = start + m.to;
+    const aFrom = start + (m.wrap?.from ?? m.from);
+    const aTo = start + (m.wrap?.to ?? m.to);
+    const raw = selections.some((s) => touches(s, aFrom, aTo));
+    const base = `cm-md-label cm-md-label-${color.get(m.name) ?? "gray"}${m.resolved ? " cm-md-label-done" : ""}`;
+    if (raw) {
+      out.push({ type: "mark", from, to, cls: `${base} cm-md-label-raw` });
+    } else {
+      out.push({ type: "mark", from, to, cls: base });
+      out.push({ type: "hide", from, to: from + 1 });
+      out.push({ type: "hide", from: to - 1, to });
+    }
+  }
 }

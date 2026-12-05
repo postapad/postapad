@@ -302,3 +302,42 @@
     border-color: CanvasText;
   }
 }
+
+/* ---- Label chips (Formatted mode): defined labels as coloured chips, resolved = struck ---- */
+.cm-formatted .cm-md-label {
+  --chip: var(--label-gray);
+  background: color-mix(in srgb, var(--chip) 22%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--chip) 65%, var(--surface));
+  border-radius: 999px;
+  padding: 0 0.5em;
+  color: var(--text);
+}
+.cm-formatted .cm-md-label-raw {
+  padding: 0;
+  border-radius: 3px;
+}
+.cm-formatted .cm-md-label-done {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.cm-formatted .cm-md-label-red {
+  --chip: var(--label-red);
+}
+.cm-formatted .cm-md-label-orange {
+  --chip: var(--label-orange);
+}
+.cm-formatted .cm-md-label-yellow {
+  --chip: var(--label-yellow);
+}
+.cm-formatted .cm-md-label-green {
+  --chip: var(--label-green);
+}
+.cm-formatted .cm-md-label-blue {
+  --chip: var(--label-blue);
+}
+.cm-formatted .cm-md-label-purple {
+  --chip: var(--label-purple);
+}
+.cm-formatted .cm-md-label-gray {
+  --chip: var(--label-gray);
+}

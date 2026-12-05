@@ -17,7 +17,15 @@ import {
 import { isolateHistory, redo, undo } from "@codemirror/commands";
 import type { EditorAdapter, EditorMode, Selection } from "./adapter";
 import type { FormatEdit } from "./formatting";
-import { baseExtensions, previewField, refreshEffect, type PreviewCtx } from "./cm-extensions";
+import {
+  baseExtensions,
+  labelsExtension,
+  previewField,
+  refreshEffect,
+  setLabelsEffect,
+  type PreviewCtx,
+} from "./cm-extensions";
+import type { LabelStyle } from "./live-preview";
 import { docText, editToChanges, lineSeparatorFor, normalizeInsert, viewText } from "./doc-text";
 
 export interface CmEditorOptions {
@@ -39,6 +47,7 @@ export class CmEditor implements EditorAdapter {
   private readonly labelComp = new Compartment();
   private mode: EditorMode;
   private readOnly = false;
+  private labelDefs: readonly LabelStyle[] = [];
   private destroyed = false;
   private readonly changeCbs = new Set<(v: string) => void>();
   private readonly selCbs = new Set<() => void>();
@@ -90,6 +99,7 @@ export class CmEditor implements EditorAdapter {
         baseExtensions(),
         highlightSpecialChars(), // a foreign line ending inside a line stays visible as a marker, never lost
         highlightActiveLine(),
+        labelsExtension(this.labelDefs),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
         this.modeComp.of(this.modeExtensions(this.mode)),
@@ -123,6 +133,12 @@ export class CmEditor implements EditorAdapter {
 
   private readOnlyExtensions(ro: boolean) {
     return [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
+  }
+
+  /** The defined labels drawn as chips in Formatted mode. Applied between IME compositions only (see refresh). */
+  setLabelDefs(defs: readonly LabelStyle[]): void {
+    this.labelDefs = defs;
+    if (!this.destroyed) this.view.dispatch({ effects: setLabelsEffect.of(defs) });
   }
 
   /** Rebuild the decorations (deferred while composing: compositionend triggers it). */

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-05",
+    "en": "Labels in the editor. In Formatted view, a defined label such as [중요] shows as a coloured chip, and a resolved one (~~[중요]~~) as a struck chip; the brackets appear where your cursor is. Press Ctrl+Shift+1 to 9 to insert the first nine labels, and use Labels > Resolve or reopen label at cursor to wrap a label in ~~ ~~ (the label is never deleted). Labels > Edit label definitions lets you add, rename, recolor and reorder labels, Korean names included. Renaming a label does not change your notes.",
+    "ko": "편집기에 라벨이 추가되었습니다. \"서식\" 보기에서 [중요]처럼 정의된 라벨은 색이 있는 칩으로, 해결된 라벨(~~[중요]~~)은 취소선이 있는 칩으로 보이며, 커서가 있는 곳에서는 대괄호가 나타납니다. Ctrl+Shift+1~9로 앞의 라벨 9개를 삽입하고, 라벨 > 커서의 라벨 해결/다시 열기로 라벨을 ~~ ~~로 감쌉니다(라벨은 지워지지 않습니다). 라벨 > 라벨 정의 편집에서 한글 이름을 포함해 라벨을 추가, 이름 변경, 색 변경, 순서 변경할 수 있습니다. 라벨 이름을 바꿔도 노트는 바뀌지 않습니다."
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-05",
     "en": "New Markdown editor in the editor area. \"Formatted\" view shows headings, bold, lists, quotes and code blocks as they will look and reveals the Markdown only where your cursor is; \"Markdown\" shows the plain source. Your text is kept exactly as typed, including Windows line endings. Format menu and toolbar: bold, italic, strikethrough, code, heading, lists, checklist and quote (Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+Shift+X, Ctrl+Shift+.). Lists continue when you press Enter, Tab indents list items (Esc then Tab leaves the editor), and checklist boxes can be clicked. The editor is not connected to your notes yet: text typed there is a scratch pad and is not saved.",

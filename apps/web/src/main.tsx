@@ -10,6 +10,7 @@ import { registerEditorCommands } from "./editor/commands";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands, startNotes } from "./notes";
 import { registerViewCommands } from "./views";
+import { registerLabelCommands } from "./labels";
 import { registerIoCommands } from "./io";
 import { Shell } from "./shell/Shell";
 import { startSettingsEffects } from "./settings";
@@ -22,6 +23,7 @@ registerViewCommands();
 registerIoCommands();
 void startNotes();
 registerEditorCommands();
+registerLabelCommands();
 installShortcutLayer();
 startPwa();
 

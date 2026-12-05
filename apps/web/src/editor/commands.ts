@@ -14,6 +14,7 @@ let active: EditorAdapter | null = null;
 /** The editor that commands act on (the pane's editor; later the last focused one). */
 export function setActiveEditor(ed: EditorAdapter | null): void {
   active = ed;
+  ed?.setLabelDefs(getSettings().labels);
 }
 export const getActiveEditor = (): EditorAdapter | null => active;
 

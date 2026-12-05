@@ -7,6 +7,7 @@ import { ViewsPane } from "../views";
 import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
+import { LabelsDialog } from "../labels";
 import { ShortcutDialog } from "./ShortcutDialog";
 
 const STEP = 16;
@@ -90,6 +91,7 @@ export function Shell() {
         </main>
       </div>
       <ShortcutDialog />
+      <LabelsDialog />
       <CommandPalette />
     </div>
   );

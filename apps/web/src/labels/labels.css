@@ -1,0 +1,59 @@
+.labels-dialog {
+  min-width: min(560px, 90vw);
+}
+.label-defs {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.label-def,
+.label-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.label-def input[type="text"],
+.label-add input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+.label-slot {
+  min-width: 7.5em;
+  text-align: center;
+  font-size: var(--fs-sm);
+}
+.label-swatch {
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: var(--chip);
+  border: 1px solid var(--border-strong);
+}
+.label-error {
+  min-height: 1.5em;
+  margin: 6px 0 0;
+  color: var(--danger-text);
+}
+.label-swatch-red {
+  --chip: var(--label-red);
+}
+.label-swatch-orange {
+  --chip: var(--label-orange);
+}
+.label-swatch-yellow {
+  --chip: var(--label-yellow);
+}
+.label-swatch-green {
+  --chip: var(--label-green);
+}
+.label-swatch-blue {
+  --chip: var(--label-blue);
+}
+.label-swatch-purple {
+  --chip: var(--label-purple);
+}
+.label-swatch-gray {
+  --chip: var(--label-gray);
+}

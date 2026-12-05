@@ -41,6 +41,20 @@ export function formatForKey(e: KeyLike, mac: boolean): FormatKind | null {
   return null;
 }
 
+/**
+ * Label slot 1..9 for Ctrl+Shift+digit (Cmd+Shift+digit also on Mac), or null. Matched by `event.code`, never by
+ * `event.key`: with Shift held `key` is "!" "@" ... and differs per layout. Deliberately NOT gated on
+ * `isComposing` / keyCode 229: a chord with Ctrl/Cmd is never text for the IME, and the handler commits the
+ * composition itself before inserting (see labels/run.ts).
+ */
+export function labelSlotForKey(e: KeyLike, mac: boolean): number | null {
+  if (!e.shiftKey || e.altKey) return null;
+  const mod = mac ? e.metaKey !== e.ctrlKey : e.ctrlKey && !e.metaKey;
+  if (!mod) return null;
+  const m = /^Digit([1-9])$/.exec(e.code);
+  return m ? Number(m[1]) : null;
+}
+
 /** Composition-related keydown that must stay with the IME (no list continuation, no indent). */
 export const isImeKey = (e: Pick<KeyLike, "isComposing" | "keyCode">): boolean =>
   e.isComposing === true || e.keyCode === 229;

@@ -318,3 +318,15 @@
     --focus: #9bbcff;
   }
 }
+
+/* Label colours: hue roles for note label chips and swatches. Chips tint them over --surface and keep --text,
+   so contrast does not depend on the hue. Names equal LABEL_COLORS (settings/schema.ts). */
+:root {
+  --label-red: #dc2626;
+  --label-orange: #ea7a0c;
+  --label-yellow: #d9a406;
+  --label-green: #16a34a;
+  --label-blue: #2563eb;
+  --label-purple: #8b5cf6;
+  --label-gray: #737b87;
+}
