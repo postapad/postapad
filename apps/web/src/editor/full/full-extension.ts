@@ -23,6 +23,7 @@ import { t } from "../../i18n";
 import { TaskWidget } from "../task-widget";
 import { atomicRanges, computeFullPreview } from "./full-model";
 import { getLinkResolver } from "../links/link-resolver";
+import { LinkTitleWidget } from "../links/link-widget";
 import type { TableModel } from "./table";
 import { TableWidget, focusTableCell, type TableLookup, type TableSize } from "./table-widget";
 
@@ -133,6 +134,10 @@ function build(
     else if (s.type === "rule") out.push(ruleDeco.range(s.from, s.to));
     else if (s.type === "image") out.push(imageDeco.range(s.from, s.to));
     else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
+    else if (s.type === "chiptext")
+      out.push(
+        Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls) }).range(s.from, s.to),
+      );
     else if (s.type === "task")
       out.push(
         Decoration.replace({ widget: new TaskWidget(s.checked, editable) }).range(s.from, s.to),

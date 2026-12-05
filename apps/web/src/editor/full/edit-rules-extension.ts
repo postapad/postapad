@@ -23,6 +23,8 @@ import type { Tree } from "@lezer/common";
 import type { PreviewCtx } from "../cm-extensions";
 import { viewText } from "../doc-text";
 import type { FullValue } from "./full-extension";
+import { clipLinkDeletions } from "../links/link-atomic";
+import { LinkTitleWidget } from "../links/link-widget";
 import {
   adjustDeletion,
   backspaceBlockPrefix,
@@ -117,6 +119,43 @@ export function deletionFilter(composing: () => boolean, field: FullField): Exte
   });
 }
 
+/**
+ * A user deletion never takes the hidden `[[ID|` or `]]` of a note link without the link (see links/link-atomic.ts).
+ * Runs before E-3, which does not know note links.
+ */
+export function linkDeletionFilter(composing: () => boolean, field: FullField): Extension {
+  return EditorState.transactionFilter.of((tr) => {
+    if (!tr.docChanged || composing() || tr.isUserEvent("input.type.compose")) return tr;
+    const user =
+      tr.isUserEvent("delete") ||
+      tr.isUserEvent("input.type") ||
+      tr.isUserEvent("input.drop") ||
+      tr.isUserEvent("input.paste");
+    if (!user || tr.startState.selection.ranges.length > 1) return tr;
+    const changes: TextChange[] = [];
+    tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+      changes.push({ from: fromA, to: toA, insert: inserted.toString() });
+    });
+    if (!changes.some((c) => c.to > c.from)) return tr;
+    const start = tr.startState;
+    const isHidden = (r: Span) =>
+      hiddenRanges(start, field, r.from, r.to).some((h) => h.from <= r.from && h.to >= r.to);
+    const adjusted = clipLinkDeletions(viewText(start), changes, isHidden);
+    if (!adjusted) return tr;
+    const set = start.changes(adjusted);
+    const main = start.selection.main;
+    const typed = adjusted.find((c) => c.insert !== "");
+    return {
+      changes: set,
+      selection: typed
+        ? EditorSelection.cursor(set.mapPos(typed.from, 1))
+        : EditorSelection.cursor(set.mapPos(main.head, -1)),
+      scrollIntoView: tr.scrollIntoView,
+      annotations: [Transaction.userEvent.of(tr.annotation(Transaction.userEvent) ?? "delete")],
+    };
+  });
+}
+
 /** Backspace (E-2, then E-3) or Delete (E-3) in full mode; null = the usual key. */
 export function deleteKeySpec(
   state: EditorState,
@@ -127,6 +166,21 @@ export function deleteKeySpec(
   if (state.readOnly || sel.ranges.length > 1 || !sel.main.empty) return null;
   const text = viewText(state);
   const pos = sel.main.head;
+  // A link drawn as its target's title is one unit: the key next to it removes the whole link.
+  let chip: Span | null = null;
+  state.field(field, false)?.deco.between(pos - 1, pos + 1, (f, t, d) => {
+    if (
+      (d.spec as { widget?: unknown }).widget instanceof LinkTitleWidget &&
+      (forward ? f === pos : t === pos)
+    )
+      chip = { from: f, to: t };
+  });
+  if (chip)
+    return {
+      changes: { from: (chip as Span).from, to: (chip as Span).to, insert: "" },
+      userEvent: forward ? "delete.forward" : "delete.backward",
+      scrollIntoView: true,
+    };
   const line = lineRange(state, pos);
   const hidden = hiddenRanges(state, field, line.from, line.to);
   if (!forward) {
@@ -186,6 +240,7 @@ export function fullEditRules(ctx: PreviewCtx, field: FullField): Extension {
   return [
     pendingField,
     caretSideFilter(composing),
+    linkDeletionFilter(composing, field),
     deletionFilter(composing, field),
     // Before the editor's own Backspace / Delete (base keymap).
     Prec.high(

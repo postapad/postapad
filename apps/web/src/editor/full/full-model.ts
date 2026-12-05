@@ -258,7 +258,7 @@ export function computeFullPreview(
 export function atomicRanges(specs: readonly FullSpec[]): Array<{ from: number; to: number }> {
   const r: Array<{ from: number; to: number }> = [];
   for (const s of specs) {
-    if (s.type === "hide" || s.type === "bullet" || s.type === "task")
+    if (s.type === "hide" || s.type === "bullet" || s.type === "task" || s.type === "chiptext")
       r.push({ from: s.from, to: s.to });
     else if (s.type === "rule" || s.type === "image") r.push({ from: s.from, to: s.to });
     else if (s.type === "table") r.push({ from: s.model.from, to: s.model.to });

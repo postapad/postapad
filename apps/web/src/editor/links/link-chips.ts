@@ -5,7 +5,8 @@
 //   * The `[[ID|` part and the `]]` are hidden; the text stays editable in place.
 //   * Semi mode: a link a selection touches shows its markers (still coloured). Full mode and an unfocused editor
 //     pass no selection, so every link is drawn as a chip.
-//   * A link with no text (`[[ID]]`, `[[title]]`) or an empty one is never hidden: it would vanish from view.
+//   * A link with no text (`[[ID]]`, `[[title]]`) or an empty one is never hidden: it would vanish from view. An id
+//     link with no text is drawn as the target's current title when the resolver knows it (display only).
 import { findNoteLinks, parseNote, type NoteLink } from "@postapad/core";
 import type { InlineSpec, SelRange } from "../live-preview";
 import type { LinkResolver } from "./link-resolver";
@@ -29,7 +30,7 @@ export function textOffset(raw: string, tableRow: boolean): number {
   return -1;
 }
 
-const isTableRow = (text: string, at: number): boolean => {
+export const isTableRow = (text: string, at: number): boolean => {
   const start = text.lastIndexOf("\n", at - 1) + 1;
   return /^ {0,3}\|/.test(text.slice(start, start + 8));
 };
@@ -61,10 +62,19 @@ function chip(
   const to = start + link.to;
   const state = resolve(link.target);
   const base = `${NOTE_LINK_CLASS} ${NOTE_LINK_CLASS}-${state}`;
+  const touched = selections.some((s) => touches(s, from, to));
+  const title =
+    link.text === null && link.target.kind === "id" && !touched
+      ? resolve.title?.(link.target)
+      : null;
+  if (title) {
+    out.push({ type: "chiptext", from, to, text: title, cls: base });
+    return;
+  }
   const textAt = link.text === null ? -1 : textOffset(text.slice(from, to), isTableRow(text, from));
   const textFrom = textAt < 0 ? -1 : from + textAt;
   const textTo = to - 2;
-  if (textFrom < 0 || textTo <= textFrom || selections.some((s) => touches(s, from, to))) {
+  if (textFrom < 0 || textTo <= textFrom || touched) {
     out.push({ type: "mark", from, to, cls: `${base} ${NOTE_LINK_RAW_CLASS}` });
     return;
   }

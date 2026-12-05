@@ -24,6 +24,7 @@ import { markdownParser } from "./markdown";
 import { viewText } from "./doc-text";
 import { TaskWidget } from "./task-widget";
 import { getLinkResolver } from "./links/link-resolver";
+import { LinkTitleWidget } from "./links/link-widget";
 
 // ---- language ------------------------------------------------------------------------------------------------
 
@@ -134,6 +135,10 @@ export function buildDecorations(state: EditorState, sels: readonly SelRange[]):
     else if (s.type === "hide") out.push(hideDeco.range(s.from, s.to));
     else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
     else if (s.type === "task") out.push(taskDeco(s.checked, interactive).range(s.from, s.to));
+    else if (s.type === "chiptext")
+      out.push(
+        Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls) }).range(s.from, s.to),
+      );
     else out.push(markDeco(s.cls).range(s.from, s.to));
   }
   return Decoration.set(out, true);

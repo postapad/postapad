@@ -2,7 +2,10 @@
 // resolver once (see app-links.ts) and the decorations ask it while they are built.
 import type { LinkState, NoteLinkTarget } from "@postapad/core";
 
-export type LinkResolver = (target: NoteLinkTarget) => LinkState;
+export type LinkResolver = ((target: NoteLinkTarget) => LinkState) & {
+  /** The current title of the note an id link points at, for a link with no text; null when there is none to show. */
+  title?: (target: NoteLinkTarget) => string | null;
+};
 
 let current: LinkResolver | undefined;
 

@@ -289,3 +289,145 @@ test("Korean composition next to the list: nothing re-ranks mid-composition, no 
   await page.keyboard.press("Enter");
   await expect.poll(() => value(page)).toBe(`# Beta\n[[${hangul}|한글 메모]]`);
 });
+
+const readText = (page: Page, id: string) =>
+  page.evaluate(
+    (i) =>
+      (
+        globalThis as unknown as { __postapadTest: { text(i: string): Promise<string> } }
+      ).__postapadTest.text(i),
+    id,
+  );
+
+test("renaming a note offers Update link texts; only links showing the old title change", async ({
+  page,
+}) => {
+  const gamma = await newNote(page, `# Gamma\n[[${alpha}|Alpha]] and [[${alpha}|mine]]\n`);
+  await page.getByTestId("note-row").filter({ hasText: "Alpha" }).click();
+  await expect.poll(() => value(page)).toBe("# Alpha\n");
+  await content(page).click();
+  await page.evaluate(() =>
+    (window as unknown as { __postapadEditor: Editor }).__postapadEditor.setSelection(2, 7),
+  );
+  await page.keyboard.type("Alpha renamed");
+  const toast = page.getByTestId("toast");
+  await expect(toast).toContainText("still show the old title", { timeout: 20_000 });
+  // Nothing was rewritten by the rename itself.
+  expect(await readText(page, gamma)).toContain(`[[${alpha}|Alpha]]`);
+  await page.getByTestId("toast-action").click();
+  const dialog = page.getByTestId("linktexts-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("linktexts-list")).toContainText("Gamma");
+  await page.getByTestId("linktexts-dialog-cancel").click();
+  expect(await readText(page, gamma)).toContain(`[[${alpha}|Alpha]]`);
+  // The Notes menu offers it again.
+  await page.getByRole("menuitem", { name: "Notes", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Update link texts" }).click();
+  await expect(dialog).toBeVisible();
+  await page.getByTestId("linktexts-dialog-confirm").click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(() => readText(page, gamma))
+    .toContain(`[[${alpha}|Alpha renamed]] and [[${alpha}|mine]]`);
+});
+
+test("Convert title link to ID link rewrites the link at the caret, and all of them", async ({
+  page,
+}) => {
+  await setValue(page, "# Beta\nsee [[Alpha]] and [[Alpha|shown]] and [[Nowhere]]\n");
+  await page.evaluate(() =>
+    (window as unknown as { __postapadEditor: Editor }).__postapadEditor.setSelection(12),
+  );
+  await page.getByRole("menuitem", { name: "Insert", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Convert title link to ID link", exact: true }).click();
+  await expect
+    .poll(() => value(page))
+    .toBe(`# Beta\nsee [[${alpha}|Alpha]] and [[Alpha|shown]] and [[Nowhere]]\n`);
+  await page.getByRole("menuitem", { name: "Insert", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Convert all title links/ }).click();
+  await expect
+    .poll(() => value(page))
+    .toBe(`# Beta\nsee [[${alpha}|Alpha]] and [[${alpha}|shown]] and [[Nowhere]]\n`);
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(() => value(page))
+    .toBe(`# Beta\nsee [[${alpha}|Alpha]] and [[Alpha|shown]] and [[Nowhere]]\n`);
+});
+
+test("a shared title opens the picker when converting", async ({ page }) => {
+  const twin = await newNote(page, "# Alpha\n");
+  await page.getByTestId("note-row").filter({ hasText: "Beta" }).click();
+  await expect.poll(() => value(page)).toBe("# Beta\n");
+  await setValue(page, "# Beta\n[[Alpha]]\n");
+  await page.evaluate(() =>
+    (window as unknown as { __postapadEditor: Editor }).__postapadEditor.setSelection(10),
+  );
+  await page.getByRole("menuitem", { name: "Insert", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Convert title link to ID link", exact: true }).click();
+  await expect(page.getByTestId("note-picker")).toBeVisible();
+  await page.getByTestId("note-picker-item").first().click();
+  await expect.poll(() => value(page)).toMatch(/^# Beta\n\[\[[0-9A-Z]{26}\|Alpha\]\]\n$/);
+  expect([alpha, twin]).toContain((await value(page)).match(/[0-9A-Z]{26}/)![0]);
+});
+
+test("full view: Backspace and Delete never take the hidden part of a link", async ({ page }) => {
+  const text = `# Beta\nxy[[${alpha}|Alpha]]z\n`;
+  await setValue(page, text);
+  await page.getByTestId("mode-full").click();
+  await expect(page.locator(".cm-md-notelink")).toHaveCount(1);
+  await content(page).click();
+  const at = text.indexOf("Alpha");
+  const setSel = (n: number) =>
+    page.evaluate(
+      (p) => (window as unknown as { __postapadEditor: Editor }).__postapadEditor.setSelection(p),
+      n,
+    );
+  await setSel(at);
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => value(page)).toBe(`# Beta\nx[[${alpha}|Alpha]]z\n`);
+  await setSel(at - 1);
+  await page.keyboard.press("Control+Backspace");
+  expect(await value(page)).toContain(`[[${alpha}|Alpha]]z`);
+  // Select the link text and some text before it, then delete: the link text goes with its whole link.
+  const now = await value(page);
+  const end = now.indexOf("]]z");
+  await page.evaluate(
+    ([f, t]) =>
+      (window as unknown as { __postapadEditor: Editor }).__postapadEditor.setSelection(f!, t!),
+    [now.indexOf("Alpha"), end],
+  );
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => value(page)).not.toContain("[[");
+});
+
+test("a link with no text shows the target's title; the stored text stays", async ({ page }) => {
+  const text = `# Beta\nsee [[${alpha}]] end\n`;
+  await setValue(page, text);
+  await page.getByTestId("mode-full").click();
+  const chip = page.locator(".cm-md-notelink").first();
+  await expect(chip).toHaveText("Alpha");
+  expect(await value(page)).toBe(text);
+  await page.getByTestId("mode-markdown").click();
+  expect(await value(page)).toBe(text);
+});
+
+test("Ctrl/Cmd+click on a link to a trashed note offers Restore and open", async ({ page }) => {
+  const mod = await openModifier(page);
+  await page.getByTestId("note-row").filter({ hasText: "Alpha" }).click();
+  await expect.poll(() => value(page)).toBe("# Alpha\n");
+  await page.keyboard.press(`${mod}+k`);
+  await page.getByTestId("command-palette").getByRole("combobox").fill("move note to trash");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("note-row").filter({ hasText: "Alpha" })).toHaveCount(0);
+  await page.getByTestId("note-row").filter({ hasText: "Beta" }).click();
+  await expect.poll(() => value(page)).toBe("# Beta\n");
+  await setValue(page, `# Beta\n[[${alpha}|gone note]]\n`);
+  await page.getByTestId("mode-full").click();
+  await page
+    .locator(".cm-md-notelink")
+    .first()
+    .click({ modifiers: [mod] });
+  await expect(page.getByTestId("toast")).toContainText("in the Trash");
+  await page.getByTestId("toast-action").click();
+  await expect(current(page)).toContainText("Alpha");
+});

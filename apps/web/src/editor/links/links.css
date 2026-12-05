@@ -62,3 +62,9 @@
   font-family: var(--font-mono, monospace);
   font-size: 0.85em;
 }
+.linktexts-list {
+  max-height: 14em;
+  margin: 10px 0 0;
+  padding-left: 1.4em;
+  overflow-y: auto;
+}

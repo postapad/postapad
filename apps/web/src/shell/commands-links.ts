@@ -4,6 +4,11 @@
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { getActiveEditor } from "../editor/commands";
+import { canWrite, selectedId } from "../notes";
+import { NOTES_MENU } from "../notes/commands";
+import { hasRename, watchRenames } from "../notes/link-texts";
+import { installLinkTextOffer, requestLinkTextUpdate } from "../notes/link-texts-ui";
+import { hasTitleLink, runConvertTitleLinks } from "../editor/links/convert-links";
 import {
   canLink,
   quotableSelection,
@@ -14,6 +19,9 @@ import {
 export const INSERT_MENU = "insert";
 export const LINK_INSERT = "link.insert";
 export const LINK_QUOTE = "link.quote";
+export const LINK_CONVERT = "link.convertTitle";
+export const LINK_CONVERT_ALL = "link.convertTitleAll";
+export const LINK_UPDATE_TEXTS = "note.updateLinkTexts";
 /** Shown in the menu, the shortcut help and the toolbar tooltip. */
 export const LINK_SHORTCUT = "Mod+Shift+K";
 
@@ -42,5 +50,38 @@ export function registerLinkCommands(): void {
       return ed ? runQuoteSelection(ed) : undefined;
     },
   });
-  registerMenuItems(INSERT_MENU, [LINK_INSERT, LINK_QUOTE]);
+  registerCommand({
+    id: LINK_CONVERT,
+    title: () => t("cmd.link.convert", "Convert title link to ID link"),
+    enabled: () => hasTitleLink(getActiveEditor(), true),
+    run: () => {
+      const ed = getActiveEditor();
+      return ed ? runConvertTitleLinks(ed, false) : undefined;
+    },
+  });
+  registerCommand({
+    id: LINK_CONVERT_ALL,
+    title: () => t("cmd.link.convertAll", "Convert all title links in this note to ID links"),
+    enabled: () => hasTitleLink(getActiveEditor(), false),
+    run: () => {
+      const ed = getActiveEditor();
+      return ed ? runConvertTitleLinks(ed, true) : undefined;
+    },
+  });
+  registerCommand({
+    id: LINK_UPDATE_TEXTS,
+    title: () => t("cmd.note.updateLinkTexts", "Update link texts"),
+    enabled: () => {
+      const id = selectedId();
+      return canWrite() && id !== null && hasRename(id);
+    },
+    run: () => {
+      const id = selectedId();
+      return id ? requestLinkTextUpdate(id) : undefined;
+    },
+  });
+  registerMenuItems(INSERT_MENU, [LINK_INSERT, LINK_QUOTE, "-", LINK_CONVERT, LINK_CONVERT_ALL]);
+  registerMenuItems(NOTES_MENU, ["-", LINK_UPDATE_TEXTS]);
+  installLinkTextOffer();
+  watchRenames();
 }

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.53.0",
+    "date": "2026-12-06",
+    "en": "Note link follow-ups. After you rename a note, a message offers Update link texts (also in the Notes menu and command palette): it lists the notes whose links still show the old title and changes only those link texts after you confirm. Insert > Convert title link to ID link turns the [[title]] at the caret into an ID link, and Convert all title links does it for the whole note (a title shared by several notes asks which one). In the WYSIWYG view, Backspace and Delete no longer remove the hidden start or end of a link without the link itself. A link with no text shows the current title of its note. Ctrl/Cmd+click on a link to a note in the Trash offers Restore and open.",
+    "ko": "노트 링크 보완입니다. 노트 이름을 바꾸면 링크 글자 갱신을 권하는 메시지가 나옵니다(노트 메뉴와 명령 팔레트에도 있습니다). 아직 이전 제목을 보여 주는 링크가 든 노트를 보여 주고, 확인하면 그 링크 글자만 바꿉니다. 삽입 > 제목 링크를 ID 링크로 바꾸기는 커서 위치의 [[제목]]을 ID 링크로 바꾸고, 모든 제목 링크 바꾸기는 노트 전체에 적용합니다(제목이 여러 노트와 같으면 어느 노트인지 묻습니다). 위지윅 보기에서 Backspace와 Delete가 링크 없이 숨은 링크의 앞부분이나 뒷부분만 지우지 않습니다. 글자가 없는 링크는 대상 노트의 현재 제목을 보여 줍니다. 휴지통에 있는 노트의 링크를 Ctrl/Cmd+클릭하면 복원하고 열기를 권합니다."
+  },
+  {
     "version": "0.52.0",
     "date": "2026-12-05",
     "en": "Checking a checkbox or resolving a label now records when, as a time written next to it in the note (for example ✅ 2026-12-05T14:02:11+09:00); unchecking or reopening removes it again, with one undo step. The Labels and Checkboxes views show when each item was done and list the newest first. Turn it off with Settings > Notes > Record resolve time. Items done before have no time and nothing is added to them.",

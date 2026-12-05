@@ -2,6 +2,7 @@
 // the commands behind the toolbar button, the Insert menu, the palette and Ctrl/Cmd+Shift+K. Everything that touches
 // the notes store lives here, so the CodeMirror side stays free of it.
 import type { LinkState, NoteLinkTarget } from "@postapad/core";
+import type { LinkResolver } from "./link-resolver";
 import { t } from "../../i18n";
 import { allEntries, createNote, getEntry, resolveLink, selectedId } from "../../notes";
 import type { EditorAdapter } from "../adapter";
@@ -13,7 +14,17 @@ import { pickNote } from "./picker-ui";
 
 const COMPLETE_LIMIT = 8;
 
-export const resolveLinkState = (target: NoteLinkTarget): LinkState => resolveLink(target).state;
+/** What a link points at, and (for an id link with no text) the title its chip shows. */
+export const resolveLinkState: LinkResolver = Object.assign(
+  (target: NoteLinkTarget): LinkState => resolveLink(target).state,
+  {
+    title: (target: NoteLinkTarget): string | null => {
+      if (target.kind !== "id") return null;
+      const e = getEntry(target.id.toUpperCase());
+      return e && !e.untitled && e.title !== "" ? e.title : null;
+    },
+  },
+);
 
 /** Options of the `[[` autocomplete list. */
 export const linkCompleteOptions: NoteLinkCompleteOptions = {

@@ -2,7 +2,7 @@
 // access back to the app. Neither ever navigates the app window, and nothing is fetched.
 import { isOpenableUrl } from "@postapad/core";
 import { t } from "../i18n";
-import { openNote, resolveLink } from "../notes";
+import { canWrite, openNote, resolveLink, restoreNote } from "../notes";
 import { showToast } from "../shell/toast";
 import type { LinkHit } from "./full/full-links";
 
@@ -25,6 +25,33 @@ export function openLink(hit: LinkHit): void {
     void openNote(key).then((rec) => {
       if (!rec) showToast(t("link.missing", "No note matches this link."), undefined, 4000);
     });
+    return;
+  }
+  const trashedKey =
+    found.state === "trashed" && found.keys.length === 1 ? found.keys[0] : undefined;
+  if (trashedKey !== undefined && canWrite()) {
+    // A link to a note in the Trash: restoring it makes the link work again, so offer that (never automatic).
+    showToast(
+      t("link.trashed", "That note is in the Trash."),
+      {
+        label: t("link.restoreOpen", "Restore and open"),
+        run: () =>
+          void restoreNote(trashedKey)
+            .then(() => openNote(trashedKey))
+            .then((rec) => {
+              if (!rec) showToast(t("link.missing", "No note matches this link."), undefined, 4000);
+            })
+            .catch((err) => {
+              console.warn("restore from a link failed", err);
+              showToast(
+                t("link.restoreFailed", "The note could not be restored."),
+                undefined,
+                4000,
+              );
+            }),
+      },
+      8000,
+    );
     return;
   }
   showToast(

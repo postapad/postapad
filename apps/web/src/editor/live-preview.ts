@@ -31,6 +31,11 @@ export type InlineSpec =
    * box) with a checkbox.
    */
   | { type: "task"; from: number; to: number; checked: boolean }
+  /**
+   * Replace [from, to) (a note link with no text) by `text`, the target's current title, in a chip of class `cls`.
+   * Display only: the stored text is the link as written.
+   */
+  | { type: "chiptext"; from: number; to: number; text: string; cls: string }
   /** Line decoration (class) for the line starting at `at`. */
   | { type: "line"; at: number; cls: string };
 
