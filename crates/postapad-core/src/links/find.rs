@@ -2,7 +2,7 @@
 //! Read-only: never changes text, never fetches anything. Mirrors `links/find.ts`.
 
 use super::syntax::{
-    autolink_at, bare_url_boundary, bare_url_end, code_span_end, inline_destination,
+    BareUrlMemo, CodeSpans, autolink_at, bare_url_boundary, bare_url_end, inline_destination,
     is_openable_url, note_link_end, parse_note_link_inside, unescape_markdown,
 };
 use super::{LinkScan, NoteLink, NoteLinkParts, QuoteBlock, UrlLink, UrlLinkKind};
@@ -214,13 +214,14 @@ fn scan_run(s: &str) -> (Vec<RunNote>, Vec<RunUrl>) {
     let mut openers: Vec<Opener> = Vec::new();
     // Text openers (not images) below this stack index can no longer start a link.
     let mut dead_below = 0usize;
+    let mut code_spans = CodeSpans::new(s);
     let mut i = 0;
     while i < b.len() {
         let c = b[i];
         if c == b'\\' {
             i += 2;
         } else if c == b'`' {
-            i = code_span_end(s, i);
+            i = code_spans.end(i);
         } else if c == b'<' {
             if let Some(a) = autolink_at(s, i) {
                 urls.push(RunUrl {
@@ -300,6 +301,7 @@ fn scan_run(s: &str) -> (Vec<RunNote>, Vec<RunUrl>) {
     taken.extend(urls.iter().map(|u| (u.from, u.to)));
     taken.sort_by_key(|t| t.0);
     let mut t = 0;
+    let mut memo = BareUrlMemo::default();
     i = 0;
     while i < b.len() {
         while t < taken.len() && taken[t].1 <= i {
@@ -316,10 +318,10 @@ fn scan_run(s: &str) -> (Vec<RunNote>, Vec<RunUrl>) {
         if c == b'\\' {
             i += 2;
         } else if c == b'`' {
-            i = code_span_end(s, i);
+            i = code_spans.end(i);
         } else if matches!(c, b'h' | b'H' | b'w') && bare_url_boundary(s[..i].chars().next_back()) {
             let limit = next.map_or(b.len(), |n| n.0);
-            if let Some(end) = bare_url_end(s, i, limit) {
+            if let Some(end) = bare_url_end(s, i, limit, &mut memo) {
                 urls.push(RunUrl {
                     from: i,
                     to: end,
@@ -467,5 +469,27 @@ mod tests {
     fn long_unbalanced_input_is_fast() {
         let body = "[](".repeat(20_000) + &"(www.".repeat(20_000);
         let _ = find_links(&body);
+        let _ = find_links(&"_www.".repeat(30_000));
+        let _ = find_links(&"*www.a._/".repeat(30_000));
+        let _ = find_links(&("*www.a._(".repeat(30_000) + &")".repeat(30_000)));
+        let mut ticks = String::from("[");
+        let mut n = 1;
+        while ticks.len() < 300_000 {
+            ticks.push_str(&"`".repeat(n));
+            ticks.push('x');
+            n += 1;
+        }
+        let _ = find_links(&(ticks + &"y".repeat(300_000)));
+    }
+
+    #[test]
+    fn bare_url_starts_inside_one_run_keep_their_meaning() {
+        let hrefs =
+            |s: &str| -> Vec<String> { find_links(s).urls.into_iter().map(|u| u.href).collect() };
+        assert_eq!(hrefs("_www.x_y_www.b"), ["www.b"]);
+        assert_eq!(hrefs("*www.a.b._/*www.c.d"), ["www.c.d"]);
+        assert_eq!(hrefs("*www.a.b._))*www.c.d._)."), ["www.c.d"]);
+        assert_eq!(hrefs("*www.a.b._)&amp;."), ["www.a.b"]);
+        assert_eq!(hrefs("x `` `a` ``` b `` https://a.b"), ["https://a.b"]);
     }
 }

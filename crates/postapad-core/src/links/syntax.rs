@@ -112,24 +112,44 @@ pub fn note_link_end(s: &str, i: usize) -> Option<usize> {
     None
 }
 
-/// End of a code span opened by the backticks at `i`, or `i + n` when it is never closed.
-#[must_use]
-pub fn code_span_end(s: &str, i: usize) -> usize {
-    let b = s.as_bytes();
-    let n = b[i..].iter().take_while(|c| **c == b'`').count();
-    let mut j = i + n;
-    while j < b.len() {
-        if b[j] == b'`' {
-            let m = b[j..].iter().take_while(|c| **c == b'`').count();
-            if m == n {
-                return j + m;
-            }
-            j += m;
-        } else {
-            j += 1;
-        }
+/// Code span ends in one string. The backtick runs are indexed on first use, so a line of many
+/// unclosed runs stays linear.
+pub struct CodeSpans<'a> {
+    s: &'a str,
+    /// Start of every run of backticks, by run length.
+    runs: Option<std::collections::HashMap<usize, Vec<usize>>>,
+}
+
+impl<'a> CodeSpans<'a> {
+    #[must_use]
+    pub fn new(s: &'a str) -> Self {
+        Self { s, runs: None }
     }
-    i + n
+
+    /// End of a code span opened by the backticks at `i`, or `i + n` when it is never closed.
+    pub fn end(&mut self, i: usize) -> usize {
+        let b = self.s.as_bytes();
+        let n = b[i..].iter().take_while(|c| **c == b'`').count();
+        let runs = self.runs.get_or_insert_with(|| {
+            let mut runs: std::collections::HashMap<usize, Vec<usize>> =
+                std::collections::HashMap::new();
+            let mut j = 0;
+            while j < b.len() {
+                if b[j] == b'`' {
+                    let m = b[j..].iter().take_while(|c| **c == b'`').count();
+                    runs.entry(m).or_default().push(j);
+                    j += m;
+                } else {
+                    j += 1;
+                }
+            }
+            runs
+        });
+        // The first run of exactly `n` backticks that starts after the opening run.
+        let starts = runs.get(&n).map_or(&[][..], Vec::as_slice);
+        let k = starts.partition_point(|p| *p < i + n);
+        starts.get(k).map_or(i + n, |p| p + n)
+    }
 }
 
 /// An autolink found by [`autolink_at`].
@@ -343,11 +363,67 @@ fn is_host_char(c: char) -> bool {
         || (!c.is_ascii() && !is_whitespace(c))
 }
 
+/// Characters GFM removes from the end of a bare URL (besides `)` and an entity).
+fn is_trailing_punctuation(c: u8) -> bool {
+    matches!(
+        c,
+        b'?' | b'!' | b'.' | b',' | b':' | b'*' | b'_' | b'~' | b'\'' | b'"'
+    )
+}
+
+/// What [`bare_url_end`] learned about the current host run and URL token of one run of text,
+/// so that the many bare URL starts a long run can have are each examined in constant time.
+#[derive(Debug, Clone, Default)]
+pub struct BareUrlMemo {
+    /// Host run `[run_from, run_to)` found with `run_limit`.
+    run: Option<HostRun>,
+    /// URL token `[from, to)` (up to whitespace, `<`, a backtick or `limit`).
+    token: Option<UrlToken>,
+}
+
+#[derive(Debug, Clone)]
+struct HostRun {
+    from: usize,
+    to: usize,
+    limit: usize,
+    /// `to` without the trailing `.` and `_` of the run.
+    trimmed: usize,
+    /// The last and the second last `.` in `[from, trimmed)`.
+    dot1: Option<usize>,
+    dot2: Option<usize>,
+    /// The parts between `dot2`, `dot1` and `trimmed` are non-empty and without `_`.
+    tail_ok: bool,
+}
+
+#[derive(Debug, Clone)]
+struct UrlToken {
+    from: usize,
+    to: usize,
+    limit: usize,
+    /// Where removing trailing punctuation from `to` stops when every `)` is removed.
+    soft_end: Option<usize>,
+}
+
+/// Index of the `&` of an entity-like `&name;` whose `;` is at `semi`, with `&` after `from`.
+fn entity_start(b: &[u8], semi: usize, from: usize) -> Option<usize> {
+    let mut k = semi;
+    while k > from && b[k - 1].is_ascii_alphanumeric() {
+        k -= 1;
+    }
+    (k < semi && k > from && b[k - 1] == b'&').then(|| k - 1)
+}
+
 /// A bare URL starting at `i` (the boundary is checked by the caller): `http://`, `https://`
 /// (scheme in any case) or `www.`, a valid domain, up to whitespace, `<`, a backtick or `limit`,
-/// then trailing punctuation removed as GFM does. Returns the end index.
-#[must_use]
-pub fn bare_url_end(s: &str, i: usize, limit: usize) -> Option<usize> {
+/// then trailing punctuation removed as GFM does. Returns the end index. `memo` is shared by the
+/// calls for one run of text, which must come with increasing `i`.
+///
+/// The domain is the host run (`.`, `-`, `_` and host characters) up to the end of the URL. It is
+/// valid only if the run without its trailing `.` and `_` is valid and the URL does not extend
+/// past those (they can be removed only as trailing punctuation). Inside that part there is no
+/// parenthesis, so every `)` after the run is then removed too: whether the URL reaches back to
+/// the run depends on the token alone, not on where the URL starts.
+pub fn bare_url_end(s: &str, i: usize, limit: usize, memo: &mut BareUrlMemo) -> Option<usize> {
     let b = s.as_bytes();
     let rest = &b[i..];
     let host_start = if rest.len() >= 8 && rest[..8].eq_ignore_ascii_case(b"https://") {
@@ -359,31 +435,105 @@ pub fn bare_url_end(s: &str, i: usize, limit: usize) -> Option<usize> {
     } else {
         return None;
     };
-
-    // A valid host is the host run without its trailing `.` and `_`, so a run that is not valid
-    // can be refused before looking for the end of the URL (keeps a long line linear).
-    let run = s[host_start.min(limit)..limit]
-        .chars()
-        .take_while(|c| is_host_char(*c))
-        .map(char::len_utf8)
-        .sum::<usize>();
-    let host_run = &s[host_start.min(limit)..host_start.min(limit) + run];
-    if !valid_domain(host_run.trim_end_matches(['.', '_'])) {
+    if host_start >= limit {
         return None;
     }
-
-    let mut end = i;
-    for c in s[i..limit].chars() {
-        if is_whitespace(c) || c == '<' || c == '`' {
-            break;
+    let cached = memo
+        .run
+        .as_ref()
+        .is_some_and(|r| r.limit == limit && r.from <= host_start && host_start < r.to);
+    if !cached {
+        let len = s[host_start..limit]
+            .chars()
+            .take_while(|c| is_host_char(*c))
+            .map(char::len_utf8)
+            .sum::<usize>();
+        let to = host_start + len;
+        let mut trimmed = to;
+        while trimmed > host_start && matches!(b[trimmed - 1], b'.' | b'_') {
+            trimmed -= 1;
         }
-        end += c.len_utf8();
+        let dot1 = b[host_start..trimmed]
+            .iter()
+            .rposition(|c| *c == b'.')
+            .map(|k| host_start + k);
+        let dot2 = dot1.and_then(|d| {
+            b[host_start..d]
+                .iter()
+                .rposition(|c| *c == b'.')
+                .map(|k| host_start + k)
+        });
+        let tail_ok = dot2.is_some_and(|d| valid_domain(&s[d + 1..trimmed]));
+        memo.run = Some(HostRun {
+            from: host_start,
+            to,
+            limit,
+            trimmed,
+            dot1,
+            dot2,
+            tail_ok,
+        });
     }
+    let run = memo.run.as_ref()?;
+    let trimmed = run.trimmed.max(host_start);
+    // Valid host run: at least two parts, the last two non-empty and without `_`.
+    let valid = match (run.dot1, run.dot2) {
+        (Some(d1), _) if d1 < host_start => false,
+        (None, _) => false,
+        (Some(_), Some(d2)) if d2 >= host_start => run.tail_ok,
+        _ => valid_domain(&s[host_start..trimmed]),
+    };
+    if !valid {
+        return None;
+    }
+    let run_to = run.to;
+
+    let cached = memo
+        .token
+        .as_ref()
+        .is_some_and(|t| t.limit == limit && t.from <= i && i < t.to);
+    if !cached {
+        let mut to = i;
+        for c in s[i..limit].chars() {
+            if is_whitespace(c) || c == '<' || c == '`' {
+                break;
+            }
+            to += c.len_utf8();
+        }
+        memo.token = Some(UrlToken {
+            from: i,
+            to,
+            limit,
+            soft_end: None,
+        });
+    }
+    let token = memo.token.as_mut()?;
+
+    if trimmed < run_to {
+        // The run ends with `.` or `_`: the URL must end exactly at `trimmed`.
+        let soft_end = *token.soft_end.get_or_insert_with(|| {
+            let mut end = token.to;
+            while end > token.from {
+                match b[end - 1] {
+                    c if is_trailing_punctuation(c) || c == b')' => end -= 1,
+                    b';' => match entity_start(b, end - 1, token.from) {
+                        Some(amp) => end = amp,
+                        None => break,
+                    },
+                    _ => break,
+                }
+            }
+            end
+        });
+        return (soft_end == trimmed).then_some(trimmed);
+    }
+
+    let mut end = token.to;
     let opens = s[i..end].bytes().filter(|c| *c == b'(').count();
     let mut closes = s[i..end].bytes().filter(|c| *c == b')').count();
     while end > i {
         match b[end - 1] {
-            b'?' | b'!' | b'.' | b',' | b':' | b'*' | b'_' | b'~' | b'\'' | b'"' => end -= 1,
+            c if is_trailing_punctuation(c) => end -= 1,
             b')' => {
                 if closes > opens {
                     end -= 1;
@@ -392,17 +542,10 @@ pub fn bare_url_end(s: &str, i: usize, limit: usize) -> Option<usize> {
                     break;
                 }
             }
-            b';' => {
-                let mut k = end - 1;
-                while k > i && b[k - 1].is_ascii_alphanumeric() {
-                    k -= 1;
-                }
-                if k < end - 1 && k > i && b[k - 1] == b'&' {
-                    end = k - 1;
-                } else {
-                    break;
-                }
-            }
+            b';' => match entity_start(b, end - 1, i) {
+                Some(amp) => end = amp,
+                None => break,
+            },
             _ => break,
         }
         if end <= i {

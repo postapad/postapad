@@ -28,19 +28,42 @@ function unescapedIndex(s: string, ch: string): number {
   return -1;
 }
 
-/** End of a code span opened by the backticks at `i`, or `i + n` when it is never closed. */
-export function codeSpanEnd(s: string, i: number): number {
-  let n = 1;
-  while (s[i + n] === "`") n++;
-  for (let j = i + n; j < s.length;) {
-    if (s[j] === "`") {
-      let m = 1;
-      while (s[j + m] === "`") m++;
-      if (m === n) return j + m;
-      j += m;
-    } else j++;
-  }
-  return i + n;
+/**
+ * Code span ends in `s`: the returned function gives, for backticks starting at `i`, the index
+ * after the closing backtick run of the same length, or `i + n` when the span is never closed.
+ * The backtick runs are indexed once, so a line of many unclosed runs stays linear.
+ */
+export function codeSpanEnds(s: string): (i: number) => number {
+  let runs: Map<number, number[]> | null = null;
+  return (i) => {
+    let n = 1;
+    while (s[i + n] === "`") n++;
+    if (runs === null) {
+      runs = new Map();
+      for (let j = 0; j < s.length;) {
+        if (s[j] !== "`") {
+          j++;
+          continue;
+        }
+        let m = 1;
+        while (s[j + m] === "`") m++;
+        const starts = runs.get(m);
+        if (starts) starts.push(j);
+        else runs.set(m, [j]);
+        j += m;
+      }
+    }
+    // The first run of exactly `n` backticks that starts after the opening run.
+    const starts = runs.get(n) ?? [];
+    let lo = 0;
+    let hi = starts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid]! < i + n) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < starts.length ? starts[lo]! + n : i + n;
+  };
 }
 
 /** The parts of a note link's inside (the text between `[[` and `]]`). */
@@ -183,28 +206,132 @@ function validDomain(domain: string): boolean {
   return last.every((p) => p !== "" && !p.includes("_"));
 }
 
+/** Characters GFM removes from the end of a bare URL (besides `)` and an entity). */
+const isTrailingPunctuation = (c: string | undefined): boolean =>
+  c !== undefined && /^[?!.,:*_~'"]$/.test(c);
+
+/**
+ * What `bareUrlEnd` learned about the current host run and URL token of one run of text, so
+ * that the many bare URL starts a long run can have are each examined in constant time.
+ */
+export interface BareUrlMemo {
+  /** Host run `[runFrom, runTo)` found with `runLimit`; -1 when none yet. */
+  runFrom: number;
+  runTo: number;
+  runLimit: number;
+  /** `runTo` without the trailing `.` and `_` of the run. */
+  runTrimmed: number;
+  /** The last and the second last `.` in `[runFrom, runTrimmed)`, or -1. */
+  dot1: number;
+  dot2: number;
+  /** The parts between `dot2`, `dot1` and `runTrimmed` are non-empty and without `_`. */
+  tailOk: boolean;
+  /** URL token `[tokenFrom, tokenTo)` (up to whitespace, `<`, a backtick or `tokenLimit`). */
+  tokenFrom: number;
+  tokenTo: number;
+  tokenLimit: number;
+  /** Where removing trailing punctuation from `tokenTo` stops when every `)` is removed; -1 until known. */
+  tokenSoftEnd: number;
+}
+
+export function newBareUrlMemo(): BareUrlMemo {
+  return {
+    runFrom: -1,
+    runTo: -1,
+    runLimit: -1,
+    runTrimmed: -1,
+    dot1: -1,
+    dot2: -1,
+    tailOk: false,
+    tokenFrom: -1,
+    tokenTo: -1,
+    tokenLimit: -1,
+    tokenSoftEnd: -1,
+  };
+}
+
+/** Index of the `&` of an entity-like `&name;` whose `;` is at `semi`, with `&` after `from`, or -1. */
+function entityStart(s: string, semi: number, from: number): number {
+  let k = semi;
+  while (k > from && /^[A-Za-z0-9]$/.test(s[k - 1]!)) k--;
+  return k < semi && k > from && s[k - 1] === "&" ? k - 1 : -1;
+}
+
 /**
  * A bare URL starting at `i` (the boundary is checked by the caller): `http://`, `https://`
  * (scheme in any case) or `www.`, a valid domain, up to whitespace, `<`, a backtick or `limit`,
- * then trailing punctuation removed as GFM does. Returns the end index or -1.
+ * then trailing punctuation removed as GFM does. Returns the end index or -1. `memo` is shared
+ * by the calls for one run of text, which must come with increasing `i`.
+ *
+ * The domain is the host run (`.`, `-`, `_` and host characters) up to the end of the URL. It
+ * is valid only if the run without its trailing `.` and `_` is valid and the URL does not
+ * extend past those (they can be removed only as trailing punctuation). Inside that part
+ * there is no parenthesis, so every `)` after the run is then removed too: whether the URL
+ * reaches back to the run depends on the token alone, not on where the URL starts.
  */
-export function bareUrlEnd(s: string, i: number, limit: number): number {
+export function bareUrlEnd(s: string, i: number, limit: number, memo: BareUrlMemo): number {
   const m = BARE_START.exec(s.slice(i, i + 8));
   if (!m) return -1;
   const hostStart = i + m[0].length - (m[0] === "www." ? 4 : 0);
-  // A valid host is the host run without its trailing `.` and `_`, so a run that is not valid
-  // is refused before looking for the end of the URL (keeps a long line linear).
-  let run = Math.min(hostStart, limit);
-  while (run < limit && isHostRunChar(s[run]!)) run++;
-  let trimmed = run;
-  while (trimmed > hostStart && (s[trimmed - 1] === "." || s[trimmed - 1] === "_")) trimmed--;
-  if (
-    !validDomain(s.slice(Math.min(hostStart, limit), Math.max(trimmed, Math.min(hostStart, limit))))
-  ) {
-    return -1;
+  if (hostStart >= limit) return -1;
+  if (!(memo.runLimit === limit && memo.runFrom <= hostStart && hostStart < memo.runTo)) {
+    let run = hostStart;
+    while (run < limit && isHostRunChar(s[run]!)) run++;
+    let trimmed = run;
+    while (trimmed > hostStart && (s[trimmed - 1] === "." || s[trimmed - 1] === "_")) trimmed--;
+    let dot1 = trimmed - 1;
+    while (dot1 >= hostStart && s[dot1] !== ".") dot1--;
+    let dot2 = dot1 - 1;
+    while (dot2 >= hostStart && s[dot2] !== ".") dot2--;
+    if (dot1 < hostStart) dot1 = -1;
+    if (dot2 < hostStart) dot2 = -1;
+    memo.runFrom = hostStart;
+    memo.runTo = run;
+    memo.runLimit = limit;
+    memo.runTrimmed = trimmed;
+    memo.dot1 = dot1;
+    memo.dot2 = dot2;
+    memo.tailOk = dot2 !== -1 && validDomain(s.slice(dot2 + 1, trimmed));
   }
-  let end = i;
-  while (end < limit && !isWhitespace(s[end]) && s[end] !== "<" && s[end] !== "`") end++;
+  const trimmed = Math.max(memo.runTrimmed, hostStart);
+  // Valid host run: at least two parts, the last two non-empty and without `_`.
+  const valid =
+    memo.dot1 < hostStart
+      ? false
+      : memo.dot2 >= hostStart
+        ? memo.tailOk
+        : validDomain(s.slice(hostStart, trimmed));
+  if (!valid) return -1;
+
+  if (!(memo.tokenLimit === limit && memo.tokenFrom <= i && i < memo.tokenTo)) {
+    let to = i;
+    while (to < limit && !isWhitespace(s[to]) && s[to] !== "<" && s[to] !== "`") to++;
+    memo.tokenFrom = i;
+    memo.tokenTo = to;
+    memo.tokenLimit = limit;
+    memo.tokenSoftEnd = -1;
+  }
+
+  if (trimmed < memo.runTo) {
+    // The run ends with `.` or `_`: the URL must end exactly at `trimmed`.
+    if (memo.tokenSoftEnd === -1) {
+      let end = memo.tokenTo;
+      for (;;) {
+        const last = s[end - 1];
+        if (isTrailingPunctuation(last) || last === ")") end--;
+        else if (last === ";") {
+          const amp = entityStart(s, end - 1, memo.tokenFrom);
+          if (amp === -1) break;
+          end = amp;
+        } else break;
+        if (end <= memo.tokenFrom) break;
+      }
+      memo.tokenSoftEnd = end;
+    }
+    return memo.tokenSoftEnd === trimmed ? trimmed : -1;
+  }
+
+  let end = memo.tokenTo;
   let opens = 0;
   let closes = 0;
   for (let k = i; k < end; k++) {
@@ -213,17 +340,16 @@ export function bareUrlEnd(s: string, i: number, limit: number): number {
   }
   for (;;) {
     const last = s[end - 1]!;
-    if (/^[?!.,:*_~'"]$/.test(last)) end--;
+    if (isTrailingPunctuation(last)) end--;
     else if (last === ")") {
       if (closes > opens) {
         end--;
         closes--;
       } else break;
     } else if (last === ";") {
-      let k = end - 1;
-      while (k > i && /^[A-Za-z0-9]$/.test(s[k - 1]!)) k--;
-      if (k < end - 1 && k > i && s[k - 1] === "&") end = k - 1;
-      else break;
+      const amp = entityStart(s, end - 1, i);
+      if (amp === -1) break;
+      end = amp;
     } else break;
     if (end <= i) return -1;
   }

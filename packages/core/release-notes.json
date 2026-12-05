@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.14.2",
+    "date": "2026-12-05",
+    "en": "Finding links in a very long paragraph stays fast: many unclosed code spans, or many web address starts inside one long word, no longer slow it down. Which links are found does not change.",
+    "ko": "아주 긴 문단에서도 링크 찾기가 빠릅니다. 닫히지 않은 코드 구간이 많거나 긴 단어 하나 안에 웹 주소 시작이 많아도 더 이상 느려지지 않습니다. 찾는 링크는 바뀌지 않습니다."
+  },
+  {
     "version": "0.14.1",
     "date": "2026-12-05",
     "en": "Renaming a label in a note text now also works when the note already uses the new name (the two merge), and it leaves the text alone when the new name would strike another label through.",

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.5.2",
+    "date": "2026-12-05",
+    "en": "Finding links in a very long paragraph stays fast: many unclosed code spans, or many web address starts inside one long word, no longer slow it down. Which links are found does not change. Same change as the TypeScript code.",
+    "ko": "아주 긴 문단에서도 링크 찾기가 빠릅니다. 닫히지 않은 코드 구간이 많거나 긴 단어 하나 안에 웹 주소 시작이 많아도 더 이상 느려지지 않습니다. 찾는 링크는 바뀌지 않습니다. TypeScript 코드와 같은 변경입니다."
+  },
+  {
     "version": "0.5.1",
     "date": "2026-12-05",
     "en": "The label rename matches the TypeScript code again: a note that already uses the new name is renamed (the labels merge), and a new name that would strike another label through leaves the text unchanged.",

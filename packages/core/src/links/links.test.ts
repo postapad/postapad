@@ -233,6 +233,15 @@ describe("pathological input", () => {
     expect(findLinks(`[a](${"(".repeat(33)}x${")".repeat(33)})`).urls).toHaveLength(0);
   });
 
+  it("bare URL starts inside one host run or token keep their meaning", () => {
+    const hrefs = (s: string) => findLinks(s).urls.map((u) => u.href);
+    expect(hrefs("_www.x_y_www.b")).toEqual(["www.b"]);
+    expect(hrefs("*www.a.b._/*www.c.d")).toEqual(["www.c.d"]);
+    expect(hrefs("*www.a.b._))*www.c.d._).")).toEqual(["www.c.d"]);
+    expect(hrefs("*www.a.b._)&amp;.")).toEqual(["www.a.b"]);
+    expect(hrefs("x `` `a` ``` b `` https://a.b")).toEqual(["https://a.b"]);
+  });
+
   it("long runs of openers, links and bare URL starts stay fast", () => {
     const start = Date.now();
     findLinks("[](".repeat(30000));
@@ -241,6 +250,12 @@ describe("pathological input", () => {
     findLinks("https://a.b" + ")".repeat(30000));
     findLinks("https://a.b" + "&a;".repeat(30000));
     findLinks("> " + "[[a]] ".repeat(30000));
+    findLinks("_www.".repeat(30000));
+    findLinks("*www.a._/".repeat(30000));
+    findLinks("*www.a._(".repeat(30000) + ")".repeat(30000));
+    let ticks = "[";
+    for (let n = 1; ticks.length < 300000; n++) ticks += "`".repeat(n) + "x";
+    findLinks(ticks + "y".repeat(300000));
     expect(Date.now() - start).toBeLessThan(3000);
   });
 });

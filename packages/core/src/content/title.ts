@@ -5,7 +5,7 @@ import { UNTITLED } from "../format/constants";
 import type { ParsedNote } from "../format/parse";
 import {
   autolinkAt,
-  codeSpanEnd,
+  codeSpanEnds,
   noteLinkEnd,
   parseNoteLinkInside,
   type NoteLinkParts,
@@ -30,6 +30,7 @@ function linkDisplayText(p: NoteLinkParts): string {
  */
 function replaceNoteLinks(input: string, esc: string[]): string {
   if (!input.includes("[[")) return input;
+  const codeSpanEnd = codeSpanEnds(input);
   let out = "";
   let i = 0;
   while (i < input.length) {
@@ -38,7 +39,7 @@ function replaceNoteLinks(input: string, esc: string[]): string {
       out += input.slice(i, i + 2);
       i += 2;
     } else if (c === "`") {
-      const end = codeSpanEnd(input, i);
+      const end = codeSpanEnd(i);
       out += input.slice(i, end);
       i = end;
     } else if (c === "<") {

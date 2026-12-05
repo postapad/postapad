@@ -8,9 +8,10 @@ import {
   autolinkAt,
   bareUrlBoundary,
   bareUrlEnd,
-  codeSpanEnd,
+  codeSpanEnds,
   inlineDestination,
   isOpenableUrl,
+  newBareUrlMemo,
   noteLinkEnd,
   parseNoteLinkInside,
   unescapeMarkdown,
@@ -140,13 +141,14 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
   const openers: { pos: number; image: boolean }[] = [];
   // Text openers (not images) below this stack index can no longer start a link.
   let deadBelow = 0;
+  const codeSpanEnd = codeSpanEnds(s);
   let i = 0;
   while (i < s.length) {
     const c = s[i]!;
     if (c === "\\") {
       i += 2;
     } else if (c === "`") {
-      i = codeSpanEnd(s, i);
+      i = codeSpanEnd(i);
     } else if (c === "<") {
       const a = autolinkAt(s, i);
       if (a) {
@@ -200,6 +202,7 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
 
   const taken = [...notes, ...urls].sort((a, b) => a.from - b.from);
   let t = 0;
+  const memo = newBareUrlMemo();
   i = 0;
   while (i < s.length) {
     while (t < taken.length && taken[t]!.to <= i) t++;
@@ -212,9 +215,9 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
     if (c === "\\") {
       i += 2;
     } else if (c === "`") {
-      i = codeSpanEnd(s, i);
+      i = codeSpanEnd(i);
     } else if ((c === "h" || c === "H" || c === "w") && bareUrlBoundary(s[i - 1])) {
-      const end = bareUrlEnd(s, i, next ? next.from : s.length);
+      const end = bareUrlEnd(s, i, next ? next.from : s.length, memo);
       if (end !== -1) {
         urls.push({
           from: i,

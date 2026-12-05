@@ -374,7 +374,7 @@ These rules are for apps; they never change a file.
 
 #### 6.3.5 Backlinks
 
-The **backlinks** of a note are the note links in other notes outside the trash that resolve to it with state `ok` (a note's links to itself are not backlinks; a title link counts only when it resolves to exactly one note). Like the topic index, the backlink index is derived from note text in memory: it is never written into notes or vault files and can be rebuilt at any time. Each backlink carries the linking note, the link's offsets and its line, so the context can be shown. The link graph (notes as nodes, `ok` links as edges) is derived the same way.
+The **backlinks** of a note are the note links in other notes outside the trash that resolve to it with state `ok` (a note's links to itself are not backlinks; a title link counts only when it resolves to exactly one note). Like the topic index, the backlink index is derived from note text in memory: it is never written into notes or vault files and can be rebuilt at any time. Where notes or links are listed in order (the matches of an ambiguous or trashed link, backlinks, broken links), they are ordered by the note's id, or its vault path when unadopted, compared as UTF-16 code units, then by the link's position in the note. Each backlink carries the linking note, the link's offsets and its line, so the context can be shown. The link graph (notes as nodes, `ok` links as edges) is derived the same way.
 
 #### 6.3.6 URL links
 

@@ -9,7 +9,7 @@ use super::scan::{LineKind, ScannedLine, scan_body};
 use crate::format::constants::UNTITLED;
 use crate::format::lines::{is_js_space, js_trim};
 use crate::format::parse::{CodeMode, ParsedNote};
-use crate::links::syntax::{autolink_at, code_span_end, note_link_end, parse_note_link_inside};
+use crate::links::syntax::{CodeSpans, autolink_at, note_link_end, parse_note_link_inside};
 use crate::links::{NoteLinkParts, NoteLinkTarget};
 
 const PLACEHOLDER_OPEN: char = '\u{E000}';
@@ -229,6 +229,7 @@ fn replace_note_links(input: &str, esc: &mut Vec<String>) -> String {
         return input.to_string();
     }
     let b = input.as_bytes();
+    let mut code_spans = CodeSpans::new(input);
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
     while i < input.len() {
@@ -239,7 +240,7 @@ fn replace_note_links(input: &str, esc: &mut Vec<String>) -> String {
             out.push_str(&input[i..i + 1 + n]);
             i += 1 + n;
         } else if c == b'`' {
-            let end = code_span_end(input, i);
+            let end = code_spans.end(i);
             out.push_str(&input[i..end]);
             i = end;
         } else if c == b'<' {
