@@ -1,0 +1,132 @@
+// Constants of the note file format v1. The contract is docs/FORMAT.md;
+// keep this file in sync with it. Pure data: no DOM, Node or Electron APIs.
+
+/** Format version written in the `postapad` frontmatter key (FORMAT.md §7). */
+export const FORMAT_VERSION = 1;
+
+/** Frontmatter delimiter line content, without trailing spaces/tabs or line ending (§3.1). */
+export const FRONTMATTER_DELIMITER = "---";
+
+/** UTF-8 byte order mark as a decoded string; kept if present, never added (§2). */
+export const BOM = "﻿";
+
+/** Line ending used for new files (§2.2). */
+export const DEFAULT_LINE_ENDING = "\n";
+
+/** Known frontmatter keys in canonical write order (§3.4). */
+export const NOTE_KEYS = [
+  "id",
+  "created",
+  "updated",
+  "title",
+  "topics",
+  "color",
+  "shape",
+  "code",
+  "pinned",
+  "archived",
+  "source",
+  "postapad",
+] as const;
+
+/** Keys every note created or adopted by Postapad gets (§3.4, §4). */
+export const REQUIRED_WRITE_KEYS = ["id", "created", "updated", "postapad"] as const;
+
+/** Note colors defined in v1; the first is the default (§3.6). */
+export const NOTE_COLORS = [
+  "yellow",
+  "orange",
+  "red",
+  "pink",
+  "purple",
+  "blue",
+  "teal",
+  "green",
+  "gray",
+] as const;
+export const DEFAULT_NOTE_COLOR = "yellow";
+
+/** Note shapes defined in v1; the first is the default (§3.6). */
+export const NOTE_SHAPES = ["square", "rounded", "circle"] as const;
+export const DEFAULT_NOTE_SHAPE = "square";
+
+/** ULID: 26 Crockford base32 chars, first char 0-7 (§4). Case-insensitive. */
+export const ULID_PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;
+export const ULID_LENGTH = 26;
+
+/**
+ * RFC 3339 date-time with seconds and explicit offset (§3.3).
+ * Fractional seconds accepted on read; Postapad writes whole seconds.
+ */
+export const DATE_TIME_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** Note file extension; matched case-insensitively on read, written lower case (§5.1). */
+export const NOTE_EXTENSION = ".md";
+
+/** Postapad's own folder at the vault root; never contains notes (§5.1). */
+export const VAULT_META_DIR = ".postapad";
+
+/** Reserved for attachments at the vault root; never a group (§5.1). */
+export const ATTACHMENTS_DIR = "attachments";
+
+/** Separator of group paths and vault paths (§5.2). */
+export const PATH_SEPARATOR = "/";
+
+/** File naming strategies (§5.3). Values are what the vault setting stores. */
+export const FILENAME_STRATEGIES = ["title", "title-id", "date-title", "id"] as const;
+export const DEFAULT_FILENAME_STRATEGY = "title";
+export const DEFAULT_RENAME_ON_TITLE_CHANGE = true;
+
+/** Separator between title and id8 in the `title-id` strategy (§5.3). */
+export const TITLE_ID_SEPARATOR = "--";
+/** Number of trailing id characters used by the `title-id` strategy (§5.3). */
+export const ID8_LENGTH = 8;
+
+/** Fallback title and file name stem; never localized (§3.5, §5.3). */
+export const UNTITLED = "Untitled";
+
+/** Maximum file name stem length in UTF-8 bytes, before collision suffix (§5.3). */
+export const FILENAME_MAX_STEM_BYTES = 100;
+
+/**
+ * A run of characters replaced by FILENAME_REPLACEMENT (§5.3 step 2).
+ * Not global (a shared global RegExp is stateful); to replace all runs use
+ * `new RegExp(FILENAME_FORBIDDEN_CHARS.source, "gu")`.
+ */
+export const FILENAME_FORBIDDEN_CHARS = /[<>:"/\\|?*\u0000-\u001F\u007F]+/u;
+export const FILENAME_REPLACEMENT = "-";
+
+/** Windows reserved device names, compared case-insensitively (§5.3 step 6). */
+export const WINDOWS_RESERVED_NAMES = [
+  "CON",
+  "PRN",
+  "AUX",
+  "NUL",
+  "COM1",
+  "COM2",
+  "COM3",
+  "COM4",
+  "COM5",
+  "COM6",
+  "COM7",
+  "COM8",
+  "COM9",
+  "LPT1",
+  "LPT2",
+  "LPT3",
+  "LPT4",
+  "LPT5",
+  "LPT6",
+  "LPT7",
+  "LPT8",
+  "LPT9",
+] as const;
+/** Appended to a stem that is a Windows reserved name (§5.3 step 6). */
+export const RESERVED_NAME_SUFFIX = "_";
+
+/** Collision suffix: ` (2)`, ` (3)`, ... before the extension (§5.3). */
+export const collisionSuffix = (n: number): string => ` (${n})`;
+
+/** Strikethrough marker wrapping a resolved label: `~~[name]~~` (§6.2). */
+export const LABEL_RESOLVED_MARKER = "~~";

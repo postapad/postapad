@@ -1,0 +1,51 @@
+# Format v1 fixtures
+
+Sample note files for the contract in [`docs/FORMAT.md`](../../docs/FORMAT.md). All content is invented.
+
+**These files are byte-exact.** `.gitattributes` marks `fixtures/**` as `-text`, so git never converts their line endings. Do not open and re-save them in an editor that changes line endings, adds a BOM, normalizes Unicode or adds a final newline. To change one, edit it with a tool that writes exact bytes and review the diff in hex.
+
+Every file must round-trip: `serialize(parse(bytes)) === bytes`.
+
+## expected.json
+
+What a v1 reader must get from each fixture:
+
+| Field | Meaning |
+| --- | --- |
+| `frontmatter` | `none`, `valid` or `invalid` (FORMAT.md §3.1–3.2) |
+| `id` | The note id, or `null` when the note is unadopted (§4) |
+| `bom`, `finalNewline` | Whether the file has a BOM / ends with a line ending |
+| `lineEnding` | First line ending in the file (`lf`, `crlf`, `cr`; `lf` if none): the ending for inserted lines (§2.2) |
+| `segments` | Lengths in UTF-16 code units of `bom`, `open`, `yaml`, `close`, `body` (the `NoteSource` split in `packages/core/src/format/types.ts`); they sum to the decoded text length |
+| `unknownKeys` | Top-level keys not in §3.3, in file order |
+| `invalidKeys` | Known keys with wrong-typed values (§3.3) |
+| `readOnly` | `null` or the reason the file must not be rewritten |
+| `displayTitle` | Title per §3.5 |
+| `topics` | Parsed topics, when the fixture has them |
+| `labels` | Labels in body order, using the top-level `labelSet` (§6.2) |
+
+## Fixtures
+
+| File | Purpose |
+| --- | --- |
+| `basic.md` | Every common known key in canonical order, LF. Baseline round trip. |
+| `korean.md` | Korean title, topics and body (NFC), an open and a resolved label, task items. |
+| `nfd.md` | Hangul in NFD (decomposed) in title and body, next to NFC text. Must stay NFD; never normalized. |
+| `dashes-in-body.md` | `---` in the body: thematic break, setext underline, inside a fenced block, and a later frontmatter-looking block. None is frontmatter. |
+| `unclosed-fence.md` | Code fence never closed; `---`, a label and a heading after it are code. Must not be closed or altered. |
+| `crlf.md` | CRLF everywhere, including frontmatter. Kept as CRLF; inserted lines use CRLF. |
+| `mixed-line-endings.md` | LF frontmatter; body mixes CRLF, LF and one lone CR. All kept; inserted lines use LF. |
+| `no-frontmatter.md` | Plain Markdown from another app. Unadopted; reading never adds frontmatter. |
+| `empty.md` | Zero bytes. Unadopted, empty body, title `Untitled`. |
+| `unknown-keys.md` | Unknown keys (nested map, block list, quoted key, block scalar, `group`), comments, out-of-order known keys, block-style `topics`, a trailing comment, `[[...]]` text. All kept byte-exact. |
+| `bom.md` | UTF-8 BOM before the frontmatter. BOM kept; frontmatter still recognized. |
+| `no-trailing-newline.md` | Last body line has no line ending. Stays without one. |
+| `frontmatter-only.md` | Frontmatter, empty body, closing `---` is the last line without a newline. |
+| `empty-frontmatter.md` | `---` directly followed by `---`. Valid, no keys, unadopted. |
+| `thematic-break-start.md` | Line 1 is `---` with no closing line: no frontmatter. |
+| `invalid-frontmatter.md` | Thematic break + setext heading from another app: looks like frontmatter but the YAML is a scalar. Invalid, kept, never adopted. |
+| `duplicate-keys.md` | Duplicate YAML key: invalid frontmatter, kept byte-exact. |
+| `invalid-values.md` | Known keys with wrong-typed values (`pinned: yes`, `code: 3`, date without time, ...). Kept, behave as absent; unadopted because `id` is invalid. Unknown color/shape names are valid. |
+| `future-version.md` | `postapad: 2`: read-only, never rewritten. |
+| `code-mode.md` | Whole note in code mode (`code: python`), unfenced code body. |
+| `labels.md` | Labels with label set {중요, 긴급, idea}: open, resolved, inside a wider strikethrough, and non-label contexts (code span/block, link, image, escaped, undefined name, task marker). |

@@ -1,0 +1,490 @@
+{
+  "labelSet": [
+    "중요",
+    "긴급",
+    "idea"
+  ],
+  "fixtures": [
+    {
+      "file": "basic.md",
+      "purpose": "Every common known key in canonical order, LF. Baseline round trip.",
+      "frontmatter": "valid",
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 214,
+        "close": 4,
+        "body": 52
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Weekend plan",
+      "topics": [
+        "home",
+        "weekend"
+      ]
+    },
+    {
+      "file": "korean.md",
+      "purpose": "Korean title, topics and body (NFC), labels and a resolved label, task items.",
+      "frontmatter": "valid",
+      "id": "01JFD4A1B2C3D4E5F6G7H8J9KM",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 144,
+        "close": 4,
+        "body": 119
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "장보기 목록",
+      "topics": [
+        "생활",
+        "주말"
+      ],
+      "labels": [
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        }
+      ]
+    },
+    {
+      "file": "nfd.md",
+      "purpose": "Hangul in NFD (decomposed jamo) in title and body. Must stay NFD byte-exact; never normalized.",
+      "frontmatter": "valid",
+      "id": "01JFDGJ2M4P6R8T0W2Y4A6C8E0",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 137,
+        "close": 4,
+        "body": 62
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "맥에서 쓴 메모"
+    },
+    {
+      "file": "dashes-in-body.md",
+      "purpose": "`---` in the body: thematic break, setext underline, inside a fenced block, and a later frontmatter-looking block. None of them is frontmatter.",
+      "frontmatter": "valid",
+      "id": "01JFD5N0P1Q2R3S4T5V6W7X8YZ",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 103,
+        "close": 4,
+        "body": 122
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Intro paragraph."
+    },
+    {
+      "file": "unclosed-fence.md",
+      "purpose": "Code fence opened and never closed; `---`, a label and a heading after it are code. Must not be closed or altered.",
+      "frontmatter": "valid",
+      "id": "01JFD6M2K8R4T6V8X0Z2B4D6F8",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 113,
+        "close": 4,
+        "body": 104
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Before the fence.",
+      "labels": []
+    },
+    {
+      "file": "crlf.md",
+      "purpose": "CRLF everywhere, including frontmatter. Must round-trip with CRLF kept; inserted lines use CRLF.",
+      "frontmatter": "valid",
+      "id": "01JFD9B5C7D9E1F3G5H7J9K1M3",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 138,
+        "close": 5,
+        "body": 91
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Windows memo"
+    },
+    {
+      "file": "mixed-line-endings.md",
+      "purpose": "LF frontmatter, body mixing CRLF, LF and one lone CR. All kept as-is; inserted lines use LF (first ending).",
+      "frontmatter": "valid",
+      "id": "01JFDAC6E8G0J2M4P6R8T0W2Y4",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 113,
+        "close": 4,
+        "body": 115
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "First line ends with CRLF."
+    },
+    {
+      "file": "no-frontmatter.md",
+      "purpose": "Plain Markdown from another app. Unadopted (no id); reading never adds frontmatter.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 0,
+        "yaml": 0,
+        "close": 0,
+        "body": 69
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Grocery notes"
+    },
+    {
+      "file": "empty.md",
+      "purpose": "Zero bytes. Unadopted note with empty body; title falls back to `Untitled`.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 0,
+        "yaml": 0,
+        "close": 0,
+        "body": 0
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Untitled"
+    },
+    {
+      "file": "unknown-keys.md",
+      "purpose": "Unknown keys (nested map, block list, quoted key, block scalar, `group`), comments, out-of-order known keys, block-style `topics`, trailing comment. All kept byte-exact.",
+      "frontmatter": "valid",
+      "id": "01JFD7H3J5K7M9N1P3Q5R7S9TV",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 399,
+        "close": 4,
+        "body": 33
+      },
+      "unknownKeys": [
+        "aliases",
+        "plugin-data",
+        "quoted key",
+        "summary",
+        "group"
+      ],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Reading list",
+      "topics": [
+        "reading",
+        "책"
+      ]
+    },
+    {
+      "file": "bom.md",
+      "purpose": "UTF-8 BOM before the frontmatter. BOM kept; frontmatter still recognized.",
+      "frontmatter": "valid",
+      "id": "01JFDBD7F9H1K3N5Q7S9V1X3Z5",
+      "bom": true,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 1,
+        "open": 4,
+        "yaml": 113,
+        "close": 4,
+        "body": 38
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Saved by an editor that writes a BOM."
+    },
+    {
+      "file": "no-trailing-newline.md",
+      "purpose": "Last body line has no line ending. Must stay without one.",
+      "frontmatter": "valid",
+      "id": "01JFDCE8G0J2M4P6R8T0W2Y4A6",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 113,
+        "close": 4,
+        "body": 37
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "First line."
+    },
+    {
+      "file": "frontmatter-only.md",
+      "purpose": "Frontmatter, empty body, closing `---` is the last line without a newline.",
+      "frontmatter": "valid",
+      "id": "01JFDDF9H1K3N5Q7S9V1X3Z5B7",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 113,
+        "close": 3,
+        "body": 0
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Untitled"
+    },
+    {
+      "file": "empty-frontmatter.md",
+      "purpose": "Empty frontmatter block (`---` directly followed by `---`). Valid, no keys, unadopted.",
+      "frontmatter": "valid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 0,
+        "close": 4,
+        "body": 27
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Body after an empty block."
+    },
+    {
+      "file": "thematic-break-start.md",
+      "purpose": "First line is `---` with no closing line: no frontmatter, whole file is body.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 0,
+        "yaml": 0,
+        "close": 0,
+        "body": 70
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "A note that starts with a thematic break and has no second rule."
+    },
+    {
+      "file": "invalid-frontmatter.md",
+      "purpose": "Thematic break + setext heading from another app looks like frontmatter but is a YAML scalar, not a mapping: invalid, kept, never adopted.",
+      "frontmatter": "invalid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 14,
+        "close": 4,
+        "body": 22
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Discussed the budget."
+    },
+    {
+      "file": "duplicate-keys.md",
+      "purpose": "Duplicate key in YAML: invalid frontmatter, kept byte-exact, metadata treated as absent.",
+      "frontmatter": "invalid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 27,
+        "close": 4,
+        "body": 37
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Body of a note with a duplicate key."
+    },
+    {
+      "file": "invalid-values.md",
+      "purpose": "Known keys with wrong-typed values (YAML 1.1 traps like `yes`). Kept verbatim, behave as absent; note is unadopted because `id` is invalid. Unknown color/shape names are valid strings shown as default.",
+      "frontmatter": "valid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 166,
+        "close": 4,
+        "body": 6
+      },
+      "unknownKeys": [],
+      "invalidKeys": [
+        "id",
+        "created",
+        "updated",
+        "topics",
+        "code",
+        "pinned",
+        "archived"
+      ],
+      "readOnly": null,
+      "displayTitle": "2026-12-05"
+    },
+    {
+      "file": "future-version.md",
+      "purpose": "Format version higher than supported: open read-only, never rewrite.",
+      "frontmatter": "valid",
+      "id": "01JFDEG0J2M4P6R8T0W2Y4A6C8",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 135,
+        "close": 4,
+        "body": 28
+      },
+      "unknownKeys": [
+        "layout"
+      ],
+      "invalidKeys": [],
+      "readOnly": "unsupported-version",
+      "displayTitle": "Written by a newer version."
+    },
+    {
+      "file": "code-mode.md",
+      "purpose": "Whole note in code mode (`code: python`); body is unfenced code.",
+      "frontmatter": "valid",
+      "id": "01JFDFH1K3N5Q7S9V1X3Z5B7D9",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 126,
+        "close": 4,
+        "body": 44
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "def greet(name):"
+    },
+    {
+      "file": "labels.md",
+      "purpose": "Label recognition with label set {중요, 긴급, idea}: open, resolved, inside wider strikethrough, and non-label contexts (code span/block, link, image, escaped, undefined name, task marker).",
+      "frontmatter": "valid",
+      "id": "01JFD8W4X6Y8Z0A2B4C6D8E0G2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 113,
+        "close": 4,
+        "body": 315
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "[중요] open label at line start.",
+      "labels": [
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        }
+      ]
+    }
+  ]
+}
