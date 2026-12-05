@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.5.0",
+    "date": "2026-12-05",
+    "en": "New app layout: a menu bar (File, Edit, View, Help), a resizable sidebar and an editor area. Press ? for the keyboard shortcut list; Ctrl+= / Ctrl+- / Ctrl+0 change the interface size. Shortcuts are paused while you compose text with a Korean or other input method.",
+    "ko": "새로운 앱 화면 구성: 메뉴 표시줄(파일, 편집, 보기, 도움말), 너비 조절이 가능한 사이드바, 편집 영역이 추가되었습니다. ?를 누르면 키보드 단축키 목록이 열리고, Ctrl+= / Ctrl+- / Ctrl+0으로 인터페이스 크기를 바꿀 수 있습니다. 한글 등 입력기로 글자를 조합하는 동안에는 단축키가 동작하지 않습니다."
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-05",
     "en": "Postapad can now be installed as an app and keeps working without a connection. After the first visit it prepares an offline copy of itself (you will see \"Preparing offline\" and then \"Ready offline\") and asks the browser to keep your stored data from being cleared automatically.",

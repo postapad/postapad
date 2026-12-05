@@ -1,0 +1,91 @@
+// Built-in commands and menus for the app shell. Features register their own commands where they live.
+import { t } from "../i18n";
+import { getSettings, setSettings, uiScaleAvailable } from "../settings";
+import { stepScale } from "./keymap";
+import { registerCommand, registerMenu, registerMenuItems } from "./registry";
+import { setShortcutsOpen } from "./ui";
+
+export const MENU = { file: "file", edit: "edit", view: "view", help: "help" } as const;
+
+export function registerBuiltinCommands(): void {
+  registerMenu({ id: MENU.file, title: () => t("menu.file", "File"), order: 10 });
+  registerMenu({ id: MENU.edit, title: () => t("menu.edit", "Edit"), order: 20 });
+  registerMenu({ id: MENU.view, title: () => t("menu.view", "View"), order: 30 });
+  registerMenu({ id: MENU.help, title: () => t("menu.help", "Help"), order: 90 });
+
+  // Placeholders: enabled by the note list and editor features.
+  registerCommand({
+    id: "file.newNote",
+    title: () => t("cmd.file.newNote", "New note"),
+    run: () => undefined,
+    enabled: () => false,
+  });
+  registerCommand({
+    id: "edit.undo",
+    title: () => t("cmd.edit.undo", "Undo"),
+    shortcut: "Mod+Z",
+    displayOnly: true,
+    run: () => undefined,
+    enabled: () => false,
+  });
+  registerCommand({
+    id: "edit.redo",
+    title: () => t("cmd.edit.redo", "Redo"),
+    shortcut: "Mod+Shift+Z",
+    displayOnly: true,
+    run: () => undefined,
+    enabled: () => false,
+  });
+
+  registerCommand({
+    id: "view.toggleSidebar",
+    title: () => t("cmd.view.toggleSidebar", "Show sidebar"),
+    shortcut: "Mod+\\",
+    checked: () => getSettings().sidebarVisible,
+    run: () => void setSettings({ sidebarVisible: !getSettings().sidebarVisible }),
+  });
+  const zoom = (dir: 1 | -1) => () =>
+    void setSettings({ uiScale: stepScale(getSettings().uiScale, dir) });
+  registerCommand({
+    id: "view.zoomIn",
+    title: () => t("cmd.view.zoomIn", "Zoom in"),
+    shortcut: "Mod+=",
+    capture: true,
+    enabled: uiScaleAvailable,
+    run: zoom(1),
+  });
+  registerCommand({
+    id: "view.zoomOut",
+    title: () => t("cmd.view.zoomOut", "Zoom out"),
+    shortcut: "Mod+-",
+    capture: true,
+    enabled: uiScaleAvailable,
+    run: zoom(-1),
+  });
+  registerCommand({
+    id: "view.zoomReset",
+    title: () => t("cmd.view.zoomReset", "Reset zoom"),
+    shortcut: "Mod+0",
+    capture: true,
+    enabled: uiScaleAvailable,
+    run: () => void setSettings({ uiScale: 1 }),
+  });
+
+  registerCommand({
+    id: "help.shortcuts",
+    title: () => t("cmd.help.shortcuts", "Keyboard shortcuts"),
+    shortcut: ["?", "Mod+/"],
+    run: () => setShortcutsOpen(true),
+  });
+
+  registerMenuItems(MENU.file, ["file.newNote"]);
+  registerMenuItems(MENU.edit, ["edit.undo", "edit.redo"]);
+  registerMenuItems(MENU.view, [
+    "view.toggleSidebar",
+    "-",
+    "view.zoomIn",
+    "view.zoomOut",
+    "view.zoomReset",
+  ]);
+  registerMenuItems(MENU.help, ["help.shortcuts"]);
+}

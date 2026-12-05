@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures";
 
-test("page loads and shows the hello text", async ({ page }) => {
+test("page loads and shows the welcome text", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Hello Postapad" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
 });
 
 test("page carries the CSP meta tag", async ({ page }) => {

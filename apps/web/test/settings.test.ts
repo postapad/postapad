@@ -45,11 +45,22 @@ describe("schema", () => {
     const s = normalizeSettings({ lang: 5, theme: "neon", filenameMode: ["x"] });
     expect(s).toEqual(DEFAULT_SETTINGS);
     expect(normalizeSettings({ lang: "ko", theme: "dark", filenameMode: "id" })).toEqual({
+      ...DEFAULT_SETTINGS,
       lang: "ko",
       theme: "dark",
       filenameMode: "id",
     });
     expect(normalizeSettings({ lang: "ko", theme: "bad" }).lang).toBe("ko");
+  });
+  it("ui scale, sidebar width and visibility are validated per field", () => {
+    expect(normalizeSettings({ uiScale: 1.25 }).uiScale).toBe(1.25);
+    expect(normalizeSettings({ uiScale: 1.3 }).uiScale).toBe(1);
+    expect(normalizeSettings({ uiScale: "2" }).uiScale).toBe(1);
+    expect(normalizeSettings({ sidebarWidth: 9999 }).sidebarWidth).toBe(520);
+    expect(normalizeSettings({ sidebarWidth: 10 }).sidebarWidth).toBe(180);
+    expect(normalizeSettings({ sidebarWidth: NaN }).sidebarWidth).toBe(260);
+    expect(normalizeSettings({ sidebarVisible: false }).sidebarVisible).toBe(false);
+    expect(normalizeSettings({ sidebarVisible: "no" }).sidebarVisible).toBe(true);
   });
   it("legacy theme id maps; prototype keys do not", () => {
     expect(normalizeSettings({ theme: "auto" }).theme).toBe("system");

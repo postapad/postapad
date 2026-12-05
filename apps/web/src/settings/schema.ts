@@ -7,6 +7,8 @@ export const SETTINGS_CORRUPT_KEY = "postapad:settings:corrupt";
 
 export const LANG_CODES = ["en", "ko"] as const; // must equal LANGS in ../i18n (tested)
 export const THEME_MODES = ["system", "light", "dark"] as const;
+export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interface size steps
+export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 
 export type LangCode = (typeof LANG_CODES)[number];
@@ -18,12 +20,19 @@ export interface Settings {
   lang: LangCode | null;
   theme: ThemeMode;
   filenameMode: FilenameMode;
+  /** Interface size factor, one of UI_SCALES. */
+  uiScale: number;
+  sidebarWidth: number;
+  sidebarVisible: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   lang: null,
   theme: "system",
   filenameMode: "title-id",
+  uiScale: 1,
+  sidebarWidth: SIDEBAR_WIDTH.default,
+  sidebarVisible: true,
 };
 
 /** Renamed option ids: never drop an old id, add a row here. */
@@ -31,6 +40,11 @@ export const LEGACY_THEMES: Readonly<Record<string, ThemeMode>> = { auto: "syste
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
   typeof v === "string" && (list as readonly string[]).includes(v);
+
+export const clampSidebarWidth = (w: number): number =>
+  Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, Math.round(w)));
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 export type RawSettings = Record<string, unknown>;
 
@@ -64,6 +78,12 @@ export function normalizeSettings(raw: RawSettings): Settings {
     lang: oneOf(LANG_CODES, raw.lang) ? raw.lang : d.lang,
     theme,
     filenameMode: oneOf(FILENAME_MODES, raw.filenameMode) ? raw.filenameMode : d.filenameMode,
+    uiScale:
+      isNum(raw.uiScale) && (UI_SCALES as readonly number[]).includes(raw.uiScale)
+        ? raw.uiScale
+        : d.uiScale,
+    sidebarWidth: isNum(raw.sidebarWidth) ? clampSidebarWidth(raw.sidebarWidth) : d.sidebarWidth,
+    sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
   };
 }
 
