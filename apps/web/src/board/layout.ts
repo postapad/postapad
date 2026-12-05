@@ -1,5 +1,5 @@
 // Pure, DOM-free layout of the sticky board: card size, default places, moving, clamping, stacking order and
-// the pruning rule. Positions are per device (D-022); nothing here touches a note.
+// the pruning rule. Positions are per device, never stored in note files; nothing here touches a note.
 
 export const CARD_W = 208;
 export const CARD_H = 176;

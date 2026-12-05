@@ -1,6 +1,6 @@
 // Device-local state of the sticky board: where each card sits, and whether the board is shown. Places live in
-// localStorage under a `postapad:` key (I-2) and never in a note (D-022). Only places of notes that no longer
-// exist are pruned; no note is ever touched (I-4). Whether the board is open is in memory, like the backlinks.
+// localStorage under a `postapad:` key (store names are prefixed) and never in a note (per device, never stored
+// in note files). Only places of notes that no longer exist are pruned; this never deletes note data. Whether the board is open is in memory, like the backlinks.
 import {
   bringToFront as front,
   parsePositions,
