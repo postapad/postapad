@@ -2,23 +2,18 @@
 // English lives only in the t() calls in code. en.json is generated for translators and tools and is never loaded.
 // Dependency-free: components re-render on language change via useLang() below.
 import { useEffect, useState } from "preact/hooks";
+import { readSettings, setSettings } from "../settings/store";
 
 export const LANGS = ["en", "ko"] as const; // keep in sync with scripts/i18n-extract.mjs LANGS
 export type Lang = (typeof LANGS)[number];
 type Dict = Record<string, string>;
 
-const SETTINGS_KEY = "postapad:settings"; // prefixed: localStorage is shared by every app on the origin
-
 const isLang = (v: unknown): v is Lang =>
   typeof v === "string" && (LANGS as readonly string[]).includes(v);
 
 function storedLang(): Lang | null {
-  try {
-    const v = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "null")?.lang;
-    return isLang(v) ? v : null;
-  } catch {
-    return null;
-  }
+  const v = readSettings().lang;
+  return isLang(v) ? v : null;
 }
 
 /** Stored choice, else the first supported browser language (base subtag), else English. */
@@ -34,21 +29,9 @@ export function detectLang(): Lang {
   return "en";
 }
 
-/** Merge into the settings JSON so other settings fields survive. */
+/** Persist through the settings store (same key; other fields and unknown keys survive). */
 function persistLang(l: Lang): void {
-  try {
-    let obj: Record<string, unknown> = {};
-    try {
-      const parsed = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "null");
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) obj = parsed;
-    } catch {
-      /* corrupt: start fresh */
-    }
-    obj.lang = l;
-    globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify(obj));
-  } catch {
-    /* storage unavailable: the choice will not persist */
-  }
+  setSettings({ lang: l });
 }
 
 // One dynamic import per language => the bundler emits one chunk each. English is never imported.

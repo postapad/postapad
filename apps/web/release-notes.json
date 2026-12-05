@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.2",
+    "date": "2026-12-05",
+    "en": "Settings are now stored in one validated place. Your language choice is kept as before, and unrecognized or damaged settings are preserved instead of erased.",
+    "ko": "설정이 검증되는 한 곳에 저장됩니다. 언어 선택은 이전처럼 유지되며, 알 수 없거나 손상된 설정은 지워지지 않고 보존됩니다."
+  },
+  {
     "version": "0.2.1",
     "date": "2026-12-05",
     "en": "Added a Content Security Policy: the app now refuses to load scripts, styles, fonts or connections from anywhere other than its own address.",

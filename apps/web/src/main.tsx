@@ -1,5 +1,8 @@
 import { render } from "preact";
 import { t, useLang } from "./i18n";
+import { startSettingsEffects } from "./settings";
+
+startSettingsEffects();
 
 function App() {
   useLang(); // re-render when the language changes
