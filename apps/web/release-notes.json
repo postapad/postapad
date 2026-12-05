@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.31.0",
+    "date": "2026-12-05",
+    "en": "Note search understands operators: label:name, topic:name, color:red, after:2026-01-15, before:2026-02, is:archived, is:pinned and has:attachment. Put a minus before an operator to exclude (-label:done) and quotes around values with spaces. Unknown operators are searched as plain text. The ? button next to the search box lists them.",
+    "ko": "노트 검색에서 label:이름, topic:이름, color:red, after:2026-01-15, before:2026-02, is:archived, is:pinned, has:attachment 연산자를 쓸 수 있습니다. 연산자 앞에 -를 붙이면 제외하고(-label:완료), 공백이 있는 값은 따옴표로 묶습니다. 알 수 없는 연산자는 일반 글자로 검색합니다. 검색창 옆 ? 버튼에서 목록을 볼 수 있습니다."
+  },
+  {
     "version": "0.30.0",
     "date": "2026-12-05",
     "en": "New sticky board on desktop: View > Show sticky board lays your pinned notes out as cards in their color and shape, with the title and first lines. Drag a card, or focus it and use the arrow keys (Shift for bigger steps) to move it; click or press Enter to open the note. Card positions are remembered on this device only and are not written to your notes. The board is hidden on phones, tablets and narrow windows.",

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.16.0",
+    "date": "2026-12-05",
+    "en": "Added a search query parser with the operators label:, topic:, color:, after:, before:, is: and has:, negation with a leading minus, quoted values and local-time dates with optional offsets.",
+    "ko": "label:, topic:, color:, after:, before:, is:, has: 연산자, 앞에 붙이는 빼기(-) 제외, 따옴표 값, 오프셋을 지원하는 현지 시간 날짜를 해석하는 검색어 파서를 추가했습니다."
+  },
+  {
     "version": "0.15.1",
     "date": "2026-12-05",
     "en": "Note titles and labels stay fast when a heading or a table divider line ends in a very long run of spaces. A table divider line indented by four or more spaces no longer starts a table (as in other Markdown apps), so labels on those lines count.",

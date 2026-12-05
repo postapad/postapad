@@ -449,8 +449,42 @@ function EmptyState({
   );
 }
 
+/** Lists the search operators; opened from the "?" button next to the search box. */
+function SearchHelp() {
+  const rows: readonly [string, string][] = [
+    ["label:중요", t("sidebar.search.help.label", "Notes with the label [name]")],
+    ["topic:home", t("sidebar.search.help.topic", "Notes with the topic")],
+    ["color:red", t("sidebar.search.help.color", "Notes with that colour")],
+    [
+      "after:2026-01-15",
+      t("sidebar.search.help.after", "Modified on or after a date (local time)"),
+    ],
+    ["before:2026-02", t("sidebar.search.help.before", "Modified before a date")],
+    ["is:archived", t("sidebar.search.help.is", "Archived notes (or is:pinned for pinned ones)")],
+    ["has:attachment", t("sidebar.search.help.has", "Notes linking an attachment")],
+  ];
+  return (
+    <div class="search-help" data-testid="search-help">
+      <p>
+        {t(
+          "sidebar.search.help.intro",
+          'Combine words with operators. Put - before an operator to exclude, and quotes around values with spaces, e.g. -label:done topic:"my topic".',
+        )}
+      </p>
+      <ul>
+        {rows.map(([example, text]) => (
+          <li key={example}>
+            <code>{example}</code> {text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function Sidebar() {
   useLang();
+  const [helpOpen, setHelpOpen] = useState(false);
   const st = useNotes();
   const list = visibleNotes();
   const counts = viewCounts();
@@ -461,6 +495,17 @@ export function Sidebar() {
     <>
       <div class="sidebar-head">
         <SearchBox />
+        <button
+          type="button"
+          class="view-tab"
+          data-testid="search-help-toggle"
+          aria-expanded={helpOpen}
+          aria-label={t("sidebar.search.help.toggle", "Search operators")}
+          title={t("sidebar.search.help.toggle", "Search operators")}
+          onClick={() => setHelpOpen(!helpOpen)}
+        >
+          ?
+        </button>
         <IconButton
           icon="plus"
           label={t("cmd.file.newNote", "New note")}
@@ -469,6 +514,7 @@ export function Sidebar() {
           onClick={() => void runCommand("file.newNote")}
         />
       </div>
+      {helpOpen && <SearchHelp />}
       <div class="sidebar-bar">
         <div class="sidebar-views" role="group" aria-label={t("sidebar.views", "Show")}>
           {VIEWS.map((v) => (

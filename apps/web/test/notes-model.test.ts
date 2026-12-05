@@ -7,6 +7,7 @@ import {
   entryFromSummary,
   formatModified,
   inView,
+  type NoteView,
   normalizeForSearch,
   parseQuery,
   selectNotes,
@@ -167,7 +168,12 @@ describe("entries from summaries", () => {
     const [sum] = await b.list();
     const quick = entryFromSummary(sum!);
     const full = buildEntry(await b.read(id));
-    expect({ ...quick, haystack: full.haystack }).toEqual(full);
+    expect({
+      ...quick,
+      haystack: full.haystack,
+      labels: full.labels,
+      hasAttachment: full.hasAttachment,
+    }).toEqual(full);
     expect(quick.haystack).toBeNull();
     expect(withText(quick, text)).toEqual(full);
     expect(entryFromSummary({ ...sum!, title: null }).untitled).toBe(true);
@@ -175,9 +181,79 @@ describe("entries from summaries", () => {
 
   it("an entry without search text matches on its title only", async () => {
     const full = await entry("# Plan\nbody words");
-    const quick: NoteEntry = { ...full, haystack: null };
+    const quick: NoteEntry = { ...full, haystack: null, labels: null, hasAttachment: null };
     expect(selectNotes([quick], "notes", "modified", "plan")).toEqual([quick]);
     expect(selectNotes([quick], "notes", "modified", "words")).toEqual([]);
     expect(selectNotes([full], "notes", "modified", "words")).toEqual([full]);
+  });
+});
+
+describe("search operators", () => {
+  const ids = (list: NoteEntry[]) => list.map((e) => e.id).sort();
+
+  it("filters by label, topic, colour, flags and dates", async () => {
+    const a = await entry(
+      "# A\n[중요] see ![i](attachments/x/a.png)",
+      { pinned: true },
+      Date.UTC(2026, 0, 10),
+    );
+    const b = await entry("# B\n~~[긴급]~~ text", {}, Date.UTC(2026, 5, 10));
+    const c = await entry("# C\nplain", { archived: true }, Date.UTC(2026, 5, 11));
+    const all = [a, b, c];
+    const q = (s: string, view: NoteView = "notes") => ids(selectNotes(all, view, "modified", s));
+    expect(q("label:중요")).toEqual([a.id]);
+    expect(q("-label:중요")).toEqual([b.id]);
+    expect(q("label:긴급 text")).toEqual([b.id]);
+    expect(q("has:attachment")).toEqual([a.id]);
+    expect(q("is:pinned")).toEqual([a.id]);
+    expect(q("is:archived")).toEqual([c.id]);
+    expect(q("after:2026-03-01")).toEqual([b.id]);
+    expect(q("before:2026-03-01")).toEqual([a.id]);
+    expect(q("color:yellow")).toEqual(ids([a, b]));
+    expect(q("unknown:op")).toEqual([]);
+  });
+
+  it("filters by topic", async () => {
+    const b = new MemoryBackend({ now: () => 1000 });
+    const id = ulid();
+    await b.create(
+      createNoteText(
+        {
+          id,
+          created: "2026-01-01T00:00:00Z",
+          updated: "2026-01-01T00:00:00Z",
+          topics: ["Home", "주말"],
+        },
+        "x",
+      ),
+    );
+    const e = buildEntry(await b.read(id));
+    expect(selectNotes([e], "notes", "modified", "topic:home")).toEqual([e]);
+    expect(selectNotes([e], "notes", "modified", "topic:주말")).toEqual([e]);
+    expect(selectNotes([e], "notes", "modified", "-topic:home")).toEqual([]);
+  });
+
+  it("stays fast on 10k entries with operators", async () => {
+    const base = await entry("x");
+    const many: NoteEntry[] = Array.from({ length: 10_000 }, (_, i) => ({
+      ...base,
+      id: `N${i}`,
+      haystack: `title ${i}\nlorem ipsum dolor ${i}`,
+      labels: i % 3 === 0 ? ["중요"] : [],
+      topics: i % 5 === 0 ? ["home"] : [],
+      hasAttachment: i % 7 === 0,
+      modified: i * 86_400_000,
+    }));
+    const t0 = performance.now();
+    const r = selectNotes(
+      many,
+      "notes",
+      "modified",
+      "label:중요 -topic:home has:attachment after:1980-01-01 dolor",
+    );
+    const ms = performance.now() - t0;
+    console.log(`perf operators 10k: ${ms.toFixed(1)} ms, ${r.length} hits`);
+    expect(ms).toBeLessThan(300);
+    expect(r.length).toBeGreaterThan(0);
   });
 });

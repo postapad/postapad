@@ -8,3 +8,4 @@ export * from "./settings/index";
 export function greeting(name: string): string {
   return `Hello ${name}`;
 }
+export * from "./search/index";

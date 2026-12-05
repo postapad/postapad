@@ -1,8 +1,13 @@
 // Pure, DOM-free model of the note list: index entries, views, sort and search.
 // Built from stored notes; the UI and the store only call these functions.
 import {
+  extractSearchFields,
   findLinks,
+  matchesSearchFilters,
   noteColor,
+  noteTopics,
+  parseSearchQuery,
+  topicKey,
   noteShape,
   splitNoteSource,
   UNTITLED,
@@ -43,6 +48,11 @@ export interface NoteEntry {
   color: NoteColor;
   shape: NoteShape;
   archived: boolean;
+  /** `topicKey` of each topic (for the `topic:` operator). */
+  topics: readonly string[];
+  /** Folded `[label]` names in the body and whether it links an attachment; `null` until indexed. */
+  labels: readonly string[] | null;
+  hasAttachment: boolean | null;
   /** The note may not be rewritten (cannot be pinned/archived). */
   readOnly: boolean;
 }
@@ -85,6 +95,9 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
     color: noteColor(known),
     shape: noteShape(known),
     archived: known.archived === true,
+    topics: noteTopics(known).map(topicKey),
+    labels: null,
+    hasAttachment: null,
     readOnly: sum.readOnly !== null,
   };
 }
@@ -103,8 +116,14 @@ export function indexText(
   text: string,
 ): { entry: NoteEntry; links: readonly NoteLink[] } {
   const body = splitNoteSource(text).body;
+  const fields = extractSearchFields(body);
   return {
-    entry: { ...entry, haystack: entry.titleKey + "\n" + normalizeForSearch(body) },
+    entry: {
+      ...entry,
+      haystack: entry.titleKey + "\n" + normalizeForSearch(body),
+      labels: fields.labels,
+      hasAttachment: fields.hasAttachment,
+    },
     links: findLinks(body).notes,
   };
 }
@@ -165,10 +184,21 @@ export function selectNotes(
   query: string,
   pinnedOnly = false,
 ): NoteEntry[] {
-  const terms = parseQuery(query);
+  const { terms, filters } = parseSearchQuery(query);
+  // `is:archived` looks into the archive even from the notes view.
+  const wantsArchived = filters.some(
+    (f) => f.kind === "is" && f.value === "archived" && !f.negated,
+  );
+  const effView: NoteView = view === "notes" && wantsArchived ? "archive" : view;
   const out: NoteEntry[] = [];
   for (const e of entries)
-    if (inView(e, view) && (!pinnedOnly || e.pinned) && matchesTerms(e, terms)) out.push(e);
+    if (
+      inView(e, effView) &&
+      (!pinnedOnly || e.pinned) &&
+      matchesTerms(e, terms) &&
+      (filters.length === 0 || matchesSearchFilters(filters, e))
+    )
+      out.push(e);
   const sorted = sortEntries(out, sort);
   if (terms.length === 0) return sorted;
   const hits: NoteEntry[] = [];
