@@ -143,10 +143,9 @@ pub fn strip_stamps(text: &str) -> String {
     let mut i = 0;
     while i < text.len() {
         let c = b[i];
-        if c == b'\\' {
-            let n = text[i + 1..].chars().next().map_or(0, char::len_utf8);
-            out.push_str(&text[i..i + 1 + n]);
-            i += 1 + n;
+        if c == b'\\' && b.get(i + 1).is_some_and(u8::is_ascii_punctuation) {
+            out.push_str(&text[i..i + 2]);
+            i += 2;
         } else if c == b'`' {
             let end = code_spans.end(i);
             out.push_str(&text[i..end]);

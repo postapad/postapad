@@ -94,12 +94,18 @@ export function toggleCheckboxChanges(
     if (item.leftover) {
       stamped = { from: item.leftover.timeFrom, to: item.leftover.to, insert: at };
     } else {
+      const blankBefore = (p: number): boolean => body[p - 1] === " " || body[p - 1] === "\t";
       let tail = item.lineEnd;
-      while (tail > item.offset + 1 && (body[tail - 1] === " " || body[tail - 1] === "\t")) tail--;
+      while (tail > item.offset + 1 && blankBefore(tail)) tail--;
       if (tail === item.lineEnd) {
         let n = 0;
         while (tail - n > item.offset + 2 && body[tail - n - 1] === "\\") n++;
-        if (n % 2 === 1) tail--;
+        if (n % 2 === 1) {
+          // Before the hard-break backslash and the spaces and tabs before it, so that the stamp
+          // starts at the space it writes and unchecking gives back the original bytes.
+          tail--;
+          while (tail > item.offset + 2 && blankBefore(tail)) tail--;
+        }
       }
       stamped = { from: tail, to: tail, insert: ` ${STAMP_MARK} ${at}` };
     }

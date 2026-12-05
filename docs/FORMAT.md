@@ -194,7 +194,7 @@ When `title` is absent, invalid or blank, the display title is taken from the fi
 1. its first line of text, with inline markup removed and trimmed (task list markers are not text; label brackets are), else
 2. `Untitled` (also for an empty body).
 
-Resolve stamps (§6.4) are not title text: before inline markup is removed, every text outside code spans that has the syntax of a stamp is removed with its leading spaces and tabs, whether or not it belongs to an item (so the rule needs no label set): `- [x] buy milk ✅ 2026-12-05T14:02:11+09:00` gives `buy milk`.
+Resolve stamps (§6.4) are not title text: before inline markup is removed, every text outside code spans that has the syntax of a stamp is removed with its leading spaces and tabs, whether or not it belongs to an item (so the rule needs no label set): `- [x] buy milk ✅ 2026-12-05T14:02:11+09:00` gives `buy milk`. The spaces after a task list marker count as leading spaces here (`- [x] ✅ 2026-12-05` has no title text, like `- [ ] `), and a backslash escapes only ASCII punctuation (in `C:\ ✅ 2026-12-05` the space after the backslash starts a stamp).
 
 A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. An embed `![[name]]` (§6.5) counts as its name. A link or embed inside a code span is not one.
 
@@ -451,21 +451,21 @@ Text inside a code span is never a stamp.
 **Which item a stamp belongs to.**
 
 - **Label.** A stamp that starts right after the closing `~~` of a label resolved with exactly `~~[name]~~` (§6.2) belongs to that label.
-- **Checkbox.** On the line of a checked task list marker (`[x]`, `[X]`), the last stamp of the line belongs to the checkbox when nothing follows it but spaces and tabs, or a single `\` that ends the line (a hard line break), and it does not start right after `~~`. (A stamp right after `~~` can belong to a label, so it never belongs to a checkbox, whatever the label set.)
+- **Checkbox.** On the line of a checked task list marker (`[x]`, `[X]`), the last stamp of the line belongs to the checkbox when nothing follows it but spaces and tabs, optionally followed by a single `\` that ends the line (a hard line break), and it does not start right after `~~`. (A stamp right after `~~` can belong to a label, so it never belongs to a checkbox, whatever the label set.)
 - Every other stamp is text: one after an open label or an unchecked checkbox (a *left-over* stamp), one followed by more text, one after a wider strikethrough (`~~[a] and [b]~~ ✅ …`).
 
 An item has at most one stamp. Its **resolve time** is the stamp's time as written. A resolved item without a stamp (resolved before stamps existed, by another app, by typing, or with stamps turned off) has no known time; Postapad shows no time for it and never adds one later. Open items have no resolve time.
 
 **Writing.** Only the commands that check, uncheck, resolve and unresolve (clicking a checkbox, the check command, the label commands, the label and checkbox views) write or remove stamps. Typing, loading, saving, scanning and switching modes never do.
 
-- **Checking** writes the `x` (§6.1) and inserts a space, `✅`, a space and the current time (a date-time written as in §3.3) at the end of the task line, before its tail: the trailing spaces and tabs of the line, or, when there are none and the line ends in an odd number of backslashes, the last backslash.
+- **Checking** writes the `x` (§6.1) and inserts a space, `✅`, a space and the current time (a date-time written as in §3.3) at the end of the task line, before its tail: the trailing spaces and tabs of the line, or, when there are none and the line ends in an odd number of backslashes, the last backslash and the spaces and tabs before it (`- [ ] milk \` gives `- [x] milk ✅ <time> \`). The tail never reaches back over the task list marker (`- [ ] ` gives `- [x] ✅ <time> `), so the stamp always starts with the space it writes.
 - **Resolving** writes `~~[name]~~` (§6.2) and inserts a space, `✅`, a space and the current time right after the closing `~~`.
-- A left-over stamp where the new one would go (the last stamp before the tail of the task line, or a stamp right after the label) gets the new time instead: only its time text is replaced.
+- A left-over stamp where the new one would go (the last stamp before the tail of the task line, or a stamp right after the label) gets the new time instead: only its time text is replaced. The checkbox's own stamp is not a left-over stamp of a label before it: resolving `[idea]` in `- [x] pay [idea] ✅ 2026-12-04` inserts a new stamp after the `~~`, and the checkbox keeps its own.
 - **Unchecking** and **unresolving** remove the item's stamp, from its first space or tab to the end of its time, together with the state change.
 - A stamp is written, replaced or removed only if the result reads back with the item in its new state and its new stamp (or none) and every other checkbox and label with its state and stamp unchanged. Otherwise only the state changes (§6.1, §6.2), and a stamp that could not be removed stays as text. For example, checking `- [ ] pick up ~~[중요]~~` writes only the `x`, because a stamp there would belong to the label; resolving `[idea]x` writes only `~~[idea]~~x`, because the stamp would be followed by a letter.
 - **Stamps off.** Stamps are a device setting, on by default. When it is off, checking and resolving write only the state, and a left-over stamp where the new one would go then reads as the item's. Unchecking and unresolving still remove the item's stamp.
 
-Checking an item and unchecking it again therefore gives back the original bytes, and so do resolving and unresolving.
+Checking an item and unchecking it again therefore gives back the original bytes, and so do resolving and unresolving, except where a left-over stamp was reused (it is removed with the state).
 
 **Display.** In the formatted and full-WYSIWYG modes Postapad may draw a stamp as a short time in the device's language and time zone; the file keeps the text as written. Deleting a drawn stamp deletes the whole stamp, from its first space or tab to the end of its time.
 

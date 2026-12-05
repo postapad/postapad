@@ -2,7 +2,7 @@
 // Syntax only; which item a stamp belongs to is decided by checkboxes.ts and labels.ts.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
-import { codeSpanEnds } from "../links/syntax";
+import { codeSpanEnds, isAsciiPunctuation } from "../links/syntax";
 
 /** The stamp mark, U+2705. */
 export const STAMP_MARK = "✅";
@@ -108,7 +108,7 @@ export function stripStamps(text: string): string {
   let i = 0;
   while (i < text.length) {
     const c = text[i]!;
-    if (c === "\\") {
+    if (c === "\\" && isAsciiPunctuation(text[i + 1])) {
       out += text.slice(i, i + 2);
       i += 2;
     } else if (c === "`") {

@@ -28,8 +28,10 @@ pub struct CheckboxItem {
     pub leftover: Option<StampSpan>,
 }
 
+/// What may follow a checkbox stamp: spaces and tabs, then at most one `\` (a hard line break).
 fn is_tail(rest: &str) -> bool {
-    rest.bytes().all(|c| c == b' ' || c == b'\t') || rest == "\\"
+    let rest = rest.strip_suffix('\\').unwrap_or(rest);
+    rest.bytes().all(|c| c == b' ' || c == b'\t')
 }
 
 fn in_ranges(codes: &[CodeSpanRange], pos: usize) -> bool {

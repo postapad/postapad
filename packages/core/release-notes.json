@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.23.1",
+    "date": "2026-12-06",
+    "en": "Resolve stamps: a checked task whose only text is its stamp no longer gets the stamp as its title, a stamp written next to a hard line break typed as a space and a backslash is removed exactly on uncheck, and a backslash right before a stamp no longer keeps the stamp in the title.",
+    "ko": "해결 시각 스탬프: 스탬프만 있는 체크된 할 일의 제목이 스탬프가 되지 않고, 공백과 백슬래시로 쓴 줄바꿈 옆의 스탬프가 체크 해제 때 정확히 지워지며, 공백 앞의 백슬래시 때문에 스탬프가 제목에 남지 않습니다."
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-05",
     "en": "Resolve stamps: checking a checkbox or resolving a label can record the time as ` ✅ <date-time>` next to it, unchecking or unresolving removes it, reading returns the resolve time, edits come as change lists, derived titles skip stamp text, and settings gain \"resolveStamps\" (on by default).",

@@ -75,5 +75,6 @@ Cases for FORMAT.md §6.4. The files are parse cases like the others (`stamps/ex
 | `stamps/tasks.md` | Checkbox stamps: written, date only, none, left over, followed by text, malformed, two at the end, U+FE0F, tabs and a fraction, inside a multi-line code span; hard-break backslash and trailing-space tails. |
 | `stamps/labels.md` | Label stamps: written, none, left over, date only before a comma, a label followed by Hangul or by a letter, a stamp after a wider strikethrough. |
 | `stamps/mixed.md` | A label stamp and a checkbox stamp on one task line; CRLF, no final newline. |
+| `stamps/breaks.md` | Hard breaks written as a space and a backslash: the stamp goes before the space; a task with only a hard break. |
 
 Every implementation runs the whole section (`fixtures.test.ts`, `corpus.rs`); `npm run corpus:check` checks that its inputs and outputs are parse cases and that indices are in range.

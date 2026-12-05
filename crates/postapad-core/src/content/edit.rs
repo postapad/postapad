@@ -125,7 +125,13 @@ pub fn toggle_checkbox_changes<S: AsRef<str>>(
                     n += 1;
                 }
                 if n % 2 == 1 {
+                    // Before the hard-break backslash and the spaces and tabs before it, so that
+                    // the stamp starts at the space it writes and unchecking gives back the
+                    // original bytes.
                     tail -= 1;
+                    while tail > item.offset + 2 && matches!(b[tail - 1], b' ' | b'\t') {
+                        tail -= 1;
+                    }
                 }
             }
             stamped = Some(change(tail, tail, &format!(" {STAMP_MARK} {at}")));

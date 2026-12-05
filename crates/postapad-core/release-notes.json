@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.8.1",
+    "date": "2026-12-06",
+    "en": "Resolve stamps: same fixes as the TypeScript core (title of a task with only a stamp, stamps next to a space-and-backslash hard break, a backslash before a space in titles).",
+    "ko": "해결 시각 스탬프: TypeScript 코어와 같은 수정(스탬프만 있는 할 일의 제목, 공백과 백슬래시 줄바꿈 옆의 스탬프, 제목에서 공백 앞의 백슬래시)."
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-05",
     "en": "Resolve stamps for checkboxes and labels (read, write, remove, derived title), matching the TypeScript core.",

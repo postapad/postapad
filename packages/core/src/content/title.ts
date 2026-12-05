@@ -284,6 +284,10 @@ export function stripClosingHashes(input: string): string {
 }
 
 function lineTitleText(l: ScannedLine): string {
+  if (l.taskFrom >= 0) {
+    // The space after a task marker can be a stamp's leading space (`- [x] ✅ <time>`).
+    return stripInlineMarkup(stripStamps(l.text.slice(l.taskFrom + 3)).replace(/^[ \t]+/, ""));
+  }
   let t = l.text.slice(l.inlineFrom);
   if (l.kind === "heading") t = stripClosingHashes(t);
   return stripInlineMarkup(stripStamps(t));

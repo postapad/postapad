@@ -2147,6 +2147,27 @@
             "resolvedAt": null
           }
         ]
+      },
+      {
+        "id": "breaks",
+        "purpose": "A stamp followed by spaces or tabs and one hard-break backslash belongs to the checked task.",
+        "spec": "6.4",
+        "input": "stamps/breaks.md",
+        "checkboxes": [
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-02T10:00:00+09:00"
+          }
+        ],
+        "labels": []
       }
     ],
     "edits": [
@@ -2575,6 +2596,83 @@
           }
         ],
         "output": "stamps/out/mixed-uncheck.md"
+      },
+      {
+        "id": "breaks-check-spaced",
+        "purpose": "Before a hard break written ` `, the stamp goes before the spaces, so it starts at the space it writes.",
+        "spec": "6.4",
+        "input": "stamps/breaks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/breaks-check-spaced.md"
+      },
+      {
+        "id": "breaks-check-uncheck-spaced",
+        "purpose": "Check with a stamp before ` `, then uncheck: the original bytes.",
+        "spec": "6.4",
+        "input": "stamps/breaks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          },
+          {
+            "op": "toggleCheckbox",
+            "index": 0
+          }
+        ],
+        "output": "stamps/breaks.md"
+      },
+      {
+        "id": "breaks-check-only-break",
+        "purpose": "A task with only a hard break: the stamp goes right after the marker, before the space and the backslash.",
+        "spec": "6.4",
+        "input": "stamps/breaks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 1,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/breaks-check-only-break.md"
+      },
+      {
+        "id": "breaks-check-uncheck-only-break",
+        "purpose": "Check and uncheck a task with only a hard break: the original bytes.",
+        "spec": "6.4",
+        "input": "stamps/breaks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 1,
+            "at": "2026-12-05T14:02:11+09:00"
+          },
+          {
+            "op": "toggleCheckbox",
+            "index": 1
+          }
+        ],
+        "output": "stamps/breaks.md"
+      },
+      {
+        "id": "breaks-uncheck-spaced",
+        "purpose": "Unchecking removes a stamp followed by ` `; the hard break stays.",
+        "spec": "6.4",
+        "input": "stamps/breaks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 2
+          }
+        ],
+        "output": "stamps/out/breaks-uncheck-spaced.md"
       }
     ],
     "titles": [
@@ -2626,6 +2724,27 @@
         "spec": "3.5",
         "body": "✅ 2026-12-04 shipped\n",
         "title": "✅ 2026-12-04 shipped"
+      },
+      {
+        "id": "task-stamp-only",
+        "purpose": "A checked task with only a stamp has no title text (the space after the marker is the stamp's); the next block gives the title.",
+        "spec": "3.5",
+        "body": "- [x] ✅ 2026-12-05T14:02:11+09:00\n\nNext paragraph\n",
+        "title": "Next paragraph"
+      },
+      {
+        "id": "task-stamp-only-alone",
+        "purpose": "Nothing else: Untitled, as for the unchecked empty task.",
+        "spec": "3.5",
+        "body": "- [x] ✅ 2026-12-05\n",
+        "title": "Untitled"
+      },
+      {
+        "id": "backslash-space",
+        "purpose": "A backslash before a space escapes nothing, so the space still starts a stamp.",
+        "spec": "3.5",
+        "body": "- [x] saved in C:\\ ✅ 2026-12-05\n",
+        "title": "saved in C:\\"
       }
     ]
   }

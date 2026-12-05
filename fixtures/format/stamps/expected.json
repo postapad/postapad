@@ -181,6 +181,38 @@
           "checked": false
         }
       ]
+    },
+    {
+      "file": "breaks.md",
+      "purpose": "Checkbox stamps next to a hard break written as spaces and a backslash (FORMAT.md 6.4): open, open with no text, checked with a stamp before ` `.",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000BREAK4",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 173
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Breaks",
+      "labels": [],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        }
+      ]
     }
   ]
 }

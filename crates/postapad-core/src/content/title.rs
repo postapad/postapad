@@ -431,6 +431,11 @@ fn restore_escapes(s: &str, esc: &[String]) -> String {
 }
 
 fn line_title_text(l: &ScannedLine) -> String {
+    if let Some(task) = l.task_from {
+        // The space after a task marker can be a stamp's leading space (`- [x] ✅ <time>`).
+        let stripped = strip_stamps(&l.text[task + 3..]);
+        return strip_inline_markup(stripped.trim_start_matches([' ', '\t']));
+    }
     let mut t = &l.text[l.inline_from..];
     if l.kind == LineKind::Heading {
         // `[ \t]+#+[ \t]*$` removed, then `^#+[ \t]*$` removed.

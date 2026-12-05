@@ -1737,6 +1737,102 @@
           "checked": false
         }
       ]
+    },
+    {
+      "file": "breaks-check-spaced.md",
+      "purpose": "Expected bytes of the stamps edit case breaks-check-spaced (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000BREAK4",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 201
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Breaks",
+      "labels": [],
+      "checkboxes": [
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        }
+      ]
+    },
+    {
+      "file": "breaks-check-only-break.md",
+      "purpose": "Expected bytes of the stamps edit case breaks-check-only-break (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000BREAK4",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 201
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Breaks",
+      "labels": [],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        }
+      ]
+    },
+    {
+      "file": "breaks-uncheck-spaced.md",
+      "purpose": "Expected bytes of the stamps edit case breaks-uncheck-spaced (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000BREAK4",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 145
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Breaks",
+      "labels": [],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        }
+      ]
     }
   ]
 }

@@ -121,3 +121,40 @@ test("the setting turns writing off, is kept after a reload, and unchecking stil
   await page.locator(".cm-md-task input").nth(1).click();
   await expect.poll(() => value(page)).toBe(`${HEAD}- [x] 우유\n- [ ] 계란\n`);
 });
+
+test("real IME composition (Chromium): no lost or doubled Hangul; the stamp goes after the committed syllable", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "IME events are driven through the DevTools protocol");
+  const text = `${HEAD}- [ ] 우유 `;
+  await setValue(page, text);
+  await select(page, text.length);
+  await content(page).focus();
+  const cdp = await page.context().newCDPSession(page);
+  const compose = async () => {
+    for (const step of ["ㅎ", "하", "한"])
+      await cdp.send("Input.imeSetComposition", {
+        text: step,
+        selectionStart: step.length,
+        selectionEnd: step.length,
+      });
+  };
+  // The check command is not run on a key that belongs to the composition; the syllable is kept once.
+  await compose();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect.poll(() => value(page)).toBe(`${HEAD}- [ ] 우유 한`);
+  await cdp.send("Input.insertText", { text: "한" }); // the IME commits
+  expect(await value(page)).toBe(`${HEAD}- [ ] 우유 한`);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect.poll(() => masked(page)).toBe(`${HEAD}- [x] 우유 한 ✅ <T>`);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect.poll(() => value(page)).toBe(`${HEAD}- [ ] 우유 한`);
+  // The resolve chord commits the composition first, then checks the line's box: the stamp follows the syllable.
+  await select(page, (await value(page)).length);
+  await compose();
+  await page.keyboard.press("Control+Shift+Enter");
+  await expect.poll(() => masked(page)).toBe(`${HEAD}- [x] 우유 한한 ✅ <T>`);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => value(page)).toBe(`${HEAD}- [ ] 우유 한한`);
+});

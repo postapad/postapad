@@ -25,7 +25,8 @@ export interface CheckboxItem {
   readonly leftover: StampSpan | null;
 }
 
-const isTail = (rest: string): boolean => /^[ \t]*$/.test(rest) || rest === "\\";
+/** What may follow a checkbox stamp: spaces and tabs, then at most one `\` (a hard line break). */
+const isTail = (rest: string): boolean => /^[ \t]*\\?$/.test(rest);
 
 function inRanges(codes: readonly CodeSpanRange[], pos: number): boolean {
   let lo = 0;
