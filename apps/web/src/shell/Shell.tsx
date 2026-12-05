@@ -5,6 +5,7 @@ import { getSettings, SettingsDialog, setSettings } from "../settings";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
 import { ViewsPane } from "../views";
+import { BacklinksPanel } from "../panels/backlinks";
 import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
@@ -90,6 +91,7 @@ export function Shell() {
           <EditorPane />
           <ViewsPane />
         </main>
+        <BacklinksPanel />
       </div>
       <ShortcutDialog />
       <LabelsDialog />

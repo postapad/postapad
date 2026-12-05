@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-05",
+    "en": "New backlinks panel (View > Show backlinks): for the open note it lists the notes that link to it, each with the line the link is on. It updates as notes change, works with the keyboard (Tab, arrow keys, Enter), and clicking an entry opens that note.",
+    "ko": "백링크 패널이 추가되었습니다(보기 > 백링크 표시). 열어 둔 노트를 링크한 노트를 링크가 있는 줄과 함께 보여 주며, 노트가 바뀌면 바로 갱신됩니다. 키보드(Tab, 방향키, Enter)로 쓸 수 있고, 항목을 누르면 그 노트가 열립니다."
+  },
+  {
     "version": "0.24.1",
     "date": "2026-12-05",
     "en": "Rewriting a renamed label in your notes now also changes notes that already use the new name, and the updated time it writes uses your device's time zone like every other save.",

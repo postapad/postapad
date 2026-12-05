@@ -1,0 +1,119 @@
+// Backlinks panel: the notes that link to the open note, each with the line the link sits on.
+// Everything is rendered as text nodes (I-14); a click opens the linking note in the app.
+import { useEffect, useState } from "preact/hooks";
+import { splitNoteSource } from "@postapad/core";
+import { t, useLang } from "../../i18n";
+import { getEntry, getText, openNote } from "../../notes/store";
+import { backlinksOf } from "../../notes";
+import { useNotes } from "../../notes/useNotes";
+import { contextLine } from "./context";
+import { isBacklinksVisible, subscribeBacklinksPanel } from "./store";
+import "./backlinks.css";
+
+/** Texts read for context lines, by note id; valid while the note's rev is the same. */
+const texts = new Map<string, { rev: string; text: string }>();
+
+function useVisible(): boolean {
+  const [, set] = useState(0);
+  useEffect(() => subscribeBacklinksPanel(() => set((n) => n + 1)), []);
+  return isBacklinksVisible();
+}
+
+export function BacklinksPanel() {
+  useLang();
+  const visible = useVisible();
+  const state = useNotes();
+  const [, setLoaded] = useState(0);
+  const id = state.selectedId;
+  const links = visible && id !== null ? backlinksOf(id) : [];
+  const sourceKey = [...new Set(links.map((b) => b.source))]
+    .map((s) => `${s}:${getEntry(s)?.rev ?? ""}`)
+    .join("\n");
+
+  useEffect(() => {
+    let alive = true;
+    for (const part of sourceKey === "" ? [] : sourceKey.split("\n")) {
+      const [src, rev] = [part.slice(0, part.indexOf(":")), part.slice(part.indexOf(":") + 1)];
+      if (texts.get(src)?.rev === rev) continue;
+      void getText(src).then(
+        (r) => {
+          texts.set(src, { rev: r.rev, text: splitNoteSource(r.text).body });
+          if (alive) setLoaded((n) => n + 1);
+        },
+        () => undefined, // gone meanwhile: the list follows the store
+      );
+    }
+    return () => {
+      alive = false;
+    };
+  }, [sourceKey]);
+
+  if (!visible) return null;
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const k = e.key;
+    if (k !== "ArrowDown" && k !== "ArrowUp" && k !== "Home" && k !== "End") return;
+    const items = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const next =
+      k === "Home" ? 0 : k === "End" ? items.length - 1 : i + (k === "ArrowDown" ? 1 : -1);
+    items[Math.min(Math.max(next, 0), items.length - 1)]?.focus();
+  };
+
+  return (
+    <aside
+      class="backlinks-panel"
+      data-testid="backlinks-panel"
+      aria-label={t("backlinks.title", "Backlinks")}
+    >
+      <div class="backlinks-head">
+        <h2 class="backlinks-title">{t("backlinks.title", "Backlinks")}</h2>
+        <span class="backlinks-count" data-testid="backlinks-count">
+          {links.length}
+        </span>
+      </div>
+      {id === null ? (
+        <p class="backlinks-empty" data-testid="backlinks-empty">
+          {t("backlinks.noNote", "Open a note to see the notes that link to it.")}
+        </p>
+      ) : links.length === 0 ? (
+        <p class="backlinks-empty" data-testid="backlinks-empty">
+          {t("backlinks.empty", "No other note links to this note.")}
+        </p>
+      ) : (
+        <ul class="backlinks-list" data-testid="backlinks-list" onKeyDown={onKeyDown}>
+          {links.map((b) => {
+            const e = getEntry(b.source);
+            const cached = texts.get(b.source);
+            const ctx =
+              cached && e && cached.rev === e.rev
+                ? contextLine(cached.text, b.link.from, b.link.to)
+                : "";
+            const title = !e || e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
+            return (
+              <li key={`${b.source}:${b.link.from}`} class="backlinks-item">
+                <button
+                  type="button"
+                  class="backlinks-open"
+                  data-testid="backlink"
+                  onClick={() => void openNote(b.source)}
+                >
+                  <span class="backlinks-note">{title}</span>
+                  {ctx !== "" && (
+                    <span class="backlinks-context" data-testid="backlink-context">
+                      {ctx}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </aside>
+  );
+}

@@ -226,5 +226,9 @@
   "label.rename.cancel": "취소",
   "label.rename.done": "노트 {notes}개의 라벨 {occurrences}개를 바꿨습니다.",
   "label.rename.skipped": "노트 {count}개는 그사이 바뀌었거나 저장하지 못해 그대로 두었습니다: {titles}",
-  "label.rename.failed": "노트를 고치지 못했습니다."
+  "label.rename.failed": "노트를 고치지 못했습니다.",
+  "backlinks.empty": "이 노트를 링크한 다른 노트가 없습니다.",
+  "backlinks.noNote": "노트를 열면 그 노트를 링크한 노트가 여기에 표시됩니다.",
+  "backlinks.title": "백링크",
+  "cmd.view.toggleBacklinks": "백링크 표시"
 }

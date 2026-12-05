@@ -1,6 +1,9 @@
 {
   "app.name": "Postapad",
   "app.welcome": "Welcome to {name}",
+  "backlinks.empty": "No other note links to this note.",
+  "backlinks.noNote": "Open a note to see the notes that link to it.",
+  "backlinks.title": "Backlinks",
   "cmd.app.settings": "Settings...",
   "cmd.edit.redo": "Redo",
   "cmd.edit.undo": "Undo",
@@ -33,6 +36,7 @@
   "cmd.view.commandPalette": "Command palette",
   "cmd.view.formatted": "Formatted view",
   "cmd.view.labels": "Show labels from all notes",
+  "cmd.view.toggleBacklinks": "Show backlinks",
   "cmd.view.toggleSidebar": "Show sidebar",
   "cmd.view.zoomIn": "Zoom in",
   "cmd.view.zoomOut": "Zoom out",
