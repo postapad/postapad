@@ -7,7 +7,6 @@ import {
   mergeRaw,
   normalizeSettings,
   parseRaw,
-  type RawSettings,
   type Settings,
 } from "@postapad/core";
 
@@ -15,8 +14,6 @@ type Listener = (s: Settings) => void;
 
 const listeners = new Set<Listener>();
 let current: Settings = DEFAULT_SETTINGS;
-/** The stored object as read (unknown keys and values included). */
-let currentRaw: RawSettings = {};
 let loaded = false;
 
 function storage(): Storage | undefined {
@@ -36,7 +33,7 @@ function backupCorrupt(ls: Storage, text: string): void {
 }
 
 /** Re-read storage. A corrupt value is backed up but left in place until the next write. */
-function read(): { settings: Settings; raw: RawSettings } {
+function read(): Settings {
   const ls = storage();
   let text: string | null = null;
   try {
@@ -46,30 +43,23 @@ function read(): { settings: Settings; raw: RawSettings } {
   }
   const { raw, corrupt } = parseRaw(text);
   if (corrupt && ls && text !== null) backupCorrupt(ls, text);
-  return { settings: normalizeSettings(raw), raw };
+  return normalizeSettings(raw);
 }
 
-/** Listeners run when a normalized setting or any stored value (also one the schema does not know) changed. */
-function publish(next: Settings, raw: RawSettings): void {
-  const changed =
-    (Object.keys(next) as (keyof Settings)[]).some((k) => next[k] !== current[k]) ||
-    JSON.stringify(raw) !== JSON.stringify(currentRaw);
+function publish(next: Settings): void {
+  const changed = (Object.keys(next) as (keyof Settings)[]).some((k) => next[k] !== current[k]);
   current = next;
-  currentRaw = raw;
   if (changed) listeners.forEach((fn) => fn(current));
 }
 
 function ensureLoaded(): void {
   if (loaded) return;
   loaded = true;
-  ({ settings: current, raw: currentRaw } = read());
+  current = read();
   try {
     globalThis.addEventListener?.("storage", (e: Event) => {
       const key = (e as StorageEvent).key;
-      if (key === null || key === SETTINGS_KEY) {
-        const r = read();
-        publish(r.settings, r.raw);
-      }
+      if (key === null || key === SETTINGS_KEY) publish(read());
     });
   } catch {
     /* no window */
@@ -84,18 +74,8 @@ export function getSettings(): Settings {
 /** Fresh read from storage (also refreshes the cached value). */
 export function readSettings(): Settings {
   ensureLoaded();
-  const r = read();
-  publish(r.settings, r.raw);
+  publish(read());
   return current;
-}
-
-/**
- * A value as stored, before normalization: for a value this app accepts but the shared schema does not list yet
- * (the schema reads it as its default). Callers validate it themselves.
- */
-export function getRawSetting(key: string): unknown {
-  ensureLoaded();
-  return Object.hasOwn(currentRaw, key) ? currentRaw[key] : undefined;
 }
 
 export function subscribeSettings(fn: Listener): () => void {
@@ -122,7 +102,7 @@ export function setSettings(patch: Partial<Record<string, unknown>>): Settings {
   } catch {
     /* keep the change in memory only */
   }
-  publish(normalizeSettings(merged), merged);
+  publish(normalizeSettings(merged));
   return current;
 }
 
@@ -130,6 +110,5 @@ export function setSettings(patch: Partial<Record<string, unknown>>): Settings {
 export function resetSettingsStoreForTests(): void {
   loaded = false;
   current = DEFAULT_SETTINGS;
-  currentRaw = {};
   listeners.clear();
 }

@@ -2,15 +2,17 @@
 // without touching commands, menus or the pane.
 // Every formatting command is a pure function (formatting.ts / indent.ts) applied through applyEdit(), so any
 // implementation produces byte-identical text for the same command.
+import { EDITOR_MODES as MODES, type EditorModeSetting } from "@postapad/core";
 import type { FormatEdit } from "./formatting";
 
 /**
  * "markdown" = plain Markdown source (syntax colouring only); "formatted" = live preview (semi-WYSIWYG: markers
  * show where the selection is); "full" = full WYSIWYG (every marker hidden whatever the selection). All three edit
- * the same stored text: a mode switch only changes what is drawn, never the document.
+ * the same stored text: a mode switch only changes what is drawn, never the document. The list is the shared
+ * settings schema's (the mode is stored in the `editorMode` setting).
  */
-export type EditorMode = "markdown" | "formatted" | "full";
-export const EDITOR_MODES: readonly EditorMode[] = ["markdown", "formatted", "full"];
+export type EditorMode = EditorModeSetting;
+export const EDITOR_MODES: readonly EditorMode[] = MODES;
 
 export interface Selection {
   from: number;

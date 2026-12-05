@@ -17,8 +17,11 @@ export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interfac
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const NOTE_SORTS = ["modified", "created", "title"] as const; // sidebar order (pinned notes always first)
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
-/** "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is). */
-export const EDITOR_MODES = ["markdown", "formatted"] as const;
+/**
+ * "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is); "full" = WYSIWYG
+ * (every marker hidden wherever the cursor is). All three show the same stored text.
+ */
+export const EDITOR_MODES = ["markdown", "formatted", "full"] as const;
 
 export const LABEL_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
 export type LabelColor = (typeof LABEL_COLORS)[number];

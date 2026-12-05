@@ -3,11 +3,11 @@
 import { t } from "../i18n";
 import { MENU } from "../commands/builtin";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
+import { getSettings, setSettings } from "../settings";
 import { getLabelDefs } from "../labels/store";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import type { FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
-import { getEditorMode, saveEditorMode } from "./mode";
 import { runFormat } from "./typing-keys";
 
 let active: EditorAdapter | null = null;
@@ -45,7 +45,7 @@ const editable = () => !!active;
 export async function setEditorMode(mode: EditorMode): Promise<void> {
   const ed = active;
   if (ed?.isComposing()) await ed.commitComposition();
-  saveEditorMode(mode);
+  if (getSettings().editorMode !== mode) setSettings({ editorMode: mode });
 }
 
 export function registerEditorCommands(): void {
@@ -80,14 +80,14 @@ export function registerEditorCommands(): void {
   registerCommand({
     id: "view.formatted",
     title: () => t("cmd.view.formatted", "Formatted view"),
-    checked: () => getEditorMode() === "formatted",
-    run: () => setEditorMode(getEditorMode() === "formatted" ? "markdown" : "formatted"),
+    checked: () => getSettings().editorMode === "formatted",
+    run: () => setEditorMode(getSettings().editorMode === "formatted" ? "markdown" : "formatted"),
   });
   registerCommand({
     id: "view.full",
     title: () => t("cmd.view.full", "WYSIWYG view"),
-    checked: () => getEditorMode() === "full",
-    run: () => setEditorMode(getEditorMode() === "full" ? "formatted" : "full"),
+    checked: () => getSettings().editorMode === "full",
+    run: () => setEditorMode(getSettings().editorMode === "full" ? "formatted" : "full"),
   });
   registerMenuItems(MENU.view, ["-", "view.formatted", "view.full"]);
 

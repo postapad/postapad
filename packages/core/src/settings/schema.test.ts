@@ -13,6 +13,12 @@ describe("schema", () => {
     expect(DEFAULT_SETTINGS.filenameMode).toBe("title");
     expect(normalizeSettings({}).filenameMode).toBe("title");
   });
+  it("accepts every editor view, Formatted by default", () => {
+    expect(DEFAULT_SETTINGS.editorMode).toBe("formatted");
+    for (const m of ["markdown", "formatted", "full"] as const)
+      expect(normalizeSettings({ editorMode: m }).editorMode).toBe(m);
+    expect(normalizeSettings({ editorMode: "wysiwyg" }).editorMode).toBe("formatted");
+  });
   it("rejects bad types and enum junk per field", () => {
     const s = normalizeSettings({ lang: 5, theme: "neon", filenameMode: ["x"] });
     expect(s).toEqual(DEFAULT_SETTINGS);

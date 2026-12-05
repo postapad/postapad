@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-05",
+    "en": "The shared settings now know the WYSIWYG editor view, so every part of the app reads the same stored choice.",
+    "ko": "공유 설정이 이제 위지윅 편집기 보기를 알고 있어, 앱의 모든 부분이 저장된 같은 선택을 읽습니다."
+  },
+  {
     "version": "0.14.3",
     "date": "2026-12-05",
     "en": "Labels, checkboxes and note titles stay fast on very long lines and unusual text: long runs of brackets, backticks, tildes, asterisks or underscores no longer slow them down, and renaming a label in a long note is quicker. Results do not change.",

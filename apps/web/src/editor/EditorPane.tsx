@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
+import { getSettings } from "../settings";
 import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
-import { getEditorMode } from "./mode";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
 import "./editor.css";
@@ -35,7 +35,7 @@ const editorPlaceholder = () => t("editor.placeholder", "Start writing…");
 export function EditorPane() {
   useLang();
   useCommandState();
-  const mode = getEditorMode();
+  const mode = getSettings().editorMode;
   const host = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<EditorAdapter | null>(null);
   const [failed, setFailed] = useState(false);
@@ -51,7 +51,7 @@ export function EditorPane() {
         ed = new CmEditor(host.current, {
           label: editorLabel(),
           placeholder: editorPlaceholder(),
-          mode: getEditorMode(),
+          mode: getSettings().editorMode,
           onKeyDown: createTypingKeyHandler({
             mac: isMac,
             readOnly: () => getBindingStatus().readOnly !== null,
