@@ -31,6 +31,7 @@ import {
 import { SaveScheduler } from "../storage/save-scheduler";
 import type { EditorAdapter } from "./adapter";
 import { splitForEditor } from "./note-split";
+import { isCodeText } from "./code-mode";
 
 export type ReadOnlyReason =
   "none-selected" | "loading" | "trashed" | "format" | "other-tab" | "conflict" | "missing";
@@ -375,6 +376,7 @@ export class NoteBinding {
     this.id = rec ? rec.id : null;
     this.applying = true;
     try {
+      this.editor.setCodeMode(isCodeText(prefix));
       this.editor.setValue(text);
       this.editor.setLockedPrefix(prefix);
       this.shownPrefix = prefix;
@@ -443,6 +445,7 @@ export class NoteBinding {
     this.applying = true;
     try {
       this.editor.replacePrefix(prefix);
+      this.editor.setCodeMode(isCodeText(prefix)); // the `code` key may have been added or removed
       this.shownPrefix = prefix;
     } finally {
       this.applying = false;
@@ -462,6 +465,7 @@ export class NoteBinding {
     const before = base();
     this.applying = true;
     try {
+      this.editor.setCodeMode(isCodeText(prefix));
       this.editor.setValue(text);
       this.editor.setLockedPrefix(prefix);
       this.shownPrefix = prefix;

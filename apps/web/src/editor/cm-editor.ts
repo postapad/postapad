@@ -65,6 +65,7 @@ export class CmEditor implements EditorAdapter {
   private readonly readOnlyComp = new Compartment();
   private readonly labelComp = new Compartment();
   private mode: EditorMode;
+  private codeMode = false;
   private readOnly = false;
   private labelDefs: readonly LabelStyle[] = [];
   private destroyed = false;
@@ -108,6 +109,8 @@ export class CmEditor implements EditorAdapter {
   }
 
   private modeExtensions(mode: EditorMode) {
+    // Code mode draws no Markdown whatever the mode (code-mode.css reduces the syntax classes to plain text).
+    if (this.codeMode) return [EditorView.editorAttributes.of({ class: "cm-code-mode" })];
     if (mode === "formatted")
       return [this.preview, EditorView.editorAttributes.of({ class: "cm-formatted" })];
     if (mode === "full")
@@ -243,6 +246,17 @@ export class CmEditor implements EditorAdapter {
     this.commitCell(); // the cell's text goes into the document before its widget is removed
     this.mode = mode;
     this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(mode)) });
+  }
+
+  setCodeMode(on: boolean): void {
+    if (on === this.codeMode || this.destroyed) return;
+    this.commitCell();
+    this.codeMode = on;
+    this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(this.mode)) });
+  }
+
+  isCodeMode(): boolean {
+    return this.codeMode;
   }
 
   private lockTo = 0;

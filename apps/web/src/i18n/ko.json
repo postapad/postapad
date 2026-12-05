@@ -26,6 +26,7 @@
   "cmd.note.archive": "노트 보관",
   "cmd.note.color": "노트 색: {name}",
   "cmd.note.delete": "노트를 휴지통으로 이동",
+  "cmd.note.code": "코드 노트",
   "cmd.note.pin": "노트 고정",
   "cmd.note.restore": "휴지통에서 노트 복원",
   "cmd.note.shape": "노트 모양: {name}",

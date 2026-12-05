@@ -16,6 +16,7 @@ import { runLabelInsert } from "../labels/run";
 
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
+  if (ed.isCodeMode()) return ed.focus(); // a code note has no Markdown formatting
   if (ed.isComposing()) await ed.commitComposition();
   if (ed.getMode() === "full" && (INLINE_FORMATS as readonly string[]).includes(kind)) {
     // Full mode, caret at the end of bold / italic / strike text: turning it off moves the caret past the hidden
@@ -68,6 +69,9 @@ export function createTypingKeyHandler(
       void runLabelInsert(ed, slot);
       return;
     }
+
+    // Code mode: format chords and list continuation do not exist (Enter is a plain newline, Tab still indents).
+    if (ed.isCodeMode()) return;
 
     const kind = formatForKey(e, opts.mac());
     if (kind) {

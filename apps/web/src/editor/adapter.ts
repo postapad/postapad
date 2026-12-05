@@ -38,6 +38,12 @@ export interface EditorAdapter {
    */
   applyEdit(edit: FormatEdit): void;
   getMode(): EditorMode;
+  /**
+   * Whole-note code mode (frontmatter `code`): monospace, no Markdown decorations in any editor mode, and no
+   * format or list commands. Display only: the text is never changed. Set it before or after setValue.
+   */
+  setCodeMode(on: boolean): void;
+  isCodeMode(): boolean;
   setMode(mode: EditorMode): void;
   setReadOnly(readOnly: boolean): void;
   /**

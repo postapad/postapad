@@ -9,6 +9,7 @@ import type { EditorAdapter, EditorMode } from "./adapter";
 import type { FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat } from "./typing-keys";
+import { registerCodeModeCommands } from "./code-mode-commands";
 
 let active: EditorAdapter | null = null;
 
@@ -40,6 +41,8 @@ const TITLES: Record<FormatKind, () => string> = {
 export const formatTitle = (kind: FormatKind): string => TITLES[kind]();
 
 const editable = () => !!active;
+/** Format commands apply to Markdown notes only (a code note has none). */
+const formattable = () => !!active && !active.isCodeMode();
 
 /** Switch the editor mode (persisted). Any IME composition is committed first. */
 export async function setEditorMode(mode: EditorMode): Promise<void> {
@@ -57,7 +60,7 @@ export function registerEditorCommands(): void {
       id: formatCommandId(kind),
       title: TITLES[kind],
       ...(shortcut ? { shortcut, displayOnly: true } : {}),
-      enabled: editable,
+      enabled: formattable,
       run: () => (active ? runFormat(active, kind) : undefined),
     });
   }
@@ -75,6 +78,8 @@ export function registerEditorCommands(): void {
     "-",
     "format.check",
   ]);
+
+  registerCodeModeCommands();
 
   // View menu: Formatted and Full are checkable; turning either off returns to the previous step.
   registerCommand({

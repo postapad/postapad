@@ -32,6 +32,7 @@
   "cmd.note.archive": "Archive note",
   "cmd.note.color": "Note color: {name}",
   "cmd.note.delete": "Move note to trash",
+  "cmd.note.code": "Code note",
   "cmd.note.pin": "Pin note",
   "cmd.note.restore": "Restore note from trash",
   "cmd.note.shape": "Note shape: {name}",

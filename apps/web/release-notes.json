@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.35.0",
+    "date": "2026-12-05",
+    "en": "A note can now be a code note: choose Notes > Code note (or the command palette) to show the whole note as plain monospace text. No Markdown is drawn in any editor view, Enter does not continue lists and the formatting shortcuts do nothing; the text is not changed. Choose the command again to turn it off.",
+    "ko": "노트를 코드 노트로 바꿀 수 있습니다. 노트 메뉴의 '코드 노트'(또는 명령 팔레트)를 고르면 노트 전체가 고정폭 일반 글자로 표시됩니다. 어떤 편집 보기에서도 마크다운이 그려지지 않고, Enter로 목록이 이어지지 않으며, 서식 단축키도 동작하지 않습니다. 글 내용은 바뀌지 않습니다. 같은 명령을 다시 고르면 해제됩니다."
+  },
+  {
     "version": "0.34.0",
     "date": "2026-12-05",
     "en": "The WYSIWYG view draws nested quotes with one bar per level, hides the underline of a heading and the lines of a code fence, draws a horizontal rule as a line (click it to select it), and shows an image as a box with its description instead of loading it. Clicking a link now opens it: a link to another note opens that note in the app, and a web or email link opens in a new tab.",
