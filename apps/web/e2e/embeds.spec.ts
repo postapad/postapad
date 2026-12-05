@@ -74,13 +74,27 @@ test("defaults: no cards, no frames, frames blocked by CSP, no external request"
   context,
 }) => {
   const external = await guardNetwork(page, context);
+  // Every request of the whole context (pages, popups, workers), not only the app page.
+  const all: string[] = [];
+  context.on("request", (r) => all.push(r.url()));
   await openNoteWithLinks(page);
   await expect(framesOffMeta(page)).toHaveAttribute("content", "frame-src 'none'");
   // Give the strip time to appear if it wrongly would (it reads the saved note).
   await page.waitForTimeout(500);
   await expect(page.getByTestId("link-strip")).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
+  // The settings dialog with both switches off adds nothing either.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("combobox").fill("settings");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("settings-embeds")).not.toBeChecked();
+  await expect(page.getByTestId("settings-link-preview")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("iframe")).toHaveCount(0);
   expect(external).toEqual([]);
+  expect(all.length).toBeGreaterThan(0);
+  const origin = new URL(page.url()).origin;
+  expect(all.filter((u) => !u.startsWith(`${origin}/`))).toEqual([]);
 });
 
 test("defaults: a frame to an allowlisted player is still blocked by the browser", async ({
