@@ -1,13 +1,32 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
-test("page loads and shows the hello text with no console errors", async ({ page }) => {
-  const problems: string[] = [];
-  page.on("console", (m) => {
-    if (m.type() === "error") problems.push(m.text());
-  });
-  page.on("pageerror", (e) => problems.push(String(e)));
-
+test("page loads and shows the hello text", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Hello Postapad" })).toBeVisible();
-  expect(problems).toEqual([]);
+});
+
+test("page carries the CSP meta tag", async ({ page }) => {
+  await page.goto("/");
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).not.toContain("unsafe-inline");
+});
+
+test("fixture catches a CSP violation and blocks the external request", async ({ page, allowProblems }) => {
+  const problems = allowProblems();
+  const external: string[] = [];
+  // Abort anything off-origin so a regression can never reach the network.
+  await page.route(/^https?:\/\/(?!localhost)/, (route) => {
+    external.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("/");
+  await page.evaluate(() => {
+    const s = document.createElement("script");
+    s.src = "https://example.invalid/evil.js";
+    document.head.appendChild(s);
+  });
+  await expect.poll(() => problems.csp.length).toBeGreaterThan(0);
+  expect(problems.csp[0]).toContain("script-src");
+  expect(external).toEqual([]); // CSP blocked it before any request was made
 });

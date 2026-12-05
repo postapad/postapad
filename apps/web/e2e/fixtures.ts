@@ -1,0 +1,51 @@
+import { expect, test as base } from "@playwright/test";
+
+export interface Problems {
+  csp: string[];
+  console: string[];
+  pageErrors: string[];
+}
+
+/**
+ * Extended `test`: every test fails on any CSP violation, console error or
+ * uncaught page error. A test that deliberately provokes one calls
+ * `allowProblems()` and asserts on the returned collection itself.
+ */
+export const test = base.extend<{ problems: Problems; allowProblems: () => Problems }>({
+  problems: [
+    async ({ page }, use, testInfo) => {
+      const problems: Problems = { csp: [], console: [], pageErrors: [] };
+      await page.exposeFunction("__reportCsp", (msg: string) => problems.csp.push(msg));
+      await page.addInitScript(() => {
+        document.addEventListener("securitypolicyviolation", (e) => {
+          (window as unknown as { __reportCsp: (m: string) => void }).__reportCsp(
+            `${e.violatedDirective} blocked ${e.blockedURI}`,
+          );
+        });
+      });
+      page.on("console", (m) => {
+        if (m.type() === "error") problems.console.push(m.text());
+      });
+      page.on("pageerror", (e) => problems.pageErrors.push(String(e)));
+
+      await use(problems);
+
+      if (!(testInfo.annotations.some((a) => a.type === "problems-allowed"))) {
+        expect(problems, "CSP violations / console errors / page errors").toEqual({
+          csp: [],
+          console: [],
+          pageErrors: [],
+        });
+      }
+    },
+    { auto: true },
+  ],
+  allowProblems: async ({ problems }, use, testInfo) => {
+    await use(() => {
+      testInfo.annotations.push({ type: "problems-allowed" });
+      return problems;
+    });
+  },
+});
+
+export { expect };
