@@ -129,8 +129,10 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
   - changing a value replaces only that key's line(s); a trailing `# comment` on a single-line value is kept;
   - a new key is inserted after the closest preceding key in canonical order that is present, or as the first line if none is;
   - removing a key removes only its line(s).
+  - A key's lines are its top-level `key:` line plus the directly following lines that are indented, blank, or start with `-` (a block list written in column 1), up to and including the last such non-blank line. Trailing blank lines and comment lines starting in column 1 belong to no key and are kept.
 - **Unknown keys**, comments, blank lines, quoting style and key order are kept byte-exact.
-- Values are written as YAML plain scalars when that is unambiguous, otherwise as double-quoted strings with JSON-style escapes. A string is quoted if it is empty, has leading or trailing spaces, contains `: `, ` #`, a line break or a control character, starts with a YAML indicator character (`-?:,[]{}#&*!|>'"%@` or backtick), or would otherwise read as a boolean, number, null or date.
+- `id`, `created`, `updated`, booleans and `postapad` are always written plain (`created: 2026-12-05T13:20:00+09:00`, `pinned: true`).
+- Strings (`title`, `source`, a `code` language, each topic) are written as YAML plain scalars when that is unambiguous, otherwise as double-quoted strings with JSON-style escapes. A string is quoted if it is empty, has leading or trailing spaces, contains `: `, ` #`, a line break or a control character, starts with a YAML indicator character (`-?:,[]{}#&*!|>'"%@` or backtick), or would read as anything other than a string under YAML 1.2 core **or** YAML 1.1 (so `yes`, `off`, `null`, `~`, `12`, `1e3`, `2026-12-05` are quoted). A topic is also quoted if it contains `,`, `[`, `]`, `{` or `}`.
 - `topics` is written in flow style: `topics: [home, "weekend: maybe"]`. Block-style lists written by other tools are read and, if untouched, kept.
 
 ### 3.5 Derived title
@@ -159,7 +161,7 @@ An unknown name is shown as the default and kept unchanged. New names may be add
 - The `id` never changes, including when the file is renamed, moved, edited in another app, or synced.
 - **Notes without an id** (no frontmatter, empty file, or frontmatter without `id`) are *unadopted*. Postapad indexes them by their vault path. Reading, indexing, searching and displaying never write to them. The first edit through Postapad adds `id`, `created`, `updated` and `postapad` (inserting a frontmatter block at the top when none exists, after the BOM if there is one; existing keys are kept). `created` is then the file's last-modified time if the platform provides it, otherwise the time of adoption. Files with invalid frontmatter are not adopted (§3.2).
 - **Duplicate ids** (two files with the same id, for example a copied file): both files are kept and shown; Postapad reports the conflict and only assigns a new id to one of them when the user confirms.
-- An invalid `id` value is kept and the note is treated as unadopted; Postapad does not replace it without the user's confirmation.
+- An invalid `id` value is kept and the note is treated as unadopted; Postapad does not replace it without the user's confirmation. Until then, body edits are saved and no frontmatter key is added or changed.
 
 ## 5. Vault layout, groups and file names
 
@@ -171,7 +173,7 @@ A vault is a folder. Notes are the `.md` files in it (extension compared case-in
 - `attachments/` at the vault root — reserved for files attached to notes.
 - any folder whose name starts with `.` (for example `.git`, `.obsidian`).
 
-Other files are ignored and never modified.
+Reserved names are compared case-insensitively. Postapad never creates a group named `attachments` at the vault root. Other files are ignored and never modified.
 
 In the browser, where there is no real folder, Postapad stores the same logical layout (path + file bytes).
 
@@ -192,7 +194,7 @@ The vault setting *file naming* picks one strategy:
 
 - `{title}` is the display title (§3.5), sanitized as below.
 - `{id8}` is the **last** 8 characters of the id (the random part).
-- `{YYYY-MM-DD}` is the date of `created` in its own written offset.
+- `{YYYY-MM-DD}` is the date of `created` in its own written offset (if `created` is invalid: the file's last-modified date in local time).
 - **Rename on title change** (on by default): when a note is saved with a changed display title, its file is renamed to match. T4 names never change. With the option off, a file keeps its name.
 - Postapad never reads meaning from a file name. Renaming a file outside Postapad is safe.
 
@@ -203,7 +205,7 @@ The vault setting *file naming* picks one strategy:
 3. Replace each run of whitespace (including line breaks) with one space.
 4. Trim leading and trailing spaces and dots.
 5. Cut to at most 100 UTF-8 bytes without splitting a character or a combining sequence, then trim trailing spaces and dots again.
-6. If the result is a Windows reserved name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, any case, with or without an extension-like suffix), append `_`.
+6. If the part before the first `.` (the whole result when there is none) is a Windows reserved name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, any case), insert `_` right after that part: `con` → `con_`, `NUL.old` → `NUL_.old`. (Windows treats `NUL.old.md` as the device `NUL`.)
 7. If the result is empty, use `Untitled`.
 
 Hangul and other scripts are kept as they are. Folder names that Postapad creates are sanitized the same way.
@@ -236,7 +238,7 @@ Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` i
 - The format version is the frontmatter `postapad` key. This document is version **1**. A file without the key is read as version 1.
 - **No version change** for: new optional keys, new color or shape names, new optional body conventions that do not change the meaning of existing text. Older readers keep the unknown keys, so files stay safe.
 - **New version** for anything that changes the meaning or syntax of existing keys or text, or the round-trip rules.
-- A reader that sees a higher version than it supports, or a `postapad` value that is not a positive integer, **must** open the file read-only and never rewrite it.
+- A reader that sees a higher version than it supports, or a `postapad` value that is not a positive integer, **must** open the file read-only and never rewrite it. (This overrides the "invalid value behaves as absent" rule of §3.3 for this key.)
 - Postapad writes `postapad: 1` when it adopts or creates a note. It never lowers a version.
 
 ## 8. For LLMs processing this file

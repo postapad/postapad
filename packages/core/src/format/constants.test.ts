@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOM,
   DATE_TIME_PATTERN,
   DEFAULT_FILENAME_STRATEGY,
   DEFAULT_NOTE_COLOR,
@@ -19,6 +20,11 @@ import {
 describe("format v1 constants", () => {
   it("is version 1", () => {
     expect(FORMAT_VERSION).toBe(1);
+  });
+
+  it("BOM is the single code unit U+FEFF", () => {
+    expect(BOM).toBe("﻿");
+    expect(BOM).toHaveLength(1);
   });
 
   it("has unique keys in canonical order, id first and postapad last", () => {
