@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryBackend, MemoryStore, StorageError, type StorageBackend } from "@postapad/core";
+import {
+  MemoryBackend,
+  createLabelsFile,
+  MemoryStore,
+  StorageError,
+  type StorageBackend,
+} from "@postapad/core";
 import { addLabel, moveLabel, recolorLabel, removeLabel, renameLabel } from "../src/labels/defs";
 import {
   getLabelDefs,
   getLabelsState,
+  PENDING_LABELS_KEY,
+  UNMERGED_LABELS_KEY,
+  flushLabels,
   labelsFileForExport,
   resetLabelsForTests,
   setLabelDefs,
@@ -197,5 +206,65 @@ describe("labels store: settings fallback", () => {
   it("uses the settings field when the backend has no vault files", async () => {
     await start(new MemoryBackend({ vaultFiles: false }));
     expect(getLabelsState().source).toBe("settings");
+  });
+});
+
+describe("labels store: pending copy", () => {
+  it("mirrors an edit synchronously and removes the copy once it is stored", async () => {
+    await start();
+    const done = setLabelDefs(renameLabel(getLabelDefs(), 0, "핵심"));
+    const m = JSON.parse(ls.getItem(PENDING_LABELS_KEY)!) as { text: string; base: string | null };
+    expect(m.text).toContain("핵심"); // before anything was awaited
+    expect(m.base).toBeNull(); // no file existed yet
+    await done;
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+    expect(await fileText()).toBe(m.text);
+  });
+
+  it("keeps the copy when the write fails; a flush writes it", async () => {
+    await start();
+    const real = backend.writeVaultFile.bind(backend);
+    let fail = true;
+    vi.spyOn(backend, "writeVaultFile").mockImplementation((...a) =>
+      fail ? Promise.reject(new StorageError("io-error", "disk")) : real(...a),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await setLabelDefs(renameLabel(getLabelDefs(), 0, "핵심"))).toBe(false);
+    expect(ls.getItem(PENDING_LABELS_KEY)).not.toBeNull();
+    fail = false;
+    await flushLabels();
+    expect(await fileText()).toContain("핵심");
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+  });
+
+  it("restores a copy left by a closed page when the stored rev is still its base", async () => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const rec = await backend.readVaultFile(LABELS);
+    const text = createLabelsFile([{ name: "b", color: "blue", slot: null }]);
+    ls.setItem(PENDING_LABELS_KEY, JSON.stringify({ text, base: rec.rev, at: 1 }));
+    await start();
+    expect(await fileText()).toBe(text);
+    expect(names()).toEqual(["b"]);
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+  });
+
+  it("keeps a copy whose base is gone (the file changed since) instead of overwriting", async () => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const stored = await fileText();
+    const text = createLabelsFile([{ name: "b", color: "blue", slot: null }]);
+    ls.setItem(PENDING_LABELS_KEY, JSON.stringify({ text, base: "old-rev", at: 1 }));
+    await start();
+    expect(await fileText()).toBe(stored);
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+    expect(JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!)).toMatchObject({ text });
+  });
+
+  it("a tab that may not write never recovers or removes the copy", async () => {
+    const text = createLabelsFile([{ name: "b", color: "blue", slot: null }]);
+    const copy = JSON.stringify({ text, base: null, at: 1 });
+    ls.setItem(PENDING_LABELS_KEY, copy);
+    await startLabelsWith(backend, { allowVolatile: true, canWrite: () => false });
+    expect(await fileText()).toBeNull();
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBe(copy);
   });
 });

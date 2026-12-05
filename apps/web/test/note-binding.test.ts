@@ -172,3 +172,25 @@ describe("SaveScheduler base rev", () => {
     sch.dispose();
   });
 });
+
+describe("SaveScheduler.discard", () => {
+  it("drops the pending text and its mirror without writing", async () => {
+    const s = new FakeStorage();
+    let writes = 0;
+    const sch = new SaveScheduler({
+      storage: s,
+      write: async () => {
+        writes++;
+      },
+    });
+    sch.schedule("A", "text");
+    expect(readPending(s)).toHaveLength(1);
+    sch.discard("A");
+    expect(readPending(s)).toHaveLength(0);
+    expect(sch.hasPending("A")).toBe(false);
+    await sch.flush();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(writes).toBe(0);
+    sch.dispose();
+  });
+});

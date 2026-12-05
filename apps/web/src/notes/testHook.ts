@@ -12,6 +12,8 @@ export interface PostapadTestHook {
   rev(id: string): Promise<string>;
   /** Metadata write that bypasses the store actions (as another writer would; works in a read-only tab). */
   rawPin(id: string, pinned: boolean): Promise<void>;
+  /** Trashes and purges a note straight in storage (as another tab would; works in a read-only tab). */
+  rawPurge(id: string): Promise<void>;
   /** A vault file `.postapad/<name>` (text + rev), or null when there is none. */
   vaultFile(name: string): Promise<{ text: string; rev: string } | null>;
 }
@@ -38,6 +40,12 @@ export function installTestHook(): void {
       await startNotes();
       const { text, rev } = await getText(id);
       await saveText(id, updateMetadata(text, { pinned: pinned ? true : null }), rev);
+    },
+    rawPurge: async (id) => {
+      await startNotes();
+      const b = getBackend();
+      await b.trash(id);
+      await b.purge(id);
     },
     vaultFile: async (name) => {
       await startNotes();

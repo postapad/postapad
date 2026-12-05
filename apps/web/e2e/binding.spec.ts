@@ -297,3 +297,39 @@ test("autosave waits for an IME composition to end", async ({ page }) => {
   await fire("compositionend");
   await waitSaved(page, id, "한");
 });
+
+test("a note purged while open stops saving, keeps its text and offers a new note", async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "base");
+  await waitSaved(page, id, "base");
+  const other = await context.newPage();
+  await open(other);
+  await type(page, "X"); // pending...
+  await other.evaluate(
+    (i) =>
+      (
+        globalThis as unknown as { __postapadTest: { rawPurge(i: string): Promise<void> } }
+      ).__postapadTest.rawPurge(i),
+    id,
+  ); // ...while another tab purges the note
+  await expect(page.getByTestId("banner-missing")).toBeVisible();
+  expect(await editorValue(page)).toBe("baseX"); // nothing was dropped
+  await expect(content(page)).toHaveAttribute("contenteditable", "false");
+  // The old behaviour retried every 5 s and showed "could not be saved": wait past one retry period.
+  await page.waitForTimeout(6000);
+  await expect(page.getByTestId("banner-save-failed")).toHaveCount(0);
+  const pendingKey = `postapad:pending:${id}`;
+  expect(await page.evaluate((k) => localStorage.getItem(k), pendingKey)).toContain("baseX");
+  await page.getByTestId("missing-save-as-note").click();
+  await expect(page.getByTestId("banner-missing-saved")).toBeVisible();
+  await expect.poll(async () => (await ids(page)).length).toBe(1);
+  const copy = (await ids(page))[0]!;
+  expect(copy).not.toBe(id);
+  expect(body(await stored(page, copy))).toBe("baseX");
+  expect(await page.evaluate((k) => localStorage.getItem(k), pendingKey)).toBeNull();
+});

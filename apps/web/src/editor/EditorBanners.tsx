@@ -122,6 +122,47 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
         )}
       </p>,
     );
+  if (st.missing === "notice")
+    out.push(
+      <div
+        key="missing"
+        class="editor-banner editor-banner--warn"
+        role="alert"
+        data-testid="banner-missing"
+      >
+        <p>
+          {t(
+            "editor.missing",
+            "This note was deleted permanently elsewhere, so it can no longer be saved here. Your text is kept. You can save it as a new note.",
+          )}
+        </p>
+        <div class="editor-banner-actions">
+          <button
+            type="button"
+            class="btn btn--sm"
+            data-testid="missing-save-as-note"
+            disabled={!session.writable}
+            onClick={() => void binding?.saveMissingAsNote()}
+          >
+            {t("editor.missing.save", "Save as a new note")}
+          </button>
+        </div>
+        {st.resolveFailed && (
+          <p data-testid="missing-failed">
+            {t(
+              "editor.missing.failed",
+              "The text could not be saved as a note. It is still kept here.",
+            )}
+          </p>
+        )}
+      </div>,
+    );
+  else if (st.missing === "saved")
+    out.push(
+      <p key="missing-saved" class="editor-banner" role="status" data-testid="banner-missing-saved">
+        {t("editor.missing.saved", "Your text was saved as a new note.")}
+      </p>,
+    );
   if (st.conflict)
     out.push(
       <div

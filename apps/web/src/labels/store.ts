@@ -120,12 +120,106 @@ let generation = 0;
 let stops: (() => void)[] = [];
 /** This tab may write the vault (it owns it and finished recovery); a read-only second tab never writes. */
 let mayWrite: () => boolean = () => true;
+/** The newest edit that is not stored yet (its text is also in the synchronous pending copy). */
+let pending: readonly Item[] | null = null;
 
 /** Serializes loads and writes so each starts from the last stored rev. */
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job, job);
   queue = run.catch(() => undefined);
   return run;
+}
+
+// ---- pending copy (the same safety net as notes: recovery is based on the stored rev)
+
+/** Device-local copy of the newest label edit, written in the same synchronous step as the edit. */
+export const PENDING_LABELS_KEY = "postapad:pending-labels";
+/** A copy that could not be written in place (the stored file changed since); kept, never dropped. */
+export const UNMERGED_LABELS_KEY = "postapad:pending-labels-unmerged";
+
+interface PendingLabels {
+  /** The exact text for `labels.json`. */
+  text: string;
+  /** The stored rev the text is based on (null: there was no file). */
+  base: string | null;
+  at: number;
+}
+
+function lsGet(key: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+function lsSet(key: string, value: string): void {
+  try {
+    globalThis.localStorage?.setItem(key, value);
+  } catch {
+    // Full or blocked: the write itself still runs.
+  }
+}
+function lsRemove(key: string): void {
+  try {
+    globalThis.localStorage?.removeItem(key);
+  } catch {
+    // Nothing to do.
+  }
+}
+
+/** Mirrors `items` as the text that would be written now, based on the rev stored now. */
+function mirror(items: readonly Item[]): void {
+  const text = writeLabelsFile(file.text, fileLabels(items).labels);
+  const value: PendingLabels = { text, base: file.rev, at: Date.now() };
+  lsSet(PENDING_LABELS_KEY, JSON.stringify(value));
+}
+
+function readMirror(): PendingLabels | null {
+  const raw = lsGet(PENDING_LABELS_KEY);
+  if (raw === null) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<PendingLabels>;
+    if (typeof v.text !== "string" || (v.base !== null && typeof v.base !== "string")) return null;
+    return { text: v.text, base: v.base, at: typeof v.at === "number" ? v.at : 0 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Writes the copy left by a session that did not finish saving. Only the tab that may write calls this.
+ * Same stored rev as the copy's base: written in place. Same text already stored: only the copy is removed.
+ * Anything else (the file changed since): the copy moves to `postapad:pending-labels-unmerged` and the stored
+ * file wins, so neither version is deleted.
+ */
+async function recoverPendingLabels(b: StorageBackend): Promise<void> {
+  const m = readMirror();
+  if (m === null) {
+    if (lsGet(PENDING_LABELS_KEY) !== null) lsRemove(PENDING_LABELS_KEY); // unreadable: nothing to restore
+    return;
+  }
+  if (pending !== null || !mayWrite()) return; // this session's own edit is on its way / not the writer
+  try {
+    const rec = await readFile(b);
+    if (rec?.text === m.text) {
+      lsRemove(PENDING_LABELS_KEY);
+      return;
+    }
+    if ((rec?.rev ?? null) === m.base) {
+      const w = await b.writeVaultFile(LABELS_FILE_NAME, m.text, { expectedRev: m.base });
+      lsRemove(PENDING_LABELS_KEY);
+      generation++;
+      applyFile(w.text, w.rev);
+      return;
+    }
+    lsSet(UNMERGED_LABELS_KEY, JSON.stringify(m));
+    lsRemove(PENDING_LABELS_KEY);
+    console.warn(
+      "label definitions saved before the page closed were not restored: the file changed",
+    );
+  } catch (err) {
+    console.warn("could not restore the pending label definitions", err); // stays for the next start
+  }
 }
 
 /** User-defined labels saved in the device settings, or null when the user never saved any. */
@@ -319,11 +413,56 @@ export function setLabelDefs(next: readonly LabelDef[]): Promise<boolean> {
   );
   publish({ defs: items });
   const gen = generation;
-  return enqueue(() => writeVault(b, items, gen)).catch((err: unknown) => {
+  // Synchronous pending copy first: it exists before the page could be gone.
+  pending = items;
+  mirror(items);
+  return enqueue(() => commit(b, items, gen)).catch((err: unknown) => {
     console.warn("could not save the label definitions", err);
-    void enqueue(() => loadVault(b));
+    void enqueue(() => loadVault(b)); // the copy stays pending for a flush or the next start
     return false;
   });
+}
+
+/** Writes `items` and settles the pending copy: gone once decided, refreshed when a newer edit waits. */
+async function commit(b: StorageBackend, items: readonly Item[], gen: number): Promise<boolean> {
+  const ok = await writeVault(b, items, gen);
+  if (pending === items) {
+    pending = null;
+    lsRemove(PENDING_LABELS_KEY); // stored, or replaced by a version that was loaded instead
+  } else if (ok && pending) {
+    mirror(pending); // newer text waits: based on the rev just written
+  }
+  return ok;
+}
+
+/**
+ * Writes the newest edit that is not stored yet (a failed write, or one still queued behind others). Called
+ * when the page is hidden or going away, and by tests. Nothing to do when everything is stored.
+ */
+export function flushLabels(): Promise<void> {
+  const b = backend;
+  if (!b || pending === null || !mayWrite()) return Promise.resolve();
+  return enqueue(async () => {
+    const items = pending;
+    if (items !== null && backend === b) await commit(b, items, generation);
+  }).then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
+function bindPageEvents(): () => void {
+  if (typeof document === "undefined" || typeof window === "undefined") return () => undefined;
+  const onHide = () => void flushLabels();
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") onHide();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("pagehide", onHide);
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("pagehide", onHide);
+  };
 }
 
 /** The exact text for `.postapad/labels.json` in an export: the stored file, else the current definitions. */
@@ -371,6 +510,7 @@ export function startLabelsWith(
   }
   backend = b;
   publish({ source: "vault" });
+  stops.push(bindPageEvents());
   stops.push(
     b.watch((ev) => {
       // Own writes are already applied; another tab's (or app's) change is read again.
@@ -379,7 +519,10 @@ export function startLabelsWith(
       if (theirs || ev.kind === "reset") void enqueue(() => loadVault(b));
     }),
   );
-  return enqueue(() => loadVault(b));
+  return enqueue(async () => {
+    await loadVault(b);
+    await recoverPendingLabels(b); // writing tab only (mayWrite); a read-only tab leaves the copy alone
+  });
 }
 
 /** Follows the notes store: once it has opened its backend, labels come from that vault. */
@@ -397,9 +540,10 @@ export function startLabels(): void {
     stops.push(
       subscribeNotes(() => {
         const now = canWrite();
-        if (now && !could && backend && file.text === null && legacyLabels() !== null) {
+        if (now && !could && backend) {
           const b = backend;
-          void enqueue(() => loadVault(b));
+          if (file.text === null && legacyLabels() !== null) void enqueue(() => loadVault(b));
+          void enqueue(() => recoverPendingLabels(b));
         }
         could = now;
       }),
@@ -413,6 +557,7 @@ function stopLabels(): void {
   stops.forEach((s) => s());
   stops = [];
   backend = null;
+  pending = null;
   file = { text: null, rev: null, entries: [], keys: [] };
 }
 

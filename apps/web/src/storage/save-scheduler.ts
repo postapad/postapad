@@ -212,6 +212,21 @@ export class SaveScheduler {
     return this.unbind;
   }
 
+  /**
+   * Forgets the pending text of `id` and removes its mirror. Only for text that is stored elsewhere (for example
+   * saved as a new note): the text is gone from this scheduler after this.
+   */
+  discard(id: string): void {
+    const slot = this.slots.get(id);
+    if (slot?.timer != null) clearTimeout(slot.timer);
+    this.slots.delete(id);
+    try {
+      this.storage?.removeItem(PENDING_PREFIX + id);
+    } catch {
+      // The mirror is only a safety net.
+    }
+  }
+
   /** Stops timers and page listeners. Pending text stays in the mirror for the next start. */
   dispose(): void {
     this.unbind?.();

@@ -31,7 +31,7 @@ import type { EditorAdapter } from "./adapter";
 import { splitForEditor } from "./note-split";
 
 export type ReadOnlyReason =
-  "none-selected" | "loading" | "trashed" | "format" | "other-tab" | "conflict";
+  "none-selected" | "loading" | "trashed" | "format" | "other-tab" | "conflict" | "missing";
 
 export interface ConflictInfo {
   id: string;
@@ -56,6 +56,11 @@ export interface BindingStatus {
   copiedAs: string | null;
   /** A resolution (copy creation) failed. */
   resolveFailed: boolean;
+  /**
+   * The open note no longer exists in storage (purged elsewhere). Saving it stopped; the text stays in the editor
+   * and in the pending mirror. "notice" offers saving it as a new note; "saved" confirms that it was.
+   */
+  missing: "notice" | "saved" | null;
 }
 
 const initial: BindingStatus = {
@@ -65,6 +70,7 @@ const initial: BindingStatus = {
   saveFailed: false,
   copiedAs: null,
   resolveFailed: false,
+  missing: null,
 };
 let status: BindingStatus = initial;
 const listeners = new Set<() => void>();
@@ -114,6 +120,8 @@ export class NoteBinding {
   private readonly known = new Map<string, Known>();
   private readonly parts = new Map<string, Parts>();
   private readonly conflicts = new Map<string, ConflictInfo>();
+  /** Notes found gone from storage: no save is attempted for them (no retry loop); the text stays pending. */
+  private readonly missing = new Set<string>();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly offs: Array<() => void> = [];
@@ -204,11 +212,49 @@ export class NoteBinding {
     const entry = getEntry(id);
     if (!entry) {
       // Gone from the index (purged elsewhere). Keep the editor text visible, read-only; nothing is lost.
+      this.markMissing(id);
       return;
     }
+    if (this.missing.has(id)) this.unmarkMissing(id); // it exists again (restored by a recovery)
     const k = this.known.get(id);
     if (k && entry.rev !== k.rev && this.writing === 0) void this.reload(id);
     this.refreshReadOnly();
+  }
+
+  private markMissing(id: string): void {
+    if (this.missing.has(id)) return; // the notice is shown once per note
+    this.missing.add(id);
+    if (id === this.id) {
+      setStatus({ missing: "notice" });
+      this.refreshReadOnly();
+    }
+  }
+
+  private unmarkMissing(id: string): void {
+    this.missing.delete(id);
+    if (id === this.id) setStatus({ missing: null });
+    if (this.scheduler.hasPending(id)) void this.scheduler.flush(id);
+  }
+
+  /**
+   * "Save as a new note" for a note that was purged while open: the text becomes a new note, then the pending
+   * copy of the purged note is dropped (the text is stored, so nothing is lost).
+   */
+  async saveMissingAsNote(): Promise<void> {
+    const id = this.id;
+    if (id === null || !this.missing.has(id) || !isVaultWritable()) return;
+    setStatus({ resolveFailed: false });
+    try {
+      const text = this.editor.getValue();
+      const { body } = splitForEditor(text);
+      await createCopy(getBackend(), body, copyTitle(text));
+    } catch (err) {
+      console.warn("could not save the text as a new note", err);
+      setStatus({ resolveFailed: true });
+      return; // the text is still in the editor and the mirror
+    }
+    this.scheduler.discard(id);
+    setStatus({ missing: "saved" });
   }
 
   private onSession(): void {
@@ -239,6 +285,14 @@ export class NoteBinding {
     this.seqBusy = true;
     try {
       const prev = this.id;
+      if (id === null && prev !== null && !getEntry(prev) && this.known.has(prev)) {
+        // The open note vanished from storage (purged elsewhere) and the store dropped the selection with it.
+        // The editor keeps its text (read-only); the notice offers a new note. Nothing is cleared or dropped.
+        this.seqBusy = false;
+        this.markMissing(prev);
+        this.refreshReadOnly();
+        return;
+      }
       if (prev !== null) {
         await this.editor.commitComposition();
         this.editor.setReadOnly(true); // nothing can be typed into the old note while we switch
@@ -246,7 +300,14 @@ export class NoteBinding {
         if (seq !== this.seq) return;
       }
       if (id === null) return this.show(null, "", "", "none-selected");
-      setStatus({ readOnly: "loading", id, conflict: null, copiedAs: null, resolveFailed: false });
+      setStatus({
+        readOnly: "loading",
+        id,
+        conflict: null,
+        copiedAs: null,
+        resolveFailed: false,
+        missing: this.missing.has(id) ? "notice" : null,
+      });
       const rec = await readNote(id);
       if (seq !== this.seq) return;
       if (!rec) return this.show(null, "", "", "none-selected");
@@ -303,6 +364,7 @@ export class NoteBinding {
     if (id === null) return "none-selected";
     if (!isVaultWritable()) return getSession().otherTab ? "other-tab" : "loading";
     if (this.syncing) return "loading";
+    if (this.missing.has(id)) return "missing";
     if (this.conflicts.has(id)) return "conflict";
     const entry = getEntry(id);
     const trashed = rec ? rec.trashedAt !== null : entry ? entry.trashedAt !== null : false;
@@ -396,7 +458,7 @@ export class NoteBinding {
   }
 
   private async persist(id: string, text: string): Promise<void> {
-    if (this.conflicts.has(id)) throw new Held();
+    if (this.conflicts.has(id) || this.missing.has(id)) throw new Held();
     // A debounced save waits for an IME composition to end (forcing a commit would break the syllable).
     if (id === this.id && this.urgent === 0 && this.editor.isComposing()) throw new Deferred();
     const k = this.known.get(id);
@@ -416,7 +478,10 @@ export class NoteBinding {
         await this.onConflict(id, out, { prefix: k.prefix, body: mine.body });
       else if (err instanceof StorageError && err.code === "trashed")
         await this.onTrashed(id, mine);
-      else throw err;
+      else if (err instanceof StorageError && err.code === "not-found") {
+        this.markMissing(id); // purged: no retries; the text stays pending in the mirror
+        throw new Held();
+      } else throw err;
     } finally {
       this.writing--;
     }
@@ -429,7 +494,10 @@ export class NoteBinding {
 
   private async onConflict(id: string, text: string, mine: Parts): Promise<void> {
     const rec = await readNote(id);
-    if (!rec) throw new Held(); // purged elsewhere: keep the text pending, never drop it
+    if (!rec) {
+      this.markMissing(id); // purged elsewhere: keep the text pending, never drop it
+      throw new Held();
+    }
     const theirs = splitForEditor(rec.text);
     const base = this.known.get(id)?.body;
     if (theirs.body === base || theirs.body === mine.body) {

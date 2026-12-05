@@ -112,3 +112,37 @@ test("a read-only second tab never writes the label file; it copies them once it
   await expect.poll(async () => (await vaultFile(second))?.text ?? "").toContain("예전");
   expect((await vaultFile(second))!.text).not.toContain("새것");
 });
+
+test("a label edit survives a reload made right after it", async ({ page }) => {
+  const dialog = await openDialog(page);
+  await dialog.getByTestId("label-new-name").fill("바로저장");
+  await dialog.getByTestId("label-add").click();
+  await expect(dialog.getByTestId("label-def")).toHaveCount(4);
+  await page.evaluate(() => location.reload()); // at once: the vault write may not have finished
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  const again = await openDialog(page);
+  await expect(again.getByTestId("label-name")).toHaveCount(4);
+  await expect(again.getByTestId("label-name").nth(3)).toHaveValue("바로저장");
+});
+
+test("label definitions left in the pending copy by a closed page are restored at the next start", async ({
+  page,
+}) => {
+  const stored = await vaultFile(page);
+  const text = JSON.stringify({
+    version: 1,
+    labels: [{ name: "복구됨", color: "green" }],
+  });
+  await page.evaluate(
+    ([t, base]) =>
+      localStorage.setItem("postapad:pending-labels", JSON.stringify({ text: t, base, at: 1 })),
+    [text, stored?.rev ?? null] as const,
+  );
+  await page.reload();
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  const dialog = await openDialog(page);
+  await expect(dialog.getByTestId("label-name")).toHaveCount(1);
+  await expect(dialog.getByTestId("label-name").first()).toHaveValue("복구됨");
+  expect(await page.evaluate(() => localStorage.getItem("postapad:pending-labels"))).toBeNull();
+  expect((await vaultFile(page))?.text).toContain("복구됨");
+});

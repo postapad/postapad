@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-05",
+    "en": "Label definitions you edit are now protected the same way as note text: they are copied on this device at once and written again when the page is hidden or closed, so editing a label and reloading right away keeps the change. A copy that a closed page left behind is restored at the next start (only in the tab that can write, and only when the saved file has not changed since). A note that was deleted permanently in another tab while it is open no longer retries saving forever: its text stays in the editor and is kept for recovery, and a notice offers to save it as a new note.",
+    "ko": "편집한 라벨 정의가 노트 텍스트와 같은 방식으로 보호됩니다. 편집 즉시 이 기기에 복사본이 남고, 페이지가 숨겨지거나 닫힐 때 다시 저장되므로 라벨을 고치고 바로 새로 고쳐도 변경이 유지됩니다. 닫힌 페이지가 남긴 복사본은 다음 시작 때 복원됩니다(쓰기 가능한 탭에서만, 저장된 파일이 그 사이 바뀌지 않았을 때만). 열려 있는 동안 다른 탭에서 완전히 삭제된 노트는 더 이상 저장을 무한히 재시도하지 않습니다. 텍스트는 편집기에 그대로 남고 복구용으로 보관되며, 안내 메시지에서 새 노트로 저장할 수 있습니다."
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-05",
     "en": "Your notes are now saved on this device. The editor opens the note you select and saves as you type (and when you switch notes or leave the page), so text survives reloads, including Korean and Windows line endings. The note header (the part between the --- lines) is protected in the editor: typing, Select all and paste change only the text below it. Saving never interrupts Korean or other IME input. If the page closes before a save finishes, the text is recovered at the next start; when the saved note changed in the meantime it is kept as a new note instead. If a note is changed elsewhere while you edit, you choose which version stays and the other is saved as a new note. Notes in the Trash open read-only. A second tab opens read-only (note actions and import are off there) while another one is open, and becomes editable with the latest text when that tab closes. The browser is asked to keep your data when you first save.",
