@@ -75,7 +75,31 @@ test("typing at the end of bold continues it; Ctrl/Cmd+B there leaves it", async
   await select(page, 6);
   await type(page, "체");
   await expect.poll(() => value(page)).toBe("**굵게체** 끝");
+  await expect(page.getByTestId("fmt-bold")).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.getByTestId("fmt-bold")).toHaveAttribute("aria-pressed", "false");
   await type(page, "x");
   await expect.poll(() => value(page)).toBe("**굵게체**x 끝");
+  // Right after the bold the button is off; turning it on goes back inside without changing the text.
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => value(page)).toBe("**굵게체** 끝");
+  await expect(page.getByTestId("fmt-bold")).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("fmt-bold").click();
+  await expect(page.getByTestId("fmt-bold")).toHaveAttribute("aria-pressed", "true");
+  await type(page, "y");
+  await expect.poll(() => value(page)).toBe("**굵게체y** 끝");
+});
+
+test("deleting a link's text removes the whole link; deleting the space between two bolds joins them", async ({
+  page,
+}) => {
+  await setValue(page, "앞 [링크](https://e.com) 뒤\n**a** **b**");
+  await content(page).click();
+  await select(page, 5); // end of the link text: the caret goes after the hidden destination
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => value(page)).toBe("앞  뒤\n**a** **b**");
+  await select(page, 13); // before "b"
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => value(page)).toBe("앞  뒤\n**ab**");
 });

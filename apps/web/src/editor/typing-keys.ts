@@ -19,8 +19,8 @@ export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<vo
   if (ed.isCodeMode()) return ed.focus(); // a code note has no Markdown formatting
   if (ed.isComposing()) await ed.commitComposition();
   if (ed.getMode() === "full" && (INLINE_FORMATS as readonly string[]).includes(kind)) {
-    // Full mode, caret at the end of bold / italic / strike text: turning it off moves the caret past the hidden
-    // closing marker; the text is not changed.
+    // Full mode, caret at the end of bold / italic / strike text: the command moves the caret to the other side of
+    // the hidden closing marker (past it turns the format off, back inside turns it on); the text is not changed.
     const exit = formatExit(ed.getLineView(), ed.getSelection(), kind as InlineFormat);
     if (exit !== null) {
       ed.setSelection(exit);

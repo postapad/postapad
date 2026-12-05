@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.35.2",
+    "date": "2026-12-05",
+    "en": "WYSIWYG view fixes: deleting all the text of a link now removes the whole link instead of leaving an invisible one behind. Deleting the space between two bold (or italic, strikethrough, code) words joins them into one instead of showing stray asterisks. Right after bold text the Bold button is off and pressing it continues the bold without changing the text. Typing > or # directly followed by another marker such as - and then a letter no longer hides the first one.",
+    "ko": "위지윅 보기 수정: 링크의 글자를 모두 지우면 보이지 않는 링크가 남지 않고 링크 전체가 지워집니다. 굵은(또는 기울임, 취소선, 코드) 두 단어 사이의 공백을 지우면 별표가 드러나지 않고 하나로 합쳐집니다. 굵은 글 바로 뒤에서는 굵게 버튼이 꺼져 있고, 누르면 글을 바꾸지 않고 굵게가 이어집니다. > 나 # 바로 뒤에 - 같은 다른 기호와 글자를 이어 입력해도 앞의 기호가 숨겨지지 않습니다."
+  },
+  {
     "version": "0.35.1",
     "date": "2026-12-05",
     "en": "WYSIWYG view table fixes: typing in a long table keeps the focus in the cell and no longer loses keys, Korean text composed in a cell is never written twice when the page is hidden or closed mid-syllable, Ctrl/Cmd+Z in a cell undoes through the note history, tables inside block quotes are edited without touching the quote marks, deleting a column of a table written without outer pipes keeps it a table, and Escape or the Down key below a table moves past the blank line under it, so new text no longer joins the table. The keyboard shortcuts help now lists the table keys.",

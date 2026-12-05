@@ -126,9 +126,12 @@ const FORMAT_NODE: Partial<Record<InlineFormat, string>> = {
 };
 
 /**
- * Turning a format off with its command (Ctrl+B, Ctrl+I, strike) while the caret is at the end of that element's
- * text (inside its hidden closing marker) moves the caret past the marker instead of changing the text, so what
- * is typed next is plain. Returns the new caret position, or null when the command should run as usual (E-5).
+ * The format command (Ctrl+B, Ctrl+I, strike) with an empty caret at the end of that element's text moves the
+ * caret to the other side of the element's hidden closing marker instead of changing the text:
+ *   * inside the marker (the format is on): past it, so what is typed next is plain;
+ *   * right after the marker (the format is off there, E-1): back inside it, so typing continues the format.
+ * Only hidden closing markers of other elements may lie between the caret and that marker. Returns the new caret
+ * position, or null when the command should run as usual (E-5).
  */
 export function formatExit(
   text: string,
@@ -140,33 +143,45 @@ export function formatExit(
   if (!name || sel.from !== sel.to || sel.from < bodyStart(text)) return null;
   const pos = sel.from;
   const t = parse(text, tree);
-  let out: number | null = null;
-  t.iterate({
-    from: pos,
-    to: pos + 1,
-    enter(n) {
-      if (n.name !== name || out !== null) return;
-      const c = closingMarker(n.node);
-      if (!c) return;
-      // Only hidden closing markers of inner elements may lie between the caret and this element's marker.
-      let at = pos;
-      while (at < c.close.from) {
-        let step = at;
-        t.iterate({
-          from: at,
-          to: at + 1,
-          enter(m) {
-            const mc = closingMarker(m.node);
-            if (mc?.inclusive && mc.close.from === at) step = Math.max(step, mc.close.to);
-          },
-        });
-        if (step === at) return;
-        at = step;
-      }
-      if (at === c.close.from) out = c.close.to;
-    },
-  });
-  return out;
+  // One step over an inclusive closing marker that starts (forward) or ends (backward) at `at`.
+  const step = (at: number, forward: boolean): number => {
+    let next = at;
+    t.iterate({
+      from: Math.max(0, at - 1),
+      to: at + 1,
+      enter(m) {
+        const mc = closingMarker(m.node);
+        if (!mc?.inclusive) return;
+        if (forward && mc.close.from === at) next = Math.max(next, mc.close.to);
+        if (!forward && mc.close.to === at) next = Math.min(next, mc.close.from);
+      },
+    });
+    return next;
+  };
+  // The closing marker of a `name` element that starts (forward) or ends at `at`.
+  const closeAt = (at: number, forward: boolean): Span | null => {
+    let out: Span | null = null;
+    t.iterate({
+      from: Math.max(0, at - 1),
+      to: at + 1,
+      enter(n) {
+        if (n.name !== name || out) return;
+        const c = closingMarker(n.node);
+        if (c && (forward ? c.close.from : c.close.to) === at) out = c.close;
+      },
+    });
+    return out;
+  };
+  for (const forward of [true, false]) {
+    for (let at = pos; ;) {
+      const c = closeAt(at, forward);
+      if (c) return forward ? c.to : c.from;
+      const s = step(at, forward);
+      if (s === at) break;
+      at = s;
+    }
+  }
+  return null;
 }
 
 // ---- E-2: Backspace at the start of a block ---------------------------------------------------------------------
@@ -270,10 +285,17 @@ export function deleteTarget(
 }
 
 interface Pair {
+  /** Node name (elements of the same kind and markers merge when the text between them is deleted). */
+  name: string;
   open: Span;
   close: Span;
-  /** The element goes away with its text (emphasis, strong, strike, code, autolink); links keep their URL. */
+  /**
+   * The element goes away with its text (emphasis, strong, strike, code, autolink, link, image): a link without
+   * text would be invisible in full mode.
+   */
   emptyable: boolean;
+  /** Its markers can be joined with a following element of the same kind (not links: two destinations). */
+  mergeable: boolean;
 }
 
 /** Inline elements with hidden markers overlapping [from, to), and escapes / hard breaks with a hidden backslash. */
@@ -294,14 +316,17 @@ function markersIn(tree: Tree, text: string, from: number, to: number) {
                 const m = n.node.firstChild!;
                 return { from: m.from, to: m.to };
               })();
-        pairs.push({ open, close: c.close, emptyable: name !== "Link" && name !== "Image" });
+        const link = name === "Link" || name === "Image";
+        pairs.push({ name, open, close: c.close, emptyable: true, mergeable: !link });
       } else if (name === "Autolink") {
         const marks = n.node.getChildren("LinkMark");
         if (marks.length === 2)
           pairs.push({
+            name,
             open: { from: marks[0]!.from, to: marks[0]!.to },
             close: { from: marks[1]!.from, to: marks[1]!.to },
             emptyable: true,
+            mergeable: false,
           });
       } else if (name === "Escape") {
         escapes.push({
@@ -324,8 +349,11 @@ function markersIn(tree: Tree, text: string, from: number, to: number) {
  * changes of the original text (sorted, not overlapping). Only markers full mode hides (`isHidden`) count:
  *   * a deletion that covers one marker of a pair but not the other keeps that marker (the element shrinks to
  *     its remaining text instead of exposing or re-pairing a lone marker);
- *   * when the whole text of an emphasis, strong, strike, code or autolink element is deleted and nothing is typed
- *     in its place, its now-empty markers are deleted too (never "****", which would read as a rule);
+ *   * when the whole text of an emphasis, strong, strike, code, autolink, link or image element is deleted and
+ *     nothing is typed in its place, its now-empty markers (and a link's destination) are deleted too (never
+ *     "****", which would read as a rule, nor an invisible "[](url)");
+ *   * when everything between two elements of the same kind and markers is deleted, the markers between them are
+ *     deleted too and the two become one ("**a** **b**" without the space is "**ab**");
  *   * deleting an escaped character deletes its hidden backslash; deleting the line break after a hidden
  *     hard-break backslash deletes the backslash; a hidden backslash whose character stays is kept.
  * Returns the adjusted changes, or null when nothing needs adjusting.
@@ -365,6 +393,24 @@ export function adjustDeletion(
     const inner = { from: p.open.to, to: p.close.from };
     if (p.emptyable && inner.to > inner.from && covered(inner) && !insertIn(inner))
       extra.push(p.open, p.close);
+  }
+  // Two elements of the same kind and markers whose text in between is deleted become one element:
+  // "**a** **b**" without the space is "**ab**", never "**a****b**" (one element showing "****"). Outer pairs
+  // first, then the inner ones whose gap now holds only deleted markers.
+  const markerText = (s: Span) => text.slice(s.from, s.to);
+  const intact = (p: Pair) =>
+    [p.open, p.close].every((s) => isHidden(s) && !touched(s)) && p.mergeable;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const p of pairs)
+      for (const q of pairs) {
+        if (p.name !== q.name || q.open.from < p.close.to || !intact(p) || !intact(q)) continue;
+        if (markerText(p.close) !== markerText(q.open)) continue;
+        const gap = { from: p.close.to, to: q.open.from };
+        if (gap.to <= gap.from || !covered(gap) || insertIn(gap)) continue;
+        extra.push(p.close, q.open);
+        grew = true;
+      }
   }
   for (const e of escapes) {
     if (!isHidden(e.slash)) continue;
@@ -575,28 +621,38 @@ export function typedInsert(
     }
   }
   const shift = marker.length; // the marker's backslash comes before the caret
-  const cur = variant(text, tree, [...marker, { from, to, insert: "" }]).text;
+  // The text without the typed character; not parsed, as most keys need no syntax check at all.
+  const slash = marker[0];
+  const cur =
+    (slash
+      ? text.slice(0, slash.from) + "\\" + text.slice(slash.from, from)
+      : text.slice(0, from)) + text.slice(to);
   const pos = from + shift;
+  // A pending marker right before a new one (">" then "-") stays undecided with it: the next character decides on
+  // the first one (">-x" is stored "\>-x"), which is what makes the line syntax.
+  const outer = pending && from === to && pending.end === from && !slash ? pending : null;
 
   let escape = false;
   let next: PendingMarker | null = null;
   if (SYNTAX_CHARS.includes(ch)) {
     const m = PENDING_RE.exec(lineSoFar(cur, pos));
-    const plain = variant(text, tree, [...marker, typed]);
+    const plain = () => variant(text, tree, [...marker, typed]);
     if (m && cur.slice(pos, lineEndOf(cur, pos)) === "") {
       const markerStart = lineStartOf(cur, pos) + m[1]!.length;
       // "1." is escaped before its dot ("1\."); other markers before their first character.
       const at = /\d/.test(m[2]!.charAt(0)) ? pos : markerStart;
-      const escaped =
+      const escaped = () =>
         at === pos
           ? variant(text, tree, [...marker, { from, to, insert: "\\" + ch }])
           : variant(text, tree, [...marker, slashAt(at - shift), typed]);
-      if (!escapeIsNeutral(plain, escaped, at)) next = { at, end: pos + 1 };
+      if (outer) next = { at: outer.at, end: pos + 1 };
+      else if (!escapeIsNeutral(plain(), escaped(), at)) next = { at, end: pos + 1 };
     } else if (!escapedByUser(cur, pos)) {
       const escaped = variant(text, tree, [...marker, { from, to, insert: "\\" + ch }]);
-      if (!escapeIsNeutral(plain, escaped, pos)) {
+      const p = plain();
+      if (!escapeIsNeutral(p, escaped, pos)) {
         const before = variant(text, tree, [...marker, { from, to, insert: "" }]);
-        escape = !closesPair(plain, before, pos);
+        escape = !closesPair(p, before, pos);
       }
     }
   }

@@ -148,6 +148,19 @@ describe("E-1 caret side at a hidden closing marker", () => {
     expect(formatExit("***둘다***", { from: 5, to: 5 }, "bold")).not.toBeNull();
     expect(formatExit("***둘다***", { from: 5, to: 5 }, "italic")).not.toBeNull();
   });
+  it("turning the format on right after its text moves the caret back in, text unchanged", () => {
+    expect(formatExit("**굵게** x", { from: 6, to: 6 }, "bold")).toBe(4);
+    expect(formatExit("**굵게** x", { from: 6, to: 6 }, "italic")).toBeNull();
+    expect(formatExit("~~취소~~", { from: 6, to: 6 }, "strike")).toBe(4);
+    expect(formatExit("**굵게** x", { from: 7, to: 7 }, "bold")).toBeNull(); // not at its end: the command runs
+    // Italic inside bold: entering the italic also passes the outer closing marker.
+    expect(formatExit("**a *b***", { from: 9, to: 9 }, "italic")).toBe(6);
+    expect(formatExit("**a *b***", { from: 9, to: 9 }, "bold")).toBe(7);
+    // The editor keeps the caret where the command put it (E-1 does not move it back).
+    const st = select(select(full("**굵게** x"), 4), 6);
+    const back = formatExit(viewText(st), { from: 6, to: 6 }, "bold") ?? -1;
+    expect(select(st, back).selection.main.head).toBe(4);
+  });
 });
 
 describe("E-2 Backspace at the start of a block removes only its hidden prefix", () => {
@@ -233,9 +246,32 @@ describe("E-3 deleting next to hidden markers", () => {
     expect(docText(backspace(select(st, 7, 13)))).toBe("xx **bo**");
     // The whole element selected: it goes with its markers.
     expect(docText(backspace(select(st, 0, 11)))).toBe(" 끝");
-    // A link keeps its destination when its text is deleted (no rule removes data the user cannot see).
-    const link = full("[링크](https://e.com)");
-    expect(docText(backspace(select(link, 1, 3)))).toBe("[](https://e.com)");
+    // A link whose text is deleted goes with its destination: "[](url)" would be invisible. Undo brings it back.
+    const link = full("앞 [링크](https://e.com) 뒤");
+    const gone = backspace(select(link, 3, 5));
+    expect(docText(gone)).toBe("앞  뒤");
+    expect(docText(run(gone, undo))).toBe("앞 [링크](https://e.com) 뒤");
+    expect(docText(backspace(backspace(full("[ab](u) 끝", 7))))).toBe(" 끝"); // letter by letter, from outside
+    expect(docText(backspace(select(full("![그림](a.png)"), 2, 4)))).toBe("");
+    // Text typed over the link text keeps the link.
+    expect(docText(type(select(link, 3, 5), "Q"))).toBe("앞 [Q](https://e.com) 뒤");
+  });
+  it("deleting everything between two elements of the same kind joins them (never a visible ****)", () => {
+    expect(docText(backspace(full("**a** **b**", 8)))).toBe("**ab**");
+    expect(docText(del(full("**a** **b**", 3)))).toBe("**ab**");
+    expect(docText(backspace(full("*가* *나*", 5)))).toBe("*가나*");
+    expect(docText(backspace(full("~~a~~ ~~b~~", 8)))).toBe("~~ab~~");
+    expect(docText(backspace(full("`a` `b`", 5)))).toBe("`ab`");
+    expect(docText(backspace(full("***a*** ***b***", 11)))).toBe("***ab***");
+    expect(docText(backspace(select(full("**a** x **b**"), 5, 8)))).toBe("**ab**");
+    // Across a line break (CRLF kept elsewhere); undo restores the bytes.
+    const lines = backspace(full("**a**\r\n**b**\r\n끝", 8));
+    expect(docText(lines)).toBe("**ab**\r\n끝");
+    expect(docText(run(lines, undo))).toBe("**a**\r\n**b**\r\n끝");
+    // Different kinds or markers stay two elements; links never join.
+    expect(docText(backspace(full("**a** *b*", 7)))).toBe("**a***b*");
+    expect(docText(backspace(full("*a* _b_", 5)))).toBe("*a*_b_");
+    expect(docText(backspace(full("[a](u) [b](v)", 8)))).toBe("[a](u)[b](v)");
   });
   it("an escaped character goes with its hidden backslash; a hard break's backslash with its line break", () => {
     expect(docText(backspace(full("a\\*b", 3)))).toBe("ab");
@@ -326,6 +362,10 @@ describe("E-6 typed punctuation that would become syntax is escaped", () => {
     ["", 0, "> - 항목", "> - 항목"],
     ["", 0, "* 별", "* 별"],
     ["", 0, ">5 이상", "\\>5 이상"], // the next character shows the marker is not a shortcut
+    ["", 0, ">-x", "\\>-x"], // markers typed together: the next character decides on the first one
+    ["", 0, ">>x", "\\>>x"],
+    ["", 0, ">- x", ">- x"],
+    ["", 0, "## x", "## x"],
     ["", 0, "#태그", "#태그"], // never syntax
     ["", 0, "-5", "-5"],
     ["", 0, "1.5", "1.5"],
