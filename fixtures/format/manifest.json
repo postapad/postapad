@@ -623,6 +623,74 @@
         }
       ],
       "output": "edit/create-body-no-final-newline.out.md"
+    },
+    {
+      "id": "tildes-resolve-adjacent-noop",
+      "purpose": "Resolving a label next to other tildes (`~[x]`, `~~~[x]~~~`, `~~[x]~~~`, `~[x]~`, `~~~[x]~~`) changes nothing.",
+      "spec": "6.2",
+      "input": "edit/tildes-adjacent.md",
+      "ops": [
+        { "op": "resolveLabel", "index": 0 },
+        { "op": "resolveLabel", "index": 1 },
+        { "op": "resolveLabel", "index": 2 },
+        { "op": "resolveLabel", "index": 3 },
+        { "op": "resolveLabel", "index": 4 }
+      ],
+      "output": "edit/tildes-adjacent.md"
+    },
+    {
+      "id": "tildes-unresolve-adjacent-noop",
+      "purpose": "Unresolving a label next to other tildes changes nothing: none of these labels is wrapped by a strikethrough pair.",
+      "spec": "6.2",
+      "input": "edit/tildes-adjacent.md",
+      "ops": [
+        { "op": "unresolveLabel", "index": 0 },
+        { "op": "unresolveLabel", "index": 1 },
+        { "op": "unresolveLabel", "index": 2 },
+        { "op": "unresolveLabel", "index": 3 },
+        { "op": "unresolveLabel", "index": 4 }
+      ],
+      "output": "edit/tildes-adjacent.md"
+    },
+    {
+      "id": "label-links-resolve-undefined-ref",
+      "purpose": "`[idea][undefined]` stays a label, so it resolves to `~~[idea]~~[undefined]`; the link text labels `[중요](url)` and `[긴급][ref]` are not touched.",
+      "spec": "6.2",
+      "input": "edit/label-links.md",
+      "ops": [{ "op": "resolveLabel", "index": 0 }],
+      "output": "edit/label-links-resolve-undefined-ref.out.md"
+    },
+    {
+      "id": "code-contexts-toggle-continuation-task",
+      "purpose": "A task item in a list continuation is toggled; the task-looking lines in the fence and in indented code are not checkboxes.",
+      "spec": "6.1",
+      "input": "edit/code-contexts.md",
+      "ops": [{ "op": "toggleCheckbox", "index": 0 }],
+      "output": "edit/code-contexts-toggle-continuation-task.out.md"
+    },
+    {
+      "id": "code-contexts-resolve-continuation-label",
+      "purpose": "A label in a list continuation resolves; the `[긴급]` in the fence, `[idea]` in indented code and `[중요]` in inline code are not labels.",
+      "spec": "6.2",
+      "input": "edit/code-contexts.md",
+      "ops": [{ "op": "resolveLabel", "index": 0 }],
+      "output": "edit/code-contexts-resolve-continuation-label.out.md"
+    },
+    {
+      "id": "crlf-korean-toggle-open",
+      "purpose": "Toggling an open Korean item in a CRLF file writes `x` and keeps every CRLF.",
+      "spec": "6.1",
+      "input": "edit/crlf-korean-tasks.md",
+      "ops": [{ "op": "toggleCheckbox", "index": 0 }],
+      "output": "edit/crlf-korean-toggle-open.out.md"
+    },
+    {
+      "id": "crlf-korean-toggle-done",
+      "purpose": "Toggling a done `[X]` item with a `*` bullet in a CRLF file writes a space; the Korean text is untouched.",
+      "spec": "6.1",
+      "input": "edit/crlf-korean-tasks.md",
+      "ops": [{ "op": "toggleCheckbox", "index": 2 }],
+      "output": "edit/crlf-korean-toggle-done.out.md"
     }
   ],
   "yamlScalars": [

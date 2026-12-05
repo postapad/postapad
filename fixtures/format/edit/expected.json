@@ -92,6 +92,88 @@
       "readOnly": null,
       "displayTitle": "Plan #1",
       "topics": ["a", "b"]
+    },
+    {
+      "file": "tildes-adjacent.md",
+      "purpose": "Adjacent tildes that do not form a strikethrough pair around a label: `~[x]`, `~~~[x]~~~`, `~~[x]~~~`, `~[x]~`, `~~~[x]~~`. Resolving or unresolving any of them changes nothing.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 0, "yaml": 0, "close": 0, "body": 202 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Adjacent tildes",
+      "labels": [
+        { "name": "중요", "resolved": false },
+        { "name": "긴급", "resolved": false },
+        { "name": "idea", "resolved": false },
+        { "name": "긴급", "resolved": false },
+        { "name": "중요", "resolved": false }
+      ]
+    },
+    {
+      "file": "label-links.md",
+      "purpose": "Link text is not a label: an inline link `[x](url)`, a reference link `[x][ref]` with a defined `ref`. `[x][undefined]` is still a label, because the reference is not defined.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 0, "yaml": 0, "close": 0, "body": 234 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Label links",
+      "labels": [{ "name": "idea", "resolved": false }]
+    },
+    {
+      "file": "code-contexts.md",
+      "purpose": "Inline code, a fenced block and indented code after a blank line hold no labels or task items. A label and a task in a list continuation (indented under `- item`) are detected.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 0, "yaml": 0, "close": 0, "body": 263 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Code contexts",
+      "labels": [{ "name": "중요", "resolved": false }],
+      "checkboxes": [{ "checked": false }]
+    },
+    {
+      "file": "crlf-korean-tasks.md",
+      "purpose": "CRLF throughout with valid frontmatter and Korean title and items. Mixed `-`, `*` and ordered task items; `[X]` counts as done.",
+      "frontmatter": "valid",
+      "id": "01JFE1K2M3N4P5Q6R7S8T9V0WX",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 5, "yaml": 117, "close": 5, "body": 72 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "장보기",
+      "labels": [{ "name": "중요", "resolved": false }],
+      "checkboxes": [{ "checked": false }, { "checked": true }, { "checked": true }, { "checked": false }]
+    },
+    {
+      "file": "empty-heading-title.md",
+      "purpose": "An empty ATX heading gives no title text and is skipped; the derived title is the next paragraph.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 0, "yaml": 0, "close": 0, "body": 49 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Real title after an empty heading"
     }
   ]
 }
