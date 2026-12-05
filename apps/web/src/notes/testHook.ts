@@ -20,6 +20,9 @@ import {
   startNotes,
 } from "./store";
 
+const blobReads: string[] = [];
+let recording = false;
+
 export interface PostapadTestHook {
   setBody(id: string, body: string): Promise<void>;
   /** Replaces a note's whole stored text, frontmatter included (as another writer would). */
@@ -47,6 +50,10 @@ export interface PostapadTestHook {
   putBlob(id: string, name: string, bytes: number[]): Promise<void>;
   /** Names of a note's attachments. */
   blobNames(id: string): Promise<string[]>;
+  /** Starts recording the names of attachments read in full (getBlob) and clears the record. */
+  recordBlobReads(): Promise<void>;
+  /** The attachment names read in full since `recordBlobReads`. */
+  blobReads(): string[];
 }
 
 export function installTestHook(): void {
@@ -118,6 +125,19 @@ export function installTestHook(): void {
       await startNotes();
       await getBackend().putBlob(id, name, new Uint8Array(bytes), { type: "text/plain" });
     },
+    recordBlobReads: async () => {
+      await startNotes();
+      const b = getBackend();
+      blobReads.length = 0;
+      if (recording) return;
+      recording = true;
+      const get = b.getBlob.bind(b);
+      b.getBlob = (id, name) => {
+        blobReads.push(name);
+        return get(id, name);
+      };
+    },
+    blobReads: () => [...blobReads],
     blobNames: async (id) => {
       await startNotes();
       return (await getBackend().listBlobs(id)).map((b) => b.name);

@@ -23,20 +23,52 @@ import {
 import { t } from "../../i18n";
 import { docText, documentFor } from "../doc-text";
 import { decodeAttachmentText, encodeAttachmentText } from "./embed-model";
+import { TEXT_WARN_BYTES } from "./embed-policy";
 
 /** Class of the embed box; the editor's own key handling ignores keys typed inside one. */
 export const EMBED_CLASS = "cm-embed";
 
-/** What the box needs from the app: the open note and its storage. */
+/** A stored attachment shown as a chip. */
+export interface ChipTarget {
+  readonly noteId: string;
+  /** The stored attachment name. */
+  readonly name: string;
+  readonly size: number;
+}
+
+/** Draws the chip of an attachment; `destroy` runs when the box goes away or shows something else. */
+export type ChipRender = (
+  doc: Document,
+  file: ChipTarget,
+  host: { backend(): StorageBackend | null },
+) => { el: HTMLElement; destroy: () => void };
+
+/**
+ * Decides from the stored name, size and media type alone whether an attachment is a chip (no bytes are read).
+ * `binary` is true when the box already read the file and found it is not UTF-8 text: always a chip then.
+ */
+export type ChipProvider = (
+  name: string,
+  size: number,
+  type: string,
+  binary: boolean,
+) => ChipRender | null;
+
+/** What the box needs from the app: the open note, its storage and the file chip. */
 export interface EmbedHost {
   /** Id of the note open in the editor, or null. */
   noteId(): string | null;
   /** Storage, or null when it is not available. */
   backend(): StorageBackend | null;
+  /** The chip renderer for this attachment, or null when the box should try to show it as text. */
+  chipFor?(name: string, size: number, type: string, binary: boolean): ChipRender | null;
 }
 
 /** Called by the box's remove button: removes the embed line at `pos` (the box's position) from the note. */
 export type RemoveEmbed = (view: EditorView, pos: number) => void;
+
+/** "1.5 MB" (binary megabytes, one decimal). */
+const formatMegabytes = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 const SAVE_DELAY_MS = 400;
 const COMPOSING_RETRY_MS = 300;
@@ -46,7 +78,8 @@ const RETRY_MS = 3000;
 const pending = new Map<string, Promise<void>>();
 const keyOf = (noteId: string, name: string) => `${noteId}\u0000${name}`;
 
-type Status = "loading" | "ready" | "missing" | "binary" | "unavailable" | "saving" | "failed";
+type Status =
+  "loading" | "ready" | "missing" | "binary" | "file" | "unavailable" | "saving" | "failed";
 
 const STATUS_TEXT: Record<Status, () => string> = {
   loading: () => t("editor.embed.loading", "Loading…"),
@@ -55,6 +88,7 @@ const STATUS_TEXT: Record<Status, () => string> = {
   failed: () => t("editor.embed.saveFailed", "Not saved yet. Retrying…"),
   missing: () => t("editor.embed.missing", "This note has no attached file with this name."),
   binary: () => t("editor.embed.binary", "Not a text file: it cannot be shown here."),
+  file: () => "",
   unavailable: () => t("editor.embed.unavailable", "Attached files are not available here."),
 };
 
@@ -68,6 +102,8 @@ class EmbedBox {
   /** The stored attachment name the embed resolved to. */
   private stored: string | null = null;
   private type = "";
+  private size = 0;
+  private chip: { destroy: () => void } | null = null;
   /** Text as last read or written. */
   private saved = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -136,7 +172,12 @@ class EmbedBox {
 
   private setStatus(s: Status): void {
     this.dom.dataset.state = s;
-    this.statusEl.textContent = STATUS_TEXT[s]();
+    this.statusEl.textContent =
+      s === "ready" && this.size >= TEXT_WARN_BYTES
+        ? t("editor.embed.large", "Large file ({size}): editing may be slow.", {
+            size: formatMegabytes(this.size),
+          })
+        : STATUS_TEXT[s]();
   }
 
   /** The id of the note this box belongs to: the open note, when the editor shows that note. */
@@ -164,13 +205,27 @@ class EmbedBox {
         this.stored = null;
         return this.setStatus("missing");
       }
+      const info = infos.find((i: BlobInfo) => i.name === stored)!;
+      this.type = info.type;
+      this.size = info.size;
+      // Binary files, SVG / HTML and big files are told apart by name, size and type: their bytes are not read.
+      const render = this.host.chipFor?.(stored, info.size, info.type, false) ?? null;
+      if (render) {
+        this.stored = stored;
+        return this.showChip(render, id, stored);
+      }
       await pending.get(keyOf(id, stored));
       const bytes = await backend.getBlob(id, stored);
       if (this.destroyed) return;
       const text = decodeAttachmentText(bytes);
-      if (text === null) return this.setStatus("binary");
+      if (text === null) {
+        const binary = this.host.chipFor?.(stored, info.size, info.type, true) ?? null;
+        if (!binary) return this.setStatus("binary");
+        this.stored = stored;
+        return this.showChip(binary, id, stored);
+      }
       this.stored = stored;
-      this.type = infos.find((i: BlobInfo) => i.name === stored)?.type ?? "";
+      this.clearChip();
       this.show(text);
     } catch (err) {
       if (this.destroyed) return;
@@ -178,6 +233,36 @@ class EmbedBox {
       console.warn("embed: could not read the attachment", err);
       this.setStatus("unavailable");
     }
+  }
+
+  /** Replaces whatever the box shows with the file chip. */
+  private showChip(render: ChipRender, id: string, stored: string): void {
+    this.dropEditor();
+    this.clearChip();
+    const doc = this.dom.ownerDocument;
+    const chip = render(
+      doc,
+      { noteId: id, name: stored, size: this.size },
+      { backend: () => this.host.backend() },
+    );
+    this.body.replaceChildren(chip.el);
+    this.chip = chip;
+    this.setStatus("file");
+  }
+
+  private clearChip(): void {
+    if (!this.chip) return;
+    this.chip.destroy();
+    this.chip = null;
+    this.body.replaceChildren();
+  }
+
+  /** Removes the text editor (after writing it) when the file turned into a chip. */
+  private dropEditor(): void {
+    if (!this.editor) return;
+    this.editor.destroy();
+    this.editor = null;
+    this.saved = "";
   }
 
   /** Reload when another writer changed this attachment and this box has no unsaved edit. */
@@ -337,6 +422,7 @@ class EmbedBox {
     void this.flush(true);
     this.destroyed = true;
     this.offs.forEach((f) => f());
+    this.chip?.destroy();
     this.editor?.destroy();
     this.editor = null;
   }

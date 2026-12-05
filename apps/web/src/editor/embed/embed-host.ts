@@ -2,7 +2,7 @@
 import type { StorageBackend } from "@postapad/core";
 import { getBindingStatus } from "../binding";
 import { getBackend } from "../../notes/store";
-import type { EmbedHost } from "./embed-widget";
+import type { ChipProvider, EmbedHost } from "./embed-widget";
 
 /** The open note's storage, or null before the notes store started. */
 export function currentBackend(): StorageBackend | null {
@@ -13,7 +13,15 @@ export function currentBackend(): StorageBackend | null {
   }
 }
 
+let chipProvider: ChipProvider | null = null;
+
+/** Sets who draws file chips for attachments the box does not show as text (the attachments module). */
+export function registerChipProvider(p: ChipProvider | null): void {
+  chipProvider = p;
+}
+
 export const appEmbedHost: EmbedHost = {
   noteId: () => getBindingStatus().id,
   backend: currentBackend,
+  chipFor: (name, size, type, binary) => chipProvider?.(name, size, type, binary) ?? null,
 };

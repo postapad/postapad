@@ -6,4 +6,3 @@ export {
   installEditorDrop,
   pickFilesToAttach,
 } from "./attach";
-export { installChipLayer } from "./chip-layer";

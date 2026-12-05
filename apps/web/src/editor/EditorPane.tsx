@@ -24,7 +24,7 @@ import { setLinkResolver } from "./links/link-resolver";
 import { subscribeNotes } from "../notes";
 import { LINK_SHORTCUT } from "../shell/commands-links";
 import "./links/links.css";
-import { ATTACH_COMMAND, installChipLayer, installEditorDrop } from "../attachments";
+import { ATTACH_COMMAND, installEditorDrop } from "../attachments";
 import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import "./editor.css";
 
@@ -119,15 +119,13 @@ export function EditorPane() {
     };
   }, [editor]);
 
-  // Files dropped on the editor become attachments; attachments that are not text are drawn as file chips.
+  // Files dropped on the editor become attachments; the embed box draws attachments that are not text as file chips.
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     const offDrop = installEditorDrop(el);
-    const offChips = installChipLayer(el);
     return () => {
       offDrop();
-      offChips();
     };
   }, []);
 

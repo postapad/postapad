@@ -4,6 +4,8 @@
 // and the blob handed to the viewer always carries the type this module picks, never the stored one. SVG and HTML
 // can run script, so they are never opened: they can only be saved.
 
+import { TEXT_MAX_BYTES } from "../editor/embed/embed-policy";
+
 export type AttachmentKind =
   "image" | "pdf" | "svg" | "html" | "audio" | "video" | "archive" | "office" | "text" | "other";
 
@@ -90,8 +92,19 @@ export function badgeLabel(name: string): string {
   return ext === "" ? "FILE" : ext.slice(0, 4).toUpperCase();
 }
 
-/** Kinds that are always shown as a chip, even when their bytes happen to be valid UTF-8 (a text-only PDF). */
-export function isChipKind(name: string): boolean {
+/**
+ * Whether an attachment is shown as a chip instead of an editable text box, judged without reading it: by its name
+ * (images, PDFs, audio, video, archives and office files always; SVG and HTML always, since they can run script and
+ * are never opened), by the stored media type, and by size (text above the limit of the embed box). A file this says
+ * no to may still turn out not to be UTF-8 text when the box reads it; the box then asks for a chip as well.
+ */
+export function shouldShowChip(name: string, size: number, type = ""): boolean {
   const kind = kindOf(name);
-  return kind !== "text" && kind !== "other" && kind !== "svg" && kind !== "html";
+  if (kind !== "text" && kind !== "other") return true;
+  const mime = type.toLowerCase();
+  if (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/")) {
+    return true;
+  }
+  if (mime === "text/html" || mime === "application/xhtml+xml") return true;
+  return size > TEXT_MAX_BYTES;
 }

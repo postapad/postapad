@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.51.0",
+    "date": "2026-12-05",
+    "en": "Attached files that are not text no longer get read every time a note opens: PDFs, images, archives and other binary files, and any file over 5 MB, appear as a chip without reading the file, so a large attachment no longer slows opening a note. SVG and HTML files always appear as a chip (they are never opened as a page). Text files over 1 MB open in the box with a notice that editing may be slow; larger ones show a chip with Open and Save as. Insert text file now refuses a file over 5 MB with a message and inserts nothing; Attach file still takes any size.",
+    "ko": "텍스트가 아닌 첨부 파일을 노트를 열 때마다 읽지 않습니다. PDF, 이미지, 압축 파일 등 이진 파일과 5 MB를 넘는 파일은 파일을 읽지 않고 칩으로 표시하므로, 큰 첨부 파일이 있어도 노트가 빨리 열립니다. SVG와 HTML 파일은 항상 칩으로 표시하며 웹 페이지로 열지 않습니다. 1 MB를 넘는 텍스트 파일은 편집이 느릴 수 있다는 안내와 함께 상자에서 열리고, 더 큰 파일은 '열기'와 '다른 이름으로 저장'이 있는 칩으로 표시됩니다. '텍스트 파일 삽입'은 5 MB를 넘는 파일을 메시지와 함께 거부하고 아무것도 삽입하지 않습니다. '파일 첨부'는 크기와 관계없이 사용할 수 있습니다."
+  },
+  {
     "version": "0.50.0",
     "date": "2026-12-05",
     "en": "A note's \"updated\" time now follows your edits to its text. It is set once when you finish editing: when you pause typing for about 10 seconds, leave the editor, switch notes, hide or close the page, or press Ctrl+S (Cmd+S on Mac). It is not rewritten on every autosave, never in the middle of typing Korean or other IME input, and typing something and deleting it again leaves it unchanged. Only that time changes in the note's header; your cursor and undo history stay as they were.",

@@ -94,3 +94,22 @@ describe("viewer address", () => {
     expect(isViewerSearch("")).toBe(false);
   });
 });
+
+describe("which attachments are chips without being read", () => {
+  it("makes binary formats, SVG and HTML chips by name", async () => {
+    const { shouldShowChip } = await import("../src/attachments/kinds");
+    for (const n of ["a.png", "a.pdf", "a.zip", "a.mp4", "a.docx", "a.svg", "a.HTML", "a.htm"]) {
+      expect(shouldShowChip(n, 10, "text/plain"), n).toBe(true);
+    }
+  });
+  it("uses the stored media type and the size for names that could be text", async () => {
+    const { shouldShowChip } = await import("../src/attachments/kinds");
+    const { TEXT_MAX_BYTES } = await import("../src/editor/embed/embed-policy");
+    expect(shouldShowChip("n.txt", 100, "text/plain")).toBe(false);
+    expect(shouldShowChip("data", 100, "")).toBe(false);
+    expect(shouldShowChip("data", 100, "image/png")).toBe(true);
+    expect(shouldShowChip("data", 100, "text/html")).toBe(true);
+    expect(shouldShowChip("n.txt", TEXT_MAX_BYTES, "text/plain")).toBe(false);
+    expect(shouldShowChip("n.txt", TEXT_MAX_BYTES + 1, "text/plain")).toBe(true);
+  });
+});

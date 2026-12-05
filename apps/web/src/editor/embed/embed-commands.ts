@@ -15,6 +15,7 @@ import { getBindingStatus } from "../binding";
 import { FORMAT_MENU, getActiveEditor } from "../commands";
 import { currentBackend } from "./embed-host";
 import { decodeAttachmentText, insertEmbedEdit } from "./embed-model";
+import { TEXT_MAX_BYTES } from "./embed-policy";
 
 /** Media types and extensions offered by the picker (any file can still be picked; only UTF-8 text is accepted). */
 const ACCEPT =
@@ -51,6 +52,17 @@ export async function insertTextFile(file: File): Promise<string | null> {
   // The open note may change while the file is read or stored: never attach to one note and embed in another.
   const stillOpen = () =>
     getActiveEditor() === ed && getBindingStatus().id === id && canInsertTextFile();
+  if (file.size > TEXT_MAX_BYTES) {
+    // Too big to edit in the note: refused before it is read. "Attach file…" keeps any size as a chip.
+    setIoState({
+      error: t(
+        "editor.embed.tooLarge",
+        "{name} is larger than {limit} MB, too big to edit in a note. Nothing was inserted. Use Attach file to add it as a file.",
+        { name: file.name, limit: String(TEXT_MAX_BYTES / (1024 * 1024)) },
+      ),
+    });
+    return null;
+  }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!stillOpen()) {
     setIoState({ error: t("editor.embed.insertFailed", "The file could not be attached.") });
