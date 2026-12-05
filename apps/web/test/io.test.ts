@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryBackend, createNoteText, parseNote, ulid } from "@postapad/core";
+import { MemoryBackend, createNoteText, formatDateTime, parseNote, ulid } from "@postapad/core";
 import { crc32, readZip, writeZip } from "../src/io/zip";
 import { planExport, textBytes, exportArchiveName } from "../src/io/exportPlan";
 import { decodeUtf8Strict, planImport, withNewId, type ImportFile } from "../src/io/importPlan";
@@ -75,7 +75,7 @@ describe("planExport", () => {
 });
 
 describe("planImport", () => {
-  const ctx = () => ({ now, newId: () => ulid() });
+  const ctx = () => ({ now, offsetMinutes: 540, newId: () => ulid() });
   it("adopts a plain file with id, created, updated and source", () => {
     const [it] = planImport(
       [file("dir\\notes 한글.txt", "just text\r\nmore", now - 5000)],
@@ -87,7 +87,8 @@ describe("planImport", () => {
     const n = parseNote(it.text);
     expect(n.id).toBe(it.id);
     expect(n.metadata.known.source).toBe("notes 한글.txt");
-    expect(n.metadata.known.created).toBe(new Date(now - 5000).toISOString());
+    expect(n.metadata.known.created).toBe(formatDateTime(now - 5000, 540));
+    expect(n.metadata.known.created).toMatch(/[+-]\d\d:\d\d$/u);
     expect(n.source.body).toBe("just text\r\nmore");
   });
   it("keeps a file with a new valid id byte for byte", () => {

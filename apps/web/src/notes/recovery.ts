@@ -6,6 +6,7 @@ import {
   StorageError,
   createNoteText,
   displayTitle,
+  formatDateTime,
   parseNote,
   splitNoteSource,
   ulid,
@@ -38,7 +39,7 @@ export async function createCopy(
   body: string,
   title: string,
 ): Promise<string> {
-  const now = new Date().toISOString();
+  const now = formatDateTime();
   const id = ulid();
   const text = copyText(id, body, title, now);
   const sum = await backend.create(text);

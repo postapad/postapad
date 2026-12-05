@@ -3,6 +3,7 @@
 import {
   StorageError,
   createNoteText,
+  formatDateTime,
   parseNote,
   ulid,
   updateMetadata,
@@ -73,7 +74,7 @@ export function installTestHook(): void {
     createInGroup: async (group, title) => {
       await startNotes();
       const id = ulid();
-      const now = new Date().toISOString();
+      const now = formatDateTime();
       const text = createNoteText(
         { id, created: now, updated: now },
         `# ${title}

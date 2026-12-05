@@ -90,7 +90,7 @@ describe("patchMetadata", () => {
     const text = note(ID_A, eol);
     await b.create(text);
     await startNotes(b);
-    await patchMetadata(ID_A, { pinned: true }, now);
+    await patchMetadata(ID_A, { pinned: true }, now, 540);
     const after = (await b.read(ID_A)).text;
     return { before: text.split(eol), after: after.split(eol) };
   }
@@ -101,7 +101,7 @@ describe("patchMetadata", () => {
       const gone = before.filter((l) => !after.includes(l));
       const added = after.filter((l) => !before.includes(l));
       expect(gone).toEqual(["updated: 2026-12-05T13:20:00+09:00"]);
-      expect(added.sort()).toEqual(["pinned: true", "updated: 2027-01-02T03:04:05.000Z"]);
+      expect(added.sort()).toEqual(["pinned: true", "updated: 2027-01-02T12:04:05+09:00"]);
       expect(after.length).toBe(before.length + 1);
       for (const kept of ["# keep this comment", "mood:   'calm'", "Body 한글\u00a0text  "]) {
         expect(after).toContain(kept);
@@ -117,4 +117,30 @@ describe("patchMetadata", () => {
     await patchMetadata(ID_A, { archived: null }, now);
     expect((await b.read(ID_A)).rev).toBe(rev);
   });
+});
+
+describe("patchMetadata timestamp", () => {
+  for (const [offset, stamp] of [
+    [540, "2027-01-02T12:04:05+09:00"],
+    [-330, "2027-01-01T21:34:05-05:30"],
+    [0, "2027-01-02T03:04:05+00:00"],
+  ] as const) {
+    it(`writes updated byte-exact at offset ${offset}`, async () => {
+      const b = getBackend();
+      const text = note(ID_A);
+      await b.create(text);
+      await startNotes(b);
+      await patchMetadata(
+        ID_A,
+        { pinned: true },
+        () => new Date("2027-01-02T03:04:05.987Z"),
+        offset,
+      );
+      const expected = text.replace(
+        "updated: 2026-12-05T13:20:00+09:00\n",
+        `updated: ${stamp}\npinned: true\n`,
+      );
+      expect((await b.read(ID_A)).text).toBe(expected);
+    });
+  }
 });

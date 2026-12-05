@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.11.0",
+    "date": "2026-12-05",
+    "en": "A shared formatter writes the created and updated times exactly as the format specifies: whole seconds and the device's own offset (for example 2026-12-05T13:20:00+09:00), with +00:00 instead of Z. Readers still accept both forms and fractional seconds.",
+    "ko": "공용 서식 함수가 created와 updated 시각을 형식 규격대로 씁니다. 초 단위까지, 기기의 로컬 오프셋(예: 2026-12-05T13:20:00+09:00)으로 쓰며 Z 대신 +00:00을 씁니다. 읽을 때는 두 형식과 소수 초를 모두 계속 받아들입니다."
+  },
+  {
     "version": "0.10.1",
     "date": "2026-12-05",
     "en": "A note whose frontmatter nests lists or mappings more than 64 levels deep no longer stops the app from reading it: the frontmatter is shown as invalid and kept exactly as written.",

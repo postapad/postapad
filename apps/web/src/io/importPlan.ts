@@ -2,6 +2,7 @@
 // only ever stored as text, never executed or rendered as HTML.
 import {
   adoptNote,
+  formatDateTime,
   parseNote,
   updateMetadata,
   type DateTimeString,
@@ -38,6 +39,8 @@ export type ImportItem =
 
 export interface ImportContext {
   readonly now: number;
+  /** Offset to write, in minutes east of UTC; defaults to the device offset. */
+  readonly offsetMinutes?: number;
   readonly newId: () => Ulid;
 }
 
@@ -73,8 +76,8 @@ export function baseName(name: string): string {
   return parts[parts.length - 1] ?? name;
 }
 
-function iso(ms: number): DateTimeString {
-  return new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString();
+function iso(ms: number, offsetMinutes?: number): DateTimeString {
+  return formatDateTime(Number.isFinite(ms) ? ms : Date.now(), offsetMinutes);
 }
 
 /**
@@ -117,8 +120,8 @@ export function planImport(
     }
     try {
       const id = ctx.newId();
-      const created = iso(f.lastModified ?? ctx.now);
-      let adopted = adoptNote(text, { id, created, updated: iso(ctx.now) });
+      const created = iso(f.lastModified ?? ctx.now, ctx.offsetMinutes);
+      let adopted = adoptNote(text, { id, created, updated: iso(ctx.now, ctx.offsetMinutes) });
       if (!parseNote(adopted).entries.some((e) => e.key === "source")) {
         adopted = updateMetadata(adopted, { source: name });
       }

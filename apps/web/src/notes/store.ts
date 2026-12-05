@@ -17,6 +17,7 @@
 import {
   StorageError,
   createNoteText,
+  formatDateTime,
   isInGroup,
   ulid,
   updateMetadata,
@@ -339,7 +340,7 @@ export async function saveText(id: string, text: string, expectedRev?: string): 
 // ---- actions (commands and sidebar buttons) ----
 
 export async function createNote(): Promise<string> {
-  const now = new Date().toISOString();
+  const now = formatDateTime();
   const id = ulid();
   const text = createNoteText({ id, created: now, updated: now });
   const sum = await writableBackend().create(text);
@@ -407,12 +408,16 @@ export async function patchMetadata(
   id: string,
   patch: MetadataPatch,
   now: () => Date = () => new Date(),
+  offsetMinutes?: number,
 ): Promise<void> {
   writableBackend();
   await settle(id);
   const rec = await writableBackend().read(id);
   if (updateMetadata(rec.text, patch) === rec.text) return;
-  const next = updateMetadata(rec.text, { updated: now().toISOString(), ...patch });
+  const next = updateMetadata(rec.text, {
+    updated: formatDateTime(now(), offsetMinutes),
+    ...patch,
+  });
   if (next !== rec.text) await saveText(rec.id, next, rec.rev);
 }
 export const archiveNote = (id: string) => patchMetadata(id, { archived: true });
