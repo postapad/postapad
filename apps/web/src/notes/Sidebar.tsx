@@ -13,6 +13,7 @@ import {
   openNote,
   restoreNote,
   setPinned,
+  setPinnedOnly,
   setQuery,
   setSort,
   setView,
@@ -28,6 +29,7 @@ import { ImportHost } from "../io";
 import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
 import { MoveNoteDialog } from "../sidebar/MoveNoteDialog";
 import { requestMoveNote } from "../sidebar/moveNote";
+import { NoteBadge, NoteStyleDialog, hasCustomStyle, requestNoteStyle } from "../note-style";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
 
@@ -141,6 +143,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
               <Icon name="pin" size="sm" />
             </span>
           )}
+          {hasCustomStyle(e) && <NoteBadge color={e.color} shape={e.shape} />}
           {title}
         </span>
         <time class="note-time" dateTime={new Date(when).toISOString()}>
@@ -166,6 +169,25 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
               aria-disabled={e.readOnly || !writable}
               onClick={act(() => (e.readOnly ? Promise.resolve() : setPinned(e.id, !e.pinned)))}
             />
+            {/* Only on the open note: a fifth button on every row would cover the middle of a narrow row. */}
+            {selected && (
+              <IconButton
+                icon="palette"
+                size="sm"
+                label={t("cmd.note.style", "Note color and shape...")}
+                data-testid="note-style"
+                aria-disabled={e.readOnly || !writable}
+                onClick={(ev) => {
+                  if (e.readOnly || !writable) return;
+                  requestNoteStyle({
+                    id: e.id,
+                    color: e.color,
+                    shape: e.shape,
+                    opener: ev.currentTarget as HTMLElement,
+                  });
+                }}
+              />
+            )}
             <IconButton
               icon="archive"
               size="sm"
@@ -386,26 +408,39 @@ function NoteList({
   );
 }
 
-function EmptyState({ view, searching }: { view: NoteView; searching: boolean }) {
-  const [title, hint] = searching
+function EmptyState({
+  view,
+  searching,
+  pinnedOnly,
+}: {
+  view: NoteView;
+  searching: boolean;
+  pinnedOnly: boolean;
+}) {
+  const [title, hint] = pinnedOnly
     ? [
-        t("sidebar.empty.noMatchTitle", "No matching notes"),
-        t("sidebar.empty.noMatchHint", "Try different words."),
+        t("sidebar.empty.pinnedTitle", "No pinned notes"),
+        t("sidebar.empty.pinnedHint", "Pin a note, or show all notes again."),
       ]
-    : view === "archive"
+    : searching
       ? [
-          t("sidebar.empty.archiveTitle", "Archive is empty"),
-          t("sidebar.empty.archiveHint", "Archived notes are kept here, out of your main list."),
+          t("sidebar.empty.noMatchTitle", "No matching notes"),
+          t("sidebar.empty.noMatchHint", "Try different words."),
         ]
-      : view === "trash"
+      : view === "archive"
         ? [
-            t("sidebar.empty.trashTitle", "Trash is empty"),
-            t("sidebar.empty.trashHint", "Deleted notes wait here until you restore them."),
+            t("sidebar.empty.archiveTitle", "Archive is empty"),
+            t("sidebar.empty.archiveHint", "Archived notes are kept here, out of your main list."),
           ]
-        : [
-            t("shell.sidebar.emptyTitle", "No notes yet"),
-            t("shell.sidebar.emptyHint", "Notes you create will appear here."),
-          ];
+        : view === "trash"
+          ? [
+              t("sidebar.empty.trashTitle", "Trash is empty"),
+              t("sidebar.empty.trashHint", "Deleted notes wait here until you restore them."),
+            ]
+          : [
+              t("shell.sidebar.emptyTitle", "No notes yet"),
+              t("shell.sidebar.emptyHint", "Notes you create will appear here."),
+            ];
   return (
     <div class="empty-state" data-testid="sidebar-empty">
       <p class="empty-title">{title}</p>
@@ -449,6 +484,15 @@ export function Sidebar() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          class="view-tab pinned-filter"
+          data-testid="pinned-filter"
+          aria-pressed={st.pinnedOnly}
+          onClick={() => setPinnedOnly(!st.pinnedOnly)}
+        >
+          <Icon name="pin" size="sm" /> {t("sidebar.pinnedOnly", "Pinned")}
+        </button>
         <select
           class="sidebar-sort"
           data-testid="note-sort"
@@ -471,11 +515,12 @@ export function Sidebar() {
         </p>
       )}
       {!st.ready ? null : list.length === 0 ? (
-        <EmptyState view={st.view} searching={searching} />
+        <EmptyState view={st.view} searching={searching} pinnedOnly={st.pinnedOnly} />
       ) : (
         <NoteList list={list} selectedId={st.selectedId} view={st.view} />
       )}
       <MoveNoteDialog />
+      <NoteStyleDialog />
       <ImportHost />
     </>
   );

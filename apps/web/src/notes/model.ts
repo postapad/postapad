@@ -2,10 +2,14 @@
 // Built from stored notes; the UI and the store only call these functions.
 import {
   findLinks,
+  noteColor,
+  noteShape,
   splitNoteSource,
   UNTITLED,
   ulidTime,
+  type NoteColor,
   type NoteLink,
+  type NoteShape,
   type NoteSort,
   type NoteSummary,
 } from "@postapad/core";
@@ -35,6 +39,9 @@ export interface NoteEntry {
   /** The folder the note is in (`""` = none). */
   group: string;
   pinned: boolean;
+  /** Colour and shape to show (unknown or missing names are the defaults, FORMAT.md section 3.6). */
+  color: NoteColor;
+  shape: NoteShape;
   archived: boolean;
   /** The note may not be rewritten (cannot be pinned/archived). */
   readOnly: boolean;
@@ -75,6 +82,8 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
     trashedAt: sum.trashedAt,
     group: sum.group,
     pinned: known.pinned === true,
+    color: noteColor(known),
+    shape: noteShape(known),
     archived: known.archived === true,
     readOnly: sum.readOnly !== null,
   };
@@ -154,10 +163,12 @@ export function selectNotes(
   view: NoteView,
   sort: NoteSort,
   query: string,
+  pinnedOnly = false,
 ): NoteEntry[] {
   const terms = parseQuery(query);
   const out: NoteEntry[] = [];
-  for (const e of entries) if (inView(e, view) && matchesTerms(e, terms)) out.push(e);
+  for (const e of entries)
+    if (inView(e, view) && (!pinnedOnly || e.pinned) && matchesTerms(e, terms)) out.push(e);
   const sorted = sortEntries(out, sort);
   if (terms.length === 0) return sorted;
   const hits: NoteEntry[] = [];

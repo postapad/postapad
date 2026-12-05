@@ -15,6 +15,8 @@
 // (no note text; `ready`), then the texts are read in chunks in the background for search (`indexed`). Until
 // then a search matches unindexed notes by title only and the sidebar says it is still reading notes.
 import {
+  DEFAULT_NOTE_COLOR,
+  DEFAULT_NOTE_SHAPE,
   StorageError,
   createNoteText,
   formatDateTime,
@@ -27,6 +29,8 @@ import {
   type GroupPath,
   type GroupTrashResult,
   type MetadataPatch,
+  type NoteColor,
+  type NoteShape,
   type NoteRecord,
   type StorageBackend,
 } from "@postapad/core";
@@ -52,6 +56,8 @@ export interface NotesState {
   view: NoteView;
   /** Committed search text (never a half-composed IME string). */
   query: string;
+  /** Show only pinned notes (not kept between sessions). */
+  pinnedOnly: boolean;
   selectedId: string | null;
   /** Bumps on every change of entries, view, query, selection or sort. */
   revision: number;
@@ -65,6 +71,7 @@ let state: NotesState = {
   indexed: false,
   view: "notes",
   query: "",
+  pinnedOnly: false,
   selectedId: null,
   revision: 0,
 };
@@ -129,7 +136,7 @@ export function visibleNotes(): NoteEntry[] {
   const sort = getSettings().noteSort;
   const key = `${state.revision}|${sort}`;
   if (cache?.key === key) return cache.list;
-  const list = selectNotes(entries.values(), state.view, sort, state.query);
+  const list = selectNotes(entries.values(), state.view, sort, state.query, state.pinnedOnly);
   cache = { key, list };
   return list;
 }
@@ -142,6 +149,9 @@ export function setView(view: NoteView): void {
 /** Commit a search query. Callers must not pass text from an unfinished IME composition. */
 export function setQuery(query: string): void {
   if (query !== state.query) publish({ query });
+}
+export function setPinnedOnly(pinnedOnly: boolean): void {
+  if (pinnedOnly !== state.pinnedOnly) publish({ pinnedOnly });
 }
 export function setSort(sort: NoteSort): void {
   setSettings({ noteSort: sort });
@@ -309,6 +319,7 @@ export async function resetNotesForTests(): Promise<void> {
     indexed: false,
     view: "notes",
     query: "",
+    pinnedOnly: false,
     selectedId: null,
     revision: state.revision + 1,
   };
@@ -576,3 +587,13 @@ export const archiveNote = (id: string) => patchMetadata(id, { archived: true })
 export const unarchiveNote = (id: string) => patchMetadata(id, { archived: null });
 export const setPinned = (id: string, pinned: boolean) =>
   patchMetadata(id, { pinned: pinned ? true : null });
+/** Colour and/or shape in one write; the default value removes its key (FORMAT.md section 3.3). */
+export const setNoteStyle = (id: string, style: { color?: NoteColor; shape?: NoteShape }) =>
+  patchMetadata(id, {
+    ...(style.color !== undefined && {
+      color: style.color === DEFAULT_NOTE_COLOR ? null : style.color,
+    }),
+    ...(style.shape !== undefined && {
+      shape: style.shape === DEFAULT_NOTE_SHAPE ? null : style.shape,
+    }),
+  });

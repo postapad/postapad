@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-05",
+    "en": "Each note can now have a color and a shape. Open the color and shape button on a note (or Notes > Note color and shape, or the command palette) to pick from 9 colors and 3 shapes with the keyboard or mouse; the list shows a small swatch drawn in the note's shape, and its name is read out too. A Pinned button above the list shows only pinned notes, and the palette has commands to set a color or shape and to toggle the pinned filter.",
+    "ko": "이제 노트마다 색과 모양을 지정할 수 있습니다. 노트의 '색과 모양' 버튼(또는 노트 메뉴의 '노트 색과 모양', 명령 팔레트)에서 9가지 색과 3가지 모양을 키보드나 마우스로 고를 수 있습니다. 목록에는 노트 모양으로 그린 작은 색 견본이 표시되고 이름도 음성으로 읽힙니다. 목록 위의 '고정' 버튼은 고정한 노트만 보여 주며, 명령 팔레트에서는 색·모양 지정과 고정 필터 전환 명령을 쓸 수 있습니다."
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-05",
     "en": "WYSIWYG view tables are easier to use: text typed in a cell is saved as you type, cells show bold, italic, code and links while you are not editing them, Tab and Shift+Tab move between cells (Tab in the last cell adds a row), the arrow keys move into, between and out of tables, and you can add or delete rows and columns with the buttons that appear under a table or with Alt+Shift+arrow keys. A backslash typed before a pipe now stays as typed.",

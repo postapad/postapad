@@ -1,0 +1,41 @@
+.note-swatch {
+  display: inline-block;
+  box-sizing: border-box;
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+  border: 2px solid transparent;
+  vertical-align: -0.1em;
+}
+.note-badge {
+  display: inline-flex;
+  margin-right: 4px;
+}
+.style-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8em, 1fr));
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.style-group legend {
+  padding: 0 var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.style-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 0;
+  cursor: pointer;
+}
+.style-option input {
+  accent-color: var(--accent);
+}
+.style-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
