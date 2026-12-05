@@ -16,7 +16,8 @@
     "i18n:check": "npm run i18n:check --workspace @postapad/web",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "privacy:check": "node scripts/check-private-refs.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

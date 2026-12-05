@@ -49,7 +49,7 @@ the same rules as a vitest suite (`scripts/check-release-notes.test.ts`).
 ## Tags and releases
 
 - Tags are created only by the maintainer, after the user has approved the
-  release (invariant I-20). Agents never create or push release tags or GitHub
+  release (project rule). Agents never create or push release tags or GitHub
   Releases on their own.
 - Web app tag: `web-v<version>`, which must equal `apps/web/package.json`.
 - Electron shell tag (when the shell exists): `v<version>`, without a prefix.
@@ -59,4 +59,4 @@ the same rules as a vitest suite (`scripts/check-release-notes.test.ts`).
 ## Build rule
 
 The version, commit, and build time must not appear inside bundled JavaScript
-(invariant I-24). They go in `index.html` meta tags and the release manifest only.
+(build-stamp rule). They go in `index.html` meta tags and the release manifest only.

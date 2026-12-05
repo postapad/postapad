@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Lists the production (runtime) npm dependencies of every workspace with their licenses,
-// and exits non-zero if any license is outside the allowlist (D-028, I-21).
+// and exits non-zero if any license is outside the allowlist (permissive licenses only).
 // Reads node_modules/<pkg>/package.json when installed, falling back to the lock entry.
 // Run from the repo root: `npm run licenses:check`.
 
@@ -70,7 +70,9 @@ async function main() {
     for (const row of failures) {
       console.error(`  - ${row.name}@${row.version}: ${row.license}`);
     }
-    console.error("Copyleft or unknown licenses need explicit user approval (D-028).");
+    console.error(
+      "Copyleft or unknown licenses need explicit user approval (see the license policy).",
+    );
     process.exitCode = 1;
   } else {
     console.log(`License check passed: all ${rows.length} production dependencies are allowed.`);

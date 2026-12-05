@@ -3,7 +3,7 @@
 // Usage: node scripts/i18n-extract.mjs [--check]
 //   (default)  writes en.json, prints missing/stale per language (exit 0)
 //   --check    writes nothing; exit 1 if any language lacks a key or a t() call cannot be parsed.
-//              Local check only (npm run i18n:check), NOT a CI gate (D-034).
+//              Local check only (npm run i18n:check), NOT a CI gate (missing translations are a local warning only).
 // Plain Node, no dependencies.
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const srcDir = join(root, "src"); // where t() calls live
 const i18nDir = join(srcDir, "i18n"); // CHANGE: where the JSON dictionaries live
-const LANGS = ["ko"]; // every non-English UI language (D-016); keep in sync with src/i18n/index.ts LANGS
+const LANGS = ["ko"]; // every non-English UI language; keep in sync with src/i18n/index.ts LANGS
 const check = process.argv.includes("--check");
 
 function* walk(dir) {

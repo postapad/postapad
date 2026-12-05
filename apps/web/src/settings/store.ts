@@ -1,5 +1,5 @@
 // Reactive settings store over the single `postapad:settings` localStorage key.
-// Writes are merge-safe (unknown keys kept). Unparseable stored text is backed up, never deleted (I-4).
+// Writes are merge-safe (unknown keys kept). Unparseable stored text is backed up, never deleted.
 import {
   DEFAULT_SETTINGS,
   SETTINGS_CORRUPT_KEY,

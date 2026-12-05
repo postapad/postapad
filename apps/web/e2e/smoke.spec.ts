@@ -15,6 +15,18 @@ test("page carries the CSP meta tag", async ({ page }) => {
   expect(csp).not.toContain("unsafe-eval");
 });
 
+test("charset stays the first head element; CSP meta follows it", async ({ page }) => {
+  await page.goto("/");
+  const order = await page.evaluate(() =>
+    Array.from(document.head.children)
+      .slice(0, 2)
+      .map((el) =>
+        el.getAttribute("charset") !== null ? "charset" : el.getAttribute("http-equiv"),
+      ),
+  );
+  expect(order).toEqual(["charset", "Content-Security-Policy"]);
+});
+
 test("fixture catches a CSP violation and blocks the external request", async ({
   page,
   allowProblems,

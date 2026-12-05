@@ -67,7 +67,7 @@ describe("detectLang()", () => {
   });
 });
 
-// Local check only: skipped in CI. Missing translations fall back to English at runtime and must not fail CI (D-034).
+// Local check only: skipped in CI. Missing translations fall back to English at runtime and must not fail CI.
 const langs: Record<string, Record<string, string>> = { ko };
 describe.skipIf(!!process.env.CI)("i18n dictionaries", () => {
   for (const [lang, dict] of Object.entries(langs)) {

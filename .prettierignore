@@ -5,8 +5,8 @@ dist/
 coverage/
 node_modules/
 samples/
-# Fixtures are byte-exact test data (I-5); never reformat them.
+# Fixtures are byte-exact test data (round-trip contract); never reformat them.
 fixtures/
 
-# Docs are owned by another track; format them in their own change (not in T0-04).
+# Docs are formatted in their own change, not together with code changes.
 docs/

@@ -1,5 +1,5 @@
 // Pure license policy logic (no I/O). Used by scripts/check-licenses.mjs and its tests.
-// Policy: D-028 / I-21. Runtime dependencies must be permissive and MIT-compatible.
+// Policy: permissive licenses only. Runtime dependencies must be permissive and MIT-compatible.
 
 export const ALLOWED_LICENSES = Object.freeze([
   "MIT",

@@ -1,8 +1,8 @@
 // Settings schema, defaults, normalization and merge. Pure and DOM-free (unit-tested).
-// One prefixed localStorage JSON object (I-2); unknown keys are always preserved (I-4).
+// One prefixed localStorage JSON object (shared-origin naming rule); unknown keys are always preserved (never delete user data).
 
 export const SETTINGS_KEY = "postapad:settings";
-/** Raw text that could not be parsed is copied here instead of being deleted (I-4). */
+/** Raw text that could not be parsed is copied here instead of being deleted (never delete user data). */
 export const SETTINGS_CORRUPT_KEY = "postapad:settings:corrupt";
 
 export const LANG_CODES = ["en", "ko"] as const; // must equal LANGS in ../i18n (tested)

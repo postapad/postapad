@@ -1,4 +1,4 @@
-// Single source of truth for the Content-Security-Policy (I-10).
+// Single source of truth for the Content-Security-Policy (no external network by default).
 // Used by the Vite plugin below as a <meta> tag (static hosts) and reusable
 // later as an Electron response header (see cspHeader()).
 // Every exception must carry a reason comment. Current exceptions: none.

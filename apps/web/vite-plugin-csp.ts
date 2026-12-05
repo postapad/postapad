@@ -1,20 +1,22 @@
 import type { Plugin } from "vite";
 import { cspMeta } from "./csp";
 
-/** Injects the CSP as the first <meta> in <head> for production builds. */
+/**
+ * Injects the CSP <meta> for production builds, right after `<meta charset>`
+ * (charset must stay the first thing in <head>). Falls back to the start of <head>.
+ */
 export function cspPlugin(): Plugin {
   return {
     name: "postapad-csp",
     apply: "build", // dev server needs inline HMR scripts; the e2e suite tests the build
     transformIndexHtml: {
       order: "post",
-      handler: () => [
-        {
-          tag: "meta",
-          attrs: { "http-equiv": "Content-Security-Policy", content: cspMeta() },
-          injectTo: "head-prepend",
-        },
-      ],
+      handler: (html) => {
+        const meta = `<meta http-equiv="Content-Security-Policy" content="${cspMeta()}" />`;
+        const charset = /<meta\s+charset[^>]*>/i;
+        if (charset.test(html)) return html.replace(charset, (tag) => `${tag}\n    ${meta}`);
+        return html.replace(/<head>/i, `<head>\n    ${meta}`);
+      },
     },
   };
 }
