@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-12-05",
+    "en": "The settings definitions (fields, defaults, validation of stored values and merging that keeps unknown keys) now live in the shared core, so other apps can use the same rules. No visible change in the app by itself.",
+    "ko": "설정 정의(항목, 기본값, 저장된 값 검증, 알 수 없는 항목을 보존하는 병합)가 공용 코어로 옮겨져 다른 앱도 같은 규칙을 쓸 수 있습니다. 이것만으로 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.9.0",
     "date": "2026-12-05",
     "en": "Reads links between notes: [[id|text]] links to a note by its id (renaming a note never breaks it), [[title]] links from other apps, quotes of a note, and ordinary web links, with a rule for which web links may be opened (only http, https and mailto). Writes id links safely, also inside tables. [[name]] is now a note link rather than the label [name]. No other visible change in the app yet.",

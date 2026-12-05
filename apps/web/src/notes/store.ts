@@ -27,7 +27,7 @@ import {
   type StorageBackend,
 } from "@postapad/core";
 import { getSettings, setSettings } from "../settings";
-import type { NoteSort } from "../settings/schema";
+import type { NoteSort } from "@postapad/core";
 import { createBackend } from "./backend";
 import {
   buildEntry,

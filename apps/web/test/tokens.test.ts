@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ACCENTS, THEMES, normalizeAppearance, nextTheme } from "../src/appearance/appearance";
+import { ACCENT_IDS } from "@postapad/core";
+import { THEMES, normalizeAppearance, nextTheme } from "../src/appearance/appearance";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(resolve(here, "../src/styles/tokens.css"), "utf8");
@@ -53,7 +54,7 @@ describe("accent presets", () => {
       "--accent-solid",
       "--accent-solid-hover",
     ];
-    for (const a of ACCENTS.filter((x) => x !== "blue")) {
+    for (const a of ACCENT_IDS.filter((x) => x !== "blue")) {
       expect(names(block(`:root[data-accent="${a}"]`)).sort(), a).toEqual(expected);
     }
   });
@@ -65,7 +66,12 @@ describe("appearance module", () => {
   });
 
   it("the no-flash boot script lists the same theme and accent values", () => {
-    for (const v of [...THEMES, ...ACCENTS]) expect(boot).toContain(`"${v}"`);
+    const list = (name: string): string[] => {
+      const m = new RegExp(`var ${name} = \\[([^\\]]*)\\]`).exec(boot);
+      return [...(m?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((x) => x[1]!);
+    };
+    expect(list("THEMES")).toEqual([...THEMES]);
+    expect(list("ACCENTS")).toEqual([...ACCENT_IDS]);
   });
 
   it("cycles system -> light -> dark -> system", () => {

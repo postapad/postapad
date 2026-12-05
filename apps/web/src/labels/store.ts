@@ -29,7 +29,7 @@ import {
   parseRaw,
   type LabelColor,
   type LabelDef,
-} from "../settings/schema";
+} from "@postapad/core";
 import { copyLabels, parseUnmergedList, previewMerge, type UnmergedCopy } from "./unmerged";
 
 /** A label definition as the app shows it. `slot` is the resolved hotkey slot (1..9) or null. */

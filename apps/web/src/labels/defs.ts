@@ -4,7 +4,7 @@
 // The operations are generic and copy entries with spread, so extra fields the store attaches (a key that ties
 // an entry to its place in the file) survive every edit.
 // Renaming or removing a definition never touches note text: `[old name]` simply stops being a label.
-import type { LabelColor, LabelDef } from "../settings/schema";
+import type { LabelColor, LabelDef } from "@postapad/core";
 
 /** Hotkey slots: Ctrl/Cmd+Shift+1..9. */
 export const MAX_SLOTS = 9;

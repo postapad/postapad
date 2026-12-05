@@ -3,12 +3,11 @@
 // this module applies the same values once the bundle runs and whenever the stored value changes in another window.
 // Theme comes from the settings schema (single source of the theme list and normalisation). Accent, high contrast
 // and font size are not in the settings schema yet; they are read here from the same key with the same rules.
-import { SETTINGS_KEY, THEME_MODES, normalizeSettings, parseRaw } from "../settings/schema";
+import { ACCENT_IDS, SETTINGS_KEY, THEME_MODES, normalizeSettings, parseRaw } from "@postapad/core";
 
 export const THEMES = THEME_MODES;
-export const ACCENTS = ["blue", "green", "purple", "orange", "rose", "gray"] as const;
 export type Theme = (typeof THEMES)[number];
-export type Accent = (typeof ACCENTS)[number];
+export type Accent = (typeof ACCENT_IDS)[number];
 
 export interface Appearance {
   theme: Theme;
@@ -33,7 +32,7 @@ export function nextTheme(theme: Theme): Theme {
 export function normalizeAppearance(raw: unknown): Appearance {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const theme = normalizeSettings(r).theme;
-  const accent = ACCENTS.find((x) => x === r.accent) ?? DEFAULT_APPEARANCE.accent;
+  const accent = ACCENT_IDS.find((x) => x === r.accent) ?? DEFAULT_APPEARANCE.accent;
   const f = typeof r.fontScale === "number" ? r.fontScale : NaN;
   const fontScale = f >= 0.8 && f <= 2 ? f : DEFAULT_APPEARANCE.fontScale;
   return { theme, accent, highContrast: r.highContrast === true, fontScale };

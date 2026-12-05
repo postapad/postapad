@@ -1,5 +1,5 @@
 // Classic, synchronous boot script loaded from <head> (before first paint). It must be an external file: the CSP
-// (script-src 'self') forbids inline scripts. Mirrors src/appearance/appearance.ts; keep the lists in sync.
+// (script-src 'self') forbids inline scripts. Its theme and accent lists are copies of THEME_MODES and ACCENT_IDS in @postapad/core; test/tokens.test.ts asserts they are equal.
 (function () {
   var THEMES = ["system", "light", "dark"];
   var ACCENTS = ["blue", "green", "purple", "orange", "rose", "gray"];

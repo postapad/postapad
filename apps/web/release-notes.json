@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.20.2",
+    "date": "2026-12-05",
+    "en": "Internal cleanup: the settings rules and the accent color list now come from one shared place. Settings and appearance behave exactly as before.",
+    "ko": "내부 정리: 설정 규칙과 강조 색 목록을 한 곳에서 가져옵니다. 설정과 화면 모양은 이전과 똑같이 동작합니다."
+  },
+  {
     "version": "0.20.1",
     "date": "2026-12-05",
     "en": "When the browser's storage is full and the notes database cannot be opened, Postapad now says so (your notes are safe; free some space and reload) instead of showing an empty-looking list, and stays read-only. When an update of the database waits for other Postapad tabs, it asks you to close them.",

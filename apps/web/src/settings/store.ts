@@ -8,7 +8,7 @@ import {
   normalizeSettings,
   parseRaw,
   type Settings,
-} from "./schema";
+} from "@postapad/core";
 
 type Listener = (s: Settings) => void;
 

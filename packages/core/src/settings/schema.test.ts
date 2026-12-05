@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SETTINGS, mergeIntoRawText, normalizeSettings, parseRaw } from "./schema";
+
+describe("schema", () => {
+  it("defaults for empty/missing/corrupt input", () => {
+    expect(normalizeSettings({})).toEqual(DEFAULT_SETTINGS);
+    expect(parseRaw(null)).toEqual({ raw: {}, corrupt: false });
+    expect(parseRaw("{oops")).toEqual({ raw: {}, corrupt: true });
+    expect(parseRaw("[1]").corrupt).toBe(true);
+    expect(parseRaw("42").corrupt).toBe(true);
+  });
+  it("defaults the file naming to the plain title strategy", () => {
+    expect(DEFAULT_SETTINGS.filenameMode).toBe("title");
+    expect(normalizeSettings({}).filenameMode).toBe("title");
+  });
+  it("rejects bad types and enum junk per field", () => {
+    const s = normalizeSettings({ lang: 5, theme: "neon", filenameMode: ["x"] });
+    expect(s).toEqual(DEFAULT_SETTINGS);
+    expect(normalizeSettings({ lang: "ko", theme: "dark", filenameMode: "id" })).toEqual({
+      ...DEFAULT_SETTINGS,
+      lang: "ko",
+      theme: "dark",
+      filenameMode: "id",
+    });
+    expect(normalizeSettings({ lang: "ko", theme: "bad" }).lang).toBe("ko");
+  });
+  it("ui scale, sidebar width and visibility are validated per field", () => {
+    expect(normalizeSettings({ uiScale: 1.25 }).uiScale).toBe(1.25);
+    expect(normalizeSettings({ uiScale: 1.3 }).uiScale).toBe(1);
+    expect(normalizeSettings({ uiScale: "2" }).uiScale).toBe(1);
+    expect(normalizeSettings({ sidebarWidth: 9999 }).sidebarWidth).toBe(520);
+    expect(normalizeSettings({ sidebarWidth: 10 }).sidebarWidth).toBe(180);
+    expect(normalizeSettings({ sidebarWidth: NaN }).sidebarWidth).toBe(260);
+    expect(normalizeSettings({ sidebarVisible: false }).sidebarVisible).toBe(false);
+    expect(normalizeSettings({ sidebarVisible: "no" }).sidebarVisible).toBe(true);
+  });
+  it("accent, high contrast and text size are validated per field", () => {
+    const d = DEFAULT_SETTINGS;
+    expect([d.accent, d.highContrast, d.fontScale]).toEqual(["blue", false, 1]);
+    expect(normalizeSettings({ accent: "rose" }).accent).toBe("rose");
+    expect(normalizeSettings({ accent: "pink" }).accent).toBe("blue");
+    expect(normalizeSettings({ accent: 3 }).accent).toBe("blue");
+    expect(normalizeSettings({ highContrast: true }).highContrast).toBe(true);
+    expect(normalizeSettings({ highContrast: "yes" }).highContrast).toBe(false);
+    expect(normalizeSettings({ fontScale: 1.25 }).fontScale).toBe(1.25);
+    expect(normalizeSettings({ fontScale: 0.8 }).fontScale).toBe(0.8);
+    expect(normalizeSettings({ fontScale: 2 }).fontScale).toBe(2);
+    for (const bad of [0.5, 3, NaN, Infinity, "1.5", null])
+      expect(normalizeSettings({ fontScale: bad }).fontScale).toBe(1);
+  });
+  it("legacy theme id maps; prototype keys do not", () => {
+    expect(normalizeSettings({ theme: "auto" }).theme).toBe("system");
+    expect(normalizeSettings({ theme: "constructor" }).theme).toBe("system");
+  });
+  it("merge keeps unknown keys, null deletes, undefined skipped", () => {
+    const out = JSON.parse(
+      mergeIntoRawText('{"future":{"a":1},"lang":"en","theme":"dark"}', {
+        lang: "ko",
+        theme: null,
+        x: undefined,
+      }),
+    );
+    expect(out).toEqual({ future: { a: 1 }, lang: "ko" });
+  });
+});

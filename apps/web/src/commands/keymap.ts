@@ -232,7 +232,7 @@ export function isReservedChord(spec: string, mac: boolean): boolean {
 
 // ---- UI zoom ---------------------------------------------------------------------------------------
 
-import { UI_SCALES } from "../settings/schema";
+import { UI_SCALES } from "@postapad/core";
 
 /** Next listed size above (dir 1) or below (dir -1) `cur`; `cur` itself at either end. */
 export function stepScale(cur: number, dir: 1 | -1): number {

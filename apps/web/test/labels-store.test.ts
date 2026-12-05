@@ -20,7 +20,7 @@ import {
   setLabelDefs,
   startLabelsWith,
 } from "../src/labels/store";
-import { SETTINGS_KEY } from "../src/settings/schema";
+import { SETTINGS_KEY } from "@postapad/core";
 import { resetSettingsStoreForTests } from "../src/settings/store";
 
 const LABELS = "labels.json" as const;

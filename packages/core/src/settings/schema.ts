@@ -1,13 +1,14 @@
-// Settings schema, defaults, normalization and merge. Pure and DOM-free (unit-tested).
+// Settings schema, defaults, normalization and merge. Pure and DOM-free (unit-tested); shared by web, CLI and desktop.
+// Storage I/O, the reactive store and apply-effects live in each app.
 // One prefixed localStorage JSON object (shared-origin naming rule); unknown keys are always preserved (never delete user data).
 
 export const SETTINGS_KEY = "postapad:settings";
 /** Raw text that could not be parsed is copied here instead of being deleted (never delete user data). */
 export const SETTINGS_CORRUPT_KEY = "postapad:settings:corrupt";
 
-export const LANG_CODES = ["en", "ko"] as const; // must equal LANGS in ../i18n (tested)
+export const LANG_CODES = ["en", "ko"] as const; // the web tests that it equals its UI languages
 export const THEME_MODES = ["system", "light", "dark"] as const;
-/** Must equal ACCENTS in ../appearance and the list in public/theme-boot.js (tested). */
+/** The only accent list. public/theme-boot.js cannot import it; a web test asserts its copy equals this. */
 export const ACCENT_IDS = ["blue", "green", "purple", "orange", "rose", "gray"] as const;
 /** Text size factor (--font-scale). Any stored number in the range is valid; the dialog offers these steps. */
 export const FONT_SCALE = { min: 0.8, max: 2, default: 1 } as const;

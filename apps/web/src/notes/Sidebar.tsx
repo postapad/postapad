@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
-import { NOTE_SORTS, getSettings, type NoteSort } from "../settings";
+import { NOTE_SORTS, type NoteSort } from "@postapad/core";
+import { getSettings } from "../settings";
 import { createCompositionTracker } from "../commands/keymap";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";

@@ -1,7 +1,7 @@
 // Apply-effects: push settings to the page. Language is applied by the i18n module itself.
 import { applyAppearance } from "../appearance/appearance";
 import { getSettings, subscribeSettings } from "./store";
-import type { Settings } from "./schema";
+import type { Settings } from "@postapad/core";
 
 /** Theme, accent, high contrast and text size go to <html> in this window; other windows follow the storage event. */
 function applyTheme(s: Settings): void {

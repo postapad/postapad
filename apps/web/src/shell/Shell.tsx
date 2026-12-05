@@ -1,12 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import {
-  clampSidebarWidth,
-  getSettings,
-  SIDEBAR_WIDTH,
-  SettingsDialog,
-  setSettings,
-} from "../settings";
+import { SIDEBAR_WIDTH, clampSidebarWidth } from "@postapad/core";
+import { getSettings, SettingsDialog, setSettings } from "../settings";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
 import { ViewsPane } from "../views";

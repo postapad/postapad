@@ -11,7 +11,7 @@ import {
 import { labelInsertEdit, labelToggleEdit } from "../src/labels/edit";
 import { computeLivePreview } from "../src/editor/live-preview";
 import { labelSlotForKey } from "../src/editor/keys";
-import type { LabelDef } from "../src/settings/schema";
+import type { LabelDef } from "@postapad/core";
 
 const defs: LabelDef[] = [
   { name: "중요", color: "red" },

@@ -320,7 +320,7 @@
 }
 
 /* Label colours: hue roles for note label chips and swatches. Chips tint them over --surface and keep --text,
-   so contrast does not depend on the hue. Names equal LABEL_COLORS (settings/schema.ts). */
+   so contrast does not depend on the hue. Names equal LABEL_COLORS (packages/core settings). */
 :root {
   --label-red: #dc2626;
   --label-orange: #ea7a0c;

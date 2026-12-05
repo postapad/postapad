@@ -9,7 +9,7 @@ import {
   type ScannedNote,
 } from "../src/views/aggregate";
 import { writeBack } from "../src/views/writeback";
-import { normalizeLabels, normalizeSettings, DEFAULT_LABELS } from "../src/settings/schema";
+import { normalizeLabels, normalizeSettings, DEFAULT_LABELS } from "@postapad/core";
 
 const ID = "01J00000000000000000000001";
 const note = (body: string): string =>

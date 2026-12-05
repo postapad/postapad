@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
 import { isMac } from "../commands/platform";
-import { LABEL_COLORS, type LabelColor } from "../settings/schema";
+import { LABEL_COLORS, type LabelColor } from "@postapad/core";
 import {
   MAX_SLOTS,
   addLabel,

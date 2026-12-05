@@ -1,7 +1,7 @@
 // Pure, DOM-free model of the note list: index entries, views, sort and search.
 // Built from stored notes; the UI and the store only call these functions.
 import { splitNoteSource, UNTITLED, ulidTime, type NoteSummary } from "@postapad/core";
-import type { NoteSort } from "../settings/schema";
+import type { NoteSort } from "@postapad/core";
 
 export type NoteView = "notes" | "archive" | "trash";
 

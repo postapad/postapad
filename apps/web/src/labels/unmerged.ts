@@ -1,7 +1,7 @@
 // Unmerged label copies: definitions a closed page left behind that could not be written because the stored file
 // changed since. Pure helpers (parsing the stored list, the merge preview); the store keeps the list.
 import { parseLabelsFile } from "@postapad/core";
-import { LABEL_COLORS, type LabelColor, type LabelDef } from "../settings/schema";
+import { LABEL_COLORS, type LabelColor, type LabelDef } from "@postapad/core";
 
 /** One entry of the stored list. */
 export interface UnmergedRaw {

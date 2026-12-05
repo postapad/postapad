@@ -13,7 +13,7 @@ import {
   type FilenameMode,
   type NoteSort,
   type ThemeMode,
-} from "./schema";
+} from "@postapad/core";
 import { getSettings, setSettings, subscribeSettings } from "./store";
 import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
 import { uiScaleAvailable } from "./apply";
