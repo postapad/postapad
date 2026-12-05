@@ -1,0 +1,518 @@
+//! Golden format corpus runner (`fixtures/format/manifest.json`, contract in `fixtures/README.md`).
+//!
+//! A custom harness (no libtest) so that every case is reported under its full case id
+//! (`<section>/<id>`) the way the TS suite names its tests. Every section of the manifest runs;
+//! the process exits non-zero when any case fails. Comparisons are byte-exact.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use postapad_core::content::{
+    find_checkboxes, find_labels, resolve_note_label, toggle_note_checkbox, unresolve_note_label,
+};
+use postapad_core::format::yaml::format_yaml_string;
+use postapad_core::format::{
+    EditError, EditOptions, FileNameSource, FilenameStrategy, MetaValue, NoteKey, Patch,
+    adopt_note, create_note_text, file_name_for, parse_note, remove_metadata_key,
+    resolve_collision, sanitize_title, serialize_note, set_metadata_value, update_metadata,
+};
+use postapad_core::{content::display_title, utf16_len};
+use serde_json::Value;
+
+type Check = Result<(), String>;
+
+struct Runner {
+    base: PathBuf,
+    results: Vec<(String, String, Check)>,
+}
+
+impl Runner {
+    fn case(&mut self, section: &str, name: String, f: impl FnOnce(&Self) -> Check) {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)))
+            .unwrap_or_else(|_| Err("panic".to_string()));
+        println!(
+            "test {name} ... {}",
+            if r.is_ok() { "ok" } else { "FAILED" }
+        );
+        self.results.push((section.to_string(), name, r));
+    }
+
+    fn read_json(&self, rel: &str) -> Value {
+        let bytes = fs::read(self.base.join(rel)).expect("read json");
+        serde_json::from_slice(&bytes).expect("parse json")
+    }
+
+    /// Decoded text of a corpus file; a BOM is kept (Rust's UTF-8 decoding keeps it).
+    fn load(&self, rel: &str) -> String {
+        let bytes = fs::read(self.base.join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        String::from_utf8(bytes).unwrap_or_else(|e| panic!("{rel} is not UTF-8: {e}"))
+    }
+}
+
+fn eq<T: PartialEq + std::fmt::Debug>(what: &str, got: T, want: T) -> Check {
+    if got == want {
+        Ok(())
+    } else {
+        Err(format!("{what}: got {got:?}, want {want:?}"))
+    }
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("missing string field {key}"))
+}
+
+fn meta_value(v: &Value) -> Option<MetaValue> {
+    match v {
+        Value::Null => None,
+        Value::String(s) => Some(MetaValue::Str(s.clone())),
+        Value::Bool(b) => Some(MetaValue::Bool(*b)),
+        Value::Number(n) => Some(MetaValue::Int(n.as_i64().unwrap_or(i64::MIN))),
+        Value::Array(a) => Some(MetaValue::List(
+            a.iter()
+                .map(|x| x.as_str().unwrap_or("").to_string())
+                .collect(),
+        )),
+        Value::Object(_) => panic!("unexpected object value"),
+    }
+}
+
+fn patch_of(obj: &serde_json::Map<String, Value>) -> Patch {
+    let mut p = Patch::new();
+    for (k, v) in obj {
+        let key = NoteKey::from_name(k).unwrap_or_else(|| panic!("unknown key {k}"));
+        p.put(key, meta_value(v));
+    }
+    p
+}
+
+fn check_parse(r: &Runner, rel: &str, fx: &Value, label_set: &[String]) -> Check {
+    let text = r.load(rel);
+    let note = parse_note(&text);
+    let out = serialize_note(&note.source);
+    if out != text {
+        return Err("serialize(parse(f)) != f".into());
+    }
+    let fm = note.source.frontmatter.as_ref();
+    let seg = &fx["segments"];
+    let got = [
+        utf16_len(&note.source.bom),
+        fm.map_or(0, |f| utf16_len(&f.open)),
+        fm.map_or(0, |f| utf16_len(&f.yaml)),
+        fm.map_or(0, |f| utf16_len(&f.close)),
+        utf16_len(&note.source.body),
+    ];
+    let want: Vec<usize> = ["bom", "open", "yaml", "close", "body"]
+        .iter()
+        .map(|k| seg[*k].as_u64().unwrap_or(u64::MAX) as usize)
+        .collect();
+    eq("segments", got.to_vec(), want)?;
+    eq(
+        "frontmatter",
+        note.metadata.state.as_str(),
+        str_of(fx, "frontmatter"),
+    )?;
+    eq("id", note.id.clone(), fx["id"].as_str().map(str::to_string))?;
+    eq(
+        "bom",
+        !note.source.bom.is_empty(),
+        fx["bom"].as_bool().unwrap_or(false),
+    )?;
+    let eol = match str_of(fx, "lineEnding") {
+        "lf" => "\n",
+        "crlf" => "\r\n",
+        _ => "\r",
+    };
+    eq("lineEnding", note.line_ending, eol)?;
+    eq(
+        "finalNewline",
+        note.final_newline,
+        fx["finalNewline"].as_bool().unwrap_or(false),
+    )?;
+    eq(
+        "unknownKeys",
+        note.metadata.unknown_keys.clone(),
+        strings(&fx["unknownKeys"]),
+    )?;
+    let invalid: Vec<String> = note
+        .metadata
+        .invalid_keys
+        .iter()
+        .map(|k| k.as_str().to_string())
+        .collect();
+    eq("invalidKeys", invalid, strings(&fx["invalidKeys"]))?;
+    eq(
+        "readOnly",
+        note.read_only.map(|r| r.as_str().to_string()),
+        fx["readOnly"].as_str().map(str::to_string),
+    )?;
+    if fx.get("topics").is_some() {
+        eq(
+            "topics",
+            note.metadata.known.topics.clone().unwrap_or_default(),
+            strings(&fx["topics"]),
+        )?;
+    }
+    eq(
+        "displayTitle",
+        display_title(&note),
+        str_of(fx, "displayTitle").to_string(),
+    )?;
+    if let Some(labels) = fx.get("labels").and_then(Value::as_array) {
+        let got: Vec<(String, bool)> = find_labels(&note.source.body, label_set)
+            .into_iter()
+            .map(|l| (l.name, l.resolved))
+            .collect();
+        let want: Vec<(String, bool)> = labels
+            .iter()
+            .map(|l| {
+                (
+                    str_of(l, "name").to_string(),
+                    l["resolved"].as_bool().unwrap_or(false),
+                )
+            })
+            .collect();
+        eq("labels", got, want)?;
+    }
+    if let Some(boxes) = fx.get("checkboxes").and_then(Value::as_array) {
+        let got: Vec<bool> = find_checkboxes(&note.source.body)
+            .iter()
+            .map(|c| c.checked)
+            .collect();
+        let want: Vec<bool> = boxes
+            .iter()
+            .map(|c| c["checked"].as_bool().unwrap_or(false))
+            .collect();
+        eq("checkboxes", got, want)?;
+    }
+    Ok(())
+}
+
+fn apply_op(text: &mut Option<String>, op: &Value, label_set: &[String]) -> Result<(), EditError> {
+    let cur = text.clone().unwrap_or_default();
+    let index = op["index"].as_u64().unwrap_or(0) as usize;
+    let next = match str_of(op, "op") {
+        "toggleCheckbox" => toggle_note_checkbox(&cur, index)?,
+        "resolveLabel" => resolve_note_label(&cur, label_set, index)?,
+        "unresolveLabel" => unresolve_note_label(&cur, label_set, index)?,
+        "create" => create_note_text(
+            &patch_of(op["meta"].as_object().expect("meta")),
+            str_of(op, "body"),
+        )?,
+        "adopt" => adopt_note(
+            &cur,
+            str_of(op, "id"),
+            str_of(op, "created"),
+            str_of(op, "updated"),
+        )?,
+        "set" => {
+            let key = NoteKey::from_name(str_of(op, "key")).expect("key");
+            set_metadata_value(&cur, key, meta_value(&op["value"]), EditOptions::default())?
+        }
+        "remove" => {
+            let key = NoteKey::from_name(str_of(op, "key")).expect("key");
+            remove_metadata_key(&cur, key, EditOptions::default())?
+        }
+        other => panic!("unknown op {other}"),
+    };
+    *text = Some(next);
+    Ok(())
+}
+
+fn check_edit(r: &Runner, c: &Value, label_set: &[String]) -> Check {
+    let mut text: Option<String> = c["input"].as_str().map(|p| r.load(p));
+    let ops = c["ops"].as_array().expect("ops");
+    if let Some(want) = c["error"].as_str() {
+        let mut reason = None;
+        for op in ops {
+            if let Err(e) = apply_op(&mut text, op, label_set) {
+                reason = Some(e.reason.as_str().to_string());
+                break;
+            }
+        }
+        return eq("error", reason, Some(want.to_string()));
+    }
+    for op in ops {
+        apply_op(&mut text, op, label_set).map_err(|e| format!("unexpected refusal: {e}"))?;
+    }
+    let expected = r.load(str_of(c, "output"));
+    let got = text.unwrap_or_default();
+    if got == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "output differs\n--- got ---\n{got:?}\n--- want ---\n{expected:?}"
+        ))
+    }
+}
+
+fn check_scalar(c: &Value) -> Check {
+    let value = str_of(c, "value");
+    let flow = str_of(c, "context") == "topic";
+    eq(
+        "yaml",
+        format_yaml_string(value, flow),
+        str_of(c, "yaml").to_string(),
+    )?;
+    // And it reads back as the same string.
+    let yaml = str_of(c, "yaml");
+    if flow {
+        let note = parse_note(&format!("---\ntopics: [{yaml}]\n---\n"));
+        let want: Vec<String> = [value.trim()]
+            .iter()
+            .filter(|s| !s.is_empty())
+            .map(|s| (*s).to_string())
+            .collect();
+        eq(
+            "topics",
+            note.metadata.known.topics.unwrap_or_default(),
+            want,
+        )
+    } else {
+        let note = parse_note(&format!("---\ntitle: {yaml}\n---\n"));
+        eq("title", note.metadata.known.title, Some(value.to_string()))
+    }
+}
+
+fn check_filename(r: &Runner, c: &Value) -> Check {
+    let strategy = FilenameStrategy::from_name(str_of(c, "strategy")).expect("strategy");
+    let name = if let Some(input) = c["input"].as_str() {
+        let note = parse_note(&r.load(input));
+        let title = display_title(&note);
+        let id = note.metadata.known.id.clone().unwrap_or_default();
+        let src = FileNameSource {
+            title: &title,
+            id: &id,
+            created: note.metadata.known.created.as_deref(),
+            modified_date: None,
+        };
+        file_name_for(&src, strategy)
+    } else {
+        let m = &c["meta"];
+        let src = FileNameSource {
+            title: str_of(m, "title"),
+            id: str_of(m, "id"),
+            created: m["created"].as_str(),
+            modified_date: None,
+        };
+        file_name_for(&src, strategy)
+    };
+    eq("name", name, str_of(c, "name").to_string())
+}
+
+/// The set-then-remove property of the TS suite: adding an absent key and removing it again
+/// gives the fixture back.
+fn check_setremove(r: &Runner, file: &str) -> Check {
+    let text = r.load(file);
+    let note = parse_note(&text);
+    let blocked = note.read_only.is_some()
+        || note.metadata.state.as_str() == "invalid"
+        || note.metadata.invalid_keys.contains(&NoteKey::Id);
+    if blocked {
+        return match update_metadata(
+            &text,
+            &Patch::new().set(NoteKey::Pinned, MetaValue::Bool(true)),
+            EditOptions::default(),
+        ) {
+            Err(_) => Ok(()),
+            Ok(_) => Err("expected a refusal".into()),
+        };
+    }
+    let values: Vec<(NoteKey, MetaValue)> = vec![
+        (NoteKey::Title, MetaValue::str("새 제목: test")),
+        (
+            NoteKey::Topics,
+            MetaValue::List(vec!["a".into(), "b c".into()]),
+        ),
+        (NoteKey::Color, MetaValue::str("red")),
+        (NoteKey::Shape, MetaValue::str("circle")),
+        (NoteKey::Code, MetaValue::str("ts")),
+        (NoteKey::Pinned, MetaValue::Bool(true)),
+        (NoteKey::Archived, MetaValue::Bool(true)),
+        (NoteKey::Source, MetaValue::str("x.txt")),
+    ];
+    for (key, value) in values {
+        if note.entries.iter().any(|e| e.key == key.as_str()) {
+            continue;
+        }
+        let edited = update_metadata(
+            &text,
+            &Patch::new().set(key, value.clone()),
+            EditOptions::default(),
+        )
+        .map_err(|e| format!("{}: {e}", key.as_str()))?;
+        let re = parse_note(&edited);
+        eq("body", re.source.body.clone(), note.source.body.clone())?;
+        eq("bom", re.source.bom.clone(), note.source.bom.clone())?;
+        let got = match key {
+            NoteKey::Title => re.metadata.known.title.clone().map(MetaValue::Str),
+            NoteKey::Topics => re.metadata.known.topics.clone().map(MetaValue::List),
+            NoteKey::Color => re.metadata.known.color.clone().map(MetaValue::Str),
+            NoteKey::Shape => re.metadata.known.shape.clone().map(MetaValue::Str),
+            NoteKey::Code => match &re.metadata.known.code {
+                Some(postapad_core::format::CodeMode::Language(s)) => {
+                    Some(MetaValue::Str(s.clone()))
+                }
+                Some(postapad_core::format::CodeMode::Bool(b)) => Some(MetaValue::Bool(*b)),
+                None => None,
+            },
+            NoteKey::Pinned => re.metadata.known.pinned.map(MetaValue::Bool),
+            NoteKey::Archived => re.metadata.known.archived.map(MetaValue::Bool),
+            NoteKey::Source => re.metadata.known.source.clone().map(MetaValue::Str),
+            _ => None,
+        };
+        eq("read back", got, Some(value))?;
+        if note.metadata.state.as_str() == "valid" {
+            let back = update_metadata(&edited, &Patch::new().remove(key), EditOptions::default())
+                .map_err(|e| format!("{}: {e}", key.as_str()))?;
+            eq("set then remove", back, text.clone())?;
+        }
+    }
+    Ok(())
+}
+
+fn md_files(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .expect("read_dir")
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".md") && n != "README.md")
+        .collect();
+    names.sort();
+    out.extend(names.into_iter().map(|n| format!("{prefix}{n}")));
+}
+
+fn main() -> ExitCode {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/format");
+    let mut r = Runner {
+        base,
+        results: Vec::new(),
+    };
+    let manifest = r.read_json("manifest.json");
+    let label_set = strings(&r.read_json("expected.json")["labelSet"]);
+    println!(
+        "running corpus (format version {})",
+        manifest["formatVersion"]
+    );
+
+    for exp_file in strings(&manifest["parse"]) {
+        let dir = Path::new(&exp_file)
+            .parent()
+            .and_then(Path::to_str)
+            .unwrap_or("")
+            .to_string();
+        let exp = r.read_json(&exp_file);
+        let set = strings(&exp["labelSet"]);
+        for fx in exp["fixtures"].as_array().expect("fixtures") {
+            let rel = if dir.is_empty() {
+                str_of(fx, "file").to_string()
+            } else {
+                format!("{dir}/{}", str_of(fx, "file"))
+            };
+            let name = format!("parse/{}", rel.trim_end_matches(".md"));
+            r.case("parse", name, |r| check_parse(r, &rel, fx, &set));
+        }
+    }
+
+    let mut files = Vec::new();
+    md_files(&r.base, "", &mut files);
+    md_files(&r.base.join("edit"), "edit/", &mut files);
+    for rel in files {
+        let name = format!("roundtrip/{}", rel.trim_end_matches(".md"));
+        r.case("roundtrip", name, |r| {
+            let text = r.load(&rel);
+            if serialize_note(&parse_note(&text).source) == text {
+                Ok(())
+            } else {
+                Err("round trip differs".into())
+            }
+        });
+    }
+
+    for c in manifest["edits"].as_array().expect("edits") {
+        let name = format!("edits/{}", str_of(c, "id"));
+        r.case("edits", name, |r| check_edit(r, c, &label_set));
+    }
+    for c in manifest["yamlScalars"].as_array().expect("yamlScalars") {
+        r.case(
+            "yamlScalars",
+            format!("yamlScalars/{}", str_of(c, "id")),
+            |_| check_scalar(c),
+        );
+    }
+    for c in manifest["sanitize"].as_array().expect("sanitize") {
+        r.case("sanitize", format!("sanitize/{}", str_of(c, "id")), |_| {
+            eq(
+                "stem",
+                sanitize_title(str_of(c, "title")),
+                str_of(c, "stem").to_string(),
+            )
+        });
+    }
+    for c in manifest["filenames"].as_array().expect("filenames") {
+        r.case("filenames", format!("filenames/{}", str_of(c, "id")), |r| {
+            check_filename(r, c)
+        });
+    }
+    for c in manifest["collisions"].as_array().expect("collisions") {
+        r.case(
+            "collisions",
+            format!("collisions/{}", str_of(c, "id")),
+            |_| {
+                let existing = strings(&c["existing"]);
+                let got = resolve_collision(str_of(c, "name"), &existing, c["own"].as_str());
+                eq("result", got, str_of(c, "result").to_string())
+            },
+        );
+    }
+    let all_fixtures: Vec<String> = r.read_json("expected.json")["fixtures"]
+        .as_array()
+        .expect("fixtures")
+        .iter()
+        .map(|f| str_of(f, "file").to_string())
+        .collect();
+    for file in all_fixtures {
+        r.case(
+            "setremove",
+            format!("setremove/{}", file.trim_end_matches(".md")),
+            |r| check_setremove(r, &file),
+        );
+    }
+
+    let mut counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    let mut failed = false;
+    for (section, name, res) in &r.results {
+        let e = counts.entry(section.as_str()).or_default();
+        e.0 += 1;
+        if let Err(msg) = res {
+            failed = true;
+            println!("\n---- {name} ----\n{msg}\n");
+        } else {
+            e.1 += 1;
+        }
+    }
+    println!("\ncorpus summary (passed/total):");
+    for (section, (total, passed)) in &counts {
+        println!("  {section}: {passed}/{total}");
+    }
+    if failed {
+        println!("\ncorpus result: FAILED");
+        ExitCode::FAILURE
+    } else {
+        println!("\ncorpus result: ok");
+        ExitCode::SUCCESS
+    }
+}

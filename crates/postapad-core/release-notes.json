@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.0",
+    "date": "2026-12-05",
+    "en": "Rust twin of the note format: reads and writes note files byte for byte, edits metadata in place (set, remove, adopt, create), toggles checkboxes, resolves and unresolves labels, derives titles and builds file names and collision suffixes. It passes the same shared test corpus as the TypeScript core.",
+    "ko": "노트 형식의 Rust 구현입니다. 노트 파일을 바이트 단위로 그대로 읽고 쓰며, 메타데이터를 제자리에서 수정하고(설정, 제거, 채택, 생성), 체크박스 전환, 라벨 해결과 해결 취소, 제목 추출, 파일 이름과 충돌 접미사 생성을 지원합니다. TypeScript 코어와 같은 공용 테스트 코퍼스를 통과합니다."
+  },
+  {
     "version": "0.0.0",
     "date": "2026-12-05",
     "en": "Initial Rust core crate scaffold.",

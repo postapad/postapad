@@ -1,0 +1,16 @@
+//! Note body: labels, checkboxes, derived title and body edits (docs/FORMAT.md section 6).
+
+pub mod checkboxes;
+pub mod edit;
+pub mod inline;
+pub mod labels;
+pub mod scan;
+pub mod title;
+
+pub use checkboxes::{CheckboxItem, find_checkboxes};
+pub use edit::{
+    resolve_label, resolve_note_label, toggle_checkbox, toggle_note_checkbox, unresolve_label,
+    unresolve_note_label,
+};
+pub use labels::{LabelMatch, LabelOccurrence, find_label_matches, find_labels};
+pub use title::{derive_title, display_title, strip_inline_markup};

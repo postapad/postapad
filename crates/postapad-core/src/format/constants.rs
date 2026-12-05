@@ -1,0 +1,151 @@
+//! Constants of the note file format v1 (docs/FORMAT.md). Keep in sync with the TS twin.
+
+/// Format version written in the `postapad` frontmatter key (section 7).
+pub const FORMAT_VERSION: i64 = 1;
+/// Frontmatter delimiter line content.
+pub const FRONTMATTER_DELIMITER: &str = "---";
+/// UTF-8 byte order mark as text; kept if present, never added.
+pub const BOM: &str = "\u{FEFF}";
+/// Line ending used for new files.
+pub const DEFAULT_LINE_ENDING: &str = "\n";
+
+/// A known frontmatter key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NoteKey {
+    Id,
+    Created,
+    Updated,
+    Title,
+    Topics,
+    Color,
+    Shape,
+    Code,
+    Pinned,
+    Archived,
+    Source,
+    Postapad,
+}
+
+impl NoteKey {
+    /// Known keys in canonical write order (section 3.4).
+    pub const ALL: [NoteKey; 12] = [
+        NoteKey::Id,
+        NoteKey::Created,
+        NoteKey::Updated,
+        NoteKey::Title,
+        NoteKey::Topics,
+        NoteKey::Color,
+        NoteKey::Shape,
+        NoteKey::Code,
+        NoteKey::Pinned,
+        NoteKey::Archived,
+        NoteKey::Source,
+        NoteKey::Postapad,
+    ];
+
+    /// The key as written in a file.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NoteKey::Id => "id",
+            NoteKey::Created => "created",
+            NoteKey::Updated => "updated",
+            NoteKey::Title => "title",
+            NoteKey::Topics => "topics",
+            NoteKey::Color => "color",
+            NoteKey::Shape => "shape",
+            NoteKey::Code => "code",
+            NoteKey::Pinned => "pinned",
+            NoteKey::Archived => "archived",
+            NoteKey::Source => "source",
+            NoteKey::Postapad => "postapad",
+        }
+    }
+
+    /// The known key named `s`, if any.
+    #[must_use]
+    pub fn from_name(s: &str) -> Option<NoteKey> {
+        NoteKey::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+
+    /// Position in the canonical order.
+    #[must_use]
+    pub fn index(self) -> usize {
+        NoteKey::ALL.iter().position(|k| *k == self).unwrap_or(0)
+    }
+}
+
+/// Note colors defined in v1; the first is the default.
+pub const NOTE_COLORS: [&str; 9] = [
+    "yellow", "orange", "red", "pink", "purple", "blue", "teal", "green", "gray",
+];
+pub const DEFAULT_NOTE_COLOR: &str = "yellow";
+/// Note shapes defined in v1; the first is the default.
+pub const NOTE_SHAPES: [&str; 3] = ["square", "rounded", "circle"];
+pub const DEFAULT_NOTE_SHAPE: &str = "square";
+
+pub const ULID_LENGTH: usize = 26;
+/// Note file extension (matched case-insensitively on read).
+pub const NOTE_EXTENSION: &str = ".md";
+pub const TITLE_ID_SEPARATOR: &str = "--";
+pub const ID8_LENGTH: usize = 8;
+/// Fallback title and file name stem; never localized.
+pub const UNTITLED: &str = "Untitled";
+/// Maximum file name stem length in UTF-8 bytes, before a collision suffix.
+pub const FILENAME_MAX_STEM_BYTES: usize = 100;
+pub const FILENAME_REPLACEMENT: &str = "-";
+/// Windows reserved device names, compared case-insensitively.
+pub const WINDOWS_RESERVED_NAMES: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+pub const RESERVED_NAME_SUFFIX: &str = "_";
+
+/// Collision suffix: ` (2)`, ` (3)`, ... before the extension.
+#[must_use]
+pub fn collision_suffix(n: u32) -> String {
+    format!(" ({n})")
+}
+
+/// True for an RFC 3339 date-time with seconds and an explicit offset (section 3.3).
+/// Fractional seconds are accepted.
+#[must_use]
+pub fn is_date_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits = |from: usize, n: usize| -> bool {
+        b.len() >= from + n && b[from..from + n].iter().all(u8::is_ascii_digit)
+    };
+    if !(digits(0, 4)
+        && b.get(4) == Some(&b'-')
+        && digits(5, 2)
+        && b.get(7) == Some(&b'-')
+        && digits(8, 2)
+        && b.get(10) == Some(&b'T')
+        && digits(11, 2)
+        && b.get(13) == Some(&b':')
+        && digits(14, 2)
+        && b.get(16) == Some(&b':')
+        && digits(17, 2))
+    {
+        return false;
+    }
+    let mut i = 19;
+    if b.get(i) == Some(&b'.') {
+        let start = i + 1;
+        let mut j = start;
+        while b.get(j).is_some_and(u8::is_ascii_digit) {
+            j += 1;
+        }
+        if j == start {
+            return false;
+        }
+        i = j;
+    }
+    match b.get(i) {
+        Some(b'Z') => i + 1 == b.len(),
+        Some(b'+' | b'-') => {
+            digits(i + 1, 2) && b.get(i + 3) == Some(&b':') && digits(i + 4, 2) && i + 6 == b.len()
+        }
+        _ => false,
+    }
+}
