@@ -122,6 +122,8 @@ export class NoteBinding {
   private readonly conflicts = new Map<string, ConflictInfo>();
   /** Notes found gone from storage: no save is attempted for them (no retry loop); the text stays pending. */
   private readonly missing = new Set<string>();
+  /** "Save as a new note" is running (a second click must not make a second copy). */
+  private savingMissing = false;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly offs: Array<() => void> = [];
@@ -242,7 +244,9 @@ export class NoteBinding {
    */
   async saveMissingAsNote(): Promise<void> {
     const id = this.id;
-    if (id === null || !this.missing.has(id) || !isVaultWritable()) return;
+    if (id === null || !this.missing.has(id) || !isVaultWritable() || this.savingMissing) return;
+    if (status.missing !== "notice") return; // already saved
+    this.savingMissing = true;
     setStatus({ resolveFailed: false });
     try {
       const text = this.editor.getValue();
@@ -252,6 +256,8 @@ export class NoteBinding {
       console.warn("could not save the text as a new note", err);
       setStatus({ resolveFailed: true });
       return; // the text is still in the editor and the mirror
+    } finally {
+      this.savingMissing = false;
     }
     this.scheduler.discard(id);
     setStatus({ missing: "saved" });

@@ -256,7 +256,111 @@ describe("labels store: pending copy", () => {
     await start();
     expect(await fileText()).toBe(stored);
     expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
-    expect(JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!)).toMatchObject({ text });
+    expect(JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!)).toMatchObject([{ text }]);
+  });
+
+  it("recovery shows a file whose write landed after this tab loaded (the closing page's late write)", async () => {
+    const text = createLabelsFile([{ name: "late", color: "green", slot: null }]);
+    await put(text);
+    ls.setItem(PENDING_LABELS_KEY, JSON.stringify({ text, base: null, at: 1 }));
+    const real = backend.readVaultFile.bind(backend);
+    // The first read (the load) happens before the other page's write is visible.
+    vi.spyOn(backend, "readVaultFile")
+      .mockImplementationOnce(() => Promise.reject(new StorageError("not-found", "not yet")))
+      .mockImplementation((...a) => real(...a));
+    await start();
+    expect(names()).toEqual(["late"]);
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+  });
+
+  it("an unreadable copy is left as it is (writing tab and read-only tab)", async () => {
+    ls.setItem(PENDING_LABELS_KEY, "{not json");
+    await startLabelsWith(backend, { allowVolatile: true, canWrite: () => false });
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBe("{not json");
+    await resetLabelsForTests();
+    await start();
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBe("{not json");
+    expect(await fileText()).toBeNull();
+  });
+
+  it("a second unmerged copy is added to the list, never written over the first", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const one = createLabelsFile([{ name: "one", color: "blue", slot: null }]);
+    const two = createLabelsFile([{ name: "two", color: "blue", slot: null }]);
+    ls.setItem(PENDING_LABELS_KEY, JSON.stringify({ text: one, base: "gone-1", at: 1 }));
+    await start();
+    await resetLabelsForTests();
+    ls.setItem(PENDING_LABELS_KEY, JSON.stringify({ text: two, base: "gone-2", at: 2 }));
+    await start();
+    const list = JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!) as { text: string }[];
+    expect(list.map((x) => x.text)).toEqual([one, two]);
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+  });
+
+  it("keeps the copy in place when the unmerged list cannot be read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const copy = JSON.stringify({
+      text: createLabelsFile([{ name: "b", color: "blue", slot: null }]),
+      base: "gone",
+      at: 1,
+    });
+    ls.setItem(UNMERGED_LABELS_KEY, "garbage");
+    ls.setItem(PENDING_LABELS_KEY, copy);
+    await start();
+    expect(ls.getItem(UNMERGED_LABELS_KEY)).toBe("garbage");
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBe(copy);
+  });
+
+  it("an edit replaced by a version from elsewhere (conflict) is kept in the unmerged list", async () => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    await start();
+    const real = backend.writeVaultFile.bind(backend);
+    // Another writer changes the file just before this tab's write lands.
+    vi.spyOn(backend, "writeVaultFile").mockImplementationOnce(async (...a) => {
+      const other = new MemoryBackend({ store });
+      const cur = await other.readVaultFile(LABELS);
+      await other.writeVaultFile(
+        LABELS,
+        createLabelsFile([{ name: "theirs", color: "green", slot: null }]),
+        { expectedRev: cur.rev },
+      );
+      return real(...a);
+    });
+    expect(await setLabelDefs(renameLabel(getLabelDefs(), 0, "mine"))).toBe(false);
+    expect(names()).toEqual(["theirs"]);
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+    const list = JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!) as { text: string }[];
+    expect(list).toHaveLength(1);
+    expect(list[0]!.text).toContain("mine");
+  });
+
+  it("a flush after a failed write never writes over a version stored meanwhile", async () => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    await start();
+    const real = backend.writeVaultFile.bind(backend);
+    let fail = true;
+    vi.spyOn(backend, "writeVaultFile").mockImplementation((...a) =>
+      fail ? Promise.reject(new StorageError("io-error", "disk")) : real(...a),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await setLabelDefs(renameLabel(getLabelDefs(), 0, "mine"))).toBe(false);
+    fail = false;
+    // Another writer adds a label; this tab reads it (the external event).
+    const other = new MemoryBackend({ store });
+    const cur = await other.readVaultFile(LABELS);
+    const theirs = createLabelsFile([
+      { name: "a", color: "red", slot: null },
+      { name: "added", color: "green", slot: null },
+    ]);
+    await other.writeVaultFile(LABELS, theirs, { expectedRev: cur.rev });
+    await vi.waitFor(() => expect(names()).toEqual(["a", "added"]));
+    await flushLabels();
+    expect(await fileText()).toBe(theirs);
+    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+    const list = JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!) as { text: string }[];
+    expect(list[0]!.text).toContain("mine");
   });
 
   it("a tab that may not write never recovers or removes the copy", async () => {

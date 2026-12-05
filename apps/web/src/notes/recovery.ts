@@ -65,15 +65,10 @@ export async function recoverNotes(
       rec = await backend.read(entry.id);
     } catch (err) {
       if (!(err instanceof StorageError && err.code === "not-found")) throw err;
-      // The note is gone (never stored, or purged): keep the text as a note again.
-      const src = splitNoteSource(entry.text);
-      if (parseNote(entry.text).id === entry.id.toUpperCase()) {
-        await backend.create(entry.text);
-        result.restored++;
-      } else {
-        await createCopy(backend, src.body, copyTitle(entry.text));
-        result.copies++;
-      }
+      // The note is gone (it was purged; the app stores a note before it can be edited). The text becomes a new,
+      // marked note, as when it is saved from the open editor: a permanently deleted id is never brought back.
+      await createCopy(backend, splitNoteSource(entry.text).body, copyTitle(entry.text));
+      result.copies++;
       return;
     }
     if (rec.text === entry.text) return; // the write had succeeded; only the mirror was left

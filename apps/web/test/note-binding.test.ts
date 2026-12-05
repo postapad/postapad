@@ -105,15 +105,35 @@ describe("recoverNotes", () => {
     expect(s.length).toBe(0);
   });
 
-  it("keeps a note whose id is gone as a note again", async () => {
+  it("saves text of a purged note as a new note; the purged id is not brought back", async () => {
+    const b = new MemoryBackend();
+    const s = new FakeStorage();
+    const n = await seed(b, "base");
+    await b.trash(n.id);
+    await b.purge(n.id);
+    pend(s, n.id, n.text.replace("base", "lost edit"), Date.now(), n.rev);
+    const r = await recoverNotes(b, s);
+    expect(r).toEqual({ restored: 0, copies: 1, failed: 0 });
+    await expect(b.read(n.id)).rejects.toMatchObject({ code: "not-found" });
+    const all = await b.list();
+    expect(all).toHaveLength(1);
+    const copy = await b.read(all[0]!.id);
+    expect(copy.text.endsWith("lost edit")).toBe(true);
+    expect(copy.text).toContain("Recovered:");
+    expect(s.length).toBe(0);
+  });
+
+  it("saves a copy for an id that was never stored too", async () => {
     const b = new MemoryBackend();
     const s = new FakeStorage();
     const id = ulid();
     const now = new Date().toISOString();
     pend(s, id, createNoteText({ id, created: now, updated: now }, "lost"), Date.now());
     const r = await recoverNotes(b, s);
-    expect(r.restored).toBe(1);
-    expect((await b.read(id)).text.endsWith("lost")).toBe(true);
+    expect(r.copies).toBe(1);
+    const all = await b.list();
+    expect(all.map((x) => x.id)).not.toContain(id.toUpperCase());
+    expect((await b.read(all[0]!.id)).text.endsWith("lost")).toBe(true);
   });
 });
 

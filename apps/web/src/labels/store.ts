@@ -120,8 +120,11 @@ let generation = 0;
 let stops: (() => void)[] = [];
 /** This tab may write the vault (it owns it and finished recovery); a read-only second tab never writes. */
 let mayWrite: () => boolean = () => true;
-/** The newest edit that is not stored yet (its text is also in the synchronous pending copy). */
-let pending: readonly Item[] | null = null;
+/**
+ * The newest edit that is not stored yet (its text is also in the synchronous pending copy), and the generation it
+ * was made on.
+ */
+let pending: { readonly items: readonly Item[]; readonly gen: number } | null = null;
 
 /** Serializes loads and writes so each starts from the last stored rev. */
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
@@ -134,7 +137,10 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 
 /** Device-local copy of the newest label edit, written in the same synchronous step as the edit. */
 export const PENDING_LABELS_KEY = "postapad:pending-labels";
-/** A copy that could not be written in place (the stored file changed since); kept, never dropped. */
+/**
+ * Copies that could not be written in place (the stored file changed since), as a JSON list, oldest first. Kept,
+ * never dropped: a later one is added, never written over an earlier one.
+ */
 export const UNMERGED_LABELS_KEY = "postapad:pending-labels-unmerged";
 
 interface PendingLabels {
@@ -152,11 +158,15 @@ function lsGet(key: string): string | null {
     return null;
   }
 }
-function lsSet(key: string, value: string): void {
+/** False when the value could not be stored (full or blocked). */
+function lsSet(key: string, value: string): boolean {
   try {
-    globalThis.localStorage?.setItem(key, value);
+    const ls = globalThis.localStorage;
+    if (!ls) return false;
+    ls.setItem(key, value);
+    return true;
   } catch {
-    // Full or blocked: the write itself still runs.
+    return false; // full or blocked: the write itself still runs
   }
 }
 function lsRemove(key: string): void {
@@ -174,46 +184,93 @@ function mirror(items: readonly Item[]): void {
   lsSet(PENDING_LABELS_KEY, JSON.stringify(value));
 }
 
+function asPending(v: unknown): PendingLabels | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Partial<PendingLabels>;
+  if (typeof o.text !== "string" || (o.base !== null && typeof o.base !== "string")) return null;
+  return { text: o.text, base: o.base, at: typeof o.at === "number" ? o.at : 0 };
+}
+
 function readMirror(): PendingLabels | null {
   const raw = lsGet(PENDING_LABELS_KEY);
   if (raw === null) return null;
   try {
-    const v = JSON.parse(raw) as Partial<PendingLabels>;
-    if (typeof v.text !== "string" || (v.base !== null && typeof v.base !== "string")) return null;
-    return { text: v.text, base: v.base, at: typeof v.at === "number" ? v.at : 0 };
+    return asPending(JSON.parse(raw));
   } catch {
     return null;
   }
 }
 
 /**
+ * Adds `m` to the unmerged list (unless the same text is there). False when that failed or the stored list cannot
+ * be read: then nothing may be removed, since the list must never be written over.
+ */
+function keepUnmerged(m: PendingLabels): boolean {
+  const raw = lsGet(UNMERGED_LABELS_KEY);
+  let list: PendingLabels[] = [];
+  if (raw !== null) {
+    try {
+      const v: unknown = JSON.parse(raw);
+      const items = Array.isArray(v) ? v : [v];
+      const parsed = items.map(asPending);
+      if (parsed.some((x) => x === null)) return false;
+      list = parsed as PendingLabels[];
+    } catch {
+      return false;
+    }
+  }
+  if (list.some((x) => x.text === m.text)) return true;
+  return lsSet(UNMERGED_LABELS_KEY, JSON.stringify([...list, m]));
+}
+
+/** Moves the pending copy into the unmerged list (it stays where it is if that fails). */
+function moveMirrorToUnmerged(): void {
+  const m = readMirror();
+  if (m !== null && keepUnmerged(m)) lsRemove(PENDING_LABELS_KEY);
+}
+
+/**
  * Writes the copy left by a session that did not finish saving. Only the tab that may write calls this.
  * Same stored rev as the copy's base: written in place. Same text already stored: only the copy is removed.
  * Anything else (the file changed since): the copy moves to `postapad:pending-labels-unmerged` and the stored
- * file wins, so neither version is deleted.
+ * file wins, so neither version is deleted. An unreadable copy is left as it is.
  */
 async function recoverPendingLabels(b: StorageBackend): Promise<void> {
-  const m = readMirror();
-  if (m === null) {
-    if (lsGet(PENDING_LABELS_KEY) !== null) lsRemove(PENDING_LABELS_KEY); // unreadable: nothing to restore
-    return;
-  }
   if (pending !== null || !mayWrite()) return; // this session's own edit is on its way / not the writer
+  await restoreMirror(b);
+}
+
+/** Shows `rec` (the stored file, null: none) unless it is what this tab already has. */
+function showStored(rec: VaultFileRecord | null): void {
+  if ((rec?.rev ?? null) === file.rev && (rec?.text ?? null) === file.text) return;
+  generation++;
+  applyFile(rec?.text ?? null, rec?.rev ?? null);
+}
+
+async function restoreMirror(b: StorageBackend): Promise<void> {
+  const m = readMirror();
+  if (m === null) return;
   try {
-    const rec = await readFile(b);
+    let rec = await readFile(b);
+    if (rec?.text !== m.text && (rec?.rev ?? null) === m.base) {
+      try {
+        const w = await b.writeVaultFile(LABELS_FILE_NAME, m.text, { expectedRev: m.base });
+        lsRemove(PENDING_LABELS_KEY);
+        showStored(w);
+        return;
+      } catch (err) {
+        if (!(err instanceof StorageError && err.code === "conflict")) throw err;
+        rec = await readFile(b); // written meanwhile (for example the closing page's own write landing late)
+      }
+    }
+    // What this tab shows may be older than the file: the page that left the copy can finish its write after
+    // this tab loaded, and no change event reaches this tab for it.
+    showStored(rec);
     if (rec?.text === m.text) {
       lsRemove(PENDING_LABELS_KEY);
       return;
     }
-    if ((rec?.rev ?? null) === m.base) {
-      const w = await b.writeVaultFile(LABELS_FILE_NAME, m.text, { expectedRev: m.base });
-      lsRemove(PENDING_LABELS_KEY);
-      generation++;
-      applyFile(w.text, w.rev);
-      return;
-    }
-    lsSet(UNMERGED_LABELS_KEY, JSON.stringify(m));
-    lsRemove(PENDING_LABELS_KEY);
+    if (keepUnmerged(m)) lsRemove(PENDING_LABELS_KEY);
     console.warn(
       "label definitions saved before the page closed were not restored: the file changed",
     );
@@ -414,7 +471,7 @@ export function setLabelDefs(next: readonly LabelDef[]): Promise<boolean> {
   publish({ defs: items });
   const gen = generation;
   // Synchronous pending copy first: it exists before the page could be gone.
-  pending = items;
+  pending = { items, gen };
   mirror(items);
   return enqueue(() => commit(b, items, gen)).catch((err: unknown) => {
     console.warn("could not save the label definitions", err);
@@ -423,14 +480,18 @@ export function setLabelDefs(next: readonly LabelDef[]): Promise<boolean> {
   });
 }
 
-/** Writes `items` and settles the pending copy: gone once decided, refreshed when a newer edit waits. */
+/**
+ * Writes `items` and settles the pending copy: gone once stored, refreshed when a newer edit waits. When a version
+ * from elsewhere was loaded instead (conflict), the copy moves to the unmerged list: the edit is not deleted.
+ */
 async function commit(b: StorageBackend, items: readonly Item[], gen: number): Promise<boolean> {
   const ok = await writeVault(b, items, gen);
-  if (pending === items) {
+  if (pending?.items === items) {
     pending = null;
-    lsRemove(PENDING_LABELS_KEY); // stored, or replaced by a version that was loaded instead
+    if (ok) lsRemove(PENDING_LABELS_KEY);
+    else moveMirrorToUnmerged();
   } else if (ok && pending) {
-    mirror(pending); // newer text waits: based on the rev just written
+    mirror(pending.items); // newer text waits: based on the rev just written
   }
   return ok;
 }
@@ -443,8 +504,16 @@ export function flushLabels(): Promise<void> {
   const b = backend;
   if (!b || pending === null || !mayWrite()) return Promise.resolve();
   return enqueue(async () => {
-    const items = pending;
-    if (items !== null && backend === b) await commit(b, items, generation);
+    const p = pending;
+    if (p === null || backend !== b || !mayWrite()) return;
+    if (p.gen === generation) {
+      await commit(b, p.items, p.gen);
+      return;
+    }
+    // The definitions were read again after the write failed, so `p.items` no longer maps onto the loaded file.
+    // Write the copy only onto the version it was based on, as the next start would.
+    pending = null;
+    await restoreMirror(b);
   }).then(
     () => undefined,
     () => undefined,

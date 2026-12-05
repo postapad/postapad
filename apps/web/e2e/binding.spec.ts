@@ -325,11 +325,44 @@ test("a note purged while open stops saving, keeps its text and offers a new not
   await expect(page.getByTestId("banner-save-failed")).toHaveCount(0);
   const pendingKey = `postapad:pending:${id}`;
   expect(await page.evaluate((k) => localStorage.getItem(k), pendingKey)).toContain("baseX");
-  await page.getByTestId("missing-save-as-note").click();
+  await page.getByTestId("missing-save-as-note").dblclick(); // a double click makes one note
   await expect(page.getByTestId("banner-missing-saved")).toBeVisible();
   await expect.poll(async () => (await ids(page)).length).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await ids(page)).toHaveLength(1);
   const copy = (await ids(page))[0]!;
   expect(copy).not.toBe(id);
   expect(body(await stored(page, copy))).toBe("baseX");
   expect(await page.evaluate((k) => localStorage.getItem(k), pendingKey)).toBeNull();
+});
+
+test("text of a note purged while open, not saved before the page closed, becomes a new note at the next start", async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "base");
+  await waitSaved(page, id, "base");
+  const other = await context.newPage();
+  await open(other);
+  await type(page, "Y");
+  await other.evaluate(
+    (i) =>
+      (
+        globalThis as unknown as { __postapadTest: { rawPurge(i: string): Promise<void> } }
+      ).__postapadTest.rawPurge(i),
+    id,
+  );
+  await expect(page.getByTestId("banner-missing")).toBeVisible();
+  await other.close();
+  await page.reload(); // without "Save as a new note"
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  await expect(page.getByTestId("banner-recovery")).toBeVisible();
+  await expect.poll(async () => (await ids(page)).length).toBe(1);
+  const copy = (await ids(page))[0]!;
+  expect(copy).not.toBe(id); // the purged id is not brought back
+  expect(body(await stored(page, copy))).toBe("baseY");
+  expect(await page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id)).toBeNull();
 });
