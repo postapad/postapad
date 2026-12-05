@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.32.0",
+    "date": "2026-12-05",
+    "en": "Editing in the WYSIWYG view now behaves like a rich-text editor. Typing at the end of bold, italic or strikethrough text continues it, and the format button or shortcut there stops it. Backspace at the start of a heading, list item, checkbox item or quote removes only that formatting, and deleting bold text never leaves stray asterisks behind. Punctuation such as * or > that would accidentally turn into formatting is saved escaped (with a hidden backslash), so the text looks the same in every app; typing - , 1. , # , > or a closing ** still starts a list, heading, quote or bold. The exact rules are listed in the note format document.",
+    "ko": "위지윅 보기의 편집이 일반 서식 편집기처럼 동작합니다. 굵게, 기울임, 취소선 글 끝에서 입력하면 서식이 이어지고, 그 자리에서 서식 버튼이나 단축키를 누르면 서식이 끝납니다. 제목, 목록, 체크박스 항목, 인용의 맨 앞에서 Backspace를 누르면 그 서식만 지워지고, 굵은 글을 지워도 별표가 남지 않습니다. 의도치 않게 서식이 될 * 나 > 같은 문장 부호는 (숨긴 역슬래시로) 이스케이프해 저장하므로 어느 앱에서나 똑같이 보입니다. - , 1. , # , > 를 입력하거나 ** 를 닫으면 여전히 목록, 제목, 인용, 굵게가 됩니다. 정확한 규칙은 노트 형식 문서에 있습니다."
+  },
+  {
     "version": "0.31.0",
     "date": "2026-12-05",
     "en": "Note search understands operators: label:name, topic:name, color:red, after:2026-01-15, before:2026-02, is:archived, is:pinned and has:attachment. Put a minus before an operator to exclude (-label:done) and quotes around values with spaces. Unknown operators are searched as plain text. The ? button next to the search box lists them.",

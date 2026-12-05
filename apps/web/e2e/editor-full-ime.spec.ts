@@ -36,10 +36,6 @@ async function compose(cdp: CDPSession, steps: readonly string[], commit: boolea
 }
 const HANGUL = ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"] as const;
 
-/** `text` with "한글" inserted once, at one of `positions` (where the browser puts it next to a hidden mark). */
-const oneOf = (text: string, positions: number[]) =>
-  positions.map((p) => text.slice(0, p) + "한글" + text.slice(p));
-
 test.beforeEach(async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "IME events are driven through the Chromium protocol");
   await page.addInitScript(() => {
@@ -55,12 +51,13 @@ test.beforeEach(async ({ page, browserName }) => {
 });
 
 for (const c of [
-  // [name, text, caret, positions the composed text may land at (both sides of a hidden marker look the same)]
-  ["after a hidden closing marker", "**굵게** 다음\r\n끝\r\n", 6, [4, 6]],
-  ["before a hidden closing marker", "**굵게** 다음\r\n끝\r\n", 4, [4, 6]],
-  ["at the end of a link text", "[링크](https://e.com) 끝\r\n", 3, [3, 19]],
-  ["after an escape", "a\\*b 다음\r\n", 3, [3]],
-  ["after a strike in a quote", "> ~~취소~~ 끝\r\n", 8, [6, 8]],
+  // [name, text, caret, where the composed text lands: bold / strike text continues (the caret goes inside the
+  // hidden closing marker), a link text does not (the caret goes past the hidden destination)]
+  ["after a hidden closing marker", "**굵게** 다음\r\n끝\r\n", 6, 4],
+  ["before a hidden closing marker", "**굵게** 다음\r\n끝\r\n", 4, 4],
+  ["at the end of a link text", "[링크](https://e.com) 끝\r\n", 3, 19],
+  ["after an escape", "a\\*b 다음\r\n", 3, 3],
+  ["after a strike in a quote", "> ~~취소~~ 끝\r\n", 8, 6],
 ] as const) {
   test(`composition ${c[0]}: no lost or doubled Hangul`, async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
@@ -69,7 +66,7 @@ for (const c of [
     await select(page, c[2]);
     await compose(cdp, HANGUL, true);
     await expect.poll(() => value(page)).toMatch(/한글/);
-    expect(oneOf(c[1], [...c[3]])).toContain(await value(page));
+    expect(await value(page)).toBe(c[1].slice(0, c[3]) + "한글" + c[1].slice(c[3]));
   });
 }
 

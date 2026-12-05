@@ -68,12 +68,32 @@ A note file is, byte for byte:
 
 ### 2.3 Round-trip guarantee
 
-For the plain-text and formatted (semi-WYSIWYG) editing modes:
+For every editing mode (plain text, formatted (semi-WYSIWYG) and full WYSIWYG):
 
-- `serialize(parse(file)) === file` for every file, byte for byte.
+- `serialize(parse(file)) === file` for every file, byte for byte. Opening, viewing, switching modes and saving never change a byte.
 - An edit changes only the bytes it is about: changing one metadata value rewrites only that key's line(s); toggling a checkbox changes one character; typing changes only the typed range.
 
-A full-WYSIWYG mode, if used, may normalize Markdown only by rules that are listed in this document and tested. Version 1 defines no such rules, so no mode may normalize.
+No mode normalizes Markdown. The full-WYSIWYG mode hides Markdown markers, so a few user edits there write slightly different bytes than the same keys would in the other modes; these edit rules are listed in §2.4. They apply only to the edit the user makes, never to untouched text.
+
+### 2.4 Full-mode editing
+
+In full-WYSIWYG mode the markers of the note body are hidden (heading `#`, emphasis `*` `_`, strikethrough `~~`, code backticks, link brackets and destinations, list and quote markers, escape backslashes, setext underlines; task boxes and bullets are drawn as widgets). Each rule below turns one user action into one minimal change. The rules never run on load, save or a mode switch, never in the frontmatter, inside code spans or code blocks, or while an input method (IME) composition is active; a composition is inserted exactly where the caret is. Positions count a line break as one character, so line endings (LF, CRLF, lone CR, §2.2) are never touched by a rule; a new line break follows §2.2.
+
+- **E-1 Caret at a hidden closing marker.** A caret at the end of emphasis, strong or strikethrough text is inside the closing marker, so typed text continues the format (`**bold|**` + `x` → `**boldx**`); with several closing markers in a row it is inside all of them. A caret at the end of a code span or link text is after the hidden closing part, so typed text does not extend them (`[a](u)` + `x` → `[a](u)x`). The caret stays on the other side when it came from there: ArrowRight at the end of bold text leaves it, ArrowLeft from after a link enters its text. Turning bold, italic or strikethrough off with its command while the caret is at the end of that element's text moves the caret past the closing marker and changes no text; anywhere else the command works as in the other modes (E-5).
+- **E-2 Backspace at the start of a block.** With the caret at the start of a block's visible text, Backspace removes only the block's hidden prefix, innermost first: a task box (`- [ ] x` → `- x`), a list marker (`  - x` → `  x`, indentation kept; an ordered marker `1. ` or `1) ` likewise), a heading marker (`## x` → `x`), one quote level (`> > x` → `> x`). Hidden opening markers between the prefix and the caret are kept (`- **x**` → `**x**`).
+- **E-3 Deleting next to hidden markers.** A deletion never leaves a hidden marker without its partner:
+  - Backspace or Delete next to hidden inline markers deletes the nearest visible character beyond them (one grapheme cluster), not the markers; at the edge of the line it deletes the line break.
+  - When a deletion (a selection, a word deletion, cut, typing or pasting over a selection) covers one marker of an emphasis, strong, strikethrough, code, link or autolink element but not the other, the marker whose partner stays is kept and the element keeps its remaining text (`xx **bo|ld**` with `xx **bo` selected → `**ld**`). Text typed over such a selection is inserted where the selection started, after a kept opening marker.
+  - When the whole text of an emphasis, strong, strikethrough, code or autolink element is deleted and nothing is typed in its place, its markers are deleted too (`**b**` → nothing; never `****`, which reads as a thematic break). A link keeps its destination when its text is deleted.
+  - Deleting an escaped character deletes its hidden backslash (`\*`); deleting the line break after a hidden hard-break backslash deletes that backslash. A hidden backslash whose character stays is kept.
+- **E-4 Table cells.** Editing a table cell replaces only the source range of that cell's content: padding, the delimiter row, outer pipes (or their absence) and line endings stay. In the new content `|` is written `\|`, backslashes right before a pipe are doubled (so the cell reads back exactly as typed: typed `a\|b` is stored `a\\\|b`), other backslashes stay as typed, and a line break becomes a space. Adding or removing a row or column changes only the text of that row or column; every other byte (other cells, padding, outer pipes, line endings) stays, and ragged rows stay ragged.
+- **E-5 Commands.** Formatting commands (toolbar, shortcuts, menus, list continuation on Enter, indentation) produce the same bytes in every mode, except the caret move described in E-1.
+- **E-6 Typed punctuation.** When the user types one of `` \ ` * _ ~ [ ! < > # - + = . ) | `` and the character, inserted as is, would create or change Markdown syntax (the block or inline structure differs from the structure with the character escaped), it is inserted as `\` plus the character; the backslash is hidden in full mode. Every other character (letters, Hangul, spaces, `]`, ...) is inserted as typed, and so is a listed character that does not change the structure (`2 * 3`, `#tag`, `a_b`). Exempt (inserted as typed):
+  - a block marker typed at a line start with nothing after the caret on the line: `-`, `+`, `*`, `#` to `######`, `>`, or digits followed by `.` or `)`, after optional indentation and quote markers. A following space completes the shortcut (`- `, `* `, `+ `, `1. `, `1) `, `# `, `> `; `- [ ] ` makes a task). If the next character typed is not a space or tab and the marker would still be syntax with it, the marker is escaped then (`>5` → `\>5`). A marker left alone on its line keeps its Markdown meaning (`-` alone is an empty list item).
+  - a `*` or `~` that closes an emphasis, strong or strikethrough element ending at the caret whose opening marker was plain text (`a*b*`, `**b**`, `~~b~~`); a `*` that splits an existing element is escaped.
+  - a character right after an unescaped backslash, and a character where a backslash would not be an escape (inside a code span, so `` `code` `` typed makes a code span).
+
+  Thematic breaks (`---`), setext underlines, code fences, tables and Markdown links are therefore not created by typing in full mode (`[a](u)` typed is stored as `[a](u\)`); use the other modes or the commands. Labels (`[name]`) and note links (`[[ID|text]]`) are typed as is. Pasted or dropped text is inserted unchanged.
 
 ## 3. Frontmatter
 

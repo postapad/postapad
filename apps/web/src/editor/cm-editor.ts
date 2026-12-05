@@ -37,6 +37,7 @@ import {
   viewText,
 } from "./doc-text";
 import { fullModeExtensions, fullModeField } from "./full/full-extension";
+import { fullEditRules } from "./full/edit-rules-extension";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
 
 export interface CmEditorOptions {
@@ -57,6 +58,7 @@ export class CmEditor implements EditorAdapter {
   private readonly ctx: PreviewCtx = { composing: false };
   private readonly preview;
   private readonly full;
+  private readonly editRules;
   private readonly modeComp = new Compartment();
   private readonly readOnlyComp = new Compartment();
   private readonly labelComp = new Compartment();
@@ -76,6 +78,7 @@ export class CmEditor implements EditorAdapter {
     this.mode = opts.mode;
     this.preview = previewField(this.ctx);
     this.full = fullModeField(this.ctx);
+    this.editRules = fullEditRules(this.ctx, this.full); // full mode only: the documented edit rules E-1..E-6
     this.view = new EditorView({ parent, state: this.makeState("") });
     const on = <K extends keyof HTMLElementEventMap>(
       target: HTMLElement,
@@ -105,7 +108,7 @@ export class CmEditor implements EditorAdapter {
   private modeExtensions(mode: EditorMode) {
     if (mode === "formatted")
       return [this.preview, EditorView.editorAttributes.of({ class: "cm-formatted" })];
-    if (mode === "full") return fullModeExtensions(this.full);
+    if (mode === "full") return [fullModeExtensions(this.full), this.editRules];
     return [];
   }
 

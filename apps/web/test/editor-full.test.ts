@@ -1,7 +1,8 @@
 // Full-WYSIWYG mode ("Full"): the view never changes the stored text (every corpus case, LF and CRLF, through
 // every mode switch), rendering does not depend on the selection, hidden markers are atomic, and while an IME
-// composition is active the view is only mapped (per editor instance). Also the prototype edit rules and the table
-// model. Runs on EditorState (no DOM) with the same document model as the editor (doc-text.ts).
+// composition is active the view is only mapped (per editor instance). Also the table model (the edit rules are in
+// editor-full-edit-rules.test.ts). Runs on EditorState (no DOM) with the same document model as the editor
+// (doc-text.ts).
 import { describe, expect, it } from "vitest";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
 import { Decoration, type DecorationSet } from "@codemirror/view";
@@ -13,11 +14,6 @@ import {
   computeFullPreview,
 } from "../src/editor/full/full-model";
 import { fullModeExtensions, fullModeField } from "../src/editor/full/full-extension";
-import {
-  backspaceBlockPrefix,
-  emptyMarkAround,
-  insertionPoint,
-} from "../src/editor/full/edit-rules";
 import { cellChange, parseTable } from "../src/editor/full/table";
 import { docText, documentFor } from "../src/editor/doc-text";
 import {
@@ -242,41 +238,6 @@ describe("table model", () => {
     const cell = state.field(field).tables[0]!.rows[1]![0]!;
     const next = state.update({ changes: cellChange(cell, "한글") }).state;
     expect(docText(next)).toBe("앞\r\n\r\n| a | b |\r\n| - | - |\r\n| 한글 | 2 |\r\n뒤");
-  });
-});
-
-describe("prototype edit rules (dev page only)", () => {
-  it("typing at the end of bold continues the bold; code spans and links do not", () => {
-    expect(insertionPoint("**bold** x", 8, false)).toBe(6);
-    expect(insertionPoint("**bold** x", 8, true)).toBe(8);
-    expect(insertionPoint("~~del~~", 7, false)).toBe(5);
-    expect(insertionPoint("`code`", 6, false)).toBe(6);
-    expect(insertionPoint("**한글**", 6, false)).toBe(4);
-  });
-  it("Backspace at the start of a block removes only its hidden prefix", () => {
-    // [line, length of its hidden prefix (caret goes right after it), line after Backspace]
-    const cases: Array<[string, number, string]> = [
-      ["## Title", 3, "Title"],
-      ["> quote", 2, "quote"],
-      ["> > inner", 4, "> inner"],
-      ["  - item", 4, "  item"],
-      ["1. step", 3, "step"],
-      ["- [ ] todo", 6, "- todo"],
-      ["> - [x] done", 8, "> - done"],
-    ];
-    for (const [line, prefix, want] of cases) {
-      const text = `before\n${line}`;
-      const change = backspaceBlockPrefix(text, 7 + prefix);
-      expect(change, line).not.toBeNull();
-      expect(apply(text, change!), line).toBe(`before\n${want}`);
-    }
-    expect(backspaceBlockPrefix("plain text", 3)).toBeNull();
-  });
-  it("deleting the last character of a mark removes the empty markers", () => {
-    expect(emptyMarkAround("a **** b", 4)).toEqual({ from: 2, to: 6 });
-    expect(emptyMarkAround("~~~~", 2)).toEqual({ from: 0, to: 4 });
-    expect(emptyMarkAround("*****", 2)).toBeNull();
-    expect(emptyMarkAround("**x**", 2)).toBeNull();
   });
 });
 

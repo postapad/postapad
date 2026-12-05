@@ -2,7 +2,14 @@
 // CodeMirror and also sees keys during an IME composition). Order: Tab -> format chords -> Enter list continuation.
 // Everything else (including Ctrl/Cmd+/ for the shortcut help) falls through to CodeMirror and the app.
 import type { EditorAdapter } from "./adapter";
-import { applyFormat, continueList, type FormatKind } from "./formatting";
+import {
+  applyFormat,
+  continueList,
+  INLINE_FORMATS,
+  type FormatKind,
+  type InlineFormat,
+} from "./formatting";
+import { formatExit } from "./full/edit-rules";
 import { indentEdit } from "./indent";
 import { TAB_SIZE, formatForKey, isIndentKey, isPlainEnter, labelSlotForKey } from "./keys";
 import { runLabelInsert } from "../labels/run";
@@ -10,6 +17,16 @@ import { runLabelInsert } from "../labels/run";
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
   if (ed.isComposing()) await ed.commitComposition();
+  if (ed.getMode() === "full" && (INLINE_FORMATS as readonly string[]).includes(kind)) {
+    // Full mode, caret at the end of bold / italic / strike text: turning it off moves the caret past the hidden
+    // closing marker; the text is not changed.
+    const exit = formatExit(ed.getLineView(), ed.getSelection(), kind as InlineFormat);
+    if (exit !== null) {
+      ed.setSelection(exit);
+      ed.focus();
+      return;
+    }
+  }
   const edit = applyFormat(ed.getLineView(), ed.getSelection(), kind);
   if (edit) ed.applyEdit(edit);
   else ed.focus();

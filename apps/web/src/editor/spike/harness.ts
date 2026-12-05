@@ -1,14 +1,11 @@
 // Dev-only page for trying full WYSIWYG (served by `npm run dev` at /spikes/wysiwyg/; not part of the production
 // build, which has index.html as its only entry). The real editor (CmEditor, the shared typing keys) runs in its
-// full mode, with the prototype edit rules appended to its state. The panel below the editor shows the stored text
-// with line endings made visible.
+// full mode, edit rules included. The panel below the editor shows the stored text with line endings made visible.
 import "../../styles/tokens.css";
 import "../../styles/ui.css";
 import "../editor.css";
-import { StateEffect } from "@codemirror/state";
 import { CmEditor } from "../cm-editor";
 import { createTypingKeyHandler } from "../typing-keys";
-import { prototypeEditRules } from "./full-extension";
 import { WYSIWYG_CORPUS } from "../full/corpus";
 
 interface SpikeApi {
@@ -41,10 +38,7 @@ const show = () => {
 };
 
 function set(text: string): void {
-  editor.setValue(text); // fresh state (own line endings), then the prototype edit rules on top
-  editor.view.dispatch({
-    effects: StateEffect.appendConfig.of(prototypeEditRules(() => editor.isComposing())),
-  });
+  editor.setValue(text); // fresh state with its own line endings
   show();
 }
 
