@@ -62,6 +62,7 @@ A note file is, byte for byte:
 - LF, CRLF and lone CR all count as line endings when reading.
 - Existing line endings are kept exactly, including mixed endings in one file.
 - Lines that Postapad inserts into an existing file (a new frontmatter key, a new frontmatter block) use the same ending as the **first line ending in the file**; LF if the file has none.
+- A line break typed or pasted in the editor takes the ending of the line it is typed in (on the last line: of the line before), so an LF frontmatter over a CRLF body gets CRLF in the body. The editor never writes a lone CR for a new line break (CRLF instead), and never leaves a lone CR, an empty line and an LF next to each other (they would read back as one CRLF).
 - The frontmatter of a new file is written with LF. The body of a new note is written exactly as given (for example the text typed or imported): line endings are not converted.
 - A missing final newline is kept as missing. Postapad never adds or removes a final newline, also not in the body of a new note: a new note whose body does not end with a line ending is a file without a final newline. (A new note with an empty body ends with the closing `---` and its LF.)
 

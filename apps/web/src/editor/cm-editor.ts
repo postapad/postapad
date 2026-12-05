@@ -2,9 +2,9 @@
 // classes) and "Formatted" (live preview), switched by reconfiguring a compartment, so a mode switch never
 // touches the document.
 //
-// Data safety: the state is created with the document's own line separator (doc-text.ts), getValue() returns
-// state.sliceDoc(), and every programmatic edit goes through editToChanges(), so the stored text changes only
-// by the user's edit.
+// Data safety: the state keeps the exact ending of every line break beside the document (doc-text.ts), getValue()
+// joins the lines with them, and every programmatic edit goes through editToChanges(), so the stored text changes
+// only by the user's edit and new lines take the line ending of the region they are typed in.
 // IME: decorations are mapped (not rebuilt) while composing; commands wait for commitComposition() first.
 import "./cm-styles"; // before any EditorView exists: CodeMirror CSS via constructable stylesheets (CSP)
 import { Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
@@ -27,7 +27,14 @@ import {
 } from "./cm-extensions";
 import type { LabelStyle } from "./live-preview";
 import { lockFilter, prefixReplace } from "./prefix-lock";
-import { docText, editToChanges, lineSeparatorFor, normalizeInsert, viewText } from "./doc-text";
+import {
+  docText,
+  documentFor,
+  editToChanges,
+  replaceExact,
+  toLineView,
+  viewText,
+} from "./doc-text";
 
 export interface CmEditorOptions {
   label: string;
@@ -93,12 +100,13 @@ export class CmEditor implements EditorAdapter {
   }
 
   private makeState(text: string): EditorState {
+    const { doc, extension } = documentFor(text);
     return EditorState.create({
-      doc: text,
+      doc,
       extensions: [
-        lineSeparatorFor(text),
+        extension, // exact line endings (doc-text.ts)
         baseExtensions(),
-        highlightSpecialChars(), // a foreign line ending inside a line stays visible as a marker, never lost
+        highlightSpecialChars(), // control characters inside a line stay visible as markers
         highlightActiveLine(),
         // Frontmatter protection (lockTo = end of the BOM + frontmatter). Edits at lockTo or later - the body -
         // pass unchanged.
@@ -159,7 +167,7 @@ export class CmEditor implements EditorAdapter {
 
   setValue(text: string): void {
     this.lockTo = 0;
-    this.view.setState(this.makeState(text)); // fresh state: own line separator, empty undo history
+    this.view.setState(this.makeState(text)); // fresh state: own line endings, empty undo history
   }
 
   getLineView(): string {
@@ -193,11 +201,11 @@ export class CmEditor implements EditorAdapter {
     this.view.focus();
   }
 
-  /** Insert text at the selection as one undo step (line endings normalized to the document's own). */
+  /** Insert text at the selection as one undo step (new line breaks take the ending of their region). */
   insertText(text: string): void {
     if (this.readOnly) return;
     const state = this.view.state;
-    this.view.dispatch(state.replaceSelection(normalizeInsert(state, text)), {
+    this.view.dispatch(state.replaceSelection(text), {
       annotations: isolateHistory.of("full"),
       userEvent: "input",
       scrollIntoView: true,
@@ -217,13 +225,13 @@ export class CmEditor implements EditorAdapter {
   private lockTo = 0;
 
   setLockedPrefix(prefix: string): void {
-    this.lockTo = this.view.state.toText(prefix).length; // positions: a line separator counts as one
+    this.lockTo = toLineView(prefix).length; // positions: a line break counts as one
   }
 
   replacePrefix(prefix: string): void {
     if (this.destroyed) return;
     this.view.dispatch({
-      changes: { from: 0, to: this.lockTo, insert: this.view.state.toText(prefix) },
+      ...replaceExact(0, this.lockTo, prefix), // the new prefix keeps its own line endings
       annotations: [Transaction.addToHistory.of(false), prefixReplace.of(true)],
     });
     this.setLockedPrefix(prefix);

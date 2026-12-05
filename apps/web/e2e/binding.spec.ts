@@ -121,7 +121,8 @@ test("the frontmatter is locked: typing, Backspace and Delete cannot reach it", 
   expect((await stored(page, id)).startsWith(full.slice(0, full.length - 3))).toBe(true);
 });
 
-// New lines use the note's first line ending (the LF frontmatter); existing CRLF lines stay as they are.
+// Existing CRLF lines stay as they are; new lines take the ending of the region they are typed in (CRLF here,
+// although the frontmatter uses LF).
 test("CRLF text is kept byte-exact when edited", async ({ page }) => {
   await open(page);
   const id = await newNote(page);
@@ -132,11 +133,11 @@ test("CRLF text is kept byte-exact when edited", async ({ page }) => {
   await type(page, "z");
   await page.keyboard.press("Enter");
   await type(page, "y");
-  await waitSaved(page, id, "a\r\n한글\r\nz\ny");
+  await waitSaved(page, id, "a\r\n한글\r\nz\r\ny");
   await page.reload();
   await page.waitForFunction(() => "__postapadTest" in globalThis && "__postapadEditor" in window);
   await page.getByTestId("note-row").first().click();
-  await expect.poll(() => editorValue(page)).toBe("a\r\n한글\r\nz\ny");
+  await expect.poll(() => editorValue(page)).toBe("a\r\n한글\r\nz\r\ny");
 });
 
 test("pagehide flushes before the debounce", async ({ page }) => {

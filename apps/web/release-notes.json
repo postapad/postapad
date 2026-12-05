@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-05",
+    "en": "Notes whose header and text use different line endings (for example a Windows file with CRLF lines under an LF header) are edited correctly: new lines you type, paste or continue in a list use the line ending of the lines around them, typing at the end of a line no longer leaves a stray carriage return, and undo and redo bring back the exact line endings. A file whose lines end with a lone carriage return now shows those lines as separate lines.",
+    "ko": "머리말과 본문의 줄 끝 문자가 다른 노트(예: LF 머리말 아래 CRLF 줄로 된 Windows 파일)를 올바르게 편집합니다. 입력하거나 붙여넣거나 목록에서 이어 쓴 새 줄은 주변 줄과 같은 줄 끝 문자를 쓰고, 줄 끝에서 입력해도 캐리지 리턴 문자가 홀로 남지 않으며, 실행 취소와 다시 실행은 줄 끝 문자를 정확히 되돌립니다. 캐리지 리턴 하나로 끝나는 줄도 이제 각각의 줄로 보입니다."
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-05",
     "en": "Importing a file whose modified date is missing or cannot be written now uses the import time as its created time instead of refusing the file.",

@@ -21,7 +21,7 @@ import {
 import { tagHighlighter, tags } from "@lezer/highlight";
 import { computeLivePreview, type LabelStyle, type SelRange } from "./live-preview";
 import { markdownParser } from "./markdown";
-import { normalizeInsert, viewText } from "./doc-text";
+import { viewText } from "./doc-text";
 import { TaskWidget } from "./task-widget";
 
 // ---- language ------------------------------------------------------------------------------------------------
@@ -201,8 +201,6 @@ export function baseExtensions(): Extension[] {
     syntaxHighlighting(markdownHighlighter),
     focusField,
     EditorView.focusChangeEffect.of((_s, focusing) => focusEffect.of(focusing)),
-    // Pasted / dropped text gets the document's own line separator (never a foreign one mixed in).
-    EditorView.clipboardInputFilter.of((text, state) => normalizeInsert(state, text)),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({
       "aria-multiline": "true",

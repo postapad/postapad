@@ -22,6 +22,8 @@ import {
 
 export interface PostapadTestHook {
   setBody(id: string, body: string): Promise<void>;
+  /** Replaces a note's whole stored text, frontmatter included (as another writer would). */
+  setText(id: string, text: string): Promise<void>;
   ids(): string[];
   /** Every note text is in the search index (the background read after loading finished). */
   indexed(): boolean;
@@ -49,6 +51,11 @@ export function installTestHook(): void {
       const s = parseNote(text).source;
       const fm = s.frontmatter ? s.frontmatter.open + s.frontmatter.yaml + s.frontmatter.close : "";
       await saveText(id, s.bom + fm + body, rev);
+    },
+    async setText(id, text) {
+      await startNotes();
+      const { rev } = await getText(id);
+      await saveText(id, text, rev);
     },
     ids: () => allEntries().map((e) => e.id),
     indexed: () => getNotesState().indexed,
