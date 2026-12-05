@@ -45,6 +45,8 @@ What a v1 reader must get from each fixture:
 | `thematic-break-start.md` | Line 1 is `---` with no closing line: no frontmatter. |
 | `invalid-frontmatter.md` | Thematic break + setext heading from another app: looks like frontmatter but the YAML is a scalar. Invalid, kept, never adopted. |
 | `duplicate-keys.md` | Duplicate YAML key: invalid frontmatter, kept byte-exact. |
+| `nesting-limit.md` | Values nested 64 lists/mappings deep (flow list, block list, flow mapping): the limit, still valid. |
+| `nesting-too-deep.md` | A flow list nested 65 deep: past the limit, invalid frontmatter, kept byte-exact. |
 | `invalid-values.md` | Known keys with wrong-typed values (`pinned: yes`, `code: 3`, date without time, ...). Kept, behave as absent; unadopted because `id` is invalid. Unknown color/shape names are valid. |
 | `future-version.md` | `postapad: 2`: read-only, never rewritten. |
 | `code-mode.md` | Whole note in code mode (`code: python`), unfenced code body. |

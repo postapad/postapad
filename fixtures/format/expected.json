@@ -530,6 +530,50 @@
         { "name": "idea", "resolved": false },
         { "name": "긴급", "resolved": false }
       ]
+    },
+    {
+      "file": "nesting-limit.md",
+      "purpose": "Values nested exactly 64 lists and mappings deep (flow list, block list, flow mapping): still valid YAML subset.",
+      "frontmatter": "valid",
+      "id": "01JFD9C2V4X6Z8B0D2F4H6K8MN",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 652,
+        "close": 4,
+        "body": 57
+      },
+      "unknownKeys": [
+        "flow",
+        "block",
+        "map"
+      ],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Deep values"
+    },
+    {
+      "file": "nesting-too-deep.md",
+      "purpose": "A flow list nested 65 deep, one past the limit: invalid frontmatter, kept byte-exact, never adopted.",
+      "frontmatter": "invalid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 185,
+        "close": 4,
+        "body": 65
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Nested one level too deep: invalid frontmatter, kept as written."
     }
   ]
 }

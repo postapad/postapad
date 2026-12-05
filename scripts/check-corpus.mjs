@@ -317,10 +317,22 @@ function listFiles(dir, ext, prefix = "") {
   return out;
 }
 
+/** Readers refuse a value inside more than this many nested arrays and objects (FORMAT.md 5.4). */
+const LABELS_MAX_DEPTH = 256;
+
+/** How many arrays and objects the most deeply nested value of `v` lies inside. */
+function jsonDepth(v, depth = 0) {
+  if (v === null || typeof v !== "object") return depth;
+  let max = depth;
+  for (const x of Object.values(v)) max = Math.max(max, jsonDepth(x, depth + 1));
+  return max;
+}
+
+/** Whether a labels file reader accepts `text` as JSON: `JSON.parse` plus the depth limit. */
 function parsesAsJson(text) {
   try {
-    JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text);
-    return true;
+    const value = JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text);
+    return jsonDepth(value) <= LABELS_MAX_DEPTH;
   } catch {
     return false;
   }

@@ -4,6 +4,7 @@ import { trimWhitespace } from "./lines";
 import { parseNote } from "./parse";
 import type { Ulid } from "./types";
 import {
+  MAX_YAML_DEPTH,
   formatYamlString,
   needsQuoting,
   parseYamlDocument,
@@ -208,6 +209,32 @@ describe("parseYamlDocument validity (§3.2)", () => {
     expect(valid("a:\n  b: 1\n  b: 2")).toBe(false);
     expect(valid("a: {x: 1, x: 2}")).toBe(false);
     expect(valid('a: "x" y')).toBe(false);
+  });
+  it("limits nesting to MAX_YAML_DEPTH lists and mappings, flow or block", () => {
+    const flow = (n: number) => "[".repeat(n) + "x" + "]".repeat(n);
+    const map = (n: number) => "{a: ".repeat(n) + "x" + "}".repeat(n);
+    const blockSeq = (n: number) => "  " + "- ".repeat(n) + "x";
+    const blockMap = (n: number) =>
+      Array.from({ length: n }, (_, i) => `${" ".repeat(i + 1)}k${i}:`).join("\n") + " x";
+    for (const [make, inline] of [
+      [flow, true],
+      [map, true],
+      [blockSeq, false],
+      [blockMap, false],
+    ] as const) {
+      const text = (n: number) => (inline ? `a: ${make(n)}` : `a:\n${make(n)}`);
+      expect(valid(text(MAX_YAML_DEPTH))).toBe(true);
+      expect(valid(text(MAX_YAML_DEPTH + 1))).toBe(false);
+    }
+    // Mixed: a flow list inside a block list counts both.
+    expect(valid(`a:\n  - ${flow(MAX_YAML_DEPTH - 1)}`)).toBe(true);
+    expect(valid(`a:\n  - ${flow(MAX_YAML_DEPTH)}`)).toBe(false);
+  });
+  it("never overflows the stack on deep or long input", () => {
+    expect(valid(`a: ${"[".repeat(100_000)}`)).toBe(false);
+    expect(valid(`a:\n${"- ".repeat(100_000)}x`)).toBe(false);
+    expect(valid(`a: [${"&x ".repeat(100_000)}y]`)).toBe(true);
+    expect(valid(`a: [${"!t ".repeat(50_000)}*y]`)).toBe(true);
   });
   it("accepts nested and multi-line values", () => {
     expect(valid("a:\n  b: 1\n  c:\n    - x\n    - y: 1\n      z: 2")).toBe(true);

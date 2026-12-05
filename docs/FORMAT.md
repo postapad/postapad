@@ -102,7 +102,7 @@ After recognition, the YAML text is read with **YAML 1.2, core schema**:
 | A mapping with unique keys | valid | Normal. |
 | Anything else (parse error, list, scalar, duplicate keys, or outside the subset below) | invalid | The block is kept byte-exact and shown as part of the text. Metadata is treated as absent; the derived title (§3.5) comes from the body after the block. Postapad does not add an `id` or any key to this file until the user fixes the YAML. Body edits are still saved. |
 
-Postapad reads a subset of YAML. These are treated as **invalid** frontmatter even where they are valid YAML, which is the safe direction (the block is kept and never adopted or rewritten): a top-level mapping that is indented or written in flow style (`{title: x}`); explicit keys (`? key`); keys written as flow collections (`[a, b]: x`); a `...` line inside the block; tabs used for indentation. Anchors, tags and aliases are accepted; a known key whose value uses one is an invalid value (§3.3). Values of unknown keys are checked only for being well-formed, never for their type.
+Postapad reads a subset of YAML. These are treated as **invalid** frontmatter even where they are valid YAML, which is the safe direction (the block is kept and never adopted or rewritten): a top-level mapping that is indented or written in flow style (`{title: x}`); explicit keys (`? key`); keys written as flow collections (`[a, b]: x`); a `...` line inside the block; tabs used for indentation; lists and mappings (flow or block) nested more than 64 deep in the value of a top-level key (a value that is itself a list or mapping is depth 1). Anchors, tags and aliases are accepted; a known key whose value uses one is an invalid value (§3.3). Values of unknown keys are checked only for being well-formed, never for their type.
 
 ### 3.3 Known keys
 
@@ -261,7 +261,7 @@ The vault's label set (§6.2) is the file `.postapad/labels.json`. It belongs to
 
 **Encoding.** UTF-8 JSON (RFC 8259). A leading BOM is accepted and kept; Postapad never adds one.
 
-**Validity.** The file is **invalid** when it is not JSON, when any object in it has the same member name twice (JSON readers disagree on which one wins), when the top level is not an object, when `version` is missing or is not a positive integer written without fraction or exponent (`1`, not `1.0` or `"1"`), when `labels` is missing or not an array, or when an element of `labels` is not an object with a string `name`. Nothing else makes the file invalid.
+**Validity.** The file is **invalid** when it is not JSON, when a value in it lies inside more than 256 nested arrays and objects, when any object in it has the same member name twice (JSON readers disagree on which one wins), when the top level is not an object, when `version` is missing or is not a positive integer written without fraction or exponent (`1`, not `1.0` or `"1"`), when `labels` is missing or not an array, or when an element of `labels` is not an object with a string `name`. Nothing else makes the file invalid.
 
 **Members.**
 

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.10.1",
+    "date": "2026-12-05",
+    "en": "A note whose frontmatter nests lists or mappings more than 64 levels deep no longer stops the app from reading it: the frontmatter is shown as invalid and kept exactly as written.",
+    "ko": "프런트매터에서 목록이나 매핑이 64단계보다 깊게 중첩된 노트도 앱이 멈추지 않고 읽습니다. 그 프런트매터는 잘못된 것으로 표시되고 적힌 그대로 유지됩니다."
+  },
+  {
     "version": "0.10.0",
     "date": "2026-12-05",
     "en": "The settings definitions (fields, defaults, validation of stored values and merging that keeps unknown keys) now live in the shared core, so other apps can use the same rules. No visible change in the app by itself.",

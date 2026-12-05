@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.2",
+    "date": "2026-12-05",
+    "en": "Frontmatter nested more than 64 levels deep is read as invalid (kept as written) instead of crashing the program, and files with very many keys or label entries are read in linear time. No visible change in the app yet.",
+    "ko": "64단계보다 깊게 중첩된 프런트매터를 프로그램이 멈추는 대신 잘못된 프런트매터로 읽고 그대로 둡니다. 키나 라벨 항목이 아주 많은 파일도 선형 시간에 읽습니다. 아직 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.2.1",
     "date": "2026-12-05",
     "en": "[[name]] is no longer read as the label [name], matching the TypeScript core: it is a link to a note. Checked by the shared test files.",

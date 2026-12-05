@@ -3,6 +3,7 @@
 //! previous text in place: unchanged entries, unknown members, spacing, key order and line
 //! endings keep their exact bytes. Offsets are UTF-8 byte offsets.
 
+use std::collections::HashSet;
 use std::fmt;
 
 use unicode_normalization::UnicodeNormalization;
@@ -216,7 +217,7 @@ fn parse_inner<'a>(text: &'a str, root_node: &'a JsonNode) -> Inner<'a> {
         ));
     };
     let mut entries = Vec::with_capacity(items.len());
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for (i, item) in items.iter().enumerate() {
         let name_units = match &item.kind {
             JsonKind::Object(m) => match member(m, "name").map(|x| &x.value.kind) {
@@ -248,11 +249,7 @@ fn parse_inner<'a>(text: &'a str, root_node: &'a JsonNode) -> Inner<'a> {
         };
         let usable = is_lone_surrogate_free(name_units) && {
             let key: String = String::from_utf16_lossy(name_units).nfc().collect();
-            let ok = label_name_problem(&key).is_none() && !seen.contains(&key);
-            if ok {
-                seen.push(key);
-            }
-            ok
+            label_name_problem(&key).is_none() && seen.insert(key)
         };
         entries.push(LabelsFileEntry {
             name: String::from_utf16_lossy(name_units),

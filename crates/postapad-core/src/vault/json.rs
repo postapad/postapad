@@ -3,6 +3,8 @@
 //! byte offsets into the text. Strings are kept as UTF-16 code units so that lone surrogates
 //! written as escapes compare like in the TS twin.
 
+use std::collections::HashSet;
+
 /// A parsed JSON value with its span.
 #[derive(Debug, Clone)]
 pub struct JsonNode {
@@ -136,6 +138,7 @@ impl Reader<'_> {
             Some(b'{') => {
                 self.i += 1;
                 let mut members: Vec<JsonMember> = Vec::new();
+                let mut names: HashSet<Vec<u16>> = HashSet::new();
                 self.skip_ws();
                 if self.peek() == Some(b'}') {
                     self.i += 1;
@@ -149,7 +152,7 @@ impl Reader<'_> {
                     let key_start = self.i;
                     let key = self.string()?;
                     let key_end = self.i;
-                    if members.iter().any(|m| m.key == key) {
+                    if !names.insert(key.clone()) {
                         return Err(JsonSyntaxError {
                             message: format!("duplicate member name at offset {key_start}"),
                             offset: key_start,

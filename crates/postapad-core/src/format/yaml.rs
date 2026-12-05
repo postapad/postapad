@@ -5,7 +5,13 @@
 //!
 //! All structural characters are ASCII, so the reader works on byte positions of `&str`.
 
+use std::collections::HashSet;
+
 use super::lines::{has_js_line_terminator, is_whitespace};
+
+/// Deepest nesting of collections inside a top-level value (3.2). Deeper YAML is outside the
+/// subset: invalid frontmatter. Also bounds the recursion of this reader on untrusted text.
+pub const MAX_YAML_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum YamlScalarStyle {
@@ -70,6 +76,14 @@ type R<T> = Result<T, YamlError>;
 
 fn fail<T>(msg: &'static str) -> R<T> {
     Err(YamlError(msg))
+}
+
+/// Nesting level of a collection inside `depth` enclosing ones, or an error past the limit.
+fn nested(depth: usize) -> R<usize> {
+    if depth >= MAX_YAML_DEPTH {
+        return fail("nesting too deep");
+    }
+    Ok(depth + 1)
 }
 
 fn at(s: &str, i: usize) -> Option<u8> {
@@ -711,6 +725,8 @@ const FLOW_DELIMS: &[u8] = b" \t\n,[]{}";
 struct FlowReader<'a> {
     s: &'a str,
     i: usize,
+    /// Collections enclosing the current position.
+    depth: usize,
 }
 
 impl FlowReader<'_> {
@@ -753,17 +769,27 @@ impl FlowReader<'_> {
                     text,
                 })
             }
-            Some(c @ (b'&' | b'!' | b'*')) => {
-                while self.i < s.len() && !FLOW_DELIMS.contains(&s.as_bytes()[self.i]) {
-                    self.i += 1;
-                }
-                if c != b'*' {
+            Some(b'&' | b'!' | b'*') => {
+                // Properties (anchor, tag) before a node, or an alias. Read in a loop: a run of
+                // properties must not recurse once per property.
+                loop {
+                    let c = at(s, self.i);
+                    while self.i < s.len() && !FLOW_DELIMS.contains(&s.as_bytes()[self.i]) {
+                        self.i += 1;
+                    }
+                    if c == Some(b'*') {
+                        return Ok(YamlNode::Opaque);
+                    }
                     self.skip();
-                    if !matches!(at(s, self.i), Some(b',' | b']' | b'}') | None) {
-                        self.node()?;
+                    match at(s, self.i) {
+                        Some(b',' | b']' | b'}') | None => return Ok(YamlNode::Opaque),
+                        Some(b'&' | b'!' | b'*') => {}
+                        Some(_) => {
+                            self.node()?;
+                            return Ok(YamlNode::Opaque);
+                        }
                     }
                 }
-                Ok(YamlNode::Opaque)
             }
             _ => self.plain(),
         }
@@ -831,6 +857,14 @@ impl FlowReader<'_> {
     }
 
     fn seq(&mut self) -> R<YamlNode> {
+        let outer = self.depth;
+        self.depth = nested(outer)?;
+        let node = self.seq_items();
+        self.depth = outer;
+        node
+    }
+
+    fn seq_items(&mut self) -> R<YamlNode> {
         self.i += 1;
         let mut items = Vec::new();
         loop {
@@ -864,8 +898,17 @@ impl FlowReader<'_> {
     }
 
     fn map(&mut self) -> R<YamlNode> {
+        let outer = self.depth;
+        self.depth = nested(outer)?;
+        let node = self.map_items();
+        self.depth = outer;
+        node
+    }
+
+    fn map_items(&mut self) -> R<YamlNode> {
         self.i += 1;
         let mut keys: Vec<String> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
         loop {
             self.skip();
             if at(self.s, self.i) == Some(b'}') {
@@ -877,7 +920,7 @@ impl FlowReader<'_> {
                 YamlNode::Scalar { text, .. } => text.clone(),
                 _ => format!("\u{0}{}", keys.len()),
             };
-            if keys.contains(&key_text) {
+            if !seen.insert(key_text.clone()) {
                 return fail("duplicate key");
             }
             keys.push(key_text);
@@ -989,14 +1032,15 @@ fn require_deeper(lines: &[String], parent_indent: usize) -> R<()> {
 }
 
 /// Parses the value of a mapping entry or sequence item: `inline` is the text after `key:` /
-/// `-` on the same line, `cont` the raw lines that belong to the value.
-fn parse_value(inline: &str, cont: &[String], parent_indent: usize) -> R<YamlNode> {
+/// `-` on the same line, `cont` the raw lines that belong to the value. `depth` is the number
+/// of collections enclosing the value (the top-level mapping not counted).
+fn parse_value(inline: &str, cont: &[String], parent_indent: usize, depth: usize) -> R<YamlNode> {
     let s = trim_start_ws(inline);
     if s.is_empty() || s.starts_with('#') {
         if !s.is_empty() && inline.len() == s.len() {
             return fail("comment without preceding space");
         }
-        return parse_block_node(cont, parent_indent);
+        return parse_block_node(cont, parent_indent, depth);
     }
     let c = s.as_bytes()[0];
     if c == b'|' || c == b'>' {
@@ -1036,7 +1080,11 @@ fn parse_value(inline: &str, cont: &[String], parent_indent: usize) -> R<YamlNod
             };
             return Ok(YamlNode::Scalar { style, text });
         }
-        let mut reader = FlowReader { s: &joined, i: 0 };
+        let mut reader = FlowReader {
+            s: &joined,
+            i: 0,
+            depth,
+        };
         let node = reader.node()?;
         spanned(reader.i)?;
         check_trailing(&joined, reader.i)?;
@@ -1199,7 +1247,7 @@ fn parse_block_scalar(header: &str, cont: &[String], parent_indent: usize) -> R<
 }
 
 /// A value written on the lines after `key:` / `-`.
-fn parse_block_node(cont: &[String], parent_indent: usize) -> R<YamlNode> {
+fn parse_block_node(cont: &[String], parent_indent: usize, depth: usize) -> R<YamlNode> {
     let mut cls = Vec::with_capacity(cont.len());
     for l in cont {
         cls.push(classify(l)?);
@@ -1215,18 +1263,19 @@ fn parse_block_node(cont: &[String], parent_indent: usize) -> R<YamlNode> {
         return fail("line not indented enough");
     }
     if is_seq_item(first.content) {
-        return parse_block_seq(&cont[idx..], first.indent);
+        return parse_block_seq(&cont[idx..], first.indent, nested(depth)?);
     }
     if first.indent == parent_indent {
         return fail("line not indented enough");
     }
     if parse_key_line(first.content).is_some() {
-        return parse_block_map(&cont[idx..], first.indent);
+        return parse_block_map(&cont[idx..], first.indent, nested(depth)?);
     }
-    parse_value(first.content, &cont[idx + 1..], parent_indent)
+    parse_value(first.content, &cont[idx + 1..], parent_indent, depth)
 }
 
-fn parse_block_seq(lines: &[String], indent: usize) -> R<YamlNode> {
+/// A block sequence at nesting level `level`.
+fn parse_block_seq(lines: &[String], indent: usize, level: usize) -> R<YamlNode> {
     let mut items: Vec<(String, Vec<String>)> = Vec::new();
     for raw in lines {
         let cl = classify(raw)?;
@@ -1241,32 +1290,35 @@ fn parse_block_seq(lines: &[String], indent: usize) -> R<YamlNode> {
     }
     let mut nodes = Vec::new();
     for (inline, ls) in &items {
-        nodes.push(parse_item(inline, ls, indent)?);
+        nodes.push(parse_item(inline, ls, indent, level)?);
     }
     Ok(YamlNode::Seq(nodes))
 }
 
-fn parse_item(inline: &str, lines: &[String], indent: usize) -> R<YamlNode> {
+/// An item of a block sequence; `depth` counts the collections enclosing it.
+fn parse_item(inline: &str, lines: &[String], indent: usize, depth: usize) -> R<YamlNode> {
     let s = trim_start_ws(inline);
     if s.is_empty() || s.starts_with('#') {
-        return parse_value(inline, lines, indent);
+        return parse_value(inline, lines, indent, depth);
     }
     // Column of the item content (a tab after `-` counts as one column).
     let col = indent + 1 + (inline.len() - s.len());
     let mut synthetic = vec![format!("{}{}", " ".repeat(col), s)];
     synthetic.extend(lines.iter().cloned());
     if is_seq_item(s) {
-        return parse_block_seq(&synthetic, col);
+        return parse_block_seq(&synthetic, col, nested(depth)?);
     }
     if parse_key_line(s).is_some() {
-        return parse_block_map(&synthetic, col);
+        return parse_block_map(&synthetic, col, nested(depth)?);
     }
-    parse_value(s, lines, indent)
+    parse_value(s, lines, indent, depth)
 }
 
-fn parse_block_map(lines: &[String], indent: usize) -> R<YamlNode> {
+/// A block mapping at nesting level `level`.
+fn parse_block_map(lines: &[String], indent: usize, level: usize) -> R<YamlNode> {
     let mut entries: Vec<(KeyLine, Vec<String>)> = Vec::new();
     let mut keys: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for raw in lines {
         let cl = classify(raw)?;
         if cl.kind == LineKind::Content && cl.indent <= indent {
@@ -1282,7 +1334,7 @@ fn parse_block_map(lines: &[String], indent: usize) -> R<YamlNode> {
             let Some(kl) = parse_key_line(cl.content) else {
                 return fail("expected a mapping key");
             };
-            if keys.contains(&kl.key) {
+            if !seen.insert(kl.key.clone()) {
                 return fail("duplicate key");
             }
             keys.push(kl.key.clone());
@@ -1292,7 +1344,7 @@ fn parse_block_map(lines: &[String], indent: usize) -> R<YamlNode> {
         }
     }
     for (kl, ls) in &entries {
-        parse_value(&kl.rest, ls, indent)?;
+        parse_value(&kl.rest, ls, indent, level)?;
     }
     Ok(YamlNode::Map(keys))
 }
@@ -1333,7 +1385,7 @@ pub fn parse_yaml_document(lines: &[String]) -> YamlDocument {
 
 fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
     let mut entries = Vec::new();
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     let mut i = 0;
     while i < lines.len() {
         let t = &lines[i];
@@ -1351,10 +1403,9 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
         let Some(kl) = parse_key_line(t) else {
             return fail("document is not a mapping");
         };
-        if seen.contains(&kl.key) {
+        if !seen.insert(kl.key.clone()) {
             return fail("duplicate key");
         }
-        seen.push(kl.key.clone());
         let mut last = i;
         for (j, u) in lines.iter().enumerate().skip(i + 1) {
             if is_blank(u) || u.starts_with('#') {
@@ -1368,7 +1419,7 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
             }
             break;
         }
-        let mut value = parse_value(&kl.rest, &lines[i + 1..=last], 0)?;
+        let mut value = parse_value(&kl.rest, &lines[i + 1..=last], 0, 0)?;
         // Trailing comment-only lines belong to no key when the value reads the same without
         // them (they are content in a block scalar, so those keep them).
         let mut end = last;
@@ -1376,7 +1427,7 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
             end -= 1;
         }
         if end < last
-            && let Ok(trimmed) = parse_value(&kl.rest, &lines[i + 1..=end], 0)
+            && let Ok(trimmed) = parse_value(&kl.rest, &lines[i + 1..=end], 0, 0)
             && trimmed == value
         {
             last = end;
@@ -1389,7 +1440,7 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
                 k += 1;
             }
             if k > last + 1
-                && let Ok(v) = parse_value(&kl.rest, &lines[i + 1..k], 0)
+                && let Ok(v) = parse_value(&kl.rest, &lines[i + 1..k], 0, 0)
             {
                 value = v;
             }
@@ -1516,6 +1567,49 @@ mod tests {
             }
             YamlDocument::Err(m) => panic!("{m}"),
         }
+    }
+
+    fn valid(yaml: &str) -> bool {
+        let lines: Vec<String> = yaml.split('\n').map(str::to_string).collect();
+        matches!(parse_yaml_document(&lines), YamlDocument::Ok(_))
+    }
+
+    #[test]
+    fn nesting_limit() {
+        let flow = |n: usize| format!("a: {}x{}", "[".repeat(n), "]".repeat(n));
+        let map = |n: usize| format!("a: {}x{}", "{a: ".repeat(n), "}".repeat(n));
+        let block_seq = |n: usize| format!("a:\n  {}x", "- ".repeat(n));
+        let block_map = |n: usize| {
+            let lines: Vec<String> = (0..n)
+                .map(|i| format!("{}k{i}:", " ".repeat(i + 1)))
+                .collect();
+            format!("a:\n{} x", lines.join("\n"))
+        };
+        let makers: [&dyn Fn(usize) -> String; 4] = [&flow, &map, &block_seq, &block_map];
+        for make in makers {
+            assert!(valid(&make(MAX_YAML_DEPTH)));
+            assert!(!valid(&make(MAX_YAML_DEPTH + 1)));
+        }
+        let mixed = |n: usize| format!("a:\n  - {}x{}", "[".repeat(n), "]".repeat(n));
+        assert!(valid(&mixed(MAX_YAML_DEPTH - 1)));
+        assert!(!valid(&mixed(MAX_YAML_DEPTH)));
+    }
+
+    #[test]
+    fn deep_or_long_input_does_not_overflow() {
+        assert!(!valid(&format!("a: {}", "[".repeat(100_000))));
+        assert!(!valid(&format!("a:\n{}x", "- ".repeat(100_000))));
+        assert!(valid(&format!("a: [{}y]", "&x ".repeat(100_000))));
+        assert!(valid(&format!("a: [{}*y]", "!t ".repeat(50_000))));
+    }
+
+    #[test]
+    fn many_keys_are_linear() {
+        let yaml: Vec<String> = (0..50_000).map(|i| format!("key{i}: v")).collect();
+        let started = std::time::Instant::now();
+        assert!(matches!(parse_yaml_document(&yaml), YamlDocument::Ok(e) if e.len() == 50_000));
+        // Quadratic duplicate detection took minutes here; linear takes well under a second.
+        assert!(started.elapsed().as_secs() < 20);
     }
 
     #[test]

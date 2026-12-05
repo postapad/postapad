@@ -3,7 +3,8 @@
 // - a top-level block mapping with unique keys, split into per-key line extents (§3.4);
 // - values: plain / single / double quoted scalars, literal and folded block scalars,
 //   flow and block sequences and mappings (nested), comments;
-// - anchors, tags and aliases are accepted but not interpreted ("opaque" values).
+// - anchors, tags and aliases are accepted but not interpreted ("opaque" values);
+// - collections nest at most MAX_YAML_DEPTH deep.
 // Anything outside this subset is reported as a parse error, which makes the
 // frontmatter invalid (§3.2) and therefore read-only for metadata edits.
 // Pure TypeScript: no DOM, Node or Electron APIs.
@@ -51,6 +52,18 @@ class YamlError extends Error {}
 
 function fail(message: string): never {
   throw new YamlError(message);
+}
+
+/**
+ * Deepest nesting of collections inside a top-level value (§3.2). Deeper YAML is outside the
+ * subset: invalid frontmatter. Also bounds the recursion of this reader on untrusted text.
+ */
+export const MAX_YAML_DEPTH = 64;
+
+/** Nesting level of a collection inside `depth` enclosing ones; fails past the limit. */
+function nested(depth: number): number {
+  if (depth >= MAX_YAML_DEPTH) fail("nesting too deep");
+  return depth + 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -326,11 +339,15 @@ function checkTrailing(s: string, end: number): void {
 
 class FlowReader {
   i: number;
+  /** Collections enclosing the current position. */
+  depth: number;
   constructor(
     readonly s: string,
     start: number,
+    depth: number,
   ) {
     this.i = start;
+    this.depth = depth;
   }
 
   skip(): void {
@@ -364,13 +381,20 @@ class FlowReader {
       return { kind: "scalar", style: "single", text: r.text };
     }
     if (c === "&" || c === "!" || c === "*") {
-      while (this.i < s.length && !/[ \t\n,[\]{}]/.test(s[this.i] as string)) this.i++;
-      if (c !== "*") {
+      // Properties (anchor, tag) before a node, or an alias. Read in a loop: a run of
+      // properties must not recurse once per property.
+      for (;;) {
+        const k = s[this.i];
+        while (this.i < s.length && !/[ \t\n,[\]{}]/.test(s[this.i] as string)) this.i++;
+        if (k === "*") return { kind: "opaque" };
         this.skip();
         const n = s[this.i];
-        if (n !== "," && n !== "]" && n !== "}" && n !== undefined) this.node();
+        if (n === "," || n === "]" || n === "}" || n === undefined) return { kind: "opaque" };
+        if (n !== "&" && n !== "!" && n !== "*") {
+          this.node();
+          return { kind: "opaque" };
+        }
       }
-      return { kind: "opaque" };
     }
     return this.plain();
   }
@@ -411,6 +435,14 @@ class FlowReader {
   }
 
   seq(): YamlNode {
+    const outer = this.depth;
+    this.depth = nested(outer);
+    const node = this.seqItems();
+    this.depth = outer;
+    return node;
+  }
+
+  seqItems(): YamlNode {
     this.i++;
     const items: YamlNode[] = [];
     for (;;) {
@@ -445,6 +477,14 @@ class FlowReader {
   }
 
   map(): YamlNode {
+    const outer = this.depth;
+    this.depth = nested(outer);
+    const node = this.mapItems();
+    this.depth = outer;
+    return node;
+  }
+
+  mapItems(): YamlNode {
     this.i++;
     const keys: string[] = [];
     const seen = new Set<string>();
@@ -546,12 +586,19 @@ function requireDeeper(lines: readonly string[], parentIndent: number): void {
 /**
  * Parses the value of a mapping entry or sequence item: `inline` is the text after
  * `key:` / `-` on the same line, `cont` the raw lines that belong to the value.
+ * `depth` is the number of collections enclosing the value (the top-level mapping not
+ * counted).
  */
-function parseValue(inline: string, cont: readonly string[], parentIndent: number): YamlNode {
+function parseValue(
+  inline: string,
+  cont: readonly string[],
+  parentIndent: number,
+  depth: number,
+): YamlNode {
   const s = inline.replace(/^[ \t]+/, "");
   if (s === "" || s[0] === "#") {
     if (s !== "" && inline === s) fail("comment without preceding space");
-    return parseBlockNode(cont, parentIndent);
+    return parseBlockNode(cont, parentIndent, depth);
   }
   const c = s[0] as string;
   if (c === "|" || c === ">") return parseBlockScalar(s, cont, parentIndent);
@@ -574,7 +621,7 @@ function parseValue(inline: string, cont: readonly string[], parentIndent: numbe
       checkTrailing(joined, r.end);
       return { kind: "scalar", style: c === '"' ? "double" : "single", text: r.text };
     }
-    const reader = new FlowReader(joined, 0);
+    const reader = new FlowReader(joined, 0, depth);
     const node = reader.node();
     spanned(reader.i);
     checkTrailing(joined, reader.i);
@@ -682,19 +729,24 @@ function parseBlockScalar(header: string, cont: readonly string[], parentIndent:
 }
 
 /** A value written on the lines after `key:` / `-`. */
-function parseBlockNode(cont: readonly string[], parentIndent: number): YamlNode {
+function parseBlockNode(cont: readonly string[], parentIndent: number, depth: number): YamlNode {
   const cls = cont.map(classify);
   const idx = cls.findIndex((l) => l.kind === "content");
   if (idx < 0) return { kind: "scalar", style: "plain", text: "" };
   const first = cls[idx] as Classified;
   if (first.indent < parentIndent) fail("line not indented enough");
-  if (isSeqItem(first.content)) return parseBlockSeq(cont.slice(idx), first.indent);
+  if (isSeqItem(first.content)) {
+    return parseBlockSeq(cont.slice(idx), first.indent, nested(depth));
+  }
   if (first.indent === parentIndent) fail("line not indented enough");
-  if (parseKeyLine(first.content)) return parseBlockMap(cont.slice(idx), first.indent);
-  return parseValue(first.content, cont.slice(idx + 1), parentIndent);
+  if (parseKeyLine(first.content)) {
+    return parseBlockMap(cont.slice(idx), first.indent, nested(depth));
+  }
+  return parseValue(first.content, cont.slice(idx + 1), parentIndent, depth);
 }
 
-function parseBlockSeq(lines: readonly string[], indent: number): YamlNode {
+/** A block sequence at nesting level `level`. */
+function parseBlockSeq(lines: readonly string[], indent: number, level: number): YamlNode {
   const items: { inline: string; lines: string[] }[] = [];
   for (const raw of lines) {
     const cl = classify(raw);
@@ -705,21 +757,31 @@ function parseBlockSeq(lines: readonly string[], indent: number): YamlNode {
       items[items.length - 1]?.lines.push(raw);
     }
   }
-  return { kind: "seq", items: items.map((it) => parseItem(it.inline, it.lines, indent)) };
+  return {
+    kind: "seq",
+    items: items.map((it) => parseItem(it.inline, it.lines, indent, level)),
+  };
 }
 
-function parseItem(inline: string, lines: readonly string[], indent: number): YamlNode {
+/** An item of a block sequence; `depth` counts the collections enclosing it. */
+function parseItem(
+  inline: string,
+  lines: readonly string[],
+  indent: number,
+  depth: number,
+): YamlNode {
   const s = inline.replace(/^[ \t]+/, "");
-  if (s === "" || s[0] === "#") return parseValue(inline, lines, indent);
+  if (s === "" || s[0] === "#") return parseValue(inline, lines, indent, depth);
   // Column of the item content (a tab after `-` counts as one column).
   const col = indent + 1 + (inline.length - s.length);
   const synthetic = [" ".repeat(col) + s, ...lines];
-  if (isSeqItem(s)) return parseBlockSeq(synthetic, col);
-  if (parseKeyLine(s)) return parseBlockMap(synthetic, col);
-  return parseValue(s, lines, indent);
+  if (isSeqItem(s)) return parseBlockSeq(synthetic, col, nested(depth));
+  if (parseKeyLine(s)) return parseBlockMap(synthetic, col, nested(depth));
+  return parseValue(s, lines, indent, depth);
 }
 
-function parseBlockMap(lines: readonly string[], indent: number): YamlNode {
+/** A block mapping at nesting level `level`. */
+function parseBlockMap(lines: readonly string[], indent: number, level: number): YamlNode {
   const entries: { kl: KeyLine; lines: string[] }[] = [];
   const keys: string[] = [];
   const seen = new Set<string>();
@@ -742,7 +804,7 @@ function parseBlockMap(lines: readonly string[], indent: number): YamlNode {
       cur?.lines.push(raw);
     }
   }
-  for (const e of entries) parseValue(e.kl.rest, e.lines, indent);
+  for (const e of entries) parseValue(e.kl.rest, e.lines, indent, level);
   return { kind: "map", keys };
 }
 
@@ -787,7 +849,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
         }
         break;
       }
-      let value = parseValue(kl.rest, lines.slice(i + 1, last + 1), 0);
+      let value = parseValue(kl.rest, lines.slice(i + 1, last + 1), 0, 0);
       // Trailing comment-only lines belong to no key when the value reads the same
       // without them (they are content in a block scalar, so those keep them). This
       // keeps comments when a key is removed or a key is inserted above them.
@@ -795,7 +857,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
       while (end > i && /^[ \t]*(?:#.*)?$/.test(lines[end] as string)) end--;
       if (end < last) {
         try {
-          const trimmed = parseValue(kl.rest, lines.slice(i + 1, end + 1), 0);
+          const trimmed = parseValue(kl.rest, lines.slice(i + 1, end + 1), 0, 0);
           if (JSON.stringify(trimmed) === JSON.stringify(value)) last = end;
         } catch (e) {
           if (!(e instanceof YamlError)) throw e;
@@ -810,7 +872,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
         while (k < lines.length && /^[ \t]*$/.test(lines[k] as string)) k++;
         if (k > last + 1) {
           try {
-            value = parseValue(kl.rest, lines.slice(i + 1, k), 0);
+            value = parseValue(kl.rest, lines.slice(i + 1, k), 0, 0);
           } catch (e) {
             if (!(e instanceof YamlError)) throw e;
           }

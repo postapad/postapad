@@ -103,6 +103,23 @@
       "error": "invalid-json"
     },
     {
+      "id": "deep",
+      "purpose": "A value inside 256 nested arrays and objects (the limit): valid.",
+      "spec": "5.4",
+      "file": "deep.json",
+      "status": "valid",
+      "entries": [{ "name": "idea", "color": null, "slot": null, "usable": true }],
+      "resolved": [{ "name": "idea", "color": "gray", "slot": 1 }]
+    },
+    {
+      "id": "too-deep",
+      "purpose": "A value inside 257 nested arrays and objects: JSON, but past the reader limit, so invalid.",
+      "spec": "5.4",
+      "file": "too-deep.json",
+      "status": "invalid",
+      "error": "invalid-json"
+    },
+    {
       "id": "empty",
       "purpose": "An empty file is not JSON (and is never replaced automatically).",
       "spec": "5.4",
