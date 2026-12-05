@@ -66,6 +66,19 @@ test("expanded groups are remembered after a reload", async ({ page }) => {
   );
   await page.reload();
   await expect(rows).toHaveCount(3);
+
+  // A renamed group stays expanded after the next reload.
+  await rows.nth(0).focus();
+  await page.keyboard.press("F2");
+  await page.getByTestId("group-name-input").fill("omega");
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-path="omega"]')).toBeFocused();
+  expect(await page.evaluate(() => localStorage.getItem("postapad:group-expanded"))).toBe(
+    '["omega"]',
+  );
+  await page.reload();
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('[data-path="omega/inner"]')).toBeVisible();
 });
 
 test("create, rename and move a group from the keyboard", async ({ page }) => {

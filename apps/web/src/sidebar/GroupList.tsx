@@ -180,7 +180,13 @@ const MENU_HEIGHT = 150;
 function Tree({ data }: { data: Data }) {
   const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
   const [focusPath, setFocusPath] = useState<GroupPath | null>(null);
-  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [menu, setMenuState] = useState<MenuState | null>(null);
+  /** The group whose menu is open, known at once (the state is only read at the next render). */
+  const menuFor = useRef<GroupPath | null>(null);
+  const setMenu = (m: MenuState | null) => {
+    menuFor.current = m?.path ?? null;
+    setMenuState(m);
+  };
   const [dlg, setDlg] = useState<Dialog | null>(null);
   const [name, setName] = useState("");
   const [target, setTarget] = useState<GroupPath>("");
@@ -259,9 +265,9 @@ function Tree({ data }: { data: Data }) {
     }
   };
 
-  const remember = (next: Set<string>) => {
+  const remember = (next: Set<string>, live: readonly GroupPath[] = data.groups) => {
     setExpanded(next);
-    writeExpanded(pruneExpanded(next, data.groups));
+    writeExpanded(pruneExpanded(next, live));
   };
   const setOpen = (path: GroupPath, open: boolean) => {
     const next = new Set(expanded);
@@ -312,15 +318,23 @@ function Tree({ data }: { data: Data }) {
     if (pending.current === null) opener.current?.focus();
   };
 
-  const moveGroup = (from: GroupPath, parent: GroupPath) => {
-    const to = movedPath(from, parent);
+  /** Focuses a row as soon as it is listed; it stays rendered (scrolled into the kept range) meanwhile. */
+  const reveal = (path: GroupPath) => {
+    pending.current = path;
+    setFocusPath(path);
+  };
+  /** Renames or moves a group. Its expanded state follows it, and every group above it is opened. */
+  const relocate = (from: GroupPath, to: GroupPath) => {
     const next = renameExpanded(expanded, from, to);
-    if (parent !== "") next.add(parent);
+    for (let p = groupParent(to); p !== ""; p = groupParent(p)) next.add(p);
+    // `data.groups` still has the old paths until the groups are read again: prune against the new ones.
+    const live = [...renameExpanded(new Set(data.groups), from, to)];
     return renameGroup(from, to).then(() => {
-      remember(next);
-      pending.current = to;
+      remember(next, live);
+      reveal(to);
     });
   };
+  const moveGroup = (from: GroupPath, parent: GroupPath) => relocate(from, movedPath(from, parent));
 
   const submit = () => {
     if (!dlg) return;
@@ -341,17 +355,13 @@ function Tree({ data }: { data: Data }) {
       const path = groupJoin(dlg.parent, leaf);
       createGroup(path).then(() => {
         if (dlg.parent !== "") remember(new Set(expanded).add(dlg.parent));
-        pending.current = path;
+        reveal(path);
         endDialog();
       }, fail);
     } else {
       const to = groupJoin(groupParent(dlg.path), leaf);
       if (to === dlg.path) return endDialog();
-      renameGroup(dlg.path, to).then(() => {
-        remember(renameExpanded(expanded, dlg.path, to));
-        pending.current = to;
-        endDialog();
-      }, fail);
+      relocate(dlg.path, to).then(endDialog, fail);
     }
   };
 
@@ -380,7 +390,8 @@ function Tree({ data }: { data: Data }) {
   });
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing) return;
+    // Keys that belong to an IME composition never act (Safari: keyCode 229 after compositionend).
+    if (e.isComposing || e.keyCode === 229) return;
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[role="treeitem"]');
     if (!li || e.target !== li) return;
     const path = li.dataset.path as GroupPath;
@@ -487,6 +498,9 @@ function Tree({ data }: { data: Data }) {
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
+                  // Chromium follows the Menu key (already handled on keydown) with a contextmenu event at
+                  // keyup: opening again would move the menu and send the focus back to its first item.
+                  if (menuFor.current === g.path) return;
                   openMenu(g.path, e.clientX, e.clientY, e.currentTarget as HTMLElement);
                 }}
                 onDragStart={(e) => {
@@ -545,7 +559,7 @@ function Tree({ data }: { data: Data }) {
           ref={menuEl}
           style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
           onKeyDown={(e) => {
-            if (e.isComposing) return;
+            if (e.isComposing || e.keyCode === 229) return;
             const all = Array.from(
               menuEl.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
             );

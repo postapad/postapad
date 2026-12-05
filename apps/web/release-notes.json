@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.27.1",
+    "date": "2026-12-05",
+    "en": "Group tree fixes: a renamed or moved group stays expanded after a reload, the groups above it open, and the focus reaches it even in a long list. Keys that belong to Korean or other IME input no longer move around the tree. The Menu key opens the group menu once, so the arrow keys pressed right after it are not lost.",
+    "ko": "그룹 트리 수정: 이름을 바꾸거나 옮긴 그룹이 다시 불러온 뒤에도 펼쳐진 상태로 남고, 그 위의 그룹이 열리며, 목록이 길어도 포커스가 그 그룹으로 갑니다. 한글 등 IME 입력에 속한 키로 트리가 움직이지 않습니다. 메뉴 키를 누르면 그룹 메뉴가 한 번만 열려, 바로 뒤에 누른 방향키가 무시되지 않습니다."
+  },
+  {
     "version": "0.27.0",
     "date": "2026-12-05",
     "en": "New WYSIWYG editor view: next to Markdown and Formatted, the editor can show a note with every Markdown mark hidden wherever the cursor is (headings, bold, italic, strikethrough, code, links, lists, checkboxes, quotes and tables). Switch with the WYSIWYG button above the editor, the View menu or Settings. The note text stays exactly the same in every view; switching views never changes it. Table cells can be edited in place.",
