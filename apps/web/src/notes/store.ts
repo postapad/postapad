@@ -253,7 +253,11 @@ export function startNotes(custom?: StorageBackend): Promise<void> {
           entries.delete(ev.id);
           publish();
         } else void refreshOne(ev.id);
-      } else if (ev.kind === "reset") void loadAll();
+      } else if (ev.kind === "reset") {
+        // A backend that was closed under us (version change) resets before it goes: the list stays as it was
+        // and the session asks for a reload.
+        loadAll().catch((err) => console.warn("could not reload the note list", err));
+      }
     });
     await loadAll();
   })();

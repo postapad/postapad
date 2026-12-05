@@ -188,6 +188,16 @@ function mapError(error: unknown): unknown {
   return error;
 }
 
+/**
+ * `open` found a database of a newer schema version than this app knows (a newer app version upgraded it, and
+ * this tab runs an older, e.g. cached, build). The data is fine; this build must not touch it: reload.
+ */
+export class NewerDatabaseError extends StorageError {
+  constructor() {
+    super("unavailable", "The database was upgraded by a newer app version.");
+  }
+}
+
 /** A summary row without its text row: never written that way; report it instead of inventing a text. */
 function missingText(): StorageError {
   return new StorageError("unavailable", "The note text is missing from the database.");
@@ -392,7 +402,11 @@ export class IdbBackend implements StorageBackend {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
       request.onblocked = () => undefined; // waits until the other tab closes its connection
-    }).catch(() => {
+    }).catch((error: unknown) => {
+      if ((error as { name?: unknown } | null)?.name === "VersionError") {
+        throw new NewerDatabaseError();
+      }
+      // Also a failed upgrade (e.g. storage full): it was rolled back, the older version is intact.
       throw new StorageError("unavailable", "The database could not be opened.");
     });
     return new IdbBackend(name, db, await opfs, options);

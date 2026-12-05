@@ -44,6 +44,9 @@ export function subscribeSession(fn: () => void): () => void {
 export const isVaultWritable = (): boolean => state.writable;
 export const dismissRecovery = (): void => set({ recovery: null });
 
+/** The database belongs to a newer app version (see BackendHooks.onNewerVersion): never writable. */
+let newerDatabase = false;
+
 const never = () => new Promise<void>(() => undefined);
 
 /**
@@ -75,8 +78,12 @@ function acquireVaultLock(onLater: () => Promise<void>): Promise<boolean> {
 }
 
 async function recover(): Promise<void> {
+  // Only into storage that keeps what it is given: recovering into the in-memory fallback would take the text out
+  // of the mirror and lose it when the tab closes. The entries wait for a start with working storage.
+  const b = getBackend();
+  if (!b.capabilities.persistent) return;
   try {
-    const r = await recoverNotes(getBackend());
+    const r = await recoverNotes(b);
     if (r.restored + r.copies + r.failed > 0) set({ recovery: r });
   } catch (err) {
     console.warn("recovery failed", err);
@@ -86,6 +93,11 @@ async function recover(): Promise<void> {
 /** Lock holder: load, recover, then allow writes (nothing can write while recovery decides). */
 async function becomeWriter(): Promise<void> {
   await startNotes();
+  // A database of a newer app version: this build must neither recover nor write; the tab waits for a reload.
+  if (newerDatabase) {
+    set({ otherTab: false });
+    return;
+  }
   await recover();
   set({ writable: true, otherTab: false });
 }
@@ -95,6 +107,10 @@ export async function startSession(): Promise<void> {
   setBackendHooks({
     onVolatile: () => set({ volatile: true }),
     onVersionChange: () => set({ needsReload: true }),
+    onNewerVersion: () => {
+      newerDatabase = true;
+      set({ needsReload: true });
+    },
   });
   setWriteCheck(isVaultWritable);
   const holder = await acquireVaultLock(becomeWriter);
