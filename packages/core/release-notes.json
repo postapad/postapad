@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-05",
+    "en": "Adds the storage contract for notes: exact-text storage by note id, groups as folders, trash with restore (nothing is deleted without emptying the trash), attachments, change events and conflict detection, plus an in-memory store and a test suite every storage must pass. No visible change in the app yet.",
+    "ko": "노트 저장 규약을 추가합니다. 노트 ID로 텍스트를 바이트 그대로 저장하고, 그룹은 폴더로 다루며, 휴지통과 복원(휴지통을 비우지 않으면 아무것도 지워지지 않음), 첨부 파일, 변경 이벤트, 충돌 감지를 지원합니다. 메모리 저장소와 모든 저장소가 통과해야 하는 테스트 묶음도 포함합니다. 아직 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.3.0",
     "date": "2026-12-05",
     "en": "Finds labels, checkboxes and the note title in a note, and can toggle a checkbox or resolve a label by changing only that spot in the file. No visible change in the app yet.",

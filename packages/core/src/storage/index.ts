@@ -1,0 +1,18 @@
+// Storage contract and the in-memory backend. The conformance suite is a separate
+// entry point (`@postapad/core/storage/conformance`) so apps do not bundle it.
+export type * from "./types";
+export * from "./errors";
+export * from "./memory";
+export {
+  MAX_NAME_BYTES,
+  checkBlobName,
+  checkGroupPath,
+  checkText,
+  groupKey,
+  nameKey,
+  nameProblem,
+  normalizeId,
+  textFacts,
+  utf8Length,
+  type TextFacts,
+} from "./validate";

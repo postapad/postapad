@@ -1,0 +1,1011 @@
+// Conformance suite for `StorageBackend` implementations (docs/STORAGE.md).
+// A backend is done when every case passes. The suite is test-runner neutral:
+// `defineStorageConformance` registers the cases with any `describe`/`it` pair
+// (Vitest, Mocha, node:test, ...), and `runStorageConformance` runs them directly.
+// Pure TypeScript: no DOM, Node or Electron APIs; no test framework import.
+
+import { ulid } from "../format/ulid";
+import { StorageError, isStorageError, type StorageErrorCode } from "./errors";
+import type { NoteSummary, StorageBackend, StorageEvent } from "./types";
+import { utf8Length } from "./validate";
+
+/** How the suite gets backends. Every backend from `create` must start empty. */
+export interface ConformanceHarness {
+  /** A new, empty backend. */
+  create(): Promise<StorageBackend>;
+  /**
+   * A second, open instance over the same data as `backend` (like a second tab).
+   * Enables the cross-instance cases; needed when `capabilities.externalChanges`.
+   */
+  peer?(backend: StorageBackend): Promise<StorageBackend>;
+  /**
+   * Closes `backend` and opens the same data again (like a reload).
+   * Enables the persistence cases; needed when `capabilities.persistent`.
+   */
+  reopen?(backend: StorageBackend): Promise<StorageBackend>;
+  /** Called after each case with every instance it opened (already closed); delete the data. */
+  dispose?(backends: readonly StorageBackend[]): Promise<void>;
+}
+
+/** The part of a test runner the suite needs. */
+export interface ConformanceTestApi {
+  describe(name: string, fn: () => void): void;
+  it(name: string, fn: () => Promise<void>): void;
+}
+
+export interface CaseContext {
+  /** Fresh, empty backend for this case. */
+  readonly backend: StorageBackend;
+  /** `harness.peer` for this case's backend; `null` when the harness has none. */
+  peer(): Promise<StorageBackend | null>;
+  /** `harness.reopen`; `null` when the harness has none. */
+  reopen(backend: StorageBackend): Promise<StorageBackend | null>;
+}
+
+export interface ConformanceCase {
+  readonly group: string;
+  readonly name: string;
+  run(ctx: CaseContext): Promise<void>;
+}
+
+export interface ConformanceResult {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly error?: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// Assertions (local, so the suite has no framework dependency)
+
+class ConformanceFailure extends Error {
+  override readonly name = "ConformanceFailure";
+}
+
+function fail(message: string): never {
+  throw new ConformanceFailure(message);
+}
+
+function show(value: unknown): string {
+  if (typeof value === "string") {
+    const json = JSON.stringify(value.length > 120 ? value.slice(0, 120) + "…" : value);
+    return `${json} (length ${value.length})`;
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function check(condition: unknown, message: string): asserts condition {
+  if (!condition) fail(message);
+}
+
+function same<T>(actual: T, expected: T, what: string): void {
+  if (!Object.is(actual, expected))
+    fail(`${what}: expected ${show(expected)}, got ${show(actual)}`);
+}
+
+function sameJson(actual: unknown, expected: unknown, what: string): void {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) fail(`${what}: expected ${e}, got ${a}`);
+}
+
+/** Exact text comparison with the first differing UTF-16 index in the message. */
+function sameText(actual: string, expected: string, what: string): void {
+  if (actual === expected) return;
+  let i = 0;
+  while (i < actual.length && i < expected.length && actual[i] === expected[i]) i++;
+  fail(
+    `${what}: text differs at index ${i} (expected length ${expected.length}, got ${actual.length}); ` +
+      `expected ${show(expected.slice(i, i + 20))}, got ${show(actual.slice(i, i + 20))}`,
+  );
+}
+
+async function rejects(
+  promise: Promise<unknown> | (() => Promise<unknown>),
+  code: StorageErrorCode,
+  what: string,
+): Promise<StorageError> {
+  try {
+    await (typeof promise === "function" ? promise() : promise);
+  } catch (error) {
+    if (isStorageError(error, code)) return error;
+    const got = error instanceof StorageError ? `StorageError(${error.code})` : show(String(error));
+    return fail(`${what}: expected StorageError(${code}), got ${got}`);
+  }
+  return fail(`${what}: expected StorageError(${code}), but it resolved`);
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false;
+  for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+type TimerHost = { setTimeout(fn: () => void, ms: number): unknown };
+
+function delay(ms: number): Promise<void> {
+  const host = globalThis as unknown as Partial<TimerHost>;
+  if (typeof host.setTimeout !== "function") return Promise.resolve();
+  return new Promise((resolve) => host.setTimeout!(resolve, ms));
+}
+
+async function waitFor(condition: () => boolean, what: string, timeoutMs = 3000): Promise<void> {
+  for (let waited = 0; !condition(); waited += 10) {
+    if (waited >= timeoutMs) fail(`${what}: timed out after ${timeoutMs} ms`);
+    await delay(10);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Test data
+
+const FRONTMATTER_TIMES =
+  "created: 2026-12-05T10:00:00+09:00\nupdated: 2026-12-05T10:00:00+09:00\n";
+
+/** A note text with the given id, extra frontmatter lines (LF) and body. */
+function noteText(id: string, body = "Body\n", extra = ""): string {
+  return `---\nid: ${id}\n${FRONTMATTER_TIMES}${extra}postapad: 1\n---\n${body}`;
+}
+
+interface Sample {
+  readonly name: string;
+  text(id: string): string;
+}
+
+/** Texts every backend must store byte for byte. All carry a valid id. */
+const SAMPLES: readonly Sample[] = [
+  { name: "LF", text: (id) => noteText(id, "# Title\n\nLine one\nLine two\n") },
+  {
+    name: "CRLF everywhere",
+    text: (id) => noteText(id, "# 제목\n\n- [ ] 할 일\n").replace(/\n/g, "\r\n"),
+  },
+  { name: "BOM + CRLF", text: (id) => "﻿" + noteText(id, "BOM body\n").replace(/\n/g, "\r\n") },
+  { name: "lone CR and mixed endings", text: (id) => noteText(id, "a\rb\r\nc\nd\r") },
+  { name: "no final newline", text: (id) => noteText(id, "last line without newline") },
+  { name: "empty body", text: (id) => noteText(id, "") },
+  {
+    name: "Korean NFC and NFD",
+    text: (id) => noteText(id, `한글 메모 [라벨]\n${"한글 자모".normalize("NFD")}\n`),
+  },
+  {
+    name: "--- in body and unclosed fence",
+    text: (id) => noteText(id, "intro\n---\nnot frontmatter\n---\n```js\nconst x = 1;\n"),
+  },
+  {
+    name: "unknown frontmatter keys, comments, odd spacing",
+    text: (id) =>
+      `---\n# leading comment\nx-custom:   keep  # trailing\nid:  ${id}\nnested:\n  deep: [1, 2]\n` +
+      `${FRONTMATTER_TIMES}title: "Quoted: title"\ntopics: [b, a]\nfuture_key: |\n  block\n  text\npostapad: 1\n---\nBody\n`,
+  },
+  { name: "lower-case id", text: (id) => noteText(id.toLowerCase(), "lower id\n") },
+  {
+    name: "astral, ZWJ, NUL, tabs, trailing spaces",
+    text: (id) => noteText(id, "👩‍💻 emoji 𝄞\n\ttab\u0000nul  \n  \n"),
+  },
+  {
+    name: "unsupported version (read-only)",
+    text: (id) => noteText(id, "future\n").replace("postapad: 1", "postapad: 2"),
+  },
+  { name: "1 MiB body", text: (id) => noteText(id, "가나다라 abcd\n".repeat(65536)) },
+];
+
+/** Texts `write` must accept as-is even though they have no usable id. */
+const ID_LESS_TEXTS: ReadonlyArray<readonly [string, string]> = [
+  ["empty", ""],
+  ["no frontmatter", "just text, no frontmatter\n"],
+  ["invalid frontmatter", "---\nid: [unclosed\n---\nbody\n"],
+  ["invalid id", "---\nid: not-a-ulid\n---\nbody\n"],
+  ["half-typed frontmatter", "---\nid: 01J\n"],
+];
+
+function newId(): string {
+  return ulid();
+}
+
+async function createNote(
+  backend: StorageBackend,
+  body = "Body\n",
+  group?: string,
+): Promise<{ id: string; text: string; summary: NoteSummary }> {
+  const id = newId();
+  const text = noteText(id, body);
+  const summary = await backend.create(text, group === undefined ? {} : { group });
+  return { id, text, summary };
+}
+
+function recorder(backend: StorageBackend): { events: StorageEvent[]; stop: () => void } {
+  const events: StorageEvent[] = [];
+  const stop = backend.watch((e) => events.push(e));
+  return { events, stop };
+}
+
+function noteEvents(events: readonly StorageEvent[]): string[] {
+  return events.flatMap((e) =>
+    e.kind === "note" ? [`${e.change}:${e.id}:${e.rev}:${e.origin}`] : [],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Cases
+
+const cases: ConformanceCase[] = [];
+function test(group: string, name: string, run: (ctx: CaseContext) => Promise<void>): void {
+  cases.push({ group, name, run });
+}
+
+// ---- capabilities, basics
+
+test("basics", "declares capabilities", async ({ backend }) => {
+  const caps = backend.capabilities;
+  check(
+    typeof caps.kind === "string" && caps.kind !== "",
+    "capabilities.kind is a non-empty string",
+  );
+  for (const flag of ["persistent", "folders", "fileNames", "blobs", "externalChanges"] as const) {
+    same(typeof caps[flag], "boolean", `capabilities.${flag} type`);
+  }
+});
+
+test("basics", "a new backend is empty", async ({ backend }) => {
+  sameJson(await backend.list(), [], "list()");
+  sameJson(await backend.list({ in: "trash" }), [], "list({in: trash})");
+  sameJson(await backend.listGroups(), [], "listGroups()");
+});
+
+test("basics", "a closed backend rejects calls with unavailable", async ({ backend }) => {
+  await backend.close();
+  await rejects(backend.list(), "unavailable", "list after close");
+  await rejects(backend.read(newId()), "unavailable", "read after close");
+  await backend.close(); // idempotent
+});
+
+// ---- byte-exact storage
+
+test("exact text", "create + read return every sample byte for byte", async ({ backend }) => {
+  for (const sample of SAMPLES) {
+    const id = newId();
+    const text = sample.text(id);
+    const summary = await backend.create(text);
+    same(summary.id, id.toUpperCase(), `${sample.name}: summary.id`);
+    same(summary.size, utf8Length(text), `${sample.name}: summary.size (UTF-8 bytes)`);
+    const record = await backend.read(id);
+    sameText(record.text, text, `${sample.name}: read().text`);
+    same(record.rev, summary.rev, `${sample.name}: read().rev`);
+  }
+  const listed = await backend.list();
+  same(listed.length, SAMPLES.length, "list() length");
+});
+
+test("exact text", "write stores every sample byte for byte", async ({ backend }) => {
+  const { id, summary } = await createNote(backend);
+  let rev = summary.rev;
+  for (const sample of SAMPLES) {
+    const text = sample.text(id);
+    const written = await backend.write(id, text, { expectedRev: rev });
+    rev = written.rev;
+    sameText((await backend.read(id)).text, text, `${sample.name}: read after write`);
+    same(written.size, utf8Length(text), `${sample.name}: size`);
+  }
+});
+
+test(
+  "exact text",
+  "write never rejects a text for its content and keeps the id",
+  async ({ backend }) => {
+    const { id, summary } = await createNote(backend);
+    let rev = summary.rev;
+    for (const [name, text] of ID_LESS_TEXTS) {
+      const written = await backend.write(id, text, { expectedRev: rev });
+      rev = written.rev;
+      same(written.id, id.toUpperCase(), `${name}: id stays`);
+      same(written.textId, null, `${name}: textId`);
+      const record = await backend.read(id);
+      sameText(record.text, text, `${name}: read after write`);
+    }
+    const other = newId();
+    const written = await backend.write(id, noteText(other), { expectedRev: rev });
+    same(written.id, id.toUpperCase(), "id after writing a text with another id");
+    same(written.textId, other.toUpperCase(), "textId reports the id in the text");
+  },
+);
+
+test(
+  "exact text",
+  "text with a lone surrogate is rejected and the stored text kept",
+  async ({ backend }) => {
+    const { id, text, summary } = await createNote(backend);
+    await rejects(
+      backend.write(id, noteText(id, "broken \uD800 surrogate\n"), { expectedRev: summary.rev }),
+      "invalid-input",
+      "write with lone surrogate",
+    );
+    await rejects(
+      backend.create(noteText(newId(), "\uDC00")),
+      "invalid-input",
+      "create with lone surrogate",
+    );
+    sameText((await backend.read(id)).text, text, "stored text after rejected write");
+    same(summary.rev, (await backend.read(id)).rev, "rev after rejected write");
+  },
+);
+
+test("exact text", "summaries reflect the stored text without changing it", async ({ backend }) => {
+  const id = newId();
+  const text = noteText(
+    id,
+    "Body\n",
+    'title: "Shopping: list"\ntopics: [ideas, postapad]\npinned: true\nx-unknown: kept\n',
+  );
+  await backend.create(text);
+  const [s] = await backend.list();
+  check(s !== undefined, "one summary listed");
+  same(s.frontmatter, "valid", "frontmatter");
+  same(s.metadata.title, "Shopping: list", "metadata.title");
+  sameJson(s.metadata.topics, ["ideas", "postapad"], "metadata.topics");
+  same(s.metadata.pinned, true, "metadata.pinned");
+  same(s.textId, id.toUpperCase(), "textId");
+  same(s.readOnly, null, "readOnly");
+  same(s.trashedAt, null, "trashedAt");
+  same(s.group, "", "group");
+  sameText((await backend.read(id)).text, text, "text with unknown key");
+
+  const rec = await backend.read(id);
+  const invalid = await backend.write(id, "---\nid: [unclosed\n---\nbody\n", {
+    expectedRev: rec.rev,
+  });
+  same(invalid.frontmatter, "invalid", "frontmatter after invalid write");
+  const none = await backend.write(id, "plain\n", { expectedRev: invalid.rev });
+  same(none.frontmatter, "none", "frontmatter after plain write");
+  const ro = await backend.write(id, noteText(id).replace("postapad: 1", "postapad: 9"), {
+    expectedRev: none.rev,
+  });
+  same(ro.readOnly, "unsupported-version", "readOnly for a newer format version");
+});
+
+// ---- identity
+
+test(
+  "identity",
+  "create takes the id from the frontmatter; ids are case-insensitive",
+  async ({ backend }) => {
+    const id = newId();
+    const summary = await backend.create(noteText(id.toLowerCase()));
+    same(summary.id, id.toUpperCase(), "id is upper-case");
+    same((await backend.read(id.toLowerCase())).id, id.toUpperCase(), "read with lower-case id");
+    same((await backend.read(id)).id, id.toUpperCase(), "read with upper-case id");
+  },
+);
+
+test(
+  "identity",
+  "create rejects a text without a valid id and stores nothing",
+  async ({ backend }) => {
+    for (const [name, text] of ID_LESS_TEXTS) {
+      await rejects(backend.create(text), "invalid-input", `create(${name})`);
+    }
+    sameJson(await backend.list(), [], "list after rejected creates");
+  },
+);
+
+test(
+  "identity",
+  "create rejects an id in use, in any case and in the trash",
+  async ({ backend }) => {
+    const a = await createNote(backend);
+    await rejects(backend.create(noteText(a.id, "dup\n")), "already-exists", "same id");
+    await rejects(backend.create(noteText(a.id.toLowerCase())), "already-exists", "lower-case id");
+    await backend.trash(a.id);
+    await rejects(backend.create(noteText(a.id)), "already-exists", "id of a trashed note");
+    sameText((await backend.read(a.id)).text, a.text, "original kept");
+  },
+);
+
+test("identity", "read rejects unknown and malformed ids", async ({ backend }) => {
+  await rejects(backend.read(newId()), "not-found", "unknown id");
+  await rejects(backend.read("nope"), "invalid-input", "malformed id");
+  await rejects(
+    backend.write(newId(), "x", { expectedRev: "1" }),
+    "not-found",
+    "write to unknown id",
+  );
+});
+
+// ---- optimistic concurrency
+
+test(
+  "concurrency",
+  "write needs the current rev; a stale rev is a conflict",
+  async ({ backend }) => {
+    const { id, summary } = await createNote(backend);
+    const first = await backend.write(id, noteText(id, "v2\n"), { expectedRev: summary.rev });
+    check(first.rev !== summary.rev, "rev changes on write");
+    const err = await rejects(
+      backend.write(id, noteText(id, "stale\n"), { expectedRev: summary.rev }),
+      "conflict",
+      "write with stale rev",
+    );
+    same(err.currentRev, first.rev, "conflict.currentRev");
+    sameText((await backend.read(id)).text, noteText(id, "v2\n"), "text after conflict");
+    await rejects(
+      backend.write(id, "x", {} as unknown as { expectedRev: string }),
+      "invalid-input",
+      "write without expectedRev",
+    );
+  },
+);
+
+test(
+  "concurrency",
+  "concurrent writes with the same rev: exactly one wins",
+  async ({ backend }) => {
+    const { id, summary } = await createNote(backend);
+    const texts = ["A", "B", "C", "D"].map((x) => noteText(id, `${x}\n`));
+    const results = await Promise.allSettled(
+      texts.map((t) => backend.write(id, t, { expectedRev: summary.rev })),
+    );
+    const ok = results.filter((r) => r.status === "fulfilled");
+    same(ok.length, 1, "number of successful writes");
+    for (const r of results) {
+      if (r.status === "rejected")
+        check(isStorageError(r.reason, "conflict"), "losers get conflict");
+    }
+    const winner = texts[results.findIndex((r) => r.status === "fulfilled")]!;
+    sameText((await backend.read(id)).text, winner, "stored text is the winner's");
+  },
+);
+
+test(
+  "concurrency",
+  "every change gets a new rev; writing the same text is a no-op",
+  async ({ backend }) => {
+    const { id, text, summary } = await createNote(backend);
+    const revs = [summary.rev];
+    const log = recorder(backend);
+    const same1 = await backend.write(id, text, { expectedRev: summary.rev });
+    same(same1.rev, summary.rev, "rev after writing identical text");
+    same(log.events.length, 0, "events after identical write");
+    revs.push((await backend.write(id, noteText(id, "x\n"), { expectedRev: same1.rev })).rev);
+    revs.push((await backend.move(id, "g")).rev);
+    revs.push((await backend.trash(id)).rev);
+    revs.push((await backend.restore(id)).rev);
+    same(new Set(revs).size, revs.length, `all revs distinct (${revs.join(", ")})`);
+    log.stop();
+  },
+);
+
+test(
+  "concurrency",
+  "move, trash, restore and purge check expectedRev when given",
+  async ({ backend }) => {
+    const { id, summary } = await createNote(backend);
+    const w = await backend.write(id, noteText(id, "x\n"), { expectedRev: summary.rev });
+    await rejects(backend.move(id, "g", { expectedRev: summary.rev }), "conflict", "move stale");
+    await rejects(backend.trash(id, { expectedRev: summary.rev }), "conflict", "trash stale");
+    const t = await backend.trash(id, { expectedRev: w.rev });
+    await rejects(backend.restore(id, { expectedRev: w.rev }), "conflict", "restore stale");
+    await rejects(backend.purge(id, { expectedRev: w.rev }), "conflict", "purge stale");
+    await backend.purge(id, { expectedRev: t.rev });
+    await rejects(backend.read(id), "not-found", "read after purge");
+  },
+);
+
+// ---- trash (never an implicit delete)
+
+test(
+  "trash",
+  "trash keeps the note readable and restore brings it back unchanged",
+  async ({ backend }) => {
+    const { id, text } = await createNote(backend, "keep me\r\n", "work/meetings");
+    const trashed = await backend.trash(id);
+    check(typeof trashed.trashedAt === "number", "trashedAt is set");
+    sameJson(
+      (await backend.list()).map((s) => s.id),
+      [],
+      "list() without the trashed note",
+    );
+    sameJson(
+      (await backend.list({ in: "trash" })).map((s) => s.id),
+      [id.toUpperCase()],
+      "trash list",
+    );
+    const inTrash = await backend.read(id);
+    sameText(inTrash.text, text, "text in the trash");
+    same(inTrash.group, "work/meetings", "group kept in the trash");
+    const restored = await backend.restore(id);
+    same(restored.trashedAt, null, "trashedAt after restore");
+    same(restored.group, "work/meetings", "group after restore");
+    sameText((await backend.read(id)).text, text, "text after restore");
+    sameJson(await backend.list({ in: "trash" }), [], "trash after restore");
+  },
+);
+
+test("trash", "nothing removes a note that is not in the trash", async ({ backend }) => {
+  const { id, text } = await createNote(backend);
+  await rejects(backend.purge(id), "not-trashed", "purge of an active note");
+  await rejects(backend.restore(id), "not-trashed", "restore of an active note");
+  sameText((await backend.read(id)).text, text, "note intact");
+});
+
+test("trash", "purge permanently removes only a trashed note", async ({ backend }) => {
+  const a = await createNote(backend, "a\n");
+  const b = await createNote(backend, "b\n");
+  await backend.trash(a.id);
+  await backend.trash(b.id);
+  await backend.purge(a.id);
+  await rejects(backend.read(a.id), "not-found", "read purged");
+  sameJson(
+    (await backend.list({ in: "trash" })).map((s) => s.id),
+    [b.id.toUpperCase()],
+    "trash after purge",
+  );
+  sameText((await backend.read(b.id)).text, b.text, "other trashed note kept");
+  await backend.create(a.text); // a purged id may be used again
+});
+
+test("trash", "a note in the trash cannot be written or moved", async ({ backend }) => {
+  const { id, text } = await createNote(backend);
+  const t = await backend.trash(id);
+  await rejects(backend.write(id, noteText(id, "x\n"), { expectedRev: t.rev }), "trashed", "write");
+  await rejects(backend.move(id, "g"), "trashed", "move");
+  await rejects(backend.trash(id), "trashed", "trash twice");
+  sameText((await backend.read(id)).text, text, "text unchanged");
+});
+
+test("trash", "restore re-creates a group that was deleted meanwhile", async ({ backend }) => {
+  const { id } = await createNote(backend, "x\n", "projects/old");
+  await backend.trash(id);
+  await backend.deleteGroup("projects/old");
+  await backend.deleteGroup("projects");
+  sameJson(await backend.listGroups(), [], "groups after delete");
+  const r = await backend.restore(id);
+  same(r.group, "projects/old", "group after restore");
+  sameJson(await backend.listGroups(), ["projects", "projects/old"], "groups after restore");
+});
+
+test("trash", "many notes survive trash and restore", async ({ backend }) => {
+  const notes = [];
+  for (let i = 0; i < 50; i++)
+    notes.push(await createNote(backend, `note ${i}\n`, i % 2 ? "odd" : ""));
+  for (const n of notes) await backend.trash(n.id);
+  same((await backend.list({ in: "trash" })).length, 50, "trash size");
+  for (const n of notes) await backend.restore(n.id);
+  same((await backend.list()).length, 50, "list size after restore");
+  for (const n of notes) sameText((await backend.read(n.id)).text, n.text, "text after round trip");
+});
+
+// ---- groups (folders)
+
+test(
+  "groups",
+  "creating a note in a group creates the folder and its ancestors",
+  async ({ backend }) => {
+    const { summary } = await createNote(backend, "x\n", "업무/회의록");
+    same(summary.group, "업무/회의록", "summary.group");
+    sameJson(await backend.listGroups(), ["업무", "업무/회의록"], "listGroups()");
+  },
+);
+
+test("groups", "createGroup is idempotent and keeps empty groups", async ({ backend }) => {
+  await backend.createGroup("b/c");
+  await backend.createGroup("a");
+  await backend.createGroup("b/c");
+  sameJson(await backend.listGroups(), ["a", "b", "b/c"], "listGroups()");
+});
+
+test("groups", "invalid group paths are rejected", async ({ backend }) => {
+  const bad = [
+    "",
+    "/a",
+    "a/",
+    "a//b",
+    "..",
+    "a/../b",
+    ".hidden",
+    "a/.git",
+    "attachments",
+    "Attachments/x",
+    "a\\b",
+    "a:b",
+    " a",
+    "a ",
+    "a.",
+    "CON",
+    "nul.txt",
+    "x\u0000y",
+  ];
+  for (const path of bad) {
+    await rejects(backend.createGroup(path), "invalid-input", `createGroup(${show(path)})`);
+  }
+  await rejects(createNote(backend, "x\n", "a//b"), "invalid-input", "create in invalid group");
+  sameJson(await backend.list(), [], "no note stored");
+  sameJson(await backend.listGroups(), [], "no group created");
+  await backend.createGroup("a/attachments"); // reserved only at the vault root
+});
+
+test(
+  "groups",
+  "group names are unique ignoring case and Unicode normalization",
+  async ({ backend }) => {
+    await backend.createGroup("Work");
+    await rejects(backend.createGroup("work"), "already-exists", "case variant");
+    await rejects(createNote(backend, "x\n", "WORK/sub"), "already-exists", "note in case variant");
+    await backend.createGroup("메모");
+    await rejects(backend.createGroup("메모".normalize("NFD")), "already-exists", "NFD variant");
+    sameJson(await backend.listGroups(), ["Work", "메모"], "listGroups()");
+  },
+);
+
+test("groups", "move changes only the group", async ({ backend }) => {
+  const { id, text } = await createNote(backend, "x\r\n");
+  const moved = await backend.move(id, "a/b");
+  same(moved.group, "a/b", "group");
+  same(moved.id, id.toUpperCase(), "id");
+  sameText((await backend.read(id)).text, text, "text");
+  const back = await backend.move(id, "");
+  same(back.group, "", "moved to the root");
+  sameJson(await backend.listGroups(), ["a", "a/b"], "the old folder stays");
+});
+
+test(
+  "groups",
+  "renameGroup moves notes and subgroups; trashed notes keep their group",
+  async ({ backend }) => {
+    const a = await createNote(backend, "a\n", "old");
+    const b = await createNote(backend, "b\n", "old/sub");
+    const t = await createNote(backend, "t\n", "old");
+    await backend.trash(t.id);
+    await backend.renameGroup("old", "new/place");
+    sameJson(await backend.listGroups(), ["new", "new/place", "new/place/sub"], "groups");
+    same((await backend.read(a.id)).group, "new/place", "note a");
+    same((await backend.read(b.id)).group, "new/place/sub", "note b");
+    same((await backend.read(t.id)).group, "old", "trashed note keeps its group");
+    sameText((await backend.read(a.id)).text, a.text, "text a unchanged");
+    await backend.renameGroup("new", "New"); // case-only rename
+    sameJson(await backend.listGroups(), ["New", "New/place", "New/place/sub"], "case-only rename");
+  },
+);
+
+test(
+  "groups",
+  "renameGroup rejects missing sources, collisions and moving into itself",
+  async ({ backend }) => {
+    await backend.createGroup("a/b");
+    await backend.createGroup("c");
+    await rejects(backend.renameGroup("x", "y"), "not-found", "missing source");
+    await rejects(backend.renameGroup("a", "c"), "already-exists", "existing target");
+    await rejects(
+      backend.renameGroup("a", "C"),
+      "already-exists",
+      "case variant of existing target",
+    );
+    await rejects(backend.renameGroup("a", "a/b/z"), "invalid-input", "into itself");
+    await rejects(backend.renameGroup("a", ".a"), "invalid-input", "invalid target");
+    sameJson(await backend.listGroups(), ["a", "a/b", "c"], "groups unchanged");
+  },
+);
+
+test("groups", "deleteGroup removes only empty groups and never notes", async ({ backend }) => {
+  const n = await createNote(backend, "x\n", "g/sub");
+  await rejects(backend.deleteGroup("g"), "not-empty", "group with a subgroup");
+  await rejects(backend.deleteGroup("g/sub"), "not-empty", "group with a note");
+  await rejects(backend.deleteGroup("missing"), "not-found", "missing group");
+  await backend.trash(n.id);
+  await backend.deleteGroup("g/sub"); // a trashed note does not keep a group alive
+  await backend.deleteGroup("g");
+  sameJson(await backend.listGroups(), [], "groups");
+  sameText((await backend.read(n.id)).text, n.text, "trashed note kept");
+});
+
+// ---- attachments
+
+test(
+  "attachments",
+  "attachments are stored byte for byte and returned as copies",
+  async ({ backend }) => {
+    const { id } = await createNote(backend);
+    if (!backend.capabilities.blobs) {
+      await rejects(backend.putBlob(id, "a.bin", new Uint8Array(1)), "unsupported", "putBlob");
+      await rejects(backend.getBlob(id, "a.bin"), "unsupported", "getBlob");
+      await rejects(backend.listBlobs(id), "unsupported", "listBlobs");
+      return;
+    }
+    const all = new Uint8Array(256).map((_, i) => i);
+    const input = all.slice();
+    const info = await backend.putBlob(id, "사진 1.png", input, { type: "image/png" });
+    same(info.size, 256, "info.size");
+    same(info.type, "image/png", "info.type");
+    input[0] = 99; // must not change the stored copy
+    const out = await backend.getBlob(id, "사진 1.png");
+    check(bytesEqual(out, all), "bytes read back equal bytes written");
+    out[1] = 99; // must not change the stored copy
+    check(bytesEqual(await backend.getBlob(id, "사진 1.png"), all), "stored bytes not aliased");
+    await backend.putBlob(id, "empty", new Uint8Array(0));
+    same((await backend.getBlob(id, "empty")).byteLength, 0, "empty attachment");
+    sameJson(
+      (await backend.listBlobs(id)).map((b) => [b.name, b.size]),
+      [
+        ["empty", 0],
+        ["사진 1.png", 256],
+      ],
+      "listBlobs()",
+    );
+  },
+);
+
+test(
+  "attachments",
+  "putBlob replaces by name; names are unique ignoring case",
+  async ({ backend }) => {
+    if (!backend.capabilities.blobs) return;
+    const { id } = await createNote(backend);
+    await backend.putBlob(id, "a.txt", new Uint8Array([1]));
+    await backend.putBlob(id, "a.txt", new Uint8Array([2, 3]));
+    check(bytesEqual(await backend.getBlob(id, "a.txt"), new Uint8Array([2, 3])), "replaced bytes");
+    await rejects(
+      backend.putBlob(id, "A.TXT", new Uint8Array([4])),
+      "already-exists",
+      "case variant",
+    );
+    await rejects(backend.getBlob(id, "missing"), "not-found", "missing attachment");
+    for (const name of ["", "a/b", "..", ".hidden", "con.txt", "a\\b"]) {
+      await rejects(
+        backend.putBlob(id, name, new Uint8Array(1)),
+        "invalid-input",
+        `name ${show(name)}`,
+      );
+    }
+  },
+);
+
+test(
+  "attachments",
+  "attachments follow their note through trash; purge removes them",
+  async ({ backend }) => {
+    if (!backend.capabilities.blobs) return;
+    const { id } = await createNote(backend);
+    await rejects(backend.putBlob(newId(), "x", new Uint8Array(1)), "not-found", "unknown note");
+    await backend.putBlob(id, "x", new Uint8Array([7]));
+    await backend.trash(id);
+    check(bytesEqual(await backend.getBlob(id, "x"), new Uint8Array([7])), "readable in the trash");
+    await rejects(backend.putBlob(id, "y", new Uint8Array(1)), "trashed", "put on a trashed note");
+    await backend.restore(id);
+    check(bytesEqual(await backend.getBlob(id, "x"), new Uint8Array([7])), "kept after restore");
+    await backend.trash(id);
+    await backend.purge(id);
+    await rejects(backend.getBlob(id, "x"), "not-found", "gone after purge");
+  },
+);
+
+// ---- events
+
+test("events", "mutations emit events in order before they resolve", async ({ backend }) => {
+  const log = recorder(backend);
+  const id = newId();
+  const c = await backend.create(noteText(id), { group: "g" });
+  sameJson(
+    log.events.map((e) => (e.kind === "group" ? `group:${e.change}:${e.path}` : e.kind)),
+    ["group:created:g", "note"],
+    "events after create",
+  );
+  const w = await backend.write(id, noteText(id, "x\n"), { expectedRev: c.rev });
+  const m = await backend.move(id, "");
+  const t = await backend.trash(id);
+  const r = await backend.restore(id);
+  await backend.trash(id);
+  const before = log.events.length;
+  await backend.purge(id);
+  same(log.events.length, before + 1, "purge emits one event");
+  const U = id.toUpperCase();
+  const all = noteEvents(log.events);
+  same(all[0], `created:${U}:${c.rev}:local`, "created");
+  same(all[1], `updated:${U}:${w.rev}:local`, "updated");
+  same(all[2], `moved:${U}:${m.rev}:local`, "moved");
+  same(all[3], `trashed:${U}:${t.rev}:local`, "trashed");
+  same(all[4], `restored:${U}:${r.rev}:local`, "restored");
+  same(all[6], `purged:${U}:null:local`, "purged");
+  log.stop();
+});
+
+test("events", "failed and no-op mutations emit nothing", async ({ backend }) => {
+  const { id, text, summary } = await createNote(backend);
+  await backend.createGroup("g");
+  const log = recorder(backend);
+  await backend.write(id, text, { expectedRev: summary.rev });
+  await backend.move(id, "");
+  await backend.createGroup("g");
+  await rejects(backend.write(id, "x", { expectedRev: "stale" }), "conflict", "stale write");
+  await rejects(backend.purge(id), "not-trashed", "purge active");
+  await rejects(backend.create(text), "already-exists", "duplicate create");
+  sameJson(log.events, [], "events");
+  log.stop();
+});
+
+test("events", "group and attachment changes emit events", async ({ backend }) => {
+  const { id } = await createNote(backend);
+  const log = recorder(backend);
+  await backend.createGroup("a");
+  await backend.renameGroup("a", "b");
+  await backend.deleteGroup("b");
+  sameJson(
+    log.events.map((e) =>
+      e.kind === "group" ? [e.change, e.path, e.from ?? null, e.origin] : e.kind,
+    ),
+    [
+      ["created", "a", null, "local"],
+      ["renamed", "b", "a", "local"],
+      ["deleted", "b", null, "local"],
+    ],
+    "group events",
+  );
+  if (backend.capabilities.blobs) {
+    log.events.length = 0;
+    await backend.putBlob(id, "f.bin", new Uint8Array(1));
+    const e = log.events[0];
+    check(e?.kind === "blob" && e.change === "put" && e.name === "f.bin", "blob put event");
+    same(e.noteId, id.toUpperCase(), "blob event noteId");
+  }
+  log.stop();
+});
+
+test(
+  "events",
+  "unsubscribe stops events; a throwing listener breaks nothing",
+  async ({ backend }) => {
+    const log = recorder(backend);
+    const stopBad = backend.watch(() => {
+      throw new Error("listener failure");
+    });
+    const { id, text } = await createNote(backend);
+    same(log.events.length, 1, "events seen by a good listener next to a throwing one");
+    sameText((await backend.read(id)).text, text, "note stored");
+    log.stop();
+    stopBad();
+    await createNote(backend);
+    same(log.events.length, 1, "no events after unsubscribe");
+  },
+);
+
+// ---- several instances over the same data
+
+test("instances", "another instance's changes arrive as external events", async (ctx) => {
+  const peer = await ctx.peer();
+  if (!peer) {
+    check(!ctx.backend.capabilities.externalChanges, "externalChanges needs a harness peer");
+    return;
+  }
+  const { backend } = ctx;
+  const { id, summary } = await createNote(backend);
+  const log = recorder(backend);
+  const w = await peer.write(id, noteText(id, "from peer\n"), { expectedRev: summary.rev });
+  if (backend.capabilities.externalChanges) {
+    await waitFor(
+      () => noteEvents(log.events).includes(`updated:${id.toUpperCase()}:${w.rev}:external`),
+      "external updated event",
+    );
+  }
+  sameText(
+    (await backend.read(id)).text,
+    noteText(id, "from peer\n"),
+    "text seen by the first instance",
+  );
+  await rejects(
+    backend.write(id, noteText(id, "stale\n"), { expectedRev: summary.rev }),
+    "conflict",
+    "stale write after a peer write",
+  );
+  log.stop();
+});
+
+// ---- persistence
+
+test("persistence", "notes, groups, trash and attachments survive reopening", async (ctx) => {
+  const { backend } = ctx;
+  const created: Array<{ id: string; text: string; rev: string }> = [];
+  for (const sample of SAMPLES) {
+    const id = newId();
+    const text = sample.text(id);
+    created.push({ id, text, rev: (await backend.create(text, { group: "keep" })).rev });
+  }
+  await backend.createGroup("empty/child");
+  const trashed = await createNote(backend, "in trash\n");
+  await backend.trash(trashed.id);
+  const blobs = backend.capabilities.blobs;
+  if (blobs) await backend.putBlob(created[0]!.id, "b.bin", new Uint8Array([0, 255, 1]));
+
+  const again = await ctx.reopen(backend);
+  if (!again) {
+    check(!backend.capabilities.persistent, "persistent backends need a harness reopen");
+    return;
+  }
+  for (const n of created) {
+    const rec = await again.read(n.id);
+    sameText(rec.text, n.text, "text after reopen");
+    same(rec.rev, n.rev, "rev after reopen");
+    same(rec.group, "keep", "group after reopen");
+  }
+  sameJson(await again.listGroups(), ["empty", "empty/child", "keep"], "groups after reopen");
+  sameJson(
+    (await again.list({ in: "trash" })).map((s) => s.id),
+    [trashed.id.toUpperCase()],
+    "trash",
+  );
+  if (blobs) {
+    check(
+      bytesEqual(await again.getBlob(created[0]!.id, "b.bin"), new Uint8Array([0, 255, 1])),
+      "attachment after reopen",
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Runners
+
+/** All cases, in a stable order. */
+export function storageConformanceCases(): readonly ConformanceCase[] {
+  return cases;
+}
+
+async function runCase(harness: ConformanceHarness, c: ConformanceCase): Promise<void> {
+  const opened: StorageBackend[] = [];
+  const backend = await harness.create();
+  opened.push(backend);
+  const ctx: CaseContext = {
+    backend,
+    async peer() {
+      if (!harness.peer) return null;
+      const p = await harness.peer(backend);
+      opened.push(p);
+      return p;
+    },
+    async reopen(b) {
+      if (!harness.reopen) return null;
+      const r = await harness.reopen(b);
+      opened.push(r);
+      return r;
+    },
+  };
+  try {
+    await c.run(ctx);
+  } finally {
+    for (const b of opened) await b.close();
+    if (harness.dispose) await harness.dispose(opened);
+  }
+}
+
+/** Registers every case with a test runner, grouped under `describe(name)`. */
+export function defineStorageConformance(
+  name: string,
+  harness: ConformanceHarness,
+  api: ConformanceTestApi,
+): void {
+  api.describe(name, () => {
+    const groups = [...new Set(cases.map((c) => c.group))];
+    for (const group of groups) {
+      api.describe(group, () => {
+        for (const c of cases.filter((x) => x.group === group)) {
+          api.it(c.name, () => runCase(harness, c));
+        }
+      });
+    }
+  });
+}
+
+/** Runs every case without a test runner; never throws. */
+export async function runStorageConformance(
+  harness: ConformanceHarness,
+): Promise<ConformanceResult[]> {
+  const results: ConformanceResult[] = [];
+  for (const c of cases) {
+    const name = `${c.group} > ${c.name}`;
+    try {
+      await runCase(harness, c);
+      results.push({ name, ok: true });
+    } catch (error) {
+      results.push({ name, ok: false, error });
+    }
+  }
+  return results;
+}

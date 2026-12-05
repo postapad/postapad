@@ -1,0 +1,209 @@
+// Storage contract shared by every note backend (docs/STORAGE.md).
+// Types only. Pure TypeScript: no DOM, Node or Electron APIs.
+//
+// The unit of storage is the exact note text. A backend stores and returns it
+// unchanged: it never parses-and-reserializes, normalizes line endings or Unicode,
+// adds or removes a BOM, or touches frontmatter. Parsing happens only to build
+// read-only summaries.
+
+import type {
+  FrontmatterState,
+  GroupPath,
+  KnownMetadata,
+  ReadOnlyReason,
+  Ulid,
+  VaultPath,
+} from "../format/types";
+
+/**
+ * Opaque revision token of a note (an ETag). Changes on every mutation of the note
+ * (text, group, trash state). Compare by equality only; never parse or order it.
+ */
+export type Rev = string;
+
+/** Milliseconds since the Unix epoch. */
+export type EpochMs = number;
+
+/**
+ * What a backend can do. The UI hides features whose flag is false. Flags may be
+ * added later; a missing flag means "not supported".
+ */
+export interface StorageCapabilities {
+  /** Short backend kind, e.g. `memory`, `idb`, `electron-folder`. Not shown to users. */
+  readonly kind: string;
+  /** Data survives a reload / restart of the app. */
+  readonly persistent: boolean;
+  /** Groups are real folders on a file system the user can see. */
+  readonly folders: boolean;
+  /** Notes have real file names; `NoteSummary.path` is set. */
+  readonly fileNames: boolean;
+  /** Attachments (`putBlob`/`getBlob`/`listBlobs`) are supported. */
+  readonly blobs: boolean;
+  /** Changes made outside this instance (other tab, other app, sync) are reported as events. */
+  readonly externalChanges: boolean;
+}
+
+/** Read-only view of a stored note, without its text. */
+export interface NoteSummary {
+  /** Storage key, upper-case ULID. Fixed when the note is created; never changes. */
+  readonly id: Ulid;
+  readonly rev: Rev;
+  /** Folder path of the note; `""` = vault root (no group). */
+  readonly group: GroupPath;
+  /** Vault-relative file path when `capabilities.fileNames`; otherwise absent. */
+  readonly path?: VaultPath;
+  /** Size of the text in UTF-8 bytes (own-size accounting). */
+  readonly size: number;
+  /** Time of the last stored change of text or group (backend clock). */
+  readonly modifiedAt: EpochMs;
+  /** Set while the note is in the trash. */
+  readonly trashedAt: EpochMs | null;
+  /** Frontmatter state of the stored text. */
+  readonly frontmatter: FrontmatterState;
+  /** Valid known metadata of the stored text (FORMAT.md §3.3). */
+  readonly metadata: KnownMetadata;
+  /**
+   * The `id` written in the stored text, or `null`. Differs from `id` only when the
+   * text was edited so that its id is missing, invalid or changed; the app should warn.
+   */
+  readonly textId: Ulid | null;
+  /** Set when the stored text must be opened read-only (FORMAT.md §2.1, §7). */
+  readonly readOnly: ReadOnlyReason | null;
+}
+
+/** A stored note with its exact text. */
+export interface NoteRecord extends NoteSummary {
+  readonly text: string;
+}
+
+export interface ListOptions {
+  /** `notes` (default): notes not in the trash. `trash`: notes in the trash. */
+  readonly in?: "notes" | "trash";
+}
+
+export interface CreateOptions {
+  /** Target group; `""` (default) = vault root. Missing folders are created. */
+  readonly group?: GroupPath;
+}
+
+export interface WriteOptions {
+  /** Required: the rev the caller last read. A different stored rev rejects with `conflict`. */
+  readonly expectedRev: Rev;
+}
+
+export interface MutationOptions {
+  /** When given, a different stored rev rejects with `conflict`. */
+  readonly expectedRev?: Rev;
+}
+
+export interface BlobInfo {
+  /** File name of the attachment, unique per note (compared after NFC + case folding). */
+  readonly name: string;
+  readonly size: number;
+  /** Media type given on `putBlob`, else `""`. */
+  readonly type: string;
+  readonly modifiedAt: EpochMs;
+}
+
+export interface PutBlobOptions {
+  readonly type?: string;
+}
+
+/** Where a change came from: this backend instance, or anywhere else. */
+export type ChangeOrigin = "local" | "external";
+
+export type NoteChange = "created" | "updated" | "moved" | "trashed" | "restored" | "purged";
+
+export type StorageEvent =
+  | {
+      readonly kind: "note";
+      readonly change: NoteChange;
+      readonly id: Ulid;
+      /** New rev; `null` after `purged`. */
+      readonly rev: Rev | null;
+      readonly origin: ChangeOrigin;
+    }
+  | {
+      readonly kind: "group";
+      readonly change: "created" | "deleted" | "renamed";
+      readonly path: GroupPath;
+      /** Old path, for `renamed`. */
+      readonly from?: GroupPath;
+      readonly origin: ChangeOrigin;
+    }
+  | {
+      readonly kind: "blob";
+      readonly change: "put";
+      readonly noteId: Ulid;
+      readonly name: string;
+      readonly origin: ChangeOrigin;
+    }
+  | {
+      /** Too many or unknown external changes: re-list everything. */
+      readonly kind: "reset";
+      readonly origin: ChangeOrigin;
+    };
+
+export type StorageListener = (event: StorageEvent) => void;
+export type Unsubscribe = () => void;
+
+/**
+ * One vault of notes. All methods are async and reject with `StorageError`
+ * (see errors.ts). Ids are accepted in any case and returned upper-case.
+ *
+ * Data safety: no method deletes a note that is not in the trash. `trash` keeps the
+ * text, group and attachments; only `purge` (on a trashed note) removes data.
+ */
+export interface StorageBackend {
+  readonly capabilities: StorageCapabilities;
+
+  /** Summaries of all notes (default) or of the trash. Order is unspecified. */
+  list(options?: ListOptions): Promise<NoteSummary[]>;
+  /** The note with its exact text; also works for a note in the trash. */
+  read(id: string): Promise<NoteRecord>;
+  /**
+   * Stores a new note. The id is taken from the text's frontmatter, which must hold a
+   * valid ULID not used by any note (trash included).
+   */
+  create(text: string, options?: CreateOptions): Promise<NoteSummary>;
+  /**
+   * Replaces the text exactly. Content is never validated beyond being well-formed
+   * Unicode: invalid or missing frontmatter is stored as given and the id stays.
+   * Writing the text that is already stored changes nothing (same rev, no event).
+   */
+  write(id: string, text: string, options: WriteOptions): Promise<NoteSummary>;
+  /** Moves a note to another group; text and id are unchanged. */
+  move(id: string, group: GroupPath, options?: MutationOptions): Promise<NoteSummary>;
+
+  /** Moves a note to the trash. This is the only "delete" for notes. */
+  trash(id: string, options?: MutationOptions): Promise<NoteSummary>;
+  /** Takes a note out of the trash into its group (re-created if needed). */
+  restore(id: string, options?: MutationOptions): Promise<NoteSummary>;
+  /** Permanently removes a note that is in the trash, with its attachments. Explicit user action only. */
+  purge(id: string, options?: MutationOptions): Promise<void>;
+
+  /** All groups, including empty ones and every ancestor, sorted by code unit order. */
+  listGroups(): Promise<GroupPath[]>;
+  /** Creates a group and its missing ancestors. Existing → no-op. */
+  createGroup(path: GroupPath): Promise<void>;
+  /** Renames a group; its notes and subgroups move with it. */
+  renameGroup(from: GroupPath, to: GroupPath): Promise<void>;
+  /** Removes an empty group (no notes outside the trash, no subgroups). */
+  deleteGroup(path: GroupPath): Promise<void>;
+
+  /** Stores an attachment of a note (replaces one with the same name). Needs `capabilities.blobs`. */
+  putBlob(
+    noteId: string,
+    name: string,
+    data: Uint8Array,
+    options?: PutBlobOptions,
+  ): Promise<BlobInfo>;
+  /** A copy of the attachment's bytes. */
+  getBlob(noteId: string, name: string): Promise<Uint8Array>;
+  listBlobs(noteId: string): Promise<BlobInfo[]>;
+
+  /** Subscribes to changes. Events of a mutation are delivered before its promise resolves. */
+  watch(listener: StorageListener): Unsubscribe;
+  /** Releases resources and listeners. Later calls reject with `unavailable`. */
+  close(): Promise<void>;
+}

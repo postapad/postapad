@@ -1,0 +1,163 @@
+# Postapad storage contract
+
+Status: version 1 (draft until the first persistent backend ships).
+Code: `packages/core/src/storage/` (`types.ts` is the normative interface, `conformance.ts` the executable form of this document).
+
+This document defines how a **storage backend** stores Postapad notes. Every backend — in-memory, browser IndexedDB, a folder on disk, a remote server, another device — implements the same contract and passes the same conformance suite. A backend written in another language (for example a native vault engine behind a sidecar or server) is tested by running the TypeScript suite against a thin adapter that talks to it.
+
+The note file format itself is defined in [FORMAT.md](FORMAT.md). Storage never interprets more of it than needed for summaries.
+
+## 1. Principles
+
+1. **Exact text.** The unit of storage is the complete note text (a string of Unicode scalar values; on disk, UTF-8). A backend returns exactly what was written: no re-serializing, no line-ending or Unicode normalization, no BOM added or removed, no frontmatter rewritten, no trailing newline added. Unknown frontmatter keys survive because nothing touches them.
+2. **Identity is the note id.** A note is addressed by the ULID in its frontmatter `id`. The id is fixed when the note is created and never changes. File names, titles and folders are not identity.
+3. **Nothing is deleted implicitly.** "Delete" means *move to trash*. Only an explicit `purge` of a note that is already in the trash removes data. No method removes a note as a side effect (group delete, rename, attachment write, close, errors).
+4. **No lost updates.** Every note has a revision token (`rev`). A write must name the rev it is based on; a mismatch is rejected as a conflict, never silently overwritten.
+5. **Capabilities, not assumptions.** Each backend declares what it can do. The app hides features a backend lacks.
+
+## 2. Data model
+
+| Concept | Rule |
+| --- | --- |
+| Note | `id` (upper-case ULID), exact `text`, `group`, `rev`, `modifiedAt`, `trashedAt`. |
+| Group | A folder path relative to the vault root, `/`-separated (`work/meetings`); `""` is the vault root (no group). Groups nest. Empty groups exist. |
+| Trash | A note with `trashedAt` set. It keeps its text, group and attachments and is still readable. |
+| Attachment | Bytes stored under a note, identified by `(note id, file name)`. |
+| Rev | Opaque string. Changes on every change of the note's text, group or trash state. Compare by equality only. |
+
+A summary (`NoteSummary`) adds facts derived from the stored text by a read-only parse: `frontmatter` state (`none`/`valid`/`invalid`), valid known `metadata`, `textId` (the id written in the text, or `null`), `readOnly` reason, and `size` in UTF-8 bytes.
+
+## 3. Operations
+
+All operations are asynchronous and fail with a `StorageError` carrying a stable `code` (§5). Ids are accepted in any letter case and returned upper-case.
+
+### Notes
+
+| Operation | Behaviour |
+| --- | --- |
+| `list({in})` | Summaries of notes outside the trash (`in: "notes"`, default) or in the trash (`in: "trash"`). Order unspecified. |
+| `read(id)` | Summary + exact text. Works for trashed notes. |
+| `create(text, {group})` | Stores a new note. The id is read from the text's frontmatter and must be a valid ULID not used by any note, trash included (`invalid-input`, `already-exists`). Missing folders of `group` are created. |
+| `write(id, text, {expectedRev})` | Replaces the text exactly. `expectedRev` is required. The content is **never** validated: text with missing, invalid or changed frontmatter is stored as given and the note keeps its id (the summary's `textId` shows the difference, so the app can warn). The only rejected text is one that cannot be encoded as UTF-8 (lone surrogates, `invalid-input`). Writing the text that is already stored is a no-op: same rev, no event. |
+| `move(id, group, {expectedRev?})` | Changes only the group. |
+
+Why `write` never rejects content: in the plain-text editor the user can type into the frontmatter. While typing, the text may briefly have no valid id or invalid YAML. Refusing such a save would lose keystrokes. Read-only rules from FORMAT.md (newer format version, invalid UTF-8) are enforced by the app when it opens a note, using `summary.readOnly`.
+
+### Trash
+
+| Operation | Behaviour |
+| --- | --- |
+| `trash(id, {expectedRev?})` | Moves a note to the trash. A trashed note cannot be written, moved or trashed again (`trashed`). |
+| `restore(id, {expectedRev?})` | Takes a note out of the trash into its group. If that group was deleted or renamed meanwhile, it is created again (an existing folder that differs only in case or normalization is reused). Restore never fails because of the group. |
+| `purge(id, {expectedRev?})` | Permanently removes a trashed note and its attachments. On a note outside the trash: `not-trashed`, nothing changes. Only called for an explicit user action. |
+
+There is no automatic emptying of the trash.
+
+### Groups
+
+| Operation | Behaviour |
+| --- | --- |
+| `listGroups()` | Every group, including empty ones and every ancestor, sorted by UTF-16 code units. |
+| `createGroup(path)` | Creates the group and missing ancestors. Existing: no-op. |
+| `renameGroup(from, to)` | Moves the group with its subgroups and the notes in them (outside the trash). Trashed notes keep their old group (restore re-creates it). Fails on a missing source (`not-found`), an existing target (`already-exists`; a case-only rename of the same group is allowed) or a target inside the source (`invalid-input`). |
+| `deleteGroup(path)` | Removes an empty group. A group with subgroups or with notes outside the trash: `not-empty`. Never removes notes. |
+
+Group path rules (checked by every backend, so a vault moves between platforms):
+
+- Each segment is non-empty, does not start with `.`, has no leading or trailing whitespace, does not end with `.`, contains none of `< > : " / \ | ? *` or control characters, is at most 255 UTF-8 bytes, and is not a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, compared on the part before the first `.`, any case).
+- A root segment named `attachments` (any case) is reserved (FORMAT.md §5.1). Deeper `attachments` folders are allowed.
+- Two group paths are **the same folder** when they are equal after NFC normalization and case folding. Creating a second spelling of an existing folder fails with `already-exists`; the stored spelling is the first one.
+
+### Attachments (capability `blobs`)
+
+| Operation | Behaviour |
+| --- | --- |
+| `putBlob(noteId, name, bytes, {type})` | Stores a copy of the bytes; replaces an attachment with the same name. A name that differs from an existing one only in case or normalization: `already-exists`. The note must exist (`not-found`) and not be in the trash (`trashed`). |
+| `getBlob(noteId, name)` | A copy of the bytes. Works for trashed notes. |
+| `listBlobs(noteId)` | `name`, `size`, `type`, `modifiedAt`, sorted by name. |
+
+Names follow the segment rules above. Attachments are removed only by `purge` of their note. Removing a single attachment is deliberately not part of version 1; when added, it will go through the trash like notes.
+
+Without the capability, all three calls fail with `unsupported`.
+
+### Events
+
+`watch(listener)` returns an unsubscribe function. Events:
+
+| `kind` | Fields |
+| --- | --- |
+| `note` | `change` (`created`, `updated`, `moved`, `trashed`, `restored`, `purged`), `id`, `rev` (`null` after `purged`) |
+| `group` | `change` (`created`, `deleted`, `renamed`), `path`, `from` (for `renamed`) |
+| `blob` | `change` (`put`), `noteId`, `name` |
+| `reset` | Something changed outside the app in a way the backend cannot describe; re-list everything. |
+
+Every event has `origin`: `local` for changes made through this backend instance, `external` for anything else (another tab, another app editing the folder, sync).
+
+- Events of a local mutation are delivered **before** the mutation's promise resolves, in mutation order. Creating a note in a new group emits the `group` events first.
+- Failed and no-op mutations emit nothing.
+- A listener that throws does not affect the mutation or other listeners.
+- External events are delivered when the backend learns of the change; timing is backend-specific.
+
+### Lifecycle
+
+`close()` releases resources and listeners; it is idempotent. Later calls fail with `unavailable`.
+
+## 4. Optimistic concurrency
+
+- `write` requires `expectedRev`; `move`, `trash`, `restore` and `purge` check it when given.
+- A mismatch fails with `conflict` and the error's `currentRev` holds the stored rev. Nothing changes.
+- Of several concurrent writes based on the same rev, exactly one succeeds.
+- Revs are opaque. A backend may use a counter, a hash, or file metadata, as long as every change produces a rev that differs from the previous one of that note, and reopening the storage does not change revs of unchanged notes.
+
+## 5. Errors
+
+`StorageError.code` is one of:
+
+| Code | Meaning |
+| --- | --- |
+| `not-found` | No such note, group or attachment. |
+| `already-exists` | Id, group or attachment name already used. |
+| `conflict` | `expectedRev` differs; see `currentRev`. |
+| `trashed` | The note is in the trash. |
+| `not-trashed` | `restore`/`purge` of a note outside the trash. |
+| `invalid-input` | Malformed id, path, name or text (including `create` without a valid id). |
+| `not-empty` | `deleteGroup` on a non-empty group. |
+| `read-only` | The stored bytes may not be rewritten (for example a file that is not valid UTF-8 in a folder vault). |
+| `unsupported` | The backend lacks the capability. |
+| `quota-exceeded` | Storage is full. |
+| `unavailable` | Closed, or the storage cannot be reached. |
+
+Implementations in other languages use the same code strings.
+
+## 6. Capabilities
+
+| Flag | Meaning |
+| --- | --- |
+| `kind` | Backend kind, for diagnostics (`memory`, `idb`, ...). |
+| `persistent` | Data survives a reload or restart. |
+| `folders` | Groups are real folders on a file system the user can see. |
+| `fileNames` | Notes have real file names; summaries carry `path`. |
+| `blobs` | Attachments are supported. |
+| `externalChanges` | Changes made outside this instance are reported as `external` events. |
+
+New flags may be added; a missing flag means "not supported". Planned directions: revision history, full-text search inside the backend, presence/locks for shared vaults, notes without an id addressed by path (files from other apps in a folder vault, FORMAT.md §4).
+
+## 7. Backend notes
+
+- **Text encoding.** A backend that stores bytes writes UTF-8 without adding a BOM (a BOM in the text is a U+FEFF character and is stored as such). When it reads a file that is not valid UTF-8, it reports `readOnly: "invalid-utf8"` and fails `write` to that note with `read-only` so the original bytes are never replaced.
+- **Folder vaults.** The group of a note is its folder (FORMAT.md §5.2); the file name follows the vault's naming setting and is not identity. Trash location is backend-defined but must be restorable through `restore`.
+- **Browser storage.** All origin-shared names (databases, keys, channels, locks) start with `postapad`. The group is stored as a field next to the text.
+
+## 8. Conformance suite
+
+`@postapad/core/storage/conformance` exports:
+
+- `defineStorageConformance(name, harness, { describe, it })` — registers every case with a test runner.
+- `runStorageConformance(harness)` — runs every case without a runner and returns results.
+- `storageConformanceCases()` — the case list.
+
+The harness supplies `create()` (a new, empty backend) and optionally `peer(backend)` (a second open instance over the same data, required when `externalChanges` is true), `reopen(backend)` (close and open the same data again, required when `persistent` is true), and `dispose(backends)` (delete the data after a case).
+
+The suite covers: byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; event order and origin; cross-instance changes; persistence across reopen.
+
+A backend is complete when the whole suite passes.

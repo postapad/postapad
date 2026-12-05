@@ -1,0 +1,475 @@
+// In-memory `StorageBackend` (docs/STORAGE.md). Used by tests, as the reference
+// implementation of the contract, and for a session-only mode. Several backend
+// instances may share one `MemoryStore` to act like several tabs on one database:
+// each sees the others' changes as `external` events.
+// Pure TypeScript: no DOM, Node or Electron APIs.
+
+import type { GroupPath, Ulid } from "../format/types";
+import { StorageError } from "./errors";
+import type {
+  BlobInfo,
+  CreateOptions,
+  EpochMs,
+  ListOptions,
+  MutationOptions,
+  NoteRecord,
+  NoteSummary,
+  PutBlobOptions,
+  Rev,
+  StorageBackend,
+  StorageCapabilities,
+  StorageEvent,
+  StorageListener,
+  Unsubscribe,
+  WriteOptions,
+} from "./types";
+import {
+  checkBlobName,
+  checkGroupPath,
+  checkText,
+  groupKey,
+  nameKey,
+  normalizeId,
+  textFacts,
+  type TextFacts,
+} from "./validate";
+
+interface StoredBlob {
+  readonly name: string;
+  readonly data: Uint8Array;
+  readonly type: string;
+  readonly modifiedAt: EpochMs;
+}
+
+interface StoredNote {
+  readonly id: Ulid;
+  text: string;
+  facts: TextFacts;
+  rev: Rev;
+  group: GroupPath;
+  modifiedAt: EpochMs;
+  trashedAt: EpochMs | null;
+  /** Keyed by `nameKey(name)`. */
+  readonly blobs: Map<string, StoredBlob>;
+}
+
+type WithoutOrigin<E> = E extends unknown ? Omit<E, "origin"> : never;
+type EventBody = WithoutOrigin<StorageEvent>;
+
+/** The shared state behind one or more `MemoryBackend` instances ("the database"). */
+export class MemoryStore {
+  /** @internal */ readonly notes = new Map<Ulid, StoredNote>();
+  /** @internal Keyed by `groupKey(path)`. */ readonly groups = new Map<string, GroupPath>();
+  /** @internal */ readonly backends = new Set<MemoryBackend>();
+  private counter = 0;
+
+  /** @internal */ nextRev(): Rev {
+    this.counter += 1;
+    return String(this.counter);
+  }
+}
+
+export interface MemoryBackendOptions {
+  /** Share state with other instances (default: a new, empty store). */
+  readonly store?: MemoryStore;
+  /** Clock for `modifiedAt` / `trashedAt` (default `Date.now`). */
+  readonly now?: () => EpochMs;
+  /** Support attachments (default `true`). */
+  readonly blobs?: boolean;
+}
+
+function freezeFacts(facts: TextFacts): TextFacts {
+  if (facts.metadata.topics) Object.freeze(facts.metadata.topics);
+  Object.freeze(facts.metadata);
+  return Object.freeze(facts);
+}
+
+function blobInfo(b: StoredBlob): BlobInfo {
+  return { name: b.name, size: b.data.byteLength, type: b.type, modifiedAt: b.modifiedAt };
+}
+
+export class MemoryBackend implements StorageBackend {
+  readonly capabilities: StorageCapabilities;
+  private readonly store: MemoryStore;
+  private readonly now: () => EpochMs;
+  private readonly listeners = new Set<StorageListener>();
+  private closed = false;
+
+  constructor(options: MemoryBackendOptions = {}) {
+    this.store = options.store ?? new MemoryStore();
+    this.now = options.now ?? Date.now;
+    this.capabilities = Object.freeze({
+      kind: "memory",
+      persistent: false,
+      folders: false,
+      fileNames: false,
+      blobs: options.blobs ?? true,
+      externalChanges: true,
+    });
+    this.store.backends.add(this);
+  }
+
+  // ---- notes ----
+
+  async list(options: ListOptions = {}): Promise<NoteSummary[]> {
+    this.assertOpen();
+    const inTrash = (options.in ?? "notes") === "trash";
+    const out: NoteSummary[] = [];
+    for (const note of this.store.notes.values()) {
+      if ((note.trashedAt !== null) === inTrash) out.push(this.summary(note));
+    }
+    return out;
+  }
+
+  async read(id: string): Promise<NoteRecord> {
+    this.assertOpen();
+    const note = this.get(id);
+    return { ...this.summary(note), text: note.text };
+  }
+
+  async create(text: string, options: CreateOptions = {}): Promise<NoteSummary> {
+    this.assertOpen();
+    checkText(text);
+    const group = checkGroupPath(options.group ?? "", true);
+    const facts = textFacts(text);
+    if (facts.textId === null) {
+      throw new StorageError("invalid-input", "A new note needs a valid id in its frontmatter.");
+    }
+    const id = facts.textId;
+    if (this.store.notes.has(id))
+      throw new StorageError("already-exists", "A note with this id exists.");
+    const created = this.ensureGroups(group);
+    const note: StoredNote = {
+      id,
+      text,
+      facts: freezeFacts(facts),
+      rev: this.store.nextRev(),
+      group,
+      modifiedAt: this.now(),
+      trashedAt: null,
+      blobs: new Map(),
+    };
+    this.store.notes.set(id, note);
+    for (const path of created) this.emit({ kind: "group", change: "created", path });
+    this.emit({ kind: "note", change: "created", id, rev: note.rev });
+    return this.summary(note);
+  }
+
+  async write(id: string, text: string, options: WriteOptions): Promise<NoteSummary> {
+    this.assertOpen();
+    checkText(text);
+    if (typeof options?.expectedRev !== "string") {
+      throw new StorageError("invalid-input", "write needs expectedRev.");
+    }
+    const note = this.get(id);
+    this.checkRev(note, options.expectedRev);
+    this.assertNotTrashed(note);
+    if (note.text === text) return this.summary(note);
+    note.text = text;
+    note.facts = freezeFacts(textFacts(text));
+    this.touch(note);
+    this.emit({ kind: "note", change: "updated", id: note.id, rev: note.rev });
+    return this.summary(note);
+  }
+
+  async move(id: string, group: GroupPath, options: MutationOptions = {}): Promise<NoteSummary> {
+    this.assertOpen();
+    checkGroupPath(group, true);
+    const note = this.get(id);
+    this.checkRev(note, options.expectedRev);
+    this.assertNotTrashed(note);
+    if (note.group === group) return this.summary(note);
+    const created = this.ensureGroups(group);
+    note.group = group;
+    this.touch(note);
+    for (const path of created) this.emit({ kind: "group", change: "created", path });
+    this.emit({ kind: "note", change: "moved", id: note.id, rev: note.rev });
+    return this.summary(note);
+  }
+
+  // ---- trash ----
+
+  async trash(id: string, options: MutationOptions = {}): Promise<NoteSummary> {
+    this.assertOpen();
+    const note = this.get(id);
+    this.checkRev(note, options.expectedRev);
+    this.assertNotTrashed(note);
+    note.trashedAt = this.now();
+    note.rev = this.store.nextRev();
+    this.emit({ kind: "note", change: "trashed", id: note.id, rev: note.rev });
+    return this.summary(note);
+  }
+
+  async restore(id: string, options: MutationOptions = {}): Promise<NoteSummary> {
+    this.assertOpen();
+    const note = this.get(id);
+    this.checkRev(note, options.expectedRev);
+    if (note.trashedAt === null)
+      throw new StorageError("not-trashed", "The note is not in the trash.");
+    // The original group may have been deleted or renamed meanwhile: reuse an existing
+    // spelling of each folder, create the rest. Restoring never fails on the group.
+    const group = this.resolveSpelling(note.group);
+    const created = this.ensureGroups(group);
+    note.group = group;
+    note.trashedAt = null;
+    note.rev = this.store.nextRev();
+    for (const path of created) this.emit({ kind: "group", change: "created", path });
+    this.emit({ kind: "note", change: "restored", id: note.id, rev: note.rev });
+    return this.summary(note);
+  }
+
+  async purge(id: string, options: MutationOptions = {}): Promise<void> {
+    this.assertOpen();
+    const note = this.get(id);
+    this.checkRev(note, options.expectedRev);
+    if (note.trashedAt === null) {
+      throw new StorageError("not-trashed", "Only a note in the trash can be removed permanently.");
+    }
+    this.store.notes.delete(note.id);
+    this.emit({ kind: "note", change: "purged", id: note.id, rev: null });
+  }
+
+  // ---- groups ----
+
+  async listGroups(): Promise<GroupPath[]> {
+    this.assertOpen();
+    return [...this.store.groups.values()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+
+  async createGroup(path: GroupPath): Promise<void> {
+    this.assertOpen();
+    checkGroupPath(path, false);
+    const created = this.ensureGroups(path);
+    for (const p of created) this.emit({ kind: "group", change: "created", path: p });
+  }
+
+  async renameGroup(from: GroupPath, to: GroupPath): Promise<void> {
+    this.assertOpen();
+    checkGroupPath(from, false);
+    checkGroupPath(to, false);
+    const fromKey = groupKey(from);
+    const toKey = groupKey(to);
+    const existing = this.store.groups.get(fromKey);
+    if (existing === undefined || existing !== from) {
+      throw new StorageError("not-found", "No such group.");
+    }
+    if (from === to) return;
+    if (toKey.startsWith(fromKey + "/")) {
+      throw new StorageError("invalid-input", "A group cannot move into itself.");
+    }
+    // A case-only rename keeps the key; anything else must not collide.
+    if (toKey !== fromKey && this.store.groups.has(toKey)) {
+      throw new StorageError("already-exists", "A group with this name exists.");
+    }
+    const parent = to.includes("/") ? to.slice(0, to.lastIndexOf("/")) : "";
+    // Check ancestors of `to` before changing anything.
+    if (parent !== "") this.planGroups(parent);
+
+    const moved: Array<[string, GroupPath]> = [];
+    for (const [key, path] of this.store.groups) {
+      if (key === fromKey || key.startsWith(fromKey + "/")) moved.push([key, path]);
+    }
+    const mapPath = (path: GroupPath): GroupPath => to + path.slice(from.length);
+    const created = parent !== "" ? this.ensureGroups(parent) : [];
+    for (const [key] of moved) this.store.groups.delete(key);
+    for (const [, path] of moved) {
+      const next = mapPath(path);
+      this.store.groups.set(groupKey(next), next);
+    }
+    const movedNotes: StoredNote[] = [];
+    for (const note of this.store.notes.values()) {
+      if (note.trashedAt !== null) continue; // trashed notes keep their original group
+      const k = groupKey(note.group);
+      if (k === fromKey || k.startsWith(fromKey + "/")) {
+        note.group = mapPath(note.group);
+        this.touch(note);
+        movedNotes.push(note);
+      }
+    }
+    for (const p of created) this.emit({ kind: "group", change: "created", path: p });
+    this.emit({ kind: "group", change: "renamed", path: to, from });
+    for (const note of movedNotes) {
+      this.emit({ kind: "note", change: "moved", id: note.id, rev: note.rev });
+    }
+  }
+
+  async deleteGroup(path: GroupPath): Promise<void> {
+    this.assertOpen();
+    checkGroupPath(path, false);
+    const key = groupKey(path);
+    if (this.store.groups.get(key) !== path) throw new StorageError("not-found", "No such group.");
+    for (const k of this.store.groups.keys()) {
+      if (k.startsWith(key + "/")) throw new StorageError("not-empty", "The group has subgroups.");
+    }
+    for (const note of this.store.notes.values()) {
+      if (note.trashedAt === null && groupKey(note.group) === key) {
+        throw new StorageError("not-empty", "The group has notes.");
+      }
+    }
+    this.store.groups.delete(key);
+    this.emit({ kind: "group", change: "deleted", path });
+  }
+
+  // ---- attachments ----
+
+  async putBlob(
+    noteId: string,
+    name: string,
+    data: Uint8Array,
+    options: PutBlobOptions = {},
+  ): Promise<BlobInfo> {
+    this.assertOpen();
+    this.assertBlobs();
+    checkBlobName(name);
+    if (!(data instanceof Uint8Array))
+      throw new StorageError("invalid-input", "Data must be bytes.");
+    const note = this.get(noteId);
+    this.assertNotTrashed(note);
+    const key = nameKey(name);
+    const old = note.blobs.get(key);
+    if (old && old.name !== name) {
+      throw new StorageError("already-exists", "An attachment with this name exists.");
+    }
+    const blob: StoredBlob = {
+      name,
+      data: data.slice(),
+      type: options.type ?? "",
+      modifiedAt: this.now(),
+    };
+    note.blobs.set(key, blob);
+    this.emit({ kind: "blob", change: "put", noteId: note.id, name });
+    return blobInfo(blob);
+  }
+
+  async getBlob(noteId: string, name: string): Promise<Uint8Array> {
+    this.assertOpen();
+    this.assertBlobs();
+    checkBlobName(name);
+    const blob = this.get(noteId).blobs.get(nameKey(name));
+    if (!blob || blob.name !== name) throw new StorageError("not-found", "No such attachment.");
+    return blob.data.slice();
+  }
+
+  async listBlobs(noteId: string): Promise<BlobInfo[]> {
+    this.assertOpen();
+    this.assertBlobs();
+    return [...this.get(noteId).blobs.values()]
+      .map(blobInfo)
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }
+
+  // ---- events, lifecycle ----
+
+  watch(listener: StorageListener): Unsubscribe {
+    this.assertOpen();
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    this.listeners.clear();
+    this.store.backends.delete(this);
+  }
+
+  /** @internal Delivers an event of `source` to this instance's listeners. */
+  deliver(event: EventBody, source: MemoryBackend): void {
+    const full = { ...event, origin: source === this ? "local" : "external" } as StorageEvent;
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(full);
+      } catch {
+        // A failing listener must not break the mutation or other listeners.
+      }
+    }
+  }
+
+  // ---- helpers ----
+
+  private emit(event: EventBody): void {
+    for (const backend of [...this.store.backends]) backend.deliver(event, this);
+  }
+
+  private summary(note: StoredNote): NoteSummary {
+    return {
+      id: note.id,
+      rev: note.rev,
+      group: note.group,
+      size: note.facts.size,
+      modifiedAt: note.modifiedAt,
+      trashedAt: note.trashedAt,
+      frontmatter: note.facts.frontmatter,
+      metadata: note.facts.metadata,
+      textId: note.facts.textId,
+      readOnly: note.facts.readOnly,
+    };
+  }
+
+  private get(id: string): StoredNote {
+    const note = this.store.notes.get(normalizeId(id));
+    if (!note) throw new StorageError("not-found", "No such note.");
+    return note;
+  }
+
+  private checkRev(note: StoredNote, expectedRev: Rev | undefined): void {
+    if (expectedRev !== undefined && expectedRev !== note.rev) {
+      throw new StorageError("conflict", "The note changed since it was read.", note.rev);
+    }
+  }
+
+  private assertNotTrashed(note: StoredNote): void {
+    if (note.trashedAt !== null) throw new StorageError("trashed", "The note is in the trash.");
+  }
+
+  private touch(note: StoredNote): void {
+    note.rev = this.store.nextRev();
+    note.modifiedAt = this.now();
+  }
+
+  /** Ancestors-first list of the paths of `group` that do not exist yet; throws on a spelling clash. */
+  private planGroups(group: GroupPath): GroupPath[] {
+    if (group === "") return [];
+    const segments = group.split("/");
+    const missing: GroupPath[] = [];
+    for (let i = 1; i <= segments.length; i++) {
+      const path = segments.slice(0, i).join("/");
+      const existing = this.store.groups.get(groupKey(path));
+      if (existing === undefined) missing.push(path);
+      else if (existing !== path) {
+        throw new StorageError(
+          "already-exists",
+          "A group with this name exists in another spelling.",
+        );
+      }
+    }
+    return missing;
+  }
+
+  private ensureGroups(group: GroupPath): GroupPath[] {
+    const missing = this.planGroups(group);
+    for (const path of missing) this.store.groups.set(groupKey(path), path);
+    return missing;
+  }
+
+  private resolveSpelling(group: GroupPath): GroupPath {
+    if (group === "") return group;
+    const segments = group.split("/");
+    let resolved = "";
+    for (const segment of segments) {
+      const candidate = resolved === "" ? segment : `${resolved}/${segment}`;
+      resolved = this.store.groups.get(groupKey(candidate)) ?? candidate;
+    }
+    return resolved;
+  }
+
+  private assertBlobs(): void {
+    if (!this.capabilities.blobs)
+      throw new StorageError("unsupported", "Attachments are not supported.");
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new StorageError("unavailable", "The storage is closed.");
+  }
+}
