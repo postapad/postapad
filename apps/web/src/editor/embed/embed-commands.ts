@@ -20,12 +20,14 @@ import { decodeAttachmentText, insertEmbedEdit } from "./embed-model";
 const ACCEPT =
   "text/*,.txt,.md,.markdown,.csv,.tsv,.json,.log,.yaml,.yml,.xml,.ini,.toml,.cfg,.conf,.srt,.vtt,.tex";
 
-/** Whether a text file can be inserted into the open note now. */
+/** Whether a text file can be inserted into the open note now (a code note has no embeds). */
 export function canInsertTextFile(): boolean {
   const s = getBindingStatus();
   const b = currentBackend();
+  const ed = getActiveEditor();
   return (
-    getActiveEditor() !== null &&
+    ed !== null &&
+    !ed.isCodeMode() &&
     s.id !== null &&
     s.readOnly === null &&
     canWrite() &&
@@ -46,7 +48,14 @@ export async function insertTextFile(file: File): Promise<string | null> {
     setIoState({ error: t("io.error.readOnly", "Notes cannot be changed in this tab right now.") });
     return null;
   }
+  // The open note may change while the file is read or stored: never attach to one note and embed in another.
+  const stillOpen = () =>
+    getActiveEditor() === ed && getBindingStatus().id === id && canInsertTextFile();
   const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!stillOpen()) {
+    setIoState({ error: t("editor.embed.insertFailed", "The file could not be attached.") });
+    return null;
+  }
   if (decodeAttachmentText(bytes) === null) {
     setIoState({
       error: t("editor.embed.notText", "{name} is not a UTF-8 text file. Nothing was inserted.", {
@@ -58,8 +67,11 @@ export async function insertTextFile(file: File): Promise<string | null> {
   try {
     const existing = (await b.listBlobs(id)).map((i) => i.name);
     const name = uniqueAttachmentName(attachmentNameFor(file.name), existing);
+    if (!stillOpen()) throw new Error("the open note changed");
     await b.putBlob(id, name, bytes, { type: file.type || "text/plain" });
     if (ed.isComposing()) await ed.commitComposition();
+    // Stored but no longer the open note: the attachment is kept (never deleted implicitly), nothing is embedded.
+    if (!stillOpen()) throw new Error("the open note changed");
     ed.applyEdit(insertEmbedEdit(ed.getLineView(), ed.getSelection(), formatEmbed(name)));
     return name;
   } catch (err) {
