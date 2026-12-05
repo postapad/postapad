@@ -108,8 +108,10 @@ describe("computeFullPreview", () => {
   it("hides a setext underline and keeps a thematic break as a rule", () => {
     const text = "Title\n---\n\nabove\n\n---\n\nbelow\n";
     const specs = computeFullPreview(text);
-    expect(hidden(text, specs)).toEqual(["---", "---"]);
-    expect(specs.some((s) => s.type === "line" && s.cls === "cm-md-hr")).toBe(true);
+    // The underline line goes with its line break; the rule is a widget over its whole line.
+    expect(hidden(text, specs)).toEqual(["\n---"]);
+    expect(specs.filter((s) => s.type === "rule")).toEqual([{ type: "rule", from: 18, to: 21 }]);
+    expect(specs.some((s) => s.type === "line" && s.cls === "cm-md-hr")).toBe(false);
   });
   it("draws a table as one widget and no inline specs inside it", () => {
     const text = "a\n\n| **x** | y |\n| --- | --- |\n| 1 | 2 |\n";

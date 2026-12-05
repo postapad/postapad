@@ -10,11 +10,30 @@
 //   * Hidden ranges and widgets are atomic: the caret never stops inside a marker.
 import type { Tree } from "@lezer/common";
 import { splitNoteSource } from "@postapad/core";
-import { computeLivePreview, lineStarts, type InlineSpec, type LabelStyle } from "../live-preview";
+import {
+  computeLivePreview,
+  lineAt,
+  lineStarts,
+  type InlineSpec,
+  type LabelStyle,
+} from "../live-preview";
 import { markdownParser } from "../markdown";
 import { parseTable, type TableModel } from "./table";
 
-export type FullSpec = InlineSpec | { type: "table"; model: TableModel };
+export type FullSpec =
+  | InlineSpec
+  | { type: "table"; model: TableModel }
+  /** A thematic break: the whole line [from, to) is replaced by a rule widget. */
+  | { type: "rule"; from: number; to: number }
+  /** An image without alt text: [from, to) is replaced by a placeholder label (nothing is fetched). */
+  | { type: "image"; from: number; to: number };
+
+/** Line class of a quote line; the digit is the nesting depth (4 stands for 4 and deeper). */
+export const QUOTE_LINE_CLASS = "cm-full-q";
+/** Line class of an empty line (paragraph gap). */
+export const BLANK_LINE_CLASS = "cm-full-blank";
+/** Mark class of an image's alt text. */
+export const IMAGE_ALT_CLASS = "cm-full-image";
 
 /** Line class of the frontmatter lines in full mode. */
 export const META_LINE_CLASS = "cm-full-meta";
@@ -24,6 +43,8 @@ export function bodyStart(text: string): number {
   return text.length - splitNoteSource(text).body.length;
 }
 
+const DROPPED_LINE = /^cm-md-(?:codeblock|setext|hr)/;
+
 /** The full-mode view of `text`. Never depends on the selection, so the caret never reveals syntax. */
 export function computeFullPreview(
   text: string,
@@ -31,18 +52,65 @@ export function computeFullPreview(
   labels: readonly LabelStyle[] = [],
 ): FullSpec[] {
   const body = bodyStart(text);
+  const starts = lineStarts(text);
+  const lineEnd = (l: number) => (l + 1 < starts.length ? starts[l + 1]! - 1 : text.length);
   const tables: TableModel[] = [];
   const extra: FullSpec[] = [];
+  /** Quote nesting depth per line (the innermost quote seen last wins). */
+  const quoteDepth = new Map<number, number>();
+  let depth = 0;
+  /** Block ranges as [first line, last line]: code blocks (their blank lines stay as typed). */
+  const codeLines: Array<[number, number]> = [];
+  /** Line starts whose Formatted-mode line class is dropped here, and the rule ranges that replace a hide. */
+  const dropLines = new Set<number>();
+  const ruleHides = new Set<number>();
   tree.iterate({
     from: body,
+    leave(n) {
+      if (n.name === "Blockquote") depth--;
+    },
     enter(n) {
       if (n.to <= body && n.name !== "Document") return false;
       switch (n.name) {
+        case "Blockquote": {
+          depth++;
+          const a = lineAt(starts, n.from);
+          const b = lineAt(starts, Math.max(n.from, n.to - 1));
+          for (let l = a; l <= b; l++) quoteDepth.set(l, depth);
+          return true;
+        }
+        case "HorizontalRule": {
+          const l = lineAt(starts, n.from);
+          const at = starts[l]!;
+          // Only a rule on a line of its own (up to 3 spaces of indent) becomes a widget; one inside a quote or
+          // list item keeps its Formatted-mode look.
+          if (n.from >= body && /^ {0,3}$/.test(text.slice(at, n.from))) {
+            extra.push({ type: "rule", from: at, to: lineEnd(l) });
+            dropLines.add(at);
+            ruleHides.add(n.from);
+          }
+          return false;
+        }
         case "Table":
           if (n.from >= body) tables.push(parseTable(text, n.from, n.to));
           return false;
-        case "Link":
         case "Image": {
+          const marks = n.node.getChildren("LinkMark");
+          const open = marks[0];
+          const close = marks[1];
+          if (!open || !close) return false;
+          if (marks.length < 3) return true;
+          // "![alt](url)": the alt text stays (a placeholder box, nothing is fetched); an empty alt is replaced
+          // by a generic placeholder.
+          if (close.from === open.to) extra.push({ type: "image", from: n.from, to: n.to });
+          else {
+            extra.push({ type: "hide", from: n.from, to: open.to });
+            extra.push({ type: "mark", from: open.to, to: close.from, cls: IMAGE_ALT_CLASS });
+            extra.push({ type: "hide", from: close.from, to: n.to });
+          }
+          return false;
+        }
+        case "Link": {
           // "[text](url "title")": keep the text, hide the brackets and the destination.
           const marks = n.node.getChildren("LinkMark");
           const open = marks[0];
@@ -75,11 +143,50 @@ export function computeFullPreview(
         case "SetextHeading1":
         case "SetextHeading2": {
           const under = n.node.getChild("HeaderMark");
-          if (under) extra.push({ type: "hide", from: under.from, to: under.to });
+          if (under) {
+            // Collapse the underline line: from the end of the title line to the end of the underline line.
+            const l = lineAt(starts, under.from);
+            const at = starts[l]!;
+            if (l > 0 && at - 1 >= body) {
+              extra.push({ type: "hide", from: at - 1, to: lineEnd(l) });
+              dropLines.add(at);
+            } else extra.push({ type: "hide", from: under.from, to: under.to });
+          }
           return true;
         }
         case "FencedCode":
-        case "CodeBlock":
+        case "CodeBlock": {
+          const a = lineAt(starts, n.from);
+          const b = lineAt(starts, Math.max(n.from, n.to - 1));
+          codeLines.push([a, b]);
+          if (n.name === "FencedCode") {
+            // Collapse the fence lines (an opening fence with an info string stays as a label line; an empty
+            // block keeps its fences so the caret has somewhere to be).
+            const marks = n.node.getChildren("CodeMark");
+            const closed = marks.length >= 2 && lineAt(starts, marks[marks.length - 1]!.from) === b;
+            const first = a + 1;
+            const last = closed ? b - 1 : b;
+            const plain = (from: number, to: number) => /^\s*$/.test(text.slice(from, to));
+            if (
+              last >= first &&
+              n.from >= body &&
+              marks.length > 0 &&
+              plain(starts[a]!, marks[0]!.from) &&
+              (!closed || plain(starts[b]!, marks[marks.length - 1]!.from))
+            ) {
+              const hasInfo = n.node.getChild("CodeInfo") !== null;
+              if (!hasInfo) {
+                extra.push({ type: "hide", from: starts[a]!, to: starts[first]! });
+              }
+              if (closed) {
+                extra.push({ type: "hide", from: lineEnd(last), to: lineEnd(b) });
+                dropLines.add(starts[b]!);
+                extra.push({ type: "line", at: starts[last]!, cls: "cm-md-codeblock-last" });
+              }
+            }
+          }
+          return false;
+        }
         case "HTMLBlock":
         case "CommentBlock":
           return false;
@@ -114,8 +221,31 @@ export function computeFullPreview(
       if (at >= body) break;
       out.push({ type: "line", at, cls: META_LINE_CLASS });
     }
-  for (const s of computeLivePreview(text, [], tree, labels)) if (keep(s)) out.push(s);
+  for (const s of computeLivePreview(text, [], tree, labels)) {
+    if (!keep(s)) continue;
+    // Replaced by this model: Formatted-mode line classes of collapsed lines, the rule's rendering.
+    if (s.type === "line" && dropLines.has(s.at) && DROPPED_LINE.test(s.cls)) continue;
+    if (s.type === "hide" && ruleHides.has(s.from)) continue;
+    out.push(s);
+  }
   for (const s of extra) if (keep(s)) out.push(s);
+  // Quote bars per nesting level.
+  for (const [l, d] of quoteDepth) {
+    const at = starts[l]!;
+    if (at >= body && !lineInTable(at))
+      out.push({ type: "line", at, cls: `${QUOTE_LINE_CLASS}${Math.min(d, 4)}` });
+  }
+  // Blank lines (outside code blocks and tables): an empty line is a paragraph gap.
+  let c = 0;
+  for (let l = lineAt(starts, body); l < starts.length; l++) {
+    const at = starts[l]!;
+    if (at < body || lineEnd(l) > at) continue;
+    while (c < codeLines.length && codeLines[c]![1] < l) c++;
+    const code = codeLines[c];
+    if (code && code[0] <= l && l <= code[1]) continue;
+    if (!lineInTable(at) && !quoteDepth.has(l))
+      out.push({ type: "line", at, cls: BLANK_LINE_CLASS });
+  }
   for (const model of tables) out.push({ type: "table", model });
   return out;
 }
@@ -126,6 +256,7 @@ export function atomicRanges(specs: readonly FullSpec[]): Array<{ from: number; 
   for (const s of specs) {
     if (s.type === "hide" || s.type === "bullet" || s.type === "task")
       r.push({ from: s.from, to: s.to });
+    else if (s.type === "rule" || s.type === "image") r.push({ from: s.from, to: s.to });
     else if (s.type === "table") r.push({ from: s.model.from, to: s.model.to });
   }
   r.sort((a, b) => a.from - b.from || a.to - b.to);

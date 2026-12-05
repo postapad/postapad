@@ -6,6 +6,8 @@ import {
   type Backlink,
   type LinkSource,
   type NoteLink,
+  type NoteLinkTarget,
+  type Resolution,
   type Ulid,
 } from "@postapad/core";
 import type { NoteEntry } from "./model";
@@ -64,6 +66,11 @@ export function dropLinks(id: string): void {
 /** Links from other notes outside the trash that resolve to the note with this id. */
 export function backlinksOf(id: string): Backlink[] {
   return index.backlinks(id);
+}
+
+/** What a note link points at, as the index knows the notes now (`keys` are note ids). */
+export function resolveLink(target: NoteLinkTarget): Resolution {
+  return index.resolve(target);
 }
 
 /** Forget everything (tests, closing the store). */

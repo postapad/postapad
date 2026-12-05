@@ -18,7 +18,9 @@ import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "
 import { ensureSyntaxTree } from "@codemirror/language";
 import { labelDefsOf, refreshEffect, setLabelsEffect, type PreviewCtx } from "../cm-extensions";
 import { viewText } from "../doc-text";
+import { t } from "../../i18n";
 import { TaskWidget } from "../task-widget";
+import { linkAt, type LinkHit } from "./full-links";
 import { atomicRanges, computeFullPreview } from "./full-model";
 import type { TableModel } from "./table";
 import { TableWidget, focusTableCell, type TableLookup } from "./table-widget";
@@ -38,6 +40,42 @@ class BulletWidget extends WidgetType {
   }
 }
 
+/** A thematic break: a rule drawn across the line. A click selects the line, so Delete removes it. */
+class RuleWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const box = document.createElement("div");
+    box.className = "cm-full-rule";
+    box.appendChild(document.createElement("hr"));
+    box.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      view.focus();
+      const from = view.posAtDOM(box);
+      const line = view.state.doc.lineAt(from);
+      view.dispatch({ selection: { anchor: line.from, head: line.to } });
+    });
+    return box;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** Placeholder for an image without alt text. Nothing is fetched: the image is never loaded. */
+class ImageWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const s = document.createElement("span");
+    s.className = "cm-full-image";
+    s.textContent = t("editor.full.image", "Image");
+    return s;
+  }
+}
+
 /** Decorations, caret-skipping ranges and table models of the full-mode view. */
 export interface FullValue {
   deco: DecorationSet;
@@ -47,6 +85,8 @@ export interface FullValue {
 
 const bulletDeco = Decoration.replace({ widget: new BulletWidget() });
 const hideDeco = Decoration.replace({});
+const ruleDeco = Decoration.replace({ widget: new RuleWidget(), block: true });
+const imageDeco = Decoration.replace({ widget: new ImageWidget() });
 const atomicMark = Decoration.mark({});
 const markDecos = new Map<string, Decoration>();
 const markDeco = (cls: string) => {
@@ -75,6 +115,8 @@ function build(state: EditorState, lookup: TableLookup): FullValue {
       out.push(Decoration.replace({ widget, block: true }).range(s.model.from, s.model.to));
     } else if (s.to <= s.from) continue;
     else if (s.type === "hide") out.push(hideDeco.range(s.from, s.to));
+    else if (s.type === "rule") out.push(ruleDeco.range(s.from, s.to));
+    else if (s.type === "image") out.push(imageDeco.range(s.from, s.to));
     else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
     else if (s.type === "task")
       out.push(
@@ -142,11 +184,43 @@ function enterTable(field: StateField<FullValue>, key: ArrowKey) {
   };
 }
 
+/** What the editor does with a link the user clicked. */
+export type OpenLink = (hit: LinkHit) => void;
+
+/**
+ * A plain click on a link opens it (a drag that selects text does not). The app decides how: a note link opens that
+ * note, an outside link opens a new tab; this never navigates the editor's own window.
+ */
+function linkClicks(openLink: OpenLink): Extension {
+  return EditorView.domEventHandlers({
+    click(e, view) {
+      const target = e.target;
+      if (
+        e.button !== 0 ||
+        e.shiftKey ||
+        e.altKey ||
+        view.composing ||
+        !(target instanceof Element)
+      )
+        return false;
+      if (target.closest(".cm-full-table, .cm-full-table-wrap") || !view.state.selection.main.empty)
+        return false;
+      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+      const hit = linkAt(view.state, pos, target.closest(".cm-md-link") !== null);
+      if (!hit) return false;
+      e.preventDefault();
+      openLink(hit);
+      return true;
+    },
+  });
+}
+
 /** Full-mode extensions for one editor (pass the editor's own composition context). */
-export function fullModeExtensions(field: StateField<FullValue>): Extension {
+export function fullModeExtensions(field: StateField<FullValue>, openLink?: OpenLink): Extension {
   const keys: ArrowKey[] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"];
   return [
     field,
+    openLink ? linkClicks(openLink) : [],
     EditorView.editorAttributes.of({ class: FULL_MODE_CLASS }),
     Prec.high(keymap.of(keys.map((key) => ({ key, run: enterTable(field, key) })))),
   ];

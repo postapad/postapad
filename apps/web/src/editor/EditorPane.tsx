@@ -13,6 +13,7 @@ import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./
 import { activeFormats, type FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
+import { openLink } from "./open-link";
 import "./editor.css";
 
 /** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
@@ -52,6 +53,7 @@ export function EditorPane() {
           label: editorLabel(),
           placeholder: editorPlaceholder(),
           mode: getSettings().editorMode,
+          onOpenLink: openLink,
           onKeyDown: createTypingKeyHandler({
             mac: isMac,
             readOnly: () => getBindingStatus().readOnly !== null,

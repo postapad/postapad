@@ -348,6 +348,71 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
+/* Quote bars, one per nesting level (the Formatted-mode single bar is replaced). */
+.cm-full .cm-md-quote {
+  border-left: 0;
+  padding-left: calc(var(--space-3) + 12px * var(--qd, 1));
+  background-repeat: no-repeat;
+  --bar: linear-gradient(var(--border-strong), var(--border-strong));
+}
+.cm-full .cm-full-q1 {
+  --qd: 1;
+  background-image: var(--bar);
+  background-size: 3px 100%;
+}
+.cm-full .cm-full-q2 {
+  --qd: 2;
+  background-image: var(--bar), var(--bar);
+  background-size: 3px 100%;
+  background-position:
+    0 0,
+    12px 0;
+}
+.cm-full .cm-full-q3 {
+  --qd: 3;
+  background-image: var(--bar), var(--bar), var(--bar);
+  background-size: 3px 100%;
+  background-position:
+    0 0,
+    12px 0,
+    24px 0;
+}
+.cm-full .cm-full-q4 {
+  --qd: 4;
+  background-image: var(--bar), var(--bar), var(--bar), var(--bar);
+  background-size: 3px 100%;
+  background-position:
+    0 0,
+    12px 0,
+    24px 0,
+    36px 0;
+}
+/* Thematic break widget, blank lines, image placeholder. */
+.cm-full .cm-full-rule {
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+.cm-full .cm-full-rule hr {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+}
+.cm-full .cm-full-blank {
+  line-height: 0.7;
+}
+.cm-full .cm-full-image {
+  display: inline-block;
+  padding: 0 0.5em;
+  border: var(--border-w) dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+.cm-full .cm-full-image::before {
+  content: "A3 A0";
+}
+
 .cm-full .cm-md-link {
   color: var(--accent-text);
   text-decoration: underline;

@@ -66,6 +66,7 @@
   "editor.copiedAfterTrash": "This note was moved to the Trash elsewhere. Your latest text was saved as a new note.",
   "editor.dismiss": "Dismiss",
   "editor.formatReadOnly": "This note cannot be edited here (it was written by a newer version or is not valid text).",
+  "editor.full.image": "Image",
   "editor.label": "Note text",
   "editor.loadFailed": "The editor could not be loaded. Reload the page to try again.",
   "editor.missing": "This note was deleted permanently elsewhere, so it can no longer be saved here. Your text is kept. You can save it as a new note.",

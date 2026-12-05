@@ -322,5 +322,6 @@
   "split.readonly": "보기 전용입니다. 노트 자체는 바뀌지 않습니다.",
   "split.split": "나누기",
   "views.graph": "그래프",
-  "views.split": "나누기"
+  "views.split": "나누기",
+  "editor.full.image": "이미지"
 }

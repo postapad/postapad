@@ -36,7 +36,7 @@ import {
   toLineView,
   viewText,
 } from "./doc-text";
-import { fullModeExtensions, fullModeField } from "./full/full-extension";
+import { fullModeExtensions, fullModeField, type OpenLink } from "./full/full-extension";
 import { fullEditRules } from "./full/edit-rules-extension";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
 
@@ -46,6 +46,8 @@ export interface CmEditorOptions {
   mode: EditorMode;
   /** keydown in the capture phase on the editor wrapper (runs before CodeMirror, also during composition). */
   onKeyDown?: (e: KeyboardEvent, editor: CmEditor) => void;
+  /** A link was clicked in full mode (the app opens the note or the outside page). */
+  onOpenLink?: OpenLink;
 }
 
 const COMPOSITION_FALLBACK_MS = 300;
@@ -108,7 +110,8 @@ export class CmEditor implements EditorAdapter {
   private modeExtensions(mode: EditorMode) {
     if (mode === "formatted")
       return [this.preview, EditorView.editorAttributes.of({ class: "cm-formatted" })];
-    if (mode === "full") return [fullModeExtensions(this.full), this.editRules];
+    if (mode === "full")
+      return [fullModeExtensions(this.full, this.opts.onOpenLink), this.editRules];
     return [];
   }
 

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.34.0",
+    "date": "2026-12-05",
+    "en": "The WYSIWYG view draws nested quotes with one bar per level, hides the underline of a heading and the lines of a code fence, draws a horizontal rule as a line (click it to select it), and shows an image as a box with its description instead of loading it. Clicking a link now opens it: a link to another note opens that note in the app, and a web or email link opens in a new tab.",
+    "ko": "위지윅 보기에서 중첩된 인용을 단계마다 막대 하나로 그리고, 제목 밑줄과 코드 블록의 울타리 줄을 숨기며, 가로줄을 선으로 그립니다(클릭하면 선택됩니다). 이미지는 불러오지 않고 설명 글이 든 상자로 보여 줍니다. 링크를 클릭하면 열립니다. 다른 노트로 가는 링크는 앱에서 그 노트를 열고, 웹 또는 이메일 링크는 새 탭에서 열립니다."
+  },
+  {
     "version": "0.33.0",
     "date": "2026-12-05",
     "en": "Two new views open from the Notes menu, the sidebar and the command palette. The Graph view draws your notes as dots and the links between them as lines; filter it by group or topic, click a dot to open that note, or use the list next to it with the keyboard. With thousands of notes it shows one dot per group (choose a group to look inside) instead of slowing down. The Split view shows the open note cut into parts at its headings, or merged back into one text. It is only a view: the note file is never changed.",

@@ -1,3 +1,3 @@
 export * from "./store";
 export { registerNoteCommands } from "./commands";
-export { backlinksOf } from "./backlinks";
+export { backlinksOf, resolveLink } from "./backlinks";
