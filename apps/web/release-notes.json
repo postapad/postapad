@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.20.1",
+    "date": "2026-12-05",
+    "en": "When the browser's storage is full and the notes database cannot be opened, Postapad now says so (your notes are safe; free some space and reload) instead of showing an empty-looking list, and stays read-only. When an update of the database waits for other Postapad tabs, it asks you to close them.",
+    "ko": "브라우저 저장 공간이 가득 차 노트 데이터베이스를 열 수 없을 때, 빈 목록처럼 보이는 대신 그 사실을 알려 줍니다(노트는 안전하니 공간을 확보한 뒤 새로 고치세요). 이때는 읽기 전용으로 유지됩니다. 데이터베이스 업데이트가 다른 Postapad 탭 때문에 대기 중이면 그 탭을 닫으라고 안내합니다."
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-05",
     "en": "New Settings dialog (File menu, the command palette, or Ctrl+, / Cmd+,). Choose the theme, accent color, high contrast, text size, interface size, language, note sort order, editor view and the file names used when exporting. Changes apply at once, are kept after a reload, and every control works from the keyboard.",

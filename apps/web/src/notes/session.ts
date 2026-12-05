@@ -19,6 +19,10 @@ export interface SessionState {
   volatile: boolean;
   /** The database was closed for an upgrade elsewhere: reload. */
   needsReload: boolean;
+  /** The database exists but the browser's storage is full, so it could not be opened: read-only, empty list. */
+  storageFull: boolean;
+  /** An upgrade of the database waits for other Postapad tabs to close. */
+  upgradeBlocked: boolean;
   recovery: RecoveryResult | null;
 }
 
@@ -27,6 +31,8 @@ let state: SessionState = {
   otherTab: false,
   volatile: false,
   needsReload: false,
+  storageFull: false,
+  upgradeBlocked: false,
   recovery: null,
 };
 const listeners = new Set<() => void>();
@@ -44,7 +50,7 @@ export function subscribeSession(fn: () => void): () => void {
 export const isVaultWritable = (): boolean => state.writable;
 export const dismissRecovery = (): void => set({ recovery: null });
 
-/** The database belongs to a newer app version (see BackendHooks.onNewerVersion): never writable. */
+/** The database was left unopened (newer app version, or storage full): never writable, never recovered into. */
 let newerDatabase = false;
 
 const never = () => new Promise<void>(() => undefined);
@@ -107,6 +113,11 @@ export async function startSession(): Promise<void> {
   setBackendHooks({
     onVolatile: () => set({ volatile: true }),
     onVersionChange: () => set({ needsReload: true }),
+    onStorageFull: () => {
+      newerDatabase = true;
+      set({ storageFull: true });
+    },
+    onUpgradeBlocked: (blocked) => set({ upgradeBlocked: blocked }),
     onNewerVersion: () => {
       newerDatabase = true;
       set({ needsReload: true });

@@ -169,6 +169,11 @@ export interface IdbBackendOptions {
   readonly blobs?: BlobPlacement;
   /** Called after the database was closed because another tab upgrades or deletes it. */
   readonly onVersionChange?: () => void;
+  /**
+   * The open waits because another tab still holds an older connection (it is asked to close it). Called once
+   * per wait; the open then continues by itself, so a successful open ends the wait.
+   */
+  readonly onBlocked?: () => void;
 }
 
 function promisify<T>(request: IDBRequest<T>): Promise<T> {
@@ -199,6 +204,31 @@ export class NewerDatabaseError extends StorageError {
   constructor() {
     super("unavailable", "The database was upgraded by a newer app version.");
   }
+}
+
+/**
+ * `open` failed because the browser's storage quota is used up (typically while upgrading the database). The
+ * rolled-back older database and its notes are intact; they just cannot be opened until space is freed.
+ */
+export class StorageFullError extends StorageError {
+  constructor() {
+    super("unavailable", "The browser storage is full; the database could not be opened.");
+  }
+}
+
+/** The kinds of failure `IdbBackend.open` reports: see `classifyOpenError`. */
+export type OpenFailure = "newer-version" | "storage-full" | "other";
+
+/**
+ * Sorts an error from opening the database. A failed upgrade can surface as the request error itself or only as
+ * the error of the aborted version-change transaction, so both are looked at.
+ */
+export function classifyOpenError(error: unknown, transactionError?: unknown): OpenFailure {
+  const nameOf = (e: unknown) => (e as { name?: unknown } | null)?.name;
+  if (nameOf(error) === "VersionError") return "newer-version";
+  if (nameOf(error) === "QuotaExceededError" || nameOf(transactionError) === "QuotaExceededError")
+    return "storage-full";
+  return "other";
 }
 
 /** A summary row without its text row: never written that way; report it instead of inventing a text. */
@@ -413,18 +443,19 @@ export class IdbBackend implements StorageBackend {
     }
     // The OPFS probe runs alongside the database open (it never rejects; `null` = keep bytes in IndexedDB).
     const opfs = options.blobs === "idb" ? Promise.resolve(null) : openOpfsBlobStore(name);
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject: (kind: OpenFailure) => void) => {
       const request = indexedDB.open(name, DB_VERSION);
       request.onupgradeneeded = (e) =>
         upgradeSchema(request.result, request.transaction!, e.oldVersion);
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => undefined; // waits until the other tab closes its connection
+      request.onerror = () => reject(classifyOpenError(request.error, request.transaction?.error));
+      // The open continues once the other tab closes its connection; meanwhile tell the user.
+      request.onblocked = () => options.onBlocked?.();
     }).catch((error: unknown) => {
-      if ((error as { name?: unknown } | null)?.name === "VersionError") {
-        throw new NewerDatabaseError();
-      }
-      // Also a failed upgrade (e.g. storage full): it was rolled back, the older version is intact.
+      const kind = typeof error === "string" ? error : classifyOpenError(error);
+      if (kind === "newer-version") throw new NewerDatabaseError();
+      if (kind === "storage-full") throw new StorageFullError();
+      // Also another failed upgrade: it was rolled back, the older version is intact.
       throw new StorageError("unavailable", "The database could not be opened.");
     });
     return new IdbBackend(name, db, await opfs, options);

@@ -145,3 +145,74 @@ unsaved words
   expect(await pendingLeft(page, pendingId)).toBe(JSON.stringify({ text: pendingText, at: 1 }));
   expect((await databaseState(page)).version).toBe(99);
 });
+
+test("a full quota while opening shows the storage-full notice, read-only, mirror kept", async ({
+  page,
+  allowProblems,
+}) => {
+  allowProblems();
+  // Stands in for an upgrade that fails near the quota: opening the notes database ends in QuotaExceededError.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("failOpenWithQuota")) return;
+    const real = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name: string, version?: number) => {
+      if (name !== "postapad-notes") return real(name, version);
+      const request = {
+        error: new DOMException("full", "QuotaExceededError"),
+        transaction: null,
+      } as unknown as IDBOpenDBRequest;
+      setTimeout(() => request.onerror?.(new Event("error")), 0);
+      return request;
+    };
+  });
+  await page.goto("/");
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  const pendingId = ulid();
+  const pendingText = `---
+id: ${pendingId}
+postapad: 1
+---
+unsaved words
+`;
+  await page.evaluate(() => sessionStorage.setItem("failOpenWithQuota", "1"));
+  await start(page, pendingId, pendingText);
+
+  await expect(page.getByTestId("banner-storage-full")).toBeVisible();
+  await expect(page.getByTestId("banner-volatile")).toHaveCount(0);
+  await expect(page.getByTestId("banner-reload")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("new-note")).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByTestId("banner-recovery")).toHaveCount(0);
+  expect(await pendingLeft(page, pendingId)).toBe(JSON.stringify({ text: pendingText, at: 1 }));
+});
+
+test("an upgrade blocked by another tab asks to close it, then goes on by itself", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  await replaceDatabase(page, 1, []);
+  // Another tab of the same origin that still holds a version 1 connection and ignores `versionchange`.
+  const other = await page.context().newPage();
+  await other.goto("/theme-boot.js");
+  await other.evaluate(
+    (DB) =>
+      new Promise<void>((res, rej) => {
+        const r = indexedDB.open(DB, 1);
+        r.onsuccess = () => {
+          (globalThis as unknown as { held: IDBDatabase }).held = r.result;
+          res();
+        };
+        r.onerror = () => rej(r.error);
+      }),
+    DB,
+  );
+  await page.reload();
+  await expect(page.getByTestId("banner-upgrade-blocked")).toBeVisible();
+  await other.evaluate(() => (globalThis as unknown as { held: IDBDatabase }).held.close());
+  await expect(page.getByTestId("banner-upgrade-blocked")).toHaveCount(0);
+  await expect(page.getByTestId("banner-volatile")).toHaveCount(0);
+  await expect(page.getByTestId("new-note")).toHaveAttribute("aria-disabled", "false");
+  expect((await databaseState(page)).version).toBe(2);
+  await other.close();
+});

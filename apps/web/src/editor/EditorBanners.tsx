@@ -34,6 +34,34 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
         )}
       </p>,
     );
+  if (session.storageFull)
+    out.push(
+      <p
+        key="full"
+        class="editor-banner editor-banner--warn"
+        role="alert"
+        data-testid="banner-storage-full"
+      >
+        {t(
+          "editor.storageFull",
+          "Storage is full: your notes are safe but cannot be opened right now. Free some space on this device, then reload. Nothing can be changed until then.",
+        )}
+      </p>,
+    );
+  if (session.upgradeBlocked)
+    out.push(
+      <p
+        key="blocked"
+        class="editor-banner editor-banner--warn"
+        role="status"
+        data-testid="banner-upgrade-blocked"
+      >
+        {t(
+          "editor.upgradeBlocked",
+          "Close other Postapad tabs to finish the update. Your notes will open as soon as they are closed.",
+        )}
+      </p>,
+    );
   if (session.needsReload)
     out.push(
       <p

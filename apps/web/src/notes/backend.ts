@@ -3,7 +3,7 @@
 // (the session then tells the user nothing will be kept), or when the database belongs to a newer app version
 // (the session then asks for a reload and keeps the tab read-only).
 import { MemoryBackend, type StorageBackend } from "@postapad/core";
-import { IdbBackend, NewerDatabaseError } from "../storage/idb-backend";
+import { IdbBackend, NewerDatabaseError, StorageFullError } from "../storage/idb-backend";
 
 export interface BackendHooks {
   /** IndexedDB could not be opened; notes live in memory only. */
@@ -15,6 +15,10 @@ export interface BackendHooks {
    * this build must not use them. Reload to continue; the tab must not write.
    */
   onNewerVersion?: () => void;
+  /** The database is full to the quota and could not be opened (an upgrade rolled back): notes are safe, unopened. */
+  onStorageFull?: () => void;
+  /** The upgrade waits for other Postapad tabs to close their connection (`true`), until it goes on (`false`). */
+  onUpgradeBlocked?: (blocked: boolean) => void;
 }
 
 let hooks: BackendHooks = {};
@@ -24,11 +28,20 @@ export function setBackendHooks(next: BackendHooks): void {
 
 export async function createBackend(): Promise<StorageBackend> {
   try {
-    return await IdbBackend.open({ onVersionChange: () => hooks.onVersionChange?.() });
+    const db = await IdbBackend.open({
+      onVersionChange: () => hooks.onVersionChange?.(),
+      onBlocked: () => hooks.onUpgradeBlocked?.(true),
+    });
+    hooks.onUpgradeBlocked?.(false);
+    return db;
   } catch (err) {
+    hooks.onUpgradeBlocked?.(false);
     if (err instanceof NewerDatabaseError) {
       console.warn("The notes database belongs to a newer app version; reload", err);
       hooks.onNewerVersion?.();
+    } else if (err instanceof StorageFullError) {
+      console.warn("The browser storage is full; the notes database cannot be opened", err);
+      hooks.onStorageFull?.();
     } else {
       console.warn("IndexedDB is unavailable; notes will not be kept", err);
       hooks.onVolatile?.();
