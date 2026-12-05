@@ -12,6 +12,7 @@ import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
 import { LinkStrip } from "../embeds/LinkStrip";
 import { RevisionNotices } from "../revisions";
+import { BackToBoard } from "../board";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
@@ -202,6 +203,7 @@ export function EditorPane() {
 
   return (
     <div class="editor-wrap">
+      <BackToBoard />
       <EditorBanners binding={binding} />
       <RevisionNotices />
       <div

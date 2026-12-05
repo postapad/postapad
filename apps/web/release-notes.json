@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.57.0",
+    "date": "2026-12-06",
+    "en": "The sticky board is no longer tied to pinning. Any note can be put on it with Add to board (note menu in the sidebar, Notes menu or command palette) or by dragging it from the sidebar onto the board, and taken off with Remove from board; pinning only keeps a note at the top of the sidebar list. Stickers can be resized (corner handle, or Alt+arrow keys) and show as much of the note as fits, with headings, lists, checkboxes and emphasis. Select stickers with Shift/Ctrl+click or a rubber band, group them (Group, or the command palette) and a group moves together. Double-click a sticker (or press Enter) to open the note; Back to board above the editor (Ctrl/Cmd+Alt+B) returns to the board with its scroll and zoom. The board also has zoom buttons. Everything on the board stays on this device and is not stored in your notes.",
+    "ko": "스티커 보드가 더 이상 고정과 묶여 있지 않습니다. 어떤 노트든 보드에 추가(사이드바의 노트 메뉴, 노트 메뉴, 명령 팔레트)하거나 사이드바에서 보드로 끌어다 놓아 올릴 수 있고, 보드에서 빼기로 내릴 수 있습니다. 고정은 노트를 사이드바 목록 맨 위에 두는 역할만 합니다. 스티커는 크기를 바꿀 수 있고(모서리 손잡이 또는 Alt+방향키) 들어가는 만큼 노트 내용을 제목, 목록, 체크박스, 강조 서식과 함께 보여 줍니다. Shift/Ctrl+클릭이나 끌어서 선택한 스티커를 묶을 수 있고(묶기 또는 명령 팔레트), 묶음은 함께 움직입니다. 스티커를 더블클릭하거나 Enter를 누르면 노트가 열리고, 편집기 위의 보드로 돌아가기(Ctrl/Cmd+Alt+B)를 누르면 스크롤과 확대 상태 그대로 보드로 돌아옵니다. 보드에는 확대 버튼도 있습니다. 보드의 모든 내용은 이 기기에만 저장되며 노트에는 기록되지 않습니다."
+  },
+  {
     "version": "0.56.0",
     "date": "2026-12-06",
     "en": "Code in color. Fenced code blocks with a language (for example ```js or ```python, also inside quotes) are highlighted in every editor mode, and so is a code note whose language is set. JavaScript, TypeScript, Python, JSON, CSS, HTML, Markdown, Rust, shell, SQL, YAML, Java, C and C++ are included; each language loads only when a note shows it, and the text of the note is never changed. A code note is now explained where you turn it on: the Notes menu and the properties panel say what it does, the properties panel has a language picker, and the editor shows a Code note badge with a Turn off button.",

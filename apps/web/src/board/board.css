@@ -1,4 +1,4 @@
-/* Sticky board: an overlay on the editor pane. Card colours and shapes come from the note tokens. */
+/* Sticky board: an overlay on the editor pane. Sticker colours and shapes come from the note tokens. */
 .board-pane {
   position: absolute;
   inset: 0;
@@ -9,16 +9,33 @@
   color: var(--text);
 }
 .board-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
+.board-hint {
+  flex: 1;
+  min-width: 0;
+}
+.board-tools {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
 .board-canvas {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
+}
+.board-plane {
+  position: relative;
+  transform-origin: 0 0;
+  touch-action: none;
 }
 .board-empty {
   margin: var(--space-4);
@@ -26,8 +43,6 @@
 }
 .board-card {
   position: absolute;
-  width: 208px;
-  height: 176px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -44,8 +59,11 @@
   cursor: grabbing;
   box-shadow: var(--shadow-md);
 }
+.board-card[data-selected] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .board-card[data-shape="circle"] {
-  width: 176px;
   padding: 28px 24px;
   text-align: center;
 }
@@ -62,4 +80,98 @@
   overflow: hidden;
   font-size: var(--fs-sm);
   overflow-wrap: anywhere;
+}
+.board-card-body[data-clipped] {
+  mask-image: linear-gradient(#000 calc(100% - 1.5em), transparent);
+}
+.board-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    currentColor 50%,
+    currentColor 58%,
+    transparent 58%,
+    transparent 72%,
+    currentColor 72%,
+    currentColor 80%,
+    transparent 80%
+  );
+  opacity: 0.45;
+}
+.board-group {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  border: 2px dashed var(--border-strong, var(--border));
+  border-radius: var(--radius-md, 8px);
+  pointer-events: none;
+}
+.board-band {
+  position: absolute;
+  z-index: 100001;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  pointer-events: none;
+}
+/* Rendered preview of the note inside a sticker. */
+.pv {
+  display: flex;
+  gap: 0.35em;
+  margin: 0 0 0.15em;
+  line-height: 1.35;
+}
+.pv-heading {
+  font-weight: var(--fw-semibold);
+}
+.pv-heading[data-level="1"] {
+  font-size: 1.15em;
+}
+.pv-quote {
+  padding-left: 0.6em;
+  border-left: 3px solid currentColor;
+  opacity: 0.8;
+}
+.pv-code {
+  font-family: var(--font-mono, monospace);
+  white-space: pre-wrap;
+  opacity: 0.9;
+}
+.pv-mark {
+  flex: none;
+}
+.pv-text {
+  min-width: 0;
+}
+.pv-text[data-done] {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.r-b {
+  font-weight: var(--fw-semibold);
+}
+.r-i {
+  font-style: italic;
+}
+.r-s {
+  text-decoration: line-through;
+}
+.r-c {
+  font-family: var(--font-mono, monospace);
+}
+/* The way back above the editor. */
+.board-back {
+  display: flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.board-back .icon {
+  transform: rotate(180deg);
 }

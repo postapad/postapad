@@ -1,9 +1,16 @@
 // Pure, DOM-free layout of the sticky board: card size, default places, moving, clamping, stacking order and
 // the pruning rule. Positions are per device, never stored in note files; nothing here touches a note.
 
+import { parseGroups, type Groups } from "./groups";
+
 export const CARD_W = 208;
 export const CARD_H = 176;
 export const GAP = 16;
+export const MIN_W = 120;
+export const MIN_H = 96;
+export const MAX_W = 640;
+export const MAX_H = 640;
+export const CIRCLE_SIZE = 176;
 export const STEP = 16;
 export const BIG_STEP = 64;
 /** Pointer movement (px) before a press counts as a drag rather than a click. */
@@ -16,6 +23,9 @@ export interface Pos {
   x: number;
   y: number;
   z: number;
+  /** Size set by resizing; a card without one has the default size of its shape. */
+  w?: number;
+  h?: number;
 }
 export type Positions = Record<string, Pos>;
 export interface Area {
@@ -84,7 +94,7 @@ export function bringToFront(
   )
     return stored;
   const z = topZ(stored) + 1;
-  const next = { ...stored, [id]: { x: cur?.x ?? at.x, y: cur?.y ?? at.y, z } };
+  const next = { ...stored, [id]: { ...cur, x: cur?.x ?? at.x, y: cur?.y ?? at.y, z } };
   return z > Z_LIMIT ? renumber(next) : next;
 }
 
@@ -97,8 +107,122 @@ export function placeCard(
 ): Positions {
   const c = clampPos(to, area);
   const z = Math.max(stored[id]?.z ?? 0, topZ(stored)) + (stored[id]?.z === topZ(stored) ? 0 : 1);
-  const next = { ...stored, [id]: { ...c, z } };
+  const next = { ...stored, [id]: { ...stored[id], ...c, z } };
   return z > Z_LIMIT ? renumber(next) : next;
+}
+
+/** The size a card has: its own (after resizing) or the default of its shape. */
+export function sizeOf(p: Pos | undefined, shape?: string): { w: number; h: number } {
+  const circle = shape === "circle";
+  return {
+    w: p?.w ?? (circle ? CIRCLE_SIZE : CARD_W),
+    h: p?.h ?? (circle ? CIRCLE_SIZE : CARD_H),
+  };
+}
+
+export function clampSize(s: { w: number; h: number }): { w: number; h: number } {
+  return {
+    w: Math.round(Math.min(Math.max(s.w, MIN_W), MAX_W)),
+    h: Math.round(Math.min(Math.max(s.h, MIN_H), MAX_H)),
+  };
+}
+
+/** Gives a card a size (clamped); its place and stacking order stay. */
+export function resizeCard(
+  stored: Positions,
+  id: string,
+  to: { w: number; h: number },
+  at: { x: number; y: number },
+): Positions {
+  const cur = stored[id];
+  const c = clampSize(to);
+  if (cur && cur.w === c.w && cur.h === c.h) return stored;
+  return { ...stored, [id]: { x: cur?.x ?? at.x, y: cur?.y ?? at.y, z: cur?.z ?? 0, ...c } };
+}
+
+/** The size after Alt+arrow keys (Shift = larger step), or null for any other key. */
+export function keyResize(
+  key: string,
+  shift: boolean,
+  from: { w: number; h: number },
+): { w: number; h: number } | null {
+  const d = ARROWS[key];
+  if (!d) return null;
+  const s = shift ? BIG_STEP : STEP;
+  return clampSize({ w: from.w + d[0] * s, h: from.h + d[1] * s });
+}
+
+/** A move by (dx, dy) of several cards at once: the shared delta is cut so that none leaves the board. */
+export function clampDelta(
+  stored: Positions,
+  ids: readonly string[],
+  dx: number,
+  dy: number,
+): { dx: number; dy: number } {
+  let minX = Infinity;
+  let minY = Infinity;
+  for (const id of ids) {
+    const p = stored[id];
+    if (!p) continue;
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+  }
+  if (minX === Infinity) return { dx: 0, dy: 0 };
+  return { dx: Math.round(Math.max(dx, -minX)), dy: Math.round(Math.max(dy, -minY)) };
+}
+
+/** Moves several cards together by the same delta and puts them on top, keeping their stacking order. */
+export function moveSet(
+  stored: Positions,
+  ids: readonly string[],
+  dx: number,
+  dy: number,
+): Positions {
+  const present = ids.filter((id) => stored[id]);
+  if (present.length === 0) return stored;
+  const d = clampDelta(stored, present, dx, dy);
+  const next = { ...stored };
+  let z = topZ(stored);
+  present
+    .sort((a, b) => stored[a]!.z - stored[b]!.z || (a < b ? -1 : 1))
+    .forEach((id) => {
+      const p = stored[id]!;
+      next[id] = {
+        ...p,
+        x: Math.min(p.x + d.dx, MAX_COORD),
+        y: Math.min(p.y + d.dy, MAX_COORD),
+        z: ++z,
+      };
+    });
+  return z > Z_LIMIT ? renumber(next) : next;
+}
+
+/** The first place of the default grid where a card of the default size overlaps no placed card. */
+export function freeSlot(stored: Positions, areaWidth: number | null): { x: number; y: number } {
+  const area = areaWidth === null ? null : { width: areaWidth, height: 0 };
+  const rects = Object.values(stored).map((p) => ({ ...p, ...sizeOf(p) }));
+  for (let i = 0; i < 10000; i++) {
+    const c = defaultPos(i, area);
+    const hit = rects.some(
+      (r) => c.x < r.x + r.w && c.x + CARD_W > r.x && c.y < r.y + r.h && c.y + CARD_H > r.y,
+    );
+    if (!hit) return c;
+  }
+  return defaultPos(0, area);
+}
+
+/** Adds a card with a free place on top; an existing card is left as it is. */
+export function addCard(stored: Positions, id: string, areaWidth: number | null): Positions {
+  if (stored[id]) return stored;
+  const next = { ...stored, [id]: { ...freeSlot(stored, areaWidth), z: topZ(stored) + 1 } };
+  return topZ(next) > Z_LIMIT ? renumber(next) : next;
+}
+
+export function removeCard(stored: Positions, id: string): Positions {
+  if (!stored[id]) return stored;
+  const next = { ...stored };
+  delete next[id];
+  return next;
 }
 
 const ARROWS: Record<string, [number, number]> = {
@@ -135,7 +259,7 @@ export function pruneMissing(stored: Positions, existing: ReadonlySet<string>): 
 }
 
 // ---- stored form ----
-export const POSITIONS_VERSION = 1;
+export const LAYOUT_VERSION = 2;
 
 /** Reads the stored JSON field by field; anything unusable is dropped, never thrown. */
 export function parsePositions(raw: string | null | undefined): Positions {
@@ -156,10 +280,31 @@ export function parsePositions(raw: string | null | undefined): Positions {
     if (!finite(x) || !finite(y)) continue;
     const c = clampPos({ x, y }, null);
     out[id] = { ...c, z: finite(z) ? Math.min(Math.max(Math.round(z), 0), Z_LIMIT * 2) : 0 };
+    const { w, h } = p as Record<string, unknown>;
+    if (finite(w) && finite(h)) Object.assign(out[id]!, clampSize({ w, h }));
   }
   return out;
 }
 
-export function serializePositions(p: Positions): string {
-  return JSON.stringify({ v: POSITIONS_VERSION, items: p });
+/** What the board keeps on this device: the cards on it (with places and sizes) and the groups of cards. */
+export interface Layout {
+  items: Positions;
+  groups: Groups;
+}
+export const EMPTY_LAYOUT: Layout = { items: {}, groups: {} };
+
+export function parseLayout(raw: string | null | undefined): Layout {
+  if (!raw) return EMPTY_LAYOUT;
+  const items = parsePositions(raw);
+  let groups: Groups = {};
+  try {
+    groups = parseGroups((JSON.parse(raw) as { groups?: unknown }).groups, items);
+  } catch {
+    // unusable groups are dropped
+  }
+  return { items, groups };
+}
+
+export function serializeLayout(l: Layout): string {
+  return JSON.stringify({ v: LAYOUT_VERSION, items: l.items, groups: l.groups });
 }

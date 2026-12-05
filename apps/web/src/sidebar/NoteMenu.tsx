@@ -2,13 +2,15 @@
 // level; nothing is deleted).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
+import { boardAvailable } from "../board/device";
+import { addToBoard, positionStore, removeFromBoard } from "../board/store";
 import { canWrite, moveNote } from "../notes/store";
 import { requestMoveNote } from "./moveNote";
 import { onNoteMenuRequest, type NoteMenuRequest } from "./noteMenuRequest";
 import "./sidebar.css";
 
 const MENU_WIDTH = 220;
-const MENU_HEIGHT = 90;
+const MENU_HEIGHT = 130;
 
 export function NoteMenu() {
   useLang();
@@ -35,7 +37,9 @@ export function NoteMenu() {
     setReq(null);
     req.opener?.focus();
   };
-  const items: [string, string, () => void, boolean][] = [
+  // [test id, label, action, shown, needs a writable note]
+  const onBoard = positionStore().has(req.id);
+  const items: [string, string, () => void, boolean, boolean][] = [
     [
       "note-menu-move",
       t("group.moveNote", "Move note to group…"),
@@ -46,12 +50,24 @@ export function NoteMenu() {
           opener: req.opener,
         }),
       true,
+      true,
     ],
     [
       "note-menu-ungroup",
       t("group.removeFromGroup", "Remove from group"),
       () => void moveNote(req.id, "").catch((err) => console.warn("note action failed", err)),
       req.group !== "",
+      true,
+    ],
+    // The board is per device, not a change of the note: it works in a read-only window too.
+    [
+      "note-menu-board",
+      onBoard
+        ? t("cmd.note.removeFromBoard", "Remove from board")
+        : t("cmd.note.addToBoard", "Add to board"),
+      () => (onBoard ? removeFromBoard(req.id) : addToBoard(req.id)),
+      boardAvailable(),
+      false,
     ],
   ];
   return (
@@ -82,17 +98,17 @@ export function NoteMenu() {
     >
       {items
         .filter(([, , , shown]) => shown)
-        .map(([id, text, go]) => (
+        .map(([id, text, go, , needsWrite]) => (
           <button
             key={id}
             type="button"
             role="menuitem"
             class="menu-item"
             data-testid={id}
-            aria-disabled={!writable}
+            aria-disabled={needsWrite && !writable}
             onClick={() => {
               setReq(null);
-              if (writable) go();
+              if (!needsWrite || writable) go();
             }}
           >
             <span class="menu-label">{text}</span>
