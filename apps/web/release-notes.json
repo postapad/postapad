@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.50.0",
+    "date": "2026-12-05",
+    "en": "A note's \"updated\" time now follows your edits to its text. It is set once when you finish editing: when you pause typing for about 10 seconds, leave the editor, switch notes, hide or close the page, or press Ctrl+S (Cmd+S on Mac). It is not rewritten on every autosave, never in the middle of typing Korean or other IME input, and typing something and deleting it again leaves it unchanged. Only that time changes in the note's header; your cursor and undo history stay as they were.",
+    "ko": "이제 노트 본문을 고치면 노트의 '수정 시각(updated)'이 갱신됩니다. 편집을 마칠 때 한 번만 기록합니다. 10초쯤 입력을 멈추거나, 편집기를 벗어나거나, 다른 노트로 바꾸거나, 페이지를 숨기거나 닫거나, Ctrl+S(Mac은 Cmd+S)를 누를 때입니다. 자동 저장할 때마다 다시 쓰지 않고, 한글 등 IME 입력 도중에는 기록하지 않으며, 입력했다가 다시 지운 경우에는 바뀌지 않습니다. 노트 머리글에서는 이 시각만 바뀌고, 커서와 실행 취소 기록은 그대로입니다."
+  },
+  {
     "version": "0.49.0",
     "date": "2026-12-05",
     "en": "You can now attach any file to a note: choose Insert > Attach file, use the paperclip button above the editor or the command palette, or drop files onto the editor. Text files still appear in an editable box; other files appear as a small chip with the file name and size. Double-click a chip (or press Enter on it, or use its right-click menu > Open) to open it in its own window: images and PDFs open in the browser's viewer, and other files offer Save as. SVG and HTML files are never opened, only saved, because they can run code. The file is stored with the note exactly as it was, and removing the chip from the text keeps the file.",

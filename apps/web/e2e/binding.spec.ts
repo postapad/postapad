@@ -57,6 +57,17 @@ async function newNote(page: Page): Promise<string> {
 }
 const waitSaved = (page: Page, id: string, text: string) =>
   expect.poll(async () => body(await stored(page, id))).toBe(text);
+/**
+ * Ends the edit session (blur), which may set the frontmatter `updated` value, and waits until that write is
+ * stored, so the stored text read next is final (a reload then writes nothing).
+ */
+async function settle(page: Page, id: string): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(200);
+  await expect
+    .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
+    .toBeNull();
+}
 
 test("typed text (Korean included) survives a reload byte-exact", async ({ page }) => {
   await open(page);
@@ -64,6 +75,7 @@ test("typed text (Korean included) survives a reload byte-exact", async ({ page 
   await content(page).click();
   await type(page, "안녕하세요 Hello");
   await waitSaved(page, id, "안녕하세요 Hello");
+  await settle(page, id);
   const full = await stored(page, id);
   expect(full.startsWith("---\n")).toBe(true);
   expect(await editorValue(page)).toBe("안녕하세요 Hello"); // (the hook shows the body)
@@ -184,6 +196,7 @@ for (const [name, at, expected] of [
     await expect
       .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
       .toBeNull();
+    await settle(page, id); // the reload must not end the edit session after the entry below is written
     const full = await stored(page, id);
     const text = full.slice(0, full.length - "base".length) + expected;
     // "old": the mirror names a base rev the stored note no longer has (its timestamp claims to be newer).

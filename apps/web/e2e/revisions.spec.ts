@@ -48,6 +48,17 @@ async function newNote(page: Page): Promise<string> {
 }
 const waitSaved = (page: Page, id: string, text: string) =>
   expect.poll(async () => body(await stored(page, id))).toBe(text);
+/**
+ * Ends the edit session (blur), which may set the frontmatter `updated` value, and waits until that write is
+ * stored, so the stored text read next is final.
+ */
+async function settle(page: Page, id: string): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(200);
+  await expect
+    .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
+    .toBeNull();
+}
 
 async function openHistory(page: Page) {
   await page.getByTestId("menu-notes").click();
@@ -63,6 +74,7 @@ test("a snapshot, its diff and a restore keep every version byte-exact", async (
   await content(page).click();
   await type(page, "첫 줄 first");
   await waitSaved(page, id, "첫 줄 first");
+  await settle(page, id); // the dialog takes the focus: the edit session ends first
   const v1 = await stored(page, id);
 
   let dialog = await openHistory(page);
@@ -83,16 +95,21 @@ test("a snapshot, its diff and a restore keep every version byte-exact", async (
   await page.keyboard.press("Enter");
   await type(page, "둘째 second");
   await waitSaved(page, id, "첫 줄 first\n둘째 second");
+  await settle(page, id);
   const v2 = await stored(page, id);
+
+  // The edit session also set the frontmatter `updated` line, unless it ended within the same second.
+  const updatedLine = (t: string) => /^updated: .*$/m.exec(t)?.[0];
+  const stamped = updatedLine(v2) !== updatedLine(v1) ? 1 : 0;
 
   dialog = await openHistory(page);
   const diff = dialog.getByTestId("history-diff");
-  await expect(diff.locator("ins")).toHaveCount(2);
-  await expect(diff.locator("del")).toHaveCount(1);
+  await expect(diff.locator("ins")).toHaveCount(2 + stamped);
+  await expect(diff.locator("del")).toHaveCount(1 + stamped);
   await expect(diff.locator("ins").last()).toContainText("둘째 second");
-  await expect(diff.locator("del")).toContainText("no line break"); // the old last line had none
+  await expect(diff.locator("del").last()).toContainText("no line break"); // the old last line had none
   await expect(dialog.getByTestId("history-diff-stats")).toHaveText(
-    "2 lines added, 1 lines removed",
+    `${2 + stamped} lines added, ${1 + stamped} lines removed`,
   );
 
   await dialog.getByTestId("history-restore").click();
@@ -141,6 +158,7 @@ test("automatic snapshots follow the per-note switch and the settings switch", a
   await page.keyboard.press("End");
   await type(page, " now tracked");
   await waitSaved(page, id, "not tracked now tracked");
+  await settle(page, id); // the snapshot then holds the final text
   await expect.poll(pending).toEqual([]);
   dialog = await openHistory(page);
   await expect(dialog.getByTestId("history-rev-0")).toHaveAttribute("data-reason", "auto");

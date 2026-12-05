@@ -47,6 +47,17 @@ async function writeNote(page: Page, text: string): Promise<string> {
   await expect.poll(async () => body(await stored(page, id))).toBe(text);
   return id;
 }
+/**
+ * Ends the edit session (blur), which may set the frontmatter `updated` value, and waits until that write is
+ * stored, so the stored text read next is final.
+ */
+async function settle(page: Page, id: string): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(200);
+  await expect
+    .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
+    .toBeNull();
+}
 async function fileMenu(page: Page, item: RegExp) {
   await page.getByRole("menuitem", { name: "File" }).click();
   await page.getByRole("menuitem", { name: item }).click();
@@ -55,6 +66,7 @@ async function fileMenu(page: Page, item: RegExp) {
 test("create, edit, reload: the content persists byte-exact", async ({ page }) => {
   await open(page);
   const id = await writeNote(page, "첫 메모 first memo");
+  await settle(page, id);
   const full = await stored(page, id);
   await page.reload();
   await page.waitForFunction(() => "__postapadTest" in globalThis && "__postapadEditor" in window);
@@ -71,6 +83,7 @@ test("export all as a zip, import the notes into a fresh profile: byte-equal", a
   await open(page);
   const a = await writeNote(page, "장보기 우유 계란");
   const b = await writeNote(page, "plan\nsecond line");
+  await settle(page, b); // the menu takes the focus: the edit session ends before the export
   const original = new Map([
     [a, await stored(page, a)],
     [b, await stored(page, b)],

@@ -14,6 +14,12 @@
 //   (or nothing) changed elsewhere the edit is applied on top of it; otherwise the editor stops and the user
 //   chooses which version stays here. The other one is saved as a new note, so no version is dropped.
 // * A tab that becomes writable (the other tab closed) re-reads the open note before editing is enabled.
+// * The frontmatter `updated` value is set when an edit session ends, not by every debounced save: after a pause
+//   in typing (idle), on blur, when the page is hidden or going away, on a note switch and on an explicit save. It
+//   is set only if the body differs from the body the current `updated` value describes (typing and deleting the
+//   same text changes nothing), never during an IME composition (a blur during one waits for compositionend), and
+//   only that value's bytes change. The new frontmatter is shown in place like any metadata change, so the caret
+//   and the undo history stay.
 import { StorageError, type NoteRecord } from "@postapad/core";
 import { requestPersistentStorage } from "../pwa/offline";
 import { copyTitle, createCopy } from "../notes/recovery";
@@ -35,6 +41,7 @@ import type { EditorAdapter } from "./adapter";
 import { editorPrefix, joinNote, splitForEditor } from "./note-split";
 import { isCodeText } from "./code-mode";
 import { lineOffset, subscribeReveal, takeReveal } from "./reveal";
+import { nowStamp, stampPrefix, updatedRaw } from "./updated-stamp";
 
 export type ReadOnlyReason =
   "none-selected" | "loading" | "trashed" | "format" | "other-tab" | "conflict" | "missing";
@@ -107,6 +114,14 @@ class Deferred extends Error {}
 
 const RETRY_MS = 5000;
 const COMPOSING_RETRY_MS = 500;
+/** A pause in typing this long ends an edit session (the frontmatter `updated` value is set). */
+export const IDLE_STAMP_MS = 10_000;
+
+export interface NoteBindingOptions {
+  /** Clock for the `updated` value (tests). */
+  now?: () => Date;
+  idleMs?: number;
+}
 
 export class NoteBinding {
   private id: string | null = null;
@@ -137,8 +152,20 @@ export class NoteBinding {
   private readonly offs: Array<() => void> = [];
   private readonly scheduler: SaveScheduler;
   private disposed = false;
+  /** Per note: the body that its stored `updated` value describes (the body at load or at the last stamp). */
+  private readonly stamped = new Map<string, string>();
+  /** Notes whose next write ends an edit session: it sets `updated` (if the body changed). */
+  private readonly stampWanted = new Set<string>();
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly now: () => Date;
+  private readonly idleMs: number;
 
-  constructor(private readonly editor: EditorAdapter) {
+  constructor(
+    private readonly editor: EditorAdapter,
+    options: NoteBindingOptions = {},
+  ) {
+    this.now = options.now ?? (() => new Date());
+    this.idleMs = options.idleMs ?? IDLE_STAMP_MS;
     this.scheduler = new SaveScheduler({
       write: (id, text) => this.persist(id, text),
       onError: (id, err) => this.onSaveError(id, err),
@@ -147,13 +174,14 @@ export class NoteBinding {
     this.wasWritable = isVaultWritable();
     this.offs.push(this.bindPageEvents());
     this.offs.push(editor.onChange((value) => this.onEdit(value)));
+    this.offs.push(editor.onFocusChange((focused) => this.onFocus(focused)));
     this.offs.push(subscribeNotes(() => this.onStore()));
     this.offs.push(subscribeSession(() => this.onSession()));
     this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
     // Store actions on a note (trash, metadata) first write what is pending for it.
     setBeforeChange((id) => this.flushNow(id));
     this.offs.push(() => setBeforeChange(null));
-    setSaveNow(() => this.flushNow());
+    setSaveNow(() => this.flush()); // an explicit save also ends the edit session
     this.offs.push(() => setSaveNow(null));
     editor.setReadOnly(true);
     this.onStore();
@@ -162,17 +190,20 @@ export class NoteBinding {
   /** Flush what can be flushed and stop. Unwritten text stays in the localStorage mirror. */
   dispose(): void {
     if (this.disposed) return;
+    this.markStamp(this.id);
     this.disposed = true;
     void this.flushNow();
     this.scheduler.dispose();
     if (this.retry) clearTimeout(this.retry);
+    if (this.idleTimer) clearTimeout(this.idleTimer);
     this.later.forEach((t) => clearTimeout(t));
     this.offs.forEach((f) => f());
     setStatus({ ...initial });
   }
 
-  /** Writes any pending text now (menus that leave the page, tests). */
+  /** Writes any pending text now and ends the edit session of the open note (save command, tests). */
   flush(): Promise<void> {
+    this.markStamp(this.id);
     return this.flushNow();
   }
 
@@ -186,7 +217,10 @@ export class NoteBinding {
 
   private bindPageEvents(): () => void {
     if (typeof document === "undefined" || typeof window === "undefined") return () => undefined;
-    const onHide = () => void this.flushNow();
+    const onHide = () => {
+      this.markStamp(this.id);
+      void this.flushNow();
+    };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") onHide();
     };
@@ -199,7 +233,7 @@ export class NoteBinding {
   }
 
   /** Runs `fn` shortly (one pending timer per key; used while a composition blocks a save or an update). */
-  private soon(key: "store" | "prefix" | "save", fn: () => void): void {
+  private soon(key: "store" | "prefix" | "save" | "stamp", fn: () => void): void {
     if (this.later.has(key) || this.disposed) return;
     this.later.set(
       key,
@@ -333,6 +367,8 @@ export class NoteBinding {
       if (prev !== null) {
         await this.editor.commitComposition();
         this.editor.setReadOnly(true); // nothing can be typed into the old note while we switch
+        this.clearIdle();
+        this.markStamp(prev);
         await this.flushNow(prev);
         if (seq !== this.seq) return;
       }
@@ -365,7 +401,9 @@ export class NoteBinding {
         shown = joinNote(prefix, pending.body);
       } else {
         this.known.set(rec.id, { rev: rec.rev, prefix, body });
+        this.stamped.set(rec.id, body); // the stored `updated` describes the stored body
       }
+      if (!this.stamped.has(rec.id)) this.stamped.set(rec.id, body);
       this.show(rec, shown, shownPrefix, null);
       if (this.scheduler.hasPending(rec.id)) void this.scheduler.flush(rec.id);
     } finally {
@@ -451,6 +489,10 @@ export class NoteBinding {
     const k = this.known.get(id);
     if (k && k.rev === rec.rev) return;
     const { prefix, body } = splitForEditor(rec.text);
+    // A body written elsewhere, or a metadata change that set `updated` (pin, colour...), is already described
+    // by the stored `updated`: no session of ours has to set it again.
+    if (!k || k.body !== body || updatedRaw(k.prefix) !== updatedRaw(prefix))
+      this.stamped.set(id, body);
     this.known.set(id, { rev: rec.rev, prefix, body });
     if (body === this.editorBody()) this.adoptPrefix(prefix);
     else if (rec.text !== this.editor.getValue()) this.replaceText(rec.text, prefix);
@@ -510,6 +552,77 @@ export class NoteBinding {
     const body = this.editorBody(value);
     this.parts.set(id, { prefix: k.prefix, body });
     this.scheduler.schedule(id, joinNote(k.prefix, body));
+    this.armIdle();
+  }
+
+  // ---- edit sessions: the frontmatter `updated` value ----
+
+  /** The body that is (or is about to be) stored for `id`. */
+  private latestBody(id: string): string | undefined {
+    const p = this.parts.get(id);
+    if (p && this.scheduler.hasPending(id)) return p.body;
+    return this.known.get(id)?.body;
+  }
+
+  /**
+   * Ends the edit session of `id`: its next write sets `updated`, if the body differs from the one the stored
+   * value describes. A write is scheduled when nothing is pending. Never during a composition: the session then
+   * ends at the next flush point after it.
+   */
+  private markStamp(id: string | null): void {
+    if (id === null || this.disposed || !isVaultWritable()) return;
+    if (this.conflicts.has(id) || this.missing.has(id)) return;
+    if (id === this.id && this.editor.isComposing()) return;
+    const k = this.known.get(id);
+    const body = this.latestBody(id);
+    if (!k || body === undefined || body === (this.stamped.get(id) ?? body)) return;
+    this.stampWanted.add(id);
+    if (!this.scheduler.hasPending(id)) this.scheduler.schedule(id, joinNote(k.prefix, body));
+  }
+
+  private clearIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  private armIdle(ms = this.idleMs): void {
+    this.clearIdle();
+    if (this.disposed) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      const id = this.id;
+      if (id === null || this.disposed) return;
+      if (this.editor.isComposing()) return this.armIdle(COMPOSING_RETRY_MS);
+      this.markStamp(id);
+      void this.scheduler.flush(id);
+    }, ms);
+  }
+
+  /** Blur ends the edit session; during a composition it waits for compositionend (unless focus came back). */
+  private onFocus(focused: boolean): void {
+    const id = this.id;
+    if (focused || id === null || this.disposed) return;
+    if (this.editor.isComposing()) {
+      this.soon("stamp", () => {
+        if (!this.editor.hasFocus()) this.onFocus(false);
+      });
+      return;
+    }
+    this.markStamp(id);
+    void this.scheduler.flush(id);
+  }
+
+  /** `prefix` with `updated` set now, when this write ends an edit session whose body changed. */
+  private stampFor(id: string, prefix: string, body: string): string {
+    if (!this.stampWanted.has(id) || body === this.stamped.get(id)) return prefix;
+    return stampPrefix(prefix, nowStamp(this.now)) ?? prefix;
+  }
+
+  /** After a successful write of `body` for `id`: the edit session it ended (if any) is done. */
+  private stampDone(id: string, body: string, ended: boolean): void {
+    if (!ended) return;
+    this.stampWanted.delete(id);
+    this.stamped.set(id, body);
   }
 
   private async persist(id: string, text: string): Promise<void> {
@@ -519,18 +632,27 @@ export class NoteBinding {
     const k = this.known.get(id);
     if (!k) throw new Error("note was never loaded");
     const mine = this.partsOf(id, text);
+    // This write ends an edit session (sets `updated`) unless a composition is in progress: then a later one does.
+    const ends = this.stampWanted.has(id) && !(id === this.id && this.editor.isComposing());
     // The prefix of the base version, even if the text was scheduled on an older one (a merge moved the base).
-    const out = joinNote(k.prefix, mine.body);
+    const prefix = ends ? this.stampFor(id, k.prefix, mine.body) : k.prefix;
+    const out = joinNote(prefix, mine.body);
+    if (out === joinNote(k.prefix, k.body) && (ends || getEntry(id)?.rev === k.rev)) {
+      // Already stored as it is (an edit session that changed nothing, or a second flush of the same text).
+      this.stampDone(id, mine.body, ends);
+      return;
+    }
     this.writing++;
     try {
       const rev = await saveText(id, out, k.rev);
-      this.known.set(id, { rev, prefix: k.prefix, body: mine.body });
+      this.known.set(id, { rev, prefix, body: mine.body });
+      this.stampDone(id, mine.body, ends);
       setStatus({ saveFailed: false });
-      if (id === this.id) this.adoptPrefix(k.prefix);
+      if (id === this.id) this.adoptPrefix(prefix);
       void requestPersistentStorage(); // asked at the first save, once per browser profile
     } catch (err) {
       if (err instanceof StorageError && err.code === "conflict")
-        await this.onConflict(id, out, { prefix: k.prefix, body: mine.body });
+        await this.onConflict(id, out, { prefix: k.prefix, body: mine.body }, ends);
       else if (err instanceof StorageError && err.code === "trashed")
         await this.onTrashed(id, mine);
       else if (err instanceof StorageError && err.code === "not-found") {
@@ -547,7 +669,7 @@ export class NoteBinding {
     return p && joinNote(p.prefix, p.body) === text ? p : splitForEditor(text);
   }
 
-  private async onConflict(id: string, text: string, mine: Parts): Promise<void> {
+  private async onConflict(id: string, text: string, mine: Parts, ends: boolean): Promise<void> {
     const rec = await readNote(id);
     if (!rec) {
       this.markMissing(id); // purged elsewhere: keep the text pending, never drop it
@@ -557,12 +679,14 @@ export class NoteBinding {
     const base = this.known.get(id)?.body;
     if (theirs.body === base || theirs.body === mine.body) {
       // Only metadata (or nothing) changed elsewhere: put the edit on top of it.
-      const merged = joinNote(theirs.prefix, mine.body);
+      const prefix = ends ? this.stampFor(id, theirs.prefix, mine.body) : theirs.prefix;
+      const merged = joinNote(prefix, mine.body);
       const rev = await saveText(id, merged, rec.rev); // a second conflict throws and is retried
-      this.known.set(id, { rev, prefix: theirs.prefix, body: mine.body });
+      this.known.set(id, { rev, prefix, body: mine.body });
       this.parts.set(id, { prefix: theirs.prefix, body: mine.body });
+      this.stampDone(id, mine.body, ends);
       setStatus({ saveFailed: false });
-      if (id === this.id) this.adoptPrefix(theirs.prefix);
+      if (id === this.id) this.adoptPrefix(prefix);
       return;
     }
     const info: ConflictInfo = {
@@ -634,6 +758,7 @@ export class NoteBinding {
     if (keep === "theirs") {
       this.parts.set(c.id, { prefix: base.prefix, body: base.body });
       this.replaceText(c.theirsText, base.prefix);
+      this.stamped.set(c.id, base.body); // the stored version stays, with its own `updated`
       // Replace the pending text by the stored one (a no-op write that clears the mirror).
       this.scheduler.schedule(c.id, c.theirsText);
     } else {
@@ -643,6 +768,7 @@ export class NoteBinding {
     }
     setStatus({ conflict: null });
     this.refreshReadOnly();
+    this.markStamp(c.id); // keeping my version ends its edit session
     void this.scheduler.flush(c.id);
   }
 }
