@@ -60,3 +60,23 @@ export function hasFinalLineEnding(text: string): boolean {
 export function isBlankLine(text: string): boolean {
   return /^[ \t]*$/.test(text);
 }
+
+/**
+ * The 25 Unicode `White_Space` characters (FORMAT.md, Terms). Unlike JavaScript's
+ * `trim`, this includes U+0085 and excludes U+FEFF.
+ */
+const WHITESPACE_CLASS = "\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000";
+const LEADING_WHITESPACE = new RegExp(`^[${WHITESPACE_CLASS}]+`);
+const WHITESPACE_CHAR = new RegExp(`^[${WHITESPACE_CLASS}]$`);
+
+/** True when `ch` (one UTF-16 code unit) is one of the 25 whitespace characters. */
+export function isWhitespace(ch: string | undefined): boolean {
+  return ch !== undefined && WHITESPACE_CHAR.test(ch);
+}
+
+/** Removes whitespace (Terms) at both ends. Linear in the length of `text`. */
+export function trimWhitespace(text: string): string {
+  let end = text.length;
+  while (end > 0 && isWhitespace(text[end - 1])) end--;
+  return text.slice(0, end).replace(LEADING_WHITESPACE, "");
+}

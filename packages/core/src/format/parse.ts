@@ -3,7 +3,7 @@
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import { BOM, DATE_TIME_PATTERN, FORMAT_VERSION, NOTE_KEYS } from "./constants";
-import { firstLineEnding, hasFinalLineEnding, splitLines } from "./lines";
+import { firstLineEnding, hasFinalLineEnding, splitLines, trimWhitespace } from "./lines";
 import type {
   FrontmatterSource,
   FrontmatterState,
@@ -34,6 +34,8 @@ export interface FrontmatterEntry {
   readonly to: number;
   /** Line ending of the last extent line. */
   readonly eol: LineEnding;
+  /** Parsed value (structure only; nested mappings list their keys). */
+  readonly value: YamlNode;
 }
 
 /** Result of `parseNote`. */
@@ -90,11 +92,11 @@ export function replaceBody(source: NoteSource, body: string): string {
 }
 
 /**
- * Topic comparison key (§3.3): trimmed, NFC, case-folded. Two topics are the
+ * Topic comparison key (§3.3): trimmed (whitespace per Terms), NFC, case-folded. Two topics are the
  * same topic when their keys are equal.
  */
 export function topicKey(topic: string): string {
-  return topic.trim().normalize("NFC").toUpperCase().toLowerCase();
+  return trimWhitespace(topic).normalize("NFC").toUpperCase().toLowerCase();
 }
 
 /** Trimmed topics without empty strings and duplicates; the first spelling wins (§3.3). */
@@ -105,7 +107,7 @@ export function normalizeTopics(topics: readonly string[]): string[] {
     const k = topicKey(t);
     if (k === "" || seen.has(k)) continue;
     seen.add(k);
-    out.push(t.trim());
+    out.push(trimWhitespace(t));
   }
   return out;
 }
@@ -202,6 +204,7 @@ export function parseNote(text: string): ParsedNote {
       from: yamlStart + yamlLines[e.line]!.start,
       to: yamlStart + lastLine.start + lastLine.text.length + lastLine.eol.length,
       eol: lastLine.eol === "" ? lineEnding : lastLine.eol,
+      value: e.value,
     };
   });
 

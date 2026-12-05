@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createNoteText } from "./edit";
+import { trimWhitespace } from "./lines";
 import { parseNote } from "./parse";
 import type { Ulid } from "./types";
 import {
   formatYamlString,
   needsQuoting,
   parseYamlDocument,
+  quoteYamlString,
   resolvePlain,
   trailingCommentStart,
 } from "./yaml";
@@ -177,7 +179,7 @@ describe("written strings read back exactly", () => {
       expect(note.metadata.state, JSON.stringify(s)).toBe("valid");
       expect(note.metadata.known.title, JSON.stringify(s)).toBe(s);
       expect(note.metadata.known.source).toBe(s);
-      const t = s.trim();
+      const t = trimWhitespace(s);
       const expectedTopics = t === "" ? ["x"] : t.toLowerCase() === "x" ? [t] : [t, "x"];
       expect(note.metadata.known.topics, JSON.stringify(s)).toEqual(expectedTopics);
     }
@@ -266,5 +268,69 @@ describe("trailingCommentStart", () => {
     expect(trailingCommentStart(" 'a # b'")).toBe(-1);
     expect(trailingCommentStart(" C#")).toBe(-1);
     expect(trailingCommentStart(" [a, '#'] # c")).toBe(9);
+  });
+
+  it("ends a quoted value at its closing quote, not at an escaped quote", () => {
+    expect(trailingCommentStart(" 'a '' # x'")).toBe(-1);
+    expect(trailingCommentStart(" 'a '' # x' # c")).toBe(11);
+    expect(trailingCommentStart(' "a \\" # x" # c')).toBe(11);
+    expect(trailingCommentStart(" {k: 'v # w'}\t# c")).toBe(13);
+  });
+
+  it("treats quotes inside a plain scalar as text", () => {
+    expect(trailingCommentStart(" a 'b # c")).toBe(5);
+    expect(trailingCommentStart(' say "hi # c')).toBe(8);
+  });
+
+  it("returns the start of the whitespace for an empty value", () => {
+    expect(trailingCommentStart("   # later")).toBe(0);
+  });
+});
+
+describe("quoting with Unicode whitespace and special characters (§3.4)", () => {
+  it("quotes leading or trailing whitespace of any of the 25 kinds, not U+200B or U+FEFF", () => {
+    for (const ws of [" ", " ", " ", " ", " ", "　", "\u000b"]) {
+      expect(needsQuoting(`${ws}x`), JSON.stringify(ws)).toBe(true);
+      expect(needsQuoting(`x${ws}`), JSON.stringify(ws)).toBe(true);
+    }
+    expect(needsQuoting("a b")).toBe(false);
+    expect(needsQuoting("​x")).toBe(false);
+  });
+
+  it("writes lower-case \\u escapes, including U+FFFE and U+FFFF", () => {
+    expect(formatYamlString("a\u007fb")).toBe('"a\\u007fb"');
+    expect(formatYamlString("a﻿b")).toBe('"a\\ufeffb"');
+    expect(formatYamlString("a￾b")).toBe('"a\\ufffeb"');
+    expect(formatYamlString("a\u001bb")).toBe('"a\\u001bb"');
+  });
+
+  it("writes unpaired surrogates as U+FFFD", () => {
+    expect(formatYamlString("a\ud800b")).toBe("a�b");
+    expect(formatYamlString("\udc00")).toBe("�");
+    expect(quoteYamlString("x\ud800")).toBe('"x�"');
+    expect(formatYamlString("😀")).toBe("😀");
+  });
+});
+
+describe("linear time on long frontmatter lines", () => {
+  it("parses long runs of spaces quickly", () => {
+    const spaces = " ".repeat(200_000);
+    const t0 = Date.now();
+    expect(doc(`title: a${spaces}b`).ok).toBe(true);
+    expect(doc(`topics: [a${spaces}b]`).ok).toBe(true);
+    expect(doc(`title: "${"ab\n  ".repeat(20_000)}x"`).ok).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
+
+describe("keep-chomping block scalars (|+)", () => {
+  it("read the blank lines after their extent as part of the value", () => {
+    const d = doc("title: |+\n  foo\n\n\nx: 1");
+    expect(d.ok && d.entries[0]!.value).toEqual({
+      kind: "scalar",
+      style: "literal",
+      text: "foo\n\n\n",
+    });
+    expect(d.ok && d.entries[0]!.lineCount).toBe(2);
   });
 });

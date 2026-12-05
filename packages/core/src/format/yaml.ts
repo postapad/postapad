@@ -8,6 +8,8 @@
 // frontmatter invalid (§3.2) and therefore read-only for metadata edits.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
+import { isWhitespace } from "./lines";
+
 export type YamlScalarStyle = "plain" | "single" | "double" | "literal" | "folded";
 
 export type YamlNode =
@@ -112,40 +114,53 @@ function isYaml11NonString(text: string): boolean {
 
 const INDICATOR_START = /^[-?:,[\]{}#&*!|>'"%@`]/;
 const FLOW_INDICATORS = /[,[\]{}]/;
-// Line breaks and control characters (§3.4); additionally C1 controls, U+2028/2029
-// (line breaks in YAML 1.1), BOM and lone surrogates, which are not safe as plain text.
+// Characters that are written as escapes (§3.4): control characters (Cc), U+2028,
+// U+2029, U+FEFF, U+FFFE and U+FFFF. A string that contains one is always quoted.
 // eslint-disable-next-line no-control-regex -- control characters must be quoted on purpose
-const UNSAFE_CHARS = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\uFEFF]|\p{Cs}/u;
+const ESCAPED_CHARS = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\uFEFF\uFFFE\uFFFF]/;
+// The escapes that JSON.stringify does not write itself (it escapes C0, `"` and `\`).
+const EXTRA_ESCAPES = /[\u007F-\u009F\u2028\u2029\uFEFF\uFFFE\uFFFF]/g;
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/** `value` with every unpaired surrogate replaced by U+FFFD (§3.4). */
+function wellFormed(value: string): string {
+  return value.replace(LONE_SURROGATE, "\uFFFD");
+}
 
 /**
  * Whether `value` must be double-quoted (§3.4). `flow` adds the extra rule for
- * items of a flow sequence (topics). A string ending in `:` is also quoted: as a
- * plain scalar it would read as a mapping key.
+ * items of a flow sequence (topics).
  */
 export function needsQuoting(value: string, flow = false): boolean {
   if (value === "") return true;
-  if (/^[ \t]|[ \t]$/.test(value)) return true;
-  if (value.includes(": ") || value.includes(" #") || value.endsWith(":")) return true;
-  if (UNSAFE_CHARS.test(value)) return true;
+  if (isWhitespace(value[0]) || isWhitespace(value[value.length - 1])) return true;
+  if (ESCAPED_CHARS.test(value)) return true;
   if (INDICATOR_START.test(value)) return true;
+  if (value.includes(": ") || value.includes(" #") || value.endsWith(":")) return true;
   if (resolvePlain(value).type !== "str" || isYaml11NonString(value)) return true;
   if (flow && FLOW_INDICATORS.test(value)) return true;
   return false;
 }
 
-const JSON_UNESCAPED_UNSAFE = /[\u007F-\u009F\u2028\u2029\uFEFF]/g;
-
-/** Double-quoted YAML string with JSON-style escapes (§3.4). */
+/**
+ * Double-quoted YAML string (§3.4): JSON string escaping plus lower-case `\u`
+ * escapes for DEL, C1 controls, U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF.
+ * Unpaired surrogates are written as U+FFFD.
+ */
 export function quoteYamlString(value: string): string {
-  return JSON.stringify(value).replace(
-    JSON_UNESCAPED_UNSAFE,
-    (c) => `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`,
+  return JSON.stringify(wellFormed(value)).replace(
+    EXTRA_ESCAPES,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 }
 
-/** Writes a string as a plain scalar when unambiguous, else double-quoted (§3.4). */
+/**
+ * Writes a string as a plain scalar when unambiguous, else double-quoted (§3.4).
+ * Unpaired surrogates are written as U+FFFD.
+ */
 export function formatYamlString(value: string, flow = false): string {
-  return needsQuoting(value, flow) ? quoteYamlString(value) : value;
+  const v = wellFormed(value);
+  return needsQuoting(v, flow) ? quoteYamlString(v) : v;
 }
 
 // ---------------------------------------------------------------------------
@@ -178,6 +193,20 @@ function isSeqItem(content: string): boolean {
 
 function isWs(c: string | undefined): boolean {
   return c === " " || c === "\t";
+}
+
+/**
+ * `s` without trailing spaces and tabs (and line feeds when `lf`). A loop, not a
+ * `/[ \t]+$/` regex: that takes quadratic time on a long run of spaces.
+ */
+function trimEndSpaces(s: string, lf = false): string {
+  let end = s.length;
+  for (;;) {
+    const c = s[end - 1];
+    if (isWs(c) || (lf && c === "\n")) end--;
+    else break;
+  }
+  return end === s.length ? s : s.slice(0, end);
 }
 
 // ---------------------------------------------------------------------------
@@ -269,7 +298,7 @@ function readSingleQuoted(s: string, pos: number): { text: string; end: number }
 
 /** Line folding inside a flow scalar: one break → space, n empty lines → n breaks. */
 function foldLineBreak(s: string, i: number, set: (out: string) => void, out: string): number {
-  out = out.replace(/[ \t]+$/, "");
+  out = trimEndSpaces(out);
   i++;
   while (isWs(s[i])) i++;
   let empties = 0;
@@ -362,7 +391,7 @@ class FlowReader {
       if (ch === ":" && /[ \t\n,[\]{}]/.test(s[this.i + 1] ?? " ")) break;
       if (ch === "#" && /[ \t\n]/.test(s[this.i - 1] ?? " ")) break;
       if (ch === "\n") {
-        out = out.replace(/[ \t]+$/, "");
+        out = trimEndSpaces(out);
         this.i++;
         let empties = 0;
         for (;;) {
@@ -378,7 +407,7 @@ class FlowReader {
       out += ch;
       this.i++;
     }
-    return { kind: "scalar", style: "plain", text: out.replace(/[ \t\n]+$/, "") };
+    return { kind: "scalar", style: "plain", text: trimEndSpaces(out, true) };
   }
 
   seq(): YamlNode {
@@ -418,6 +447,7 @@ class FlowReader {
   map(): YamlNode {
     this.i++;
     const keys: string[] = [];
+    const seen = new Set<string>();
     for (;;) {
       this.skip();
       if (this.s[this.i] === "}") {
@@ -426,7 +456,8 @@ class FlowReader {
       }
       const key = this.node();
       const keyText = key.kind === "scalar" ? key.text : `\u0000${keys.length}`;
-      if (keys.includes(keyText)) fail("duplicate key");
+      if (seen.has(keyText)) fail("duplicate key");
+      seen.add(keyText);
       keys.push(keyText);
       this.skip();
       if (this.s[this.i] === ":") {
@@ -494,7 +525,7 @@ function parseKeyLine(content: string): KeyLine | null {
       }
     }
     if (i <= 0) return null;
-    keyRaw = content.slice(0, i).replace(/[ \t]+$/, "");
+    keyRaw = trimEndSpaces(content.slice(0, i));
     key = keyRaw;
   }
   const after = content[i + 1];
@@ -562,7 +593,7 @@ function parsePlain(first: string, cont: readonly string[], parentIndent: number
   let ended = false;
   const take = (line: string): void => {
     const m = /[ \t]#/.exec(line);
-    const text = (m ? line.slice(0, m.index) : line).replace(/[ \t]+$/, "");
+    const text = trimEndSpaces(m ? line.slice(0, m.index) : line);
     if (/:[ \t]/.test(text) || text.endsWith(":")) fail("mapping inside a plain scalar");
     parts.push(text);
     if (m) ended = true;
@@ -691,6 +722,7 @@ function parseItem(inline: string, lines: readonly string[], indent: number): Ya
 function parseBlockMap(lines: readonly string[], indent: number): YamlNode {
   const entries: { kl: KeyLine; lines: string[] }[] = [];
   const keys: string[] = [];
+  const seen = new Set<string>();
   for (const raw of lines) {
     const cl = classify(raw);
     const cur = entries[entries.length - 1];
@@ -702,7 +734,8 @@ function parseBlockMap(lines: readonly string[], indent: number): YamlNode {
       }
       const kl = parseKeyLine(cl.content);
       if (!kl) fail("expected a mapping key");
-      if (keys.includes(kl.key)) fail("duplicate key");
+      if (seen.has(kl.key)) fail("duplicate key");
+      seen.add(kl.key);
       keys.push(kl.key);
       entries.push({ kl, lines: [] });
     } else {
@@ -754,7 +787,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
         }
         break;
       }
-      const value = parseValue(kl.rest, lines.slice(i + 1, last + 1), 0);
+      let value = parseValue(kl.rest, lines.slice(i + 1, last + 1), 0);
       // Trailing comment-only lines belong to no key when the value reads the same
       // without them (they are content in a block scalar, so those keep them). This
       // keeps comments when a key is removed or a key is inserted above them.
@@ -766,6 +799,21 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
           if (JSON.stringify(trimmed) === JSON.stringify(value)) last = end;
         } catch (e) {
           if (!(e instanceof YamlError)) throw e;
+        }
+      }
+      // A keep-chomping block scalar (`|+`, `>+`) also owns the blank lines after its
+      // extent: YAML reads them as trailing line breaks of the value. They stay outside
+      // the extent (§3.4), but the value includes them, so an edit that would move
+      // them (a key inserted right after this one) is caught by the edit safety net.
+      if (value.kind === "scalar" && /^[ \t]*[|>](?:[1-9]?\+|\+[1-9]?)/.test(kl.rest)) {
+        let k = last + 1;
+        while (k < lines.length && /^[ \t]*$/.test(lines[k] as string)) k++;
+        if (k > last + 1) {
+          try {
+            value = parseValue(kl.rest, lines.slice(i + 1, k), 0);
+          } catch (e) {
+            if (!(e instanceof YamlError)) throw e;
+          }
         }
       }
       entries.push({
@@ -787,24 +835,47 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
 
 /**
  * Start index in `rest` (the text after `key:`) of a trailing `# comment` including
- * the whitespace before it, or -1. Quotes are respected.
+ * the whitespace before it, or -1 (§3.4). A quoted scalar ends at its closing quote
+ * (`''` and backslash escapes do not close it); inside a flow collection a quote
+ * starts a scalar only at the start of an item, key or value; in a plain scalar
+ * quotes are ordinary characters.
  */
 export function trailingCommentStart(rest: string): number {
+  let i = 0;
+  while (isWs(rest[i])) i++;
+  const first = rest[i];
+  const flow = first === "[" || first === "{";
   let quote: '"' | "'" | null = null;
-  for (let i = 0; i < rest.length; i++) {
-    const c = rest[i];
+  // Last character before `i` that is not whitespace (outside quotes).
+  let prev = "";
+  for (; i < rest.length; i++) {
+    const c = rest[i] as string;
     if (quote === '"') {
       if (c === "\\") i++;
-      else if (c === '"') quote = null;
-    } else if (quote === "'") {
-      if (c === "'") quote = null;
-    } else if (c === '"' || c === "'") {
-      if (i === 0 || /[ \t[{,]/.test(rest[i - 1] as string)) quote = c;
-    } else if (c === "#" && (i === 0 || isWs(rest[i - 1]))) {
+      else if (c === '"') {
+        quote = null;
+        prev = c;
+      }
+      continue;
+    }
+    if (quote === "'") {
+      if (c === "'" && rest[i + 1] === "'") i++;
+      else if (c === "'") {
+        quote = null;
+        prev = c;
+      }
+      continue;
+    }
+    if (c === "#" && i > 0 && isWs(rest[i - 1])) {
       let s = i;
       while (s > 0 && isWs(rest[s - 1])) s--;
       return s;
     }
+    if (c === "#" && i === 0) return 0;
+    if ((c === '"' || c === "'") && (prev === "" || (flow && "[{,:".includes(prev)))) {
+      quote = c;
+    }
+    if (!isWs(c)) prev = c;
   }
   return -1;
 }

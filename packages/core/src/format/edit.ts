@@ -12,8 +12,7 @@ import {
   FRONTMATTER_DELIMITER,
   NOTE_KEYS,
 } from "./constants";
-import { hasFinalLineEnding } from "./lines";
-import { normalizeTopics, parseNote, type ParsedNote } from "./parse";
+import { normalizeTopics, parseNote, type FrontmatterEntry, type ParsedNote } from "./parse";
 import type { DateTimeString, KnownMetadata, NoteKey, ReadOnlyReason, Ulid } from "./types";
 import { isUlid, sameUlid } from "./ulid";
 import { formatYamlString, trailingCommentStart } from "./yaml";
@@ -186,13 +185,7 @@ export function updateMetadata(
         out = out.slice(0, entry.from) + out.slice(entry.to);
         continue;
       }
-      let comment = "";
-      if (entry.lineCount === 1) {
-        const at = trailingCommentStart(entry.rest);
-        if (at >= 0) comment = entry.rest.slice(at);
-      }
-      const line = `${entry.keyRaw}: ${value}${comment}${entry.eol}`;
-      out = out.slice(0, entry.from) + line + out.slice(entry.to);
+      out = out.slice(0, entry.from) + replacedLine(out, entry, value) + out.slice(entry.to);
       continue;
     }
     if (value === null) continue;
@@ -210,7 +203,41 @@ export function updateMetadata(
   return out;
 }
 
-/** Throws `unsafe-edit` unless the edited text reads back with the patch applied. */
+/**
+ * The new line(s) for an existing key (§3.4). For a single-line value only the
+ * value text changes: the key as written, `:`, the separating whitespace, the
+ * whitespace before a trailing comment, the comment and the line ending are kept.
+ * An empty old value gets one space before the new value. A multi-line value is
+ * replaced by one line; it keeps the key line up to `:` and its last line ending.
+ */
+function replacedLine(text: string, entry: FrontmatterEntry, value: string): string {
+  let lineEnd = entry.from;
+  while (lineEnd < entry.to && text[lineEnd] !== "\n" && text[lineEnd] !== "\r") lineEnd++;
+  // The key line up to and including `:` (`rest` is the text after it).
+  const head = text.slice(entry.from, lineEnd - entry.rest.length);
+  if (entry.lineCount !== 1) return `${head} ${value}${entry.eol}`;
+  const rest = entry.rest;
+  const at = trailingCommentStart(rest);
+  const valuePart = at >= 0 ? rest.slice(0, at) : rest;
+  let start = 0;
+  while (start < valuePart.length && isSpaceOrTab(valuePart[start])) start++;
+  if (start === valuePart.length) return `${head} ${value}${rest}${entry.eol}`;
+  let end = valuePart.length;
+  while (end > start && isSpaceOrTab(valuePart[end - 1])) end--;
+  return `${head}${rest.slice(0, start)}${value}${rest.slice(end)}${entry.eol}`;
+}
+
+const KNOWN_KEYS = new Set<string>(NOTE_KEYS);
+
+function isSpaceOrTab(c: string | undefined): boolean {
+  return c === " " || c === "\t";
+}
+
+/**
+ * Safety net: throws `unsafe-edit` unless the edited text reads back with exactly
+ * the patch applied: same BOM and body, every patched key with the value it reads
+ * as on its own, every other key with its old value, the same unknown keys.
+ */
 function verifyEdit(
   before: ParsedNote,
   after: ParsedNote,
@@ -224,13 +251,32 @@ function verifyEdit(
   if (after.source.bom !== before.source.bom || after.source.body !== before.source.body) {
     unsafe("body would change");
   }
+  const known = (n: ParsedNote, k: NoteKey): string | undefined => {
+    const v = n.metadata.known[k];
+    return v === undefined ? undefined : JSON.stringify(v);
+  };
   for (const k of keys) {
+    const v = formatted.get(k) ?? null;
     const present = after.entries.some((e) => e.key === k);
-    if (present !== (formatted.get(k) !== null) || after.metadata.invalidKeys.includes(k)) {
+    if (present !== (v !== null)) unsafe(`${k} would not read back`);
+    if (v === null) continue;
+    const alone = parseNote(`---\n${k}: ${v}\n---\n`);
+    if (known(after, k) === undefined || known(after, k) !== known(alone, k)) {
       unsafe(`${k} would not read back`);
     }
   }
-  const unknown = (n: ParsedNote) => n.metadata.unknownKeys.join("\n");
+  for (const k of NOTE_KEYS) {
+    if (keys.includes(k)) continue;
+    if (
+      known(after, k) !== known(before, k) ||
+      after.metadata.invalidKeys.includes(k) !== before.metadata.invalidKeys.includes(k)
+    ) {
+      unsafe(`${k} would change`);
+    }
+  }
+  // Unknown keys: the same keys in the same order with the same parsed values.
+  const unknown = (n: ParsedNote) =>
+    JSON.stringify(n.entries.filter((e) => !KNOWN_KEYS.has(e.key)).map((e) => [e.key, e.value]));
   if (unknown(after) !== unknown(before)) unsafe("unknown keys would change");
 }
 
@@ -286,12 +332,11 @@ export interface NewNoteMetadata extends KnownMetadata {
 /**
  * Text of a new note file (§3.4): frontmatter in canonical order with only the keys
  * that have a (non-default) value, `postapad` defaulting to the current version,
- * LF line endings, the body directly after the closing line, final newline added
- * to a non-empty body that lacks one (§2.2).
+ * LF line endings in the frontmatter, the body directly after the closing line and
+ * written verbatim: no final newline is added (§2.2).
  */
 export function createNoteText(metadata: NewNoteMetadata, body = ""): string {
   const patch: MetadataPatch = { postapad: FORMAT_VERSION, ...metadata };
-  const fixedBody = body !== "" && !hasFinalLineEnding(body) ? body + DEFAULT_LINE_ENDING : body;
   const lines: string[] = [];
   for (const k of patchKeys(patch)) {
     const v = formatMetadataValue(k, patch[k]);
@@ -303,6 +348,6 @@ export function createNoteText(metadata: NewNoteMetadata, body = ""): string {
     lines.join("") +
     FRONTMATTER_DELIMITER +
     DEFAULT_LINE_ENDING +
-    fixedBody
+    body
   );
 }

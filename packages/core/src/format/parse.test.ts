@@ -73,6 +73,13 @@ describe("metadata typing (§3.3, §7)", () => {
       "source",
     ]);
   });
+  it("trims topics by the 25 White_Space characters (Terms)", () => {
+    expect(topicKey("\u0085A　")).toBe("a");
+    expect(topicKey(" a ")).toBe("a");
+    expect(topicKey("﻿a")).toBe("﻿a");
+    expect(normalizeTopics(["\u0085x", "X", "​y"])).toEqual(["x", "​y"]);
+  });
+
   it("accepts block and flow topics, dedupes by trimmed NFC case-folded key", () => {
     const n = parseNote("---\ntopics:\n- Home\n-  home \n- ''\n- \u1112\u1161\u11ab\n- 한\n---\n");
     expect(n.metadata.known.topics).toEqual(["Home", "한"]);

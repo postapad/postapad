@@ -114,6 +114,34 @@ describe("updateMetadata: existing frontmatter (§3.4)", () => {
     );
   });
 
+  it("replaces only the value text of a single-line value", () => {
+    const text = lf(
+      "---",
+      "title:\t'it''s # not'  # c",
+      "source : x",
+      "color:",
+      "code: a 'b # c",
+      "---",
+    );
+    const out = updateMetadata(text, { title: "new", source: "z", color: "red", code: "go" });
+    expect(out).toBe(
+      lf("---", "title:\tnew  # c", "source : z", "color: red", "code: go # c", "---"),
+    );
+  });
+
+  it("refuses an insert that would move the trailing lines of a |+ value", () => {
+    const text = lf("---", "title: |+", "  foo", "", "", "color: red", "---");
+    expect(parseNote(text).metadata.known.title).toBe("foo\n\n\n");
+    expect(reason(() => setMetadataValue(text, "topics", ["a"]))).toBe("unsafe-edit");
+    // Removing a key after an unknown |+ value would join blank lines to that value.
+    const unknown = lf("---", "notes: |+", "  keep", "", "title: x", "", "---");
+    expect(reason(() => removeMetadataKey(unknown, "title"))).toBe("unsafe-edit");
+    // Changing the |+ key itself or a later key is fine.
+    expect(setMetadataValue(text, "color", "teal")).toBe(
+      lf("---", "title: |+", "  foo", "", "", "color: teal", "---"),
+    );
+  });
+
   it("keeps a quoted key as written", () => {
     expect(setMetadataValue(lf("---", '"title": old', "---"), "title", "new")).toBe(
       lf("---", '"title": new', "---"),
@@ -327,9 +355,15 @@ describe("createNoteText (§3.4)", () => {
         "shape: rounded",
         "postapad: 1",
         "---",
-        "# Shopping ideas",
-      ),
+      ) + "# Shopping ideas",
     );
+  });
+
+  it("writes the body verbatim, adding no final newline (§2.2)", () => {
+    const head = lf("---", `id: ${ID}`, `created: ${T1}`, `updated: ${T1}`, "postapad: 1", "---");
+    for (const body of ["Draft", "a\r\nb", "a\rb\n", "\n"]) {
+      expect(createNoteText({ id: ID, created: T1, updated: T1 }, body)).toBe(head + body);
+    }
   });
 
   it("gives a minimal note the required keys and keeps an empty body empty", () => {
