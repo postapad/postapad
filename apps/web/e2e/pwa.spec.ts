@@ -44,10 +44,10 @@ test("service worker registers, caches the app and the page reloads offline", as
 
   // The worker controls the page after claim(); reload once so requests flow through it.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Hello Postapad" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Hello Postapad" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "system");
   await context.setOffline(false);
 });
