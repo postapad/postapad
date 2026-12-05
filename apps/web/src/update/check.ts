@@ -2,13 +2,15 @@
 // swapped until the user accepts in the dialog. Release info comes from the waiting worker's own cache (same
 // origin, no network request). Version/commit never live in bundled JS: the running version is read from the
 // index.html meta tag.
-import { notesBetween, parseReleaseInfo, parseVersion } from "./notes";
+import { compareVersions, notesBetween, parseReleaseInfo, parseVersion } from "./notes";
 import { getUpdateState, setUpdateState } from "./state";
 
 const MSG = "postapad:sw";
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 const RELOAD_WAIT_MS = 4000;
 const INSTALL_WAIT_MS = 60_000;
+/** A flush that hangs must not block the update: unwritten text is also in the synchronous pending copy. */
+const FLUSH_WAIT_MS = 10_000;
 
 let registration: ServiceWorkerRegistration | null = null;
 const flushers = new Set<() => Promise<void>>();
@@ -25,6 +27,16 @@ export function readCurrentVersion(doc: Document = document): string {
   return parseVersion(v) ? v : "";
 }
 
+/** Path of this page's entry script: tells a worker whether the page already runs its release. */
+function pageEntry(doc: Document = document): string {
+  const src = doc.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+  try {
+    return src ? new URL(src).pathname : "";
+  } catch {
+    return "";
+  }
+}
+
 function askRelease(worker: ServiceWorker): Promise<unknown> {
   return new Promise((resolve) => {
     const ch = new MessageChannel();
@@ -33,19 +45,54 @@ function askRelease(worker: ServiceWorker): Promise<unknown> {
       clearTimeout(timer);
       resolve(e.data);
     };
-    worker.postMessage({ type: MSG, request: "release" }, [ch.port2]);
+    worker.postMessage({ type: MSG, request: "release", page: pageEntry() }, [ch.port2]);
   });
 }
 
-async function onWaiting(worker: ServiceWorker): Promise<void> {
-  const current = readCurrentVersion();
-  const info = parseReleaseInfo(await askRelease(worker));
+/** True when the page already runs the release of the worker that sent `raw` (same version and entry script). */
+function runsRelease(raw: unknown, current: string): boolean {
+  const info = parseReleaseInfo(raw);
+  const includesPage = (raw as { includesPage?: unknown } | null)?.includesPage === true;
+  return !!info && includesPage && current !== "" && info.version === current;
+}
+
+function offer(raw: unknown, current: string): void {
+  const info = parseReleaseInfo(raw);
+  // A worker release older than the running page (a deploy landed in between) is not offered.
+  if (info && current && compareVersions(info.version, current) < 0) return;
   setUpdateState({
     phase: getUpdateState().phase === "applying" ? "applying" : "available",
     current,
     next: info?.version ?? "",
     notes: info ? notesBetween(info.notes, current, info.version) : [],
   });
+}
+
+async function onWaiting(worker: ServiceWorker): Promise<void> {
+  const current = readCurrentVersion();
+  const raw = await askRelease(worker);
+  if (runsRelease(raw, current)) {
+    // The page already runs the waiting release (it was reloaded while the worker waited, so the network gave it
+    // the new index.html): let the worker take over, nothing to offer and nothing to reload. Windows still on the
+    // previous release keep their files (the worker keeps the old cache while they are open).
+    worker.postMessage({ type: MSG, request: "skip-waiting" });
+    return;
+  }
+  offer(raw, current);
+}
+
+/**
+ * The controlling worker changed without this page asking (another window applied the update, or the first install
+ * claimed the page). If the page now runs an older release than its worker, offer "Reload now".
+ */
+async function onControllerChange(): Promise<void> {
+  const ctl = navigator.serviceWorker.controller;
+  const phase = getUpdateState().phase;
+  if (!ctl || phase === "applying" || phase === "available") return;
+  const current = readCurrentVersion();
+  const raw = await askRelease(ctl);
+  if (raw === null || runsRelease(raw, current)) return;
+  offer(raw, current);
 }
 
 function watchInstalling(worker: ServiceWorker | null): Promise<void> {
@@ -69,7 +116,9 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
   registration = reg;
   setUpdateState({ current: readCurrentVersion() });
   if (reg.waiting && navigator.serviceWorker.controller) void onWaiting(reg.waiting);
+  if (reg.installing) void watchInstalling(reg.installing);
   reg.addEventListener("updatefound", () => void watchInstalling(reg.installing));
+  navigator.serviceWorker.addEventListener("controllerchange", () => void onControllerChange());
   let last = Date.now();
   const again = () => {
     last = Date.now();
@@ -103,18 +152,61 @@ export async function checkForUpdates(): Promise<void> {
   if (getUpdateState().phase === "checking") setUpdateState({ phase: "current" });
 }
 
-/** "Reload now": flush pending saves, activate the waiting worker, reload once the new worker controls the page. */
+/**
+ * "Reload now": flush pending saves, activate the waiting worker, reload once the new worker controls the page.
+ * When another window already switched workers, there is nothing waiting: flush and reload onto the new release.
+ */
 export async function applyUpdate(): Promise<void> {
-  const waiting = registration?.waiting;
-  if (!waiting || getUpdateState().phase === "applying") return;
+  const s = getUpdateState();
+  const waiting = registration?.waiting ?? null;
+  if (s.phase === "applying" || (!waiting && s.phase !== "available")) return;
   setUpdateState({ phase: "applying" });
-  await Promise.all([...flushers].map((f) => f().catch(() => undefined)));
-  const switched = new Promise<void>((resolve) => {
-    navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true });
-    setTimeout(resolve, RELOAD_WAIT_MS);
-  });
-  waiting.postMessage({ type: MSG, request: "skip-waiting" });
-  await switched;
+  await flushAll();
+  if (waiting) {
+    const switched = new Promise<void>((resolve) => {
+      navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true });
+      setTimeout(resolve, RELOAD_WAIT_MS);
+    });
+    waiting.postMessage({ type: MSG, request: "skip-waiting" });
+    await switched;
+  }
+  location.reload();
+}
+
+/** Runs every registered flush; one that fails or hangs does not hold up the others or the reload. */
+export function flushAll(): Promise<void> {
+  const capped = [...flushers].map((f) =>
+    Promise.race([
+      f().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, FLUSH_WAIT_MS)),
+    ]),
+  );
+  return Promise.all(capped).then(() => undefined);
+}
+
+/**
+ * Reload button of the "could not start" message. A newer release that waits (for example a fix of the one that
+ * failed) takes over first, so the reload starts it. The registration is looked up again: the start may have failed
+ * before the offline layer registered.
+ */
+export async function reloadAfterFailedStart(): Promise<void> {
+  try {
+    const reg =
+      registration ?? (await navigator.serviceWorker?.getRegistration(import.meta.env.BASE_URL));
+    const waiting = reg?.waiting;
+    if (waiting) {
+      const switched = new Promise<void>((resolve) => {
+        navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), {
+          once: true,
+        });
+        setTimeout(resolve, RELOAD_WAIT_MS);
+      });
+      waiting.postMessage({ type: MSG, request: "skip-waiting" });
+      await switched;
+    }
+  } catch {
+    /* no worker: a plain reload */
+  }
   location.reload();
 }
 

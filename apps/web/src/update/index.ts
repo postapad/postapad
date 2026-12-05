@@ -5,6 +5,7 @@ import { checkForUpdates } from "./check";
 
 export { UpdateBadge, UpdateDialog } from "./UpdateUi";
 export { registerBeforeReload, watchUpdates } from "./check";
+export { showStartFailure } from "./start-failure";
 
 export function registerUpdateCommands(): void {
   registerCommand({

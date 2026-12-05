@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.47.1",
+    "date": "2026-12-05",
+    "en": "Updates and several open windows: when you reload one Postapad window onto a new version, the other open windows keep working on their version and offer \"Reload now\" themselves. Reloading the page while an update waits now simply uses the new version instead of offering it again. If Postapad ever fails to start, it shows a message with a Reload button instead of a blank page, and the reload uses a newer version when one is ready.",
+    "ko": "여러 창에서의 업데이트: Postapad 창 하나를 새 버전으로 다시 불러와도 다른 열린 창은 기존 버전으로 계속 동작하고, 각자 \"지금 다시 불러오기\"를 제안합니다. 업데이트가 기다리는 중에 페이지를 다시 불러오면 이제 그 새 버전을 바로 쓰고 다시 제안하지 않습니다. Postapad가 시작하지 못하면 빈 화면 대신 다시 불러오기 버튼이 있는 안내가 나타나며, 새 버전이 준비되어 있으면 그 버전으로 다시 불러옵니다."
+  },
+  {
     "version": "0.47.0",
     "date": "2026-12-05",
     "en": "Importing many files is faster, especially in Safari. Files are now saved in batches instead of one at a time. If storage fills up part-way, everything saved before that point is kept and the files that could not be saved are listed.",

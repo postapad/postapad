@@ -25,14 +25,26 @@ const FAKE_RELEASE = {
  * name and its own release.json), so the browser sees a new release that installs and then waits. Everything else,
  * including the precache downloads, comes from the real server. (Playwright cannot intercept worker script updates.)
  */
+interface NewRelease {
+  /** Version in the new release.json (default 99.0.0). */
+  version?: string;
+  /** A path left out of the new release: not precached by the new worker and 404 from the server. */
+  drop?: string;
+}
+
 async function startProxy(upstream: string): Promise<{
   url: string;
-  setNewRelease: () => void;
+  setNewRelease: (opts?: NewRelease) => void;
   close: () => Promise<void>;
 }> {
-  let newRelease = false;
+  let newRelease: NewRelease | null = null;
   const server = createServer((req, res) => {
     void (async () => {
+      if (newRelease?.drop && req.url === newRelease.drop) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
       const r = await fetch(upstream + (req.url ?? "/"), {
         headers: { "cache-control": "no-cache" },
       });
@@ -43,18 +55,24 @@ async function startProxy(upstream: string): Promise<{
           headers[k] = v;
       });
       if (newRelease && req.url === "/sw.js") {
+        const release = { ...FAKE_RELEASE, version: newRelease.version ?? FAKE_RELEASE.version };
+        const drop = newRelease.drop;
         const text = body
           .toString("utf8")
           .replace(
             /const CACHE_NAME = "postapad-[0-9a-f]{16}";/,
             `const CACHE_NAME = "${NEW_CACHE}";`,
-          );
+          )
+          .replace(/const PRECACHE = [^(\n]*\((\[[^\]]*\])\);/, (_m, list: string) => {
+            const urls = (JSON.parse(list) as string[]).filter((u) => u !== drop);
+            return `const PRECACHE = ${JSON.stringify(urls)};`;
+          });
         const prelude =
           `const __f = self.fetch.bind(self);
 ` +
           `self.fetch = (r, ...a) => new Request(r).url.endsWith("/release.json")
 ` +
-          `  ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(FAKE_RELEASE))}, { headers: { "content-type": "application/json" } }))
+          `  ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(release))}, { headers: { "content-type": "application/json" } }))
 ` +
           `  : __f(r, ...a);
 `;
@@ -71,10 +89,14 @@ async function startProxy(upstream: string): Promise<{
   const port = (server.address() as AddressInfo).port;
   return {
     url: `http://localhost:${port}`,
-    setNewRelease: () => {
-      newRelease = true;
+    setNewRelease: (opts = {}) => {
+      newRelease = opts;
     },
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections(); // keep-alive connections of a still open page would hold close() open
+      }),
   };
 }
 
@@ -156,8 +178,8 @@ test("a waiting release shows the update dialog and Reload now saves first, then
     .toBe("reloaded");
   expect(await page.evaluate(() => sessionStorage.getItem("pendingAtSwitch"))).toBe("false");
   await expect(page.getByTestId("update-badge")).toHaveCount(0);
-  const cacheNames = await page.evaluate(async () => await caches.keys());
-  expect(cacheNames).toEqual([NEW_CACHE]);
+  // The old release cache goes once no window from before the switch is open (here: after the reload).
+  await expect.poll(() => page.evaluate(async () => await caches.keys())).toEqual([NEW_CACHE]);
   await expect(page.getByTestId("sidebar")).toContainText("unsaved words");
 });
 
@@ -177,4 +199,94 @@ test("the update button and dialog follow the UI language", async ({ page, baseU
   });
   await page.getByRole("button", { name: "나중에" }).click();
   await expect(page.getByTestId("update-badge")).toHaveText("업데이트 가능");
+});
+
+test("other windows keep the files of their release after one window applies the update", async ({
+  page,
+  context,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "worker switching across windows is verified in Chromium");
+  const proxy = await openProxy(baseURL!);
+  await page.goto(proxy.url + "/");
+  await expect(page.locator(".offline-badge")).toHaveText("Ready offline", { timeout: 20_000 });
+  await page.reload();
+  await expect(page.getByTestId("new-note")).toBeVisible();
+  // A lazy chunk that only the running release has: the Korean UI strings.
+  const { oldCache, lazy } = await page.evaluate(async () => {
+    const names = await caches.keys();
+    const keys = await (await caches.open(names[0]!)).keys();
+    const hit = keys
+      .map((r) => new URL(r.url).pathname)
+      .find((p) => /\/assets\/ko-.*\.js$/.test(p));
+    return { oldCache: names[0]!, lazy: hit ?? "" };
+  });
+  expect(lazy).not.toBe("");
+
+  const other = await context.newPage();
+  await other.goto(proxy.url + "/");
+  await expect(other.getByTestId("new-note")).toBeVisible();
+
+  proxy.setNewRelease({ drop: lazy });
+  await page.getByTestId("menu-help").click();
+  await page.getByTestId("cmd-help.checkUpdates").click();
+  await expect(page.getByTestId("update-versions")).toContainText("99.0.0", { timeout: 30_000 });
+  await page.getByTestId("update-reload").click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "").catch(() => ""),
+    )
+    .toContain("/sw.js");
+  await expect(page.getByTestId("new-note")).toBeVisible();
+
+  // The other window still runs the previous release: its lazy chunk loads although the server no longer has it.
+  const status = await other.evaluate(async (url) => (await fetch(url)).status, lazy);
+  expect(status).toBe(200);
+  expect(await other.evaluate(async () => await caches.keys())).toEqual(
+    expect.arrayContaining([NEW_CACHE, oldCache]),
+  );
+  // It offers the reload, and Reload now works without a waiting worker.
+  await expect(other.getByTestId("update-badge")).toBeVisible();
+  await other.getByTestId("update-badge").click();
+  await other.getByTestId("update-reload").click();
+  await expect(other.getByTestId("update-badge")).toHaveCount(0, { timeout: 20_000 });
+  await expect(other.getByTestId("new-note")).toBeVisible();
+
+  // Every window now runs the new release: the old cache is gone.
+  await expect
+    .poll(() => other.evaluate(async () => (await caches.keys()).sort()))
+    .toEqual([NEW_CACHE]);
+  await other.close();
+});
+
+test("a release the page already runs is taken over without offering it", async ({
+  page,
+  baseURL,
+}) => {
+  const proxy = await openProxy(baseURL!);
+  await page.goto(proxy.url + "/");
+  await expect(page.locator(".offline-badge")).toHaveText("Ready offline", { timeout: 20_000 });
+  await page.reload();
+  await expect(page.getByTestId("new-note")).toBeVisible();
+  const current = await page.locator('meta[name="postapad-version"]').getAttribute("content");
+
+  // Same version and the same files as the running page, as after a reload that fetched the new index.html while
+  // the new worker still waited.
+  proxy.setNewRelease({ version: current! });
+  await page.getByTestId("menu-help").click();
+  await page.getByTestId("cmd-help.checkUpdates").click();
+  await expect(page.getByTestId("update-status")).toContainText(`latest version (${current})`, {
+    timeout: 30_000,
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration();
+        return { waiting: !!reg?.waiting, cache: await caches.has("postapad-00000000000000aa") };
+      }),
+    )
+    .toEqual({ waiting: false, cache: true });
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByTestId("update-badge")).toHaveCount(0);
 });

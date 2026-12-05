@@ -23,7 +23,7 @@ import { registerIoCommands } from "./io";
 import { Shell } from "./shell/Shell";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
-import { registerBeforeReload, registerUpdateCommands } from "./update";
+import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "./update";
 import { flushLabels } from "./labels/store";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 import { startFrameLock } from "./embeds/frame-lock";
@@ -31,45 +31,55 @@ import { startFrameLock } from "./embeds/frame-lock";
 // First: while embeds are off, a second CSP blocks every frame before anything could create one.
 startFrameLock();
 startSettingsEffects();
-registerBuiltinCommands();
-registerUpdateCommands();
-registerBeforeReload(flushLabels);
-registerNoteCommands();
-registerNoteStyleCommands();
-registerRevisionCommands();
-registerViewCommands();
-registerBacklinksCommands();
-registerPropertiesCommands();
-registerBoardCommands();
-registerIoCommands();
-const started = startSession();
-void started.then(startRevisions, () => undefined);
-scheduleOrphanSweep();
-registerEditorCommands();
-registerEmbedCommands();
-registerLabelCommands();
-registerSettingsCommands();
-installShortcutLayer();
+// The PWA layer (offline cache, update watcher) starts before the rest, so that a release that fails further down
+// can still be replaced: the "could not start" message reloads onto a newer release when one is waiting.
 startPwa();
 
-render(<Shell />, document.getElementById("app")!);
+try {
+  registerBuiltinCommands();
+  registerUpdateCommands();
+  registerBeforeReload(flushLabels);
+  registerNoteCommands();
+  registerNoteStyleCommands();
+  registerRevisionCommands();
+  registerViewCommands();
+  registerBacklinksCommands();
+  registerPropertiesCommands();
+  registerBoardCommands();
+  registerIoCommands();
+  const started = startSession();
+  void started.then(startRevisions, () => undefined);
+  scheduleOrphanSweep();
+  registerEditorCommands();
+  registerEmbedCommands();
+  registerLabelCommands();
+  registerSettingsCommands();
+  installShortcutLayer();
+
+  render(<Shell />, document.getElementById("app")!);
+  installTestHooks(started);
+} catch (err) {
+  showStartFailure(err);
+}
 
 // Production builds made for the browser tests (VITE_E2E=1) expose a small hook (once the notes are loaded);
 // normal builds drop it.
-if (import.meta.env.VITE_E2E)
-  Promise.all([import("./notes/testHook"), started]).then(
-    ([m]) => m.installTestHook(),
-    () => undefined, // a reload can abort the chunk load
-  );
+function installTestHooks(started: Promise<unknown>): void {
+  if (import.meta.env.VITE_E2E)
+    Promise.all([import("./notes/testHook"), started]).then(
+      ([m]) => m.installTestHook(),
+      () => undefined, // a reload can abort the chunk load
+    );
 
-if (import.meta.env.VITE_E2E)
-  Promise.all([import("./revisions/test-hook"), started]).then(
-    ([m]) => m.installRevisionTestHook(),
-    () => undefined,
-  );
+  if (import.meta.env.VITE_E2E)
+    Promise.all([import("./revisions/test-hook"), started]).then(
+      ([m]) => m.installRevisionTestHook(),
+      () => undefined,
+    );
 
-if (import.meta.env.VITE_E2E)
-  Promise.all([import("./storage/sweep-test-hook"), started]).then(
-    ([m]) => m.installSweepTestHook(),
-    () => undefined,
-  );
+  if (import.meta.env.VITE_E2E)
+    Promise.all([import("./storage/sweep-test-hook"), started]).then(
+      ([m]) => m.installSweepTestHook(),
+      () => undefined,
+    );
+}

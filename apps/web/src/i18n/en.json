@@ -442,6 +442,8 @@
   "update.later": "Later",
   "update.notes": "What is new",
   "update.reload": "Reload now",
+  "update.startFailed": "Postapad could not start. Your notes stay on this device. Reload to try again; if a newer version is ready, it is used.",
+  "update.startReload": "Reload",
   "update.title": "Update",
   "update.unknown": "unknown",
   "update.unsupported": "Updates are not available in this browser session.",

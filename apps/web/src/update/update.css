@@ -26,3 +26,7 @@
   margin: 0;
   white-space: pre-wrap;
 }
+.start-failure {
+  max-width: 40rem;
+  padding: var(--space-6);
+}
