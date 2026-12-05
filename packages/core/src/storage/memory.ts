@@ -10,6 +10,7 @@ import type {
   BlobInfo,
   CreateOptions,
   EpochMs,
+  GroupTrashResult,
   ListOptions,
   MutationOptions,
   NoteRecord,
@@ -343,6 +344,14 @@ export class MemoryBackend implements StorageBackend {
     }
     this.store.groups.delete(key);
     this.emit({ kind: "group", change: "deleted", path });
+  }
+
+  // Contract stub: the implementation follows docs/STORAGE.md §3 Groups and the pending
+  // `trashGroup` conformance cases.
+  async trashGroup(path: GroupPath): Promise<GroupTrashResult> {
+    this.assertOpen();
+    checkGroupPath(path, false);
+    throw new StorageError("unsupported", "trashGroup is not implemented yet.");
   }
 
   // ---- attachments ----

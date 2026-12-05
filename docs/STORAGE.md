@@ -1,6 +1,6 @@
 # Postapad storage contract
 
-Status: version 1 (draft until the first persistent backend ships).
+Status: version 1 (draft until the first persistent backend ships). `trashGroup` (§3) and the topic index (§9) are specified but not implemented yet: the backends reject `trashGroup` with `unsupported` and its conformance cases are pending (§8).
 Code: `packages/core/src/storage/` (`types.ts` is the normative interface, `conformance.ts` the executable form of this document).
 
 This document defines how a **storage backend** stores Postapad notes. Every backend — in-memory, browser IndexedDB, a folder on disk, a remote server, another device — implements the same contract and passes the same conformance suite. A backend written in another language (for example a native vault engine behind a sidecar or server) is tested by running the TypeScript suite against a thin adapter that talks to it.
@@ -63,6 +63,18 @@ There is no automatic emptying of the trash.
 | `createGroup(path)` | Creates the group and missing ancestors. Existing: no-op. |
 | `renameGroup(from, to)` | Moves the group with its subgroups and the notes in them (outside the trash). Trashed notes keep their old group (restore re-creates it). Fails on a missing source (`not-found`), an existing target (`already-exists`; a case-only rename of the same group is allowed) or a target inside the source (`invalid-input`). |
 | `deleteGroup(path)` | Removes an empty group. A group with subgroups or with notes outside the trash: `not-empty`. Never removes notes. |
+| `trashGroup(path)` | Deletes a group with its contents the safe way (below). Returns `{ trashedAt, notes, groups }`. |
+
+Moving a group is a rename: `renameGroup("a/b", "b")` moves `a/b` to the root, `renameGroup("b", "x/b")` moves it under `x` (missing ancestors of the target are created; the old parent stays, possibly empty). Notes moved by a rename get a new rev and a `moved` event; their text is unchanged.
+
+`trashGroup(path)`:
+
+- Every note outside the trash whose group is `path` or inside it goes to the trash, all with the same `trashedAt`. Each keeps its text, attachments and its `group` field, so `restore` puts it back into its folder, re-creating the folder (a whole group comes back by restoring every trashed note inside the group's path with that `trashedAt`). Notes already in the trash are left as they were.
+- Then the group and all its subgroups are removed, including empty ones (an empty folder holds no data; it is not restored).
+- `path` must be the stored spelling, as for `deleteGroup` (`not-found` otherwise); the vault root `""` and invalid paths: `invalid-input`. Nothing changes on an error.
+- Events: one `note`/`trashed` per trashed note, then one `group`/`deleted` per removed group in the order of `groups` (descending UTF-16 code unit order, so a subgroup comes before its parent).
+- All or nothing where the backend can do it (one transaction in browser storage). A backend that cannot (a folder vault) trashes note by note and removes the folders last; after a failure every note is either in place or in the trash, never lost, and calling `trashGroup` again finishes the job.
+- The result: `trashedAt` (`null` when no note was trashed), `notes` (summaries of the notes this call trashed), `groups` (the removed groups, in event order).
 
 Group path rules (checked by every backend, so a vault moves between platforms):
 
@@ -107,6 +119,8 @@ Postapad keeps some vault-level data next to the notes, in `.postapad/` (FORMAT.
 | `blob` | `change` (`put`), `noteId`, `name` |
 | `vault-file` | `change` (`written`), `name`, `rev` |
 | `reset` | Something changed outside the app in a way the backend cannot describe; re-list everything. |
+
+`trashGroup` has no event of its own: it emits the `note` and `group` events of what it did.
 
 Every event has `origin`: `local` for changes made through this backend instance, `external` for anything else (another tab, another app editing the folder, sync).
 
@@ -175,8 +189,19 @@ New flags may be added; a missing flag means "not supported". Planned directions
 - `runStorageConformance(harness)` — runs every case without a runner and returns results.
 - `storageConformanceCases()` — the case list.
 
+A case may be **pending**: its contract is written down but no backend implements it yet (`case.pending` holds the reason). Runners skip pending cases (`defineStorageConformance` registers them with the runner's optional `todo`, `runStorageConformance` reports them with `pending: true`). A case stops being pending in the change that implements it in every backend.
+
 The harness supplies `create()` (a new, empty backend) and optionally `peer(backend)` (a second open instance over the same data, required when `externalChanges` is true), `reopen(backend)` (close and open the same data again, required when `persistent` is true), and `dispose(backends)` (delete the data after a case).
 
-The suite covers: summary titles; `readMany` (request order, `null` for missing ids, trashed notes, malformed ids, after reopen); byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; vault files (exact text, allowlist, `null`-rev creation, conflicts, no-op writes, events, not notes, peers, reopen); event order and origin; cross-instance changes; persistence across reopen.
+The suite covers: summary titles; `readMany` (request order, `null` for missing ids, trashed notes, malformed ids, after reopen); byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; vault files (exact text, allowlist, `null`-rev creation, conflicts, no-op writes, events, not notes, peers, reopen); moving groups by rename and which notes it touches; style and organization keys in summaries; `trashGroup` (pending: subtree trashing with one `trashedAt`, kept groups and attachments, restore into re-created folders, errors, event order, peers, reopen); event order and origin; cross-instance changes; persistence across reopen.
 
 A backend is complete when the whole suite passes.
+
+## 9. Note metadata and topics
+
+Storage never interprets metadata beyond the summary. The organization and style keys of a note live in its frontmatter (FORMAT.md §3.3): `topics`, `color`, `shape`, `code`, `pinned`, `archived`. A summary carries their valid values in `metadata`, so a note list, a filter or a board needs no note text. The group is never a frontmatter key; it is the folder (`summary.group`).
+
+- **Reading.** `@postapad/core` has accessors that apply the display rules of FORMAT.md: `noteColor` and `noteShape` (an unknown or missing name gives the default), `noteCodeMode` (`false`, `true` or a language id), `isPinned`, `isArchived`, `noteTopics`, `hasTopic` (topics compared by `topicKey`: trimmed, NFC, case-folded).
+- **Writing.** A metadata change is a text write: read the note, apply `updateMetadata(text, patch)` (only the lines of the changed keys are rewritten, everything else stays byte-exact), and `write` it with the rev that was read. A conflict means the note changed meanwhile: read again and reapply the patch. `withTopic` / `withoutTopic` build the new `topics` list; an empty list removes the key.
+- **Topic index.** Topics are not stored anywhere but in the notes. The app keeps an in-memory index (`TopicIndex`, `createTopicIndex`) built from `list()` summaries and updated from storage events: per topic its key, the spelling to show (the one most notes use; on a tie the first in UTF-16 code unit order) and the number of notes outside the trash that have it, plus the notes with a given topic. It can be rebuilt at any time and never writes. Archived notes are indexed; hiding them is the caller's choice.
+- **Not in storage.** Board positions of pinned notes are device-local state, not note metadata.

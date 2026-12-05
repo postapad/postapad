@@ -104,6 +104,16 @@ export interface MutationOptions {
   readonly expectedRev?: Rev;
 }
 
+/** Result of `trashGroup`. */
+export interface GroupTrashResult {
+  /** The `trashedAt` every trashed note got; `null` when no note was trashed. */
+  readonly trashedAt: EpochMs | null;
+  /** Summaries of the notes this call trashed (notes already in the trash are not included). */
+  readonly notes: readonly NoteSummary[];
+  /** The removed groups (the group and every subgroup) in descending UTF-16 code unit order, so each subgroup comes before its parent. */
+  readonly groups: readonly GroupPath[];
+}
+
 export interface BlobInfo {
   /** File name of the attachment, unique per note (compared after NFC + case folding). */
   readonly name: string;
@@ -238,6 +248,13 @@ export interface StorageBackend {
   renameGroup(from: GroupPath, to: GroupPath): Promise<void>;
   /** Removes an empty group (no notes outside the trash, no subgroups). */
   deleteGroup(path: GroupPath): Promise<void>;
+  /**
+   * Deletes a group with its contents the safe way: every note in it or in a subgroup (outside the trash)
+   * goes to the trash with one shared `trashedAt` and keeps its text, group and attachments; then the group
+   * and its subgroups are removed. `restore` brings each note back into its folder (re-created). Never
+   * removes a note. All or nothing where the backend can (docs/STORAGE.md §3 Groups).
+   */
+  trashGroup(path: GroupPath): Promise<GroupTrashResult>;
 
   /** Stores an attachment of a note (replaces one with the same name). Needs `capabilities.blobs`. */
   putBlob(

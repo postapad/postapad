@@ -29,7 +29,7 @@ function harness(options: MemoryBackendOptions = {}): ConformanceHarness {
   };
 }
 
-defineStorageConformance("MemoryBackend conformance", harness(), { describe, it });
+defineStorageConformance("MemoryBackend conformance", harness(), { describe, it, todo: it.todo });
 defineStorageConformance("MemoryBackend without attachments", harness({ blobs: false }), {
   describe,
   it,
@@ -84,6 +84,13 @@ describe("MemoryBackend", () => {
     const results = await runStorageConformance(harness());
     expect(results.filter((r) => !r.ok)).toEqual([]);
     expect(results.length).toBeGreaterThan(30);
+  });
+
+  it("pending cases are reported, not run", async () => {
+    const results = await runStorageConformance(harness());
+    const pending = results.filter((r) => r.pending);
+    expect(pending.length).toBeGreaterThan(0);
+    expect(pending.every((r) => r.ok && r.error === undefined)).toBe(true);
   });
 
   it("the suite catches a backend that normalizes line endings", async () => {

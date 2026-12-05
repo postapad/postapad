@@ -31,6 +31,8 @@ export interface ConformanceHarness {
 export interface ConformanceTestApi {
   describe(name: string, fn: () => void): void;
   it(name: string, fn: () => Promise<void>): void;
+  /** Registers a pending case (for Vitest: `it.todo`). Without it, pending cases are not registered. */
+  todo?(name: string): void;
 }
 
 export interface CaseContext {
@@ -45,12 +47,20 @@ export interface CaseContext {
 export interface ConformanceCase {
   readonly group: string;
   readonly name: string;
+  /**
+   * Set while the contract of this case is specified but not yet required: the reason, e.g. the
+   * operation that is still a stub. Runners skip pending cases; the field is removed when they pass.
+   */
+  readonly pending?: string;
   run(ctx: CaseContext): Promise<void>;
 }
 
 export interface ConformanceResult {
   readonly name: string;
+  /** `true` when the case passed or is pending (not run). */
   readonly ok: boolean;
+  /** Set when the case is pending and was not run. */
+  readonly pending?: true;
   readonly error?: unknown;
 }
 
@@ -234,6 +244,15 @@ function noteEvents(events: readonly StorageEvent[]): string[] {
 const cases: ConformanceCase[] = [];
 function test(group: string, name: string, run: (ctx: CaseContext) => Promise<void>): void {
   cases.push({ group, name, run });
+}
+/** A case whose contract is written down but whose implementation has not landed yet. */
+function pendingTest(
+  pending: string,
+  group: string,
+  name: string,
+  run: (ctx: CaseContext) => Promise<void>,
+): void {
+  cases.push({ group, name, pending, run });
 }
 
 // ---- capabilities, basics
@@ -787,6 +806,228 @@ test("groups", "deleteGroup removes only empty groups and never notes", async ({
   sameText((await backend.read(n.id)).text, n.text, "trashed note kept");
 });
 
+test(
+  "groups",
+  "renameGroup moves a group under another parent or to the root",
+  async ({ backend }) => {
+    const n = await createNote(backend, "x\n", "a/b/c");
+    await backend.renameGroup("a/b", "b");
+    sameJson(await backend.listGroups(), ["a", "b", "b/c"], "groups after moving to the root");
+    same((await backend.read(n.id)).group, "b/c", "note group after moving to the root");
+    await backend.renameGroup("b", "x/y/b");
+    sameJson(
+      await backend.listGroups(),
+      ["a", "x", "x/y", "x/y/b", "x/y/b/c"],
+      "groups after moving under a new parent",
+    );
+    same((await backend.read(n.id)).group, "x/y/b/c", "note group after moving under a parent");
+    sameText((await backend.read(n.id)).text, n.text, "text unchanged");
+  },
+);
+
+test(
+  "groups",
+  "renameGroup changes only notes inside the group and reports them",
+  async ({ backend }) => {
+    const inside = await createNote(backend, "in\n", "old");
+    const sibling = await createNote(backend, "sibling\n", "older"); // shares a name prefix only
+    const root = await createNote(backend, "root\n");
+    const log = recorder(backend);
+    await backend.renameGroup("old", "new");
+    const moved = await backend.read(inside.id);
+    check(moved.rev !== inside.summary.rev, "moved note gets a new rev");
+    same((await backend.read(sibling.id)).group, "older", "sibling group");
+    same((await backend.read(sibling.id)).rev, sibling.summary.rev, "sibling rev");
+    same((await backend.read(root.id)).rev, root.summary.rev, "root note rev");
+    const first = log.events[0];
+    check(
+      first?.kind === "group" &&
+        first.change === "renamed" &&
+        first.path === "new" &&
+        first.from === "old",
+      `first event is the rename, got ${show(first)}`,
+    );
+    sameJson(
+      noteEvents(log.events),
+      [`moved:${inside.id.toUpperCase()}:${moved.rev}:local`],
+      "note events",
+    );
+    log.stop();
+  },
+);
+
+test("groups", "summaries carry the style and organization keys", async ({ backend }) => {
+  const id = newId();
+  const text = noteText(
+    id,
+    "Body\n",
+    "topics: [Home, 업무]\ncolor: teal\nshape: circle\ncode: python\npinned: true\narchived: true\n",
+  );
+  await backend.create(text, { group: "g" });
+  const [s] = await backend.list();
+  check(s !== undefined, "one summary listed");
+  sameJson(s.metadata.topics, ["Home", "업무"], "metadata.topics");
+  same(s.metadata.color, "teal", "metadata.color");
+  same(s.metadata.shape, "circle", "metadata.shape");
+  same(s.metadata.code, "python", "metadata.code");
+  same(s.metadata.pinned, true, "metadata.pinned");
+  same(s.metadata.archived, true, "metadata.archived");
+  same(s.group, "g", "group is not frontmatter");
+  sameText((await backend.read(id)).text, text, "text");
+});
+
+// ---- trashGroup (contract written, implementation pending)
+
+const TRASH_GROUP_PENDING = "trashGroup is a stub in this version";
+
+pendingTest(
+  TRASH_GROUP_PENDING,
+  "groups",
+  "trashGroup trashes every note of the group and its subgroups, then removes the folders",
+  async ({ backend }) => {
+    const a = await createNote(backend, "a\n", "g");
+    const b = await createNote(backend, "b\r\n", "g/sub/deep");
+    await backend.createGroup("g/empty");
+    const prefix = await createNote(backend, "prefix\n", "gx");
+    const root = await createNote(backend, "root\n");
+    if (backend.capabilities.blobs) await backend.putBlob(a.id, "a.bin", new Uint8Array([1, 2]));
+
+    const r = await backend.trashGroup("g");
+    const want = [a.id, b.id].map((x) => x.toUpperCase()).sort();
+    sameJson(r.notes.map((n) => n.id).sort(), want, "trashed notes");
+    check(r.trashedAt !== null, "trashedAt is set");
+    for (const n of r.notes) same(n.trashedAt, r.trashedAt, `shared trashedAt of ${n.id}`);
+    sameJson(r.groups, ["g/sub/deep", "g/sub", "g/empty", "g"], "removed groups");
+    sameJson(await backend.listGroups(), ["gx"], "groups left");
+    sameJson(
+      (await backend.list()).map((n) => n.id).sort(),
+      [prefix.id, root.id].map((x) => x.toUpperCase()).sort(),
+      "notes left",
+    );
+    sameJson(
+      (await backend.list({ in: "trash" })).map((n) => n.id).sort(),
+      want,
+      "notes in the trash",
+    );
+    const ra = await backend.read(a.id);
+    sameText(ra.text, a.text, "text a");
+    same(ra.group, "g", "group a kept");
+    const rb = await backend.read(b.id);
+    sameText(rb.text, b.text, "text b");
+    same(rb.group, "g/sub/deep", "group b kept");
+    if (backend.capabilities.blobs) {
+      same((await backend.getBlob(a.id, "a.bin")).byteLength, 2, "attachment kept");
+    }
+  },
+);
+
+pendingTest(
+  TRASH_GROUP_PENDING,
+  "groups",
+  "restore after trashGroup brings a note back into its re-created folder",
+  async ({ backend }) => {
+    const n = await createNote(backend, "x\n", "g/sub");
+    await backend.trashGroup("g");
+    const r = await backend.restore(n.id);
+    same(r.group, "g/sub", "group after restore");
+    same(r.trashedAt, null, "trashedAt after restore");
+    sameJson(await backend.listGroups(), ["g", "g/sub"], "folders re-created");
+    sameText((await backend.read(n.id)).text, n.text, "text");
+  },
+);
+
+pendingTest(
+  TRASH_GROUP_PENDING,
+  "groups",
+  "trashGroup leaves notes that are already in the trash as they were",
+  async ({ backend }) => {
+    const n = await createNote(backend, "x\n", "g");
+    const t = await backend.trash(n.id);
+    const r = await backend.trashGroup("g");
+    sameJson(r.notes, [], "nothing trashed");
+    same(r.trashedAt, null, "trashedAt");
+    sameJson(r.groups, ["g"], "group removed");
+    const after = await backend.read(n.id);
+    same(after.trashedAt, t.trashedAt, "trashedAt unchanged");
+    same(after.rev, t.rev, "rev unchanged");
+  },
+);
+
+pendingTest(
+  TRASH_GROUP_PENDING,
+  "groups",
+  "trashGroup rejects the root, invalid paths and unknown groups without changes",
+  async ({ backend }) => {
+    const n = await createNote(backend, "x\n", "Work");
+    await rejects(backend.trashGroup(""), "invalid-input", "vault root");
+    await rejects(backend.trashGroup(".x"), "invalid-input", "invalid path");
+    await rejects(backend.trashGroup("missing"), "not-found", "missing group");
+    await rejects(backend.trashGroup("work"), "not-found", "spelling differs from the stored one");
+    sameJson(await backend.listGroups(), ["Work"], "groups unchanged");
+    same((await backend.read(n.id)).trashedAt, null, "note not trashed");
+    same((await backend.read(n.id)).rev, n.summary.rev, "rev unchanged");
+  },
+);
+
+pendingTest(
+  TRASH_GROUP_PENDING,
+  "groups",
+  "trashGroup reports trashed notes, then deleted groups, before it resolves",
+  async ({ backend }) => {
+    await createNote(backend, "a\n", "g");
+    await createNote(backend, "b\n", "g/s");
+    const log = recorder(backend);
+    const r = await backend.trashGroup("g");
+    const kinds = log.events.map((e) => e.kind);
+    sameJson(kinds, ["note", "note", "group", "group"], "event kinds in order");
+    sameJson(
+      noteEvents(log.events).sort(),
+      r.notes.map((n) => `trashed:${n.id}:${n.rev}:local`).sort(),
+      "note events",
+    );
+    sameJson(
+      log.events.flatMap((e) => (e.kind === "group" ? [`${e.change}:${e.path}`] : [])),
+      ["deleted:g/s", "deleted:g"],
+      "group events",
+    );
+    log.stop();
+  },
+);
+
+pendingTest(
+  TRASH_GROUP_PENDING,
+  "groups",
+  "trashGroup is seen by another instance and survives reopening",
+  async (ctx) => {
+    const { backend } = ctx;
+    const n = await createNote(backend, "x\n", "g");
+    const peer = await ctx.peer();
+    const log = peer ? recorder(peer) : null;
+    await backend.trashGroup("g");
+    if (peer && log && peer.capabilities.externalChanges) {
+      await waitFor(
+        () =>
+          log.events.some(
+            (e) =>
+              e.kind === "group" &&
+              e.change === "deleted" &&
+              e.path === "g" &&
+              e.origin === "external",
+          ),
+        "external group deleted event",
+      );
+    }
+    log?.stop();
+    const again = await ctx.reopen(backend);
+    if (!again) return;
+    sameJson(await again.listGroups(), [], "groups after reopen");
+    const r = await again.read(n.id);
+    check(r.trashedAt !== null, "note still in the trash after reopen");
+    same(r.group, "g", "group kept after reopen");
+    sameText(r.text, n.text, "text after reopen");
+  },
+);
+
 // ---- attachments
 
 test(
@@ -1282,7 +1523,8 @@ export function defineStorageConformance(
     for (const group of groups) {
       api.describe(group, () => {
         for (const c of cases.filter((x) => x.group === group)) {
-          api.it(c.name, () => runCase(harness, c));
+          if (c.pending) api.todo?.(c.name);
+          else api.it(c.name, () => runCase(harness, c));
         }
       });
     }
@@ -1296,6 +1538,10 @@ export async function runStorageConformance(
   const results: ConformanceResult[] = [];
   for (const c of cases) {
     const name = `${c.group} > ${c.name}`;
+    if (c.pending) {
+      results.push({ name, ok: true, pending: true });
+      continue;
+    }
     try {
       await runCase(harness, c);
       results.push({ name, ok: true });

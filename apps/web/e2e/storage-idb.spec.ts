@@ -58,7 +58,8 @@ test.afterAll(async () => {
 for (const mode of ["auto", "idb"] as const) {
   test.describe(`IdbBackend conformance (attachments: ${mode})`, () => {
     for (const c of cases) {
-      test(`${c.group} > ${c.name}`, async () => {
+      // Pending cases specify a contract whose implementation has not landed yet.
+      (c.pending ? test.fixme : test)(`${c.group} > ${c.name}`, async () => {
         await page.evaluate(
           ([m, key]) => window.__conformance.run(m as "auto" | "idb", key as string),
           [mode, `${c.group} > ${c.name}`],

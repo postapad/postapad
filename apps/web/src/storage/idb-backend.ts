@@ -32,6 +32,7 @@ import {
   type CreateOptions,
   type EpochMs,
   type GroupPath,
+  type GroupTrashResult,
   type ListOptions,
   type MutationOptions,
   type NoteRecord,
@@ -696,6 +697,14 @@ export class IdbBackend implements StorageBackend {
       await t.delete("groups", key);
       events.push({ kind: "group", change: "deleted", path });
     });
+  }
+
+  // Contract stub: the implementation follows docs/STORAGE.md §3 Groups and the pending
+  // `trashGroup` conformance cases (one transaction over summaries, groups and meta).
+  async trashGroup(path: GroupPath): Promise<GroupTrashResult> {
+    this.assertOpen();
+    checkGroupPath(path, false);
+    throw new StorageError("unsupported", "trashGroup is not implemented yet.");
   }
 
   // ---- attachments ----

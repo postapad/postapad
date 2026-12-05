@@ -3,6 +3,7 @@ export type * from "./types";
 export * from "./lines";
 export * from "./parse";
 export * from "./edit";
+export * from "./accessors";
 export * from "./ulid";
 export * from "./filename";
 export {
