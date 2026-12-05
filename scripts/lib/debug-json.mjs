@@ -258,7 +258,7 @@ export async function nameReport(req) {
 /**
  * Link writing report for `{ id, text, anchor, table, title, quoted, eol, url, embedName }`: the
  * id link, the quote, whether `url` may be opened and the embed of `embedName` (FORMAT.md 6.3.2,
- * 6.3.3, 6.3.6, 6.4). `null` when `id` is not a ULID, or the embed name would not read back.
+ * 6.3.3, 6.3.6, 6.5). `null` when `id` is not a ULID, or the embed name would not read back.
  */
 export async function linkReport(req) {
   const core = await loadCore();

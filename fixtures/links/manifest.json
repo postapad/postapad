@@ -11,7 +11,8 @@
       "file": "code-note.md",
       "notes": [],
       "urls": [],
-      "quotes": []
+      "quotes": [],
+      "embeds": []
     },
     {
       "id": "basic",
@@ -409,7 +410,7 @@
     {
       "id": "embeds",
       "purpose": "Embeds `![[name]]`: block (alone on a paragraph line, indented, trailing whitespace, CRLF, last line without newline) and inline (in text, list item, quote, heading-free table cell); escapes, trimming, `#` and `|` in names, Korean and emoji offsets; an escaped `!` before a note link; non-embeds (empty, broken brackets, line break, code span, fenced code).",
-      "spec": "6.4",
+      "spec": "6.5",
       "file": "embeds.md",
       "notes": [
         {
@@ -586,28 +587,28 @@
     {
       "id": "plain",
       "purpose": "A plain file name is written as is.",
-      "spec": "6.4",
+      "spec": "6.5",
       "name": "notes.txt",
       "embed": "![[notes.txt]]"
     },
     {
       "id": "korean-spaces",
       "purpose": "Korean and inner spaces are kept.",
-      "spec": "6.4",
+      "spec": "6.5",
       "name": "회의 메모.txt",
       "embed": "![[회의 메모.txt]]"
     },
     {
       "id": "escapes",
       "purpose": "`\\`, `[`, `]`, backtick and `<` are escaped; `#`, `|` and other punctuation are not.",
-      "spec": "6.4",
+      "spec": "6.5",
       "name": "a [b] `c` <d> \\e #f|g!.txt",
       "embed": "![[a \\[b\\] \\`c\\` \\<d> \\\\e #f|g!.txt]]"
     },
     {
       "id": "brackets-only",
       "purpose": "A name of brackets reads back.",
-      "spec": "6.4",
+      "spec": "6.5",
       "name": "]]",
       "embed": "![[\\]\\]]]"
     }
