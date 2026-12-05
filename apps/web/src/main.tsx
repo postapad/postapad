@@ -1,8 +1,9 @@
 import { render } from "preact";
-import { greeting } from "@postapad/core";
+import { t, useLang } from "./i18n";
 
 function App() {
-  return <h1>{greeting("Postapad")}</h1>;
+  useLang(); // re-render when the language changes
+  return <h1>{t("app.hello", "Hello {name}", { name: "Postapad" })}</h1>;
 }
 
 render(<App />, document.getElementById("app")!);

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-05",
+    "en": "The interface now supports language switching. Korean is available when the browser language is Korean; other languages show English.",
+    "ko": "인터페이스가 언어 전환을 지원합니다. 브라우저 언어가 한국어이면 한국어로 표시되고, 그 외에는 영어로 표시됩니다."
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-05",
     "en": "First versioned build of Postapad. The app is still in early development, so there are no user-facing features yet.",

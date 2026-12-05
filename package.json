@@ -2,14 +2,18 @@
   "name": "postapad",
   "private": true,
   "license": "MIT",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present && vitest run scripts",
     "build": "npm run build --workspaces --if-present",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
     "check:release-notes": "node scripts/check-release-notes.mjs",
-    "licenses:check": "node scripts/check-licenses.mjs"
+    "licenses:check": "node scripts/check-licenses.mjs",
+    "i18n:check": "npm run i18n:check --workspace @postapad/web"
   },
   "devDependencies": {
     "typescript": "^5.6.0",
