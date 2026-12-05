@@ -35,7 +35,8 @@ export async function sweepIfDue(
     const r = await run();
     storage.setItem(SWEEP_KEY, String(now()));
     log(
-      `attachment sweep: scanned ${r.scanned}, removed ${r.removed} (${r.removedBytes} bytes), kept ${r.kept}`,
+      `attachment sweep: scanned ${r.scanned}, quarantined ${r.quarantined} (${r.quarantinedBytes} bytes), ` +
+        `restored ${r.restored}, removed ${r.removed} (${r.removedBytes} bytes), kept ${r.kept}`,
     );
     return r;
   } catch (err) {
@@ -63,7 +64,7 @@ export function scheduleOrphanSweep(): void {
   check();
 }
 
-/** For browser tests: forces a sweep with the given grace period, bypassing the daily limit. */
+/** For browser tests: forces a sweep with the given periods, bypassing the daily limit. */
 export function sweepNow(options: SweepOptions): Promise<SweepResult> {
   const b = getBackend();
   if (!(b instanceof IdbBackend)) throw new Error("no IndexedDB backend");

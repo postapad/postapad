@@ -53,7 +53,12 @@ import {
   type WriteOptions,
 } from "@postapad/core";
 import { deleteOpfsBlobStore, openOpfsBlobStore, type FileBlobStore } from "./blob-store";
-import { sweepOrphanFiles, type SweepOptions, type SweepResult } from "./blob-sweep";
+import {
+  sweepOrphanFiles,
+  type SweepOptions,
+  type SweepReferences,
+  type SweepResult,
+} from "./blob-sweep";
 
 /** Prefix of every database this module creates (origin-shared names start with `postapad`). */
 export const DB_PREFIX = "postapad-";
@@ -313,9 +318,15 @@ class Tx {
       this.tx.objectStore("blobs").index("noteId").getAll(IDBKeyRange.only(noteId)),
     ) as Promise<BlobRow[]>;
   }
-  /** `<note id>/<file>` of every attachment kept in OPFS, read row by row (rows in IndexedDB can be large). */
-  blobFileRefs(): Promise<Set<string>> {
-    return new Promise((resolve, reject) => {
+  /**
+   * `<note id>/<file>` of every attachment kept in OPFS (read row by row: rows in IndexedDB can be large) and the
+   * id of every note (the keys of `texts`: every note has exactly one text row, in or out of the trash).
+   */
+  async sweepReferences(): Promise<SweepReferences> {
+    const notes = new Set(
+      ((await promisify(this.tx.objectStore("texts").getAllKeys())) as IDBValidKey[]).map(String),
+    );
+    const files = await new Promise<Set<string>>((resolve, reject) => {
       const refs = new Set<string>();
       const request = this.tx.objectStore("blobs").openCursor();
       request.onerror = () => reject(request.error);
@@ -327,6 +338,7 @@ class Tx {
         cursor.continue();
       };
     });
+    return { files, notes };
   }
   put(store: StoreName, value: unknown): Promise<unknown> {
     return promisify(this.tx.objectStore(store).put(value));
@@ -480,17 +492,28 @@ export class IdbBackend implements StorageBackend {
   }
 
   /**
-   * Deletes OPFS attachment files that no `blobs` row (of a note or a trashed note) refers to and that are older
-   * than the grace period. Does nothing when attachments live in IndexedDB. Call only from the lock-holding tab.
+   * Moves OPFS attachment files of an existing note that no `blobs` row (of a note or a trashed note) refers to
+   * and that are older than the grace period into the quarantine; deletes quarantined files after a further
+   * period (blob-sweep.ts). Does nothing when attachments live in IndexedDB. Call only from the lock-holding tab.
    */
   async sweepOrphanBlobs(options: SweepOptions = {}): Promise<SweepResult> {
     this.assertOpen();
     const files = this.files;
-    if (!files) return { scanned: 0, removed: 0, removedBytes: 0, kept: 0 };
+    if (!files) {
+      return {
+        scanned: 0,
+        quarantined: 0,
+        quarantinedBytes: 0,
+        restored: 0,
+        removed: 0,
+        removedBytes: 0,
+        kept: 0,
+      };
+    }
     return sweepOrphanFiles({
       files,
       now: this.now(),
-      readReferences: () => this.run(["blobs"], "readonly", (t) => t.blobFileRefs()),
+      readReferences: () => this.run(["texts", "blobs"], "readonly", (t) => t.sweepReferences()),
       ...options,
     });
   }
@@ -861,7 +884,14 @@ export class IdbBackend implements StorageBackend {
       return blob;
     });
     if (row.file !== null) {
-      const bytes = await this.files?.read(id, row.file);
+      let bytes = await this.files?.read(id, row.file);
+      // Swept into the quarantine while its row was not yet committed (blob-sweep.ts): put it back.
+      if (
+        bytes === null &&
+        (await this.files?.restoreQuarantined(id, row.file).catch(() => false))
+      ) {
+        bytes = await this.files?.read(id, row.file);
+      }
       if (!bytes) throw new StorageError("not-found", "The attachment data is missing.");
       return bytes;
     }
