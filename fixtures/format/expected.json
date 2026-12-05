@@ -643,6 +643,32 @@
       "invalidKeys": [],
       "readOnly": null,
       "displayTitle": "Nested one level too deep: invalid frontmatter, kept as written."
+    },
+    {
+      "file": "table-indented-delimiter.md",
+      "purpose": "A table delimiter row needs at most three spaces of indentation: with four the lines are a paragraph and its label counts; the table below is skipped.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 0,
+        "yaml": 0,
+        "close": 0,
+        "body": 118
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "| [idea] | four spaces before the dashes: not a table |",
+      "labels": [
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
     }
   ]
 }

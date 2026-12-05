@@ -37,10 +37,43 @@ const THEMATIC = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const ATX = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 const LIST_MARKER = /^(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)/;
 const TASK_MARKER = /^\[[ xX]\](?=[ \t]|$)/;
-const TABLE_DELIMITER = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const BLOCK_TAGS =
   /^ {0,3}<\/?(?:address|article|aside|blockquote|body|center|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|optgroup|option|p|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul|script|pre|style)(?:[ \t/>]|$)/i;
 const SINGLE_TAG = /^ {0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t][^<>]*)?\/?>[ \t]*$/;
+
+/** Index after a delimiter row cell `:?-+:?[ \t]*` starting at `i`, or -1. */
+function tableCell(s: string, i: number): number {
+  if (s[i] === ":") i++;
+  const dashes = i;
+  while (s[i] === "-") i++;
+  if (i === dashes) return -1;
+  if (s[i] === ":") i++;
+  while (s[i] === " " || s[i] === "\t") i++;
+  return i;
+}
+
+/**
+ * A table delimiter row: `^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$` with at
+ * most three spaces of indentation (four or more make it indented code, not a row). Scanned by
+ * hand: the regular expression is quadratic on a long run of trailing spaces.
+ */
+export function isTableDelimiter(s: string): boolean {
+  let i = 0;
+  while (s[i] === " ") i++;
+  if (i > 3) return false;
+  if (s[i] === "|") i++;
+  while (s[i] === " " || s[i] === "\t") i++;
+  i = tableCell(s, i);
+  if (i === -1) return false;
+  for (;;) {
+    if (s[i] !== "|") return i === s.length;
+    i++;
+    while (s[i] === " " || s[i] === "\t") i++;
+    if (i === s.length) return true;
+    i = tableCell(s, i);
+    if (i === -1) return false;
+  }
+}
 
 /** Column width of the leading whitespace of `s` (tab stops of 4) and its length. */
 function leadingIndent(s: string): { width: number; length: number } {
@@ -252,7 +285,7 @@ export function scanBody(body: string): ScannedLine[] {
     if (
       next !== undefined &&
       inner.includes("|") &&
-      TABLE_DELIMITER.test(stripQuote(next)) &&
+      isTableDelimiter(stripQuote(next)) &&
       stripQuote(next).includes("-")
     ) {
       const nextStripped = stripQuote(next).trim();

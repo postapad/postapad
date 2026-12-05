@@ -1,6 +1,6 @@
 // Adversarial inputs for the content scan (labels, brackets, checkboxes, title): each must
 // finish in a time that grows linearly with the text. Budgets are generous (CI machines are
-// slow) but a quadratic loop over ~1 MB would take many seconds.
+// slow, and test files run in parallel) but a quadratic loop over ~1 MB would take minutes.
 
 import { describe, expect, it } from "vitest";
 import { findCheckboxes } from "./checkboxes";
@@ -10,7 +10,7 @@ import { scanBody } from "./scan";
 import { deriveTitle } from "./title";
 
 const SET = ["idea", "x"];
-const BUDGET_MS = 1000;
+const BUDGET_MS = 3000;
 
 /** Distinct-length backtick runs: "` `` ``` ...", about 1 MB. */
 function growingBackticks(): string {
@@ -56,6 +56,7 @@ const CASES: Record<string, string> = {
   "many reference definitions": "[idea]: x\n".repeat(80_000),
   "100k angle brackets": "<a ".repeat(100_000) + "[idea]",
   "long emphasis": `${"*a ".repeat(150_000)}[idea]`,
+  "heading with trailing spaces": `# a${" ".repeat(300_000)}b`,
 };
 
 function time(f: () => void): number {

@@ -9,7 +9,7 @@ use postapad_core::content::{
 };
 
 const SET: [&str; 2] = ["idea", "x"];
-const BUDGET: Duration = Duration::from_millis(3000);
+const BUDGET: Duration = Duration::from_millis(10_000);
 
 fn growing_backticks() -> String {
     let mut parts = Vec::new();
@@ -88,6 +88,14 @@ fn cases() -> Vec<(&'static str, String)> {
         ("many reference definitions", "[idea]: x\n".repeat(80_000)),
         ("angle brackets", format!("{}[idea]", "<a ".repeat(100_000))),
         ("long emphasis", format!("{}[idea]", "*a ".repeat(150_000))),
+        (
+            "heading with trailing spaces",
+            format!("# a{}b", " ".repeat(300_000)),
+        ),
+        (
+            "table delimiter with trailing spaces",
+            format!("a|b\n|---{}x\n", " ".repeat(300_000)),
+        ),
     ]
 }
 
@@ -145,6 +153,10 @@ fn derived_title_stays_linear() {
         ("note links", "[[a".repeat(30_000)),
         ("angle brackets", "<a ".repeat(50_000)),
         ("escapes", r"\*".repeat(50_000)),
+        (
+            "heading with trailing spaces",
+            format!("# a{}b", " ".repeat(100_000)),
+        ),
     ];
     for (name, body) in cases {
         let d = time(|| {

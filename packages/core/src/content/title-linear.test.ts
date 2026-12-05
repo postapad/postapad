@@ -2,7 +2,7 @@
 // They must give the same text as the regular expressions they replaced, and stay linear.
 
 import { describe, expect, it } from "vitest";
-import { deriveTitle, stripInlineMarkup } from "./title";
+import { deriveTitle, stripClosingHashes, stripInlineMarkup } from "./title";
 
 /** The regular expression chain `stripInlineMarkup` used before the scanners (no note links). */
 function referenceStrip(input: string): string {
@@ -100,8 +100,23 @@ describe("stripInlineMarkup", () => {
   });
 });
 
+describe("stripClosingHashes", () => {
+  it("matches the regular expressions on random heading text", () => {
+    const rand = rng(63);
+    const pieces = [" ", "\t", "#", "##", "a", "\\", "\r", " "];
+    for (let n = 0; n < 100_000; n++) {
+      const len = Math.floor(rand() * 12);
+      let s = "";
+      for (let k = 0; k < len; k++) s += pieces[Math.floor(rand() * pieces.length)]!;
+      const want = s.replace(/[ \t]+#+[ \t]*$/, "").replace(/^#+[ \t]*$/, "");
+      expect(stripClosingHashes(s), JSON.stringify(s)).toBe(want);
+    }
+  });
+});
+
 describe("derived title stays linear", () => {
-  const BUDGET_MS = 1000;
+  // Generous for slow CI machines; a quadratic scan of these inputs takes far longer.
+  const BUDGET_MS = 3000;
   const CASES: Record<string, string> = {
     "backtick run": "`".repeat(50_000),
     "growing backtick runs": Array.from({ length: 1000 }, (_, i) => "`".repeat(i + 1)).join(" "),
@@ -121,6 +136,8 @@ describe("derived title stays linear", () => {
     "note links": "[[a".repeat(30_000),
     "angle brackets": "<a ".repeat(50_000),
     escapes: "\\*".repeat(50_000),
+    "heading with trailing spaces": `# a${" ".repeat(100_000)}b`,
+    "heading with trailing tabs and a hash": `# a${"\t".repeat(100_000)}#b`,
   };
   for (const [name, body] of Object.entries(CASES)) {
     it(name, () => {

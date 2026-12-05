@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.15.1",
+    "date": "2026-12-05",
+    "en": "Note titles and labels stay fast when a heading or a table divider line ends in a very long run of spaces. A table divider line indented by four or more spaces no longer starts a table (as in other Markdown apps), so labels on those lines count.",
+    "ko": "제목 줄이나 표 구분 줄 끝에 공백이 아주 길게 이어져도 노트 제목과 라벨 계산이 빠릅니다. 네 칸 이상 들여 쓴 표 구분 줄은 더 이상 표를 시작하지 않으므로(다른 마크다운 앱과 같습니다) 그 줄의 라벨도 인식됩니다."
+  },
+  {
     "version": "0.15.0",
     "date": "2026-12-05",
     "en": "The shared settings now know the WYSIWYG editor view, so every part of the app reads the same stored choice.",

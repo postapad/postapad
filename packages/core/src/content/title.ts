@@ -243,9 +243,34 @@ export function stripInlineMarkup(input: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+const isBlankChar = (c: string | undefined): boolean => c === " " || c === "\t";
+
+/**
+ * A heading's text without its closing sequence: `[ \t]+#+[ \t]*$` removed, then `^#+[ \t]*$`.
+ * Scanned from the end by hand: the regular expression retries every space or tab of a long
+ * run as a start and rescans the rest of the run each time (quadratic).
+ */
+export function stripClosingHashes(input: string): string {
+  let t = input;
+  let end = t.length;
+  while (end > 0 && isBlankChar(t[end - 1])) end--;
+  let hashes = end;
+  while (hashes > 0 && t[hashes - 1] === "#") hashes--;
+  if (hashes < end && isBlankChar(t[hashes - 1])) {
+    let from = hashes;
+    while (from > 0 && isBlankChar(t[from - 1])) from--;
+    t = t.slice(0, from);
+  }
+  let k = 0;
+  while (t[k] === "#") k++;
+  if (k === 0) return t;
+  while (isBlankChar(t[k])) k++;
+  return k === t.length ? "" : t;
+}
+
 function lineTitleText(l: ScannedLine): string {
   let t = l.text.slice(l.inlineFrom);
-  if (l.kind === "heading") t = t.replace(/[ \t]+#+[ \t]*$/, "").replace(/^#+[ \t]*$/, "");
+  if (l.kind === "heading") t = stripClosingHashes(t);
   return stripInlineMarkup(t);
 }
 
