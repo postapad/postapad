@@ -2,17 +2,10 @@ import { describe, expect, it } from "vitest";
 import { isLicenseAllowed, parseLicenseExpression, readLicenseField } from "./license-policy.mjs";
 
 describe("isLicenseAllowed", () => {
-  it.each([
-    "MIT",
-    "ISC",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "Apache-2.0",
-    "0BSD",
-    "Unlicense",
-    "CC0-1.0",
-    "BlueOak-1.0.0",
-  ])("allows %s", (id) => expect(isLicenseAllowed(id)).toBe(true));
+  it.each(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "OFL-1.1"])(
+    "allows %s",
+    (id) => expect(isLicenseAllowed(id)).toBe(true),
+  );
 
   it.each([
     "GPL-3.0",
@@ -20,6 +13,10 @@ describe("isLicenseAllowed", () => {
     "LGPL-2.1-only",
     "MPL-2.0",
     "CC-BY-4.0",
+    "BlueOak-1.0.0",
+    "Unlicense",
+    "CC0-1.0",
+    "Python-2.0",
     "GPL-2.0+",
     "SEE LICENSE IN LICENSE.md",
     "",

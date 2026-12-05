@@ -8,9 +8,7 @@ export const ALLOWED_LICENSES = Object.freeze([
   "BSD-3-Clause",
   "Apache-2.0",
   "0BSD",
-  "Unlicense",
-  "CC0-1.0",
-  "BlueOak-1.0.0",
+  "OFL-1.1",
 ]);
 
 /**
