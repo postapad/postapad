@@ -1,0 +1,320 @@
+/* Design tokens: single source of colour, type, spacing, size, layer and motion values.
+   Imported FIRST in main.tsx. Components use SEMANTIC tokens (--surface, --text, --accent ...), never the
+   primitive scales, so light / dark / high contrast / accent presets switch by attribute alone:
+     <html data-theme="system|light|dark" data-accent="blue|green|purple|orange|rose|gray" data-contrast="high">
+   Cascade order (later wins at equal specificity): light roles -> high-contrast light -> dark (explicit)
+   -> dark (prefers-color-scheme, for "system") -> high-contrast dark (both forms).
+   The two dark blocks MUST stay identical, and so must the two high-contrast dark blocks:
+   src/appearance/tokens.test.ts compares them. Size tokens (--control-*) are not colours. */
+
+:root {
+  /* Primitives: cool neutral gray scale plus status hues. Components do not use these directly. */
+  --gray-0: #ffffff;
+  --gray-50: #f7f8fa;
+  --gray-100: #eff1f4;
+  --gray-200: #e1e4e9;
+  --gray-300: #c9ced6;
+  --gray-400: #a0a7b2;
+  --gray-500: #737b87;
+  --gray-600: #5b626d;
+  --gray-700: #434952;
+  --gray-750: #373c44;
+  --gray-800: #2e333a;
+  --gray-850: #252a30;
+  --gray-900: #1d2025;
+  --gray-950: #141619;
+  --red-400: #f87171;
+  --red-600: #dc2626;
+  --red-700: #b91c1c;
+  --amber-300: #fcd34d;
+  --amber-500: #f59e0b;
+  --amber-800: #92400e;
+  --green-400: #4ade80;
+  --green-700: #15803d;
+
+  /* Accent preset (blue is the default). solid: fills under white text; on-light / on-dark: accent as text, icons
+     and focus rings on light / dark surfaces. Every preset defines exactly these four names. */
+  --accent-solid: #2563eb;
+  --accent-solid-hover: #1d4ed8;
+  --accent-on-light: #1d5fe0;
+  --accent-on-dark: #7aa7ff;
+
+  /* Type: system UI font only (no bundled or CDN font). CJK glyphs come from the OS fallback chain. */
+  --font-ui:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic",
+    "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-scale: 1; /* written by appearance.ts from the stored font-size setting */
+  --fs-xs: calc(11px * var(--font-scale));
+  --fs-sm: calc(12px * var(--font-scale));
+  --fs-md: calc(13px * var(--font-scale)); /* UI base */
+  --fs-base: calc(14px * var(--font-scale));
+  --fs-lg: calc(15px * var(--font-scale));
+  --fs-xl: calc(18px * var(--font-scale));
+  --fs-2xl: calc(22px * var(--font-scale));
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --lh-tight: 1.25;
+  --lh-normal: 1.5;
+
+  /* Spacing on a 4 px grid, radii */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 999px;
+
+  /* Sizes GROW with the font size (never below base) so text never touches borders; --control-hc adds room
+     for high contrast's thicker borders. */
+  --control-scale: max(1, var(--font-scale));
+  --control-hc: 0px;
+  --control-pad: calc(10px * var(--control-scale) + var(--control-hc));
+  --control-h-sm: calc(24px * var(--control-scale) + var(--control-hc));
+  --control-h: calc(28px * var(--control-scale) + var(--control-hc));
+  --control-h-touch: max(36px, calc(28px * var(--control-scale) + var(--control-hc)));
+  --target-touch: 44px;
+  --toolbar-h: max(40px, calc(var(--control-h) + 12px));
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+  --icon-stroke: 1.75;
+  --border-w: 1px;
+  --focus-w: 2px;
+
+  /* Layers, motion */
+  --z-sheet: 500;
+  --z-badge: 900;
+  --z-toast: 1000;
+  --z-menu: 1500;
+  --z-dialog: 2000;
+  --dur-fast: 120ms;
+  --dur-med: 180ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Per-script UI fonts: CJK system fonts go BEFORE the default stack when the Han/Kana glyph shapes differ. */
+:root:lang(ja) {
+  --font-ui: -apple-system, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", system-ui, sans-serif;
+}
+
+/* Accent presets: exactly the four accent names per preset (a unit test asserts this). */
+:root[data-accent="green"] {
+  --accent-solid: #15803d;
+  --accent-solid-hover: #166534;
+  --accent-on-light: #13753a;
+  --accent-on-dark: #4ade80;
+}
+:root[data-accent="purple"] {
+  --accent-solid: #7c3aed;
+  --accent-solid-hover: #6d28d9;
+  --accent-on-light: #6d28d9;
+  --accent-on-dark: #c4b5fd;
+}
+:root[data-accent="orange"] {
+  --accent-solid: #c2410c;
+  --accent-solid-hover: #9a3412;
+  --accent-on-light: #b4480f;
+  --accent-on-dark: #fdba74;
+}
+:root[data-accent="rose"] {
+  --accent-solid: #be123c;
+  --accent-solid-hover: #9f1239;
+  --accent-on-light: #be123c;
+  --accent-on-dark: #fda4af;
+}
+:root[data-accent="gray"] {
+  --accent-solid: #4b5563;
+  --accent-solid-hover: #374151;
+  --accent-on-light: #4b5563;
+  --accent-on-dark: #d1d5db;
+}
+
+/* ---- Semantic roles: light (default) ---- */
+:root {
+  color-scheme: light;
+  --bg: var(--gray-100);
+  --surface: var(--gray-0);
+  --surface-2: var(--gray-50);
+  --surface-3: var(--gray-100);
+  --surface-raised: var(--gray-0);
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --border-control: var(--gray-500); /* text-field outlines >= 3:1 (WCAG 1.4.11) */
+  --text: var(--gray-900);
+  --text-muted: var(--gray-600);
+  --text-subtle: var(--gray-500); /* subtle: placeholder only */
+  --hover: rgb(20 22 25 / 0.06);
+  --active: rgb(20 22 25 / 0.1);
+  --toolbar-bg: var(--gray-800);
+  --toolbar-fg: var(--gray-100);
+  --toolbar-fg-muted: var(--gray-400);
+  --toolbar-hover: rgb(255 255 255 / 0.09);
+  --toolbar-active: rgb(255 255 255 / 0.16);
+  --toolbar-field-bg: var(--gray-900);
+  --toolbar-field-border: #7d8591;
+  --accent: var(--accent-solid);
+  --accent-hover: var(--accent-solid-hover);
+  --accent-fg: #ffffff;
+  --accent-text: var(--accent-on-light);
+  --accent-soft: color-mix(in srgb, var(--accent-solid) 10%, var(--surface));
+  --accent-soft-strong: color-mix(in srgb, var(--accent-solid) 18%, var(--surface));
+  --focus: var(--accent-on-light);
+  --selection: color-mix(in srgb, var(--accent-solid) 24%, transparent);
+  --danger: var(--red-600);
+  --danger-text: var(--red-700);
+  --danger-soft: color-mix(in srgb, var(--red-600) 9%, var(--surface));
+  --warn: var(--amber-500);
+  --warn-text: var(--amber-800);
+  --warn-soft: color-mix(in srgb, var(--amber-500) 16%, var(--surface));
+  --success-text: var(--green-700);
+  --toast-bg: var(--gray-900);
+  --toast-fg: var(--gray-50);
+  --backdrop: rgb(20 22 25 / 0.5);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.12);
+  --shadow-lg: 0 18px 48px rgb(0 0 0 / 0.22);
+  /* Menubar and menus: derived from the roles above */
+  --menubar-h: 30px;
+  --menubar-bg: color-mix(in srgb, var(--toolbar-bg) 82%, black);
+  --menubar-fg: var(--toolbar-fg);
+  --menubar-fg-muted: var(--toolbar-fg-muted);
+  --menu-bg: var(--surface-raised);
+  --menu-fg: var(--text);
+  --menu-hover-bg: var(--accent);
+  --menu-hover-fg: var(--accent-fg);
+}
+
+/* ---- High contrast, light: fixed palette, ignores the accent preset ---- */
+:root[data-contrast="high"] {
+  --control-hc: 2px;
+  --border-w: 2px;
+  --focus-w: 3px;
+  --bg: #fff;
+  --surface: #fff;
+  --surface-2: #fff;
+  --border: #000;
+  --border-strong: #000;
+  --border-control: #000;
+  --text: #000;
+  --text-muted: #1a1a1a;
+  --text-subtle: #333;
+  --toolbar-bg: #000;
+  --toolbar-fg: #fff;
+  --toolbar-fg-muted: #fff;
+  --accent-solid: #0030c0;
+  --accent-solid-hover: #00208a;
+  --accent-on-light: #0030c0;
+  --accent-on-dark: #9bbcff;
+  --accent: #0030c0;
+  --accent-hover: #00208a;
+  --accent-text: #0030c0;
+  --focus: #0030c0;
+}
+
+/* ---- Dark (explicit) ---- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--gray-950);
+  --surface: var(--gray-900);
+  --surface-2: var(--gray-850);
+  --surface-3: var(--gray-800);
+  --surface-raised: var(--gray-850);
+  --border: var(--gray-750);
+  --border-strong: var(--gray-700);
+  --text: var(--gray-100);
+  --text-muted: var(--gray-400);
+  --hover: rgb(255 255 255 / 0.07);
+  --active: rgb(255 255 255 / 0.12);
+  --toolbar-bg: var(--gray-950);
+  --toolbar-field-bg: var(--gray-900);
+  --toolbar-field-border: var(--gray-600);
+  --accent-text: var(--accent-on-dark);
+  --focus: var(--accent-on-dark);
+  --danger-text: var(--red-400);
+  --warn-text: var(--amber-300);
+  --success-text: var(--green-400);
+  --toast-bg: var(--gray-100);
+  --toast-fg: var(--gray-900);
+}
+/* ---- Dark (system): KEEP IDENTICAL to the block above (tested) ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: var(--gray-950);
+    --surface: var(--gray-900);
+    --surface-2: var(--gray-850);
+    --surface-3: var(--gray-800);
+    --surface-raised: var(--gray-850);
+    --border: var(--gray-750);
+    --border-strong: var(--gray-700);
+    --text: var(--gray-100);
+    --text-muted: var(--gray-400);
+    --hover: rgb(255 255 255 / 0.07);
+    --active: rgb(255 255 255 / 0.12);
+    --toolbar-bg: var(--gray-950);
+    --toolbar-field-bg: var(--gray-900);
+    --toolbar-field-border: var(--gray-600);
+    --accent-text: var(--accent-on-dark);
+    --focus: var(--accent-on-dark);
+    --danger-text: var(--red-400);
+    --warn-text: var(--amber-300);
+    --success-text: var(--green-400);
+    --toast-bg: var(--gray-100);
+    --toast-fg: var(--gray-900);
+  }
+}
+
+/* ---- High contrast, dark: sets every colour the HC light block sets (tested). Both forms, identical. ---- */
+:root[data-theme="dark"][data-contrast="high"] {
+  --bg: #000;
+  --surface: #000;
+  --surface-2: #000;
+  --border: #fff;
+  --border-strong: #fff;
+  --border-control: #fff;
+  --text: #fff;
+  --text-muted: #e6e6e6;
+  --text-subtle: #ccc;
+  --toolbar-bg: #000;
+  --toolbar-fg: #fff;
+  --toolbar-fg-muted: #fff;
+  --accent-solid: #0030c0;
+  --accent-solid-hover: #00208a;
+  --accent-on-light: #0030c0;
+  --accent-on-dark: #9bbcff;
+  --accent: #0030c0;
+  --accent-hover: #00208a;
+  --accent-text: #9bbcff;
+  --focus: #9bbcff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-contrast="high"] {
+    --bg: #000;
+    --surface: #000;
+    --surface-2: #000;
+    --border: #fff;
+    --border-strong: #fff;
+    --border-control: #fff;
+    --text: #fff;
+    --text-muted: #e6e6e6;
+    --text-subtle: #ccc;
+    --toolbar-bg: #000;
+    --toolbar-fg: #fff;
+    --toolbar-fg-muted: #fff;
+    --accent-solid: #0030c0;
+    --accent-solid-hover: #00208a;
+    --accent-on-light: #0030c0;
+    --accent-on-dark: #9bbcff;
+    --accent: #0030c0;
+    --accent-hover: #00208a;
+    --accent-text: #9bbcff;
+    --focus: #9bbcff;
+  }
+}

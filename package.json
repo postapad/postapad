@@ -17,7 +17,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "privacy:check": "node scripts/check-private-refs.mjs"
+    "privacy:check": "node scripts/check-private-refs.mjs",
+    "contrast:check": "npm run build -w @postapad/web && node scripts/check-contrast.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

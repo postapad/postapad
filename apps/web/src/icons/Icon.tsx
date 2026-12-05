@@ -1,0 +1,32 @@
+// Inline stroke icon set: 24 x 24 grid, stroke-only paths, colour from currentColor (no icon font, no CDN, no innerHTML).
+const PATHS = {
+  plus: "M12 5v14 M5 12h14",
+  search: "M10.5 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20",
+  trash: "M4 7h16 M9.5 7V4.5h5V7 M6.5 7l1 13h9l1-13",
+  settings:
+    "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3 M5.3 5.3l2.1 2.1 M16.6 16.6l2.1 2.1 M5.3 18.7l2.1-2.1 M16.6 7.4l2.1-2.1",
+  archive: "M3.5 5.5h17v3h-17z M5 8.5v10h14v-10 M9.5 12.5h5",
+  pin: "M9 4h6l-1 6 3 3H7l3-3z M12 13v7",
+  label: "M3.5 12.2V5.5a1 1 0 0 1 1-1h6.7l9.3 9.3-7.7 7.7z M7.5 8.5h.01",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+export type IconSize = "sm" | "md" | "lg";
+
+export function Icon({
+  name,
+  size = "md",
+  class: cls,
+}: {
+  name: IconName;
+  size?: IconSize;
+  class?: string;
+}) {
+  const classes = ["icon", `icon--${size}`, cls].filter(Boolean).join(" ");
+  return (
+    <svg class={classes} viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon={name}>
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

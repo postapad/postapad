@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-05",
+    "en": "The interface colours now follow your system light or dark setting. Light, dark, high-contrast and accent colour options are built in and will appear in the settings screen. The theme is applied before the page first shows, so there is no flash of the wrong colours.",
+    "ko": "인터페이스 색이 시스템의 밝은 모드 또는 어두운 모드 설정을 따릅니다. 밝은 테마, 어두운 테마, 고대비, 강조 색 옵션을 내장했으며 설정 화면에 표시될 예정입니다. 테마는 페이지가 처음 보이기 전에 적용되어 잘못된 색이 잠깐 나타나지 않습니다."
+  },
+  {
     "version": "0.2.2",
     "date": "2026-12-05",
     "en": "Settings are now stored in one validated place. Your language choice is kept as before, and unrecognized or damaged settings are preserved instead of erased.",
