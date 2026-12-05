@@ -1,8 +1,10 @@
 // WCAG contrast check of the design-token pairs, resolved in the REAL production build for every
 // theme x accent x high-contrast combination. Text pairs need >= 4.5:1, UI pairs (focus ring, field outline) >= 3:1.
 // Usage: npm run contrast:check   (builds @postapad/web, serves it with `vite preview` on CONTRAST_PORT, then checks)
+// Note colour presets (--note-color-*) are checked too; a token that is not defined in a theme counts as a failure.
 // Size tokens (--control-*, --border-w, --focus-w) are not colours and are never listed here.
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +52,28 @@ const UI = [
   ["--border-control", "--surface"],
   ["--border-control", "--surface-2"],
 ];
+// Note colour presets (tokens-note.css): ids come from NOTE_COLORS in packages/core, so the check cannot drift.
+// Every id gets a text/background pair and a border/surface pair in every theme. A missing token is a failure.
+const coreConstants = readFileSync(
+  join(root, "packages", "core", "src", "format", "constants.ts"),
+  "utf8",
+);
+const NOTE_COLORS = [
+  ...(coreConstants.match(/NOTE_COLORS = \[([\s\S]*?)\]/)?.[1] ?? "").matchAll(/"([a-z]+)"/g),
+].map((m) => m[1]);
+if (NOTE_COLORS.length !== 9)
+  throw new Error(`expected 9 note colours in core, found ${NOTE_COLORS.length}`);
+const NOTE_SHAPES = [
+  ...(coreConstants.match(/NOTE_SHAPES = \[([\s\S]*?)\]/)?.[1] ?? "").matchAll(/"([a-z]+)"/g),
+].map((m) => m[1]);
+const noteCss = readFileSync(join(root, "apps", "web", "src", "styles", "tokens-note.css"), "utf8");
+for (const s of NOTE_SHAPES) {
+  if (!noteCss.includes(`--note-shape-${s}-radius:`))
+    throw new Error(`shape token --note-shape-${s}-radius missing`);
+}
+TEXT.push(...NOTE_COLORS.map((c) => [`--note-color-${c}-text`, `--note-color-${c}-bg`]));
+UI.push(...NOTE_COLORS.map((c) => [`--note-color-${c}-border`, "--surface"]));
+
 const ACCENTS = ["blue", "green", "purple", "orange", "rose", "gray"];
 const MODES = [
   { name: "light", scheme: "light", s: { theme: "light" } },
@@ -139,13 +163,13 @@ try {
           const surf = rgba("--surface", [255, 255, 255]);
           const rootCs = getComputedStyle(document.documentElement);
           const defined = (v) => rootCs.getPropertyValue(v).trim() !== "";
+          // An undefined token yields NaN, which fails the threshold test below (never silently skipped).
           const run = (pairs) =>
-            pairs
-              .filter(([f, b]) => defined(f) && defined(b))
-              .map(([f, b]) => {
-                const bg = rgba(b, surf);
-                return [f, b, ratio(rgba(f, bg), bg)];
-              });
+            pairs.map(([f, b]) => {
+              if (!defined(f) || !defined(b)) return [f, b, NaN];
+              const bg = rgba(b, surf);
+              return [f, b, ratio(rgba(f, bg), bg)];
+            });
           const out = { text: run(TEXT), ui: run(UI) };
           const tb = document.createElement("div");
           tb.className = "tb";
@@ -158,11 +182,15 @@ try {
         },
         [TEXT, UI, TB_TEXT, TB_UI],
       );
-      const bad = [...res.text.filter((r) => r[2] < 4.5), ...res.ui.filter((r) => r[2] < 3)];
+      const bad = [
+        ...res.text.filter((r) => !(r[2] >= 4.5)),
+        ...res.ui.filter((r) => !(r[2] >= 3)),
+      ];
       const pairs = res.text.length + res.ui.length;
       checked += pairs;
       fails += bad.length;
-      const fmt = (r) => `${r[0]} on ${r[1]}: ${r[2].toFixed(2)}`;
+      const fmt = (r) =>
+        `${r[0]} on ${r[1]}: ${Number.isNaN(r[2]) ? "token missing" : r[2].toFixed(2)}`;
       console.log(
         `${m.name}/${a}: ${bad.length ? "FAIL " + bad.map(fmt).join("; ") : `ok (${pairs} pairs)`}`,
       );

@@ -1,0 +1,202 @@
+/* Note colour and shape presets. Imported right after tokens.css in main.tsx.
+   Each of the 9 colours (names equal NOTE_COLORS in packages/core) has three roles:
+     --note-color-<name>-bg      note fill
+     --note-color-<name>-text    text on that fill
+     --note-color-<name>-border  note outline (>= 3:1 against --surface, WCAG 1.4.11)
+   Each of the 3 shapes (NOTE_SHAPES) has one radius token. Shapes do not depend on theme.
+   Cascade mirrors tokens.css: light -> high-contrast light -> dark (explicit) -> dark (prefers-color-scheme)
+   -> high-contrast dark (both forms). The two dark blocks and the two high-contrast dark blocks MUST stay identical.
+   scripts/check-contrast.mjs checks every text/background and border pair in every theme and fails if a token is
+   missing. These colours are fixed hex values, not derived from the accent preset. */
+
+:root {
+  /* Shapes: radius of the note card or swatch. "circle" uses 50% so it stays round at any size. */
+  --note-shape-square-radius: 0px;
+  --note-shape-rounded-radius: var(--radius-lg);
+  --note-shape-circle-radius: 50%;
+
+  /* Light */
+  --note-color-yellow-bg: #fff3b8;
+  --note-color-yellow-text: #5c4300;
+  --note-color-yellow-border: #b7860b;
+  --note-color-orange-bg: #ffe3c7;
+  --note-color-orange-text: #6b2e00;
+  --note-color-orange-border: #c2570c;
+  --note-color-red-bg: #ffd9d9;
+  --note-color-red-text: #7f1d1d;
+  --note-color-red-border: #c53030;
+  --note-color-pink-bg: #ffe0ef;
+  --note-color-pink-text: #831843;
+  --note-color-pink-border: #be3c7f;
+  --note-color-purple-bg: #ece2ff;
+  --note-color-purple-text: #4c1d95;
+  --note-color-purple-border: #7c3aed;
+  --note-color-blue-bg: #dbeafe;
+  --note-color-blue-text: #1e3a8a;
+  --note-color-blue-border: #2563eb;
+  --note-color-teal-bg: #ccf5ee;
+  --note-color-teal-text: #0b4f47;
+  --note-color-teal-border: #0f766e;
+  --note-color-green-bg: #dcf7e3;
+  --note-color-green-text: #14532d;
+  --note-color-green-border: #15803d;
+  --note-color-gray-bg: #e8eaee;
+  --note-color-gray-text: #1f2937;
+  --note-color-gray-border: #6b7280;
+}
+
+/* ---- High contrast, light: saturated fills, black text and outline ---- */
+:root[data-contrast="high"] {
+  --note-color-yellow-bg: #ffe066;
+  --note-color-yellow-text: #000;
+  --note-color-yellow-border: #000;
+  --note-color-orange-bg: #ffb366;
+  --note-color-orange-text: #000;
+  --note-color-orange-border: #000;
+  --note-color-red-bg: #ff9999;
+  --note-color-red-text: #000;
+  --note-color-red-border: #000;
+  --note-color-pink-bg: #ffa6cf;
+  --note-color-pink-text: #000;
+  --note-color-pink-border: #000;
+  --note-color-purple-bg: #c9b3ff;
+  --note-color-purple-text: #000;
+  --note-color-purple-border: #000;
+  --note-color-blue-bg: #a9c8ff;
+  --note-color-blue-text: #000;
+  --note-color-blue-border: #000;
+  --note-color-teal-bg: #8fe3d6;
+  --note-color-teal-text: #000;
+  --note-color-teal-border: #000;
+  --note-color-green-bg: #9be9b4;
+  --note-color-green-text: #000;
+  --note-color-green-border: #000;
+  --note-color-gray-bg: #c9ced6;
+  --note-color-gray-text: #000;
+  --note-color-gray-border: #000;
+}
+
+/* ---- Dark (explicit) ---- */
+:root[data-theme="dark"] {
+  --note-color-yellow-bg: #4a3d12;
+  --note-color-yellow-text: #fbeeb0;
+  --note-color-yellow-border: #d4a72c;
+  --note-color-orange-bg: #4f2a12;
+  --note-color-orange-text: #ffd9b3;
+  --note-color-orange-border: #f08a3c;
+  --note-color-red-bg: #4d1f1f;
+  --note-color-red-text: #ffd4d4;
+  --note-color-red-border: #f06565;
+  --note-color-pink-bg: #4a1d33;
+  --note-color-pink-text: #ffd6ea;
+  --note-color-pink-border: #ee6aa5;
+  --note-color-purple-bg: #33206a;
+  --note-color-purple-text: #e3d9ff;
+  --note-color-purple-border: #a78bfa;
+  --note-color-blue-bg: #1d2f57;
+  --note-color-blue-text: #d6e4ff;
+  --note-color-blue-border: #6ea8fe;
+  --note-color-teal-bg: #123f3b;
+  --note-color-teal-text: #ccf5ee;
+  --note-color-teal-border: #2dd4bf;
+  --note-color-green-bg: #1b3f29;
+  --note-color-green-text: #d3f7de;
+  --note-color-green-border: #4ade80;
+  --note-color-gray-bg: #2e333a;
+  --note-color-gray-text: #e5e7eb;
+  --note-color-gray-border: #9ca3af;
+}
+/* ---- Dark (system): KEEP IDENTICAL to the block above (tested by check-contrast) ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --note-color-yellow-bg: #4a3d12;
+    --note-color-yellow-text: #fbeeb0;
+    --note-color-yellow-border: #d4a72c;
+    --note-color-orange-bg: #4f2a12;
+    --note-color-orange-text: #ffd9b3;
+    --note-color-orange-border: #f08a3c;
+    --note-color-red-bg: #4d1f1f;
+    --note-color-red-text: #ffd4d4;
+    --note-color-red-border: #f06565;
+    --note-color-pink-bg: #4a1d33;
+    --note-color-pink-text: #ffd6ea;
+    --note-color-pink-border: #ee6aa5;
+    --note-color-purple-bg: #33206a;
+    --note-color-purple-text: #e3d9ff;
+    --note-color-purple-border: #a78bfa;
+    --note-color-blue-bg: #1d2f57;
+    --note-color-blue-text: #d6e4ff;
+    --note-color-blue-border: #6ea8fe;
+    --note-color-teal-bg: #123f3b;
+    --note-color-teal-text: #ccf5ee;
+    --note-color-teal-border: #2dd4bf;
+    --note-color-green-bg: #1b3f29;
+    --note-color-green-text: #d3f7de;
+    --note-color-green-border: #4ade80;
+    --note-color-gray-bg: #2e333a;
+    --note-color-gray-text: #e5e7eb;
+    --note-color-gray-border: #9ca3af;
+  }
+}
+
+/* ---- High contrast, dark: deep fills, white text and outline. Both forms, identical. ---- */
+:root[data-theme="dark"][data-contrast="high"] {
+  --note-color-yellow-bg: #5c4a00;
+  --note-color-yellow-text: #fff;
+  --note-color-yellow-border: #fff;
+  --note-color-orange-bg: #6b3000;
+  --note-color-orange-text: #fff;
+  --note-color-orange-border: #fff;
+  --note-color-red-bg: #6b0f0f;
+  --note-color-red-text: #fff;
+  --note-color-red-border: #fff;
+  --note-color-pink-bg: #5c0f3d;
+  --note-color-pink-text: #fff;
+  --note-color-pink-border: #fff;
+  --note-color-purple-bg: #3d1a80;
+  --note-color-purple-text: #fff;
+  --note-color-purple-border: #fff;
+  --note-color-blue-bg: #0a2f73;
+  --note-color-blue-text: #fff;
+  --note-color-blue-border: #fff;
+  --note-color-teal-bg: #00524a;
+  --note-color-teal-text: #fff;
+  --note-color-teal-border: #fff;
+  --note-color-green-bg: #0b4d22;
+  --note-color-green-text: #fff;
+  --note-color-green-border: #fff;
+  --note-color-gray-bg: #3b3f46;
+  --note-color-gray-text: #fff;
+  --note-color-gray-border: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-contrast="high"] {
+    --note-color-yellow-bg: #5c4a00;
+    --note-color-yellow-text: #fff;
+    --note-color-yellow-border: #fff;
+    --note-color-orange-bg: #6b3000;
+    --note-color-orange-text: #fff;
+    --note-color-orange-border: #fff;
+    --note-color-red-bg: #6b0f0f;
+    --note-color-red-text: #fff;
+    --note-color-red-border: #fff;
+    --note-color-pink-bg: #5c0f3d;
+    --note-color-pink-text: #fff;
+    --note-color-pink-border: #fff;
+    --note-color-purple-bg: #3d1a80;
+    --note-color-purple-text: #fff;
+    --note-color-purple-border: #fff;
+    --note-color-blue-bg: #0a2f73;
+    --note-color-blue-text: #fff;
+    --note-color-blue-border: #fff;
+    --note-color-teal-bg: #00524a;
+    --note-color-teal-text: #fff;
+    --note-color-teal-border: #fff;
+    --note-color-green-bg: #0b4d22;
+    --note-color-green-text: #fff;
+    --note-color-green-border: #fff;
+    --note-color-gray-bg: #3b3f46;
+    --note-color-gray-text: #fff;
+    --note-color-gray-border: #fff;
+  }
+}
