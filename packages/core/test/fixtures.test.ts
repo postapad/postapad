@@ -11,8 +11,14 @@ import {
   adoptNote,
   createNoteText,
   formatYamlString,
+  displayTitle,
+  findCheckboxes,
+  findLabels,
   parseNote,
   removeMetadataKey,
+  resolveNoteLabel,
+  toggleNoteCheckbox,
+  unresolveNoteLabel,
   serializeNote,
   setMetadataValue,
   updateMetadata,
@@ -47,6 +53,9 @@ interface ParseExpectation {
   invalidKeys: string[];
   readOnly: string | null;
   topics?: string[];
+  displayTitle: string;
+  labels?: { name: string; resolved: boolean }[];
+  checkboxes?: { checked: boolean }[];
 }
 
 type Op =
@@ -87,7 +96,9 @@ const ENDINGS: Record<ParseExpectation["lineEnding"], LineEnding> = {
 describe("parse", () => {
   for (const expectationsFile of manifest.parse) {
     const dir = dirname(expectationsFile);
-    const { fixtures } = readJson<{ fixtures: ParseExpectation[] }>(expectationsFile);
+    const { fixtures, labelSet } = readJson<{ fixtures: ParseExpectation[]; labelSet: string[] }>(
+      expectationsFile,
+    );
     for (const fx of fixtures) {
       const rel = dir === "." ? fx.file : `${dir}/${fx.file}`;
       it(`parse/${rel.replace(/\.md$/, "")}`, () => {
@@ -113,6 +124,18 @@ describe("parse", () => {
         expect(note.metadata.invalidKeys).toEqual(fx.invalidKeys);
         expect(note.readOnly).toBe(fx.readOnly);
         if (fx.topics) expect(note.metadata.known.topics).toEqual(fx.topics);
+        expect(displayTitle(note)).toBe(fx.displayTitle);
+        if (fx.labels) {
+          const labels = findLabels(note.source.body, labelSet).map((l) => ({
+            name: l.name,
+            resolved: l.resolved,
+          }));
+          expect(labels).toEqual(fx.labels);
+        }
+        if (fx.checkboxes) {
+          const boxes = findCheckboxes(note.source.body).map((c) => ({ checked: c.checked }));
+          expect(boxes).toEqual(fx.checkboxes);
+        }
       });
     }
   }
@@ -133,12 +156,16 @@ describe("round trip of every corpus .md file", () => {
   }
 });
 
-// Body operations (checkbox toggle, label resolve) belong to the label/checkbox
-// module, which is not implemented yet; cases that use them are skipped here.
-const BODY_OPS = new Set(["toggleCheckbox", "resolveLabel", "unresolveLabel"]);
+const labelSet = readJson<{ labelSet: string[] }>("expected.json").labelSet;
 
 function applyOp(text: string | null, op: Op): string {
   switch (op.op) {
+    case "toggleCheckbox":
+      return toggleNoteCheckbox(text ?? "", op.index);
+    case "resolveLabel":
+      return resolveNoteLabel(text ?? "", labelSet, op.index);
+    case "unresolveLabel":
+      return unresolveNoteLabel(text ?? "", labelSet, op.index);
     case "create":
       return createNoteText(op.meta as unknown as NewNoteMetadata, op.body);
     case "adopt":
@@ -151,18 +178,12 @@ function applyOp(text: string | null, op: Op): string {
       return setMetadataValue(text ?? "", op.key, op.value as KnownMetadata[NoteKey]);
     case "remove":
       return removeMetadataKey(text ?? "", op.key);
-    default:
-      throw new Error(`unsupported op ${op.op}`);
   }
 }
 
 describe("edits", () => {
   for (const c of manifest.edits) {
     const name = `edits/${c.id}`;
-    if (c.ops.some((o) => BODY_OPS.has(o.op))) {
-      it.skip(`${name} (body op, not implemented yet)`, () => {});
-      continue;
-    }
     it(name, () => {
       let text: string | null = c.input === null ? null : load(c.input).text;
       if (c.error !== undefined) {

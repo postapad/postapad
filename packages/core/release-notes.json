@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-05",
+    "en": "Finds labels, checkboxes and the note title in a note, and can toggle a checkbox or resolve a label by changing only that spot in the file. No visible change in the app yet.",
+    "ko": "노트에서 라벨, 체크박스, 노트 제목을 찾고, 체크박스 전환이나 라벨 해결을 파일의 해당 위치만 바꿔서 처리합니다. 아직 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-05",
     "en": "Reads and writes note files exactly as stored: frontmatter metadata, in-place key edits that keep every other byte, and note ids (ULID). No visible change in the app yet.",
