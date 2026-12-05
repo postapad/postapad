@@ -5,9 +5,10 @@
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present && vitest run scripts",
     "build": "npm run build --workspaces --if-present",
-    "test:e2e": "npm run test:e2e --workspaces --if-present"
+    "test:e2e": "npm run test:e2e --workspaces --if-present",
+    "check:release-notes": "node scripts/check-release-notes.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.0"
