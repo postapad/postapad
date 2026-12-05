@@ -5,26 +5,48 @@ const lock = {
   lockfileVersion: 3,
   packages: {
     "": { name: "root", devDependencies: { typescript: "^5" } },
-    "apps/web": { dependencies: { "@ws/core": "*", preact: "^10", host: "^1", "host-opt": "^1" }, optionalDependencies: { opt: "^1" }, devDependencies: { vite: "^5" } },
+    "apps/web": {
+      dependencies: { "@ws/core": "*", preact: "^10", host: "^1", "host-opt": "^1" },
+      optionalDependencies: { opt: "^1" },
+      devDependencies: { vite: "^5" },
+    },
     "packages/core": { dependencies: { "dep-a": "^1" } },
     "node_modules/@ws/core": { resolved: "packages/core", link: true },
     "node_modules/preact": { version: "10.0.0", license: "MIT" },
     "node_modules/dep-a": { version: "1.2.0", license: "ISC", dependencies: { "dep-b": "^2" } },
     "node_modules/dep-a/node_modules/dep-b": { version: "2.0.0", license: "MIT" },
     "node_modules/dep-b": { version: "1.0.0", license: "GPL-3.0" },
-    "node_modules/vite": { version: "5.0.0", dev: true, license: "MIT", dependencies: { rollup: "^4" } },
+    "node_modules/vite": {
+      version: "5.0.0",
+      dev: true,
+      license: "MIT",
+      dependencies: { rollup: "^4" },
+    },
     "node_modules/rollup": { version: "4.0.0", dev: true, license: "MIT" },
     "node_modules/opt": { version: "1.0.0", optional: true, license: "MIT" },
     "node_modules/peer-x": { version: "1.0.0", license: "MIT" },
-    "node_modules/host": { version: "1.0.0", license: "MIT", peerDependencies: { "peer-x": "*", "peer-missing": "*" }, peerDependenciesMeta: { "peer-missing": { optional: true } } },
-    "node_modules/host-opt": { version: "1.0.0", license: "MIT", optionalDependencies: { gone: "*" } },
+    "node_modules/host": {
+      version: "1.0.0",
+      license: "MIT",
+      peerDependencies: { "peer-x": "*", "peer-missing": "*" },
+      peerDependenciesMeta: { "peer-missing": { optional: true } },
+    },
+    "node_modules/host-opt": {
+      version: "1.0.0",
+      license: "MIT",
+      optionalDependencies: { gone: "*" },
+    },
   },
 };
 
 describe("resolveLockKey", () => {
   it("prefers nested node_modules, then walks up to the root", () => {
-    expect(resolveLockKey(lock.packages, "node_modules/dep-a", "dep-b")).toBe("node_modules/dep-a/node_modules/dep-b");
-    expect(resolveLockKey(lock.packages, "node_modules/preact", "dep-b")).toBe("node_modules/dep-b");
+    expect(resolveLockKey(lock.packages, "node_modules/dep-a", "dep-b")).toBe(
+      "node_modules/dep-a/node_modules/dep-b",
+    );
+    expect(resolveLockKey(lock.packages, "node_modules/preact", "dep-b")).toBe(
+      "node_modules/dep-b",
+    );
     expect(resolveLockKey(lock.packages, "apps/web", "preact")).toBe("node_modules/preact");
     expect(resolveLockKey(lock.packages, "apps/web", "nope")).toBeNull();
   });
@@ -57,7 +79,9 @@ describe("collectProductionPackages", () => {
   });
 
   it("reports name and version", () => {
-    const dep = collectProductionPackages(lock).find((p) => p.key === "node_modules/dep-a/node_modules/dep-b");
+    const dep = collectProductionPackages(lock).find(
+      (p) => p.key === "node_modules/dep-a/node_modules/dep-b",
+    );
     expect(dep).toMatchObject({ name: "dep-b", version: "2.0.0" });
   });
 

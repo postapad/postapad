@@ -51,10 +51,14 @@ async function main() {
   const line = (name, version, license, status) =>
     `${pad(name, nameWidth)}  ${pad(version, versionWidth)}  ${pad(license, licenseWidth)}  ${status}`;
 
-  console.log(`Production dependencies (${rows.length}), allowlist: ${ALLOWED_LICENSES.join(", ")}`);
+  console.log(
+    `Production dependencies (${rows.length}), allowlist: ${ALLOWED_LICENSES.join(", ")}`,
+  );
   console.log("");
   console.log(line(headers.name, headers.version, headers.license, "status"));
-  console.log(line("-".repeat(nameWidth), "-".repeat(versionWidth), "-".repeat(licenseWidth), "------"));
+  console.log(
+    line("-".repeat(nameWidth), "-".repeat(versionWidth), "-".repeat(licenseWidth), "------"),
+  );
   for (const row of rows) {
     console.log(line(row.name, row.version, row.license, row.allowed ? "ok" : "NOT ALLOWED"));
   }

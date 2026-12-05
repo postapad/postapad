@@ -2,15 +2,29 @@ import { describe, expect, it } from "vitest";
 import { isLicenseAllowed, parseLicenseExpression, readLicenseField } from "./license-policy.mjs";
 
 describe("isLicenseAllowed", () => {
-  it.each(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "Unlicense", "CC0-1.0", "BlueOak-1.0.0"])(
-    "allows %s",
-    (id) => expect(isLicenseAllowed(id)).toBe(true),
-  );
+  it.each([
+    "MIT",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Apache-2.0",
+    "0BSD",
+    "Unlicense",
+    "CC0-1.0",
+    "BlueOak-1.0.0",
+  ])("allows %s", (id) => expect(isLicenseAllowed(id)).toBe(true));
 
-  it.each(["GPL-3.0", "AGPL-3.0-only", "LGPL-2.1-only", "MPL-2.0", "CC-BY-4.0", "GPL-2.0+", "SEE LICENSE IN LICENSE.md", "", "  "])(
-    "rejects %j",
-    (expr) => expect(isLicenseAllowed(expr)).toBe(false),
-  );
+  it.each([
+    "GPL-3.0",
+    "AGPL-3.0-only",
+    "LGPL-2.1-only",
+    "MPL-2.0",
+    "CC-BY-4.0",
+    "GPL-2.0+",
+    "SEE LICENSE IN LICENSE.md",
+    "",
+    "  ",
+  ])("rejects %j", (expr) => expect(isLicenseAllowed(expr)).toBe(false));
 
   it("matches ids case-insensitively", () => {
     expect(isLicenseAllowed("mit")).toBe(true);
@@ -60,7 +74,9 @@ describe("readLicenseField", () => {
   it("reads string, object and legacy array forms", () => {
     expect(readLicenseField({ license: "MIT" })).toBe("MIT");
     expect(readLicenseField({ license: { type: "ISC" } })).toBe("ISC");
-    expect(readLicenseField({ licenses: [{ type: "MIT" }, { type: "ISC" }] })).toBe("(MIT) AND (ISC)");
+    expect(readLicenseField({ licenses: [{ type: "MIT" }, { type: "ISC" }] })).toBe(
+      "(MIT) AND (ISC)",
+    );
   });
 
   it("returns null when no license is declared", () => {

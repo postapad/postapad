@@ -8,7 +8,6 @@
     "typecheck": "tsc -p tsconfig.json",
     "build": "vite build",
     "test:e2e": "playwright test",
-    "test": "vitest run --dir test",
     "i18n:check": "node scripts/i18n-extract.mjs --check"
   },
   "dependencies": {

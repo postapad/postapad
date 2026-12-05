@@ -8,15 +8,24 @@
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present && vitest run scripts",
+    "test": "node scripts/vitest.mjs run",
     "build": "npm run build --workspaces --if-present",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
     "check:release-notes": "node scripts/check-release-notes.mjs",
     "licenses:check": "node scripts/check-licenses.mjs",
-    "i18n:check": "npm run i18n:check --workspace @postapad/web"
+    "i18n:check": "npm run i18n:check --workspace @postapad/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.6.0",
-    "vitest": "^2.1.0"
+    "typescript-eslint": "8.50.0",
+    "vitest": "^2.1.9"
   }
 }

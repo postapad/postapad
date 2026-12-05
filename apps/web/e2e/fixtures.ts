@@ -30,7 +30,7 @@ export const test = base.extend<{ problems: Problems; allowProblems: () => Probl
 
       await use(problems);
 
-      if (!(testInfo.annotations.some((a) => a.type === "problems-allowed"))) {
+      if (!testInfo.annotations.some((a) => a.type === "problems-allowed")) {
         expect(problems, "CSP violations / console errors / page errors").toEqual({
           csp: [],
           console: [],

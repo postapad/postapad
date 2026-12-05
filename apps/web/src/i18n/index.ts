@@ -9,7 +9,8 @@ type Dict = Record<string, string>;
 
 const SETTINGS_KEY = "postapad:settings"; // prefixed: localStorage is shared by every app on the origin
 
-const isLang = (v: unknown): v is Lang => typeof v === "string" && (LANGS as readonly string[]).includes(v);
+const isLang = (v: unknown): v is Lang =>
+  typeof v === "string" && (LANGS as readonly string[]).includes(v);
 
 function storedLang(): Lang | null {
   try {

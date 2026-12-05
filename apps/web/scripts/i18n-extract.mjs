@@ -10,8 +10,8 @@ import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const srcDir = join(root, "src");              // where t() calls live
-const i18nDir = join(srcDir, "i18n");          // CHANGE: where the JSON dictionaries live
+const srcDir = join(root, "src"); // where t() calls live
+const i18nDir = join(srcDir, "i18n"); // CHANGE: where the JSON dictionaries live
 const LANGS = ["ko"]; // every non-English UI language (D-016); keep in sync with src/i18n/index.ts LANGS
 const check = process.argv.includes("--check");
 
@@ -35,18 +35,27 @@ function readString(src, i) {
     const c = src[j];
     if (c === "\\") {
       const d = src[++j];
-      if (d === "u") { out += String.fromCharCode(parseInt(src.substr(j + 1, 4), 16)); j += 4; }
-      else if (d === "x") { out += String.fromCharCode(parseInt(src.substr(j + 1, 2), 16)); j += 2; }
-      else if (d === "\n") { /* line continuation */ }
-      else out += ESC[d] ?? d;
+      if (d === "u") {
+        out += String.fromCharCode(parseInt(src.substr(j + 1, 4), 16));
+        j += 4;
+      } else if (d === "x") {
+        out += String.fromCharCode(parseInt(src.substr(j + 1, 2), 16));
+        j += 2;
+      } else if (d === "\n") {
+        /* line continuation */
+      } else out += ESC[d] ?? d;
     } else if (c === q) return [out, j + 1];
-    else if (q === "`" && c === "$" && src[j + 1] === "{") return null; // interpolation: unsupported (use {name} vars)
+    else if (q === "`" && c === "$" && src[j + 1] === "{")
+      return null; // interpolation: unsupported (use {name} vars)
     else out += c;
   }
   return null;
 }
 
-const skipWs = (s, i) => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
+const skipWs = (s, i) => {
+  while (i < s.length && /\s/.test(s[i])) i++;
+  return i;
+};
 
 /** Read "a" + "b" concatenation of literals (lets long fallbacks span lines). */
 function readConcat(src, i) {
@@ -75,13 +84,23 @@ for (const file of walk(srcDir)) {
     const rel = relative(root, file).replaceAll("\\", "/");
     const line = src.slice(0, m.index).split("\n").length;
     const k = readConcat(src, m.index + m[0].length);
-    if (!k) { problems.push(`${rel}:${line}: cannot parse key`); continue; }
+    if (!k) {
+      problems.push(`${rel}:${line}: cannot parse key`);
+      continue;
+    }
     const c = skipWs(src, k[1]);
-    if (src[c] !== ",") { problems.push(`${rel}:${line}: no fallback argument`); continue; }
+    if (src[c] !== ",") {
+      problems.push(`${rel}:${line}: no fallback argument`);
+      continue;
+    }
     const f = readConcat(src, c + 1);
-    if (!f) { problems.push(`${rel}:${line}: fallback is not a plain string literal`); continue; }
+    if (!f) {
+      problems.push(`${rel}:${line}: fallback is not a plain string literal`);
+      continue;
+    }
     const prev = found.get(k[0]);
-    if (prev && prev.text !== f[0]) problems.push(`${rel}:${line}: key "${k[0]}" has conflicting fallback`);
+    if (prev && prev.text !== f[0])
+      problems.push(`${rel}:${line}: key "${k[0]}" has conflicting fallback`);
     if (!prev) found.set(k[0], { text: f[0], files: new Set() });
     found.get(k[0]).files.add(rel);
   }

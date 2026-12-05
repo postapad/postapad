@@ -3,7 +3,8 @@ import en from "../src/i18n/en.json";
 import ko from "../src/i18n/ko.json";
 import { detectLang, loadLang, setLang, t } from "../src/i18n";
 
-const placeholders = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+const placeholders = (s: string): string[] =>
+  [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
 
 describe("t()", () => {
   beforeEach(() => {
@@ -75,7 +76,10 @@ describe.skipIf(!!process.env.CI)("i18n dictionaries", () => {
     });
     it(`${lang} keeps the placeholders of every key`, () => {
       const bad = Object.entries(en as Record<string, string>)
-        .filter(([k, v]) => JSON.stringify(placeholders(dict[k] ?? "")) !== JSON.stringify(placeholders(v)))
+        .filter(
+          ([k, v]) =>
+            JSON.stringify(placeholders(dict[k] ?? "")) !== JSON.stringify(placeholders(v)),
+        )
         .map(([k]) => k);
       expect(bad).toEqual([]);
     });

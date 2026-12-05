@@ -7,20 +7,28 @@ test("page loads and shows the hello text", async ({ page }) => {
 
 test("page carries the CSP meta tag", async ({ page }) => {
   await page.goto("/");
-  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  const csp = await page
+    .locator('meta[http-equiv="Content-Security-Policy"]')
+    .getAttribute("content");
   expect(csp).toContain("default-src 'self'");
   expect(csp).not.toContain("unsafe-inline");
   expect(csp).not.toContain("unsafe-eval");
 });
 
-test("fixture catches a CSP violation and blocks the external request", async ({ page, allowProblems }) => {
+test("fixture catches a CSP violation and blocks the external request", async ({
+  page,
+  allowProblems,
+}) => {
   const problems = allowProblems();
   const external: string[] = [];
   // Abort anything off-origin so a regression can never reach the network.
-  await page.route((url) => url.hostname !== "localhost", (route) => {
-    external.push(route.request().url());
-    return route.abort();
-  });
+  await page.route(
+    (url) => url.hostname !== "localhost",
+    (route) => {
+      external.push(route.request().url());
+      return route.abort();
+    },
+  );
   await page.goto("/");
   await page.evaluate(() => {
     const s = document.createElement("script");
