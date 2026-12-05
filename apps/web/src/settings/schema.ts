@@ -29,7 +29,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   lang: null,
   theme: "system",
-  filenameMode: "title-id",
+  filenameMode: "title", // T1 {title}.md, docs/FORMAT.md 5.3
   uiScale: 1,
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,

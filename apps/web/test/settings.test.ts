@@ -41,6 +41,10 @@ describe("schema", () => {
     expect(parseRaw("[1]").corrupt).toBe(true);
     expect(parseRaw("42").corrupt).toBe(true);
   });
+  it("defaults the file naming to the plain title strategy", () => {
+    expect(DEFAULT_SETTINGS.filenameMode).toBe("title");
+    expect(normalizeSettings({}).filenameMode).toBe("title");
+  });
   it("rejects bad types and enum junk per field", () => {
     const s = normalizeSettings({ lang: 5, theme: "neon", filenameMode: ["x"] });
     expect(s).toEqual(DEFAULT_SETTINGS);

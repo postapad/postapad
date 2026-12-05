@@ -98,7 +98,6 @@ export function MenuBar() {
       const next =
         menus[(index + (e.key === "ArrowRight" ? 1 : -1) + menus.length) % menus.length]!;
       setOpen(next.id);
-      focusItem(next.id, "first");
       rootRef.current
         ?.querySelector<HTMLElement>(`[data-top="${next.id}"]`)
         ?.focus({ preventScroll: true });

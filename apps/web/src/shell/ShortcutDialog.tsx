@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { t } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
@@ -44,10 +45,10 @@ export function ShortcutDialog() {
                       <dt>{c!.title()}</dt>
                       <dd>
                         {shortcutSpecs(c!).map((s, i) => (
-                          <>
+                          <Fragment key={s}>
                             {i > 0 && " / "}
                             <kbd>{formatShortcut(s, mac)}</kbd>
-                          </>
+                          </Fragment>
                         ))}
                       </dd>
                     </div>

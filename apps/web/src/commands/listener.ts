@@ -23,7 +23,7 @@ export function installShortcutLayer(win: Window = window): () => void {
   const composition = createCompositionTracker();
   const onStart = () => composition.start();
   const onEnd = () => composition.end();
-  const onBlur = () => composition.end(); // a composition cannot outlive focus loss
+  const onBlur = () => composition.end(); // a composition cannot outlive focus loss (window or element)
 
   const handler = (phase: "capture" | "bubble") => (ev: Event) => {
     const e = ev as KeyboardEvent;
@@ -45,13 +45,13 @@ export function installShortcutLayer(win: Window = window): () => void {
 
   win.addEventListener("compositionstart", onStart, true);
   win.addEventListener("compositionend", onEnd, true);
-  win.addEventListener("blur", onBlur);
+  win.addEventListener("blur", onBlur, true); // capture: also element blurs, which do not bubble
   win.addEventListener("keydown", onCapture, true);
   win.addEventListener("keydown", onBubble);
   return () => {
     win.removeEventListener("compositionstart", onStart, true);
     win.removeEventListener("compositionend", onEnd, true);
-    win.removeEventListener("blur", onBlur);
+    win.removeEventListener("blur", onBlur, true);
     win.removeEventListener("keydown", onCapture, true);
     win.removeEventListener("keydown", onBubble);
   };
