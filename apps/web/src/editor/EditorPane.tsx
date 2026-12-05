@@ -16,6 +16,7 @@ import { activeFormats, type FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
 import { openLink } from "./open-link";
+import { registerBeforeReload } from "../update";
 import "./editor.css";
 
 /** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
@@ -89,7 +90,9 @@ export function EditorPane() {
     if (!editor) return;
     const b = new NoteBinding(editor);
     setBinding(b);
+    const offFlush = registerBeforeReload(() => b.flush());
     return () => {
+      offFlush();
       setBinding(null);
       b.dispose();
     };

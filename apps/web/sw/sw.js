@@ -54,7 +54,13 @@ async function isComplete() {
 }
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(precache().then(() => self.skipWaiting()));
+  // The very first install has nothing to replace and activates at once. An update waits until the user accepts it
+  // in the page (message "skip-waiting"), so a running session is never swapped under the user.
+  event.waitUntil(
+    precache().then(() => {
+      if (!self.registration.active) return self.skipWaiting();
+    }),
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -73,7 +79,27 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Replies with this release's release.json from its own cache (also while waiting), so the page can show the notes.
+async function replyRelease(port) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const res = await cache.match(ROOT + "release.json", { ignoreVary: true });
+    port.postMessage(res ? await res.json() : null);
+  } catch {
+    port.postMessage(null);
+  }
+}
+
 self.addEventListener("message", (event) => {
+  const d = event.data;
+  if (d && d.type === MSG && d.request === "skip-waiting") {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
+  if (d && d.type === MSG && d.request === "release" && event.ports[0]) {
+    event.waitUntil(replyRelease(event.ports[0]));
+    return;
+  }
   if (!event.data || event.data.type !== MSG || event.data.request !== "status") return;
   event.waitUntil(
     (async () => {

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.41.0",
+    "date": "2026-12-05",
+    "en": "Updates are now yours to apply. When a new version is ready, an \"Update available\" button appears in the menu bar; it opens a window with the current and new version and what changed in between, with \"Reload now\" and \"Later\". Reloading saves your notes first. Help > Check for updates looks for a new version right away. The page is never reloaded on its own while you are editing.",
+    "ko": "이제 업데이트를 직접 적용합니다. 새 버전이 준비되면 메뉴 모음에 \"업데이트 가능\" 버튼이 나타나고, 누르면 현재 버전과 새 버전, 그 사이에 바뀐 내용을 보여 주는 창이 열립니다. \"지금 다시 불러오기\"와 \"나중에\"를 고를 수 있으며, 다시 불러오기 전에 노트를 먼저 저장합니다. 도움말 > 업데이트 확인으로 새 버전을 바로 찾아볼 수도 있습니다. 편집하는 중에는 페이지가 저절로 다시 불러와지지 않습니다."
+  },
+  {
     "version": "0.40.0",
     "date": "2026-12-05",
     "en": "New keyboard shortcuts. Ctrl/Cmd+N creates a new note and puts the cursor in it. Ctrl/Cmd+S saves right now and shows a short Saved message, instead of opening the browser's save-page dialog. In the note list, Delete moves the focused note to the trash (the message has an Undo button) and A archives it or takes it out of the archive. Typing the letter A or pressing Delete while writing is unaffected. The shortcuts are shown in the File and Notes menus and in the command palette.",

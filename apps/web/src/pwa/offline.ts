@@ -1,6 +1,8 @@
 // Page side of the offline cache: registers /sw.js (app scope only) and tracks "Preparing offline n%" / "Ready offline".
 // The worker does the caching; this module only listens to its progress messages.
 
+import { watchUpdates } from "../update";
+
 export type OfflineState =
   { phase: "unsupported" | "idle" | "ready" } | { phase: "preparing"; percent: number };
 
@@ -40,6 +42,7 @@ export async function registerOffline(): Promise<void> {
   navigator.serviceWorker.addEventListener("message", onMessage);
   try {
     const reg = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
+    watchUpdates(reg);
     const ready = await navigator.serviceWorker.ready;
     // A returning visit has no install progress to report; ask the active worker whether its cache is complete.
     (ready.active ?? reg.active)?.postMessage({ type: MSG, request: "status" });

@@ -21,6 +21,8 @@ import { registerIoCommands } from "./io";
 import { Shell } from "./shell/Shell";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
+import { registerBeforeReload, registerUpdateCommands } from "./update";
+import { flushLabels } from "./labels/store";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 import { startFrameLock } from "./embeds/frame-lock";
 
@@ -28,6 +30,8 @@ import { startFrameLock } from "./embeds/frame-lock";
 startFrameLock();
 startSettingsEffects();
 registerBuiltinCommands();
+registerUpdateCommands();
+registerBeforeReload(flushLabels);
 registerNoteCommands();
 registerNoteStyleCommands();
 registerRevisionCommands();

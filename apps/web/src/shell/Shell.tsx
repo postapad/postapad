@@ -14,6 +14,7 @@ import { LabelsDialog } from "../labels";
 import { ToastHost } from "./toast";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { HistoryDialog } from "../revisions";
+import { UpdateDialog } from "../update";
 
 const STEP = 16;
 
@@ -98,6 +99,7 @@ export function Shell() {
         <BacklinksPanel />
       </div>
       <ShortcutDialog />
+      <UpdateDialog />
       <LabelsDialog />
       <SettingsDialog />
       <HistoryDialog />

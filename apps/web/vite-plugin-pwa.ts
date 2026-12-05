@@ -69,12 +69,17 @@ export function buildManifest(base: string, tokensCss: string) {
  */
 export function pwaPlugin(base: string): Plugin {
   const publicDir = join(here, "public");
+  const version = (JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string })
+    .version;
+  const notes = readFileSync(join(here, "release-notes.json"), "utf8");
   const tokensCss = readFileSync(join(here, "src/styles/tokens.css"), "utf8");
   return {
     name: "postapad-pwa",
     apply: "build",
     transformIndexHtml() {
       return [
+        // The release version lives here and in release.json only, never in bundled JS (hash-stable chunks).
+        { tag: "meta", attrs: { name: "postapad-version", content: version }, injectTo: "head" },
         {
           tag: "link",
           attrs: { rel: "manifest", href: `${base}manifest.webmanifest` },
@@ -99,6 +104,10 @@ export function pwaPlugin(base: string): Plugin {
         const manifest = JSON.stringify(buildManifest(base, tokensCss), null, 2) + "\n";
         this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifest });
         entries.set(`${base}manifest.webmanifest`, sha(manifest));
+        // Shipped with the release so the update dialog can read it from the new worker's own cache.
+        const release = JSON.stringify({ version, notes: JSON.parse(notes) }) + "\n";
+        this.emitFile({ type: "asset", fileName: "release.json", source: release });
+        entries.set(`${base}release.json`, sha(release));
         for (const [fileName, chunk] of Object.entries(bundle)) {
           const body = chunk.type === "chunk" ? chunk.code : chunk.source;
           const url = fileName === "index.html" ? base : base + fileName;
