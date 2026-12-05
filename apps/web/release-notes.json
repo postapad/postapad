@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.55.0",
+    "date": "2026-12-06",
+    "en": "Drag a note from the sidebar into the editor to insert a link to it at the drop point. The linked note shows it in its backlinks panel. It is one undo step. Nothing is inserted in a locked note or a code note, and a note cannot be linked to itself.",
+    "ko": "사이드바의 노트를 편집기로 끌어다 놓으면 놓은 위치에 그 노트로 가는 링크가 들어갑니다. 링크된 노트의 백링크 패널에도 자동으로 나타납니다. 한 번에 실행 취소됩니다. 잠긴 노트나 코드 노트에는 넣을 수 없고, 노트를 자기 자신에게 링크할 수도 없습니다."
+  },
+  {
     "version": "0.54.0",
     "date": "2026-12-06",
     "en": "Clicking outside a dialog now closes it, like Esc: the command palette, note picker, settings, shortcuts, history, update and confirmation dialogs. A drag that starts inside a dialog never closes it, a name or label form with typed text ignores outside clicks, and the import conflict question always waits for your choice. Picking a note in the sidebar now closes an open Labels, Checkboxes, Graph, Split view or Board and shows the note in the editor. In a normal browser tab, where the browser keeps Ctrl+N for a new window, New note is Alt+N (Ctrl+Option+N on a Mac) and the menu shows it; the installed app keeps Ctrl+N.",

@@ -314,6 +314,14 @@ export class CmEditor implements EditorAdapter {
     });
   }
 
+  isReadOnly(): boolean {
+    return this.readOnly;
+  }
+
+  posAtCoords(x: number, y: number): number | null {
+    return this.view.posAtCoords({ x, y });
+  }
+
   getMode(): EditorMode {
     return this.mode;
   }

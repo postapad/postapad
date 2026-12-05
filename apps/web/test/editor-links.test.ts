@@ -11,7 +11,7 @@ import { computeLivePreview } from "../src/editor/live-preview";
 import { computeFullPreview } from "../src/editor/full/full-model";
 import { noteLinkComplete, findTrigger } from "../src/editor/links/autocomplete";
 import { rankCandidates, type CandidateEntry } from "../src/editor/links/candidates";
-import { insertLinkEdit, inTableRow, quoteNoteBody } from "../src/editor/links/link-edit";
+import { dropLinkEdit, insertLinkEdit, inTableRow, quoteNoteBody } from "../src/editor/links/link-edit";
 import { textOffset } from "../src/editor/links/link-chips";
 import { isLinkChord } from "../src/editor/keys";
 
@@ -238,5 +238,23 @@ describe("link chord", () => {
     expect(isLinkChord(key({ shiftKey: false }), false)).toBe(false); // Ctrl+K is the palette
     expect(isLinkChord(key({ altKey: true }), false)).toBe(false);
     expect(isLinkChord(key({ code: "KeyJ" }), false)).toBe(false);
+  });
+});
+
+describe("dropLinkEdit", () => {
+  const choice = { id: "01ARZ3NDEKTSV4RRFFQ69G5FAV", label: "Alpha", title: "Alpha" };
+  it("writes the link at the drop point", () => {
+    const e = dropLinkEdit("one two", 3, choice);
+    expect([e.from, e.to, e.insert]).toEqual([3, 3, "[[01ARZ3NDEKTSV4RRFFQ69G5FAV|Alpha]]"]);
+  });
+  it("never lands inside the frontmatter block", () => {
+    const text = "---\nid: 01ARZ3NDEKTSV4RRFFQ69G5FAV\n---\nbody";
+    const e = dropLinkEdit(text, 5, choice);
+    expect(e.from).toBeGreaterThanOrEqual(text.indexOf("body") - 1);
+  });
+  it("uses the id alone for an untitled note", () => {
+    expect(dropLinkEdit("x", 1, { ...choice, title: null }).insert).toBe(
+      "[[01ARZ3NDEKTSV4RRFFQ69G5FAV]]",
+    );
   });
 });

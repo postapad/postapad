@@ -322,6 +322,7 @@
   "link.convert.none": "This note has no title links.",
   "link.convert.noneAtCaret": "The caret is not in a title link.",
   "link.convert.nothing": "No title link was converted: the title names no note, or only a note in the Trash.",
+  "link.drop.self": "A note cannot link to itself",
   "link.missing": "No note matches this link.",
   "link.restoreFailed": "The note could not be restored.",
   "link.restoreOpen": "Restore and open",

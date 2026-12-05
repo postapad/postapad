@@ -145,7 +145,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
       }}
       onDragStart={(ev) => {
         ev.dataTransfer?.setData(NOTE_MIME, e.id);
-        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "linkMove";
       }}
     >
       <button

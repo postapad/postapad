@@ -25,6 +25,7 @@ import { subscribeNotes } from "../notes";
 import { LINK_SHORTCUT } from "../shell/commands-links";
 import "./links/links.css";
 import { ATTACH_COMMAND, installEditorDrop } from "../attachments";
+import { installNoteDrop } from "./links/note-drop";
 import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import "./editor.css";
 
@@ -124,8 +125,10 @@ export function EditorPane() {
     const el = host.current;
     if (!el) return;
     const offDrop = installEditorDrop(el);
+    const offNoteDrop = installNoteDrop(el, getActiveEditor);
     return () => {
       offDrop();
+      offNoteDrop();
     };
   }, []);
 

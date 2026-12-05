@@ -4,6 +4,7 @@
 // A note can be dragged onto a group (the note row's "Move to group..." does the same from the keyboard), and a
 // group onto another group. Only the rows in view are in the DOM. In the trash, groups that were deleted
 // together are listed with "Restore group".
+import { NOTE_MIME } from "./note-drag";
 import { StorageError, groupJoin, groupLeaf, groupParent, type GroupPath } from "@postapad/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
@@ -46,7 +47,7 @@ import {
 import "./sidebar.css";
 
 /** Drag-and-drop payload types (in-app only). */
-export const NOTE_MIME = "application/x-postapad-note";
+export { NOTE_MIME };
 const GROUP_MIME = "application/x-postapad-group";
 
 const OVERSCAN = 6;
@@ -572,7 +573,7 @@ function Tree({
                   }}
                   onDragStart={(e) => {
                     e.dataTransfer?.setData(NOTE_MIME, g.id!);
-                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "linkMove";
                   }}
                 >
                   <div

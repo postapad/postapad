@@ -48,6 +48,10 @@ export interface EditorAdapter {
   onCodeModeChange(cb: (on: boolean) => void): () => void;
   setMode(mode: EditorMode): void;
   setReadOnly(readOnly: boolean): void;
+  /** The editor refuses edits (a locked note). */
+  isReadOnly(): boolean;
+  /** The line-view offset under a screen point, or null when the point is not over the text. */
+  posAtCoords(x: number, y: number): number | null;
   /**
    * Protect the start of the document (BOM + frontmatter): no edit may touch the first `prefix` characters of the
    * text as given to setValue ("" removes the protection). setValue clears it; call this after every setValue.

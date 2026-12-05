@@ -500,6 +500,7 @@
   "link.convert.none": "이 노트에는 제목 링크가 없습니다.",
   "link.convert.noneAtCaret": "커서가 제목 링크 안에 있지 않습니다.",
   "link.convert.nothing": "바꾼 제목 링크가 없습니다. 그 제목의 노트가 없거나 휴지통에만 있습니다.",
+  "link.drop.self": "노트는 자기 자신에 링크할 수 없습니다",
   "link.missing": "이 링크와 일치하는 노트가 없습니다.",
   "link.restoreFailed": "노트를 복원하지 못했습니다.",
   "link.restoreOpen": "복원하고 열기",

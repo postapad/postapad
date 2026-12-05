@@ -3,6 +3,7 @@
 // same bytes; the editor maps line breaks back to the note's own endings.
 import { formatNoteLink, formatQuote } from "@postapad/core";
 import type { FormatEdit, Sel } from "../formatting";
+import { splitForEditor } from "../note-split";
 
 /** A note a link can point at. */
 export interface LinkChoice {
@@ -49,6 +50,12 @@ export function insertLinkEdit(
   });
   const at = range.from + link.length;
   return { from: range.from, to: range.to, insert: link, selFrom: at, selTo: at };
+}
+
+/** The edit that links `choice` where a note was dropped (`pos`), never inside the frontmatter block. */
+export function dropLinkEdit(text: string, pos: number, choice: LinkChoice): FormatEdit {
+  const at = Math.max(pos, splitForEditor(text).prefix.length);
+  return insertLinkEdit(text, { from: at, to: at }, choice);
 }
 
 /**
