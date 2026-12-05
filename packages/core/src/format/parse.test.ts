@@ -176,7 +176,7 @@ function randomFile(rnd: () => number): string {
   return text;
 }
 
-describe("seeded fuzz: byte-exact round trip (I-5)", () => {
+describe("seeded fuzz: byte-exact round trip", () => {
   it("serialize(parse(f)) === f for 3000 random files", () => {
     const rnd = mulberry32(42);
     for (let k = 0; k < 3000; k++) {
@@ -202,9 +202,10 @@ describe("seeded fuzz: byte-exact round trip (I-5)", () => {
         expect(e).toBeInstanceOf(MetadataEditError);
         const reason = (e as MetadataEditError).reason;
         // Only the documented refusals; the unsafe-edit safety net must never fire.
-        expect(["read-only", "invalid-frontmatter", "invalid-id"], JSON.stringify(text)).toContain(
-          reason,
-        );
+        expect(
+          ["unsupported-version", "invalid-frontmatter", "invalid-id"],
+          JSON.stringify(text),
+        ).toContain(reason);
         continue;
       }
       edited++;

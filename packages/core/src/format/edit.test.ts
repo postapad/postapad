@@ -206,9 +206,9 @@ describe("updateMetadata: existing frontmatter (§3.4)", () => {
 describe("updateMetadata: refusals", () => {
   it("never writes read-only files (§7)", () => {
     const text = lf("---", `id: ${ID}`, "postapad: 2", "---");
-    expect(reason(() => setMetadataValue(text, "pinned", true))).toBe("read-only");
+    expect(reason(() => setMetadataValue(text, "pinned", true))).toBe("unsupported-version");
     const bad = lf("---", `id: ${ID}`, 'postapad: "1"', "---");
-    expect(reason(() => setMetadataValue(bad, "pinned", true))).toBe("read-only");
+    expect(reason(() => setMetadataValue(bad, "pinned", true))).toBe("unsupported-version");
   });
 
   it("never adds keys to invalid frontmatter (§3.2)", () => {

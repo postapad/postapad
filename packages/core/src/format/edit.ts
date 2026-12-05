@@ -1,6 +1,6 @@
 // In-place, line-level frontmatter edits (FORMAT.md §3.4, §4). Existing frontmatter
 // is never regenerated: a change rewrites only the lines of the key it is about.
-// Output never depends on the UI language (I-8). Pure TypeScript: no DOM, Node or
+// Output never depends on the UI language. Pure TypeScript: no DOM, Node or
 // Electron APIs.
 
 import {
@@ -14,7 +14,7 @@ import {
 } from "./constants";
 import { hasFinalLineEnding } from "./lines";
 import { normalizeTopics, parseNote, type ParsedNote } from "./parse";
-import type { DateTimeString, KnownMetadata, NoteKey, Ulid } from "./types";
+import type { DateTimeString, KnownMetadata, NoteKey, ReadOnlyReason, Ulid } from "./types";
 import { isUlid, sameUlid } from "./ulid";
 import { formatYamlString, trailingCommentStart } from "./yaml";
 
@@ -23,7 +23,7 @@ export type MetadataPatch = { readonly [K in NoteKey]?: KnownMetadata[K] | null 
 
 export type MetadataEditErrorReason =
   /** The file must never be rewritten (§7). */
-  | "read-only"
+  | ReadOnlyReason
   /** The YAML is invalid; no key may be added until the user fixes it (§3.2). */
   | "invalid-frontmatter"
   /** The `id` value is invalid; nothing may change without confirmation (§4). */
@@ -123,7 +123,7 @@ function patchKeys(patch: MetadataPatch): NoteKey[] {
 }
 
 function checkEditable(note: ParsedNote, patch: MetadataPatch, options: MetadataEditOptions): void {
-  if (note.readOnly) throw new MetadataEditError("read-only", "note is read-only");
+  if (note.readOnly) throw new MetadataEditError(note.readOnly, "note is read-only");
   if (note.metadata.state === "invalid") {
     throw new MetadataEditError("invalid-frontmatter", "frontmatter is not a valid YAML mapping");
   }
