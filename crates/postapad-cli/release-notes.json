@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-06",
+    "en": "New commands: `postapad verify <folder|zip>` checks an exported folder or ZIP (round trip, ids, file names, links, embeds, attachments) and exits 1 on problems; `postapad stats <folder|zip>` counts notes, groups, labels, checkboxes, links and attachments. Both accept --json.",
+    "ko": "새 명령: `postapad verify <폴더|zip>`은 내보낸 폴더나 ZIP(왕복, id, 파일 이름, 링크, 임베드, 첨부)을 검사하고 문제가 있으면 1로 끝납니다. `postapad stats <폴더|zip>`은 노트, 그룹, 라벨, 체크박스, 링크, 첨부 수를 셉니다. 둘 다 --json을 지원합니다."
+  },
+  {
     "version": "0.1.10",
     "date": "2026-12-05",
     "en": "Uses postapad-core 0.7.0 (text-file embed links). No visible change otherwise.",

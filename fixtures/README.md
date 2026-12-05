@@ -130,3 +130,7 @@ Offsets are UTF-16 code units into the note **body** (the text after the frontma
 The TypeScript core and the Rust core (`crates/postapad-core/tests/corpus.rs`) both run this corpus.
 
 `corpus:check` checks this corpus without a link parser: the manifest schema, that every file exists and is UTF-8, that no `.md` file is orphaned, that ids are unique, that every `raw` (links and embeds) is the body text at its offsets and items are in body order, that `quotes` lists exactly the links marked `quote`, that every written link starts with `[[` and the upper-case id, that every written embed is `![[...]]`, and that every `resolve` backlink and broken offset is a `[[` in a note of the case.
+
+## Export fixtures (`fixtures/export/`)
+
+Small exported vaults for the command line tests (`postapad verify` and `postapad stats`): `good/` is a clean export (two notes in two groups, one attachment, label definitions); `bad/` has duplicate ids, a note without an id, a broken note link and a missing attachment. The tests also pack these folders into ZIP archives.

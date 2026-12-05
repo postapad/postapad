@@ -1,12 +1,16 @@
-//! `postapad` command line tool: `--version` and the `debug` subcommands.
+//! `postapad` command line tool: `--version`, `verify`, `stats` and the `debug` subcommands.
 #![forbid(unsafe_code)]
 
+mod analyze;
+mod archive;
 mod debug;
+mod stats;
+mod verify;
 
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: postapad --version\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)";
+const USAGE: &str = "usage: postapad --version\n       postapad verify [--json] <dir|zip>\n       postapad stats [--json] <dir|zip>\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)";
 
 /// Text printed for `postapad --version`.
 fn version_line() -> String {
@@ -63,19 +67,22 @@ fn debug_edit(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+fn run(args: &[String]) -> Result<ExitCode, String> {
+    let done = |r: Result<(), String>| r.map(|()| ExitCode::SUCCESS);
     match args.first().map(String::as_str) {
         Some("--version" | "-V") => {
             println!("{}", version_line());
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
-        Some("debug") => match args.get(1).map(String::as_str) {
+        Some("verify") => verify::run(&args[1..]),
+        Some("stats") => stats::run(&args[1..]),
+        Some("debug") => done(match args.get(1).map(String::as_str) {
             Some("parse") => debug_parse(&args[2..]),
             Some("edit") => debug_edit(&args[2..]),
             Some("batch") => debug::batch(std::io::stdin().lock(), std::io::stdout().lock())
                 .map_err(|e| e.to_string()),
             _ => Err(USAGE.into()),
-        },
+        }),
         _ => Err(USAGE.into()),
     }
 }
@@ -83,9 +90,9 @@ fn run(args: &[String]) -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
-        Ok(()) => {
+        Ok(code) => {
             let _ = std::io::stdout().flush();
-            ExitCode::SUCCESS
+            code
         }
         Err(msg) => fail(&msg),
     }
