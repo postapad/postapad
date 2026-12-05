@@ -2,6 +2,7 @@
 // what is being typed included) and a "Create" row for a new one. The input itself is not replaced; this attaches
 // to it, so the field keeps its own focus and save behaviour. While an IME composition runs the list is left
 // alone (and Enter/arrows are not taken); it is recomputed when the composition ends.
+import { isImeProcessKey } from "../ime-key";
 import { useEffect, useState } from "preact/hooks";
 import type { RefObject } from "preact";
 import { suggestTopics, topicExists, topicKey, type TopicSuggestion } from "@postapad/core";
@@ -37,7 +38,7 @@ export function TopicSuggest({ input, noteId, id }: Props) {
     let token: TopicToken = tokenAt(el.value, el.selectionStart ?? el.value.length);
     let current: Row[] = [];
     let cursor = -1;
-    let shown = false;
+    let shown = false as boolean;
 
     const set = (nextRows: Row[], nextOpen: boolean, nextActive: number) => {
       current = nextRows;
@@ -48,7 +49,10 @@ export function TopicSuggest({ input, noteId, id }: Props) {
       setActive(cursor);
     };
     const refresh = () => {
-      if (el.disabled) return set([], false, -1);
+      if (el.disabled) {
+        set([], false, -1);
+        return;
+      }
       token = tokenAt(el.value, el.selectionStart ?? el.value.length);
       const topics = topicsInUse(noteId);
       const list: Row[] = suggestTopics(token.query, topics, { exclude: token.others }).map(
@@ -92,11 +96,11 @@ export function TopicSuggest({ input, noteId, id }: Props) {
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) onMove();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (composing || e.isComposing || e.keyCode === 229) return;
+      if (composing || e.isComposing || isImeProcessKey(e)) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         if (!shown) {
           refresh();
-          if (!shown) return;
+          if (!(shown as boolean)) return;
         }
         e.preventDefault();
         const n = current.length;
@@ -112,7 +116,7 @@ export function TopicSuggest({ input, noteId, id }: Props) {
       }
     };
     const onPick = (e: Event) => {
-      const n = Number((e as CustomEvent<number>).detail);
+      const n = (e as CustomEvent<number>).detail;
       const row = current[n];
       if (row) pick(row);
     };

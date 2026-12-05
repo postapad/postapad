@@ -217,7 +217,7 @@ export function addCard(stored: Positions, id: string, areaWidth: number | null)
 export function removeCard(stored: Positions, id: string): Positions {
   if (!stored[id]) return stored;
   const next = { ...stored };
-  delete next[id];
+  Reflect.deleteProperty(next, id);
   return next;
 }
 
@@ -277,7 +277,7 @@ export function parsePositions(raw: string | null | undefined): Positions {
     const c = clampPos({ x, y }, null);
     out[id] = { ...c, z: finite(z) ? Math.min(Math.max(Math.round(z), 0), Z_LIMIT * 2) : 0 };
     const { w, h } = p as Record<string, unknown>;
-    if (finite(w) && finite(h)) Object.assign(out[id]!, clampSize({ w, h }));
+    if (finite(w) && finite(h)) Object.assign(out[id], clampSize({ w, h }));
   }
   return out;
 }

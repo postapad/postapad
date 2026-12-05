@@ -23,7 +23,7 @@ export const BACK_TO_BOARD_SHORTCUT = "Mod+Alt+B";
 
 const target = () => {
   const e = selectedEntry();
-  return e && e.trashedAt === null && !e.archived ? e : undefined;
+  return e?.trashedAt === null && !e.archived ? e : undefined;
 };
 const visibleSelection = (): Set<string> => {
   const st = positionStore();

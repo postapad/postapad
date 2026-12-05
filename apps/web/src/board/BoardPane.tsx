@@ -3,6 +3,7 @@
 // the pointer or move with the arrow keys (Shift = bigger steps); Alt+arrows or the corner handle resize it.
 // Select with a click (Shift/Ctrl/Cmd adds) or a rubber band, group the selection, and a group moves together.
 // A double-click or Enter opens the note in the editor, which offers the way back. Everything here is per device.
+import { isImeProcessKey } from "../ime-key";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { splitNoteSource } from "@postapad/core";
@@ -100,7 +101,7 @@ interface Box {
   h: number;
 }
 
-const RUN_CLASS: Array<[keyof Run, string]> = [
+const RUN_CLASS: [keyof Run, string][] = [
   ["bold", "r-b"],
   ["italic", "r-i"],
   ["strike", "r-s"],
@@ -336,7 +337,7 @@ export function BoardPane() {
     else if (!d.moved) setSelection(expandSelection(groups, [d.id])); // a plain click selects only this one
   };
   const onKeyDown = (e: KeyboardEvent, id: string) => {
-    if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey) return;
+    if (e.isComposing || isImeProcessKey(e) || e.ctrlKey || e.metaKey) return;
     if (e.altKey) {
       const b = boxes.get(id)!;
       const to = keyResize(e.key, e.shiftKey, b);
@@ -464,7 +465,7 @@ export function BoardPane() {
     e.preventDefault();
     const id = e.dataTransfer?.getData(NOTE_MIME);
     const entry = id ? allEntries().find((n) => n.id === id) : undefined;
-    if (!id || !entry || entry.trashedAt !== null || entry.archived) return;
+    if (!id || entry?.trashedAt !== null || entry.archived) return;
     const at = toPlane(e.clientX, e.clientY);
     const s = sizeOf(stored[id], entry.shape);
     const to = { x: Math.max(0, at.x - s.w / 2), y: Math.max(0, at.y - 16) };
@@ -474,7 +475,7 @@ export function BoardPane() {
   };
 
   const onBoardKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.isComposing || isImeProcessKey(e)) return;
     if (e.key === "Escape" && selected.size > 0) {
       e.preventDefault();
       setSelection([]);

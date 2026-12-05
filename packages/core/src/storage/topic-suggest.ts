@@ -47,8 +47,8 @@ export function topicCompareForm(topic: string): string {
 
 /** Levenshtein distance between two strings, counted in UTF-16 code points. */
 export function editDistance(a: string, b: string): number {
-  const x = [...a];
-  const y = [...b];
+  const x = Array.from(a);
+  const y = Array.from(b);
   if (x.length === 0) return y.length;
   if (y.length === 0) return x.length;
   let prev = Array.from({ length: y.length + 1 }, (_, i) => i);
@@ -72,7 +72,7 @@ function initials(key: string): string {
   return key
     .split(/[\s\-_./]+/u)
     .filter((w) => w !== "")
-    .map((w) => [...w][0]!)
+    .map((w) => Array.from(w)[0]!)
     .join("");
 }
 
@@ -82,20 +82,21 @@ function kindOf(query: string, candidate: TopicCandidate): TopicMatchKind | null
   const q = topicCompareForm(query);
   const c = topicCompareForm(candidate.key);
   if (c.startsWith(q)) return "prefix";
-  const qLen = [...q].length;
+  const qLen = Array.from(q).length;
   if (qLen >= 2 && c.includes(q)) return "contains";
   if (qLen >= 2 && qLen <= 6 && /^[\p{L}\p{N}]+$/u.test(qKey) && initials(candidate.key) === qKey) {
     return "abbreviation";
   }
   // The query is the topic plus a few more characters (a plural or particle: 프로젝트 -> 프로젝트들).
-  const cLen = [...c].length;
+  const cLen = Array.from(c).length;
   if (cLen >= 3 && q.startsWith(c) && qLen - cLen <= 3) return "similar";
-  if (qLen >= 2 && cLen >= 3 && c.includes(q) === false && q.includes(c)) return "similar";
+  if (qLen >= 2 && cLen >= 3 && !c.includes(q) && q.includes(c)) return "similar";
   if (editDistance(q, c) <= allowedEdits(Math.min(qLen, cLen))) return "similar";
   // Syllable-level typo: one wrong or extra syllable in a longer Korean topic.
   const qs = qKey.normalize("NFC");
   const cs = candidate.key.normalize("NFC");
-  if (Math.min([...qs].length, [...cs].length) >= 3 && editDistance(qs, cs) <= 1) return "similar";
+  if (Math.min(Array.from(qs).length, Array.from(cs).length) >= 3 && editDistance(qs, cs) <= 1)
+    return "similar";
   return null;
 }
 

@@ -56,7 +56,7 @@ export function TopicChips() {
           );
         } else close();
       },
-      (err) => {
+      (err: unknown) => {
         console.warn("topic merge failed", err);
         setBusy(false);
         setError(t("topics.merge.error", "The topics could not be merged. Nothing was lost."));
@@ -130,7 +130,7 @@ export function TopicChips() {
             autocomplete="off"
             spellcheck={false}
             value={into}
-            onInput={(e) => setInto((e.currentTarget as HTMLInputElement).value)}
+            onInput={(e) => setInto(e.currentTarget.value)}
           />
         </label>
         {choices.length > 0 && (
