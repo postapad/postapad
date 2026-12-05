@@ -14,6 +14,8 @@ jobs:
       contents: read
     steps:
       - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+        with:
+          depth: "200" # enough history to list the commits a push or pull request adds
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
@@ -24,5 +26,8 @@ jobs:
       - run: npm run licenses:check
       - run: npm run check:release-notes
       - run: npm run privacy:check
+      - run: npm run commits:check
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
       - run: npm run corpus:check
       - run: npm run typecheck

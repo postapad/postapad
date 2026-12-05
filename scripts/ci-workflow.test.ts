@@ -49,7 +49,8 @@ const needsOf = (block: string): string[] => {
     .filter(Boolean);
 };
 const steps = (block: string) => block.split(/^ {6}- /m).slice(1);
-const SHARED = /^uses: postapad\/\.github\/actions\/checkout-sha256@[0-9a-f]{40}( #.*)?$/;
+const SHARED =
+  /^uses: postapad\/\.github\/actions\/checkout-sha256@[0-9a-f]{40}( #.*)?(\n\s+with:[\s\S]*)?$/;
 
 describe("workflow files", () => {
   it("has the orchestrator and the reusable workflows", () => {

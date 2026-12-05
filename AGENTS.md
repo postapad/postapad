@@ -17,12 +17,21 @@ Markdown note editor, local-first PWA (MIT). npm workspaces monorepo.
 - `npm run rust:check` runs the Rust checks (see below).
 - CI (`.github/workflows/ci.yml` orchestrator + reusable `_*.yml`) runs all of the above except `i18n:check`; a `changes` job maps changed files to jobs through `ci/components.json` (fails open to a full run) and `ci-ok` is the single aggregate gate. Web is built once (`web-dist`); smoke, contrast and the Pages deploy use those exact bytes. Third-party actions are pinned to full commit SHAs; `scripts/ci-workflow.test.ts` lints the workflows.
 
+## Lint gates
+
+- `npm run lint` runs typescript-eslint `strictTypeChecked` + `stylisticTypeChecked` on `packages/core` and `apps/web`. A targeted `eslint-disable` needs a one-line reason; no blanket disables.
+- Banned outside `apps/web/src/net/` (and the service worker): `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`.
+- Banned everywhere in app code: `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, string timers.
+- Module boundaries: `packages/core` imports no DOM, Node, Electron or app code (its tsconfig has no DOM lib); `apps/web` never imports `electron`.
+- `apps/web/test/csp-allowlist.test.ts` pins the CSP to an explicit allowlist: widening the policy means editing the test with a reason.
+- Commit messages must not contain private planning identifiers. Enable the local hook once per clone: `git config core.hooksPath scripts/hooks`. CI runs the same check on the commits a push or pull request adds (`npm run commits:check`).
+
 ## Rust
 
 Cargo workspace in `crates/` (`postapad-core`, `postapad-cli` builds the `postapad` binary). Toolchain is pinned in `rust-toolchain.toml`.
 
 - Checks: `npm run rust:check` (fmt, clippy `-D warnings`, test, all `--locked`), plus `cargo deny check` (license/advisory/source gate, `deny.toml`).
-- Every crate has `#![forbid(unsafe_code)]`; workspace lints enforce it. Libraries use `thiserror`, binaries `anyhow`; never log note content or secrets.
+- Every crate has `#![forbid(unsafe_code)]`; workspace lints enforce it (`unsafe_code = "forbid"`; clippy `pedantic` as warnings, justified allows listed in the root `Cargo.toml`). Libraries use `thiserror`, binaries `anyhow`; never log note content or secrets.
 - Rust logic that mirrors TypeScript (format, parsers) must pass the same `fixtures/` corpus; change both in one PR.
 - Dependencies: permissive licenses only (allowlist in `deny.toml`); report name, version, license, crate, reason. Crates are `publish = false`.
 - Each worktree has its own `target/`; do not share `CARGO_TARGET_DIR` between parallel agents.
