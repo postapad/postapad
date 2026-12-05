@@ -181,7 +181,7 @@ export function PropertiesPanel() {
           value={selected}
           disabled={off}
           aria-describedby="prop-code-desc"
-          onChange={(e) => save(key, (e.currentTarget as HTMLSelectElement).value)}
+          onChange={(e) => save(key, e.currentTarget.value)}
         >
           <option value="">{t("properties.code.off", "Off (Markdown note)")}</option>
           <option value="true">{t("properties.code.plain", "Code, no highlighting")}</option>

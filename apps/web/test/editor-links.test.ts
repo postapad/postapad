@@ -11,7 +11,12 @@ import { computeLivePreview } from "../src/editor/live-preview";
 import { computeFullPreview } from "../src/editor/full/full-model";
 import { noteLinkComplete, findTrigger } from "../src/editor/links/autocomplete";
 import { rankCandidates, type CandidateEntry } from "../src/editor/links/candidates";
-import { dropLinkEdit, insertLinkEdit, inTableRow, quoteNoteBody } from "../src/editor/links/link-edit";
+import {
+  dropLinkEdit,
+  insertLinkEdit,
+  inTableRow,
+  quoteNoteBody,
+} from "../src/editor/links/link-edit";
 import { textOffset } from "../src/editor/links/link-chips";
 import { isLinkChord } from "../src/editor/keys";
 

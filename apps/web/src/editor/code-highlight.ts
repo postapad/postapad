@@ -78,7 +78,7 @@ export function highlightCode(parser: Parser, lang: string, code: string): Highl
     out.length = 0; // a parser failure never breaks editing: the code stays plain
   }
   cache.set(key, out);
-  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
   return out;
 }
 

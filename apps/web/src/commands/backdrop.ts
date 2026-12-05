@@ -6,6 +6,8 @@
 // Only a press that starts AND ends on the backdrop counts, so a drag that began inside the dialog (text selection)
 // never closes it.
 
+import { maybe } from "../optional-env";
+
 const outside = (dlg: HTMLDialogElement, x: number, y: number): boolean => {
   const r = dlg.getBoundingClientRect();
   return x < r.left || x > r.right || y < r.top || y > r.bottom;
@@ -41,7 +43,7 @@ export function installBackdropClose(doc: Document = document): () => void {
   };
   // Typing or changing anything inside a dialog marks it, until it closes.
   const onEdit = (ev: Event) => {
-    const dlg = (ev.target as Element | null)?.closest?.("dialog");
+    const dlg = maybe(ev.target as Element | null)?.closest?.("dialog");
     if (dlg) dlg.dataset.touched = "1";
   };
   const onClose = (ev: Event) => {

@@ -12,7 +12,10 @@ const accepts = (ed: EditorAdapter): boolean =>
   !ed.isCodeMode() && !ed.isReadOnly() && !ed.isComposing();
 
 /** Makes the editor host take a dropped sidebar note as a link. Returns the cleanup function. */
-export function installNoteDrop(host: HTMLElement, getEditor: () => EditorAdapter | null): () => void {
+export function installNoteDrop(
+  host: HTMLElement,
+  getEditor: () => EditorAdapter | null,
+): () => void {
   const over = (e: DragEvent) => {
     if (!hasNoteDrag(e)) return;
     e.preventDefault();

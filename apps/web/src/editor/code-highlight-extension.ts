@@ -32,7 +32,7 @@ export interface CodeNoteState {
 }
 export const setCodeNoteEffect = StateEffect.define<CodeNoteState>();
 /** Rebuild the highlight marks (the locked frontmatter changed, a parser arrived). */
-export const codeHighlightRefresh = StateEffect.define<null>();
+export const codeHighlightRefresh = StateEffect.define();
 
 export const codeNoteField = StateField.define<CodeNoteState>({
   create: () => ({ code: false, language: null }),

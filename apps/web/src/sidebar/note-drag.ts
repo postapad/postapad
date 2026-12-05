@@ -3,5 +3,4 @@
 export const NOTE_MIME = "application/x-postapad-note";
 
 /** The drag carries a note from the sidebar. */
-export const hasNoteDrag = (e: DragEvent): boolean =>
-  !!e.dataTransfer?.types?.includes(NOTE_MIME);
+export const hasNoteDrag = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes(NOTE_MIME);
