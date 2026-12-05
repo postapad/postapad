@@ -8,6 +8,7 @@
 import {
   Prec,
   RangeSetBuilder,
+  type ChangeDesc,
   StateField,
   type EditorState,
   type Extension,
@@ -23,7 +24,7 @@ import { TaskWidget } from "../task-widget";
 import { linkAt, type LinkHit } from "./full-links";
 import { atomicRanges, computeFullPreview } from "./full-model";
 import type { TableModel } from "./table";
-import { TableWidget, focusTableCell, type TableLookup } from "./table-widget";
+import { TableWidget, focusTableCell, type TableLookup, type TableSize } from "./table-widget";
 
 /** Classes on the editor element in full mode (Formatted-mode styles apply too). */
 export const FULL_MODE_CLASS = "cm-formatted cm-full";
@@ -81,6 +82,8 @@ export interface FullValue {
   deco: DecorationSet;
   atomic: RangeSet<Decoration>;
   tables: readonly TableModel[];
+  /** Per table: its last drawn height, handed on to the table's next widget (see TableWidget.estimatedHeight). */
+  sizes: readonly TableSize[];
 }
 
 const bulletDeco = Decoration.replace({ widget: new BulletWidget() });
@@ -101,17 +104,29 @@ const lineDeco = (cls: string) => {
   return d;
 };
 
-function build(state: EditorState, lookup: TableLookup): FullValue {
+function build(
+  state: EditorState,
+  lookup: TableLookup,
+  prev?: { value: FullValue; changes: ChangeDesc },
+): FullValue {
   const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? undefined;
   const specs = computeFullPreview(viewText(state), tree, labelDefsOf(state));
   const editable = !state.readOnly;
   const out: Range<Decoration>[] = [];
   const tables: TableModel[] = [];
+  const sizes: TableSize[] = [];
+  const known = new Map<number, TableSize>();
+  prev?.value.tables.forEach((t, i) => {
+    const size = prev.value.sizes[i];
+    if (size) known.set(prev.changes.mapPos(t.from, 1), size);
+  });
   for (const s of specs) {
     if (s.type === "line") out.push(lineDeco(s.cls).range(s.at));
     else if (s.type === "table") {
+      const size = known.get(s.model.from) ?? { px: -1 };
       tables.push(s.model);
-      const widget = new TableWidget(s.model, editable, lookup);
+      sizes.push(size);
+      const widget = new TableWidget(s.model, editable, lookup, size);
       out.push(Decoration.replace({ widget, block: true }).range(s.model.from, s.model.to));
     } else if (s.to <= s.from) continue;
     else if (s.type === "hide") out.push(hideDeco.range(s.from, s.to));
@@ -126,7 +141,7 @@ function build(state: EditorState, lookup: TableLookup): FullValue {
   }
   const atomic = new RangeSetBuilder<Decoration>();
   for (const r of atomicRanges(specs)) atomic.add(r.from, r.to, atomicMark);
-  return { deco: Decoration.set(out, true), atomic: atomic.finish(), tables };
+  return { deco: Decoration.set(out, true), atomic: atomic.finish(), tables, sizes };
 }
 
 /**
@@ -139,14 +154,17 @@ export function fullModeField(ctx: PreviewCtx): StateField<FullValue> {
   const field: StateField<FullValue> = StateField.define<FullValue>({
     create: (state) => build(state, lookup),
     update(v, tr) {
-      if (ctx.composing || tr.isUserEvent("input.type.compose")) {
+      // A table cell writes its text while it composes (blur, page hidden): that composition is in the cell, which
+      // the widget leaves alone, and the table models must follow the change (a stale cell range doubles text).
+      const tableEdit = tr.isUserEvent("input.type.table") || tr.isUserEvent("input.table");
+      if ((ctx.composing && !tableEdit) || tr.isUserEvent("input.type.compose")) {
         // Map only: rebuilding around an active composition drops or doubles characters.
         if (!tr.docChanged) return v;
-        return { deco: v.deco.map(tr.changes), atomic: v.atomic.map(tr.changes), tables: v.tables };
+        return { ...v, deco: v.deco.map(tr.changes), atomic: v.atomic.map(tr.changes) };
       }
       const force = tr.effects.some((e) => e.is(refreshEffect) || e.is(setLabelsEffect));
       if (!force && !tr.docChanged && tr.startState.readOnly === tr.state.readOnly) return v;
-      return build(tr.state, lookup);
+      return build(tr.state, lookup, { value: v, changes: tr.changes });
     },
     provide: (f) => [
       EditorView.decorations.from(f, (v) => v.deco),

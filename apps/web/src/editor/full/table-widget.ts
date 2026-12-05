@@ -7,10 +7,11 @@
 // is hidden. Without focus the cell draws its inline Markdown (table-inline.ts).
 //
 // Keyboard: Tab / Shift+Tab move between cells (Tab in the last cell adds a row), Enter and the arrow keys Up / Down
-// move between rows, Escape and the edges leave the table, Alt+Shift+arrows add / remove a row or column. The
+// move between rows, Escape and the edges leave the table, Alt+Shift+arrows add / remove a row or column, and
+// Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y undo / redo through the note's history. The
 // editor's own arrow keys enter the table (full-extension.ts). Structure edits are minimal text changes: untouched
 // rows stay byte-exact, ragged rows stay ragged. Read-only editor: the cells are not editable.
-import { isolateHistory } from "@codemirror/commands";
+import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
 import {
@@ -28,6 +29,15 @@ import { isPlainInline, parseInline, renderInline } from "./table-inline";
 
 /** The current model of the table that starts at `from`, or null. */
 export type TableLookup = (view: EditorView, from: number) => TableModel | null;
+
+/**
+ * The last drawn height of a table, shared by its successive widgets. CodeMirror estimates a changed block widget
+ * by `estimatedHeight` until it measures it again; one line for a tall table makes it drop the table from the
+ * viewport and draw it anew, which takes the focus out of the cell being typed in.
+ */
+export interface TableSize {
+  px: number;
+}
 
 /** Class of an editable cell; the editor's own key handling ignores keys typed inside one. */
 export const TABLE_CELL_CLASS = "cm-full-cell";
@@ -188,11 +198,26 @@ export function focusTableCell(
   return true;
 }
 
+/**
+ * Leave the table: before it, the end of the line above; after it, the line below. Text typed on the line right
+ * under a table continues the table (GFM), so when that line is blank and another follows, the caret goes past the
+ * blank line, where typing starts new text.
+ */
 function exitTable(view: EditorView, ui: TableUi, where: "before" | "after"): void {
   const m = modelOf(view, ui);
   if (!m) return;
-  const len = view.state.doc.length;
-  const pos = where === "after" ? (m.to < len ? m.to + 1 : m.to) : m.from > 0 ? m.from - 1 : m.from;
+  const doc = view.state.doc;
+  let pos = m.from > 0 ? m.from - 1 : m.from;
+  if (where === "after") {
+    pos = m.to;
+    if (m.to < doc.length) {
+      const below = doc.lineAt(m.to + 1);
+      pos =
+        below.text.trim() === "" && below.number < doc.lines
+          ? doc.line(below.number + 1).from
+          : below.from;
+    }
+  }
   view.focus();
   view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
 }
@@ -205,7 +230,10 @@ function restructure(
   focus: (m: TableModel) => { r: number; c: number },
 ): void {
   const active = ui.wrap.ownerDocument.activeElement;
-  if (active instanceof HTMLElement && ui.wrap.contains(active)) sync(view, ui, active, true);
+  const inCell = active instanceof HTMLElement && ui.wrap.contains(active);
+  // The IME owns a composing cell: the tools wait until it has committed (nothing is redrawn under it).
+  if (inCell && stateOf(active).composing) return;
+  if (inCell) sync(view, ui, active, true);
   const m = modelOf(view, ui);
   if (!m || view.state.readOnly) return;
   const changes = make(m);
@@ -246,6 +274,34 @@ const removeColumn = (view: EditorView, ui: TableUi, r: number, c: number) =>
 
 const plain = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
 
+/** The Latin letter of a key (event.key, or the physical key when a non-Latin layout or IME gives another). */
+const letterOf = (e: KeyboardEvent) =>
+  /^[a-z]$/i.test(e.key)
+    ? e.key.toLowerCase()
+    : /^Key[A-Z]$/.test(e.code)
+      ? e.code.slice(3).toLowerCase()
+      : "";
+
+/**
+ * Undo / redo typed in a cell use the editor's history (the browser's own undo of the cell knows nothing of the
+ * note). The cell's pending text is written first; the cell then shows the restored text.
+ */
+function undoInCell(view: EditorView, ui: TableUi, box: HTMLElement, isRedo: boolean): void {
+  sync(view, ui, box, true);
+  let from = -1;
+  try {
+    from = view.posAtDOM(ui.wrap);
+  } catch {
+    /* not attached */
+  }
+  if (isRedo) redo(view);
+  else undo(view);
+  stateOf(box).fresh = true;
+  // The editor may have moved the selection into its own text, or a row / column change redrew the table.
+  if (box.isConnected) focusBox(box);
+  else if (from < 0 || !focusTableCell(view, from, { r: rowOf(box), c: colOf(box) })) view.focus();
+}
+
 function onKey(view: EditorView, ui: TableUi, box: HTMLElement, e: KeyboardEvent): void {
   if (e.isComposing || e.keyCode === 229) return; // the IME owns these keys while composing
   const boxes = boxesOf(ui.wrap);
@@ -261,7 +317,15 @@ function onKey(view: EditorView, ui: TableUi, box: HTMLElement, e: KeyboardEvent
     const row = boxes.filter((b) => rowOf(b) === r + dr);
     return row.find((b) => colOf(b) === c) ?? row[row.length - 1];
   };
-  if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  const letter = letterOf(e);
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    !e.altKey &&
+    (letter === "z" || (letter === "y" && !e.shiftKey))
+  ) {
+    e.preventDefault();
+    undoInCell(view, ui, box, letter === "y" || e.shiftKey);
+  } else if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
     if (e.shiftKey) go(boxes[at - 1], "before");
     else if (boxes[at + 1]) focusBox(boxes[at + 1]!);
@@ -358,8 +422,25 @@ export class TableWidget extends WidgetType {
     readonly model: TableModel,
     readonly cellsEditable: boolean,
     private readonly lookup: TableLookup,
+    private readonly size: TableSize = { px: -1 },
   ) {
     super();
+  }
+
+  override get estimatedHeight(): number {
+    return this.size.px;
+  }
+
+  /** Remember the drawn height (read in the editor's measure phase, no extra layout). */
+  private measure(view: EditorView, dom: HTMLElement): void {
+    const size = this.size;
+    view.requestMeasure({
+      key: size,
+      read: () => (dom.isConnected ? dom.getBoundingClientRect().height / (view.scaleY || 1) : -1),
+      write: (px) => {
+        if (px > 0) size.px = px;
+      },
+    });
   }
 
   override eq(other: TableWidget): boolean {
@@ -432,14 +513,16 @@ export class TableWidget extends WidgetType {
         window.removeEventListener("visibilitychange", onVisibility, true);
       };
     }
+    this.measure(view, wrap);
     return wrap;
   }
 
   /** Keep the DOM (and the focus and caret in it) when only cell texts changed; a new shape is redrawn. */
-  override updateDOM(dom: HTMLElement): boolean {
+  override updateDOM(dom: HTMLElement, view: EditorView): boolean {
     const ui = uis.get(dom);
     if (!ui || ui.shape !== shapeOf(this.model, this.cellsEditable)) return false;
     ui.lookup = this.lookup;
+    this.measure(view, dom);
     const doc = dom.ownerDocument;
     for (const box of boxesOf(dom)) {
       const cell = this.model.rows[rowOf(box)]?.[colOf(box)];

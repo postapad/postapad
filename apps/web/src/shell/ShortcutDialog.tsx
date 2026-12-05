@@ -6,6 +6,19 @@ import { isMac, useCommandState } from "../commands/platform";
 import { listMenus, menuEntries, shortcutSpecs } from "../commands/registry";
 import { setShortcutsOpen, useShortcutsOpen } from "../commands/ui";
 
+/** Keys inside a table cell of the WYSIWYG view (handled by the table, not commands: table-widget.ts). */
+const tableKeys = (): Array<[string, string[]]> => [
+  [t("dialog.shortcuts.table.next", "Next cell (adds a row after the last cell)"), ["Tab"]],
+  [t("dialog.shortcuts.table.previous", "Previous cell"), ["Shift+Tab"]],
+  [t("dialog.shortcuts.table.down", "Cell below"), ["Enter", "ArrowDown"]],
+  [t("dialog.shortcuts.table.up", "Cell above"), ["Shift+Enter", "ArrowUp"]],
+  [t("dialog.shortcuts.table.leave", "Leave the table"), ["Escape"]],
+  [t("dialog.shortcuts.table.addRow", "Add a row below"), ["Alt+Shift+ArrowDown"]],
+  [t("dialog.shortcuts.table.removeRow", "Delete the row"), ["Alt+Shift+ArrowUp"]],
+  [t("dialog.shortcuts.table.addColumn", "Add a column to the right"), ["Alt+Shift+ArrowRight"]],
+  [t("dialog.shortcuts.table.removeColumn", "Delete the column"), ["Alt+Shift+ArrowLeft"]],
+];
+
 /** Native modal <dialog>: focus trap, Esc and inert background come from the browser. */
 export function ShortcutDialog() {
   useCommandState();
@@ -57,6 +70,24 @@ export function ShortcutDialog() {
               </section>
             );
           })}
+          <section>
+            <h3>{t("dialog.shortcuts.tables", "Tables (WYSIWYG view)")}</h3>
+            <dl class="shortcut-list" data-testid="shortcuts-tables">
+              {tableKeys().map(([label, specs]) => (
+                <div class="shortcut-row" key={label}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {specs.map((s, i) => (
+                      <Fragment key={s}>
+                        {i > 0 && " / "}
+                        <kbd>{formatShortcut(s, mac)}</kbd>
+                      </Fragment>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
           <p class="dialog-note">
             {t(
               "dialog.shortcuts.note",

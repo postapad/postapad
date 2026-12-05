@@ -62,11 +62,11 @@ test("typing in a cell reaches the text key by key; Tab moves on and adds a row 
   await expect
     .poll(() => value(page))
     .toBe("| 이름 | 수량 |\r\n| - | - |\r\n| 사과들 | 30\\| |\r\n| 배 |  |\r\n\r\n끝");
-  // Escape leaves the table; the caret is on the line after it (the blank line).
+  // Escape leaves the table past the blank line under it: text typed right under a table would join it (GFM).
   await page.keyboard.press("Escape");
   await expect(content(page)).toBeFocused();
   await page.keyboard.type("!", { delay: 30 });
-  await expect.poll(() => value(page)).toContain("\r\n!\r\n끝");
+  await expect.poll(() => value(page)).toContain("| 배 |  |\r\n\r\n!끝");
 });
 
 test("cells draw inline Markdown and show the raw text while focused", async ({ page }) => {
@@ -116,5 +116,35 @@ test("arrow keys enter the table from the text above and leave it below", async 
   await page.keyboard.press("ArrowDown");
   await expect(content(page)).toBeFocused();
   await page.keyboard.type("x", { delay: 30 });
-  await expect.poll(() => value(page)).toBe(text.replace("\n\n뒤", "\nx\n뒤"));
+  await expect.poll(() => value(page)).toBe(text.replace("\n\n뒤", "\n\nx뒤"));
+});
+
+test("typing in a tall table keeps the focus in the cell and every key", async ({ page }) => {
+  const rows = Array.from({ length: 500 }, (_, i) => `| 행${i} | ${i} | **굵게** |`).join("\n");
+  const text = "앞\n\n| a | b | c |\n| - | - | - |\n" + rows + "\n";
+  await setValue(page, text);
+  const c = cell(page, 250, 0);
+  await c.scrollIntoViewIfNeeded();
+  await c.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("가나다", { delay: 30 });
+  await expect(c).toBeFocused();
+  await expect.poll(() => value(page)).toBe(text.replace("| 행249 |", "| 행249가나다 |"));
+});
+
+test("undo and redo in a cell use the note's history", async ({ page }) => {
+  const text = "| a | b |\n| - | - |\n| 사과 | 3 |\n";
+  await setValue(page, text);
+  const c = cell(page, 1, 0);
+  await c.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("들", { delay: 30 });
+  await expect.poll(() => value(page)).toBe(text.replace("사과", "사과들"));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => value(page)).toBe(text);
+  await expect(c).toHaveText("사과");
+  await expect(c).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => value(page)).toBe(text.replace("사과", "사과들"));
+  await expect(c).toHaveText("사과들");
 });

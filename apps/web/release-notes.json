@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.35.1",
+    "date": "2026-12-05",
+    "en": "WYSIWYG view table fixes: typing in a long table keeps the focus in the cell and no longer loses keys, Korean text composed in a cell is never written twice when the page is hidden or closed mid-syllable, Ctrl/Cmd+Z in a cell undoes through the note history, tables inside block quotes are edited without touching the quote marks, deleting a column of a table written without outer pipes keeps it a table, and Escape or the Down key below a table moves past the blank line under it, so new text no longer joins the table. The keyboard shortcuts help now lists the table keys.",
+    "ko": "위지윅 보기의 표를 고쳤습니다. 긴 표에서 입력해도 포커스가 칸에 남고 입력한 글자가 사라지지 않습니다. 칸에서 한글을 조합하는 도중에 페이지가 숨겨지거나 닫혀도 글자가 두 번 기록되지 않습니다. 칸에서 Ctrl/Cmd+Z를 누르면 노트의 실행 취소 기록대로 되돌립니다. 인용문 안의 표를 편집해도 인용 기호가 바뀌지 않고, 바깥 파이프 없이 쓴 표에서 열을 삭제해도 표가 유지됩니다. 표 아래로 Esc나 아래 방향키로 나오면 표 아래 빈 줄을 건너뛴 위치로 가므로, 새로 입력한 글이 표에 붙지 않습니다. 키보드 단축키 도움말에 표 단축키가 추가되었습니다."
+  },
+  {
     "version": "0.35.0",
     "date": "2026-12-05",
     "en": "A note can now be a code note: choose Notes > Code note (or the command palette) to show the whole note as plain monospace text. No Markdown is drawn in any editor view, Enter does not continue lists and the formatting shortcuts do nothing; the text is not changed. Choose the command again to turn it off.",

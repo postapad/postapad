@@ -21,8 +21,11 @@ export interface TableModel {
   align: Array<"left" | "right" | "center" | null>;
   /** The delimiter row's cells (the column count of the table). */
   delim: TableCell[];
-  /** Per source line (header, delimiter, then the data rows): absolute start, content end (before a CR) and ending. */
-  lines: Array<{ start: number; end: number; eol: string }>;
+  /**
+   * Per source line (header, delimiter, then the data rows): absolute start, start of the row text after the
+   * container's markers (a quote's `>`; the header starts at `from`), content end (before a CR) and ending.
+   */
+  lines: Array<{ start: number; content: number; end: number; eol: string }>;
 }
 
 const BS = "\\";
@@ -73,15 +76,30 @@ export function splitRow(line: string, base: number): TableCell[] {
   return cells;
 }
 
+/** Length of the quote markers (`>` with their blanks, `depth` levels at most) at the start of `line`. */
+function quotePrefix(line: string, depth: number): number {
+  let at = 0;
+  for (let level = 0; level < depth; level++) {
+    const m = /^[ \t]*>[ \t]?/.exec(line.slice(at));
+    if (!m) break;
+    at += m[0].length;
+  }
+  return at;
+}
+
 /**
  * Build the model of the table occupying [from, to) of `text` (the range of a GFM Table node). Lines are split on
- * "\n"; a preceding "\r" stays part of the line ending, never part of a cell.
+ * "\n"; a preceding "\r" stays part of the line ending, never part of a cell. In a block quote the `>` markers
+ * that start the following lines belong to the quote, never to a cell.
  */
 export function parseTable(text: string, from: number, to: number): TableModel {
   const rows: TableCell[][] = [];
   let align: TableModel["align"] = [];
   let delim: TableCell[] = [];
   const lines: TableModel["lines"] = [];
+  const lineStart =
+    Math.max(text.lastIndexOf("\n", from - 1), text.lastIndexOf("\r", from - 1)) + 1;
+  const depth = (text.slice(lineStart, from).match(/>/g) ?? []).length;
   let pos = from;
   let index = 0;
   while (pos < to) {
@@ -89,14 +107,16 @@ export function parseTable(text: string, from: number, to: number): TableModel {
     if (end < 0 || end > to) end = to;
     let lineEnd = end;
     if (text.charAt(lineEnd - 1) === "\r") lineEnd--;
-    const line = text.slice(pos, lineEnd);
+    const content = index === 0 ? pos : pos + quotePrefix(text.slice(pos, lineEnd), depth);
+    const line = text.slice(content, lineEnd);
     lines.push({
       start: pos,
+      content,
       end: lineEnd,
       eol: end < to ? (lineEnd < end ? "\r\n" : "\n") : (lines[lines.length - 1]?.eol ?? "\n"),
     });
     if (index === 1) {
-      delim = splitRow(line, pos);
+      delim = splitRow(line, content);
       align = delim.map((c) => {
         const s = text.slice(c.from, c.to);
         const l = s.startsWith(":");
@@ -104,7 +124,7 @@ export function parseTable(text: string, from: number, to: number): TableModel {
         return l && r ? "center" : l ? "left" : r ? "right" : null;
       });
     } else {
-      rows.push(splitRow(line, pos));
+      rows.push(splitRow(line, content));
     }
     index++;
     pos = end + 1;
@@ -169,9 +189,12 @@ export function insertRowChanges(m: TableModel, after: number): TextChange[] {
   const line = m.lines[li]!;
   const first = cells[0];
   const end = cells[cells.length - 1];
-  const prefix = first ? slice(m, line.start, first.from) : "";
+  // A quote's `>` markers: the header has none in the model (it starts at `from`), so it borrows the delimiter's.
+  const outer = li === 0 ? m.lines[1] : line;
+  const container = outer ? slice(m, outer.start, outer.content) : "";
+  const prefix = first ? slice(m, line.content, first.from) : "";
   const suffix = end ? slice(m, end.to, line.end) : "";
-  const lead = prefix.includes("|") ? prefix : "| ";
+  const lead = container + (prefix.includes("|") ? prefix : "| ");
   const trail = suffix.includes("|") ? suffix : " |";
   const width = Math.max(m.delim.length, 1);
   const insert =
@@ -209,19 +232,42 @@ export function insertColumnChanges(m: TableModel, c: number): TextChange[] {
   return out;
 }
 
-/** Remove column `c` from every row that has it, with one neighbouring separator. The last column stays. */
+/** Number of unescaped pipes in `s`. */
+function pipesIn(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "\\") i++;
+    else if (s[i] === "|") n++;
+  }
+  return n;
+}
+
+/**
+ * Remove column `c` from every row that has it, with one neighbouring separator. The last column stays. A line
+ * left with one cell and no trailing pipe gets one (`a |`): `a` over `---` would be a heading, not a table.
+ */
 export function removeColumnChanges(m: TableModel, c: number): TextChange[] {
   if (m.delim.length <= 1 || c < 0) return [];
   const out: TextChange[] = [];
-  m.lines.forEach((_line, li) => {
+  m.lines.forEach((line, li) => {
     const cells = cellsOf(m, li);
     const cell = cells[c];
     if (!cell) return;
     const next = cells[c + 1];
     const prev = cells[c - 1];
-    if (next) out.push({ from: cell.from, to: next.from, insert: "" });
-    else if (prev) out.push({ from: prev.to, to: cell.to, insert: "" });
-    else out.push({ from: cell.from, to: cell.to, insert: "" });
+    // One cell left on a line without a trailing pipe (`a | b`, `| a | b`), or a pipeless one-cell row: keep a pipe.
+    const trailing = slice(m, cells[cells.length - 1]!.to, line.end).includes("|");
+    const keepPipe =
+      cells.length === 2
+        ? !trailing
+        : cells.length === 1 && pipesIn(slice(m, line.content, line.end)) === 0;
+    if (next) {
+      out.push({ from: cell.from, to: next.from, insert: "" });
+      if (keepPipe) out.push({ from: next.to, to: next.to, insert: " |" });
+    } else if (prev) {
+      const pipe = prev.to + slice(m, prev.to, cell.from).indexOf("|");
+      out.push({ from: keepPipe ? pipe + 1 : prev.to, to: cell.to, insert: "" });
+    } else out.push({ from: cell.from, to: cell.to, insert: keepPipe ? "|" : "" });
   });
   return out;
 }

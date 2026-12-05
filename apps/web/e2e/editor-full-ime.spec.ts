@@ -81,6 +81,58 @@ test("composition in a table cell reaches only that cell; CRLF kept", async ({ p
   await expect.poll(() => value(page)).toBe(text.replace("사과", "사과한글"));
 });
 
+for (const [how, end] of [
+  ["Tab", (page: Page) => page.keyboard.press("Tab")],
+  [
+    // A composing Escape belongs to the IME (the cell ignores it and keeps the focus); the commit ends it.
+    "Escape and the commit",
+    async (page: Page) => {
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".cm-full-cell").nth(2)).toBeFocused();
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Input.insertText", { text: "한" });
+    },
+  ],
+  ["a click outside the table", (page: Page) => content(page).click({ position: { x: 5, y: 5 } })],
+  ["a mode switch", (page: Page) => page.getByTestId("mode-markdown").click()],
+] as const) {
+  test(`a cell composition ended by ${how} reaches the note once`, async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    const text = "앞\r\n\r\n| 이름 | 수량 |\r\n|:--|--:|\r\n| 사과 |  3 |\r\n";
+    await setValue(page, text);
+    await page.locator('.cm-full-cell[data-row="1"][data-col="0"]').click();
+    await page.keyboard.press("End");
+    await compose(cdp, ["ㅎ", "하", "한"], false); // still composing
+    await end(page);
+    await expect.poll(() => value(page)).toBe(text.replace("사과", "사과한"));
+    await page.waitForTimeout(100); // the committed text is not written a second time
+    expect(await value(page)).toBe(text.replace("사과", "사과한"));
+  });
+}
+
+test("a cell written while the page is hidden mid-composition gets the rest once", async ({
+  page,
+}) => {
+  const cdp = await page.context().newCDPSession(page);
+  const text = "| 이름 | 수량 |\r\n|:--|--:|\r\n| 사과 |  3 |\r\n";
+  await setValue(page, text);
+  const c = page.locator('.cm-full-cell[data-row="1"][data-col="0"]');
+  await c.click();
+  await page.keyboard.press("End");
+  await compose(cdp, ["ㅎ", "하", "한"], false);
+  // The page goes away (bfcache) mid-syllable: what the cell shows is written now.
+  await page.evaluate(() =>
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })),
+  );
+  await expect.poll(() => value(page)).toBe(text.replace("사과", "사과한"));
+  // Back on the page the composition goes on and commits.
+  await compose(cdp, ["한ㄱ", "한그", "한글"], true);
+  await expect.poll(() => value(page)).toBe(text.replace("사과", "사과한글"));
+  await page.keyboard.press("Tab");
+  await expect(c).toHaveText("사과한글");
+  expect(await value(page)).toBe(text.replace("사과", "사과한글"));
+});
+
 test("a mode switch during a composition commits it once and keeps every byte", async ({
   page,
 }) => {

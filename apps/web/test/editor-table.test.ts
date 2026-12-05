@@ -13,6 +13,7 @@ import {
   type TextChange,
 } from "../src/editor/full/table";
 import { isPlainInline, parseInline } from "../src/editor/full/table-inline";
+import { computeFullPreview } from "../src/editor/full/full-model";
 import { docText, documentFor } from "../src/editor/doc-text";
 import { labelsExtension } from "../src/editor/cm-extensions";
 
@@ -125,6 +126,22 @@ describe("table columns", () => {
       "| b | c |\n| - | - |\n|  |\n| 4 | 5 |",
     );
   });
+  it("a table without outer pipes stays a table when one column is left", () => {
+    const bare = "a | b\n--- | ---\n1 | 2\nx";
+    const left = apply(bare, removeColumnChanges(parseTable(bare, 0, bare.length), 1));
+    expect(left).toBe("a |\n--- |\n1 |\nx");
+    const right = apply(bare, removeColumnChanges(parseTable(bare, 0, bare.length), 0));
+    expect(right).toBe("b |\n--- |\n2 |\n|");
+    for (const out of [left, right]) {
+      const t = computeFullPreview(out).filter((s) => s.type === "table");
+      expect(t).toHaveLength(1);
+      expect(t[0]!.type === "table" && t[0]!.model.rows.length).toBe(3);
+    }
+    const lead = "| a | b\n| - | -\n| 1 | 2";
+    expect(apply(lead, removeColumnChanges(parseTable(lead, 0, lead.length), 1))).toBe(
+      "| a |\n| - |\n| 1 |",
+    );
+  });
   it("is exact in a CRLF Korean note", () => {
     const text = "| 이름 | 수량 |\r\n|:--|--:|\r\n| 사과 | 3 |\r\n\r\n끝";
     expect(viaEditor(text, (m) => removeColumnChanges(m, 0))).toBe(
@@ -133,6 +150,73 @@ describe("table columns", () => {
     expect(viaEditor(text, (m) => insertColumnChanges(m, 0))).toBe(
       "| 이름 |  | 수량 |\r\n|:--|---|--:|\r\n| 사과 |  | 3 |\r\n\r\n끝",
     );
+  });
+});
+
+describe("a table in a block quote", () => {
+  const Q = "> 인용\n>\n> | 이름 | 수량 |\n> |:--|--:|\n> | 사과 | 3 |\n>> x\n";
+  const quoted = () => {
+    const t = computeFullPreview(Q).find((s) => s.type === "table");
+    if (t?.type !== "table") throw new Error("no table");
+    return t.model;
+  };
+  it("the quote markers are never part of a cell", () => {
+    const m = quoted();
+    expect(m.rows.map((r) => r.map((c) => c.text))).toEqual([
+      ["이름", "수량"],
+      ["사과", "3"],
+    ]);
+    expect(m.delim).toHaveLength(2);
+    expect(m.align).toEqual(["left", "right"]);
+  });
+  it("row and column edits keep the quote markers", () => {
+    const m = quoted();
+    expect(apply(Q, insertRowChanges(m, 1))).toBe(Q.replace("| 3 |\n", "| 3 |\n> |  |  |\n"));
+    expect(apply(Q, insertRowChanges(m, 0))).toBe(Q.replace("--:|\n", "--:|\n> |  |  |\n"));
+    expect(apply(Q, removeColumnChanges(m, 0))).toBe(
+      "> 인용\n>\n> | 수량 |\n> |--:|\n> | 3 |\n>> x\n",
+    );
+    expect(apply(Q, insertColumnChanges(m, 1))).toBe(
+      "> 인용\n>\n> | 이름 | 수량 |  |\n> |:--|--:|---|\n> | 사과 | 3 |  |\n>> x\n",
+    );
+    expect(apply(Q, [cellChange(m.rows[1]![0]!, "배")])).toBe(Q.replace("사과", "배"));
+  });
+  it("nested quotes and quotes without a blank after `>`", () => {
+    for (const text of [
+      "> > | a | b |\n> > | - | - |\n> > | 1 | 2 |",
+      ">| a | b |\n>|-|-|\n>| 1 | 2 |",
+    ]) {
+      const t = computeFullPreview(text).find((s) => s.type === "table");
+      expect(t?.type === "table" && t.model.rows.map((r) => r.map((c) => c.text))).toEqual([
+        ["a", "b"],
+        ["1", "2"],
+      ]);
+    }
+  });
+});
+
+describe("table models while a cell composes", () => {
+  it("a cell's own write during a composition updates the table models (no stale cell range)", () => {
+    const text = "| a | b |\n| - | - |\n| 사과 | 3 |\n";
+    const { doc, extension } = documentFor(text);
+    const ctx = { composing: true };
+    const field = fullModeField(ctx);
+    const state = EditorState.create({
+      doc,
+      extensions: [extension, labelsExtension([]), fullModeExtensions(field)],
+    });
+    const cell = state.field(field).tables[0]!.rows[1]![0]!;
+    const next = state.update({
+      changes: cellChange(cell, "사과한"),
+      userEvent: "input.type.table",
+    }).state;
+    expect(next.field(field).tables[0]!.rows[1]![0]!).toMatchObject({
+      text: "사과한",
+      to: cell.to + 1,
+    });
+    // Any other change during a composition only maps the decorations.
+    const other = next.update({ changes: { from: 0, insert: "x" } }).state;
+    expect(other.field(field).tables).toBe(next.field(field).tables);
   });
 });
 

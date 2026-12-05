@@ -166,6 +166,9 @@ test("Ctrl/Cmd+/ in the editor opens the shortcut help (no comment toggle)", asy
   await page.keyboard.press("ControlOrMeta+/");
   await expect(page.getByTestId("shortcuts-dialog")).toBeVisible();
   await expect(page.getByTestId("shortcuts-dialog")).toContainText("Bold");
+  // The keys inside a WYSIWYG table cell are listed too.
+  await expect(page.getByTestId("shortcuts-tables")).toContainText("Leave the table");
+  await expect(page.getByTestId("shortcuts-tables")).toContainText("Shift+Down");
   expect(await value(page)).toBe("text");
 });
 
