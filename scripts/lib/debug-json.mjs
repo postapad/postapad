@@ -1,0 +1,179 @@
+// TypeScript side of the cross-language debug JSON (see crates/postapad-cli/src/debug.rs).
+// Produces exactly the shape `postapad debug parse|edit|batch` prints: compact JSON, object keys
+// sorted, offsets in UTF-16 code units, absent optional values omitted.
+// The core is TypeScript source with extensionless imports, so it is bundled in memory with
+// esbuild (already installed as a dependency of vite/vitest) and imported from a data URL.
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const CORE_ENTRY = fileURLToPath(new URL("../../packages/core/src/index.ts", import.meta.url));
+
+let corePromise;
+
+/** Loads `@postapad/core` (once per process). */
+export function loadCore() {
+  corePromise ??= (async () => {
+    const esbuild = require("esbuild");
+    const out = esbuild.buildSync({
+      entryPoints: [CORE_ENTRY],
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      target: "node20",
+      write: false,
+      logLevel: "silent",
+    });
+    const code = out.outputFiles[0].text;
+    return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  })();
+  return corePromise;
+}
+
+const EOL_NAMES = { "\n": "lf", "\r\n": "crlf", "\r": "cr" };
+const eolName = (e) => EOL_NAMES[e] ?? "other";
+
+/**
+ * Stable JSON: sorted keys, `undefined` members dropped. An unpaired surrogate (possible only in
+ * a UTF-16 string; a Rust string cannot hold one) is written as U+FFFD, as FORMAT.md 3.4 does
+ * for writers.
+ */
+export function canonical(value) {
+  const norm = (v) => {
+    if (Array.isArray(v)) return v.map(norm);
+    if (typeof v === "string") return v.toWellFormed();
+    if (v !== null && typeof v === "object") {
+      const o = {};
+      for (const k of Object.keys(v).sort()) if (v[k] !== undefined) o[k] = norm(v[k]);
+      return o;
+    }
+    return v;
+  };
+  return JSON.stringify(norm(value));
+}
+
+/** The parse report of `text` (an object; `canonical` turns it into the shared line). */
+export async function parseReport(text, labels = []) {
+  const core = await loadCore();
+  const note = core.parseNote(text);
+  const src = note.source;
+  const fm = src.frontmatter;
+  const k = note.metadata.known;
+  const known = {};
+  for (const key of [
+    "id",
+    "created",
+    "updated",
+    "title",
+    "topics",
+    "color",
+    "shape",
+    "code",
+    "pinned",
+    "archived",
+    "source",
+    "postapad",
+  ]) {
+    if (k[key] !== undefined) known[key] = k[key];
+  }
+  return {
+    bom: src.bom !== "",
+    checkboxes: core.findCheckboxes(src.body).map((c) => ({
+      line: c.line,
+      from: c.from,
+      offset: c.offset,
+      checked: c.checked,
+      text: c.text,
+    })),
+    displayTitle: core.displayTitle(note),
+    entries: note.entries.map((e) => ({
+      key: e.key,
+      keyRaw: e.keyRaw,
+      lineCount: e.lineCount,
+      from: e.from,
+      to: e.to,
+      eol: eolName(e.eol),
+    })),
+    finalNewline: note.finalNewline,
+    frontmatter: note.metadata.state,
+    id: note.id,
+    invalidKeys: [...note.metadata.invalidKeys],
+    known,
+    labels: core.findLabelMatches(src.body, labels).map((l) => ({
+      name: l.name,
+      resolved: l.resolved,
+      from: l.from,
+      to: l.to,
+      wrap: l.wrap ? { from: l.wrap.from, to: l.wrap.to } : undefined,
+    })),
+    lineEnding: eolName(note.lineEnding),
+    readOnly: note.readOnly,
+    roundTrip: core.serializeNote(src) === text,
+    segments: {
+      bom: src.bom.length,
+      open: fm ? fm.open.length : 0,
+      yaml: fm ? fm.yaml.length : 0,
+      close: fm ? fm.close.length : 0,
+      body: src.body.length,
+    },
+    unknownKeys: [...note.metadata.unknownKeys],
+  };
+}
+
+/** Applies one edit request `{ text, labels, op }`; same ops as the corpus manifest. */
+export async function editReport(req) {
+  const core = await loadCore();
+  const op = req.op ?? {};
+  const text = req.text ?? "";
+  const labels = req.labels ?? [];
+  const index = Number.isInteger(op.index) && op.index >= 0 ? op.index : 0;
+  const keyOf = () => {
+    if (!core.NOTE_KEYS.includes(op.key)) throw new BadRequest(`unknown key ${op.key}`);
+    return op.key;
+  };
+  try {
+    let next;
+    switch (op.op) {
+      case "toggleCheckbox":
+        next = core.toggleNoteCheckbox(text, index);
+        break;
+      case "resolveLabel":
+        next = core.resolveNoteLabel(text, labels, index);
+        break;
+      case "unresolveLabel":
+        next = core.unresolveNoteLabel(text, labels, index);
+        break;
+      case "create":
+        for (const key of Object.keys(op.meta ?? {})) {
+          if (!core.NOTE_KEYS.includes(key)) throw new BadRequest(`unknown key ${key}`);
+        }
+        next = core.createNoteText(op.meta, op.body);
+        break;
+      case "adopt":
+        next = core.adoptNote(text, { id: op.id, created: op.created, updated: op.updated });
+        break;
+      case "set":
+        next = core.setMetadataValue(text, keyOf(), op.value);
+        break;
+      case "remove":
+        next = core.removeMetadataKey(text, keyOf());
+        break;
+      default:
+        throw new BadRequest(`unknown op ${op.op}`);
+    }
+    return { ok: true, text: next };
+  } catch (e) {
+    if (e instanceof BadRequest) return { error: e.message };
+    if (e instanceof core.MetadataEditError) return { ok: false, reason: e.reason };
+    return { ok: false, reason: `exception: ${e?.name}: ${e?.message}` };
+  }
+}
+
+class BadRequest extends Error {}
+
+/** One batch request (same protocol as `postapad debug batch`). */
+export async function runRequest(req) {
+  if (req.cmd === "parse") return parseReport(req.text, req.labels ?? []);
+  if (req.cmd === "edit") return editReport(req);
+  return { error: `unknown cmd ${req.cmd}` };
+}

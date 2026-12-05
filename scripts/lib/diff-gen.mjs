@@ -1,0 +1,693 @@
+// Seeded, structure-aware generator of note texts and edit operations for the differential fuzz
+// (scripts/diff-fuzz.mjs). Everything is a pure function of the seed: `generateCase(seed, i)`
+// returns the same case on every machine. About 60% of cases have a frontmatter block that is
+// valid or close to valid; the rest probe the edges (no block, unclosed, odd delimiters).
+
+/** Labels defined for every fuzz case (NFC; the NFD form is generated in the text). */
+export const LABEL_SET = ["중요", "긴급", "idea", "todo", "Ünï"];
+
+/** mulberry32 seeded PRNG. */
+export function makeRng(seed) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const int = (n) => Math.floor(next() * n);
+  const chance = (p) => next() < p;
+  const pick = (arr) => arr[int(arr.length)];
+  const weighted = (pairs) => {
+    let total = 0;
+    for (const [, w] of pairs) total += w;
+    let r = next() * total;
+    for (const [v, w] of pairs) {
+      r -= w;
+      if (r < 0) return v;
+    }
+    return pairs[pairs.length - 1][0];
+  };
+  return { next, int, chance, pick, weighted };
+}
+
+/** Sub-seed of case `i` of run `seed`. */
+export function caseSeed(seed, i) {
+  let h = (seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const ULID_FIRST = "01234567";
+
+function ulid(r) {
+  let s = r.pick([...ULID_FIRST]);
+  for (let i = 0; i < 25; i++) s += r.pick([...CROCKFORD]);
+  return s;
+}
+
+function dateTime(r) {
+  const p = (n, w = 2) => String(n).padStart(w, "0");
+  const base = `${2020 + r.int(7)}-${p(1 + r.int(12))}-${p(1 + r.int(28))}T${p(r.int(24))}:${p(r.int(60))}:${p(r.int(60))}`;
+  return (
+    base +
+    r.weighted([
+      ["Z", 4],
+      ["+09:00", 3],
+      ["-05:30", 1],
+      [".123Z", 1],
+      ["", 1],
+    ])
+  );
+}
+
+const KOREAN = ["한글", "메모", "오늘 할 일", "장보기 목록", "회의록", "각", "똠방각하", "뷁"];
+const WORDS = [
+  "alpha",
+  "Beta",
+  "note",
+  "list",
+  "todo",
+  "x",
+  "a-b",
+  "Ünïcode",
+  "naïve",
+  "tab\there",
+  "1.",
+  "-",
+  "*",
+  "#",
+];
+
+/** Korean text, optionally decomposed (NFD) so normalization paths are exercised. */
+function korean(r) {
+  const s = r.pick(KOREAN);
+  return r.chance(0.35) ? s.normalize("NFD") : s;
+}
+
+function word(r) {
+  const k = r.int(10);
+  if (k < 3) return korean(r);
+  if (k === 3) return r.pick(["😀", "👨‍👩‍👧", "é", "e\u0301", "𠮷", "\u200b", "\u00a0", "ｆｕｌｌ"]);
+  return r.pick(WORDS);
+}
+
+function label(r) {
+  let n = r.pick(LABEL_SET);
+  if (r.chance(0.25)) n = n.normalize("NFD");
+  if (r.chance(0.1)) n = n.toUpperCase();
+  return `[${n}]`;
+}
+
+/** A scalar for a title-like frontmatter value, with quoting edge cases. */
+function scalar(r) {
+  const base = r.pick([
+    "Weekend trip",
+    korean(r),
+    "a: b",
+    "a #b",
+    "#hash",
+    "- dash",
+    "key: value: more",
+    "it's",
+    'say "hi"',
+    "  padded  ",
+    "",
+    "null",
+    "~",
+    "true",
+    "yes",
+    "No",
+    "123",
+    "1e3",
+    "0x1F",
+    "[x]",
+    "{a: b}",
+    "*star",
+    "&anchor",
+    "!tag",
+    "%dir",
+    "@at",
+    "`tick",
+    "? q",
+    "line\\nbreak",
+    "😀 emoji",
+    "tab\tinside",
+    "trailing colon:",
+    "---",
+    "a\u0301",
+  ]);
+  switch (
+    r.weighted([
+      ["plain", 4],
+      ["single", 2],
+      ["double", 2],
+      ["escapes", 1],
+      ["comment", 1],
+    ])
+  ) {
+    case "single":
+      return `'${base.replace(/'/g, "''")}'`;
+    case "double":
+      return `"${base.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+    case "escapes":
+      return `"${r.pick(["\\u00e9", "\\n", "\\t", "\\x41", "\\\\", "\\/", "\\ud83d\\ude00", "\\q", "\\U0001F600"])}${base.replace(/["\\]/g, "")}"`;
+    case "comment":
+      return `${base} # comment`;
+    default:
+      return base;
+  }
+}
+
+function bool(r) {
+  return r.pick([
+    "true",
+    "false",
+    "True",
+    "FALSE",
+    "yes",
+    "no",
+    "on",
+    "off",
+    "1",
+    "0",
+    "~",
+    '"true"',
+    "null",
+    "",
+  ]);
+}
+
+function topics(r) {
+  const el = () =>
+    r.pick([
+      "home",
+      "work",
+      korean(r),
+      "a b",
+      "A",
+      "a,b",
+      "'q'",
+      '"d q"',
+      "x: y",
+      "#t",
+      "Home",
+      "home ",
+      "한 글",
+    ]);
+  const n = r.int(4);
+  const items = Array.from({ length: n }, el);
+  switch (
+    r.weighted([
+      ["flow", 4],
+      ["block", 3],
+      ["scalar", 1],
+      ["empty", 1],
+      ["multi", 1],
+    ])
+  ) {
+    case "block":
+      return { rest: "", more: items.map((x) => `  - ${x}`) };
+    case "scalar":
+      return { rest: ` ${el()}`, more: [] };
+    case "empty":
+      return { rest: " []", more: [] };
+    case "multi":
+      return { rest: " [", more: items.map((x) => `  ${x},`).concat(["]"]) };
+    default:
+      return { rest: ` [${items.join(r.pick([", ", ",", " , "]))}]`, more: [] };
+  }
+}
+
+/** Lines (without line endings) of one frontmatter key, or null. */
+function keyLines(r, key) {
+  const sp = r.weighted([
+    [" ", 60],
+    ["  ", 2],
+    ["", 1],
+    ["\t", 1],
+  ]);
+  const eol = r.chance(0.08) ? r.pick([" # c", "  #c", " #"]) : "";
+  switch (key) {
+    case "id":
+      return [
+        `id:${sp}${r.weighted([
+          [ulid(r), 8],
+          [ulid(r).toLowerCase(), 2],
+          [ulid(r).slice(1), 1],
+          [`"${ulid(r)}"`, 1],
+          ["", 1],
+          ["U" + ulid(r).slice(1), 1],
+        ])}${eol}`,
+      ];
+    case "created":
+    case "updated":
+      return [
+        `${key}:${sp}${r.weighted([
+          [dateTime(r), 8],
+          ["2024-02-30T10:00:00Z", 1],
+          ["2024-01-01", 1],
+          [`"${dateTime(r)}"`, 1],
+          ["now", 1],
+          ["2024-01-01 10:00:00Z", 1],
+        ])}${eol}`,
+      ];
+    case "title":
+      return [`title:${sp}${scalar(r)}`];
+    case "topics": {
+      const t = topics(r);
+      return [`topics:${t.rest}`, ...t.more];
+    }
+    case "color":
+      return [
+        `color:${sp}${r.pick(["yellow", "red", "blue", "green", "pink", "purple", "orange", "teal", "gray", "Red", "zzz", '"red"', "1"])}${eol}`,
+      ];
+    case "shape":
+      return [
+        `shape:${sp}${r.pick(["rect", "circle", "square", "pill", "weird", '"circle"', "3"])}${eol}`,
+      ];
+    case "code":
+      return [
+        `code:${sp}${r.pick(["true", "false", "ts", "python", "c++", "'js'", "yes", "1", "~", "a b"])}${eol}`,
+      ];
+    case "pinned":
+    case "archived":
+      return [`${key}:${sp}${bool(r)}${eol}`];
+    case "source":
+      return [
+        `source:${sp}${r.pick(["x.txt", "한글.md", '"a b.md"', "a: b", "", "~", "http://x/y#z"])}${eol}`,
+      ];
+    case "postapad":
+      return [
+        `postapad:${sp}${r.weighted([
+          ["1", 10],
+          ["2", 2],
+          ["0", 1],
+          ["01", 1],
+          ["1.0", 1],
+          ['"1"', 1],
+          ["-1", 1],
+          ["99999999999999999999", 1],
+          ["1e0", 1],
+          ["one", 1],
+        ])}${eol}`,
+      ];
+    default:
+      return null;
+  }
+}
+
+const KNOWN_KEYS = [
+  "id",
+  "created",
+  "updated",
+  "title",
+  "topics",
+  "color",
+  "shape",
+  "code",
+  "pinned",
+  "archived",
+  "source",
+  "postapad",
+];
+
+function unknownKey(r) {
+  const k = r.pick([
+    "x-foo",
+    "custom",
+    "한글키",
+    "Title",
+    "TITLE",
+    "tags",
+    "aliases",
+    "x_y",
+    "a.b",
+    "'quoted'",
+    '"dq"',
+    "0",
+    "- x",
+  ]);
+  switch (r.int(10)) {
+    case 0:
+      return [`${k}:`, "  nested: 1", "  other:", "    - a"];
+    case 1:
+      return [`${k}: |`, "  literal", "  block"];
+    case 2:
+      return [`${k}: >-`, "  folded", "  text"];
+    case 3:
+      return [`${k}: [a, b]`];
+    case 4:
+      return [`${k}: &a !!str v`];
+    default:
+      return [`${k}: ${scalar(r)}`];
+  }
+}
+
+/** Frontmatter body lines and flags. */
+function frontmatterLines(r) {
+  const lines = [];
+  const present = new Set();
+  const n = r.int(9);
+  for (let i = 0; i < n; i++) {
+    if (r.chance(0.2)) {
+      lines.push(...unknownKey(r));
+    } else {
+      const key = r.pick(KNOWN_KEYS);
+      if (present.has(key) && !r.chance(0.15)) continue;
+      present.add(key);
+      const kl = keyLines(r, key);
+      if (kl) lines.push(...kl);
+    }
+    if (r.chance(0.07)) lines.push(r.pick(["# comment", "", "   ", "\t# tab comment"]));
+  }
+  if (r.chance(0.05))
+    lines.push(
+      r.pick([
+        "not a mapping line",
+        "  indented: oops",
+        "key: [unclosed",
+        'key: "unclosed',
+        "- a",
+        ": novalue",
+        "a: b: c",
+        "\ta: b",
+        "key:\tvalue",
+      ]),
+    );
+  return lines;
+}
+
+/** One body line (no line ending). `st` carries fence state across lines. */
+function bodyLine(r, st) {
+  if (st.fence) {
+    if (r.chance(0.3)) {
+      const f = st.fence;
+      st.fence = null;
+      return (r.chance(0.1) ? "  " : "") + f.ch.repeat(f.len + (r.chance(0.15) ? 1 : 0));
+    }
+    return r.pick([
+      `- [ ] in code ${label(r)}`,
+      label(r),
+      "code line",
+      "~~" + label(r) + "~~",
+      "---",
+      "한글 코드",
+    ]);
+  }
+  const k = r.weighted([
+    ["text", 14],
+    ["heading", 4],
+    ["check", 9],
+    ["label", 7],
+    ["fence", 4],
+    ["blank", 6],
+    ["quote", 3],
+    ["rule", 2],
+    ["strike", 4],
+    ["link", 3],
+    ["inline", 3],
+    ["indent", 2],
+    ["table", 1],
+    ["def", 1],
+    ["html", 1],
+    ["setext", 1],
+    ["tilde", 2],
+  ]);
+  const words = (m) =>
+    Array.from({ length: 1 + r.int(m) }, () => word(r)).join(r.pick([" ", " ", "  "]));
+  const marker = () => r.pick(["-", "*", "+", "1.", "2)", "10."]);
+  const check = () =>
+    `${marker()} [${r.pick([" ", " ", "x", "X", "-", "  ", "", "xx"])}] ${r.chance(0.7) ? words(3) : label(r)}`;
+  switch (k) {
+    case "heading":
+      return `${"#".repeat(1 + r.int(7))}${r.chance(0.9) ? " " : ""}${words(3)}${r.chance(0.1) ? " ##" : ""}`;
+    case "check":
+      return `${" ".repeat(r.int(5))}${r.chance(0.2) ? "> " : ""}${check()}`;
+    case "label":
+      return `${words(2)} ${label(r)} ${r.chance(0.5) ? label(r) : words(2)}`;
+    case "fence": {
+      const ch = r.pick(["`", "`", "~"]);
+      const len = 3 + r.int(2);
+      st.fence = r.chance(0.85) ? { ch, len } : null;
+      return `${" ".repeat(r.int(4))}${ch.repeat(len)}${r.pick(["", "js", " ts", "한글", " a`b"])}`;
+    }
+    case "tilde":
+      return r.pick([
+        `~~${words(2)}~~`,
+        `~~~ ${words(1)}`,
+        `~~~${label(r)}~~~`,
+        `a ~ b ~~ c`,
+        `~~${label(r)}`,
+        `${label(r)}~~`,
+        `~~ ${label(r)} ~~`,
+        `~${label(r)}~`,
+      ]);
+    case "blank":
+      return r.pick(["", "", "   ", "\t"]);
+    case "quote":
+      return `${"> ".repeat(1 + r.int(2))}${r.chance(0.5) ? check() : words(3)}`;
+    case "rule":
+      return r.pick(["---", "***", "___", "- - -", "---  ", "----"]);
+    case "strike":
+      return r.pick([
+        `~~${label(r)}~~`,
+        `~~${words(2)} ${label(r)}~~`,
+        `~~${label(r)}`,
+        `${label(r)}~~`,
+        `~~a~~ ${label(r)} ~~b~~`,
+        `~~${label(r)}~~~`,
+        `~~~~${label(r)}~~~~`,
+        `~~[~~${r.pick(LABEL_SET)}~~]~~`,
+      ]);
+    case "link":
+      return r.pick([
+        `[${r.pick(LABEL_SET)}](http://x)`,
+        `[${r.pick(LABEL_SET)}][ref]`,
+        `![${r.pick(LABEL_SET)}](i.png)`,
+        `[${r.pick(LABEL_SET)}][]`,
+        `<http://a/${label(r)}>`,
+        `[a ${label(r)}](u)`,
+        `\\${label(r)}`,
+        `[[${r.pick(LABEL_SET)}]]`,
+      ]);
+    case "inline":
+      return r.pick([
+        `\`${label(r)}\``,
+        `\`\`a \` ${label(r)}\`\``,
+        `\`unclosed ${label(r)}`,
+        `${label(r)} \`code\``,
+        `\`- [ ] x\``,
+      ]);
+    case "indent":
+      return `    ${r.chance(0.5) ? check() : label(r)}`;
+    case "table":
+      return `| ${label(r)} | - [ ] x |`;
+    case "def":
+      return `[${r.pick(LABEL_SET)}]: http://example.com`;
+    case "html":
+      return r.pick(["<!-- ", "-->", `<!-- ${label(r)} -->`, "<div>", "</div>"]);
+    case "setext":
+      return r.pick(["===", "---", "-- ", "="]);
+    default:
+      return words(6);
+  }
+}
+
+function bodyText(r, eolFor) {
+  const st = { fence: null };
+  const n = r.weighted([
+    [0, 3],
+    [1, 4],
+    [3, 6],
+    [8, 6],
+    [20, 2],
+  ]);
+  let out = "";
+  for (let i = 0; i < n; i++) {
+    out += bodyLine(r, st);
+    if (i < n - 1 || r.chance(0.7)) out += eolFor();
+  }
+  return out;
+}
+
+function makeEolFor(r) {
+  const style = r.weighted([
+    ["lf", 50],
+    ["crlf", 28],
+    ["cr", 4],
+    ["mixed", 18],
+  ]);
+  if (style === "lf") return () => "\n";
+  if (style === "crlf") return () => "\r\n";
+  if (style === "cr") return () => "\r";
+  return () => r.pick(["\n", "\r\n", "\r", "\n", "\r\n"]);
+}
+
+/** A whole note text. */
+export function generateText(r) {
+  const eolFor = makeEolFor(r);
+  let text = r.chance(0.12) ? "\uFEFF" : "";
+  const kind = r.weighted([
+    ["valid", 72],
+    ["none", 9],
+    ["unclosed", 4],
+    ["weird", 6],
+    ["empty", 3],
+    ["lateblock", 2],
+    ["tiny", 4],
+  ]);
+  if (kind === "tiny") {
+    return (
+      text +
+      r.pick([
+        "",
+        "---",
+        "---\n",
+        "---\n---",
+        "---\r\n---\r\n",
+        "\n",
+        "\r",
+        "- [ ]",
+        "[idea]",
+        "~~[idea]~~",
+        "```",
+        "---\n---\n---\n",
+        "--- \n---\t\n",
+      ])
+    );
+  }
+  if (kind === "empty") return text;
+  const delim = () =>
+    r.weighted([
+      ["---", 40],
+      ["--- ", 2],
+      ["---\t", 1],
+      ["----", 1],
+      [" ---", 1],
+      ["...", 1],
+    ]);
+  const open = kind === "weird" ? delim() : "---";
+  if (kind === "none") {
+    // Only body text, sometimes starting with something that looks like a block.
+    if (r.chance(0.3)) text += r.pick(["---", "--", "- - -"]) + eolFor();
+    return text + bodyText(r, eolFor);
+  }
+  if (kind === "lateblock") text += bodyLine(r, { fence: null }) + eolFor();
+  text += open + eolFor();
+  const fm = frontmatterLines(r);
+  for (const l of fm) text += l + eolFor();
+  if (kind !== "unclosed") {
+    text += (kind === "weird" ? delim() : "---") + (r.chance(0.9) ? eolFor() : "");
+  }
+  return text + bodyText(r, eolFor);
+}
+
+function listCount(text) {
+  return (text.match(/\[/g) ?? []).length;
+}
+
+function opValue(r, key) {
+  switch (key) {
+    case "id":
+      return r.chance(0.7) ? ulid(r) : r.pick(["bad", "", null]);
+    case "created":
+    case "updated":
+      return r.chance(0.8) ? dateTime(r) : r.pick(["nope", "", null]);
+    case "title":
+      return r.pick([
+        korean(r),
+        "a: b",
+        "#x",
+        "'q'",
+        '"d"',
+        " lead",
+        "trail ",
+        "",
+        null,
+        "multi\nline",
+        "tab\t",
+        "null",
+        "123",
+        "true",
+        "é",
+        "- x",
+        "😀",
+      ]);
+    case "topics":
+      return r.pick([
+        ["a", "b c"],
+        [],
+        ["Home", "home"],
+        ["x,y", "한글"],
+        ["", " "],
+        null,
+        ["a: b", "#c", "'d'"],
+        "str",
+      ]);
+    case "color":
+      return r.pick(["red", "yellow", "nope", "", null, 3]);
+    case "shape":
+      return r.pick(["circle", "rect", "x", null]);
+    case "code":
+      return r.pick([true, false, "ts", "c++", "", null, "a b"]);
+    case "pinned":
+    case "archived":
+      return r.pick([true, false, null, "yes", 1]);
+    case "source":
+      return r.pick(["x.txt", "한글: 1", "", null, "a\nb"]);
+    case "postapad":
+      return r.pick([1, 2, 0, -1, null, "1"]);
+    default:
+      return null;
+  }
+}
+
+/** A random edit operation for `text`. */
+function generateOp(r, text) {
+  const idx = () => r.int(Math.min(6, listCount(text) + 1));
+  switch (
+    r.weighted([
+      ["toggleCheckbox", 4],
+      ["resolveLabel", 3],
+      ["unresolveLabel", 3],
+      ["set", 6],
+      ["remove", 2],
+      ["adopt", 2],
+      ["create", 1],
+    ])
+  ) {
+    case "toggleCheckbox":
+      return { op: "toggleCheckbox", index: idx() };
+    case "resolveLabel":
+      return { op: "resolveLabel", index: idx() };
+    case "unresolveLabel":
+      return { op: "unresolveLabel", index: idx() };
+    case "set": {
+      const key = r.pick(KNOWN_KEYS);
+      return { op: "set", key, value: opValue(r, key) };
+    }
+    case "remove":
+      return { op: "remove", key: r.pick(KNOWN_KEYS) };
+    case "adopt":
+      return { op: "adopt", id: ulid(r), created: dateTime(r), updated: dateTime(r) };
+    default: {
+      const meta = { id: ulid(r), created: dateTime(r), updated: dateTime(r) };
+      for (const key of KNOWN_KEYS) {
+        if (!(key in meta) && r.chance(0.3)) meta[key] = opValue(r, key);
+      }
+      return { op: "create", meta, body: r.chance(0.5) ? "" : bodyText(r, () => "\n") };
+    }
+  }
+}
+
+/** Case `i` of run `seed`: the note text and one to three edit requests. */
+export function generateCase(seed, i) {
+  const r = makeRng(caseSeed(seed, i));
+  const text = generateText(r);
+  const ops = Array.from({ length: 1 + r.int(3) }, () => generateOp(r, text));
+  return { index: i, text, ops };
+}

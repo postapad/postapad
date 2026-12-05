@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.1",
+    "date": "2026-12-05",
+    "en": "Reads quoted text that contains an emoji written as a pair of escape codes as that one emoji instead of two replacement characters. No visible change in the app yet.",
+    "ko": "이모지가 이스케이프 코드 한 쌍으로 적힌 따옴표 문자열을 대체 문자 두 개가 아니라 이모지 하나로 읽습니다. 아직 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-05",
     "en": "Rust twin of the note format: reads and writes note files byte for byte, edits metadata in place (set, remove, adopt, create), toggles checkboxes, resolves and unresolves labels, derives titles and builds file names and collision suffixes. It passes the same shared test corpus as the TypeScript core.",

@@ -560,6 +560,19 @@ fn simple_escape(e: u8) -> Option<char> {
     })
 }
 
+/// The value of a `\uXXXX` escape at `i` when it is a low surrogate.
+fn low_surrogate_escape(s: &str, i: usize) -> Option<u32> {
+    if at(s, i) != Some(b'\\') || at(s, i + 1) != Some(b'u') {
+        return None;
+    }
+    let hex = s.get(i + 2..i + 6)?;
+    if !all(hex, |c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(hex, 16).ok()?;
+    (0xdc00..0xe000).contains(&v).then_some(v)
+}
+
 /// Reads a double-quoted scalar starting at `pos` (the opening quote).
 fn read_double_quoted(s: &str, pos: usize) -> R<(String, usize)> {
     let mut out = String::new();
@@ -597,9 +610,18 @@ fn read_double_quoted(s: &str, pos: usize) -> R<(String, usize)> {
             if cp > 0x10ffff {
                 return fail("bad code point in double-quoted scalar");
             }
-            // A lone surrogate cannot be held in a Rust string: U+FFFD (the writer does the same).
-            out.push(char::from_u32(cp).unwrap_or('\u{FFFD}'));
             i += 2 + len;
+            // A surrogate pair written as two escapes (as JSON does) is one character. A lone
+            // surrogate cannot be held in a Rust string: U+FFFD (the writer does the same).
+            if (0xd800..0xdc00).contains(&cp)
+                && let Some(low) = low_surrogate_escape(s, i)
+            {
+                let joined = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
+                out.push(char::from_u32(joined).unwrap_or('\u{FFFD}'));
+                i += 6;
+                continue;
+            }
+            out.push(char::from_u32(cp).unwrap_or('\u{FFFD}'));
             continue;
         }
         if c == b'\n' {
@@ -1451,6 +1473,14 @@ pub fn trailing_comment_start(rest: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn surrogate_pair_escapes_join() {
+        let (v, _) = read_double_quoted(r#""😀 x""#, 0).unwrap();
+        assert_eq!(v, "\u{1F600} x");
+        let (v, _) = read_double_quoted(r#""\uD83D""#, 0).unwrap();
+        assert_eq!(v, "\u{FFFD}");
+    }
 
     #[test]
     fn core_schema() {

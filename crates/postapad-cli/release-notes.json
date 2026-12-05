@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.0",
+    "date": "2026-12-05",
+    "en": "Adds developer-only `postapad debug` commands that print how a note file is read (metadata, labels, checkboxes, title) as JSON and apply a single edit, so the Rust and TypeScript note code can be compared automatically. No visible change in the app.",
+    "ko": "노트 파일을 읽은 결과(메타데이터, 라벨, 체크박스, 제목)를 JSON으로 출력하고 편집 하나를 적용하는 개발자용 `postapad debug` 명령을 추가해, Rust와 TypeScript 노트 코드를 자동으로 비교할 수 있게 합니다. 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.0.0",
     "date": "2026-12-05",
     "en": "Initial command line tool scaffold.",

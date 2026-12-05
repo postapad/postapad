@@ -82,8 +82,36 @@ jobs:
         with:
           command: check
 
+  diff:
+    # Differential fuzz: TypeScript core vs the Rust core on seeded generated notes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Same manual SHA-256 checkout as the ci job (see comment there).
+      - name: Checkout (sha256 object format)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${AUTH#AUTHORIZATION: basic }"
+          git -c "http.extraheader=${AUTH}" fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build -p postapad-cli --locked
+      # The failing seed is printed; reproduce with `npm run diff:fuzz -- --seed <seed> --only <case>`.
+      - run: npm run diff:fuzz -- --cases 2000 --budget 45
+
   deploy:
-    needs: [ci, rust]
+    needs: [ci, rust, diff]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
