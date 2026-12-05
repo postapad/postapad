@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-05",
+    "en": "Storage backends can create many notes at once with createMany: notes are committed in chunks, each item reports its own result, and a full disk loses only the chunk it hits. The conformance suite covers it.",
+    "ko": "저장소가 createMany로 여러 노트를 한꺼번에 만들 수 있습니다. 노트를 묶음 단위로 저장하고, 항목마다 결과를 알려 주며, 저장 공간이 가득 차도 그 묶음만 실패합니다. 적합성 테스트에도 포함했습니다."
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-05",
     "en": "Added the text-file embed link syntax (a block link to an attachment), attachment name helpers, and note titles that skip embed lines.",

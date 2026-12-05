@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.47.0",
+    "date": "2026-12-05",
+    "en": "Importing many files is faster, especially in Safari. Files are now saved in batches instead of one at a time. If storage fills up part-way, everything saved before that point is kept and the files that could not be saved are listed.",
+    "ko": "많은 파일을 가져오는 속도가 빨라졌습니다. 특히 Safari에서 눈에 띕니다. 파일을 하나씩이 아니라 묶음으로 저장합니다. 중간에 저장 공간이 가득 차도 그 전까지 저장된 파일은 그대로 남고, 저장하지 못한 파일은 목록으로 알려 줍니다."
+  },
+  {
     "version": "0.46.2",
     "date": "2026-12-05",
     "en": "The Resolve / Reopen button next to a label now appears only when the cursor is inside the label, so it no longer pops up while you type next to a label or right after inserting one (Ctrl+Shift+Enter still works there). The cursor stays inside the label when you press the button, so you can undo a resolve with one more click. The button no longer catches the keyboard focus, and on a label that cannot be resolved safely (inside a longer strikethrough) the shortcut no longer flips the checklist box instead. After switching notes from the keyboard, the formatting marks and the label at the cursor are revealed again as you move.",

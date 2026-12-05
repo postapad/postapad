@@ -1,6 +1,6 @@
 // Bulk import keeps every file byte for byte, or reports it as not imported with a reason.
 import { afterEach, describe, expect, it } from "vitest";
-import { MemoryBackend, ulid } from "@postapad/core";
+import { MemoryBackend, StorageError, ulid } from "@postapad/core";
 import { generateNotes } from "../../../fixtures/perf/generate";
 import { importFiles } from "../src/io/actions";
 import { planImport } from "../src/io/importPlan";
@@ -50,7 +50,9 @@ describe("bulk import", () => {
     const badId = /id: (\w{26})/.exec(notes[4]!.text)![1]!;
     const realCreate = mem.create.bind(mem);
     mem.create = (text, options) =>
-      text.includes(badId) ? Promise.reject(new Error("disk full")) : realCreate(text, options);
+      text.includes(badId)
+        ? Promise.reject(new StorageError("quota-exceeded", "disk full"))
+        : realCreate(text, options);
     await startNotes(mem);
     const sum = await importFiles(filesOf(notes), async () => "skip");
     expect(sum.imported).toBe(9);
