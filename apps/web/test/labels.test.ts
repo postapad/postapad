@@ -134,6 +134,7 @@ describe("label chord", () => {
   it("matches by physical digit, with Shift, even while composing", () => {
     expect(labelSlotForKey(ev({}), false)).toBe(1);
     expect(
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- keyCode 229 marks IME processing
       labelSlotForKey(ev({ code: "Digit9", key: "(", isComposing: true, keyCode: 229 }), false),
     ).toBe(9);
     expect(labelSlotForKey(ev({ shiftKey: false }), false)).toBeNull();
@@ -157,6 +158,8 @@ describe("resolve chord and caret lookup", () => {
     }) as KeyboardEvent;
   it("is Ctrl/Cmd+Shift+Enter, also while an IME reports Process", () => {
     expect(isResolveKey(ev({}), false)).toBe(true);
+    // keyCode 229 is how browsers report IME processing; the test must set it.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
     expect(isResolveKey(ev({ key: "Process", isComposing: true, keyCode: 229 }), false)).toBe(true);
     expect(isResolveKey(ev({ shiftKey: false }), false)).toBe(false);
     expect(isResolveKey(ev({ altKey: true }), false)).toBe(false);

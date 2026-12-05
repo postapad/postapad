@@ -100,5 +100,5 @@ function memoryStorage(): Storage {
     get length() {
       return m.size;
     },
-  } as Storage;
+  };
 }

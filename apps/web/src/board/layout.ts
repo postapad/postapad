@@ -132,7 +132,7 @@ export function resizeCard(
 ): Positions {
   const cur = stored[id];
   const c = clampSize(to);
-  if (cur && cur.w === c.w && cur.h === c.h) return stored;
+  if (cur?.w === c.w && cur.h === c.h) return stored;
   return { ...stored, [id]: { x: cur?.x ?? at.x, y: cur?.y ?? at.y, z: cur?.z ?? 0, ...c } };
 }
 

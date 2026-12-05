@@ -72,7 +72,7 @@ export function labelResolveButton(opts: ResolveButtonOptions): Extension {
       // Focus changes arrive through focusField's own effect, which also changes the transaction's effects.
       if (!force && !tr.docChanged && !tr.selection && !tr.effects.length) return value;
       const next = compute(tr.state);
-      return next && value && next.create === value.create && next.pos === value.pos ? value : next;
+      return value && next?.create === value.create && next.pos === value.pos ? value : next;
     },
     provide: (f) => showTooltip.compute([f], (state) => state.field(f)),
   });

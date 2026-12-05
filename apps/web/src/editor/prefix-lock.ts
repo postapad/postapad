@@ -3,7 +3,6 @@ import {
   Annotation,
   EditorSelection,
   Transaction,
-  type ChangeSpec,
   type Text,
   type TransactionSpec,
 } from "@codemirror/state";
@@ -83,7 +82,7 @@ export function lockFilter(
   });
   const real = kept.filter((c) => c.from < c.to || c.insert.length > 0);
   if (real.length === 0) return [];
-  const changes = tr.startState.changes(real as ChangeSpec[]);
+  const changes = tr.startState.changes(real);
   const cursors = real.map((c) => EditorSelection.cursor(changes.mapPos(c.to, 1)));
   const userEvent = tr.annotation(Transaction.userEvent);
   return {

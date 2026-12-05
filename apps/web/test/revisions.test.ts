@@ -42,7 +42,7 @@ function harness(over: Partial<AutoSnapshotDeps> = {}) {
       rev: "1",
       origin: "local",
       ...e,
-    } as StorageEvent);
+    });
   return { auto, taken, state, send };
 }
 

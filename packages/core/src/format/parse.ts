@@ -7,7 +7,6 @@ import { firstLineEnding, hasFinalLineEnding, splitLines, trimWhitespace } from 
 import type {
   FrontmatterSource,
   FrontmatterState,
-  KnownMetadata,
   LineEnding,
   NoteKey,
   NoteMetadata,
@@ -247,7 +246,7 @@ export function parseNote(text: string): ParsedNote {
   const state: FrontmatterState = "valid";
   const metadata: NoteMetadata = {
     state,
-    known: known as KnownMetadata,
+    known: known,
     invalidKeys,
     unknownKeys,
   };

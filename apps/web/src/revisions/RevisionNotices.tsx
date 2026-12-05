@@ -54,9 +54,7 @@ export function RevisionNotices() {
             <button
               type="button"
               class="btn btn--ghost btn--sm"
-              onClick={(e) =>
-                requestHistory({ id: n.noteId, opener: e.currentTarget as HTMLElement })
-              }
+              onClick={(e) => requestHistory({ id: n.noteId, opener: e.currentTarget })}
             >
               {t("history.notice.open", "Open history")}
             </button>

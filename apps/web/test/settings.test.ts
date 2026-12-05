@@ -26,7 +26,7 @@ function memoryStorage(init: Record<string, string> = {}): Storage {
     get length() {
       return m.size;
     },
-  } as Storage;
+  };
 }
 
 describe("schema agreement", () => {

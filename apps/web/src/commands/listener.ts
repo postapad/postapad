@@ -1,10 +1,5 @@
 // DOM wiring of the keymap: composition tracking and the global keydown handlers.
-import {
-  createCompositionTracker,
-  resolveBinding,
-  resolveDeferredBinding,
-  type KeyLike,
-} from "./keymap";
+import { createCompositionTracker, resolveBinding, resolveDeferredBinding } from "./keymap";
 import { keyBindings, runCommand } from "./registry";
 import { isMac } from "./platform";
 
@@ -71,13 +66,13 @@ export function installShortcutLayer(win: Window = window): () => void {
       dialogOpen: !!win.document.querySelector("dialog[open]"),
       composition,
     };
-    const later = resolveDeferredBinding(e as KeyLike, bindings, ctx);
+    const later = resolveDeferredBinding(e, bindings, ctx);
     if (later) {
       e.preventDefault(); // not stopPropagation: the editor still sees the key for its IME bookkeeping
       defer(later.id);
       return;
     }
-    const hit = resolveBinding(e as KeyLike, bindings, ctx);
+    const hit = resolveBinding(e, bindings, ctx);
     if (!hit) return;
     e.preventDefault();
     if (phase === "capture") e.stopPropagation();

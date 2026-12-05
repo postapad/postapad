@@ -1,5 +1,5 @@
 import type { Plugin } from "vite";
-import { cspMeta } from "./csp";
+import { cspMeta } from "./csp.ts";
 
 /**
  * Injects the CSP <meta> for production builds, right after `<meta charset>`

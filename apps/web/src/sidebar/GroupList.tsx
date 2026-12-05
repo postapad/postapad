@@ -531,7 +531,7 @@ function Tree({
           aria-disabled={!writable}
           onClick={(e) => {
             if (!writable) return;
-            opener.current = e.currentTarget as HTMLElement;
+            opener.current = e.currentTarget;
             startDialog({ kind: "create", parent: "" });
           }}
         />
@@ -578,7 +578,7 @@ function Tree({
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    openNoteMenu(g, e.clientX, e.clientY, e.currentTarget as HTMLElement);
+                    openNoteMenu(g, e.clientX, e.clientY, e.currentTarget);
                   }}
                   onDragStart={(e) => {
                     e.dataTransfer?.setData(NOTE_MIME, g.id!);
@@ -627,7 +627,7 @@ function Tree({
                   // Chromium follows the Menu key (already handled on keydown) with a contextmenu event at
                   // keyup: opening again would move the menu and send the focus back to its first item.
                   if (menuFor.current === g.path) return;
-                  openMenu(g.path, e.clientX, e.clientY, e.currentTarget as HTMLElement);
+                  openMenu(g.path, e.clientX, e.clientY, e.currentTarget);
                 }}
                 onDragStart={(e) => {
                   e.dataTransfer?.setData(GROUP_MIME, g.path);

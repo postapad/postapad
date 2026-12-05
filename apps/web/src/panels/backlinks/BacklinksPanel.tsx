@@ -98,9 +98,7 @@ export function BacklinksPanel() {
             const e = getEntry(b.source);
             const cached = texts.get(b.source);
             const ctx =
-              cached && e && cached.rev === e.rev
-                ? contextLine(cached.text, b.link.from, b.link.to)
-                : "";
+              e && cached?.rev === e.rev ? contextLine(cached.text, b.link.from, b.link.to) : "";
             const title = !e || e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
             return (
               <li key={`${b.source}:${b.link.from}`} class="backlinks-item">

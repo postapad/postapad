@@ -288,7 +288,7 @@ export function setMetadataValue<K extends NoteKey>(
   value: KnownMetadata[K] | null,
   options?: MetadataEditOptions,
 ): string {
-  return updateMetadata(text, { [key]: value } as MetadataPatch, options);
+  return updateMetadata(text, { [key]: value }, options);
 }
 
 /** Removes one key's lines, if present. See `updateMetadata`. */
@@ -297,7 +297,7 @@ export function removeMetadataKey(
   key: NoteKey,
   options?: MetadataEditOptions,
 ): string {
-  return updateMetadata(text, { [key]: null } as MetadataPatch, options);
+  return updateMetadata(text, { [key]: null }, options);
 }
 
 export interface AdoptionInfo {

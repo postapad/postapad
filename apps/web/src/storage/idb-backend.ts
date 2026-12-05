@@ -1450,7 +1450,7 @@ export class IdbBackend implements StorageBackend {
   }
 
   private receive(message: Message | null): void {
-    if (this.closed || !message || message.db !== this.name || message.from === this.instanceId) {
+    if (this.closed || message?.db !== this.name || message.from === this.instanceId) {
       return;
     }
     for (const event of message.events) this.deliver(event, "external");

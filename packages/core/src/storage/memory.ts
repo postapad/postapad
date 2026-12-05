@@ -544,7 +544,7 @@ export class MemoryBackend implements StorageBackend {
     const note = this.get(noteId);
     this.assertNotTrashed(note);
     const latest = note.revisions[note.revisions.length - 1];
-    if (latest && latest.text === note.text) {
+    if (latest?.text === note.text) {
       return { revision: latest.info, created: false, pruned: [] };
     }
     const info = this.addRevision(note, reason, null);
@@ -580,7 +580,7 @@ export class MemoryBackend implements StorageBackend {
       };
     }
     const latest = note.revisions[note.revisions.length - 1];
-    const keptBefore = latest && latest.text === note.text ? latest.info : null;
+    const keptBefore = latest?.text === note.text ? latest.info : null;
     const before = keptBefore ?? this.addRevision(note, "before-restore", null);
     note.text = source.text;
     note.facts = freezeFacts(textFacts(source.text));

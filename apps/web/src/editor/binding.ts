@@ -499,7 +499,7 @@ export class NoteBinding {
       return;
     }
     const k = this.known.get(id);
-    if (k && k.rev === rec.rev) return;
+    if (k?.rev === rec.rev) return;
     const { prefix, body } = splitForEditor(rec.text);
     // A body written elsewhere, or a metadata change that set `updated` (pin, colour...), is already described
     // by the stored `updated`: no session of ours has to set it again.
@@ -758,7 +758,7 @@ export class NoteBinding {
    */
   async resolveConflict(keep: "mine" | "theirs"): Promise<void> {
     const c = status.conflict;
-    if (!c || c.id !== this.id) return;
+    if (c?.id !== this.id) return;
     setStatus({ resolveFailed: false });
     try {
       const backend = getBackend();

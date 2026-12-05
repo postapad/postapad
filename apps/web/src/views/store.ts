@@ -120,7 +120,7 @@ function sync(): void {
     if (e.trashedAt !== null) continue;
     live.add(e.id);
     const c = cache.get(e.id);
-    if ((c && c.rev === e.rev && c.key === key) || pendingIds.has(e.id)) continue;
+    if ((c?.rev === e.rev && c.key === key) || pendingIds.has(e.id)) continue;
     pendingIds.add(e.id);
     void scanOne(e.id, key, names).then(() => {
       // The note may have changed while reading; one more pass picks that up.

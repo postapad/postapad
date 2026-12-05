@@ -219,8 +219,8 @@ async function loadAll(): Promise<void> {
   const stale = new Set<string>();
   for (const s of [...live, ...trash]) {
     const old = entries.get(s.id);
-    if (!(old && old.rev === s.rev)) stale.add(s.id);
-    next.set(s.id, old && old.rev === s.rev ? old : entryFromSummary(s));
+    if (old?.rev !== s.rev) stale.add(s.id);
+    next.set(s.id, old?.rev === s.rev ? old : entryFromSummary(s));
   }
   entries = next;
   syncEntries(entries, stale);

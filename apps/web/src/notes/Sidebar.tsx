@@ -211,7 +211,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
                     id: e.id,
                     color: e.color,
                     shape: e.shape,
-                    opener: ev.currentTarget as HTMLElement,
+                    opener: ev.currentTarget,
                   });
                 }}
               />
@@ -244,7 +244,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
                 requestMoveNote({
                   id: e.id,
                   group: e.group,
-                  opener: ev.currentTarget as HTMLElement,
+                  opener: ev.currentTarget,
                 });
               }}
             />

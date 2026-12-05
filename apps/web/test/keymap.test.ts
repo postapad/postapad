@@ -241,7 +241,9 @@ describe("registry and built-in commands", () => {
     registerCommand({
       id: "x",
       title: () => "X",
-      run: () => void n++,
+      run: () => {
+        n++;
+      },
       enabled: () => false,
       shortcut: "Mod+J",
     });

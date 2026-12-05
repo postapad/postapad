@@ -190,7 +190,7 @@ export function planToggleCheck(
   labelNames: readonly string[] = [],
 ): string | null {
   const now = scanNote(hit.noteId, text, labelNames).checks[hit.index];
-  if (!now || now.checked !== hit.checked || now.text !== hit.text) return null;
+  if (now?.checked !== hit.checked || now.text !== hit.text) return null;
   const next = toggleNoteCheckbox(text, hit.index, at, labelNames);
   return next === text ? null : next;
 }
@@ -203,7 +203,7 @@ export function planSetLabelResolved(
   at: string | null = null,
 ): string | null {
   const now = scanNote(hit.noteId, text, labelNames).labels[hit.index];
-  if (!now || now.name !== hit.name || now.resolved !== hit.resolved || now.snippet !== hit.snippet)
+  if (now?.name !== hit.name || now.resolved !== hit.resolved || now.snippet !== hit.snippet)
     return null;
   const next = resolve
     ? resolveNoteLabel(text, labelNames, hit.index, at)

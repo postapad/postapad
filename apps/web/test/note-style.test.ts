@@ -52,7 +52,7 @@ describe("note style writes", () => {
     const id = ulid();
     const b = new MemoryBackend();
     await b.create(
-      createNoteText({ id, created: "2026-01-01T00:00:00Z", color: "chartreuse" as never }, "x"),
+      createNoteText({ id, created: "2026-01-01T00:00:00Z", color: "chartreuse" }, "x"),
     );
     await resetNotesForTests();
     await startNotes(b);

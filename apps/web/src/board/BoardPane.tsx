@@ -318,7 +318,7 @@ export function BoardPane() {
   };
   const onPointerMove = (e: PointerEvent) => {
     const d = dragRef.current;
-    if (!d || d.pointer !== e.pointerId) return;
+    if (d?.pointer !== e.pointerId) return;
     const dx = (e.clientX - d.sx) / d.scale;
     const dy = (e.clientY - d.sy) / d.scale;
     if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
@@ -330,7 +330,7 @@ export function BoardPane() {
   };
   const onPointerUp = (e: PointerEvent) => {
     const d = dragRef.current;
-    if (!d || d.pointer !== e.pointerId) return;
+    if (d?.pointer !== e.pointerId) return;
     dragRef.current = null;
     setDrag(null);
     if (d.moved && e.type === "pointerup") store.moveMany(d.ids, d.dx, d.dy);
@@ -395,7 +395,7 @@ export function BoardPane() {
   };
   const onResizeMove = (e: PointerEvent) => {
     const r = resizeRef.current;
-    if (!r || r.pointer !== e.pointerId) return;
+    if (r?.pointer !== e.pointerId) return;
     r.w = r.w0 + (e.clientX - r.sx) / r.scale;
     r.h = r.h0 + (e.clientY - r.sy) / r.scale;
     const c = clampSize(r);
@@ -403,7 +403,7 @@ export function BoardPane() {
   };
   const onResizeUp = (e: PointerEvent) => {
     const r = resizeRef.current;
-    if (!r || r.pointer !== e.pointerId) return;
+    if (r?.pointer !== e.pointerId) return;
     resizeRef.current = null;
     setResize(null);
     if (e.type !== "pointerup") return;
@@ -430,7 +430,7 @@ export function BoardPane() {
   };
   const onPlaneMove = (e: PointerEvent) => {
     const b = bandRef.current;
-    if (!b || b.pointer !== e.pointerId) return;
+    if (b?.pointer !== e.pointerId) return;
     const at = toPlane(e.clientX, e.clientY);
     b.x1 = at.x;
     b.y1 = at.y;
@@ -448,7 +448,7 @@ export function BoardPane() {
   };
   const onPlaneUp = (e: PointerEvent) => {
     const b = bandRef.current;
-    if (!b || b.pointer !== e.pointerId) return;
+    if (b?.pointer !== e.pointerId) return;
     bandRef.current = null;
     setBand(null);
     if (!b.moved && !b.additive) setSelection([]);

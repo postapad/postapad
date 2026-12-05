@@ -5,7 +5,6 @@ import {
   createNoteText,
   ulid,
   type StorageCapabilities,
-  type StorageListener,
   type Unsubscribe,
 } from "@postapad/core";
 import { NoteBinding, getBindingStatus } from "../src/editor/binding";
@@ -52,8 +51,7 @@ class QuietBackend extends MemoryBackend {
       persistent: true,
     });
   }
-  override watch(listener: StorageListener): Unsubscribe {
-    void listener;
+  override watch(): Unsubscribe {
     return () => undefined;
   }
   override async write(...args: Parameters<MemoryBackend["write"]>) {

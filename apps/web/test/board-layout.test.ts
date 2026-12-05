@@ -234,7 +234,7 @@ describe("position store", () => {
       clear: () => m.clear(),
       key: () => null,
       length: 0,
-    } as Storage;
+    };
   };
 
   it("keeps places under a postapad: key and reloads them", () => {

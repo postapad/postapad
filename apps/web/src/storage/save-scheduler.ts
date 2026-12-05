@@ -140,7 +140,7 @@ export async function recoverPending(
       await write(entry);
       // Keep it if the app scheduled newer text for this note meanwhile.
       const current = decode(entry.id, storage?.getItem(PENDING_PREFIX + entry.id) ?? null);
-      if (current && current.at === entry.at && current.text === entry.text) {
+      if (current?.at === entry.at && current.text === entry.text) {
         storage?.removeItem(PENDING_PREFIX + entry.id);
       }
       recovered.push(entry.id);

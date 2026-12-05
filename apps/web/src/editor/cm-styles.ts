@@ -59,7 +59,7 @@ function adoptedMount(
 ): void {
   const doc = root instanceof Document ? root : null;
   if (!doc || !supportsAdopted(doc)) {
-    originalMount(root, modules as StyleModule | StyleModule[], options);
+    originalMount(root, modules, options);
     return;
   }
   let st = states.get(doc);
@@ -83,7 +83,7 @@ let installed = false;
 export function installCodeMirrorStyles(): void {
   if (installed) return;
   installed = true;
-  StyleModule.mount = adoptedMount as MountFn;
+  StyleModule.mount = adoptedMount;
 }
 
 installCodeMirrorStyles();
