@@ -27,6 +27,9 @@ async function newNote(page: Page, body: string): Promise<string> {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
+  });
   await page.goto("/");
   await page.waitForFunction(() => "__postapadTest" in globalThis);
 });
@@ -87,5 +90,51 @@ test("checkbox roll-up toggles write back byte-exactly and filter by label", asy
   await expect
     .poll(() => hook(page, (h, x) => h.text(x[0]!), [a]))
     .toBe(before.replace("- [ ] 첫째", "- [x] 첫째"));
+  await expect(page.getByTestId("check-done").getByTestId("check-row")).toHaveCount(1);
+});
+
+test("clicking a roll-up item opens the note with the caret on that line", async ({ page }) => {
+  await newNote(page, "Alpha\nline two\n- [ ] 셋째 줄 할 일 [중요]\nlast\n");
+  await newNote(page, "Beta\nother\n");
+  for (const view of ["open-labels", "open-checkboxes"]) {
+    await page.getByTestId(view).click();
+    await page.getByTestId("views-note").filter({ hasText: "Alpha" }).first().click();
+    await expect(page.getByTestId("views-pane")).toHaveCount(0);
+    await page.waitForFunction(() => "__postapadEditor" in globalThis);
+    const start = "Alpha\nline two\n".length; // body offset of the third line
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (
+              globalThis as unknown as { __postapadEditor: { getSelection(): { from: number } } }
+            ).__postapadEditor.getSelection().from,
+        ),
+      )
+      .toBe(start);
+    // Switch away so the next round opens it from another note.
+    await page.getByTestId("note-row").filter({ hasText: "Beta" }).first().click();
+  }
+});
+
+test("hide resolved hides resolved labels and checked checkboxes and is remembered", async ({
+  page,
+}) => {
+  await newNote(page, "Alpha\n~~[중요]~~ 끝\n[중요] 진행\n- [x] 완료\n- [ ] 미완\n");
+  await page.getByTestId("open-labels").click();
+  const group = page.locator("[data-testid=label-group][data-label=중요]");
+  await expect(group.getByTestId("label-row")).toHaveCount(2);
+  await page.getByTestId("views-hide-resolved").check();
+  await expect(group.getByTestId("label-row")).toHaveCount(1);
+  await page.getByTestId("views-tab-checkboxes").click();
+  await expect(page.getByTestId("views-hide-resolved")).toBeChecked();
+  await expect(page.getByTestId("check-done")).toHaveCount(0);
+  await expect(page.getByTestId("check-open").getByTestId("check-row")).toHaveCount(1);
+  await page.reload();
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  await page.getByTestId("open-checkboxes").click();
+  await expect(page.getByTestId("views-hide-resolved")).toBeChecked();
+  await expect(page.getByTestId("check-done")).toHaveCount(0);
+  await page.getByTestId("views-hide-resolved").uncheck();
   await expect(page.getByTestId("check-done").getByTestId("check-row")).toHaveCount(1);
 });

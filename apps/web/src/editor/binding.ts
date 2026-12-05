@@ -32,6 +32,7 @@ import { SaveScheduler } from "../storage/save-scheduler";
 import type { EditorAdapter } from "./adapter";
 import { splitForEditor } from "./note-split";
 import { isCodeText } from "./code-mode";
+import { lineOffset, subscribeReveal, takeReveal } from "./reveal";
 
 export type ReadOnlyReason =
   "none-selected" | "loading" | "trashed" | "format" | "other-tab" | "conflict" | "missing";
@@ -146,6 +147,7 @@ export class NoteBinding {
     this.offs.push(editor.onChange((value) => this.onEdit(value)));
     this.offs.push(subscribeNotes(() => this.onStore()));
     this.offs.push(subscribeSession(() => this.onSession()));
+    this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
     // Store actions on a note (trash, metadata) first write what is pending for it.
     setBeforeChange((id) => this.flushNow(id));
     this.offs.push(() => setBeforeChange(null));
@@ -389,6 +391,18 @@ export class NoteBinding {
       readOnly: reason,
     });
     this.refreshReadOnly(rec ?? undefined, true);
+    this.applyReveal();
+  }
+
+  /** Puts the caret on the line a view asked for, once that note is the one shown. */
+  private applyReveal(): void {
+    const id = this.id;
+    if (id === null || this.disposed) return;
+    const req = takeReveal(id);
+    if (!req) return;
+    const view = this.editor.getLineView();
+    this.editor.setSelection(lineOffset(view, splitForEditor(view).prefix.length, req.line));
+    this.editor.focus();
   }
 
   private computeReadOnly(rec?: NoteRecord): ReadOnlyReason | null {

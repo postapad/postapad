@@ -388,6 +388,7 @@
   "views.filter.all": "All",
   "views.filter.label": "Label",
   "views.filter.note": "Note",
+  "views.hideResolved": "Hide resolved",
   "views.graph": "Graph",
   "views.label.resolve": "Mark as resolved",
   "views.label.unresolve": "Mark as open",

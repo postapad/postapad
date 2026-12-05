@@ -28,6 +28,32 @@ export function openView(kind: ViewKind | null): void {
 }
 export const closeViews = (): void => openView(null);
 
+// "Hide resolved" is remembered on this device (prefixed localStorage key), not in the settings file.
+const HIDE_KEY = "postapad:views-hide-resolved";
+let hideResolved = ((): boolean => {
+  try {
+    return globalThis.localStorage?.getItem(HIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+})();
+const hideListeners = new Set<() => void>();
+export const getHideResolved = (): boolean => hideResolved;
+export function subscribeHideResolved(fn: () => void): () => void {
+  hideListeners.add(fn);
+  return () => hideListeners.delete(fn);
+}
+export function setHideResolved(on: boolean): void {
+  if (on === hideResolved) return;
+  hideResolved = on;
+  try {
+    globalThis.localStorage?.setItem(HIDE_KEY, on ? "1" : "0");
+  } catch {
+    // storage unavailable: the choice lasts until reload
+  }
+  hideListeners.forEach((fn) => fn());
+}
+
 interface Cached {
   rev: string;
   key: string;

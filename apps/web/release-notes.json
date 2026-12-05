@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.38.1",
+    "date": "2026-12-05",
+    "en": "In the Labels and Checkboxes views, clicking a note now closes the view and opens that note with the caret on the matching line. Both views also have a Hide resolved option (resolved labels, checked checkboxes) that is remembered on this device.",
+    "ko": "라벨 및 체크박스 보기에서 노트를 누르면 보기가 닫히고 해당 노트가 열리며 일치하는 줄에 커서가 놓입니다. 두 보기에 해결됨 숨기기 옵션(해결된 라벨, 체크한 체크박스)도 추가되었고 이 기기에 기억됩니다."
+  },
+  {
     "version": "0.38.0",
     "date": "2026-12-05",
     "en": "Labels can be resolved from the keyboard: press Ctrl+Shift+Enter (Cmd+Shift+Enter on Mac) with the cursor on a label to strike it through, and again to reopen it. When the cursor is on a checklist line without a label, the same key flips the checkbox. A small Resolve (or Reopen) button also appears next to the label under the cursor in the formatted and WYSIWYG views. Both are also in the Labels menu and the command palette.",

@@ -328,6 +328,7 @@
   "views.filter.all": "전체",
   "views.filter.label": "라벨",
   "views.filter.note": "노트",
+  "views.hideResolved": "해결됨 숨기기",
   "views.label.resolve": "해결됨으로 표시",
   "views.label.unresolve": "열림으로 표시",
   "views.labels": "라벨",

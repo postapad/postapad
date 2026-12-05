@@ -5,6 +5,7 @@ import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { openNote } from "../notes/store";
+import { requestReveal } from "../editor/reveal";
 import {
   filterChecks,
   groupLabels,
@@ -17,10 +18,13 @@ import {
 import {
   closeViews,
   getOpenView,
+  getHideResolved,
   getRollup,
   getText,
   openView,
   saveText,
+  setHideResolved,
+  subscribeHideResolved,
   subscribeRollup,
   subscribeViews,
 } from "./store";
@@ -60,16 +64,36 @@ const messageFor = (r: WriteResult): string | null =>
 const noteTitle = (n: ScannedNote): string =>
   n.untitled ? t("sidebar.untitled", "Untitled") : n.title;
 
-function goTo(id: string): void {
+function goTo(id: string, line: number): void {
+  requestReveal({ id, line });
   void openNote(id);
   closeViews();
 }
 
-function NoteLink({ note }: { note: ScannedNote }) {
+function NoteLink({ note, line }: { note: ScannedNote; line: number }) {
   return (
-    <button type="button" class="views-note" data-testid="views-note" onClick={() => goTo(note.id)}>
+    <button
+      type="button"
+      class="views-note"
+      data-testid="views-note"
+      onClick={() => goTo(note.id, line)}
+    >
       {noteTitle(note)}
     </button>
+  );
+}
+
+function HideResolved({ label }: { label: string }) {
+  return (
+    <label class="views-hide">
+      <input
+        type="checkbox"
+        data-testid="views-hide-resolved"
+        checked={getHideResolved()}
+        onChange={(e) => setHideResolved((e.currentTarget as HTMLInputElement).checked)}
+      />{" "}
+      {label}
+    </label>
   );
 }
 
@@ -111,7 +135,7 @@ function LabelRow({
         <span class="views-snippet" data-testid="label-snippet">
           {hit.snippet}
         </span>
-        <NoteLink note={note} />
+        <NoteLink note={note} line={hit.line} />
       </span>
     </li>
   );
@@ -122,10 +146,14 @@ function LabelsView({ run }: { run: (p: (text: string) => string | null, id: str
   const defs = getLabelDefs();
   const names = defs.map((l) => l.name);
   const groups = groupLabels(notes, names);
+  const hide = getHideResolved();
   if (defs.length === 0)
     return <p class="views-empty">{t("views.labels.none", "No labels are defined.")}</p>;
   return (
     <div data-testid="labels-view">
+      <div class="views-filters">
+        <HideResolved label={t("views.hideResolved", "Hide resolved")} />
+      </div>
       {groups.map((g) => (
         <section class="views-group" key={g.name} data-testid="label-group" data-label={g.name}>
           <h3 class="views-group-title">
@@ -138,7 +166,7 @@ function LabelsView({ run }: { run: (p: (text: string) => string | null, id: str
               })}
             </span>
           </h3>
-          {g.open.length + g.resolved.length === 0 ? (
+          {g.open.length + (hide ? 0 : g.resolved.length) === 0 ? (
             <p class="views-empty">{t("views.labels.unused", "Not used in any note.")}</p>
           ) : (
             <ul class="views-list">
@@ -151,7 +179,7 @@ function LabelsView({ run }: { run: (p: (text: string) => string | null, id: str
                   run={run}
                 />
               ))}
-              {g.resolved.map(({ note, hit }) => (
+              {(hide ? [] : g.resolved).map(({ note, hit }) => (
                 <LabelRow
                   key={`${note.id}:${hit.index}`}
                   note={note}
@@ -191,7 +219,7 @@ function CheckRowView({
         <span class="views-snippet" data-testid="check-text">
           {hit.text}
         </span>
-        <NoteLink note={note} />
+        <NoteLink note={note} line={hit.line} />
       </span>
     </li>
   );
@@ -207,10 +235,12 @@ function CheckboxesView({
   const [label, setLabel] = useState<string>("");
   const defs = getLabelDefs();
   const { open, done } = filterChecks(notes, { noteId: noteId || null, label: label || null });
+  const hide = getHideResolved();
   const withChecks = notes.filter((n) => n.scan.checks.length > 0);
   return (
     <div data-testid="checkboxes-view">
       <div class="views-filters">
+        <HideResolved label={t("views.hideResolved", "Hide resolved")} />
         <label>
           {t("views.filter.note", "Note")}{" "}
           <select
@@ -252,16 +282,18 @@ function CheckboxesView({
           ))}
         </ul>
       </section>
-      <section class="views-group" data-testid="check-done">
-        <h3 class="views-group-title">
-          {t("views.checks.done", "Done")} <span class="views-count">{done.length}</span>
-        </h3>
-        <ul class="views-list">
-          {done.map(({ note, hit }) => (
-            <CheckRowView key={`${note.id}:${hit.index}`} note={note} hit={hit} run={run} />
-          ))}
-        </ul>
-      </section>
+      {hide ? null : (
+        <section class="views-group" data-testid="check-done">
+          <h3 class="views-group-title">
+            {t("views.checks.done", "Done")} <span class="views-count">{done.length}</span>
+          </h3>
+          <ul class="views-list">
+            {done.map(({ note, hit }) => (
+              <CheckRowView key={`${note.id}:${hit.index}`} note={note} hit={hit} run={run} />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -270,6 +302,7 @@ export function ViewsPane() {
   useLang();
   useTick(subscribeViews);
   useTick(subscribeRollup);
+  useTick(subscribeHideResolved);
   useTick(subscribeLabels);
   const [msg, setMsg] = useState<string | null>(null);
   const kind = getOpenView();
