@@ -9,7 +9,7 @@ const repoRoot = resolve(__dirname, "..");
 const tempDirs: string[] = [];
 
 function makeRepo(
-  opts: { webVersion?: string; notes?: unknown; lockVersion?: string } = {},
+  opts: { webVersion?: string; notes?: unknown; lockVersion?: string; crate?: boolean } = {},
 ): string {
   const dir = mkdtempSync(join(tmpdir(), "release-notes-"));
   tempDirs.push(dir);
@@ -29,6 +29,18 @@ function makeRepo(
     join(dir, "apps/web/release-notes.json"),
     typeof notes === "string" ? notes : JSON.stringify(notes),
   );
+  if (opts.crate) {
+    writeFileSync(
+      join(dir, "Cargo.toml"),
+      '[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\nversion = "0.1.0"\n',
+    );
+    mkdirSync(join(dir, "crates/foo"), { recursive: true });
+    writeFileSync(
+      join(dir, "crates/foo/Cargo.toml"),
+      '[package]\nname = "foo"\nversion.workspace = true\n',
+    );
+    writeFileSync(join(dir, "crates/foo/release-notes.json"), JSON.stringify(notes));
+  }
   return dir;
 }
 
@@ -76,5 +88,15 @@ describe("release-notes check", () => {
     const dir = makeRepo();
     rmSync(join(dir, "apps/web/release-notes.json"));
     expect(checkReleaseNotes(dir).join("\n")).toMatch(/missing release-notes.json/);
+  });
+
+  it("covers Rust workspace crates (inherited version)", () => {
+    const dir = makeRepo({ crate: true });
+    // crate version is 0.1.0 but newest note is 0.2.0
+    expect(checkReleaseNotes(dir).join("\n")).toMatch(
+      /crates\/foo: newest release-notes entry is 0.2.0, Cargo.toml has 0.1.0/,
+    );
+    rmSync(join(dir, "crates/foo/release-notes.json"));
+    expect(checkReleaseNotes(dir).join("\n")).toMatch(/crates\/foo: missing release-notes.json/);
   });
 });

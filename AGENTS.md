@@ -11,7 +11,11 @@ Markdown note editor, local-first PWA (MIT). npm workspaces monorepo.
 ## Commands (repo root)
 
 - `npm run typecheck`, `npm test`, `npm run build`. Run all three before committing.
-- Also `npm run lint` and `npm run format:check`; e2e via `npm run test:e2e`.
+- Style and policy: `npm run lint`, `npm run format` (write) / `npm run format:check`, `npm run licenses:check`, `npm run check:release-notes` (npm workspaces and Rust crates), `npm run privacy:check`, `npm run contrast:check` (builds the web app first).
+- `npm run test:e2e` runs Playwright against the production build.
+- `npm run i18n:check` is local-only (not a CI gate); run it after changing UI strings.
+- `npm run rust:check` runs the Rust checks (see below).
+- CI runs all of the above except `format`, `i18n:check`; third-party actions are pinned to full commit SHAs.
 
 ## Rust
 

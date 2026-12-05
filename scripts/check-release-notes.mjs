@@ -1,4 +1,4 @@
-// Checks that every workspace package has a release-notes.json whose newest
+// Checks that every npm workspace package and every Cargo workspace crate has a release-notes.json whose newest
 // entry matches the package.json version, with non-empty en and ko text, and
 // that the root lockfile agrees with each package.json version.
 // Usage: node scripts/check-release-notes.mjs  (exit 1 on any problem)
@@ -41,6 +41,42 @@ export function listWorkspaceDirs(rootDir) {
   return dirs;
 }
 
+function tomlSection(text, name) {
+  const escaped = name.replace(".", "\\.");
+  const m = text.match(new RegExp(`^\\[${escaped}\\]\\s*\\n(?:(?!\\[)[^\\n]*\\n?)*`, "m"));
+  return m ? m[0] : "";
+}
+
+/** Lists Cargo workspace crates as { dir, version } (version resolved through workspace inheritance). */
+export function listCrates(rootDir) {
+  const rootToml = join(rootDir, "Cargo.toml");
+  if (!existsSync(rootToml)) return [];
+  const text = readFileSync(rootToml, "utf8");
+  const members = tomlSection(text, "workspace").match(/members\s*=\s*\[([^\]]*)\]/)?.[1] ?? "";
+  const wsVersion = tomlSection(text, "workspace.package").match(/^version\s*=\s*"([^"]*)"/m)?.[1];
+  const crates = [];
+  for (const pattern of [...members.matchAll(/"([^"]+)"/g)].map((m) => m[1])) {
+    const dirs = [];
+    if (pattern.endsWith("/*")) {
+      const base = join(rootDir, pattern.slice(0, -2));
+      if (existsSync(base)) {
+        for (const name of readdirSync(base).sort()) dirs.push(`${pattern.slice(0, -2)}/${name}`);
+      }
+    } else {
+      dirs.push(pattern);
+    }
+    for (const dir of dirs) {
+      const toml = join(rootDir, dir, "Cargo.toml");
+      if (!existsSync(toml)) continue;
+      const pkg = tomlSection(readFileSync(toml, "utf8"), "package");
+      const own = pkg.match(/^version\s*=\s*"([^"]*)"/m)?.[1];
+      const inherits = /^version\.workspace\s*=\s*true/m.test(pkg);
+      crates.push({ dir, version: own ?? (inherits ? wsVersion : undefined) });
+    }
+  }
+  return crates;
+}
+
 /** Returns a list of human-readable problems; an empty list means the check passed. */
 export function checkReleaseNotes(rootDir) {
   const problems = [];
@@ -50,20 +86,30 @@ export function checkReleaseNotes(rootDir) {
   const dirs = listWorkspaceDirs(rootDir);
   if (dirs.length === 0) problems.push("no workspace packages found");
 
-  for (const dir of dirs) {
+  const entries = dirs.map((dir) => ({
+    dir,
+    version: readJson(join(rootDir, dir, "package.json")).version,
+    source: "package.json",
+    lock: true,
+  }));
+  for (const c of listCrates(rootDir)) {
+    entries.push({ dir: c.dir, version: c.version, source: "Cargo.toml", lock: false });
+  }
+
+  for (const { dir, version, source, lock: checkLock } of entries) {
     const label = dir;
-    const pkg = readJson(join(rootDir, dir, "package.json"));
-    const version = pkg.version;
     if (typeof version !== "string" || !SEMVER.test(version)) {
-      problems.push(`${label}: package.json version "${version}" is not MAJOR.MINOR.PATCH`);
+      problems.push(`${label}: ${source} version "${version}" is not MAJOR.MINOR.PATCH`);
       continue;
     }
 
-    const lockVersion = lock.packages?.[dir]?.version;
-    if (lockVersion !== version) {
-      problems.push(
-        `${label}: package-lock.json has ${lockVersion ?? "no entry"}, package.json has ${version}`,
-      );
+    if (checkLock) {
+      const lockVersion = lock.packages?.[dir]?.version;
+      if (lockVersion !== version) {
+        problems.push(
+          `${label}: package-lock.json has ${lockVersion ?? "no entry"}, package.json has ${version}`,
+        );
+      }
     }
 
     const notesPath = join(rootDir, dir, "release-notes.json");
@@ -110,7 +156,7 @@ export function checkReleaseNotes(rootDir) {
 
     if (notes[0]?.version !== version) {
       problems.push(
-        `${label}: newest release-notes entry is ${notes[0]?.version}, package.json has ${version}`,
+        `${label}: newest release-notes entry is ${notes[0]?.version}, ${source} has ${version}`,
       );
     }
   }
@@ -126,7 +172,7 @@ if (isMain) {
     process.exit(1);
   }
   console.log(
-    `release-notes: ok (${listWorkspaceDirs(rootDir)
+    `release-notes: ok (${[...listWorkspaceDirs(rootDir), ...listCrates(rootDir).map((c) => c.dir)]
       .map((d) => relative(rootDir, join(rootDir, d)).replace(/\\/g, "/"))
       .join(", ")})`,
   );
