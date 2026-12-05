@@ -171,9 +171,50 @@ export async function editReport(req) {
 
 class BadRequest extends Error {}
 
+/**
+ * `.postapad/labels.json` report for `{ text, write? }`: how the file reads and, per write list,
+ * the bytes a write produces. A write item is `{ from, keep: true }` (continue entry `from`
+ * unchanged) or `{ name, color, slot, from? }`.
+ */
+export async function labelsReport(req) {
+  const core = await loadCore();
+  const text = req.text ?? "";
+  const r = core.parseLabelsFile(text);
+  const out = { status: r.status };
+  let entries = [];
+  if (r.status === "invalid") out.error = r.error;
+  else {
+    entries = r.entries;
+    out.entries = r.entries;
+    out.resolved = core
+      .resolveLabels(r.entries)
+      .map(({ name, color, slot, index }) => ({ name, color, slot, index }));
+  }
+  out.writes = (req.write ?? []).map((list) => {
+    const labels = list.map((l) => {
+      if (!l.keep) return l;
+      const e = entries[l.from];
+      return {
+        name: (e?.name ?? "x").toWellFormed(),
+        color: e?.color?.toWellFormed() ?? null,
+        slot: e?.slot ?? null,
+        from: l.from,
+      };
+    });
+    try {
+      return { ok: true, text: core.writeLabelsFile(text, labels) };
+    } catch (e) {
+      if (e instanceof core.LabelsFileWriteError) return { ok: false, reason: e.code };
+      return { ok: false, reason: `exception: ${e?.name}: ${e?.message}` };
+    }
+  });
+  return out;
+}
+
 /** One batch request (same protocol as `postapad debug batch`). */
 export async function runRequest(req) {
   if (req.cmd === "parse") return parseReport(req.text, req.labels ?? []);
   if (req.cmd === "edit") return editReport(req);
+  if (req.cmd === "labels") return labelsReport(req);
   return { error: `unknown cmd ${req.cmd}` };
 }

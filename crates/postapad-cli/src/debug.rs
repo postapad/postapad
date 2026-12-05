@@ -17,6 +17,9 @@ use postapad_core::format::{
     create_note_text, parse_note, remove_metadata_key, serialize_note, set_metadata_value,
 };
 use postapad_core::utf16_len;
+use postapad_core::vault::{
+    LabelsFileLabel, LabelsFileParse, parse_labels_file, resolve_labels, write_labels_file,
+};
 use serde_json::{Map, Value, json};
 
 /// UTF-16 offset of byte offset `byte` in `text`; `-1` when it is not a character boundary.
@@ -220,11 +223,81 @@ pub fn edit_report(req: &Value) -> Result<Value, String> {
     })
 }
 
-/// One batch request: `{ "cmd": "parse", "text", "labels" }` or `{ "cmd": "edit", ... }`.
+/// The `.postapad/labels.json` report of `{ text, write? }` (see `labelsReport` in
+/// `scripts/lib/debug-json.mjs`): how the file reads and what each write list produces.
+fn labels_report(req: &Value) -> Result<Value, String> {
+    let text = str_of(req, "text")?;
+    let parsed = parse_labels_file(text);
+    let mut out = Map::new();
+    let entries = match &parsed {
+        LabelsFileParse::Invalid { error, .. } => {
+            out.insert("status".into(), json!("invalid"));
+            out.insert("error".into(), json!(error.code()));
+            Vec::new()
+        }
+        LabelsFileParse::Ok {
+            status, entries, ..
+        } => {
+            let name = match status {
+                postapad_core::vault::LabelsFileStatus::Valid => "valid",
+                postapad_core::vault::LabelsFileStatus::UnsupportedVersion => "unsupported-version",
+            };
+            out.insert("status".into(), json!(name));
+            out.insert(
+                "entries".into(),
+                entries
+                    .iter()
+                    .map(|e| json!({"name": e.name, "color": e.color, "slot": e.slot, "usable": e.usable}))
+                    .collect(),
+            );
+            out.insert(
+                "resolved".into(),
+                resolve_labels(entries)
+                    .iter()
+                    .map(|l| json!({"name": l.name, "color": l.color, "slot": l.slot, "index": l.index}))
+                    .collect(),
+            );
+            entries.clone()
+        }
+    };
+    let mut writes = Vec::new();
+    for list in req["write"].as_array().map_or(&[][..], Vec::as_slice) {
+        let mut labels = Vec::new();
+        for l in list.as_array().ok_or("write list must be an array")? {
+            let from = l["from"].as_u64().and_then(|f| usize::try_from(f).ok());
+            labels.push(if l["keep"].as_bool() == Some(true) {
+                let e = from.and_then(|f| entries.get(f));
+                LabelsFileLabel {
+                    name: e.map_or("x".to_string(), |e| e.name.clone()),
+                    color: e.and_then(|e| e.color.clone()),
+                    slot: e.and_then(|e| e.slot),
+                    from,
+                }
+            } else {
+                LabelsFileLabel {
+                    name: str_of(l, "name")?.to_string(),
+                    color: l["color"].as_str().map(str::to_string),
+                    slot: l["slot"].as_u64().and_then(|s| u8::try_from(s).ok()),
+                    from,
+                }
+            });
+        }
+        writes.push(match write_labels_file(Some(text), &labels) {
+            Ok(t) => json!({"ok": true, "text": t}),
+            Err(e) => json!({"ok": false, "reason": e.code()}),
+        });
+    }
+    out.insert("writes".into(), Value::Array(writes));
+    Ok(Value::Object(out))
+}
+
+/// One batch request: `{ "cmd": "parse", "text", "labels" }`, `{ "cmd": "edit", ... }` or
+/// `{ "cmd": "labels", "text", "write" }`.
 fn run_request(req: &Value) -> Result<Value, String> {
     match str_of(req, "cmd")? {
         "parse" => Ok(parse_report(str_of(req, "text")?, &labels_of(req))),
         "edit" => edit_report(req),
+        "labels" => labels_report(req),
         other => Err(format!("unknown cmd {other}")),
     }
 }

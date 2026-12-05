@@ -9,6 +9,7 @@
 
 pub mod content;
 pub mod format;
+pub mod vault;
 
 /// Crate name, used by tools that report which core is in use.
 pub const CRATE_NAME: &str = "postapad-core";

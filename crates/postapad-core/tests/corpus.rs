@@ -18,6 +18,10 @@ use postapad_core::format::{
     adopt_note, create_note_text, file_name_for, parse_note, remove_metadata_key,
     resolve_collision, sanitize_title, serialize_note, set_metadata_value, update_metadata,
 };
+use postapad_core::vault::{
+    LabelsFileLabel, LabelsFileParse, LabelsFileStatus, parse_labels_file, resolve_labels,
+    write_labels_file,
+};
 use postapad_core::{content::display_title, utf16_len};
 use serde_json::Value;
 
@@ -395,6 +399,115 @@ fn md_files(dir: &Path, prefix: &str, out: &mut Vec<String>) {
     out.extend(names.into_iter().map(|n| format!("{prefix}{n}")));
 }
 
+// ---------------------------------------------------------------------------
+// Labels corpus (`fixtures/labels/manifest.json`, docs/FORMAT.md 5.4)
+
+fn labels_load(base: &Path, rel: &str) -> String {
+    let bytes = fs::read(base.join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+    String::from_utf8(bytes).unwrap_or_else(|e| panic!("{rel} is not UTF-8: {e}"))
+}
+
+fn check_labels_parse(base: &Path, c: &Value) -> Check {
+    let status = str_of(c, "status");
+    match parse_labels_file(&labels_load(base, str_of(c, "file"))) {
+        LabelsFileParse::Invalid { error, .. } => {
+            eq("status", "invalid", status)?;
+            eq("error", error.code(), str_of(c, "error"))
+        }
+        LabelsFileParse::Ok {
+            status: s, entries, ..
+        } => {
+            let got = match s {
+                LabelsFileStatus::Valid => "valid",
+                LabelsFileStatus::UnsupportedVersion => "unsupported-version",
+            };
+            eq("status", got, status)?;
+            let got_entries: Vec<Value> = entries
+                .iter()
+                .map(|e| {
+                    serde_json::json!({
+                        "name": e.name, "color": e.color, "slot": e.slot, "usable": e.usable,
+                    })
+                })
+                .collect();
+            eq("entries", Value::Array(got_entries), c["entries"].clone())?;
+            let got_resolved: Vec<Value> = resolve_labels(&entries)
+                .iter()
+                .map(|l| serde_json::json!({ "name": l.name, "color": l.color, "slot": l.slot }))
+                .collect();
+            eq(
+                "resolved",
+                Value::Array(got_resolved),
+                c["resolved"].clone(),
+            )
+        }
+    }
+}
+
+fn labels_of_case(c: &Value, continue_all: bool) -> Vec<LabelsFileLabel> {
+    c["labels"]
+        .as_array()
+        .expect("labels")
+        .iter()
+        .enumerate()
+        .map(|(i, l)| LabelsFileLabel {
+            name: str_of(l, "name").to_string(),
+            color: l["color"].as_str().map(str::to_string),
+            slot: l["slot"].as_u64().map(|s| u8::try_from(s).expect("slot")),
+            from: if continue_all {
+                Some(i)
+            } else {
+                l["from"]
+                    .as_u64()
+                    .map(|f| usize::try_from(f).expect("from"))
+            },
+        })
+        .collect()
+}
+
+fn check_labels_write(base: &Path, c: &Value) -> Check {
+    let input = c["input"].as_str().map(|f| labels_load(base, f));
+    let labels = labels_of_case(c, false);
+    let result = write_labels_file(input.as_deref(), &labels);
+    if let Some(err) = c["error"].as_str() {
+        return match result {
+            Err(e) => eq("error", e.code(), err),
+            Ok(_) => Err("expected a refused write".into()),
+        };
+    }
+    let out = result.map_err(|e| format!("write refused: {e}"))?;
+    let want = labels_load(base, str_of(c, "output"));
+    eq("output", out.clone(), want)?;
+    // The result reads back as the labels that were written.
+    let LabelsFileParse::Ok { entries, .. } = parse_labels_file(&out) else {
+        return Err("output does not read back".into());
+    };
+    eq(
+        "names",
+        entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>(),
+        labels.iter().map(|l| l.name.clone()).collect::<Vec<_>>(),
+    )?;
+    // Writing the result again with every entry continued is the identity.
+    let again = write_labels_file(Some(&out), &labels_of_case(c, true))
+        .map_err(|e| format!("rewrite refused: {e}"))?;
+    eq("idempotent", again, out)
+}
+
+fn run_labels_corpus(r: &mut Runner) {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/labels");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(base.join("manifest.json")).expect("labels manifest"))
+            .expect("labels manifest JSON");
+    for c in manifest["parse"].as_array().expect("parse") {
+        let name = format!("labels-parse/{}", str_of(c, "id"));
+        r.case("labels-parse", name, |_| check_labels_parse(&base, c));
+    }
+    for c in manifest["writes"].as_array().expect("writes") {
+        let name = format!("labels-writes/{}", str_of(c, "id"));
+        r.case("labels-writes", name, |_| check_labels_write(&base, c));
+    }
+}
+
 fn main() -> ExitCode {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/format");
     let mut r = Runner {
@@ -491,6 +604,8 @@ fn main() -> ExitCode {
             |r| check_setremove(r, &file),
         );
     }
+
+    run_labels_corpus(&mut r);
 
     let mut counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut failed = false;

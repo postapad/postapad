@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-05",
+    "en": "Reads and edits the vault label definitions file (.postapad/labels.json) byte for byte like the TypeScript code, using the same test files. No visible change in the app yet.",
+    "ko": "볼트의 라벨 정의 파일(.postapad/labels.json)을 TypeScript 코드와 같은 테스트 파일로 검증하며, 바이트 단위로 같게 읽고 고칩니다. 아직 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-05",
     "en": "Reads quoted text that contains an emoji written as a pair of escape codes as that one emoji instead of two replacement characters. No visible change in the app yet.",

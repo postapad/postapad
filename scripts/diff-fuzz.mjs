@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonical, runRequest } from "./lib/debug-json.mjs";
 import { LABEL_SET, generateCase } from "./lib/diff-gen.mjs";
+import { generateLabelsCase } from "./lib/labels-gen.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -101,6 +102,7 @@ async function runTs(reqs) {
 
 /** Requests of one case: a parse of the text and each edit op on it. */
 function requestsOf(c) {
+  if (c.writes) return [{ cmd: "labels", text: c.text, write: c.writes }];
   return [
     { cmd: "parse", text: c.text, labels: LABEL_SET },
     ...c.ops.map((op) => ({ cmd: "edit", text: c.text, labels: LABEL_SET, op })),
@@ -160,6 +162,25 @@ function corpusCases() {
   }));
 }
 
+/** The labels corpus files, each with one identity write and one that drops the first entry. */
+function labelsCorpusCases() {
+  const base = join(ROOT, "fixtures", "labels");
+  const names = readdirSync(base)
+    .filter((n) => n.endsWith(".json") && !/^manifest|schema/.test(n))
+    .sort();
+  return names.map((n, i) => ({
+    index: -1 - i,
+    text: readFileSync(join(base, n)).toString("utf8"),
+    writes: [
+      [0, 1, 2].map((from) => ({ from, keep: true })),
+      [1, 2].map((from) => ({ from, keep: true })),
+      [{ name: "new", color: "red", slot: 2 }],
+      [],
+    ],
+    file: n,
+  }));
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   const bin = findBin(o.bin);
@@ -168,7 +189,8 @@ async function main() {
   console.log(`diff-fuzz: seed=${o.seed} cases=${o.only ?? o.cases} bin=${bin}`);
 
   let cases;
-  if (o.only !== undefined) cases = [generateCase(o.seed, o.only)];
+  if (o.only !== undefined)
+    cases = [generateCase(o.seed, o.only), generateLabelsCase(o.seed, o.only)];
   else cases = [];
   const failures = [];
   let ran = 0;
@@ -192,13 +214,16 @@ async function main() {
   if (o.only !== undefined) await runChunk(cases);
   else {
     await runChunk(corpusCases());
+    await runChunk(labelsCorpusCases());
     for (let i = 0; i < o.cases && failures.length < o.maxFailures; i += 200) {
       if ((Date.now() - started) / 1000 > o.budget) {
         console.log(`diff-fuzz: time budget of ${o.budget}s reached`);
         break;
       }
       const chunk = [];
-      for (let j = i; j < Math.min(o.cases, i + 200); j++) chunk.push(generateCase(o.seed, j));
+      for (let j = i; j < Math.min(o.cases, i + 200); j++) {
+        chunk.push(generateCase(o.seed, j), generateLabelsCase(o.seed, j));
+      }
       await runChunk(chunk);
     }
   }
@@ -206,10 +231,12 @@ async function main() {
   for (const f of failures) {
     mkdirSync(outDir, { recursive: true });
     const min = await minimize(bin, f.r, Date.now() + 20000);
-    const name = f.c.index >= 0 ? `case-${f.c.index}` : `corpus-${-f.c.index}`;
+    const kind = f.c.writes ? "labels-" : "";
+    const name = f.c.index >= 0 ? `${kind}case-${f.c.index}` : `${kind}corpus-${-f.c.index}`;
+    const ext = f.c.writes ? "json" : "md";
     const [d] = await compare(bin, [min]);
-    writeFileSync(join(outDir, `${name}.md`), f.r.text);
-    writeFileSync(join(outDir, `${name}.min.md`), min.text);
+    writeFileSync(join(outDir, `${name}.${ext}`), f.r.text);
+    writeFileSync(join(outDir, `${name}.min.${ext}`), min.text);
     writeFileSync(join(outDir, `${name}.request.json`), JSON.stringify(min, null, 2));
     writeFileSync(join(outDir, `${name}.ts.json`), (d ?? f.diff).ts + "\n");
     writeFileSync(join(outDir, `${name}.rust.json`), (d ?? f.diff).rust + "\n");

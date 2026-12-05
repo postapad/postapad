@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.1",
+    "date": "2026-12-05",
+    "en": "The developer-only debug batch command also compares how the label definitions file is read and written. No visible change in the app.",
+    "ko": "개발자용 debug batch 명령이 라벨 정의 파일을 읽고 쓰는 결과도 비교합니다. 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-05",
     "en": "Adds developer-only `postapad debug` commands that print how a note file is read (metadata, labels, checkboxes, title) as JSON and apply a single edit, so the Rust and TypeScript note code can be compared automatically. No visible change in the app.",
