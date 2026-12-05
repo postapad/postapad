@@ -390,3 +390,41 @@ body {
   padding: 10px 14px;
   color: var(--text-muted);
 }
+
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--space-4, 16px) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: 6px 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  pointer-events: auto;
+}
+.toast-action,
+.toast-close {
+  padding: 2px 6px;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.toast-action {
+  color: var(--accent, inherit);
+  font-weight: 600;
+}
+.toast-action:hover,
+.toast-close:hover {
+  background: var(--hover);
+}

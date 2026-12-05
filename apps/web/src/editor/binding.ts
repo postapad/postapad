@@ -29,6 +29,7 @@ import {
   subscribeNotes,
 } from "../notes/store";
 import { SaveScheduler } from "../storage/save-scheduler";
+import { setSaveNow } from "./save-now";
 import type { EditorAdapter } from "./adapter";
 import { splitForEditor } from "./note-split";
 import { isCodeText } from "./code-mode";
@@ -151,6 +152,8 @@ export class NoteBinding {
     // Store actions on a note (trash, metadata) first write what is pending for it.
     setBeforeChange((id) => this.flushNow(id));
     this.offs.push(() => setBeforeChange(null));
+    setSaveNow(() => this.flushNow());
+    this.offs.push(() => setSaveNow(null));
     editor.setReadOnly(true);
     this.onStore();
   }

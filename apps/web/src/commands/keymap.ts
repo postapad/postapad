@@ -201,7 +201,6 @@ export const RESERVED_CHORDS: readonly string[] = [
   "Ctrl+G", // find next
   "Alt+ArrowUp", // editor keymap
   "Alt+ArrowDown",
-  "Mod+N", // browser window / tab / quit
   "Mod+T",
   "Mod+W",
   "Mod+Q",

@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
 import { NOTE_SORTS, type NoteSort } from "@postapad/core";
 import { getSettings } from "../settings";
-import { createCompositionTracker } from "../commands/keymap";
+import { createCompositionTracker, keyName } from "../commands/keymap";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { runCommand } from "../commands/registry";
+import { archiveWithUndo, trashWithUndo, unarchiveWithUndo } from "./commands";
 import { formatModified, type NoteEntry, type NoteView } from "./model";
 import {
   archiveNote,
@@ -284,6 +285,7 @@ function NoteList({
   );
   const [focused, setFocused] = useState<number | null>(null);
   const pendingFocus = useRef<number | null>(null);
+  const [, forceRender] = useState(0);
   const measured = useRef<{ el: Element | null; ro: ResizeObserver | null }>({
     el: null,
     ro: null,
@@ -360,10 +362,37 @@ function NoteList({
     return Number.isInteger(n) ? n : null;
   };
 
+  /** Delete moves the row's note to the trash, A toggles its archive state. Returns true when the key was used. */
+  const listAction = (e: KeyboardEvent, from: number): boolean => {
+    const entry = list[from];
+    if (!entry || (e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]"))
+      return false;
+    const key = e.key === "Delete" ? "delete" : keyName(e);
+    if (key !== "delete" && key !== "a") return false;
+    e.preventDefault();
+    if (!canWrite() || entry.trashedAt !== null) return true;
+    let run: ((id: string) => Promise<void>) | null = null;
+    if (key === "delete") run = trashWithUndo;
+    else if (!entry.readOnly) run = entry.archived ? unarchiveWithUndo : archiveWithUndo;
+    if (!run) return true;
+    // The row leaves this list: keep the keyboard on the row that takes its place.
+    const next = Math.min(from, count - 2);
+    void run(entry.id)
+      .then(() => {
+        if (next < 0) return;
+        pendingFocus.current = next;
+        setFocused(next);
+        forceRender((n) => n + 1); // the focus is applied by a render; focused may already equal next
+      })
+      .catch((err) => console.warn("note action failed", err));
+    return true;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const from = indexOf(e.target);
     if (from === null) return;
+    if (e.keyCode !== 229 && listAction(e, from)) return;
     const pageRows = Math.max(
       1,
       Math.floor((scroller.current?.clientHeight ?? viewport) / rowHeight),

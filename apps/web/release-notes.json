@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.40.0",
+    "date": "2026-12-05",
+    "en": "New keyboard shortcuts. Ctrl/Cmd+N creates a new note and puts the cursor in it. Ctrl/Cmd+S saves right now and shows a short Saved message, instead of opening the browser's save-page dialog. In the note list, Delete moves the focused note to the trash (the message has an Undo button) and A archives it or takes it out of the archive. Typing the letter A or pressing Delete while writing is unaffected. The shortcuts are shown in the File and Notes menus and in the command palette.",
+    "ko": "새 키보드 단축키가 생겼습니다. Ctrl/Cmd+N은 새 노트를 만들고 바로 입력할 수 있게 커서를 둡니다. Ctrl/Cmd+S는 브라우저의 페이지 저장 창을 여는 대신 지금 바로 저장하고 짧은 '저장했습니다' 메시지를 보여 줍니다. 노트 목록에서 Delete를 누르면 선택한 노트가 휴지통으로 가고(메시지의 되돌리기 버튼으로 취소할 수 있습니다), A를 누르면 보관하거나 보관을 해제합니다. 글을 쓰는 중에 A를 입력하거나 Delete를 눌러도 영향이 없습니다. 단축키는 파일 메뉴, 노트 메뉴, 명령 팔레트에 표시됩니다."
+  },
+  {
     "version": "0.39.0",
     "date": "2026-12-05",
     "en": "Groups in the sidebar are easier to understand. A group now opens to show the notes inside it, with a note count badge; double-click a group (or choose Show notes in this group) to list only its notes, with a breadcrumb and a Show all notes button to go back. To take a note out of a group, right-click it and choose Remove from group, or drag it onto the No group row under the group list. The note moves to the top level; nothing is deleted.",

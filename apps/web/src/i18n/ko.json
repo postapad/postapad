@@ -8,6 +8,7 @@
   "cmd.file.exportNote": "노트 내보내기 (.md)",
   "cmd.file.import": "노트 가져오기 (.md, .txt)",
   "cmd.file.newNote": "새 노트",
+  "cmd.file.save": "저장",
   "cmd.format.bold": "굵게",
   "cmd.format.bullet": "글머리 기호 목록",
   "cmd.format.check": "항목 체크/해제",
@@ -410,5 +411,11 @@
   "group.root": "그룹 없음",
   "group.root.hint": "노트를 여기에 놓으면 그룹에서 빠집니다",
   "sidebar.empty.groupHint": "모든 노트를 보거나 노트를 그룹으로 끌어다 놓으세요.",
-  "sidebar.empty.groupTitle": "이 그룹에는 노트가 없습니다"
+  "sidebar.empty.groupTitle": "이 그룹에는 노트가 없습니다",
+  "toast.archived": "보관했습니다",
+  "toast.dismiss": "닫기",
+  "toast.saved": "저장했습니다",
+  "toast.trashed": "휴지통으로 옮겼습니다",
+  "toast.unarchived": "보관을 해제했습니다",
+  "toast.undo": "되돌리기"
 }

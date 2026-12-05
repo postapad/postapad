@@ -11,6 +11,7 @@ import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
 import { LabelsDialog } from "../labels";
+import { ToastHost } from "./toast";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { HistoryDialog } from "../revisions";
 
@@ -101,6 +102,7 @@ export function Shell() {
       <SettingsDialog />
       <HistoryDialog />
       <CommandPalette />
+      <ToastHost />
     </div>
   );
 }

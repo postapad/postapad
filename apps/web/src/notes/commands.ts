@@ -1,6 +1,10 @@
 // Note commands in the shared registry (menu, palette, shortcuts). They act on the selected note.
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
+import { getBindingStatus, subscribeBinding } from "../editor/binding";
+import { getActiveEditor } from "../editor/commands";
+import { saveNow } from "../editor/save-now";
+import { showToast } from "../shell/toast";
 import {
   archiveNote,
   canWrite,
@@ -21,14 +25,86 @@ function onSelected(fn: (id: string) => Promise<unknown>): () => Promise<void> {
   };
 }
 
+/**
+ * The editor takes the new note asynchronously and is read-only until then (focus cannot land earlier): focus it
+ * once it is bound and editable. Gives up after a moment so a stalled load never steals focus later.
+ */
+function focusEditorWhenReady(id: string): void {
+  const ready = () => {
+    const st = getBindingStatus();
+    return st.id === id && st.readOnly === null;
+  };
+  // The status changes just before the editor itself becomes editable: focus on the next turn.
+  const focus = () =>
+    void setTimeout(() => {
+      const ed = getActiveEditor();
+      if (!ed) return;
+      const end = ed.getValue().length; // a new note is only its locked header: start after it
+      ed.setSelection(end, end);
+      ed.focus();
+    }, 0);
+  if (ready()) return focus();
+  let off: (() => void) | null = null;
+  const done = () => {
+    clearTimeout(timer);
+    off?.();
+  };
+  const timer = setTimeout(done, 3000);
+  off = subscribeBinding(() => {
+    if (!ready()) return;
+    done();
+    focus();
+  });
+}
+
+/** Trash with a way back: the toast offers Undo (the note is restored, nothing is ever deleted for good). */
+export async function trashWithUndo(id: string): Promise<void> {
+  await trashNote(id);
+  showToast(
+    t("toast.trashed", "Moved to trash"),
+    {
+      label: t("toast.undo", "Undo"),
+      run: () => void restoreNote(id).catch((err) => console.warn("restore failed", err)),
+    },
+    7000,
+  );
+}
+export async function archiveWithUndo(id: string): Promise<void> {
+  await archiveNote(id);
+  showToast(t("toast.archived", "Archived"), {
+    label: t("toast.undo", "Undo"),
+    run: () => void unarchiveNote(id).catch((err) => console.warn("unarchive failed", err)),
+  });
+}
+export async function unarchiveWithUndo(id: string): Promise<void> {
+  await unarchiveNote(id);
+  showToast(t("toast.unarchived", "Unarchived"), {
+    label: t("toast.undo", "Undo"),
+    run: () => void archiveNote(id).catch((err) => console.warn("archive failed", err)),
+  });
+}
+
 export function registerNoteCommands(): void {
   registerMenu({ id: NOTES_MENU, title: () => t("menu.notes", "Notes"), order: 25 });
 
   registerCommand({
     id: "file.newNote",
     title: () => t("cmd.file.newNote", "New note"),
-    run: async () => void (await createNote()),
+    shortcut: "Mod+N",
+    run: async () => {
+      focusEditorWhenReady(await createNote());
+    },
     enabled: canWrite,
+  });
+  registerCommand({
+    id: "file.save",
+    title: () => t("cmd.file.save", "Save"),
+    shortcut: "Mod+S",
+    capture: true, // also in dialogs and text fields: the browser's "save page" dialog must never open
+    run: async () => {
+      await saveNow();
+      showToast(t("toast.saved", "Saved"));
+    },
   });
   const live = () => {
     const e = selectedEntry();
@@ -37,7 +113,9 @@ export function registerNoteCommands(): void {
   registerCommand({
     id: "note.delete",
     title: () => t("cmd.note.delete", "Move note to trash"),
-    run: onSelected(trashNote),
+    shortcut: "Delete", // acts in the note list only (handled there)
+    displayOnly: true,
+    run: onSelected(trashWithUndo),
     enabled: live,
   });
   registerCommand({
@@ -49,13 +127,17 @@ export function registerNoteCommands(): void {
   registerCommand({
     id: "note.archive",
     title: () => t("cmd.note.archive", "Archive note"),
-    run: onSelected(archiveNote),
+    shortcut: "A",
+    displayOnly: true,
+    run: onSelected(archiveWithUndo),
     enabled: () => live() && !selectedEntry()!.archived && !selectedEntry()!.readOnly,
   });
   registerCommand({
     id: "note.unarchive",
     title: () => t("cmd.note.unarchive", "Unarchive note"),
-    run: onSelected(unarchiveNote),
+    shortcut: "A",
+    displayOnly: true,
+    run: onSelected(unarchiveWithUndo),
     enabled: () => live() && selectedEntry()!.archived && !selectedEntry()!.readOnly,
   });
   registerCommand({
@@ -66,7 +148,7 @@ export function registerNoteCommands(): void {
     enabled: () => live() && !selectedEntry()!.readOnly,
   });
 
-  registerMenuItems("file", ["file.newNote"]);
+  registerMenuItems("file", ["file.newNote", "file.save"]);
   registerMenuItems(NOTES_MENU, [
     "note.pin",
     "note.archive",
