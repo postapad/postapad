@@ -29,6 +29,11 @@ body {
   overflow: auto;
   background: var(--surface-2);
 }
+.sidebar-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-2);
+}
 .splitter {
   flex: none;
   width: 5px;

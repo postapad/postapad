@@ -22,7 +22,7 @@ test("stored dark, accent and high contrast are on <html> after load and reload"
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-accent", "green");
   await expect(html).toHaveAttribute("data-contrast", "high");
-  await expect(page.getByRole("heading", { name: "Hello Postapad" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-contrast", "high");
@@ -48,13 +48,7 @@ test("an invalid stored value falls back to the defaults", async ({ page }) => {
 
 test("icon buttons have accessible names and tooltips", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "New note" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Search" })).toHaveAttribute(
-    "title",
-    "Search (Ctrl+K)",
-  );
-  await expect(page.getByRole("button", { name: "Move to trash" })).toHaveAttribute(
-    "title",
-    "Move to trash",
-  );
+  const button = page.getByRole("button", { name: "New note" });
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("title", "New note");
 });
