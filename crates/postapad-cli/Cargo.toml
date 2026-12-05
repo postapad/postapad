@@ -1,0 +1,18 @@
+[package]
+name = "postapad-cli"
+description = "Postapad command line tool"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "postapad"
+path = "src/main.rs"
+
+[dependencies]
+postapad-core = { path = "../postapad-core" }
+
+[lints]
+workspace = true

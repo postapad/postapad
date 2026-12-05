@@ -51,8 +51,33 @@ jobs:
         with:
           path: apps/web/dist
 
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Same manual SHA-256 checkout as the ci job (see comment there).
+      - name: Checkout (sha256 object format)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${AUTH#AUTHORIZATION: basic }"
+          git -c "http.extraheader=${AUTH}" fetch --quiet --depth=1 origin "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
   deploy:
-    needs: ci
+    needs: [ci, rust]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

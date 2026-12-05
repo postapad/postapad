@@ -1,0 +1,22 @@
+# cargo-deny policy. License allowlist mirrors the npm runtime policy (MIT-compatible permissive).
+# Extending it needs maintainer approval; copyleft is never allowed without it.
+[graph]
+all-features = true
+
+[licenses]
+allow = ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

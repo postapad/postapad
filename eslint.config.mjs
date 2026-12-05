@@ -5,7 +5,15 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", "samples/**", "fixtures/**"],
+    ignores: [
+      "**/dist/**",
+      "**/coverage/**",
+      "**/node_modules/**",
+      "samples/**",
+      "fixtures/**",
+      "crates/**",
+      "target/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

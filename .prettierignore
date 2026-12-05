@@ -10,3 +10,7 @@ fixtures/
 
 # Docs are formatted in their own change, not together with code changes.
 docs/
+
+# Rust workspace (formatted by rustfmt).
+crates/
+target/

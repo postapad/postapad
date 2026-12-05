@@ -3,3 +3,6 @@ fixtures/** -text
 *.png binary
 *.jpg binary
 *.woff2 binary
+*.rs text eol=lf
+*.toml text eol=lf
+Cargo.lock text eol=lf

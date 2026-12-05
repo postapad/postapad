@@ -11,7 +11,17 @@ Markdown note editor, local-first PWA (MIT). npm workspaces monorepo.
 ## Commands (repo root)
 
 - `npm run typecheck`, `npm test`, `npm run build`. Run all three before committing.
-- Lint and e2e scripts arrive later; run them once they exist.
+- Also `npm run lint` and `npm run format:check`; e2e via `npm run test:e2e`.
+
+## Rust
+
+Cargo workspace in `crates/` (`postapad-core`, `postapad-cli` builds the `postapad` binary). Toolchain is pinned in `rust-toolchain.toml`.
+
+- Checks: `npm run rust:check` (fmt, clippy `-D warnings`, test, all `--locked`), plus `cargo deny check` (license/advisory/source gate, `deny.toml`).
+- Every crate has `#![forbid(unsafe_code)]`; workspace lints enforce it. Libraries use `thiserror`, binaries `anyhow`; never log note content or secrets.
+- Rust logic that mirrors TypeScript (format, parsers) must pass the same `fixtures/` corpus; change both in one PR.
+- Dependencies: permissive licenses only (allowlist in `deny.toml`); report name, version, license, crate, reason. Crates are `publish = false`.
+- Each worktree has its own `target/`; do not share `CARGO_TARGET_DIR` between parallel agents.
 
 ## Code boundaries
 
