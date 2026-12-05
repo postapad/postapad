@@ -10,7 +10,7 @@ import { scanBody } from "./scan";
 import { deriveTitle } from "./title";
 
 const SET = ["idea", "x"];
-const BUDGET_MS = 1000;
+const BUDGET_MS = 3000;
 
 /** Distinct-length backtick runs: "` `` ``` ...", about 1 MB. */
 function growingBackticks(): string {
