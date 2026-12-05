@@ -34,6 +34,11 @@ export interface EditorAdapter {
   getMode(): EditorMode;
   setMode(mode: EditorMode): void;
   setReadOnly(readOnly: boolean): void;
+  /**
+   * Protect the start of the document (BOM + frontmatter): no edit may touch the first `prefix` characters of the
+   * text as given to setValue ("" removes the protection). setValue clears it; call this after every setValue.
+   */
+  setLockedPrefix(prefix: string): void;
   /** Defined labels (name + colour role) drawn as chips in Formatted mode. Display only: never changes the text. */
   setLabelDefs(defs: readonly { name: string; color: string }[]): void;
   /** Accessible name and placeholder text (they follow the UI language). */

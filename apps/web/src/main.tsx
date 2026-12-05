@@ -8,7 +8,8 @@ import "./shell/shell.css";
 import { registerBuiltinCommands } from "./commands/builtin";
 import { registerEditorCommands } from "./editor/commands";
 import { installShortcutLayer } from "./commands/listener";
-import { registerNoteCommands, startNotes } from "./notes";
+import { registerNoteCommands } from "./notes";
+import { startSession } from "./notes/session";
 import { registerViewCommands } from "./views";
 import { registerLabelCommands } from "./labels";
 import { registerIoCommands } from "./io";
@@ -21,7 +22,8 @@ registerBuiltinCommands();
 registerNoteCommands();
 registerViewCommands();
 registerIoCommands();
-void startNotes();
+const started = startSession();
+void started;
 registerEditorCommands();
 registerLabelCommands();
 installShortcutLayer();
@@ -29,9 +31,10 @@ startPwa();
 
 render(<Shell />, document.getElementById("app")!);
 
-// Production builds made for the browser tests (VITE_E2E=1) expose a small hook; normal builds drop it.
+// Production builds made for the browser tests (VITE_E2E=1) expose a small hook (once the notes are loaded);
+// normal builds drop it.
 if (import.meta.env.VITE_E2E)
-  import("./notes/testHook").then(
-    (m) => m.installTestHook(),
+  Promise.all([import("./notes/testHook"), started]).then(
+    ([m]) => m.installTestHook(),
     () => undefined, // a reload can abort the chunk load
   );

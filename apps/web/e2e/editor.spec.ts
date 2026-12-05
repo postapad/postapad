@@ -38,6 +38,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(content(page)).toBeVisible();
   await page.waitForFunction(() => "__postapadEditor" in window);
+  // The editor is bound to stored notes: open a fresh note to type into.
+  await page.getByTestId("new-note").click();
+  await expect(content(page)).toHaveAttribute("contenteditable", "true");
 });
 
 test("CodeMirror styles load under the CSP (constructable stylesheet, no inline <style>)", async ({

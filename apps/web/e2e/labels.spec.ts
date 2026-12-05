@@ -30,6 +30,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(content(page)).toBeVisible();
   await page.waitForFunction(() => "__postapadEditor" in window);
+  // The editor is bound to stored notes: open a fresh note to type into.
+  await page.getByTestId("new-note").click();
+  await expect(content(page)).toHaveAttribute("contenteditable", "true");
 });
 
 test("Ctrl+Shift+1 inserts the first label, shown as a chip once the caret leaves it", async ({

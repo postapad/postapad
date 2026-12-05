@@ -1,0 +1,241 @@
+// The editor bound to stored notes: autosave, reload, recovery, conflicts, second tab, composition.
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+interface Store {
+  ids(): string[];
+  text(id: string): Promise<string>;
+  setBody(id: string, body: string): Promise<void>;
+  pin(id: string, pinned: boolean): Promise<void>;
+}
+interface Ed {
+  getValue(): string;
+}
+const stored = (page: Page, id: string) =>
+  page.evaluate(
+    (i) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.text(i),
+    id,
+  );
+const setBody = (page: Page, id: string, body: string) =>
+  page.evaluate(
+    ([i, b]) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.setBody(i!, b!),
+    [id, body],
+  );
+const ids = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.ids());
+const editorValue = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __postapadEditor: Ed }).__postapadEditor.getValue());
+const content = (page: Page) => page.locator(".editor-host .cm-content");
+const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 30 });
+const body = (full: string) => full.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+
+async function open(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
+  });
+  await page.goto("/");
+  await page.waitForFunction(() => "__postapadTest" in globalThis && "__postapadEditor" in window);
+}
+async function newNote(page: Page): Promise<string> {
+  const before = (await ids(page)).length;
+  await page.getByTestId("new-note").click();
+  await expect(content(page)).toHaveAttribute("contenteditable", "true");
+  await expect.poll(async () => (await ids(page)).length).toBe(before + 1);
+  return (await ids(page)).find((i) => i)!;
+}
+const waitSaved = (page: Page, id: string, text: string) =>
+  expect.poll(async () => body(await stored(page, id))).toBe(text);
+
+test("typed text (Korean included) survives a reload byte-exact", async ({ page }) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "안녕하세요 Hello");
+  await waitSaved(page, id, "안녕하세요 Hello");
+  const full = await stored(page, id);
+  expect(full.startsWith("---\n")).toBe(true);
+  expect(await editorValue(page)).toBe("안녕하세요 Hello"); // (the hook shows the body)
+  await page.reload();
+  await page.waitForFunction(() => "__postapadTest" in globalThis && "__postapadEditor" in window);
+  await page.getByTestId("note-row").first().click();
+  await expect.poll(() => editorValue(page)).toBe("안녕하세요 Hello");
+  expect(await stored(page, id)).toBe(full);
+});
+
+test("the frontmatter is locked: typing, Backspace and Delete cannot reach it", async ({
+  page,
+}) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "abc");
+  await waitSaved(page, id, "abc");
+  const full = await stored(page, id);
+  await page.keyboard.press("ControlOrMeta+Home");
+  await type(page, "zzz"); // the caret is at the very start: inside the protected block
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(800);
+  const now = await stored(page, id);
+  expect(now.slice(0, now.length - body(now).length)).toBe(full.slice(0, full.length - 3));
+  expect(now.startsWith("---\n")).toBe(true);
+  expect(await editorValue(page)).toBe(body(now));
+});
+
+// New lines use the note's first line ending (the LF frontmatter); existing CRLF lines stay as they are.
+test("CRLF text is kept byte-exact when edited", async ({ page }) => {
+  await open(page);
+  const id = await newNote(page);
+  await setBody(page, id, "a\r\n한글\r\n"); // stored text with Windows line endings
+  await expect.poll(() => editorValue(page)).toBe("a\r\n한글\r\n");
+  await content(page).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await type(page, "z");
+  await page.keyboard.press("Enter");
+  await type(page, "y");
+  await waitSaved(page, id, "a\r\n한글\r\nz\ny");
+  await page.reload();
+  await page.waitForFunction(() => "__postapadTest" in globalThis && "__postapadEditor" in window);
+  await page.getByTestId("note-row").first().click();
+  await expect.poll(() => editorValue(page)).toBe("a\r\n한글\r\nz\ny");
+});
+
+test("pagehide flushes before the debounce", async ({ page }) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "quick");
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect.poll(async () => body(await stored(page, id)), { timeout: 400 }).toBe("quick");
+});
+
+test("a metadata change while editing is merged without a dialog", async ({ page }) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "abc");
+  await page.evaluate(
+    (i) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.pin(i, true),
+    id,
+  );
+  await type(page, "def");
+  await waitSaved(page, id, "abcdef");
+  expect(await stored(page, id)).toContain("pinned: true");
+  await expect(page.getByTestId("banner-conflict")).toHaveCount(0);
+});
+
+for (const [name, at, expected] of [
+  ["text typed just before a crash is restored in place", "now", "recovered text"],
+  ["text older than a newer stored version is saved as a new note", "old", "stale text"],
+] as const) {
+  test(name, async ({ page }) => {
+    await open(page);
+    const id = await newNote(page);
+    await content(page).click();
+    await type(page, "base");
+    await waitSaved(page, id, "base");
+    const full = await stored(page, id);
+    const text = full.slice(0, full.length - "base".length) + expected;
+    await page.evaluate(
+      ([i, t, when]) =>
+        localStorage.setItem(
+          `postapad:pending:${i}`,
+          JSON.stringify({ text: t, at: when === "old" ? 1 : Date.now() + 1000 }),
+        ),
+      [id, text, at],
+    );
+    await page.reload();
+    await page.waitForFunction(() => "__postapadTest" in globalThis);
+    if (at === "now") {
+      await expect.poll(async () => body(await stored(page, id))).toBe(expected);
+      expect(await ids(page)).toHaveLength(1);
+    } else {
+      await expect.poll(async () => (await ids(page)).length).toBe(2);
+      expect(body(await stored(page, id))).toBe("base");
+      const copy = (await ids(page)).find((i) => i !== id)!;
+      expect(body(await stored(page, copy))).toBe(expected);
+    }
+    await expect(page.getByTestId("banner-recovery")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.length)).toBeLessThan(99);
+    expect(
+      await page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id),
+    ).toBeNull();
+  });
+}
+
+async function conflictSetup(page: Page, context: import("@playwright/test").BrowserContext) {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "base");
+  await waitSaved(page, id, "base");
+  const other = await context.newPage();
+  await open(other);
+  await type(page, "X"); // pending (500 ms debounce)...
+  await setBody(other, id, "their body"); // ...and the other tab writes first
+  await expect(page.getByTestId("banner-conflict")).toBeVisible();
+  expect(body(await stored(page, id))).toBe("their body"); // nothing was overwritten
+  expect(await editorValue(page)).toBe("baseX"); // nothing was dropped
+  await expect(content(page)).toHaveAttribute("contenteditable", "false");
+  return { id, other };
+}
+
+test("conflict: keep my version saves the other one as a new note", async ({ page, context }) => {
+  const { id } = await conflictSetup(page, context);
+  await page.getByTestId("conflict-keep-mine").click();
+  await expect.poll(async () => body(await stored(page, id))).toBe("baseX");
+  await expect.poll(async () => (await ids(page)).length).toBe(2);
+  const copy = (await ids(page)).find((i) => i !== id)!;
+  expect(body(await stored(page, copy))).toBe("their body");
+  await expect(page.getByTestId("banner-conflict")).toHaveCount(0);
+});
+
+test("conflict: load the other version saves mine as a new note", async ({ page, context }) => {
+  const { id } = await conflictSetup(page, context);
+  await page.getByTestId("conflict-load-theirs").click();
+  await expect.poll(() => editorValue(page)).toBe("their body");
+  await expect.poll(async () => (await ids(page)).length).toBe(2);
+  const copy = (await ids(page)).find((i) => i !== id)!;
+  expect(body(await stored(page, copy))).toBe("baseX");
+  expect(body(await stored(page, id))).toBe("their body");
+  await expect(page.getByTestId("banner-conflict")).toHaveCount(0);
+});
+
+test("a second tab is read-only until the first one closes", async ({ page, context }) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "mine");
+  await waitSaved(page, id, "mine");
+  const second = await context.newPage();
+  await open(second);
+  await expect(second.getByTestId("banner-other-tab")).toBeVisible();
+  await second.getByTestId("note-row").first().click();
+  await expect(content(second)).toHaveAttribute("contenteditable", "false");
+  await expect.poll(() => editorValue(second)).toBe("mine");
+  await page.close();
+  await expect(second.getByTestId("banner-other-tab")).toHaveCount(0);
+  await expect(content(second)).toHaveAttribute("contenteditable", "true");
+});
+
+test("autosave waits for an IME composition to end", async ({ page }) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  const fire = (type: string) =>
+    page.evaluate(
+      (t) =>
+        document
+          .querySelector(".editor-host .cm-content")!
+          .dispatchEvent(new CompositionEvent(t, { bubbles: true, data: "" })),
+      type,
+    );
+  await fire("compositionstart");
+  await page.keyboard.insertText("한");
+  await page.waitForTimeout(650); // past the 500 ms debounce
+  expect(body(await stored(page, id))).toBe(""); // not saved mid-composition
+  await fire("compositionend");
+  await waitSaved(page, id, "한");
+});

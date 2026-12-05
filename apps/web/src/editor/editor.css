@@ -341,3 +341,28 @@
 .cm-formatted .cm-md-label-gray {
   --chip: var(--label-gray);
 }
+
+.editor-banners {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+.editor-banner {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.editor-banner p {
+  margin: 0 0 var(--space-1);
+}
+.editor-banner--warn {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.editor-banner-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}

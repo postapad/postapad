@@ -152,16 +152,18 @@ async function loadAll(): Promise<void> {
 /** Create the backend, index its notes and follow its changes. Safe to call twice. */
 export function startNotes(custom?: StorageBackend): Promise<void> {
   if (startPromise) return startPromise;
-  backend = custom ?? createBackend();
-  unwatch = backend.watch((ev) => {
-    if (ev.kind === "note") {
-      if (ev.change === "purged") {
-        entries.delete(ev.id);
-        publish();
-      } else void refreshOne(ev.id);
-    } else if (ev.kind === "reset") void loadAll();
-  });
-  startPromise = loadAll();
+  startPromise = (async () => {
+    backend = custom ?? (await createBackend());
+    unwatch = backend.watch((ev) => {
+      if (ev.kind === "note") {
+        if (ev.change === "purged") {
+          entries.delete(ev.id);
+          publish();
+        } else void refreshOne(ev.id);
+      } else if (ev.kind === "reset") void loadAll();
+    });
+    await loadAll();
+  })();
   return startPromise;
 }
 
@@ -199,6 +201,15 @@ export async function openNote(id: string): Promise<NoteRecord | null> {
 }
 export function closeNote(): void {
   if (state.selectedId !== null) publish({ selectedId: null });
+}
+/** The full stored record (text, rev, trash state, read-only reason), or null when the note does not exist. */
+export async function readNote(id: string): Promise<NoteRecord | null> {
+  try {
+    return await getBackend().read(id);
+  } catch (err) {
+    if (err instanceof StorageError && err.code === "not-found") return null;
+    throw err;
+  }
 }
 export async function getText(id: string): Promise<{ text: string; rev: string }> {
   const rec = await getBackend().read(id);

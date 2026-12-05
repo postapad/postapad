@@ -1,11 +1,13 @@
 // Editor pane: mode switch ("Markdown | Formatted"), formatting toolbar and the editor. CodeMirror is loaded
-// lazily (its own chunk; still precached for offline use). Until notes exist the pane holds an unsaved scratch
-// document, and says so.
+// lazily (its own chunk; still precached for offline use). The editor is bound to the selected stored note
+// (binding.ts); the pane shows what the binding reports (read-only reasons, conflicts, save problems).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
 import { getSettings } from "../settings";
+import { NoteBinding, getBindingStatus } from "./binding";
+import { EditorBanners } from "./EditorBanners";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
@@ -50,7 +52,10 @@ export function EditorPane() {
           label: editorLabel(),
           placeholder: editorPlaceholder(),
           mode: getSettings().editorMode,
-          onKeyDown: createTypingKeyHandler({ mac: isMac, readOnly: () => false }),
+          onKeyDown: createTypingKeyHandler({
+            mac: isMac,
+            readOnly: () => getBindingStatus().readOnly !== null,
+          }),
         });
         setActiveEditor(ed);
         // Browser-test builds only (VITE_E2E=1): dead code, and no chunk, in a normal build.
@@ -73,6 +78,18 @@ export function EditorPane() {
       ed?.destroy();
     };
   }, []);
+
+  // Bind the editor to the selected note for as long as it lives.
+  const [binding, setBinding] = useState<NoteBinding | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    const b = new NoteBinding(editor);
+    setBinding(b);
+    return () => {
+      setBinding(null);
+      b.dispose();
+    };
+  }, [editor]);
 
   // Settings -> editor mode; UI language -> label and placeholder.
   useEffect(() => editor?.setMode(mode), [editor, mode]);
@@ -116,10 +133,8 @@ export function EditorPane() {
     <div class="editor-wrap">
       <div class="editor-head">
         <h1 class="editor-title">{t("app.welcome", "Welcome to {name}", { name: "Postapad" })}</h1>
-        <p class="editor-note" data-testid="scratch-note">
-          {t("editor.scratchNote", "Scratch pad: this text is not saved yet.")}
-        </p>
       </div>
+      <EditorBanners binding={binding} />
       <div
         class="editor-toolbar"
         role="toolbar"

@@ -99,6 +99,16 @@ export class CmEditor implements EditorAdapter {
         baseExtensions(),
         highlightSpecialChars(), // a foreign line ending inside a line stays visible as a marker, never lost
         highlightActiveLine(),
+        // Frontmatter protection: a transaction that changes anything before lockTo is cancelled as a whole
+        // (typing, paste, commands, undo alike). Edits at lockTo or later - the body - pass.
+        EditorState.transactionFilter.of((tr) => {
+          if (!tr.docChanged || this.lockTo === 0) return tr;
+          let touches = false;
+          tr.changes.iterChangedRanges((fromA) => {
+            if (fromA < this.lockTo) touches = true;
+          });
+          return touches ? [] : tr;
+        }),
         labelsExtension(this.labelDefs),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
@@ -154,6 +164,7 @@ export class CmEditor implements EditorAdapter {
   }
 
   setValue(text: string): void {
+    this.lockTo = 0;
     this.view.setState(this.makeState(text)); // fresh state: own line separator, empty undo history
   }
 
@@ -207,6 +218,14 @@ export class CmEditor implements EditorAdapter {
     if (mode === this.mode || this.destroyed) return;
     this.mode = mode;
     this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(mode)) });
+  }
+
+  private lockTo = 0;
+
+  setLockedPrefix(prefix: string): void {
+    const sep = this.view.state.lineBreak;
+    const parts = prefix.split(sep);
+    this.lockTo = parts.reduce((n, p) => n + p.length, 0) + (parts.length - 1);
   }
 
   setReadOnly(ro: boolean): void {

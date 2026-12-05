@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.14.0",
+    "date": "2026-12-05",
+    "en": "Your notes are now saved on this device. The editor opens the note you select and saves as you type (and when you switch notes or leave the page), so text survives reloads, including Korean and Windows line endings. The note header (the part between the --- lines) is protected in the editor: typing, Select all and paste change only the text below it. Saving never interrupts Korean or other IME input. If the page closes before a save finishes, the text is recovered at the next start; when the saved note changed in the meantime it is kept as a new note instead. If a note is changed elsewhere while you edit, you choose which version stays and the other is saved as a new note. Notes in the Trash open read-only. A second tab opens read-only (note actions and import are off there) while another one is open, and becomes editable with the latest text when that tab closes. The browser is asked to keep your data when you first save.",
+    "ko": "이제 노트가 이 기기에 저장됩니다. 편집기는 선택한 노트를 열고 입력하는 동안(그리고 노트를 바꾸거나 페이지를 떠날 때) 저장하므로, 한글과 Windows 줄 끝을 포함한 텍스트가 새로 고침 후에도 유지됩니다. 노트 머리말(--- 줄 사이 부분)은 편집기에서 보호되어, 입력·모두 선택·붙여넣기는 그 아래 텍스트만 바꿉니다. 저장이 한글 등 IME 입력을 방해하지 않습니다. 저장이 끝나기 전에 페이지가 닫히면 다음 시작 때 텍스트를 복구하며, 그 사이 저장된 노트가 바뀌었다면 새 노트로 보관합니다. 편집하는 동안 노트가 다른 곳에서 바뀌면 남길 버전을 선택하고 다른 버전은 새 노트로 저장됩니다. 휴지통의 노트는 읽기 전용으로 열립니다. 다른 탭이 열려 있으면 두 번째 탭은 읽기 전용(노트 작업과 가져오기 꺼짐)으로 열리고, 그 탭을 닫으면 최신 텍스트로 편집할 수 있게 됩니다. 처음 저장할 때 브라우저에 데이터 보존을 요청합니다."
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-05",
     "en": "Label definitions now belong to your notes instead of this browser: they are saved with the notes as .postapad/labels.json, kept after a reload, and included in Export all. Labels you defined before are copied over once (the old copy is kept). If the label file cannot be read, the app shows a warning and the default labels and leaves the file untouched. Importing never treats files from .postapad or other hidden folders as notes.",

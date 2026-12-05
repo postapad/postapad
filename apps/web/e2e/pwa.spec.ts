@@ -52,24 +52,30 @@ test("service worker registers, caches the app and the page reloads offline", as
   await context.setOffline(false);
 });
 
-test("persistent storage is requested once", async ({ page }) => {
+test("persistent storage is requested once, at the first note save", async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __persistCalls: number };
     w.__persistCalls = 0;
-    if (navigator.storage) {
-      navigator.storage.persisted = async () => false;
-      navigator.storage.persist = async () => {
+    // On the prototype: WebKit may hand out a fresh wrapper for navigator.storage, dropping own properties.
+    if (typeof StorageManager !== "undefined") {
+      StorageManager.prototype.persisted = async () => false;
+      StorageManager.prototype.persist = async () => {
         w.__persistCalls++;
         return true;
       };
     }
   });
   await page.goto("/");
-  await expect
-    .poll(() =>
-      page.evaluate(() => (window as unknown as { __persistCalls: number }).__persistCalls),
-    )
-    .toBe(1);
+  const calls = () =>
+    page.evaluate(() => (window as unknown as { __persistCalls: number }).__persistCalls);
+  await page.waitForTimeout(300);
+  expect(await calls()).toBe(0); // nothing saved yet
+  await page.getByTestId("new-note").click();
+  const cm = page.locator(".editor-host .cm-content");
+  await expect(cm).toHaveAttribute("contenteditable", "true");
+  await cm.click();
+  await page.keyboard.type("hello", { delay: 30 });
+  await expect.poll(calls).toBe(1);
   await page.reload();
   expect(
     await page.evaluate(() => (window as unknown as { __persistCalls: number }).__persistCalls),
