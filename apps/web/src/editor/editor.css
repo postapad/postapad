@@ -342,6 +342,46 @@
   --chip: var(--label-gray);
 }
 
+/* ---- Full mode (WYSIWYG): every marker hidden; Formatted-mode styles apply too (.cm-formatted) ---- */
+.cm-full .cm-full-meta {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.cm-full .cm-md-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.cm-full .cm-full-table {
+  border-collapse: collapse;
+  margin: var(--space-1) 0;
+}
+.cm-full .cm-full-table th,
+.cm-full .cm-full-table td {
+  border: var(--border-w) solid var(--border-strong);
+  padding: 0.15rem 0.5rem;
+  min-width: 3rem;
+}
+.cm-full .cm-full-table th {
+  font-weight: 700;
+  background: var(--surface-3);
+}
+.cm-full .cm-full-table [data-align="right"] {
+  text-align: right;
+}
+.cm-full .cm-full-table [data-align="center"] {
+  text-align: center;
+}
+.cm-full .cm-full-cell {
+  display: inline-block;
+  min-width: 100%;
+  outline: none;
+}
+.cm-full .cm-full-cell:focus {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+
 .editor-banners {
   flex: none;
   display: flex;

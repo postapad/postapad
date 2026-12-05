@@ -1,16 +1,16 @@
-// Editor pane: mode switch ("Markdown | Formatted"), formatting toolbar and the editor. CodeMirror is loaded
+// Editor pane: mode switch ("Markdown | Formatted | WYSIWYG"), formatting toolbar and the editor. CodeMirror is loaded
 // lazily (its own chunk; still precached for offline use). The editor is bound to the selected stored note
 // (binding.ts); the pane shows what the binding reports (read-only reasons, conflicts, save problems).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
-import { getSettings } from "../settings";
 import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
+import { getEditorMode } from "./mode";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
 import "./editor.css";
@@ -35,7 +35,7 @@ const editorPlaceholder = () => t("editor.placeholder", "Start writing…");
 export function EditorPane() {
   useLang();
   useCommandState();
-  const mode = getSettings().editorMode;
+  const mode = getEditorMode();
   const host = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<EditorAdapter | null>(null);
   const [failed, setFailed] = useState(false);
@@ -51,7 +51,7 @@ export function EditorPane() {
         ed = new CmEditor(host.current, {
           label: editorLabel(),
           placeholder: editorPlaceholder(),
-          mode: getSettings().editorMode,
+          mode: getEditorMode(),
           onKeyDown: createTypingKeyHandler({
             mac: isMac,
             readOnly: () => getBindingStatus().readOnly !== null,
@@ -144,6 +144,7 @@ export function EditorPane() {
         <div class="seg" role="group" aria-label={t("editor.mode", "Editor mode")}>
           {modeButton("markdown", t("editor.mode.markdown", "Markdown"))}
           {modeButton("formatted", t("editor.mode.formatted", "Formatted"))}
+          {modeButton("full", t("editor.mode.full", "WYSIWYG"))}
         </div>
         <span class="editor-toolbar-sep" aria-hidden="true" />
         {TOOLBAR.map((item, i) => {

@@ -1,16 +1,15 @@
-// Dev-only page for trying the full-WYSIWYG prototype (served by `npm run dev` at /spikes/wysiwyg/; not part of
-// the production build, which has index.html as its only entry). The real editor (CmEditor, the shared typing
-// keys) runs in Markdown mode and the full-mode extensions are appended to its state, so nothing in the
-// production editor changes. The panel below the editor shows the stored text with line endings made visible.
+// Dev-only page for trying full WYSIWYG (served by `npm run dev` at /spikes/wysiwyg/; not part of the production
+// build, which has index.html as its only entry). The real editor (CmEditor, the shared typing keys) runs in its
+// full mode, with the prototype edit rules appended to its state. The panel below the editor shows the stored text
+// with line endings made visible.
 import "../../styles/tokens.css";
 import "../../styles/ui.css";
 import "../editor.css";
-import "./full.css";
 import { StateEffect } from "@codemirror/state";
 import { CmEditor } from "../cm-editor";
 import { createTypingKeyHandler } from "../typing-keys";
-import { fullModeExtensions } from "./full-extension";
-import { WYSIWYG_CORPUS } from "./corpus";
+import { prototypeEditRules } from "./full-extension";
+import { WYSIWYG_CORPUS } from "../full/corpus";
 
 interface SpikeApi {
   get(): string;
@@ -30,7 +29,7 @@ const pick = document.getElementById("case") as HTMLSelectElement;
 const editor = new CmEditor(host, {
   label: "Note",
   placeholder: "",
-  mode: "markdown",
+  mode: "full",
   onKeyDown: createTypingKeyHandler({
     mac: () => /Mac/.test(navigator.platform),
     readOnly: () => false,
@@ -42,8 +41,10 @@ const show = () => {
 };
 
 function set(text: string): void {
-  editor.setValue(text); // fresh state (own line endings), then the full-mode view on top
-  editor.view.dispatch({ effects: StateEffect.appendConfig.of(fullModeExtensions()) });
+  editor.setValue(text); // fresh state (own line endings), then the prototype edit rules on top
+  editor.view.dispatch({
+    effects: StateEffect.appendConfig.of(prototypeEditRules(() => editor.isComposing())),
+  });
   show();
 }
 

@@ -141,6 +141,9 @@ const labelsState = StateField.define<readonly LabelStyle[]>({
     return v;
   },
 });
+/** The defined label set of `state` (empty when the editor has none). */
+export const labelDefsOf = (state: EditorState): readonly LabelStyle[] =>
+  state.field(labelsState, false) ?? [];
 /** The label set as editor state, with its initial value (a document switch keeps the set). */
 export const labelsExtension = (initial: readonly LabelStyle[]): Extension =>
   labelsState.init(() => initial);

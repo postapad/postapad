@@ -63,16 +63,6 @@ export function splitText(text: string): { lines: string[]; endings: LineEnding[
   return { lines, endings };
 }
 
-/**
- * Legacy: a state that splits lines on the FIRST line ending of `text` only (other endings stay inside lines).
- * Kept for the full-WYSIWYG prototype's tests; the editor uses documentFor().
- */
-export function lineSeparatorFor(text: string): Extension {
-  const i = text.search(/[\r\n]/);
-  const sep = i < 0 || text.charAt(i) === "\n" ? "\n" : text.charAt(i + 1) === "\n" ? "\r\n" : "\r";
-  return EditorState.lineSeparator.of(sep);
-}
-
 /** `text` as the editor shows it: every line break as one "\n". */
 export function toLineView(text: string): string {
   return text.replace(/\r\n?/g, "\n");

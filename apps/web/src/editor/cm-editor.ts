@@ -1,11 +1,12 @@
-// CodeMirror 6 behind the EditorAdapter interface. One instance serves both modes: "Markdown" (source with syntax
-// classes) and "Formatted" (live preview), switched by reconfiguring a compartment, so a mode switch never
-// touches the document.
+// CodeMirror 6 behind the EditorAdapter interface. One instance serves every mode: "Markdown" (source with syntax
+// classes), "Formatted" (live preview) and "Full" (full WYSIWYG, full/), switched by reconfiguring a compartment,
+// so a mode switch never touches the document.
 //
 // Data safety: the state keeps the exact ending of every line break beside the document (doc-text.ts), getValue()
 // joins the lines with them, and every programmatic edit goes through editToChanges(), so the stored text changes
 // only by the user's edit and new lines take the line ending of the region they are typed in.
-// IME: decorations are mapped (not rebuilt) while composing; commands wait for commitComposition() first.
+// IME: decorations are mapped (not rebuilt) while composing (one composition flag per instance, shared by the
+// Formatted and Full fields); commands and mode switches wait for commitComposition() first.
 import "./cm-styles"; // before any EditorView exists: CodeMirror CSS via constructable stylesheets (CSP)
 import { Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import {
@@ -35,6 +36,8 @@ import {
   toLineView,
   viewText,
 } from "./doc-text";
+import { fullModeExtensions, fullModeField } from "./full/full-extension";
+import { TABLE_CELL_CLASS } from "./full/table-widget";
 
 export interface CmEditorOptions {
   label: string;
@@ -46,10 +49,14 @@ export interface CmEditorOptions {
 
 const COMPOSITION_FALLBACK_MS = 300;
 
+const inTableCell = (el: EventTarget | null): boolean =>
+  el instanceof Element && el.closest(`.${TABLE_CELL_CLASS}`) !== null;
+
 export class CmEditor implements EditorAdapter {
   readonly view: EditorView;
   private readonly ctx: PreviewCtx = { composing: false };
   private readonly preview;
+  private readonly full;
   private readonly modeComp = new Compartment();
   private readonly readOnlyComp = new Compartment();
   private readonly labelComp = new Compartment();
@@ -68,6 +75,7 @@ export class CmEditor implements EditorAdapter {
   ) {
     this.mode = opts.mode;
     this.preview = previewField(this.ctx);
+    this.full = fullModeField(this.ctx);
     this.view = new EditorView({ parent, state: this.makeState("") });
     const on = <K extends keyof HTMLElementEventMap>(
       target: HTMLElement,
@@ -81,7 +89,8 @@ export class CmEditor implements EditorAdapter {
     const content = this.view.contentDOM;
     if (opts.onKeyDown) {
       const handler = opts.onKeyDown;
-      on(this.view.dom, "keydown", (e) => handler(e, this), true);
+      // Keys typed inside a full-mode table cell belong to the cell, not to the editor's selection.
+      on(this.view.dom, "keydown", (e) => !inTableCell(e.target) && handler(e, this), true);
     }
     on(content, "compositionstart", () => {
       this.ctx.composing = true;
@@ -94,9 +103,16 @@ export class CmEditor implements EditorAdapter {
   }
 
   private modeExtensions(mode: EditorMode) {
-    return mode === "formatted"
-      ? [this.preview, EditorView.editorAttributes.of({ class: "cm-formatted" })]
-      : [];
+    if (mode === "formatted")
+      return [this.preview, EditorView.editorAttributes.of({ class: "cm-formatted" })];
+    if (mode === "full") return fullModeExtensions(this.full);
+    return [];
+  }
+
+  /** Write back a full-mode table cell being edited (its text reaches the document on blur). */
+  private commitCell(): void {
+    const el = this.view.dom.ownerDocument.activeElement;
+    if (inTableCell(el) && this.view.dom.contains(el)) (el as HTMLElement).blur();
   }
 
   private makeState(text: string): EditorState {
@@ -218,6 +234,7 @@ export class CmEditor implements EditorAdapter {
 
   setMode(mode: EditorMode): void {
     if (mode === this.mode || this.destroyed) return;
+    this.commitCell(); // the cell's text goes into the document before its widget is removed
     this.mode = mode;
     this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(mode)) });
   }
@@ -239,6 +256,7 @@ export class CmEditor implements EditorAdapter {
 
   setReadOnly(ro: boolean): void {
     if (ro === this.readOnly || this.destroyed) return;
+    if (ro) this.commitCell(); // still editable: the cell's text is the user's edit
     this.readOnly = ro;
     this.view.dispatch({ effects: this.readOnlyComp.reconfigure(this.readOnlyExtensions(ro)) });
   }

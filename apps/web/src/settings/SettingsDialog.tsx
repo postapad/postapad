@@ -2,14 +2,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { LANGS, setLang, t, useLang, type Lang } from "../i18n";
 import {
   ACCENT_IDS,
-  EDITOR_MODES,
   FILENAME_MODES,
   FONT_SCALE_STEPS,
   NOTE_SORTS,
   THEME_MODES,
   UI_SCALES,
   type AccentId,
-  type EditorModeSetting,
   type FilenameMode,
   type NoteSort,
   type ThemeMode,
@@ -17,6 +15,8 @@ import {
 import { getSettings, setSettings, subscribeSettings } from "./store";
 import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
 import { uiScaleAvailable } from "./apply";
+import { EDITOR_MODES, type EditorMode } from "../editor/adapter";
+import { getEditorMode, saveEditorMode } from "../editor/mode";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -49,10 +49,12 @@ const sortName = (v: NoteSort): string =>
     : v === "created"
       ? t("settings.sort.created", "Created")
       : t("settings.sort.title", "Title");
-const editorName = (v: EditorModeSetting): string =>
-  v === "formatted"
-    ? t("settings.editor.formatted", "Formatted (live preview)")
-    : t("settings.editor.markdown", "Markdown source");
+const editorName = (v: EditorMode): string =>
+  v === "full"
+    ? t("settings.editor.full", "WYSIWYG (no Markdown marks)")
+    : v === "formatted"
+      ? t("settings.editor.formatted", "Formatted (live preview)")
+      : t("settings.editor.markdown", "Markdown source");
 const filenameName = (v: FilenameMode): string => {
   switch (v) {
     case "title":
@@ -209,10 +211,10 @@ export function SettingsDialog() {
             <SelectRow
               id="settings-editor"
               label={t("settings.editorMode", "Editor view")}
-              value={s.editorMode}
+              value={getEditorMode()}
               options={EDITOR_MODES}
               name={editorName}
-              onPick={(v) => void setSettings({ editorMode: v })}
+              onPick={(v) => saveEditorMode(v)}
             />
             <SelectRow
               id="settings-filename"
