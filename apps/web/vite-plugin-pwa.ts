@@ -71,8 +71,9 @@ export function buildManifest(base: string, tokensCss: string) {
  */
 export function pwaPlugin(base: string): Plugin {
   const publicDir = join(here, "public");
-  const version = (JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string })
-    .version;
+  const version = (
+    JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string }
+  ).version;
   const notes = readFileSync(join(here, "release-notes.json"), "utf8");
   const tokensCss = readFileSync(join(here, "src/styles/tokens.css"), "utf8");
   return {
