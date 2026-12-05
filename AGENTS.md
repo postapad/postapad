@@ -1,0 +1,57 @@
+# Postapad — agent rules
+
+Markdown note editor, local-first PWA (MIT). npm workspaces monorepo.
+
+## Layout
+
+- `packages/core` — pure TypeScript logic (parse/serialize, formats). No DOM, Node, or Electron imports.
+- `apps/web` — Preact web app. Never imports `electron`; desktop features go through `PlatformBridge`.
+- `fixtures/` — the only test data. Tests must not depend on anything else.
+
+## Commands (repo root)
+
+- `npm run typecheck`, `npm test`, `npm run build`. Run all three before committing.
+- Lint and e2e scripts arrive later; run them once they exist.
+
+## Code boundaries
+
+- `packages/core` must stay free of DOM/Node/Electron APIs.
+- No version, commit, or build time inside bundled JS (breaks hash-stable chunks); these belong in `index.html` meta and the release manifest only.
+- Relay/server URLs are configuration, never hard-coded.
+
+## Data safety
+
+- Plain and semi-WYSIWYG editing is byte-exact: `serialize(parse(f)) === f`. Keep round-trip tests (Korean text, `---` in body, unclosed fences, CRLF) green.
+- Never delete user data implicitly; delete goes to trash. Preserve unknown frontmatter keys.
+- Note identity is the frontmatter `id`, not filename or title.
+- Exported files are UI-language independent: no `t()` in serialization.
+- Resolving a label is strikethrough, never removal.
+
+## Security and privacy
+
+- Shortcuts and editor decorations must be IME-safe (Korean composition never dropped or duplicated).
+- No `innerHTML` with user or imported content. Never execute imported files. Links in notes never navigate the app window.
+- No external network requests by default (no CDN, external fonts, analytics). Any exception is opt-in and listed in the CSP with a reason.
+- Secrets (API keys, private keys) never in logs, exports, or URLs.
+- Origin-shared store names use the `postapad` prefix; never use un-prefixed `caches.match()`.
+
+## Private samples
+
+`samples/` (any folder) is private and git-ignored. Never open, copy, or quote it into code, fixtures, logs, commits, or CI output.
+
+## Dependencies
+
+Prefer a small local utility over a new package. Every new runtime dependency must have a permissive, MIT-compatible license; copyleft needs explicit maintainer approval. Report each addition: name, version, license, workspace, reason.
+
+## Versioning
+
+A user-visible change bumps the affected package version and adds an en + ko release note in the same commit. Re-read the current version first; merge shared JSON (release notes, i18n) as "HEAD version + my keys", never overwrite. Do not create release tags.
+
+## Git and parallel work
+
+- Use your own git worktree and a disjoint set of files.
+- Stage only your own files by path. Never `git add -A` or `git add .`.
+- Small, focused commits; English messages.
+- Never force-push or rewrite pushed history. Push only when checks pass.
+- Windows: a worktree's `node_modules` may be a junction. Remove the junction first before `git worktree remove`; `--force` can follow it and delete the main tree's files.
+- Playwright: use a dedicated port per worktree; a reused preview server may belong to another agent.
