@@ -50,6 +50,21 @@ export function CommandPalette() {
     if (!open && el.open) el.close();
   }); // every render: a close+reopen within one frame leaves `open` unchanged but the dialog closed
 
+  // Preact binds onCompositionStart/onCompositionEnd under mixed-case event names the browser never fires, so
+  // listen to the real (lower-case) events. The input exists only while the palette is open.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!open || !el) return;
+    const start = () => composition.current.start();
+    const end = () => composition.current.end();
+    el.addEventListener("compositionstart", start);
+    el.addEventListener("compositionend", end);
+    return () => {
+      el.removeEventListener("compositionstart", start);
+      el.removeEventListener("compositionend", end);
+    };
+  }, [open]);
+
   useEffect(() => {
     document.getElementById(`palette-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
   }, [active, items]);
@@ -111,8 +126,6 @@ export function CommandPalette() {
               setQuery((e.currentTarget as HTMLInputElement).value);
               setActive(0);
             }}
-            onCompositionStart={() => composition.current.start()}
-            onCompositionEnd={() => composition.current.end()}
             onBlur={() => composition.current.end()}
             onKeyDown={onKeyDown}
           />

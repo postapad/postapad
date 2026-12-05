@@ -167,6 +167,11 @@ test.describe("command palette", () => {
           cancelable: true,
         }),
       );
+      // A plain-looking Enter between compositionstart and compositionend: only the composition listeners
+      // (lower-case event names) know a composition is active.
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
     });
     await expect(palette).toBeVisible();
     await expect(page.getByTestId("sidebar")).toBeVisible();
