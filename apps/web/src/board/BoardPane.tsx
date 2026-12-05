@@ -535,14 +535,14 @@ export function BoardPane() {
   };
   const onLinkMove = (e: PointerEvent) => {
     const l = linkRef.current;
-    if (!l || l.pointer !== e.pointerId) return;
+    if (l?.pointer !== e.pointerId) return;
     const at = toPlane(e.clientX, e.clientY);
     linkRef.current = { ...l, x: at.x, y: at.y, target: linkTargetAt(at.x, at.y, l.id) };
     setLinking(linkRef.current);
   };
   const onLinkUp = (e: PointerEvent) => {
     const l = linkRef.current;
-    if (!l || l.pointer !== e.pointerId) return;
+    if (l?.pointer !== e.pointerId) return;
     linkRef.current = null;
     setLinking(null);
     if (e.type === "pointerup" && l.target) void connect(l.id, l.target);

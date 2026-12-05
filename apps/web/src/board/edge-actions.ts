@@ -35,7 +35,7 @@ async function undoWrite(id: string, before: string, rev: string): Promise<boole
   try {
     await flushPending(id);
     const rec = await readNote(id);
-    if (!rec || rec.rev !== rev || rec.trashedAt != null || rec.readOnly != null) return false;
+    if (rec?.rev !== rev || rec.trashedAt != null || rec.readOnly != null) return false;
     await saveText(id, before, rec.rev);
     return true;
   } catch (err) {
@@ -61,7 +61,7 @@ export async function connectNotes(
     const rec = await writable(sourceId);
     const target = getEntry(targetId);
     if (!rec) return { status: "readonly" };
-    if (!target || target.trashedAt !== null) return { status: "failed" };
+    if (target?.trashedAt !== null) return { status: "failed" };
     const { body } = splitForEditor(rec.text);
     if (linksTo(body, findNoteLinks(body), targetId, resolveEdgeTarget).length > 0)
       return { status: "exists" };

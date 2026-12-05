@@ -12,6 +12,7 @@ import type { CmEditor } from "../editor/cm-editor";
 import { linkCompleteOptions } from "../editor/links/app-links";
 import { openOutside } from "../editor/open-link";
 import { createTypingKeyHandler } from "../editor/typing-keys";
+import { isImeProcessKey } from "../ime-key";
 import { isMac } from "../commands/platform";
 import { getLabelDefs } from "../labels/store";
 import { resolveLink } from "../notes";
@@ -69,7 +70,7 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
     let cancelled = false;
     let ed: CmEditor | null = null;
     let binding: NoteBinding | null = null;
-    const offs: Array<() => void> = [];
+    const offs: (() => void)[] = [];
     import("../editor/cm-editor")
       .then(({ CmEditor: Editor }) => {
         if (cancelled || !host.current) return;
@@ -83,7 +84,10 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
             if (hit.kind === "note") {
               const found = resolveLink(hit.target);
               const key = found.state === "ok" ? found.keys[0] : undefined;
-              if (key) return open.current(key);
+              if (key) {
+                open.current(key);
+                return;
+              }
             }
             if (hit.kind === "url") {
               openOutside(hit.url);
@@ -95,7 +99,7 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
             mac: isMac,
             readOnly: () => {
               const b = live.current?.binding;
-              return b === undefined || b.getStatus().readOnly !== null;
+              return b?.getStatus().readOnly !== null;
             },
           }),
         });
@@ -162,7 +166,7 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
       data-testid="board-editor-wrap"
       onKeyDownCapture={(e: KeyboardEvent) => {
         if (e.key !== "Escape") return;
-        if (e.isComposing || e.keyCode === 229) return;
+        if (e.isComposing || isImeProcessKey(e)) return;
         if (live.current?.ed.isLinkListOpen()) return; // Esc closes the list of notes first
         e.preventDefault();
         e.stopPropagation();

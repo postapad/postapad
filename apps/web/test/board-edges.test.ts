@@ -29,7 +29,7 @@ describe("board edges", () => {
         [B, note("nothing")],
       ]),
       new Set([A, B]),
-      resolve as never,
+      resolve,
     );
     expect(edges).toHaveLength(1);
     expect(edges[0]).toMatchObject({ source: A, target: B });
