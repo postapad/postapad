@@ -56,3 +56,21 @@ What a v1 reader must get from each fixture:
 | `title-link-target.md` | Derived title with links without text: the title link's title, the id link's id in upper case; anchor dropped; text trimmed; inside a block quote. |
 | `title-link-code.md` | Derived title: a link in a code span stays text, link text is not stripped of markup, an escaped `\[[` is not a link. |
 | `table-indented-delimiter.md` | A table delimiter row with four spaces of indentation is not one: the lines are a paragraph and its label counts. A table with three spaces is skipped. |
+
+## Resolve stamps (`stamps/`)
+
+Cases for FORMAT.md §6.4. The files are parse cases like the others (`stamps/expected.json` for the inputs, `stamps/out/expected.json` for the expected outputs, so every file round-trips). The `stamps` section of `manifest.json` adds:
+
+| Part | A case passes when |
+| --- | --- |
+| `reads` | Every checkbox (`checked`, `resolvedAt`) and label (`name`, `resolved`, `resolvedAt`) of `input`, in body order, is as listed. `resolvedAt` is the stamp's time as written, or `null`. |
+| `edits` | Applying `ops` to `input` gives exactly the bytes of `output`. `toggleCheckbox` and `resolveLabel` with `at` write that time when they check or resolve; without `at` (stamps off) they write only the state. Unchecking and unresolving remove the item's stamp. |
+| `titles` | The derived title (§3.5) of `body` is `title`. |
+
+| File | Purpose |
+| --- | --- |
+| `stamps/tasks.md` | Checkbox stamps: written, date only, none, left over, followed by text, malformed, two at the end, U+FE0F, tabs and a fraction, inside a multi-line code span; hard-break backslash and trailing-space tails. |
+| `stamps/labels.md` | Label stamps: written, none, left over, date only before a comma, a label followed by Hangul or by a letter, a stamp after a wider strikethrough. |
+| `stamps/mixed.md` | A label stamp and a checkbox stamp on one task line; CRLF, no final newline. |
+
+While the section has `"status": "pending"`, the implementations do not run it yet; the parse and round-trip cases of its files already run.

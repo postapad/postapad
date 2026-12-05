@@ -194,6 +194,8 @@ When `title` is absent, invalid or blank, the display title is taken from the fi
 1. its first line of text, with inline markup removed and trimmed (task list markers are not text; label brackets are), else
 2. `Untitled` (also for an empty body).
 
+Resolve stamps (§6.4) are not title text: before inline markup is removed, every text outside code spans that has the syntax of a stamp is removed with its leading spaces and tabs, whether or not it belongs to an item (so the rule needs no label set): `- [x] buy milk ✅ 2026-12-05T14:02:11+09:00` gives `buy milk`.
+
 A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. A link inside a code span is not a link.
 
 Code blocks, thematic breaks, HTML blocks and tables are skipped. A note in code mode (`code` set) uses its first non-blank body line, trimmed.
@@ -423,7 +425,51 @@ Split and merge are **views**; they add no syntax and never change files.
 - **Split view** shows one note as several parts, cut before each heading up to a chosen level (outside code blocks). Editing a part edits that range of the one file.
 - **Merge view** shows several notes as one scrolling document, in the order of a selection or of the note links of one note. Each part stays its own file and an edit is saved to that file. Which notes are merged is device-local view state, never stored in notes.
 
-### 6.4 Other
+### 6.4 Resolve stamps
+
+When a checkbox is checked (§6.1) or a label is resolved (§6.2) with a Postapad command, Postapad records when, as a **stamp** right next to the item. A stamp is ordinary text: other apps show it as written, and nothing about the item depends on it.
+
+```markdown
+- [x] coffee filters ✅ 2026-12-05T14:02:11+09:00
+~~[긴급]~~ ✅ 2026-12-05T14:03:40+09:00 ask about the delivery date
+```
+
+This convention was added within format version 1 (§7); Postapad never adds a stamp to a file on its own. The one visible effect on older files is that text with the syntax of a stamp is left out of the derived title (§3.5).
+
+**Syntax.** A stamp is, on one line:
+
+1. one or more spaces or tabs,
+2. `✅` (U+2705), optionally followed by U+FE0F,
+3. one or more spaces or tabs,
+4. a **time**: the longest match at this point of `[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2}))?` (ASCII digits only), that is, a date-time as in §3.3 or a date alone (as some task tools write it, `✅ 2026-12-05`),
+5. followed by the end of the line or by a character that is not an ASCII letter or digit. (`✅ 2026-12-05T14:02` is not a stamp: the time without seconds is a date followed by the letter `T`.)
+
+Text inside a code span is never a stamp.
+
+**Which item a stamp belongs to.**
+
+- **Label.** A stamp that starts right after the closing `~~` of a label resolved with exactly `~~[name]~~` (§6.2) belongs to that label.
+- **Checkbox.** On the line of a checked task list marker (`[x]`, `[X]`), the last stamp of the line belongs to the checkbox when nothing follows it but spaces and tabs, or a single `\` that ends the line (a hard line break), and it does not start right after `~~`. (A stamp right after `~~` can belong to a label, so it never belongs to a checkbox, whatever the label set.)
+- Every other stamp is text: one after an open label or an unchecked checkbox (a *left-over* stamp), one followed by more text, one after a wider strikethrough (`~~[a] and [b]~~ ✅ …`).
+
+An item has at most one stamp. Its **resolve time** is the stamp's time as written. A resolved item without a stamp (resolved before stamps existed, by another app, by typing, or with stamps turned off) has no known time; Postapad shows no time for it and never adds one later. Open items have no resolve time.
+
+**Writing.** Only the commands that check, uncheck, resolve and unresolve (clicking a checkbox, the check command, the label commands, the label and checkbox views) write or remove stamps. Typing, loading, saving, scanning and switching modes never do.
+
+- **Checking** writes the `x` (§6.1) and inserts a space, `✅`, a space and the current time (a date-time written as in §3.3) at the end of the task line, before its tail: the trailing spaces and tabs of the line, or, when there are none and the line ends in an odd number of backslashes, the last backslash.
+- **Resolving** writes `~~[name]~~` (§6.2) and inserts a space, `✅`, a space and the current time right after the closing `~~`.
+- A left-over stamp where the new one would go (the last stamp before the tail of the task line, or a stamp right after the label) gets the new time instead: only its time text is replaced.
+- **Unchecking** and **unresolving** remove the item's stamp, from its first space or tab to the end of its time, together with the state change.
+- A stamp is written, replaced or removed only if the result reads back with the item in its new state and its new stamp (or none) and every other checkbox and label with its state and stamp unchanged. Otherwise only the state changes (§6.1, §6.2), and a stamp that could not be removed stays as text. For example, checking `- [ ] pick up ~~[중요]~~` writes only the `x`, because a stamp there would belong to the label; resolving `[idea]x` writes only `~~[idea]~~x`, because the stamp would be followed by a letter.
+- **Stamps off.** Stamps are a device setting, on by default. When it is off, checking and resolving write only the state, and a left-over stamp where the new one would go then reads as the item's. Unchecking and unresolving still remove the item's stamp.
+
+Checking an item and unchecking it again therefore gives back the original bytes, and so do resolving and unresolving.
+
+**Display.** In the formatted and full-WYSIWYG modes Postapad may draw a stamp as a short time in the device's language and time zone; the file keeps the text as written. Deleting a drawn stamp deletes the whole stamp, from its first space or tab to the end of its time.
+
+Test cases: the `stamps` section of [`fixtures/format/manifest.json`](../fixtures/format/README.md).
+
+### 6.5 Other
 
 Version 1 gives no special meaning to any other syntax.
 
@@ -445,6 +491,7 @@ Version 1 gives no special meaning to any other syntax.
 - Keep the file's line endings (CRLF stays CRLF) and do not normalize whitespace or Unicode.
 - `[name]` may be a label (a tag inside text, often Korean such as `[중요]` "important" or `[긴급]` "urgent"). `~~[name]~~` means the label was resolved; it is still part of the note. To resolve a label, wrap it in `~~`; never delete it.
 - `- [ ]` / `- [x]` are open / done checkboxes.
+- ` ✅ 2026-12-05T14:02:11+09:00` at the end of a done task line, or right after a resolved label `~~[name]~~`, records when it was checked or resolved (§6.4). Keep it when editing. When you check a box or resolve a label you may add one with the current time; when you uncheck or unresolve, remove that item's stamp too.
 - `[[ID|text]]` links to the note whose `id` is `ID`; the text is only a label for readers. To link to a note, write its id, never its file name. Keep links and their ids as they are when editing; do not "fix" a link by replacing the id with a title. `[[Some title]]` is a weaker link by title.
 - A block quote that starts with a line holding only `[[ID|title]]` quotes that note; the text after the quote is a comment on it.
 - The folder a file is in is its group; there is no group key.
@@ -457,8 +504,9 @@ Version 1 gives no special meaning to any other syntax.
 - A YAML document-end marker `...` does not close the frontmatter; a `...` line inside it makes the frontmatter invalid (§3.2).
 - Postapad reads a YAML subset (§3.2): rarer valid YAML layouts are treated as invalid frontmatter, which is kept but not adopted or edited.
 - File names are cut at 100 bytes; very long titles are only fully visible in the note itself.
+- Resolve stamps (§6.4): a task line that ends in `~~` gets no stamp when checked; text typed after a checkbox stamp turns the stamp into ordinary text, because it must end the line; a stamp records only the last check or resolve, not earlier ones.
 - Links (§6.3): title links break when the target's title changes; relative Markdown links to files (`[x](other.md)`) and bare e-mail addresses are not followed; a note link in the first line of a note is part of its derived title as written.
 
 ## Appendix A. Test corpus
 
-Machine-readable cases for this document live in `fixtures/format/`, for `.postapad/labels.json` (§5.4) in `fixtures/labels/`, and for links (§6.3) in `fixtures/links/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name and collision cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.
+Machine-readable cases for this document live in `fixtures/format/`, for `.postapad/labels.json` (§5.4) in `fixtures/labels/`, and for links (§6.3) in `fixtures/links/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name, collision and resolve-stamp (§6.4, in `stamps/`) cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.

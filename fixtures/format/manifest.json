@@ -5,7 +5,9 @@
   "offsetUnit": "utf16",
   "parse": [
     "expected.json",
-    "edit/expected.json"
+    "edit/expected.json",
+    "stamps/expected.json",
+    "stamps/out/expected.json"
   ],
   "edits": [
     {
@@ -1956,5 +1958,657 @@
       "result": "ΟΔΟΣ (2).md",
       "note": "Equal in upper case, so equal after lower-casing"
     }
-  ]
+  ],
+  "stamps": {
+    "status": "pending",
+    "reads": [
+      {
+        "id": "tasks",
+        "purpose": "Which end-of-line stamp belongs to a checked task; malformed, misplaced, in-code and left-over stamps are text.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "checkboxes": [
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-04T09:15:00+09:00"
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-03"
+          },
+          {
+            "checked": true,
+            "resolvedAt": null
+          },
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": true,
+            "resolvedAt": null
+          },
+          {
+            "checked": true,
+            "resolvedAt": null
+          },
+          {
+            "checked": true,
+            "resolvedAt": null
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-02T10:00:00+09:00"
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-02T10:00:00Z"
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-02T10:00:00.5-05:00"
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-02T11:00:00+09:00"
+          },
+          {
+            "checked": true,
+            "resolvedAt": null
+          },
+          {
+            "checked": false,
+            "resolvedAt": null
+          }
+        ],
+        "labels": []
+      },
+      {
+        "id": "labels",
+        "purpose": "A stamp right after the exact `~~` wrap of a resolved label belongs to it; after an open label or a wider strikethrough it is text.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "checkboxes": [],
+        "labels": [
+          {
+            "name": "긴급",
+            "resolved": false,
+            "resolvedAt": null
+          },
+          {
+            "name": "중요",
+            "resolved": true,
+            "resolvedAt": "2026-12-04T09:15:00+09:00"
+          },
+          {
+            "name": "긴급",
+            "resolved": true,
+            "resolvedAt": null
+          },
+          {
+            "name": "중요",
+            "resolved": false,
+            "resolvedAt": null
+          },
+          {
+            "name": "idea",
+            "resolved": true,
+            "resolvedAt": "2026-12-03"
+          },
+          {
+            "name": "긴급",
+            "resolved": false,
+            "resolvedAt": null
+          },
+          {
+            "name": "중요",
+            "resolved": true,
+            "resolvedAt": null
+          },
+          {
+            "name": "idea",
+            "resolved": true,
+            "resolvedAt": null
+          },
+          {
+            "name": "idea",
+            "resolved": false,
+            "resolvedAt": null
+          }
+        ]
+      },
+      {
+        "id": "mixed",
+        "purpose": "On one task line, a stamp right after `~~` is the label's, the last other stamp at the end is the checkbox's.",
+        "spec": "6.4",
+        "input": "stamps/mixed.md",
+        "checkboxes": [
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": false,
+            "resolvedAt": null
+          },
+          {
+            "checked": true,
+            "resolvedAt": "2026-12-04T10:00:00+09:00"
+          },
+          {
+            "checked": false,
+            "resolvedAt": null
+          }
+        ],
+        "labels": [
+          {
+            "name": "긴급",
+            "resolved": true,
+            "resolvedAt": "2026-12-04T09:15:00+09:00"
+          },
+          {
+            "name": "중요",
+            "resolved": true,
+            "resolvedAt": null
+          },
+          {
+            "name": "idea",
+            "resolved": false,
+            "resolvedAt": null
+          }
+        ]
+      }
+    ],
+    "edits": [
+      {
+        "id": "tasks-check",
+        "purpose": "Checking appends ` ✅ ` and the time at the end of the task line.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/tasks-check.md"
+      },
+      {
+        "id": "tasks-check-no-stamp",
+        "purpose": "Without a time (stamps off) checking writes only the `x`.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0
+          }
+        ],
+        "output": "stamps/out/tasks-check-no-stamp.md"
+      },
+      {
+        "id": "tasks-uncheck",
+        "purpose": "Unchecking removes the stamp from its first space to the end of the time.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 1
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck.md"
+      },
+      {
+        "id": "tasks-uncheck-date-only",
+        "purpose": "A date-only stamp from another tool is removed too.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 2
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck-date-only.md"
+      },
+      {
+        "id": "tasks-uncheck-no-stamp",
+        "purpose": "Unchecking an item without a stamp writes only the space.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 3
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck-no-stamp.md"
+      },
+      {
+        "id": "tasks-check-left-over",
+        "purpose": "A left-over stamp at the end of an open task gets the new time instead of a second stamp.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 4,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/tasks-check-left-over.md"
+      },
+      {
+        "id": "tasks-check-hard-break",
+        "purpose": "The stamp goes before a hard-break backslash.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 5,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/tasks-check-hard-break.md"
+      },
+      {
+        "id": "tasks-check-trailing-spaces",
+        "purpose": "The stamp goes before trailing spaces (a hard break stays one).",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 6,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/tasks-check-trailing-spaces.md"
+      },
+      {
+        "id": "tasks-uncheck-text-after",
+        "purpose": "A stamp followed by text is not the item's and stays.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 7
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck-text-after.md"
+      },
+      {
+        "id": "tasks-uncheck-two-stamps",
+        "purpose": "Only the last stamp at the end is removed; the one before stays as text.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 10
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck-two-stamps.md"
+      },
+      {
+        "id": "tasks-uncheck-variation",
+        "purpose": "A stamp written with U+FE0F is removed whole.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 11
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck-variation.md"
+      },
+      {
+        "id": "tasks-uncheck-tabs",
+        "purpose": "Tabs and a fraction: the stamp is removed, the trailing tab after it stays.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 12
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck-tabs.md"
+      },
+      {
+        "id": "tasks-uncheck-in-code-span",
+        "purpose": "Text inside a code span is not a stamp and stays.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 14
+          }
+        ],
+        "output": "stamps/out/tasks-uncheck-in-code-span.md"
+      },
+      {
+        "id": "tasks-check-in-code-span",
+        "purpose": "A stamp that would land inside a code span would not read back: only the `x` is written.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 15,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/tasks-check-in-code-span.md"
+      },
+      {
+        "id": "tasks-check-uncheck",
+        "purpose": "Check with a stamp, then uncheck: the original bytes.",
+        "spec": "6.4",
+        "input": "stamps/tasks.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          },
+          {
+            "op": "toggleCheckbox",
+            "index": 0
+          }
+        ],
+        "output": "stamps/tasks.md"
+      },
+      {
+        "id": "labels-resolve",
+        "purpose": "Resolving writes `~~[name]~~`, then ` ✅ ` and the time right after it.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "resolveLabel",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/labels-resolve.md"
+      },
+      {
+        "id": "labels-resolve-no-stamp",
+        "purpose": "Without a time resolving writes only the `~~` pair.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "resolveLabel",
+            "index": 0
+          }
+        ],
+        "output": "stamps/out/labels-resolve-no-stamp.md"
+      },
+      {
+        "id": "labels-unresolve",
+        "purpose": "Unresolving removes the `~~` pair and the label's stamp.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "unresolveLabel",
+            "index": 1
+          }
+        ],
+        "output": "stamps/out/labels-unresolve.md"
+      },
+      {
+        "id": "labels-unresolve-no-stamp",
+        "purpose": "Unresolving a label without a stamp removes only the `~~` pair.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "unresolveLabel",
+            "index": 2
+          }
+        ],
+        "output": "stamps/out/labels-unresolve-no-stamp.md"
+      },
+      {
+        "id": "labels-resolve-left-over",
+        "purpose": "A left-over stamp right after an open label gets the new time.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "resolveLabel",
+            "index": 3,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/labels-resolve-left-over.md"
+      },
+      {
+        "id": "labels-unresolve-date-only",
+        "purpose": "A date-only label stamp before a comma is removed.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "unresolveLabel",
+            "index": 4
+          }
+        ],
+        "output": "stamps/out/labels-unresolve-date-only.md"
+      },
+      {
+        "id": "labels-resolve-hangul-after",
+        "purpose": "A label followed by Hangul: the stamp reads back (only an ASCII letter or digit would glue to it).",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "resolveLabel",
+            "index": 5,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/labels-resolve-hangul-after.md"
+      },
+      {
+        "id": "labels-resolve-letter-after",
+        "purpose": "A label followed by an ASCII letter: the stamp would not read back, so only the `~~` pair is written.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "resolveLabel",
+            "index": 8,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/labels-resolve-letter-after.md"
+      },
+      {
+        "id": "labels-unresolve-wider",
+        "purpose": "A label resolved by a wider strikethrough stays; the stamp after it is text.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "unresolveLabel",
+            "index": 6
+          }
+        ],
+        "output": "stamps/labels.md"
+      },
+      {
+        "id": "labels-resolve-unresolve",
+        "purpose": "Resolve with a stamp, then unresolve: the original bytes.",
+        "spec": "6.4",
+        "input": "stamps/labels.md",
+        "ops": [
+          {
+            "op": "resolveLabel",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          },
+          {
+            "op": "unresolveLabel",
+            "index": 0
+          }
+        ],
+        "output": "stamps/labels.md"
+      },
+      {
+        "id": "mixed-check-after-label-stamp",
+        "purpose": "A task line ending in a label stamp gets a second stamp for the checkbox (CRLF kept).",
+        "spec": "6.4",
+        "input": "stamps/mixed.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/mixed-check-after-label-stamp.md"
+      },
+      {
+        "id": "mixed-check-after-strikethrough",
+        "purpose": "A task line ending in `~~`: a stamp there would be the label's, so only the `x` is written.",
+        "spec": "6.4",
+        "input": "stamps/mixed.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 1,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/mixed-check-after-strikethrough.md"
+      },
+      {
+        "id": "mixed-check-last-line",
+        "purpose": "The last line without a final newline gets the stamp at the end of the file.",
+        "spec": "6.4",
+        "input": "stamps/mixed.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 3,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/mixed-check-last-line.md"
+      },
+      {
+        "id": "mixed-resolve-before-checkbox-stamp",
+        "purpose": "Resolving a label before the checkbox stamp puts the label stamp right after `~~`; the checkbox keeps its stamp.",
+        "spec": "6.4",
+        "input": "stamps/mixed.md",
+        "ops": [
+          {
+            "op": "resolveLabel",
+            "index": 2,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "stamps/out/mixed-resolve-before-checkbox-stamp.md"
+      },
+      {
+        "id": "mixed-unresolve-at-line-end",
+        "purpose": "Unresolving a label at the end of a task line removes its stamp, so it does not become the checkbox's.",
+        "spec": "6.4",
+        "input": "stamps/mixed.md",
+        "ops": [
+          {
+            "op": "unresolveLabel",
+            "index": 0
+          }
+        ],
+        "output": "stamps/out/mixed-unresolve-at-line-end.md"
+      },
+      {
+        "id": "mixed-uncheck",
+        "purpose": "Unchecking removes the checkbox stamp; the label stays open.",
+        "spec": "6.4",
+        "input": "stamps/mixed.md",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 2
+          }
+        ],
+        "output": "stamps/out/mixed-uncheck.md"
+      }
+    ],
+    "titles": [
+      {
+        "id": "task",
+        "purpose": "A checkbox stamp is not title text.",
+        "spec": "3.5",
+        "body": "- [x] buy milk ✅ 2026-12-04T09:15:00+09:00\n",
+        "title": "buy milk"
+      },
+      {
+        "id": "label",
+        "purpose": "A label stamp is removed with its leading space; the label brackets stay.",
+        "spec": "3.5",
+        "body": "~~[긴급]~~ ✅ 2026-12-04T09:15:00+09:00 call the shop\n",
+        "title": "[긴급] call the shop"
+      },
+      {
+        "id": "left-over",
+        "purpose": "Every stamp is removed, also one that belongs to no item (the rule needs no label set).",
+        "spec": "3.5",
+        "body": "- [ ] buy milk ✅ 2026-12-01\n",
+        "title": "buy milk"
+      },
+      {
+        "id": "heading",
+        "purpose": "A stamp in the middle of a heading.",
+        "spec": "3.5",
+        "body": "# Report ✅ 2026-12-04T09:15:00+09:00 draft\n",
+        "title": "Report draft"
+      },
+      {
+        "id": "code-span",
+        "purpose": "Inside a code span it is text.",
+        "spec": "3.5",
+        "body": "Run `x ✅ 2026-12-04` now\n",
+        "title": "Run x ✅ 2026-12-04 now"
+      },
+      {
+        "id": "malformed",
+        "purpose": "A time without seconds is not a stamp.",
+        "spec": "3.5",
+        "body": "Due ✅ 2026-12-04T10:00\n",
+        "title": "Due ✅ 2026-12-04T10:00"
+      },
+      {
+        "id": "line-start",
+        "purpose": "Without whitespace before the mark it is not a stamp.",
+        "spec": "3.5",
+        "body": "✅ 2026-12-04 shipped\n",
+        "title": "✅ 2026-12-04 shipped"
+      }
+    ]
+  }
 }

@@ -1,0 +1,186 @@
+{
+  "$schema": "../expected.schema.json",
+  "labelSet": [
+    "중요",
+    "긴급",
+    "idea"
+  ],
+  "fixtures": [
+    {
+      "file": "tasks.md",
+      "purpose": "Checkbox stamps (FORMAT.md 6.4): written, date only, none, left over on an open item, before more text, malformed (no seconds, glued to a letter), two at the end, U+FE0F, tabs and a fraction, inside a multi-line code span; tails with a hard-break backslash and trailing spaces.",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 784
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "labels.md",
+      "purpose": "Label stamps (FORMAT.md 6.4): written, none, left over after an open label, date only before a comma, a label followed by Hangul or by a letter, a stamp after a wider strikethrough (text).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 317
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "mixed.md",
+      "purpose": "Label and checkbox stamps on one task line (FORMAT.md 6.4), CRLF, no final newline: a stamp right after `~~` is never a checkbox stamp.",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000CR0003",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 45,
+        "close": 5,
+        "body": 177
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Shop",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    }
+  ]
+}

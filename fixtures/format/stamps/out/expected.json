@@ -1,0 +1,1742 @@
+{
+  "$schema": "../../expected.schema.json",
+  "labelSet": [
+    "중요",
+    "긴급",
+    "idea"
+  ],
+  "fixtures": [
+    {
+      "file": "tasks-check.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-check (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 812
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-check-no-stamp.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-check-no-stamp (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 784
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 756
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck-date-only.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck-date-only (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 771
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck-no-stamp.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck-no-stamp (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 784
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-check-left-over.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-check-left-over (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 784
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-check-hard-break.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-check-hard-break (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 812
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-check-trailing-spaces.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-check-trailing-spaces (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 812
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck-text-after.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck-text-after (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 784
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck-two-stamps.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck-two-stamps (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 756
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck-variation.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck-variation (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 760
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck-tabs.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck-tabs (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 754
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-uncheck-in-code-span.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-uncheck-in-code-span (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 784
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "tasks-check-in-code-span.md",
+      "purpose": "Expected bytes of the stamps edit case tasks-check-in-code-span (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000TASKS1",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 784
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Errands",
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        }
+      ]
+    },
+    {
+      "file": "labels-resolve.md",
+      "purpose": "Expected bytes of the stamps edit case labels-resolve (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 349
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-resolve-no-stamp.md",
+      "purpose": "Expected bytes of the stamps edit case labels-resolve-no-stamp (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 321
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-unresolve.md",
+      "purpose": "Expected bytes of the stamps edit case labels-unresolve (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 285
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-unresolve-no-stamp.md",
+      "purpose": "Expected bytes of the stamps edit case labels-unresolve-no-stamp (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 313
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-resolve-left-over.md",
+      "purpose": "Expected bytes of the stamps edit case labels-resolve-left-over (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 321
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-unresolve-date-only.md",
+      "purpose": "Expected bytes of the stamps edit case labels-unresolve-date-only (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 300
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-resolve-hangul-after.md",
+      "purpose": "Expected bytes of the stamps edit case labels-resolve-hangul-after (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 349
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-resolve-letter-after.md",
+      "purpose": "Expected bytes of the stamps edit case labels-resolve-letter-after (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000MARKS2",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 43,
+        "close": 4,
+        "body": 321
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Delivery",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        }
+      ]
+    },
+    {
+      "file": "mixed-check-after-label-stamp.md",
+      "purpose": "Expected bytes of the stamps edit case mixed-check-after-label-stamp (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000CR0003",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 45,
+        "close": 5,
+        "body": 205
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Shop",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ],
+      "checkboxes": [
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "mixed-check-after-strikethrough.md",
+      "purpose": "Expected bytes of the stamps edit case mixed-check-after-strikethrough (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000CR0003",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 45,
+        "close": 5,
+        "body": 177
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Shop",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "mixed-check-last-line.md",
+      "purpose": "Expected bytes of the stamps edit case mixed-check-last-line (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000CR0003",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 45,
+        "close": 5,
+        "body": 205
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Shop",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": true
+        }
+      ]
+    },
+    {
+      "file": "mixed-resolve-before-checkbox-stamp.md",
+      "purpose": "Expected bytes of the stamps edit case mixed-resolve-before-checkbox-stamp (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000CR0003",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 45,
+        "close": 5,
+        "body": 209
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Shop",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        }
+      ],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "mixed-unresolve-at-line-end.md",
+      "purpose": "Expected bytes of the stamps edit case mixed-unresolve-at-line-end (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000CR0003",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 45,
+        "close": 5,
+        "body": 145
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Shop",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": true
+        },
+        {
+          "checked": false
+        }
+      ]
+    },
+    {
+      "file": "mixed-uncheck.md",
+      "purpose": "Expected bytes of the stamps edit case mixed-uncheck (FORMAT.md 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFE0STAMPS00000000CR0003",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 45,
+        "close": 5,
+        "body": 149
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Shop",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ],
+      "checkboxes": [
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        },
+        {
+          "checked": false
+        }
+      ]
+    }
+  ]
+}

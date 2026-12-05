@@ -36,7 +36,19 @@
     "yamlScalars": { "type": "array", "items": { "$ref": "#/$defs/yamlScalarCase" } },
     "sanitize": { "type": "array", "items": { "$ref": "#/$defs/sanitizeCase" } },
     "filenames": { "type": "array", "items": { "$ref": "#/$defs/filenameCase" } },
-    "collisions": { "type": "array", "items": { "$ref": "#/$defs/collisionCase" } }
+    "collisions": { "type": "array", "items": { "$ref": "#/$defs/collisionCase" } },
+    "stamps": {
+      "description": "Resolve stamps (FORMAT.md 6.4). While `status` is `pending`, implementations do not run this section yet; the parse cases of its files (stamps/expected.json, stamps/out/expected.json) run as usual.",
+      "type": "object",
+      "required": ["reads", "edits", "titles"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["pending"] },
+        "reads": { "type": "array", "items": { "$ref": "#/$defs/stampReadCase" } },
+        "edits": { "type": "array", "items": { "$ref": "#/$defs/stampEditCase" } },
+        "titles": { "type": "array", "items": { "$ref": "#/$defs/stampTitleCase" } }
+      }
+    }
   },
   "$defs": {
     "caseId": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
@@ -251,6 +263,94 @@
         "name": { "description": "Expected file name before collision handling.", "type": "string", "minLength": 4 }
       },
       "oneOf": [{ "required": ["input"] }, { "required": ["meta"] }]
+    },
+    "stampTime": {
+      "description": "A resolve time as written (FORMAT.md 6.4), or null when the item has none.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2}))?$"
+    },
+    "stampReadCase": {
+      "type": "object",
+      "required": ["id", "purpose", "spec", "input", "checkboxes", "labels"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "spec": { "$ref": "#/$defs/spec" },
+        "input": { "description": "A parse case.", "$ref": "#/$defs/path" },
+        "checkboxes": {
+          "description": "Every checkbox of the input in body order with its resolve time (null when unchecked or without a stamp).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["checked", "resolvedAt"],
+            "additionalProperties": false,
+            "properties": {
+              "checked": { "type": "boolean" },
+              "resolvedAt": { "$ref": "#/$defs/stampTime" }
+            }
+          }
+        },
+        "labels": {
+          "description": "Every label of the input (top-level labelSet) in body order with its resolve time (null when open or without a stamp).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "resolved", "resolvedAt"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "resolved": { "type": "boolean" },
+              "resolvedAt": { "$ref": "#/$defs/stampTime" }
+            }
+          }
+        }
+      }
+    },
+    "stampOp": {
+      "type": "object",
+      "required": ["op", "index"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "enum": ["toggleCheckbox", "resolveLabel", "unresolveLabel"] },
+        "index": {
+          "description": "0-based index into the checkboxes / labels of the current text (re-derived after each op).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "at": {
+          "description": "The time to stamp when the op checks a checkbox or resolves a label (stamps on). Absent: stamps off, only the state is written. Unchecking and unresolving remove the item's stamp either way; unresolveLabel ignores `at`.",
+          "$ref": "#/$defs/dateTime"
+        }
+      }
+    },
+    "stampEditCase": {
+      "type": "object",
+      "required": ["id", "purpose", "spec", "input", "ops", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "spec": { "$ref": "#/$defs/spec" },
+        "input": { "description": "A parse case.", "$ref": "#/$defs/path" },
+        "ops": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/stampOp" } },
+        "output": {
+          "description": "Exact expected bytes after all ops; equal to `input` when nothing changes. Output files are parse cases in stamps/out/expected.json.",
+          "$ref": "#/$defs/path"
+        }
+      }
+    },
+    "stampTitleCase": {
+      "type": "object",
+      "required": ["id", "purpose", "spec", "body", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "spec": { "$ref": "#/$defs/spec" },
+        "body": { "description": "A note body (no frontmatter, not in code mode).", "type": "string" },
+        "title": { "description": "Derived title of `body` (FORMAT.md 3.5).", "type": "string" }
+      }
     },
     "collisionCase": {
       "type": "object",
