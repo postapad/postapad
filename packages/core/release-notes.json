@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-06",
+    "en": "New topic suggestion helpers: suggestTopics finds existing topics similar to what is being typed (NFC and case folded, prefix, substring, initials of a hyphenated topic, and a small edit distance that compares Hangul at the jamo level), ranked by use; mergeTopicInList renames a topic inside a note's topic list.",
+    "ko": "주제 제안 도우미가 추가되었습니다. suggestTopics는 입력 중인 글과 비슷한 기존 주제를 찾고(NFC와 대소문자 접기, 접두사, 부분 문자열, 하이픈 주제의 머리글자, 한글은 자모 단위로 비교하는 작은 편집 거리), 많이 쓴 순으로 정렬합니다. mergeTopicInList는 노트의 주제 목록 안에서 한 주제의 이름을 바꿉니다."
+  },
+  {
     "version": "0.23.3",
     "date": "2026-12-06",
     "en": "Note format: `created` and `updated` count as valid only when they name a real date and time (February 30 or hour 24 are kept but ignored), and a lone surrogate escape such as `\\ud800` in a quoted frontmatter value now reads as U+FFFD, as in the Rust core.",

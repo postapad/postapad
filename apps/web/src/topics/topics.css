@@ -1,0 +1,53 @@
+.topic-chips {
+  padding: 0 var(--space-2);
+}
+.topic-chip-list {
+  list-style: none;
+  margin: var(--space-1) 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-height: 7rem;
+  overflow-y: auto;
+}
+.topic-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: var(--fs-sm);
+}
+.topic-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.topic-chip-label {
+  padding: 1px var(--space-2);
+}
+.topic-chip-merge {
+  padding: 1px var(--space-1);
+  color: var(--text-muted);
+}
+.topic-chip button:hover {
+  background: var(--hover);
+}
+.topic-merge-choices,
+.topic-merge-notes {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+.topic-merge-choices {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.topic-merge-notes {
+  max-height: 10rem;
+  overflow-y: auto;
+}

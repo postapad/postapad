@@ -2,6 +2,7 @@
 // entry point (`@postapad/core/storage/conformance`) so apps do not bundle it.
 export type * from "./types";
 export * from "./topic-index";
+export * from "./topic-suggest";
 export * from "./groups";
 export * from "./errors";
 export * from "./memory";

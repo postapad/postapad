@@ -26,6 +26,7 @@ import {
 import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { ViewsNav } from "../views/ViewsNav";
+import { TopicChips } from "../topics/TopicChips";
 import { ImportHost } from "../io";
 import { showNoteInEditor } from "../sidebar/showNote";
 import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
@@ -57,6 +58,12 @@ function SearchBox() {
   const composition = useRef(createCompositionTracker());
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const committed = useNotes().query;
+  // A query set from elsewhere (a topic chip) shows in the box.
+  useEffect(
+    () => setText((cur) => (cur === committed || composition.current.composing ? cur : committed)),
+    [committed],
+  );
   const commit = (v: string) => setQuery(v);
   // Preact binds `onCompositionEnd` under a mixed-case event name that the browser never fires, so use the
   // real (lower-case) event names.
@@ -634,6 +641,7 @@ export function Sidebar() {
         </select>
       </div>
       <ViewsNav />
+      <TopicChips />
       <GroupList view={st.view} />
       <GroupFilterBar group={st.groupFilter} />
       {searching && st.ready && !st.indexed && (

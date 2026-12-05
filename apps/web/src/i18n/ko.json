@@ -544,5 +544,19 @@
   "viewer.saveAs": "다른 이름으로 저장…",
   "viewer.saved": "저장했습니다.",
   "viewer.scripty": "이 종류의 파일은 코드를 실행할 수 있어 여기서 열지 않습니다. 저장할 수 있습니다.",
-  "viewer.title": "첨부 파일"
+  "viewer.title": "첨부 파일",
+  "topics.create": "\"{name}\" 만들기",
+  "topics.filter": "이 주제의 노트 보기",
+  "topics.heading": "주제",
+  "topics.merge.action": "주제 합치기…",
+  "topics.merge.affected": "노트 {n}개가 바뀝니다:",
+  "topics.merge.confirm": "합치기",
+  "topics.merge.error": "주제를 합치지 못했습니다. 잃어버린 것은 없습니다.",
+  "topics.merge.from": "모든 노트에서 \"{from}\"을(를) 아래 주제로 바꿉니다.",
+  "topics.merge.into": "합칠 주제",
+  "topics.merge.invalid": "합칠 다른 주제를 고르세요.",
+  "topics.merge.more": "외 {n}개",
+  "topics.merge.partial": "노트 {n}개를 바꾸지 못해 이전 주제가 그대로 남았습니다.",
+  "topics.merge.title": "주제 합치기",
+  "topics.similar": "비슷함"
 }

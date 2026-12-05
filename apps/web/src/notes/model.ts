@@ -51,6 +51,8 @@ export interface NoteEntry {
   archived: boolean;
   /** `topicKey` of each topic (for the `topic:` operator). */
   topics: readonly string[];
+  /** The topics as written in the note (trimmed, first spelling of each), parallel to `topics`. */
+  topicLabels: readonly string[];
   /** Folded `[label]` names in the body and whether it links an attachment; `null` until indexed. */
   labels: readonly string[] | null;
   hasAttachment: boolean | null;
@@ -97,6 +99,7 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
     shape: noteShape(known),
     archived: known.archived === true,
     topics: noteTopics(known).map(topicKey),
+    topicLabels: noteTopics(known),
     labels: null,
     hasAttachment: null,
     readOnly: sum.readOnly !== null,

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.58.0",
+    "date": "2026-12-06",
+    "en": "Topics are easier to keep tidy. When you add a topic in the Properties panel, the topics already in use are offered to pick (most used first), and similar ones are suggested while you type, so \"Design\" and \"design\", \"프로젝트\" and \"프로젝트들\" or \"ml\" and \"machine-learning\" are not created twice. You can still create a new topic (Create \"…\"). The sidebar has a Topics list of chips with a count each; click a chip to show its notes, or use its Merge topics button to rename one topic into another across all notes after confirming the list of notes that will change.",
+    "ko": "주제를 깔끔하게 관리하기 쉬워졌습니다. 속성 패널에서 주제를 추가할 때 이미 쓰는 주제를 (많이 쓴 순으로) 골라 넣을 수 있고, 입력하는 동안 비슷한 주제를 제안해 \"Design\"과 \"design\", \"프로젝트\"와 \"프로젝트들\", \"ml\"과 \"machine-learning\"이 따로 만들어지지 않습니다. 새 주제는 여전히 \"…\" 만들기로 만들 수 있습니다. 사이드바에는 주제별 개수가 붙은 주제 목록(칩)이 생겼습니다. 칩을 누르면 그 주제의 노트를 보여 주고, 주제 합치기 버튼으로 바뀔 노트 목록을 확인한 뒤 한 주제를 다른 주제로 모든 노트에서 바꿀 수 있습니다."
+  },
+  {
     "version": "0.57.0",
     "date": "2026-12-06",
     "en": "The sticky board is no longer tied to pinning. Any note can be put on it with Add to board (note menu in the sidebar, Notes menu or command palette) or by dragging it from the sidebar onto the board, and taken off with Remove from board; pinning only keeps a note at the top of the sidebar list. Stickers can be resized (corner handle, or Alt+arrow keys) and show as much of the note as fits, with headings, lists, checkboxes and emphasis. Select stickers with Shift/Ctrl+click or a rubber band, group them (Group, or the command palette) and a group moves together. Double-click a sticker (or press Enter) to open the note; Back to board above the editor (Ctrl/Cmd+Alt+B) returns to the board with its scroll and zoom. The board also has zoom buttons. Everything on the board stays on this device and is not stored in your notes.",

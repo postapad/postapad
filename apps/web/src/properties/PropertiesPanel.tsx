@@ -2,6 +2,7 @@
 // through the note store, which rewrites only that key's lines); unknown keys and Postapad's own fields are shown
 // read-only and are never changed. Everything is rendered as text nodes, never innerHTML.
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { RefObject } from "preact";
 import { NOTE_COLORS, NOTE_SHAPES, type NoteColor, type NoteShape } from "@postapad/core";
 import { t, useLang } from "../i18n";
 import { canWrite, getEntry, getText, patchMetadata } from "../notes/store";
@@ -9,6 +10,7 @@ import { useNotes } from "../notes/useNotes";
 import { splitForEditor } from "../editor/note-split";
 import { CODE_LANGUAGES, findCodeLanguage } from "../editor/code-languages";
 import { colorName, shapeName } from "../note-style/names";
+import { TopicSuggest } from "../topics/TopicSuggest";
 import { buildModel, lockedKeys, patchFor, type EditableKey, type PropertiesModel } from "./fields";
 import { isPropertiesVisible, setPropertiesVisible, subscribeProperties } from "./store";
 import "./properties.css";
@@ -28,9 +30,12 @@ function TextField(props: {
   value: string;
   disabled: boolean;
   placeholder?: string;
+  /** Receives the input element (for add-ons that attach to it). */
+  inputRef?: RefObject<HTMLInputElement>;
   onCommit: (value: string) => void;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLInputElement>(null);
+  const ref = props.inputRef ?? own;
   const initial = useRef(props.value); // the DOM value is managed below, not by re-rendering
   const latest = useRef(props.value);
   latest.current = props.value;
@@ -109,6 +114,7 @@ export function PropertiesPanel() {
   const rev = entry?.rev ?? "";
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const topicsInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!visible || id === null) return;
@@ -217,6 +223,7 @@ export function PropertiesPanel() {
           id={fid}
           value={String(v)}
           disabled={off}
+          inputRef={key === "topics" ? topicsInput : undefined}
           placeholder={
             key === "topics" ? t("properties.topics.hint", "Comma separated") : undefined
           }
@@ -238,6 +245,9 @@ export function PropertiesPanel() {
               "Treat the whole note as source code: monospace, no Markdown, no labels or links",
             )}
           </p>
+        )}
+        {key === "topics" && !off && (
+          <TopicSuggest key={`${d.id}:topics`} input={topicsInput} noteId={d.id} id={fid} />
         )}
       </div>
     );
