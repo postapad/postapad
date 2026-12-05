@@ -354,6 +354,45 @@ describe("change graph", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("trusts a push compare only for a fast-forward below the file cap", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ci-changes-"));
+    const ev = join(dir, "ci-changes-push.json");
+    const env = {
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REPOSITORY: "o/r",
+      GITHUB_TOKEN: "t",
+      GITHUB_EVENT_PATH: ev,
+      GITHUB_SHA: "b".repeat(64),
+    };
+    const files = (n: number) => Array.from({ length: n }, (_, i) => ({ filename: `a/${i}` }));
+    const urls: string[] = [];
+    const compare = (body: unknown) => async (url: string) => (urls.push(url), body);
+    try {
+      writeFileSync(ev, JSON.stringify({ before: "a".repeat(64), forced: false }));
+      const renamed = [{ filename: "apps/web/x.ts", previous_filename: "crates/y.rs" }];
+      expect(await changedFiles(env, compare({ status: "ahead", files: renamed }))).toEqual([
+        "apps/web/x.ts",
+        "crates/y.rs",
+      ]);
+      // One unpaginated request: compare lists files only on its first page.
+      expect(urls).toEqual([`repos/o/r/compare/${"a".repeat(64)}...${"b".repeat(64)}`]);
+      expect(await changedFiles(env, compare({ status: "ahead", files: files(299) }))).toHaveLength(
+        299,
+      );
+      expect(await changedFiles(env, compare({ status: "ahead", files: files(300) }))).toBeNull();
+      for (const status of ["diverged", "behind", "identical", undefined]) {
+        expect(await changedFiles(env, compare({ status, files: files(1) })), status).toBeNull();
+      }
+      expect(await changedFiles(env, compare({ status: "ahead" }))).toBeNull();
+      writeFileSync(ev, JSON.stringify({ before: "a".repeat(64), forced: true }));
+      expect(await changedFiles(env, compare({ status: "ahead", files: files(1) }))).toBeNull();
+      writeFileSync(ev, JSON.stringify({ before: "0".repeat(64) }));
+      expect(await changedFiles(env, compare({ status: "ahead", files: files(1) }))).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("matches globs and resolves dependents", () => {
     expect(globToRegExp("apps/web/**").test("apps/web/src/a.ts")).toBe(true);
     expect(globToRegExp("*.md").test("docs/a.md")).toBe(false);

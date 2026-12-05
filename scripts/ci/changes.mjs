@@ -9,8 +9,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-/** The compare/pulls endpoints stop listing at this many files; a list this long may be truncated. */
+/** The pulls files endpoint stops listing at this many files; a list this long may be truncated. */
 export const FILE_CAP = 3000;
+/** The compare endpoint lists at most this many files, on its first page only. */
+export const COMPARE_FILE_CAP = 300;
 
 export function loadGraph(path = join(ROOT, "ci", "components.json")) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -101,6 +103,9 @@ async function api(path, token) {
   return res.json();
 }
 
+/** Current and, for renames, previous name of a changed-file entry. */
+const names = (f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
+
 /** Changed file names for the event, or null when they cannot be determined reliably. */
 export async function changedFiles(env, fetchJson = api) {
   const event = env.GITHUB_EVENT_NAME;
@@ -112,8 +117,17 @@ export async function changedFiles(env, fetchJson = api) {
     base = `repos/${repo}/pulls/${payload.pull_request.number}/files`;
   } else if (event === "push") {
     const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
-    if (!payload.before || /^0+$/.test(payload.before)) return null;
-    base = `repos/${repo}/compare/${payload.before}...${env.GITHUB_SHA}`;
+    if (!payload.before || /^0+$/.test(payload.before) || payload.forced) return null;
+    // One request: compare lists files only on the first page, capped for the whole comparison.
+    // Anything but a plain fast-forward (diverged after a force push, behind) runs everything,
+    // because files changed only on the replaced commits would not be listed.
+    const body = await fetchJson(
+      `repos/${repo}/compare/${payload.before}...${env.GITHUB_SHA}`,
+      token,
+    );
+    if (body?.status !== "ahead" || !Array.isArray(body.files)) return null;
+    if (body.files.length >= COMPARE_FILE_CAP) return null; // possibly truncated
+    return body.files.flatMap(names);
   } else return null; // schedule, workflow_dispatch: full run
   const files = [];
   for (let page = 1; page <= FILE_CAP / 100; page++) {
@@ -121,10 +135,7 @@ export async function changedFiles(env, fetchJson = api) {
     const body = await fetchJson(`${base}${sep}per_page=100&page=${page}`, token);
     const list = Array.isArray(body) ? body : body.files;
     if (!Array.isArray(list)) return null;
-    for (const f of list) {
-      files.push(f.filename);
-      if (f.previous_filename) files.push(f.previous_filename);
-    }
+    files.push(...list.flatMap(names));
     if (list.length < 100) return files;
   }
   return null; // reached the cap: possibly truncated
