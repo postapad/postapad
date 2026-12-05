@@ -39,7 +39,7 @@ import { SaveScheduler } from "../storage/save-scheduler";
 import { setSaveNow } from "./save-now";
 import type { EditorAdapter } from "./adapter";
 import { editorPrefix, joinNote, splitForEditor } from "./note-split";
-import { isCodeText } from "./code-mode";
+import { codeLanguageOf, isCodeText } from "./code-mode";
 import { lineOffset, subscribeReveal, takeReveal } from "./reveal";
 import { nowStamp, stampPrefix, updatedRaw } from "./updated-stamp";
 
@@ -421,7 +421,7 @@ export class NoteBinding {
     this.applying = true;
     try {
       const locked = editorPrefix(prefix);
-      this.editor.setCodeMode(isCodeText(prefix));
+      this.editor.setCodeMode(isCodeText(prefix), codeLanguageOf(prefix));
       this.editor.setValue(text === prefix ? locked : text);
       this.editor.setLockedPrefix(locked);
       this.shownPrefix = locked;
@@ -507,7 +507,7 @@ export class NoteBinding {
     this.applying = true;
     try {
       this.editor.replacePrefix(locked);
-      this.editor.setCodeMode(isCodeText(prefix)); // the `code` key may have been added or removed
+      this.editor.setCodeMode(isCodeText(prefix), codeLanguageOf(prefix)); // the `code` key may have been added or removed
       this.shownPrefix = locked;
     } finally {
       this.applying = false;
@@ -528,7 +528,7 @@ export class NoteBinding {
     this.applying = true;
     try {
       const locked = editorPrefix(prefix);
-      this.editor.setCodeMode(isCodeText(prefix));
+      this.editor.setCodeMode(isCodeText(prefix), codeLanguageOf(prefix));
       this.editor.setValue(text === prefix ? locked : text);
       this.editor.setLockedPrefix(locked);
       this.shownPrefix = locked;

@@ -34,6 +34,12 @@ import { runLabelToggle } from "../labels/run";
 import { lockFilter, prefixReplace } from "./prefix-lock";
 import { hiddenPrefixField, setHiddenPrefix } from "./hidden-prefix";
 import {
+  codeHighlight,
+  codeHighlightRefresh,
+  codeNoteExtension,
+  setCodeNoteEffect,
+} from "./code-highlight-extension";
+import {
   docText,
   documentFor,
   editToChanges,
@@ -104,6 +110,7 @@ export class CmEditor implements EditorAdapter {
   });
   private mode: EditorMode;
   private codeMode = false;
+  private codeLanguage: string | null = null;
   private readOnly = false;
   private labelDefs: readonly LabelStyle[] = [];
   private destroyed = false;
@@ -204,6 +211,8 @@ export class CmEditor implements EditorAdapter {
         // pass unchanged.
         EditorState.transactionFilter.of((tr) => lockFilter(tr, this.lockTo, this.shownTo > 0)),
         hiddenPrefixField,
+        codeNoteExtension({ code: this.codeMode, language: this.codeLanguage }),
+        codeHighlight(this.ctx, () => this.lockTo),
         labelsExtension(this.labelDefs),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
@@ -333,12 +342,24 @@ export class CmEditor implements EditorAdapter {
     this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(mode)) });
   }
 
-  setCodeMode(on: boolean): void {
-    if (on === this.codeMode || this.destroyed) return;
+  setCodeMode(on: boolean, language: string | null = null): void {
+    const lang = on ? language : null;
+    if ((on === this.codeMode && lang === this.codeLanguage) || this.destroyed) return;
     this.commitCell();
+    const modeChanged = on !== this.codeMode;
     this.codeMode = on;
-    this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(this.mode)) });
+    this.codeLanguage = lang;
+    this.view.dispatch({
+      effects: [
+        ...(modeChanged ? [this.modeComp.reconfigure(this.modeExtensions(this.mode))] : []),
+        setCodeNoteEffect.of({ code: on, language: lang }),
+      ],
+    });
     this.codeCbs.forEach((cb) => cb(on));
+  }
+
+  getCodeLanguage(): string | null {
+    return this.codeLanguage;
   }
 
   isCodeMode(): boolean {
@@ -369,6 +390,7 @@ export class CmEditor implements EditorAdapter {
     const view = toLineView(prefix); // positions: a line break counts as one
     this.lockTo = view.length;
     this.hideTo = hideEnd(prefix, view);
+    if (!this.isComposing()) this.view.dispatch({ effects: codeHighlightRefresh.of(null) }); // body start moved
   }
 
   setPrefixHidden(hidden: boolean): void {

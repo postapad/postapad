@@ -27,6 +27,8 @@ import "./links/links.css";
 import { ATTACH_COMMAND, installEditorDrop } from "../attachments";
 import { installNoteDrop } from "./links/note-drop";
 import { getCommand, isEnabled, runCommand } from "../commands/registry";
+import { findCodeLanguage } from "./code-languages";
+import { codeModeAvailable, toggleCodeMode } from "./code-mode-commands";
 import "./editor.css";
 
 /** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
@@ -42,6 +44,12 @@ const TOOLBAR: ReadonlyArray<readonly [FormatKind, string] | null> = [
   ["task", "☐"],
   ["quote", "❝"],
 ];
+
+/** The name shown in the code note badge: the language, or "plain text" when there is none. */
+const codeLanguageName = (id: string | null): string =>
+  id === null || id === ""
+    ? t("editor.code.plain", "plain text")
+    : (findCodeLanguage(id)?.label ?? id);
 
 const editorLabel = () => t("editor.label", "Note text");
 const editorPlaceholder = () => t("editor.placeholder", "Start writing…");
@@ -59,6 +67,7 @@ export function EditorPane() {
   const [failed, setFailed] = useState(false);
   const [pressed, setPressed] = useState<ReadonlySet<FormatKind>>(new Set());
   const [codeNote, setCodeNote] = useState(false);
+  const [codeLang, setCodeLang] = useState<string | null>(null);
   const mac = isMac();
   const attachCmd = getCommand(ATTACH_COMMAND);
   const attachEnabled = attachCmd ? isEnabled(attachCmd) : false;
@@ -164,6 +173,7 @@ export function EditorPane() {
         frame = 0;
         const code = editor.isCodeMode();
         setCodeNote(code);
+        setCodeLang(editor.getCodeLanguage());
         setPressed(code ? new Set() : activeFormats(editor.getLineView(), editor.getSelection()));
       });
     };
@@ -265,6 +275,25 @@ export function EditorPane() {
           {t("properties.title", "Properties")}
         </button>
       </div>
+      {codeNote && (
+        <div class="code-badge" data-testid="code-badge">
+          <span class="code-badge-text">
+            {t("editor.code.badge", "Code note · {language}", {
+              language: codeLanguageName(codeLang),
+            })}
+          </span>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            data-testid="code-badge-off"
+            disabled={!codeModeAvailable()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => void toggleCodeMode()}
+          >
+            {t("editor.code.off", "Turn off")}
+          </button>
+        </div>
+      )}
       <div class="editor-host" ref={host} data-testid="editor" data-mode={mode}>
         {failed && (
           <p class="editor-error" role="alert">

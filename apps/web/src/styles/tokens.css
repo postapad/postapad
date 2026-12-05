@@ -332,3 +332,59 @@
   --label-purple: #8b5cf6;
   --label-gray: #737b87;
 }
+
+/* ---- Syntax highlighting colours (code blocks and code notes). Each is checked against --surface and
+   --surface-3 in every theme (scripts/check-contrast.mjs). Same cascade as the roles above: light, high contrast,
+   dark, dark (system), high contrast dark, high contrast dark (system). ---- */
+:root {
+  --syn-keyword: #8c2fb0;
+  --syn-string: #0b7a3b;
+  --syn-number: #a8480a;
+  --syn-comment: #5f6672;
+  --syn-func: #1d5fe0;
+  --syn-type: #0e6f87;
+}
+:root[data-contrast="high"] {
+  --syn-keyword: #5b008f;
+  --syn-string: #00541c;
+  --syn-number: #7a2e00;
+  --syn-comment: #333333;
+  --syn-func: #0030c0;
+  --syn-type: #004a5c;
+}
+:root[data-theme="dark"] {
+  --syn-keyword: #d2a8ff;
+  --syn-string: #8fe3a8;
+  --syn-number: #f2b97c;
+  --syn-comment: #a0a7b2;
+  --syn-func: #8db4ff;
+  --syn-type: #6fd6ea;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --syn-keyword: #d2a8ff;
+    --syn-string: #8fe3a8;
+    --syn-number: #f2b97c;
+    --syn-comment: #a0a7b2;
+    --syn-func: #8db4ff;
+    --syn-type: #6fd6ea;
+  }
+}
+:root[data-theme="dark"][data-contrast="high"] {
+  --syn-keyword: #e3c6ff;
+  --syn-string: #a8f0bd;
+  --syn-number: #ffd2a1;
+  --syn-comment: #e0e0e0;
+  --syn-func: #b4ceff;
+  --syn-type: #98e8f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-contrast="high"] {
+    --syn-keyword: #e3c6ff;
+    --syn-string: #a8f0bd;
+    --syn-number: #ffd2a1;
+    --syn-comment: #e0e0e0;
+    --syn-func: #b4ceff;
+    --syn-type: #98e8f6;
+  }
+}

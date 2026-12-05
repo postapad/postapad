@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.56.0",
+    "date": "2026-12-06",
+    "en": "Code in color. Fenced code blocks with a language (for example ```js or ```python, also inside quotes) are highlighted in every editor mode, and so is a code note whose language is set. JavaScript, TypeScript, Python, JSON, CSS, HTML, Markdown, Rust, shell, SQL, YAML, Java, C and C++ are included; each language loads only when a note shows it, and the text of the note is never changed. A code note is now explained where you turn it on: the Notes menu and the properties panel say what it does, the properties panel has a language picker, and the editor shows a Code note badge with a Turn off button.",
+    "ko": "코드에 색이 입혀집니다. 언어를 적은 코드 블록(예: ```js, ```python, 인용 안 포함)은 모든 편집 모드에서, 언어를 지정한 코드 노트는 노트 전체에 구문 강조가 적용됩니다. JavaScript, TypeScript, Python, JSON, CSS, HTML, Markdown, Rust, 셸, SQL, YAML, Java, C, C++를 지원하며, 각 언어는 노트에 나타날 때만 불러오고 노트의 글자는 바뀌지 않습니다. 코드 노트가 무엇인지 켜는 곳에서 바로 알 수 있습니다. 노트 메뉴와 속성 창에 설명이 있고, 속성 창에서 언어를 고를 수 있으며, 편집기에는 '코드 노트' 표시와 '끄기' 버튼이 나옵니다."
+  },
+  {
     "version": "0.55.0",
     "date": "2026-12-06",
     "en": "Drag a note from the sidebar into the editor to insert a link to it at the drop point. The linked note shows it in its backlinks panel. It is one undo step. Nothing is inserted in a locked note or a code note, and a note cannot be linked to itself.",

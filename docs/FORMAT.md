@@ -139,7 +139,7 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `topics` | list of strings | Topics (tags). A note can have several. | When set; removed when empty |
 | `color` | color name | Note color (§3.6). | When set; removed when default |
 | `shape` | shape name | Note shape (§3.6). | When set; removed when default |
-| `code` | `false`, `true` or a language id string | Whole note shown as code (a code note, §6). `true` = monospace without highlighting; a string such as `python` = with that language; an empty string counts as `false`. | When set; removed when `false` |
+| `code` | `false`, `true` or a language id string | Whole note shown as code (a code note, §6). `true` = monospace without highlighting; a string such as `python` = with that language (Postapad highlights `javascript`, `typescript`, `python`, `json`, `css`, `html`, `markdown`, `rust`, `shell`, `sql`, `yaml`, `java`, `c`, `cpp` and common short names such as `js`, `py`, `sh`; any other id is kept and shown without highlighting); an empty string counts as `false`. | When set; removed when `false` |
 | `pinned` | boolean | Pinned note. | When `true`; removed when `false` |
 | `archived` | boolean | Archived (hidden from the normal list, not deleted). | When `true`; removed when `false` |
 | `source` | string | Original file name when the note was created from a dropped or imported file. Base name only, no folder. | On import |

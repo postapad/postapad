@@ -23,3 +23,9 @@ export function markdownBodyOf(text: string): string {
 export const codeTogglePatch = (text: string): { code: true | null } => ({
   code: isCodeText(text) ? null : true,
 });
+
+/** The language id of a code note's `code` key (`code: python`), or null for `true`, `false` and no key. */
+export function codeLanguageOf(text: string): string | null {
+  const v = codeModeOf(text);
+  return typeof v === "string" ? v : null;
+}

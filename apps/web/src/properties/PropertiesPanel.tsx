@@ -7,6 +7,7 @@ import { t, useLang } from "../i18n";
 import { canWrite, getEntry, getText, patchMetadata } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
 import { splitForEditor } from "../editor/note-split";
+import { CODE_LANGUAGES, findCodeLanguage } from "../editor/code-languages";
 import { colorName, shapeName } from "../note-style/names";
 import { buildModel, lockedKeys, patchFor, type EditableKey, type PropertiesModel } from "./fields";
 import { isPropertiesVisible, setPropertiesVisible, subscribeProperties } from "./store";
@@ -162,6 +163,34 @@ export function PropertiesPanel() {
           onChange={(e) => save(key, (e.currentTarget as HTMLInputElement).checked)}
         />
       );
+    } else if (key === "code") {
+      const raw = String(v);
+      const known = findCodeLanguage(raw);
+      const selected = raw === "" || raw === "true" ? raw : known ? known.id : raw;
+      control = (
+        <select
+          key={k}
+          id={fid}
+          data-testid={fid}
+          value={selected}
+          disabled={off}
+          aria-describedby="prop-code-desc"
+          onChange={(e) => save(key, (e.currentTarget as HTMLSelectElement).value)}
+        >
+          <option value="">{t("properties.code.off", "Off (Markdown note)")}</option>
+          <option value="true">{t("properties.code.plain", "Code, no highlighting")}</option>
+          {CODE_LANGUAGES.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+          {raw !== "" && raw !== "true" && !known && (
+            <option value={raw}>
+              {t("properties.code.other", "{name} (not highlighted)", { name: raw })}
+            </option>
+          )}
+        </select>
+      );
     } else if (key === "color" || key === "shape") {
       const options: readonly string[] = key === "color" ? NOTE_COLORS : NOTE_SHAPES;
       control = (
@@ -202,6 +231,14 @@ export function PropertiesPanel() {
       >
         <label for={fid}>{keyLabel(key)}</label>
         {control}
+        {key === "code" && (
+          <p class="properties-hint" id="prop-code-desc">
+            {t(
+              "properties.code.desc",
+              "Treat the whole note as source code: monospace, no Markdown, no labels or links",
+            )}
+          </p>
+        )}
       </div>
     );
   };

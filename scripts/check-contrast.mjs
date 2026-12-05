@@ -40,6 +40,9 @@ const TEXT = [
   ["--menu-fg", "--menu-bg"],
   ["--menu-hover-fg", "--menu-hover-bg"],
 ];
+// Syntax highlighting colours: on the editor surface and on the code-block panel (--surface-3).
+for (const t of ["keyword", "string", "number", "comment", "func", "type"])
+  TEXT.push([`--syn-${t}`, "--surface"], [`--syn-${t}`, "--surface-3"]);
 // Evaluated inside a .tb element (dark toolbar: --accent-text and --focus are re-pointed there).
 const TB_TEXT = [["--accent-text", "--toolbar-bg"]];
 const TB_UI = [

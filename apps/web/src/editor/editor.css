@@ -495,3 +495,39 @@
   font-weight: inherit;
   text-decoration: none;
 }
+
+/* ---- Syntax highlighting (fenced code blocks and code notes): colours come from the --syn-* tokens ---- */
+.editor-host .hl-keyword {
+  color: var(--syn-keyword);
+}
+.editor-host .hl-string {
+  color: var(--syn-string);
+}
+.editor-host .hl-number {
+  color: var(--syn-number);
+}
+.editor-host .hl-comment {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+.editor-host .hl-func {
+  color: var(--syn-func);
+}
+.editor-host .hl-type {
+  color: var(--syn-type);
+}
+
+/* The "Code note · <language>" badge above the editor. */
+.code-badge {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: var(--border-w) solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.code-badge-text {
+  font-family: var(--font-mono);
+}

@@ -160,7 +160,10 @@ export function MenuBar() {
                       <span class="menu-check" aria-hidden="true">
                         {c.checked?.() ? "✓" : ""}
                       </span>
-                      <span class="menu-label">{c.title()}</span>
+                      <span class="menu-label">
+                        {c.title()}
+                        {c.description && <span class="menu-desc">{c.description()}</span>}
+                      </span>
                       <span class="menu-key">{specs[0] ? formatShortcut(specs[0], mac) : ""}</span>
                     </button>
                   );

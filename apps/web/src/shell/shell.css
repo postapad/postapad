@@ -280,6 +280,17 @@ body {
 .menu-label {
   flex: 1;
 }
+.menu-desc {
+  display: block;
+  max-width: 28em;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: normal;
+}
+.menu-item:hover:not([aria-disabled="true"]) .menu-desc,
+.menu-item:focus-visible .menu-desc {
+  color: inherit;
+}
 .menu-key {
   color: var(--text-muted);
   margin-left: 24px;

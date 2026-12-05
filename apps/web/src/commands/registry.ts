@@ -6,6 +6,8 @@ import { noteCommandUse } from "./usage";
 export interface Command {
   id: string;
   title: () => string;
+  /** One line shown under the title in menus, for commands whose name does not explain itself. */
+  description?: () => string;
   /** One spec or several alternatives; the first is shown first. */
   shortcut?: string | readonly string[];
   run: () => void | Promise<void>;

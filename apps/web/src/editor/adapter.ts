@@ -42,9 +42,11 @@ export interface EditorAdapter {
    * Whole-note code mode (frontmatter `code`): monospace, no Markdown decorations in any editor mode, and no
    * format or list commands. Display only: the text is never changed. Set it before or after setValue.
    */
-  setCodeMode(on: boolean): void;
+  setCodeMode(on: boolean, language?: string | null): void;
   isCodeMode(): boolean;
-  /** Called after code mode turned on or off (the toolbar follows it). Returns an unsubscribe function. */
+  /** The language id of a code note (null: none, or not a code note). Highlighting only; never changes text. */
+  getCodeLanguage(): string | null;
+  /** Called after code mode or its language changed (the toolbar and badge follow it). Returns an unsubscribe function. */
   onCodeModeChange(cb: (on: boolean) => void): () => void;
   setMode(mode: EditorMode): void;
   setReadOnly(readOnly: boolean): void;
