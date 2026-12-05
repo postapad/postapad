@@ -62,7 +62,9 @@ function chip(
   const to = start + link.to;
   const state = resolve(link.target);
   const base = `${NOTE_LINK_CLASS} ${NOTE_LINK_CLASS}-${state}`;
-  const touched = selections.some((s) => touches(s, from, to));
+  // A selection of exactly the whole link is the chip selected as an object: it stays drawn as a chip.
+  const selected = selections.some((s) => s.from === from && s.to === to);
+  const touched = !selected && selections.some((s) => touches(s, from, to));
   const title =
     link.text === null && link.target.kind === "id" && !touched
       ? resolve.title?.(link.target)

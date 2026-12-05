@@ -1,0 +1,21 @@
+/* Chip objects: the drop position shown while a chip is dragged. */
+.cm-chip-drop {
+  position: absolute;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.cm-chip-dragging {
+  cursor: grabbing;
+}
+
+.cm-chip-dragging .cm-content {
+  cursor: grabbing;
+}
+
+.cm-formatted .cm-md-label:not(.cm-md-label-raw),
+.cm-formatted .cm-md-notelink:not(.cm-md-notelink-raw) {
+  cursor: pointer;
+}

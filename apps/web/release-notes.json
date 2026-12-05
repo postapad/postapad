@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.59.0",
+    "date": "2026-12-06",
+    "en": "Label chips and note-link chips now behave like objects in Formatted and WYSIWYG views. A click selects the whole chip; drag it to move it (a resolved label moves together with its resolve time) in one undo step, or press Alt+Shift+Left / Right to move the selected chip by a word. Double-click a chip to edit its text (the label name or the link text), and press Esc or click elsewhere to leave editing. Ctrl/Cmd+click still opens a link, and the Resolve button also shows when a label chip is selected.",
+    "ko": "서식 보기와 WYSIWYG 보기에서 라벨 칩과 노트 링크 칩이 하나의 개체처럼 동작합니다. 클릭하면 칩 전체가 선택되고, 끌어서 옮기면(해결한 라벨은 해결 시각과 함께) 실행 취소 한 번으로 되돌릴 수 있으며, 칩을 선택한 채 Alt+Shift+왼쪽/오른쪽 화살표를 누르면 한 단어씩 옮겨집니다. 칩을 더블클릭하면 칩 안의 글(라벨 이름이나 링크 글)을 편집할 수 있고, Esc를 누르거나 다른 곳을 클릭하면 편집을 마칩니다. Ctrl/Cmd+클릭으로 링크를 여는 것은 그대로이고, 라벨 칩을 선택했을 때도 해결 버튼이 나타납니다."
+  },
+  {
     "version": "0.58.0",
     "date": "2026-12-06",
     "en": "Topics are easier to keep tidy. When you add a topic in the Properties panel, the topics already in use are offered to pick (most used first), and similar ones are suggested while you type, so \"Design\" and \"design\", \"프로젝트\" and \"프로젝트들\" or \"ml\" and \"machine-learning\" are not created twice. You can still create a new topic (Create \"…\"). The sidebar has a Topics list of chips with a count each; click a chip to show its notes, or use its Merge topics button to rename one topic into another across all notes after confirming the list of notes that will change.",

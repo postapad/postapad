@@ -11,6 +11,7 @@
 import type { Tree } from "@lezer/common";
 import { findLabelMatches, parseNote } from "@postapad/core";
 import { markdownParser } from "./markdown";
+import { labelExtentOf } from "./chip-model";
 import { pushNoteLinks } from "./links/link-chips";
 import type { LinkResolver } from "./links/link-resolver";
 
@@ -251,7 +252,11 @@ function pushLabels(
     const to = start + m.to;
     const aFrom = start + (m.wrap?.from ?? m.from);
     const aTo = start + (m.wrap?.to ?? m.to);
-    const raw = selections.some((s) => touches(s, aFrom, aTo));
+    // A selection of exactly the whole chip (its `~~` pair and stamp included) is the chip selected as an object: it
+    // stays drawn as a chip instead of showing its brackets.
+    const ext = labelExtentOf(m);
+    const selected = selections.some((s) => s.from === start + ext.from && s.to === start + ext.to);
+    const raw = !selected && selections.some((s) => touches(s, aFrom, aTo));
     const base = `cm-md-label cm-md-label-${color.get(m.name) ?? "gray"}${m.resolved ? " cm-md-label-done" : ""}`;
     if (raw) {
       out.push({ type: "mark", from, to, cls: `${base} cm-md-label-raw` });

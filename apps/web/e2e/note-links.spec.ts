@@ -163,7 +163,7 @@ test("the button inserts a link at the caret; selected words become its text", a
 });
 
 for (const mode of ["formatted", "full"] as const) {
-  test(`${mode} view: a plain click places the caret, Ctrl/Cmd+click opens the note`, async ({
+  test(`${mode} view: a plain click selects the chip, a double click edits its text, Ctrl/Cmd+click opens the note`, async ({
     page,
   }) => {
     const mod = await openModifier(page);
@@ -179,8 +179,11 @@ for (const mode of ["formatted", "full"] as const) {
 
     // Put the caret in the body first (the first press in an editor that was not clicked yet settles focus).
     await page.locator(".cm-line", { hasText: "see" }).click({ position: { x: 6, y: 6 } });
-    await chip.click(); // plain click
+    await chip.click(); // plain click: the whole link is selected as an object
     await expect(current(page)).toContainText("Beta");
+    const whole = await selection(page);
+    expect(text.slice(whole.from, whole.to)).toBe(`[[${alpha}|Alpha note]]`);
+    await chip.dblclick(); // double click: the caret goes into the link text
     const sel = await selection(page);
     const from = text.indexOf("Alpha note");
     expect(sel.from).toBeGreaterThanOrEqual(from - 1);

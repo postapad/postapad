@@ -2,14 +2,15 @@
 // It is a CodeMirror tooltip driven by editor state only; it never edits on its own: a click runs the same command
 // as the keyboard chord. It is a pointer affordance: it is not in the Tab order (keyboard users have the chord, and
 // Esc then Tab must leave the editor), and pressing it keeps focus and caret in the editor.
-// It shows only while the caret is strictly inside the label (or its `~~` pair), not when the caret merely touches
-// an edge: typing next to a label, or right after inserting one, does not pop it up. The chord still reaches a label
+// It shows only while the caret is strictly inside the label (or its `~~` pair) or the whole label is selected, not
+// when the caret merely touches an edge: typing next to a label, or right after inserting one, does not pop it up. The chord still reaches a label
 // at the caret's edge. It is hidden when the label cannot be toggled safely, in read-only notes, and while an IME
 // composition is active (nothing is inserted; compositionend triggers a refresh).
 import { StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { showTooltip, type Tooltip, type EditorView } from "@codemirror/view";
 import { t } from "../i18n";
 import { focusField, labelDefsOf, refreshEffect, setLabelsEffect } from "../editor/cm-extensions";
+import { chipExtents } from "../editor/chip-model";
 import { viewText } from "../editor/doc-text";
 import { labelAtCaret, labelToggleEdit } from "./edit";
 import "./resolve-button.css";
@@ -48,14 +49,21 @@ export function labelResolveButton(opts: ResolveButtonOptions): Extension {
   const compute = (state: EditorState): Tooltip | null => {
     if (opts.composing() || state.readOnly || !state.field(focusField, false)) return null;
     const sel = state.selection.main;
-    if (!sel.empty) return null;
     const defs = labelDefsOf(state);
     if (!defs.length) return null;
     const text = viewText(state);
     const caret = { from: sel.from, to: sel.to };
     const names = defs.map((d) => d.name);
-    const hit = labelAtCaret(text, caret, names, true);
-    if (!hit || !labelToggleEdit(text, caret, names)) return null;
+    // A caret inside the label, or the whole label chip selected as an object.
+    const chip = sel.empty
+      ? null
+      : chipExtents(text, names).find(
+          (c) => c.kind === "label" && c.from === sel.from && c.to === sel.to,
+        );
+    if (!sel.empty && !chip) return null;
+    const at = chip ? { from: chip.innerFrom, to: chip.innerFrom } : caret;
+    const hit = labelAtCaret(text, at, names, sel.empty);
+    if (!hit || !labelToggleEdit(text, at, names)) return null;
     return {
       pos: hit.to,
       above: false,

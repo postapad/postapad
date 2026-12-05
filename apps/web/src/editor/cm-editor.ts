@@ -49,6 +49,7 @@ import {
   viewText,
 } from "./doc-text";
 import { fullModeExtensions, fullModeField } from "./full/full-extension";
+import { chipObjects } from "./chip-objects";
 import { linkClicks, type OpenLink } from "./links/link-clicks";
 import {
   noteLinkComplete,
@@ -168,6 +169,7 @@ export class CmEditor implements EditorAdapter {
     if (mode === "formatted")
       return [
         this.preview,
+        this.chipObjects(),
         this.resolveButton,
         EditorView.editorAttributes.of({ class: "cm-formatted" }),
         embedExtensions("formatted", this.ctx, appEmbedHost),
@@ -177,11 +179,20 @@ export class CmEditor implements EditorAdapter {
       return [
         fullModeExtensions(this.full),
         this.editRules,
+        this.chipObjects(),
         this.resolveButton,
         embedExtensions("full", this.ctx, appEmbedHost),
         links,
       ];
     return [links];
+  }
+
+  /** Label and note-link chips as objects: click selects, drag or Alt+Shift+Arrow moves, double click edits. */
+  private chipObjects() {
+    return chipObjects({
+      composing: () => this.ctx.composing || maybe(this).view?.composing === true,
+      blocked: () => this.isLinkListOpen(),
+    });
   }
 
   /** Ctrl/Cmd+click opens a link and `[[` completes note titles, in every mode (a code note has neither). */
