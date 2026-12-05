@@ -379,10 +379,11 @@ export async function saveText(id: string, text: string, expectedRev?: string): 
 
 // ---- actions (commands and sidebar buttons) ----
 
-export async function createNote(): Promise<string> {
+/** Create a note (and show it). `body` is its text after the frontmatter (empty for a blank note). */
+export async function createNote(body = ""): Promise<string> {
   const now = formatDateTime();
   const id = ulid();
-  const text = createNoteText({ id, created: now, updated: now });
+  const text = createNoteText({ id, created: now, updated: now }, body);
   const sum = await writableBackend().create(text);
   await refreshOne(sum.id);
   // A new note is shown in the main list.

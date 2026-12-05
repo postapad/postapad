@@ -41,7 +41,13 @@ import {
   toLineView,
   viewText,
 } from "./doc-text";
-import { fullModeExtensions, fullModeField, type OpenLink } from "./full/full-extension";
+import { fullModeExtensions, fullModeField } from "./full/full-extension";
+import { linkClicks, type OpenLink } from "./links/link-clicks";
+import {
+  noteLinkComplete,
+  type NoteLinkComplete,
+  type NoteLinkCompleteOptions,
+} from "./links/autocomplete";
 import { fullEditRules } from "./full/edit-rules-extension";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
 import { embedExtensions } from "./embed/embed-extension";
@@ -54,8 +60,12 @@ export interface CmEditorOptions {
   mode: EditorMode;
   /** keydown in the capture phase on the editor wrapper (runs before CodeMirror, also during composition). */
   onKeyDown?: (e: KeyboardEvent, editor: CmEditor) => void;
-  /** A link was clicked in full mode (the app opens the note or the outside page). */
+  /** A link was Ctrl/Cmd+clicked (the app opens the note or the outside page). */
   onOpenLink?: OpenLink;
+  /** The platform uses Cmd (not Ctrl) as the command key. */
+  isMac?: () => boolean;
+  /** `[[` autocomplete: the app's notes. Without it there is no autocomplete. */
+  linkComplete?: NoteLinkCompleteOptions;
 }
 
 const COMPOSITION_FALLBACK_MS = 300;
@@ -84,6 +94,7 @@ export class CmEditor implements EditorAdapter {
   private readonly preview;
   private readonly full;
   private readonly editRules;
+  private readonly complete: NoteLinkComplete | null;
   private readonly modeComp = new Compartment();
   private readonly readOnlyComp = new Compartment();
   private readonly labelComp = new Compartment();
@@ -110,6 +121,7 @@ export class CmEditor implements EditorAdapter {
     this.preview = previewField(this.ctx);
     this.full = fullModeField(this.ctx);
     this.editRules = fullEditRules(this.ctx, this.full); // full mode only: the documented edit rules E-1..E-6
+    this.complete = opts.linkComplete ? noteLinkComplete(this.ctx, opts.linkComplete) : null;
     this.view = new EditorView({ parent, state: this.makeState("") });
     const on = <K extends keyof HTMLElementEventMap>(
       target: HTMLElement,
@@ -144,21 +156,33 @@ export class CmEditor implements EditorAdapter {
   private modeExtensions(mode: EditorMode) {
     // Code mode draws no Markdown whatever the mode (code-mode.css reduces the syntax classes to plain text).
     if (this.codeMode) return [EditorView.editorAttributes.of({ class: "cm-code-mode" })];
+    const links = this.linkExtensions();
     if (mode === "formatted")
       return [
         this.preview,
         this.resolveButton,
         EditorView.editorAttributes.of({ class: "cm-formatted" }),
         embedExtensions("formatted", this.ctx, appEmbedHost),
+        links,
       ];
     if (mode === "full")
       return [
-        fullModeExtensions(this.full, this.opts.onOpenLink),
+        fullModeExtensions(this.full),
         this.editRules,
         this.resolveButton,
         embedExtensions("full", this.ctx, appEmbedHost),
+        links,
       ];
-    return [];
+    return [links];
+  }
+
+  /** Ctrl/Cmd+click opens a link and `[[` completes note titles, in every mode (a code note has neither). */
+  private linkExtensions() {
+    const { onOpenLink, isMac } = this.opts;
+    return [
+      onOpenLink ? linkClicks(onOpenLink, isMac ?? (() => false)) : [],
+      this.complete?.extension ?? [],
+    ];
   }
 
   /** Write back a full-mode table cell being edited (its text reaches the document on blur). */
@@ -220,6 +244,10 @@ export class CmEditor implements EditorAdapter {
   setLabelDefs(defs: readonly LabelStyle[]): void {
     this.labelDefs = defs;
     if (!this.destroyed) this.view.dispatch({ effects: setLabelsEffect.of(defs) });
+  }
+
+  isLinkListOpen(): boolean {
+    return !this.destroyed && !!this.complete?.isOpen(this.view.state);
   }
 
   /** Rebuild the decorations (deferred while composing: compositionend triggers it). */

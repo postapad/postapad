@@ -19,6 +19,7 @@ import { registerBacklinksCommands } from "./panels/backlinks";
 import { registerPropertiesCommands } from "./properties";
 import { registerBoardCommands } from "./board";
 import { registerLabelCommands } from "./labels";
+import { registerLinkCommands } from "./shell/commands-links";
 import { registerIoCommands } from "./io";
 import { Shell } from "./shell/Shell";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
@@ -53,6 +54,7 @@ try {
   registerEditorCommands();
   registerEmbedCommands();
   registerLabelCommands();
+  registerLinkCommands();
   registerSettingsCommands();
   installShortcutLayer();
 

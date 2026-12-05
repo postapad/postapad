@@ -11,6 +11,8 @@
 import type { Tree } from "@lezer/common";
 import { findLabelMatches, parseNote } from "@postapad/core";
 import { markdownParser } from "./markdown";
+import { pushNoteLinks } from "./links/link-chips";
+import type { LinkResolver } from "./links/link-resolver";
 
 export interface SelRange {
   from: number;
@@ -72,6 +74,7 @@ export function computeLivePreview(
   selections: readonly SelRange[],
   tree: Tree = markdownParser.parse(text),
   labels: readonly LabelStyle[] = [],
+  links?: LinkResolver,
 ): InlineSpec[] {
   const starts = lineStarts(text);
   const startOf = (l: number) => starts[l] ?? 0;
@@ -213,6 +216,7 @@ export function computeLivePreview(
     },
   });
   if (labels.length) pushLabels(out, text, selections, labels);
+  pushNoteLinks(out, text, selections, links);
   return out;
 }
 

@@ -23,6 +23,7 @@ import { computeLivePreview, type LabelStyle, type SelRange } from "./live-previ
 import { markdownParser } from "./markdown";
 import { viewText } from "./doc-text";
 import { TaskWidget } from "./task-widget";
+import { getLinkResolver } from "./links/link-resolver";
 
 // ---- language ------------------------------------------------------------------------------------------------
 
@@ -118,7 +119,13 @@ const lineDeco = (cls: string) => {
 /** Live-preview decorations for `state` (selections empty = render everything). */
 export function buildDecorations(state: EditorState, sels: readonly SelRange[]): DecorationSet {
   const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? undefined;
-  const specs = computeLivePreview(viewText(state), sels, tree, state.field(labelsState, false));
+  const specs = computeLivePreview(
+    viewText(state),
+    sels,
+    tree,
+    state.field(labelsState, false),
+    getLinkResolver(),
+  );
   const interactive = !state.readOnly;
   const out: Range<Decoration>[] = [];
   for (const s of specs) {

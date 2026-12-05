@@ -1,0 +1,64 @@
+/* Note link chips (Formatted and WYSIWYG views) and the `[[` autocomplete list. */
+.cm-formatted .cm-md-notelink {
+  --chip: var(--accent-solid);
+  background: color-mix(in srgb, var(--chip) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--chip) 45%, var(--surface));
+  border-radius: 999px;
+  padding: 0 0.5em;
+  color: var(--accent-text);
+}
+.cm-formatted .cm-md-notelink-raw {
+  padding: 0;
+  border-radius: 3px;
+}
+.cm-formatted .cm-md-notelink-trashed {
+  --chip: var(--text-muted);
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.cm-formatted .cm-md-notelink-missing {
+  --chip: var(--danger);
+  color: var(--danger-text);
+  border-style: dashed;
+}
+.cm-formatted .cm-md-notelink-ambiguous {
+  --chip: var(--label-orange);
+  border-style: dashed;
+}
+.cm-note-complete {
+  min-width: 14em;
+  max-width: min(32em, 90vw);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+.cm-note-complete-list {
+  max-height: 14em;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.cm-note-complete-item,
+.cm-note-complete-empty {
+  padding: 4px 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-note-complete-item {
+  cursor: pointer;
+}
+.cm-note-complete-item[aria-selected="true"] {
+  background: var(--hover);
+}
+.cm-note-complete-empty {
+  color: var(--text-muted);
+}
+.fmt-link {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.85em;
+}

@@ -65,6 +65,16 @@ export const RESOLVE_SHORTCUT = "Mod+Shift+Enter";
 export const isResolveKey = (e: KeyLike, mac: boolean): boolean =>
   matchShortcut(e, RESOLVE_SHORTCUT, mac);
 
+/**
+ * Ctrl+Shift+K (Cmd+Shift+K on a Mac): link to a note. Matched by `event.code`, so a Korean (or any non-Latin) layout
+ * and the IME's own `key` values do not matter. Like the label chords it is not gated on composition: a chord with
+ * Ctrl/Cmd is never text, and the handler commits the composition before it inserts.
+ */
+export function isLinkChord(e: KeyLike, mac: boolean): boolean {
+  if (!e.shiftKey || e.altKey || e.code !== "KeyK") return false;
+  return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+}
+
 /** Composition-related keydown that must stay with the IME (no list continuation, no indent). */
 export const isImeKey = (e: Pick<KeyLike, "isComposing" | "keyCode">): boolean =>
   e.isComposing === true || e.keyCode === 229;

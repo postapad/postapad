@@ -21,8 +21,8 @@ import { labelDefsOf, refreshEffect, setLabelsEffect, type PreviewCtx } from "..
 import { viewText } from "../doc-text";
 import { t } from "../../i18n";
 import { TaskWidget } from "../task-widget";
-import { linkAt, type LinkHit } from "./full-links";
 import { atomicRanges, computeFullPreview } from "./full-model";
+import { getLinkResolver } from "../links/link-resolver";
 import type { TableModel } from "./table";
 import { TableWidget, focusTableCell, type TableLookup, type TableSize } from "./table-widget";
 
@@ -110,7 +110,7 @@ function build(
   prev?: { value: FullValue; changes: ChangeDesc },
 ): FullValue {
   const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? undefined;
-  const specs = computeFullPreview(viewText(state), tree, labelDefsOf(state));
+  const specs = computeFullPreview(viewText(state), tree, labelDefsOf(state), getLinkResolver());
   const editable = !state.readOnly;
   const out: Range<Decoration>[] = [];
   const tables: TableModel[] = [];
@@ -202,43 +202,11 @@ function enterTable(field: StateField<FullValue>, key: ArrowKey) {
   };
 }
 
-/** What the editor does with a link the user clicked. */
-export type OpenLink = (hit: LinkHit) => void;
-
-/**
- * A plain click on a link opens it (a drag that selects text does not). The app decides how: a note link opens that
- * note, an outside link opens a new tab; this never navigates the editor's own window.
- */
-function linkClicks(openLink: OpenLink): Extension {
-  return EditorView.domEventHandlers({
-    click(e, view) {
-      const target = e.target;
-      if (
-        e.button !== 0 ||
-        e.shiftKey ||
-        e.altKey ||
-        view.composing ||
-        !(target instanceof Element)
-      )
-        return false;
-      if (target.closest(".cm-full-table, .cm-full-table-wrap") || !view.state.selection.main.empty)
-        return false;
-      const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
-      const hit = linkAt(view.state, pos, target.closest(".cm-md-link") !== null);
-      if (!hit) return false;
-      e.preventDefault();
-      openLink(hit);
-      return true;
-    },
-  });
-}
-
 /** Full-mode extensions for one editor (pass the editor's own composition context). */
-export function fullModeExtensions(field: StateField<FullValue>, openLink?: OpenLink): Extension {
+export function fullModeExtensions(field: StateField<FullValue>): Extension {
   const keys: ArrowKey[] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"];
   return [
     field,
-    openLink ? linkClicks(openLink) : [],
     EditorView.editorAttributes.of({ class: FULL_MODE_CLASS }),
     Prec.high(keymap.of(keys.map((key) => ({ key, run: enterTable(field, key) })))),
   ];

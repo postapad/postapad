@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.48.0",
+    "date": "2026-12-05",
+    "en": "Note links in the editor. Type [[ to list your notes and press Enter to insert a link to one; the new Link to note button, Insert menu, command palette entry and Ctrl/Cmd+Shift+K do the same through a picker (selected words become the link text). Links show as chips in the Formatted and WYSIWYG views. A plain click only places the caret so the link text stays editable; Ctrl/Cmd+click opens the linked note, and a link to a missing, trashed or ambiguous note shows a message. Insert > Quote selection in a new note copies the selected text with a link to its note.",
+    "ko": "편집기에서 노트 링크를 쓸 수 있습니다. [[를 입력하면 노트 목록이 나오고 Enter로 링크를 넣습니다. 새 노트 링크 버튼, 삽입 메뉴, 명령 팔레트, Ctrl/Cmd+Shift+K도 선택 창을 거쳐 같은 일을 하며, 선택한 글은 링크 글자가 됩니다. 서식 보기와 위지윅 보기에서 링크가 칩으로 보입니다. 그냥 클릭하면 커서만 놓여 링크 글자를 고칠 수 있고, Ctrl/Cmd+클릭하면 링크한 노트가 열립니다. 없거나 휴지통에 있거나 여러 개와 맞는 노트의 링크는 안내 메시지가 나옵니다. 삽입 > 선택한 글을 새 노트에 인용은 선택한 글과 원본 노트 링크를 새 노트에 넣습니다."
+  },
+  {
     "version": "0.47.2",
     "date": "2026-12-05",
     "en": "Fixes for the hidden frontmatter. In a note whose file ends right after the closing --- line, typing no longer joins that line (which broke the note's metadata); the text starts on its own line. Text dragged to the top of the editor is moved there instead of disappearing. A frontmatter that is not valid YAML is shown at the top of the note again, so the problem stays visible. A title or topics being typed in the Properties panel is no longer reset when the note is saved meanwhile.",

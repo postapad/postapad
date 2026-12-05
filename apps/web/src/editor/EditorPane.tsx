@@ -18,6 +18,11 @@ import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
 import { openLink } from "./open-link";
 import { registerBeforeReload } from "../update";
+import { linkCompleteOptions, resolveLinkState, runInsertLink } from "./links/app-links";
+import { setLinkResolver } from "./links/link-resolver";
+import { subscribeNotes } from "../notes";
+import { LINK_SHORTCUT } from "../shell/commands-links";
+import "./links/links.css";
 import "./editor.css";
 
 /** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
@@ -63,6 +68,8 @@ export function EditorPane() {
           placeholder: editorPlaceholder(),
           mode: getSettings().editorMode,
           onOpenLink: openLink,
+          isMac,
+          linkComplete: linkCompleteOptions,
           onKeyDown: createTypingKeyHandler({
             mac: isMac,
             readOnly: () => getBindingStatus().readOnly !== null,
@@ -89,6 +96,23 @@ export function EditorPane() {
       ed?.destroy();
     };
   }, []);
+
+  // Link chips show what each link points at: draw them again when the notes change (never mid-composition).
+  useEffect(() => {
+    if (!editor) return;
+    setLinkResolver(resolveLinkState);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = subscribeNotes(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => editor.refresh(), 150);
+    });
+    editor.refresh();
+    return () => {
+      off();
+      clearTimeout(timer);
+      setLinkResolver(undefined);
+    };
+  }, [editor]);
 
   // Bind the editor to the selected note for as long as it lives.
   const [binding, setBinding] = useState<NoteBinding | null>(null);
@@ -186,6 +210,19 @@ export function EditorPane() {
             </button>
           );
         })}
+        <span class="editor-toolbar-sep" aria-hidden="true" />
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm fmt-btn fmt-link"
+          aria-label={t("cmd.link.insert", "Link to note")}
+          title={`${t("cmd.link.insert", "Link to note")} (${formatShortcut(LINK_SHORTCUT, mac)})`}
+          disabled={!editor || codeNote}
+          data-testid="link-note"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => editor && void runInsertLink(editor)}
+        >
+          <span aria-hidden="true">[[ ]]</span>
+        </button>
         <span class="editor-toolbar-spacer" aria-hidden="true" />
         <button
           type="button"

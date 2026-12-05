@@ -20,7 +20,7 @@ const setValue = (page: Page, text: string) =>
   );
 const content = (page: Page) => page.locator(".editor-host .cm-content");
 
-/** Click the middle of `needle` inside the editor text. */
+/** Ctrl/Cmd+click the middle of `needle` inside the editor text (a plain click only places the caret). */
 async function clickText(page: Page, needle: string): Promise<void> {
   const box = await page.evaluate((n) => {
     const root = document.querySelector(".editor-host .cm-content")!;
@@ -37,7 +37,10 @@ async function clickText(page: Page, needle: string): Promise<void> {
     return null;
   }, needle);
   expect(box, `text "${needle}" is drawn`).not.toBeNull();
+  const mod = (await page.evaluate(() => /Mac/i.test(navigator.platform))) ? "Meta" : "Control";
+  await page.keyboard.down(mod);
   await page.mouse.click(box!.x, box!.y);
+  await page.keyboard.up(mod);
 }
 
 test.beforeEach(async ({ page }) => {

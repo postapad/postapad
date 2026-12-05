@@ -18,6 +18,7 @@ import {
   type LabelStyle,
 } from "../live-preview";
 import { markdownParser } from "../markdown";
+import type { LinkResolver } from "../links/link-resolver";
 import { parseTable, type TableModel } from "./table";
 
 export type FullSpec =
@@ -50,6 +51,7 @@ export function computeFullPreview(
   text: string,
   tree: Tree = markdownParser.parse(text),
   labels: readonly LabelStyle[] = [],
+  links?: LinkResolver,
 ): FullSpec[] {
   const body = bodyStart(text);
   const starts = lineStarts(text);
@@ -223,7 +225,7 @@ export function computeFullPreview(
       if (at >= body) break;
       out.push({ type: "line", at, cls: META_LINE_CLASS });
     }
-  for (const s of computeLivePreview(text, [], tree, labels)) {
+  for (const s of computeLivePreview(text, [], tree, labels, links)) {
     if (!keep(s)) continue;
     // Replaced by this model: Formatted-mode line classes of collapsed lines, the rule's rendering.
     if (s.type === "line" && dropLines.has(s.at) && DROPPED_LINE.test(s.cls)) continue;

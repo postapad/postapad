@@ -14,12 +14,15 @@ import { indentEdit } from "./indent";
 import {
   TAB_SIZE,
   formatForKey,
+  isImeKey,
   isIndentKey,
+  isLinkChord,
   isPlainEnter,
   isResolveKey,
   labelSlotForKey,
 } from "./keys";
 import { runLabelInsert, runLabelToggle } from "../labels/run";
+import { runInsertLink } from "./links/app-links";
 
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
@@ -46,6 +49,8 @@ async function runIndent(ed: EditorAdapter, outdent: boolean): Promise<void> {
   if (edit) ed.applyEdit(edit);
 }
 
+const LIST_KEYS: ReadonlySet<string> = new Set(["Enter", "Tab", "ArrowUp", "ArrowDown"]);
+
 export interface TypingKeyOptions {
   mac: () => boolean;
   readOnly: () => boolean;
@@ -60,6 +65,9 @@ export function createTypingKeyHandler(
     const wasEscape = afterEscape;
     afterEscape = e.key === "Escape";
     if (e.defaultPrevented || opts.readOnly()) return;
+
+    // The `[[` list is open: Enter, Tab and the arrows pick or move in it (the editor's own handler runs next).
+    if (ed.isLinkListOpen() && LIST_KEYS.has(e.key) && !isImeKey(e)) return;
 
     if (isIndentKey(e)) {
       if (wasEscape) return; // keyboard-trap escape hatch: the browser moves focus
@@ -93,6 +101,13 @@ export function createTypingKeyHandler(
       e.preventDefault();
       e.stopPropagation();
       void runLabelToggle(ed);
+      return;
+    }
+
+    if (isLinkChord(e, opts.mac())) {
+      e.preventDefault();
+      e.stopPropagation();
+      void runInsertLink(ed);
       return;
     }
 

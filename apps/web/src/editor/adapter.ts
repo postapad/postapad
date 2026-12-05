@@ -69,6 +69,13 @@ export interface EditorAdapter {
   setLabelDefs(defs: readonly { name: string; color: string }[]): void;
   /** Accessible name and placeholder text (they follow the UI language). */
   setLabels(label: string, placeholder: string): void;
+  /**
+   * The `[[` autocomplete list is open with notes to pick: Enter, Tab and the arrows belong to it, not to list
+   * continuation or indent.
+   */
+  isLinkListOpen(): boolean;
+  /** Rebuild the decorations now (what a link points at changed), unless a composition is active. */
+  refresh(): void;
   focus(): void;
   hasFocus(): boolean;
   /** An IME composition is in progress. */

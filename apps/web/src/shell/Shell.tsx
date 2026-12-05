@@ -16,6 +16,7 @@ import { ToastHost } from "./toast";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { HistoryDialog } from "../revisions";
 import { UpdateDialog } from "../update";
+import { NotePicker } from "../editor/links/NotePicker";
 
 const STEP = 16;
 
@@ -107,6 +108,7 @@ export function Shell() {
       <HistoryDialog />
       <CommandPalette />
       <ToastHost />
+      <NotePicker />
     </div>
   );
 }

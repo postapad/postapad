@@ -50,6 +50,7 @@ function fakeEditor(code: boolean) {
   const ed = {
     isCodeMode: () => code,
     isComposing: () => false,
+    isLinkListOpen: () => false,
     getLineView: () => "- item",
     getSelection: () => ({ from: 6, to: 6 }),
     applyEdit,
