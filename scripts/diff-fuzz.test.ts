@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs helpers without types
-import { canonical, editReport, parseReport } from "./lib/debug-json.mjs";
+import { canonical, editReport, nameReport, parseReport } from "./lib/debug-json.mjs";
 // @ts-expect-error plain .mjs helpers without types
-import { LABEL_SET, generateCase } from "./lib/diff-gen.mjs";
+import { LABEL_SET, generateCase, makeRng, mutateText } from "./lib/diff-gen.mjs";
+// @ts-expect-error plain .mjs helpers without types
+import { generateNameCase } from "./lib/name-gen.mjs";
 
 describe("differential fuzz helpers", () => {
   it("generates the same case for the same seed and index", () => {
@@ -27,6 +29,24 @@ describe("differential fuzz helpers", () => {
     expect(report.known.title).toBe("장보기 목록");
     const line = canonical(report);
     expect(line.indexOf('"bom"')).toBeLessThan(line.indexOf('"checkboxes"'));
+  });
+
+  it("mutates text deterministically", () => {
+    const text = "---\ntitle: x\n---\n- [ ] a\n";
+    const a = mutateText(makeRng(3), text);
+    expect(a).toBe(mutateText(makeRng(3), text));
+    const changed = Array.from({ length: 50 }, (_, s) => mutateText(makeRng(s), text) !== text);
+    expect(changed.filter(Boolean).length).toBeGreaterThan(40);
+  });
+
+  it("generates file name cases that reach the 100-byte cut", async () => {
+    expect(generateNameCase(9, 4)).toEqual(generateNameCase(9, 4));
+    let long = 0;
+    for (let i = 0; i < 200; i++) {
+      const report = await nameReport(generateNameCase(9, i).name);
+      if (new TextEncoder().encode(report.stem).length > 90) long++;
+    }
+    expect(long).toBeGreaterThan(10);
   });
 
   it("reports edit results and refusals", async () => {

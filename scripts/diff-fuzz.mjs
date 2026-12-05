@@ -1,5 +1,6 @@
 // Differential fuzz: the TypeScript core against the Rust core (`postapad debug batch`) on
-// seeded, structure-aware generated notes and edit operations. Both sides print the canonical
+// seeded, structure-aware generated notes and edit operations (some with random mutations),
+// labels.json files and writes, and file names. Both sides print the canonical
 // JSON of crates/postapad-cli/src/debug.rs; the lines must be byte-identical.
 //
 //   node scripts/diff-fuzz.mjs [--cases N] [--seed S] [--budget SECONDS] [--only INDEX]
@@ -18,6 +19,7 @@ import { resolveCliBin } from "./lib/cli-bin.mjs";
 import { canonical, runRequest } from "./lib/debug-json.mjs";
 import { LABEL_SET, generateCase } from "./lib/diff-gen.mjs";
 import { generateLabelsCase } from "./lib/labels-gen.mjs";
+import { generateNameCase } from "./lib/name-gen.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -85,6 +87,7 @@ async function runTs(reqs) {
 
 /** Requests of one case: a parse of the text and each edit op on it. */
 function requestsOf(c) {
+  if (c.name) return [c.name];
   if (c.writes) return [{ cmd: "labels", text: c.text, write: c.writes }];
   return [
     { cmd: "parse", text: c.text, labels: LABEL_SET },
@@ -98,10 +101,11 @@ async function compare(bin, reqs) {
   return reqs.map((_, i) => (ts[i] === rs[i] ? null : { ts: ts[i], rust: rs[i] }));
 }
 
-/** Removes chunks of code points from `req.text` while the two sides still disagree. */
+/** Removes chunks of code points from `req.text` (`req.title`) while the two sides disagree. */
 async function minimize(bin, req, deadline) {
-  let cps = [...req.text];
-  const withText = (arr) => ({ ...req, text: arr.join("") });
+  const field = req.cmd === "name" ? "title" : "text";
+  let cps = [...req[field]];
+  const withText = (arr) => ({ ...req, [field]: arr.join("") });
   for (let size = Math.max(1, cps.length >> 1); size >= 1;) {
     if (Date.now() > deadline) break;
     const starts = [];
@@ -173,7 +177,11 @@ async function main() {
 
   let cases;
   if (o.only !== undefined)
-    cases = [generateCase(o.seed, o.only), generateLabelsCase(o.seed, o.only)];
+    cases = [
+      generateCase(o.seed, o.only),
+      generateLabelsCase(o.seed, o.only),
+      generateNameCase(o.seed, o.only),
+    ];
   else cases = [];
   const failures = [];
   let ran = 0;
@@ -205,7 +213,11 @@ async function main() {
       }
       const chunk = [];
       for (let j = i; j < Math.min(o.cases, i + 200); j++) {
-        chunk.push(generateCase(o.seed, j), generateLabelsCase(o.seed, j));
+        chunk.push(
+          generateCase(o.seed, j),
+          generateLabelsCase(o.seed, j),
+          generateNameCase(o.seed, j),
+        );
       }
       await runChunk(chunk);
     }
@@ -214,17 +226,17 @@ async function main() {
   for (const f of failures) {
     mkdirSync(outDir, { recursive: true });
     const min = await minimize(bin, f.r, Date.now() + 20000);
-    const kind = f.c.writes ? "labels-" : "";
+    const kind = f.c.writes ? "labels-" : f.c.name ? "name-" : "";
     const name = f.c.index >= 0 ? `${kind}case-${f.c.index}` : `${kind}corpus-${-f.c.index}`;
-    const ext = f.c.writes ? "json" : "md";
+    const ext = f.c.writes ? "json" : f.c.name ? "txt" : "md";
     const [d] = await compare(bin, [min]);
-    writeFileSync(join(outDir, `${name}.${ext}`), f.r.text);
-    writeFileSync(join(outDir, `${name}.min.${ext}`), min.text);
+    writeFileSync(join(outDir, `${name}.${ext}`), f.r.text ?? f.r.title);
+    writeFileSync(join(outDir, `${name}.min.${ext}`), min.text ?? min.title);
     writeFileSync(join(outDir, `${name}.request.json`), JSON.stringify(min, null, 2));
     writeFileSync(join(outDir, `${name}.ts.json`), (d ?? f.diff).ts + "\n");
     writeFileSync(join(outDir, `${name}.rust.json`), (d ?? f.diff).rust + "\n");
     console.log(`\nMISMATCH ${name} (${f.r.cmd}${f.r.op ? ` ${JSON.stringify(f.r.op)}` : ""})`);
-    console.log(`  minimized text: ${JSON.stringify(min.text)}`);
+    console.log(`  minimized text: ${JSON.stringify(min.text ?? min.title)}`);
     console.log(`  ${firstDifference((d ?? f.diff).ts, (d ?? f.diff).rust)}`);
     console.log(`  files: ${outDir}`);
     if (f.c.index >= 0)

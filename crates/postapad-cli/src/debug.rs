@@ -13,8 +13,9 @@ use postapad_core::content::{
     unresolve_note_label,
 };
 use postapad_core::format::{
-    CodeMode, EditOptions, FrontmatterEntry, MetaValue, NoteKey, Patch, adopt_note,
-    create_note_text, parse_note, remove_metadata_key, serialize_note, set_metadata_value,
+    CodeMode, EditOptions, FileNameSource, FilenameStrategy, FrontmatterEntry, MetaValue, NoteKey,
+    Patch, adopt_note, collision_key, create_note_text, cut_to_bytes, file_name_for, parse_note,
+    remove_metadata_key, resolve_collision, sanitize_title, serialize_note, set_metadata_value,
 };
 use postapad_core::utf16_len;
 use postapad_core::vault::{
@@ -22,10 +23,29 @@ use postapad_core::vault::{
 };
 use serde_json::{Map, Value, json};
 
-/// UTF-16 offset of byte offset `byte` in `text`; `-1` when it is not a character boundary.
-fn u16_at(text: &str, byte: usize) -> i64 {
-    text.get(..byte)
-        .map_or(-1, |p| i64::try_from(utf16_len(p)).unwrap_or(-1))
+/// Converts UTF-8 byte offsets of one text to UTF-16 offsets in constant time each (a report
+/// converts one offset per entry, label and checkbox: per-call counting would be quadratic).
+struct U16Offsets {
+    /// UTF-16 offset of every byte offset that is a character boundary, `-1` elsewhere.
+    table: Vec<i64>,
+}
+
+impl U16Offsets {
+    fn new(text: &str) -> Self {
+        let mut table = vec![-1; text.len() + 1];
+        let mut units = 0i64;
+        for (b, c) in text.char_indices() {
+            table[b] = units;
+            units += i64::try_from(c.len_utf16()).unwrap_or(2);
+        }
+        table[text.len()] = units;
+        Self { table }
+    }
+
+    /// UTF-16 offset of byte offset `byte`; `-1` when it is not a character boundary.
+    fn at(&self, byte: usize) -> i64 {
+        self.table.get(byte).copied().unwrap_or(-1)
+    }
 }
 
 fn eol_name(eol: &str) -> &'static str {
@@ -37,13 +57,13 @@ fn eol_name(eol: &str) -> &'static str {
     }
 }
 
-fn entry_json(text: &str, e: &FrontmatterEntry) -> Value {
+fn entry_json(u16: &U16Offsets, e: &FrontmatterEntry) -> Value {
     json!({
         "key": e.key,
         "keyRaw": e.key_raw,
         "lineCount": e.line_count,
-        "from": u16_at(text, e.from),
-        "to": u16_at(text, e.to),
+        "from": u16.at(e.from),
+        "to": u16.at(e.to),
         "eol": eol_name(e.eol),
     })
 }
@@ -81,17 +101,18 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
     put("source", k.source.as_ref().map(|s| json!(s)));
     put("postapad", k.postapad.map(|v| json!(v)));
 
+    let body_u16 = U16Offsets::new(&src.body);
     let labels_json: Vec<Value> = find_label_matches(&src.body, labels)
         .iter()
         .map(|l| {
             let mut o = json!({
                 "name": l.name,
                 "resolved": l.resolved,
-                "from": u16_at(&src.body, l.from),
-                "to": u16_at(&src.body, l.to),
+                "from": body_u16.at(l.from),
+                "to": body_u16.at(l.to),
             });
             if let Some((a, b)) = l.wrap {
-                o["wrap"] = json!({"from": u16_at(&src.body, a), "to": u16_at(&src.body, b)});
+                o["wrap"] = json!({"from": body_u16.at(a), "to": body_u16.at(b)});
             }
             o
         })
@@ -101,8 +122,8 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
         .map(|c| {
             json!({
                 "line": c.line,
-                "from": u16_at(&src.body, c.from),
-                "offset": u16_at(&src.body, c.offset),
+                "from": body_u16.at(c.from),
+                "offset": body_u16.at(c.offset),
                 "checked": c.checked,
                 "text": c.text,
             })
@@ -114,7 +135,12 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
         .iter()
         .map(|k| k.as_str())
         .collect();
-    let entries: Vec<Value> = note.entries.iter().map(|e| entry_json(text, e)).collect();
+    let text_u16 = U16Offsets::new(text);
+    let entries: Vec<Value> = note
+        .entries
+        .iter()
+        .map(|e| entry_json(&text_u16, e))
+        .collect();
 
     json!({
         "bom": !src.bom.is_empty(),
@@ -291,13 +317,47 @@ fn labels_report(req: &Value) -> Result<Value, String> {
     Ok(Value::Object(out))
 }
 
-/// One batch request: `{ "cmd": "parse", "text", "labels" }`, `{ "cmd": "edit", ... }` or
-/// `{ "cmd": "labels", "text", "write" }`.
+/// The file name report of `{ title, max, strategy, id, created, name, existing, own }` (see
+/// `nameReport` in `scripts/lib/debug-json.mjs`): the byte cut of `title` at `max` bytes, its
+/// sanitized stem and collision key, the file name for `strategy`, and `name` after collision
+/// resolution against `existing`.
+fn name_report(req: &Value) -> Result<Value, String> {
+    let title = str_of(req, "title")?;
+    let max = req["max"]
+        .as_u64()
+        .and_then(|m| usize::try_from(m).ok())
+        .ok_or("missing max")?;
+    let strategy = FilenameStrategy::from_name(str_of(req, "strategy")?).ok_or("bad strategy")?;
+    let existing: Vec<&str> = req["existing"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let file = file_name_for(
+        &FileNameSource {
+            title,
+            id: str_of(req, "id")?,
+            created: req["created"].as_str(),
+            modified_date: None,
+        },
+        strategy,
+    );
+    Ok(json!({
+        "cut": cut_to_bytes(title, max),
+        "stem": sanitize_title(title),
+        "key": collision_key(title),
+        "file": file,
+        "resolved": resolve_collision(str_of(req, "name")?, &existing, req["own"].as_str()),
+    }))
+}
+
+/// One batch request: `{ "cmd": "parse", "text", "labels" }`, `{ "cmd": "edit", ... }`,
+/// `{ "cmd": "labels", "text", "write" }` or `{ "cmd": "name", ... }`.
 fn run_request(req: &Value) -> Result<Value, String> {
     match str_of(req, "cmd")? {
         "parse" => Ok(parse_report(str_of(req, "text")?, &labels_of(req))),
         "edit" => edit_report(req),
         "labels" => labels_report(req),
+        "name" => name_report(req),
         other => Err(format!("unknown cmd {other}")),
     }
 }
@@ -367,6 +427,68 @@ mod tests {
         );
         let req = json!({"cmd":"edit","text":"---\nid: [\n---\n","labels":[],"op":{"op":"set","key":"pinned","value":true}});
         assert_eq!(run_request(&req).unwrap()["ok"], false);
+    }
+
+    /// Object keys of a printed line, recursively, in printed order.
+    fn keys_in_order(v: &Value, out: &mut Vec<Vec<String>>) {
+        match v {
+            Value::Object(m) => {
+                out.push(m.keys().cloned().collect());
+                m.values().for_each(|x| keys_in_order(x, out));
+            }
+            Value::Array(a) => a.iter().for_each(|x| keys_in_order(x, out)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn printed_keys_are_sorted() {
+        // The JSON lines are compared byte for byte with the TS side, which sorts keys. This
+        // breaks if serde_json's `preserve_order` feature is ever enabled in the workspace.
+        let reqs = [
+            json!({"cmd":"parse","text":"---\ntitle: x\nid: y\n---\n- [ ] [a]\n","labels":["a"]}),
+            json!({"cmd":"labels","text":"{\"version\":1,\"labels\":[{\"name\":\"a\"}]}","write":[[]]}),
+            json!({"cmd":"name","title":"a","max":100,"strategy":"title","id":"x","name":"a.md"}),
+        ];
+        for req in reqs {
+            let line = to_line(&run_request(&req).unwrap());
+            let mut objects = Vec::new();
+            keys_in_order(&serde_json::from_str(&line).unwrap(), &mut objects);
+            for keys in objects {
+                let mut sorted = keys.clone();
+                sorted.sort();
+                assert_eq!(keys, sorted, "{line}");
+            }
+        }
+    }
+
+    #[test]
+    fn name_report_shape() {
+        let req = json!({
+            "cmd": "name", "title": "con: a/b", "max": 4, "strategy": "date-title",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C", "created": "2026-12-05T10:00:00+09:00",
+            "name": "Plan.md", "existing": ["plan.MD", "Plan (2).md"],
+        });
+        assert_eq!(
+            run_request(&req).unwrap(),
+            json!({
+                "cut": "con:",
+                "stem": "con- a-b",
+                "key": "con: a/b",
+                "file": "2026-12-05 con- a-b.md",
+                "resolved": "Plan (3).md",
+            })
+        );
+    }
+
+    #[test]
+    fn utf16_offsets() {
+        let u = U16Offsets::new("a한😀b");
+        assert_eq!(
+            [0, 1, 2, 4, 5, 8, 9].map(|b| u.at(b)),
+            [0, 1, -1, 2, -1, 4, 5]
+        );
+        assert_eq!(u.at(10), -1);
     }
 
     #[test]

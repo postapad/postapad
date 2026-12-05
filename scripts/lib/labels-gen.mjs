@@ -2,7 +2,38 @@
 // (scripts/diff-fuzz.mjs). Pure function of the seed. The texts mix canonical and odd layouts,
 // unknown members, bad names, duplicate keys and broken JSON; the write lists continue, drop,
 // reorder, recolor and add entries.
-import { caseSeed, makeRng } from "./diff-gen.mjs";
+import { caseSeed, makeRng, mutateText } from "./diff-gen.mjs";
+
+/** Tokens for the mutation pass over labels.json texts. */
+const JSON_TOKENS = [
+  "{",
+  "}",
+  "[",
+  "]",
+  ",",
+  ":",
+  '"',
+  "\\",
+  "\\u",
+  "\\ud800",
+  "\\udc00",
+  " ",
+  "\n",
+  "\r",
+  "\r\n",
+  "\t",
+  "1",
+  "-",
+  "e",
+  ".",
+  "null",
+  '"name"',
+  '"slot": 1',
+  "한",
+  "😀",
+  "﻿",
+  "\u0000",
+];
 
 const NAMES = [
   "중요",
@@ -97,6 +128,7 @@ export function generateLabelsCase(seed, i) {
   else if (roll < 0.05) text = `[${text}]`;
   else if (roll < 0.07) text = text.replace('"labels"', '"labels": [], "labels"');
   else if (roll < 0.08) text = "";
+  else if (roll < 0.3) text = mutateText(r, text, JSON_TOKENS);
 
   const writes = [];
   const labelOf = (from) => ({

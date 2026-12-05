@@ -211,10 +211,30 @@ export async function labelsReport(req) {
   return out;
 }
 
+/**
+ * File name report for `{ title, max, strategy, id, created, name, existing, own }`: the byte cut
+ * of `title` at `max` bytes, its sanitized stem and collision key, the file name for `strategy`,
+ * and `name` after collision resolution against `existing` (FORMAT.md 5.3).
+ */
+export async function nameReport(req) {
+  const core = await loadCore();
+  return {
+    cut: core.cutToBytes(req.title, req.max),
+    stem: core.sanitizeTitle(req.title),
+    key: core.collisionKey(req.title),
+    file: core.fileNameFor(
+      { title: req.title, id: req.id, created: req.created ?? null },
+      req.strategy,
+    ),
+    resolved: core.resolveCollision(req.name, req.existing ?? [], req.own ?? null),
+  };
+}
+
 /** One batch request (same protocol as `postapad debug batch`). */
 export async function runRequest(req) {
   if (req.cmd === "parse") return parseReport(req.text, req.labels ?? []);
   if (req.cmd === "edit") return editReport(req);
   if (req.cmd === "labels") return labelsReport(req);
+  if (req.cmd === "name") return nameReport(req);
   return { error: `unknown cmd ${req.cmd}` };
 }

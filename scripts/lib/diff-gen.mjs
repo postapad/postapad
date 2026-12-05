@@ -590,7 +590,99 @@ function listCount(text) {
   return (text.match(/\[/g) ?? []).length;
 }
 
+/** Fragments of written strings that probe the quoting rules of FORMAT.md 3.4. */
+const QUOTE_FRAGMENTS = [
+  "a",
+  "plan",
+  "한글",
+  " ",
+  ": ",
+  ":",
+  " #",
+  "#",
+  "-",
+  "- ",
+  "?",
+  ",",
+  "[",
+  "}",
+  "'",
+  '"',
+  "\\",
+  "`",
+  "%",
+  "@",
+  "&",
+  "*",
+  "!",
+  "|",
+  ">",
+  "\t",
+  "\n",
+  "\r",
+  "\u0085",
+  " ",
+  " ",
+  " ",
+  "　",
+  "﻿",
+  "￾",
+  "￿",
+  "\u007f",
+  "\u009f",
+  "\u001b",
+  "\u0000",
+  "\u0008",
+  "\u000c",
+  "​",
+  "😀",
+  "é",
+  "0",
+  "1",
+  "12",
+  "_",
+  ".",
+  "e3",
+  "0x",
+  "0o",
+  "0b",
+  "1:2",
+  "12:30",
+  ".inf",
+  ".NaN",
+  "+",
+  "y",
+  "N",
+  "on",
+  "Off",
+  "null",
+  "~",
+  "<<",
+  "=",
+  "2026-12-05",
+  "T10:00:00",
+  " 1:02:03",
+  "Z",
+  "+09:00",
+];
+
+/** A string built from quoting-rule fragments, or one of them alone. */
+function quotedValue(r) {
+  const n = r.weighted([
+    [1, 4],
+    [2, 3],
+    [3, 2],
+    [5, 1],
+  ]);
+  let s = "";
+  for (let i = 0; i < n; i++) s += r.pick(QUOTE_FRAGMENTS);
+  return s;
+}
+
 function opValue(r, key) {
+  if (r.chance(0.25) && ["title", "source", "code"].includes(key)) return quotedValue(r);
+  if (r.chance(0.25) && key === "topics")
+    return Array.from({ length: 1 + r.int(3) }, () => quotedValue(r));
   switch (key) {
     case "id":
       return r.chance(0.7) ? ulid(r) : r.pick(["bad", "", null]);
@@ -684,10 +776,91 @@ function generateOp(r, text) {
   }
 }
 
+/**
+ * Tokens that the mutation pass inserts: structural characters of YAML, Markdown and JSON, line
+ * endings, and characters whose UTF-8 and UTF-16 lengths differ (Hangul, astral, combining, BOM).
+ */
+const MUTATION_TOKENS = [
+  "-",
+  "---",
+  "[",
+  "]",
+  "{",
+  "}",
+  ",",
+  ":",
+  ": ",
+  "#",
+  " #",
+  "~",
+  "~~",
+  "`",
+  "```",
+  '"',
+  "'",
+  "\\",
+  "\\u",
+  "\\ud83d",
+  "|",
+  ">",
+  "&a ",
+  "*",
+  "!",
+  "?",
+  "*",
+  " ",
+  "\t",
+  "\n",
+  "\r",
+  "\r\n",
+  "  ",
+  "- [ ] ",
+  "[x]",
+  "한",
+  "하",
+  "😀",
+  "́",
+  "﻿",
+  " ",
+  "\u0085",
+  " ",
+  "\u0000",
+  "\u001b",
+];
+
+/**
+ * Byte-level noise on top of the structured text: inserts tokens, deletes or duplicates ranges of
+ * code points. Finds edge cases the grammar above never writes (and panics on odd input).
+ */
+export function mutateText(r, text, tokens = MUTATION_TOKENS) {
+  let cps = [...text];
+  for (let n = 1 + r.int(4); n > 0; n--) {
+    const at = r.int(cps.length + 1);
+    switch (
+      r.weighted([
+        ["insert", 6],
+        ["delete", 3],
+        ["duplicate", 1],
+      ])
+    ) {
+      case "insert":
+        cps.splice(at, 0, ...r.pick(tokens));
+        break;
+      case "delete":
+        cps.splice(at, 1 + r.int(4));
+        break;
+      default:
+        cps = [...cps.slice(0, at), ...cps.slice(at, at + 1 + r.int(40)), ...cps.slice(at)];
+    }
+  }
+  return cps.join("");
+}
+
 /** Case `i` of run `seed`: the note text and one to three edit requests. */
 export function generateCase(seed, i) {
   const r = makeRng(caseSeed(seed, i));
-  const text = generateText(r);
+  let text = generateText(r);
+  if (r.chance(0.3)) text = mutateText(r, text);
   const ops = Array.from({ length: 1 + r.int(3) }, () => generateOp(r, text));
   return { index: i, text, ops };
 }

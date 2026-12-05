@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.2",
+    "date": "2026-12-05",
+    "en": "The developer-only debug batch command also compares file names (sanitizing, the 100-byte cut, collision keys and suffixes), and its offsets stay fast on large notes. No visible change in the app.",
+    "ko": "개발자용 debug batch 명령이 파일 이름(정리, 100바이트 자르기, 충돌 키와 접미사)도 비교하며, 큰 노트에서도 오프셋 계산이 빠릅니다. 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-05",
     "en": "The developer-only debug batch command also compares how the label definitions file is read and written. No visible change in the app.",
