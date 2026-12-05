@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.19.0",
+    "date": "2026-12-05",
+    "en": "Label definitions that an earlier session could not save (because the label file changed in the meantime) are now shown in the label definitions window instead of staying hidden. For each one you can merge it into the current definitions after a preview of what will be added or recoloured, or save it as a note. The copy is removed only after its content is stored. A tab that cannot edit only shows the notice.",
+    "ko": "이전 세션에서 저장하지 못한 라벨 정의(그사이 라벨 파일이 바뀐 경우)가 이제 숨겨지지 않고 라벨 정의 창에 표시됩니다. 각 항목은 추가되거나 색이 바뀔 내용을 미리 본 뒤 현재 정의에 합치거나, 노트로 저장할 수 있습니다. 사본은 내용이 저장된 뒤에만 지워집니다. 편집할 수 없는 탭은 안내만 보여 줍니다."
+  },
+  {
     "version": "0.18.0",
     "date": "2026-12-05",
     "en": "Archiving, unarchiving, pinning and unpinning a note now update its \"updated\" time in the note header; only that line and the changed line differ, and the rest of the note stays byte for byte the same.",

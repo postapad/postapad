@@ -18,7 +18,8 @@ import {
   type StorageBackend,
   type VaultFileRecord,
 } from "@postapad/core";
-import { canWrite, getBackend, getNotesState, subscribeNotes } from "../notes/store";
+import { canWrite, getBackend, getNotesState, refreshNote, subscribeNotes } from "../notes/store";
+import { createCopy } from "../notes/recovery";
 import { getSettings, setSettings, subscribeSettings } from "../settings";
 import {
   DEFAULT_LABELS,
@@ -29,6 +30,7 @@ import {
   type LabelColor,
   type LabelDef,
 } from "../settings/schema";
+import { copyLabels, parseUnmergedList, previewMerge, type UnmergedCopy } from "./unmerged";
 
 /** A label definition as the app shows it. `slot` is the resolved hotkey slot (1..9) or null. */
 export interface LabelView extends LabelDef {
@@ -48,6 +50,10 @@ export interface LabelsState {
   /** The vault file was read (or found missing); false while loading or in settings mode. */
   readonly loaded: boolean;
   readonly problem: LabelsProblem;
+  /** Copies that could not be written in place, oldest first (see `UNMERGED_LABELS_KEY`). */
+  readonly unmerged: readonly UnmergedCopy[];
+  /** This tab may act on the copies (it is the writing tab); a read-only tab only shows them. */
+  readonly writer: boolean;
 }
 
 const isLabelColor = (c: string | null): c is LabelColor =>
@@ -85,6 +91,8 @@ let state: LabelsState = {
   source: "settings",
   loaded: false,
   problem: null,
+  unmerged: [],
+  writer: false,
 };
 const listeners = new Set<() => void>();
 
@@ -220,7 +228,72 @@ function keepUnmerged(m: PendingLabels): boolean {
     }
   }
   if (list.some((x) => x.text === m.text)) return true;
-  return lsSet(UNMERGED_LABELS_KEY, JSON.stringify([...list, m]));
+  const ok = lsSet(UNMERGED_LABELS_KEY, JSON.stringify([...list, m]));
+  if (ok) refreshUnmerged();
+  return ok;
+}
+
+function readUnmerged(): UnmergedCopy[] {
+  return (parseUnmergedList(lsGet(UNMERGED_LABELS_KEY)) ?? []).map((x) => ({
+    text: x.text,
+    at: x.at,
+    labels: copyLabels(x.text),
+  }));
+}
+
+/** Test hook (browser tests): adds a copy to the list the way a lost write race does. */
+export function addUnmergedForTests(text: string): void {
+  keepUnmerged({ text, base: "stale", at: Date.now() });
+}
+
+/** Shows the stored list (and whether this tab may act on it). */
+export function refreshUnmerged(): void {
+  publish({ unmerged: readUnmerged(), writer: mayWrite() });
+}
+
+/**
+ * Removes the copy with `text` from the list. Only called once that content is stored elsewhere. An unreadable list
+ * is never rewritten.
+ */
+function dropUnmerged(text: string): boolean {
+  const list = parseUnmergedList(lsGet(UNMERGED_LABELS_KEY));
+  if (list === null) return false;
+  const rest = list.filter((x) => x.text !== text);
+  if (rest.length === list.length) return true;
+  if (rest.length === 0) lsRemove(UNMERGED_LABELS_KEY);
+  else if (!lsSet(UNMERGED_LABELS_KEY, JSON.stringify(rest))) return false;
+  refreshUnmerged();
+  return true;
+}
+
+/**
+ * Merges a copy into the definitions (union: the copy's names are added, its colours win) and removes the copy once
+ * the merged list is stored. False when nothing was merged (not the writing tab, locked, or not stored): the copy
+ * stays.
+ */
+export async function mergeUnmerged(text: string): Promise<boolean> {
+  const copy = state.unmerged.find((c) => c.text === text);
+  if (!copy?.labels || !mayWrite() || state.source !== "vault") return false;
+  const { merged } = previewMerge(state.defs, copy.labels);
+  if (!(await setLabelDefs(merged))) return false;
+  return dropUnmerged(text); // setLabelDefs resolves true only once the merged list is stored
+}
+
+/** Saves a copy as a new note holding its text, then removes the copy. False when the note was not stored. */
+export async function saveUnmergedAsNote(text: string): Promise<boolean> {
+  if (!mayWrite() || !canWrite() || !state.unmerged.some((c) => c.text === text)) return false;
+  try {
+    const id = await createCopy(
+      getBackend(),
+      "~~~json\n" + text.replace(/\r?\n$/, "") + "\n~~~\n",
+      "Unmerged labels",
+    );
+    await refreshNote(id);
+  } catch (err) {
+    console.warn("could not save the unmerged label definitions as a note", err);
+    return false;
+  }
+  return dropUnmerged(text);
 }
 
 /** Moves the pending copy into the unmerged list (it stays where it is if that fails). */
@@ -579,6 +652,7 @@ export function startLabelsWith(
 ): Promise<void> {
   stopLabels();
   mayWrite = options.canWrite ?? (() => true);
+  refreshUnmerged();
   const vault = b.capabilities.vaultFiles && (b.capabilities.persistent || !!options.allowVolatile);
   if (!vault) {
     useSettings();
@@ -598,6 +672,7 @@ export function startLabelsWith(
   return enqueue(async () => {
     await loadVault(b);
     await recoverPendingLabels(b); // writing tab only (mayWrite); a read-only tab leaves the copy alone
+    refreshUnmerged();
   });
 }
 
@@ -605,6 +680,7 @@ export function startLabelsWith(
 export function startLabels(): void {
   if (stops.length || backend) return;
   useSettings();
+  refreshUnmerged();
   const tryStart = () => {
     if (!getNotesState().ready || backend) return;
     unsub();
@@ -619,7 +695,7 @@ export function startLabels(): void {
         if (now && !could && backend) {
           const b = backend;
           if (file.text === null && legacyLabels() !== null) void enqueue(() => loadVault(b));
-          void enqueue(() => recoverPendingLabels(b));
+          void enqueue(() => recoverPendingLabels(b)).then(refreshUnmerged);
         }
         could = now;
       }),
@@ -646,6 +722,8 @@ export async function resetLabelsForTests(): Promise<void> {
     source: "settings",
     loaded: false,
     problem: null,
+    unmerged: [],
+    writer: false,
   };
   listeners.clear();
 }

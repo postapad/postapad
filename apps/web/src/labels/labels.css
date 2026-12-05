@@ -64,3 +64,17 @@
 .label-swatch-gray {
   --chip: var(--label-gray);
 }
+.label-unmerged-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.label-unmerged-item {
+  overflow-wrap: anywhere;
+}
+.label-unmerged-actions,
+.label-unmerged-preview {
+  margin-top: 4px;
+}

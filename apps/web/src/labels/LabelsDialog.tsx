@@ -14,9 +14,12 @@ import {
   slotOf,
   type NameCheck,
 } from "./defs";
+import { previewMerge, type UnmergedCopy } from "./unmerged";
 import {
   getLabelDefs,
   getLabelsState,
+  mergeUnmerged,
+  saveUnmergedAsNote,
   setLabelDefs,
   subscribeLabels,
   type LabelsState,
@@ -65,6 +68,119 @@ const problemText = (s: LabelsState): string | null => {
       return null;
   }
 };
+
+function UnmergedNotice({ labels, defs }: { labels: LabelsState; defs: readonly LabelView[] }) {
+  const [merging, setMerging] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (labels.unmerged.length === 0) return null;
+  const act = async (run: () => Promise<boolean>) => {
+    setBusy(true);
+    setFailed(false);
+    const ok = await run().catch(() => false);
+    setBusy(false);
+    setFailed(!ok);
+    if (ok) setMerging(null);
+  };
+  const can = labels.writer && !busy;
+  const item = (c: UnmergedCopy) => {
+    const when = c.at > 0 ? new Date(c.at).toLocaleString() : "";
+    const names = c.labels?.map((l) => l.name).join(", ") ?? "";
+    const preview = merging === c.text && c.labels ? previewMerge(defs, c.labels) : null;
+    return (
+      <li class="label-unmerged-item" key={c.text} data-testid="label-unmerged-item">
+        <div>
+          {c.labels
+            ? t("label.unmerged.item", "Unsaved definitions {when}: {names}", { when, names })
+            : t(
+                "label.unmerged.unreadable",
+                "Unsaved definitions {when} (not readable as labels)",
+                {
+                  when,
+                },
+              )}
+        </div>
+        {preview && (
+          <div class="label-unmerged-preview" data-testid="label-unmerged-preview">
+            {preview.added.length === 0 && preview.recolored.length === 0 && (
+              <p>{t("label.unmerged.nothing", "These labels are already defined.")}</p>
+            )}
+            {preview.added.map((d) => (
+              <div key={`+${d.name}`}>
+                {t("label.unmerged.add", "+ {name} ({color})", {
+                  name: d.name,
+                  color: colorName(d.color),
+                })}
+              </div>
+            ))}
+            {preview.recolored.map((r) => (
+              <div key={`~${r.name}`}>
+                {t("label.unmerged.recolor", "~ {name}: {from} to {to}", {
+                  name: r.name,
+                  from: colorName(r.from),
+                  to: colorName(r.to),
+                })}
+              </div>
+            ))}
+            <button
+              type="button"
+              disabled={!can}
+              data-testid="label-unmerged-confirm"
+              onClick={() => void act(() => mergeUnmerged(c.text))}
+            >
+              {t("label.unmerged.confirm", "Merge into the definitions")}
+            </button>{" "}
+            <button type="button" onClick={() => setMerging(null)}>
+              {t("label.unmerged.cancel", "Cancel")}
+            </button>
+          </div>
+        )}
+        <div class="label-unmerged-actions">
+          <button
+            type="button"
+            disabled={!can || c.labels === null || labels.problem !== null || merging === c.text}
+            data-testid="label-unmerged-merge"
+            onClick={() => setMerging(c.text)}
+          >
+            {t("label.unmerged.merge", "Merge")}
+          </button>
+          <button
+            type="button"
+            disabled={!can}
+            data-testid="label-unmerged-note"
+            onClick={() => void act(() => saveUnmergedAsNote(c.text))}
+          >
+            {t("label.unmerged.note", "Save as a note")}
+          </button>
+        </div>
+      </li>
+    );
+  };
+  return (
+    <div class="label-warning" role="status" data-testid="label-unmerged">
+      <p>
+        {t(
+          "label.unmerged.title",
+          "Label definitions from an earlier session could not be saved because the label file changed meanwhile. They are kept here until you merge them or save them as a note.",
+        )}
+      </p>
+      {!labels.writer && (
+        <p>
+          {t(
+            "label.unmerged.readonly",
+            "This tab cannot change anything. Merge or save them in the tab that can edit.",
+          )}
+        </p>
+      )}
+      <ul class="label-unmerged-list">{labels.unmerged.map(item)}</ul>
+      {failed && (
+        <p class="label-error" role="alert">
+          {t("label.unmerged.failed", "That did not work. The copy is still kept.")}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Native modal dialog. Name fields commit on `change` (Enter or blur), never per keystroke, so a Korean IME
  * composition is never cut in half by a re-render. */
@@ -144,6 +260,7 @@ export function LabelsDialog() {
               {warning}
             </p>
           )}
+          <UnmergedNotice labels={labels} defs={defs} />
           <ul class="label-defs" data-testid="label-defs">
             {defs.map((d, i) => (
               <li class="label-def" key={`${i}:${d.name}`} data-testid="label-def">

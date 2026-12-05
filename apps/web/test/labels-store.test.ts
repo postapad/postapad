@@ -14,6 +14,8 @@ import {
   UNMERGED_LABELS_KEY,
   flushLabels,
   labelsFileForExport,
+  mergeUnmerged,
+  saveUnmergedAsNote,
   resetLabelsForTests,
   setLabelDefs,
   startLabelsWith,
@@ -388,5 +390,58 @@ describe("labels store: pending copy", () => {
     await startLabelsWith(backend, { allowVolatile: true, canWrite: () => false });
     expect(await fileText()).toBeNull();
     expect(ls.getItem(PENDING_LABELS_KEY)).toBe(copy);
+  });
+});
+
+describe("labels store: unmerged copies", () => {
+  const copyText = createLabelsFile([
+    { name: "a", color: "green", slot: null },
+    { name: "extra", color: "purple", slot: null },
+  ]);
+  const seed = async (canWrite = () => true) => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    ls.setItem(UNMERGED_LABELS_KEY, JSON.stringify([{ text: copyText, base: "old", at: 5 }]));
+    await startLabelsWith(backend, { allowVolatile: true, canWrite });
+  };
+
+  it("lists the copies with their labels and whether this tab may act", async () => {
+    await seed();
+    const s = getLabelsState();
+    expect(s.writer).toBe(true);
+    expect(s.unmerged.map((c) => c.labels?.map((l) => l.name))).toEqual([["a", "extra"]]);
+  });
+
+  it("merging stores the union, then removes the copy", async () => {
+    await seed();
+    expect(await mergeUnmerged(copyText)).toBe(true);
+    expect(names()).toEqual(["a", "extra"]);
+    expect(await fileText()).toContain('"extra"');
+    expect(ls.getItem(UNMERGED_LABELS_KEY)).toBeNull();
+    expect(getLabelsState().unmerged).toEqual([]);
+  });
+
+  it("keeps the copy when the merged list is not stored", async () => {
+    await seed();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.spyOn(backend, "writeVaultFile").mockRejectedValue(new StorageError("io-error", "disk"));
+    expect(await mergeUnmerged(copyText)).toBe(false);
+    expect(JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!)).toHaveLength(1);
+  });
+
+  it("a tab that may not write only shows the copies", async () => {
+    await seed(() => false);
+    expect(getLabelsState().writer).toBe(false);
+    expect(await mergeUnmerged(copyText)).toBe(false);
+    expect(await saveUnmergedAsNote(copyText)).toBe(false);
+    expect(JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!)).toHaveLength(1);
+  });
+
+  it("an unreadable list is never rewritten", async () => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    ls.setItem(UNMERGED_LABELS_KEY, "{not json");
+    await start();
+    expect(getLabelsState().unmerged).toEqual([]);
+    expect(await mergeUnmerged(copyText)).toBe(false);
+    expect(ls.getItem(UNMERGED_LABELS_KEY)).toBe("{not json");
   });
 });
