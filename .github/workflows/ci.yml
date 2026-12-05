@@ -42,9 +42,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm run contrast:check
       - run: npx playwright install --with-deps chromium webkit
         working-directory: apps/web
+      - run: npm run contrast:check
       - run: npm run test:e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
