@@ -40,6 +40,8 @@ async function writeNote(page: Page, text: string): Promise<string> {
   await expect(content(page)).toHaveAttribute("contenteditable", "true");
   await expect.poll(async () => (await ids(page)).length).toBe(before.length + 1);
   const id = (await ids(page)).find((i) => !before.includes(i))!;
+  // The editor is bound to the new (empty) note: before that, typed text would go into the previous one.
+  await expect.poll(() => editorValue(page)).toBe("");
   await content(page).click();
   await type(page, text);
   await expect.poll(async () => body(await stored(page, id))).toBe(text);
