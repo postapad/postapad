@@ -42,7 +42,8 @@ test("export note downloads the exact stored text named after the title", async 
   const id = await newNote(page, "# 장보기 목록\r\n우유\r\n");
   const stored = await storedText(page, id);
   const [dl] = await Promise.all([page.waitForEvent("download"), menu(page, /Export note/)]);
-  expect(dl.suggestedFilename()).toBe("장보기 목록.md");
+  // WebKit's Linux backend reports spaces in suggested names as underscores.
+  expect(dl.suggestedFilename().replace(/_/g, " ")).toBe("장보기 목록.md");
   const bytes = await readFile((await dl.path())!);
   expect(Buffer.from(bytes).equals(Buffer.from(stored, "utf8"))).toBe(true);
 });
