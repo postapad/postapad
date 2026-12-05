@@ -42,7 +42,7 @@ const show = () => {
 };
 
 function set(text: string): void {
-  editor.setValue(text); // fresh state (own line separator), then the full-mode view on top
+  editor.setValue(text); // fresh state (own line endings), then the full-mode view on top
   editor.view.dispatch({ effects: StateEffect.appendConfig.of(fullModeExtensions()) });
   show();
 }

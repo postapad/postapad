@@ -23,8 +23,7 @@ export function copyTitle(sourceText: string): string {
 
 /**
  * The text of a new note holding `body`. The frontmatter uses the body's own line ending (the first one in it),
- * so a CRLF body does not get an LF frontmatter: the editor takes its line separator from the first line and
- * would otherwise give new lines a different ending than the rest of the body.
+ * so a CRLF body does not get an LF frontmatter: the copy keeps one line ending throughout, as the body had.
  */
 export function copyText(id: Ulid, body: string, title: string, now: string): string {
   const head = createNoteText({ id, created: now, updated: now, title }, "");

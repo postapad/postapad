@@ -118,6 +118,7 @@ describe("round trip without edits", () => {
     "mixed\r\nline\nend\rings\r\n",
     "\r\n\r\n\n",
     "\r\r\n\n\r",
+    "a\nb\r\nc\r\nd\re\nf\r\n\r\ng",
     "﻿# BOM 제목\r\n본문 ---\r\n---\r\n",
     "```\r\nunclosed fence\r\n",
     "NFD 한글: 한글\n",
@@ -423,5 +424,59 @@ describe("fuzz", () => {
   it("prefix replaced outside the history between body edits", () => {
     for (const s of seeds(2001)) run(s, ["\n", "\r\n"], true);
     for (const s of seeds(3001)) run(s, ["\n", "\r\n", "\r"], true);
+  });
+
+  /**
+   * Several changes in one transaction (multiple cursors, input joined into one history event): every line break
+   * that no change removed keeps its bytes (or its LF becomes CRLF by the merge guard), and undoing everything
+   * gives back the start bytes.
+   */
+  it("multi-change transactions keep the bytes of every untouched break", () => {
+    for (const seed of seeds(4001)) {
+      const r = rng(seed);
+      const piece = (max: number) => {
+        let s = "";
+        const n = Math.floor(r() * max);
+        for (let i = 0; i < n; i++)
+          s += r() < 0.4 ? pick(r, ["\n", "\r\n", "\r"]) : pick(r, ["a", "한", ""]);
+        return s;
+      };
+      const start = piece(12) + piece(12);
+      const ed = editor(start);
+      for (let step = 0; step < 20; step++) {
+        const before = ed.state;
+        const len = before.doc.length;
+        const changes = [];
+        for (let at = 0, n = 1 + Math.floor(r() * 3); n > 0 && at <= len; n--) {
+          const from = at + Math.floor(r() * (len - at + 1));
+          const to = Math.min(len, from + Math.floor(r() * 4));
+          changes.push({ from, to, insert: piece(4) });
+          at = to + 1;
+        }
+        const tr = before.update({
+          changes,
+          userEvent: pick(r, ["input.type", "delete.backward", "input.type.compose"]),
+        });
+        const where = `seed ${seed}, step ${step}`;
+        const old = lineEndings(before);
+        const now = lineEndings(tr.state);
+        expect(now.length, where).toBe(tr.state.doc.lines - 1);
+        expect(toLineView(docText(tr.state)), where).toBe(viewText(tr.state));
+        const removed: [number, number][] = [];
+        tr.changes.iterChanges((a, b) => removed.push([a, b]));
+        old.forEach((e, i) => {
+          const p = before.doc.line(i + 1).to;
+          if (removed.some(([a, b]) => a <= p && p < b)) return;
+          const line = tr.state.doc.lineAt(tr.changes.mapPos(p, 1));
+          const got = now[line.number - 1];
+          const guarded =
+            e === "\n" && got === "\r\n" && line.length === 0 && now[line.number - 2] === "\r";
+          expect(got === e || guarded, `${where}, break ${i}`).toBe(true);
+        });
+        ed.state = tr.state;
+      }
+      while (ed.undo());
+      expect(ed.text, `seed ${seed}`).toBe(start);
+    }
   });
 });

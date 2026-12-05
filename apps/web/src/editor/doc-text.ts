@@ -253,17 +253,26 @@ export function lineEndings(state: EditorState): readonly LineEnding[] {
   return state.field(endingsField, false)?.list ?? [];
 }
 
-/** The document exactly as stored: lines joined with their own endings. */
+/**
+ * The document exactly as stored: lines joined with their own endings. Runs on every change (the editor's change
+ * callback), so each run of equal endings is sliced in one piece: a CRLF note or an LF frontmatter over a CRLF
+ * body costs about as much as doc.toString(), not one string per line.
+ */
 export function docText(state: EditorState): string {
   const e = state.field(endingsField, false);
-  if (!e || e.foreign === 0) return state.doc.toString();
-  const out: string[] = [];
-  let i = 0;
-  for (const it = state.doc.iterLines(); !it.next().done; i++) {
-    out.push(it.value);
-    if (i < e.list.length) out.push(e.list[i]!);
+  const doc = state.doc;
+  if (!e || e.foreign === 0) return doc.toString();
+  const list = e.list;
+  let out = "";
+  let start = 0; // first break of the current run of equal endings
+  for (let i = 1; i <= list.length; i++) {
+    if (i < list.length && list[i] === list[start]) continue;
+    // Breaks start .. i - 1 are equal: lines start + 1 .. i, each followed by that ending.
+    const sep = list[start]!;
+    out += doc.sliceString(doc.line(start + 1).from, doc.line(i).to, sep) + sep;
+    start = i;
   }
-  return out.join("");
+  return out + doc.line(doc.lines).text;
 }
 
 /** Line view for the pure commands: lines joined with "\n"; offsets equal editor positions. */
