@@ -11,8 +11,10 @@ on:
 permissions:
   contents: read
 
+# The event is part of the group so a nightly or manual run on main never cancels a queued push run
+# (and with it that push's deploy).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

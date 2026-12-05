@@ -201,7 +201,10 @@ describe("orchestrator graph", () => {
   });
 
   it("cancels superseded runs on pull requests only", () => {
-    expect(ci).toMatch(/group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/);
+    // Nightly and manual runs share github.ref with main pushes; they must not share the group.
+    expect(ci).toMatch(
+      /group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}/,
+    );
     expect(ci).toMatch(/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   });
 
