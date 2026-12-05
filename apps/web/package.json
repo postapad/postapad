@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "vite build"
+    "build": "vite build",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@postapad/core": "*",
     "preact": "^10.24.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@preact/preset-vite": "^2.9.0",
     "vite": "^5.4.0"
   }
