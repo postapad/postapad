@@ -53,6 +53,7 @@ import {
   type WriteOptions,
 } from "@postapad/core";
 import { deleteOpfsBlobStore, openOpfsBlobStore, type FileBlobStore } from "./blob-store";
+import { sweepOrphanFiles, type SweepOptions, type SweepResult } from "./blob-sweep";
 
 /** Prefix of every database this module creates (origin-shared names start with `postapad`). */
 export const DB_PREFIX = "postapad-";
@@ -282,6 +283,21 @@ class Tx {
       this.tx.objectStore("blobs").index("noteId").getAll(IDBKeyRange.only(noteId)),
     ) as Promise<BlobRow[]>;
   }
+  /** `<note id>/<file>` of every attachment kept in OPFS, read row by row (rows in IndexedDB can be large). */
+  blobFileRefs(): Promise<Set<string>> {
+    return new Promise((resolve, reject) => {
+      const refs = new Set<string>();
+      const request = this.tx.objectStore("blobs").openCursor();
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return resolve(refs);
+        const row = cursor.value as BlobRow;
+        if (row.file !== null) refs.add(`${row.noteId}/${row.file}`);
+        cursor.continue();
+      };
+    });
+  }
   put(store: StoreName, value: unknown): Promise<unknown> {
     return promisify(this.tx.objectStore(store).put(value));
   }
@@ -430,6 +446,22 @@ export class IdbBackend implements StorageBackend {
   /** True when attachment bytes go to OPFS (else into IndexedDB rows). */
   get usesOpfs(): boolean {
     return this.files !== null;
+  }
+
+  /**
+   * Deletes OPFS attachment files that no `blobs` row (of a note or a trashed note) refers to and that are older
+   * than the grace period. Does nothing when attachments live in IndexedDB. Call only from the lock-holding tab.
+   */
+  async sweepOrphanBlobs(options: SweepOptions = {}): Promise<SweepResult> {
+    this.assertOpen();
+    const files = this.files;
+    if (!files) return { scanned: 0, removed: 0, removedBytes: 0, kept: 0 };
+    return sweepOrphanFiles({
+      files,
+      now: this.now(),
+      readReferences: () => this.run(["blobs"], "readonly", (t) => t.blobFileRefs()),
+      ...options,
+    });
   }
 
   // ---- notes ----

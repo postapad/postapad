@@ -16,6 +16,7 @@ import { registerIoCommands } from "./io";
 import { Shell } from "./shell/Shell";
 import { startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
+import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 
 startSettingsEffects();
 registerBuiltinCommands();
@@ -24,6 +25,7 @@ registerViewCommands();
 registerIoCommands();
 const started = startSession();
 void started;
+scheduleOrphanSweep();
 registerEditorCommands();
 registerLabelCommands();
 installShortcutLayer();
@@ -37,4 +39,10 @@ if (import.meta.env.VITE_E2E)
   Promise.all([import("./notes/testHook"), started]).then(
     ([m]) => m.installTestHook(),
     () => undefined, // a reload can abort the chunk load
+  );
+
+if (import.meta.env.VITE_E2E)
+  Promise.all([import("./storage/sweep-test-hook"), started]).then(
+    ([m]) => m.installSweepTestHook(),
+    () => undefined,
   );

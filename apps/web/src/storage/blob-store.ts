@@ -14,7 +14,21 @@ export interface FileBlobStore {
   remove(noteId: string, file: string): Promise<void>;
   /** Removes a note's whole directory; a missing directory is fine. */
   removeNote(noteId: string): Promise<void>;
+  /** Every file under every note directory, with its size and last-modified time. */
+  list(): Promise<FileBlobEntry[]>;
 }
+
+export interface FileBlobEntry {
+  readonly noteId: string;
+  readonly file: string;
+  readonly size: number;
+  /** File mtime (ms since epoch); `0` when the browser did not say. */
+  readonly modifiedAt: number;
+}
+
+type DirectoryWithEntries = {
+  entries(): AsyncIterable<[string, FileSystemHandle]>;
+};
 
 interface WritableFile {
   write(data: Uint8Array): Promise<void>;
@@ -86,6 +100,24 @@ class OpfsBlobStore implements FileBlobStore {
     } catch {
       // Already gone.
     }
+  }
+
+  async list(): Promise<FileBlobEntry[]> {
+    const out: FileBlobEntry[] = [];
+    for await (const [noteId, entry] of (this.dir as unknown as DirectoryWithEntries).entries()) {
+      if (entry.kind !== "directory") continue;
+      const noteDir = entry as FileSystemDirectoryHandle;
+      for await (const [file, handle] of (noteDir as unknown as DirectoryWithEntries).entries()) {
+        if (handle.kind !== "file") continue;
+        try {
+          const f = await (handle as FileSystemFileHandle).getFile();
+          out.push({ noteId, file, size: f.size, modifiedAt: f.lastModified });
+        } catch {
+          // Removed while listing.
+        }
+      }
+    }
+    return out;
   }
 }
 
