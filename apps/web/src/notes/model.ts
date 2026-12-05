@@ -1,7 +1,14 @@
 // Pure, DOM-free model of the note list: index entries, views, sort and search.
 // Built from stored notes; the UI and the store only call these functions.
-import { splitNoteSource, UNTITLED, ulidTime, type NoteSummary } from "@postapad/core";
-import type { NoteSort } from "@postapad/core";
+import {
+  findLinks,
+  splitNoteSource,
+  UNTITLED,
+  ulidTime,
+  type NoteLink,
+  type NoteSort,
+  type NoteSummary,
+} from "@postapad/core";
 
 export type NoteView = "notes" | "archive" | "trash";
 
@@ -72,8 +79,22 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
 
 /** `entry` with its search text built from `text` (the note text the summary was made from). */
 export function withText(entry: NoteEntry, text: string): NoteEntry {
+  return indexText(entry, text).entry;
+}
+
+/**
+ * `withText` and the note links of the same body, so a note's text is split once for both the search text
+ * and the backlink index.
+ */
+export function indexText(
+  entry: NoteEntry,
+  text: string,
+): { entry: NoteEntry; links: readonly NoteLink[] } {
   const body = splitNoteSource(text).body;
-  return { ...entry, haystack: entry.titleKey + "\n" + normalizeForSearch(body) };
+  return {
+    entry: { ...entry, haystack: entry.titleKey + "\n" + normalizeForSearch(body) },
+    links: findLinks(body).notes,
+  };
 }
 
 /** A complete entry (summary + search text) from a stored record. */

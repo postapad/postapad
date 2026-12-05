@@ -300,6 +300,27 @@ export function checkLinksCorpus(repoRoot) {
     if (!w.link.startsWith(`[[${w.noteId.toUpperCase()}`))
       problems.push(`links writes/${w.id}: link must start with [[ and the upper-case id`);
   }
+  for (const r of manifest.resolve) {
+    const label = `links resolve/${r.id}`;
+    addId(`resolve/${r.id}`);
+    const keys = new Set(r.notes.map((x) => x.key));
+    if (keys.size !== r.notes.length) problems.push(`${label}: duplicate note key`);
+    const bodyOf = (key) => r.notes.find((x) => x.key === key)?.body;
+    const checkAt = (what, source, from) => {
+      if (!keys.has(source)) problems.push(`${label}: ${what} source ${source} is not a note`);
+      else if (!bodyOf(source).startsWith("[[", from))
+        problems.push(`${label}: ${what} ${source}@${from} is not at a [[`);
+    };
+    for (const b of r.backlinks) {
+      if (!keys.has(b.key)) problems.push(`${label}: backlinks key ${b.key} is not a note`);
+      for (const l of b.links) checkAt("backlink", l.source, l.from);
+    }
+    for (const b of r.broken) checkAt("broken", b.source, b.from);
+    for (const x of r.resolve) {
+      for (const k of x.keys)
+        if (!keys.has(k)) problems.push(`${label}: resolve key ${k} is not a note`);
+    }
+  }
   for (const o of manifest.openable) addId(`openable/${o.id}`);
   for (const rel of listMarkdown(base)) {
     if (!referenced.has(rel)) problems.push(`links/${rel}: not referenced by any case`);

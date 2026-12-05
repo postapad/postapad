@@ -4,7 +4,7 @@
   "title": "Link convention 1 golden corpus manifest",
   "description": "Index of every case in fixtures/links/ (docs/FORMAT.md 6.3). Paths are relative to fixtures/links/. Offsets are UTF-16 code units into the note body (the text after the frontmatter block). See fixtures/README.md.",
   "type": "object",
-  "required": ["$schema", "corpus", "convention", "offsetUnit", "scan", "writes", "openable"],
+  "required": ["$schema", "corpus", "convention", "offsetUnit", "scan", "writes", "resolve", "openable"],
   "additionalProperties": false,
   "properties": {
     "$schema": { "const": "./manifest.schema.json" },
@@ -13,6 +13,7 @@
     "offsetUnit": { "const": "utf16" },
     "scan": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scanCase" } },
     "writes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/writeCase" } },
+    "resolve": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/resolveCase" } },
     "openable": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/openableCase" } }
   },
   "$defs": {
@@ -114,6 +115,78 @@
         "anchor": { "type": "string" },
         "table": { "type": "boolean" },
         "link": { "type": "string", "pattern": "^\\[\\[.*\\]\\]$" }
+      }
+    },
+    "linkRef": {
+      "description": "A note link of the case: the note it is in (`source`, a key of `notes`) and its offset in that note's body.",
+      "type": "object",
+      "required": ["source", "from"],
+      "additionalProperties": false,
+      "properties": { "source": { "type": "string", "minLength": 1 }, "from": { "$ref": "#/$defs/offset" } }
+    },
+    "resolveCase": {
+      "description": "Feed every note of `notes` to a backlink index (links = the note links of `body`). Then `resolve` gives each state and keys, `backlinks` gives the backlinks of each listed note (every other note has none), and `broken` lists the links of notes outside the trash that are not ok.",
+      "type": "object",
+      "required": ["id", "purpose", "spec", "notes", "resolve", "backlinks", "broken"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "spec": { "$ref": "#/$defs/spec" },
+        "notes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["key", "id", "title", "trashed", "body"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "type": "string", "minLength": 1 },
+              "id": { "oneOf": [{ "$ref": "#/$defs/ulid" }, { "type": "null" }] },
+              "title": { "type": "string" },
+              "trashed": { "type": "boolean" },
+              "body": { "type": "string" }
+            }
+          }
+        },
+        "resolve": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["target", "state", "keys"],
+            "additionalProperties": false,
+            "properties": {
+              "target": { "$ref": "#/$defs/noteLink/properties/target" },
+              "state": { "enum": ["ok", "trashed", "missing", "ambiguous"] },
+              "keys": { "description": "Ascending UTF-16 order.", "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "backlinks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "links"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "type": "string" },
+              "links": { "description": "Ordered by source key, then offset.", "type": "array", "items": { "$ref": "#/$defs/linkRef" } }
+            }
+          }
+        },
+        "broken": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["source", "from", "state"],
+            "additionalProperties": false,
+            "properties": {
+              "source": { "type": "string" },
+              "from": { "$ref": "#/$defs/offset" },
+              "state": { "enum": ["trashed", "missing", "ambiguous"] }
+            }
+          }
+        }
       }
     },
     "openableCase": {

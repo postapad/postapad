@@ -5,12 +5,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  createBacklinkIndex,
   findLinks,
   formatNoteLink,
   isOpenableUrl,
   parseNote,
   serializeNote,
+  type LinkSource,
   type NoteLink,
+  type NoteLinkTarget,
   type QuoteBlock,
   type UrlLink,
 } from "../src/index";
@@ -34,9 +37,17 @@ interface WriteCase {
   table: boolean;
   link: string;
 }
+interface ResolveCase {
+  id: string;
+  notes: { key: string; id: string | null; title: string; trashed: boolean; body: string }[];
+  resolve: { target: NoteLinkTarget; state: string; keys: string[] }[];
+  backlinks: { key: string; links: { source: string; from: number }[] }[];
+  broken: { source: string; from: number; state: string }[];
+}
 const manifest = JSON.parse(readFileSync(join(base, "manifest.json"), "utf8")) as {
   scan: ScanCase[];
   writes: WriteCase[];
+  resolve: ResolveCase[];
   openable: { id: string; url: string; openable: boolean }[];
 };
 
@@ -81,6 +92,32 @@ describe("links corpus: writes", () => {
           text: trimmed(c.text),
         },
       ]);
+    });
+  }
+});
+
+describe("links corpus: resolve", () => {
+  for (const c of manifest.resolve) {
+    it(`resolve/${c.id}`, () => {
+      const ix = createBacklinkIndex(
+        c.notes.map((n) => ({
+          key: n.key,
+          id: n.id as LinkSource["id"],
+          title: n.title,
+          trashed: n.trashed,
+          links: findLinks(n.body).notes,
+        })),
+      );
+      for (const r of c.resolve)
+        expect(ix.resolve(r.target)).toEqual({ state: r.state, keys: r.keys });
+      const expected = new Map(c.backlinks.map((b) => [b.key, b.links]));
+      for (const n of c.notes)
+        expect(ix.backlinks(n.key).map((b) => ({ source: b.source, from: b.link.from }))).toEqual(
+          expected.get(n.key) ?? [],
+        );
+      expect(
+        ix.broken().map((b) => ({ source: b.source, from: b.link.from, state: b.state })),
+      ).toEqual(c.broken);
     });
   }
 });

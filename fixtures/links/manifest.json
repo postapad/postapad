@@ -542,5 +542,504 @@
       "url": "https://example.com/",
       "openable": false
     }
+  ],
+  "resolve": [
+    {
+      "id": "id-and-title-ok",
+      "purpose": "Id links (any case) and title links (trimmed, case folded) resolve to exactly one live note; both count as backlinks, in source then offset order.",
+      "spec": "6.3.4",
+      "notes": [
+        {
+          "key": "a",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "Alpha",
+          "trashed": false,
+          "body": "Nothing here.\n"
+        },
+        {
+          "key": "b",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+          "title": "Beta",
+          "trashed": false,
+          "body": "To [[01jfd3q8zk7w2n5v9xgmrt4b6c|the alpha]] and [[ALPHA#Intro]].\n"
+        },
+        {
+          "key": "c",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+          "title": "Gamma",
+          "trashed": false,
+          "body": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6D]] and [[ beta ]].\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "state": "ok",
+          "keys": [
+            "a"
+          ]
+        },
+        {
+          "target": {
+            "kind": "title",
+            "title": "Alpha"
+          },
+          "state": "ok",
+          "keys": [
+            "a"
+          ]
+        },
+        {
+          "target": {
+            "kind": "title",
+            "title": "  aLPHA "
+          },
+          "state": "ok",
+          "keys": [
+            "a"
+          ]
+        },
+        {
+          "target": {
+            "kind": "title",
+            "title": "Beta"
+          },
+          "state": "ok",
+          "keys": [
+            "b"
+          ]
+        }
+      ],
+      "backlinks": [
+        {
+          "key": "a",
+          "links": [
+            {
+              "source": "b",
+              "from": 3
+            },
+            {
+              "source": "b",
+              "from": 48
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "links": [
+            {
+              "source": "c",
+              "from": 0
+            },
+            {
+              "source": "c",
+              "from": 35
+            }
+          ]
+        }
+      ],
+      "broken": []
+    },
+    {
+      "id": "self-link",
+      "purpose": "A note's links to itself resolve but are not backlinks.",
+      "spec": "6.3.5",
+      "notes": [
+        {
+          "key": "a",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "Alpha",
+          "trashed": false,
+          "body": "Me: [[01JFD3Q8ZK7W2N5V9XGMRT4B6C]] and [[Alpha]].\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "state": "ok",
+          "keys": [
+            "a"
+          ]
+        },
+        {
+          "target": {
+            "kind": "title",
+            "title": "Alpha"
+          },
+          "state": "ok",
+          "keys": [
+            "a"
+          ]
+        }
+      ],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "id": "ambiguous-title",
+      "purpose": "A title shared by two live notes is ambiguous (both keys, ascending): not a backlink of either, and the link is broken. An id link to one of them is still ok.",
+      "spec": "6.3.4",
+      "notes": [
+        {
+          "key": "a",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "Same",
+          "trashed": false,
+          "body": "x\n"
+        },
+        {
+          "key": "b",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+          "title": "same ",
+          "trashed": false,
+          "body": "y\n"
+        },
+        {
+          "key": "c",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+          "title": "Gamma",
+          "trashed": false,
+          "body": "[[Same]] then [[01JFD3Q8ZK7W2N5V9XGMRT4B6C]].\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "title",
+            "title": "same"
+          },
+          "state": "ambiguous",
+          "keys": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "state": "ok",
+          "keys": [
+            "a"
+          ]
+        }
+      ],
+      "backlinks": [
+        {
+          "key": "a",
+          "links": [
+            {
+              "source": "c",
+              "from": 14
+            }
+          ]
+        }
+      ],
+      "broken": [
+        {
+          "source": "c",
+          "from": 0,
+          "state": "ambiguous"
+        }
+      ]
+    },
+    {
+      "id": "duplicate-id",
+      "purpose": "Two notes with one id make the id link ambiguous; a title link to one of them still resolves.",
+      "spec": "6.3.4",
+      "notes": [
+        {
+          "key": "a",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "One",
+          "trashed": false,
+          "body": "x\n"
+        },
+        {
+          "key": "b",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "Two",
+          "trashed": false,
+          "body": "y\n"
+        },
+        {
+          "key": "c",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+          "title": "Gamma",
+          "trashed": false,
+          "body": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]] and [[One]].\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "state": "ambiguous",
+          "keys": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "target": {
+            "kind": "title",
+            "title": "One"
+          },
+          "state": "ok",
+          "keys": [
+            "a"
+          ]
+        }
+      ],
+      "backlinks": [
+        {
+          "key": "a",
+          "links": [
+            {
+              "source": "c",
+              "from": 35
+            }
+          ]
+        }
+      ],
+      "broken": [
+        {
+          "source": "c",
+          "from": 0,
+          "state": "ambiguous"
+        }
+      ]
+    },
+    {
+      "id": "trashed",
+      "purpose": "Links to a note in the trash are trashed, not backlinks, and stay in the linking note. A note in the trash holds links that are not indexed: they are no backlinks and not broken.",
+      "spec": "6.3.4",
+      "notes": [
+        {
+          "key": "a",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "Alpha",
+          "trashed": true,
+          "body": "x\n"
+        },
+        {
+          "key": "b",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+          "title": "Beta",
+          "trashed": false,
+          "body": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]] and [[Alpha]].\n"
+        },
+        {
+          "key": "c",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+          "title": "Gamma",
+          "trashed": true,
+          "body": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6F]]\n"
+        },
+        {
+          "key": "d",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6F",
+          "title": "Delta",
+          "trashed": false,
+          "body": "z\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "state": "trashed",
+          "keys": [
+            "a"
+          ]
+        },
+        {
+          "target": {
+            "kind": "title",
+            "title": "Alpha"
+          },
+          "state": "trashed",
+          "keys": [
+            "a"
+          ]
+        },
+        {
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6F"
+          },
+          "state": "ok",
+          "keys": [
+            "d"
+          ]
+        }
+      ],
+      "backlinks": [],
+      "broken": [
+        {
+          "source": "b",
+          "from": 0,
+          "state": "trashed"
+        },
+        {
+          "source": "b",
+          "from": 35,
+          "state": "trashed"
+        }
+      ]
+    },
+    {
+      "id": "trashed-and-live-title",
+      "purpose": "A live note wins over a trashed note with the same title.",
+      "spec": "6.3.4",
+      "notes": [
+        {
+          "key": "a",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "Plan",
+          "trashed": true,
+          "body": "x\n"
+        },
+        {
+          "key": "b",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+          "title": "Plan",
+          "trashed": false,
+          "body": "y\n"
+        },
+        {
+          "key": "c",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+          "title": "Gamma",
+          "trashed": false,
+          "body": "[[Plan]]\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "title",
+            "title": "Plan"
+          },
+          "state": "ok",
+          "keys": [
+            "b"
+          ]
+        }
+      ],
+      "backlinks": [
+        {
+          "key": "b",
+          "links": [
+            {
+              "source": "c",
+              "from": 0
+            }
+          ]
+        }
+      ],
+      "broken": []
+    },
+    {
+      "id": "missing",
+      "purpose": "Targets no note matches are missing, with no keys; they are listed as broken.",
+      "spec": "6.3.4",
+      "notes": [
+        {
+          "key": "a",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "title": "Alpha",
+          "trashed": false,
+          "body": "[[Nowhere]] and [[01JFD3Q8ZK7W2N5V9XGMRT4B7A]].\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "title",
+            "title": "Nowhere"
+          },
+          "state": "missing",
+          "keys": []
+        },
+        {
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B7A"
+          },
+          "state": "missing",
+          "keys": []
+        }
+      ],
+      "backlinks": [],
+      "broken": [
+        {
+          "source": "a",
+          "from": 0,
+          "state": "missing"
+        },
+        {
+          "source": "a",
+          "from": 16,
+          "state": "missing"
+        }
+      ]
+    },
+    {
+      "id": "unadopted-title-nfc",
+      "purpose": "An unadopted note (no id, keyed by path) is the target of title links only; titles compare after NFC and case folding, so a decomposed Hangul title matches a composed link.",
+      "spec": "6.3.4",
+      "notes": [
+        {
+          "key": "inbox/u.md",
+          "id": null,
+          "title": "한글 Note",
+          "trashed": false,
+          "body": "x\n"
+        },
+        {
+          "key": "b",
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+          "title": "Beta",
+          "trashed": false,
+          "body": "[[한글 note]]\n"
+        }
+      ],
+      "resolve": [
+        {
+          "target": {
+            "kind": "title",
+            "title": "한글 NOTE"
+          },
+          "state": "ok",
+          "keys": [
+            "inbox/u.md"
+          ]
+        }
+      ],
+      "backlinks": [
+        {
+          "key": "inbox/u.md",
+          "links": [
+            {
+              "source": "b",
+              "from": 0
+            }
+          ]
+        }
+      ],
+      "broken": []
+    }
   ]
 }

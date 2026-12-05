@@ -10,3 +10,4 @@ export {
   type FormatNoteLinkOptions,
   type NoteLinkParts,
 } from "./syntax";
+export { createBacklinkIndex } from "./backlinks";

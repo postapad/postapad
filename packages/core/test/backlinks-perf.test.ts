@@ -1,0 +1,54 @@
+// Backlink index budget at 10k notes: build under 50 ms, one update under 1 ms (best of 15
+// runs for the build, median for updates, so a busy machine does not fail the test).
+import { describe, expect, it } from "vitest";
+import { createBacklinkIndex, findLinks, splitNoteSource, type LinkSource } from "../src/index";
+import { generateNotes } from "../../../fixtures/perf/generate";
+
+const COUNT = 10_000;
+const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+
+function sources(): LinkSource[] {
+  const notes = generateNotes(COUNT);
+  const ids = notes.map((n) => /^---\nid: ([0-9A-Z]{26})\n/.exec(n.text)![1]!);
+  const titles = notes.map((n) => /^# (.*)$/m.exec(splitNoteSource(n.text).body)![1]!);
+  // Each note links to three others: by id, by title, and to a title nobody has.
+  return notes.map((n, i) => {
+    const body = `${splitNoteSource(n.text).body}[[${ids[(i * 7 + 1) % COUNT]}|x]] [[${titles[(i * 13 + 5) % COUNT]}]] [[nowhere ${i}]]\n`;
+    return {
+      key: ids[i]!,
+      id: ids[i]! as LinkSource["id"],
+      title: titles[i]!,
+      trashed: false,
+      links: findLinks(body).notes,
+    };
+  });
+}
+
+describe("backlink index at 10k notes", () => {
+  const all = sources();
+
+  it("builds in under 50 ms", () => {
+    const times: number[] = [];
+    for (let r = 0; r < 15; r++) {
+      const t0 = performance.now();
+      const ix = createBacklinkIndex(all);
+      times.push(performance.now() - t0);
+      expect(ix.size).toBe(COUNT);
+    }
+    expect(Math.min(...times)).toBeLessThan(50);
+  });
+
+  it("updates one note in under 1 ms", () => {
+    const ix = createBacklinkIndex(all);
+    const times: number[] = [];
+    for (let r = 0; r < 200; r++) {
+      const s = all[(r * 37) % COUNT]!;
+      const t0 = performance.now();
+      ix.update({ ...s, title: s.title + "!" });
+      ix.backlinks(s.key);
+      times.push(performance.now() - t0);
+    }
+    expect(median(times)).toBeLessThan(1);
+    expect(ix.size).toBe(COUNT);
+  });
+});

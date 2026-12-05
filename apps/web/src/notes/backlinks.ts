@@ -1,0 +1,74 @@
+// The app's backlink index (docs/FORMAT.md 6.3.5): derived in memory from the note links found while the
+// notes are indexed for search, never stored. The store feeds it from the text it already read (the
+// background text indexing and the change events), so no note text is read for links on its own.
+import {
+  createBacklinkIndex,
+  type Backlink,
+  type LinkSource,
+  type NoteLink,
+  type Ulid,
+} from "@postapad/core";
+import type { NoteEntry } from "./model";
+
+let index = createBacklinkIndex();
+/** Links per note found in its indexed text; absent until the text was indexed. */
+const links = new Map<string, readonly NoteLink[]>();
+const NONE: readonly NoteLink[] = [];
+/** Keys the index holds. */
+let liveKeys = new Set<string>();
+
+function toSource(e: NoteEntry): LinkSource {
+  return {
+    key: e.id,
+    id: e.id as Ulid,
+    title: e.untitled ? "" : e.title,
+    trashed: e.trashedAt !== null,
+    links: links.get(e.id) ?? NONE,
+  };
+}
+
+/** A note's text was indexed: replace its links (and its title and trash state, from `entry`). */
+export function feedLinks(entry: NoteEntry, found: readonly NoteLink[]): void {
+  links.set(entry.id, found);
+  liveKeys.add(entry.id);
+  index.update(toSource(entry));
+}
+
+/**
+ * The entries changed without new text (a summary was read): follow titles and trash state, keep the
+ * links found so far, forget notes that are gone. `stale` are the notes whose stored text changed, so
+ * the links found earlier no longer hold (their text is indexed again right after).
+ */
+export function syncEntries(
+  entries: ReadonlyMap<string, NoteEntry>,
+  stale: ReadonlySet<string>,
+): void {
+  for (const id of links.keys()) if (!entries.has(id)) links.delete(id);
+  const known = new Set<string>();
+  for (const e of entries.values()) {
+    known.add(e.id);
+    if (stale.has(e.id)) links.delete(e.id);
+    index.update(toSource(e));
+  }
+  for (const id of liveKeys) if (!known.has(id)) index.remove(id);
+  liveKeys = known;
+}
+
+/** A note is gone from the list. */
+export function dropLinks(id: string): void {
+  links.delete(id);
+  index.remove(id);
+  liveKeys.delete(id);
+}
+
+/** Links from other notes outside the trash that resolve to the note with this id. */
+export function backlinksOf(id: string): Backlink[] {
+  return index.backlinks(id);
+}
+
+/** Forget everything (tests, closing the store). */
+export function resetLinks(): void {
+  index = createBacklinkIndex();
+  links.clear();
+  liveKeys = new Set();
+}

@@ -31,12 +31,12 @@ import {
 import { getSettings, setSettings } from "../settings";
 import type { NoteSort } from "@postapad/core";
 import { createBackend } from "./backend";
+import { dropLinks, feedLinks, resetLinks, syncEntries } from "./backlinks";
 import {
-  buildEntry,
   countViews,
   entryFromSummary,
+  indexText,
   selectNotes,
-  withText,
   type NoteEntry,
   type NoteView,
   type ViewCounts,
@@ -153,10 +153,14 @@ async function loadOne(id: string): Promise<void> {
   if (!b) return;
   try {
     const rec = await b.read(id);
-    entries.set(rec.id, buildEntry(rec));
+    const indexed = indexText(entryFromSummary(rec), rec.text);
+    entries.set(rec.id, indexed.entry);
+    feedLinks(indexed.entry, indexed.links);
   } catch (err) {
-    if (err instanceof StorageError && err.code === "not-found") entries.delete(id.toUpperCase());
-    else console.warn("could not index note", err);
+    if (err instanceof StorageError && err.code === "not-found") {
+      entries.delete(id.toUpperCase());
+      dropLinks(id.toUpperCase());
+    } else console.warn("could not index note", err);
   }
 }
 
@@ -186,11 +190,14 @@ async function loadAll(): Promise<void> {
   const b = getBackend();
   const [live, trash] = await Promise.all([b.list(), b.list({ in: "trash" })]);
   const next = new Map<string, NoteEntry>();
+  const stale = new Set<string>();
   for (const s of [...live, ...trash]) {
     const old = entries.get(s.id);
+    if (!(old && old.rev === s.rev)) stale.add(s.id);
     next.set(s.id, old && old.rev === s.rev ? old : entryFromSummary(s));
   }
   entries = next;
+  syncEntries(entries, stale);
   if (state.selectedId !== null && !entries.has(state.selectedId))
     state = { ...state, selectedId: null };
   const run = ++indexRun;
@@ -215,8 +222,11 @@ async function indexTexts(b: StorageBackend, run: number): Promise<void> {
       for (const rec of records) {
         const cur = rec && entries.get(rec.id);
         // A note that changed meanwhile is (or will be) rebuilt from its change event.
-        if (rec && cur && cur.haystack === null && cur.rev === rec.rev)
-          entries.set(rec.id, withText(cur, rec.text));
+        if (rec && cur && cur.haystack === null && cur.rev === rec.rev) {
+          const indexed = indexText(cur, rec.text);
+          entries.set(rec.id, indexed.entry);
+          feedLinks(indexed.entry, indexed.links);
+        }
       }
       if (state.query !== "") publish(); // a running search sees the notes indexed so far
       await yieldToEventLoop();
@@ -265,6 +275,7 @@ export function startNotes(custom?: StorageBackend): Promise<void> {
       if (ev.kind === "note") {
         if (ev.change === "purged") {
           entries.delete(ev.id);
+          dropLinks(ev.id);
           publish();
         } else void refreshOne(ev.id);
       } else if (ev.kind === "reset") {
@@ -285,6 +296,7 @@ export async function resetNotesForTests(): Promise<void> {
   backend = null;
   unwatch = null;
   entries = new Map();
+  resetLinks();
   inflight.clear();
   bulkDepth = 0;
   bulkDirty = false;
