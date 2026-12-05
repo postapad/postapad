@@ -3,6 +3,7 @@ import { getLang, t, useLang } from "../i18n";
 import { NOTE_SORTS, type NoteSort } from "@postapad/core";
 import { getSettings } from "../settings";
 import { createCompositionTracker, keyName } from "../commands/keymap";
+import { isMac } from "../commands/platform";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { runCommand } from "../commands/registry";
@@ -367,7 +368,9 @@ function NoteList({
     const entry = list[from];
     if (!entry || (e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]"))
       return false;
-    const key = e.key === "Delete" ? "delete" : keyName(e);
+    // The Mac "delete" key is Backspace (forward Delete needs Fn): both trash there, as the hint says "Delete".
+    const del = e.key === "Delete" || (e.key === "Backspace" && isMac());
+    const key = del ? "delete" : keyName(e);
     if (key !== "delete" && key !== "a") return false;
     e.preventDefault();
     if (!canWrite() || entry.trashedAt !== null) return true;

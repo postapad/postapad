@@ -1,6 +1,7 @@
 // Note commands in the shared registry (menu, palette, shortcuts). They act on the selected note.
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
+import { isAppWindow } from "../commands/platform";
 import { getBindingStatus, subscribeBinding } from "../editor/binding";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
@@ -90,7 +91,8 @@ export function registerNoteCommands(): void {
   registerCommand({
     id: "file.newNote",
     title: () => t("cmd.file.newNote", "New note"),
-    shortcut: "Mod+N",
+    // A browser tab keeps Ctrl/Cmd+N for a new window and never passes it on: no binding, no hint there.
+    shortcut: isAppWindow() ? "Mod+N" : undefined,
     run: async () => {
       focusEditorWhenReady(await createNote());
     },
@@ -103,7 +105,11 @@ export function registerNoteCommands(): void {
     capture: true, // also in dialogs and text fields: the browser's "save page" dialog must never open
     run: async () => {
       await saveNow();
-      showToast(t("toast.saved", "Saved"));
+      // A failed write, a conflict or a vanished note keeps the text pending: never claim it was saved.
+      const st = getBindingStatus();
+      if (st.saveFailed || st.conflict !== null || st.missing === "notice")
+        showToast(t("toast.notSaved", "Not saved yet. See the message above the note."));
+      else showToast(t("toast.saved", "Saved"));
     },
   });
   const live = () => {

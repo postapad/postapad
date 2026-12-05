@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.46.1",
+    "date": "2026-12-05",
+    "en": "Shortcut fixes. Ctrl/Cmd+N for a new note is offered only in the installed app; in a browser tab the browser keeps it for a new window, so the menus no longer show it there. Ctrl/Cmd+S pressed while a Korean syllable is still being composed no longer opens the browser's save dialog: it saves once the syllable is finished. When the text could not be saved, Ctrl/Cmd+S now says so instead of showing Saved. On a Mac, the delete key also moves the focused note in the list to the trash.",
+    "ko": "단축키를 고쳤습니다. 새 노트 단축키 Ctrl/Cmd+N은 설치한 앱에서만 제공합니다. 브라우저 탭에서는 브라우저가 새 창 열기에 쓰므로 메뉴에도 더 이상 표시하지 않습니다. 한글 글자를 조합하는 중에 Ctrl/Cmd+S를 눌러도 브라우저의 저장 창이 열리지 않고, 글자 조합이 끝나면 저장합니다. 글을 저장하지 못했을 때는 Ctrl/Cmd+S가 '저장했습니다' 대신 저장하지 못했다고 알려 줍니다. Mac에서는 delete 키로도 목록에서 선택한 노트를 휴지통으로 옮깁니다."
+  },
+  {
     "version": "0.46.0",
     "date": "2026-12-05",
     "en": "You can now embed a text file in a note: choose Format > Insert text file (or the command palette), pick a .txt, .md, .csv or other UTF-8 text file, and it is attached to the note and shown in a box where it appears. Edit the text right in the box, Korean included; changes are saved to the attached file, never into the note text, which keeps only a small link line. Remove from note takes the box away and keeps the file. Works in the Formatted and WYSIWYG views.",

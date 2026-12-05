@@ -12,6 +12,18 @@ export function isMac(): boolean {
   return /Mac|iPhone|iPad|iPod/i.test(platform);
 }
 
+/**
+ * An installed app window rather than a browser tab. Only there does the browser leave Ctrl/Cmd+N (new window) to
+ * the page, so a shortcut on it is offered only here.
+ */
+export function isAppWindow(): boolean {
+  const mm = globalThis.matchMedia;
+  if (typeof mm !== "function") return false;
+  return ["standalone", "window-controls-overlay"].some(
+    (mode) => mm(`(display-mode: ${mode})`).matches,
+  );
+}
+
 /** Re-render when commands, settings or the UI language change. */
 export function useCommandState(): number {
   const [, setN] = useState(0);

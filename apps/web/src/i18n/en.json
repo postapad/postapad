@@ -430,6 +430,7 @@
   "split.split": "Split",
   "toast.archived": "Archived",
   "toast.dismiss": "Dismiss",
+  "toast.notSaved": "Not saved yet. See the message above the note.",
   "toast.saved": "Saved",
   "toast.trashed": "Moved to trash",
   "toast.unarchived": "Unarchived",

@@ -190,6 +190,23 @@ export function resolveBinding(
   return null;
 }
 
+/**
+ * A Ctrl/Cmd capture binding (Save, UI zoom) pressed while an IME composition is open, which `resolveBinding`
+ * ignores. The caller blocks the browser's default for it (the "save page" dialog) and runs the command once the
+ * composition is committed, never in the middle of it. Bare keys are never claimed here: they are typing.
+ */
+export function resolveDeferredBinding(
+  e: KeyLike,
+  bindings: readonly KeyBinding[],
+  ctx: DispatchContext,
+): KeyBinding | null {
+  if (ctx.phase !== "capture" || !ctx.composition.shouldIgnore(e)) return null;
+  if (!e.ctrlKey && !e.metaKey) return null;
+  for (const b of bindings)
+    if (b.capture && b.specs.some((s) => matchShortcut(e, s, ctx.mac))) return b;
+  return null;
+}
+
 // ---- reserved chords ------------------------------------------------------------------------------
 
 /** Chords the app must not bind: browser/OS/IME owned, or reserved for other features. */
@@ -201,6 +218,7 @@ export const RESERVED_CHORDS: readonly string[] = [
   "Ctrl+G", // find next
   "Alt+ArrowUp", // editor keymap
   "Alt+ArrowDown",
+  // Mod+N is not listed: New note binds it only in an installed app window, where the browser leaves it to the page.
   "Mod+T",
   "Mod+W",
   "Mod+Q",

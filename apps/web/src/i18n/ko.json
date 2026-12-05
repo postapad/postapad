@@ -425,6 +425,7 @@
   "sidebar.empty.groupTitle": "이 그룹에는 노트가 없습니다",
   "toast.archived": "보관했습니다",
   "toast.dismiss": "닫기",
+  "toast.notSaved": "아직 저장하지 못했습니다. 노트 위의 안내를 확인하세요.",
   "toast.saved": "저장했습니다",
   "toast.trashed": "휴지통으로 옮겼습니다",
   "toast.unarchived": "보관을 해제했습니다",

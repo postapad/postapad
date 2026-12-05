@@ -1,5 +1,10 @@
 // DOM wiring of the keymap: composition tracking and the global keydown handlers.
-import { createCompositionTracker, resolveBinding, type KeyLike } from "./keymap";
+import {
+  createCompositionTracker,
+  resolveBinding,
+  resolveDeferredBinding,
+  type KeyLike,
+} from "./keymap";
 import { keyBindings, runCommand } from "./registry";
 import { isMac } from "./platform";
 
@@ -18,23 +23,60 @@ export function isEditableTarget(t: EventTarget | null): boolean {
   return false;
 }
 
+/** How long a Ctrl/Cmd shortcut pressed mid-composition waits for the commit before it is dropped. */
+const COMMIT_WAIT_MS = 1500;
+/** After compositionend the editor may still apply the committed text (Safari reports it up to 20 ms late). */
+const AFTER_COMMIT_MS = 30;
+
 /** Install the shortcut layer once. Returns an uninstall function. */
 export function installShortcutLayer(win: Window = window): () => void {
   const composition = createCompositionTracker();
+  // A Ctrl/Cmd capture shortcut (Save) pressed while composing: it runs once the syllable is committed, never on
+  // the half-composed text. Dropped if the composition does not end soon, or a new one has started by then.
+  let deferred: { id: string; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  const runDeferred = () => {
+    if (!deferred) return;
+    const { id, timer } = deferred;
+    deferred = null;
+    if (timer) clearTimeout(timer);
+    setTimeout(() => {
+      if (!composition.composing) void runCommand(id);
+    }, AFTER_COMMIT_MS);
+  };
+  const defer = (id: string) => {
+    if (deferred?.timer) clearTimeout(deferred.timer);
+    // Safari fires compositionend before the committing keydown: nothing left to wait for.
+    if (!composition.composing) {
+      deferred = { id, timer: null };
+      return runDeferred();
+    }
+    deferred = { id, timer: setTimeout(() => (deferred = null), COMMIT_WAIT_MS) };
+  };
   const onStart = () => composition.start();
-  const onEnd = () => composition.end();
-  const onBlur = () => composition.end(); // a composition cannot outlive focus loss (window or element)
+  const onEnd = () => {
+    composition.end();
+    runDeferred();
+  };
+  const onBlur = onEnd; // a composition cannot outlive focus loss (window or element)
 
   const handler = (phase: "capture" | "bubble") => (ev: Event) => {
     const e = ev as KeyboardEvent;
     if (phase === "bubble" && e.defaultPrevented) return;
-    const hit = resolveBinding(e as KeyLike, keyBindings(), {
+    const bindings = keyBindings();
+    const ctx = {
       mac: isMac(),
       phase,
       editable: isEditableTarget(e.target),
       dialogOpen: !!win.document.querySelector("dialog[open]"),
       composition,
-    });
+    };
+    const later = resolveDeferredBinding(e as KeyLike, bindings, ctx);
+    if (later) {
+      e.preventDefault(); // not stopPropagation: the editor still sees the key for its IME bookkeeping
+      defer(later.id);
+      return;
+    }
+    const hit = resolveBinding(e as KeyLike, bindings, ctx);
     if (!hit) return;
     e.preventDefault();
     if (phase === "capture") e.stopPropagation();
@@ -49,6 +91,8 @@ export function installShortcutLayer(win: Window = window): () => void {
   win.addEventListener("keydown", onCapture, true);
   win.addEventListener("keydown", onBubble);
   return () => {
+    if (deferred?.timer) clearTimeout(deferred.timer);
+    deferred = null;
     win.removeEventListener("compositionstart", onStart, true);
     win.removeEventListener("compositionend", onEnd, true);
     win.removeEventListener("blur", onBlur, true);

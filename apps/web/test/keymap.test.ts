@@ -7,6 +7,7 @@ import {
   matchShortcut,
   parseShortcut,
   resolveBinding,
+  resolveDeferredBinding,
   stepScale,
   type KeyBinding,
   type KeyLike,
@@ -168,6 +169,24 @@ describe("composition guard", () => {
     ).toBe("zoom");
     expect(
       resolveBinding(ev({ key: "s", ctrlKey: true }), binding, ctx(c, { dialogOpen: true })),
+    ).toBeNull();
+  });
+  it("a Ctrl/Cmd capture binding pressed mid-composition is claimed for later, nothing else is", () => {
+    const c = createCompositionTracker();
+    const cap = (o = {}) => ctx(c, { phase: "capture", ...o });
+    const ime = ev({ key: "Process", code: "Equal", ctrlKey: true, isComposing: true });
+    expect(resolveDeferredBinding(ime, binding, cap())?.id).toBe("zoom");
+    expect(resolveDeferredBinding(ime, binding, cap({ mac: true }))).toBeNull(); // Mac wants Cmd
+    const macIme = ev({ key: "Process", code: "Equal", metaKey: true, keyCode: 229 });
+    expect(resolveDeferredBinding(macIme, binding, cap({ mac: true }))?.id).toBe("zoom");
+    expect(resolveDeferredBinding(ime, binding, ctx(c))).toBeNull(); // bubble phase
+    // Not composing: the normal path handles it.
+    expect(resolveDeferredBinding(ev({ key: "=", ctrlKey: true }), binding, cap())).toBeNull();
+    // Bubble-only bindings and bare keys are never claimed while composing.
+    c.start();
+    expect(resolveDeferredBinding(ev({ key: "s", ctrlKey: true }), binding, cap())).toBeNull();
+    expect(
+      resolveDeferredBinding(ev({ key: "Process", code: "Equal" }), binding, cap()),
     ).toBeNull();
   });
 });
