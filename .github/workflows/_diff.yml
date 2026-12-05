@@ -1,0 +1,29 @@
+name: Differential fuzz
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  diff:
+    # TypeScript core vs the Rust core on seeded generated notes, using the CLI built by the rust job.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@a3baf25cb1326f0c3cf9fc3d3c191b5f12bd3a43 # shared sha256 checkout
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: postapad-cli-linux
+          path: bin
+      - run: chmod +x bin/postapad
+      # The failing seed is printed; reproduce with `npm run diff:fuzz -- --seed <seed> --only <case>`.
+      - run: npm run diff:fuzz -- --bin bin/postapad --cases 2000 --budget 45

@@ -1,0 +1,40 @@
+{
+  "components": {
+    "fixtures": { "paths": ["fixtures/**"], "dependsOn": [] },
+    "core-ts": { "paths": ["packages/core/**"], "dependsOn": ["fixtures"] },
+    "core-rs": { "paths": ["crates/postapad-core/**"], "dependsOn": ["fixtures"] },
+    "rust": {
+      "paths": ["crates/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "deny.toml"],
+      "dependsOn": ["core-rs"]
+    },
+    "web": { "paths": ["apps/web/**", "package-lock.json"], "dependsOn": ["core-ts"] },
+    "diff": {
+      "paths": ["scripts/diff-fuzz*", "scripts/debug-parse.mjs"],
+      "dependsOn": ["core-ts", "rust"]
+    },
+    "docs": {
+      "paths": ["docs/**", "*.md", "LICENSE", ".gitignore", ".gitattributes"],
+      "dependsOn": []
+    }
+  },
+  "jobs": {
+    "web": ["web"],
+    "rust": ["rust", "diff"],
+    "diff": ["diff"]
+  },
+  "runEverything": {
+    "paths": [
+      ".github/**",
+      "ci/**",
+      "scripts/**",
+      "package.json",
+      "package-lock.json",
+      "tsconfig.base.json",
+      "eslint.config.mjs",
+      "vitest.config.mjs",
+      ".prettierrc.json",
+      ".prettierignore"
+    ],
+    "except": ["scripts/diff-fuzz*", "scripts/debug-parse.mjs"]
+  }
+}

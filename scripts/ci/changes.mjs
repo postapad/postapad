@@ -1,0 +1,161 @@
+// Decides which CI jobs a change set switches on, from ci/components.json.
+// A component is affected when one of its paths changed or a component it depends on is affected.
+// Anything uncertain (API error, truncated file list, scheduled/manual run, a file that maps to
+// nothing) switches everything on: a wrong skip is worse than a slow run.
+//
+// Usage in CI: node scripts/ci/changes.mjs   (reads GITHUB_* env, writes job outputs to GITHUB_OUTPUT)
+import { appendFileSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** The compare/pulls endpoints stop listing at this many files; a list this long may be truncated. */
+export const FILE_CAP = 3000;
+
+export function loadGraph(path = join(ROOT, "ci", "components.json")) {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+/** Glob to RegExp: `**` crosses folders, `*` stays inside one path segment. */
+export function globToRegExp(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        re += ".*";
+        i++;
+        if (glob[i + 1] === "/") i++;
+      } else re += "[^/]*";
+    } else re += c.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`);
+}
+
+const matchAny = (file, globs) => globs.some((g) => globToRegExp(g).test(file));
+
+/** True when the file forces a full run. */
+export function runsEverything(file, graph) {
+  const { paths, except = [] } = graph.runEverything;
+  return matchAny(file, paths) && !matchAny(file, except);
+}
+
+/** True when the file belongs to a component or to the run-everything set. */
+export function isCovered(file, graph) {
+  return (
+    runsEverything(file, graph) ||
+    Object.values(graph.components).some((c) => matchAny(file, c.paths))
+  );
+}
+
+/** Affected component names (direct matches plus every transitive dependent). */
+export function affectedComponents(files, graph) {
+  const names = Object.keys(graph.components);
+  const hit = new Set();
+  for (const f of files) {
+    for (const n of names) if (matchAny(f, graph.components[n].paths)) hit.add(n);
+  }
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const n of names) {
+      if (!hit.has(n) && graph.components[n].dependsOn.some((d) => hit.has(d))) {
+        hit.add(n);
+        grew = true;
+      }
+    }
+  }
+  return hit;
+}
+
+/**
+ * Job switches for a change set. `files` null means "unknown": run everything.
+ * An unmapped file also runs everything.
+ */
+export function computeJobs(files, graph) {
+  const jobNames = Object.keys(graph.jobs);
+  const all = () => ({
+    all: true,
+    components: Object.keys(graph.components),
+    jobs: Object.fromEntries(jobNames.map((j) => [j, true])),
+  });
+  if (files === null) return all();
+  if (files.some((f) => runsEverything(f, graph) || !isCovered(f, graph))) return all();
+  const hit = affectedComponents(files, graph);
+  return {
+    all: false,
+    components: [...hit],
+    jobs: Object.fromEntries(jobNames.map((j) => [j, graph.jobs[j].some((c) => hit.has(c))])),
+  };
+}
+
+async function api(path, token) {
+  const res = await fetch(`https://api.github.com/${path}`, {
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
+    },
+  });
+  if (!res.ok) throw new Error(`GET ${path} -> HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Changed file names for the event, or null when they cannot be determined reliably. */
+export async function changedFiles(env, fetchJson = api) {
+  const event = env.GITHUB_EVENT_NAME;
+  const repo = env.GITHUB_REPOSITORY;
+  const token = env.GITHUB_TOKEN;
+  let base;
+  if (event === "pull_request") {
+    const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+    base = `repos/${repo}/pulls/${payload.pull_request.number}/files`;
+  } else if (event === "push") {
+    const payload = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"));
+    if (!payload.before || /^0+$/.test(payload.before)) return null;
+    base = `repos/${repo}/compare/${payload.before}...${env.GITHUB_SHA}`;
+  } else return null; // schedule, workflow_dispatch: full run
+  const files = [];
+  for (let page = 1; page <= FILE_CAP / 100; page++) {
+    const sep = base.includes("?") ? "&" : "?";
+    const body = await fetchJson(`${base}${sep}per_page=100&page=${page}`, token);
+    const list = Array.isArray(body) ? body : body.files;
+    if (!Array.isArray(list)) return null;
+    for (const f of list) {
+      files.push(f.filename);
+      if (f.previous_filename) files.push(f.previous_filename);
+    }
+    if (list.length < 100) return files;
+  }
+  return null; // reached the cap: possibly truncated
+}
+
+async function main() {
+  const graph = loadGraph();
+  let files = null;
+  try {
+    files = await changedFiles(process.env);
+  } catch (e) {
+    console.log(`::warning::changed-file lookup failed (${e.message}); running everything`);
+  }
+  const r = computeJobs(files, graph);
+  console.log(`changed files: ${files === null ? "unknown" : files.length}`);
+  console.log(
+    `components: ${r.components.join(", ") || "(none)"}${r.all ? " (run everything)" : ""}`,
+  );
+  const lines = [`all=${r.all}`, `components=${r.components.join(",")}`];
+  for (const [j, on] of Object.entries(r.jobs)) lines.push(`${j}=${on}`);
+  console.log(lines.join("\n"));
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch((e) => {
+    // Never fail the pipeline because change detection broke: run everything.
+    console.log(`::warning::change detection crashed (${e.message}); running everything`);
+    const all = Object.keys(loadGraph().jobs);
+    const lines = ["all=true", ...all.map((j) => `${j}=true`)];
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
+  });
+}

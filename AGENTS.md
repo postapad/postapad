@@ -15,7 +15,7 @@ Markdown note editor, local-first PWA (MIT). npm workspaces monorepo.
 - `npm run test:e2e` runs Playwright against the production build.
 - `npm run i18n:check` is local-only (not a CI gate); run it after changing UI strings.
 - `npm run rust:check` runs the Rust checks (see below).
-- CI runs all of the above except `format`, `i18n:check`; third-party actions are pinned to full commit SHAs.
+- CI (`.github/workflows/ci.yml` orchestrator + reusable `_*.yml`) runs all of the above except `i18n:check`; a `changes` job maps changed files to jobs through `ci/components.json` (fails open to a full run) and `ci-ok` is the single aggregate gate. Web is built once (`web-dist`); smoke, contrast and the Pages deploy use those exact bytes. Third-party actions are pinned to full commit SHAs; `scripts/ci-workflow.test.ts` lints the workflows.
 
 ## Rust
 

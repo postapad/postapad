@@ -4,127 +4,92 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 3 * * *" # nightly full run
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      all: ${{ steps.map.outputs.all }}
+      web: ${{ steps.map.outputs.web }}
+      rust: ${{ steps.map.outputs.rust }}
+      diff: ${{ steps.map.outputs.diff }}
     steps:
-      # actions/checkout cannot fetch SHA-256 repos (it inits a SHA-1 repo and the
-      # fetch fails with "couldn't find remote ref"), so check out manually.
-      - name: Checkout (sha256 object format)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git init --quiet --object-format=sha256 .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
-          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          echo "::add-mask::${AUTH#AUTHORIZATION: basic }"
-          git -c "http.extraheader=${AUTH}" fetch --quiet --depth=1 origin "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
+      - uses: postapad/.github/actions/checkout-sha256@a3baf25cb1326f0c3cf9fc3d3c191b5f12bd3a43 # shared sha256 checkout
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: lts/*
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run licenses:check
-      - run: npm run check:release-notes
-      - run: npm run privacy:check
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium webkit
-        working-directory: apps/web
-      - run: npm run contrast:check
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: failure()
-        with:
-          name: playwright-report
-          path: apps/web/playwright-report
-          retention-days: 7
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          path: apps/web/dist
+      # Fails open: any problem listing the changed files runs every job.
+      - id: map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/changes.mjs
+
+  static:
+    needs: changes
+    uses: ./.github/workflows/_static.yml
+    permissions:
+      contents: read
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/_web.yml
+    permissions:
+      contents: read
 
   rust:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      # Same manual SHA-256 checkout as the ci job (see comment there).
-      - name: Checkout (sha256 object format)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git init --quiet --object-format=sha256 .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
-          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          echo "::add-mask::${AUTH#AUTHORIZATION: basic }"
-          git -c "http.extraheader=${AUTH}" fetch --quiet --depth=1 origin "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-      - name: Install pinned toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          command: check
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/_rust.yml
+    permissions:
+      contents: read
 
   diff:
-    # Differential fuzz: TypeScript core vs the Rust core on seeded generated notes.
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      # Same manual SHA-256 checkout as the ci job (see comment there).
-      - name: Checkout (sha256 object format)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git init --quiet --object-format=sha256 .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
-          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          echo "::add-mask::${AUTH#AUTHORIZATION: basic }"
-          git -c "http.extraheader=${AUTH}" fetch --quiet --depth=1 origin "$GITHUB_SHA"
-          git checkout --quiet --detach FETCH_HEAD
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: lts/*
-          cache: npm
-      - run: npm ci
-      - name: Install pinned toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo build -p postapad-cli --locked
-      # The failing seed is printed; reproduce with `npm run diff:fuzz -- --seed <seed> --only <case>`.
-      - run: npm run diff:fuzz -- --cases 2000 --budget 45
-
-  deploy:
-    needs: [ci, rust, diff]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    needs: [changes, rust]
+    if: needs.changes.outputs.diff == 'true'
+    uses: ./.github/workflows/_diff.yml
     permissions:
+      contents: read
+
+  # The single aggregate gate: skipped jobs count as passed, failed or cancelled ones do not.
+  ci-ok:
+    needs: [changes, static, web, rust, diff]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          test "$(echo "$NEEDS" | jq -r '.changes.result')" = "success"
+          bad=$(echo "$NEEDS" | jq -r '[.[] | select(.result == "failure" or .result == "cancelled")] | length')
+          test "$bad" = "0"
+
+  deploy-pwa:
+    needs: [changes, web, ci-ok]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.web == 'true' && needs.ci-ok.result == 'success'
+    uses: ./.github/workflows/_deploy-pwa.yml
+    with:
+      dist-digest: ${{ needs.web.outputs.dist-digest }}
+    permissions:
+      contents: read
       pages: write
       id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
-      - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

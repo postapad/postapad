@@ -1,17 +1,366 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error plain ESM script without type declarations
+import {
+  affectedComponents,
+  changedFiles,
+  computeJobs,
+  globToRegExp,
+  isCovered,
+  loadGraph,
+} from "./ci/changes.mjs";
 
-// contrast:check launches Chromium, so CI must install the browsers before it runs
-// (a fresh runner has none; this once turned the whole pipeline red).
-describe("CI workflow step order", () => {
-  it("installs Playwright browsers before any step that launches one", () => {
-    const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-    const steps = yml.split(/\r?\n/).filter((l) => /^\s+- run: /.test(l));
-    const idx = (needle: string) => steps.findIndex((l) => l.includes(needle));
-    const install = idx("playwright install");
-    expect(install).toBeGreaterThanOrEqual(0);
-    for (const n of ["contrast:check", "test:e2e"]) {
-      expect(idx(n)).toBeGreaterThan(install);
+// Lint of the CI workflows (no YAML dependency: the files follow a fixed two-space layout).
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const WF_DIR = join(ROOT, ".github", "workflows");
+const files = readdirSync(WF_DIR).filter((f) => f.endsWith(".yml"));
+const read = (f: string) => readFileSync(join(WF_DIR, f), "utf8").replace(/\r\n/g, "\n");
+const all = Object.fromEntries(files.map((f) => [f, read(f)]));
+
+/** Top-level job blocks: name -> text of the block. */
+function jobs(text: string): Record<string, string> {
+  const start = text.indexOf("\njobs:\n");
+  expect(start).toBeGreaterThan(-1);
+  const out: Record<string, string> = {};
+  let name = "";
+  for (const line of text.slice(start + 6).split("\n")) {
+    const m = /^ {2}([\w-]+):\s*$/.exec(line);
+    if (m) {
+      name = m[1]!;
+      out[name] = "";
+    } else if (name) out[name] += line + "\n";
+  }
+  return out;
+}
+
+const allJobs = () =>
+  files.flatMap((f) => Object.entries(jobs(all[f]!)).map(([n, b]) => ({ f, n, b })));
+const needsOf = (block: string): string[] => {
+  const m = /^ {4}needs:\s*(.+)$/m.exec(block);
+  if (!m) return [];
+  return m[1]!
+    .replace(/[[\]]/g, "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+const steps = (block: string) => block.split(/^ {6}- /m).slice(1);
+const SHARED = /^uses: postapad\/\.github\/actions\/checkout-sha256@[0-9a-f]{40}( #.*)?$/;
+
+describe("workflow files", () => {
+  it("has the orchestrator and the reusable workflows", () => {
+    for (const f of [
+      "ci.yml",
+      "_static.yml",
+      "_web.yml",
+      "_rust.yml",
+      "_diff.yml",
+      "_deploy-pwa.yml",
+    ]) {
+      expect(files).toContain(f);
     }
+    for (const f of files.filter((x) => x.startsWith("_"))) {
+      expect(all[f]).toMatch(/^on:\n {2}workflow_call:/m);
+      expect(all[f]).not.toMatch(/^ {2}(push|pull_request|schedule):/m);
+    }
+  });
+
+  it("cites no private planning ids", () => {
+    for (const f of files) expect(all[f], f).not.toMatch(/\b(?:[IDQ]|T\d)-\d+\b|\bCI-R\d+\b/);
+  });
+
+  it("never uses secrets: inherit or pull_request_target", () => {
+    for (const f of files) {
+      expect(all[f], f).not.toMatch(/secrets:\s*inherit/);
+      expect(all[f], f).not.toMatch(/pull_request_target/);
+    }
+  });
+});
+
+describe("pins, permissions, timeouts", () => {
+  it("pins every remote action by a full commit SHA", () => {
+    for (const f of files) {
+      for (const m of all[f]!.matchAll(/^\s*(?:- )?uses:\s*(\S+)/gm)) {
+        const ref = m[1]!;
+        if (ref.startsWith("./")) continue;
+        expect(ref, `${f}: ${ref}`).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+      }
+    }
+  });
+
+  it("uses one and the same pinned shared checkout everywhere", () => {
+    const shas = new Set<string>();
+    for (const { f, n, b } of allJobs()) {
+      if (!/^ {4}steps:/m.test(b)) continue;
+      const uses = [...b.matchAll(/uses:\s*(postapad\/\.github\/\S+)/g)].map((m) => m[1]!);
+      for (const u of uses) shas.add(u);
+      const needsRepo = /run:.*\b(npm|npx|cargo|node|rustup)\b/.test(b);
+      if (needsRepo) {
+        const first = steps(b)[0]!.trim();
+        expect(first, `${f}:${n} must start with the shared checkout`).toMatch(SHARED);
+      }
+    }
+    expect(shas.size).toBe(1);
+    for (const f of files) {
+      expect(all[f], f).not.toContain("actions/checkout@");
+      expect(all[f], f).not.toContain("--object-format");
+    }
+  });
+
+  it("sets top-level contents: read and a permissions block on every job", () => {
+    for (const f of files) {
+      expect(all[f], f).toMatch(/^permissions:\n {2}contents: read\n/m);
+      for (const [n, b] of Object.entries(jobs(all[f]!))) {
+        expect(b, `${f}:${n}`).toMatch(/^ {4}permissions:/m);
+      }
+    }
+  });
+
+  it("grants write permissions only to the deploy path", () => {
+    for (const { f, n, b } of allJobs()) {
+      const w = [...b.matchAll(/^ {6}([\w-]+): write$/gm)].map((m) => m[1]);
+      if (w.length) {
+        expect(["ci.yml:deploy-pwa", "_deploy-pwa.yml:deploy"], `${f}:${n}`).toContain(`${f}:${n}`);
+        expect(w.sort()).toEqual(["id-token", "pages"]);
+      }
+    }
+  });
+
+  it("gives every runner job a timeout", () => {
+    for (const { f, n, b } of allJobs()) {
+      if (/^ {4}uses:/m.test(b)) continue;
+      expect(b, `${f}:${n}`).toMatch(/^ {4}timeout-minutes: \d+$/m);
+    }
+  });
+});
+
+describe("step order", () => {
+  const order = (b: string, needle: RegExp) => b.search(needle);
+
+  it("runs npm ci before any other npm/npx/node step that needs dependencies", () => {
+    for (const { f, n, b } of allJobs()) {
+      const ci = order(b, /run: npm ci/);
+      if (ci < 0) continue;
+      const first = order(b, /run: (npm (run|test)|npx|node scripts)/);
+      expect(first === -1 || first > ci, `${f}:${n}`).toBe(true);
+    }
+  });
+
+  it("installs Playwright browsers before any step that launches one", () => {
+    let launching = 0;
+    for (const { f, n, b } of allJobs()) {
+      const use = order(b, /run: .*(playwright test|test:e2e|check-contrast)/);
+      if (use < 0) continue;
+      launching++;
+      const install = order(b, /playwright install/);
+      expect(install, `${f}:${n}`).toBeGreaterThanOrEqual(0);
+      expect(install, `${f}:${n}`).toBeLessThan(use);
+    }
+    expect(launching).toBeGreaterThanOrEqual(2);
+  });
+
+  it("downloads and verifies web-dist before smoke and contrast", () => {
+    const b = jobs(all["_web.yml"]!)["prod-checks"]!;
+    const dl = order(b, /download-artifact/);
+    const verify = order(b, /dist-digest/);
+    const smoke = order(b, /playwright\.smoke\.config/);
+    const contrast = order(b, /check-contrast/);
+    expect(dl).toBeGreaterThan(-1);
+    expect(verify).toBeGreaterThan(dl);
+    expect(smoke).toBeGreaterThan(verify);
+    expect(contrast).toBeGreaterThan(smoke);
+    expect(b).not.toMatch(/npm run build|vite build|contrast:check/);
+  });
+
+  it("builds the web app once per run and the rust CLI only in the rust job", () => {
+    const builds = allJobs().filter(({ b }) => /run: npm run build\b/.test(b));
+    expect(builds.map((x) => `${x.f}:${x.n}`)).toEqual(["_web.yml:build"]);
+    const cli = allJobs().filter(({ b }) => /cargo build -p postapad-cli/.test(b));
+    expect(cli.map((x) => `${x.f}:${x.n}`)).toEqual(["_rust.yml:rust"]);
+    expect(jobs(all["_diff.yml"]!)["diff"]).toMatch(/download-artifact[\s\S]*--bin bin\/postapad/);
+  });
+
+  it("limits the rust cache to main", () => {
+    expect(all["_rust.yml"]).toMatch(/save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/);
+  });
+});
+
+describe("orchestrator graph", () => {
+  const ci = all["ci.yml"]!;
+  const j = jobs(ci);
+
+  it("triggers on PR, main push, nightly and manual runs", () => {
+    expect(ci).toMatch(/^ {2}push:\n {4}branches: \[main\]/m);
+    expect(ci).toMatch(/^ {2}pull_request:/m);
+    expect(ci).toMatch(/^ {2}schedule:/m);
+    expect(ci).toMatch(/^ {2}workflow_dispatch:/m);
+  });
+
+  it("cancels superseded runs on pull requests only", () => {
+    expect(ci).toMatch(/group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/);
+    expect(ci).toMatch(/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  });
+
+  it("makes every component job depend on changes and gates it on its output", () => {
+    for (const n of ["static", "web", "rust", "diff"]) expect(needsOf(j[n]!)).toContain("changes");
+    for (const n of ["web", "rust", "diff"]) {
+      expect(j[n]).toMatch(new RegExp(`if: needs\\.changes\\.outputs\\.${n} == 'true'`));
+    }
+    expect(needsOf(j["diff"]!)).toContain("rust");
+    expect(needsOf(j["changes"]!)).toEqual([]);
+  });
+
+  it("aggregates every other job in ci-ok, always evaluated, skipped counts as pass", () => {
+    const others = Object.keys(j).filter((n) => n !== "ci-ok" && n !== "deploy-pwa");
+    expect(needsOf(j["ci-ok"]!).sort()).toEqual(others.sort());
+    expect(j["ci-ok"]).toMatch(/if: always\(\)/);
+    expect(j["ci-ok"]).toMatch(/"failure" or \.result == "cancelled"/);
+    expect(j["ci-ok"]).not.toMatch(/skipped/);
+    expect(j["ci-ok"]).toMatch(/\.changes\.result.*success/);
+  });
+
+  it("gates deploy-pwa on ci-ok, main pushes and an affected web", () => {
+    const d = j["deploy-pwa"]!;
+    expect(needsOf(d).sort()).toEqual(["changes", "ci-ok", "web"]);
+    expect(d).toMatch(/github\.event_name == 'push'/);
+    expect(d).toMatch(/github\.ref == 'refs\/heads\/main'/);
+    expect(d).toMatch(/needs\.changes\.outputs\.web == 'true'/);
+    expect(d).toMatch(/needs\.ci-ok\.result == 'success'/);
+    expect(d).toMatch(/dist-digest: \$\{\{ needs\.web\.outputs\.dist-digest \}\}/);
+    for (const n of Object.keys(j)) {
+      if (n !== "deploy-pwa") expect(needsOf(j[n]!), n).not.toContain("deploy-pwa");
+    }
+  });
+
+  it("deploys exactly the tested web-dist, only if still the head of main", () => {
+    const y = all["_deploy-pwa.yml"]!;
+    const g = jobs(y);
+    expect(needsOf(g["deploy"]!)).toEqual(["guard"]);
+    expect(g["deploy"]).toMatch(/if: needs\.guard\.outputs\.current == 'true'/);
+    expect(g["guard"]).toMatch(/commits\/main/);
+    expect(g["guard"]).toMatch(/\$GITHUB_SHA/);
+    expect(g["deploy"]).toMatch(/group: pages\n\s+cancel-in-progress: false/);
+    expect(g["deploy"]).toMatch(/environment:\n\s+name: github-pages/);
+    const d = g["deploy"]!;
+    const dl = d.search(/download-artifact/);
+    const verify = d.search(/inputs\.dist-digest/);
+    const upload = d.search(/upload-pages-artifact/);
+    const deploy = d.search(/deploy-pages/);
+    expect(dl).toBeGreaterThan(-1);
+    expect(verify).toBeGreaterThan(dl);
+    expect(upload).toBeGreaterThan(verify);
+    expect(deploy).toBeGreaterThan(upload);
+    expect(d).toMatch(/name: web-dist/);
+    expect(d).not.toMatch(/npm|cargo|checkout/);
+    // Only the deploy workflow touches Pages.
+    for (const f of files.filter((x) => x !== "_deploy-pwa.yml")) {
+      expect(all[f], f).not.toMatch(/deploy-pages|upload-pages-artifact/);
+    }
+  });
+});
+
+describe("change graph", () => {
+  const graph = loadGraph();
+  const run = (...f: string[]) => computeJobs(f, graph);
+  const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
+
+  it("maps every tracked file to a component or a run-everything path", () => {
+    const orphans = tracked.filter((f) => !isCovered(f, graph));
+    expect(orphans).toEqual([]);
+  });
+
+  it("references only known components", () => {
+    const names = Object.keys(graph.components);
+    for (const c of Object.values<{ dependsOn: string[] }>(graph.components)) {
+      for (const d of c.dependsOn) expect(names).toContain(d);
+    }
+    for (const list of Object.values<string[]>(graph.jobs)) {
+      for (const c of list) expect(names).toContain(c);
+    }
+  });
+
+  it("a crates-only change skips web", () => {
+    const r = run("crates/postapad-cli/src/main.rs");
+    expect(r.jobs).toEqual({ web: false, rust: true, diff: true });
+    expect(run("deny.toml").jobs.web).toBe(false);
+  });
+
+  it("a web-only change skips rust and diff", () => {
+    expect(run("apps/web/src/main.tsx").jobs).toEqual({ web: true, rust: false, diff: false });
+  });
+
+  it("a core or fixtures change runs web, rust and diff", () => {
+    for (const f of ["packages/core/src/index.ts", "fixtures/format/a.md"]) {
+      expect(run(f).jobs, f).toEqual({ web: true, rust: true, diff: true });
+    }
+  });
+
+  it("workflow, script and lockfile changes run everything", () => {
+    for (const f of [
+      ".github/workflows/ci.yml",
+      "ci/components.json",
+      "scripts/check-contrast.mjs",
+      "package-lock.json",
+      "package.json",
+    ]) {
+      expect(run(f).all, f).toBe(true);
+      expect(Object.values(run(f).jobs), f).toEqual([true, true, true]);
+    }
+    expect(run("scripts/diff-fuzz.mjs").jobs).toEqual({ web: false, rust: true, diff: true });
+    expect(run("Cargo.lock").jobs.web).toBe(false);
+  });
+
+  it("docs-only changes switch no component job on", () => {
+    expect(run("README.md", "docs/FORMAT.md").jobs).toEqual({
+      web: false,
+      rust: false,
+      diff: false,
+    });
+  });
+
+  it("fails open on unknown input, unmapped files and API errors", () => {
+    expect(computeJobs(null, graph).all).toBe(true);
+    expect(run("brand-new-top-level-file.xyz").all).toBe(true);
+    const env = { GITHUB_EVENT_NAME: "schedule", GITHUB_REPOSITORY: "o/r", GITHUB_TOKEN: "t" };
+    return Promise.all([
+      expect(changedFiles(env)).resolves.toBeNull(),
+      expect(
+        changedFiles({ ...env, GITHUB_EVENT_NAME: "pull_request", GITHUB_EVENT_PATH: "nope.json" }),
+      ).rejects.toThrow(),
+    ]);
+  });
+
+  it("treats a full file page as possibly truncated only at the cap", async () => {
+    const page = (n: number) => Array.from({ length: n }, (_, i) => ({ filename: `a/${i}` }));
+    const dir = mkdtempSync(join(tmpdir(), "ci-changes-"));
+    const full = async () => page(100);
+    const short = async () => page(3);
+    const ev = join(dir, "ci-changes-event.json");
+    writeFileSync(ev, JSON.stringify({ pull_request: { number: 7 } }));
+    const env = {
+      GITHUB_EVENT_NAME: "pull_request",
+      GITHUB_REPOSITORY: "o/r",
+      GITHUB_TOKEN: "t",
+      GITHUB_EVENT_PATH: ev,
+    };
+    expect(await changedFiles(env, short)).toHaveLength(3);
+    expect(await changedFiles(env, full)).toBeNull();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("matches globs and resolves dependents", () => {
+    expect(globToRegExp("apps/web/**").test("apps/web/src/a.ts")).toBe(true);
+    expect(globToRegExp("*.md").test("docs/a.md")).toBe(false);
+    expect(globToRegExp("*.md").test("README.md")).toBe(true);
+    expect(globToRegExp("scripts/diff-fuzz*").test("scripts/diff-fuzz.test.ts")).toBe(true);
+    expect([...affectedComponents(["fixtures/x"], graph)].sort()).toEqual(
+      ["core-rs", "core-ts", "diff", "fixtures", "rust", "web"].sort(),
+    );
   });
 });
