@@ -24,6 +24,7 @@ The note file format itself is defined in [FORMAT.md](FORMAT.md). Storage never 
 | Trash | A note with `trashedAt` set. It keeps its text, group and attachments and is still readable. |
 | Attachment | Bytes stored under a note, identified by `(note id, file name)`. |
 | Rev | Opaque string. Changes on every change of the note's text, group or trash state. Compare by equality only. |
+| Vault file | A file in the vault's `.postapad/` folder that storage carries for the app (capability `vaultFiles`): exact `text`, `rev`, `modifiedAt`. Only names on an allowlist; today `labels.json` (FORMAT.md §5.4). Not a note. |
 
 A summary (`NoteSummary`) adds facts derived from the stored text by a read-only parse: `frontmatter` state (`none`/`valid`/`invalid`), valid known `metadata`, `textId` (the id written in the text, or `null`), `readOnly` reason, and `size` in UTF-8 bytes.
 
@@ -80,6 +81,20 @@ Names follow the segment rules above. Attachments are removed only by `purge` of
 
 Without the capability, all three calls fail with `unsupported`.
 
+### Vault files (capability `vaultFiles`)
+
+Postapad keeps some vault-level data next to the notes, in `.postapad/` (FORMAT.md §5.1). Storage carries these files as exact text, with the same rules as note text, but they are not notes: they are never listed, trashed, moved or counted as notes, and they have no group.
+
+| Operation | Behaviour |
+| --- | --- |
+| `readVaultFile(name)` | `name`, exact `text`, `rev`, `size` (UTF-8 bytes), `modifiedAt`, `readOnly`. A file that does not exist: `not-found`. |
+| `writeVaultFile(name, text, {expectedRev})` | Creates or replaces the file with exactly `text`. `expectedRev` is required: the rev last read, or `null` for "must not exist yet". A different stored state fails with `conflict` (`currentRev` is the stored rev, or `null` when there is no file). The content is never validated (an invalid JSON file is stored as given); only text that cannot be encoded as UTF-8 is rejected (`invalid-input`). Writing the stored text is a no-op: same rev, no event. |
+
+- `name` is relative to `.postapad/` and must be on the allowlist, compared exactly (`labels.json`; not `Labels.json`, not `.postapad/labels.json`). Anything else: `invalid-input`. The list grows with the app; a backend maps each name to its own place (a folder vault: the file `.postapad/<name>`).
+- There is no delete. The app never removes a vault file; a user may do so outside the app.
+- A folder vault that finds bytes that are not UTF-8 returns `readOnly: "invalid-utf8"` (with a lossy `text`) and fails `writeVaultFile` with `read-only`.
+- Without the capability both calls fail with `unsupported`.
+
 ### Events
 
 `watch(listener)` returns an unsubscribe function. Events:
@@ -89,6 +104,7 @@ Without the capability, all three calls fail with `unsupported`.
 | `note` | `change` (`created`, `updated`, `moved`, `trashed`, `restored`, `purged`), `id`, `rev` (`null` after `purged`) |
 | `group` | `change` (`created`, `deleted`, `renamed`), `path`, `from` (for `renamed`) |
 | `blob` | `change` (`put`), `noteId`, `name` |
+| `vault-file` | `change` (`written`), `name`, `rev` |
 | `reset` | Something changed outside the app in a way the backend cannot describe; re-list everything. |
 
 Every event has `origin`: `local` for changes made through this backend instance, `external` for anything else (another tab, another app editing the folder, sync).
@@ -139,6 +155,7 @@ Implementations in other languages use the same code strings.
 | `fileNames` | Notes have real file names; summaries carry `path`. |
 | `blobs` | Attachments are supported. |
 | `externalChanges` | Changes made outside this instance are reported as `external` events. |
+| `vaultFiles` | `readVaultFile` / `writeVaultFile` are supported. |
 
 New flags may be added; a missing flag means "not supported". Planned directions: revision history, full-text search inside the backend, presence/locks for shared vaults, notes without an id addressed by path (files from other apps in a folder vault, FORMAT.md §4).
 
@@ -146,7 +163,7 @@ New flags may be added; a missing flag means "not supported". Planned directions
 
 - **Text encoding.** A backend that stores bytes writes UTF-8 without adding a BOM (a BOM in the text is a U+FEFF character and is stored as such). When it reads a file that is not valid UTF-8, it reports `readOnly: "invalid-utf8"` and fails `write` to that note with `read-only` so the original bytes are never replaced.
 - **Folder vaults.** The group of a note is its folder (FORMAT.md §5.2); the file name follows the vault's naming setting and is not identity. Trash location is backend-defined but must be restorable through `restore`.
-- **Browser storage.** All origin-shared names (databases, keys, channels, locks) start with `postapad`. The group is stored as a field next to the text.
+- **Browser storage.** All origin-shared names (databases, keys, channels, locks) start with `postapad`. The group is stored as a field next to the text. Vault files are rows of the database's `meta` store under `vault:<name>`; their revs come from the same counter as note revs.
 
 ## 8. Conformance suite
 
@@ -158,6 +175,6 @@ New flags may be added; a missing flag means "not supported". Planned directions
 
 The harness supplies `create()` (a new, empty backend) and optionally `peer(backend)` (a second open instance over the same data, required when `externalChanges` is true), `reopen(backend)` (close and open the same data again, required when `persistent` is true), and `dispose(backends)` (delete the data after a case).
 
-The suite covers: byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; event order and origin; cross-instance changes; persistence across reopen.
+The suite covers: byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; vault files (exact text, allowlist, `null`-rev creation, conflicts, no-op writes, events, not notes, peers, reopen); event order and origin; cross-instance changes; persistence across reopen.
 
 A backend is complete when the whole suite passes.

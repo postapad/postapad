@@ -3,10 +3,10 @@
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { getActiveEditor } from "../editor/commands";
-import { getSettings, subscribeSettings } from "../settings";
 import { MAX_SLOTS, slotLabel } from "./defs";
 import { runLabelInsert, runLabelToggle } from "./run";
 import { setLabelsDialogOpen } from "./ui";
+import { getLabelDefs, startLabels, subscribeLabels } from "./store";
 
 export const LABELS_MENU = "labels";
 
@@ -19,14 +19,14 @@ export function registerLabelCommands(): void {
     registerCommand({
       id,
       title: () => {
-        const d = slotLabel(getSettings().labels, slot);
+        const d = slotLabel(getLabelDefs(), slot);
         return d
           ? t("cmd.label.insert", "Insert label {name}", { name: `[${d.name}]` })
           : t("cmd.label.insertSlot", "Insert label {n} (not defined)", { n: slot });
       },
       shortcut: `Mod+Shift+${slot}`,
       displayOnly: true,
-      enabled: () => !!getActiveEditor() && !!slotLabel(getSettings().labels, slot),
+      enabled: () => !!getActiveEditor() && !!slotLabel(getLabelDefs(), slot),
       run: () => {
         const ed = getActiveEditor();
         return ed ? runLabelInsert(ed, slot) : undefined;
@@ -49,12 +49,13 @@ export function registerLabelCommands(): void {
   });
   registerMenuItems(LABELS_MENU, ["label.toggleResolved", "-", ...ids, "-", "label.manage"]);
 
-  // Keep the active editor's chips in step with the stored definitions.
-  let last = JSON.stringify(getSettings().labels);
-  subscribeSettings((s) => {
-    const next = JSON.stringify(s.labels);
+  // Definitions come from the vault (or settings); keep the active editor's chips in step with them.
+  startLabels();
+  let last = JSON.stringify(getLabelDefs());
+  subscribeLabels(() => {
+    const next = JSON.stringify(getLabelDefs());
     if (next === last) return;
     last = next;
-    getActiveEditor()?.setLabelDefs(s.labels);
+    getActiveEditor()?.setLabelDefs(getLabelDefs());
   });
 }

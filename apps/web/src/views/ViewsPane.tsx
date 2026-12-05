@@ -1,7 +1,7 @@
 // Cross-note views (labels roll-up, checkbox roll-up). Rendered over the editor pane while a view is open.
 import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import { getSettings, subscribeSettings } from "../settings";
+import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { openNote } from "../notes/store";
@@ -111,7 +111,7 @@ function LabelRow({
 
 function LabelsView({ run }: { run: (p: (text: string) => string | null, id: string) => void }) {
   const { notes } = getRollup();
-  const defs = getSettings().labels;
+  const defs = getLabelDefs();
   const names = defs.map((l) => l.name);
   const groups = groupLabels(notes, names);
   if (defs.length === 0)
@@ -197,7 +197,7 @@ function CheckboxesView({
   const { notes } = getRollup();
   const [noteId, setNoteId] = useState<string>("");
   const [label, setLabel] = useState<string>("");
-  const defs = getSettings().labels;
+  const defs = getLabelDefs();
   const { open, done } = filterChecks(notes, { noteId: noteId || null, label: label || null });
   const withChecks = notes.filter((n) => n.scan.checks.length > 0);
   return (
@@ -262,7 +262,7 @@ export function ViewsPane() {
   useLang();
   useTick(subscribeViews);
   useTick(subscribeRollup);
-  useTick(subscribeSettings);
+  useTick(subscribeLabels);
   const [msg, setMsg] = useState<string | null>(null);
   const kind = getOpenView();
   if (kind === null) return null;

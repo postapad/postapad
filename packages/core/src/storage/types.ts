@@ -41,6 +41,8 @@ export interface StorageCapabilities {
   readonly blobs: boolean;
   /** Changes made outside this instance (other tab, other app, sync) are reported as events. */
   readonly externalChanges: boolean;
+  /** Vault files in `.postapad/` (`readVaultFile`/`writeVaultFile`) are supported. */
+  readonly vaultFiles: boolean;
 }
 
 /** Read-only view of a stored note, without its text. */
@@ -109,6 +111,33 @@ export interface PutBlobOptions {
   readonly type?: string;
 }
 
+/**
+ * Files in the vault's `.postapad/` folder that storage carries (an allowlist; names are
+ * relative to `.postapad/`). They are not notes: never listed, trashed or exported as notes.
+ */
+export type VaultFileName = "labels.json";
+
+/** A vault file with its exact text. */
+export interface VaultFileRecord {
+  readonly name: VaultFileName;
+  readonly text: string;
+  /** Opaque, like a note's rev. Changes on every change of the text. */
+  readonly rev: Rev;
+  /** Size of the text in UTF-8 bytes. */
+  readonly size: number;
+  readonly modifiedAt: EpochMs;
+  /** `invalid-utf8`: the stored bytes are not UTF-8 (`text` is a lossy decoding); writes fail. */
+  readonly readOnly: "invalid-utf8" | null;
+}
+
+export interface VaultFileWriteOptions {
+  /**
+   * Required: the rev the caller last read, or `null` for "the file must not exist yet".
+   * Anything else rejects with `conflict` (`currentRev` = stored rev, `null` when missing).
+   */
+  readonly expectedRev: Rev | null;
+}
+
 /** Where a change came from: this backend instance, or anywhere else. */
 export type ChangeOrigin = "local" | "external";
 
@@ -136,6 +165,13 @@ export type StorageEvent =
       readonly change: "put";
       readonly noteId: Ulid;
       readonly name: string;
+      readonly origin: ChangeOrigin;
+    }
+  | {
+      readonly kind: "vault-file";
+      readonly change: "written";
+      readonly name: VaultFileName;
+      readonly rev: Rev;
       readonly origin: ChangeOrigin;
     }
   | {
@@ -201,6 +237,22 @@ export interface StorageBackend {
   /** A copy of the attachment's bytes. */
   getBlob(noteId: string, name: string): Promise<Uint8Array>;
   listBlobs(noteId: string): Promise<BlobInfo[]>;
+
+  /**
+   * The exact text of a vault file (`.postapad/<name>`). A missing file rejects with
+   * `not-found`. Needs `capabilities.vaultFiles`; names outside the allowlist: `invalid-input`.
+   */
+  readVaultFile(name: VaultFileName): Promise<VaultFileRecord>;
+  /**
+   * Creates (`expectedRev: null`) or replaces a vault file with exactly `text`. Content is never
+   * validated beyond being well-formed Unicode. Writing the stored text is a no-op (same rev,
+   * no event). There is no delete.
+   */
+  writeVaultFile(
+    name: VaultFileName,
+    text: string,
+    options: VaultFileWriteOptions,
+  ): Promise<VaultFileRecord>;
 
   /** Subscribes to changes. Events of a mutation are delivered before its promise resolves. */
   watch(listener: StorageListener): Unsubscribe;

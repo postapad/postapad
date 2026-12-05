@@ -157,3 +157,39 @@ describe("round trip", () => {
     expect(zip.some((e) => e.name.startsWith("work/"))).toBe(true);
   });
 });
+
+describe("vault files in exports and imports", () => {
+  it("adds .postapad/labels.json byte for byte after the notes", () => {
+    const A = ulid();
+    const labels = '{\r\n  "version": 1, "labels": [{"name": "중요"}]\r\n}';
+    const entries = planExport(
+      [{ id: A, text: noteText(A, "x"), group: "" }],
+      "id",
+      [],
+      [{ name: "labels.json", text: labels }],
+    );
+    expect(entries.map((e) => e.name)).toEqual([`${A}.md`, ".postapad/labels.json"]);
+    expect(new TextDecoder().decode(entries[1]!.data)).toBe(labels);
+  });
+
+  it("never imports files from .postapad/ or other dot-folders as notes", () => {
+    const items = planImport(
+      [
+        file(".postapad/labels.json", '{"version":1,"labels":[]}'),
+        file("vault/.postapad/notes.md", "# not a note\n"),
+        file(".git/HEAD.md", "x"),
+        file("labels.json", "{}"),
+        file("./ok.md", "# ok\n"),
+      ],
+      new Set(),
+      { now, newId: () => ulid() },
+    );
+    expect(items.map((i) => [i.name, i.status === "refused" ? i.reason : i.status])).toEqual([
+      ["labels.json", "reserved"],
+      ["notes.md", "reserved"],
+      ["HEAD.md", "reserved"],
+      ["labels.json", "unsupported-type"],
+      ["ok.md", "ready"],
+    ]);
+  });
+});

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "labels": [
+    { "name": "a[b]", "color": "red" },
+    { "name": "  ", "color": "blue" },
+    { "name": " lead", "color": "blue" },
+    { "name": "확인", "color": 7, "slot": "2" },
+    { "name": "\u1112\u116a\u11a8\u110b\u1175\u11ab", "color": "green" },
+    { "name": "ok", "slot": 1.0 },
+    { "name": "nine", "slot": 9 }
+  ]
+}

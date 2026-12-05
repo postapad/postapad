@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "labels": [
+    { "name": "중요", "color": "red" },
+    { "name": "긴급", "color": "orange" },
+    { "name": "확인", "color": "blue" },
+    { "name": "보류", "color": "gray" }
+  ]
+}

@@ -18,6 +18,7 @@ import type {
 import { isUlid } from "../format/ulid";
 import { utf8Length } from "../format/utf8";
 import { StorageError } from "./errors";
+import type { VaultFileName } from "./types";
 
 /** Longest folder or attachment name, in UTF-8 bytes (common file system limit). */
 export const MAX_NAME_BYTES = 255;
@@ -115,4 +116,15 @@ export function textFacts(text: string): TextFacts {
     readOnly: parsed.readOnly,
     size: utf8Length(text),
   };
+}
+
+/** Vault files storage carries (`.postapad/<name>`); compared exactly. */
+export const VAULT_FILE_NAMES: readonly VaultFileName[] = ["labels.json"];
+
+/** Checks a vault file name against the allowlist. */
+export function checkVaultFileName(name: string): VaultFileName {
+  if (typeof name !== "string" || !(VAULT_FILE_NAMES as readonly string[]).includes(name)) {
+    throw new StorageError("invalid-input", "Not a known vault file name.");
+  }
+  return name as VaultFileName;
 }

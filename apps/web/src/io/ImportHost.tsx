@@ -17,6 +17,8 @@ const reasonText = (r: string): string => {
       return t("io.reason.frontmatter", "its frontmatter is not valid");
     case "invalid-id":
       return t("io.reason.id", "its id is not valid");
+    case "reserved":
+      return t("io.reason.reserved", "it is Postapad's own data or in a hidden folder, not a note");
     default:
       return t("io.reason.type", "not a .md or .txt file");
   }

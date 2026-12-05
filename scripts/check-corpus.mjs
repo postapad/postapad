@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Checks the language-neutral golden corpus in fixtures/format/ (contract: fixtures/README.md).
+// Checks the language-neutral golden corpora in fixtures/format/ and fixtures/labels/
+// (contract: fixtures/README.md).
 // It does not parse notes: it validates the manifest and expectation files against their
 // JSON Schemas, checks that every listed file exists, that no fixture file is orphaned,
 // and that byte-level facts (BOM, line ending, final newline, segment lengths) match the files.
@@ -27,6 +28,7 @@ const KEYWORDS = new Set([
   "pattern",
   "minLength",
   "minimum",
+  "maximum",
   "minItems",
   "uniqueItems",
   "items",
@@ -97,6 +99,9 @@ export function validateSchema(value, schema, root = schema, path = "$") {
   }
   if (typeof value === "number" && schema.minimum !== undefined && value < schema.minimum) {
     errors.push(`${path}: below minimum ${schema.minimum}`);
+  }
+  if (typeof value === "number" && schema.maximum !== undefined && value > schema.maximum) {
+    errors.push(`${path}: above maximum ${schema.maximum}`);
   }
   if (Array.isArray(value)) {
     if (schema.minItems !== undefined && value.length < schema.minItems) {
@@ -212,10 +217,131 @@ function listMarkdown(dir, prefix = "") {
 }
 
 /**
- * Checks fixtures/format/ under `repoRoot`.
- * @returns {string[]} problems; empty when the corpus is consistent
+ * Checks fixtures/format/ and fixtures/labels/ under `repoRoot`.
+ * @returns {string[]} problems; empty when the corpora are consistent
  */
 export function checkCorpus(repoRoot) {
+  return [...checkFormatCorpus(repoRoot), ...checkLabelsCorpus(repoRoot)];
+}
+
+function listFiles(dir, ext, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix + entry.name;
+    if (entry.isDirectory()) out.push(...listFiles(join(dir, entry.name), ext, `${rel}/`));
+    else if (entry.name.endsWith(ext)) out.push(rel);
+  }
+  return out;
+}
+
+function parsesAsJson(text) {
+  try {
+    JSON.parse(text.startsWith("\uFEFF") ? text.slice(1) : text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks fixtures/labels/ (`.postapad/labels.json` cases, docs/FORMAT.md 5.4) without a labels
+ * reader: schemas, files, ids, orphans, and that JSON syntax agrees with each expected status.
+ * @returns {string[]} problems
+ */
+export function checkLabelsCorpus(repoRoot) {
+  const problems = [];
+  const base = join(repoRoot, "fixtures", "labels");
+  const manifestSchema = readJson(
+    join(base, "manifest.schema.json"),
+    problems,
+    "labels/manifest.schema.json",
+  );
+  const fileSchema = readJson(
+    join(base, "labels.schema.json"),
+    problems,
+    "labels/labels.schema.json",
+  );
+  const manifest = readJson(join(base, "manifest.json"), problems, "labels/manifest.json");
+  if (!manifestSchema || !fileSchema || !manifest) return problems;
+  const schemaErrors = validateSchema(manifest, manifestSchema).map(
+    (e) => `labels/manifest.json ${e}`,
+  );
+  if (schemaErrors.length) return [...problems, ...schemaErrors];
+
+  const ids = new Set();
+  const addId = (id) => {
+    if (ids.has(id)) problems.push(`duplicate case id labels ${id}`);
+    ids.add(id);
+  };
+  const referenced = new Set(["manifest.json", "manifest.schema.json", "labels.schema.json"]);
+  /** file -> { status, conforms } */
+  const inputs = new Map();
+  for (const c of manifest.parse) {
+    const label = `labels parse/${c.id}`;
+    addId(`parse/${c.id}`);
+    referenced.add(c.file);
+    const text = decode(join(base, c.file), problems, `${label} ${c.file}`);
+    if (text === null) continue;
+    const isJson = parsesAsJson(text);
+    if (c.status === "invalid") {
+      if (c.error === undefined) problems.push(`${label}: status invalid needs an error`);
+      if (c.entries !== undefined || c.resolved !== undefined)
+        problems.push(`${label}: an invalid case has no entries or resolved labels`);
+      if (c.error === "invalid-json" && isJson)
+        problems.push(`${label}: error invalid-json but the file is JSON`);
+      if (c.error !== "invalid-json" && !isJson)
+        problems.push(`${label}: error ${c.error} but the file is not JSON`);
+    } else {
+      if (c.error !== undefined) problems.push(`${label}: only invalid cases have an error`);
+      if (c.entries === undefined || c.resolved === undefined)
+        problems.push(`${label}: needs entries and resolved`);
+      if (!isJson) problems.push(`${label}: status ${c.status} but the file is not JSON`);
+    }
+    const conforms =
+      isJson &&
+      validateSchema(JSON.parse(text.replace(/^\uFEFF/, "")), fileSchema).length === 0 &&
+      c.status === "valid";
+    inputs.set(c.file, { status: c.status, conforms });
+  }
+  for (const w of manifest.writes) {
+    const label = `labels writes/${w.id}`;
+    addId(`writes/${w.id}`);
+    const input = w.input === null ? null : inputs.get(w.input);
+    if (w.input !== null && !input) problems.push(`${label}: input ${w.input} is not a parse case`);
+    if ((w.output === undefined) === (w.error === undefined))
+      problems.push(`${label}: needs exactly one of output and error`);
+    if (w.error === "read-only" && input && input.status === "valid")
+      problems.push(`${label}: error read-only but the input is valid`);
+    if (w.output !== undefined && w.input !== null && input && input.status !== "valid")
+      problems.push(`${label}: only a valid input can be rewritten`);
+    w.labels.forEach((l, i) => {
+      if (l.from !== undefined && w.input === null)
+        problems.push(`${label}: labels[${i}].from needs an input`);
+      if (l.slot !== null && (l.slot < 1 || l.slot > 9))
+        problems.push(`${label}: labels[${i}].slot must be 1..9 or null`);
+    });
+    if (w.output === undefined) continue;
+    referenced.add(w.output);
+    const text = decode(join(base, w.output), problems, `${label} output ${w.output}`);
+    if (text === null) continue;
+    if (!parsesAsJson(text)) {
+      problems.push(`${label}: output is not JSON`);
+      continue;
+    }
+    // A writer starting from nothing or from a conforming file must produce a conforming file.
+    if (w.input === null || input?.conforms) {
+      const errs = validateSchema(JSON.parse(text.replace(/^\uFEFF/, "")), fileSchema);
+      for (const e of errs)
+        problems.push(`${label}: output does not match labels.schema.json: ${e}`);
+    }
+  }
+  for (const rel of listFiles(base, ".json")) {
+    if (!referenced.has(rel)) problems.push(`labels/${rel}: not referenced by any case`);
+  }
+  return problems;
+}
+
+function checkFormatCorpus(repoRoot) {
   const problems = [];
   const base = join(repoRoot, "fixtures", "format");
   const manifestSchema = readJson(
@@ -342,5 +468,5 @@ if (isMain) {
     for (const p of problems) console.error(`  - ${p}`);
     process.exit(1);
   }
-  console.log("corpus:check: fixtures/format is consistent.");
+  console.log("corpus:check: fixtures/format and fixtures/labels are consistent.");
 }

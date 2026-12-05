@@ -1,5 +1,6 @@
 // Export and import actions on top of the notes store. The pure parts live in exportPlan/importPlan/zip.
-import { ulid, type StorageBackend } from "@postapad/core";
+import { LABELS_FILE_NAME, ulid, type StorageBackend } from "@postapad/core";
+import { labelsFileForExport } from "../labels/store";
 import { getSettings } from "../settings";
 import { getBackend, getText, selectedEntry } from "../notes/store";
 import { downloadBytes } from "./download";
@@ -45,11 +46,15 @@ export async function collectExport(
   return { notes, blobs };
 }
 
-/** Exports every note outside the trash as one `.zip` (groups are folders). Returns the note count. */
+/**
+ * Exports every note outside the trash as one `.zip` (groups are folders), with the label definitions as
+ * `.postapad/labels.json`. Returns the note count.
+ */
 export async function exportAllNotes(): Promise<number> {
   const { notes, blobs } = await collectExport(getBackend());
+  const labels = { name: LABELS_FILE_NAME, text: await labelsFileForExport() };
   const now = new Date();
-  const zip = writeZip(planExport(notes, getSettings().filenameMode, blobs), now);
+  const zip = writeZip(planExport(notes, getSettings().filenameMode, blobs, [labels]), now);
   downloadBytes(exportArchiveName(now), zip, "application/zip");
   return notes.length;
 }

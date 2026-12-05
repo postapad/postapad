@@ -63,7 +63,8 @@ test("export all writes a zip with every note outside the trash", async ({ page 
   expect(dl.suggestedFilename()).toMatch(/^postapad-export-\d{4}-\d{2}-\d{2}\.zip$/);
   const entries = readZip(new Uint8Array(await readFile((await dl.path())!)));
   const names = entries.map((e) => e.name).sort();
-  expect(names).toHaveLength(2);
+  expect(names).toHaveLength(3); // two notes + the label definitions
+  expect(names).toContain(".postapad/labels.json");
   expect(names).toContain("Same.md");
   expect(names).toContain("Same (2).md");
   const dec = new TextDecoder();

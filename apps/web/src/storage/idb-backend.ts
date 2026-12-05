@@ -9,10 +9,12 @@ import {
   checkBlobName,
   checkGroupPath,
   checkText,
+  checkVaultFileName,
   groupKey,
   nameKey,
   normalizeId,
   textFacts,
+  utf8Length,
   type BlobInfo,
   type CreateOptions,
   type EpochMs,
@@ -30,6 +32,9 @@ import {
   type TextFacts,
   type Ulid,
   type Unsubscribe,
+  type VaultFileName,
+  type VaultFileRecord,
+  type VaultFileWriteOptions,
   type WriteOptions,
 } from "@postapad/core";
 import { deleteOpfsBlobStore, openOpfsBlobStore, type FileBlobStore } from "./blob-store";
@@ -72,6 +77,27 @@ interface BlobRow {
 interface MetaRow {
   readonly k: string;
   readonly n: number;
+}
+
+/** A vault file (`.postapad/<name>`), kept in the `meta` store under `vault:<name>`. */
+interface VaultFileRow {
+  readonly k: string;
+  readonly text: string;
+  readonly rev: Rev;
+  readonly modifiedAt: EpochMs;
+}
+
+const vaultKey = (name: VaultFileName): string => `vault:${name}`;
+
+function vaultRecord(name: VaultFileName, row: VaultFileRow): VaultFileRecord {
+  return {
+    name,
+    text: row.text,
+    rev: row.rev,
+    size: utf8Length(row.text),
+    modifiedAt: row.modifiedAt,
+    readOnly: null,
+  };
 }
 
 type StoreName = "notes" | "groups" | "blobs" | "meta";
@@ -189,6 +215,7 @@ export class IdbBackend implements StorageBackend {
       fileNames: false,
       blobs: true,
       externalChanges: true,
+      vaultFiles: true,
     });
     db.onversionchange = () => {
       // Another tab (or a newer app version) wants to upgrade or delete the database:
@@ -583,6 +610,50 @@ export class IdbBackend implements StorageBackend {
       return (await t.blobsOf(id))
         .map(blobInfo)
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    });
+  }
+
+  // ---- vault files ----
+
+  async readVaultFile(name: VaultFileName): Promise<VaultFileRecord> {
+    const key = checkVaultFileName(name);
+    return this.run(["meta"], "readonly", async (t) => {
+      const row = await t.get<VaultFileRow>("meta", vaultKey(key));
+      if (!row) throw new StorageError("not-found", "No such vault file.");
+      return vaultRecord(key, row);
+    });
+  }
+
+  async writeVaultFile(
+    name: VaultFileName,
+    text: string,
+    options: VaultFileWriteOptions,
+  ): Promise<VaultFileRecord> {
+    const key = checkVaultFileName(name);
+    checkText(text);
+    const expected = options?.expectedRev;
+    if (expected !== null && typeof expected !== "string") {
+      throw new StorageError("invalid-input", "writeVaultFile needs expectedRev (a rev or null).");
+    }
+    return this.mutate(["meta"], async (t, events) => {
+      const old = await t.get<VaultFileRow>("meta", vaultKey(key));
+      if ((old?.rev ?? null) !== expected) {
+        throw new StorageError(
+          "conflict",
+          "The vault file changed since it was read.",
+          old?.rev ?? null,
+        );
+      }
+      if (old && old.text === text) return vaultRecord(key, old);
+      const row: VaultFileRow = {
+        k: vaultKey(key),
+        text,
+        rev: await t.nextRev(),
+        modifiedAt: this.now(),
+      };
+      await t.put("meta", row);
+      events.push({ kind: "vault-file", change: "written", name: key, rev: row.rev });
+      return vaultRecord(key, row);
     });
   }
 

@@ -1,0 +1,14 @@
+{
+  "x-sync": {"device": "laptop", "seen": [1, 2]},
+  "version": 1,
+  "labels": [
+    { "name": "중요", "color": "red", "x-note": "keep me", "slot": 3 },
+    {
+      "name": "later",
+      "color": "mauve",
+      "x-icon": {"emoji": "⏰"}
+    },
+    { "name": "pink one", "color": "pink" }
+  ],
+  "x-trailing": true
+}

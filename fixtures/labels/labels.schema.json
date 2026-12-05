@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Postapad label definitions (.postapad/labels.json), version 1",
+  "description": "What a writer produces (docs/FORMAT.md 5.4). Readers are more lenient: unknown members are kept, and an entry with an unusable name, color or slot is ignored rather than rejected. Duplicate member names make a file invalid; JSON Schema cannot express that, nor that names are unique after NFC.",
+  "type": "object",
+  "required": ["version", "labels"],
+  "properties": {
+    "version": { "const": 1 },
+    "labels": { "type": "array", "items": { "$ref": "#/$defs/label" } }
+  },
+  "$defs": {
+    "label": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "description": "The label is written [name] in notes. Compared after NFC. No [ ] or line breaks, no leading or trailing whitespace.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\[\\]\\r\\n]+$"
+        },
+        "color": {
+          "description": "A note color name (FORMAT.md 3.6). Unknown names are shown as gray and kept.",
+          "type": "string",
+          "pattern": "^[a-z]+$"
+        },
+        "slot": {
+          "description": "Hotkey slot. Without one, labels fill the free slots in file order.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9
+        }
+      }
+    }
+  }
+}

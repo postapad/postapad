@@ -16,7 +16,7 @@ export interface ImportFile {
 }
 
 export type RefusedReason =
-  "unsupported-type" | "invalid-utf8" | "invalid-frontmatter" | "invalid-id";
+  "unsupported-type" | "invalid-utf8" | "invalid-frontmatter" | "invalid-id" | "reserved";
 
 export type ImportItem =
   /** Stored as is (new id) or adopted. */
@@ -51,6 +51,16 @@ export function decodeUtf8Strict(bytes: Uint8Array): string | null {
   }
 }
 
+/**
+ * True for a path inside a folder whose name starts with `.` (`.postapad/labels.json`, `.git/...`): such
+ * files are never notes (FORMAT.md 5.1), so importing them as notes is refused. Label definitions in an
+ * archive are not imported over the vault's own.
+ */
+export function isReservedPath(name: string): boolean {
+  const parts = name.split(/[\\/]/u);
+  return parts.slice(0, -1).some((p) => p.startsWith(".") && p !== "." && p !== "..");
+}
+
 /** Base name only (no folder), as stored in `source`. */
 export function baseName(name: string): string {
   const parts = name.split(/[\\/]/u);
@@ -75,6 +85,10 @@ export function planImport(
   const out: ImportItem[] = [];
   for (const f of files) {
     const name = baseName(f.name);
+    if (isReservedPath(f.name)) {
+      out.push({ status: "refused", name, reason: "reserved" });
+      continue;
+    }
     if (!isImportable(name)) {
       out.push({ status: "refused", name, reason: "unsupported-type" });
       continue;

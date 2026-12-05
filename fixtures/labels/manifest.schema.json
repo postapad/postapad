@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Postapad labels.json corpus manifest",
+  "description": "Index of the label definitions file cases (fixtures/README.md, docs/FORMAT.md 5.4).",
+  "type": "object",
+  "required": ["corpus", "labelsVersion", "parse", "writes"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "corpus": { "const": "labels" },
+    "labelsVersion": { "const": 1 },
+    "parse": { "type": "array", "items": { "$ref": "#/$defs/parseCase" } },
+    "writes": { "type": "array", "items": { "$ref": "#/$defs/writeCase" } }
+  },
+  "$defs": {
+    "caseId": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "file": { "type": "string", "pattern": "^[a-z0-9/-]+(\\.out)?\\.json$" },
+    "entry": {
+      "type": "object",
+      "required": ["name", "color", "slot", "usable"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "color": { "type": ["string", "null"] },
+        "slot": { "type": ["integer", "null"] },
+        "usable": { "type": "boolean" }
+      }
+    },
+    "resolved": {
+      "type": "object",
+      "required": ["name", "color", "slot"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "color": { "type": "string" },
+        "slot": { "type": ["integer", "null"] }
+      }
+    },
+    "label": {
+      "type": "object",
+      "required": ["name", "color", "slot"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "color": { "type": ["string", "null"] },
+        "slot": { "type": ["integer", "null"] },
+        "from": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "parseCase": {
+      "type": "object",
+      "required": ["id", "purpose", "spec", "file", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "spec": { "type": "string" },
+        "file": { "$ref": "#/$defs/file" },
+        "status": { "enum": ["valid", "unsupported-version", "invalid"] },
+        "error": {
+          "enum": ["invalid-json", "duplicate-key", "not-an-object", "invalid-version", "invalid-labels"]
+        },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/entry" } },
+        "resolved": { "type": "array", "items": { "$ref": "#/$defs/resolved" } }
+      }
+    },
+    "writeCase": {
+      "type": "object",
+      "required": ["id", "purpose", "spec", "input", "labels"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "spec": { "type": "string" },
+        "input": { "oneOf": [{ "$ref": "#/$defs/file" }, { "type": "null" }] },
+        "labels": { "type": "array", "items": { "$ref": "#/$defs/label" } },
+        "output": { "$ref": "#/$defs/file" },
+        "error": { "enum": ["read-only"] }
+      }
+    }
+  }
+}

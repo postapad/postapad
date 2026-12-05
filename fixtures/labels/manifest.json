@@ -1,0 +1,339 @@
+{
+  "$schema": "./manifest.schema.json",
+  "corpus": "labels",
+  "labelsVersion": 1,
+  "parse": [
+    {
+      "id": "basic",
+      "purpose": "Canonical file: three labels, slots follow the order.",
+      "spec": "5.4",
+      "file": "basic.json",
+      "status": "valid",
+      "entries": [
+        { "name": "중요", "color": "red", "slot": null, "usable": true },
+        { "name": "긴급", "color": "orange", "slot": null, "usable": true },
+        { "name": "확인", "color": "blue", "slot": null, "usable": true }
+      ],
+      "resolved": [
+        { "name": "중요", "color": "red", "slot": 1 },
+        { "name": "긴급", "color": "orange", "slot": 2 },
+        { "name": "확인", "color": "blue", "slot": 3 }
+      ]
+    },
+    {
+      "id": "unknown-fields",
+      "purpose": "CRLF, unknown members at both levels, a multi-line entry, an explicit slot, an unknown color shown as gray.",
+      "spec": "5.4",
+      "file": "unknown-fields.json",
+      "status": "valid",
+      "entries": [
+        { "name": "중요", "color": "red", "slot": 3, "usable": true },
+        { "name": "later", "color": "mauve", "slot": null, "usable": true },
+        { "name": "pink one", "color": "pink", "slot": null, "usable": true }
+      ],
+      "resolved": [
+        { "name": "중요", "color": "red", "slot": 3 },
+        { "name": "later", "color": "gray", "slot": 1 },
+        { "name": "pink one", "color": "pink", "slot": 2 }
+      ]
+    },
+    {
+      "id": "unusable-entries",
+      "purpose": "Bad names, an NFD duplicate, non-string color, string and fractional slots: those entries or values are ignored, never an error.",
+      "spec": "5.4",
+      "file": "unusable-entries.json",
+      "status": "valid",
+      "entries": [
+        { "name": "a[b]", "color": "red", "slot": null, "usable": false },
+        { "name": "  ", "color": "blue", "slot": null, "usable": false },
+        { "name": " lead", "color": "blue", "slot": null, "usable": false },
+        { "name": "확인", "color": null, "slot": null, "usable": true },
+        { "name": "\u1112\u116a\u11a8\u110b\u1175\u11ab", "color": "green", "slot": null, "usable": false },
+        { "name": "ok", "color": null, "slot": null, "usable": true },
+        { "name": "nine", "color": null, "slot": 9, "usable": true }
+      ],
+      "resolved": [
+        { "name": "확인", "color": "gray", "slot": 1 },
+        { "name": "ok", "color": "gray", "slot": 2 },
+        { "name": "nine", "color": "gray", "slot": 9 }
+      ]
+    },
+    {
+      "id": "empty-labels",
+      "purpose": "Compact one-line file without a final newline and no labels.",
+      "spec": "5.4",
+      "file": "empty-labels.json",
+      "status": "valid",
+      "entries": [],
+      "resolved": []
+    },
+    {
+      "id": "empty-multiline",
+      "purpose": "Canonical file with no labels.",
+      "spec": "5.4",
+      "file": "empty-multiline.json",
+      "status": "valid",
+      "entries": [],
+      "resolved": []
+    },
+    {
+      "id": "bom",
+      "purpose": "A UTF-8 BOM is accepted and kept.",
+      "spec": "5.4",
+      "file": "bom.json",
+      "status": "valid",
+      "entries": [{ "name": "bom", "color": "teal", "slot": null, "usable": true }],
+      "resolved": [{ "name": "bom", "color": "teal", "slot": 1 }]
+    },
+    {
+      "id": "future-version",
+      "purpose": "A higher version is read-only; its labels are still used when they follow these rules.",
+      "spec": "5.4",
+      "file": "future-version.json",
+      "status": "unsupported-version",
+      "entries": [{ "name": "중요", "color": "red", "slot": null, "usable": true }],
+      "resolved": [{ "name": "중요", "color": "red", "slot": 1 }]
+    },
+    {
+      "id": "invalid-json",
+      "purpose": "Trailing comma: not JSON.",
+      "spec": "5.4",
+      "file": "invalid-json.json",
+      "status": "invalid",
+      "error": "invalid-json"
+    },
+    {
+      "id": "empty",
+      "purpose": "An empty file is not JSON (and is never replaced automatically).",
+      "spec": "5.4",
+      "file": "empty.json",
+      "status": "invalid",
+      "error": "invalid-json"
+    },
+    {
+      "id": "duplicate-key",
+      "purpose": "Duplicate member names at the top level.",
+      "spec": "5.4",
+      "file": "duplicate-key.json",
+      "status": "invalid",
+      "error": "duplicate-key"
+    },
+    {
+      "id": "duplicate-key-entry",
+      "purpose": "Duplicate member names inside an entry.",
+      "spec": "5.4",
+      "file": "duplicate-key-entry.json",
+      "status": "invalid",
+      "error": "duplicate-key"
+    },
+    {
+      "id": "not-an-object",
+      "purpose": "The top level is an array.",
+      "spec": "5.4",
+      "file": "not-an-object.json",
+      "status": "invalid",
+      "error": "not-an-object"
+    },
+    {
+      "id": "version-string",
+      "purpose": "`version` is a string.",
+      "spec": "5.4",
+      "file": "version-string.json",
+      "status": "invalid",
+      "error": "invalid-version"
+    },
+    {
+      "id": "version-fraction",
+      "purpose": "`version` written with a fraction.",
+      "spec": "5.4",
+      "file": "version-fraction.json",
+      "status": "invalid",
+      "error": "invalid-version"
+    },
+    {
+      "id": "labels-not-array",
+      "purpose": "`labels` is an object.",
+      "spec": "5.4",
+      "file": "labels-not-array.json",
+      "status": "invalid",
+      "error": "invalid-labels"
+    },
+    {
+      "id": "entry-without-name",
+      "purpose": "An entry without a string `name`.",
+      "spec": "5.4",
+      "file": "entry-without-name.json",
+      "status": "invalid",
+      "error": "invalid-labels"
+    }
+  ],
+  "writes": [
+    {
+      "id": "create-new",
+      "purpose": "No file yet: canonical form, LF, final newline; `from` is ignored.",
+      "spec": "5.4",
+      "input": null,
+      "labels": [
+        { "name": "중요", "color": "red", "slot": null },
+        { "name": "긴급", "color": "orange", "slot": 9 }
+      ],
+      "output": "write/create-new.out.json"
+    },
+    {
+      "id": "create-empty",
+      "purpose": "No file yet and no labels.",
+      "spec": "5.4",
+      "input": null,
+      "labels": [],
+      "output": "write/create-empty.out.json"
+    },
+    {
+      "id": "basic-unchanged",
+      "purpose": "Writing the same labels gives the same bytes.",
+      "spec": "5.4",
+      "input": "basic.json",
+      "labels": [
+        { "name": "중요", "color": "red", "slot": null, "from": 0 },
+        { "name": "긴급", "color": "orange", "slot": null, "from": 1 },
+        { "name": "확인", "color": "blue", "slot": null, "from": 2 }
+      ],
+      "output": "basic.json"
+    },
+    {
+      "id": "basic-add",
+      "purpose": "A new label is one new line; the others keep their bytes.",
+      "spec": "5.4",
+      "input": "basic.json",
+      "labels": [
+        { "name": "중요", "color": "red", "slot": null, "from": 0 },
+        { "name": "긴급", "color": "orange", "slot": null, "from": 1 },
+        { "name": "확인", "color": "blue", "slot": null, "from": 2 },
+        { "name": "보류", "color": "gray", "slot": null }
+      ],
+      "output": "write/basic-add.out.json"
+    },
+    {
+      "id": "basic-recolor",
+      "purpose": "A changed color replaces only that value.",
+      "spec": "5.4",
+      "input": "basic.json",
+      "labels": [
+        { "name": "중요", "color": "red", "slot": null, "from": 0 },
+        { "name": "긴급", "color": "purple", "slot": null, "from": 1 },
+        { "name": "확인", "color": "blue", "slot": null, "from": 2 }
+      ],
+      "output": "write/basic-recolor.out.json"
+    },
+    {
+      "id": "basic-rename-move",
+      "purpose": "Rename and move to the front: entries move as they are.",
+      "spec": "5.4",
+      "input": "basic.json",
+      "labels": [
+        { "name": "검토", "color": "blue", "slot": null, "from": 2 },
+        { "name": "중요", "color": "red", "slot": null, "from": 0 },
+        { "name": "긴급", "color": "orange", "slot": null, "from": 1 }
+      ],
+      "output": "write/basic-rename-move.out.json"
+    },
+    {
+      "id": "basic-remove",
+      "purpose": "Removing a definition removes its entry only.",
+      "spec": "5.4",
+      "input": "basic.json",
+      "labels": [
+        { "name": "중요", "color": "red", "slot": null, "from": 0 },
+        { "name": "확인", "color": "blue", "slot": null, "from": 2 }
+      ],
+      "output": "write/basic-remove.out.json"
+    },
+    {
+      "id": "basic-remove-all",
+      "purpose": "No labels left: an empty array.",
+      "spec": "5.4",
+      "input": "basic.json",
+      "labels": [],
+      "output": "write/basic-remove-all.out.json"
+    },
+    {
+      "id": "unknown-fields-edit",
+      "purpose": "Unknown members, CRLF and the multi-line layout survive a recolor, a removed slot, an added slot and a new label.",
+      "spec": "5.4",
+      "input": "unknown-fields.json",
+      "labels": [
+        { "name": "중요", "color": "red", "slot": null, "from": 0 },
+        { "name": "later", "color": "teal", "slot": null, "from": 1 },
+        { "name": "pink one", "color": "pink", "slot": 5, "from": 2 },
+        { "name": "new", "color": "green", "slot": null }
+      ],
+      "output": "write/unknown-fields-edit.out.json"
+    },
+    {
+      "id": "unusable-keep",
+      "purpose": "Entries and values this version ignores are kept as written; only the renamed value changes.",
+      "spec": "5.4",
+      "input": "unusable-entries.json",
+      "labels": [
+        { "name": "a[b]", "color": "red", "slot": null, "from": 0 },
+        { "name": "  ", "color": "blue", "slot": null, "from": 1 },
+        { "name": " lead", "color": "blue", "slot": null, "from": 2 },
+        { "name": "확인", "color": null, "slot": null, "from": 3 },
+        { "name": "\u1112\u116a\u11a8\u110b\u1175\u11ab", "color": "green", "slot": null, "from": 4 },
+        { "name": "ok", "color": null, "slot": null, "from": 5 },
+        { "name": "구", "color": null, "slot": 9, "from": 6 }
+      ],
+      "output": "write/unusable-keep.out.json"
+    },
+    {
+      "id": "empty-labels-add",
+      "purpose": "A one-line file stays on one line and keeps its missing final newline.",
+      "spec": "5.4",
+      "input": "empty-labels.json",
+      "labels": [{ "name": "a", "color": "red", "slot": null }],
+      "output": "write/empty-labels-add.out.json"
+    },
+    {
+      "id": "empty-multiline-add",
+      "purpose": "Adding to an empty multi-line array indents one level deeper than the `labels` line; names are JSON-escaped.",
+      "spec": "5.4",
+      "input": "empty-multiline.json",
+      "labels": [
+        { "name": "a", "color": "red", "slot": null },
+        { "name": "b\"q", "color": "blue", "slot": null }
+      ],
+      "output": "write/empty-multiline-add.out.json"
+    },
+    {
+      "id": "bom-rename",
+      "purpose": "The BOM is kept.",
+      "spec": "5.4",
+      "input": "bom.json",
+      "labels": [{ "name": "byte order mark", "color": "teal", "slot": null, "from": 0 }],
+      "output": "write/bom-rename.out.json"
+    },
+    {
+      "id": "future-version-refused",
+      "purpose": "A newer version is never rewritten.",
+      "spec": "5.4",
+      "input": "future-version.json",
+      "labels": [],
+      "error": "read-only"
+    },
+    {
+      "id": "invalid-refused",
+      "purpose": "An invalid file is never rewritten.",
+      "spec": "5.4",
+      "input": "invalid-json.json",
+      "labels": [{ "name": "a", "color": "red", "slot": null }],
+      "error": "read-only"
+    },
+    {
+      "id": "empty-refused",
+      "purpose": "An empty file is invalid and never replaced.",
+      "spec": "5.4",
+      "input": "empty.json",
+      "labels": [],
+      "error": "read-only"
+    }
+  ]
+}

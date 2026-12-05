@@ -199,7 +199,7 @@ An unknown name is shown as the default and kept unchanged. New names may be add
 
 A vault is a folder. Notes are the `.md` files in it (extension compared case-insensitively), at any depth, except:
 
-- `.postapad/` — reserved for Postapad's own data (vault settings, label definitions, history, device-local state). Nothing in it is a note.
+- `.postapad/` — reserved for Postapad's own data (vault settings, label definitions (§5.4), history, device-local state). Nothing in it is a note.
 - `attachments/` at the vault root — reserved for files attached to notes.
 - any folder whose name starts with `.` (for example `.git`, `.obsidian`).
 
@@ -244,6 +244,54 @@ Hangul and other scripts are kept as they are. Folder names that Postapad create
 
 File names never depend on the UI language: `Untitled` and the patterns above are fixed.
 
+### 5.4 Label definitions: `.postapad/labels.json`
+
+The vault's label set (§6.2) is the file `.postapad/labels.json`. It belongs to the vault, so it moves, syncs and is exported with the notes.
+
+```json
+{
+  "version": 1,
+  "labels": [
+    { "name": "중요", "color": "red" },
+    { "name": "긴급", "color": "orange" },
+    { "name": "확인", "color": "blue", "slot": 3 }
+  ]
+}
+```
+
+**Encoding.** UTF-8 JSON (RFC 8259). A leading BOM is accepted and kept; Postapad never adds one.
+
+**Validity.** The file is **invalid** when it is not JSON, when any object in it has the same member name twice (JSON readers disagree on which one wins), when the top level is not an object, when `version` is missing or is not a positive integer written without fraction or exponent (`1`, not `1.0` or `"1"`), when `labels` is missing or not an array, or when an element of `labels` is not an object with a string `name`. Nothing else makes the file invalid.
+
+**Members.**
+
+| Member | Meaning |
+| --- | --- |
+| `version` | Format version of this file. This document is version **1**. |
+| `labels` | The definitions, in order. The order is the display order and fills the hotkey slots. |
+| `labels[].name` | The label is written `[name]` in notes. Compared after NFC normalization. |
+| `labels[].color` | Optional. A note color name (§3.6). A missing, non-string or unknown value is shown as `gray` and kept unchanged. |
+| `labels[].slot` | Optional. Hotkey slot `1`–`9` (Ctrl/Cmd+Shift+digit), an integer written without fraction or exponent. Any other value is ignored and kept. |
+| anything else | Unknown members, at the top level and inside entries, are kept byte for byte. |
+
+**Entries that define no label.** An entry whose `name` is empty, has leading or trailing whitespace (Terms), contains `[`, `]`, CR or LF, or equals (after NFC) the name of an earlier usable entry defines no label. This is not an error: the entry is kept as written and is not shown.
+
+**Slots.** Entries with a valid `slot` take that slot; when two claim the same slot, the first in file order wins and the other is treated as having none. Then every usable entry without a slot takes the lowest free slot, in file order, until slots 1–9 are used up. A file without any `slot` therefore gives the first nine labels slots 1–9.
+
+**Missing file.** A vault without the file uses the app's default label set. Postapad writes the file when the user first changes the definitions, or once to copy definitions the user had saved on the device before they were kept in the vault (the device copy is kept).
+
+**Invalid or newer file.** An invalid file is never overwritten automatically: Postapad shows a warning, uses its default label set read-only and leaves the bytes untouched (an export includes them as stored). A file whose `version` is higher than this document's is read-only: its `labels` are used when they follow the rules above, but the file is never rewritten. New optional members do not change the version; a change in the meaning of existing members does.
+
+**Writing.** Changes edit the existing text in place, like frontmatter (§3.4):
+
+- Only the `labels` array is touched. Everything before its `[` and after its `]` (other members, spacing, line endings, a missing final newline) keeps its bytes.
+- An unchanged entry keeps its bytes, including unknown members. A changed value replaces only that value's text. A member added to an entry goes right after the closest preceding of `name`, `color`, `slot`, with the separator the entry already uses between its first two members (`, ` when it has one member) and the spacing that member uses around its `:`. A removed member takes one separator with it (the one before it, or after it when it is the first member).
+- Entries that define no label are kept, next to the entry that preceded them in the file.
+- Two entries that were neighbours keep the separator between them. A new entry is written on one line, `{ "name": …, "color": … }` plus `, "slot": n` when it has one, separated like the existing entries; in an array that was empty, entries go one per line, one indent level deeper than the `labels` line, with the file's first line ending (on one line when the file has no line ending). An array emptied by the user is written `[]`.
+- Strings are written as JavaScript's `JSON.stringify` writes them: `"` and backslash escaped, control characters as short escapes or `\u` plus four lower-case hex digits, everything else (Korean, emoji) as is.
+
+A new file is written in this canonical form: two-space indent, LF line endings, a final newline, members `version` then `labels`, each entry on one line as above, `"labels": []` when there are none. The JSON Schema of what a writer produces is [`fixtures/labels/labels.schema.json`](../fixtures/labels/labels.schema.json); readers accept more, as described above.
+
 ## 6. Body conventions
 
 The body is GitHub Flavored Markdown (CommonMark plus tables, task lists, strikethrough, autolinks). Postapad gives meaning to these constructs; all of them are ordinary Markdown in other apps.
@@ -254,7 +302,7 @@ GFM task list items: `- [ ] open`, `- [x] done` (`[X]` also counts as done). Tog
 
 ### 6.2 Labels
 
-- A **label** is `[name]` where `name` exactly matches (after NFC normalization) a label defined in the vault's label set. Other bracketed text is just text.
+- A **label** is `[name]` where `name` exactly matches (after NFC normalization) a label defined in the vault's label set (`.postapad/labels.json`, §5.4). Other bracketed text is just text.
 - Not a label: text in code spans or code blocks; link text or link references (`[text](url)`, `[text][ref]`, `[text]` when a link reference definition `[text]: ...` exists); images; task list markers (`[ ]`, `[x]`); escaped brackets (`\[name]`).
 - A label is **resolved** when it is inside GFM strikethrough. Resolving writes exactly `~~[name]~~`; unresolving removes that `~~` pair only when it wraps exactly the label. Resolving never deletes the label or the note.
 - Example (with labels `중요` and `긴급` defined): `[중요]` is an open label, `~~[긴급]~~` a resolved one, `[maybe]` is plain text.
@@ -281,6 +329,7 @@ Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` i
 - `[name]` may be a label (a tag inside text, often Korean such as `[중요]` "important" or `[긴급]` "urgent"). `~~[name]~~` means the label was resolved; it is still part of the note. To resolve a label, wrap it in `~~`; never delete it.
 - `- [ ]` / `- [x]` are open / done checkboxes.
 - The folder a file is in is its group; there is no group key.
+- `.postapad/labels.json` lists the label names (§5.4). When editing it, keep members you do not understand and the order of entries; never delete it to "fix" it.
 
 ## 9. Known limitations
 
@@ -292,4 +341,4 @@ Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` i
 
 ## Appendix A. Test corpus
 
-Machine-readable cases for this document live in `fixtures/format/`: `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name and collision cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.
+Machine-readable cases for this document live in `fixtures/format/` and, for `.postapad/labels.json` (§5.4), in `fixtures/labels/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name and collision cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.

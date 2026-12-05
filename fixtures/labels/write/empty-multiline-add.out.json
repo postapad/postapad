@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "labels": [
+    { "name": "a", "color": "red" },
+    { "name": "b\"q", "color": "blue" }
+  ]
+}

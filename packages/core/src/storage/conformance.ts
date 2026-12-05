@@ -244,7 +244,14 @@ test("basics", "declares capabilities", async ({ backend }) => {
     typeof caps.kind === "string" && caps.kind !== "",
     "capabilities.kind is a non-empty string",
   );
-  for (const flag of ["persistent", "folders", "fileNames", "blobs", "externalChanges"] as const) {
+  for (const flag of [
+    "persistent",
+    "folders",
+    "fileNames",
+    "blobs",
+    "externalChanges",
+    "vaultFiles",
+  ] as const) {
     same(typeof caps[flag], "boolean", `capabilities.${flag} type`);
   }
 });
@@ -938,6 +945,214 @@ test("persistence", "notes, groups, trash and attachments survive reopening", as
       "attachment after reopen",
     );
   }
+});
+
+// ---- vault files (`.postapad/`)
+
+const LABELS = "labels.json" as const;
+
+/** Vault file texts every backend must store byte for byte; content is never validated. */
+const VAULT_TEXTS: ReadonlyArray<readonly [string, string]> = [
+  [
+    "canonical JSON",
+    '{\n  "version": 1,\n  "labels": [\n    { "name": "중요", "color": "red" }\n  ]\n}\n',
+  ],
+  [
+    "CRLF, BOM, unknown members",
+    '\uFEFF{\r\n  "x-future": {"a": [1, 2]},\r\n  "version": 1, "labels": []\r\n}\r\n',
+  ],
+  ["no final newline, NFD name", `{"version":1,"labels":[{"name":"${"확인".normalize("NFD")}"}]}`],
+  ["invalid JSON", '{"version": 1, "labels": [\n'],
+  ["empty", ""],
+];
+
+test(
+  "vault files",
+  "a missing vault file is not-found; unsupported without the capability",
+  async ({ backend }) => {
+    if (!backend.capabilities.vaultFiles) {
+      await rejects(backend.readVaultFile(LABELS), "unsupported", "readVaultFile");
+      await rejects(
+        backend.writeVaultFile(LABELS, "{}", { expectedRev: null }),
+        "unsupported",
+        "writeVaultFile",
+      );
+      return;
+    }
+    await rejects(backend.readVaultFile(LABELS), "not-found", "readVaultFile before any write");
+  },
+);
+
+test("vault files", "vault files are stored byte for byte", async ({ backend }) => {
+  if (!backend.capabilities.vaultFiles) return;
+  let rev: string | null = null;
+  for (const [name, text] of VAULT_TEXTS) {
+    const w = await backend.writeVaultFile(LABELS, text, { expectedRev: rev });
+    same(w.name, LABELS, `${name}: name`);
+    same(w.size, utf8Length(text), `${name}: size (UTF-8 bytes)`);
+    same(w.readOnly, null, `${name}: readOnly`);
+    const r = await backend.readVaultFile(LABELS);
+    sameText(r.text, text, `${name}: readVaultFile().text`);
+    same(r.rev, w.rev, `${name}: rev`);
+    check(w.rev !== rev, `${name}: rev changes on every write`);
+    rev = w.rev;
+  }
+});
+
+test("vault files", "only allowlisted names are accepted", async ({ backend }) => {
+  if (!backend.capabilities.vaultFiles) return;
+  for (const name of [
+    "",
+    "Labels.json",
+    "LABELS.JSON",
+    ".postapad/labels.json",
+    "../labels.json",
+    "settings.json",
+    "labels.json/x",
+  ]) {
+    await rejects(
+      backend.readVaultFile(name as typeof LABELS),
+      "invalid-input",
+      `readVaultFile(${show(name)})`,
+    );
+    await rejects(
+      backend.writeVaultFile(name as typeof LABELS, "{}", { expectedRev: null }),
+      "invalid-input",
+      `writeVaultFile(${show(name)})`,
+    );
+  }
+  await rejects(
+    backend.writeVaultFile(LABELS, "bad \uD800 surrogate", { expectedRev: null }),
+    "invalid-input",
+    "lone surrogate",
+  );
+  await rejects(
+    backend.writeVaultFile(LABELS, "{}", {} as { expectedRev: null }),
+    "invalid-input",
+    "missing expectedRev",
+  );
+  await rejects(backend.readVaultFile(LABELS), "not-found", "nothing stored");
+});
+
+test("vault files", "writes need the current rev; null means create", async ({ backend }) => {
+  if (!backend.capabilities.vaultFiles) return;
+  const e1 = await rejects(
+    backend.writeVaultFile(LABELS, "a", { expectedRev: "1" }),
+    "conflict",
+    "rev for a missing file",
+  );
+  same(e1.currentRev, null, "currentRev of a missing file");
+  const a = await backend.writeVaultFile(LABELS, "a", { expectedRev: null });
+  const e2 = await rejects(
+    backend.writeVaultFile(LABELS, "b", { expectedRev: null }),
+    "conflict",
+    "create over an existing file",
+  );
+  same(e2.currentRev, a.rev, "currentRev after a create conflict");
+  const b = await backend.writeVaultFile(LABELS, "b", { expectedRev: a.rev });
+  const e3 = await rejects(
+    backend.writeVaultFile(LABELS, "c", { expectedRev: a.rev }),
+    "conflict",
+    "stale rev",
+  );
+  same(e3.currentRev, b.rev, "currentRev after a stale write");
+  sameText((await backend.readVaultFile(LABELS)).text, "b", "text after the conflicts");
+  const results = await Promise.allSettled([
+    backend.writeVaultFile(LABELS, "x", { expectedRev: b.rev }),
+    backend.writeVaultFile(LABELS, "y", { expectedRev: b.rev }),
+  ]);
+  same(
+    results.filter((r) => r.status === "fulfilled").length,
+    1,
+    "concurrent writers that succeed",
+  );
+});
+
+test(
+  "vault files",
+  "rewriting the same text is a no-op; events are emitted before resolve",
+  async ({ backend }) => {
+    if (!backend.capabilities.vaultFiles) return;
+    const log = recorder(backend);
+    const a = await backend.writeVaultFile(LABELS, "{}\n", { expectedRev: null });
+    sameJson(
+      log.events,
+      [{ kind: "vault-file", change: "written", name: LABELS, rev: a.rev, origin: "local" }],
+      "events after a write",
+    );
+    const again = await backend.writeVaultFile(LABELS, "{}\n", { expectedRev: a.rev });
+    same(again.rev, a.rev, "rev after a no-op write");
+    same(log.events.length, 1, "a no-op write emits nothing");
+    await rejects(
+      backend.writeVaultFile(LABELS, "x", { expectedRev: "stale" }),
+      "conflict",
+      "stale",
+    );
+    same(log.events.length, 1, "a failed write emits nothing");
+    log.stop();
+  },
+);
+
+test("vault files", "vault files are not notes or groups", async ({ backend }) => {
+  if (!backend.capabilities.vaultFiles) return;
+  await backend.writeVaultFile(LABELS, noteText(newId()), { expectedRev: null });
+  sameJson(await backend.list(), [], "list()");
+  sameJson(await backend.list({ in: "trash" }), [], "trash");
+  sameJson(await backend.listGroups(), [], "listGroups()");
+  const { id, text } = await createNote(backend);
+  sameText((await backend.read(id)).text, text, "a note next to a vault file");
+});
+
+test("vault files", "a closed backend rejects vault file calls", async ({ backend }) => {
+  await backend.close();
+  await rejects(backend.readVaultFile(LABELS), "unavailable", "readVaultFile after close");
+  await rejects(
+    backend.writeVaultFile(LABELS, "{}", { expectedRev: null }),
+    "unavailable",
+    "writeVaultFile after close",
+  );
+});
+
+test(
+  "vault files",
+  "another instance's vault file writes arrive as external events",
+  async (ctx) => {
+    if (!ctx.backend.capabilities.vaultFiles) return;
+    const peer = await ctx.peer();
+    if (!peer) return;
+    const { backend } = ctx;
+    const a = await backend.writeVaultFile(LABELS, "one", { expectedRev: null });
+    const log = recorder(backend);
+    const b = await peer.writeVaultFile(LABELS, "two", { expectedRev: a.rev });
+    if (backend.capabilities.externalChanges) {
+      await waitFor(
+        () =>
+          log.events.some(
+            (e) => e.kind === "vault-file" && e.rev === b.rev && e.origin === "external",
+          ),
+        "external vault-file event",
+      );
+    }
+    sameText((await backend.readVaultFile(LABELS)).text, "two", "text seen by the first instance");
+    await rejects(
+      backend.writeVaultFile(LABELS, "stale", { expectedRev: a.rev }),
+      "conflict",
+      "stale write after a peer write",
+    );
+    log.stop();
+  },
+);
+
+test("vault files", "vault files survive reopening", async (ctx) => {
+  const { backend } = ctx;
+  if (!backend.capabilities.vaultFiles) return;
+  const text = VAULT_TEXTS[1]![1];
+  const w = await backend.writeVaultFile(LABELS, text, { expectedRev: null });
+  const again = await ctx.reopen(backend);
+  if (!again) return;
+  const r = await again.readVaultFile(LABELS);
+  sameText(r.text, text, "text after reopen");
+  same(r.rev, w.rev, "rev after reopen");
 });
 
 // ---------------------------------------------------------------------------

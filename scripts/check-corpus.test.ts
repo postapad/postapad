@@ -14,6 +14,9 @@ function copyCorpus(): { root: string; base: string } {
   tempDirs.push(root);
   const base = join(root, "fixtures", "format");
   cpSync(join(repoRoot, "fixtures", "format"), base, { recursive: true });
+  cpSync(join(repoRoot, "fixtures", "labels"), join(root, "fixtures", "labels"), {
+    recursive: true,
+  });
   return { root, base };
 }
 
@@ -93,5 +96,39 @@ describe("corpus check", () => {
     expect(validateSchema(null, schema)).toEqual([]);
     expect(validateSchema("b", schema)).toHaveLength(1);
     expect(validateSchema(3, schema)).toHaveLength(1);
+  });
+
+  it("labels: reports a missing write output and an orphan file", () => {
+    const { root } = copyCorpus();
+    const labels = join(root, "fixtures", "labels");
+    rmSync(join(labels, "write", "basic-add.out.json"));
+    writeFileSync(join(labels, "stray.json"), "{}");
+    const text = checkCorpus(root).join("\n");
+    expect(text).toMatch(/writes\/basic-add output write\/basic-add\.out\.json: file is missing/);
+    expect(text).toMatch(/labels\/stray\.json: not referenced/);
+  });
+
+  it("labels: reports a status that disagrees with the file's JSON syntax", () => {
+    const { root } = copyCorpus();
+    const labels = join(root, "fixtures", "labels");
+    editJson(join(labels, "manifest.json"), (j) => {
+      const parse = j.parse as { id: string; error?: string }[];
+      parse.find((c) => c.id === "duplicate-key")!.error = "invalid-json";
+    });
+    expect(checkCorpus(root).join("\n")).toMatch(
+      /duplicate-key: error invalid-json but the file is JSON/,
+    );
+  });
+
+  it("labels: reports a write output that does not match the file schema", () => {
+    const { root } = copyCorpus();
+    const labels = join(root, "fixtures", "labels");
+    writeFileSync(
+      join(labels, "write", "create-new.out.json"),
+      '{"version": 1, "labels": [{"name": "a", "slot": 10}]}\n',
+    );
+    expect(checkCorpus(root).join("\n")).toMatch(
+      /create-new: output does not match labels\.schema\.json/,
+    );
   });
 });

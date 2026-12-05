@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-05",
+    "en": "Reads and writes the vault's label definitions file (.postapad/labels.json): a changed label rewrites only its own value, unknown fields and the file's layout are kept, and a damaged or newer file is never overwritten. Storage can now keep this file next to the notes (with conflict detection and change events). No visible change in the app by itself.",
+    "ko": "보관 폴더의 라벨 정의 파일(.postapad/labels.json)을 읽고 씁니다. 라벨을 바꾸면 그 값만 다시 쓰고, 알 수 없는 항목과 파일 모양은 그대로 두며, 손상되었거나 더 새 버전의 파일은 덮어쓰지 않습니다. 저장소가 이 파일을 노트와 함께 보관할 수 있게 되었습니다(충돌 감지와 변경 알림 포함). 이것만으로 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.5.0",
     "date": "2026-12-05",
     "en": "Works out note file names from titles: unsafe characters are replaced, long titles are shortened at a character boundary (Korean, emoji and accents stay whole), the four naming styles are supported, and duplicates get (2), (3) suffixes. No visible change in the app yet.",

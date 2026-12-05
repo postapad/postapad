@@ -21,16 +21,21 @@ import type {
   StorageEvent,
   StorageListener,
   Unsubscribe,
+  VaultFileName,
+  VaultFileRecord,
+  VaultFileWriteOptions,
   WriteOptions,
 } from "./types";
 import {
   checkBlobName,
   checkGroupPath,
   checkText,
+  checkVaultFileName,
   groupKey,
   nameKey,
   normalizeId,
   textFacts,
+  utf8Length,
   type TextFacts,
 } from "./validate";
 
@@ -56,11 +61,18 @@ interface StoredNote {
 type WithoutOrigin<E> = E extends unknown ? Omit<E, "origin"> : never;
 type EventBody = WithoutOrigin<StorageEvent>;
 
+interface StoredVaultFile {
+  readonly text: string;
+  readonly rev: Rev;
+  readonly modifiedAt: EpochMs;
+}
+
 /** The shared state behind one or more `MemoryBackend` instances ("the database"). */
 export class MemoryStore {
   /** @internal */ readonly notes = new Map<Ulid, StoredNote>();
   /** @internal Keyed by `groupKey(path)`. */ readonly groups = new Map<string, GroupPath>();
   /** @internal */ readonly backends = new Set<MemoryBackend>();
+  /** @internal */ readonly vaultFiles = new Map<VaultFileName, StoredVaultFile>();
   private counter = 0;
 
   /** @internal */ nextRev(): Rev {
@@ -76,6 +88,8 @@ export interface MemoryBackendOptions {
   readonly now?: () => EpochMs;
   /** Support attachments (default `true`). */
   readonly blobs?: boolean;
+  /** Support vault files in `.postapad/` (default `true`). */
+  readonly vaultFiles?: boolean;
 }
 
 function freezeFacts(facts: TextFacts): TextFacts {
@@ -86,6 +100,17 @@ function freezeFacts(facts: TextFacts): TextFacts {
 
 function blobInfo(b: StoredBlob): BlobInfo {
   return { name: b.name, size: b.data.byteLength, type: b.type, modifiedAt: b.modifiedAt };
+}
+
+function vaultRecord(name: VaultFileName, f: StoredVaultFile): VaultFileRecord {
+  return {
+    name,
+    text: f.text,
+    rev: f.rev,
+    size: utf8Length(f.text),
+    modifiedAt: f.modifiedAt,
+    readOnly: null,
+  };
 }
 
 export class MemoryBackend implements StorageBackend {
@@ -105,6 +130,7 @@ export class MemoryBackend implements StorageBackend {
       fileNames: false,
       blobs: options.blobs ?? true,
       externalChanges: true,
+      vaultFiles: options.vaultFiles ?? true,
     });
     this.store.backends.add(this);
   }
@@ -358,6 +384,45 @@ export class MemoryBackend implements StorageBackend {
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 
+  // ---- vault files ----
+
+  async readVaultFile(name: VaultFileName): Promise<VaultFileRecord> {
+    this.assertOpen();
+    this.assertVaultFiles();
+    const key = checkVaultFileName(name);
+    const file = this.store.vaultFiles.get(key);
+    if (!file) throw new StorageError("not-found", "No such vault file.");
+    return vaultRecord(key, file);
+  }
+
+  async writeVaultFile(
+    name: VaultFileName,
+    text: string,
+    options: VaultFileWriteOptions,
+  ): Promise<VaultFileRecord> {
+    this.assertOpen();
+    this.assertVaultFiles();
+    const key = checkVaultFileName(name);
+    checkText(text);
+    const expected = options?.expectedRev;
+    if (expected !== null && typeof expected !== "string") {
+      throw new StorageError("invalid-input", "writeVaultFile needs expectedRev (a rev or null).");
+    }
+    const old = this.store.vaultFiles.get(key);
+    if ((old?.rev ?? null) !== expected) {
+      throw new StorageError(
+        "conflict",
+        "The vault file changed since it was read.",
+        old?.rev ?? null,
+      );
+    }
+    if (old && old.text === text) return vaultRecord(key, old);
+    const file: StoredVaultFile = { text, rev: this.store.nextRev(), modifiedAt: this.now() };
+    this.store.vaultFiles.set(key, file);
+    this.emit({ kind: "vault-file", change: "written", name: key, rev: file.rev });
+    return vaultRecord(key, file);
+  }
+
   // ---- events, lifecycle ----
 
   watch(listener: StorageListener): Unsubscribe {
@@ -462,6 +527,11 @@ export class MemoryBackend implements StorageBackend {
       resolved = this.store.groups.get(groupKey(candidate)) ?? candidate;
     }
     return resolved;
+  }
+
+  private assertVaultFiles(): void {
+    if (!this.capabilities.vaultFiles)
+      throw new StorageError("unsupported", "Vault files are not supported.");
   }
 
   private assertBlobs(): void {

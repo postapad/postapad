@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "labels": [
+    { "name": "검토", "color": "blue" },
+    { "name": "중요", "color": "red" },
+    { "name": "긴급", "color": "orange" }
+  ]
+}

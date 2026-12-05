@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
 import { isMac } from "../commands/platform";
-import { getSettings, setSettings, subscribeSettings } from "../settings";
-import { LABEL_COLORS, type LabelColor, type LabelDef } from "../settings/schema";
+import { LABEL_COLORS, type LabelColor } from "../settings/schema";
 import {
   MAX_SLOTS,
   addLabel,
@@ -12,8 +11,17 @@ import {
   recolorLabel,
   removeLabel,
   renameLabel,
+  slotOf,
   type NameCheck,
 } from "./defs";
+import {
+  getLabelDefs,
+  getLabelsState,
+  setLabelDefs,
+  subscribeLabels,
+  type LabelsState,
+  type LabelView,
+} from "./store";
 import { setLabelsDialogOpen, useLabelsDialogOpen } from "./ui";
 import "./labels.css";
 
@@ -35,9 +43,28 @@ const problem = (c: NameCheck): string =>
       ? t("label.err.invalid", "A name cannot contain [ ] or line breaks.")
       : t("label.err.duplicate", "That name is already used.");
 
-function save(defs: LabelDef[]): void {
-  setSettings({ labels: defs });
+function save(defs: readonly LabelView[] | readonly { name: string; color: LabelColor }[]): void {
+  void setLabelDefs(defs);
 }
+
+const problemText = (s: LabelsState): string | null => {
+  switch (s.problem) {
+    case "invalid-file":
+      return t(
+        "label.problem.invalid",
+        "The label file of this vault (.postapad/labels.json) cannot be read, so the default labels are shown. It is left unchanged; fix it outside the app to edit labels here.",
+      );
+    case "newer-file":
+      return t(
+        "label.problem.newer",
+        "The label file of this vault was written by a newer version of Postapad. Labels can be used but not changed here.",
+      );
+    case "unavailable":
+      return t("label.problem.unavailable", "The label definitions could not be read.");
+    default:
+      return null;
+  }
+};
 
 /** Native modal dialog. Name fields commit on `change` (Enter or blur), never per keystroke, so a Korean IME
  * composition is never cut in half by a re-render. */
@@ -45,13 +72,23 @@ export function LabelsDialog() {
   useLang();
   const open = useLabelsDialogOpen();
   const ref = useRef<HTMLDialogElement>(null);
-  const [defs, setDefs] = useState<LabelDef[]>(getSettings().labels);
+  const [defs, setDefs] = useState<readonly LabelView[]>(getLabelDefs());
+  const [labels, setLabels] = useState<LabelsState>(getLabelsState());
   const [error, setError] = useState("");
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<LabelColor>("blue");
   const mac = isMac();
 
-  useEffect(() => subscribeSettings((s) => setDefs(s.labels)), []);
+  useEffect(
+    () =>
+      subscribeLabels(() => {
+        setDefs(getLabelDefs());
+        setLabels(getLabelsState());
+      }),
+    [],
+  );
+  const locked = labels.problem !== null || (labels.source === "vault" && !labels.loaded);
+  const warning = problemText(labels);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -101,21 +138,30 @@ export function LabelsDialog() {
               { n: MAX_SLOTS },
             )}
           </p>
+          {warning && (
+            <p class="label-warning" role="status" data-testid="label-warning">
+              {warning}
+            </p>
+          )}
           <ul class="label-defs" data-testid="label-defs">
             {defs.map((d, i) => (
               <li class="label-def" key={`${i}:${d.name}`} data-testid="label-def">
                 <kbd class="label-slot">
-                  {i < MAX_SLOTS ? formatShortcut(`Mod+Shift+${i + 1}`, mac) : "-"}
+                  {slotOf(defs, i) !== null
+                    ? formatShortcut(`Mod+Shift+${slotOf(defs, i)}`, mac)
+                    : "-"}
                 </kbd>
                 <input
                   type="text"
                   value={d.name}
+                  disabled={locked}
                   aria-label={t("label.field.name", "Label name")}
                   data-testid="label-name"
                   onChange={(e) => rename(i, e.currentTarget)}
                 />
                 <select
                   value={d.color}
+                  disabled={locked}
                   aria-label={t("label.field.color", "Colour")}
                   data-testid="label-color"
                   onChange={(e) => save(recolorLabel(defs, i, e.currentTarget.value as LabelColor))}
@@ -129,7 +175,7 @@ export function LabelsDialog() {
                 <span class={`label-swatch label-swatch-${d.color}`} aria-hidden="true" />
                 <button
                   type="button"
-                  disabled={i === 0}
+                  disabled={locked || i === 0}
                   aria-label={t("label.move.up", "Move up")}
                   data-testid="label-up"
                   onClick={() => save(moveLabel(defs, i, i - 1))}
@@ -138,7 +184,7 @@ export function LabelsDialog() {
                 </button>
                 <button
                   type="button"
-                  disabled={i === defs.length - 1}
+                  disabled={locked || i === defs.length - 1}
                   aria-label={t("label.move.down", "Move down")}
                   data-testid="label-down"
                   onClick={() => save(moveLabel(defs, i, i + 1))}
@@ -148,6 +194,7 @@ export function LabelsDialog() {
                 <button
                   type="button"
                   data-testid="label-remove"
+                  disabled={locked}
                   onClick={() => save(removeLabel(defs, i))}
                 >
                   {t("label.remove", "Remove")}
@@ -159,6 +206,7 @@ export function LabelsDialog() {
             <input
               type="text"
               value={newName}
+              disabled={locked}
               placeholder={t("label.add.placeholder", "New label name")}
               aria-label={t("label.add.placeholder", "New label name")}
               data-testid="label-new-name"
@@ -172,6 +220,7 @@ export function LabelsDialog() {
             />
             <select
               value={newColor}
+              disabled={locked}
               aria-label={t("label.field.color", "Colour")}
               onChange={(e) => setNewColor(e.currentTarget.value as LabelColor)}
             >
@@ -181,7 +230,7 @@ export function LabelsDialog() {
                 </option>
               ))}
             </select>
-            <button type="button" data-testid="label-add" onClick={add}>
+            <button type="button" data-testid="label-add" disabled={locked} onClick={add}>
               {t("label.add", "Add")}
             </button>
           </div>

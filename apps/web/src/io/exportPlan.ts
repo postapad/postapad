@@ -1,6 +1,7 @@
 // Pure planning of an export: which file name and folder every note gets (FORMAT.md 5.3).
 // The file content is the exact stored text; nothing here depends on the UI language.
 import {
+  VAULT_META_DIR,
   fileNameForNote,
   parseNote,
   resolveCollision,
@@ -14,6 +15,13 @@ export interface ExportNote {
   /** Folder path, `""` = root. */
   readonly group: string;
   readonly modifiedAt?: number;
+}
+
+/** A file of the vault's `.postapad/` folder, exported byte for byte (FORMAT.md 5.1). */
+export interface ExportVaultFile {
+  /** Name inside `.postapad/`, e.g. `labels.json`. */
+  readonly name: string;
+  readonly text: string;
 }
 
 export interface ExportBlob {
@@ -35,12 +43,15 @@ export function exportFileName(note: ExportNote, strategy: FilenameStrategy): st
 /**
  * Archive entries for notes (callers pass only notes outside the trash): one `.md` per note in
  * its group folder, names made unique per folder with `resolveCollision`, then the attachments of
- * the exported notes under `attachments/<id>/`. Order is deterministic (by id).
+ * the exported notes under `attachments/<id>/`, then the vault files under `.postapad/`.
+ * Order is deterministic (by id). Group folders never start with `.`, so nothing collides with
+ * `.postapad/`.
  */
 export function planExport(
   notes: readonly ExportNote[],
   strategy: FilenameStrategy,
   blobs: readonly ExportBlob[] = [],
+  vaultFiles: readonly ExportVaultFile[] = [],
 ): ZipEntry[] {
   const sorted = [...notes].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const used = new Map<string, string[]>();
@@ -63,6 +74,9 @@ export function planExport(
     list.push(name);
     taken.set(dir, list);
     entries.push({ name: `${dir}/${name}`, data: b.data });
+  }
+  for (const f of vaultFiles) {
+    entries.push({ name: `${VAULT_META_DIR}/${f.name}`, data: textBytes(f.text) });
   }
   return entries;
 }

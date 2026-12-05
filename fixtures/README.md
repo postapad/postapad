@@ -2,7 +2,7 @@
 
 `fixtures/` is the only test data in this repo. Everything here is invented; no real notes.
 
-Logic that exists in more than one implementation (today: the note file format) is pinned down by a **language-neutral golden corpus**: plain files plus JSON that any language can read. Every implementation runs the whole corpus in its own test suite, and a change to the format lands together with its corpus cases and every implementation in one change. The corpus never contains code; it states inputs and exact expected results.
+Logic that exists in more than one implementation (today: the note file format and the label definitions file) is pinned down by a **language-neutral golden corpus**: plain files plus JSON that any language can read. Every implementation runs the whole corpus in its own test suite, and a change to the format lands together with its corpus cases and every implementation in one change. The corpus never contains code; it states inputs and exact expected results.
 
 Run `npm run corpus:check` (also part of `npm test`) after editing anything here.
 
@@ -81,3 +81,25 @@ Errors (the edit is refused, nothing is written):
 - case ids are unique and every edit or filename input is a parse case;
 - for each parse fixture, the BOM, first line ending, final newline and segment lengths agree with the file's bytes;
 - label and checkbox indices exist in the input's expectations, and an expected error matches the input (read-only, invalid frontmatter, invalid `id`).
+
+## Labels corpus (`fixtures/labels/`)
+
+Contract: [`docs/FORMAT.md`](../docs/FORMAT.md) §5.4, the vault's label definitions file `.postapad/labels.json` (version 1).
+
+```
+fixtures/labels/
+  manifest.json            index of every case (schema: manifest.schema.json)
+  manifest.schema.json     JSON Schema (2020-12) of the manifest
+  labels.schema.json       JSON Schema of what a writer produces (readers accept more)
+  *.json                   files to read (valid, unusual and invalid)
+  write/<case id>.out.json exact expected bytes after a write case
+```
+
+Files are byte-exact like the format corpus (CRLF, BOM and a missing final newline are deliberate). Paths in the manifest are relative to `fixtures/labels/`.
+
+| Section | Operation | A case passes when |
+| --- | --- | --- |
+| `parse` | read the file | `status` is `valid`, `unsupported-version` (a higher `version`: read-only) or `invalid`; an invalid case gives `error` (`invalid-json`, `duplicate-key`, `not-an-object`, `invalid-version`, `invalid-labels`). Otherwise `entries` lists every element of `labels` as written (`name` not normalized; `color` the string or `null`; `slot` the valid slot or `null`; `usable` false for an entry that defines no label), and `resolved` the labels an app uses (NFC name, known color or `gray`, hotkey slot or `null`). |
+| `writes` | write a label list | Writing `labels` (in order; `from` = index of the entry in the input this label continues, absent for a new label) over `input` (`null` = no file yet) gives exactly the bytes of `output`, or the write is refused with `error` (`read-only`: the input is invalid or newer). `output` equal to `input` means nothing changes. A test also checks that writing the output again with every entry continued gives the same bytes. |
+
+`corpus:check` also checks this corpus without a labels reader: the manifest schema, that every listed file exists and is UTF-8, that no `.json` file is orphaned, that `JSON.parse` agrees with each `status`/`error` (a `duplicate-key` file is JSON, an `invalid-json` file is not), that refused writes start from a non-valid input, and that every write output that starts from nothing or from a file matching `labels.schema.json` matches it too.

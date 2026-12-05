@@ -8,11 +8,13 @@ export {
   checkBlobName,
   checkGroupPath,
   checkText,
+  checkVaultFileName,
   groupKey,
   nameKey,
   nameProblem,
   normalizeId,
   textFacts,
   utf8Length,
+  VAULT_FILE_NAMES,
   type TextFacts,
 } from "./validate";

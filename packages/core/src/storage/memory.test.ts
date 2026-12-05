@@ -35,6 +35,11 @@ defineStorageConformance("MemoryBackend without attachments", harness({ blobs: f
   it,
 });
 
+defineStorageConformance("MemoryBackend without vault files", harness({ vaultFiles: false }), {
+  describe,
+  it,
+});
+
 describe("MemoryBackend", () => {
   const text = (id: string): string =>
     createNoteText(

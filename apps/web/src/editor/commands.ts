@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { MENU } from "../commands/builtin";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { getSettings, setSettings } from "../settings";
+import { getLabelDefs } from "../labels/store";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import type { FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
@@ -14,7 +15,7 @@ let active: EditorAdapter | null = null;
 /** The editor that commands act on (the pane's editor; later the last focused one). */
 export function setActiveEditor(ed: EditorAdapter | null): void {
   active = ed;
-  ed?.setLabelDefs(getSettings().labels);
+  ed?.setLabelDefs(getLabelDefs());
 }
 export const getActiveEditor = (): EditorAdapter | null => active;
 

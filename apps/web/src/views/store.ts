@@ -2,7 +2,7 @@
 // The index is built only while a view is open; it follows the notes store (subscribeNotes) and re-scans a note
 // only when its rev (or the defined label set) changed.
 import { StorageError } from "@postapad/core";
-import { getSettings, subscribeSettings } from "../settings";
+import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { allEntries, getText, saveText, subscribeNotes } from "../notes/store";
 import { sortEntries } from "../notes/model";
 import { scanNote, type ScannedNote } from "./aggregate";
@@ -42,7 +42,7 @@ export function subscribeRollup(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-const labelNames = (): string[] => getSettings().labels.map((l) => l.name);
+const labelNames = (): string[] => getLabelDefs().map((l) => l.name);
 
 function rebuild(): void {
   const entries = sortEntries(
@@ -105,7 +105,7 @@ function sync(): void {
 
 function startRollup(): void {
   if (stops.length) return;
-  stops = [subscribeNotes(sync), subscribeSettings(sync)];
+  stops = [subscribeNotes(sync), subscribeLabels(sync)];
   sync();
 }
 function stopRollup(): void {

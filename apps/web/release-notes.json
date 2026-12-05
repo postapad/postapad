@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-05",
+    "en": "Label definitions now belong to your notes instead of this browser: they are saved with the notes as .postapad/labels.json, kept after a reload, and included in Export all. Labels you defined before are copied over once (the old copy is kept). If the label file cannot be read, the app shows a warning and the default labels and leaves the file untouched. Importing never treats files from .postapad or other hidden folders as notes.",
+    "ko": "라벨 정의가 이 브라우저가 아니라 노트와 함께 저장됩니다. 노트와 함께 .postapad/labels.json으로 저장되어 새로 고침 후에도 남고, \"모든 노트 내보내기\"에도 포함됩니다. 전에 정의한 라벨은 한 번 옮겨지며 예전 사본도 그대로 남습니다. 라벨 파일을 읽을 수 없으면 경고와 함께 기본 라벨을 보여 주고 파일은 건드리지 않습니다. 가져오기에서 .postapad나 다른 숨김 폴더의 파일은 노트로 다루지 않습니다."
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-05",
     "en": "Labels in the editor. In Formatted view, a defined label such as [중요] shows as a coloured chip, and a resolved one (~~[중요]~~) as a struck chip; the brackets appear where your cursor is. Press Ctrl+Shift+1 to 9 to insert the first nine labels, and use Labels > Resolve or reopen label at cursor to wrap a label in ~~ ~~ (the label is never deleted). Labels > Edit label definitions lets you add, rename, recolor and reorder labels, Korean names included. Renaming a label does not change your notes.",
