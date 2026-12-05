@@ -1,40 +1,103 @@
-// Sidebar group section. In the main list: every group with its note count; each has a context menu
-// (right-click, the Menu key, Shift+F10 or the "..." button) with "Delete group", which asks first and moves
-// the notes to the trash. In the trash: groups that were deleted together, with "Restore group".
-import type { GroupPath } from "@postapad/core";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+// Sidebar group tree (ARIA tree pattern). Groups nest; each shows its note count and can be expanded or
+// collapsed (remembered in localStorage). Arrow keys, Home/End and typeahead move around; the menu (right-click,
+// the Menu key, Shift+F10, F2 or the "..." button) offers New subgroup, Rename, Move to group and Delete group.
+// A note can be dragged onto a group (the note row's "Move to group..." does the same from the keyboard), and a
+// group onto another group. Only the rows in view are in the DOM. In the trash, groups that were deleted
+// together are listed with "Restore group".
+import { StorageError, groupJoin, groupLeaf, groupParent, type GroupPath } from "@postapad/core";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import { canWrite, getBackend, restoreGroup, trashGroup } from "../notes/store";
+import { Icon } from "../icons/Icon";
+import { IconButton } from "../icons/IconButton";
+import {
+  canWrite,
+  createGroup,
+  getBackend,
+  moveNote,
+  renameGroup,
+  restoreGroup,
+  trashGroup,
+} from "../notes/store";
 import { useNotes } from "../notes/useNotes";
-import { groupRows, trashedGroups, type GroupRow, type TrashedGroup } from "./groups";
+import { revealOffset, visibleRange } from "../notes/virtual";
+import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
+import {
+  EXPANDED_KEY,
+  canMoveGroup,
+  groupChoices,
+  groupRows,
+  movedPath,
+  parseExpanded,
+  pruneExpanded,
+  renameExpanded,
+  serializeExpanded,
+  treeKey,
+  treeRows,
+  trashedGroups,
+  typeaheadIndex,
+  type GroupRow,
+  type TrashedGroup,
+  type TreeRow,
+} from "./groups";
 import "./sidebar.css";
+
+/** Drag-and-drop payload types (in-app only). */
+export const NOTE_MIME = "application/x-postapad-note";
+const GROUP_MIME = "application/x-postapad-group";
+
+const OVERSCAN = 6;
+const DEFAULT_ROW_HEIGHT = 28;
+const TYPEAHEAD_MS = 700;
 
 interface Data {
   rows: GroupRow[];
+  groups: GroupPath[];
   trashed: TrashedGroup[];
 }
 
-/** Reads the groups again after the note list changed (debounced; the notes themselves are not read). */
+/** Reads the groups again after the note list or a group changed (debounced; the notes themselves are not read). */
 function useGroupData(revision: number, ready: boolean): Data {
-  const [data, setData] = useState<Data>({ rows: [], trashed: [] });
+  const [data, setData] = useState<Data>({ rows: [], groups: [], trashed: [] });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    return getBackend().watch((ev) => {
+      if (ev.kind === "group") setTick((n) => n + 1);
+    });
+  }, [ready]);
   useEffect(() => {
     if (!ready) return;
     let stale = false;
     const timer = setTimeout(() => {
       void (async () => {
         const b = getBackend();
-        const groups = await b.listGroups();
+        const groups = (await b.listGroups()).filter((p) => p !== "");
         const rows = groups.length === 0 ? [] : groupRows(groups, await b.list());
         const trashed = trashedGroups(await b.list({ in: "trash" }));
-        if (!stale) setData({ rows, trashed });
+        if (!stale) setData({ rows, groups, trashed });
       })().catch((err) => console.warn("could not read the groups", err));
     }, 100);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [revision, ready]);
+  }, [revision, ready, tick]);
   return data;
+}
+
+function readExpanded(): Set<string> {
+  try {
+    return parseExpanded(localStorage.getItem(EXPANDED_KEY));
+  } catch {
+    return new Set();
+  }
+}
+function writeExpanded(set: ReadonlySet<string>): void {
+  try {
+    localStorage.setItem(EXPANDED_KEY, serializeExpanded(set));
+  } catch {
+    // Not remembered; the tree still works.
+  }
 }
 
 function ConfirmDelete({
@@ -101,109 +164,90 @@ function ConfirmDelete({
   );
 }
 
-function GroupItem({
-  g,
-  onDelete,
-}: {
-  g: GroupRow;
-  onDelete: (g: GroupRow, opener: HTMLElement | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const menuItem = useRef<HTMLButtonElement>(null);
+type Dialog =
+  | { kind: "create"; parent: GroupPath }
+  | { kind: "rename"; path: GroupPath }
+  | { kind: "move"; path: GroupPath };
+
+interface MenuState {
+  path: GroupPath;
+  x: number;
+  y: number;
+}
+
+const MENU_HEIGHT = 150;
+
+function Tree({ data }: { data: Data }) {
+  const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
+  const [focusPath, setFocusPath] = useState<GroupPath | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [dlg, setDlg] = useState<Dialog | null>(null);
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState<GroupPath>("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<GroupRow | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dropPath, setDropPath] = useState<string | null>(null);
+  const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewport, setViewport] = useState(200);
+  const scroller = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const menuEl = useRef<HTMLDivElement>(null);
+  const pending = useRef<GroupPath | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const li = useRef<HTMLLIElement>(null);
+  const typed = useRef({ text: "", at: 0 });
   const writable = canWrite();
 
+  const rows = useMemo(() => treeRows(data.rows, expanded), [data.rows, expanded]);
+  const tabPath =
+    focusPath !== null && rows.some((r) => r.path === focusPath) ? focusPath : rows[0]?.path;
+  const tabIndex = rows.findIndex((r) => r.path === tabPath);
+  const shown = visibleRange({
+    count: rows.length,
+    rowHeight,
+    scrollTop,
+    viewportHeight: viewport,
+    overscan: OVERSCAN,
+    keep: tabIndex >= 0 ? [tabIndex] : [],
+  });
+
+  const items = () =>
+    Array.from(scroller.current?.querySelectorAll<HTMLElement>("li[data-path]") ?? []);
+  const itemFor = (path: GroupPath) => items().find((li) => li.dataset.path === path) ?? null;
+
+  // Viewport height and row height (they change with the font size and the interface size).
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver !== "function") return;
+    const ro = new ResizeObserver(() => setViewport(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const inner = scroller.current?.querySelector<HTMLElement>(".group-row-inner");
+    if (inner && inner.offsetHeight > 0 && inner.offsetHeight !== rowHeight)
+      setRowHeight(inner.offsetHeight);
+    // Focus a row that was asked for as soon as it is in the DOM (it may need a scroll first).
+    if (pending.current !== null) {
+      const li = itemFor(pending.current);
+      if (li) {
+        pending.current = null;
+        li.focus();
+      }
+    }
+  });
+
+  // The menu closes on any press outside it; Escape and Tab close it from the keyboard.
   useEffect(() => {
-    if (!open) return;
-    menuItem.current?.focus();
+    if (!menu) return;
+    menuEl.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const away = (e: Event) => {
-      if (!li.current?.contains(e.target as Node)) setOpen(false);
+      if (!menuEl.current?.contains(e.target as Node)) setMenu(null);
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
-
-  const show = (from: HTMLElement | null) => {
-    opener.current = from;
-    setOpen(true);
-  };
-  const close = () => {
-    setOpen(false);
-    opener.current?.focus();
-  };
-  return (
-    <li
-      ref={li}
-      class="group-row"
-      data-testid="group-row"
-      data-path={g.path}
-      style={{ paddingLeft: `calc(var(--space-2) + ${g.depth} * 1em)` }}
-      onKeyDown={(e) => {
-        if (e.isComposing) return;
-        if (e.key === "Escape" && open) {
-          e.preventDefault();
-          close();
-        } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
-          e.preventDefault();
-          show((li.current?.querySelector(".group-name") as HTMLElement | null) ?? null);
-        }
-      }}
-    >
-      <span
-        class="group-name"
-        tabIndex={0}
-        data-testid="group-name"
-        onContextMenu={(e) => {
-          e.preventDefault();
-          show(e.currentTarget as HTMLElement);
-        }}
-      >
-        <span class="group-label">{g.name}</span>
-        <span class="group-count">{g.count}</span>
-      </span>
-      <button
-        type="button"
-        class="btn btn--ghost btn--icon btn--sm group-more"
-        data-testid="group-menu-button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={t("group.menu", "Actions for group {name}", { name: g.path })}
-        title={t("group.menu", "Actions for group {name}", { name: g.path })}
-        onClick={(e) => (open ? close() : show(e.currentTarget as HTMLElement))}
-      >
-        {"…"}
-      </button>
-      {open && (
-        <div class="menu-pop group-menu" role="menu" data-testid="group-menu">
-          <button
-            type="button"
-            role="menuitem"
-            class="menu-item"
-            data-testid="group-delete"
-            ref={menuItem}
-            aria-disabled={!writable}
-            onClick={() => {
-              setOpen(false);
-              if (writable) onDelete(g, opener.current);
-            }}
-          >
-            <span class="menu-label">{t("group.delete", "Delete group")}</span>
-          </button>
-        </div>
-      )}
-    </li>
-  );
-}
-
-export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
-  useLang();
-  const st = useNotes();
-  const { rows, trashed } = useGroupData(st.revision, st.ready);
-  const [confirm, setConfirm] = useState<GroupRow | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const writable = canWrite();
+  }, [menu]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(null);
@@ -211,35 +255,448 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
       await fn();
     } catch (err) {
       console.warn("group action failed", err);
-      setError(t("group.error", "The group could not be changed. Nothing was lost."));
+      setError(groupErrorText(err));
     }
   };
 
-  if (view === "archive") return null;
+  const remember = (next: Set<string>) => {
+    setExpanded(next);
+    writeExpanded(pruneExpanded(next, data.groups));
+  };
+  const setOpen = (path: GroupPath, open: boolean) => {
+    const next = new Set(expanded);
+    if (open) next.add(path);
+    else next.delete(path);
+    remember(next);
+  };
+  const focusRow = (path: GroupPath) => {
+    setFocusPath(path);
+    const i = rows.findIndex((r) => r.path === path);
+    const el = scroller.current;
+    if (i >= 0 && el) {
+      const to = revealOffset(i, rowHeight, el.scrollTop, el.clientHeight);
+      if (to !== null) el.scrollTop = to;
+    }
+    const li = itemFor(path);
+    if (li) li.focus();
+    else pending.current = path;
+  };
+
+  const openMenu = (path: GroupPath, x: number, y: number, from: HTMLElement | null) => {
+    opener.current = from;
+    setMenu({
+      path,
+      x: Math.max(0, Math.min(x, window.innerWidth - 220)),
+      y: y + MENU_HEIGHT > window.innerHeight ? Math.max(0, y - MENU_HEIGHT) : y,
+    });
+  };
+  const closeMenu = () => {
+    setMenu(null);
+    opener.current?.focus();
+  };
+  const openMenuAt = (path: GroupPath) => {
+    const li = itemFor(path);
+    const r = li?.getBoundingClientRect();
+    openMenu(path, (r?.left ?? 0) + 24, r?.bottom ?? 0, li);
+  };
+
+  const startDialog = (d: Dialog) => {
+    setFormError(null);
+    if (d.kind === "create") setName("");
+    else if (d.kind === "rename") setName(groupLeaf(d.path));
+    else setTarget(groupParent(d.path));
+    setDlg(d);
+  };
+  const endDialog = () => {
+    setDlg(null);
+    if (pending.current === null) opener.current?.focus();
+  };
+
+  const moveGroup = (from: GroupPath, parent: GroupPath) => {
+    const to = movedPath(from, parent);
+    const next = renameExpanded(expanded, from, to);
+    if (parent !== "") next.add(parent);
+    return renameGroup(from, to).then(() => {
+      remember(next);
+      pending.current = to;
+    });
+  };
+
+  const submit = () => {
+    if (!dlg) return;
+    const bad = (v: string) => v.trim() === "" || /[\\/]/.test(v);
+    const fail = (err: unknown) => {
+      console.warn("group action failed", err);
+      setFormError(groupErrorText(err));
+    };
+    if (dlg.kind === "move") {
+      if (!canMoveGroup(dlg.path, target)) return endDialog();
+      moveGroup(dlg.path, target).then(endDialog, fail);
+      return;
+    }
+    if (bad(name))
+      return setFormError(groupErrorText(new StorageError("invalid-input", "invalid group name")));
+    const leaf = name.trim();
+    if (dlg.kind === "create") {
+      const path = groupJoin(dlg.parent, leaf);
+      createGroup(path).then(() => {
+        if (dlg.parent !== "") remember(new Set(expanded).add(dlg.parent));
+        pending.current = path;
+        endDialog();
+      }, fail);
+    } else {
+      const to = groupJoin(groupParent(dlg.path), leaf);
+      if (to === dlg.path) return endDialog();
+      renameGroup(dlg.path, to).then(() => {
+        remember(renameExpanded(expanded, dlg.path, to));
+        pending.current = to;
+        endDialog();
+      }, fail);
+    }
+  };
+
+  const canAccept = (e: DragEvent) =>
+    writable &&
+    !!e.dataTransfer &&
+    (e.dataTransfer.types.includes(NOTE_MIME) || e.dataTransfer.types.includes(GROUP_MIME));
+  const drop = (e: DragEvent, dest: GroupPath) => {
+    setDropPath(null);
+    if (!canAccept(e)) return;
+    e.preventDefault();
+    const note = e.dataTransfer?.getData(NOTE_MIME);
+    const group = e.dataTransfer?.getData(GROUP_MIME);
+    if (note) void run(() => moveNote(note, dest));
+    else if (group && canMoveGroup(group, dest)) void run(() => moveGroup(group, dest));
+  };
+  const dragTarget = (dest: GroupPath) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!canAccept(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      setDropPath(dest);
+    },
+    onDragLeave: () => setDropPath((p) => (p === dest ? null : p)),
+    onDrop: (e: DragEvent) => drop(e, dest),
+  });
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing) return;
+    const li = (e.target as HTMLElement).closest<HTMLElement>('li[role="treeitem"]');
+    if (!li || e.target !== li) return;
+    const path = li.dataset.path as GroupPath;
+    const index = rows.findIndex((r) => r.path === path);
+    if (index < 0) return;
+    if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+      e.preventDefault();
+      openMenuAt(path);
+      return;
+    }
+    if (e.key === "F2") {
+      e.preventDefault();
+      opener.current = li;
+      if (writable) startDialog({ kind: "rename", path });
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const act = treeKey(e.key, rows, index, getComputedStyle(li).direction === "rtl");
+    if (act) {
+      e.preventDefault();
+      if (act.type === "focus") focusRow(rows[act.index]!.path);
+      else if (act.type === "expand") setOpen(path, true);
+      else if (act.type === "collapse") setOpen(path, false);
+      else setOpen(path, !rows[index]!.expanded);
+      return;
+    }
+    if (e.key.length === 1 && e.key !== " ") {
+      const now = Date.now();
+      const ty = typed.current;
+      ty.text = now - ty.at > TYPEAHEAD_MS ? e.key : ty.text + e.key;
+      ty.at = now;
+      const hit = typeaheadIndex(rows, index, ty.text);
+      if (hit >= 0) {
+        e.preventDefault();
+        focusRow(rows[hit]!.path);
+      }
+    }
+  };
+
+  const menuRow = menu ? data.rows.find((r) => r.path === menu.path) : undefined;
+  const choices = dlg?.kind === "move" ? groupChoices(data.groups, dlg.path) : [];
+  const label = (r: TreeRow) => t("group.menu", "Actions for group {name}", { name: r.path });
+
+  return (
+    <section ref={section} class="group-section" aria-label={t("group.title", "Groups")}>
+      <div
+        class="group-head"
+        data-testid="group-head"
+        {...dragTarget("")}
+        data-drop={dropPath === "" ? "true" : undefined}
+      >
+        <h2 class="group-heading">{t("group.title", "Groups")}</h2>
+        <IconButton
+          icon="plus"
+          size="sm"
+          label={t("group.new", "New group")}
+          data-testid="group-new"
+          aria-disabled={!writable}
+          onClick={(e) => {
+            if (!writable) return;
+            opener.current = e.currentTarget as HTMLElement;
+            startDialog({ kind: "create", parent: "" });
+          }}
+        />
+      </div>
+      <div
+        class="group-scroll"
+        ref={scroller}
+        onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
+      >
+        <ul
+          class="group-list"
+          role="tree"
+          aria-label={t("group.title", "Groups")}
+          data-testid="group-list"
+          style={{ height: `${rows.length * rowHeight}px` }}
+          onKeyDown={onKeyDown}
+          onFocusIn={(e) => {
+            const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-path]");
+            if (li) setFocusPath(li.dataset.path as GroupPath);
+          }}
+        >
+          {shown.map((i) => {
+            const g = rows[i]!;
+            return (
+              <li
+                key={g.path}
+                class="group-row"
+                role="treeitem"
+                data-testid="group-row"
+                data-path={g.path}
+                data-drop={dropPath === g.path ? "true" : undefined}
+                aria-level={g.depth + 1}
+                aria-posinset={g.posinset}
+                aria-setsize={g.setsize}
+                aria-expanded={g.hasChildren ? g.expanded : undefined}
+                tabIndex={g.path === tabPath ? 0 : -1}
+                draggable={writable}
+                style={{ top: `${i * rowHeight}px`, height: `${rowHeight}px` }}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest(".group-more")) return;
+                  focusRow(g.path);
+                  if (g.hasChildren) setOpen(g.path, !g.expanded);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  openMenu(g.path, e.clientX, e.clientY, e.currentTarget as HTMLElement);
+                }}
+                onDragStart={(e) => {
+                  e.dataTransfer?.setData(GROUP_MIME, g.path);
+                  if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+                }}
+                {...dragTarget(g.path)}
+              >
+                <div
+                  class="group-row-inner"
+                  style={{ paddingLeft: `calc(var(--space-2) + ${g.depth} * 1em)` }}
+                >
+                  <span
+                    class="group-twisty"
+                    data-open={g.expanded ? "true" : undefined}
+                    aria-hidden="true"
+                  >
+                    {g.hasChildren && <Icon name="chevron" size="sm" />}
+                  </span>
+                  <span class="group-name" data-testid="group-name">
+                    <span class="group-label">{g.name}</span>
+                    <span class="group-count">{g.count}</span>
+                  </span>
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--icon btn--sm group-more"
+                    data-testid="group-menu-button"
+                    tabIndex={-1}
+                    aria-haspopup="menu"
+                    aria-label={label(g)}
+                    title={label(g)}
+                    onClick={(e) => {
+                      const b = e.currentTarget as HTMLElement;
+                      const r = b.getBoundingClientRect();
+                      openMenu(g.path, r.left, r.bottom, b.closest<HTMLElement>("li"));
+                    }}
+                  >
+                    {"…"}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {error && (
+        <p class="sidebar-status" role="alert">
+          {error}
+        </p>
+      )}
+      {menu && (
+        <div
+          class="menu-pop group-menu"
+          role="menu"
+          data-testid="group-menu"
+          ref={menuEl}
+          style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
+          onKeyDown={(e) => {
+            if (e.isComposing) return;
+            const all = Array.from(
+              menuEl.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+            );
+            const at = all.indexOf(document.activeElement as HTMLElement);
+            if (e.key === "Escape" || e.key === "Tab") {
+              e.preventDefault();
+              closeMenu();
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const step = e.key === "ArrowDown" ? 1 : -1;
+              all[(at + step + all.length) % all.length]?.focus();
+            }
+          }}
+        >
+          {(
+            [
+              [
+                "group-new-sub",
+                t("group.newSub", "New subgroup…"),
+                () => startDialog({ kind: "create", parent: menu.path }),
+              ],
+              [
+                "group-rename",
+                t("group.rename", "Rename…"),
+                () => startDialog({ kind: "rename", path: menu.path }),
+              ],
+              [
+                "group-move",
+                t("group.move", "Move to group…"),
+                () => startDialog({ kind: "move", path: menu.path }),
+              ],
+              [
+                "group-delete",
+                t("group.delete", "Delete group"),
+                () => {
+                  if (menuRow) setConfirm(menuRow);
+                },
+              ],
+            ] as const
+          ).map(([id, text, go]) => (
+            <button
+              key={id}
+              type="button"
+              role="menuitem"
+              class="menu-item"
+              data-testid={id}
+              aria-disabled={!writable}
+              onClick={() => {
+                setMenu(null);
+                if (writable) go();
+              }}
+            >
+              <span class="menu-label">{text}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <FormDialog
+        open={dlg?.kind === "create" || dlg?.kind === "rename"}
+        testid="group-name-dialog"
+        title={
+          dlg?.kind === "rename"
+            ? t("group.rename.title", "Rename group")
+            : dlg?.kind === "create" && dlg.parent !== ""
+              ? t("group.create.titleSub", "New subgroup in {parent}", { parent: dlg.parent })
+              : t("group.new", "New group")
+        }
+        confirm={
+          dlg?.kind === "rename"
+            ? t("group.rename.confirm", "Rename")
+            : t("group.create.confirm", "Create")
+        }
+        error={formError}
+        onCancel={endDialog}
+        onSubmit={submit}
+      >
+        <NameField label={t("group.name", "Name")} value={name} onInput={setName} />
+      </FormDialog>
+      <FormDialog
+        open={dlg?.kind === "move"}
+        testid="group-move-dialog"
+        title={t("group.move.title", "Move group {name}", {
+          name: dlg?.kind === "move" ? dlg.path : "",
+        })}
+        confirm={t("group.move.confirm", "Move")}
+        error={formError}
+        onCancel={endDialog}
+        onSubmit={submit}
+      >
+        <TargetField
+          label={t("group.move.into", "Move into")}
+          choices={choices}
+          value={target}
+          onChange={setTarget}
+        />
+      </FormDialog>
+      <ConfirmDelete
+        group={confirm}
+        onCancel={() => {
+          setConfirm(null);
+          opener.current?.focus();
+        }}
+        onConfirm={(g: GroupRow) => {
+          setConfirm(null);
+          void run(() => trashGroup(g.path as GroupPath));
+        }}
+      />
+    </section>
+  );
+}
+
+export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
+  useLang();
+  const st = useNotes();
+  const data = useGroupData(st.revision, st.ready);
+  const [error, setError] = useState<string | null>(null);
+  const writable = canWrite();
+
+  if (view === "archive" || !st.ready) return null;
   if (view === "trash") {
+    const { trashed } = data;
     if (trashed.length === 0) return null;
     return (
       <section class="group-section" aria-label={t("group.trash.title", "Deleted groups")}>
         <h2 class="group-heading">{t("group.trash.title", "Deleted groups")}</h2>
-        <ul class="group-list" data-testid="trashed-group-list">
+        <ul class="group-list group-list--flat" data-testid="trashed-group-list">
           {trashed.map((g) => (
             <li class="group-row" key={`${g.trashedAt}|${g.path}`} data-testid="trashed-group-row">
-              <span class="group-name">
-                <span class="group-label">{g.path}</span>
-                <span class="group-count">{g.count}</span>
-              </span>
-              <button
-                type="button"
-                class="group-restore"
-                data-testid="group-restore"
-                aria-disabled={!writable}
-                aria-label={t("group.restore.label", "Restore group {name}", { name: g.path })}
-                onClick={() => {
-                  if (writable) void run(() => restoreGroup(g.path, g.trashedAt));
-                }}
-              >
-                {t("group.restore", "Restore group")}
-              </button>
+              <div class="group-row-inner">
+                <span class="group-name">
+                  <span class="group-label">{g.path}</span>
+                  <span class="group-count">{g.count}</span>
+                </span>
+                <button
+                  type="button"
+                  class="group-restore"
+                  data-testid="group-restore"
+                  aria-disabled={!writable}
+                  aria-label={t("group.restore.label", "Restore group {name}", { name: g.path })}
+                  onClick={() => {
+                    if (!writable) return;
+                    setError(null);
+                    restoreGroup(g.path, g.trashedAt).catch((err) => {
+                      console.warn("group action failed", err);
+                      setError(groupErrorText(err));
+                    });
+                  }}
+                >
+                  {t("group.restore", "Restore group")}
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -251,38 +708,5 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
       </section>
     );
   }
-  if (rows.length === 0) return null;
-  return (
-    <section class="group-section" aria-label={t("group.title", "Groups")}>
-      <h2 class="group-heading">{t("group.title", "Groups")}</h2>
-      <ul class="group-list" data-testid="group-list">
-        {rows.map((g) => (
-          <GroupItem
-            key={g.path}
-            g={g}
-            onDelete={(row, opener) => {
-              openerRef.current = opener;
-              setConfirm(row);
-            }}
-          />
-        ))}
-      </ul>
-      {error && (
-        <p class="sidebar-status" role="alert">
-          {error}
-        </p>
-      )}
-      <ConfirmDelete
-        group={confirm}
-        onCancel={() => {
-          setConfirm(null);
-          openerRef.current?.focus();
-        }}
-        onConfirm={(g: GroupRow) => {
-          setConfirm(null);
-          void run(() => trashGroup(g.path as GroupPath));
-        }}
-      />
-    </section>
-  );
+  return <Tree data={data} />;
 }

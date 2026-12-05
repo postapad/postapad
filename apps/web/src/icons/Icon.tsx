@@ -11,6 +11,8 @@ const PATHS = {
   restore: "M4 12a8 8 0 1 0 2.6-5.9 M4 4v4.5h4.5",
   check: "M5 12.5l4.5 4.5L19 7.5",
   close: "M6 6l12 12 M18 6L6 18",
+  chevron: "M9 6l6 6-6 6",
+  folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

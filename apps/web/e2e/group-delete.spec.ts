@@ -20,15 +20,23 @@ test("delete a nested group, see it in the trash, restore it", async ({ page }) 
   });
 
   const rows = page.getByTestId("group-row");
+  // The tree starts collapsed: only the top-level group shows. Expand it fully from the keyboard.
+  await expect(rows).toHaveCount(1);
+  await rows.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   await expect(rows).toHaveCount(3);
+  await rows.nth(0).focus();
   await expect(rows.nth(0)).toContainText("work");
   await expect(rows.nth(0).getByTestId("group-name")).toContainText("3");
   await expect(page.getByTestId("view-notes")).toContainText("4");
 
   // Keyboard: focus the group, open its menu with the Menu key, choose Delete group.
-  await rows.nth(0).getByTestId("group-name").focus();
   await page.keyboard.press("ContextMenu");
   await expect(page.getByTestId("group-menu")).toBeVisible();
+  await expect(page.getByTestId("group-new-sub")).toBeFocused();
+  await page.keyboard.press("ArrowUp"); // wraps to the last item
   await expect(page.getByTestId("group-delete")).toBeFocused();
   await page.keyboard.press("Enter");
 
@@ -45,7 +53,7 @@ test("delete a nested group, see it in the trash, restore it", async ({ page }) 
   await expect(rows).toHaveCount(3);
 
   // Right-click opens the same menu; confirm this time.
-  await rows.nth(0).getByTestId("group-name").click({ button: "right" });
+  await rows.nth(0).click({ button: "right" });
   await page.getByTestId("group-delete").click();
   await page.getByTestId("group-delete-confirm").click();
 
@@ -62,6 +70,7 @@ test("delete a nested group, see it in the trash, restore it", async ({ page }) 
 
   await expect(page.getByTestId("view-trash")).toContainText("0");
   await page.getByTestId("view-notes").click();
+  // The expanded state is remembered, so the restored group comes back open.
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toHaveAttribute("data-path", "work");
   await expect(rows.nth(1)).toHaveAttribute("data-path", "work/meetings");

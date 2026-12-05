@@ -32,6 +32,8 @@ export interface NoteEntry {
   created: number;
   modified: number;
   trashedAt: number | null;
+  /** The folder the note is in (`""` = none). */
+  group: string;
   pinned: boolean;
   archived: boolean;
   /** The note may not be rewritten (cannot be pinned/archived). */
@@ -71,6 +73,7 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
     created: toTime(known.created, idTime),
     modified: sum.modifiedAt,
     trashedAt: sum.trashedAt,
+    group: sum.group,
     pinned: known.pinned === true,
     archived: known.archived === true,
     readOnly: sum.readOnly !== null,

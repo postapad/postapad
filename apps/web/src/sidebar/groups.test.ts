@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { groupRows, trashedGroups } from "./groups";
+import {
+  canMoveGroup,
+  groupChoices,
+  groupRows,
+  movedPath,
+  parseExpanded,
+  pruneExpanded,
+  renameExpanded,
+  serializeExpanded,
+  trashedGroups,
+  treeKey,
+  treeRows,
+  typeaheadIndex,
+} from "./groups";
 
 describe("groupRows", () => {
   it("lists groups in tree order with nested note counts", () => {
@@ -53,5 +66,101 @@ describe("trashedGroups", () => {
       { group: "b", trashedAt: 1 },
     ]);
     expect(rows.map((r) => r.path)).toEqual(["a", "b"]);
+  });
+});
+
+const sample = () =>
+  groupRows(["a", "a/b", "a/b/c", "a/d", "e"], [{ group: "a/b/c" }, { group: "e" }]);
+
+describe("treeRows", () => {
+  it("shows only the top level when nothing is expanded", () => {
+    const rows = treeRows(sample(), new Set());
+    expect(rows.map((r) => [r.path, r.hasChildren, r.expanded])).toEqual([
+      ["a", true, false],
+      ["e", false, false],
+    ]);
+  });
+
+  it("shows children of expanded groups only, with sibling positions", () => {
+    const rows = treeRows(sample(), new Set(["a", "a/b/c"]));
+    expect(rows.map((r) => r.path)).toEqual(["a", "a/b", "a/d", "e"]);
+    const d = rows.find((r) => r.path === "a/d")!;
+    expect([d.posinset, d.setsize]).toEqual([2, 2]);
+    expect(rows[0]!.expanded).toBe(true);
+  });
+
+  it("ignores expanded state of a group without children", () => {
+    expect(treeRows(sample(), new Set(["e"])).find((r) => r.path === "e")!.expanded).toBe(false);
+  });
+});
+
+describe("treeKey", () => {
+  const rows = treeRows(sample(), new Set(["a"]));
+  it("moves with arrows, Home and End", () => {
+    expect(treeKey("ArrowDown", rows, 0)).toEqual({ type: "focus", index: 1 });
+    expect(treeKey("ArrowUp", rows, 0)).toEqual({ type: "focus", index: 0 });
+    expect(treeKey("Home", rows, 2)).toEqual({ type: "focus", index: 0 });
+    expect(treeKey("End", rows, 0)).toEqual({ type: "focus", index: rows.length - 1 });
+  });
+  it("expands, enters, collapses and goes to the parent", () => {
+    expect(treeKey("ArrowRight", rows, 1)).toEqual({ type: "expand" }); // a/b is collapsed
+    expect(treeKey("ArrowRight", rows, 0)).toEqual({ type: "focus", index: 1 }); // a is open
+    expect(treeKey("ArrowLeft", rows, 0)).toEqual({ type: "collapse" });
+    expect(treeKey("ArrowLeft", rows, 1)).toEqual({ type: "focus", index: 0 });
+    expect(treeKey("ArrowLeft", rows, rows.length - 1)).toBeNull(); // top-level leaf
+    expect(treeKey("ArrowRight", rows, rows.length - 1)).toBeNull();
+  });
+  it("mirrors left and right for right-to-left text", () => {
+    expect(treeKey("ArrowLeft", rows, 1, true)).toEqual({ type: "expand" });
+  });
+  it("toggles with Enter and Space on a group that has children", () => {
+    expect(treeKey("Enter", rows, 0)).toEqual({ type: "toggle" });
+    expect(treeKey(" ", rows, rows.length - 1)).toBeNull();
+    expect(treeKey("q", rows, 0)).toBeNull();
+  });
+});
+
+describe("typeaheadIndex", () => {
+  const rows = [{ name: "Alpha" }, { name: "beta" }, { name: "Bravo" }, { name: "알파" }];
+  it("finds the next name with the prefix, ignoring case, wrapping around", () => {
+    expect(typeaheadIndex(rows, 0, "b")).toBe(1);
+    expect(typeaheadIndex(rows, 1, "br")).toBe(2);
+    expect(typeaheadIndex(rows, 3, "al")).toBe(0);
+    expect(typeaheadIndex(rows, 0, "알")).toBe(3);
+    expect(typeaheadIndex(rows, 0, "z")).toBe(-1);
+  });
+  it("cycles with a repeated letter", () => {
+    expect(typeaheadIndex(rows, 1, "bb")).toBe(2);
+    expect(typeaheadIndex(rows, 2, "bb")).toBe(1);
+  });
+});
+
+describe("moving", () => {
+  it("offers the top level and every group but the moving one and its subgroups", () => {
+    expect(groupChoices(["a", "a/b", "c"]).map((c) => c.path)).toEqual(["", "a", "a/b", "c"]);
+    expect(groupChoices(["a", "a/b", "c"], "a").map((c) => c.path)).toEqual(["", "c"]);
+  });
+  it("computes the new path and refuses no-op or cyclic moves", () => {
+    expect(movedPath("a/b", "")).toBe("b");
+    expect(movedPath("b", "x/y")).toBe("x/y/b");
+    expect(canMoveGroup("a/b", "a")).toBe(false);
+    expect(canMoveGroup("a", "a/b")).toBe(false);
+    expect(canMoveGroup("a", "a")).toBe(false);
+    expect(canMoveGroup("a/b", "")).toBe(true);
+  });
+});
+
+describe("remembered expanded groups", () => {
+  it("round trips and tolerates garbage", () => {
+    expect(parseExpanded(serializeExpanded(new Set(["b", "a/x"])))).toEqual(new Set(["a/x", "b"]));
+    expect(parseExpanded(null)).toEqual(new Set());
+    expect(parseExpanded("{")).toEqual(new Set());
+    expect(parseExpanded('["a", 3, null]')).toEqual(new Set(["a"]));
+  });
+  it("drops groups that are gone and follows a rename", () => {
+    expect(pruneExpanded(new Set(["a", "z"]), ["a"])).toEqual(new Set(["a"]));
+    expect(renameExpanded(new Set(["a", "a/b", "ab"]), "a", "x/a")).toEqual(
+      new Set(["x/a", "x/a/b", "ab"]),
+    );
   });
 });

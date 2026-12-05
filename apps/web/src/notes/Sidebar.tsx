@@ -25,7 +25,9 @@ import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { ViewsNav } from "../views/ViewsNav";
 import { ImportHost } from "../io";
-import { GroupList } from "../sidebar/GroupList";
+import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
+import { MoveNoteDialog } from "../sidebar/MoveNoteDialog";
+import { requestMoveNote } from "../sidebar/moveNote";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
 
@@ -121,6 +123,11 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
       aria-setsize={count}
       aria-posinset={index + 1}
       style={{ top: `${top}px`, height: `${height}px` }}
+      draggable={writable && !trashed}
+      onDragStart={(ev) => {
+        ev.dataTransfer?.setData(NOTE_MIME, e.id);
+        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+      }}
     >
       <button
         type="button"
@@ -175,6 +182,21 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
                     ? unarchiveNote(e.id)
                     : archiveNote(e.id),
               )}
+            />
+            <IconButton
+              icon="folder"
+              size="sm"
+              label={t("group.moveNote", "Move note to group…")}
+              data-testid="note-move"
+              aria-disabled={e.readOnly || !writable}
+              onClick={(ev) => {
+                if (e.readOnly || !writable) return;
+                requestMoveNote({
+                  id: e.id,
+                  group: e.group,
+                  opener: ev.currentTarget as HTMLElement,
+                });
+              }}
             />
             <IconButton
               icon="trash"
@@ -453,6 +475,7 @@ export function Sidebar() {
       ) : (
         <NoteList list={list} selectedId={st.selectedId} view={st.view} />
       )}
+      <MoveNoteDialog />
       <ImportHost />
     </>
   );

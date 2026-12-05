@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-05",
+    "en": "Groups are now a tree in the sidebar. Expand and collapse groups (the state is remembered), create a subgroup, rename a group, or move it into another group. Drag a note onto a group, or use the Move note to group button on a note. Everything works from the keyboard: arrow keys, Home, End, typing a group's first letters, the Menu key or Shift+F10 for the group menu, and F2 to rename.",
+    "ko": "그룹이 사이드바에서 트리로 표시됩니다. 그룹을 펼치고 접을 수 있고(상태는 기억됩니다), 하위 그룹을 만들고, 그룹 이름을 바꾸거나 다른 그룹 안으로 옮길 수 있습니다. 노트를 그룹으로 끌어다 놓거나 노트의 '노트를 그룹으로 이동' 버튼을 쓸 수 있습니다. 모든 기능은 키보드로 쓸 수 있습니다: 방향키, Home, End, 그룹 이름 첫 글자 입력, 메뉴 키 또는 Shift+F10(그룹 메뉴), F2(이름 바꾸기)."
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-05",
     "en": "Renaming a label now lists the notes that kept the old name because the new one cannot be used there, and the rename uses the label definitions as they are when you confirm. The unsaved-label-definitions list updates when another tab changes it, and merging one keeps the colour a label already has (a new label takes the colour from the first copy that has it), which the dialog now says.",

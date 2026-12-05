@@ -507,6 +507,33 @@ export async function renameLabelInNotes(
   return result;
 }
 
+/** Moves one note into a group (`""` = no group). Text typed just before is saved first. */
+export async function moveNote(id: string, group: GroupPath): Promise<void> {
+  writableBackend();
+  await settle(id);
+  const sum = await writableBackend().move(id, group);
+  await refreshOne(sum.id);
+}
+
+/** Creates a group (and any missing parent). A group that already exists is left as it is. */
+export async function createGroup(path: GroupPath): Promise<void> {
+  await writableBackend().createGroup(path);
+}
+
+/**
+ * Renames or moves a group with its subgroups and notes (`renameGroup`). Pending text of the notes inside is
+ * saved first; a large group is re-indexed once at the end.
+ */
+export async function renameGroup(from: GroupPath, to: GroupPath): Promise<void> {
+  const members = (await writableBackend().list()).filter((sum) => isInGroup(sum.group, from));
+  for (const sum of members) await settle(sum.id);
+  const big = members.length > BULK_GROUP_NOTES;
+  await (big ? runBulk : <T>(fn: () => Promise<T>) => fn())(() =>
+    writableBackend().renameGroup(from, to),
+  );
+  if (!big) for (const sum of members) await refreshOne(sum.id);
+}
+
 /**
  * Brings a deleted group back: every note in the trash that is in `path` (or below it) and was trashed at
  * `trashedAt` is restored into its own folder, which is re-created. Returns how many notes came back.
