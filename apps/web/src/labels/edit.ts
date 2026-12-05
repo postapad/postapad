@@ -1,7 +1,7 @@
 // Editor edits for labels, pure (unit-tested): insert `[name]` at the caret, resolve / unresolve the label at the
 // caret. Offsets are line-view offsets ("\n" separated, as EditorAdapter.getLineView()). Resolving only adds a `~~`
 // pair around the label and unresolving only removes exactly that pair (core's resolveLabel / unresolveLabel decide
-// what is safe), so nothing else in the note changes and nothing is ever deleted (I-7).
+// what is safe), so nothing else in the note changes and nothing is ever deleted.
 import { findLabelMatches, parseNote, resolveLabel, unresolveLabel } from "@postapad/core";
 import type { FormatEdit } from "../editor/formatting";
 
