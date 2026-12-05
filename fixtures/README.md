@@ -52,7 +52,7 @@ Operations are pure, primitive edits of the file text. They never bump `updated`
 | `set` | `key`, `value` | Set a known key per FORMAT.md 3.4: replace that key's line(s) in place, or insert a new line after the closest preceding present key in canonical order. A value that is "removed when default" (`topics: []`, `color: "yellow"`, `shape: "square"`, `code: false`, `pinned`/`archived: false`) removes the key instead. `id` and `postapad` are not set by this op. |
 | `remove` | `key` | Remove the key's line(s) only. |
 | `adopt` | `id`, `created`, `updated` | First edit of an unadopted note (FORMAT.md 4): add `id`, `created`, `updated` and `postapad: 1`, in that order, with `set` placement rules; insert a new frontmatter block at the top (after a BOM) when there is none. |
-| `create` | `meta`, `body` | New note: frontmatter in canonical key order with the keys of `meta` that have a non-default value plus `postapad: 1`, LF line endings, then `body` directly after the closing `---`. Only valid with `input: null`. |
+| `create` | `meta`, `body` | New note: frontmatter in canonical key order with the keys of `meta` that have a non-default value plus `postapad: 1`, LF line endings, then `body` verbatim directly after the closing `---` line (no line-ending conversion, no final newline added). Only valid with `input: null`. |
 | `toggleCheckbox` | `index` | Toggle the n-th task list item (0-based, code excluded): write a space or a lower-case `x`. |
 | `resolveLabel` | `index` | Wrap the n-th label in `~~`. A label that is already resolved stays unchanged. |
 | `unresolveLabel` | `index` | Remove a `~~` pair that wraps exactly the n-th label. A label resolved by a wider strikethrough stays unchanged. |

@@ -561,6 +561,68 @@
         }
       ],
       "output": "edit/create-defaults-omitted.out.md"
+    },
+    {
+      "id": "comments-set-title",
+      "purpose": "A quoted old value ends at its closing quote; the separator, the whitespace before the comment and the comment are kept.",
+      "spec": "3.4",
+      "input": "edit/comments.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Plan: B"
+        }
+      ],
+      "output": "edit/comments-set-title.out.md"
+    },
+    {
+      "id": "comments-set-topics",
+      "purpose": "A tab before a trailing comment is kept verbatim.",
+      "spec": "3.4",
+      "input": "edit/comments.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "topics",
+          "value": [
+            "c"
+          ]
+        }
+      ],
+      "output": "edit/comments-set-topics.out.md"
+    },
+    {
+      "id": "comments-set-color-empty",
+      "purpose": "An empty value gets `key: value`; the old whitespace and comment follow.",
+      "spec": "3.4",
+      "input": "edit/comments.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "color",
+          "value": "teal"
+        }
+      ],
+      "output": "edit/comments-set-color-empty.out.md"
+    },
+    {
+      "id": "create-body-no-final-newline",
+      "purpose": "The body is written verbatim: no final newline is added.",
+      "spec": "2.2",
+      "input": null,
+      "ops": [
+        {
+          "op": "create",
+          "meta": {
+            "id": "01JFE6D7E8F9G0H1J2K3M4N5P6",
+            "created": "2026-12-06T11:00:00+09:00",
+            "updated": "2026-12-06T11:00:00+09:00"
+          },
+          "body": "Draft"
+        }
+      ],
+      "output": "edit/create-body-no-final-newline.out.md"
     }
   ],
   "yamlScalars": [
@@ -935,6 +997,241 @@
       "yaml": "\"회의: 다음 주\""
     },
     {
+      "id": "plain-mixed-case-yes",
+      "context": "string",
+      "value": "yES",
+      "yaml": "yES",
+      "note": "Not a YAML 1.1 boolean spelling"
+    },
+    {
+      "id": "plain-starts-with-yes",
+      "context": "string",
+      "value": "yes please",
+      "yaml": "yes please"
+    },
+    {
+      "id": "plain-digits-then-words",
+      "context": "string",
+      "value": "2026 plans",
+      "yaml": "2026 plans"
+    },
+    {
+      "id": "plain-date-then-words",
+      "context": "string",
+      "value": "2026-12-05 meeting",
+      "yaml": "2026-12-05 meeting",
+      "note": "Not a YAML 1.1 timestamp"
+    },
+    {
+      "id": "plain-inner-nbsp",
+      "context": "string",
+      "value": "a b",
+      "yaml": "a b"
+    },
+    {
+      "id": "plain-inner-zero-width-space",
+      "context": "string",
+      "value": "a​b",
+      "yaml": "a​b",
+      "note": "U+200B is not whitespace"
+    },
+    {
+      "id": "quote-y",
+      "context": "string",
+      "value": "y",
+      "yaml": "\"y\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-n-capital",
+      "context": "string",
+      "value": "N",
+      "yaml": "\"N\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-yes-upper",
+      "context": "string",
+      "value": "YES",
+      "yaml": "\"YES\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-on-capital",
+      "context": "string",
+      "value": "On",
+      "yaml": "\"On\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-merge-key",
+      "context": "string",
+      "value": "<<",
+      "yaml": "\"<<\"",
+      "note": "YAML 1.1 merge"
+    },
+    {
+      "id": "quote-value-key",
+      "context": "string",
+      "value": "=",
+      "yaml": "\"=\"",
+      "note": "YAML 1.1 value"
+    },
+    {
+      "id": "quote-version-string",
+      "context": "string",
+      "value": "1.2.3",
+      "yaml": "\"1.2.3\"",
+      "note": "YAML 1.1 float pattern"
+    },
+    {
+      "id": "quote-single-dot",
+      "context": "string",
+      "value": ".",
+      "yaml": "\".\"",
+      "note": "YAML 1.1 float pattern"
+    },
+    {
+      "id": "quote-date-space-time",
+      "context": "string",
+      "value": "2026-12-05 13:20:00",
+      "yaml": "\"2026-12-05 13:20:00\"",
+      "note": "YAML 1.1 timestamp"
+    },
+    {
+      "id": "quote-trailing-colon",
+      "context": "string",
+      "value": "Note:",
+      "yaml": "\"Note:\"",
+      "note": "Would read as a mapping key"
+    },
+    {
+      "id": "quote-trailing-colon-korean",
+      "context": "string",
+      "value": "할 일:",
+      "yaml": "\"할 일:\""
+    },
+    {
+      "id": "quote-leading-nbsp",
+      "context": "string",
+      "value": " x",
+      "yaml": "\" x\"",
+      "note": "Leading whitespace; U+00A0 is not escaped"
+    },
+    {
+      "id": "quote-trailing-ideographic-space",
+      "context": "string",
+      "value": "x　",
+      "yaml": "\"x　\"",
+      "note": "Trailing whitespace; not escaped"
+    },
+    {
+      "id": "quote-nul",
+      "context": "string",
+      "value": "a\u0000b",
+      "yaml": "\"a\\u0000b\""
+    },
+    {
+      "id": "quote-backspace",
+      "context": "string",
+      "value": "a\bb",
+      "yaml": "\"a\\bb\""
+    },
+    {
+      "id": "quote-form-feed",
+      "context": "string",
+      "value": "a\fb",
+      "yaml": "\"a\\fb\""
+    },
+    {
+      "id": "quote-carriage-return",
+      "context": "string",
+      "value": "a\rb",
+      "yaml": "\"a\\rb\""
+    },
+    {
+      "id": "quote-crlf",
+      "context": "string",
+      "value": "a\r\nb",
+      "yaml": "\"a\\r\\nb\""
+    },
+    {
+      "id": "quote-escape-char",
+      "context": "string",
+      "value": "a\u001bb",
+      "yaml": "\"a\\u001bb\"",
+      "note": "Lower-case hex"
+    },
+    {
+      "id": "quote-vertical-tab",
+      "context": "string",
+      "value": "a\u000bb",
+      "yaml": "\"a\\u000bb\""
+    },
+    {
+      "id": "quote-del",
+      "context": "string",
+      "value": "ab",
+      "yaml": "\"a\\u007fb\""
+    },
+    {
+      "id": "quote-c1-first",
+      "context": "string",
+      "value": "ab",
+      "yaml": "\"a\\u0080b\""
+    },
+    {
+      "id": "quote-next-line",
+      "context": "string",
+      "value": "ab",
+      "yaml": "\"a\\u0085b\"",
+      "note": "Line break in YAML 1.1"
+    },
+    {
+      "id": "quote-c1-last",
+      "context": "string",
+      "value": "ab",
+      "yaml": "\"a\\u009fb\""
+    },
+    {
+      "id": "quote-line-separator",
+      "context": "string",
+      "value": "a b",
+      "yaml": "\"a\\u2028b\"",
+      "note": "Line break in YAML 1.1"
+    },
+    {
+      "id": "quote-paragraph-separator",
+      "context": "string",
+      "value": "a b",
+      "yaml": "\"a\\u2029b\"",
+      "note": "Line break in YAML 1.1"
+    },
+    {
+      "id": "quote-bom-inside",
+      "context": "string",
+      "value": "a﻿b",
+      "yaml": "\"a\\ufeffb\""
+    },
+    {
+      "id": "quote-noncharacter",
+      "context": "string",
+      "value": "a￿b",
+      "yaml": "\"a\\uffffb\""
+    },
+    {
+      "id": "quote-slash-not-escaped",
+      "context": "string",
+      "value": "a: b/c",
+      "yaml": "\"a: b/c\""
+    },
+    {
+      "id": "quote-non-bmp-not-escaped",
+      "context": "string",
+      "value": "회의: 🎉",
+      "yaml": "\"회의: 🎉\""
+    },
+    {
       "id": "topic-plain",
       "context": "topic",
       "value": "home",
@@ -981,6 +1278,24 @@
       "context": "topic",
       "value": "yes",
       "yaml": "\"yes\""
+    },
+    {
+      "id": "topic-trailing-colon",
+      "context": "topic",
+      "value": "a:",
+      "yaml": "\"a:\""
+    },
+    {
+      "id": "topic-no",
+      "context": "topic",
+      "value": "no",
+      "yaml": "\"no\""
+    },
+    {
+      "id": "topic-line-separator",
+      "context": "topic",
+      "value": "a b",
+      "yaml": "\"a\\u2028b\""
     }
   ],
   "sanitize": [
@@ -1154,6 +1469,109 @@
       "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaézz",
       "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéz",
       "note": "NFC makes é 2 bytes before cutting"
+    },
+    {
+      "id": "tab-to-space",
+      "title": "a\tb",
+      "stem": "a b",
+      "note": "Whitespace becomes a space, not `-`"
+    },
+    {
+      "id": "line-breaks-to-space",
+      "title": "a\r\nb\nc",
+      "stem": "a b c",
+      "note": "CR LF is one run"
+    },
+    {
+      "id": "vt-ff-to-space",
+      "title": "a\u000b\fb",
+      "stem": "a b"
+    },
+    {
+      "id": "next-line-to-space",
+      "title": "ab",
+      "stem": "a b",
+      "note": "U+0085 is whitespace, not `-`"
+    },
+    {
+      "id": "line-separator-to-space",
+      "title": "a b c",
+      "stem": "a b c"
+    },
+    {
+      "id": "all-unicode-spaces",
+      "title": "a\t\n\u000b\f\r                  　b",
+      "stem": "a b",
+      "note": "All 25 whitespace characters form one run"
+    },
+    {
+      "id": "tab-between-forbidden",
+      "title": "a:\tb",
+      "stem": "a- b"
+    },
+    {
+      "id": "controls-around-tab",
+      "title": "a\u0001\t\u0002b",
+      "stem": "a- -b",
+      "note": "Whitespace splits the control runs"
+    },
+    {
+      "id": "c1-controls",
+      "title": "ab",
+      "stem": "a-b"
+    },
+    {
+      "id": "leading-tab-trimmed",
+      "title": "\tPlan\n",
+      "stem": "Plan"
+    },
+    {
+      "id": "zero-width-space-kept",
+      "title": "a​b",
+      "stem": "a​b",
+      "note": "U+200B is not whitespace"
+    },
+    {
+      "id": "bom-char-kept",
+      "title": "a﻿b",
+      "stem": "a﻿b",
+      "note": "U+FEFF is not whitespace"
+    },
+    {
+      "id": "cut-exact-100",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaé",
+      "note": "Exactly 100 bytes: nothing cut"
+    },
+    {
+      "id": "cut-emoji-zwj-sequence",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👨‍👩‍👧",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "note": "18-byte cluster dropped whole"
+    },
+    {
+      "id": "cut-flag-pair",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🇰🇷",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "note": "Regional indicator pair dropped whole"
+    },
+    {
+      "id": "cut-variation-sequence",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa❤️",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "note": "Base and U+FE0F dropped together"
+    },
+    {
+      "id": "cut-old-hangul-jamo",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaᄀᆞ",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "note": "L+V jamo that NFC cannot compose stay one cluster"
+    },
+    {
+      "id": "cut-single-long-cluster",
+      "title": "x́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́",
+      "stem": "x́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́",
+      "note": "First cluster over 100 bytes: cut at a character boundary"
     }
   ],
   "filenames": [
@@ -1368,6 +1786,51 @@
       ],
       "own": "Old.md",
       "result": "Plan (2).md"
+    },
+    {
+      "id": "fold-sharp-s",
+      "name": "Straße.md",
+      "existing": [
+        "STRASSE.md"
+      ],
+      "result": "Straße (2).md",
+      "note": "ß upper-cases to SS"
+    },
+    {
+      "id": "capital-sharp-s-not-ss",
+      "name": "STRAẞE.md",
+      "existing": [
+        "strasse.md"
+      ],
+      "result": "STRAẞE.md",
+      "note": "Upper then lower: ẞ becomes ß, which is not ss"
+    },
+    {
+      "id": "fold-ligature",
+      "name": "ﬁle.md",
+      "existing": [
+        "FILE.md"
+      ],
+      "result": "ﬁle (2).md",
+      "note": "U+FB01 upper-cases to FI; NFC keeps it"
+    },
+    {
+      "id": "dotless-i",
+      "name": "I.md",
+      "existing": [
+        "ı.md"
+      ],
+      "result": "I (2).md",
+      "note": "Upper case of ı is I"
+    },
+    {
+      "id": "final-sigma",
+      "name": "ΟΔΟΣ.md",
+      "existing": [
+        "οδοσ.md"
+      ],
+      "result": "ΟΔΟΣ (2).md",
+      "note": "Equal in upper case, so equal after lower-casing"
     }
   ]
 }

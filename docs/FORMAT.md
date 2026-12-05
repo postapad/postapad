@@ -6,6 +6,13 @@ Test data for this contract lives in [`fixtures/format/`](../fixtures/format/REA
 
 Key words: **must** = required for a valid writer/reader; **should** = recommended.
 
+Terms used throughout:
+
+- **Character** means a Unicode code point (scalar value). Byte counts are UTF-8 bytes.
+- **Whitespace** means exactly the 25 Unicode `White_Space` characters: U+0009–U+000D (tab, line feed, vertical tab, form feed, carriage return), U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000. Nothing else is whitespace; in particular U+180E, U+200B (zero width space) and U+FEFF are not. **Trimming** removes whitespace at both ends. A **blank** line contains only whitespace.
+- **Control characters** are general category `Cc`: U+0000–U+001F and U+007F–U+009F.
+- **Case folding** means converting to upper case and then to lower case with the Unicode default full case mappings, independent of locale (`UnicodeData.txt` plus the unconditional `SpecialCasing.txt` mappings, with the `Final_Sigma` rule when lower-casing). This is JavaScript `toUpperCase().toLowerCase()` and Rust `to_uppercase().to_lowercase()`. It maps `ß` and `SS` to `ss`, `ﬁ` to `fi`, and `I`, `i` and the dotless `ı` all to `i` (NTFS compares names in upper case, where `ı` and `I` are one name). `ẞ` (U+1E9E) becomes `ß`, so it does not match `ss`. Because the result only depends on the upper-case string, it treats at least the names as equal that an upper-casing file system does.
+
 ## 1. Summary
 
 - One note = one UTF-8 Markdown file (`.md`).
@@ -21,7 +28,7 @@ created: 2026-12-05T13:20:00+09:00
 updated: 2026-12-05T14:02:11+09:00
 title: Shopping ideas
 topics: [home, weekend]
-color: yellow
+color: teal
 postapad: 1
 ---
 # Shopping ideas
@@ -55,8 +62,8 @@ A note file is, byte for byte:
 - LF, CRLF and lone CR all count as line endings when reading.
 - Existing line endings are kept exactly, including mixed endings in one file.
 - Lines that Postapad inserts into an existing file (a new frontmatter key, a new frontmatter block) use the same ending as the **first line ending in the file**; LF if the file has none.
-- New files are written with LF.
-- A missing final newline is kept as missing. New files end with a newline.
+- The frontmatter of a new file is written with LF. The body of a new note is written exactly as given (for example the text typed or imported): line endings are not converted.
+- A missing final newline is kept as missing. Postapad never adds or removes a final newline, also not in the body of a new note: a new note whose body does not end with a line ending is a file without a final newline. (A new note with an empty body ends with the closing `---` and its LF.)
 
 ### 2.3 Round-trip guarantee
 
@@ -93,7 +100,9 @@ After recognition, the YAML text is read with **YAML 1.2, core schema**:
 | --- | --- | --- |
 | Empty or only comments/whitespace | valid, no keys | Normal. |
 | A mapping with unique keys | valid | Normal. |
-| Anything else (parse error, list, scalar, duplicate keys) | invalid | The block is kept byte-exact and shown as part of the text. Metadata is treated as absent; the derived title (§3.5) comes from the body after the block. Postapad does not add an `id` or any key to this file until the user fixes the YAML. Body edits are still saved. |
+| Anything else (parse error, list, scalar, duplicate keys, or outside the subset below) | invalid | The block is kept byte-exact and shown as part of the text. Metadata is treated as absent; the derived title (§3.5) comes from the body after the block. Postapad does not add an `id` or any key to this file until the user fixes the YAML. Body edits are still saved. |
+
+Postapad reads a subset of YAML. These are treated as **invalid** frontmatter even where they are valid YAML, which is the safe direction (the block is kept and never adopted or rewritten): a top-level mapping that is indented or written in flow style (`{title: x}`); explicit keys (`? key`); keys written as flow collections (`[a, b]: x`); a `...` line inside the block; tabs used for indentation. Anchors, tags and aliases are accepted; a known key whose value uses one is an invalid value (§3.3). Values of unknown keys are checked only for being well-formed, never for their type.
 
 ### 3.3 Known keys
 
@@ -124,16 +133,37 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
 
 - **New frontmatter** (new note, or first edit of a note without one) is written in this canonical key order, with only the keys that have a value:
   `id`, `created`, `updated`, `title`, `topics`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `postapad`.
-  A new note gets at least `id`, `created`, `updated`, `postapad`. The body follows the closing `---` line directly (no blank line is added).
+  A new note gets at least `id`, `created`, `updated`, `postapad`. The body follows the closing `---` line directly (no blank line is added) and is written verbatim (§2.2).
 - **Existing frontmatter is edited in place**, never regenerated:
-  - changing a value replaces only that key's line(s); a trailing `# comment` on a single-line value is kept;
+  - changing a value replaces only that key's line(s);
+  - a single-line value's line is: the key as written, `:`, separating whitespace, the value, optionally whitespace plus a `# comment`, and the line ending. Changing the value replaces only the value text; the key, the separating whitespace, the whitespace before the comment (spaces or tabs, any amount), the comment and the line ending are kept byte for byte. If the old value is empty (`color:   # later`), the line becomes `key: ` + the new value + the old whitespace and comment (`color: teal   # later`). The value of a quoted scalar ends at its closing quote, so `"Plan #1"` is a value, not a comment;
   - a new key is inserted after the closest preceding key in canonical order that is present, or as the first line if none is;
-  - removing a key removes only its line(s).
-  - A key's lines are its top-level `key:` line plus the directly following lines that are indented, blank, or start with `-` (a block list written in column 1), up to and including the last such non-blank line. Trailing blank lines and comment lines starting in column 1 belong to no key and are kept.
+  - removing a key removes only its line(s);
+  - a replaced line keeps its own line ending; an inserted line uses the file's first line ending (§2.2).
+  - A key's lines are its top-level `key:` line plus the directly following lines that are indented, blank, comment lines (also in column 1), or block list items written in column 1 (`-` alone or followed by a space or tab; `-key:` is not a list item), up to and including the last **value line**: a line that is neither blank nor a comment. A line inside a block scalar (`|`, `>`) is a value line even if it starts with `#`. So a comment line between two value lines belongs to the key; blank and comment lines after the last value line belong to no key and are kept when the key is changed or removed.
 - **Unknown keys**, comments, blank lines, quoting style and key order are kept byte-exact.
 - `id`, `created`, `updated`, booleans and `postapad` are always written plain (`created: 2026-12-05T13:20:00+09:00`, `pinned: true`).
-- Strings (`title`, `source`, a `code` language, each topic) are written as YAML plain scalars when that is unambiguous, otherwise as double-quoted strings with JSON-style escapes. A string is quoted if it is empty, has leading or trailing spaces, contains `: `, ` #`, a line break or a control character, starts with a YAML indicator character (`-?:,[]{}#&*!|>'"%@` or backtick), or would read as anything other than a string under YAML 1.2 core **or** YAML 1.1 (so `yes`, `off`, `null`, `~`, `12`, `1e3`, `2026-12-05` are quoted). A topic is also quoted if it contains `,`, `[`, `]`, `{` or `}`.
-- `topics` is written in flow style: `topics: [home, "weekend: maybe"]`. Block-style lists written by other tools are read and, if untouched, kept.
+- Strings (`title`, `source`, a `code` language, each topic) are written as YAML plain scalars unless one of the rules below applies; then they are written double-quoted. The result is always valid YAML 1.2 and YAML 1.1 and reads back as the same string. A string is quoted if:
+  1. it is empty;
+  2. its first or last character is whitespace (any of the 25, for example a leading U+00A0);
+  3. it contains a character that is escaped (below), for example a tab, a line break, U+0085, U+2028 or U+2029;
+  4. it starts with a YAML indicator character: `-` `?` `:` `,` `[` `]` `{` `}` `#` `&` `*` `!` `|` `>` `'` `"` `%` `@` or backtick;
+  5. it contains `: ` or ` #`, or ends with `:` (`Note:` would read as a mapping key);
+  6. the whole string matches one of these patterns (YAML 1.2 core schema plus the YAML 1.1 types; matching is case-sensitive unless a pattern lists the variants):
+
+     | Reads as | Patterns |
+     | --- | --- |
+     | null | `~`, `null`, `Null`, `NULL` |
+     | boolean | `true` `True` `TRUE` `false` `False` `FALSE` `yes` `Yes` `YES` `no` `No` `NO` `on` `On` `ON` `off` `Off` `OFF` `y` `Y` `n` `N` |
+     | integer | `[-+]?[0-9]+`, `0o[0-7]+`, `0x[0-9a-fA-F]+`, `[-+]?0b[01_]+`, `[-+]?0[0-7_]+`, `[-+]?(0\|[1-9][0-9_]*)`, `[-+]?0x[0-9a-fA-F_]+`, `[-+]?[1-9][0-9_]*(:[0-5]?[0-9])+` |
+     | float | `[-+]?(\.[0-9]+\|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?`, `[-+]?([0-9][0-9_]*)?\.[0-9.]*([eE][-+][0-9]+)?`, `[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+\.[0-9_]*`, `[-+]?\.(inf\|Inf\|INF)`, `\.(nan\|NaN\|NAN)` |
+     | timestamp | `[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(([Tt]\|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(\.[0-9]*)?([ \t]*(Z\|[-+][0-9]{1,2}(:[0-9]{2})?))?)?` |
+     | merge, value | `<<`, `=` |
+
+     So `yes`, `y`, `off`, `null`, `~`, `12`, `1_000`, `12:30`, `1e3`, `1.2.3`, `.`, `2026-12-05` are quoted; `yES`, `yes please`, `50%`, `2026 plans` and `2026-12-05 meeting` are not;
+  7. for a topic only: it contains `,`, `[`, `]`, `{` or `}`.
+- A double-quoted string is `"`, the string with these escapes, `"`. `"` is written `\"` and `\` is written `\\`. U+0008, U+0009, U+000A, U+000C and U+000D are written `\b`, `\t`, `\n`, `\f`, `\r`. Every other control character (U+0000–U+001F, U+007F–U+009F, including U+0085) and U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF are written `\u` plus four **lower-case** hex digits (`\u001b`, `\u0085`, ` `). Every other character, including `/`, non-ASCII text, whitespace such as U+00A0 and characters outside the BMP, is written as is. (This is JSON string escaping plus the extra `\u` escapes; all of them are valid in YAML 1.1 and 1.2.) An unpaired surrogate, possible only in a UTF-16 string in memory, is written as U+FFFD.
+- `topics` is written in flow style: `topics: [home, "weekend: maybe"]`, elements separated by `, `. Block-style lists written by other tools are read and, if untouched, kept.
 
 ### 3.5 Derived title
 
@@ -201,16 +231,16 @@ The vault setting *file naming* picks one strategy:
 **Sanitizing** a title into a file name stem (same rules on every OS, so a vault can move between them):
 
 1. Normalize to NFC.
-2. Replace each run of the characters `< > : " / \ | ? *` and control characters (U+0000–U+001F, U+007F) with `-`.
-3. Replace each run of whitespace (including line breaks) with one space.
-4. Trim leading and trailing spaces and dots.
-5. Cut to at most 100 UTF-8 bytes without splitting a character or a combining sequence, then trim trailing spaces and dots again.
+2. Replace each run of whitespace (see Terms, including tabs and line breaks such as CR LF, U+0085 and U+2028) with one space (U+0020).
+3. Replace each run of the characters `< > : " / \ | ? *` and the control characters that are not whitespace (U+0000–U+0008, U+000E–U+001F, U+007F–U+0084, U+0086–U+009F) with one `-`. Steps 2 and 3 touch disjoint sets of characters, so their order does not matter: `a:\tb` gives `a- b`. Other invisible characters (general category `Cf`, such as U+200B, U+200D and U+FEFF) are kept.
+4. Trim leading and trailing spaces (U+0020) and dots (U+002E).
+5. If the result is longer than 100 UTF-8 bytes, keep the longest prefix that consists of whole **extended grapheme clusters** (Unicode UAX #29) and is at most 100 bytes, so a base letter is never separated from its combining marks, an emoji ZWJ sequence, flag pair or variation sequence is kept whole or dropped whole, and old Hangul jamo sequences stay together. If even the first cluster is longer than 100 bytes, keep the longest prefix of whole characters that fits instead. Then trim trailing spaces and dots again. (The corpus only uses sequences whose segmentation has not changed since Unicode 11.)
 6. If the part before the first `.` (the whole result when there is none) is a Windows reserved name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, any case), insert `_` right after that part: `con` → `con_`, `NUL.old` → `NUL_.old`. (Windows treats `NUL.old.md` as the device `NUL`.)
 7. If the result is empty, use `Untitled`.
 
 Hangul and other scripts are kept as they are. Folder names that Postapad creates are sanitized the same way.
 
-**Collisions**: names in one folder are compared after NFC normalization and case folding (Windows and macOS file systems usually ignore case). On a collision the stem gets ` (2)`, ` (3)`, ... before `.md`. A note's own current file does not count as a collision when it is renamed.
+**Collisions**: two whole file names (extension included) in one folder collide when they are equal after NFC normalization, case folding (see Terms: `Straße.md` and `STRASSE.md` collide, and so do `I.md` and `ı.md`) and NFC normalization again. Windows and macOS file systems usually ignore case; the rule errs on the side of treating names as equal, which only costs a suffix, never an overwritten file. On a collision the stem gets ` (2)`, ` (3)`, ... before `.md`. A note's own current file does not count as a collision when it is renamed.
 
 File names never depend on the UI language: `Untitled` and the patterns above are fixed.
 
@@ -256,7 +286,8 @@ Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` i
 
 - A Markdown file from another app that starts with a thematic break `---` and has another `---` line later is read as having frontmatter (the same rule other frontmatter tools use). If that block is not a YAML mapping it is treated as invalid frontmatter (§3.2): kept and shown, never adopted automatically.
 - When Postapad changes a multi-line value of a known key, comments inside that value are not kept.
-- A YAML document-end marker `...` does not close the frontmatter.
+- A YAML document-end marker `...` does not close the frontmatter; a `...` line inside it makes the frontmatter invalid (§3.2).
+- Postapad reads a YAML subset (§3.2): rarer valid YAML layouts are treated as invalid frontmatter, which is kept but not adopted or edited.
 - File names are cut at 100 bytes; very long titles are only fully visible in the note itself.
 
 ## Appendix A. Test corpus

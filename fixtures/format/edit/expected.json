@@ -77,6 +77,21 @@
       "invalidKeys": [],
       "readOnly": null,
       "displayTitle": "Just one line"
+    },
+    {
+      "file": "comments.md",
+      "purpose": "Single-line values with trailing comments: a quoted value containing ` #`, a tab before a comment, an empty value (an invalid `color`) followed by a comment, two spaces after a colon.",
+      "frontmatter": "valid",
+      "id": "01JFE5C6D7E8F9G0H1J2K3M4N5",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 4, "yaml": 198, "close": 4, "body": 7 },
+      "unknownKeys": [],
+      "invalidKeys": ["color"],
+      "readOnly": null,
+      "displayTitle": "Plan #1",
+      "topics": ["a", "b"]
     }
   ]
 }
