@@ -27,6 +27,7 @@ export function useIoState(): IoState {
   useEffect(() => {
     const fn = () => setN((n) => n + 1);
     listeners.add(fn);
+    fn(); // an update may have landed between the render and this subscription
     return () => void listeners.delete(fn);
   }, []);
   return state;

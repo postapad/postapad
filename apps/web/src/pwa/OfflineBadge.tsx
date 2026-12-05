@@ -8,8 +8,9 @@ export function OfflineBadge() {
   useLang();
   const [state, setState] = useState(getOfflineState());
   useEffect(() => {
-    setState(getOfflineState());
-    return subscribeOffline(() => setState(getOfflineState()));
+    const off = subscribeOffline(() => setState(getOfflineState()));
+    setState(getOfflineState()); // the state may have changed between the first render and this subscription
+    return off;
   }, []);
   if (state.phase === "preparing") {
     return (

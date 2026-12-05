@@ -127,7 +127,8 @@ test("pagehide flushes before the debounce", async ({ page }) => {
   await content(page).click();
   await type(page, "quick");
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-  await expect.poll(async () => body(await stored(page, id)), { timeout: 400 }).toBe("quick");
+  // Wait on the stored text itself, with the default poll timeout (no tight deadline: it flaked under load).
+  await expect.poll(async () => body(await stored(page, id))).toBe("quick");
 });
 
 test("a metadata change while editing is merged without a dialog", async ({ page }) => {

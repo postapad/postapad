@@ -15,6 +15,7 @@ export function useLabelsDialogOpen(): boolean {
   useEffect(() => {
     const fn = () => setV(open);
     listeners.add(fn);
+    fn(); // an update may have landed between the render and this subscription
     return () => void listeners.delete(fn);
   }, []);
   return v;

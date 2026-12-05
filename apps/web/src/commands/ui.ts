@@ -25,6 +25,7 @@ export function usePaletteOpen(): boolean {
   useEffect(() => {
     const fn = () => setN((n) => n + 1);
     listeners.add(fn);
+    fn(); // an update may have landed between the render and this subscription
     return () => void listeners.delete(fn);
   }, []);
   return paletteOpen;
@@ -35,6 +36,7 @@ export function useShortcutsOpen(): boolean {
   useEffect(() => {
     const fn = () => setV(shortcutsOpen);
     listeners.add(fn);
+    fn(); // an update may have landed between the render and this subscription
     return () => void listeners.delete(fn);
   }, []);
   return v;
