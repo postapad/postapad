@@ -2,12 +2,13 @@
 // as /sw.js. Plain classic script: no imports, no bundler, no version or commit inside.
 //
 // Rules (shared origin with other apps):
-// - Only names prefixed "postapad-" are ever created or deleted here.
+// - Only names prefixed "postapad-" are ever created here, and only this worker's own release caches
+//   ("postapad-" + 16 hex) are ever deleted, so other postapad-* caches (e.g. future runtime caches) survive.
 // - Never call the global caches.match(); always open our own cache and match inside it.
 // - Only same-origin GET requests under the registration scope are handled.
 const CACHE_NAME = "__CACHE_NAME__";
 const PRECACHE = /** @type {string[]} */ ("__PRECACHE__");
-const PREFIX = "postapad-";
+const OWN_CACHE = /^postapad-[0-9a-f]{16}$/; // matches the names vite-plugin-pwa.ts generates
 const MSG = "postapad:sw";
 
 const scopeUrl = new URL(self.registration.scope);
@@ -60,7 +61,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
-        if (name.startsWith(PREFIX) && name !== CACHE_NAME) await caches.delete(name);
+        if (OWN_CACHE.test(name) && name !== CACHE_NAME) await caches.delete(name);
       }
       await self.clients.claim();
       if (await isComplete()) {
