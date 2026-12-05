@@ -14,6 +14,7 @@ import {
   REQUIRED_WRITE_KEYS,
   ULID_LENGTH,
   ULID_PATTERN,
+  isDateTime,
   collisionSuffix,
 } from "./index";
 
@@ -57,6 +58,29 @@ describe("format v1 constants", () => {
     expect(DATE_TIME_PATTERN.test("2026-12-05T04:20:00.123Z")).toBe(true);
     expect(DATE_TIME_PATTERN.test("2026-12-05T13:20:00")).toBe(false);
     expect(DATE_TIME_PATTERN.test("2026-12-05")).toBe(false);
+  });
+
+  it("accepts only real calendar date-times", () => {
+    expect(isDateTime("2026-12-05T13:20:00+09:00")).toBe(true);
+    expect(isDateTime("2028-02-29T23:59:60-23:59")).toBe(true);
+    expect(isDateTime("2000-02-29T00:00:00Z")).toBe(true);
+    for (const bad of [
+      "2026-02-30T10:00:00+09:00",
+      "2027-02-29T00:00:00Z",
+      "1900-02-29T00:00:00Z",
+      "2026-04-31T00:00:00Z",
+      "2026-13-01T00:00:00Z",
+      "2026-00-10T00:00:00Z",
+      "2026-12-00T00:00:00Z",
+      "2026-12-05T24:00:00Z",
+      "2026-12-05T13:60:00Z",
+      "2026-12-05T13:20:61Z",
+      "2026-12-05T13:20:00+24:00",
+      "2026-12-05T13:20:00+09:60",
+    ]) {
+      expect(isDateTime(bad), bad).toBe(false);
+    }
+    expect(isDateTime(null)).toBe(false);
   });
 
   it("finds forbidden file name characters but not Hangul", () => {

@@ -537,7 +537,7 @@
     },
     {
       "file": "surrogate-escape.md",
-      "purpose": "A surrogate pair written as two u-escapes in a double-quoted title reads as one character (JSON-compatible YAML).",
+      "purpose": "A surrogate pair written as two `\\u` escapes in a double-quoted title reads as one character, as in JSON (FORMAT.md 3.4).",
       "frontmatter": "valid",
       "id": null,
       "bom": false,
@@ -546,7 +546,7 @@
       "segments": {
         "bom": 0,
         "open": 4,
-        "yaml": 17,
+        "yaml": 27,
         "close": 4,
         "body": 5
       },
@@ -554,6 +554,69 @@
       "invalidKeys": [],
       "readOnly": null,
       "displayTitle": "😀 pair"
+    },
+    {
+      "file": "surrogate-escape-lone.md",
+      "purpose": "Surrogate escapes that do not form a high + low pair (a lone high, a lone low, a low before a high) read as U+FFFD; a pair written as two 8-digit `\\U` escapes is one character (FORMAT.md 3.4).",
+      "frontmatter": "valid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 65,
+        "close": 4,
+        "body": 5
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "a � b � c 😀 d ��"
+    },
+    {
+      "file": "invalid-calendar.md",
+      "purpose": "`created` on a day that does not exist (February 30) and `updated` at hour 24 have the date-time syntax but are invalid values (FORMAT.md 3.3): kept, behave as absent. The id is valid, so the note is adopted.",
+      "frontmatter": "valid",
+      "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 130,
+        "close": 4,
+        "body": 37
+      },
+      "unknownKeys": [],
+      "invalidKeys": [
+        "created",
+        "updated"
+      ],
+      "readOnly": null,
+      "displayTitle": "Calendar check"
+    },
+    {
+      "file": "title-empty-blocks.md",
+      "purpose": "Derived title (FORMAT.md 3.5): lines without title text (empty heading, closing sequence only, inline HTML only, empty task, stamp-only task) are skipped; the next line of the same list item gives the title.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 0,
+        "yaml": 0,
+        "close": 0,
+        "body": 93
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Title from the item's second line"
     },
     {
       "file": "note-links.md",

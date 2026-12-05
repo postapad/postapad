@@ -237,6 +237,17 @@ function trimEndSpaces(s: string, lf = false): string {
 // ---------------------------------------------------------------------------
 // Quoted scalars
 
+/** A `\uXXXX` or `\UXXXXXXXX` escape at `i` that is a low surrogate: its value and end. */
+function lowSurrogateEscape(s: string, i: number): { value: number; end: number } | null {
+  if (s[i] !== "\\") return null;
+  const len = s[i + 1] === "u" ? 4 : s[i + 1] === "U" ? 8 : 0;
+  if (len === 0) return null;
+  const hex = s.slice(i + 2, i + 2 + len);
+  if (!new RegExp(`^[0-9a-fA-F]{${len}}$`).test(hex)) return null;
+  const value = Number.parseInt(hex, 16);
+  return value >= 0xdc00 && value < 0xe000 ? { value, end: i + 2 + len } : null;
+}
+
 /** Reads a double-quoted scalar starting at `pos` (the opening quote). */
 function readDoubleQuoted(s: string, pos: number): { text: string; end: number } {
   let out = "";
@@ -283,8 +294,20 @@ function readDoubleQuoted(s: string, pos: number): { text: string; end: number }
         fail("bad escape in double-quoted scalar");
       const cp = Number.parseInt(hex, 16);
       if (cp > 0x10ffff) fail("bad code point in double-quoted scalar");
-      out += String.fromCodePoint(cp);
       i += 2 + len;
+      if (cp >= 0xd800 && cp < 0xe000) {
+        // A high surrogate escape directly followed by a low one is one character (as JSON
+        // writes it); any other surrogate escape is U+FFFD, as in the Rust twin (§3.4).
+        const low = cp < 0xdc00 ? lowSurrogateEscape(s, i) : null;
+        if (low === null) {
+          out += "�";
+          continue;
+        }
+        out += String.fromCodePoint(0x10000 + ((cp - 0xd800) << 10) + (low.value - 0xdc00));
+        i = low.end;
+        continue;
+      }
+      out += String.fromCodePoint(cp);
       continue;
     }
     if (c === "\n") {

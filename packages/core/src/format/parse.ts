@@ -2,7 +2,7 @@
 // `serializeNote(parseNote(f).source) === f` for every string `f` (§2.3).
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
-import { BOM, DATE_TIME_PATTERN, FORMAT_VERSION, NOTE_KEYS } from "./constants";
+import { BOM, FORMAT_VERSION, NOTE_KEYS, isDateTime } from "./constants";
 import { firstLineEnding, hasFinalLineEnding, splitLines, trimWhitespace } from "./lines";
 import type {
   FrontmatterSource,
@@ -150,7 +150,7 @@ function validateKnown(key: NoteKey, node: YamlNode): Validated {
     case "created":
     case "updated": {
       const s = str(node);
-      return s !== null && DATE_TIME_PATTERN.test(s) ? { ok: true, value: s } : INVALID;
+      return isDateTime(s) ? { ok: true, value: s } : INVALID;
     }
     case "title":
     case "color":

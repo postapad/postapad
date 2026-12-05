@@ -331,6 +331,14 @@ describe("quoting with Unicode whitespace and special characters (§3.4)", () =>
     expect(formatYamlString("a\u001bb")).toBe('"a\\u001bb"');
   });
 
+  it("reads surrogate escapes: a high + low pair is one character, any other is U+FFFD", () => {
+    const title = (v: string) => parseNote(`---\ntitle: "${v}"\n---\n`).metadata.known.title;
+    expect(title("\\ud83d\\ude00 x")).toBe("\u{1F600} x");
+    expect(title("\\U0000D83D\\U0000DE00")).toBe("\u{1F600}");
+    expect(title("\\uD83D")).toBe("\uFFFD");
+    expect(title("\\ude00\\ud83d x\\ud83d\\n")).toBe("\uFFFD\uFFFD x\uFFFD\n");
+  });
+
   it("writes unpaired surrogates as U+FFFD", () => {
     expect(formatYamlString("a\ud800b")).toBe("a�b");
     expect(formatYamlString("\udc00")).toBe("�");

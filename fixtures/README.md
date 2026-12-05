@@ -40,7 +40,7 @@ All `.md` files are byte-exact (`.gitattributes`: `fixtures/** -text`). Edit the
 | `edits` | metadata edits, adoption, creation, checkbox toggle, label resolve/unresolve and rename | Applying `ops` in order to `input` gives exactly the bytes of `output`, or the first op that is refused gives `error` and nothing is written. `output` equal to `input` means nothing changes. |
 | `yamlScalars` | value quoting (FORMAT.md 3.4) | Writing `value` gives exactly `yaml`: after `key: ` for `context: "string"` (title, source, code language), or as one element of a flow-style `topics` list for `context: "topic"`. |
 | `sanitize` | title → file name stem (5.3) | Sanitizing `title` gives `stem`. |
-| `filenames` | file name derivation (5.3) | Strategy `strategy` applied to the parse case `input` (its display title, id and `created`), or to the given `meta`, gives `name`. |
+| `filenames` | file name derivation (5.3) | Strategy `strategy` applied to the parse case `input` (its display title, id and `created`), or to the given `meta`, gives `name`. No last-modified time is given, so `date-title` without a valid `created` gives `{title}.md`. |
 | `stamps` | resolve stamps (FORMAT.md 6.4) | `reads`, `edits` and `titles` as listed in `format/README.md` (Resolve stamps). |
 | `collisions` | collision suffixes (5.3) | Placing `name` in a folder holding `existing` gives `result`. `own` is the note's own current file, which does not count as a collision. |
 

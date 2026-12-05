@@ -61,6 +61,25 @@ export const ULID_LENGTH = 26;
 export const DATE_TIME_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
+/**
+ * A valid date-time (§3.3): `DATE_TIME_PATTERN` with a real calendar date (Gregorian leap
+ * years), hour 00-23, minute 00-59, second 00-60 and an offset of at most 23:59.
+ */
+export function isDateTime(s: unknown): s is string {
+  if (typeof s !== "string" || !DATE_TIME_PATTERN.test(s)) return false;
+  const n = (from: number): number => Number(s.slice(from, from + 2));
+  const y = Number(s.slice(0, 4));
+  const m = n(5);
+  const d = n(8);
+  const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+  const days = m === 2 ? (leap ? 29 : 28) : m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31;
+  if (m < 1 || m > 12 || d < 1 || d > days || n(11) > 23 || n(14) > 59 || n(17) > 60) {
+    return false;
+  }
+  const off = s.length - 6;
+  return s.endsWith("Z") || (n(off + 1) <= 23 && n(off + 4) <= 59);
+}
+
 /** Note file extension; matched case-insensitively on read, written lower case (§5.1). */
 export const NOTE_EXTENSION = ".md";
 

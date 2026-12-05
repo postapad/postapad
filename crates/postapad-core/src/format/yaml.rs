@@ -586,17 +586,22 @@ fn simple_escape(e: u8) -> Option<char> {
     })
 }
 
-/// The value of a `\uXXXX` escape at `i` when it is a low surrogate.
-fn low_surrogate_escape(s: &str, i: usize) -> Option<u32> {
-    if at(s, i) != Some(b'\\') || at(s, i + 1) != Some(b'u') {
+/// A `\uXXXX` or `\UXXXXXXXX` escape at `i` that is a low surrogate: its value and end.
+fn low_surrogate_escape(s: &str, i: usize) -> Option<(u32, usize)> {
+    if at(s, i) != Some(b'\\') {
         return None;
     }
-    let hex = s.get(i + 2..i + 6)?;
+    let len = match at(s, i + 1) {
+        Some(b'u') => 4,
+        Some(b'U') => 8,
+        _ => return None,
+    };
+    let hex = s.get(i + 2..i + 2 + len)?;
     if !all(hex, |c| c.is_ascii_hexdigit()) {
         return None;
     }
     let v = u32::from_str_radix(hex, 16).ok()?;
-    (0xdc00..0xe000).contains(&v).then_some(v)
+    (0xdc00..0xe000).contains(&v).then_some((v, i + 2 + len))
 }
 
 /// Reads a double-quoted scalar starting at `pos` (the opening quote).
@@ -637,14 +642,14 @@ fn read_double_quoted(s: &str, pos: usize) -> R<(String, usize)> {
                 return fail("bad code point in double-quoted scalar");
             }
             i += 2 + len;
-            // A surrogate pair written as two escapes (as JSON does) is one character. A lone
-            // surrogate cannot be held in a Rust string: U+FFFD (the writer does the same).
+            // A high surrogate escape directly followed by a low one is one character (as JSON
+            // writes it); any other surrogate escape is U+FFFD (3.4), as in the TS twin.
             if (0xd800..0xdc00).contains(&cp)
-                && let Some(low) = low_surrogate_escape(s, i)
+                && let Some((low, end)) = low_surrogate_escape(s, i)
             {
                 let joined = 0x10000 + ((cp - 0xd800) << 10) + (low - 0xdc00);
                 out.push(char::from_u32(joined).unwrap_or('\u{FFFD}'));
-                i += 6;
+                i = end;
                 continue;
             }
             out.push(char::from_u32(cp).unwrap_or('\u{FFFD}'));
@@ -1536,8 +1541,12 @@ mod tests {
     fn surrogate_pair_escapes_join() {
         let (v, _) = read_double_quoted(r#""😀 x""#, 0).unwrap();
         assert_eq!(v, "\u{1F600} x");
+        let (v, _) = read_double_quoted(r#""\U0000D83D\U0000DE00""#, 0).unwrap();
+        assert_eq!(v, "\u{1F600}");
         let (v, _) = read_double_quoted(r#""\uD83D""#, 0).unwrap();
         assert_eq!(v, "\u{FFFD}");
+        let (v, _) = read_double_quoted(r#""\ude00\ud83d x\ud83d\n""#, 0).unwrap();
+        assert_eq!(v, "\u{FFFD}\u{FFFD} x\u{FFFD}\n");
     }
 
     #[test]

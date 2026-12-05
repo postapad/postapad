@@ -156,36 +156,9 @@ pub fn id8(id: &str) -> &str {
 /// a valid date-time (3.3).
 #[must_use]
 pub fn created_date(created: Option<&str>) -> Option<String> {
-    let c = created?;
-    if !is_date_time(c) {
-        return None;
-    }
-    let num = |a: usize, b: usize| c[a..b].parse::<u32>().unwrap_or(0);
-    let (y, m, d, hh, mm, ss) = (
-        num(0, 4),
-        num(5, 7),
-        num(8, 10),
-        num(11, 13),
-        num(14, 16),
-        num(17, 19),
-    );
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let days = match m {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => {
-            if leap {
-                29
-            } else {
-                28
-            }
-        }
-        _ => return None,
-    };
-    if d < 1 || d > days || hh > 23 || mm > 59 || ss > 60 {
-        return None;
-    }
-    Some(c[..10].to_string())
+    created
+        .filter(|c| is_date_time(c))
+        .map(|c| c[..10].to_string())
 }
 
 /// What a file name is derived from.
@@ -202,7 +175,8 @@ pub struct FileNameSource<'a> {
 }
 
 /// The file name (with `.md`, before any collision suffix) for a strategy (5.3). `date-title`
-/// without a valid `created` uses `modified_date`; with neither, the date part is left out.
+/// without a valid `created` uses `modified_date`; with neither, the date part and its space are
+/// left out (`{title}.md`).
 #[must_use]
 pub fn file_name_for(source: &FileNameSource<'_>, strategy: FilenameStrategy) -> String {
     let ext = NOTE_EXTENSION;

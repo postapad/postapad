@@ -145,7 +145,7 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `source` | string | Original file name when the note was created from a dropped or imported file. Base name only, no folder. | On import |
 | `postapad` | positive integer | Format version of this file (§7). | On creation or first edit |
 
-**Date-time strings** follow RFC 3339 with seconds and an explicit offset: `2026-12-05T13:20:00+09:00` or `2026-12-05T04:20:00Z`. Postapad writes whole seconds (a fraction is dropped, not rounded) and the device's local offset at that instant, as `+HH:MM` or `-HH:MM`, so a zero offset is written `+00:00`, not `Z`. A reader accepts `Z`, any offset and fractional seconds.
+**Date-time strings** follow RFC 3339 with seconds and an explicit offset: `2026-12-05T13:20:00+09:00` or `2026-12-05T04:20:00Z`. Postapad writes whole seconds (a fraction is dropped, not rounded) and the device's local offset at that instant, as `+HH:MM` or `-HH:MM`, so a zero offset is written `+00:00`, not `Z`. A reader accepts `Z`, any offset and fractional seconds. A value is a valid date-time only when it has this syntax (`YYYY-MM-DDTHH:MM:SS`, an optional `.` plus digits, then `Z` or `+HH:MM` / `-HH:MM`, ASCII digits, upper-case `T` and `Z`) **and** names a real time: the date exists in the Gregorian calendar (leap years every 4 years, except centuries not divisible by 400), the hour is 00–23, the minute 00–59, the second 00–60 (60 is a leap second, as in RFC 3339) and the offset at most 23:59. So `2026-02-30T10:00:00+09:00`, `2027-02-29T00:00:00Z` and `2026-12-05T24:00:00Z` are invalid values of `created` and `updated`.
 
 **Topics** are compared after trimming, Unicode NFC normalization and case folding; the first spelling seen is displayed. Empty strings are ignored.
 
@@ -185,14 +185,17 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
      So `yes`, `y`, `off`, `null`, `~`, `12`, `1_000`, `12:30`, `1e3`, `1.2.3`, `.`, `2026-12-05` are quoted; `yES`, `yes please`, `50%`, `2026 plans` and `2026-12-05 meeting` are not;
   7. for a topic only: it contains `,`, `[`, `]`, `{` or `}`.
 - A double-quoted string is `"`, the string with these escapes, `"`. `"` is written `\"` and `\` is written `\\`. U+0008, U+0009, U+000A, U+000C and U+000D are written `\b`, `\t`, `\n`, `\f`, `\r`. Every other control character (U+0000–U+001F, U+007F–U+009F, including U+0085) and U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF are written `\u` plus four **lower-case** hex digits (`\u001b`, `\u0085`, ` `). Every other character, including `/`, non-ASCII text, whitespace such as U+00A0 and characters outside the BMP, is written as is. (This is JSON string escaping plus the extra `\u` escapes; all of them are valid in YAML 1.1 and 1.2.) An unpaired surrogate, possible only in a UTF-16 string in memory, is written as U+FFFD.
+- **Reading surrogate escapes.** In a double-quoted scalar, a `\u` or `\U` escape of a surrogate code point (U+D800–U+DFFF) is read as a UTF-16 code unit: a high surrogate escape (D800–DBFF) directly followed by a low surrogate escape (DC00–DFFF) is one character (`"😀"` reads as U+1F600, as in JSON); every other surrogate escape (a lone half, a low before a high, a high followed by anything but a low surrogate escape) reads as U+FFFD. So a value never holds an unpaired surrogate, and readers in any language get the same string. The bytes of the file are kept as written.
 - `topics` is written in flow style: `topics: [home, "weekend: maybe"]`, elements separated by `, `. Block-style lists written by other tools are read and, if untouched, kept.
 
 ### 3.5 Derived title
 
-When `title` is absent, invalid or blank, the display title is taken from the first body block that is a heading (ATX or setext) or a paragraph, also inside lists and block quotes:
+When `title` is absent, invalid or blank, the display title is taken from the lines of headings (ATX or setext) and paragraphs, also inside lists and block quotes, in body order:
 
-1. its first line of text, with inline markup removed and trimmed (task list markers are not text; label brackets are), else
+1. the **title text** of the first such line that has any: the line with inline markup removed and trimmed (task list markers are not text; label brackets are), else
 2. `Untitled` (also for an empty body).
+
+A line without title text is skipped and the next line is tried, also the next line of the same paragraph or list item: an empty heading (`#`, or only a closing sequence such as `# #`), a heading of only inline HTML (`# <span></span>`), an empty task `- [ ] `, a task that holds only a stamp (below). Test case: `title-empty-blocks.md`.
 
 Resolve stamps (§6.4) are not title text: before inline markup is removed, every text outside code spans that has the syntax of a stamp is removed with its leading spaces and tabs, whether or not it belongs to an item (so the rule needs no label set): `- [x] buy milk ✅ 2026-12-05T14:02:11+09:00` gives `buy milk`. The spaces after a task list marker count as leading spaces here (`- [x] ✅ 2026-12-05` has no title text, like `- [ ] `), and a backslash escapes only ASCII punctuation (in `C:\ ✅ 2026-12-05` the space after the backslash starts a stamp).
 
@@ -250,7 +253,7 @@ The vault setting *file naming* picks one strategy:
 
 - `{title}` is the display title (§3.5), sanitized as below.
 - `{id8}` is the **last** 8 characters of the id (the random part).
-- `{YYYY-MM-DD}` is the date of `created` in its own written offset (if `created` is invalid: the file's last-modified date in local time).
+- `{YYYY-MM-DD}` is the date of `created` in its own written offset (if `created` is missing or invalid (§3.3): the file's last-modified date in local time; if the platform gives no last-modified time either, the date and the space after it are left out, so the name is `{title}.md`).
 - **Rename on title change** (on by default): when a note is saved with a changed display title, its file is renamed to match. T4 names never change. With the option off, a file keeps its name.
 - Postapad never reads meaning from a file name. Renaming a file outside Postapad is safe.
 
@@ -260,7 +263,7 @@ The vault setting *file naming* picks one strategy:
 2. Replace each run of whitespace (see Terms, including tabs and line breaks such as CR LF, U+0085 and U+2028) with one space (U+0020).
 3. Replace each run of the characters `< > : " / \ | ? *` and the control characters that are not whitespace (U+0000–U+0008, U+000E–U+001F, U+007F–U+0084, U+0086–U+009F) with one `-`. Steps 2 and 3 touch disjoint sets of characters, so their order does not matter: `a:\tb` gives `a- b`. Other invisible characters (general category `Cf`, such as U+200B, U+200D and U+FEFF) are kept.
 4. Trim leading and trailing spaces (U+0020) and dots (U+002E).
-5. If the result is longer than 100 UTF-8 bytes, keep the longest prefix that consists of whole **extended grapheme clusters** (Unicode UAX #29) and is at most 100 bytes, so a base letter is never separated from its combining marks, an emoji ZWJ sequence, flag pair or variation sequence is kept whole or dropped whole, and old Hangul jamo sequences stay together. If even the first cluster is longer than 100 bytes, keep the longest prefix of whole characters that fits instead. Then trim trailing spaces and dots again. (The corpus only uses sequences whose segmentation has not changed since Unicode 11.)
+5. If the result is longer than 100 UTF-8 bytes, keep the longest prefix that consists of whole **extended grapheme clusters** (Unicode UAX #29) and is at most 100 bytes, so a base letter is never separated from its combining marks, an emoji ZWJ sequence, flag pair or variation sequence is kept whole or dropped whole, and old Hangul jamo sequences stay together. If even the first cluster is longer than 100 bytes, keep the longest prefix of whole characters that fits instead. Then trim trailing spaces and dots again. (The corpus only uses sequences whose segmentation has not changed since Unicode 11.) In a note file name the cut applies to the title part `{title}` only: the date and its space, `--{id8}`, a collision suffix (below) and `.md` are added after it and are not counted, so a whole file name can be longer than 100 bytes. Nothing else is cut: the `title` value in the frontmatter and the displayed title keep their full length.
 6. If the part before the first `.` (the whole result when there is none) is a Windows reserved name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, any case), insert `_` right after that part: `con` → `con_`, `NUL.old` → `NUL_.old`. (Windows treats `NUL.old.md` as the device `NUL`.)
 7. If the result is empty, use `Untitled`.
 
@@ -534,7 +537,7 @@ Version 1 gives no special meaning to any other syntax.
 - When Postapad changes a multi-line value of a known key, comments inside that value are not kept.
 - A YAML document-end marker `...` does not close the frontmatter; a `...` line inside it makes the frontmatter invalid (§3.2).
 - Postapad reads a YAML subset (§3.2): rarer valid YAML layouts are treated as invalid frontmatter, which is kept but not adopted or edited.
-- File names are cut at 100 bytes; very long titles are only fully visible in the note itself.
+- The title part of a file name is cut at 100 bytes; very long titles are only fully visible in the note itself.
 - Resolve stamps (§6.4): a task line that ends in `~~` gets no stamp when checked; text typed after a checkbox stamp turns the stamp into ordinary text, because it must end the line; a stamp records only the last check or resolve, not earlier ones.
 - Embeds (§6.5): other apps show `![[name]]` as text or, like Obsidian, look the name up in the whole vault instead of the note's own `attachments/<note id>/` folder. An embedded text file is edited as a whole file; two devices editing the same attachment at once keep the last save.
 - Links (§6.3): title links break when the target's title changes; relative Markdown links to files (`[x](other.md)`) and bare e-mail addresses are not followed; a note link in the first line of a note is part of its derived title as written.

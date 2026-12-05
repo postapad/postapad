@@ -4,13 +4,13 @@
 // Electron APIs.
 
 import {
-  DATE_TIME_PATTERN,
   DEFAULT_LINE_ENDING,
   DEFAULT_NOTE_COLOR,
   DEFAULT_NOTE_SHAPE,
   FORMAT_VERSION,
   FRONTMATTER_DELIMITER,
   NOTE_KEYS,
+  isDateTime,
 } from "./constants";
 import { normalizeTopics, parseNote, type FrontmatterEntry, type ParsedNote } from "./parse";
 import type { DateTimeString, KnownMetadata, NoteKey, ReadOnlyReason, Ulid } from "./types";
@@ -78,8 +78,7 @@ export function formatMetadataValue<K extends NoteKey>(
       return v;
     case "created":
     case "updated":
-      if (typeof v !== "string" || !DATE_TIME_PATTERN.test(v))
-        bad(key, "not an RFC 3339 date-time");
+      if (!isDateTime(v)) bad(key, "not an RFC 3339 date-time");
       return v;
     case "title":
     case "source":

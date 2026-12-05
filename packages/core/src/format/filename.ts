@@ -6,7 +6,6 @@ import type { ParsedNote } from "./parse";
 import type { FilenameStrategy } from "./types";
 import { displayTitle } from "../content/title";
 import {
-  DATE_TIME_PATTERN,
   FILENAME_MAX_STEM_BYTES,
   ID8_LENGTH,
   NOTE_EXTENSION,
@@ -15,6 +14,7 @@ import {
   UNTITLED,
   WINDOWS_RESERVED_NAMES,
   collisionSuffix,
+  isDateTime,
 } from "./constants";
 import { utf8Length } from "./utf8";
 
@@ -88,16 +88,7 @@ export function id8(id: string): string {
  * is not a valid date-time (§3.3).
  */
 export function createdDate(created: string | null | undefined): string | null {
-  if (typeof created !== "string" || !DATE_TIME_PATTERN.test(created)) return null;
-  const y = Number(created.slice(0, 4));
-  const m = Number(created.slice(5, 7));
-  const d = Number(created.slice(8, 10));
-  const hh = Number(created.slice(11, 13));
-  const mm = Number(created.slice(14, 16));
-  const ss = Number(created.slice(17, 19));
-  const daysInMonth = new Date(Date.UTC(2000 + (y % 400), m, 0)).getUTCDate(); // same leap rule
-  if (m < 1 || m > 12 || d < 1 || d > daysInMonth || hh > 23 || mm > 59 || ss > 60) return null;
-  return created.slice(0, 10);
+  return isDateTime(created) ? created.slice(0, 10) : null;
 }
 
 function localDate(modified: Date | number): string | null {
@@ -121,7 +112,7 @@ export interface FileNameSource {
 /**
  * The file name (with `.md`, before any collision suffix) for a strategy (§5.3).
  * `date-title` without a valid `created` uses `modified` in local time; with neither,
- * the date part is left out (the spec names no further fallback).
+ * the date part and its space are left out (`{title}.md`).
  */
 export function fileNameFor(source: FileNameSource, strategy: FilenameStrategy): string {
   const ext = NOTE_EXTENSION;

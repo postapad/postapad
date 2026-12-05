@@ -107,8 +107,9 @@ pub fn collision_suffix(n: u32) -> String {
     format!(" ({n})")
 }
 
-/// True for an RFC 3339 date-time with seconds and an explicit offset (section 3.3).
-/// Fractional seconds are accepted.
+/// True for a valid date-time (section 3.3): RFC 3339 with seconds and an explicit offset, a real
+/// calendar date (Gregorian leap years), hour 00-23, minute 00-59, second 00-60 and an offset of
+/// at most 23:59. Fractional seconds are accepted.
 #[must_use]
 pub fn is_date_time(s: &str) -> bool {
     let b = s.as_bytes();
@@ -141,11 +142,63 @@ pub fn is_date_time(s: &str) -> bool {
         }
         i = j;
     }
-    match b.get(i) {
+    let syntax = match b.get(i) {
         Some(b'Z') => i + 1 == b.len(),
         Some(b'+' | b'-') => {
             digits(i + 1, 2) && b.get(i + 3) == Some(&b':') && digits(i + 4, 2) && i + 6 == b.len()
         }
         _ => false,
+    };
+    if !syntax {
+        return false;
+    }
+    // All fields are ASCII digits here.
+    let num = |from: usize, n: usize| {
+        b[from..from + n]
+            .iter()
+            .fold(0u32, |acc, d| acc * 10 + u32::from(d - b'0'))
+    };
+    let (y, m, d) = (num(0, 4), num(5, 2), num(8, 2));
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = match m {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    let offset_ok = b[i] == b'Z' || (num(i + 1, 2) <= 23 && num(i + 4, 2) <= 59);
+    (1..=12).contains(&m)
+        && (1..=days).contains(&d)
+        && num(11, 2) <= 23
+        && num(14, 2) <= 59
+        && num(17, 2) <= 60
+        && offset_ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn date_time_needs_a_real_calendar_date() {
+        assert!(is_date_time("2026-12-05T13:20:00+09:00"));
+        assert!(is_date_time("2028-02-29T23:59:60-23:59"));
+        assert!(is_date_time("2000-02-29T00:00:00.5Z"));
+        for bad in [
+            "2026-02-30T10:00:00+09:00",
+            "2027-02-29T00:00:00Z",
+            "1900-02-29T00:00:00Z",
+            "2026-04-31T00:00:00Z",
+            "2026-13-01T00:00:00Z",
+            "2026-00-10T00:00:00Z",
+            "2026-12-00T00:00:00Z",
+            "2026-12-05T24:00:00Z",
+            "2026-12-05T13:60:00Z",
+            "2026-12-05T13:20:61Z",
+            "2026-12-05T13:20:00+24:00",
+            "2026-12-05T13:20:00+09:60",
+        ] {
+            assert!(!is_date_time(bad), "{bad}");
+        }
     }
 }

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.8.3",
+    "date": "2026-12-06",
+    "en": "Note format: `created` and `updated` count as valid only when they name a real date and time, and a surrogate pair written with 8-digit `\\U` escapes reads as one character, matching the TypeScript core.",
+    "ko": "노트 형식: `created`와 `updated`는 실제로 있는 날짜와 시각일 때만 유효하고, 8자리 `\\U` 이스케이프로 쓴 서로게이트 쌍은 한 글자로 읽습니다. TypeScript 코어와 같은 결과를 냅니다."
+  },
+  {
     "version": "0.8.2",
     "date": "2026-12-06",
     "en": "Same frontmatter reading speedup and nested keep-chomping block scalar handling as the TypeScript core.",

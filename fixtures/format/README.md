@@ -59,6 +59,10 @@ What a v1 reader must get from each fixture:
 | `title-link-code.md` | Derived title: a link in a code span stays text, link text is not stripped of markup, an escaped `\[[` is not a link. |
 | `title-embed.md` | Derived title starting with an embed `![[name]]` (FORMAT.md 3.5, 6.5): the title is the attachment name, escapes removed. |
 | `table-indented-delimiter.md` | A table delimiter row with four spaces of indentation is not one: the lines are a paragraph and its label counts. A table with three spaces is skipped. |
+| `title-empty-blocks.md` | Derived title (FORMAT.md 3.5): lines without title text (empty heading, closing sequence only, inline HTML only, empty task, stamp-only task) are skipped, also within a list item. |
+| `surrogate-escape.md` | A surrogate pair written as two `\u` escapes in a double-quoted title is one character (FORMAT.md 3.4). |
+| `surrogate-escape-lone.md` | Surrogate escapes that are not a high + low pair read as U+FFFD; a pair of `\U` escapes is one character. |
+| `invalid-calendar.md` | `created` on February 30 and `updated` at hour 24: date-time syntax, but invalid values (FORMAT.md 3.3). |
 
 ## Resolve stamps (`stamps/`)
 

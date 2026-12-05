@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.23.3",
+    "date": "2026-12-06",
+    "en": "Note format: `created` and `updated` count as valid only when they name a real date and time (February 30 or hour 24 are kept but ignored), and a lone surrogate escape such as `\\ud800` in a quoted frontmatter value now reads as U+FFFD, as in the Rust core.",
+    "ko": "노트 형식: `created`와 `updated`는 실제로 있는 날짜와 시각일 때만 유효합니다(2월 30일이나 24시는 그대로 두되 무시). 따옴표로 쓴 머리말 값의 짝 없는 서로게이트 이스케이프(예: `\\ud800`)는 Rust 코어처럼 U+FFFD로 읽습니다."
+  },
+  {
     "version": "0.23.2",
     "date": "2026-12-06",
     "en": "Reading a note's frontmatter no longer scans the whole text, so it stays fast for very large notes. A block scalar with keep chomping (|+ or >+) at the end of a nested value now owns the blank lines after it, so an edit that would move them (removing or adding the next key) is refused instead of changing that value.",

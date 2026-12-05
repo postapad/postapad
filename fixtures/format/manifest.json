@@ -1860,6 +1860,58 @@
         "created": "2026-12-06T08:00:00+09:00"
       },
       "name": "01JFE0A1B2C3D4E5F6G7H8J9KM.md"
+    },
+    {
+      "id": "date-title-invalid-calendar",
+      "strategy": "date-title",
+      "input": "invalid-calendar.md",
+      "name": "Calendar check.md"
+    },
+    {
+      "id": "date-leap-day",
+      "strategy": "date-title",
+      "meta": {
+        "title": "Leap day",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2028-02-29T08:00:00+09:00"
+      },
+      "name": "2028-02-29 Leap day.md"
+    },
+    {
+      "id": "date-not-a-leap-year",
+      "strategy": "date-title",
+      "meta": {
+        "title": "No leap day",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2027-02-29T08:00:00+09:00"
+      },
+      "name": "No leap day.md"
+    },
+    {
+      "id": "surrogate-escape-title",
+      "strategy": "title",
+      "input": "surrogate-escape-lone.md",
+      "name": "a � b � c 😀 d ��.md"
+    },
+    {
+      "id": "long-title-id-cuts-title-only",
+      "strategy": "title-id",
+      "meta": {
+        "title": "Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2026-12-06T08:00:00+09:00"
+      },
+      "name": "Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Me--G7H8J9KM.md"
+    },
+    {
+      "id": "long-date-title-cuts-title-only",
+      "strategy": "date-title",
+      "meta": {
+        "title": "Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2026-12-06T08:00:00+09:00"
+      },
+      "name": "2026-12-06 Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Meeting notes Me.md"
     }
   ],
   "collisions": [
