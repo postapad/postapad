@@ -17,11 +17,15 @@ export function labelInsertEdit(view: string, sel: Sel, name: string): FormatEdi
   return { from: at, to: at, insert, selFrom: at + insert.length, selTo: at + insert.length };
 }
 
-/** The label whose extent (with its `~~` pair when resolved) touches the selection: that extent and its state. */
+/**
+ * The label whose extent (with its `~~` pair when resolved) touches the selection: that extent and its state.
+ * `inside` asks for a selection strictly inside the extent (a caret at either edge does not count).
+ */
 export function labelAtCaret(
   view: string,
   sel: Sel,
   names: readonly string[],
+  inside = false,
 ): { from: number; to: number; resolved: boolean } | null {
   const body = parseNote(view).source.body;
   const start = view.length - body.length;
@@ -30,7 +34,8 @@ export function labelAtCaret(
   for (const m of findLabelMatches(body, names)) {
     const a = m.wrap?.from ?? m.from;
     const b = m.wrap?.to ?? m.to;
-    if (a <= hi && b >= lo) return { from: start + a, to: start + b, resolved: m.resolved };
+    if (inside ? a < lo && hi < b : a <= hi && b >= lo)
+      return { from: start + a, to: start + b, resolved: m.resolved };
   }
   return null;
 }
@@ -68,12 +73,19 @@ export function labelToggleEdit(
     body[body.length - 1 - s] === next[next.length - 1 - s]
   )
     s++;
-  const caret = start + (m.resolved ? (m.wrap?.from ?? m.from) + (m.to - m.from) : m.to + 4);
+  const a = m.wrap?.from ?? m.from;
+  const b = m.wrap?.to ?? m.to;
+  // A selection inside the label stays inside it (on the same characters), so the Resolve / Reopen button stays
+  // under the caret; from an edge the caret ends after the label.
+  const inside = a < lo && hi < b;
+  const shift = m.resolved ? a - m.from : 2; // the `[` moves by the `~~` removed or added before it
+  const keep = (q: number) => start + Math.min(Math.max(q - start, m.from + 1), m.to - 1) + shift;
+  const caret = start + (m.resolved ? a + (m.to - m.from) : m.to + 4);
   return {
     from: start + p,
     to: start + body.length - s,
     insert: next.slice(p, next.length - s),
-    selFrom: caret,
-    selTo: caret,
+    selFrom: inside ? keep(sel.from) : caret,
+    selTo: inside ? keep(sel.to) : caret,
   };
 }

@@ -63,6 +63,22 @@ describe("label edits", () => {
     const back = labelToggleEdit(resolved, { from: at2, to: at2 }, names)!;
     expect(apply(resolved, back)).toBe(text);
   });
+  it("keeps a caret inside the label on the same character; from an edge it ends after the label", () => {
+    const text = "---\nid: X\n---\n끝 [중요] 뒤\n";
+    const at = text.indexOf("[중요]") + 2; // between 중 and 요
+    const e = labelToggleEdit(text, { from: at, to: at }, names)!;
+    const resolved = apply(text, e);
+    expect(resolved.slice(e.selFrom)).toMatch(/^요\]~~ 뒤/);
+    expect(e.selTo).toBe(e.selFrom);
+    const back = labelToggleEdit(resolved, { from: e.selFrom, to: e.selFrom }, names)!;
+    expect(apply(resolved, back).slice(back.selFrom)).toMatch(/^요\] 뒤/);
+    const tilde = resolved.indexOf("~~") + 1; // between the tildes: lands just inside the brackets
+    const back2 = labelToggleEdit(resolved, { from: tilde, to: tilde }, names)!;
+    expect(apply(resolved, back2).slice(back2.selFrom)).toMatch(/^중요\]/);
+    const end = text.indexOf("[중요]") + 4;
+    const e2 = labelToggleEdit(text, { from: end, to: end }, names)!;
+    expect(apply(text, e2).slice(e2.selFrom)).toBe(" 뒤\n");
+  });
   it("does nothing away from a label or for an undefined name", () => {
     expect(labelToggleEdit("x [중요] y", { from: 0, to: 0 }, names)).toBeNull();
     expect(labelToggleEdit("[maybe]", { from: 2, to: 2 }, names)).toBeNull();
@@ -150,5 +166,18 @@ describe("resolve chord and caret lookup", () => {
       resolved: true,
     });
     expect(labelAtCaret(text, { from: 7, to: 7 }, names)).toBeNull();
+  });
+  it("with `inside`, a caret at either edge of the label (or of its ~~ pair) does not count", () => {
+    const text = "앞 [긴급] 뒤 ~~[중요]~~";
+    const open = text.indexOf("[긴급]");
+    const close = open + "[긴급]".length;
+    for (const p of [open, close]) {
+      expect(labelAtCaret(text, { from: p, to: p }, names)).not.toBeNull();
+      expect(labelAtCaret(text, { from: p, to: p }, names, true)).toBeNull();
+    }
+    expect(labelAtCaret(text, { from: open + 1, to: open + 1 }, names, true)).not.toBeNull();
+    expect(labelAtCaret(text, { from: text.length, to: text.length }, names, true)).toBeNull();
+    const tilde = text.indexOf("~~") + 1; // between the two tildes: inside the resolved extent
+    expect(labelAtCaret(text, { from: tilde, to: tilde }, names, true)?.resolved).toBe(true);
   });
 });

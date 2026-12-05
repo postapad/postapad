@@ -2,7 +2,7 @@
 // being composed is part of the document before the label goes in) and then apply ONE undo step.
 import type { EditorAdapter } from "../editor/adapter";
 import { applyFormat } from "../editor/formatting";
-import { labelInsertEdit, labelToggleEdit } from "./edit";
+import { labelAtCaret, labelInsertEdit, labelToggleEdit } from "./edit";
 import { labelNames, slotLabel } from "./defs";
 import { getLabelDefs } from "./store";
 
@@ -20,15 +20,18 @@ export async function runLabelInsert(ed: EditorAdapter, slot: number): Promise<v
 
 /**
  * Resolve (wrap in `~~`) or unresolve the label at the caret. With no label there, a caret on a checklist line
- * flips that item's checkbox instead. One undo step either way.
+ * flips that item's checkbox instead. A label at the caret that cannot be toggled safely (for example inside a
+ * larger strikethrough) leaves the note unchanged: the checkbox is not flipped in its place. One undo step.
  */
 export async function runLabelToggle(ed: EditorAdapter): Promise<void> {
   if (ed.isCodeMode()) return ed.focus(); // no labels or checkboxes in a code note
   if (ed.isComposing()) await ed.commitComposition();
   const view = ed.getLineView();
   const sel = ed.getSelection();
+  const names = labelNames(getLabelDefs());
   const edit =
-    labelToggleEdit(view, sel, labelNames(getLabelDefs())) ?? applyFormat(view, sel, "check");
+    labelToggleEdit(view, sel, names) ??
+    (labelAtCaret(view, sel, names) ? null : applyFormat(view, sel, "check"));
   if (edit) ed.applyEdit(edit);
   else ed.focus();
 }

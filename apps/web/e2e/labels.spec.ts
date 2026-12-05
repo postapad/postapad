@@ -256,3 +256,103 @@ test("real IME composition (Chromium) right before a label: the chord commits th
     .poll(() => value(page))
     .toBe("---\nid: 01J0000000000000000000000\n---\n한~~[긴급]~~\n");
 });
+
+test("the button shows only with the caret inside a label, not at its edge; the chord still reaches the edge", async ({
+  page,
+}) => {
+  await content(page).click();
+  await type(page, "할 일 ");
+  await page.keyboard.press("Control+Shift+Digit1");
+  expect(await value(page)).toBe("할 일 [중요]");
+  // Right after inserting a label the caret touches its end: no button pops up.
+  await expect(resolveBtn(page)).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+Enter");
+  expect(await value(page)).toBe("할 일 ~~[중요]~~");
+  await expect(resolveBtn(page)).toHaveCount(0);
+  await select(page, "할 일 ~~[중".length);
+  await expect(resolveBtn(page)).toHaveText("Reopen");
+  await select(page, "할 일 ".length);
+  await expect(resolveBtn(page)).toHaveCount(0);
+});
+
+test("a label inside a larger strikethrough: no button, and the chord changes nothing (not even the checkbox)", async ({
+  page,
+}) => {
+  const text = "---\nid: 01J0000000000000000000000\n---\n- [ ] ~~할 [긴급] 일~~\n";
+  await setValue(page, text);
+  await content(page).focus();
+  await select(page, text.indexOf("[긴급]") + 2);
+  await expect(chip(page)).toHaveCount(1);
+  await expect(resolveBtn(page)).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+Enter");
+  await page.waitForTimeout(100);
+  expect(await value(page)).toBe(text);
+});
+
+test("the button is not in the Tab order: Esc then Tab leaves the editor as it does away from a label", async ({
+  page,
+}) => {
+  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급] 뒤\n";
+  await setValue(page, text);
+  const escTab = async (at: number, buttons: number) => {
+    await content(page).focus();
+    await select(page, at);
+    await expect(resolveBtn(page)).toHaveCount(buttons);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    return page.evaluate(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) return "body";
+      if (a.closest(".cm-editor")) return `editor ${a.className}`;
+      return `${a.tagName} ${a.getAttribute("aria-label") ?? a.textContent ?? ""}`;
+    });
+  };
+  const away = await escTab(text.indexOf("뒤"), 0);
+  expect(away).not.toMatch(/^editor/);
+  expect(await escTab(text.indexOf("[긴급]") + 2, 1)).toBe(away);
+  expect(await value(page)).toBe(text);
+});
+
+test("WYSIWYG view: the button resolves and reopens the label the caret is in", async ({
+  page,
+}) => {
+  await page.getByTestId("mode-full").click();
+  await expect(page.locator(".cm-full")).toHaveCount(1);
+  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급] 뒤\n";
+  await setValue(page, text);
+  await content(page).focus();
+  await select(page, text.indexOf("[긴급]") + 2);
+  await expect(resolveBtn(page)).toHaveText("Resolve");
+  await resolveBtn(page).click();
+  const resolved = text.replace("[긴급]", "~~[긴급]~~");
+  expect(await value(page)).toBe(resolved);
+  await expect(resolveBtn(page)).toHaveText("Reopen");
+  await resolveBtn(page).click();
+  expect(await value(page)).toBe(text);
+});
+
+test("real IME composition (Chromium) inside a label: the button hides, no syllable is dropped or doubled", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "IME events are driven through the DevTools protocol");
+  const text = "---\nid: 01J0000000000000000000000\n---\n[긴급] 뒤\n";
+  await setValue(page, text);
+  await content(page).focus();
+  await select(page, text.indexOf("[긴급]") + 2);
+  await expect(resolveBtn(page)).toHaveCount(1);
+  const cdp = await page.context().newCDPSession(page);
+  for (const step of ["ㅎ", "하", "한"]) {
+    await cdp.send("Input.imeSetComposition", {
+      text: step,
+      selectionStart: step.length,
+      selectionEnd: step.length,
+    });
+    await expect(resolveBtn(page)).toHaveCount(0);
+  }
+  await cdp.send("Input.insertText", { text: "한" });
+  await expect.poll(() => value(page)).toBe(text.replace("[긴급]", "[긴한급]"));
+  await page.waitForTimeout(100);
+  await expect(resolveBtn(page)).toHaveCount(0); // "[긴한급]" is no label
+  expect(await value(page)).toBe(text.replace("[긴급]", "[긴한급]"));
+});

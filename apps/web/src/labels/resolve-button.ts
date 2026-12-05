@@ -1,13 +1,17 @@
-// A small floating "Resolve" / "Reopen" button next to the label the caret touches (Formatted and WYSIWYG views).
-// It is a CodeMirror tooltip driven by editor state only; it never edits on its own: a click (or Enter / Space while
-// the button has keyboard focus) runs the same command as the keyboard chord. While an IME composition is active the
-// button is hidden and nothing is inserted; compositionend triggers a refresh that brings it back.
+// A small floating "Resolve" / "Reopen" button next to the label the caret is in (Formatted and WYSIWYG views).
+// It is a CodeMirror tooltip driven by editor state only; it never edits on its own: a click runs the same command
+// as the keyboard chord. It is a pointer affordance: it is not in the Tab order (keyboard users have the chord, and
+// Esc then Tab must leave the editor), and pressing it keeps focus and caret in the editor.
+// It shows only while the caret is strictly inside the label (or its `~~` pair), not when the caret merely touches
+// an edge: typing next to a label, or right after inserting one, does not pop it up. The chord still reaches a label
+// at the caret's edge. It is hidden when the label cannot be toggled safely, in read-only notes, and while an IME
+// composition is active (nothing is inserted; compositionend triggers a refresh).
 import { StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { showTooltip, type Tooltip, type EditorView } from "@codemirror/view";
 import { t } from "../i18n";
 import { focusField, labelDefsOf, refreshEffect, setLabelsEffect } from "../editor/cm-extensions";
 import { viewText } from "../editor/doc-text";
-import { labelAtCaret } from "./edit";
+import { labelAtCaret, labelToggleEdit } from "./edit";
 import "./resolve-button.css";
 
 export interface ResolveButtonOptions {
@@ -23,6 +27,7 @@ function makeCreate(resolved: boolean, run: () => void): Tooltip["create"] {
     const btn = view.dom.ownerDocument.createElement("button");
     btn.type = "button";
     btn.className = "cm-label-resolve-btn";
+    btn.tabIndex = -1;
     btn.textContent = resolved
       ? t("editor.label.reopen", "Reopen")
       : t("editor.label.resolve", "Resolve");
@@ -46,12 +51,11 @@ export function labelResolveButton(opts: ResolveButtonOptions): Extension {
     if (!sel.empty) return null;
     const defs = labelDefsOf(state);
     if (!defs.length) return null;
-    const hit = labelAtCaret(
-      viewText(state),
-      { from: sel.from, to: sel.to },
-      defs.map((d) => d.name),
-    );
-    if (!hit) return null;
+    const text = viewText(state);
+    const caret = { from: sel.from, to: sel.to };
+    const names = defs.map((d) => d.name);
+    const hit = labelAtCaret(text, caret, names, true);
+    if (!hit || !labelToggleEdit(text, caret, names)) return null;
     return {
       pos: hit.to,
       above: false,

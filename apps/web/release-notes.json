@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.46.2",
+    "date": "2026-12-05",
+    "en": "The Resolve / Reopen button next to a label now appears only when the cursor is inside the label, so it no longer pops up while you type next to a label or right after inserting one (Ctrl+Shift+Enter still works there). The cursor stays inside the label when you press the button, so you can undo a resolve with one more click. The button no longer catches the keyboard focus, and on a label that cannot be resolved safely (inside a longer strikethrough) the shortcut no longer flips the checklist box instead. After switching notes from the keyboard, the formatting marks and the label at the cursor are revealed again as you move.",
+    "ko": "라벨 옆의 해결/다시 열기 버튼은 이제 커서가 라벨 안에 있을 때만 나타납니다. 라벨 바로 옆에서 입력하거나 라벨을 막 넣었을 때는 더 이상 뜨지 않습니다(Ctrl+Shift+Enter는 그 위치에서도 동작합니다). 버튼을 눌러도 커서가 라벨 안에 남아 한 번 더 누르면 되돌릴 수 있습니다. 버튼이 키보드 포커스를 가져가지 않으며, 안전하게 해결할 수 없는 라벨(더 긴 취소선 안)에서 단축키가 대신 체크박스를 바꾸지 않습니다. 키보드로 노트를 바꾼 뒤에도 커서 위치의 서식 기호와 라벨이 다시 제대로 드러납니다."
+  },
+  {
     "version": "0.46.1",
     "date": "2026-12-05",
     "en": "Shortcut fixes. Ctrl/Cmd+N for a new note is offered only in the installed app; in a browser tab the browser keeps it for a new window, so the menus no longer show it there. Ctrl/Cmd+S pressed while a Korean syllable is still being composed no longer opens the browser's save dialog: it saves once the syllable is finished. When the text could not be saved, Ctrl/Cmd+S now says so instead of showing Saved. On a Mac, the delete key also moves the focused note in the list to the trash.",
