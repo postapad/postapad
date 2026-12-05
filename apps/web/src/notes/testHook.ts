@@ -1,7 +1,7 @@
 // Test-only hook, compiled in only when the build sets VITE_E2E=1 (browser tests). It stands in for the editor,
 // which will call saveText itself: it replaces a note's body and keeps the frontmatter bytes as they are.
-import { parseNote, updateMetadata } from "@postapad/core";
-import { allEntries, getText, saveText, setPinned, startNotes } from "./store";
+import { StorageError, parseNote, updateMetadata, type VaultFileName } from "@postapad/core";
+import { allEntries, getBackend, getText, saveText, setPinned, startNotes } from "./store";
 
 export interface PostapadTestHook {
   setBody(id: string, body: string): Promise<void>;
@@ -12,6 +12,8 @@ export interface PostapadTestHook {
   rev(id: string): Promise<string>;
   /** Metadata write that bypasses the store actions (as another writer would; works in a read-only tab). */
   rawPin(id: string, pinned: boolean): Promise<void>;
+  /** A vault file `.postapad/<name>` (text + rev), or null when there is none. */
+  vaultFile(name: string): Promise<{ text: string; rev: string } | null>;
 }
 
 export function installTestHook(): void {
@@ -36,6 +38,16 @@ export function installTestHook(): void {
       await startNotes();
       const { text, rev } = await getText(id);
       await saveText(id, updateMetadata(text, { pinned: pinned ? true : null }), rev);
+    },
+    vaultFile: async (name) => {
+      await startNotes();
+      try {
+        const r = await getBackend().readVaultFile(name as VaultFileName);
+        return { text: r.text, rev: r.rev };
+      } catch (err) {
+        if (err instanceof StorageError && err.code === "not-found") return null;
+        throw err;
+      }
     },
     pin: async (id, pinned) => {
       await startNotes();

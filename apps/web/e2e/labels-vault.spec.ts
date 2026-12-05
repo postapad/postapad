@@ -13,6 +13,16 @@ async function openDialog(page: Page) {
   return dialog;
 }
 
+interface VaultHook {
+  vaultFile(name: string): Promise<{ text: string; rev: string } | null>;
+}
+const vaultFile = (page: Page) =>
+  page.evaluate(() =>
+    (globalThis as unknown as { __postapadTest: VaultHook }).__postapadTest.vaultFile(
+      "labels.json",
+    ),
+  );
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => "__postapadTest" in globalThis);
@@ -29,6 +39,8 @@ test("a defined label is still there after a reload and is exported as .postapad
   await expect(dialog.getByTestId("label-color").nth(3)).toHaveValue("green");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  // Label edits are written to the vault asynchronously (no pending mirror): wait for the last one.
+  await expect.poll(async () => (await vaultFile(page))?.text ?? "").toContain('"green"');
 
   await page.reload();
   await page.waitForFunction(() => "__postapadTest" in globalThis);
@@ -57,4 +69,46 @@ test("a defined label is still there after a reload and is exported as .postapad
     ["확인", "blue"],
     ["나중에", "green"],
   ]);
+});
+const LEGACY = JSON.stringify({ labels: [{ name: "예전", color: "green" }] });
+
+test("labels saved in the device settings are copied into the vault once, and the settings stay", async ({
+  page,
+}) => {
+  expect(await vaultFile(page)).toBeNull(); // defaults alone are never written
+  await page.evaluate((v) => localStorage.setItem("postapad:settings", v), LEGACY);
+  await page.reload();
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  await expect.poll(async () => (await vaultFile(page))?.text ?? "").toContain("예전");
+  const first = (await vaultFile(page))!;
+  expect(await page.evaluate(() => localStorage.getItem("postapad:settings"))).toContain("예전");
+  await page.reload();
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  await page.waitForTimeout(500);
+  expect(await vaultFile(page)).toEqual(first); // not copied again
+});
+
+test("a read-only second tab never writes the label file; it copies them once it takes over", async ({
+  page,
+  context,
+}) => {
+  await page.evaluate((v) => localStorage.setItem("postapad:settings", v), LEGACY);
+  const second = await context.newPage();
+  await second.goto("/");
+  await second.waitForFunction(() => "__postapadTest" in globalThis);
+  await expect(second.getByTestId("banner-other-tab")).toBeVisible();
+  const dialog = await openDialog(second);
+  await expect(dialog.getByTestId("label-name").first()).toHaveValue("예전"); // shown, read-only
+  // (The first tab may copy them meanwhile: it owns the vault. The second one only reads.)
+  await second.waitForTimeout(500);
+  const before = await vaultFile(second);
+  await dialog.getByTestId("label-new-name").fill("새것");
+  await dialog.getByTestId("label-add").click();
+  await second.keyboard.press("Escape");
+  await second.waitForTimeout(500);
+  expect(await vaultFile(second)).toEqual(before);
+  await page.close();
+  await expect(second.getByTestId("banner-other-tab")).toHaveCount(0);
+  await expect.poll(async () => (await vaultFile(second))?.text ?? "").toContain("예전");
+  expect((await vaultFile(second))!.text).not.toContain("새것");
 });

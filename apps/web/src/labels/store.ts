@@ -18,7 +18,7 @@ import {
   type StorageBackend,
   type VaultFileRecord,
 } from "@postapad/core";
-import { getBackend, getNotesState, subscribeNotes } from "../notes/store";
+import { canWrite, getBackend, getNotesState, subscribeNotes } from "../notes/store";
 import { getSettings, setSettings, subscribeSettings } from "../settings";
 import {
   DEFAULT_LABELS,
@@ -118,6 +118,8 @@ let queue: Promise<unknown> = Promise.resolve();
 /** Bumps whenever the definitions are re-read from the file; edits made before that are dropped. */
 let generation = 0;
 let stops: (() => void)[] = [];
+/** This tab may write the vault (it owns it and finished recovery); a read-only second tab never writes. */
+let mayWrite: () => boolean = () => true;
 
 /** Serializes loads and writes so each starts from the last stored rev. */
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
@@ -188,6 +190,12 @@ async function loadVault(b: StorageBackend): Promise<void> {
     const legacy = legacyLabels();
     if (legacy === null) {
       applyFile(null, null);
+      return;
+    }
+    if (!mayWrite()) {
+      // Read-only tab (or still starting): show them; the tab that may write copies them (loaded again then).
+      file = { text: null, rev: null, entries: [], keys: [] };
+      publish({ defs: fromSettings(legacy), loaded: true, problem: null });
       return;
     }
     // One-time copy of device-local definitions into the vault. The settings value stays.
@@ -303,7 +311,7 @@ export function setLabelDefs(next: readonly LabelDef[]): Promise<boolean> {
     setSettings({ labels: next.map(({ name, color }) => ({ name, color })) });
     return Promise.resolve(true);
   }
-  if (!state.loaded || state.problem || !backend) return Promise.resolve(false);
+  if (!state.loaded || state.problem || !backend || !mayWrite()) return Promise.resolve(false);
   const b = backend;
   // Shown at once; written in order. Every item gets a key so later edits find its entry.
   const items = withSlots(
@@ -352,9 +360,10 @@ function useSettings(): void {
  */
 export function startLabelsWith(
   b: StorageBackend,
-  options: { allowVolatile?: boolean } = {},
+  options: { allowVolatile?: boolean; canWrite?: () => boolean } = {},
 ): Promise<void> {
   stopLabels();
+  mayWrite = options.canWrite ?? (() => true);
   const vault = b.capabilities.vaultFiles && (b.capabilities.persistent || !!options.allowVolatile);
   if (!vault) {
     useSettings();
@@ -380,7 +389,21 @@ export function startLabels(): void {
   const tryStart = () => {
     if (!getNotesState().ready || backend) return;
     unsub();
-    void startLabelsWith(getBackend());
+    void startLabelsWith(getBackend(), { canWrite });
+    // When this tab becomes writable (startup recovery done, or the other tab closed) and the one-time copy
+    // was skipped because it could not write, load again to do it. (Only then: a reload drops edits queued
+    // before it.) Changes the other tab made arrive as external events anyway.
+    let could = canWrite();
+    stops.push(
+      subscribeNotes(() => {
+        const now = canWrite();
+        if (now && !could && backend && file.text === null && legacyLabels() !== null) {
+          const b = backend;
+          void enqueue(() => loadVault(b));
+        }
+        could = now;
+      }),
+    );
   };
   const unsub = subscribeNotes(tryStart);
   tryStart();
