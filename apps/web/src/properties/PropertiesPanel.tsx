@@ -1,0 +1,238 @@
+// Properties panel: every frontmatter field of the open note. Known fields are edited here (each edit goes
+// through the note store, which rewrites only that key's lines); unknown keys and Postapad's own fields are shown
+// read-only and are never changed. Everything is rendered as text nodes, never innerHTML.
+import { useEffect, useState } from "preact/hooks";
+import { NOTE_COLORS, NOTE_SHAPES, type NoteColor, type NoteShape } from "@postapad/core";
+import { t, useLang } from "../i18n";
+import { canWrite, getEntry, getText, patchMetadata } from "../notes/store";
+import { useNotes } from "../notes/useNotes";
+import { splitForEditor } from "../editor/note-split";
+import { colorName, shapeName } from "../note-style/names";
+import { buildModel, lockedKeys, patchFor, type EditableKey, type PropertiesModel } from "./fields";
+import { isPropertiesVisible, setPropertiesVisible, subscribeProperties } from "./store";
+import "./properties.css";
+
+function useVisible(): boolean {
+  const [, set] = useState(0);
+  useEffect(() => subscribeProperties(() => set((n) => n + 1)), []);
+  return isPropertiesVisible();
+}
+
+const keyLabel = (k: string): string => {
+  switch (k) {
+    case "title":
+      return t("properties.key.title", "Title");
+    case "topics":
+      return t("properties.key.topics", "Topics");
+    case "color":
+      return t("properties.key.color", "Color");
+    case "shape":
+      return t("properties.key.shape", "Shape");
+    case "pinned":
+      return t("properties.key.pinned", "Pinned");
+    case "archived":
+      return t("properties.key.archived", "Archived");
+    case "code":
+      return t("properties.key.code", "Code note");
+    case "source":
+      return t("properties.key.source", "Source");
+    default:
+      return k;
+  }
+};
+
+interface Loaded {
+  id: string;
+  rev: string;
+  prefix: string;
+  model: PropertiesModel;
+  locked: ReadonlySet<string>;
+}
+
+export function PropertiesPanel() {
+  useLang();
+  const visible = useVisible();
+  const state = useNotes();
+  const id = state.selectedId;
+  const entry = id !== null ? getEntry(id) : undefined;
+  const rev = entry?.rev ?? "";
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible || id === null) return;
+    let alive = true;
+    void getText(id).then(
+      (r) => {
+        if (!alive) return;
+        const { prefix } = splitForEditor(r.text);
+        setLoaded({
+          id,
+          rev: r.rev,
+          prefix,
+          model: buildModel(prefix),
+          locked: lockedKeys(prefix),
+        });
+      },
+      () => undefined, // gone meanwhile: the list follows the store
+    );
+    return () => {
+      alive = false;
+    };
+  }, [visible, id, rev]);
+
+  if (!visible) return null;
+  const data = loaded && loaded.id === id ? loaded : null;
+  const editable =
+    id !== null && entry !== undefined && canWrite() && !entry.readOnly && entry.trashedAt === null;
+
+  const save = (key: EditableKey, value: string | boolean) => {
+    if (id === null) return;
+    setError(null);
+    patchMetadata(id, patchFor(key, value)).catch(() =>
+      setError(t("properties.error", "This change could not be saved.")),
+    );
+  };
+
+  const field = (key: EditableKey, d: Loaded) => {
+    const v = d.model.values[key];
+    const fid = `prop-${key}`;
+    const off = !editable || d.locked.has(key);
+    const k = `${d.id}:${d.rev}:${key}`;
+    let control;
+    if (key === "pinned" || key === "archived") {
+      control = (
+        <input
+          key={k}
+          id={fid}
+          type="checkbox"
+          data-testid={fid}
+          defaultChecked={v === true}
+          disabled={off}
+          onChange={(e) => save(key, (e.currentTarget as HTMLInputElement).checked)}
+        />
+      );
+    } else if (key === "color" || key === "shape") {
+      const options: readonly string[] = key === "color" ? NOTE_COLORS : NOTE_SHAPES;
+      control = (
+        <select
+          key={k}
+          id={fid}
+          data-testid={fid}
+          value={String(v)}
+          disabled={off}
+          onChange={(e) => save(key, (e.currentTarget as HTMLSelectElement).value)}
+        >
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {key === "color" ? colorName(o as NoteColor) : shapeName(o as NoteShape)}
+            </option>
+          ))}
+        </select>
+      );
+    } else {
+      control = (
+        <input
+          key={k}
+          id={fid}
+          type="text"
+          data-testid={fid}
+          defaultValue={String(v)}
+          disabled={off}
+          placeholder={
+            key === "topics" ? t("properties.topics.hint", "Comma separated") : undefined
+          }
+          onChange={(e) => save(key, (e.currentTarget as HTMLInputElement).value)}
+        />
+      );
+    }
+    return (
+      <div
+        class={`properties-row${typeof v === "boolean" ? " properties-row--check" : ""}`}
+        key={key}
+      >
+        <label for={fid}>{keyLabel(key)}</label>
+        {control}
+      </div>
+    );
+  };
+
+  const readOnlyRow = (key: string, value: string, n: number) => (
+    <div
+      class="properties-row properties-row--raw"
+      key={`${n}:${key}`}
+      data-testid="properties-raw"
+    >
+      <span class="properties-key">{key}</span>
+      <pre class="properties-value">{value}</pre>
+    </div>
+  );
+
+  return (
+    <aside
+      class="properties-panel"
+      data-testid="properties-panel"
+      aria-label={t("properties.title", "Properties")}
+    >
+      <div class="properties-head">
+        <h2 class="properties-title">{t("properties.title", "Properties")}</h2>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          data-testid="properties-close"
+          aria-label={t("properties.close", "Close properties")}
+          onClick={() => setPropertiesVisible(false)}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      {id === null || data === null ? (
+        <p class="properties-empty" data-testid="properties-empty">
+          {t("properties.none", "Select a note to see its properties.")}
+        </p>
+      ) : (
+        <div class="properties-body">
+          {data.model.state === "invalid" ? (
+            <>
+              <p class="properties-note" data-testid="properties-invalid">
+                {t(
+                  "properties.invalid",
+                  "The frontmatter is not valid YAML, so it cannot be edited here. Use View > Show frontmatter in editor to see the text.",
+                )}
+              </p>
+              <pre class="properties-value">{data.model.rawBlock}</pre>
+            </>
+          ) : (
+            <>
+              {(
+                [
+                  "title",
+                  "topics",
+                  "color",
+                  "shape",
+                  "pinned",
+                  "archived",
+                  "code",
+                  "source",
+                ] as const
+              ).map((k) => field(k, data))}
+              {data.model.info.length > 0 && (
+                <h3 class="properties-sub">{t("properties.info", "Managed by Postapad")}</h3>
+              )}
+              {data.model.info.map((r, i) => readOnlyRow(r.key, r.value, i))}
+              {data.model.other.length > 0 && (
+                <h3 class="properties-sub">{t("properties.other", "Other fields (read-only)")}</h3>
+              )}
+              {data.model.other.map((r, i) => readOnlyRow(r.key, r.value, i))}
+            </>
+          )}
+          {error && (
+            <p class="properties-note" role="alert" data-testid="properties-error">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}

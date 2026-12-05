@@ -71,6 +71,8 @@ export interface Settings {
   revisionHistory: boolean;
   /** Notes that keep a revision history while `revisionHistory` is off (upper-case ids, no duplicates). */
   revisionNotes: string[];
+  /** Show the raw YAML frontmatter block in the editor (off: it is hidden and edited in the properties panel). */
+  showFrontmatter: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -90,6 +92,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   embeds: false,
   revisionHistory: false,
   revisionNotes: [],
+  showFrontmatter: false,
 };
 
 /** Most note ids kept in `revisionNotes`; beyond that the vault-wide switch is the better tool. */
@@ -188,6 +191,8 @@ export function normalizeSettings(raw: RawSettings): Settings {
     revisionHistory:
       typeof raw.revisionHistory === "boolean" ? raw.revisionHistory : d.revisionHistory,
     revisionNotes: normalizeRevisionNotes(raw.revisionNotes),
+    showFrontmatter:
+      typeof raw.showFrontmatter === "boolean" ? raw.showFrontmatter : d.showFrontmatter,
   };
 }
 

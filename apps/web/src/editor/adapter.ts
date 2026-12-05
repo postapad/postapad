@@ -60,6 +60,11 @@ export interface EditorAdapter {
    * selection relative to the body and the undo history of body edits are kept. Not an undo step.
    */
   replacePrefix(prefix: string): void;
+  /**
+   * Draw the locked prefix (frontmatter) or hide it. Hidden: the block is not shown, the caret and selection stay
+   * in the body, and the text is unchanged. A change while an IME composition runs waits for its end.
+   */
+  setPrefixHidden(hidden: boolean): void;
   /** Defined labels (name + colour role) drawn as chips in Formatted mode. Display only: never changes the text. */
   setLabelDefs(defs: readonly { name: string; color: string }[]): void;
   /** Accessible name and placeholder text (they follow the UI language). */

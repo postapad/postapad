@@ -24,6 +24,15 @@ function clampSelection(sel: EditorSelection, lock: number): EditorSelection | n
   return changed ? EditorSelection.create(ranges, sel.mainIndex) : null;
 }
 
+/** Hidden prefix: no range may start or end inside it (the caret cannot enter the hidden block). */
+function clampHidden(sel: EditorSelection, lock: number): EditorSelection | null {
+  if (sel.ranges.every((r) => r.anchor >= lock && r.head >= lock)) return null;
+  return EditorSelection.create(
+    sel.ranges.map((r) => EditorSelection.range(Math.max(r.anchor, lock), Math.max(r.head, lock))),
+    sel.mainIndex,
+  );
+}
+
 /**
  * Frontmatter protection.
  * - A selection that starts inside [0, lock) and reaches the body (select all, a drag over the boundary) is
@@ -33,21 +42,28 @@ function clampSelection(sel: EditorSelection, lock: number): EditorSelection | n
  * - A change entirely inside the prefix is dropped; a change that still starts inside and reaches into the body
  *   (commands, multi-cursor) is clamped to its body part. IME composition and undo/redo steps that would touch
  *   the prefix are cancelled whole (rewriting them would desynchronise the DOM or the history).
+ * - With `hidden` the prefix is not drawn: every selection is also kept at or after the body start, so the caret
+ *   never sits inside the hidden block. The text itself is never changed by hiding.
  */
 export function lockFilter(
   tr: Transaction,
   lock: number,
+  hidden = false,
 ): Transaction | TransactionSpec | readonly TransactionSpec[] {
   if (lock === 0 || tr.annotation(prefixReplace)) return tr;
   if (!tr.docChanged) {
-    const clamped = tr.selection ? clampSelection(tr.selection, lock) : null;
+    const sel = tr.selection;
+    const clamped = sel ? (hidden ? clampHidden(sel, lock) : clampSelection(sel, lock)) : null;
     return clamped ? [tr, { selection: clamped, sequential: true }] : tr;
   }
   let touches = false;
   tr.changes.iterChangedRanges((fromA) => {
     if (fromA < lock) touches = true;
   });
-  if (!touches) return tr;
+  if (!touches) {
+    const clamped = hidden ? clampHidden(tr.newSelection, lock) : null;
+    return clamped ? [tr, { selection: clamped, sequential: true }] : tr;
+  }
   if (tr.isUserEvent("input.type.compose") || tr.isUserEvent("undo") || tr.isUserEvent("redo"))
     return [];
   const kept: { from: number; to: number; insert: Text }[] = [];

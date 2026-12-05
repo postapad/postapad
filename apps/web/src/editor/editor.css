@@ -27,6 +27,9 @@
   margin: 2px var(--space-1);
   background: var(--border);
 }
+.editor-toolbar-spacer {
+  flex: 1;
+}
 .fmt-btn {
   min-width: var(--control-h-sm);
 }

@@ -95,6 +95,10 @@ test("a reload right after typing keeps the text, with no copy and no missing no
 test("the frontmatter is locked: typing, Backspace and Delete cannot reach it", async ({
   page,
 }) => {
+  // The raw YAML is shown here (View option) so the protection of the visible block is exercised.
+  await page.addInitScript(() =>
+    localStorage.setItem("postapad:settings", '{"showFrontmatter":true}'),
+  );
   await open(page);
   const id = await newNote(page);
   await content(page).click();

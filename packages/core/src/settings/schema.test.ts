@@ -47,6 +47,11 @@ describe("schema", () => {
     expect(normalizeSettings({ sidebarVisible: false }).sidebarVisible).toBe(false);
     expect(normalizeSettings({ sidebarVisible: "no" }).sidebarVisible).toBe(true);
   });
+  it("showFrontmatter defaults to off and is validated", () => {
+    expect(DEFAULT_SETTINGS.showFrontmatter).toBe(false);
+    expect(normalizeSettings({ showFrontmatter: true }).showFrontmatter).toBe(true);
+    expect(normalizeSettings({ showFrontmatter: "yes" }).showFrontmatter).toBe(false);
+  });
   it("accent, high contrast and text size are validated per field", () => {
     const d = DEFAULT_SETTINGS;
     expect([d.accent, d.highContrast, d.fontScale]).toEqual(["blue", false, 1]);

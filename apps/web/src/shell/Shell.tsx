@@ -7,6 +7,7 @@ import { Sidebar } from "../notes/Sidebar";
 import { ViewsPane } from "../views";
 import { BoardPane } from "../board";
 import { BacklinksPanel } from "../panels/backlinks";
+import { PropertiesPanel } from "../properties";
 import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
@@ -96,6 +97,7 @@ export function Shell() {
           <ViewsPane />
           <BoardPane />
         </main>
+        <PropertiesPanel />
         <BacklinksPanel />
       </div>
       <ShortcutDialog />

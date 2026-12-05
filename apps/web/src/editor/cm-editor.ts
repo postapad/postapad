@@ -30,6 +30,7 @@ import type { LabelStyle } from "./live-preview";
 import { labelResolveButton } from "../labels/resolve-button";
 import { runLabelToggle } from "../labels/run";
 import { lockFilter, prefixReplace } from "./prefix-lock";
+import { hiddenPrefixField, setHiddenPrefix } from "./hidden-prefix";
 import {
   docText,
   documentFor,
@@ -53,6 +54,7 @@ export interface CmEditorOptions {
 }
 
 const COMPOSITION_FALLBACK_MS = 300;
+const LF = "\n";
 
 const inTableCell = (el: EventTarget | null): boolean =>
   el instanceof Element && el.closest(`.${TABLE_CELL_CLASS}, .${TABLE_WRAP_CLASS}`) !== null;
@@ -150,7 +152,8 @@ export class CmEditor implements EditorAdapter {
         highlightActiveLine(),
         // Frontmatter protection (lockTo = end of the BOM + frontmatter). Edits at lockTo or later - the body -
         // pass unchanged.
-        EditorState.transactionFilter.of((tr) => lockFilter(tr, this.lockTo)),
+        EditorState.transactionFilter.of((tr) => lockFilter(tr, this.lockTo, this.shownTo > 0)),
+        hiddenPrefixField,
         labelsExtension(this.labelDefs),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
@@ -196,6 +199,7 @@ export class CmEditor implements EditorAdapter {
   /** Rebuild the decorations (deferred while composing: compositionend triggers it). */
   refresh(): void {
     if (this.destroyed || this.ctx.composing) return;
+    this.syncHidden();
     this.view.dispatch({ effects: refreshEffect.of(null) });
   }
 
@@ -207,6 +211,7 @@ export class CmEditor implements EditorAdapter {
 
   setValue(text: string): void {
     this.lockTo = 0;
+    this.shownTo = 0; // the new state starts with nothing hidden
     this.view.setState(this.makeState(text)); // fresh state: own line endings, empty undo history
   }
 
@@ -281,18 +286,74 @@ export class CmEditor implements EditorAdapter {
   }
 
   private lockTo = 0;
+  /** End of the hidden block: the prefix without its last line break (the break stays between block and body). */
+  private hideTo = 0;
+  /** Whether the prefix is to be hidden, and the length actually hidden now (0 = shown). */
+  private hidePrefix = false;
+  private shownTo = 0;
 
   setLockedPrefix(prefix: string): void {
-    this.lockTo = toLineView(prefix).length; // positions: a line break counts as one
+    this.setLock(prefix);
+    this.syncHidden();
+  }
+
+  private setLock(prefix: string): void {
+    const view = toLineView(prefix); // positions: a line break counts as one
+    this.lockTo = view.length;
+    this.hideTo = view.endsWith(LF) ? view.length - 1 : view.length;
+  }
+
+  setPrefixHidden(hidden: boolean): void {
+    if (hidden === this.hidePrefix || this.destroyed) return;
+    this.hidePrefix = hidden;
+    this.syncHidden(); // deferred to the end of an IME composition (refresh)
+  }
+
+  /** Brings the hidden block in line with lockTo / hidePrefix; never while composing. */
+  private syncHidden(): void {
+    const want = this.hidePrefix ? this.hideTo : 0;
+    if (want === this.shownTo || this.destroyed || this.isComposing()) return;
+    this.shownTo = want;
+    const sel = this.view.state.selection;
+    const lock = this.lockTo;
+    const moved = want > 0 && sel.ranges.some((r) => r.anchor < lock || r.head < lock);
+    this.view.dispatch({
+      effects: setHiddenPrefix.of(want),
+      ...(moved && {
+        selection: EditorSelection.single(
+          Math.max(sel.main.anchor, lock),
+          Math.max(sel.main.head, lock),
+        ),
+      }),
+      annotations: Transaction.addToHistory.of(false),
+    });
   }
 
   replacePrefix(prefix: string): void {
     if (this.destroyed) return;
+    const view = toLineView(prefix);
+    const next = view.length;
+    const nextHide = view.endsWith(LF) ? next - 1 : next;
+    const hidden = this.hidePrefix && nextHide > 0;
+    const exact = replaceExact(0, this.lockTo, prefix); // the new prefix keeps its own line endings
+    const sel = this.view.state.selection;
+    const mapped = sel.map(this.view.state.changes(exact.changes), 1);
     this.view.dispatch({
-      ...replaceExact(0, this.lockTo, prefix), // the new prefix keeps its own line endings
+      changes: exact.changes,
+      effects: [exact.effects, setHiddenPrefix.of(hidden ? nextHide : 0)],
+      ...(hidden && {
+        selection: EditorSelection.create(
+          mapped.ranges.map((r) =>
+            EditorSelection.range(Math.max(r.anchor, next), Math.max(r.head, next)),
+          ),
+          mapped.mainIndex,
+        ),
+      }),
       annotations: [Transaction.addToHistory.of(false), prefixReplace.of(true)],
     });
-    this.setLockedPrefix(prefix);
+    this.setLock(prefix);
+    this.shownTo = hidden ? nextHide : 0;
+    this.syncHidden();
   }
 
   setReadOnly(ro: boolean): void {

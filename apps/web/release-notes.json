@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.44.0",
+    "date": "2026-12-05",
+    "en": "The YAML frontmatter at the top of a note is no longer shown in the editor. A new Properties panel (the Properties button above the editor, or View > Show properties) lists every frontmatter field: title, topics, color, shape, pinned, archived, code and source can be edited there, while other keys are shown read-only and kept as they are. View > Show frontmatter in editor brings the raw YAML back for power users.",
+    "ko": "노트 맨 위의 YAML 프런트매터가 더 이상 편집기에 보이지 않습니다. 새 속성 패널(편집기 위의 속성 버튼 또는 보기 > 속성 표시)에서 모든 프런트매터 항목을 볼 수 있습니다. 제목, 주제, 색, 모양, 고정, 보관, 코드, 출처는 여기서 편집하고, 그 밖의 키는 읽기 전용으로 표시되며 그대로 보존됩니다. 보기 > 편집기에 프런트매터 표시를 켜면 원본 YAML을 다시 볼 수 있습니다."
+  },
+  {
     "version": "0.43.0",
     "date": "2026-12-05",
     "en": "Code notes are now plain code everywhere: a label name, task box, note link or web address inside a code note is no longer counted as a label, checkbox or link in the label and checklist views, search filters, backlinks or link previews, and renaming a label never changes text in a code note. In a code note the formatting buttons are disabled, the formatting and label shortcuts do nothing (and no longer trigger browser shortcuts such as Ctrl+E), and the label commands are off.",

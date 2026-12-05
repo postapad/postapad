@@ -68,6 +68,28 @@ describe("lockFilter", () => {
     expect(none.state.selection.main.head).toBe(empty.lock);
   });
 
+  it("with a hidden prefix no selection can start or end inside it", () => {
+    const lock = PREFIX.length;
+    const state = EditorState.create({
+      doc: PREFIX + "body",
+      extensions: [EditorState.transactionFilter.of((tr) => lockFilter(tr, lock, true))],
+    });
+    const inside = state.update({ selection: EditorSelection.range(0, 3) });
+    expect(inside.state.selection.main.from).toBe(lock);
+    expect(inside.state.selection.main.empty).toBe(true);
+    const home = state.update({ selection: EditorSelection.cursor(0) });
+    expect(home.state.selection.main.head).toBe(lock);
+    const typed = state.update({
+      changes: { from: lock, insert: "x" },
+      selection: EditorSelection.cursor(2),
+      userEvent: "input.type",
+    });
+    expect(typed.state.sliceDoc()).toBe(PREFIX + "xbody");
+    expect(typed.state.selection.main.head).toBe(lock);
+    const ok = state.update({ selection: EditorSelection.range(lock + 1, lock + 3) });
+    expect(ok.state.selection.main.from).toBe(lock + 1);
+  });
+
   it("keeps a multi-cursor edit's body parts", () => {
     const { state, lock } = make(PREFIX + "body");
     const tr = state.update({

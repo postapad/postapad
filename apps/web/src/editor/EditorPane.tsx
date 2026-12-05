@@ -6,6 +6,7 @@ import { t, useLang } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
 import { getSettings } from "../settings";
+import { isPropertiesVisible, subscribeProperties, toggleProperties } from "../properties/store";
 import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
 import { LinkStrip } from "../embeds/LinkStrip";
@@ -40,6 +41,10 @@ export function EditorPane() {
   useLang();
   useCommandState();
   const mode = getSettings().editorMode;
+  const showFrontmatter = getSettings().showFrontmatter;
+  const [, bumpProps] = useState(0);
+  useEffect(() => subscribeProperties(() => bumpProps((n) => n + 1)), []);
+  const propsShown = isPropertiesVisible();
   const host = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<EditorAdapter | null>(null);
   const [failed, setFailed] = useState(false);
@@ -101,6 +106,8 @@ export function EditorPane() {
 
   // Settings -> editor mode; UI language -> label and placeholder.
   useEffect(() => editor?.setMode(mode), [editor, mode]);
+  // The frontmatter block is hidden unless the View option shows it (the properties panel edits it).
+  useEffect(() => editor?.setPrefixHidden(!showFrontmatter), [editor, showFrontmatter]);
   useEffect(() => {
     editor?.setLabels(editorLabel(), editorPlaceholder());
   });
@@ -179,6 +186,17 @@ export function EditorPane() {
             </button>
           );
         })}
+        <span class="editor-toolbar-spacer" aria-hidden="true" />
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          aria-pressed={propsShown}
+          data-testid="properties-toggle"
+          title={t("cmd.view.toggleProperties", "Show properties")}
+          onClick={toggleProperties}
+        >
+          {t("properties.title", "Properties")}
+        </button>
       </div>
       <div class="editor-host" ref={host} data-testid="editor" data-mode={mode}>
         {failed && (
