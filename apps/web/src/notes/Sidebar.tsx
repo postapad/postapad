@@ -21,6 +21,7 @@ import {
 } from "./store";
 import { useNotes } from "./useNotes";
 import { ViewsNav } from "../views/ViewsNav";
+import { ImportHost } from "../io";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
 
@@ -252,6 +253,7 @@ export function Sidebar() {
           ))}
         </ul>
       )}
+      <ImportHost />
     </>
   );
 }

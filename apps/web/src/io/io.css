@@ -1,0 +1,21 @@
+.visually-hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.io-status {
+  padding: var(--space-2, 8px);
+  border-top: 1px solid var(--border, currentColor);
+  font-size: 0.9em;
+}
+.io-status p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.sidebar[data-drop-active="true"] {
+  outline: 2px dashed var(--accent, currentColor);
+  outline-offset: -4px;
+}
