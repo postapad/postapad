@@ -180,12 +180,37 @@ async function loadAll(): Promise<void> {
   publish({ ready: true });
 }
 
+// ---- bulk changes ----
+// A bulk operation (import) makes thousands of writes. Re-indexing and re-rendering after each one is quadratic
+// (3,000 files took minutes), so while one runs, backend events are only counted; the index is rebuilt once at
+// the end. Nothing is skipped: loadAll reads every stored note.
+let bulkDepth = 0;
+let bulkDirty = false;
+
+/** Runs `fn` with per-event indexing paused, then indexes everything that changed. */
+export async function runBulk<T>(fn: () => Promise<T>): Promise<T> {
+  bulkDepth++;
+  try {
+    return await fn();
+  } finally {
+    bulkDepth--;
+    if (bulkDepth === 0 && bulkDirty) {
+      bulkDirty = false;
+      await loadAll();
+    }
+  }
+}
+
 /** Create the backend, index its notes and follow its changes. Safe to call twice. */
 export function startNotes(custom?: StorageBackend): Promise<void> {
   if (startPromise) return startPromise;
   startPromise = (async () => {
     backend = custom ?? (await createBackend());
     unwatch = backend.watch((ev) => {
+      if (bulkDepth > 0 && ev.origin === "local") {
+        bulkDirty = true;
+        return;
+      }
       if (ev.kind === "note") {
         if (ev.change === "purged") {
           entries.delete(ev.id);
@@ -206,6 +231,8 @@ export async function resetNotesForTests(): Promise<void> {
   unwatch = null;
   entries = new Map();
   inflight.clear();
+  bulkDepth = 0;
+  bulkDirty = false;
   startPromise = null;
   state = {
     ready: false,

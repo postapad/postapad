@@ -16,7 +16,13 @@ export interface ImportFile {
 }
 
 export type RefusedReason =
-  "unsupported-type" | "invalid-utf8" | "invalid-frontmatter" | "invalid-id" | "reserved";
+  | "unsupported-type"
+  | "invalid-utf8"
+  | "invalid-frontmatter"
+  | "invalid-id"
+  | "reserved"
+  /** Storing the file failed (set by the import action, not by planning). */
+  | "store-failed";
 
 export type ImportItem =
   /** Stored as is (new id) or adopted. */

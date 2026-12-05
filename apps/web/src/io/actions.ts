@@ -2,7 +2,7 @@
 import { LABELS_FILE_NAME, ulid, type StorageBackend } from "@postapad/core";
 import { labelsFileForExport } from "../labels/store";
 import { getSettings } from "../settings";
-import { getBackend, getText, selectedEntry } from "../notes/store";
+import { getBackend, getText, runBulk, selectedEntry } from "../notes/store";
 import { downloadBytes } from "./download";
 import {
   exportArchiveName,
@@ -71,11 +71,14 @@ export type ConflictChoice = "keep-both" | "skip";
 
 /**
  * Imports files as notes. When some files carry an id that already exists, `askConflicts` decides
- * once for all of them; nothing is ever overwritten.
+ * once for all of them; nothing is overwritten. Every file ends up stored or listed in the summary
+ * (skipped, refused, or `store-failed` with the reason); one failing file never stops the others.
+ * `onProgress` gets (files handled, files in total) after each file.
  */
 export async function importFiles(
   files: readonly ImportFile[],
   askConflicts: (names: string[]) => Promise<ConflictChoice>,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<ImportSummary> {
   const b = getBackend();
   const existing = new Set<string>();
@@ -87,17 +90,30 @@ export async function importFiles(
   const choice: ConflictChoice =
     conflicts.length > 0 ? await askConflicts(conflicts.map((c) => c.name)) : "skip";
   const sum: ImportSummary = { imported: 0, keptBoth: 0, skipped: 0, refused: [] };
-  for (const it of items) {
-    if (it.status === "refused") {
-      sum.refused.push({ name: it.name, reason: it.reason });
-    } else if (it.status === "conflict" && choice === "skip") {
-      sum.skipped++;
-    } else {
-      const text = it.status === "conflict" ? withNewId(it.text, ulid()) : it.text;
-      await b.create(text);
-      sum.imported++;
-      if (it.status === "conflict") sum.keptBoth++;
+  await runBulk(async () => {
+    let done = 0;
+    for (const it of items) {
+      if (it.status === "refused") {
+        sum.refused.push({ name: it.name, reason: it.reason });
+      } else if (it.status === "conflict" && choice === "skip") {
+        sum.skipped++;
+      } else {
+        try {
+          const text = it.status === "conflict" ? withNewId(it.text, ulid()) : it.text;
+          await b.create(text);
+          sum.imported++;
+          if (it.status === "conflict") sum.keptBoth++;
+        } catch (err) {
+          console.warn("import: could not store a file", err);
+          sum.refused.push({ name: it.name, reason: "store-failed" });
+        }
+      }
+      done++;
+      if (onProgress && (done % 25 === 0 || done === items.length)) {
+        onProgress(done, items.length);
+        await new Promise<void>((r) => setTimeout(r, 0)); // let the progress line paint
+      }
     }
-  }
+  });
   return sum;
 }

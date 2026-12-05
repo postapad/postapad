@@ -18,6 +18,8 @@ const reasonText = (r: string): string => {
       return t("io.reason.frontmatter", "its frontmatter is not valid");
     case "invalid-id":
       return t("io.reason.id", "its id is not valid");
+    case "store-failed":
+      return t("io.reason.store", "it could not be stored");
     case "reserved":
       return t("io.reason.reserved", "it is Postapad's own data or in a hidden folder, not a note");
     default:
@@ -35,7 +37,10 @@ async function runImport(files: File[]): Promise<void> {
     });
     return;
   }
-  setIoState({ summary: null, error: null });
+  setIoState({ summary: null, error: null, progress: { done: 0, total: files.length } });
+  // Closing the page mid-import would leave the remaining files unstored; ask the browser to confirm.
+  const guard = (e: BeforeUnloadEvent) => e.preventDefault();
+  window.addEventListener("beforeunload", guard);
   try {
     const read: ImportFile[] = await Promise.all(
       files.map(async (f) => ({
@@ -58,11 +63,15 @@ async function runImport(files: File[]): Promise<void> {
             },
           });
         }),
+      (done, total) => setIoState({ progress: { done, total } }),
     );
     setIoState({ summary });
   } catch (err) {
     console.warn("import failed", err);
     setIoState({ error: t("io.error.import", "Import failed.") });
+  } finally {
+    window.removeEventListener("beforeunload", guard);
+    setIoState({ progress: null });
   }
 }
 
@@ -130,6 +139,16 @@ export function ImportHost() {
           void runImport(files);
         }}
       />
+      {io.progress !== null && (
+        <div class="io-status" role="status" data-testid="io-progress">
+          <p>
+            {t("io.progress", "Importing {done} of {total} files...", {
+              done: io.progress.done,
+              total: io.progress.total,
+            })}
+          </p>
+        </div>
+      )}
       {(s !== null || io.error !== null) && (
         <div class="io-status" role="status" data-testid="io-status">
           {io.error !== null ? (

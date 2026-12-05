@@ -7,11 +7,13 @@ export interface IoState {
   summary: ImportSummary | null;
   /** Names waiting for a keep-both / skip decision. */
   conflict: { names: string[]; resolve: (c: ConflictChoice) => void } | null;
+  /** Import in progress: files handled / total. */
+  progress: { done: number; total: number } | null;
   /** Last export/import failure. */
   error: string | null;
 }
 
-let state: IoState = { summary: null, conflict: null, error: null };
+let state: IoState = { summary: null, conflict: null, progress: null, error: null };
 const listeners = new Set<() => void>();
 
 export function setIoState(patch: Partial<IoState>): void {
