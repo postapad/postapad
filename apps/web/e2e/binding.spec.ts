@@ -175,6 +175,11 @@ for (const [name, at, expected] of [
     await content(page).click();
     await type(page, "base");
     await waitSaved(page, id, "base");
+    // The page clears its own mirror only after the write returns, which can be after the text is readable:
+    // wait for that, or it would remove the entry written below.
+    await expect
+      .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
+      .toBeNull();
     const full = await stored(page, id);
     const text = full.slice(0, full.length - "base".length) + expected;
     // "old": the mirror names a base rev the stored note no longer has (its timestamp claims to be newer).
