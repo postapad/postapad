@@ -58,9 +58,17 @@ export interface StrikePair {
   readonly close: number;
 }
 
+/** A code span of a run: from its first backtick to just after its last. */
+export interface CodeSpanRange {
+  readonly open: number;
+  readonly end: number;
+}
+
 export interface RunTokens {
   readonly brackets: readonly BracketPair[];
   readonly strikes: readonly StrikePair[];
+  /** Closed code spans in order. */
+  readonly codes: readonly CodeSpanRange[];
 }
 
 const isSpace = (c: string | undefined): boolean => c === undefined || /\s/.test(c);
@@ -84,6 +92,7 @@ function backtickRuns(s: string): Map<number, { starts: number[]; cur: number }>
 export function tokenizeRun(s: string): RunTokens {
   const brackets: BracketPair[] = [];
   const strikes: StrikePair[] = [];
+  const codes: CodeSpanRange[] = [];
   const stack: { pos: number; image: boolean }[] = [];
   let pending: number | null = null;
   let runs: Map<number, { starts: number[]; cur: number }> | null = null;
@@ -105,6 +114,7 @@ export function tokenizeRun(s: string): RunTokens {
         const p = entry.starts[entry.cur];
         if (p !== undefined) end = p + n;
       }
+      if (end !== -1) codes.push({ open: i, end });
       i = end === -1 ? i + n : end;
     } else if (c === "[") {
       stack.push({ pos: i, image: s[i - 1] === "!" });
@@ -127,5 +137,5 @@ export function tokenizeRun(s: string): RunTokens {
       i += n;
     } else i++;
   }
-  return { brackets, strikes };
+  return { brackets, strikes, codes };
 }

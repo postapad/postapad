@@ -75,10 +75,19 @@ pub struct StrikePair {
     pub close: usize,
 }
 
+/// A closed code span of a run: from its first backtick to just after its last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CodeSpanRange {
+    pub open: usize,
+    pub end: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RunTokens {
     pub brackets: Vec<BracketPair>,
     pub strikes: Vec<StrikePair>,
+    /// Closed code spans in order.
+    pub codes: Vec<CodeSpanRange>,
 }
 
 /// JS `isSpace(s[i])`: a missing character counts as a space.
@@ -119,6 +128,7 @@ pub fn tokenize_run(s: &str) -> RunTokens {
     let b = s.as_bytes();
     let mut brackets = Vec::new();
     let mut strikes = Vec::new();
+    let mut codes = Vec::new();
     let mut stack: Vec<(usize, bool)> = Vec::new();
     let mut pending: Option<usize> = None;
     let mut runs: Option<BacktickRuns> = None;
@@ -141,6 +151,9 @@ pub fn tokenize_run(s: &str) -> RunTokens {
                     *cur += 1;
                 }
                 end = starts.get(*cur).map(|p| p + n);
+            }
+            if let Some(end) = end {
+                codes.push(CodeSpanRange { open: i, end });
             }
             i = end.unwrap_or(i + n);
         } else if c == b'[' {
@@ -177,7 +190,11 @@ pub fn tokenize_run(s: &str) -> RunTokens {
             i += 1;
         }
     }
-    RunTokens { brackets, strikes }
+    RunTokens {
+        brackets,
+        strikes,
+        codes,
+    }
 }
 
 #[cfg(test)]

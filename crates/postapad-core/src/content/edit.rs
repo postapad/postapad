@@ -6,75 +6,280 @@ use std::collections::HashSet;
 
 use super::checkboxes::find_checkboxes;
 use super::labels::find_label_matches;
+use super::stamps::{STAMP_MARK, is_stamp_time};
 use crate::format::edit::{EditError, EditErrorReason};
 use crate::format::parse::parse_note;
 use unicode_normalization::UnicodeNormalization;
 
-/// Writes a space or a lower-case `x` for the n-th checkbox of `body`.
+/// One replacement in a body: `[from, to)` becomes `insert`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextChange {
+    pub from: usize,
+    pub to: usize,
+    pub insert: String,
+}
+
+fn change(from: usize, to: usize, insert: &str) -> TextChange {
+    TextChange {
+        from,
+        to,
+        insert: insert.to_string(),
+    }
+}
+
+/// Applies ascending, non-overlapping changes to `text`.
 #[must_use]
-pub fn toggle_checkbox(body: &str, index: usize) -> String {
-    let items = find_checkboxes(body);
-    let Some(item) = items.get(index) else {
-        return body.to_string();
-    };
-    let mut out = String::with_capacity(body.len());
-    out.push_str(&body[..item.offset]);
-    out.push(if item.checked { ' ' } else { 'x' });
-    out.push_str(&body[item.offset + 1..]);
+pub fn apply_changes(text: &str, changes: &[TextChange]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for c in changes {
+        out.push_str(&text[at..c.from]);
+        out.push_str(&c.insert);
+        at = c.to;
+    }
+    out.push_str(&text[at..]);
     out
 }
 
-/// Wraps the n-th label in `~~`; an already resolved label is left alone (resolving never removes
-/// text). Neighbouring tildes can change how `~~` pairs up, so the change is only written when it
-/// reads back as this label resolved and every other label unchanged.
+/// State and stamp of every checkbox and label: the read-back of FORMAT.md 6.4.
+struct ItemState {
+    checkboxes: Vec<(bool, Option<String>)>,
+    labels: Vec<(bool, Option<String>)>,
+}
+
+fn snapshot<S: AsRef<str>>(body: &str, label_set: &[S]) -> ItemState {
+    ItemState {
+        checkboxes: find_checkboxes(body)
+            .into_iter()
+            .map(|c| (c.checked, c.resolved_at))
+            .collect(),
+        labels: find_label_matches(body, label_set)
+            .into_iter()
+            .map(|l| (l.resolved, l.resolved_at))
+            .collect(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Checkbox,
+    Label,
+}
+
+/// True when `next` reads back as `before` except the target (kind and index) in `want`.
+fn reads_back(
+    before: &ItemState,
+    next: &ItemState,
+    kind: Kind,
+    index: usize,
+    want: &(bool, Option<String>),
+) -> bool {
+    let same = |b: &[(bool, Option<String>)], a: &[(bool, Option<String>)], target: bool| {
+        b.len() == a.len()
+            && b.iter().zip(a).enumerate().all(|(i, (b, a))| {
+                if target && i == index {
+                    a == want
+                } else {
+                    a == b
+                }
+            })
+    };
+    same(&before.checkboxes, &next.checkboxes, kind == Kind::Checkbox)
+        && same(&before.labels, &next.labels, kind == Kind::Label)
+}
+
+/// Changes that toggle the n-th checkbox of `body`: the state character and, when it reads back,
+/// the stamp (FORMAT.md 6.4). `at` is the time to write when checking (`None` or not a time: no
+/// stamp); unchecking removes the item's stamp. `label_set` is only used to verify that no label
+/// changes.
 #[must_use]
-pub fn resolve_label<S: AsRef<str>>(body: &str, label_set: &[S], index: usize) -> String {
+pub fn toggle_checkbox_changes<S: AsRef<str>>(
+    body: &str,
+    index: usize,
+    at: Option<&str>,
+    label_set: &[S],
+) -> Vec<TextChange> {
+    let items = find_checkboxes(body);
+    let Some(item) = items.get(index) else {
+        return Vec::new();
+    };
+    let state = change(
+        item.offset,
+        item.offset + 1,
+        if item.checked { " " } else { "x" },
+    );
+    let checking = !item.checked;
+    let mut stamped: Option<TextChange> = None;
+    if let (true, Some(at)) = (checking, at.filter(|a| is_stamp_time(a))) {
+        if let Some(left) = &item.leftover {
+            stamped = Some(change(left.time_from, left.to, at));
+        } else {
+            let b = body.as_bytes();
+            let mut tail = item.line_end;
+            while tail > item.offset + 1 && matches!(b[tail - 1], b' ' | b'\t') {
+                tail -= 1;
+            }
+            if tail == item.line_end {
+                let mut n = 0;
+                while tail - n > item.offset + 2 && b[tail - n - 1] == b'\\' {
+                    n += 1;
+                }
+                if n % 2 == 1 {
+                    tail -= 1;
+                }
+            }
+            stamped = Some(change(tail, tail, &format!(" {STAMP_MARK} {at}")));
+        }
+    } else if !checking && let Some(st) = &item.stamp {
+        stamped = Some(change(st.from, st.to, ""));
+    }
+    let Some(stamped) = stamped else {
+        return vec![state];
+    };
+    let changes = vec![state.clone(), stamped];
+    let want = (
+        checking,
+        if checking {
+            at.map(str::to_string)
+        } else {
+            None
+        },
+    );
+    let ok = reads_back(
+        &snapshot(body, label_set),
+        &snapshot(&apply_changes(body, &changes), label_set),
+        Kind::Checkbox,
+        index,
+        &want,
+    );
+    if ok { changes } else { vec![state] }
+}
+
+/// Writes a space or a lower-case `x` for the n-th checkbox of `body` (and its stamp, see
+/// `toggle_checkbox_changes`).
+#[must_use]
+pub fn toggle_checkbox<S: AsRef<str>>(
+    body: &str,
+    index: usize,
+    at: Option<&str>,
+    label_set: &[S],
+) -> String {
+    apply_changes(body, &toggle_checkbox_changes(body, index, at, label_set))
+}
+
+/// Changes that wrap the n-th label in `~~` and, when `at` is a valid time and it reads back, stamp
+/// it right after the closing `~~` (a left-over stamp there gets the new time). An already
+/// resolved label is left alone (resolving never removes text); an edit that would not read back
+/// gives no changes.
+#[must_use]
+pub fn resolve_label_changes<S: AsRef<str>>(
+    body: &str,
+    label_set: &[S],
+    index: usize,
+    at: Option<&str>,
+) -> Vec<TextChange> {
     let before = find_label_matches(body, label_set);
     let Some(m) = before.get(index) else {
-        return body.to_string();
+        return Vec::new();
     };
     if m.resolved {
-        return body.to_string();
+        return Vec::new();
     }
-    let next = format!(
-        "{}~~{}~~{}",
-        &body[..m.from],
-        &body[m.from..m.to],
-        &body[m.to..]
-    );
-    let after = find_label_matches(&next, label_set);
+    let open = change(m.from, m.from, "~~");
+    let plain = vec![open.clone(), change(m.to, m.to, "~~")];
+    if let Some(at) = at.filter(|a| is_stamp_time(a)) {
+        // A stamp after the label is a left-over to refresh, unless it is a checked task's own.
+        let left = m.after.as_ref().filter(|a| {
+            !find_checkboxes(body)
+                .iter()
+                .any(|c| c.stamp.as_ref().is_some_and(|s| s.from == a.from))
+        });
+        let stamped = if let Some(left) = left {
+            vec![
+                open,
+                change(m.to, m.to, "~~"),
+                change(left.time_from, left.to, at),
+            ]
+        } else {
+            vec![open, change(m.to, m.to, &format!("~~ {STAMP_MARK} {at}"))]
+        };
+        let ok = reads_back(
+            &snapshot(body, label_set),
+            &snapshot(&apply_changes(body, &stamped), label_set),
+            Kind::Label,
+            index,
+            &(true, Some(at.to_string())),
+        );
+        if ok {
+            return stamped;
+        }
+    }
+    // Neighbouring tildes can change how `~~` pairs up. Only write what reads back as this label
+    // resolved and every other label unchanged; otherwise leave the text alone.
+    let after = find_label_matches(&apply_changes(body, &plain), label_set);
     let ok = after.len() == before.len()
         && after
             .iter()
             .enumerate()
             .all(|(i, a)| a.resolved == (i == index || before[i].resolved));
-    if ok { next } else { body.to_string() }
+    if ok { plain } else { Vec::new() }
 }
 
-/// Removes a `~~` pair that wraps exactly the n-th label; anything else is left alone. Removing
-/// the pair can re-pair neighbouring tildes; it is refused if any other label changes state.
+/// Wraps the n-th label in `~~` (see `resolve_label_changes`).
 #[must_use]
-pub fn unresolve_label<S: AsRef<str>>(body: &str, label_set: &[S], index: usize) -> String {
+pub fn resolve_label<S: AsRef<str>>(
+    body: &str,
+    label_set: &[S],
+    index: usize,
+    at: Option<&str>,
+) -> String {
+    apply_changes(body, &resolve_label_changes(body, label_set, index, at))
+}
+
+/// Changes that remove a `~~` pair that wraps exactly the n-th label, with the label's stamp when
+/// that reads back; anything else gives no changes.
+#[must_use]
+pub fn unresolve_label_changes<S: AsRef<str>>(
+    body: &str,
+    label_set: &[S],
+    index: usize,
+) -> Vec<TextChange> {
     let before = find_label_matches(body, label_set);
     let Some(m) = before.get(index) else {
-        return body.to_string();
+        return Vec::new();
     };
     let Some((wrap_from, wrap_to)) = m.wrap else {
-        return body.to_string();
+        return Vec::new();
     };
-    let next = format!(
-        "{}{}{}",
-        &body[..wrap_from],
-        &body[m.from..m.to],
-        &body[wrap_to..]
-    );
-    let after = find_label_matches(&next, label_set);
+    let head = change(wrap_from, m.from, "");
+    let plain = vec![head.clone(), change(m.to, wrap_to, "")];
+    if let Some(st) = &m.stamp {
+        let stamped = vec![head, change(m.to, st.to, "")];
+        let ok = reads_back(
+            &snapshot(body, label_set),
+            &snapshot(&apply_changes(body, &stamped), label_set),
+            Kind::Label,
+            index,
+            &(false, None),
+        );
+        if ok {
+            return stamped;
+        }
+    }
+    // Removing the pair can re-pair neighbouring tildes; refuse if any other label changes state.
+    let after = find_label_matches(&apply_changes(body, &plain), label_set);
     let ok = after.len() == before.len()
         && after
             .iter()
             .enumerate()
             .all(|(i, a)| i == index || a.resolved == before[i].resolved);
-    if ok { next } else { body.to_string() }
+    if ok { plain } else { Vec::new() }
+}
+
+/// Removes a `~~` pair that wraps exactly the n-th label (see `unresolve_label_changes`).
+#[must_use]
+pub fn unresolve_label<S: AsRef<str>>(body: &str, label_set: &[S], index: usize) -> String {
+    apply_changes(body, &unresolve_label_changes(body, label_set, index))
 }
 
 /// The text after a label rename and how many labels were renamed.
@@ -191,8 +396,13 @@ fn in_note(text: &str, mut edit: impl FnMut(&str) -> String) -> Result<String, E
 ///
 /// # Errors
 /// A read-only note.
-pub fn toggle_note_checkbox(text: &str, index: usize) -> Result<String, EditError> {
-    in_note(text, |b| toggle_checkbox(b, index))
+pub fn toggle_note_checkbox<S: AsRef<str>>(
+    text: &str,
+    index: usize,
+    at: Option<&str>,
+    label_set: &[S],
+) -> Result<String, EditError> {
+    in_note(text, |b| toggle_checkbox(b, index, at, label_set))
 }
 
 /// `resolve_label` on a whole note text.
@@ -203,8 +413,9 @@ pub fn resolve_note_label<S: AsRef<str>>(
     text: &str,
     label_set: &[S],
     index: usize,
+    at: Option<&str>,
 ) -> Result<String, EditError> {
-    in_note(text, |b| resolve_label(b, label_set, index))
+    in_note(text, |b| resolve_label(b, label_set, index, at))
 }
 
 /// `unresolve_label` on a whole note text.
@@ -250,8 +461,8 @@ mod tests {
         for code in ["code: true\n", "code: python\n"] {
             let t = note(code);
             assert_eq!(markdown_body(&parse_note(&t)), "");
-            assert_eq!(toggle_note_checkbox(&t, 0).unwrap(), t);
-            assert_eq!(resolve_note_label(&t, &SET, 0).unwrap(), t);
+            assert_eq!(toggle_note_checkbox(&t, 0, None, &SET).unwrap(), t);
+            assert_eq!(resolve_note_label(&t, &SET, 0, None).unwrap(), t);
             assert_eq!(unresolve_note_label(&t, &SET, 1).unwrap(), t);
             assert_eq!(rename_note_label(&t, "idea", "plan").unwrap().count, 0);
         }
@@ -259,7 +470,7 @@ mod tests {
             let t = note(code);
             assert_eq!(markdown_body(&parse_note(&t)), "- [ ] [idea] ~~[idea]~~\n");
             assert_eq!(
-                toggle_note_checkbox(&t, 0).unwrap(),
+                toggle_note_checkbox(&t, 0, None, &SET).unwrap(),
                 t.replacen("[ ]", "[x]", 1)
             );
         }
@@ -268,21 +479,21 @@ mod tests {
     #[test]
     fn toggles() {
         assert_eq!(
-            toggle_checkbox("- [ ] a\n- [x] b\n", 0),
+            toggle_checkbox("- [ ] a\n- [x] b\n", 0, None, &SET),
             "- [x] a\n- [x] b\n"
         );
         assert_eq!(
-            toggle_checkbox("- [ ] a\n- [X] b\n", 1),
+            toggle_checkbox("- [ ] a\n- [X] b\n", 1, None, &SET),
             "- [ ] a\n- [ ] b\n"
         );
-        assert_eq!(toggle_checkbox("- [ ] a\n", 5), "- [ ] a\n");
+        assert_eq!(toggle_checkbox("- [ ] a\n", 5, None, &SET), "- [ ] a\n");
     }
 
     #[test]
     fn resolves_and_unresolves() {
-        let r = resolve_label("x [idea] y\n", &SET, 0);
+        let r = resolve_label("x [idea] y\n", &SET, 0, None);
         assert_eq!(r, "x ~~[idea]~~ y\n");
-        assert_eq!(resolve_label(&r, &SET, 0), r);
+        assert_eq!(resolve_label(&r, &SET, 0, None), r);
         assert_eq!(unresolve_label(&r, &SET, 0), "x [idea] y\n");
     }
 
@@ -302,7 +513,8 @@ mod tests {
 
     #[test]
     fn read_only_refused() {
-        let e = toggle_note_checkbox("---\npostapad: 9\n---\n- [ ] a\n", 0).unwrap_err();
+        let e =
+            toggle_note_checkbox("---\npostapad: 9\n---\n- [ ] a\n", 0, None, &SET).unwrap_err();
         assert_eq!(e.reason.as_str(), "unsupported-version");
     }
 }

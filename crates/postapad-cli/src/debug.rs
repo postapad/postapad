@@ -165,6 +165,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
             let mut o = json!({
                 "name": l.name,
                 "resolved": l.resolved,
+                "resolvedAt": l.resolved_at,
                 "from": body_u16.at(l.from),
                 "to": body_u16.at(l.to),
             });
@@ -183,6 +184,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
                 "offset": body_u16.at(c.offset),
                 "checked": c.checked,
                 "text": c.text,
+                "resolvedAt": c.resolved_at,
             })
         })
         .collect();
@@ -276,8 +278,8 @@ pub fn edit_report(req: &Value) -> Result<Value, String> {
         .and_then(|i| usize::try_from(i).ok())
         .unwrap_or(0);
     let result = match str_of(op, "op")? {
-        "toggleCheckbox" => toggle_note_checkbox(text, index),
-        "resolveLabel" => resolve_note_label(text, &labels, index),
+        "toggleCheckbox" => toggle_note_checkbox(text, index, op["at"].as_str(), &labels),
+        "resolveLabel" => resolve_note_label(text, &labels, index, op["at"].as_str()),
         "unresolveLabel" => unresolve_note_label(text, &labels, index),
         "renameLabel" => {
             rename_note_label(text, str_of(op, "from")?, str_of(op, "to")?).map(|r| r.text)

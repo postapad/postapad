@@ -811,6 +811,11 @@ const RENAME_TARGETS = [
   "",
 ];
 
+/** Half of the check and resolve ops carry a time to stamp, as with stamps turned on. */
+function withTime(r, op) {
+  return r.chance(0.5) ? { ...op, at: r.pick(["2026-12-05T14:02:11+09:00", "2026-12-05"]) } : op;
+}
+
 /** A random edit operation for `text`. */
 function generateOp(r, text) {
   const idx = () => r.int(Math.min(6, listCount(text) + 1));
@@ -827,9 +832,9 @@ function generateOp(r, text) {
     ])
   ) {
     case "toggleCheckbox":
-      return { op: "toggleCheckbox", index: idx() };
+      return withTime(r, { op: "toggleCheckbox", index: idx() });
     case "resolveLabel":
-      return { op: "resolveLabel", index: idx() };
+      return withTime(r, { op: "resolveLabel", index: idx() });
     case "unresolveLabel":
       return { op: "unresolveLabel", index: idx() };
     case "renameLabel":
@@ -898,6 +903,9 @@ const MUTATION_TOKENS = [
   "  ",
   "- [ ] ",
   "[x]",
+  " ✅ 2026-12-05T14:02:11+09:00",
+  "✅",
+  " ✅️ 2026-12-05",
   "한",
   "하",
   "😀",

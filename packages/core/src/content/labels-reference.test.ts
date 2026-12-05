@@ -61,7 +61,10 @@ function referenceTokenize(s: string): { brackets: BracketPair[]; strikes: Strik
 
 const refKey = (s: string): string => s.normalize("NFC").toLowerCase();
 
-function referenceLabels(body: string, labelSet: readonly string[]): LabelMatch[] {
+function referenceLabels(
+  body: string,
+  labelSet: readonly string[],
+): Omit<LabelMatch, "resolvedAt" | "stamp" | "after">[] {
   if (labelSet.length === 0 || !body.includes("[")) return [];
   const byNfc = new Map<string, string>();
   for (const n of labelSet) if (n !== "") byNfc.set(n.normalize("NFC"), n);
@@ -72,7 +75,7 @@ function referenceLabels(body: string, labelSet: readonly string[]): LabelMatch[
     const m = /^ {0,3}\[([^\]\\]+)\]:/.exec(l.text);
     if (m) defs.add(refKey(m[1]!));
   }
-  const found: LabelMatch[] = [];
+  const found: Omit<LabelMatch, "resolvedAt" | "stamp" | "after">[] = [];
   for (const run of buildRuns(lines)) {
     const s = run.text;
     const { brackets, strikes } = referenceTokenize(s);
@@ -142,7 +145,8 @@ describe("label detection matches the direct reading of the rules", () => {
     const pieces = ["`", "``", "```", "\\", "\\`", "[", "]", "!", "~~", "~", "a", " ", "\n"];
     for (let n = 0; n < 40_000; n++) {
       const s = sample(rand, pieces, 30);
-      expect(tokenizeRun(s), JSON.stringify(s)).toEqual(referenceTokenize(s));
+      const { brackets, strikes } = tokenizeRun(s);
+      expect({ brackets, strikes }, JSON.stringify(s)).toEqual(referenceTokenize(s));
     }
   });
 
@@ -150,7 +154,14 @@ describe("label detection matches the direct reading of the rules", () => {
     const rand = rng(82);
     for (let n = 0; n < 40_000; n++) {
       const s = sample(rand, PIECES, 30);
-      expect(findLabelMatches(s, SET), JSON.stringify(s)).toEqual(referenceLabels(s, SET));
+      const got = findLabelMatches(s, SET).map(({ name, resolved, from, to, wrap }) => ({
+        name,
+        resolved,
+        from,
+        to,
+        wrap,
+      }));
+      expect(got, JSON.stringify(s)).toEqual(referenceLabels(s, SET));
     }
   });
 

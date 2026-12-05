@@ -38,12 +38,11 @@
     "filenames": { "type": "array", "items": { "$ref": "#/$defs/filenameCase" } },
     "collisions": { "type": "array", "items": { "$ref": "#/$defs/collisionCase" } },
     "stamps": {
-      "description": "Resolve stamps (FORMAT.md 6.4). While `status` is `pending`, implementations do not run this section yet; the parse cases of its files (stamps/expected.json, stamps/out/expected.json) run as usual.",
+      "description": "Resolve stamps (FORMAT.md 6.4). Its input and output files are parse cases (stamps/expected.json, stamps/out/expected.json).",
       "type": "object",
       "required": ["reads", "edits", "titles"],
       "additionalProperties": false,
       "properties": {
-        "status": { "enum": ["pending"] },
         "reads": { "type": "array", "items": { "$ref": "#/$defs/stampReadCase" } },
         "edits": { "type": "array", "items": { "$ref": "#/$defs/stampEditCase" } },
         "titles": { "type": "array", "items": { "$ref": "#/$defs/stampTitleCase" } }

@@ -5,6 +5,7 @@
 import type { LabelOccurrence } from "../format/types";
 import { buildRuns, tokenizeRun, type StrikePair } from "./inline";
 import { scanBody, type ScannedLine } from "./scan";
+import { stampFrom, type StampSpan } from "./stamps";
 
 /** The labels defined for the vault (names without brackets). */
 export type LabelSet = readonly string[];
@@ -13,6 +14,12 @@ export type LabelSet = readonly string[];
 export interface LabelMatch extends LabelOccurrence {
   /** Body offsets of `~~[name]~~` when a strikethrough pair wraps exactly the label, else `null`. */
   readonly wrap: { readonly from: number; readonly to: number } | null;
+  /** The resolve time as written (FORMAT.md §6.4); null when open, not exactly wrapped, or without a stamp. */
+  readonly resolvedAt: string | null;
+  /** The label's stamp (right after the closing `~~`), body offsets; else null. */
+  readonly stamp: StampSpan | null;
+  /** A stamp right after the label's closing `]` or `~~` whether or not the label is resolved. */
+  readonly after: StampSpan | null;
 }
 
 const refKey = (s: string): string => s.normalize("NFC").toLowerCase();
@@ -115,12 +122,19 @@ export function findLabelMatches(body: string, labelSet: LabelSet): LabelMatch[]
       const st = strikeBefore(b.open - 2);
       const resolved = st !== undefined && st.close >= b.close + 1;
       const exact = st !== undefined && st.open + 2 === b.open && st.close === b.close + 1;
+      const to = run.offsets[b.close]! + 1;
+      const wrap = exact ? { from: run.offsets[st.open]!, to: run.offsets[st.close]! + 2 } : null;
+      const after = stampFrom(body, wrap ? wrap.to : to);
+      const stamp = wrap ? after : null;
       found.push({
         name,
         resolved,
         from: run.offsets[b.open]!,
-        to: run.offsets[b.close]! + 1,
-        wrap: exact ? { from: run.offsets[st.open]!, to: run.offsets[st.close]! + 2 } : null,
+        to,
+        wrap,
+        resolvedAt: stamp ? stamp.time : null,
+        stamp,
+        after,
       });
     }
   }

@@ -15,8 +15,10 @@ import {
   adoptNote,
   createNoteText,
   formatYamlString,
+  deriveTitle,
   displayTitle,
   findCheckboxes,
+  findLabelMatches,
   findLabels,
   markdownBody,
   parseNote,
@@ -70,7 +72,7 @@ type Op =
   | { op: "adopt"; id: string; created: string; updated: string }
   | { op: "create"; meta: Record<string, unknown>; body: string }
   | { op: "renameLabel"; from: string; to: string }
-  | { op: "toggleCheckbox" | "resolveLabel" | "unresolveLabel"; index: number };
+  | { op: "toggleCheckbox" | "resolveLabel" | "unresolveLabel"; index: number; at?: string };
 
 interface EditCase {
   id: string;
@@ -116,6 +118,16 @@ interface Manifest {
   sanitize: SanitizeCase[];
   filenames: FilenameCase[];
   collisions: CollisionCase[];
+  stamps: {
+    reads: {
+      id: string;
+      input: string;
+      checkboxes: { checked: boolean; resolvedAt: string | null }[];
+      labels: { name: string; resolved: boolean; resolvedAt: string | null }[];
+    }[];
+    edits: { id: string; input: string; ops: Op[]; output: string }[];
+    titles: { id: string; body: string; title: string }[];
+  };
 }
 
 const manifest = readJson<Manifest>("manifest.json");
@@ -193,9 +205,9 @@ const labelSet = readJson<{ labelSet: string[] }>("expected.json").labelSet;
 function applyOp(text: string | null, op: Op): string {
   switch (op.op) {
     case "toggleCheckbox":
-      return toggleNoteCheckbox(text ?? "", op.index);
+      return toggleNoteCheckbox(text ?? "", op.index, op.at, labelSet);
     case "resolveLabel":
-      return resolveNoteLabel(text ?? "", labelSet, op.index);
+      return resolveNoteLabel(text ?? "", labelSet, op.index, op.at);
     case "unresolveLabel":
       return unresolveNoteLabel(text ?? "", labelSet, op.index);
     case "renameLabel":
@@ -235,6 +247,36 @@ describe("edits", () => {
       const expected = load(c.output as string);
       expect(text).toBe(expected.text);
       expect(encoder.encode(text as string)).toEqual(expected.bytes);
+    });
+  }
+});
+
+describe("stamps", () => {
+  for (const c of manifest.stamps.reads) {
+    it(`stamps/reads/${c.id}`, () => {
+      const body = markdownBody(parseNote(load(c.input).text));
+      expect(
+        findCheckboxes(body).map((x) => ({ checked: x.checked, resolvedAt: x.resolvedAt })),
+      ).toEqual(c.checkboxes);
+      expect(
+        findLabelMatches(body, labelSet).map((x) => ({
+          name: x.name,
+          resolved: x.resolved,
+          resolvedAt: x.resolvedAt,
+        })),
+      ).toEqual(c.labels);
+    });
+  }
+  for (const c of manifest.stamps.edits) {
+    it(`stamps/edits/${c.id}`, () => {
+      let text = load(c.input).text;
+      for (const op of c.ops) text = applyOp(text, op);
+      expect(text).toBe(load(c.output).text);
+    });
+  }
+  for (const c of manifest.stamps.titles) {
+    it(`stamps/titles/${c.id}`, () => {
+      expect(deriveTitle(c.body)).toBe(c.title);
     });
   }
 });

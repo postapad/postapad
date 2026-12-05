@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-12-05",
+    "en": "Resolve stamps for checkboxes and labels (read, write, remove, derived title), matching the TypeScript core.",
+    "ko": "체크박스와 라벨의 해결 시각 스탬프(읽기, 쓰기, 지우기, 노트 제목 계산)를 지원합니다. TypeScript 코어와 같은 결과를 냅니다."
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-05",
     "en": "Recognizes the text-file embed link syntax and skips embed lines when computing note titles, matching the TypeScript core.",

@@ -9,41 +9,219 @@ import { MetadataEditError } from "../format/edit";
 import { parseNote } from "../format/parse";
 import { findCheckboxes } from "./checkboxes";
 import { findLabelMatches, type LabelSet } from "./labels";
+import { STAMP_MARK, isStampTime } from "./stamps";
 
-/** Writes a space or a lower-case `x` for the n-th checkbox of `body`. */
-export function toggleCheckbox(body: string, index: number): string {
-  const item = findCheckboxes(body)[index];
-  if (!item) return body;
-  return body.slice(0, item.offset) + (item.checked ? " " : "x") + body.slice(item.offset + 1);
+/** One replacement in a body: `[from, to)` becomes `insert`. */
+export interface TextChange {
+  readonly from: number;
+  readonly to: number;
+  readonly insert: string;
 }
 
-/** Wraps the n-th label in `~~`; an already resolved label is left alone (resolving never removes text). */
-export function resolveLabel(body: string, labelSet: LabelSet, index: number): string {
-  const m = findLabelMatches(body, labelSet)[index];
-  if (!m || m.resolved) return body;
-  const next = `${body.slice(0, m.from)}~~${body.slice(m.from, m.to)}~~${body.slice(m.to)}`;
+/** Applies ascending, non-overlapping changes to `text`. */
+export function applyChanges(text: string, changes: readonly TextChange[]): string {
+  let out = "";
+  let at = 0;
+  for (const c of changes) {
+    out += text.slice(at, c.from) + c.insert;
+    at = c.to;
+  }
+  return out + text.slice(at);
+}
+
+interface ItemState {
+  readonly checkboxes: readonly { checked: boolean; at: string | null }[];
+  readonly labels: readonly { resolved: boolean; at: string | null }[];
+}
+
+/** State and stamp of every checkbox and label, the read-back of FORMAT.md §6.4. */
+function snapshot(body: string, labelSet: LabelSet): ItemState {
+  return {
+    checkboxes: findCheckboxes(body).map((c) => ({ checked: c.checked, at: c.resolvedAt })),
+    labels: findLabelMatches(body, labelSet).map((l) => ({
+      resolved: l.resolved,
+      at: l.resolvedAt,
+    })),
+  };
+}
+
+/** True when `next` reads back as `before` except the target (kind and index) in `want`. */
+function readsBack(
+  before: ItemState,
+  next: ItemState,
+  kind: "checkbox" | "label",
+  index: number,
+  want: { state: boolean; at: string | null },
+): boolean {
+  if (next.checkboxes.length !== before.checkboxes.length) return false;
+  if (next.labels.length !== before.labels.length) return false;
+  for (let i = 0; i < before.checkboxes.length; i++) {
+    const b = before.checkboxes[i]!;
+    const a = next.checkboxes[i]!;
+    const w = kind === "checkbox" && i === index ? { checked: want.state, at: want.at } : b;
+    if (a.checked !== w.checked || a.at !== w.at) return false;
+  }
+  for (let i = 0; i < before.labels.length; i++) {
+    const b = before.labels[i]!;
+    const a = next.labels[i]!;
+    const w = kind === "label" && i === index ? { resolved: want.state, at: want.at } : b;
+    if (a.resolved !== w.resolved || a.at !== w.at) return false;
+  }
+  return true;
+}
+
+/**
+ * Changes that toggle the n-th checkbox of `body`: the state character and, when it reads back, the
+ * stamp (FORMAT.md §6.4). `at` is the time to write when checking (absent or invalid: no stamp);
+ * unchecking removes the item's stamp. `labelSet` is only used to verify that no label changes.
+ */
+export function toggleCheckboxChanges(
+  body: string,
+  index: number,
+  at?: string | null,
+  labelSet: LabelSet = [],
+): TextChange[] {
+  const item = findCheckboxes(body)[index];
+  if (!item) return [];
+  const state: TextChange = {
+    from: item.offset,
+    to: item.offset + 1,
+    insert: item.checked ? " " : "x",
+  };
+  let stamped: TextChange | null = null;
+  const checking = !item.checked;
+  if (checking && at != null && isStampTime(at)) {
+    if (item.leftover) {
+      stamped = { from: item.leftover.timeFrom, to: item.leftover.to, insert: at };
+    } else {
+      let tail = item.lineEnd;
+      while (tail > item.offset + 1 && (body[tail - 1] === " " || body[tail - 1] === "\t")) tail--;
+      if (tail === item.lineEnd) {
+        let n = 0;
+        while (tail - n > item.offset + 2 && body[tail - n - 1] === "\\") n++;
+        if (n % 2 === 1) tail--;
+      }
+      stamped = { from: tail, to: tail, insert: ` ${STAMP_MARK} ${at}` };
+    }
+  } else if (!checking && item.stamp) {
+    stamped = { from: item.stamp.from, to: item.stamp.to, insert: "" };
+  }
+  if (!stamped) return [state];
+  const changes = [state, stamped];
+  const want = { state: checking, at: checking ? (at as string) : null };
+  const ok = readsBack(
+    snapshot(body, labelSet),
+    snapshot(applyChanges(body, changes), labelSet),
+    "checkbox",
+    index,
+    want,
+  );
+  return ok ? changes : [state];
+}
+
+/** Writes a space or a lower-case `x` for the n-th checkbox of `body` (and its stamp, see `toggleCheckboxChanges`). */
+export function toggleCheckbox(
+  body: string,
+  index: number,
+  at?: string | null,
+  labelSet: LabelSet = [],
+): string {
+  return applyChanges(body, toggleCheckboxChanges(body, index, at, labelSet));
+}
+
+/**
+ * Changes that wrap the n-th label in `~~` and, when `at` is a valid time and it reads back, stamp it
+ * right after the closing `~~` (a left-over stamp there gets the new time). An already resolved label
+ * is left alone (resolving never removes text); an edit that would not read back gives no changes.
+ */
+export function resolveLabelChanges(
+  body: string,
+  labelSet: LabelSet,
+  index: number,
+  at?: string | null,
+): TextChange[] {
+  const before = findLabelMatches(body, labelSet);
+  const m = before[index];
+  if (!m || m.resolved) return [];
+  const open: TextChange = { from: m.from, to: m.from, insert: "~~" };
+  const plain: TextChange[] = [open, { from: m.to, to: m.to, insert: "~~" }];
+  if (at != null && isStampTime(at)) {
+    // A stamp after the label is a left-over to refresh, unless it is a checked task's own stamp.
+    const left =
+      m.after && !findCheckboxes(body).some((c) => c.stamp?.from === m.after!.from)
+        ? m.after
+        : null;
+    const stamped: TextChange[] = left
+      ? [
+          open,
+          { from: m.to, to: m.to, insert: "~~" },
+          { from: left.timeFrom, to: left.to, insert: at },
+        ]
+      : [open, { from: m.to, to: m.to, insert: `~~ ${STAMP_MARK} ${at}` }];
+    const ok = readsBack(
+      snapshot(body, labelSet),
+      snapshot(applyChanges(body, stamped), labelSet),
+      "label",
+      index,
+      { state: true, at },
+    );
+    if (ok) return stamped;
+  }
   // Neighbouring tildes can change how `~~` pairs up. Only write what reads back as
   // this label resolved and every other label unchanged; otherwise leave the text alone.
-  const after = findLabelMatches(next, labelSet);
-  const before = findLabelMatches(body, labelSet);
+  const after = findLabelMatches(applyChanges(body, plain), labelSet);
   const ok =
     after.length === before.length &&
     after.every((a, i) => a.resolved === (i === index || before[i]!.resolved));
-  return ok ? next : body;
+  return ok ? plain : [];
 }
 
-/** Removes a `~~` pair that wraps exactly the n-th label; anything else is left alone. */
-export function unresolveLabel(body: string, labelSet: LabelSet, index: number): string {
-  const m = findLabelMatches(body, labelSet)[index];
-  if (!m?.wrap) return body;
-  const next = body.slice(0, m.wrap.from) + body.slice(m.from, m.to) + body.slice(m.wrap.to);
-  // Removing the pair can re-pair neighbouring tildes; refuse if any other label changes state.
+/** Wraps the n-th label in `~~` (see `resolveLabelChanges`). */
+export function resolveLabel(
+  body: string,
+  labelSet: LabelSet,
+  index: number,
+  at?: string | null,
+): string {
+  return applyChanges(body, resolveLabelChanges(body, labelSet, index, at));
+}
+
+/**
+ * Changes that remove a `~~` pair that wraps exactly the n-th label, with the label's stamp when that
+ * reads back; anything else gives no changes.
+ */
+export function unresolveLabelChanges(
+  body: string,
+  labelSet: LabelSet,
+  index: number,
+): TextChange[] {
   const before = findLabelMatches(body, labelSet);
-  const after = findLabelMatches(next, labelSet);
+  const m = before[index];
+  if (!m?.wrap) return [];
+  const head: TextChange = { from: m.wrap.from, to: m.from, insert: "" };
+  const plain: TextChange[] = [head, { from: m.to, to: m.wrap.to, insert: "" }];
+  if (m.stamp) {
+    const stamped: TextChange[] = [head, { from: m.to, to: m.stamp.to, insert: "" }];
+    const ok = readsBack(
+      snapshot(body, labelSet),
+      snapshot(applyChanges(body, stamped), labelSet),
+      "label",
+      index,
+      { state: false, at: null },
+    );
+    if (ok) return stamped;
+  }
+  // Removing the pair can re-pair neighbouring tildes; refuse if any other label changes state.
+  const after = findLabelMatches(applyChanges(body, plain), labelSet);
   const ok =
     after.length === before.length &&
     after.every((a, i) => i === index || a.resolved === before[i]!.resolved);
-  return ok ? next : body;
+  return ok ? plain : [];
+}
+
+/** Removes a `~~` pair that wraps exactly the n-th label (see `unresolveLabelChanges`). */
+export function unresolveLabel(body: string, labelSet: LabelSet, index: number): string {
+  return applyChanges(body, unresolveLabelChanges(body, labelSet, index));
 }
 
 /** A name that can be written as `[name]`: not empty, no brackets, no line breaks (FORMAT.md 5.4). */
@@ -110,13 +288,23 @@ function inNote(text: string, edit: (body: string) => string): string {
 }
 
 /** `toggleCheckbox` on a whole note text. Throws `MetadataEditError` for a read-only note. */
-export function toggleNoteCheckbox(text: string, index: number): string {
-  return inNote(text, (b) => toggleCheckbox(b, index));
+export function toggleNoteCheckbox(
+  text: string,
+  index: number,
+  at?: string | null,
+  labelSet: LabelSet = [],
+): string {
+  return inNote(text, (b) => toggleCheckbox(b, index, at, labelSet));
 }
 
 /** `resolveLabel` on a whole note text. Throws `MetadataEditError` for a read-only note. */
-export function resolveNoteLabel(text: string, labelSet: LabelSet, index: number): string {
-  return inNote(text, (b) => resolveLabel(b, labelSet, index));
+export function resolveNoteLabel(
+  text: string,
+  labelSet: LabelSet,
+  index: number,
+  at?: string | null,
+): string {
+  return inNote(text, (b) => resolveLabel(b, labelSet, index, at));
 }
 
 /** `unresolveLabel` on a whole note text. Throws `MetadataEditError` for a read-only note. */

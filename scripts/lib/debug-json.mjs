@@ -85,6 +85,7 @@ export async function parseReport(text, labels = []) {
       offset: c.offset,
       checked: c.checked,
       text: c.text,
+      resolvedAt: c.resolvedAt,
     })),
     displayTitle: core.displayTitle(note),
     entries: note.entries.map((e) => ({
@@ -103,6 +104,7 @@ export async function parseReport(text, labels = []) {
     labels: core.findLabelMatches(src.body, labels).map((l) => ({
       name: l.name,
       resolved: l.resolved,
+      resolvedAt: l.resolvedAt,
       from: l.from,
       to: l.to,
       wrap: l.wrap ? { from: l.wrap.from, to: l.wrap.to } : undefined,
@@ -157,10 +159,10 @@ export async function editReport(req) {
     let next;
     switch (op.op) {
       case "toggleCheckbox":
-        next = core.toggleNoteCheckbox(text, index);
+        next = core.toggleNoteCheckbox(text, index, op.at, labels);
         break;
       case "resolveLabel":
-        next = core.resolveNoteLabel(text, labels, index);
+        next = core.resolveNoteLabel(text, labels, index, op.at);
         break;
       case "unresolveLabel":
         next = core.unresolveNoteLabel(text, labels, index);

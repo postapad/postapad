@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use super::scan::{LineKind, ScannedLine, scan_body};
+use super::stamps::strip_stamps;
 use crate::format::constants::UNTITLED;
 use crate::format::lines::{is_js_space, js_trim};
 use crate::format::parse::ParsedNote;
@@ -443,7 +444,7 @@ fn line_title_text(l: &ScannedLine) -> String {
             t = "";
         }
     }
-    strip_inline_markup(t)
+    strip_inline_markup(&strip_stamps(t))
 }
 
 /// The display title taken from a body: the first line of the first heading or paragraph (also

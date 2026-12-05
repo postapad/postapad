@@ -76,4 +76,4 @@ Cases for FORMAT.md §6.4. The files are parse cases like the others (`stamps/ex
 | `stamps/labels.md` | Label stamps: written, none, left over, date only before a comma, a label followed by Hangul or by a letter, a stamp after a wider strikethrough. |
 | `stamps/mixed.md` | A label stamp and a checkbox stamp on one task line; CRLF, no final newline. |
 
-While the section has `"status": "pending"`, the implementations do not run it yet; the parse and round-trip cases of its files already run.
+Every implementation runs the whole section (`fixtures.test.ts`, `corpus.rs`); `npm run corpus:check` checks that its inputs and outputs are parse cases and that indices are in range.

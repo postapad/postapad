@@ -13,6 +13,7 @@ import {
   type NoteLinkParts,
 } from "../links/syntax";
 import { scanBody, type ScannedLine } from "./scan";
+import { stripStamps } from "./stamps";
 
 export interface DeriveTitleOptions {
   /** Note in code mode: the first non-blank line, trimmed. */
@@ -285,7 +286,7 @@ export function stripClosingHashes(input: string): string {
 function lineTitleText(l: ScannedLine): string {
   let t = l.text.slice(l.inlineFrom);
   if (l.kind === "heading") t = stripClosingHashes(t);
-  return stripInlineMarkup(t);
+  return stripInlineMarkup(stripStamps(t));
 }
 
 /**

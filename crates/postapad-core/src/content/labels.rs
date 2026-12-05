@@ -7,6 +7,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::inline::{BracketPair, build_runs, tokenize_run};
 use super::scan::{LineKind, ScannedLine, scan_body};
+use super::stamps::{StampSpan, stamp_from};
 
 /// One label occurrence in a body (6.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +29,13 @@ pub struct LabelMatch {
     pub to: usize,
     /// Body offsets of `~~[name]~~` when a strikethrough pair wraps exactly the label.
     pub wrap: Option<(usize, usize)>,
+    /// The resolve time as written (FORMAT.md 6.4); `None` when open, not exactly wrapped, or
+    /// without a stamp.
+    pub resolved_at: Option<String>,
+    /// The label's stamp (right after the closing `~~`).
+    pub stamp: Option<StampSpan>,
+    /// A stamp right after the label's closing `]` or `~~`, whether or not it is resolved.
+    pub after: Option<StampSpan>,
 }
 
 fn nfc(s: &str) -> String {
@@ -162,12 +170,19 @@ pub fn find_label_matches<S: AsRef<str>>(body: &str, label_set: &[S]) -> Vec<Lab
                 .map(|n| strikes[n]);
             let resolved = st.is_some_and(|p| p.close > b.close);
             let exact = st.filter(|p| p.open + 2 == b.open && p.close == b.close + 1);
+            let to = run.offsets[b.close] + 1;
+            let wrap = exact.map(|p| (run.offsets[p.open], run.offsets[p.close] + 2));
+            let after = stamp_from(body, wrap.map_or(to, |w| w.1));
+            let stamp = if wrap.is_some() { after.clone() } else { None };
             found.push(LabelMatch {
                 name: (*name).to_string(),
                 resolved,
                 from: run.offsets[b.open],
-                to: run.offsets[b.close] + 1,
-                wrap: exact.map(|p| (run.offsets[p.open], run.offsets[p.close] + 2)),
+                to,
+                wrap,
+                resolved_at: stamp.as_ref().map(|s| s.time.clone()),
+                stamp,
+                after,
             });
         }
     }

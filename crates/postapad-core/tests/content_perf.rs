@@ -121,7 +121,7 @@ fn content_scan_stays_linear_on_adversarial_input() {
 fn label_edits_on_a_large_body() {
     let body = format!("{}\n", "~~[idea]~~ [idea] [x] ".repeat(15_000));
     let d = time(|| {
-        std::hint::black_box(resolve_label(&body, &SET, 1));
+        std::hint::black_box(resolve_label(&body, &SET, 1, None));
         std::hint::black_box(unresolve_label(&body, &SET, 0));
         std::hint::black_box(rename_label(&body, "idea", "thought"));
     });

@@ -574,6 +574,37 @@ function checkFormatCorpus(repoRoot) {
   }
   for (const co of manifest.collisions) addId(`collisions/${co.id}`);
 
+  const stamps = manifest.stamps;
+  if (stamps) {
+    for (const rd of stamps.reads) {
+      const label = `stamps/reads/${rd.id}`;
+      addId(label);
+      const fx = requireParseCase(rd.input, label);
+      if (fx) {
+        if (fx.checkboxes && rd.checkboxes.length !== fx.checkboxes.length)
+          problems.push(
+            `${label}: checkboxes do not match the ${fx.checkboxes?.length} of the input`,
+          );
+        if (fx.labels && rd.labels.length !== fx.labels.length)
+          problems.push(`${label}: labels do not match the ${fx.labels?.length} of the input`);
+      }
+    }
+    for (const ed of stamps.edits) {
+      const label = `stamps/edits/${ed.id}`;
+      addId(label);
+      const fx = requireParseCase(ed.input, label);
+      requireParseCase(ed.output, label);
+      if (fx) {
+        for (const op of ed.ops) {
+          const list = op.op === "toggleCheckbox" ? fx.checkboxes : fx.labels;
+          if (ed.ops.length === 1 && list && op.index >= list.length)
+            problems.push(`${label}: ${op.op} index ${op.index} out of range`);
+        }
+      }
+    }
+    for (const ti of stamps.titles) addId(`stamps/titles/${ti.id}`);
+  }
+
   for (const rel of listMarkdown(base)) {
     if (!referenced.has(rel))
       problems.push(`${rel}: not referenced by any parse case or edit output`);

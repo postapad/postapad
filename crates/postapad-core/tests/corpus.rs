@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use postapad_core::content::{
-    find_checkboxes, find_labels, markdown_body, rename_note_label, resolve_note_label,
-    toggle_note_checkbox, unresolve_note_label,
+    derive_title, find_checkboxes, find_label_matches, find_labels, markdown_body,
+    rename_note_label, resolve_note_label, toggle_note_checkbox, unresolve_note_label,
 };
 use postapad_core::format::yaml::format_yaml_string;
 use postapad_core::format::{
@@ -214,8 +214,8 @@ fn apply_op(text: &mut Option<String>, op: &Value, label_set: &[String]) -> Resu
     let cur = text.clone().unwrap_or_default();
     let index = op["index"].as_u64().unwrap_or(0) as usize;
     let next = match str_of(op, "op") {
-        "toggleCheckbox" => toggle_note_checkbox(&cur, index)?,
-        "resolveLabel" => resolve_note_label(&cur, label_set, index)?,
+        "toggleCheckbox" => toggle_note_checkbox(&cur, index, op["at"].as_str(), label_set)?,
+        "resolveLabel" => resolve_note_label(&cur, label_set, index, op["at"].as_str())?,
         "unresolveLabel" => unresolve_note_label(&cur, label_set, index)?,
         "renameLabel" => rename_note_label(&cur, str_of(op, "from"), str_of(op, "to"))?.text,
         "create" => create_note_text(
@@ -240,6 +240,45 @@ fn apply_op(text: &mut Option<String>, op: &Value, label_set: &[String]) -> Resu
     };
     *text = Some(next);
     Ok(())
+}
+
+fn check_stamp_read(r: &Runner, c: &Value, label_set: &[String]) -> Check {
+    let text = r.load(str_of(c, "input"));
+    let note = parse_note(&text);
+    let body = markdown_body(&note);
+    let boxes: Vec<(bool, Option<String>)> = find_checkboxes(body)
+        .into_iter()
+        .map(|x| (x.checked, x.resolved_at))
+        .collect();
+    let want_boxes: Vec<(bool, Option<String>)> = c["checkboxes"]
+        .as_array()
+        .expect("checkboxes")
+        .iter()
+        .map(|x| {
+            (
+                x["checked"].as_bool().unwrap_or(false),
+                x["resolvedAt"].as_str().map(str::to_string),
+            )
+        })
+        .collect();
+    eq("checkboxes", boxes, want_boxes)?;
+    let labels: Vec<(String, bool, Option<String>)> = find_label_matches(body, label_set)
+        .into_iter()
+        .map(|x| (x.name, x.resolved, x.resolved_at))
+        .collect();
+    let want_labels: Vec<(String, bool, Option<String>)> = c["labels"]
+        .as_array()
+        .expect("labels")
+        .iter()
+        .map(|x| {
+            (
+                str_of(x, "name").to_string(),
+                x["resolved"].as_bool().unwrap_or(false),
+                x["resolvedAt"].as_str().map(str::to_string),
+            )
+        })
+        .collect();
+    eq("labels", labels, want_labels)
 }
 
 fn check_edit(r: &Runner, c: &Value, label_set: &[String]) -> Check {
@@ -866,6 +905,30 @@ fn main() -> ExitCode {
                 let existing = strings(&c["existing"]);
                 let got = resolve_collision(str_of(c, "name"), &existing, c["own"].as_str());
                 eq("result", got, str_of(c, "result").to_string())
+            },
+        );
+    }
+    let stamps = &manifest["stamps"];
+    for c in stamps["reads"].as_array().expect("stamps reads") {
+        r.case("stamps", format!("stamps/reads/{}", str_of(c, "id")), |r| {
+            check_stamp_read(r, c, &label_set)
+        });
+    }
+    for c in stamps["edits"].as_array().expect("stamps edits") {
+        r.case("stamps", format!("stamps/edits/{}", str_of(c, "id")), |r| {
+            check_edit(r, c, &label_set)
+        });
+    }
+    for c in stamps["titles"].as_array().expect("stamps titles") {
+        r.case(
+            "stamps",
+            format!("stamps/titles/{}", str_of(c, "id")),
+            |_| {
+                eq(
+                    "title",
+                    derive_title(str_of(c, "body"), false),
+                    str_of(c, "title").to_string(),
+                )
             },
         );
     }
