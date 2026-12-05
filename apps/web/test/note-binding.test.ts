@@ -108,6 +108,21 @@ describe("recoverNotes", () => {
     expect(s.length).toBe(0);
   });
 
+  it("makes no copy when the stored note has the pending body with a newer frontmatter", async () => {
+    const b = new MemoryBackend();
+    const s = new FakeStorage();
+    const n = await seed(b, "old");
+    const stamped = n.text.replace(/^updated: .*$/m, "updated: 2031-01-01T00:00:00+00:00");
+    const w = await b.write(n.id, stamped, { expectedRev: n.rev }); // the leaving page's late write
+    expect(w.rev).not.toBe(n.rev);
+    pend(s, n.id, n.text, Date.now(), n.rev);
+    const r = await recoverNotes(b, s);
+    expect(r).toEqual({ restored: 0, copies: 0, failed: 0 });
+    expect(await b.list()).toHaveLength(1);
+    expect((await b.read(n.id)).text).toBe(stamped);
+    expect(s.length).toBe(0);
+  });
+
   it("saves a copy for a trashed note and does nothing for identical text", async () => {
     const b = new MemoryBackend();
     const s = new FakeStorage();

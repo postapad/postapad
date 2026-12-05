@@ -90,6 +90,9 @@ export async function recoverNotes(
         break;
       }
       if (rec.text === entry.text) return; // the write had succeeded; only the mirror was left
+      // The leaving page's write landed with a newer frontmatter (it sets `updated` when an edit session ends,
+      // after the mirror recorded the text): the stored body is the pending body, so nothing is left to restore.
+      if (splitNoteSource(rec.text).body === splitNoteSource(entry.text).body) return;
       if (rec.trashedAt !== null || !isOwnBase(entry, rec)) break;
       try {
         await backend.write(entry.id, entry.text, { expectedRev: rec.rev });
