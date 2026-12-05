@@ -150,7 +150,8 @@ export const labelsExtension = (initial: readonly LabelStyle[]): Extension =>
 
 /** Force a decoration rebuild (composition ended, mode or read-only changed). */
 export const refreshEffect = StateEffect.define<null>();
-const focusEffect = StateEffect.define<boolean>();
+/** Sets focusField (CodeMirror sends it on focus changes; a fresh state set on a focused view needs it too). */
+export const focusEffect = StateEffect.define<boolean>();
 
 /** Whether the view has focus, as editor state (so the preview field can depend on it). */
 export const focusField = StateField.define<boolean>({

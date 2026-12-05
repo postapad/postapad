@@ -20,6 +20,7 @@ import type { EditorAdapter, EditorMode, Selection } from "./adapter";
 import type { FormatEdit } from "./formatting";
 import {
   baseExtensions,
+  focusEffect,
   labelsExtension,
   previewField,
   refreshEffect,
@@ -226,6 +227,9 @@ export class CmEditor implements EditorAdapter {
     this.lockTo = 0;
     this.shownTo = 0; // the new state starts with nothing hidden
     this.view.setState(this.makeState(text)); // fresh state: own line endings, empty undo history
+    // A fresh state starts "unfocused"; CodeMirror reports only focus changes, so a view that keeps its focus
+    // across the swap (a note switched from the keyboard) would show every marker hidden and no label button.
+    if (this.view.hasFocus) this.view.dispatch({ effects: focusEffect.of(true) });
   }
 
   getLineView(): string {
