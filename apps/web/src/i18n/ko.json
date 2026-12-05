@@ -284,5 +284,9 @@
   "editor.table.addColumn": "열 추가",
   "editor.table.addRow": "행 추가",
   "editor.table.removeColumn": "열 삭제",
-  "editor.table.removeRow": "행 삭제"
+  "editor.table.removeRow": "행 삭제",
+  "board.empty": "노트를 고정하면 보드에 놓입니다.",
+  "board.hint": "카드를 끌거나, 카드에 초점을 두고 방향키(Shift는 큰 간격)로 옮길 수 있습니다. Enter를 누르면 노트가 열립니다.",
+  "board.label": "스티커 보드",
+  "cmd.view.toggleBoard": "스티커 보드 표시"
 }
