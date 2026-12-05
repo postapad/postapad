@@ -157,7 +157,7 @@ kbd {
   background: var(--toolbar-active);
 }
 
-/* Hello page (placeholder until the app shell lands in T1-06). */
+/* Hello page (placeholder until the app shell lands). */
 .hello {
   display: flex;
   flex-direction: column;
