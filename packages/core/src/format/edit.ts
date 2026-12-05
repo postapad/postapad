@@ -1,0 +1,308 @@
+// In-place, line-level frontmatter edits (FORMAT.md §3.4, §4). Existing frontmatter
+// is never regenerated: a change rewrites only the lines of the key it is about.
+// Output never depends on the UI language (I-8). Pure TypeScript: no DOM, Node or
+// Electron APIs.
+
+import {
+  DATE_TIME_PATTERN,
+  DEFAULT_LINE_ENDING,
+  DEFAULT_NOTE_COLOR,
+  DEFAULT_NOTE_SHAPE,
+  FORMAT_VERSION,
+  FRONTMATTER_DELIMITER,
+  NOTE_KEYS,
+} from "./constants";
+import { hasFinalLineEnding } from "./lines";
+import { normalizeTopics, parseNote, type ParsedNote } from "./parse";
+import type { DateTimeString, KnownMetadata, NoteKey, Ulid } from "./types";
+import { isUlid, sameUlid } from "./ulid";
+import { formatYamlString, trailingCommentStart } from "./yaml";
+
+/** Keys to set; `null` (or a default value, see `formatMetadataValue`) removes the key. */
+export type MetadataPatch = { readonly [K in NoteKey]?: KnownMetadata[K] | null };
+
+export type MetadataEditErrorReason =
+  /** The file must never be rewritten (§7). */
+  | "read-only"
+  /** The YAML is invalid; no key may be added until the user fixes it (§3.2). */
+  | "invalid-frontmatter"
+  /** The `id` value is invalid; nothing may change without confirmation (§4). */
+  | "invalid-id"
+  /** The patch would change or remove an existing id without `allowIdChange`. */
+  | "id-change"
+  /** A patch value has the wrong type or format. */
+  | "invalid-value"
+  /**
+   * Safety net: the in-place edit would not read back as intended (for example a
+   * hand-written layout this reader does not model). Nothing is written.
+   */
+  | "unsafe-edit";
+
+export class MetadataEditError extends Error {
+  constructor(
+    readonly reason: MetadataEditErrorReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = "MetadataEditError";
+  }
+}
+
+export interface MetadataEditOptions {
+  /**
+   * The user confirmed giving this note a new id (invalid id or duplicate id, §4).
+   * Without it, an existing `id` line is never changed or removed, and nothing is
+   * changed in a note whose `id` value is invalid.
+   */
+  readonly allowIdChange?: boolean;
+}
+
+function bad(key: string, message: string): never {
+  throw new MetadataEditError("invalid-value", `${key}: ${message}`);
+}
+
+/**
+ * The YAML text written after `key: ` for a value, or `null` when the key is to be
+ * removed: `null`, empty topics, default color/shape, `code: false`,
+ * `pinned: false`, `archived: false` (§3.3). Throws `MetadataEditError`
+ * (`invalid-value`) for a value of the wrong type.
+ */
+export function formatMetadataValue<K extends NoteKey>(
+  key: K,
+  value: KnownMetadata[K] | null | undefined,
+): string | null {
+  if (value === null || value === undefined) return null;
+  const v: unknown = value;
+  switch (key) {
+    case "id":
+      if (!isUlid(v)) bad(key, "not a ULID");
+      return v;
+    case "created":
+    case "updated":
+      if (typeof v !== "string" || !DATE_TIME_PATTERN.test(v))
+        bad(key, "not an RFC 3339 date-time");
+      return v;
+    case "title":
+    case "source":
+      if (typeof v !== "string") bad(key, "not a string");
+      return formatYamlString(v);
+    case "color":
+    case "shape":
+      if (typeof v !== "string" || v === "") bad(key, "not a name");
+      if (v === (key === "color" ? DEFAULT_NOTE_COLOR : DEFAULT_NOTE_SHAPE)) return null;
+      return formatYamlString(v);
+    case "topics": {
+      if (!Array.isArray(v) || !v.every((t) => typeof t === "string"))
+        bad(key, "not a string list");
+      const topics = normalizeTopics(v as string[]);
+      if (topics.length === 0) return null;
+      return `[${topics.map((t) => formatYamlString(t, true)).join(", ")}]`;
+    }
+    case "code":
+      if (v === false) return null;
+      if (v === true) return "true";
+      if (typeof v !== "string" || v === "") bad(key, "not a boolean or language id");
+      return formatYamlString(v);
+    case "pinned":
+    case "archived":
+      if (typeof v !== "boolean") bad(key, "not a boolean");
+      return v ? "true" : null;
+    case "postapad":
+      if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1) {
+        bad(key, "not a positive integer");
+      }
+      return String(v);
+  }
+  return bad(key, "unknown key");
+}
+
+function patchKeys(patch: MetadataPatch): NoteKey[] {
+  return NOTE_KEYS.filter(
+    (k) => Object.prototype.hasOwnProperty.call(patch, k) && patch[k] !== undefined,
+  );
+}
+
+function checkEditable(note: ParsedNote, patch: MetadataPatch, options: MetadataEditOptions): void {
+  if (note.readOnly) throw new MetadataEditError("read-only", "note is read-only");
+  if (note.metadata.state === "invalid") {
+    throw new MetadataEditError("invalid-frontmatter", "frontmatter is not a valid YAML mapping");
+  }
+  const idEntry = note.entries.find((e) => e.key === "id");
+  if (idEntry && note.id === null && !options.allowIdChange) {
+    throw new MetadataEditError("invalid-id", "id value is invalid");
+  }
+  if (idEntry && "id" in patch && patch.id !== undefined && !options.allowIdChange) {
+    const same = note.id !== null && typeof patch.id === "string" && sameUlid(note.id, patch.id);
+    if (!same) throw new MetadataEditError("id-change", "id never changes without confirmation");
+  }
+  const current = note.metadata.known.postapad;
+  if (typeof patch.postapad === "number" && current !== undefined && patch.postapad < current) {
+    bad("postapad", "a format version is never lowered");
+  }
+}
+
+/**
+ * Applies `patch` to the frontmatter of `text` and returns the new text (§3.4):
+ * - an existing key: only its lines are replaced (a trailing `# comment` on a
+ *   single-line value is kept) or removed;
+ * - a new key: one line inserted after the closest preceding present key in
+ *   canonical order, else as the first YAML line, ending with the file's first
+ *   line ending;
+ * - no frontmatter: a block in canonical order is inserted at the top (after a BOM).
+ * Everything else (body, unknown keys, comments, quoting, order) stays byte-exact.
+ * Throws `MetadataEditError` when the note may not be edited or a value is bad.
+ */
+export function updateMetadata(
+  text: string,
+  patch: MetadataPatch,
+  options: MetadataEditOptions = {},
+): string {
+  const note = parseNote(text);
+  checkEditable(note, patch, options);
+  const keys = patchKeys(patch);
+  const formatted = new Map<NoteKey, string | null>();
+  for (const k of keys) formatted.set(k, formatMetadataValue(k, patch[k]));
+
+  if (note.metadata.state === "none") {
+    const lines = keys.filter((k) => formatted.get(k) !== null);
+    if (lines.length === 0) return text;
+    const eol = note.lineEnding;
+    const block =
+      FRONTMATTER_DELIMITER +
+      eol +
+      lines.map((k) => `${k}: ${formatted.get(k)}${eol}`).join("") +
+      FRONTMATTER_DELIMITER +
+      eol;
+    return note.source.bom + block + note.source.body;
+  }
+
+  let out = text;
+  for (const key of keys) {
+    const cur = parseNote(out);
+    const value = formatted.get(key) ?? null;
+    const entry = cur.entries.find((e) => e.key === key);
+    if (entry) {
+      if (value === null) {
+        out = out.slice(0, entry.from) + out.slice(entry.to);
+        continue;
+      }
+      let comment = "";
+      if (entry.lineCount === 1) {
+        const at = trailingCommentStart(entry.rest);
+        if (at >= 0) comment = entry.rest.slice(at);
+      }
+      const line = `${entry.keyRaw}: ${value}${comment}${entry.eol}`;
+      out = out.slice(0, entry.from) + line + out.slice(entry.to);
+      continue;
+    }
+    if (value === null) continue;
+    let at = cur.source.bom.length + (cur.source.frontmatter?.open.length ?? 0);
+    for (let i = NOTE_KEYS.indexOf(key) - 1; i >= 0; i--) {
+      const prev = cur.entries.find((e) => e.key === NOTE_KEYS[i]);
+      if (prev) {
+        at = prev.to;
+        break;
+      }
+    }
+    out = out.slice(0, at) + `${key}: ${value}${cur.lineEnding}` + out.slice(at);
+  }
+  verifyEdit(note, parseNote(out), keys, formatted);
+  return out;
+}
+
+/** Throws `unsafe-edit` unless the edited text reads back with the patch applied. */
+function verifyEdit(
+  before: ParsedNote,
+  after: ParsedNote,
+  keys: readonly NoteKey[],
+  formatted: ReadonlyMap<NoteKey, string | null>,
+): void {
+  const unsafe = (why: string): never => {
+    throw new MetadataEditError("unsafe-edit", `edit cannot be done in place: ${why}`);
+  };
+  if (after.metadata.state !== "valid") unsafe("frontmatter would become invalid");
+  if (after.source.bom !== before.source.bom || after.source.body !== before.source.body) {
+    unsafe("body would change");
+  }
+  for (const k of keys) {
+    const present = after.entries.some((e) => e.key === k);
+    if (present !== (formatted.get(k) !== null) || after.metadata.invalidKeys.includes(k)) {
+      unsafe(`${k} would not read back`);
+    }
+  }
+  const unknown = (n: ParsedNote) => n.metadata.unknownKeys.join("\n");
+  if (unknown(after) !== unknown(before)) unsafe("unknown keys would change");
+}
+
+/** Sets one key (`null` / default removes it). See `updateMetadata`. */
+export function setMetadataValue<K extends NoteKey>(
+  text: string,
+  key: K,
+  value: KnownMetadata[K] | null,
+  options?: MetadataEditOptions,
+): string {
+  return updateMetadata(text, { [key]: value } as MetadataPatch, options);
+}
+
+/** Removes one key's lines, if present. See `updateMetadata`. */
+export function removeMetadataKey(
+  text: string,
+  key: NoteKey,
+  options?: MetadataEditOptions,
+): string {
+  return updateMetadata(text, { [key]: null } as MetadataPatch, options);
+}
+
+export interface AdoptionInfo {
+  readonly id: Ulid;
+  /** File last-modified time if known, else the adoption time (§4). */
+  readonly created: DateTimeString;
+  readonly updated: DateTimeString;
+}
+
+/**
+ * First edit of an unadopted note (§4): adds `id`, and `created`, `updated`,
+ * `postapad` when those keys are missing; existing keys are kept. Returns the text
+ * unchanged when the note already has a valid id. Throws like `updateMetadata`
+ * (notably for invalid frontmatter or an invalid id).
+ */
+export function adoptNote(text: string, info: AdoptionInfo): string {
+  const note = parseNote(text);
+  if (note.id !== null) return text;
+  const has = (k: NoteKey): boolean => note.entries.some((e) => e.key === k);
+  const patch: { -readonly [K in NoteKey]?: KnownMetadata[K] } = { id: info.id };
+  if (!has("created")) patch.created = info.created;
+  if (!has("updated")) patch.updated = info.updated;
+  if (!has("postapad")) patch.postapad = FORMAT_VERSION;
+  return updateMetadata(text, patch);
+}
+
+export interface NewNoteMetadata extends KnownMetadata {
+  readonly id: Ulid;
+  readonly created: DateTimeString;
+  readonly updated: DateTimeString;
+}
+
+/**
+ * Text of a new note file (§3.4): frontmatter in canonical order with only the keys
+ * that have a (non-default) value, `postapad` defaulting to the current version,
+ * LF line endings, the body directly after the closing line, final newline added
+ * to a non-empty body that lacks one (§2.2).
+ */
+export function createNoteText(metadata: NewNoteMetadata, body = ""): string {
+  const patch: MetadataPatch = { postapad: FORMAT_VERSION, ...metadata };
+  const fixedBody = body !== "" && !hasFinalLineEnding(body) ? body + DEFAULT_LINE_ENDING : body;
+  const lines: string[] = [];
+  for (const k of patchKeys(patch)) {
+    const v = formatMetadataValue(k, patch[k]);
+    if (v !== null) lines.push(`${k}: ${v}${DEFAULT_LINE_ENDING}`);
+  }
+  return (
+    FRONTMATTER_DELIMITER +
+    DEFAULT_LINE_ENDING +
+    lines.join("") +
+    FRONTMATTER_DELIMITER +
+    DEFAULT_LINE_ENDING +
+    fixedBody
+  );
+}
