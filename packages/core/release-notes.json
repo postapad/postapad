@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.23.2",
+    "date": "2026-12-06",
+    "en": "Reading a note's frontmatter no longer scans the whole text, so it stays fast for very large notes. A block scalar with keep chomping (|+ or >+) at the end of a nested value now owns the blank lines after it, so an edit that would move them (removing or adding the next key) is refused instead of changing that value.",
+    "ko": "노트의 프런트매터를 읽을 때 전체 텍스트를 훑지 않아 매우 큰 노트에서도 빠릅니다. 중첩된 값 끝의 유지(keep) 방식 블록 스칼라(|+ 또는 >+)가 뒤따르는 빈 줄을 자기 것으로 보므로, 그 줄을 옮기게 되는 편집(다음 키 삭제나 추가)은 값을 바꾸는 대신 거부됩니다."
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-06",
     "en": "Resolve stamps: a checked task whose only text is its stamp no longer gets the stamp as its title, a stamp written next to a hard line break typed as a space and a backslash is removed exactly on uncheck, and a backslash right before a stamp no longer keeps the stamp in the title.",

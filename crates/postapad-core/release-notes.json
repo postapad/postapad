@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.8.2",
+    "date": "2026-12-06",
+    "en": "Same frontmatter reading speedup and nested keep-chomping block scalar handling as the TypeScript core.",
+    "ko": "TypeScript 코어와 같은 프런트매터 읽기 속도 개선과 중첩된 유지(keep) 방식 블록 스칼라 처리."
+  },
+  {
     "version": "0.8.1",
     "date": "2026-12-06",
     "en": "Resolve stamps: same fixes as the TypeScript core (title of a task with only a stamp, stamps next to a space-and-backslash hard break, a backslash before a space in titles).",

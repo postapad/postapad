@@ -383,7 +383,9 @@ describe("block scalars nested in mappings and lists", () => {
       items: [{ kind: "scalar", style: "literal", text: "t\n\n" }],
     });
     expect(first(lf("a:", "  - k: |+", "      t", "", "c: 1")).trailingBlank).toBe(1);
-    expect(first(lf("a:", "  b:", "    c: >+", "      t", "", "", "", "d: 1")).trailingBlank).toBe(3);
+    expect(first(lf("a:", "  b:", "    c: >+", "      t", "", "", "", "d: 1")).trailingBlank).toBe(
+      3,
+    );
   });
 
   it("leave other chomping, and a |+ that does not end the value, alone", () => {
