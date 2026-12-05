@@ -23,7 +23,7 @@ describe("format v1 constants", () => {
   });
 
   it("BOM is the single code unit U+FEFF", () => {
-    expect(BOM).toBe("﻿");
+    expect(BOM).toBe("\uFEFF");
     expect(BOM).toHaveLength(1);
   });
 

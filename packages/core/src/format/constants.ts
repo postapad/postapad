@@ -8,7 +8,7 @@ export const FORMAT_VERSION = 1;
 export const FRONTMATTER_DELIMITER = "---";
 
 /** UTF-8 byte order mark as a decoded string; kept if present, never added (§2). */
-export const BOM = "﻿";
+export const BOM = "\uFEFF";
 
 /** Line ending used for new files (§2.2). */
 export const DEFAULT_LINE_ENDING = "\n";
@@ -94,6 +94,7 @@ export const FILENAME_MAX_STEM_BYTES = 100;
  * Not global (a shared global RegExp is stateful); to replace all runs use
  * `new RegExp(FILENAME_FORBIDDEN_CHARS.source, "gu")`.
  */
+// eslint-disable-next-line no-control-regex -- control characters are forbidden in file names on purpose
 export const FILENAME_FORBIDDEN_CHARS = /[<>:"/\\|?*\u0000-\u001F\u007F]+/u;
 export const FILENAME_REPLACEMENT = "-";
 

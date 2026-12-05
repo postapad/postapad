@@ -2,12 +2,7 @@
 // Types only: the parser/serializer is implemented separately.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
-import type {
-  FILENAME_STRATEGIES,
-  NOTE_COLORS,
-  NOTE_KEYS,
-  NOTE_SHAPES,
-} from "./constants";
+import type { FILENAME_STRATEGIES, NOTE_COLORS, NOTE_KEYS, NOTE_SHAPES } from "./constants";
 
 declare const ulidBrand: unique symbol;
 /** A string that matched ULID_PATTERN. Compare case-insensitively (§4). */
