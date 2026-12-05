@@ -5,7 +5,7 @@
 // 500 ms after the last change. A flush (visibility hidden, pagehide, or called by the
 // app) writes immediately. The mirror is removed only after the write succeeded, so a
 // tab that dies between keystroke and write leaves the text behind; `recoverPending`
-// writes it on the next start. Pending text is never silently dropped (I-4).
+// writes it on the next start. Pending text is never silently dropped.
 //
 // Pure of DOM types: storage, timers and page events are injected (and default to the
 // browser globals).
