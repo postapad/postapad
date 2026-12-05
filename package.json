@@ -8,9 +8,11 @@
     "test": "npm run test --workspaces --if-present && vitest run scripts",
     "build": "npm run build --workspaces --if-present",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
-    "check:release-notes": "node scripts/check-release-notes.mjs"
+    "check:release-notes": "node scripts/check-release-notes.mjs",
+    "licenses:check": "node scripts/check-licenses.mjs"
   },
   "devDependencies": {
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
   }
 }
