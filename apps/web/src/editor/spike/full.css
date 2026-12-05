@@ -1,0 +1,26 @@
+/* Full-WYSIWYG prototype styles (dev harness only). */
+.cm-full .cm-full-table {
+  border-collapse: collapse;
+  margin: 0.25rem 0;
+}
+.cm-full .cm-full-table th,
+.cm-full .cm-full-table td {
+  border: 1px solid var(--color-border, #8886);
+  padding: 0.15rem 0.5rem;
+  min-width: 3rem;
+}
+.cm-full .cm-full-table [data-align="right"] {
+  text-align: right;
+}
+.cm-full .cm-full-table [data-align="center"] {
+  text-align: center;
+}
+.cm-full .cm-full-cell {
+  display: inline-block;
+  min-width: 100%;
+  outline: none;
+}
+.cm-full .cm-md-link {
+  color: var(--color-accent, #36c);
+  text-decoration: underline;
+}
