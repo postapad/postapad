@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.25.1",
+    "date": "2026-12-05",
+    "en": "Renaming a label now lists the notes that kept the old name because the new one cannot be used there, and the rename uses the label definitions as they are when you confirm. The unsaved-label-definitions list updates when another tab changes it, and merging one keeps the colour a label already has (a new label takes the colour from the first copy that has it), which the dialog now says.",
+    "ko": "라벨 이름을 바꿀 때 새 이름을 쓸 수 없어 예전 이름이 남은 노트를 알려 주며, 이름 바꾸기는 확인하는 시점의 라벨 정의를 기준으로 합니다. 저장되지 않은 라벨 정의 목록은 다른 탭에서 바뀌면 곧바로 갱신되고, 합칠 때 이미 있는 라벨은 지금의 색을 유지하며(새 라벨은 그 라벨이 있는 첫 사본의 색) 창에서 이를 안내합니다."
+  },
+  {
     "version": "0.25.0",
     "date": "2026-12-05",
     "en": "New backlinks panel (View > Show backlinks): for the open note it lists the notes that link to it, each with the line the link is on. It updates as notes change, works with the keyboard (Tab, arrow keys, Enter), and clicking an entry opens that note.",

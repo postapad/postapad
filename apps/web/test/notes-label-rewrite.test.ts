@@ -51,7 +51,7 @@ describe("label rewrite across notes", () => {
     expect(await planLabelRewrite("중요", "핵심")).toEqual({ notes: 1, occurrences: 2 });
 
     const r = await renameLabelInNotes("중요", "핵심", () => NOW, 540);
-    expect(r).toEqual({ notes: 1, occurrences: 2, skipped: [] });
+    expect(r).toEqual({ notes: 1, occurrences: 2, skipped: [], refused: [] });
     const got = (await b.read(ID_A)).text;
     expect(got).toBe(
       a
@@ -98,5 +98,26 @@ describe("label rewrite across notes", () => {
       setWriteCheck(() => true);
     }
     expect((await getBackend().read(ID_D)).text).toContain("[a]");
+  });
+
+  it("lists the notes the rename refuses and leaves them as they were", async () => {
+    const b = getBackend();
+    const clash = note(ID_A, ["[a] one", "", "[b]: https://example.com", ""].join("\n"));
+    const newer = note(ID_C, "[a] three\n").replace("postapad: 1", "postapad: 2");
+    const fine = note(ID_D, "[a] four, no clash here\n");
+    for (const t of [clash, newer, fine]) await b.create(t);
+    await startNotes(b);
+    // "b" clashes with a link reference definition only in the first note; the newer note is read-only.
+    const r = await renameLabelInNotes("a", "b", () => NOW);
+    expect(r.notes).toBe(1);
+    expect(r.skipped).toEqual([]);
+    expect([...r.refused].sort()).toEqual([ID_A, ID_C]);
+    expect((await b.read(ID_A)).text).toBe(clash);
+    expect((await b.read(ID_C)).text).toBe(newer);
+    expect((await b.read(ID_D)).text).toContain("[b] four");
+
+    const r2 = await renameLabelInNotes("a", "x]y", () => NOW);
+    expect(r2.notes).toBe(0);
+    expect(r2.refused.length).toBe(2);
   });
 });

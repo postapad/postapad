@@ -267,7 +267,7 @@ function dropUnmerged(text: string): boolean {
 }
 
 /**
- * Merges a copy into the definitions (union: the copy's names are added, its colours win) and removes the copy once
+ * Merges a copy into the definitions (union: the copy's names are added; a name already defined keeps its colour) and removes the copy once
  * the merged list is stored. False when nothing was merged (not the writing tab, locked, or not stored): the copy
  * stays.
  */
@@ -600,6 +600,19 @@ export function flushLabels(): Promise<void> {
   );
 }
 
+/**
+ * Another tab changed the unmerged list (it lives in localStorage, `postapad:*`): show it. The `storage` event
+ * fires only in the other tabs, so this never echoes an own write.
+ */
+function bindUnmergedEvents(): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === UNMERGED_LABELS_KEY) refreshUnmerged();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
 function bindPageEvents(): () => void {
   if (typeof document === "undefined" || typeof window === "undefined") return () => undefined;
   const onHide = () => void flushLabels();
@@ -652,6 +665,7 @@ export function startLabelsWith(
 ): Promise<void> {
   stopLabels();
   mayWrite = options.canWrite ?? (() => true);
+  stops.push(bindUnmergedEvents());
   refreshUnmerged();
   const vault = b.capabilities.vaultFiles && (b.capabilities.persistent || !!options.allowVolatile);
   if (!vault) {

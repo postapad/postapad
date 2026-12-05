@@ -18,7 +18,9 @@ import {
   StorageError,
   createNoteText,
   formatDateTime,
+  findLabelMatches,
   isInGroup,
+  parseNote,
   renameNoteLabel,
   ulid,
   updateMetadata,
@@ -407,6 +409,21 @@ export interface LabelRewriteResult {
   occurrences: number;
   /** Notes that changed while the rewrite ran (or could not be written); left as they were. */
   skipped: string[];
+  /**
+   * Notes that use the old name as a label but were left with `[old]` because the rename refuses them (the new
+   * name clashes with a link reference definition, contains `~~`, or the note is read-only or from a newer
+   * version). Their ids, in vault order.
+   */
+  refused: string[];
+}
+
+/** True when `text` uses `from` as a label (which a rename that changed nothing therefore refused). */
+function usesLabel(text: string, from: string): boolean {
+  try {
+    return findLabelMatches(parseNote(text).source.body, [from]).length > 0;
+  } catch {
+    return false;
+  }
 }
 
 const REWRITE_CHUNK = 200;
@@ -441,8 +458,8 @@ function countRewrite(text: string, from: string, to: string): number {
 /**
  * Rewrites `[from]` and `~~[from]~~` to `[to]` in every note outside the trash, as one bulk operation. Only the
  * label names change (and `updated`, as for any saved change); open and pending notes are saved first, each
- * note is written against the rev it was read at, and a note that changed meanwhile is skipped and reported.
- * Nothing is deleted.
+ * note is written against the rev it was read at, and a note that changed meanwhile is skipped and reported,
+ * and so is a note the rename refuses (it keeps `[from]`). Nothing is deleted.
  */
 export async function renameLabelInNotes(
   from: string,
@@ -451,7 +468,7 @@ export async function renameLabelInNotes(
   offsetMinutes?: number,
 ): Promise<LabelRewriteResult> {
   const b = writableBackend();
-  const result: LabelRewriteResult = { notes: 0, occurrences: 0, skipped: [] };
+  const result: LabelRewriteResult = { notes: 0, occurrences: 0, skipped: [], refused: [] };
   const ids = (await b.list()).map((x) => x.id);
   for (const id of ids) await settle(id);
   await runBulk(async () => {
@@ -462,14 +479,18 @@ export async function renameLabelInNotes(
         let count: number;
         try {
           ({ text: next, count } = renameNoteLabel(rec.text, from, to));
-          if (count === 0) continue;
+          if (count === 0) {
+            if (usesLabel(rec.text, from)) result.refused.push(rec.id);
+            continue;
+          }
           try {
             next = updateMetadata(next, { updated: formatDateTime(now(), offsetMinutes) });
           } catch {
             // The block cannot be rewritten (invalid frontmatter): the label rename alone is saved.
           }
         } catch {
-          continue; // read-only note
+          if (usesLabel(rec.text, from)) result.refused.push(rec.id); // read-only note
+          continue;
         }
         try {
           await writableBackend().write(rec.id, next, { expectedRev: rec.rev });

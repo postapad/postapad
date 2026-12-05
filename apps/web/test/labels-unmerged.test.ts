@@ -18,7 +18,7 @@ describe("unmerged label copies", () => {
     expect(copyLabels("nope")).toBeNull();
   });
 
-  it("previews a union: current order kept, new names appended, colours from the copy", () => {
+  it("previews a union: current order kept, new names appended, the current colour wins", () => {
     const p = previewMerge(
       [
         { name: "a", color: "red" },
@@ -31,7 +31,20 @@ describe("unmerged label copies", () => {
       ],
     );
     expect(p.added).toEqual([{ name: "c", color: "gray" }]);
-    expect(p.recolored).toEqual([{ name: "b", from: "blue", to: "green" }]);
-    expect(p.merged.map((d) => `${d.name}:${d.color}`)).toEqual(["a:red", "b:green", "c:gray"]);
+    expect(p.conflicts).toEqual([{ name: "b", kept: "blue", other: "green" }]);
+    expect(p.merged.map((d) => `${d.name}:${d.color}`)).toEqual(["a:red", "b:blue", "c:gray"]);
+  });
+
+  it("a name only the copy has takes the colour of its first entry in the copy", () => {
+    const p = previewMerge(
+      [{ name: "a", color: "red" }],
+      [
+        { name: "n", color: "purple" },
+        { name: "n", color: "green" },
+      ],
+    );
+    expect(p.added).toEqual([{ name: "n", color: "purple" }]);
+    expect(p.conflicts).toEqual([]);
+    expect(p.merged.map((d) => `${d.name}:${d.color}`)).toEqual(["a:red", "n:purple"]);
   });
 });

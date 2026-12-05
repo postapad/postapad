@@ -110,7 +110,7 @@ function UnmergedNotice({ labels, defs }: { labels: LabelsState; defs: readonly 
         </div>
         {preview && (
           <div class="label-unmerged-preview" data-testid="label-unmerged-preview">
-            {preview.added.length === 0 && preview.recolored.length === 0 && (
+            {preview.added.length === 0 && preview.conflicts.length === 0 && (
               <p>{t("label.unmerged.nothing", "These labels are already defined.")}</p>
             )}
             {preview.added.map((d) => (
@@ -121,15 +121,21 @@ function UnmergedNotice({ labels, defs }: { labels: LabelsState; defs: readonly 
                 })}
               </div>
             ))}
-            {preview.recolored.map((r) => (
-              <div key={`~${r.name}`}>
-                {t("label.unmerged.recolor", "~ {name}: {from} to {to}", {
+            {preview.conflicts.map((r) => (
+              <div key={`=${r.name}`} data-testid="label-unmerged-conflict">
+                {t("label.unmerged.keep", "= {name}: keeps {kept} (the copy has {other})", {
                   name: r.name,
-                  from: colorName(r.from),
-                  to: colorName(r.to),
+                  kept: colorName(r.kept),
+                  other: colorName(r.other),
                 })}
               </div>
             ))}
+            <p class="dialog-note" data-testid="label-unmerged-rule">
+              {t(
+                "label.unmerged.rule",
+                "A label that is in both keeps the colour it has now. A new label gets the colour from the first copy that has it.",
+              )}
+            </p>
             <button
               type="button"
               disabled={!can}
@@ -193,7 +199,6 @@ function UnmergedNotice({ labels, defs }: { labels: LabelsState; defs: readonly 
 interface RenameOffer {
   from: string;
   to: string;
-  index: number;
   plan: LabelRewritePlan;
 }
 
@@ -248,8 +253,9 @@ function RenameOffer({
   );
 }
 
-function RewriteResult({ result }: { result: LabelRewriteResult }) {
+function RewriteResult({ result, from }: { result: LabelRewriteResult; from: string }) {
   const titles = result.skipped.slice(0, 5).map((id) => getEntry(id)?.title || id);
+  const refusedTitles = result.refused.slice(0, 5).map((id) => getEntry(id)?.title || id);
   return (
     <p role="status" data-testid="label-rename-result">
       {t("label.rename.done", "Rewrote {occurrences} labels in {notes} notes.", {
@@ -263,6 +269,20 @@ function RewriteResult({ result }: { result: LabelRewriteResult }) {
             "label.rename.skipped",
             "{count} notes changed meanwhile or could not be saved and were left as they were: {titles}",
             { count: result.skipped.length, titles: titles.join(", ") },
+          )}
+        </span>
+      )}
+      {result.refused.length > 0 && (
+        <span data-testid="label-rename-refused">
+          {" "}
+          {t(
+            "label.rename.refused",
+            "{count} notes were left with [{from}] because the new name cannot be used there (a link reference with that name, a name with ~~, or a read-only or newer note): {titles}",
+            {
+              count: result.refused.length,
+              from,
+              titles: refusedTitles.join(", ") + (result.refused.length > 5 ? ", ..." : ""),
+            },
           )}
         </span>
       )}
@@ -283,7 +303,9 @@ export function LabelsDialog() {
   const [newColor, setNewColor] = useState<LabelColor>("blue");
   const [offer, setOffer] = useState<RenameOffer | null>(null);
   const [rewriting, setRewriting] = useState(false);
-  const [rewritten, setRewritten] = useState<LabelRewriteResult | null>(null);
+  const [rewritten, setRewritten] = useState<{ result: LabelRewriteResult; from: string } | null>(
+    null,
+  );
   const mac = isMac();
 
   useEffect(() => {
@@ -330,17 +352,31 @@ export function LabelsDialog() {
     }
     if (plan !== null && plan.occurrences > 0) {
       input.value = from; // shown as it is stored until the user chooses
-      setOffer({ from, to, index: i, plan });
+      setOffer({ from, to, plan });
     } else save(next);
   };
   const choose = async (rewrite: boolean | null) => {
     const o = offer;
     if (!o) return;
     if (rewrite === null) return setOffer(null);
+    // The definitions are read again now: they may have changed since the offer was made (another tab).
+    const current = getLabelDefs();
+    const at = current.findIndex((d) => d.name === o.from);
+    if (at < 0 || checkLabelName(current, o.to, at) !== "ok") {
+      setOffer(null);
+      setError(
+        t(
+          "label.rename.stale",
+          "The label definitions changed meanwhile, so nothing was renamed. Rename it again.",
+        ),
+      );
+      return;
+    }
     setRewriting(true);
     try {
-      const saved = await setLabelDefs(renameLabel(defs, o.index, o.to));
-      if (saved && rewrite) setRewritten(await renameLabelInNotes(o.from, o.to));
+      const saved = await setLabelDefs(renameLabel(current, at, o.to));
+      if (saved && rewrite)
+        setRewritten({ result: await renameLabelInNotes(o.from, o.to), from: o.from });
     } catch (err) {
       console.warn("label rename failed", err);
       setError(t("label.rename.failed", "The notes could not be rewritten."));
@@ -384,7 +420,7 @@ export function LabelsDialog() {
           )}
           <UnmergedNotice labels={labels} defs={defs} />
           {offer && <RenameOffer offer={offer} busy={rewriting} onChoose={(r) => void choose(r)} />}
-          {rewritten && <RewriteResult result={rewritten} />}
+          {rewritten && <RewriteResult result={rewritten.result} from={rewritten.from} />}
           <ul class="label-defs" data-testid="label-defs">
             {defs.map((d, i) => (
               <li class="label-def" key={`${i}:${d.name}`} data-testid="label-def">

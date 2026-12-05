@@ -49,34 +49,34 @@ export function copyLabels(text: string): LabelDef[] | null {
 }
 
 export interface MergePreview {
-  /** In the copy only: appended. */
+  /** In the copy only: appended, in the colour of the first copy entry with that name. */
   readonly added: readonly LabelDef[];
-  /** In both with another colour: the copy's colour is taken. */
-  readonly recolored: readonly { name: string; from: LabelColor; to: LabelColor }[];
+  /** In both with another colour: the current colour is kept (the copy's differs). */
+  readonly conflicts: readonly { name: string; kept: LabelColor; other: LabelColor }[];
   /** The list after merging: the current order, then the added ones. */
   readonly merged: readonly LabelDef[];
 }
 
-/** Union of the current definitions and a copy's. Nothing in the current list is removed or reordered. */
+/**
+ * Union of the current definitions (the target) and a copy's (the source). Nothing in the current list is removed,
+ * reordered or recoloured. Colour precedence, which the dialog states: a name that is already defined keeps the
+ * target's colour; a name only the source has gets the colour of its first entry in the source.
+ */
 export function previewMerge(
   current: readonly LabelDef[],
   copy: readonly LabelDef[],
 ): MergePreview {
   const byName = new Map(current.map((d) => [d.name, d]));
   const added: LabelDef[] = [];
-  const recolored: { name: string; from: LabelColor; to: LabelColor }[] = [];
+  const conflicts: { name: string; kept: LabelColor; other: LabelColor }[] = [];
   const seen = new Set<string>();
   for (const c of copy) {
     if (seen.has(c.name)) continue;
     seen.add(c.name);
     const cur = byName.get(c.name);
     if (!cur) added.push({ name: c.name, color: c.color });
-    else if (cur.color !== c.color) recolored.push({ name: c.name, from: cur.color, to: c.color });
+    else if (cur.color !== c.color)
+      conflicts.push({ name: c.name, kept: cur.color, other: c.color });
   }
-  const to = new Map(recolored.map((r) => [r.name, r.to]));
-  const merged = [
-    ...current.map((d) => (to.has(d.name) ? { ...d, color: to.get(d.name)! } : d)),
-    ...added,
-  ];
-  return { added, recolored, merged };
+  return { added, conflicts, merged: [...current, ...added] };
 }
