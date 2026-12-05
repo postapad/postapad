@@ -97,6 +97,9 @@ test("a checklist box click flips exactly one character and undoes in one step",
   page,
 }) => {
   await setValue(page, "- [ ] 우유\r\n- [ ] 계란\r\n");
+  // The editor has the focus and a new document starts with the caret on line 1, whose marker is then shown
+  // as text (live preview): put the caret after the list so both lines show their box.
+  await select(page, 99);
   const boxes = page.locator(".cm-md-task input");
   await expect(boxes).toHaveCount(2);
   await boxes.nth(1).click();

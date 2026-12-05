@@ -164,6 +164,8 @@ test("a note switch sets updated and the list sorted by update time follows", as
   await savedBody(page, b.id, "second note");
   await page.getByTestId("note-row").filter({ hasText: "first note" }).click();
   await expect.poll(async () => updatedOf(await stored(page, b.id))).not.toBe(OLD);
+  // Keys sent while the note is still loading are dropped (the editor is read-only then): wait for its text.
+  await expect.poll(() => editorValue(page)).toBe("first note");
   await content(page).click();
   await page.keyboard.press("ControlOrMeta+End");
   await type(page, " again");

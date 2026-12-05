@@ -35,7 +35,7 @@ test("delete a nested group, see it in the trash, restore it", async ({ page }) 
   // Keyboard: focus the group, open its menu with the Menu key, choose Delete group.
   await page.keyboard.press("ContextMenu");
   await expect(page.getByTestId("group-menu")).toBeVisible();
-  await expect(page.getByTestId("group-new-sub")).toBeFocused();
+  await expect(page.getByTestId("group-show-notes")).toBeFocused(); // the first item
   await page.keyboard.press("ArrowUp"); // wraps to the last item
   await expect(page.getByTestId("group-delete")).toBeFocused();
   await page.keyboard.press("Enter");

@@ -57,6 +57,19 @@ async function settle(page: Page, id: string): Promise<void> {
   await expect
     .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
     .toBeNull();
+  // The write that sets `updated` may still be running (slow WebKit): wait until the stored text holds still.
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const now = await stored(page, id);
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [300] },
+    )
+    .toBe(true);
 }
 async function fileMenu(page: Page, item: RegExp) {
   await page.getByRole("menuitem", { name: "File" }).click();
