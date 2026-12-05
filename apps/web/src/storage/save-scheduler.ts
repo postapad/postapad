@@ -1,0 +1,240 @@
+// Debounced note saving with a synchronous safety net.
+//
+// `schedule(id, text)` remembers the latest text, mirrors it into localStorage
+// (`postapad:pending:<id>`) in the same synchronous step, and writes it to storage
+// 500 ms after the last change. A flush (visibility hidden, pagehide, or called by the
+// app) writes immediately. The mirror is removed only after the write succeeded, so a
+// tab that dies between keystroke and write leaves the text behind; `recoverPending`
+// writes it on the next start. Pending text is never silently dropped (I-4).
+//
+// Pure of DOM types: storage, timers and page events are injected (and default to the
+// browser globals).
+
+export const PENDING_PREFIX = "postapad:pending:";
+export const DEFAULT_DELAY_MS = 500;
+
+/** The part of `localStorage` used here. */
+export interface PendingStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+  key(index: number): string | null;
+  readonly length: number;
+}
+
+export interface PendingEntry {
+  readonly id: string;
+  readonly text: string;
+  /** When the text was last scheduled (ms since the epoch). */
+  readonly at: number;
+}
+
+export interface SaveSchedulerOptions {
+  /** Persists `text` for note `id`; rejects on failure. */
+  write(id: string, text: string): Promise<void>;
+  /** Called when a write failed; the text stays pending and is retried on the next flush. */
+  onError?(id: string, error: unknown): void;
+  delayMs?: number;
+  /** Default: `globalThis.localStorage` when usable, else no mirror. */
+  storage?: PendingStorage | null;
+  now?: () => number;
+}
+
+function defaultStorage(): PendingStorage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null; // access denied (privacy mode, sandboxed frame)
+  }
+}
+
+function encode(text: string, at: number): string {
+  return JSON.stringify({ text, at });
+}
+
+function decode(id: string, raw: string | null): PendingEntry | null {
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw) as { text?: unknown; at?: unknown };
+    if (typeof value.text !== "string") return null;
+    return { id, text: value.text, at: typeof value.at === "number" ? value.at : 0 };
+  } catch {
+    return null;
+  }
+}
+
+/** Pending entries left in `storage` (by a tab that did not finish saving). */
+export function readPending(storage: PendingStorage | null = defaultStorage()): PendingEntry[] {
+  if (!storage) return [];
+  const out: PendingEntry[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key === null || !key.startsWith(PENDING_PREFIX)) continue;
+    const id = key.slice(PENDING_PREFIX.length);
+    const entry = decode(id, storage.getItem(key));
+    if (entry) out.push(entry);
+  }
+  return out;
+}
+
+export interface RecoverResult {
+  /** Ids whose pending text was written and cleared. */
+  readonly recovered: string[];
+  /** Ids whose write failed; their text stays in the mirror for the next start. */
+  readonly failed: Array<{ id: string; error: unknown }>;
+}
+
+/**
+ * Writes every leftover pending text with `write` and clears each mirror on success.
+ * `write` decides what a recovery means for the note (for example comparing with the
+ * stored text, or saving a copy on conflict). A failing entry is kept, never dropped.
+ */
+export async function recoverPending(
+  write: (entry: PendingEntry) => Promise<void>,
+  storage: PendingStorage | null = defaultStorage(),
+): Promise<RecoverResult> {
+  const recovered: string[] = [];
+  const failed: Array<{ id: string; error: unknown }> = [];
+  for (const entry of readPending(storage)) {
+    try {
+      await write(entry);
+      // Keep it if the app scheduled newer text for this note meanwhile.
+      const current = decode(entry.id, storage?.getItem(PENDING_PREFIX + entry.id) ?? null);
+      if (current && current.at === entry.at && current.text === entry.text) {
+        storage?.removeItem(PENDING_PREFIX + entry.id);
+      }
+      recovered.push(entry.id);
+    } catch (error) {
+      failed.push({ id: entry.id, error });
+    }
+  }
+  return { recovered, failed };
+}
+
+interface Slot {
+  text: string;
+  at: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** Tail of the write chain of this note (writes of one note never overlap). */
+  chain: Promise<void>;
+}
+
+/** Minimal event sources so tests can pass fakes. */
+export interface PageEvents {
+  document: {
+    visibilityState: string;
+    addEventListener(type: "visibilitychange", fn: () => void): void;
+    removeEventListener(type: "visibilitychange", fn: () => void): void;
+  };
+  window: {
+    addEventListener(type: "pagehide", fn: () => void): void;
+    removeEventListener(type: "pagehide", fn: () => void): void;
+  };
+}
+
+export class SaveScheduler {
+  private readonly slots = new Map<string, Slot>();
+  private readonly delay: number;
+  private readonly storage: PendingStorage | null;
+  private readonly now: () => number;
+  private unbind: (() => void) | null = null;
+
+  constructor(private readonly options: SaveSchedulerOptions) {
+    this.delay = options.delayMs ?? DEFAULT_DELAY_MS;
+    this.storage = options.storage === undefined ? defaultStorage() : options.storage;
+    this.now = options.now ?? Date.now;
+  }
+
+  /** Remembers `text` for `id` and saves it after the debounce delay. */
+  schedule(id: string, text: string): void {
+    const at = this.now();
+    let slot = this.slots.get(id);
+    if (!slot) {
+      slot = { text, at, timer: null, chain: Promise.resolve() };
+      this.slots.set(id, slot);
+    }
+    slot.text = text;
+    slot.at = at;
+    // Synchronous safety net first: this runs before the page could be gone.
+    try {
+      this.storage?.setItem(PENDING_PREFIX + id, encode(text, at));
+    } catch {
+      // Full or blocked: the debounced write below still runs.
+    }
+    if (slot.timer !== null) clearTimeout(slot.timer);
+    slot.timer = setTimeout(() => {
+      slot.timer = null;
+      void this.flushOne(id);
+    }, this.delay);
+  }
+
+  /** True while `id` (or any note) has text that is not stored yet. */
+  hasPending(id?: string): boolean {
+    return id === undefined ? this.slots.size > 0 : this.slots.has(id);
+  }
+
+  /** Writes `id` (or every pending note) now. Failures stay pending and are reported via `onError`. */
+  async flush(id?: string): Promise<void> {
+    const ids = id === undefined ? [...this.slots.keys()] : this.slots.has(id) ? [id] : [];
+    await Promise.all(ids.map((i) => this.flushOne(i)));
+  }
+
+  /** Starts flushing when the page is hidden or going away. Returns the unbind function. */
+  bindPageEvents(events: PageEvents = browserEvents()): () => void {
+    this.unbind?.();
+    const onHide = () => {
+      void this.flush();
+    };
+    const onVisibility = () => {
+      if (events.document.visibilityState === "hidden") onHide();
+    };
+    events.document.addEventListener("visibilitychange", onVisibility);
+    events.window.addEventListener("pagehide", onHide);
+    this.unbind = () => {
+      events.document.removeEventListener("visibilitychange", onVisibility);
+      events.window.removeEventListener("pagehide", onHide);
+      this.unbind = null;
+    };
+    return this.unbind;
+  }
+
+  /** Stops timers and page listeners. Pending text stays in the mirror for the next start. */
+  dispose(): void {
+    this.unbind?.();
+    for (const slot of this.slots.values()) {
+      if (slot.timer !== null) clearTimeout(slot.timer);
+      slot.timer = null;
+    }
+  }
+
+  private flushOne(id: string): Promise<void> {
+    const slot = this.slots.get(id);
+    if (!slot) return Promise.resolve();
+    if (slot.timer !== null) {
+      clearTimeout(slot.timer);
+      slot.timer = null;
+    }
+    const run = slot.chain.then(async () => {
+      const { text, at } = slot;
+      try {
+        await this.options.write(id, text);
+      } catch (error) {
+        this.options.onError?.(id, error);
+        return; // stays pending (slot and mirror) for the next flush
+      }
+      if (slot.at !== at || slot.text !== text) return; // newer text arrived while writing
+      this.slots.delete(id);
+      try {
+        this.storage?.removeItem(PENDING_PREFIX + id);
+      } catch {
+        // The mirror is only a safety net.
+      }
+    });
+    slot.chain = run;
+    return run;
+  }
+}
+
+function browserEvents(): PageEvents {
+  return { document, window };
+}

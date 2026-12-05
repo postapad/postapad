@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  PENDING_PREFIX,
+  SaveScheduler,
+  readPending,
+  recoverPending,
+  type PageEvents,
+  type PendingStorage,
+} from "./save-scheduler";
+
+const ID = "01J9ZZZZZZZZZZZZZZZZZZZZZZ";
+
+class FakeStorage implements PendingStorage {
+  readonly map = new Map<string, string>();
+  get length(): number {
+    return this.map.size;
+  }
+  key(i: number): string | null {
+    return [...this.map.keys()][i] ?? null;
+  }
+  getItem(k: string): string | null {
+    return this.map.get(k) ?? null;
+  }
+  setItem(k: string, v: string): void {
+    this.map.set(k, v);
+  }
+  removeItem(k: string): void {
+    this.map.delete(k);
+  }
+}
+
+function fakePage() {
+  const doc = new Map<string, () => void>();
+  const win = new Map<string, () => void>();
+  const events = {
+    document: {
+      visibilityState: "visible",
+      addEventListener: (t: string, f: () => void) => void doc.set(t, f),
+      removeEventListener: (t: string) => void doc.delete(t),
+    },
+    window: {
+      addEventListener: (t: string, f: () => void) => void win.set(t, f),
+      removeEventListener: (t: string) => void win.delete(t),
+    },
+  };
+  return { events: events as unknown as PageEvents, doc, win, state: events.document };
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("SaveScheduler", () => {
+  it("mirrors synchronously and writes once, 500 ms after the last change", async () => {
+    const storage = new FakeStorage();
+    const write = vi.fn(async () => undefined);
+    const s = new SaveScheduler({ write, storage });
+    s.schedule(ID, "a");
+    expect(storage.getItem(PENDING_PREFIX + ID)).toContain('"a"');
+    await vi.advanceTimersByTimeAsync(400);
+    s.schedule(ID, "ab");
+    await vi.advanceTimersByTimeAsync(400);
+    expect(write).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith(ID, "ab");
+    expect(storage.map.size).toBe(0);
+    expect(s.hasPending()).toBe(false);
+  });
+
+  it("flush writes immediately and cancels the timer", async () => {
+    const write = vi.fn(async () => undefined);
+    const s = new SaveScheduler({ write, storage: new FakeStorage() });
+    s.schedule(ID, "x");
+    await s.flush();
+    expect(write).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps text pending after a failed write and retries on the next flush", async () => {
+    const storage = new FakeStorage();
+    let fail = true;
+    const onError = vi.fn();
+    const write = vi.fn(async () => {
+      if (fail) throw new Error("disk full");
+    });
+    const s = new SaveScheduler({ write, storage, onError });
+    s.schedule(ID, "keep me");
+    await s.flush();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(s.hasPending(ID)).toBe(true);
+    expect(readPending(storage)).toEqual([expect.objectContaining({ id: ID, text: "keep me" })]);
+    fail = false;
+    await s.flush();
+    expect(write).toHaveBeenLastCalledWith(ID, "keep me");
+    expect(storage.map.size).toBe(0);
+  });
+
+  it("does not clear newer text that arrives while a write is in flight", async () => {
+    const storage = new FakeStorage();
+    const release: Array<() => void> = [];
+    const written: string[] = [];
+    const write = vi.fn(
+      (_id: string, text: string) =>
+        new Promise<void>((resolve) => {
+          release.push(() => {
+            written.push(text);
+            resolve();
+          });
+        }),
+    );
+    const s = new SaveScheduler({ write, storage });
+    s.schedule(ID, "one");
+    const first = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    s.schedule(ID, "two");
+    release[0]!();
+    await first;
+    expect(s.hasPending(ID)).toBe(true);
+    expect(storage.getItem(PENDING_PREFIX + ID)).toContain('"two"');
+    const second = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    release[1]!();
+    await second;
+    expect(written).toEqual(["one", "two"]);
+    expect(storage.map.size).toBe(0);
+  });
+
+  it("flushes on visibilitychange to hidden and on pagehide, not when visible", async () => {
+    const write = vi.fn(async () => undefined);
+    const s = new SaveScheduler({ write, storage: new FakeStorage() });
+    const page = fakePage();
+    const unbind = s.bindPageEvents(page.events);
+    s.schedule(ID, "a");
+    page.doc.get("visibilitychange")!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(write).not.toHaveBeenCalled();
+    page.state.visibilityState = "hidden";
+    page.doc.get("visibilitychange")!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(write).toHaveBeenCalledTimes(1);
+    s.schedule(ID, "b");
+    page.win.get("pagehide")!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(write).toHaveBeenCalledTimes(2);
+    unbind();
+    expect(page.doc.size + page.win.size).toBe(0);
+  });
+
+  it("works without a usable localStorage", async () => {
+    const write = vi.fn(async () => undefined);
+    const throwing = new FakeStorage();
+    throwing.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    const s = new SaveScheduler({ write, storage: throwing });
+    s.schedule(ID, "a");
+    await s.flush();
+    expect(write).toHaveBeenCalledWith(ID, "a");
+  });
+});
+
+describe("pending recovery", () => {
+  it("writes leftovers from a dead tab and clears them", async () => {
+    const storage = new FakeStorage();
+    storage.setItem(PENDING_PREFIX + ID, JSON.stringify({ text: "lost typing", at: 5 }));
+    storage.setItem("postapad:settings", "{}");
+    storage.setItem(PENDING_PREFIX + "BAD", "not json");
+    const seen: string[] = [];
+    const result = await recoverPending(async (e) => void seen.push(`${e.id}:${e.text}`), storage);
+    expect(seen).toEqual([`${ID}:lost typing`]);
+    expect(result.recovered).toEqual([ID]);
+    expect(result.failed).toEqual([]);
+    expect(storage.getItem(PENDING_PREFIX + ID)).toBeNull();
+    expect(storage.getItem("postapad:settings")).toBe("{}");
+  });
+
+  it("keeps an entry whose recovery write fails", async () => {
+    const storage = new FakeStorage();
+    storage.setItem(PENDING_PREFIX + ID, JSON.stringify({ text: "precious", at: 1 }));
+    const result = await recoverPending(async () => {
+      throw new Error("conflict");
+    }, storage);
+    expect(result.failed).toHaveLength(1);
+    expect(readPending(storage)).toHaveLength(1);
+  });
+});
