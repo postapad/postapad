@@ -3,6 +3,7 @@ import {
   deriveTitle,
   findCheckboxes,
   findLabels,
+  markdownBody,
   renameLabel,
   renameNoteLabel,
   resolveLabel,
@@ -13,6 +14,7 @@ import {
   unresolveNoteLabel,
 } from "./index";
 import { MetadataEditError } from "../format/edit";
+import { parseNote } from "../format/parse";
 
 const SET = ["중요", "긴급", "idea"];
 const names = (b: string) => findLabels(b, SET).map((l) => `${l.name}${l.resolved ? "!" : ""}`);
@@ -111,6 +113,28 @@ describe("edit ops", () => {
     expect(unresolveNoteLabel(r, SET, 0)).toBe(t);
     const future = "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\npostapad: 99\n---\n- [ ] a\n";
     expect(() => toggleNoteCheckbox(future, 0)).toThrow(MetadataEditError);
+  });
+});
+
+describe("code notes", () => {
+  const fm = (code: string) =>
+    `---\nid: 01JFDG2H4J6K8M0N2P4Q6R8S0T\n${code}postapad: 1\n---\n- [ ] [중요] ~~[긴급]~~\n`;
+  it("have no Markdown body: whole-note edits change nothing", () => {
+    for (const code of ["code: true\n", "code: python\n"]) {
+      const text = fm(code);
+      expect(markdownBody(parseNote(text))).toBe("");
+      expect(toggleNoteCheckbox(text, 0)).toBe(text);
+      expect(resolveNoteLabel(text, SET, 0)).toBe(text);
+      expect(unresolveNoteLabel(text, SET, 1)).toBe(text);
+      expect(renameNoteLabel(text, "중요", "핵심")).toEqual({ text, count: 0 });
+    }
+  });
+  it("`false`, an empty language and an invalid value are not code", () => {
+    for (const code of ["", "code: false\n", 'code: ""\n', "code: 3\n"]) {
+      const text = fm(code);
+      expect(markdownBody(parseNote(text))).toBe("- [ ] [중요] ~~[긴급]~~\n");
+      expect(toggleNoteCheckbox(text, 0)).toBe(text.replace("[ ]", "[x]"));
+    }
   });
 });
 

@@ -50,6 +50,8 @@ What a v1 reader must get from each fixture:
 | `invalid-values.md` | Known keys with wrong-typed values (`pinned: yes`, `code: 3`, date without time, ...). Kept, behave as absent; unadopted because `id` is invalid. Unknown color/shape names are valid. |
 | `future-version.md` | `postapad: 2`: read-only, never rewritten. |
 | `code-mode.md` | Whole note in code mode (`code: python`), unfenced code body. |
+| `code-mode-conventions.md` | Code note (`code: true`): a label name, task marker, note link, struck-through label and URL in its body are code, not conventions (FORMAT.md 6). |
+| `code-mode-empty.md` | `code: ""` is not a code note: Markdown title, labels and checkboxes count. |
 | `labels.md` | Labels with label set {중요, 긴급, idea}: open, resolved, inside a wider strikethrough, and non-label contexts (code span/block, link, image, escaped, undefined name, task marker). |
 | `note-links.md` | Labels next to note links (FORMAT.md 6.2, 6.3): `[[name]]` is a note link, not a label, also inside strikethrough; a label inside other brackets or after an escaped `[` still counts. |
 | `title-link-text.md` | Derived title with a note link that has text (FORMAT.md 3.5, 6.3): the title shows the text, not `[[...]]`. |

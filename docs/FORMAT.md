@@ -139,7 +139,7 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `topics` | list of strings | Topics (tags). A note can have several. | When set; removed when empty |
 | `color` | color name | Note color (§3.6). | When set; removed when default |
 | `shape` | shape name | Note shape (§3.6). | When set; removed when default |
-| `code` | `false`, `true` or a language id string | Whole note shown as code. `true` = monospace without highlighting; a string such as `python` = with that language. | When set; removed when `false` |
+| `code` | `false`, `true` or a language id string | Whole note shown as code (a code note, §6). `true` = monospace without highlighting; a string such as `python` = with that language; an empty string counts as `false`. | When set; removed when `false` |
 | `pinned` | boolean | Pinned note. | When `true`; removed when `false` |
 | `archived` | boolean | Archived (hidden from the normal list, not deleted). | When `true`; removed when `false` |
 | `source` | string | Original file name when the note was created from a dropped or imported file. Base name only, no folder. | On import |
@@ -198,7 +198,7 @@ Resolve stamps (§6.4) are not title text: before inline markup is removed, ever
 
 A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. A link inside a code span is not a link.
 
-Code blocks, thematic breaks, HTML blocks and tables are skipped. A note in code mode (`code` set) uses its first non-blank body line, trimmed.
+Code blocks, thematic breaks, HTML blocks and tables are skipped. A code note (§6) uses its first non-blank body line, trimmed.
 
 The derived title is used for display and file names only; it is not written into the file.
 
@@ -321,6 +321,8 @@ A new file is written in this canonical form: two-space indent, LF line endings,
 ## 6. Body conventions
 
 The body is GitHub Flavored Markdown (CommonMark plus tables, task lists, strikethrough, autolinks). Postapad gives meaning to these constructs; all of them are ordinary Markdown in other apps.
+
+**Code notes.** A note is a **code note** when `code` (§3.3) is `true` or a non-empty language id; `false`, an empty string and an invalid value are not. The whole body of a code note is code, read as if it were one code block: it has no checkboxes, labels, note links, quotes or URL links, so nothing in this section finds, counts, indexes, toggles, resolves or renames anything in it (a label rename leaves `[name]` in a code note as it is). Its title is its first non-blank line (§3.5). Full-text search still matches its text, and its frontmatter (topics, color, ...) works as in any note. Removing `code` makes the same body Markdown again.
 
 ### 6.1 Checkboxes
 

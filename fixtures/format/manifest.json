@@ -703,6 +703,25 @@
       "output": "edit/code-contexts-rename-label.out.md"
     },
     {
+      "id": "code-mode-conventions-rename-label",
+      "purpose": "A code note has no labels: renaming a label leaves `[중요]` in its code alone.",
+      "spec": "6",
+      "input": "code-mode-conventions.md",
+      "ops": [{ "op": "renameLabel", "from": "중요", "to": "핵심" }],
+      "output": "code-mode-conventions.md"
+    },
+    {
+      "id": "code-mode-conventions-code-off-rename-label",
+      "purpose": "After `code` is removed the body is Markdown again and the same rename applies to the label in the heading.",
+      "spec": "6",
+      "input": "code-mode-conventions.md",
+      "ops": [
+        { "op": "set", "key": "code", "value": false },
+        { "op": "renameLabel", "from": "중요", "to": "핵심" }
+      ],
+      "output": "edit/code-mode-conventions-code-off-rename-label.out.md"
+    },
+    {
       "id": "crlf-rename-label",
       "purpose": "Renaming in a CRLF file with a Korean name changes the labels (open and resolved) and keeps every CRLF and the code span.",
       "spec": "6.2",

@@ -44,6 +44,8 @@ export interface EditorAdapter {
    */
   setCodeMode(on: boolean): void;
   isCodeMode(): boolean;
+  /** Called after code mode turned on or off (the toolbar follows it). Returns an unsubscribe function. */
+  onCodeModeChange(cb: (on: boolean) => void): () => void;
   setMode(mode: EditorMode): void;
   setReadOnly(readOnly: boolean): void;
   /**

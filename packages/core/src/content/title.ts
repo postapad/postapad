@@ -1,6 +1,7 @@
 // Derived title (FORMAT.md §3.5). English fallback `Untitled` is fixed, never
 // translated (exports are UI-language independent). Pure TypeScript: no DOM, Node or Electron APIs.
 
+import { isCodeNote } from "../format/accessors";
 import { UNTITLED } from "../format/constants";
 import type { ParsedNote } from "../format/parse";
 import {
@@ -297,6 +298,5 @@ export function deriveTitle(body: string, options: DeriveTitleOptions = {}): str
 export function displayTitle(note: ParsedNote): string {
   const title = note.metadata.known.title;
   if (title !== undefined && title.trim() !== "") return title;
-  const code = note.metadata.known.code;
-  return deriveTitle(note.source.body, { code: code !== undefined && code !== false });
+  return deriveTitle(note.source.body, { code: isCodeNote(note.metadata.known) });
 }

@@ -4,6 +4,7 @@ pub mod checkboxes;
 pub mod edit;
 pub mod inline;
 pub mod labels;
+pub mod markdown_body;
 pub mod scan;
 pub mod title;
 
@@ -13,4 +14,5 @@ pub use edit::{
     toggle_checkbox, toggle_note_checkbox, unresolve_label, unresolve_note_label,
 };
 pub use labels::{LabelMatch, LabelOccurrence, find_label_matches, find_labels};
+pub use markdown_body::markdown_body;
 pub use title::{derive_title, display_title, strip_inline_markup};

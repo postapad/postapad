@@ -445,6 +445,55 @@
       "displayTitle": "def greet(name):"
     },
     {
+      "file": "code-mode-conventions.md",
+      "purpose": "Code note (`code: true`): the body is code, so a label name, a task marker, a note link, `~~[label]~~` and a URL in it are not labels, checkboxes or links (FORMAT.md 6). The title is the first line.",
+      "frontmatter": "valid",
+      "id": "01JFDG2H4J6K8M0N2P4Q6R8S0T",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 124,
+        "close": 4,
+        "body": 198
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "#!/bin/sh",
+      "labels": [],
+      "checkboxes": []
+    },
+    {
+      "file": "code-mode-empty.md",
+      "purpose": "`code: \"\"` (an empty language id) is not a code note: the title is derived from Markdown and labels and checkboxes count.",
+      "frontmatter": "valid",
+      "id": "01JFDG3A5B7C9D1E3F5G7H9J1K",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 122,
+        "close": 4,
+        "body": 73
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Not code",
+      "labels": [
+        {
+          "name": "중요",
+          "resolved": false
+        }
+      ],
+      "checkboxes": [{ "checked": false }]
+    },
+    {
       "file": "labels.md",
       "purpose": "Label recognition with label set {중요, 긴급, idea}: open, resolved, inside wider strikethrough, and non-label contexts (code span/block, link, image, escaped, undefined name, task marker).",
       "frontmatter": "valid",

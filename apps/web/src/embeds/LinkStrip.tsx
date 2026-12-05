@@ -4,7 +4,7 @@
 // player loads in a sandboxed iframe only after a click on that embed. Every link opens outside the app window.
 // Text goes in as text nodes (JSX), never innerHTML.
 import { useEffect, useState } from "preact/hooks";
-import { splitNoteSource } from "@postapad/core";
+import { markdownBodyOf } from "../editor/code-mode";
 import { t, useLang } from "../i18n";
 import { getEntry, getText } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
@@ -41,7 +41,7 @@ function useSelectedBody(active: boolean): { id: string | null; body: string } {
     let alive = true;
     getText(id).then(
       (r) => {
-        if (alive) setLoaded({ key, body: splitNoteSource(r.text).body });
+        if (alive) setLoaded({ key, body: markdownBodyOf(r.text) }); // a code note has no links
       },
       () => undefined, // gone meanwhile: the strip follows the store
     );

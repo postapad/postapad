@@ -18,6 +18,7 @@ import {
   type NoteSort,
   type NoteSummary,
 } from "@postapad/core";
+import { markdownBodyOf } from "../editor/code-mode";
 
 export type NoteView = "notes" | "archive" | "trash";
 
@@ -116,7 +117,9 @@ export function indexText(
   text: string,
 ): { entry: NoteEntry; links: readonly NoteLink[] } {
   const body = splitNoteSource(text).body;
-  const fields = extractSearchFields(body);
+  // A code note has no labels or links (FORMAT.md section 6); its text is still searched.
+  const md = markdownBodyOf(text);
+  const fields = extractSearchFields(md);
   return {
     entry: {
       ...entry,
@@ -124,7 +127,7 @@ export function indexText(
       labels: fields.labels,
       hasAttachment: fields.hasAttachment,
     },
-    links: findLinks(body).notes,
+    links: findLinks(md).notes,
   };
 }
 

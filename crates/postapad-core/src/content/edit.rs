@@ -166,7 +166,8 @@ pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
     }
 }
 
-/// Applies a body edit to a whole note text; the frontmatter and BOM are never touched.
+/// Applies a body edit to a whole note text; the frontmatter and BOM are never touched. A code
+/// note has no checkboxes or labels (FORMAT.md 6), so it is returned unchanged.
 fn in_note(text: &str, mut edit: impl FnMut(&str) -> String) -> Result<String, EditError> {
     let note = parse_note(text);
     if let Some(r) = note.read_only {
@@ -174,6 +175,9 @@ fn in_note(text: &str, mut edit: impl FnMut(&str) -> String) -> Result<String, E
             EditErrorReason::ReadOnly(r),
             format!("The note is read-only ({}).", r.as_str()),
         ));
+    }
+    if note.metadata.known.is_code_note() {
+        return Ok(text.to_string());
     }
     let body = note.source.body.as_str();
     let next = edit(body);
@@ -234,6 +238,32 @@ mod tests {
     use super::*;
 
     const SET: [&str; 1] = ["idea"];
+
+    #[test]
+    fn code_notes_have_no_markdown_body() {
+        use crate::content::markdown_body;
+        let note = |code: &str| {
+            format!(
+                "---\nid: 01JFDG2H4J6K8M0N2P4Q6R8S0T\n{code}postapad: 1\n---\n- [ ] [idea] ~~[idea]~~\n"
+            )
+        };
+        for code in ["code: true\n", "code: python\n"] {
+            let t = note(code);
+            assert_eq!(markdown_body(&parse_note(&t)), "");
+            assert_eq!(toggle_note_checkbox(&t, 0).unwrap(), t);
+            assert_eq!(resolve_note_label(&t, &SET, 0).unwrap(), t);
+            assert_eq!(unresolve_note_label(&t, &SET, 1).unwrap(), t);
+            assert_eq!(rename_note_label(&t, "idea", "plan").unwrap().count, 0);
+        }
+        for code in ["", "code: false\n", "code: \"\"\n", "code: 3\n"] {
+            let t = note(code);
+            assert_eq!(markdown_body(&parse_note(&t)), "- [ ] [idea] ~~[idea]~~\n");
+            assert_eq!(
+                toggle_note_checkbox(&t, 0).unwrap(),
+                t.replacen("[ ]", "[x]", 1)
+            );
+        }
+    }
 
     #[test]
     fn toggles() {

@@ -44,6 +44,7 @@ export function EditorPane() {
   const [editor, setEditor] = useState<EditorAdapter | null>(null);
   const [failed, setFailed] = useState(false);
   const [pressed, setPressed] = useState<ReadonlySet<FormatKind>>(new Set());
+  const [codeNote, setCodeNote] = useState(false);
   const mac = isMac();
 
   useEffect(() => {
@@ -104,7 +105,7 @@ export function EditorPane() {
     editor?.setLabels(editorLabel(), editorPlaceholder());
   });
 
-  // Toolbar pressed state, at most once per frame.
+  // Toolbar pressed state, at most once per frame. A code note has no formats: the buttons are disabled.
   useEffect(() => {
     if (!editor) return;
     let frame = 0;
@@ -112,13 +113,17 @@ export function EditorPane() {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        setPressed(activeFormats(editor.getLineView(), editor.getSelection()));
+        const code = editor.isCodeMode();
+        setCodeNote(code);
+        setPressed(code ? new Set() : activeFormats(editor.getLineView(), editor.getSelection()));
       });
     };
-    const off = editor.onSelectionChange(update);
+    const offSel = editor.onSelectionChange(update);
+    const offCode = editor.onCodeModeChange(update);
     update();
     return () => {
-      off();
+      offSel();
+      offCode();
       if (frame) cancelAnimationFrame(frame);
     };
   }, [editor]);
@@ -165,7 +170,7 @@ export function EditorPane() {
               aria-label={title}
               title={sc ? `${title} (${formatShortcut(sc, mac)})` : title}
               aria-pressed={pressed.has(kind)}
-              disabled={!editor}
+              disabled={!editor || codeNote}
               data-testid={`fmt-${kind}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => editor && void runFormat(editor, kind)}

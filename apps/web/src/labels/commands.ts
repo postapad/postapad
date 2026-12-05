@@ -11,6 +11,12 @@ import { getLabelDefs, startLabels, subscribeLabels } from "./store";
 
 export const LABELS_MENU = "labels";
 
+/** An editor whose note can hold labels (a code note has none, FORMAT.md section 6). */
+const labelEditor = (): boolean => {
+  const ed = getActiveEditor();
+  return !!ed && !ed.isCodeMode();
+};
+
 export function registerLabelCommands(): void {
   registerMenu({ id: LABELS_MENU, title: () => t("menu.labels", "Labels"), order: 26 });
   const ids: string[] = [];
@@ -27,7 +33,7 @@ export function registerLabelCommands(): void {
       },
       shortcut: `Mod+Shift+${slot}`,
       displayOnly: true,
-      enabled: () => !!getActiveEditor() && !!slotLabel(getLabelDefs(), slot),
+      enabled: () => labelEditor() && !!slotLabel(getLabelDefs(), slot),
       run: () => {
         const ed = getActiveEditor();
         return ed ? runLabelInsert(ed, slot) : undefined;
@@ -39,7 +45,7 @@ export function registerLabelCommands(): void {
     title: () => t("cmd.label.toggleResolved", "Resolve or reopen label at cursor"),
     shortcut: RESOLVE_SHORTCUT,
     displayOnly: true,
-    enabled: () => !!getActiveEditor(),
+    enabled: labelEditor,
     run: () => {
       const ed = getActiveEditor();
       return ed ? runLabelToggle(ed) : undefined;

@@ -70,6 +70,18 @@ export function createTypingKeyHandler(
     }
 
     const slot = labelSlotForKey(e, opts.mac());
+    const resolve = slot === null && isResolveKey(e, opts.mac());
+    const kind = slot === null && !resolve ? formatForKey(e, opts.mac()) : null;
+    if (ed.isCodeMode()) {
+      // Code mode: labels, format chords and list continuation do not exist (Enter is a plain newline, Tab
+      // still indents). The chords are still swallowed so the browser's own Ctrl+B/I/E do not run instead.
+      if (slot !== null || resolve || kind) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
+
     if (slot !== null) {
       e.preventDefault();
       e.stopPropagation();
@@ -77,17 +89,13 @@ export function createTypingKeyHandler(
       return;
     }
 
-    if (isResolveKey(e, opts.mac())) {
+    if (resolve) {
       e.preventDefault();
       e.stopPropagation();
       void runLabelToggle(ed);
       return;
     }
 
-    // Code mode: format chords and list continuation do not exist (Enter is a plain newline, Tab still indents).
-    if (ed.isCodeMode()) return;
-
-    const kind = formatForKey(e, opts.mac());
     if (kind) {
       // preventDefault also stops the browser's own Ctrl+B/I/E.
       e.preventDefault();

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.43.0",
+    "date": "2026-12-05",
+    "en": "Code notes are now plain code everywhere: a label name, task box, note link or web address inside a code note is no longer counted as a label, checkbox or link in the label and checklist views, search filters, backlinks or link previews, and renaming a label never changes text in a code note. In a code note the formatting buttons are disabled, the formatting and label shortcuts do nothing (and no longer trigger browser shortcuts such as Ctrl+E), and the label commands are off.",
+    "ko": "이제 코드 노트는 어디서나 그냥 코드로 다룹니다. 코드 노트 안의 라벨 이름, 체크박스, 노트 링크, 웹 주소는 라벨과 체크리스트 보기, 검색 필터, 백링크, 링크 미리보기에서 라벨, 체크박스, 링크로 세지 않으며, 라벨 이름을 바꿔도 코드 노트의 글은 바뀌지 않습니다. 코드 노트에서는 서식 버튼이 꺼지고, 서식과 라벨 단축키는 아무 일도 하지 않으며(Ctrl+E 같은 브라우저 단축키도 실행되지 않습니다), 라벨 명령도 꺼집니다."
+  },
+  {
     "version": "0.42.0",
     "date": "2026-12-05",
     "en": "The installed desktop app now uses the menu bar as its title bar, so the app name is no longer shown twice and the whole empty part of the top bar drags the window. The welcome heading above the editor is gone, and an empty note list offers Create a note and Import notes buttons.",

@@ -54,6 +54,7 @@ test("toggle writes and removes `code`, shows monospace, and Markdown does nothi
   await runPalette(page, "Code note");
   await expect.poll(() => stored(page)).toMatch(/^code: true$/m);
   await expect(page.locator(".cm-editor.cm-code-mode")).toHaveCount(1);
+  await expect(page.getByTestId("fmt-bold")).toBeDisabled(); // no formats in a code note
   expect(await family(page)).not.toBe(normalFamily);
   expect(await body(page)).toBe("- a\n- b 한글"); // body untouched
 
@@ -75,6 +76,7 @@ test("toggle writes and removes `code`, shows monospace, and Markdown does nothi
   await runPalette(page, "Code note");
   await expect.poll(() => stored(page)).not.toMatch(/^code:/m);
   await expect(page.locator(".cm-editor.cm-code-mode")).toHaveCount(0);
+  await expect(page.getByTestId("fmt-bold")).toBeEnabled();
   expect(await body(page)).toBe("- a\n- b 한글\n* x 가나");
 });
 

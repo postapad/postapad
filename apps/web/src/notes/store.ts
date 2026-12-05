@@ -21,6 +21,7 @@ import {
   createNoteText,
   formatDateTime,
   findLabelMatches,
+  markdownBody,
   isInGroup,
   parseNote,
   renameNoteLabel,
@@ -444,7 +445,7 @@ export interface LabelRewriteResult {
 /** True when `text` uses `from` as a label (which a rename that changed nothing therefore refused). */
 function usesLabel(text: string, from: string): boolean {
   try {
-    return findLabelMatches(parseNote(text).source.body, [from]).length > 0;
+    return findLabelMatches(markdownBody(parseNote(text)), [from]).length > 0;
   } catch {
     return false;
   }

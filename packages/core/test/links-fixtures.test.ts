@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   createBacklinkIndex,
   findLinks,
+  markdownBody,
   formatNoteLink,
   isOpenableUrl,
   parseNote,
@@ -65,7 +66,7 @@ describe("links corpus: scan", () => {
       const text = load(c.file);
       const note = parseNote(text);
       expect(serializeNote(note.source)).toBe(text);
-      const s = findLinks(note.source.body);
+      const s = findLinks(markdownBody(note));
       expect(s.notes).toEqual(strip(c.notes));
       expect(s.urls).toEqual(strip(c.urls));
       expect(s.quotes).toEqual(c.quotes);

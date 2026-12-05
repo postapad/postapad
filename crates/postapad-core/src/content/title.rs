@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use super::scan::{LineKind, ScannedLine, scan_body};
 use crate::format::constants::UNTITLED;
 use crate::format::lines::{is_js_space, js_trim};
-use crate::format::parse::{CodeMode, ParsedNote};
+use crate::format::parse::ParsedNote;
 use crate::links::syntax::{CodeSpans, autolink_at, note_link_end, parse_note_link_inside};
 use crate::links::{NoteLinkParts, NoteLinkTarget};
 
@@ -462,8 +462,7 @@ pub fn display_title(note: &ParsedNote) -> String {
     {
         return title.clone();
     }
-    let code = !matches!(note.metadata.known.code, None | Some(CodeMode::Bool(false)));
-    derive_title(&note.source.body, code)
+    derive_title(&note.source.body, note.metadata.known.is_code_note())
 }
 
 #[cfg(test)]

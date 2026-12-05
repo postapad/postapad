@@ -35,7 +35,7 @@ All `.md` files are byte-exact (`.gitattributes`: `fixtures/** -text`). Edit the
 
 | Section | Operation | A case passes when |
 | --- | --- | --- |
-| `parse` | parse + round trip | For each fixture in each listed expectations file: parsing the bytes gives every field in its entry (fields marked optional in the schema are checked only when present), and `serialize(parse(bytes))` equals the bytes. |
+| `parse` | parse + round trip | For each fixture in each listed expectations file: parsing the bytes gives every field in its entry (fields marked optional in the schema are checked only when present; `labels` and `checkboxes` are found in the Markdown body, which is empty for a code note, FORMAT.md 6), and `serialize(parse(bytes))` equals the bytes. |
 | (all `.md`) | round trip | Every `.md` file in the corpus, including edit outputs, round-trips byte for byte. |
 | `edits` | metadata edits, adoption, creation, checkbox toggle, label resolve/unresolve and rename | Applying `ops` in order to `input` gives exactly the bytes of `output`, or the first op that is refused gives `error` and nothing is written. `output` equal to `input` means nothing changes. |
 | `yamlScalars` | value quoting (FORMAT.md 3.4) | Writing `value` gives exactly `yaml`: after `key: ` for `context: "string"` (title, source, code language), or as one element of a flow-style `topics` list for `context: "topic"`. |
@@ -116,7 +116,7 @@ fixtures/links/
   *.md                     note files to scan (byte-exact, like the format corpus)
 ```
 
-Offsets are UTF-16 code units into the note **body** (the text after the frontmatter block, FORMAT.md §2). Each expected link also gives `raw`, the body text it covers, so the corpus can be read without counting.
+Offsets are UTF-16 code units into the note **body** (the text after the frontmatter block, FORMAT.md §2). A code note (FORMAT.md §6) is scanned as an empty body: it has no links. Each expected link also gives `raw`, the body text it covers, so the corpus can be read without counting.
 
 | Section | Operation | A case passes when |
 | --- | --- | --- |

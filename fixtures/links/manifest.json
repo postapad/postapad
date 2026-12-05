@@ -5,6 +5,15 @@
   "offsetUnit": "utf16",
   "scan": [
     {
+      "id": "code-note",
+      "purpose": "A code note (`code: python`) has no links: note links, a quote and a URL in its body are code (FORMAT.md 6).",
+      "spec": "6.3.1",
+      "file": "code-note.md",
+      "notes": [],
+      "urls": [],
+      "quotes": []
+    },
+    {
       "id": "basic",
       "purpose": "Id links (upper and lower case, text, anchor), title links, trimming, escapes, Korean and emoji offsets; non-links and extra brackets.",
       "spec": "6.3.1",

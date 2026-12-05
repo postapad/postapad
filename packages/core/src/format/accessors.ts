@@ -32,6 +32,14 @@ export function noteCodeMode(metadata: KnownMetadata): CodeMode {
   return c === undefined || c === "" ? false : c;
 }
 
+/**
+ * Whether the note is a code note (§3.3): `code` is `true` or a non-empty language id. Its body is code,
+ * so the Markdown body conventions of §6 (checkboxes, labels, links) do not apply to it.
+ */
+export function isCodeNote(metadata: KnownMetadata): boolean {
+  return noteCodeMode(metadata) !== false;
+}
+
 export function isPinned(metadata: KnownMetadata): boolean {
   return metadata.pinned === true;
 }

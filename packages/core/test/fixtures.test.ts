@@ -18,6 +18,7 @@ import {
   displayTitle,
   findCheckboxes,
   findLabels,
+  markdownBody,
   parseNote,
   removeMetadataKey,
   renameNoteLabel,
@@ -157,14 +158,14 @@ describe("parse", () => {
         if (fx.topics) expect(note.metadata.known.topics).toEqual(fx.topics);
         expect(displayTitle(note)).toBe(fx.displayTitle);
         if (fx.labels) {
-          const labels = findLabels(note.source.body, labelSet).map((l) => ({
+          const labels = findLabels(markdownBody(note), labelSet).map((l) => ({
             name: l.name,
             resolved: l.resolved,
           }));
           expect(labels).toEqual(fx.labels);
         }
         if (fx.checkboxes) {
-          const boxes = findCheckboxes(note.source.body).map((c) => ({ checked: c.checked }));
+          const boxes = findCheckboxes(markdownBody(note)).map((c) => ({ checked: c.checked }));
           expect(boxes).toEqual(fx.checkboxes);
         }
       });

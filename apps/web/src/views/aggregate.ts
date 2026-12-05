@@ -3,6 +3,7 @@
 import {
   findCheckboxes,
   findLabels,
+  markdownBody,
   parseNote,
   resolveNoteLabel,
   toggleNoteCheckbox,
@@ -51,7 +52,7 @@ function snippetOf(line: string): string {
 }
 
 export function scanNote(noteId: string, text: string, labelNames: readonly string[]): NoteScan {
-  const body = parseNote(text).source.body;
+  const body = markdownBody(parseNote(text)); // empty for a code note: no labels or checkboxes
   let lineNo = 0;
   let lineAt = 0;
   const lineOf = (pos: number): number => {

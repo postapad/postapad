@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.19.0",
+    "date": "2026-12-05",
+    "en": "Code notes (code: true or a language id) have no Markdown body: markdownBody returns an empty body for them, and checkbox toggles, label resolve and label rename leave a code note unchanged. An empty code value is not a code note, also for the derived title.",
+    "ko": "코드 노트(code: true 또는 언어 이름)에는 마크다운 본문이 없습니다. markdownBody는 코드 노트에 빈 본문을 돌려주며, 체크박스 전환, 라벨 해결과 라벨 이름 바꾸기는 코드 노트를 바꾸지 않습니다. 빈 code 값은 코드 노트가 아니며, 제목 추출에서도 마찬가지입니다."
+  },
+  {
     "version": "0.18.0",
     "date": "2026-12-05",
     "en": "Storage can keep a local revision history of each note: snapshots of the exact text, a restore that keeps both the replaced and the restored text as new revisions, and a keep rule whose removals are always reported. Includes a line comparison that shows line-ending changes, and settings for history on all notes or on chosen notes.",

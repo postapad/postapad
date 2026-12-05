@@ -4,6 +4,7 @@
 // op that has nothing to do, returns the input unchanged.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
+import { isCodeNote } from "../format/accessors";
 import { MetadataEditError } from "../format/edit";
 import { parseNote } from "../format/parse";
 import { findCheckboxes } from "./checkboxes";
@@ -93,12 +94,16 @@ export function renameLabel(body: string, from: string, to: string): LabelRename
   return ok ? { text: next, count: matches.length } : { text: body, count: 0 };
 }
 
-/** Applies a body edit to a whole note text; the frontmatter and BOM are never touched. */
+/**
+ * Applies a body edit to a whole note text; the frontmatter and BOM are never touched. A code note has no
+ * checkboxes or labels (FORMAT.md §6), so it is returned unchanged.
+ */
 function inNote(text: string, edit: (body: string) => string): string {
   const note = parseNote(text);
   if (note.readOnly !== null) {
     throw new MetadataEditError(note.readOnly, `The note is read-only (${note.readOnly}).`);
   }
+  if (isCodeNote(note.metadata.known)) return text;
   const body = note.source.body;
   const next = edit(body);
   return next === body ? text : text.slice(0, text.length - body.length) + next;

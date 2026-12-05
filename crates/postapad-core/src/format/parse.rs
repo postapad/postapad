@@ -93,6 +93,20 @@ pub struct KnownMetadata {
     pub postapad: Option<i64>,
 }
 
+impl KnownMetadata {
+    /// Whether the note is a code note (3.3): `code` is `true` or a non-empty language id. Its
+    /// body is code, so the Markdown body conventions of section 6 (checkboxes, labels, links)
+    /// do not apply to it.
+    #[must_use]
+    pub fn is_code_note(&self) -> bool {
+        match &self.code {
+            Some(CodeMode::Bool(b)) => *b,
+            Some(CodeMode::Language(s)) => !s.is_empty(),
+            None => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteMetadata {
     pub state: FrontmatterState,

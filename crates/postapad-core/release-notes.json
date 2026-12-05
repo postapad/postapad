@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-05",
+    "en": "Code notes have no Markdown body: markdown_body returns an empty body for them, and checkbox toggles, label resolve and label rename leave a code note unchanged. An empty code value is not a code note, also for the derived title. Same change as the TypeScript code.",
+    "ko": "코드 노트에는 마크다운 본문이 없습니다. markdown_body는 코드 노트에 빈 본문을 돌려주며, 체크박스 전환, 라벨 해결과 라벨 이름 바꾸기는 코드 노트를 바꾸지 않습니다. 빈 code 값은 코드 노트가 아니며, 제목 추출에서도 마찬가지입니다. TypeScript 코드와 같은 변경입니다."
+  },
+  {
     "version": "0.5.3",
     "date": "2026-12-05",
     "en": "Labels, checkboxes and note titles stay fast on very long lines and unusual text: long runs of brackets, backticks, tildes, asterisks or underscores no longer slow them down, and renaming a label in a long note is quicker. Results do not change. Same change as the TypeScript code.",

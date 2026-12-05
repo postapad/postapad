@@ -78,6 +78,7 @@ export class CmEditor implements EditorAdapter {
   private readonly changeCbs = new Set<(v: string) => void>();
   private readonly selCbs = new Set<() => void>();
   private readonly focusCbs = new Set<(f: boolean) => void>();
+  private readonly codeCbs = new Set<(on: boolean) => void>();
   private readonly cleanup: Array<() => void> = [];
 
   constructor(
@@ -267,10 +268,16 @@ export class CmEditor implements EditorAdapter {
     this.commitCell();
     this.codeMode = on;
     this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(this.mode)) });
+    this.codeCbs.forEach((cb) => cb(on));
   }
 
   isCodeMode(): boolean {
     return this.codeMode;
+  }
+
+  onCodeModeChange(cb: (on: boolean) => void): () => void {
+    this.codeCbs.add(cb);
+    return () => this.codeCbs.delete(cb);
   }
 
   private lockTo = 0;
@@ -363,7 +370,7 @@ export class CmEditor implements EditorAdapter {
     if (this.destroyed) return;
     this.destroyed = true;
     this.cleanup.forEach((f) => f());
-    for (const s of [this.changeCbs, this.selCbs, this.focusCbs]) s.clear();
+    for (const s of [this.changeCbs, this.selCbs, this.focusCbs, this.codeCbs]) s.clear();
     this.view.destroy();
   }
 }

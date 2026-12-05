@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use postapad_core::content::{
-    find_checkboxes, find_labels, rename_note_label, resolve_note_label, toggle_note_checkbox,
-    unresolve_note_label,
+    find_checkboxes, find_labels, markdown_body, rename_note_label, resolve_note_label,
+    toggle_note_checkbox, unresolve_note_label,
 };
 use postapad_core::format::yaml::format_yaml_string;
 use postapad_core::format::{
@@ -181,7 +181,7 @@ fn check_parse(r: &Runner, rel: &str, fx: &Value, label_set: &[String]) -> Check
         str_of(fx, "displayTitle").to_string(),
     )?;
     if let Some(labels) = fx.get("labels").and_then(Value::as_array) {
-        let got: Vec<(String, bool)> = find_labels(&note.source.body, label_set)
+        let got: Vec<(String, bool)> = find_labels(markdown_body(&note), label_set)
             .into_iter()
             .map(|l| (l.name, l.resolved))
             .collect();
@@ -197,7 +197,7 @@ fn check_parse(r: &Runner, rel: &str, fx: &Value, label_set: &[String]) -> Check
         eq("labels", got, want)?;
     }
     if let Some(boxes) = fx.get("checkboxes").and_then(Value::as_array) {
-        let got: Vec<bool> = find_checkboxes(&note.source.body)
+        let got: Vec<bool> = find_checkboxes(markdown_body(&note))
             .iter()
             .map(|c| c.checked)
             .collect();
@@ -547,7 +547,7 @@ fn check_links_scan(base: &Path, c: &Value) -> Check {
     if serialize_note(&note.source) != text {
         return Err("round trip differs".into());
     }
-    let body = &note.source.body;
+    let body = markdown_body(&note);
     let u = utf16_table(body);
     let s = find_links(body);
 
