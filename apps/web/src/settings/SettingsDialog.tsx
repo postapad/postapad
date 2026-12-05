@@ -229,6 +229,27 @@ export function SettingsDialog() {
               onPick={(v) => void setSettings({ filenameMode: v })}
             />
             <div class="settings-row">
+              <label for="settings-stamps">
+                {t("settings.resolveStamps", "Record resolve time")}
+              </label>
+              <input
+                id="settings-stamps"
+                data-testid="settings-stamps"
+                type="checkbox"
+                aria-describedby="settings-stamps-note"
+                checked={s.resolveStamps}
+                onChange={(e) =>
+                  void setSettings({ resolveStamps: (e.currentTarget as HTMLInputElement).checked })
+                }
+              />
+            </div>
+            <p id="settings-stamps-note" class="dialog-note settings-note">
+              {t(
+                "settings.resolveStamps.note",
+                "When you check a box or resolve a label, the date and time are written next to it in the note (for example ✅ 2026-12-05T14:02:11+09:00). Unchecking or reopening removes them.",
+              )}
+            </p>
+            <div class="settings-row">
               <label for="settings-history">
                 {t("settings.revisionHistory", "Keep a revision history of every note")}
               </label>

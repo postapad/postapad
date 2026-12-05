@@ -89,6 +89,39 @@ describe("write-back plans", () => {
   });
 });
 
+describe("resolve stamps in the views", () => {
+  const at = "2026-12-05T14:02:11+09:00";
+  const text = note(
+    "- [x] new ✅ 2026-12-04T10:00:00+09:00\n- [x] old ✅ 2026-12-01\n- [x] none\n- [x] newest ✅ 2026-12-05T08:00:00Z\n- [ ] open\n",
+  );
+  it("shows the time but not the stamp text, and sorts done newest first, unknown last", () => {
+    const n = scanned("a", "A", text);
+    expect(n.scan.checks[0]).toMatchObject({
+      text: "new",
+      resolvedAt: "2026-12-04T10:00:00+09:00",
+    });
+    const { done } = filterChecks([n], { noteId: null, label: null });
+    expect(done.map((r) => r.hit.text)).toEqual(["newest", "new", "old", "none"]);
+  });
+  it("writes and removes the stamp on a toggle", () => {
+    const n = scanned("a", "A", text);
+    const open = n.scan.checks[4]!;
+    const checked = planToggleCheck(text, open, at, names)!;
+    expect(checked).toContain(`- [x] open ✅ ${at}`);
+    const hit = scanNote("a", checked, names).checks[4]!;
+    expect(planToggleCheck(checked, hit, at, names)).toBe(text);
+  });
+  it("stamps a resolved label and shows its time", () => {
+    const body = note("[중요] 메모\n");
+    const hit = scanNote("a", body, names).labels[0]!;
+    const next = planSetLabelResolved(body, names, hit, true, at)!;
+    expect(next).toContain(`~~[중요]~~ ✅ ${at} 메모`);
+    const now = scanNote("a", next, names).labels[0]!;
+    expect(now).toMatchObject({ resolved: true, resolvedAt: at, snippet: "~~[중요]~~ 메모" });
+    expect(planSetLabelResolved(next, names, now, false)).toBe(body);
+  });
+});
+
 describe("writeBack", () => {
   const mk = (conflicts: number) => {
     let stored = "v1";

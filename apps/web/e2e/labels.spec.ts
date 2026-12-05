@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, stampsOff, test } from "./fixtures";
 
 interface Hook {
   getValue(): string;
@@ -24,6 +24,7 @@ const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 30 
 const chip = (page: Page) => page.locator(".cm-formatted .cm-md-label");
 
 test.beforeEach(async ({ page }) => {
+  await stampsOff(page);
   await page.addInitScript(() => {
     (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
   });

@@ -387,6 +387,8 @@
   "settings.linkPreview": "Show link previews",
   "settings.linkPreview.note": "Cards under the note show each link's text and site. Nothing is downloaded.",
   "settings.noteSort": "Sort notes by",
+  "settings.resolveStamps": "Record resolve time",
+  "settings.resolveStamps.note": "When you check a box or resolve a label, the date and time are written next to it in the note (for example ✅ 2026-12-05T14:02:11+09:00). Unchecking or reopening removes them.",
   "settings.revisionHistory": "Keep a revision history of every note",
   "settings.revisionHistory.note": "Snapshots are saved on this device 5 minutes after the last change. All are kept for 7 days, then one a day for 90 days, then one a week (at most 200 per note); you are told when old ones are removed. Single notes can be turned on in Notes > Note history.",
   "settings.section.appearance": "Appearance",

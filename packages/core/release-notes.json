@@ -2,8 +2,8 @@
   {
     "version": "0.23.0",
     "date": "2026-12-05",
-    "en": "Resolve stamps: checking a checkbox or resolving a label can record the time as ` ✅ <date-time>` next to it, unchecking or unresolving removes it, reading returns the resolve time, edits come as change lists, and derived titles skip stamp text.",
-    "ko": "체크박스를 체크하거나 라벨을 해결할 때 그 옆에 ` ✅ <날짜 시간>` 형태로 시각을 기록할 수 있고, 체크 해제나 해결 취소 때 지워집니다. 읽기에서 해결 시각을 돌려주고, 편집은 변경 목록으로도 얻을 수 있으며, 노트 제목을 구할 때 스탬프 글자는 건너뜁니다."
+    "en": "Resolve stamps: checking a checkbox or resolving a label can record the time as ` ✅ <date-time>` next to it, unchecking or unresolving removes it, reading returns the resolve time, edits come as change lists, derived titles skip stamp text, and settings gain \"resolveStamps\" (on by default).",
+    "ko": "체크박스를 체크하거나 라벨을 해결할 때 그 옆에 ` ✅ <날짜 시간>` 형태로 시각을 기록할 수 있고, 체크 해제나 해결 취소 때 지워집니다. 읽기에서 해결 시각을 돌려주고, 편집은 변경 목록으로도 얻을 수 있으며, 노트 제목을 구할 때 스탬프 글자는 건너뛰고, 설정에 \"resolveStamps\"(기본 켜짐)가 추가되었습니다."
   },
   {
     "version": "0.22.0",

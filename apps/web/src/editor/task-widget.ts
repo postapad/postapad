@@ -1,9 +1,13 @@
 // Checkbox widget for task items ("- [ ] " / "- [x] ") in Formatted mode. DOM APIs only (never innerHTML).
-// A click flips the box character in the document ([ ] <-> [x]) as one undoable edit of exactly one character;
-// nothing else in the text changes. Keyboard: Mod+Enter (the "check" command).
+// A click flips the box character in the document ([ ] <-> [x]) and writes or removes the resolve time at the end of
+// the line (FORMAT.md 6.4) as one undoable edit; nothing else in the text changes. Keyboard: Mod+Enter (the "check" command).
 import { isolateHistory } from "@codemirror/commands";
 import { EditorView, WidgetType } from "@codemirror/view";
+import { findCheckboxes, parseNote, toggleCheckboxChanges } from "@postapad/core";
 import { t } from "../i18n";
+import { stampNow } from "../labels/stamp";
+import { viewText } from "./doc-text";
+import { labelDefsOf } from "./cm-extensions";
 
 export class TaskWidget extends WidgetType {
   constructor(
@@ -41,17 +45,35 @@ export class TaskWidget extends WidgetType {
   }
 }
 
-/** Flip the box of the task item whose widget starts at `pos` (looked up now: the text may have moved). */
+/**
+ * Flip the box of the task item whose widget starts at `pos` (looked up now: the text may have moved). One
+ * transaction, one undo step: the box character and, when stamps are on, the time at the end of the line
+ * (docs/FORMAT.md 6.4); unchecking removes that time. Nothing happens during an IME composition.
+ */
 export function toggleTaskAt(view: EditorView, pos: number): boolean {
-  if (view.state.readOnly) return false;
+  if (view.state.readOnly || view.composing) return false;
   const line = view.state.doc.lineAt(pos);
   const idx = line.text.indexOf("[", pos - line.from);
   if (idx < 0) return false;
   const at = line.from + idx + 1;
   const cur = view.state.doc.sliceString(at, at + 1);
   if (cur !== " " && cur !== "x" && cur !== "X") return false;
+  const text = viewText(view.state);
+  const body = parseNote(text).source.body;
+  const start = text.length - body.length;
+  const index = findCheckboxes(body).findIndex((c) => c.offset === at - start);
+  const names = labelDefsOf(view.state).map((d) => d.name);
+  const changes =
+    index < 0
+      ? [{ from: at, to: at + 1, insert: cur === " " ? "x" : " " }]
+      : toggleCheckboxChanges(body, index, stampNow(), names).map((c) => ({
+          from: c.from + start,
+          to: c.to + start,
+          insert: c.insert,
+        }));
+  if (changes.length === 0) return false;
   view.dispatch({
-    changes: { from: at, to: at + 1, insert: cur === " " ? "x" : " " },
+    changes,
     annotations: isolateHistory.of("full"),
     userEvent: "input.toggle",
   });

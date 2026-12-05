@@ -21,8 +21,11 @@ import {
   isResolveKey,
   labelSlotForKey,
 } from "./keys";
+import { labelNames } from "../labels/defs";
 import { runLabelInsert, runLabelToggle } from "../labels/run";
 import { runInsertLink } from "./links/app-links";
+import { stampNow } from "../labels/stamp";
+import { getLabelDefs } from "../labels/store";
 
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
@@ -38,7 +41,10 @@ export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<vo
       return;
     }
   }
-  const edit = applyFormat(ed.getLineView(), ed.getSelection(), kind);
+  const edit = applyFormat(ed.getLineView(), ed.getSelection(), kind, {
+    at: stampNow(),
+    labelNames: labelNames(getLabelDefs()),
+  });
   if (edit) ed.applyEdit(edit);
   else ed.focus();
 }

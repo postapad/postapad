@@ -73,6 +73,8 @@ export interface Settings {
   revisionNotes: string[];
   /** Show the raw YAML frontmatter block in the editor (off: it is hidden and edited in the properties panel). */
   showFrontmatter: boolean;
+  /** Write the time next to a checkbox or label when it is checked or resolved (docs/FORMAT.md 6.4). On by default. */
+  resolveStamps: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -93,6 +95,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   revisionHistory: false,
   revisionNotes: [],
   showFrontmatter: false,
+  resolveStamps: true,
 };
 
 /** Most note ids kept in `revisionNotes`; beyond that the vault-wide switch is the better tool. */
@@ -193,6 +196,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
     revisionNotes: normalizeRevisionNotes(raw.revisionNotes),
     showFrontmatter:
       typeof raw.showFrontmatter === "boolean" ? raw.showFrontmatter : d.showFrontmatter,
+    resolveStamps: typeof raw.resolveStamps === "boolean" ? raw.resolveStamps : d.resolveStamps,
   };
 }
 

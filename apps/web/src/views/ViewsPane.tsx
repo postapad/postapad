@@ -5,6 +5,7 @@ import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { openNote } from "../notes/store";
+import { formatStamp, stampNow } from "../labels/stamp";
 import { requestReveal } from "../editor/reveal";
 import {
   filterChecks,
@@ -97,6 +98,17 @@ function HideResolved({ label }: { label: string }) {
   );
 }
 
+/** The resolve time of a done item, in the UI language and the device's time zone (nothing when unknown). */
+function ResolvedAt({ at }: { at: string | null }) {
+  const lang = useLang();
+  if (at === null) return null;
+  return (
+    <time class="views-time" data-testid="resolved-at" dateTime={at} title={at}>
+      {formatStamp(at, lang)}
+    </time>
+  );
+}
+
 function LabelRow({
   note,
   hit,
@@ -121,7 +133,7 @@ function LabelRow({
             : t("views.label.resolve", "Mark as resolved")
         }
         onClick={() =>
-          run((text) => planSetLabelResolved(text, names, hit, !hit.resolved), note.id)
+          run((text) => planSetLabelResolved(text, names, hit, !hit.resolved, stampNow()), note.id)
         }
       >
         <Icon name="check" size="sm" />
@@ -135,6 +147,7 @@ function LabelRow({
         <span class="views-snippet" data-testid="label-snippet">
           {hit.snippet}
         </span>
+        <ResolvedAt at={hit.resolvedAt} />
         <NoteLink note={note} line={hit.line} />
       </span>
     </li>
@@ -199,10 +212,12 @@ function LabelsView({ run }: { run: (p: (text: string) => string | null, id: str
 function CheckRowView({
   note,
   hit,
+  names,
   run,
 }: {
   note: ScannedNote;
   hit: CheckHit;
+  names: string[];
   run: (p: (text: string) => string | null, id: string) => void;
 }) {
   return (
@@ -213,12 +228,13 @@ function CheckRowView({
         data-testid="check-toggle"
         checked={hit.checked}
         aria-label={hit.text}
-        onChange={() => run((text) => planToggleCheck(text, hit), note.id)}
+        onChange={() => run((text) => planToggleCheck(text, hit, stampNow(), names), note.id)}
       />
       <span class="views-main">
         <span class="views-snippet" data-testid="check-text">
           {hit.text}
         </span>
+        <ResolvedAt at={hit.resolvedAt} />
         <NoteLink note={note} line={hit.line} />
       </span>
     </li>
@@ -278,7 +294,13 @@ function CheckboxesView({
         </h3>
         <ul class="views-list">
           {open.map(({ note, hit }) => (
-            <CheckRowView key={`${note.id}:${hit.index}`} note={note} hit={hit} run={run} />
+            <CheckRowView
+              key={`${note.id}:${hit.index}`}
+              note={note}
+              hit={hit}
+              names={defs.map((d) => d.name)}
+              run={run}
+            />
           ))}
         </ul>
       </section>
@@ -289,7 +311,13 @@ function CheckboxesView({
           </h3>
           <ul class="views-list">
             {done.map(({ note, hit }) => (
-              <CheckRowView key={`${note.id}:${hit.index}`} note={note} hit={hit} run={run} />
+              <CheckRowView
+                key={`${note.id}:${hit.index}`}
+                note={note}
+                hit={hit}
+                names={defs.map((d) => d.name)}
+                run={run}
+              />
             ))}
           </ul>
         </section>

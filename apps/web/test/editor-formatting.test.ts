@@ -108,6 +108,31 @@ describe("line toggles", () => {
   });
 });
 
+describe("check with resolve stamps", () => {
+  const at = "2026-12-05T14:02:11+09:00";
+  const run = (marked: string, stamp: { at: string | null }) => {
+    const sel = marked.indexOf("|");
+    const text = marked.replace("|", "");
+    const e = applyFormat(text, { from: sel, to: sel }, "check", { ...stamp, labelNames: [] })!;
+    return text.slice(0, e.from) + e.insert + text.slice(e.to);
+  };
+  it("writes the time at the end of the line and removes it again", () => {
+    const checked = run("- [ ] 우|유", { at });
+    expect(checked).toBe(`- [x] 우유 ✅ ${at}`);
+    expect(run(checked.replace("우유", "우|유"), { at: null })).toBe("- [ ] 우유");
+  });
+  it("writes only the state when stamps are off", () => {
+    expect(run("- [ ] 우|유", { at: null })).toBe("- [x] 우유");
+  });
+  it("stamps every box of a selection and keeps the selection on the same text", () => {
+    const text = "- [ ] a\n- [ ] b";
+    const e = applyFormat(text, { from: 2, to: text.length }, "check", { at, labelNames: [] })!;
+    const out = text.slice(0, e.from) + e.insert + text.slice(e.to);
+    expect(out).toBe(`- [x] a ✅ ${at}\n- [x] b ✅ ${at}`);
+    expect(out.slice(e.selFrom, e.selTo)).toContain("b");
+  });
+});
+
 describe("continueList", () => {
   it("continues bullets, tasks (unchecked) and numbers", () => {
     expect(enter("- a|")).toBe("- a\n- |");

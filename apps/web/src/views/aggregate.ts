@@ -2,10 +2,11 @@
 // group them, and plan byte-exact write-backs. Hits carry the index core's edit functions expect.
 import {
   findCheckboxes,
-  findLabels,
+  findLabelMatches,
   markdownBody,
   parseNote,
   resolveNoteLabel,
+  stripStamps,
   toggleNoteCheckbox,
   unresolveNoteLabel,
 } from "@postapad/core";
@@ -16,7 +17,10 @@ export interface LabelHit {
   index: number;
   name: string;
   resolved: boolean;
+  /** The time the label was resolved, as written in the note (docs/FORMAT.md 6.4); null when unknown. */
+  resolvedAt: string | null;
   line: number;
+  /** The line of the label without its resolve stamps. */
   snippet: string;
 }
 
@@ -25,7 +29,10 @@ export interface CheckHit {
   /** Position among all checkboxes of the note (the index core's toggle takes). */
   index: number;
   checked: boolean;
+  /** The time the box was checked, as written in the note; null when open or unknown. */
+  resolvedAt: string | null;
   line: number;
+  /** The item text without its resolve stamp. */
   text: string;
   /** Defined labels that appear on the same line. */
   labels: string[];
@@ -37,6 +44,33 @@ export interface NoteScan {
 }
 
 const MAX_SNIPPET = 140;
+
+/**
+ * A resolve time (date or date-time with an offset, docs/FORMAT.md 6.4) as milliseconds; a date alone is
+ * midnight local time. NaN for anything else.
+ */
+export function stampMillis(at: string): number {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(at);
+  if (date) return new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3])).getTime();
+  return Date.parse(at);
+}
+
+/** Newest first; items without a (readable) time last, in their given order. */
+function byResolveTime<T>(rows: T[], at: (r: T) => string | null): T[] {
+  const ms = (r: T): number => {
+    const v = at(r);
+    return v === null ? NaN : stampMillis(v);
+  };
+  return rows
+    .map((r, i) => ({ r, i, m: ms(r) }))
+    .sort((a, b) => {
+      const an = Number.isNaN(a.m);
+      const bn = Number.isNaN(b.m);
+      if (an || bn) return an === bn ? a.i - b.i : an ? 1 : -1;
+      return b.m - a.m || a.i - b.i;
+    })
+    .map((x) => x.r);
+}
 
 function lineBounds(body: string, pos: number): [number, number] {
   let a = pos;
@@ -63,7 +97,7 @@ export function scanNote(noteId: string, text: string, labelNames: readonly stri
     }
     return lineNo;
   };
-  const labelOccs = findLabels(body, labelNames);
+  const labelOccs = findLabelMatches(body, labelNames);
   const labels: LabelHit[] = labelOccs.map((o, index) => {
     const [a, b] = lineBounds(body, o.from);
     return {
@@ -71,8 +105,9 @@ export function scanNote(noteId: string, text: string, labelNames: readonly stri
       index,
       name: o.name,
       resolved: o.resolved,
+      resolvedAt: o.resolvedAt,
       line: lineOf(o.from),
-      snippet: snippetOf(body.slice(a, b)),
+      snippet: snippetOf(stripStamps(body.slice(a, b))),
     };
   });
   const checks: CheckHit[] = findCheckboxes(body).map((c, index) => {
@@ -82,8 +117,9 @@ export function scanNote(noteId: string, text: string, labelNames: readonly stri
       noteId,
       index,
       checked: c.checked,
+      resolvedAt: c.resolvedAt,
       line: c.line,
-      text: c.text,
+      text: stripStamps(c.text),
       labels: [...new Set(here)],
     };
   });
@@ -115,6 +151,7 @@ export function groupLabels(
       const g = groups.get(hit.name);
       if (g) (hit.resolved ? g.resolved : g.open).push({ note, hit });
     }
+  for (const g of groups.values()) g.resolved = byResolveTime(g.resolved, (r) => r.hit.resolvedAt);
   return [...groups.values()];
 }
 
@@ -141,14 +178,20 @@ export function filterChecks(
       (hit.checked ? done : open).push({ note, hit });
     }
   }
-  return { open, done };
+  return { open, done: byResolveTime(done, (r) => r.hit.resolvedAt) };
 }
 
 /** Write-back planning. Returns the new note text, or `null` when the note no longer matches what was shown. */
-export function planToggleCheck(text: string, hit: CheckHit): string | null {
-  const now = scanNote(hit.noteId, text, []).checks[hit.index];
+export function planToggleCheck(
+  text: string,
+  hit: CheckHit,
+  /** The time to stamp when checking (null: state only); unchecking removes the stamp. */
+  at: string | null = null,
+  labelNames: readonly string[] = [],
+): string | null {
+  const now = scanNote(hit.noteId, text, labelNames).checks[hit.index];
   if (!now || now.checked !== hit.checked || now.text !== hit.text) return null;
-  const next = toggleNoteCheckbox(text, hit.index);
+  const next = toggleNoteCheckbox(text, hit.index, at, labelNames);
   return next === text ? null : next;
 }
 
@@ -157,12 +200,13 @@ export function planSetLabelResolved(
   labelNames: readonly string[],
   hit: LabelHit,
   resolve: boolean,
+  at: string | null = null,
 ): string | null {
   const now = scanNote(hit.noteId, text, labelNames).labels[hit.index];
   if (!now || now.name !== hit.name || now.resolved !== hit.resolved || now.snippet !== hit.snippet)
     return null;
   const next = resolve
-    ? resolveNoteLabel(text, labelNames, hit.index)
+    ? resolveNoteLabel(text, labelNames, hit.index, at)
     : unresolveNoteLabel(text, labelNames, hit.index);
   return next === text ? null : next;
 }

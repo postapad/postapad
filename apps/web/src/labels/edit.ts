@@ -43,12 +43,15 @@ export function labelAtCaret(
 /**
  * Resolve the open label under the selection, or unresolve the resolved one. The target is the first label whose
  * extent (with its `~~` pair when resolved) touches the selection. Null when there is none or the change is not
- * safe (for example a label inside a larger strikethrough).
+ * safe (for example a label inside a larger strikethrough). Resolving writes the stamp after the closing `~~`
+ * when `at` is given and unresolving removes it; the caret stays before the stamp.
  */
 export function labelToggleEdit(
   view: string,
   sel: Sel,
   names: readonly string[],
+  /** The time to stamp when resolving (docs/FORMAT.md 6.4); null or absent: no stamp. */
+  at?: string | null,
 ): FormatEdit | null {
   const body = parseNote(view).source.body;
   const start = view.length - body.length;
@@ -62,7 +65,9 @@ export function labelToggleEdit(
   });
   const m = matches[index];
   if (!m) return null;
-  const next = m.resolved ? unresolveLabel(body, names, index) : resolveLabel(body, names, index);
+  const next = m.resolved
+    ? unresolveLabel(body, names, index)
+    : resolveLabel(body, names, index, at);
   if (next === body) return null;
   let p = 0;
   while (p < body.length && p < next.length && body[p] === next[p]) p++;

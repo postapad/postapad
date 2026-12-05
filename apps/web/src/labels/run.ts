@@ -4,6 +4,7 @@ import type { EditorAdapter } from "../editor/adapter";
 import { applyFormat } from "../editor/formatting";
 import { labelAtCaret, labelInsertEdit, labelToggleEdit } from "./edit";
 import { labelNames, slotLabel } from "./defs";
+import { stampNow } from "./stamp";
 import { getLabelDefs } from "./store";
 
 /** Insert the label of hotkey slot 1..9 at the caret. A slot without a definition does nothing. */
@@ -29,9 +30,12 @@ export async function runLabelToggle(ed: EditorAdapter): Promise<void> {
   const view = ed.getLineView();
   const sel = ed.getSelection();
   const names = labelNames(getLabelDefs());
+  const at = stampNow();
   const edit =
-    labelToggleEdit(view, sel, names) ??
-    (labelAtCaret(view, sel, names) ? null : applyFormat(view, sel, "check"));
+    labelToggleEdit(view, sel, names, at) ??
+    (labelAtCaret(view, sel, names)
+      ? null
+      : applyFormat(view, sel, "check", { at, labelNames: names }));
   if (edit) ed.applyEdit(edit);
   else ed.focus();
 }

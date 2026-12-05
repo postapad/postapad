@@ -232,3 +232,7 @@
   font-family: var(--font-mono);
   font-size: var(--fs-md);
 }
+.views-time {
+  font-size: var(--font-size-sm, 0.85em);
+  color: var(--text-muted);
+}

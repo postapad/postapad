@@ -49,3 +49,15 @@ export const test = base.extend<{ problems: Problems; allowProblems: () => Probl
 });
 
 export { expect };
+
+/**
+ * Turns "Record resolve time" off before every page load (keeping other stored settings), for specs that check the
+ * exact bytes of a toggle without a stamp. The stamp itself is covered by resolve-stamps.spec.ts.
+ */
+export async function stampsOff(page: import("@playwright/test").Page): Promise<void> {
+  await page.addInitScript(() => {
+    const k = "postapad:settings";
+    const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
+    localStorage.setItem(k, JSON.stringify({ ...cur, resolveStamps: false }));
+  });
+}

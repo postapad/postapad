@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, stampsOff, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 type Hook = {
@@ -27,6 +27,7 @@ async function newNote(page: Page, body: string): Promise<string> {
 }
 
 test.beforeEach(async ({ page }) => {
+  await stampsOff(page);
   await page.addInitScript(() => {
     (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
   });

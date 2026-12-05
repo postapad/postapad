@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, stampsOff, test } from "./fixtures";
 
 // The test hook exposes the exact stored text (line-ending bytes are invisible in the DOM).
 interface Hook {
@@ -32,6 +32,7 @@ const content = (page: Page) => page.locator(".editor-host .cm-content");
 const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 30 });
 
 test.beforeEach(async ({ page }) => {
+  await stampsOff(page);
   await page.addInitScript(() => {
     (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
   });

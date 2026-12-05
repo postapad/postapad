@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, stampsOff, test } from "./fixtures";
 
 // Full WYSIWYG mode, smoke level: every Markdown marker hidden wherever the caret is, the stored text unchanged by
 // any mode switch (CRLF and mixed line endings included), keystrokes giving the same text as in Markdown mode,
@@ -32,6 +32,7 @@ const content = (page: Page) => page.locator(".editor-host .cm-content");
 const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 30 });
 
 test.beforeEach(async ({ page }) => {
+  await stampsOff(page);
   await page.addInitScript(() => {
     (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
   });

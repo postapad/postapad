@@ -63,6 +63,16 @@ describe("label edits", () => {
     const back = labelToggleEdit(resolved, { from: at2, to: at2 }, names)!;
     expect(apply(resolved, back)).toBe(text);
   });
+  it("stamps a resolved label and removes the stamp when reopened", () => {
+    const at = "2026-12-05T14:02:11+09:00";
+    const text = "---\nid: X\n---\n끝 [중요] 뒤\n";
+    const pos = text.indexOf("[중요]") + 2;
+    const e = labelToggleEdit(text, { from: pos, to: pos }, names, at)!;
+    const resolved = apply(text, e);
+    expect(resolved).toBe(`---\nid: X\n---\n끝 ~~[중요]~~ ✅ ${at} 뒤\n`);
+    const back = labelToggleEdit(resolved, { from: e.selFrom, to: e.selFrom }, names)!;
+    expect(apply(resolved, back)).toBe(text);
+  });
   it("keeps a caret inside the label on the same character; from an edge it ends after the label", () => {
     const text = "---\nid: X\n---\n끝 [중요] 뒤\n";
     const at = text.indexOf("[중요]") + 2; // between 중 and 요

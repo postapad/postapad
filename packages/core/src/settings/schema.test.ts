@@ -47,6 +47,11 @@ describe("schema", () => {
     expect(normalizeSettings({ sidebarVisible: false }).sidebarVisible).toBe(false);
     expect(normalizeSettings({ sidebarVisible: "no" }).sidebarVisible).toBe(true);
   });
+  it("resolveStamps defaults to on and is validated", () => {
+    expect(DEFAULT_SETTINGS.resolveStamps).toBe(true);
+    expect(normalizeSettings({ resolveStamps: false }).resolveStamps).toBe(false);
+    expect(normalizeSettings({ resolveStamps: "no" }).resolveStamps).toBe(true);
+  });
   it("showFrontmatter defaults to off and is validated", () => {
     expect(DEFAULT_SETTINGS.showFrontmatter).toBe(false);
     expect(normalizeSettings({ showFrontmatter: true }).showFrontmatter).toBe(true);

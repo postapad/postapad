@@ -11,6 +11,14 @@
 // Span detection is a light CommonMark approximation, enough to decide toggling and the toolbar pressed state.
 // Rendering comes from @lezer/markdown (live-preview.ts), not from this file.
 
+import {
+  applyChanges,
+  findCheckboxes,
+  parseNote,
+  toggleCheckboxChanges,
+  type TextChange,
+} from "@postapad/core";
+
 /** Quote markers at the start of a line (up to 3 spaces of indent, each `>` with one optional blank). */
 const QUOTE_PREFIX = /^ {0,3}(?:>[ \t]?)+/;
 
@@ -321,21 +329,63 @@ function prefixKind(p: string | undefined): LineFormat | null {
 /** A list item line: indent, bullet ("-", "*", "+") or number + delimiter, spacing, optional task box. */
 const LIST_ITEM_RE = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/;
 
+/** What a check writes next to the box (docs/FORMAT.md 6.4). */
+export interface CheckStamp {
+  /** The time to write when checking; null: only the state is written. Unchecking removes a stamp either way. */
+  readonly at: string | null;
+  /** The defined label names, used to verify that no label changes. */
+  readonly labelNames: readonly string[];
+}
+
 /** Flip [ ] <-> [x] on the task items among `lines`: all checked -> uncheck all, otherwise check all. */
-function toggleChecks(text: string, info: LineInfo, lines: number[], sel: Sel): FormatEdit | null {
+function toggleChecks(
+  text: string,
+  info: LineInfo,
+  lines: number[],
+  sel: Sel,
+  stamp: CheckStamp,
+): FormatEdit | null {
   const boxes: number[] = [];
   for (const l of lines) {
     const m = LIST_ITEM_RE.exec(info.line(l));
     if (m?.[6]) boxes.push(info.start(l) + m[0].lastIndexOf("[") + 1);
   }
-  const first = boxes[0];
-  const last = boxes[boxes.length - 1];
-  if (first === undefined || last === undefined) return null;
+  if (boxes.length === 0) return null;
   const allChecked = boxes.every((p) => text.charAt(p) !== " ");
-  const chars = text.slice(first, last + 1).split("");
-  for (const p of boxes) chars[p - first] = allChecked ? " " : "x";
-  // One character for one: the selection stays where it was.
-  return minimalEdit(first, text.slice(first, last + 1), chars.join(""), sel.from, sel.to);
+  const body = parseNote(text).source.body;
+  const start = text.length - body.length;
+  const items = findCheckboxes(body);
+  const changes: TextChange[] = [];
+  for (const p of boxes) {
+    if ((text.charAt(p) !== " ") !== allChecked) continue; // already in the wanted state
+    const index = items.findIndex((i) => i.offset === p - start);
+    const own =
+      index < 0
+        ? [{ from: p - start, to: p - start + 1, insert: allChecked ? " " : "x" }]
+        : toggleCheckboxChanges(body, index, stamp.at, stamp.labelNames);
+    for (const c of own) changes.push({ from: c.from + start, to: c.to + start, insert: c.insert });
+  }
+  const first = changes[0];
+  const last = changes[changes.length - 1];
+  if (!first || !last) return null;
+  // One replacement from the first to the last change; the selection moves with the text before it.
+  const span = applyChanges(
+    text.slice(first.from, last.to),
+    changes.map((c) => ({ ...c, from: c.from - first.from, to: c.to - first.from })),
+  );
+  const map = (pos: number): number => {
+    let p = pos;
+    for (const c of changes)
+      if (c.to <= pos && c.from < pos) p += c.insert.length - (c.to - c.from);
+    return p;
+  };
+  return {
+    from: first.from,
+    to: last.to,
+    insert: span,
+    selFrom: map(sel.from),
+    selTo: map(sel.to),
+  };
 }
 
 /** Minimal single replacement turning `before` (= text[from, from + before.length)) into `after`. */
@@ -375,14 +425,19 @@ const clampSel = (text: string, sel: Sel): Sel => {
  * The edit for `kind` on `text` with selection `sel`, or null when nothing changes (e.g. the selection is
  * inside fenced code).
  */
-export function applyFormat(text: string, sel: Sel, kind: FormatKind): FormatEdit | null {
+export function applyFormat(
+  text: string,
+  sel: Sel,
+  kind: FormatKind,
+  stamp: CheckStamp = { at: null, labelNames: [] },
+): FormatEdit | null {
   const { from, to } = clampSel(text, sel);
   const info = new LineInfo(text);
   const [first, last] = info.selLines({ from, to });
   const editable: number[] = [];
   for (let l = first; l <= last; l++) if (!info.isLocked(l)) editable.push(l);
   if (editable.length === 0) return null;
-  if (kind === "check") return toggleChecks(text, info, editable, { from, to });
+  if (kind === "check") return toggleChecks(text, info, editable, { from, to }, stamp);
 
   const regionFrom = info.start(first);
   const regionTo = info.start(last) + info.line(last).length;
