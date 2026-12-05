@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.18.0",
+    "date": "2026-12-05",
+    "en": "Archiving, unarchiving, pinning and unpinning a note now update its \"updated\" time in the note header; only that line and the changed line differ, and the rest of the note stays byte for byte the same.",
+    "ko": "노트를 보관, 보관 해제, 고정, 고정 해제하면 노트 머리말의 \"updated\" 시각도 갱신됩니다. 그 줄과 바뀐 줄만 달라지고 나머지는 한 바이트도 바뀌지 않습니다."
+  },
+  {
     "version": "0.17.1",
     "date": "2026-12-05",
     "en": "Menus no longer wrap their entries into tall, narrow lists: a menu is as wide as its longest entry, and a menu taller than the window scrolls so every entry stays reachable.",

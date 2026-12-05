@@ -17,8 +17,11 @@
 import {
   StorageError,
   createNoteText,
+  isInGroup,
   ulid,
   updateMetadata,
+  type GroupPath,
+  type GroupTrashResult,
   type MetadataPatch,
   type NoteRecord,
   type StorageBackend,
@@ -349,12 +352,38 @@ export async function restoreNote(id: string): Promise<void> {
   await refreshOne(sum.id);
 }
 
-/** Frontmatter edit without regenerating the block (updateMetadata keeps every other byte). */
-export async function patchMetadata(id: string, patch: MetadataPatch): Promise<void> {
+/**
+ * Deletes a group with everything in it the safe way: every note goes to the trash (one shared
+ * `trashedAt`), then the folders go. Text typed into an open or pending note of the group is saved
+ * first, so it ends up in the trashed note and not in a copy. All or nothing in the backend.
+ */
+export async function trashGroup(path: GroupPath): Promise<GroupTrashResult> {
+  const b = writableBackend();
+  for (const sum of await b.list()) {
+    if (isInGroup(sum.group, path)) await settle(sum.id);
+  }
+  const result = await b.trashGroup(path);
+  for (const sum of result.notes) await refreshOne(sum.id);
+  if (state.selectedId !== null && result.notes.some((n) => n.id === state.selectedId)) {
+    publish({ selectedId: null });
+  }
+  return result;
+}
+
+/**
+ * Frontmatter edit without regenerating the block (updateMetadata keeps every other byte). A change
+ * also sets `updated` (FORMAT.md §3.3); a patch that changes nothing writes nothing.
+ */
+export async function patchMetadata(
+  id: string,
+  patch: MetadataPatch,
+  now: () => Date = () => new Date(),
+): Promise<void> {
   writableBackend();
   await settle(id);
   const rec = await writableBackend().read(id);
-  const next = updateMetadata(rec.text, patch);
+  if (updateMetadata(rec.text, patch) === rec.text) return;
+  const next = updateMetadata(rec.text, { updated: now().toISOString(), ...patch });
   if (next !== rec.text) await saveText(rec.id, next, rec.rev);
 }
 export const archiveNote = (id: string) => patchMetadata(id, { archived: true });

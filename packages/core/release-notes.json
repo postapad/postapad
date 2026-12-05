@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-12-05",
+    "en": "Storage can now move a whole group to the trash in one step (every note inside keeps its text, attachments and folder, and the folders are removed), and a topic index counts the notes per topic. Both are available to the app; no visible change by itself.",
+    "ko": "저장소가 그룹 전체를 한 번에 휴지통으로 옮길 수 있습니다(안의 모든 노트는 텍스트, 첨부, 폴더 정보를 그대로 유지하고 폴더는 제거됩니다). 또한 주제 색인이 주제별 노트 수를 셉니다. 둘 다 앱에서 사용할 수 있게 되었으며, 이것만으로 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-05",
     "en": "Note summaries now include the note's display title (the title in the note header, or the title worked out from its text), so a note list can be shown without reading any note text, and storage can read many notes in one call. No visible change in the app by itself.",

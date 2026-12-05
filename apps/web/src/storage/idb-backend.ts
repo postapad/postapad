@@ -24,6 +24,7 @@ import {
   checkText,
   checkVaultFileName,
   groupKey,
+  isInGroup,
   nameKey,
   normalizeId,
   textFacts,
@@ -699,12 +700,30 @@ export class IdbBackend implements StorageBackend {
     });
   }
 
-  // Contract stub: the implementation follows docs/STORAGE.md §3 Groups and the pending
-  // `trashGroup` conformance cases (one transaction over summaries, groups and meta).
   async trashGroup(path: GroupPath): Promise<GroupTrashResult> {
-    this.assertOpen();
     checkGroupPath(path, false);
-    throw new StorageError("unsupported", "trashGroup is not implemented yet.");
+    const key = groupKey(path);
+    return this.mutate(["summaries", "groups", "meta"], async (t, events) => {
+      const groups = await this.loadGroups(t);
+      if (groups.get(key) !== path) throw new StorageError("not-found", "No such group.");
+      const removed = [...groups.values()]
+        .filter((g) => isInGroup(g, path))
+        .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+      const hit = (await t.notesIn(false)).filter((row) => isInGroup(row.group, path));
+      const trashedAt = hit.length > 0 ? this.now() : null;
+      const trashed: NoteRow[] = [];
+      for (const row of hit) {
+        const next: NoteRow = { ...row, trashedAt, rev: await t.nextRev() };
+        await t.putNote(next);
+        trashed.push(next);
+      }
+      for (const g of removed) await t.delete("groups", groupKey(g));
+      for (const row of trashed) {
+        events.push({ kind: "note", change: "trashed", id: row.id as Ulid, rev: row.rev });
+      }
+      for (const g of removed) events.push({ kind: "group", change: "deleted", path: g });
+      return { trashedAt, notes: trashed.map(summaryOf), groups: removed };
+    });
   }
 
   // ---- attachments ----

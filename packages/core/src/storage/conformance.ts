@@ -245,16 +245,6 @@ const cases: ConformanceCase[] = [];
 function test(group: string, name: string, run: (ctx: CaseContext) => Promise<void>): void {
   cases.push({ group, name, run });
 }
-/** A case whose contract is written down but whose implementation has not landed yet. */
-function pendingTest(
-  pending: string,
-  group: string,
-  name: string,
-  run: (ctx: CaseContext) => Promise<void>,
-): void {
-  cases.push({ group, name, pending, run });
-}
-
 // ---- capabilities, basics
 
 test("basics", "declares capabilities", async ({ backend }) => {
@@ -876,12 +866,9 @@ test("groups", "summaries carry the style and organization keys", async ({ backe
   sameText((await backend.read(id)).text, text, "text");
 });
 
-// ---- trashGroup (contract written, implementation pending)
+// ---- trashGroup
 
-const TRASH_GROUP_PENDING = "trashGroup is a stub in this version";
-
-pendingTest(
-  TRASH_GROUP_PENDING,
+test(
   "groups",
   "trashGroup trashes every note of the group and its subgroups, then removes the folders",
   async ({ backend }) => {
@@ -921,8 +908,7 @@ pendingTest(
   },
 );
 
-pendingTest(
-  TRASH_GROUP_PENDING,
+test(
   "groups",
   "restore after trashGroup brings a note back into its re-created folder",
   async ({ backend }) => {
@@ -936,8 +922,7 @@ pendingTest(
   },
 );
 
-pendingTest(
-  TRASH_GROUP_PENDING,
+test(
   "groups",
   "trashGroup leaves notes that are already in the trash as they were",
   async ({ backend }) => {
@@ -953,8 +938,7 @@ pendingTest(
   },
 );
 
-pendingTest(
-  TRASH_GROUP_PENDING,
+test(
   "groups",
   "trashGroup rejects the root, invalid paths and unknown groups without changes",
   async ({ backend }) => {
@@ -969,8 +953,7 @@ pendingTest(
   },
 );
 
-pendingTest(
-  TRASH_GROUP_PENDING,
+test(
   "groups",
   "trashGroup reports trashed notes, then deleted groups, before it resolves",
   async ({ backend }) => {
@@ -994,39 +977,34 @@ pendingTest(
   },
 );
 
-pendingTest(
-  TRASH_GROUP_PENDING,
-  "groups",
-  "trashGroup is seen by another instance and survives reopening",
-  async (ctx) => {
-    const { backend } = ctx;
-    const n = await createNote(backend, "x\n", "g");
-    const peer = await ctx.peer();
-    const log = peer ? recorder(peer) : null;
-    await backend.trashGroup("g");
-    if (peer && log && peer.capabilities.externalChanges) {
-      await waitFor(
-        () =>
-          log.events.some(
-            (e) =>
-              e.kind === "group" &&
-              e.change === "deleted" &&
-              e.path === "g" &&
-              e.origin === "external",
-          ),
-        "external group deleted event",
-      );
-    }
-    log?.stop();
-    const again = await ctx.reopen(backend);
-    if (!again) return;
-    sameJson(await again.listGroups(), [], "groups after reopen");
-    const r = await again.read(n.id);
-    check(r.trashedAt !== null, "note still in the trash after reopen");
-    same(r.group, "g", "group kept after reopen");
-    sameText(r.text, n.text, "text after reopen");
-  },
-);
+test("groups", "trashGroup is seen by another instance and survives reopening", async (ctx) => {
+  const { backend } = ctx;
+  const n = await createNote(backend, "x\n", "g");
+  const peer = await ctx.peer();
+  const log = peer ? recorder(peer) : null;
+  await backend.trashGroup("g");
+  if (peer && log && peer.capabilities.externalChanges) {
+    await waitFor(
+      () =>
+        log.events.some(
+          (e) =>
+            e.kind === "group" &&
+            e.change === "deleted" &&
+            e.path === "g" &&
+            e.origin === "external",
+        ),
+      "external group deleted event",
+    );
+  }
+  log?.stop();
+  const again = await ctx.reopen(backend);
+  if (!again) return;
+  sameJson(await again.listGroups(), [], "groups after reopen");
+  const r = await again.read(n.id);
+  check(r.trashedAt !== null, "note still in the trash after reopen");
+  same(r.group, "g", "group kept after reopen");
+  sameText(r.text, n.text, "text after reopen");
+});
 
 // ---- attachments
 

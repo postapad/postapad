@@ -39,6 +39,10 @@ async function rename(id: string, body: string): Promise<void> {
   await saveText(id, fm.open + fm.yaml + fm.close + body, rev);
 }
 
+// A metadata change also sets `updated`; every other byte stays as it was.
+const withoutUpdated = (text: string) => text.replace(/^updated: .*\n/m, "");
+const updatedOf = (text: string) => /^updated: (.*)$/m.exec(text)?.[1] ?? "";
+
 describe("notes store", () => {
   it("starts empty and ready", () => {
     expect(getNotesState().ready).toBe(true);
@@ -89,12 +93,13 @@ describe("notes store", () => {
     await archiveNote(id);
     const archived = (await getText(id)).text;
     expect(archived).toContain("archived: true");
-    expect(archived.replace("archived: true\n", "")).toBe(before);
+    expect(withoutUpdated(archived.replace("archived: true\n", ""))).toBe(withoutUpdated(before));
+    expect(updatedOf(archived)).not.toBe("");
     expect(visibleNotes()).toEqual([]);
     setView("archive");
     expect(titles()).toEqual(["Body stays"]);
     await unarchiveNote(id);
-    expect((await getText(id)).text).toBe(before);
+    expect(withoutUpdated((await getText(id)).text)).toBe(withoutUpdated(before));
     expect(visibleNotes()).toEqual([]);
   });
 

@@ -86,11 +86,9 @@ describe("MemoryBackend", () => {
     expect(results.length).toBeGreaterThan(30);
   });
 
-  it("pending cases are reported, not run", async () => {
+  it("no case is pending", async () => {
     const results = await runStorageConformance(harness());
-    const pending = results.filter((r) => r.pending);
-    expect(pending.length).toBeGreaterThan(0);
-    expect(pending.every((r) => r.ok && r.error === undefined)).toBe(true);
+    expect(results.filter((r) => r.pending)).toEqual([]);
   });
 
   it("the suite catches a backend that normalizes line endings", async () => {

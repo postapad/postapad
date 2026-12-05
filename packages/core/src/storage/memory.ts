@@ -6,6 +6,7 @@
 
 import type { GroupPath, Ulid } from "../format/types";
 import { StorageError } from "./errors";
+import { isInGroup } from "./groups";
 import type {
   BlobInfo,
   CreateOptions,
@@ -346,12 +347,28 @@ export class MemoryBackend implements StorageBackend {
     this.emit({ kind: "group", change: "deleted", path });
   }
 
-  // Contract stub: the implementation follows docs/STORAGE.md §3 Groups and the pending
-  // `trashGroup` conformance cases.
   async trashGroup(path: GroupPath): Promise<GroupTrashResult> {
     this.assertOpen();
     checkGroupPath(path, false);
-    throw new StorageError("unsupported", "trashGroup is not implemented yet.");
+    const key = groupKey(path);
+    if (this.store.groups.get(key) !== path) throw new StorageError("not-found", "No such group.");
+    const removed = [...this.store.groups.values()]
+      .filter((g) => isInGroup(g, path))
+      .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+    const hit = [...this.store.notes.values()].filter(
+      (n) => n.trashedAt === null && isInGroup(n.group, path),
+    );
+    const trashedAt = hit.length > 0 ? this.now() : null;
+    for (const note of hit) {
+      note.trashedAt = trashedAt;
+      note.rev = this.store.nextRev();
+    }
+    for (const g of removed) this.store.groups.delete(groupKey(g));
+    for (const note of hit) {
+      this.emit({ kind: "note", change: "trashed", id: note.id, rev: note.rev });
+    }
+    for (const g of removed) this.emit({ kind: "group", change: "deleted", path: g });
+    return { trashedAt, notes: hit.map((n) => this.summary(n)), groups: removed };
   }
 
   // ---- attachments ----
