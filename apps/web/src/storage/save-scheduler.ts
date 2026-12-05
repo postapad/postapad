@@ -32,6 +32,13 @@ export interface PendingEntry {
    * place only while the stored note still has this rev. Absent in entries written without `baseOf`.
    */
   readonly base?: string;
+  /**
+   * The text this tab was writing when `text` was recorded (absent when no write was running, or when it wrote
+   * `text` itself). Such a write can still land after the tab is gone, and then the stored rev is no longer
+   * `base`. If the stored text equals this one, the stored note is this tab's own write, and recovery may still
+   * write `text` over it in place (revs are opaque, so the rev that write produces cannot be recorded ahead).
+   */
+  readonly writing?: string;
 }
 
 export interface SaveSchedulerOptions {
@@ -59,19 +66,36 @@ function defaultStorage(): PendingStorage | null {
   }
 }
 
-function encode(text: string, at: number, base: string | null | undefined): string {
-  return JSON.stringify(typeof base === "string" ? { text, at, base } : { text, at });
+function encode(
+  text: string,
+  at: number,
+  base: string | null | undefined,
+  writing: string | null = null,
+): string {
+  const entry: { text: string; at: number; base?: string; writing?: string } = { text, at };
+  if (typeof base === "string") entry.base = base;
+  if (writing !== null && writing !== text) entry.writing = writing;
+  return JSON.stringify(entry);
 }
 
 function decode(id: string, raw: string | null): PendingEntry | null {
   if (raw === null) return null;
   try {
-    const value = JSON.parse(raw) as { text?: unknown; at?: unknown; base?: unknown };
+    const value = JSON.parse(raw) as {
+      text?: unknown;
+      at?: unknown;
+      base?: unknown;
+      writing?: unknown;
+    };
     if (typeof value.text !== "string") return null;
     const at = typeof value.at === "number" ? value.at : 0;
-    return typeof value.base === "string"
-      ? { id, text: value.text, at, base: value.base }
-      : { id, text: value.text, at };
+    return {
+      id,
+      text: value.text,
+      at,
+      ...(typeof value.base === "string" ? { base: value.base } : {}),
+      ...(typeof value.writing === "string" ? { writing: value.writing } : {}),
+    };
   } catch {
     return null;
   }
@@ -131,6 +155,8 @@ interface Slot {
   timer: ReturnType<typeof setTimeout> | null;
   /** Tail of the write chain of this note (writes of one note never overlap). */
   chain: Promise<void>;
+  /** The text of the write that is running now (recorded in the mirror next to newer text). */
+  writing: string | null;
 }
 
 /** Minimal event sources so tests can pass fakes. */
@@ -164,16 +190,24 @@ export class SaveScheduler {
     const at = this.now();
     let slot = this.slots.get(id);
     if (!slot) {
-      slot = { text, at, timer: null, chain: Promise.resolve() };
+      slot = { text, at, timer: null, chain: Promise.resolve(), writing: null };
       this.slots.set(id, slot);
     }
     slot.text = text;
     slot.at = at;
     // Synchronous safety net first: this runs before the page could be gone.
+    const base = this.options.baseOf?.(id);
     try {
-      this.storage?.setItem(PENDING_PREFIX + id, encode(text, at, this.options.baseOf?.(id)));
+      this.storage?.setItem(PENDING_PREFIX + id, encode(text, at, base, slot.writing));
     } catch {
-      // Full or blocked: the debounced write below still runs.
+      // Full or blocked. The newest text matters more than the in-flight one (recovery then saves a copy at
+      // worst); the debounced write below still runs.
+      try {
+        if (slot.writing !== null)
+          this.storage?.setItem(PENDING_PREFIX + id, encode(text, at, base));
+      } catch {
+        // The mirror is only a safety net.
+      }
     }
     if (slot.timer !== null) clearTimeout(slot.timer);
     slot.timer = setTimeout(() => {
@@ -245,11 +279,14 @@ export class SaveScheduler {
     }
     const run = slot.chain.then(async () => {
       const { text, at } = slot;
+      slot.writing = text;
       try {
         await this.options.write(id, text);
       } catch (error) {
         this.options.onError?.(id, error);
         return; // stays pending (slot and mirror) for the next flush
+      } finally {
+        slot.writing = null;
       }
       if (slot.at !== at || slot.text !== text) {
         // Newer text arrived while writing: it is now based on the rev just written.

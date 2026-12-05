@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.27.3",
+    "date": "2026-12-05",
+    "en": "Reloading in the middle of a save no longer leaves the note with an older text and a needless \"Recovered\" copy. When the closing page's save lands late, the text typed after it is now restored into the same note.",
+    "ko": "저장 도중에 새로고침해도 노트에 이전 내용이 남고 불필요한 \"Recovered\" 사본이 생기는 일이 없어졌습니다. 닫히던 페이지의 저장이 늦게 끝나더라도, 그 뒤에 입력한 내용이 같은 노트에 복원됩니다."
+  },
+  {
     "version": "0.27.2",
     "date": "2026-12-05",
     "en": "The WYSIWYG view stays responsive while typing in a long note with many tables.",

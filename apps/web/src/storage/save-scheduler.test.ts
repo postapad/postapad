@@ -126,6 +126,71 @@ describe("SaveScheduler", () => {
     expect(storage.map.size).toBe(0);
   });
 
+  it("records the text being written next to newer text, and drops it once that write is done", async () => {
+    const storage = new FakeStorage();
+    let release: () => void = () => undefined;
+    let fail: (e: unknown) => void = () => undefined;
+    let rev = "r0";
+    const write = vi.fn(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          release = () => {
+            rev = "r1";
+            resolve();
+          };
+          fail = reject;
+        }),
+    );
+    const s = new SaveScheduler({ write, storage, baseOf: () => rev });
+    s.schedule(ID, "one");
+    expect(readPending(storage)).toEqual([
+      { id: ID, text: "one", at: expect.any(Number), base: "r0" },
+    ]);
+    const first = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    s.schedule(ID, "one two");
+    // The page may go now: "one" can still land, and then the stored rev is no longer r0.
+    expect(readPending(storage)[0]).toMatchObject({ text: "one two", base: "r0", writing: "one" });
+    release();
+    await first;
+    expect(readPending(storage)[0]).toEqual({
+      id: ID,
+      text: "one two",
+      at: expect.any(Number),
+      base: "r1",
+    });
+    // A failed write records nothing new; newer text scheduled after it carries no stale in-flight text.
+    const second = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readPending(storage)[0]?.writing).toBeUndefined(); // it writes the mirrored text itself
+    fail(new Error("disk full"));
+    await second;
+    s.schedule(ID, "one two three");
+    expect(readPending(storage)[0]).not.toHaveProperty("writing");
+  });
+
+  it("keeps the newest text in a full mirror by leaving out the text being written", async () => {
+    const storage = new FakeStorage();
+    const limit = 80; // one text and its base fit, two texts do not
+    const setItem = storage.setItem.bind(storage);
+    storage.setItem = (k, v) => {
+      if (v.length > limit) throw new Error("QuotaExceededError");
+      setItem(k, v);
+    };
+    const write = vi.fn(() => new Promise<void>(() => undefined)); // never returns: the page goes away
+    const s = new SaveScheduler({ write, storage, baseOf: () => "r0" });
+    s.schedule(ID, "x".repeat(20));
+    void s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    s.schedule(ID, "y".repeat(25)); // with the in-flight text it would not fit
+    expect(readPending(storage)[0]).toEqual({
+      id: ID,
+      text: "y".repeat(25),
+      at: expect.any(Number),
+      base: "r0",
+    });
+  });
+
   it("flushes on visibilitychange to hidden and on pagehide, not when visible", async () => {
     const write = vi.fn(async () => undefined);
     const s = new SaveScheduler({ write, storage: new FakeStorage() });
