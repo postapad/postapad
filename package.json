@@ -13,6 +13,7 @@
     "test:e2e": "npm run test:e2e --workspaces --if-present",
     "check:release-notes": "node scripts/check-release-notes.mjs",
     "licenses:check": "node scripts/check-licenses.mjs",
+    "corpus:check": "node scripts/check-corpus.mjs",
     "i18n:check": "npm run i18n:check --workspace @postapad/web",
     "lint": "eslint .",
     "format": "prettier --write .",

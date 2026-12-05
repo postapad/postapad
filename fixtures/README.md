@@ -1,0 +1,83 @@
+# Test fixtures
+
+`fixtures/` is the only test data in this repo. Everything here is invented; no real notes.
+
+Logic that exists in more than one implementation (today: the note file format) is pinned down by a **language-neutral golden corpus**: plain files plus JSON that any language can read. Every implementation runs the whole corpus in its own test suite, and a change to the format lands together with its corpus cases and every implementation in one change. The corpus never contains code; it states inputs and exact expected results.
+
+Run `npm run corpus:check` (also part of `npm test`) after editing anything here.
+
+## Format corpus (`fixtures/format/`)
+
+Contract: [`docs/FORMAT.md`](../docs/FORMAT.md) (format version 1).
+
+```
+fixtures/format/
+  manifest.json            index of every case (schema: manifest.schema.json)
+  manifest.schema.json     JSON Schema (2020-12) of the manifest
+  expected.json            parse expectations for the top-level fixture files
+  expected.schema.json     JSON Schema of every expectations file
+  *.md                     parse fixtures (see format/README.md)
+  edit/
+    expected.json          parse expectations for edit-only inputs in edit/
+    *.md                   edit-only inputs (also parse cases)
+    <case>.out.md          exact expected bytes after an edit case
+```
+
+All `.md` files are byte-exact (`.gitattributes`: `fixtures/** -text`). Edit them only with a tool that writes exact bytes, and never let an editor change line endings, add a BOM or a final newline, or normalize Unicode. Paths in JSON are relative to `fixtures/format/` and use `/`.
+
+### Units and identifiers
+
+- **Offsets and lengths** are UTF-16 code units of the decoded text (`offsetUnit: "utf16"`), the unit the editor uses. Implementations in other languages convert (for example from UTF-8 byte offsets) in their test helper. Edit operations address checkboxes and labels by index, not offset.
+- **Case ids** are kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$`) and unique per section. The full id is `<section>/<id>`, for example `edits/basic-set-title`. A parse case id is its file path without `.md`, for example `parse/basic` or `parse/edit/one-line`. Test names use the full id so a failure points at one case.
+- **Edit output files** are named `edit/<case id>.out.md`.
+
+### Sections and what each covers
+
+| Section | Operation | A case passes when |
+| --- | --- | --- |
+| `parse` | parse + round trip | For each fixture in each listed expectations file: parsing the bytes gives every field in its entry (fields marked optional in the schema are checked only when present), and `serialize(parse(bytes))` equals the bytes. |
+| (all `.md`) | round trip | Every `.md` file in the corpus, including edit outputs, round-trips byte for byte. |
+| `edits` | metadata edits, adoption, creation, checkbox toggle, label resolve/unresolve | Applying `ops` in order to `input` gives exactly the bytes of `output`, or the first op that is refused gives `error` and nothing is written. `output` equal to `input` means nothing changes. |
+| `yamlScalars` | value quoting (FORMAT.md 3.4) | Writing `value` gives exactly `yaml`: after `key: ` for `context: "string"` (title, source, code language), or as one element of a flow-style `topics` list for `context: "topic"`. |
+| `sanitize` | title → file name stem (5.3) | Sanitizing `title` gives `stem`. |
+| `filenames` | file name derivation (5.3) | Strategy `strategy` applied to the parse case `input` (its display title, id and `created`), or to the given `meta`, gives `name`. |
+| `collisions` | collision suffixes (5.3) | Placing `name` in a folder holding `existing` gives `result`. `own` is the note's own current file, which does not count as a collision. |
+
+### Edit operations
+
+Operations are pure, primitive edits of the file text. They never bump `updated` on their own: the app composes a save as, for example, "adopt if needed, the user's edit, then `set updated`". After each op, checkbox and label indices are taken from the new text.
+
+| `op` | Fields | Meaning |
+| --- | --- | --- |
+| `set` | `key`, `value` | Set a known key per FORMAT.md 3.4: replace that key's line(s) in place, or insert a new line after the closest preceding present key in canonical order. A value that is "removed when default" (`topics: []`, `color: "yellow"`, `shape: "square"`, `code: false`, `pinned`/`archived: false`) removes the key instead. `id` and `postapad` are not set by this op. |
+| `remove` | `key` | Remove the key's line(s) only. |
+| `adopt` | `id`, `created`, `updated` | First edit of an unadopted note (FORMAT.md 4): add `id`, `created`, `updated` and `postapad: 1`, in that order, with `set` placement rules; insert a new frontmatter block at the top (after a BOM) when there is none. |
+| `create` | `meta`, `body` | New note: frontmatter in canonical key order with the keys of `meta` that have a non-default value plus `postapad: 1`, LF line endings, then `body` directly after the closing `---`. Only valid with `input: null`. |
+| `toggleCheckbox` | `index` | Toggle the n-th task list item (0-based, code excluded): write a space or a lower-case `x`. |
+| `resolveLabel` | `index` | Wrap the n-th label in `~~`. A label that is already resolved stays unchanged. |
+| `unresolveLabel` | `index` | Remove a `~~` pair that wraps exactly the n-th label. A label resolved by a wider strikethrough stays unchanged. |
+
+Errors (the edit is refused, nothing is written):
+
+| `error` | When |
+| --- | --- |
+| `unsupported-version` | The file is read-only because its `postapad` version is not supported (FORMAT.md 7). |
+| `invalid-frontmatter` | A frontmatter key would be added or changed while the frontmatter is invalid (3.2). Body edits still apply. |
+| `invalid-id` | A frontmatter key would be added or changed while `id` is invalid (4). Body edits still apply. |
+
+### Adding a case
+
+1. Write the input (if new) under `edit/` and add its entry to `edit/expected.json`. New top-level parse fixtures go to `expected.json` and `format/README.md`.
+2. Write the expected output as `edit/<case id>.out.md`, byte-exact, by hand. Never generate an expected output with the implementation under test.
+3. Add the case to the right section of `manifest.json` with a `purpose` and the FORMAT.md section in `spec`.
+4. Run `npm run corpus:check`.
+
+### What `corpus:check` verifies
+
+`scripts/check-corpus.mjs` has no dependencies and does not parse notes. It checks that:
+
+- `manifest.json` and every expectations file match their JSON Schemas (a small validator for the subset of JSON Schema used; any other schema keyword is an error);
+- every listed file exists and is valid UTF-8, and every `.md` file is used by some case;
+- case ids are unique and every edit or filename input is a parse case;
+- for each parse fixture, the BOM, first line ending, final newline and segment lengths agree with the file's bytes;
+- label and checkbox indices exist in the input's expectations, and an expected error matches the input (read-only, invalid frontmatter, invalid `id`).

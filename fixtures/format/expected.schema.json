@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "expected.schema.json",
+  "title": "Format v1 parse expectations",
+  "description": "What a format v1 reader must get from each fixture file. Used by fixtures/format/expected.json and every other file listed under `parse` in fixtures/format/manifest.json. See fixtures/README.md.",
+  "type": "object",
+  "required": ["labelSet", "fixtures"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "labelSet": {
+      "description": "Labels defined in the vault for label recognition (FORMAT.md 6.2). Must be the same in every expectations file of the corpus.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "fixtures": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/fixture" }
+    }
+  },
+  "$defs": {
+    "fixture": {
+      "type": "object",
+      "required": [
+        "file",
+        "purpose",
+        "frontmatter",
+        "id",
+        "bom",
+        "lineEnding",
+        "finalNewline",
+        "segments",
+        "unknownKeys",
+        "invalidKeys",
+        "readOnly",
+        "displayTitle"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "description": "File name relative to the directory of the expectations file. The parse case id is the path relative to fixtures/format without `.md`.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.md$"
+        },
+        "purpose": { "type": "string", "minLength": 1 },
+        "frontmatter": { "enum": ["none", "valid", "invalid"] },
+        "id": {
+          "description": "Note id, or null when the note is unadopted (FORMAT.md 4).",
+          "type": ["string", "null"],
+          "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+        },
+        "bom": { "type": "boolean" },
+        "lineEnding": {
+          "description": "First line ending in the file; `lf` when there is none.",
+          "enum": ["lf", "crlf", "cr"]
+        },
+        "finalNewline": { "type": "boolean" },
+        "segments": {
+          "description": "Lengths in UTF-16 code units of the NoteSource split; they sum to the decoded text length.",
+          "type": "object",
+          "required": ["bom", "open", "yaml", "close", "body"],
+          "additionalProperties": false,
+          "properties": {
+            "bom": { "type": "integer", "minimum": 0 },
+            "open": { "type": "integer", "minimum": 0 },
+            "yaml": { "type": "integer", "minimum": 0 },
+            "close": { "type": "integer", "minimum": 0 },
+            "body": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "unknownKeys": {
+          "description": "Top-level keys not in FORMAT.md 3.3, in file order.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "invalidKeys": {
+          "description": "Known keys with wrong-typed values, in file order.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/knownKey" }
+        },
+        "readOnly": {
+          "description": "null, or why the file must never be rewritten.",
+          "enum": [null, "unsupported-version", "invalid-utf8"]
+        },
+        "displayTitle": { "type": "string", "minLength": 1 },
+        "topics": {
+          "description": "Parsed topics. Optional: checked only when present.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "labels": {
+          "description": "Label occurrences in body order (FORMAT.md 6.2). Optional: checked only when present. Edit ops address labels by their index in this list.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "resolved"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "resolved": { "type": "boolean" }
+            }
+          }
+        },
+        "checkboxes": {
+          "description": "GFM task list items in body order, code excluded (FORMAT.md 6.1). Optional: checked only when present. Edit ops address checkboxes by their index in this list.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["checked"],
+            "additionalProperties": false,
+            "properties": {
+              "checked": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "knownKey": {
+      "enum": [
+        "id",
+        "created",
+        "updated",
+        "title",
+        "topics",
+        "color",
+        "shape",
+        "code",
+        "pinned",
+        "archived",
+        "source",
+        "postapad"
+      ]
+    }
+  }
+}

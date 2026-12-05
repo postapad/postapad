@@ -1,0 +1,346 @@
+#!/usr/bin/env node
+// Checks the language-neutral golden corpus in fixtures/format/ (contract: fixtures/README.md).
+// It does not parse notes: it validates the manifest and expectation files against their
+// JSON Schemas, checks that every listed file exists, that no fixture file is orphaned,
+// and that byte-level facts (BOM, line ending, final newline, segment lengths) match the files.
+// No dependencies: a small JSON Schema subset validator is included below.
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ANNOTATIONS = new Set([
+  "$schema",
+  "$id",
+  "title",
+  "description",
+  "$comment",
+  "examples",
+  "default",
+]);
+const KEYWORDS = new Set([
+  ...ANNOTATIONS,
+  "$defs",
+  "$ref",
+  "type",
+  "enum",
+  "const",
+  "pattern",
+  "minLength",
+  "minimum",
+  "minItems",
+  "uniqueItems",
+  "items",
+  "properties",
+  "required",
+  "additionalProperties",
+  "oneOf",
+]);
+
+function typeOf(v) {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "array";
+  if (typeof v === "number") return Number.isInteger(v) ? "integer" : "number";
+  return typeof v;
+}
+
+function typeMatches(v, t) {
+  const actual = typeOf(v);
+  return actual === t || (t === "number" && actual === "integer");
+}
+
+function deepEqual(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function resolveRef(ref, root) {
+  if (!ref.startsWith("#/")) throw new Error(`unsupported $ref ${ref} (only local #/ refs)`);
+  let node = root;
+  for (const part of ref.slice(2).split("/")) {
+    node = node?.[part.replace(/~1/g, "/").replace(/~0/g, "~")];
+    if (node === undefined) throw new Error(`unresolved $ref ${ref}`);
+  }
+  return node;
+}
+
+/**
+ * Validates `value` against a JSON Schema (2020-12 subset). Unsupported keywords throw,
+ * so a schema can never silently rely on something this validator ignores.
+ * @returns {string[]} error messages with JSON paths
+ */
+export function validateSchema(value, schema, root = schema, path = "$") {
+  if (schema === true) return [];
+  if (schema === false) return [`${path}: not allowed`];
+  for (const k of Object.keys(schema)) {
+    if (!KEYWORDS.has(k)) throw new Error(`schema keyword "${k}" is not supported by check-corpus`);
+  }
+  const errors = [];
+  if (schema.$ref) errors.push(...validateSchema(value, resolveRef(schema.$ref, root), root, path));
+  if (schema.type !== undefined) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!types.some((t) => typeMatches(value, t))) {
+      return [...errors, `${path}: expected ${types.join(" or ")}, got ${typeOf(value)}`];
+    }
+  }
+  if (schema.const !== undefined && !deepEqual(value, schema.const)) {
+    errors.push(`${path}: must be ${JSON.stringify(schema.const)}`);
+  }
+  if (schema.enum && !schema.enum.some((e) => deepEqual(e, value))) {
+    errors.push(`${path}: must be one of ${JSON.stringify(schema.enum)}`);
+  }
+  if (typeof value === "string") {
+    if (schema.pattern !== undefined && !new RegExp(schema.pattern, "u").test(value)) {
+      errors.push(`${path}: ${JSON.stringify(value)} does not match ${schema.pattern}`);
+    }
+    if (schema.minLength !== undefined && [...value].length < schema.minLength) {
+      errors.push(`${path}: shorter than ${schema.minLength}`);
+    }
+  }
+  if (typeof value === "number" && schema.minimum !== undefined && value < schema.minimum) {
+    errors.push(`${path}: below minimum ${schema.minimum}`);
+  }
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) {
+      errors.push(`${path}: fewer than ${schema.minItems} items`);
+    }
+    if (schema.uniqueItems) {
+      const seen = new Set();
+      value.forEach((item, i) => {
+        const key = JSON.stringify(item);
+        if (seen.has(key)) errors.push(`${path}[${i}]: duplicate item`);
+        seen.add(key);
+      });
+    }
+    if (schema.items !== undefined) {
+      value.forEach((item, i) =>
+        errors.push(...validateSchema(item, schema.items, root, `${path}[${i}]`)),
+      );
+    }
+  }
+  if (typeOf(value) === "object") {
+    for (const key of schema.required ?? []) {
+      if (!(key in value)) errors.push(`${path}: missing "${key}"`);
+    }
+    const props = schema.properties ?? {};
+    for (const [key, v] of Object.entries(value)) {
+      const p = `${path}.${key}`;
+      if (key in props) errors.push(...validateSchema(v, props[key], root, p));
+      else if (schema.additionalProperties === false) errors.push(`${p}: unknown property`);
+      else if (typeof schema.additionalProperties === "object") {
+        errors.push(...validateSchema(v, schema.additionalProperties, root, p));
+      }
+    }
+  }
+  if (schema.oneOf) {
+    const passing = schema.oneOf.filter((s) => validateSchema(value, s, root, path).length === 0);
+    if (passing.length !== 1) {
+      errors.push(
+        `${path}: must match exactly one of ${schema.oneOf.length} alternatives, matched ${passing.length}`,
+      );
+    }
+  }
+  return errors;
+}
+
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const ENDINGS = { "\r\n": "crlf", "\n": "lf", "\r": "cr" };
+
+function readJson(file, problems, label) {
+  if (!existsSync(file)) {
+    problems.push(`${label}: file is missing`);
+    return null;
+  }
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch (err) {
+    problems.push(`${label}: invalid JSON (${err.message})`);
+    return null;
+  }
+}
+
+function decode(file, problems, label) {
+  if (!existsSync(file)) {
+    problems.push(`${label}: file is missing`);
+    return null;
+  }
+  try {
+    return utf8.decode(readFileSync(file));
+  } catch {
+    problems.push(`${label}: not valid UTF-8`);
+    return null;
+  }
+}
+
+/** Byte-level facts of a parse fixture that can be checked without parsing Markdown or YAML. */
+function checkFixtureBytes(text, fx, label, problems) {
+  const bad = (msg) => problems.push(`${label}: ${msg}`);
+  const bom = text.startsWith("﻿");
+  if (fx.bom !== bom) bad(`bom is ${bom}, expected.json says ${fx.bom}`);
+  const first = /\r\n|\n|\r/.exec(text);
+  const lineEnding = first ? ENDINGS[first[0]] : "lf";
+  if (fx.lineEnding !== lineEnding)
+    bad(`first line ending is ${lineEnding}, expected.json says ${fx.lineEnding}`);
+  const finalNewline = /[\r\n]$/.test(text);
+  if (fx.finalNewline !== finalNewline)
+    bad(`finalNewline is ${finalNewline}, expected.json says ${fx.finalNewline}`);
+  const sg = fx.segments;
+  const total = sg.bom + sg.open + sg.yaml + sg.close + sg.body;
+  if (total !== text.length)
+    bad(`segments sum to ${total}, file has ${text.length} UTF-16 code units`);
+  if (sg.bom !== (bom ? 1 : 0)) bad(`segments.bom must be ${bom ? 1 : 0}`);
+  if (fx.frontmatter === "none") {
+    if (sg.open || sg.yaml || sg.close) bad("frontmatter none but open/yaml/close are not 0");
+  } else {
+    const open = text.slice(sg.bom, sg.bom + sg.open);
+    const close = text.slice(sg.bom + sg.open + sg.yaml, sg.bom + sg.open + sg.yaml + sg.close);
+    if (!/^---[ \t]*(\r\n|\n|\r)$/.test(open))
+      bad(`segments.open is not a delimiter line: ${JSON.stringify(open)}`);
+    if (!/^---[ \t]*(\r\n|\n|\r)?$/.test(close))
+      bad(`segments.close is not a delimiter line: ${JSON.stringify(close)}`);
+  }
+  if (fx.frontmatter !== "valid" && fx.id !== null)
+    bad("id must be null unless frontmatter is valid");
+}
+
+function listMarkdown(dir, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix + entry.name;
+    if (entry.isDirectory()) out.push(...listMarkdown(join(dir, entry.name), `${rel}/`));
+    else if (entry.name.endsWith(".md") && entry.name !== "README.md") out.push(rel);
+  }
+  return out;
+}
+
+/**
+ * Checks fixtures/format/ under `repoRoot`.
+ * @returns {string[]} problems; empty when the corpus is consistent
+ */
+export function checkCorpus(repoRoot) {
+  const problems = [];
+  const base = join(repoRoot, "fixtures", "format");
+  const manifestSchema = readJson(
+    join(base, "manifest.schema.json"),
+    problems,
+    "manifest.schema.json",
+  );
+  const expectedSchema = readJson(
+    join(base, "expected.schema.json"),
+    problems,
+    "expected.schema.json",
+  );
+  const manifest = readJson(join(base, "manifest.json"), problems, "manifest.json");
+  if (!manifestSchema || !expectedSchema || !manifest) return problems;
+
+  const schemaErrors = validateSchema(manifest, manifestSchema).map((e) => `manifest.json ${e}`);
+  if (schemaErrors.length) return [...problems, ...schemaErrors];
+
+  const caseIds = new Set();
+  const addId = (id) => {
+    if (caseIds.has(id)) problems.push(`duplicate case id ${id}`);
+    caseIds.add(id);
+  };
+
+  /** path relative to fixtures/format -> fixture expectation */
+  const parseCases = new Map();
+  let labelSet = null;
+  for (const expFile of manifest.parse) {
+    const exp = readJson(join(base, expFile), problems, expFile);
+    if (!exp) continue;
+    const errs = validateSchema(exp, expectedSchema).map((e) => `${expFile} ${e}`);
+    if (errs.length) {
+      problems.push(...errs);
+      continue;
+    }
+    if (labelSet === null) labelSet = exp.labelSet;
+    else if (JSON.stringify(labelSet) !== JSON.stringify(exp.labelSet)) {
+      problems.push(`${expFile}: labelSet differs from ${manifest.parse[0]}`);
+    }
+    const dir = expFile.includes("/") ? expFile.slice(0, expFile.lastIndexOf("/") + 1) : "";
+    for (const fx of exp.fixtures) {
+      const rel = dir + fx.file;
+      addId(`parse/${rel.slice(0, -3)}`);
+      parseCases.set(rel, fx);
+      const text = decode(join(base, rel), problems, rel);
+      if (text !== null) checkFixtureBytes(text, fx, rel, problems);
+    }
+  }
+
+  const referenced = new Set(parseCases.keys());
+  const requireParseCase = (rel, label) => {
+    const fx = parseCases.get(rel);
+    if (!fx)
+      problems.push(`${label}: input ${rel} is not a parse case (add it to an expected.json)`);
+    return fx;
+  };
+
+  for (const ed of manifest.edits) {
+    const label = `edits/${ed.id}`;
+    addId(label);
+    const creates = ed.ops.filter((o) => o.op === "create").length;
+    if (ed.input === null) {
+      if (creates !== 1 || ed.ops.length !== 1)
+        problems.push(`${label}: input null requires exactly one create op`);
+    } else if (creates) {
+      problems.push(`${label}: create op needs input null`);
+    }
+    const fx = ed.input === null ? undefined : requireParseCase(ed.input, label);
+    if (ed.output !== undefined) {
+      referenced.add(ed.output);
+      decode(join(base, ed.output), problems, `${label} output ${ed.output}`);
+    }
+    if (fx) {
+      for (const op of ed.ops) {
+        const list =
+          op.op === "toggleCheckbox" ? fx.checkboxes : /Label$/.test(op.op) ? fx.labels : undefined;
+        if (list && op.index >= list.length)
+          problems.push(`${label}: ${op.op} index ${op.index} out of range`);
+      }
+      if (ed.error === "unsupported-version" && fx.readOnly !== "unsupported-version") {
+        problems.push(`${label}: error unsupported-version but the input is not read-only`);
+      }
+      if (ed.error === "invalid-frontmatter" && fx.frontmatter !== "invalid") {
+        problems.push(
+          `${label}: error invalid-frontmatter but the input frontmatter is ${fx.frontmatter}`,
+        );
+      }
+      if (ed.error === "invalid-id" && !fx.invalidKeys.includes("id")) {
+        problems.push(`${label}: error invalid-id but id is not an invalid key of the input`);
+      }
+    }
+  }
+
+  for (const sc of manifest.yamlScalars) addId(`yamlScalars/${sc.id}`);
+  for (const sz of manifest.sanitize) addId(`sanitize/${sz.id}`);
+  for (const fn of manifest.filenames) {
+    const label = `filenames/${fn.id}`;
+    addId(label);
+    if (fn.input === undefined) continue;
+    const fx = requireParseCase(fn.input, label);
+    if (
+      fx &&
+      (fn.strategy === "id" || fn.strategy === "title-id" || fn.strategy === "date-title") &&
+      fx.id === null
+    ) {
+      problems.push(`${label}: strategy ${fn.strategy} needs an adopted input`);
+    }
+  }
+  for (const co of manifest.collisions) addId(`collisions/${co.id}`);
+
+  for (const rel of listMarkdown(base)) {
+    if (!referenced.has(rel))
+      problems.push(`${rel}: not referenced by any parse case or edit output`);
+  }
+  return problems;
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isMain) {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const problems = checkCorpus(repoRoot);
+  if (problems.length) {
+    console.error(`corpus:check found ${problems.length} problem(s):`);
+    for (const p of problems) console.error(`  - ${p}`);
+    process.exit(1);
+  }
+  console.log("corpus:check: fixtures/format is consistent.");
+}

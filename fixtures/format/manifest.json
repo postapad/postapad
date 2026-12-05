@@ -1,0 +1,1373 @@
+{
+  "$schema": "./manifest.schema.json",
+  "corpus": "format",
+  "formatVersion": 1,
+  "offsetUnit": "utf16",
+  "parse": [
+    "expected.json",
+    "edit/expected.json"
+  ],
+  "edits": [
+    {
+      "id": "basic-set-title",
+      "purpose": "Changing a value rewrites only that key's line.",
+      "spec": "3.4",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Weekend trip"
+        }
+      ],
+      "output": "edit/basic-set-title.out.md"
+    },
+    {
+      "id": "basic-set-pinned-false",
+      "purpose": "`pinned` is removed when set to false; only its line goes.",
+      "spec": "3.3",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "pinned",
+          "value": false
+        }
+      ],
+      "output": "edit/basic-set-pinned-false.out.md"
+    },
+    {
+      "id": "basic-set-archived",
+      "purpose": "New key inserted after the closest preceding present key in canonical order (`pinned`).",
+      "spec": "3.4",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "archived",
+          "value": true
+        }
+      ],
+      "output": "edit/basic-set-archived.out.md"
+    },
+    {
+      "id": "basic-set-color-default",
+      "purpose": "Setting the default color removes the key.",
+      "spec": "3.3",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "color",
+          "value": "yellow"
+        }
+      ],
+      "output": "edit/basic-set-color-default.out.md"
+    },
+    {
+      "id": "basic-set-topics-quoted",
+      "purpose": "Topics written in flow style; elements quoted only when needed.",
+      "spec": "3.4",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "topics",
+          "value": [
+            "home",
+            "weekend: maybe",
+            "a,b"
+          ]
+        }
+      ],
+      "output": "edit/basic-set-topics-quoted.out.md"
+    },
+    {
+      "id": "basic-toggle-checkbox-0",
+      "purpose": "Toggling writes a lower-case `x`; one character changes.",
+      "spec": "6.1",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "toggleCheckbox",
+          "index": 0
+        }
+      ],
+      "output": "edit/basic-toggle-checkbox-0.out.md"
+    },
+    {
+      "id": "basic-toggle-checkbox-1",
+      "purpose": "Toggling a done item writes a space.",
+      "spec": "6.1",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "toggleCheckbox",
+          "index": 1
+        }
+      ],
+      "output": "edit/basic-toggle-checkbox-1.out.md"
+    },
+    {
+      "id": "labels-set-title",
+      "purpose": "Missing `title` inserted after `updated` (closest preceding present key).",
+      "spec": "3.4",
+      "input": "labels.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Label test"
+        }
+      ],
+      "output": "edit/labels-set-title.out.md"
+    },
+    {
+      "id": "code-mode-set-code-false",
+      "purpose": "`code` is removed when set to false.",
+      "spec": "3.3",
+      "input": "code-mode.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "code",
+          "value": false
+        }
+      ],
+      "output": "edit/code-mode-set-code-false.out.md"
+    },
+    {
+      "id": "code-mode-set-code-language",
+      "purpose": "Language id replaced in place.",
+      "spec": "3.4",
+      "input": "code-mode.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "code",
+          "value": "python3"
+        }
+      ],
+      "output": "edit/code-mode-set-code-language.out.md"
+    },
+    {
+      "id": "crlf-set-title-and-pinned",
+      "purpose": "CRLF kept on the changed line; the inserted line uses CRLF.",
+      "spec": "2.2",
+      "input": "crlf.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Windows note"
+        },
+        {
+          "op": "set",
+          "key": "pinned",
+          "value": true
+        }
+      ],
+      "output": "edit/crlf-set-title-and-pinned.out.md"
+    },
+    {
+      "id": "unknown-keys-set-updated",
+      "purpose": "Trailing comment and the whitespace before it are kept; unknown keys untouched.",
+      "spec": "3.4",
+      "input": "unknown-keys.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "updated",
+          "value": "2026-12-06T09:00:00+09:00"
+        }
+      ],
+      "output": "edit/unknown-keys-set-updated.out.md"
+    },
+    {
+      "id": "unknown-keys-set-topics",
+      "purpose": "A changed block-style list is replaced by one flow-style line.",
+      "spec": "3.4",
+      "input": "unknown-keys.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "topics",
+          "value": [
+            "reading",
+            "책",
+            "novels"
+          ]
+        }
+      ],
+      "output": "edit/unknown-keys-set-topics.out.md"
+    },
+    {
+      "id": "unknown-keys-remove-topics",
+      "purpose": "Removing a block list removes the key line and its item lines only.",
+      "spec": "3.4",
+      "input": "unknown-keys.md",
+      "ops": [
+        {
+          "op": "remove",
+          "key": "topics"
+        }
+      ],
+      "output": "edit/unknown-keys-remove-topics.out.md"
+    },
+    {
+      "id": "unknown-keys-set-color",
+      "purpose": "Inserted after all lines of the preceding key (`topics` block list), in file order.",
+      "spec": "3.4",
+      "input": "unknown-keys.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "color",
+          "value": "green"
+        }
+      ],
+      "output": "edit/unknown-keys-set-color.out.md"
+    },
+    {
+      "id": "unknown-keys-remove-title",
+      "purpose": "Removing a key keeps the comment line above it.",
+      "spec": "3.4",
+      "input": "unknown-keys.md",
+      "ops": [
+        {
+          "op": "remove",
+          "key": "title"
+        }
+      ],
+      "output": "edit/unknown-keys-remove-title.out.md"
+    },
+    {
+      "id": "korean-resolve-label",
+      "purpose": "Resolving wraps the label in `~~`.",
+      "spec": "6.2",
+      "input": "korean.md",
+      "ops": [
+        {
+          "op": "resolveLabel",
+          "index": 0
+        }
+      ],
+      "output": "edit/korean-resolve-label.out.md"
+    },
+    {
+      "id": "korean-unresolve-label",
+      "purpose": "Unresolving removes the exact `~~` pair.",
+      "spec": "6.2",
+      "input": "korean.md",
+      "ops": [
+        {
+          "op": "unresolveLabel",
+          "index": 1
+        }
+      ],
+      "output": "edit/korean-unresolve-label.out.md"
+    },
+    {
+      "id": "korean-toggle-checkbox",
+      "purpose": "Checkbox toggle next to Korean text.",
+      "spec": "6.1",
+      "input": "korean.md",
+      "ops": [
+        {
+          "op": "toggleCheckbox",
+          "index": 0
+        }
+      ],
+      "output": "edit/korean-toggle-checkbox.out.md"
+    },
+    {
+      "id": "labels-resolve-task-items",
+      "purpose": "Labels on task items resolve; task markers are untouched.",
+      "spec": "6.2",
+      "input": "labels.md",
+      "ops": [
+        {
+          "op": "resolveLabel",
+          "index": 3
+        },
+        {
+          "op": "resolveLabel",
+          "index": 4
+        }
+      ],
+      "output": "edit/labels-resolve-task-items.out.md"
+    },
+    {
+      "id": "labels-unresolve-wider",
+      "purpose": "A label resolved by a wider strikethrough cannot be unresolved alone: nothing changes.",
+      "spec": "6.2",
+      "input": "labels.md",
+      "ops": [
+        {
+          "op": "unresolveLabel",
+          "index": 2
+        }
+      ],
+      "output": "labels.md"
+    },
+    {
+      "id": "labels-resolve-already",
+      "purpose": "Resolving a resolved label changes nothing.",
+      "spec": "6.2",
+      "input": "labels.md",
+      "ops": [
+        {
+          "op": "resolveLabel",
+          "index": 1
+        }
+      ],
+      "output": "labels.md"
+    },
+    {
+      "id": "no-frontmatter-adopt",
+      "purpose": "Adoption inserts a new block at the top; body follows directly.",
+      "spec": "4",
+      "input": "no-frontmatter.md",
+      "ops": [
+        {
+          "op": "adopt",
+          "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+          "created": "2026-12-06T08:00:00+09:00",
+          "updated": "2026-12-06T08:00:00+09:00"
+        }
+      ],
+      "output": "edit/no-frontmatter-adopt.out.md"
+    },
+    {
+      "id": "empty-frontmatter-adopt",
+      "purpose": "Adoption fills an empty block in canonical order.",
+      "spec": "4",
+      "input": "empty-frontmatter.md",
+      "ops": [
+        {
+          "op": "adopt",
+          "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+          "created": "2026-12-06T08:00:00+09:00",
+          "updated": "2026-12-06T08:00:00+09:00"
+        }
+      ],
+      "output": "edit/empty-frontmatter-adopt.out.md"
+    },
+    {
+      "id": "bom-crlf-plain-adopt",
+      "purpose": "New block goes after the BOM and uses the file's first line ending (CRLF).",
+      "spec": "4",
+      "input": "edit/bom-crlf-plain.md",
+      "ops": [
+        {
+          "op": "adopt",
+          "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+          "created": "2026-12-06T08:00:00+09:00",
+          "updated": "2026-12-06T08:00:00+09:00"
+        }
+      ],
+      "output": "edit/bom-crlf-plain-adopt.out.md"
+    },
+    {
+      "id": "one-line-adopt",
+      "purpose": "A file without any line ending gets LF lines; the missing final newline stays missing.",
+      "spec": "2.2",
+      "input": "edit/one-line.md",
+      "ops": [
+        {
+          "op": "adopt",
+          "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+          "created": "2026-12-06T08:00:00+09:00",
+          "updated": "2026-12-06T08:00:00+09:00"
+        }
+      ],
+      "output": "edit/one-line-adopt.out.md"
+    },
+    {
+      "id": "title-only-adopt",
+      "purpose": "Adoption keeps existing keys; `id`/`created`/`updated` go first, `postapad` after `topics`.",
+      "spec": "4",
+      "input": "edit/title-only.md",
+      "ops": [
+        {
+          "op": "adopt",
+          "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+          "created": "2026-12-06T08:00:00+09:00",
+          "updated": "2026-12-06T08:00:00+09:00"
+        }
+      ],
+      "output": "edit/title-only-adopt.out.md"
+    },
+    {
+      "id": "invalid-yaml-tasks-toggle",
+      "purpose": "Body edits work with invalid frontmatter; `[X]` toggles to a space.",
+      "spec": "3.2",
+      "input": "edit/invalid-yaml-tasks.md",
+      "ops": [
+        {
+          "op": "toggleCheckbox",
+          "index": 0
+        },
+        {
+          "op": "toggleCheckbox",
+          "index": 1
+        }
+      ],
+      "output": "edit/invalid-yaml-tasks-toggle.out.md"
+    },
+    {
+      "id": "tasks-in-code-toggle",
+      "purpose": "Code blocks hold no checkboxes; `*` and ordered task items count.",
+      "spec": "6.1",
+      "input": "edit/tasks-in-code.md",
+      "ops": [
+        {
+          "op": "toggleCheckbox",
+          "index": 1
+        },
+        {
+          "op": "toggleCheckbox",
+          "index": 2
+        }
+      ],
+      "output": "edit/tasks-in-code-toggle.out.md"
+    },
+    {
+      "id": "future-version-set-title",
+      "purpose": "A newer format version is read-only.",
+      "spec": "7",
+      "input": "future-version.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Changed"
+        }
+      ],
+      "error": "unsupported-version"
+    },
+    {
+      "id": "invalid-frontmatter-set-title",
+      "purpose": "No key is added to a file with invalid frontmatter.",
+      "spec": "3.2",
+      "input": "invalid-frontmatter.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Changed"
+        }
+      ],
+      "error": "invalid-frontmatter"
+    },
+    {
+      "id": "invalid-values-set-title",
+      "purpose": "No key is added or changed while `id` is invalid.",
+      "spec": "4",
+      "input": "invalid-values.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Changed"
+        }
+      ],
+      "error": "invalid-id"
+    },
+    {
+      "id": "invalid-values-adopt",
+      "purpose": "An invalid `id` is never replaced without the user's confirmation.",
+      "spec": "4",
+      "input": "invalid-values.md",
+      "ops": [
+        {
+          "op": "adopt",
+          "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+          "created": "2026-12-06T08:00:00+09:00",
+          "updated": "2026-12-06T08:00:00+09:00"
+        }
+      ],
+      "error": "invalid-id"
+    },
+    {
+      "id": "create-minimal",
+      "purpose": "New note: required keys plus `postapad: 1`, LF, empty body.",
+      "spec": "3.4",
+      "input": null,
+      "ops": [
+        {
+          "op": "create",
+          "meta": {
+            "id": "01JFE1N2P3Q4R5S6T7V8W9X0YZ",
+            "created": "2026-12-06T09:00:00+09:00",
+            "updated": "2026-12-06T09:00:00+09:00"
+          },
+          "body": ""
+        }
+      ],
+      "output": "edit/create-minimal.out.md"
+    },
+    {
+      "id": "create-all-keys",
+      "purpose": "Every key in canonical order with quoting rules.",
+      "spec": "3.4",
+      "input": null,
+      "ops": [
+        {
+          "op": "create",
+          "meta": {
+            "id": "01JFE2B3C4D5E6F7G8H9J0K1M2",
+            "created": "2026-12-06T09:00:00+09:00",
+            "updated": "2026-12-06T09:00:00+09:00",
+            "title": "Q: plan #2",
+            "topics": [
+              "work",
+              "yes",
+              "a, b"
+            ],
+            "color": "teal",
+            "shape": "circle",
+            "code": true,
+            "pinned": true,
+            "archived": true,
+            "source": "memo 1.txt"
+          },
+          "body": "Line one.\n"
+        }
+      ],
+      "output": "edit/create-all-keys.out.md"
+    },
+    {
+      "id": "create-defaults-omitted",
+      "purpose": "Default and empty values are not written.",
+      "spec": "3.4",
+      "input": null,
+      "ops": [
+        {
+          "op": "create",
+          "meta": {
+            "id": "01JFE3Q4R5S6T7V8W9X0Y1Z2A3",
+            "created": "2026-12-06T09:00:00+09:00",
+            "updated": "2026-12-06T09:00:00+09:00",
+            "title": "회의: 다음 주",
+            "topics": [],
+            "color": "yellow",
+            "shape": "square",
+            "code": false,
+            "pinned": false,
+            "archived": false
+          },
+          "body": "# 회의\n"
+        }
+      ],
+      "output": "edit/create-defaults-omitted.out.md"
+    }
+  ],
+  "yamlScalars": [
+    {
+      "id": "plain-words",
+      "context": "string",
+      "value": "Weekend plan",
+      "yaml": "Weekend plan"
+    },
+    {
+      "id": "plain-korean",
+      "context": "string",
+      "value": "장보기 목록",
+      "yaml": "장보기 목록"
+    },
+    {
+      "id": "plain-hash-no-space",
+      "context": "string",
+      "value": "a#b",
+      "yaml": "a#b"
+    },
+    {
+      "id": "plain-colon-no-space",
+      "context": "string",
+      "value": "a:b",
+      "yaml": "a:b"
+    },
+    {
+      "id": "plain-inner-quotes",
+      "context": "string",
+      "value": "say \"hi\"",
+      "yaml": "say \"hi\""
+    },
+    {
+      "id": "plain-backslash",
+      "context": "string",
+      "value": "C:\\dir",
+      "yaml": "C:\\dir"
+    },
+    {
+      "id": "plain-brackets-in-string",
+      "context": "string",
+      "value": "list [draft]",
+      "yaml": "list [draft]"
+    },
+    {
+      "id": "plain-ampersand-inside",
+      "context": "string",
+      "value": "Q&A",
+      "yaml": "Q&A"
+    },
+    {
+      "id": "plain-percent-inside",
+      "context": "string",
+      "value": "50%",
+      "yaml": "50%"
+    },
+    {
+      "id": "plain-file-name",
+      "context": "string",
+      "value": "memo 1.txt",
+      "yaml": "memo 1.txt"
+    },
+    {
+      "id": "quote-empty",
+      "context": "string",
+      "value": "",
+      "yaml": "\"\""
+    },
+    {
+      "id": "quote-leading-space",
+      "context": "string",
+      "value": " lead",
+      "yaml": "\" lead\""
+    },
+    {
+      "id": "quote-trailing-space",
+      "context": "string",
+      "value": "trail ",
+      "yaml": "\"trail \""
+    },
+    {
+      "id": "quote-colon-space",
+      "context": "string",
+      "value": "a: b",
+      "yaml": "\"a: b\""
+    },
+    {
+      "id": "quote-space-hash",
+      "context": "string",
+      "value": "a #b",
+      "yaml": "\"a #b\""
+    },
+    {
+      "id": "quote-dash-start",
+      "context": "string",
+      "value": "- item",
+      "yaml": "\"- item\""
+    },
+    {
+      "id": "quote-hash-start",
+      "context": "string",
+      "value": "#tag",
+      "yaml": "\"#tag\""
+    },
+    {
+      "id": "quote-yes",
+      "context": "string",
+      "value": "yes",
+      "yaml": "\"yes\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-no-capital",
+      "context": "string",
+      "value": "No",
+      "yaml": "\"No\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-on",
+      "context": "string",
+      "value": "on",
+      "yaml": "\"on\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-off-upper",
+      "context": "string",
+      "value": "OFF",
+      "yaml": "\"OFF\"",
+      "note": "YAML 1.1 boolean"
+    },
+    {
+      "id": "quote-true",
+      "context": "string",
+      "value": "true",
+      "yaml": "\"true\""
+    },
+    {
+      "id": "quote-false-capital",
+      "context": "string",
+      "value": "False",
+      "yaml": "\"False\""
+    },
+    {
+      "id": "quote-null",
+      "context": "string",
+      "value": "null",
+      "yaml": "\"null\""
+    },
+    {
+      "id": "quote-null-capital",
+      "context": "string",
+      "value": "Null",
+      "yaml": "\"Null\""
+    },
+    {
+      "id": "quote-tilde",
+      "context": "string",
+      "value": "~",
+      "yaml": "\"~\""
+    },
+    {
+      "id": "quote-int",
+      "context": "string",
+      "value": "12",
+      "yaml": "\"12\""
+    },
+    {
+      "id": "quote-negative-int",
+      "context": "string",
+      "value": "-3",
+      "yaml": "\"-3\""
+    },
+    {
+      "id": "quote-plus-int",
+      "context": "string",
+      "value": "+1",
+      "yaml": "\"+1\""
+    },
+    {
+      "id": "quote-float",
+      "context": "string",
+      "value": "1.5",
+      "yaml": "\"1.5\""
+    },
+    {
+      "id": "quote-exponent",
+      "context": "string",
+      "value": "1e3",
+      "yaml": "\"1e3\""
+    },
+    {
+      "id": "quote-inf",
+      "context": "string",
+      "value": ".inf",
+      "yaml": "\".inf\""
+    },
+    {
+      "id": "quote-nan",
+      "context": "string",
+      "value": ".NaN",
+      "yaml": "\".NaN\""
+    },
+    {
+      "id": "quote-hex",
+      "context": "string",
+      "value": "0x1F",
+      "yaml": "\"0x1F\"",
+      "note": "YAML 1.2 core int"
+    },
+    {
+      "id": "quote-octal",
+      "context": "string",
+      "value": "0o17",
+      "yaml": "\"0o17\"",
+      "note": "YAML 1.2 core int"
+    },
+    {
+      "id": "quote-underscore-int",
+      "context": "string",
+      "value": "1_000",
+      "yaml": "\"1_000\"",
+      "note": "YAML 1.1 int"
+    },
+    {
+      "id": "quote-sexagesimal",
+      "context": "string",
+      "value": "12:30",
+      "yaml": "\"12:30\"",
+      "note": "YAML 1.1 base-60 int"
+    },
+    {
+      "id": "quote-date",
+      "context": "string",
+      "value": "2026-12-05",
+      "yaml": "\"2026-12-05\"",
+      "note": "YAML 1.1 timestamp"
+    },
+    {
+      "id": "quote-date-time",
+      "context": "string",
+      "value": "2026-12-05T13:20:00+09:00",
+      "yaml": "\"2026-12-05T13:20:00+09:00\"",
+      "note": "YAML 1.1 timestamp"
+    },
+    {
+      "id": "quote-line-break",
+      "context": "string",
+      "value": "a\nb",
+      "yaml": "\"a\\nb\""
+    },
+    {
+      "id": "quote-tab",
+      "context": "string",
+      "value": "tab\there",
+      "yaml": "\"tab\\there\""
+    },
+    {
+      "id": "quote-double-quote-start",
+      "context": "string",
+      "value": "\"quoted\"",
+      "yaml": "\"\\\"quoted\\\"\""
+    },
+    {
+      "id": "quote-single-quote-start",
+      "context": "string",
+      "value": "'single'",
+      "yaml": "\"'single'\""
+    },
+    {
+      "id": "quote-backslash-escaped",
+      "context": "string",
+      "value": "C:\\dir: x",
+      "yaml": "\"C:\\\\dir: x\""
+    },
+    {
+      "id": "quote-at",
+      "context": "string",
+      "value": "@home",
+      "yaml": "\"@home\""
+    },
+    {
+      "id": "quote-backtick",
+      "context": "string",
+      "value": "`code`",
+      "yaml": "\"`code`\""
+    },
+    {
+      "id": "quote-percent-start",
+      "context": "string",
+      "value": "%x",
+      "yaml": "\"%x\""
+    },
+    {
+      "id": "quote-bang",
+      "context": "string",
+      "value": "!x",
+      "yaml": "\"!x\""
+    },
+    {
+      "id": "quote-ampersand-start",
+      "context": "string",
+      "value": "&x",
+      "yaml": "\"&x\""
+    },
+    {
+      "id": "quote-star",
+      "context": "string",
+      "value": "*x",
+      "yaml": "\"*x\""
+    },
+    {
+      "id": "quote-pipe",
+      "context": "string",
+      "value": "|x",
+      "yaml": "\"|x\""
+    },
+    {
+      "id": "quote-gt",
+      "context": "string",
+      "value": ">x",
+      "yaml": "\">x\""
+    },
+    {
+      "id": "quote-question",
+      "context": "string",
+      "value": "?x",
+      "yaml": "\"?x\""
+    },
+    {
+      "id": "quote-comma-start",
+      "context": "string",
+      "value": ",x",
+      "yaml": "\",x\""
+    },
+    {
+      "id": "quote-bracket-start",
+      "context": "string",
+      "value": "[x",
+      "yaml": "\"[x\""
+    },
+    {
+      "id": "quote-close-bracket-start",
+      "context": "string",
+      "value": "]x",
+      "yaml": "\"]x\""
+    },
+    {
+      "id": "quote-brace-start",
+      "context": "string",
+      "value": "{x",
+      "yaml": "\"{x\""
+    },
+    {
+      "id": "quote-close-brace-start",
+      "context": "string",
+      "value": "}x",
+      "yaml": "\"}x\""
+    },
+    {
+      "id": "quote-colon-start",
+      "context": "string",
+      "value": ":x",
+      "yaml": "\":x\""
+    },
+    {
+      "id": "quote-korean-colon-space",
+      "context": "string",
+      "value": "회의: 다음 주",
+      "yaml": "\"회의: 다음 주\""
+    },
+    {
+      "id": "topic-plain",
+      "context": "topic",
+      "value": "home",
+      "yaml": "home"
+    },
+    {
+      "id": "topic-korean",
+      "context": "topic",
+      "value": "생활",
+      "yaml": "생활"
+    },
+    {
+      "id": "topic-comma",
+      "context": "topic",
+      "value": "a,b",
+      "yaml": "\"a,b\""
+    },
+    {
+      "id": "topic-comma-space",
+      "context": "topic",
+      "value": "a, b",
+      "yaml": "\"a, b\""
+    },
+    {
+      "id": "topic-brackets",
+      "context": "topic",
+      "value": "list [draft]",
+      "yaml": "\"list [draft]\""
+    },
+    {
+      "id": "topic-close-brace",
+      "context": "topic",
+      "value": "x}",
+      "yaml": "\"x}\""
+    },
+    {
+      "id": "topic-colon-space",
+      "context": "topic",
+      "value": "weekend: maybe",
+      "yaml": "\"weekend: maybe\""
+    },
+    {
+      "id": "topic-yes",
+      "context": "topic",
+      "value": "yes",
+      "yaml": "\"yes\""
+    }
+  ],
+  "sanitize": [
+    {
+      "id": "plain",
+      "title": "Shopping ideas",
+      "stem": "Shopping ideas"
+    },
+    {
+      "id": "korean",
+      "title": "회의록 2026",
+      "stem": "회의록 2026"
+    },
+    {
+      "id": "nfd-to-nfc",
+      "title": "가나",
+      "stem": "가나",
+      "note": "Step 1: NFC"
+    },
+    {
+      "id": "forbidden-run",
+      "title": "a<>b",
+      "stem": "a-b"
+    },
+    {
+      "id": "forbidden-separate",
+      "title": "Q: what? / why*",
+      "stem": "Q- what- - why-"
+    },
+    {
+      "id": "path-like",
+      "title": "notes/2026\\draft",
+      "stem": "notes-2026-draft"
+    },
+    {
+      "id": "quote-and-pipe",
+      "title": "\"quoted\" | piped",
+      "stem": "-quoted- - piped"
+    },
+    {
+      "id": "control-char",
+      "title": "a\u0007b",
+      "stem": "a-b"
+    },
+    {
+      "id": "control-and-forbidden-one-run",
+      "title": "a:\u0001b",
+      "stem": "a-b"
+    },
+    {
+      "id": "del-char",
+      "title": "ab",
+      "stem": "a-b"
+    },
+    {
+      "id": "only-forbidden",
+      "title": "???",
+      "stem": "-"
+    },
+    {
+      "id": "space-run",
+      "title": "a   b",
+      "stem": "a b"
+    },
+    {
+      "id": "unicode-spaces",
+      "title": "a 　b",
+      "stem": "a b",
+      "note": "NBSP and ideographic space are whitespace"
+    },
+    {
+      "id": "trim-spaces-dots",
+      "title": "  ..Plan..  ",
+      "stem": "Plan"
+    },
+    {
+      "id": "only-dots",
+      "title": "...",
+      "stem": "Untitled"
+    },
+    {
+      "id": "only-spaces",
+      "title": "   ",
+      "stem": "Untitled"
+    },
+    {
+      "id": "empty",
+      "title": "",
+      "stem": "Untitled"
+    },
+    {
+      "id": "reserved-con",
+      "title": "con",
+      "stem": "con_"
+    },
+    {
+      "id": "reserved-with-dot",
+      "title": "NUL.old",
+      "stem": "NUL_.old"
+    },
+    {
+      "id": "reserved-mixed-case",
+      "title": "Com1",
+      "stem": "Com1_"
+    },
+    {
+      "id": "reserved-lpt9-multi-dot",
+      "title": "lpt9.txt.bak",
+      "stem": "lpt9_.txt.bak"
+    },
+    {
+      "id": "reserved-after-trim",
+      "title": "con.",
+      "stem": "con_",
+      "note": "Trailing dot trimmed first"
+    },
+    {
+      "id": "reserved-aux-space",
+      "title": "AUX ",
+      "stem": "AUX_"
+    },
+    {
+      "id": "not-reserved-com10",
+      "title": "COM10",
+      "stem": "COM10"
+    },
+    {
+      "id": "not-reserved-com0",
+      "title": "com0",
+      "stem": "com0"
+    },
+    {
+      "id": "not-reserved-prefix",
+      "title": "console",
+      "stem": "console"
+    },
+    {
+      "id": "cut-ascii",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "cut-then-trim-space",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bcd",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "cut-then-trim-dot",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.b",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "cut-korean",
+      "title": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+      "stem": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+      "note": "3 bytes per syllable: 99 bytes"
+    },
+    {
+      "id": "cut-not-inside-char",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa가b",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "cut-not-inside-combining",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax⃝",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "note": "U+20DD has no precomposed form"
+    },
+    {
+      "id": "cut-after-nfc",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaézz",
+      "stem": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaéz",
+      "note": "NFC makes é 2 bytes before cutting"
+    }
+  ],
+  "filenames": [
+    {
+      "id": "basic-title",
+      "strategy": "title",
+      "input": "basic.md",
+      "name": "Weekend plan.md"
+    },
+    {
+      "id": "basic-title-id",
+      "strategy": "title-id",
+      "input": "basic.md",
+      "name": "Weekend plan--GMRT4B6C.md"
+    },
+    {
+      "id": "basic-date-title",
+      "strategy": "date-title",
+      "input": "basic.md",
+      "name": "2026-12-05 Weekend plan.md"
+    },
+    {
+      "id": "basic-id",
+      "strategy": "id",
+      "input": "basic.md",
+      "name": "01JFD3Q8ZK7W2N5V9XGMRT4B6C.md"
+    },
+    {
+      "id": "korean-title",
+      "strategy": "title",
+      "input": "korean.md",
+      "name": "장보기 목록.md"
+    },
+    {
+      "id": "nfd-title",
+      "strategy": "title",
+      "input": "nfd.md",
+      "name": "맥에서 쓴 메모.md"
+    },
+    {
+      "id": "labels-derived-title",
+      "strategy": "title",
+      "input": "labels.md",
+      "name": "[중요] open label at line start.md"
+    },
+    {
+      "id": "code-mode-title",
+      "strategy": "title",
+      "input": "code-mode.md",
+      "name": "def greet(name)-.md"
+    },
+    {
+      "id": "empty-title",
+      "strategy": "title",
+      "input": "empty.md",
+      "name": "Untitled.md"
+    },
+    {
+      "id": "date-own-offset",
+      "strategy": "date-title",
+      "meta": {
+        "title": "Late",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2026-12-05T23:30:00-05:00"
+      },
+      "name": "2026-12-05 Late.md"
+    },
+    {
+      "id": "date-utc",
+      "strategy": "date-title",
+      "meta": {
+        "title": "Year end",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2026-12-31T23:59:59Z"
+      },
+      "name": "2026-12-31 Year end.md"
+    },
+    {
+      "id": "date-fraction",
+      "strategy": "date-title",
+      "meta": {
+        "title": "Early",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2027-01-01T00:00:00.250+09:00"
+      },
+      "name": "2027-01-01 Early.md"
+    },
+    {
+      "id": "sanitized-title",
+      "strategy": "title",
+      "meta": {
+        "title": "Q&A: 2026/12",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2026-12-06T08:00:00+09:00"
+      },
+      "name": "Q&A- 2026-12.md"
+    },
+    {
+      "id": "reserved-title-id",
+      "strategy": "title-id",
+      "meta": {
+        "title": "con",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2026-12-06T08:00:00+09:00"
+      },
+      "name": "con_--G7H8J9KM.md"
+    },
+    {
+      "id": "id-ignores-title",
+      "strategy": "id",
+      "meta": {
+        "title": "Anything",
+        "id": "01JFE0A1B2C3D4E5F6G7H8J9KM",
+        "created": "2026-12-06T08:00:00+09:00"
+      },
+      "name": "01JFE0A1B2C3D4E5F6G7H8J9KM.md"
+    }
+  ],
+  "collisions": [
+    {
+      "id": "free",
+      "name": "Plan.md",
+      "existing": [
+        "Other.md"
+      ],
+      "result": "Plan.md"
+    },
+    {
+      "id": "exact",
+      "name": "Plan.md",
+      "existing": [
+        "Plan.md"
+      ],
+      "result": "Plan (2).md"
+    },
+    {
+      "id": "case-fold",
+      "name": "Plan.md",
+      "existing": [
+        "plan.md"
+      ],
+      "result": "Plan (2).md"
+    },
+    {
+      "id": "extension-case",
+      "name": "Plan.md",
+      "existing": [
+        "Plan.MD"
+      ],
+      "result": "Plan (2).md"
+    },
+    {
+      "id": "next-free-number",
+      "name": "Plan.md",
+      "existing": [
+        "Plan.md",
+        "PLAN (2).md"
+      ],
+      "result": "Plan (3).md"
+    },
+    {
+      "id": "lowest-free-number",
+      "name": "Plan.md",
+      "existing": [
+        "Plan.md",
+        "Plan (3).md"
+      ],
+      "result": "Plan (2).md"
+    },
+    {
+      "id": "nfd-existing",
+      "name": "가.md",
+      "existing": [
+        "가.md"
+      ],
+      "result": "가 (2).md",
+      "note": "Compared after NFC"
+    },
+    {
+      "id": "korean",
+      "name": "회의.md",
+      "existing": [
+        "회의.md"
+      ],
+      "result": "회의 (2).md"
+    },
+    {
+      "id": "own-file",
+      "name": "Plan.md",
+      "existing": [
+        "Plan.md"
+      ],
+      "own": "Plan.md",
+      "result": "Plan.md"
+    },
+    {
+      "id": "own-file-case-change",
+      "name": "Plan.md",
+      "existing": [
+        "plan.md"
+      ],
+      "own": "plan.md",
+      "result": "Plan.md",
+      "note": "A case-only rename is not a collision"
+    },
+    {
+      "id": "own-file-other-taken",
+      "name": "Plan.md",
+      "existing": [
+        "Old.md",
+        "Plan.md"
+      ],
+      "own": "Old.md",
+      "result": "Plan (2).md"
+    }
+  ]
+}

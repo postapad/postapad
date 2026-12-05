@@ -1,0 +1,6 @@
+---
+id: 01JFE1N2P3Q4R5S6T7V8W9X0YZ
+created: 2026-12-06T09:00:00+09:00
+updated: 2026-12-06T09:00:00+09:00
+postapad: 1
+---

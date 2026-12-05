@@ -258,3 +258,7 @@ Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` i
 - When Postapad changes a multi-line value of a known key, comments inside that value are not kept.
 - A YAML document-end marker `...` does not close the frontmatter.
 - File names are cut at 100 bytes; very long titles are only fully visible in the note itself.
+
+## Appendix A. Test corpus
+
+Machine-readable cases for this document live in `fixtures/format/`: `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name and collision cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.

@@ -1,0 +1,82 @@
+{
+  "$schema": "../expected.schema.json",
+  "labelSet": ["중요", "긴급", "idea"],
+  "fixtures": [
+    {
+      "file": "bom-crlf-plain.md",
+      "purpose": "BOM, CRLF, no frontmatter. Adoption inserts the block after the BOM, with CRLF lines.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": true,
+      "lineEnding": "crlf",
+      "finalNewline": true,
+      "segments": { "bom": 1, "open": 0, "yaml": 0, "close": 0, "body": 34 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Note from Notepad.",
+      "checkboxes": []
+    },
+    {
+      "file": "title-only.md",
+      "purpose": "Valid frontmatter with title and topics but no id: unadopted. Adoption inserts keys at their canonical positions.",
+      "frontmatter": "valid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 4, "yaml": 25, "close": 4, "body": 6 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Draft",
+      "topics": ["x"]
+    },
+    {
+      "file": "invalid-yaml-tasks.md",
+      "purpose": "Frontmatter whose YAML is a list (invalid). Body edits such as checkbox toggles still apply; `[X]` counts as checked.",
+      "frontmatter": "invalid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 4, "yaml": 16, "close": 4, "body": 35 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "first task",
+      "labels": [],
+      "checkboxes": [{ "checked": false }, { "checked": true }]
+    },
+    {
+      "file": "tasks-in-code.md",
+      "purpose": "Task items in `-`, `*` and ordered lists; a task-looking line inside a fenced code block is not a checkbox.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 0, "yaml": 0, "close": 0, "body": 75 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "real one",
+      "labels": [],
+      "checkboxes": [{ "checked": false }, { "checked": false }, { "checked": true }]
+    },
+    {
+      "file": "one-line.md",
+      "purpose": "One line, no line ending at all. Inserted lines use LF; the missing final newline stays missing.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": false,
+      "segments": { "bom": 0, "open": 0, "yaml": 0, "close": 0, "body": 13 },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Just one line"
+    }
+  ]
+}

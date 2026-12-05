@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.schema.json",
+  "title": "Format v1 golden corpus manifest",
+  "description": "Index of every case in fixtures/format/. Paths are relative to fixtures/format/ and use `/`. See fixtures/README.md for the meaning of each section and operation.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "corpus",
+    "formatVersion",
+    "offsetUnit",
+    "parse",
+    "edits",
+    "yamlScalars",
+    "sanitize",
+    "filenames",
+    "collisions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "const": "./manifest.schema.json" },
+    "corpus": { "const": "format" },
+    "formatVersion": { "const": 1 },
+    "offsetUnit": {
+      "description": "Unit of every offset or length in the corpus: UTF-16 code units of the decoded text.",
+      "const": "utf16"
+    },
+    "parse": {
+      "description": "Parse expectation files (expected.schema.json). Every fixture they list is a parse case and a round-trip case.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^([a-z0-9]+(-[a-z0-9]+)*/)*expected\\.json$" }
+    },
+    "edits": { "type": "array", "items": { "$ref": "#/$defs/editCase" } },
+    "yamlScalars": { "type": "array", "items": { "$ref": "#/$defs/yamlScalarCase" } },
+    "sanitize": { "type": "array", "items": { "$ref": "#/$defs/sanitizeCase" } },
+    "filenames": { "type": "array", "items": { "$ref": "#/$defs/filenameCase" } },
+    "collisions": { "type": "array", "items": { "$ref": "#/$defs/collisionCase" } }
+  },
+  "$defs": {
+    "caseId": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "path": { "type": "string", "pattern": "^([a-z0-9]+(-[a-z0-9]+)*/)*[a-z0-9]+(-[a-z0-9]+)*(\\.out)?\\.md$" },
+    "spec": {
+      "description": "FORMAT.md section the case checks, e.g. `3.4`.",
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)*$"
+    },
+    "ulid": { "type": "string", "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$" },
+    "dateTime": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "stringArray": { "type": "array", "items": { "type": "string" } },
+    "editCase": {
+      "type": "object",
+      "required": ["id", "purpose", "spec", "input", "ops"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "spec": { "$ref": "#/$defs/spec" },
+        "input": {
+          "description": "Input file, which must be a parse case. null only for a `create` case.",
+          "oneOf": [{ "$ref": "#/$defs/path" }, { "type": "null" }]
+        },
+        "ops": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/op" } },
+        "output": {
+          "description": "Exact expected bytes after all ops. Equal to `input` when the ops change nothing.",
+          "$ref": "#/$defs/path"
+        },
+        "error": {
+          "description": "The edit is refused and nothing is written.",
+          "enum": ["unsupported-version", "invalid-frontmatter", "invalid-id"]
+        }
+      },
+      "oneOf": [{ "required": ["output"] }, { "required": ["error"] }]
+    },
+    "op": {
+      "oneOf": [
+        { "$ref": "#/$defs/setStringOp" },
+        { "$ref": "#/$defs/setTopicsOp" },
+        { "$ref": "#/$defs/setCodeOp" },
+        { "$ref": "#/$defs/setBooleanOp" },
+        { "$ref": "#/$defs/removeOp" },
+        { "$ref": "#/$defs/adoptOp" },
+        { "$ref": "#/$defs/createOp" },
+        { "$ref": "#/$defs/indexOp" }
+      ]
+    },
+    "setStringOp": {
+      "type": "object",
+      "required": ["op", "key", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "set" },
+        "key": { "enum": ["created", "updated", "title", "color", "shape", "source"] },
+        "value": { "type": "string" }
+      }
+    },
+    "setTopicsOp": {
+      "type": "object",
+      "required": ["op", "key", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "set" },
+        "key": { "const": "topics" },
+        "value": { "$ref": "#/$defs/stringArray" }
+      }
+    },
+    "setCodeOp": {
+      "type": "object",
+      "required": ["op", "key", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "set" },
+        "key": { "const": "code" },
+        "value": { "type": ["boolean", "string"] }
+      }
+    },
+    "setBooleanOp": {
+      "type": "object",
+      "required": ["op", "key", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "set" },
+        "key": { "enum": ["pinned", "archived"] },
+        "value": { "type": "boolean" }
+      }
+    },
+    "removeOp": {
+      "type": "object",
+      "required": ["op", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "remove" },
+        "key": {
+          "enum": ["created", "updated", "title", "topics", "color", "shape", "code", "pinned", "archived", "source"]
+        }
+      }
+    },
+    "adoptOp": {
+      "type": "object",
+      "required": ["op", "id", "created", "updated"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "adopt" },
+        "id": { "$ref": "#/$defs/ulid" },
+        "created": { "$ref": "#/$defs/dateTime" },
+        "updated": { "$ref": "#/$defs/dateTime" }
+      }
+    },
+    "createOp": {
+      "type": "object",
+      "required": ["op", "meta", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "const": "create" },
+        "meta": {
+          "type": "object",
+          "required": ["id", "created", "updated"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "#/$defs/ulid" },
+            "created": { "$ref": "#/$defs/dateTime" },
+            "updated": { "$ref": "#/$defs/dateTime" },
+            "title": { "type": "string" },
+            "topics": { "$ref": "#/$defs/stringArray" },
+            "color": { "type": "string" },
+            "shape": { "type": "string" },
+            "code": { "type": ["boolean", "string"] },
+            "pinned": { "type": "boolean" },
+            "archived": { "type": "boolean" },
+            "source": { "type": "string" }
+          }
+        },
+        "body": { "type": "string" }
+      }
+    },
+    "indexOp": {
+      "type": "object",
+      "required": ["op", "index"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "enum": ["toggleCheckbox", "resolveLabel", "unresolveLabel"] },
+        "index": {
+          "description": "0-based index into the `checkboxes` / `labels` list of the current text (re-derived after each op).",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "yamlScalarCase": {
+      "type": "object",
+      "required": ["id", "context", "value", "yaml"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "context": {
+          "description": "`string`: value of title, source or a code language, written after `key: `. `topic`: one element inside the flow list of `topics`.",
+          "enum": ["string", "topic"]
+        },
+        "value": { "type": "string" },
+        "yaml": { "description": "Exact text Postapad writes for the value.", "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "sanitizeCase": {
+      "type": "object",
+      "required": ["id", "title", "stem"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "title": { "description": "Display title (FORMAT.md 3.5).", "type": "string" },
+        "stem": { "description": "Sanitized file name stem (FORMAT.md 5.3).", "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      }
+    },
+    "filenameCase": {
+      "type": "object",
+      "required": ["id", "strategy", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "strategy": { "enum": ["title", "title-id", "date-title", "id"] },
+        "input": {
+          "description": "A parse case; its display title, id and created are used.",
+          "$ref": "#/$defs/path"
+        },
+        "meta": {
+          "type": "object",
+          "required": ["title", "id", "created"],
+          "additionalProperties": false,
+          "properties": {
+            "title": { "description": "Display title.", "type": "string" },
+            "id": { "$ref": "#/$defs/ulid" },
+            "created": { "$ref": "#/$defs/dateTime" }
+          }
+        },
+        "name": { "description": "Expected file name before collision handling.", "type": "string", "minLength": 4 }
+      },
+      "oneOf": [{ "required": ["input"] }, { "required": ["meta"] }]
+    },
+    "collisionCase": {
+      "type": "object",
+      "required": ["id", "name", "existing", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/caseId" },
+        "name": { "description": "Wanted file name.", "type": "string" },
+        "existing": { "description": "Names already in the folder.", "$ref": "#/$defs/stringArray" },
+        "own": { "description": "The note's own current file name, when renaming.", "type": "string" },
+        "result": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
