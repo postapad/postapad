@@ -2826,5 +2826,545 @@
         "title": "saved in C:\\"
       }
     ]
+  },
+  "dates": {
+    "status": "pending",
+    "labelSet": [
+      "중요",
+      "긴급",
+      "idea"
+    ],
+    "reads": [
+      {
+        "id": "tasks",
+        "purpose": "Due and start marks at the end of task lines: before a checkbox stamp, U+FE0F, tabs, a hard-break tail, a duplicate sign further left, start after due; not followed by text, glued, without seconds, in a code span. A date that is not real is still the line's mark, as written.",
+        "spec": "6.7",
+        "body": "- [ ] send the draft 📅 2026-12-10\n- [ ] slides 🛫 2026-12-07 📅 2026-12-11T17:00:00+09:00\n- [x] book the room 📅 2026-12-05 ✅ 2026-12-04T18:20:11+09:00\n- [ ] no date here\n- [ ] text after 📅 2026-12-10 then more\n- [ ] two dues 📅 2026-12-01 📅 2026-12-02\n- [ ] start only 🛫 2026-12-03\n- [ ] variation selector 📅️ 2026-12-04  \n- [ ] tabs\t📅\t2026-12-05\n- [ ] no seconds 📅 2026-12-05T17:00\n- [ ] glued📅 2026-12-05\n- [ ] hard break 📅 2026-12-06 \\\n- [ ] in code `📅 2026-12-07`\n- [ ] start after due 📅 2026-12-08 🛫 2026-12-01\n- [ ] not a real day 📅 2026-02-30\n",
+        "lines": [
+          {
+            "line": 0,
+            "start": null,
+            "due": "2026-12-10"
+          },
+          {
+            "line": 1,
+            "start": "2026-12-07",
+            "due": "2026-12-11T17:00:00+09:00"
+          },
+          {
+            "line": 2,
+            "start": null,
+            "due": "2026-12-05"
+          },
+          {
+            "line": 5,
+            "start": null,
+            "due": "2026-12-02"
+          },
+          {
+            "line": 6,
+            "start": "2026-12-03",
+            "due": null
+          },
+          {
+            "line": 7,
+            "start": null,
+            "due": "2026-12-04"
+          },
+          {
+            "line": 8,
+            "start": null,
+            "due": "2026-12-05"
+          },
+          {
+            "line": 11,
+            "start": null,
+            "due": "2026-12-06"
+          },
+          {
+            "line": 13,
+            "start": "2026-12-01",
+            "due": "2026-12-08"
+          },
+          {
+            "line": 14,
+            "start": null,
+            "due": "2026-02-30"
+          }
+        ]
+      },
+      {
+        "id": "lines",
+        "purpose": "Lines without a checkbox: a labelled line, a heading, a block quote line, after a label stamp, before a stamp that is not right after `~~`, right after `~~`; a mark before a label stamp is text.",
+        "spec": "6.7",
+        "body": "[긴급] call the bank 📅 2026-12-08\n## Release 1.0 🛫 2026-12-01 📅 2026-12-20\n> quoted 📅 2026-12-09\n\ncall ~~[긴급]~~ ✅ 2026-12-04T09:15:00+09:00 📅 2026-12-10\nmeet 📅 2026-12-11 ✅ 2026-12-05\npay ~~[중요]~~ 📅 2026-12-12\nx 📅 2026-12-13 ~~[idea]~~ ✅ 2026-12-05\n",
+        "lines": [
+          {
+            "line": 0,
+            "start": null,
+            "due": "2026-12-08"
+          },
+          {
+            "line": 1,
+            "start": "2026-12-01",
+            "due": "2026-12-20"
+          },
+          {
+            "line": 2,
+            "start": null,
+            "due": "2026-12-09"
+          },
+          {
+            "line": 4,
+            "start": null,
+            "due": "2026-12-10"
+          },
+          {
+            "line": 5,
+            "start": null,
+            "due": "2026-12-11"
+          },
+          {
+            "line": 6,
+            "start": null,
+            "due": "2026-12-12"
+          }
+        ]
+      },
+      {
+        "id": "blocks",
+        "purpose": "No dates in a fenced code block, a table row or an HTML block; a paragraph after them has one.",
+        "spec": "6.7",
+        "body": "```\nin fence 📅 2026-12-01\n```\n| a | b |\n| - | - |\n| c | d 📅 2026-12-02\n\n<div>\nhtml 📅 2026-12-03\n</div>\n\nafter 📅 2026-12-04\n",
+        "lines": [
+          {
+            "line": 11,
+            "start": null,
+            "due": "2026-12-04"
+          }
+        ]
+      },
+      {
+        "id": "line-endings",
+        "purpose": "Lines end at LF, CRLF and a lone CR; the last line has no line ending.",
+        "spec": "6.7",
+        "body": "- [ ] a 📅 2026-12-10\r\n- [ ] b 🛫 2026-12-01\r\nc 📅 2026-12-03\rd 📅 2026-12-04",
+        "lines": [
+          {
+            "line": 0,
+            "start": null,
+            "due": "2026-12-10"
+          },
+          {
+            "line": 1,
+            "start": "2026-12-01",
+            "due": null
+          },
+          {
+            "line": 2,
+            "start": null,
+            "due": "2026-12-03"
+          },
+          {
+            "line": 3,
+            "start": null,
+            "due": "2026-12-04"
+          }
+        ]
+      }
+    ],
+    "keys": [
+      {
+        "id": "date",
+        "purpose": "A plain date is a valid `due`; `start` absent.",
+        "spec": "3.3",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ndue: 2026-12-10\n---\nBody\n",
+        "start": null,
+        "due": "2026-12-10"
+      },
+      {
+        "id": "quoted",
+        "purpose": "A quoted date reads the same.",
+        "spec": "3.3",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\nstart: \"2026-12-07\"\ndue: '2026-12-10'\n---\n",
+        "start": "2026-12-07",
+        "due": "2026-12-10"
+      },
+      {
+        "id": "date-times",
+        "purpose": "Date-times with an offset or `Z`.",
+        "spec": "3.3",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\nstart: 2026-12-07T09:00:00+09:00\ndue: 2026-12-11T17:00:00Z\n---\n",
+        "start": "2026-12-07T09:00:00+09:00",
+        "due": "2026-12-11T17:00:00Z"
+      },
+      {
+        "id": "invalid",
+        "purpose": "A date that does not exist and a space instead of `T` are invalid values: absent.",
+        "spec": "3.3",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\nstart: 2026-12-05 17:00:00\ndue: 2026-02-30\n---\n",
+        "start": null,
+        "due": null
+      },
+      {
+        "id": "invalid-types",
+        "purpose": "A list, a number and a date-time without seconds are invalid values.",
+        "spec": "3.3",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\nstart: [2026-12-07]\ndue: 2026-12-05T17:00\nother: 20261210\n---\n",
+        "start": null,
+        "due": null
+      }
+    ],
+    "keyEdits": [
+      {
+        "id": "insert-due",
+        "purpose": "`due` is inserted after `topics` (canonical order), before `color`.",
+        "spec": "3.4",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ntitle: Plan\ntopics: [work]\ncolor: teal\n---\nBody\n",
+        "ops": [
+          {
+            "op": "set",
+            "key": "due",
+            "value": "2026-12-10"
+          }
+        ],
+        "output": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ntitle: Plan\ntopics: [work]\ndue: 2026-12-10\ncolor: teal\n---\nBody\n"
+      },
+      {
+        "id": "insert-start-before-due",
+        "purpose": "`start` goes after the closest preceding present key (`title`), so before `due`.",
+        "spec": "3.4",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ntitle: Plan\ndue: 2026-12-10\n---\n",
+        "ops": [
+          {
+            "op": "set",
+            "key": "start",
+            "value": "2026-12-07"
+          }
+        ],
+        "output": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ntitle: Plan\nstart: 2026-12-07\ndue: 2026-12-10\n---\n"
+      },
+      {
+        "id": "change-keeps-comment",
+        "purpose": "Changing `due` replaces only the value; a date-time is written plain; the comment stays.",
+        "spec": "3.4",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ndue: 2026-12-10  # hard deadline\n---\n",
+        "ops": [
+          {
+            "op": "set",
+            "key": "due",
+            "value": "2026-12-12T17:00:00+09:00"
+          }
+        ],
+        "output": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ndue: 2026-12-12T17:00:00+09:00  # hard deadline\n---\n"
+      },
+      {
+        "id": "clear",
+        "purpose": "Clearing removes only the key's line.",
+        "spec": "3.3",
+        "text": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\nstart: 2026-12-07\ndue: 2026-12-10\npinned: true\n---\n",
+        "ops": [
+          {
+            "op": "set",
+            "key": "start",
+            "value": null
+          }
+        ],
+        "output": "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ndue: 2026-12-10\npinned: true\n---\n"
+      }
+    ],
+    "edits": [
+      {
+        "id": "set-due",
+        "purpose": "Setting a due appends ` 📅 ` and the date at the end of the line.",
+        "spec": "6.7",
+        "body": "- [ ] send the draft\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "- [ ] send the draft 📅 2026-12-10\n"
+      },
+      {
+        "id": "set-due-trailing-spaces",
+        "purpose": "The mark goes before trailing spaces.",
+        "spec": "6.7",
+        "body": "- [ ] a  \n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "- [ ] a 📅 2026-12-10  \n"
+      },
+      {
+        "id": "set-due-hard-break",
+        "purpose": "The mark goes before a spaced hard-break backslash.",
+        "spec": "6.7",
+        "body": "- [ ] a \\\nnext\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "- [ ] a 📅 2026-12-10 \\\nnext\n"
+      },
+      {
+        "id": "set-due-before-stamp",
+        "purpose": "On a checked task the mark goes before the checkbox stamp, which stays last.",
+        "spec": "6.7",
+        "body": "- [x] a ✅ 2026-12-04T18:20:11+09:00\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "- [x] a 📅 2026-12-10 ✅ 2026-12-04T18:20:11+09:00\n"
+      },
+      {
+        "id": "set-due-after-label-stamp",
+        "purpose": "A stamp right after `~~` is the label's, so the mark goes after it, at the end.",
+        "spec": "6.7",
+        "body": "call ~~[긴급]~~ ✅ 2026-12-04T09:15:00+09:00\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "call ~~[긴급]~~ ✅ 2026-12-04T09:15:00+09:00 📅 2026-12-10\n"
+      },
+      {
+        "id": "replace-due",
+        "purpose": "Changing a due replaces only its time text; a picked time of day is a date-time.",
+        "spec": "6.7",
+        "body": "- [ ] a 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-12T17:00:00+09:00"
+          }
+        ],
+        "output": "- [ ] a 📅 2026-12-12T17:00:00+09:00\n"
+      },
+      {
+        "id": "replace-due-variation-selector",
+        "purpose": "The sign and its U+FE0F stay as written.",
+        "spec": "6.7",
+        "body": "- [ ] a 📅️ 2026-12-10\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-11"
+          }
+        ],
+        "output": "- [ ] a 📅️ 2026-12-11\n"
+      },
+      {
+        "id": "clear-due",
+        "purpose": "Clearing removes the mark from its first space to the end of its time.",
+        "spec": "6.7",
+        "body": "- [ ] a 🛫 2026-12-07 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": null
+          }
+        ],
+        "output": "- [ ] a 🛫 2026-12-07\n"
+      },
+      {
+        "id": "set-start-before-due",
+        "purpose": "A new start goes right before the due mark.",
+        "spec": "6.7",
+        "body": "- [ ] a 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "setStart",
+            "line": 0,
+            "time": "2026-12-07"
+          }
+        ],
+        "output": "- [ ] a 🛫 2026-12-07 📅 2026-12-10\n"
+      },
+      {
+        "id": "set-start-alone",
+        "purpose": "Without a due, a start goes at the mark position.",
+        "spec": "6.7",
+        "body": "- [ ] a\n",
+        "ops": [
+          {
+            "op": "setStart",
+            "line": 0,
+            "time": "2026-12-07"
+          }
+        ],
+        "output": "- [ ] a 🛫 2026-12-07\n"
+      },
+      {
+        "id": "check-after-due",
+        "purpose": "Checking a task with a due puts the stamp after the date run; unchecking removes only the stamp.",
+        "spec": "6.7",
+        "body": "- [ ] a 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          },
+          {
+            "op": "toggleCheckbox",
+            "index": 0
+          }
+        ],
+        "output": "- [ ] a 📅 2026-12-10\n"
+      },
+      {
+        "id": "check-with-due",
+        "purpose": "Checking a task with a due: ` ✅ <time>` after the due.",
+        "spec": "6.7",
+        "body": "- [ ] a 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "- [x] a 📅 2026-12-10 ✅ 2026-12-05T14:02:11+09:00\n"
+      },
+      {
+        "id": "task-ending-in-tildes",
+        "purpose": "A due after a resolved label at the end of a task line; checking then can stamp the checkbox, because the stamp no longer follows `~~`.",
+        "spec": "6.7",
+        "body": "- [ ] pick up ~~[중요]~~\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-10"
+          },
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-05T14:02:11+09:00"
+          }
+        ],
+        "output": "- [x] pick up ~~[중요]~~ 📅 2026-12-10 ✅ 2026-12-05T14:02:11+09:00\n"
+      },
+      {
+        "id": "heading",
+        "purpose": "A heading line gets a due like any line.",
+        "spec": "6.7",
+        "body": "## Release\n\ntext\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-20"
+          }
+        ],
+        "output": "## Release 📅 2026-12-20\n\ntext\n"
+      },
+      {
+        "id": "crlf",
+        "purpose": "Line endings are not touched.",
+        "spec": "6.7",
+        "body": "a\r\nb\r\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 1,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "a\r\nb 📅 2026-12-10\r\n"
+      },
+      {
+        "id": "refused-in-code",
+        "purpose": "A line in a code block takes no date mark: nothing changes.",
+        "spec": "6.7",
+        "body": "```\ncode\n```\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 1,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "```\ncode\n```\n"
+      },
+      {
+        "id": "refused-in-table",
+        "purpose": "A table row takes no date mark: nothing changes.",
+        "spec": "6.7",
+        "body": "| a |\n| - |\n| b |\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 2,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "| a |\n| - |\n| b |\n"
+      }
+    ],
+    "titles": [
+      {
+        "id": "task",
+        "purpose": "A due mark is not title text.",
+        "spec": "3.5",
+        "body": "- [ ] pay rent 📅 2026-12-05\n",
+        "title": "pay rent"
+      },
+      {
+        "id": "heading",
+        "purpose": "Start and due marks of a heading are not title text.",
+        "spec": "3.5",
+        "body": "## Release 1.0 🛫 2026-12-01 📅 2026-12-20\n",
+        "title": "Release 1.0"
+      },
+      {
+        "id": "only-marks",
+        "purpose": "A task with only a date mark has no title text; the next line is used.",
+        "spec": "3.5",
+        "body": "- [ ] 📅 2026-12-10\nNext\n",
+        "title": "Next"
+      },
+      {
+        "id": "mid-line",
+        "purpose": "Text with the syntax of a date mark is removed wherever it is on the line.",
+        "spec": "3.5",
+        "body": "Mid 📅 2026-12-10 text\n",
+        "title": "Mid text"
+      },
+      {
+        "id": "code-span",
+        "purpose": "A date mark in a code span stays.",
+        "spec": "3.5",
+        "body": "Due `📅 2026-12-10`\n",
+        "title": "Due 📅 2026-12-10"
+      },
+      {
+        "id": "glued",
+        "purpose": "Without a space before the sign it is not a date mark.",
+        "spec": "3.5",
+        "body": "glued📅 2026-12-10\n",
+        "title": "glued📅 2026-12-10"
+      }
+    ]
   }
 }

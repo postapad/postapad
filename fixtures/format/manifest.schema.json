@@ -47,6 +47,69 @@
         "edits": { "type": "array", "items": { "$ref": "#/$defs/stampEditCase" } },
         "titles": { "type": "array", "items": { "$ref": "#/$defs/stampTitleCase" } }
       }
+    },
+    "dates": {
+      "description": "Due and start dates (FORMAT.md 6.7, keys 3.3). While `status` is `pending`, implementations do not run this section yet. Bodies and texts are inline strings, not files.",
+      "type": "object",
+      "required": [
+        "labelSet",
+        "reads",
+        "keys",
+        "keyEdits",
+        "edits",
+        "titles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "pending"
+          ]
+        },
+        "labelSet": {
+          "description": "The labels defined for every case of this section (read-back checks of edits).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reads": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/dateReadCase"
+          }
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/dateKeyCase"
+          }
+        },
+        "keyEdits": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/dateKeyEditCase"
+          }
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/dateEditCase"
+          }
+        },
+        "titles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/stampTitleCase"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -362,6 +425,234 @@
         "own": { "description": "The note's own current file name, when renaming.", "type": "string" },
         "result": { "type": "string" },
         "note": { "type": "string" }
+      }
+    },
+    "markTime": {
+      "description": "A date or date-time as written in a date mark or key (FORMAT.md 6.7, 3.3), or null when there is none.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2}))?$"
+    },
+    "dateReadCase": {
+      "description": "Reading the date marks of `body` gives exactly `lines`.",
+      "type": "object",
+      "required": [
+        "id",
+        "purpose",
+        "spec",
+        "body",
+        "lines"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        },
+        "body": {
+          "description": "A note body (no frontmatter, not in code mode).",
+          "type": "string"
+        },
+        "lines": {
+          "description": "Every line of `body` that has a due or a start, in order: 0-based line index (LF, CRLF and lone CR end a line) and the times as written. Lines not listed have neither.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "line",
+              "start",
+              "due"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "line": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "start": {
+                "$ref": "#/$defs/markTime"
+              },
+              "due": {
+                "$ref": "#/$defs/markTime"
+              }
+            }
+          }
+        }
+      }
+    },
+    "dateKeyCase": {
+      "description": "The valid `start` and `due` values of `text` (null when absent or invalid).",
+      "type": "object",
+      "required": [
+        "id",
+        "purpose",
+        "spec",
+        "text",
+        "start",
+        "due"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        },
+        "text": {
+          "description": "A whole note file.",
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/markTime"
+        },
+        "due": {
+          "$ref": "#/$defs/markTime"
+        }
+      }
+    },
+    "dateKeyEditCase": {
+      "description": "Setting frontmatter keys by FORMAT.md 3.4 gives exactly `output`.",
+      "type": "object",
+      "required": [
+        "id",
+        "purpose",
+        "spec",
+        "text",
+        "ops",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        },
+        "text": {
+          "description": "A whole note file.",
+          "type": "string"
+        },
+        "ops": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "op",
+              "key",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "const": "set"
+              },
+              "key": {
+                "enum": [
+                  "start",
+                  "due"
+                ]
+              },
+              "value": {
+                "description": "The new value, or null to remove the key.",
+                "$ref": "#/$defs/markTime"
+              }
+            }
+          }
+        },
+        "output": {
+          "description": "Exact expected file text after all ops.",
+          "type": "string"
+        }
+      }
+    },
+    "dateEditCase": {
+      "description": "Applying `ops` to `body` (FORMAT.md 6.7 writing rules, 6.4 for checkboxes) gives exactly `output`.",
+      "type": "object",
+      "required": [
+        "id",
+        "purpose",
+        "spec",
+        "body",
+        "ops",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        },
+        "body": {
+          "description": "A note body (no frontmatter, not in code mode).",
+          "type": "string"
+        },
+        "ops": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "op"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "enum": [
+                  "setDue",
+                  "setStart",
+                  "toggleCheckbox"
+                ]
+              },
+              "line": {
+                "description": "setDue / setStart: 0-based line index.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "time": {
+                "description": "setDue / setStart: the time to write, or null to clear.",
+                "$ref": "#/$defs/markTime"
+              },
+              "index": {
+                "description": "toggleCheckbox: 0-based checkbox index in the current text.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "at": {
+                "description": "toggleCheckbox: the stamp time when it checks (FORMAT.md 6.4).",
+                "$ref": "#/$defs/dateTime"
+              }
+            }
+          }
+        },
+        "output": {
+          "description": "Exact expected body after all ops; equal to `body` when the edit is refused.",
+          "type": "string"
+        }
       }
     }
   }

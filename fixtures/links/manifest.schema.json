@@ -15,7 +15,53 @@
     "writes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/writeCase" } },
     "embedWrites": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/embedWriteCase" } },
     "resolve": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/resolveCase" } },
-    "openable": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/openableCase" } }
+    "openable": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/openableCase" } },
+    "noteEmbeds": {
+      "description": "Note embeds (FORMAT.md 6.6) and the attachment-embed writing rule they need (6.5). While `status` is `pending`, implementations do not run this section yet. Bodies are inline strings.",
+      "type": "object",
+      "required": [
+        "scan",
+        "attachmentWrites",
+        "titles",
+        "flatten"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "pending"
+          ]
+        },
+        "scan": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/noteEmbedScanCase"
+          }
+        },
+        "attachmentWrites": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/embedWriteCase"
+          }
+        },
+        "titles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/noteEmbedTitleCase"
+          }
+        },
+        "flatten": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/flattenCase"
+          }
+        }
+      }
+    }
   },
   "$defs": {
     "caseId": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
@@ -226,6 +272,187 @@
         "id": { "$ref": "#/$defs/caseId" },
         "url": { "type": "string" },
         "openable": { "type": "boolean" }
+      }
+    },
+    "noteEmbed": {
+      "type": "object",
+      "required": [
+        "raw",
+        "from",
+        "to",
+        "id",
+        "anchor",
+        "text",
+        "block"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "raw": {
+          "description": "The body text from `from` to `to`, from the `!`.",
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/offset"
+        },
+        "to": {
+          "$ref": "#/$defs/offset"
+        },
+        "id": {
+          "$ref": "#/$defs/ulid"
+        },
+        "anchor": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "text": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "block": {
+          "description": "A block note embed (shown expanded when its target allows).",
+          "type": "boolean"
+        }
+      }
+    },
+    "noteEmbedScanCase": {
+      "description": "Scanning `body` gives exactly `noteEmbeds` and the attachment `embeds`, in body order. Note embeds are not in the note links of the body.",
+      "type": "object",
+      "required": [
+        "id",
+        "purpose",
+        "spec",
+        "body",
+        "noteEmbeds",
+        "embeds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        },
+        "body": {
+          "type": "string"
+        },
+        "noteEmbeds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/noteEmbed"
+          }
+        },
+        "embeds": {
+          "description": "The attachment embeds of the same body.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/embed"
+          }
+        }
+      }
+    },
+    "noteEmbedTitleCase": {
+      "type": "object",
+      "required": [
+        "id",
+        "purpose",
+        "spec",
+        "body",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        },
+        "body": {
+          "description": "A note body (no frontmatter, not in code mode).",
+          "type": "string"
+        },
+        "title": {
+          "description": "Derived title of `body` (FORMAT.md 3.5).",
+          "type": "string"
+        }
+      }
+    },
+    "flattenCase": {
+      "description": "Flattening the body of `root`, with `notes` as the vault (ids resolve as in 6.3.4: one live note = ok), gives exactly `output`.",
+      "type": "object",
+      "required": [
+        "id",
+        "purpose",
+        "spec",
+        "notes",
+        "root",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "spec": {
+          "$ref": "#/$defs/spec"
+        },
+        "notes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "id",
+              "trashed",
+              "code",
+              "body"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "$ref": "#/$defs/ulid"
+              },
+              "trashed": {
+                "type": "boolean"
+              },
+              "code": {
+                "description": "The note's `code` value: false, true or a language id (FORMAT.md 3.3).",
+                "type": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "body": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "root": {
+          "description": "Key of the note to flatten.",
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "description": "Exact flattened body (FORMAT.md 6.6).",
+          "type": "string"
+        }
       }
     }
   }

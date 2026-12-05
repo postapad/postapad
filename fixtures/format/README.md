@@ -82,3 +82,17 @@ Cases for FORMAT.md §6.4. The files are parse cases like the others (`stamps/ex
 | `stamps/breaks.md` | Hard breaks written as a space and a backslash: the stamp goes before the space; a task with only a hard break. |
 
 Every implementation runs the whole section (`fixtures.test.ts`, `corpus.rs`); `npm run corpus:check` checks that its inputs and outputs are parse cases and that indices are in range.
+
+## Dates (`dates` section)
+
+Cases for FORMAT.md §6.7 (date marks) and the `start` / `due` keys (§3.3, §3.4). Bodies and file texts are inline strings in `manifest.json`, not files. The section has `"status": "pending"`: the implementations do not run it until they implement dates, then the status is removed in the same change.
+
+| Part | A case passes when |
+| --- | --- |
+| `reads` | Every line of `body` with a due or a start is listed (`line` = 0-based index, LF, CRLF and lone CR end a line) with `start` and `due` as written, and no other line has one. A listed time that is not a real date is still the line's mark; apps then show no date (§6.7 Times). |
+| `keys` | The valid `start` and `due` of the file `text` are as listed (`null` when absent or invalid). |
+| `keyEdits` | Setting `start` / `due` (value `null` removes the key) by §3.4 gives exactly `output`. |
+| `edits` | Applying `ops` to `body` gives exactly `output`: `setDue` / `setStart` write (`time`) or clear (`null`) the date mark of `line`; `toggleCheckbox` as in the stamps section (with the `labelSet` of this section). A refused edit leaves `body` unchanged. |
+| `titles` | The derived title (§3.5) of `body` is `title`. |
+
+`npm run corpus:check` checks the schema, unique ids, that listed lines exist, are in order and hold their sign and time, and that op fields and line numbers are in range.

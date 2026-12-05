@@ -42,6 +42,7 @@ All `.md` files are byte-exact (`.gitattributes`: `fixtures/** -text`). Edit the
 | `sanitize` | title → file name stem (5.3) | Sanitizing `title` gives `stem`. |
 | `filenames` | file name derivation (5.3) | Strategy `strategy` applied to the parse case `input` (its display title, id and `created`), or to the given `meta`, gives `name`. No last-modified time is given, so `date-title` without a valid `created` gives `{title}.md`. |
 | `stamps` | resolve stamps (FORMAT.md 6.4) | `reads`, `edits` and `titles` as listed in `format/README.md` (Resolve stamps). |
+| `dates` | due and start dates (FORMAT.md 6.7, keys 3.3) | `reads`, `keys`, `keyEdits`, `edits` and `titles` as listed in `format/README.md` (Dates). Pending: not run by the implementations yet. |
 | `collisions` | collision suffixes (5.3) | Placing `name` in a folder holding `existing` gives `result`. `own` is the note's own current file, which does not count as a collision. |
 
 ### Edit operations
@@ -108,7 +109,7 @@ Files are byte-exact like the format corpus (CRLF, BOM and a missing final newli
 
 ## Links corpus (`fixtures/links/`)
 
-Contract: [`docs/FORMAT.md`](../docs/FORMAT.md) §6.3 (link convention 1): note links `[[target#anchor|text]]`, quotes, writing links, URL links and which URLs may be opened; and §6.5: embeds `![[name]]`.
+Contract: [`docs/FORMAT.md`](../docs/FORMAT.md) §6.3 (link convention 1): note links `[[target#anchor|text]]`, quotes, writing links, URL links and which URLs may be opened; §6.5: embeds `![[name]]`; and §6.6: note embeds `![[ID|text]]` and flattening.
 
 ```
 fixtures/links/
@@ -125,11 +126,12 @@ Offsets are UTF-16 code units into the note **body** (the text after the frontma
 | `embedWrites` | write an embed | Writing the embed of attachment `name` gives exactly `embed`; scanning `embed` alone on a line gives back `name` as a block embed. |
 | `writes` | write an id link | Writing a link to `noteId` with the optional `text` and `anchor`, in a table row when `table`, gives exactly `link`; scanning the written link gives back the id (upper case), the anchor and the text (trimmed, line breaks as spaces, `null` when empty). |
 | `resolve` | backlink index | Feeding every note of `notes` (`key`, `id` or `null`, display `title`, `trashed`, `body`; its links are the note links of `body`) to an index gives: for each `resolve` entry the `state` (`ok`, `trashed`, `missing`, `ambiguous`) and matching note `keys` (ascending UTF-16 order; live notes, or trashed ones when the state is `trashed`); for each `backlinks` entry the links (`source` key and body offset, ordered by source key then offset) that resolve `ok` to that note, and no backlinks for notes not listed; and exactly the `broken` links (links of notes outside the trash whose state is not `ok`, same order). Titles compare after trimming, NFC and case folding. |
+| `noteEmbeds` | note embeds (6.6), pending | `scan`: scanning `body` gives exactly `noteEmbeds` (offsets from the `!`, `id` upper case, `anchor`, `text`, `block`) and the attachment `embeds`, in body order; note embeds are not note links of the body. `attachmentWrites`: as `embedWrites`, for names that would otherwise read as note embeds. `titles`: the derived title of `body` is `title`. `flatten`: flattening the body of `root`, with `notes` (`key`, `id`, `trashed`, `code`, `body`) as the vault, gives exactly `output`. While the section has `"status": "pending"` the implementations do not run it. |
 | `openable` | URL safety | Whether `url` may be opened (`http://`, `https://`, `mailto:`, no control characters) is `openable`. |
 
 The TypeScript core and the Rust core (`crates/postapad-core/tests/corpus.rs`) both run this corpus.
 
-`corpus:check` checks this corpus without a link parser: the manifest schema, that every file exists and is UTF-8, that no `.md` file is orphaned, that ids are unique, that every `raw` (links and embeds) is the body text at its offsets and items are in body order, that `quotes` lists exactly the links marked `quote`, that every written link starts with `[[` and the upper-case id, that every written embed is `![[...]]`, and that every `resolve` backlink and broken offset is a `[[` in a note of the case.
+`corpus:check` checks this corpus without a link parser: the manifest schema, that every file exists and is UTF-8, that no `.md` file is orphaned, that ids are unique, that every `raw` (links and embeds) is the body text at its offsets and items are in body order, that `quotes` lists exactly the links marked `quote`, that every written link starts with `[[` and the upper-case id, that every written embed is `![[...]]`, that every `resolve` backlink and broken offset is a `[[` in a note of the case, and for `noteEmbeds` that every `raw` is the body text at its offsets and each `flatten` root is one of its notes.
 
 ## Export fixtures (`fixtures/export/`)
 

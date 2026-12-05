@@ -137,6 +137,8 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `updated` | date-time string | Last content or metadata change made through Postapad. | On every save that changes the file |
 | `title` | string | Display title. If absent, the title is derived (§3.5). | When the user sets a title |
 | `topics` | list of strings | Topics (tags). A note can have several. | When set; removed when empty |
+| `start` | date or date-time string | When work on the note starts (§6.7). | When set; removed when cleared |
+| `due` | date or date-time string | When the note is due (§6.7). | When set; removed when cleared |
 | `color` | color name | Note color (§3.6). | When set; removed when default |
 | `shape` | shape name | Note shape (§3.6). | When set; removed when default |
 | `code` | `false`, `true` or a language id string | Whole note shown as code (a code note, §6). `true` = monospace without highlighting; a string such as `python` = with that language (Postapad highlights `javascript`, `typescript`, `python`, `json`, `css`, `html`, `markdown`, `rust`, `shell`, `sql`, `yaml`, `java`, `c`, `cpp` and common short names such as `js`, `py`, `sh`; any other id is kept and shown without highlighting); an empty string counts as `false`. | When set; removed when `false` |
@@ -147,6 +149,8 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 
 **Date-time strings** follow RFC 3339 with seconds and an explicit offset: `2026-12-05T13:20:00+09:00` or `2026-12-05T04:20:00Z`. Postapad writes whole seconds (a fraction is dropped, not rounded) and the device's local offset at that instant, as `+HH:MM` or `-HH:MM`, so a zero offset is written `+00:00`, not `Z`. A reader accepts `Z`, any offset and fractional seconds. A value is a valid date-time only when it has this syntax (`YYYY-MM-DDTHH:MM:SS`, an optional `.` plus digits, then `Z` or `+HH:MM` / `-HH:MM`, ASCII digits, upper-case `T` and `Z`) **and** names a real time: the date exists in the Gregorian calendar (leap years every 4 years, except centuries not divisible by 400), the hour is 00–23, the minute 00–59, the second 00–60 (60 is a leap second, as in RFC 3339) and the offset at most 23:59. So `2026-02-30T10:00:00+09:00`, `2027-02-29T00:00:00Z` and `2026-12-05T24:00:00Z` are invalid values of `created` and `updated`.
 
+**Date strings** are `YYYY-MM-DD` (ASCII digits) naming a real date by the same calendar rule: `2026-12-05`. `start` and `due` take a date string or a date-time string; anything else (`2026-12-05 17:00`, `2026-12-05T17:00`, `2026-02-30`, `Dec 5`) is an invalid value. A date string means a whole calendar day in the reader's time zone (§6.7). In YAML 1.1 an unquoted `2026-12-05` is a timestamp; a reader must read it as the string as written (§3.2).
+
 **Topics** are compared after trimming, Unicode NFC normalization and case folding; the first spelling seen is displayed. Empty strings are ignored.
 
 Postapad never stores a `group` key: the group is the folder (§5). A `group` key written by another tool is an unknown key.
@@ -154,7 +158,7 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
 ### 3.4 Writing rules
 
 - **New frontmatter** (new note, or first edit of a note without one) is written in this canonical key order, with only the keys that have a value:
-  `id`, `created`, `updated`, `title`, `topics`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `postapad`.
+  `id`, `created`, `updated`, `title`, `topics`, `start`, `due`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `postapad`.
   A new note gets at least `id`, `created`, `updated`, `postapad`. The body follows the closing `---` line directly (no blank line is added) and is written verbatim (§2.2).
 - **Existing frontmatter is edited in place**, never regenerated:
   - changing a value replaces only that key's line(s);
@@ -164,7 +168,7 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
   - a replaced line keeps its own line ending; an inserted line uses the file's first line ending (§2.2).
   - A key's lines are its top-level `key:` line plus the directly following lines that are indented, blank, comment lines (also in column 1), or block list items written in column 1 (`-` alone or followed by a space or tab; `-key:` is not a list item), up to and including the last **value line**: a line that is neither blank nor a comment. A line inside a block scalar (`|`, `>`) is a value line even if it starts with `#`. So a comment line between two value lines belongs to the key; blank and comment lines after the last value line belong to no key and are kept when the key is changed or removed.
 - **Unknown keys**, comments, blank lines, quoting style and key order are kept byte-exact.
-- `id`, `created`, `updated`, booleans and `postapad` are always written plain (`created: 2026-12-05T13:20:00+09:00`, `pinned: true`).
+- `id`, `created`, `updated`, `start`, `due`, booleans and `postapad` are always written plain (`created: 2026-12-05T13:20:00+09:00`, `due: 2026-12-10`, `pinned: true`).
 - Strings (`title`, `source`, a `code` language, each topic) are written as YAML plain scalars unless one of the rules below applies; then they are written double-quoted. The result is always valid YAML 1.2 and YAML 1.1 and reads back as the same string. A string is quoted if:
   1. it is empty;
   2. its first or last character is whitespace (any of the 25, for example a leading U+00A0);
@@ -195,11 +199,11 @@ When `title` is absent, invalid or blank, the display title is taken from the li
 1. the **title text** of the first such line that has any: the line with inline markup removed and trimmed (task list markers are not text; label brackets are), else
 2. `Untitled` (also for an empty body).
 
-A line without title text is skipped and the next line is tried, also the next line of the same paragraph or list item: an empty heading (`#`, or only a closing sequence such as `# #`), a heading of only inline HTML (`# <span></span>`), an empty task `- [ ] `, a task that holds only a stamp (below). Test case: `title-empty-blocks.md`.
+A line without title text is skipped and the next line is tried, also the next line of the same paragraph or list item: an empty heading (`#`, or only a closing sequence such as `# #`), a heading of only inline HTML (`# <span></span>`), an empty task `- [ ] `, a task that holds only stamps or date marks (below). Test case: `title-empty-blocks.md`.
 
-Resolve stamps (§6.4) are not title text: before inline markup is removed, every text outside code spans that has the syntax of a stamp is removed with its leading spaces and tabs, whether or not it belongs to an item (so the rule needs no label set): `- [x] buy milk ✅ 2026-12-05T14:02:11+09:00` gives `buy milk`. The spaces after a task list marker count as leading spaces here (`- [x] ✅ 2026-12-05` has no title text, like `- [ ] `), and a backslash escapes only ASCII punctuation (in `C:\ ✅ 2026-12-05` the space after the backslash starts a stamp).
+Resolve stamps (§6.4) and date marks (§6.7) are not title text: before inline markup is removed, every text outside code spans that has the syntax of a stamp or a date mark is removed with its leading spaces and tabs, whether or not it belongs to an item (so the rule needs no label set): `- [x] buy milk ✅ 2026-12-05T14:02:11+09:00` gives `buy milk`, `## Release 📅 2026-12-20` gives `Release`. The spaces after a task list marker count as leading spaces here (`- [x] ✅ 2026-12-05` has no title text, like `- [ ] `), and a backslash escapes only ASCII punctuation (in `C:\ ✅ 2026-12-05` the space after the backslash starts a stamp).
 
-A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. An embed `![[name]]` (§6.5) counts as its name. A link or embed inside a code span is not one.
+A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. An attachment embed `![[name]]` (§6.5) counts as its name. A note embed `![[ID|text]]` (§6.6) counts like a note link: its text, or without text its id in upper case. A link or embed inside a code span is not one.
 
 Code blocks, thematic breaks, HTML blocks and tables are skipped. A code note (§6) uses its first non-blank body line, trimmed.
 
@@ -359,7 +363,7 @@ Test cases: [`fixtures/links/`](../fixtures/links/) (§6.3.1–6.3.3, 6.3.6) and
 - A backslash before ASCII punctuation escapes it (CommonMark); other backslashes are literal.
 - The inside is split at its first unescaped `|`: before it is the **target part**, after it the **text**. The target part is split at its first unescaped `#`: before it is the **target**, after it the **anchor**. Each part has its escapes removed and is trimmed (whitespace as in Terms). An empty text or anchor counts as absent. An empty target means the text is not a link (`[[]]`, `[[ |x]]`, `[[#heading]]`).
 - A target that is a ULID (§4, any case) makes an **id link**; its id is compared case-insensitively and written upper case. Any other target makes a **title link**.
-- The scan goes left to right. A code span that starts before `[[` hides the link; inside a link, backticks are plain characters. `[[[x]]]` is `[` + the link `[[x]]` + `]`. `![[x]]` is an embed (§6.5), not a link; `\![[x]]` is `!` + the link `[[x]]`.
+- The scan goes left to right. A code span that starts before `[[` hides the link; inside a link, backticks are plain characters. `[[[x]]]` is `[` + the link `[[x]]` + `]`. `![[x]]` is an embed (§6.5, §6.6), not one of the note's links; `\![[x]]` is `!` + the link `[[x]]`.
 - In a GFM table row, every `\|` is read as `|` before anything else (as GFM does), so `[[ID\|text]]` in a cell is a link with text.
 
 **Where.** Note links count in paragraphs, headings, list and task items, block quotes and table cells. They do not count in code spans, code blocks (an unclosed fence runs to the end of the note), HTML blocks, autolinks or link destinations.
@@ -402,7 +406,7 @@ These rules are for apps; they never change a file.
 
 #### 6.3.5 Backlinks
 
-The **backlinks** of a note are the note links in other notes outside the trash that resolve to it with state `ok` (a note's links to itself are not backlinks; a title link counts only when it resolves to exactly one note). Like the topic index, the backlink index is derived from note text in memory: it is never written into notes or vault files and can be rebuilt at any time. Where notes or links are listed in order (the matches of an ambiguous or trashed link, backlinks, broken links), they are ordered by the note's id, or its vault path when unadopted, compared as UTF-16 code units, then by the link's position in the note. Each backlink carries the linking note, the link's offsets and its line, so the context can be shown. The link graph (notes as nodes, `ok` links as edges) is derived the same way.
+The **backlinks** of a note are the note links in other notes outside the trash that resolve to it with state `ok` (a note's links to itself are not backlinks; a title link counts only when it resolves to exactly one note). Like the topic index, the backlink index is derived from note text in memory: it is never written into notes or vault files and can be rebuilt at any time. Where notes or links are listed in order (the matches of an ambiguous or trashed link, backlinks, broken links), they are ordered by the note's id, or its vault path when unadopted, compared as UTF-16 code units, then by the link's position in the note. Each backlink carries the linking note, the link's offsets and its line, so the context can be shown. The link graph (notes as nodes, `ok` links as edges) is derived the same way. A note embed (§6.6) counts here like an id link: it is a backlink of the note it shows and an edge of the graph.
 
 #### 6.3.6 URL links
 
@@ -486,8 +490,9 @@ The line `![[meeting notes.txt]]` shows the text file `meeting notes.txt`, attac
 
 **Syntax.** An embed is `!` directly followed by what would otherwise be a note link (§6.3.1): `![[`, the *inside*, and the first following `]]`. The inside follows the note link rules (no line break; `[` and `]` only escaped), and embeds count in the same places as note links (not in code spans, code blocks, HTML blocks, autolinks or link destinations).
 
-- The inside, with backslash escapes removed and trimmed (whitespace as in Terms), is the attachment **name**. `|` and `#` have no special meaning in it. An empty name means the text is not an embed (`![[]]`, `![[ ]]`).
-- `![[...]]` is never a note link: it does not count as a link, a backlink or a label.
+- An embed whose inside, read as the inside of a note link (§6.3.1: split at the first unescaped `|` and `#`, escapes removed, trimmed), has a ULID as its target is a **note embed** (§6.6). Every other embed is an **attachment embed**, the subject of this section.
+- The inside of an attachment embed, with backslash escapes removed and trimmed (whitespace as in Terms), is the attachment **name**. `|` and `#` have no special meaning in it. An empty name means the text is not an embed (`![[]]`, `![[ ]]`).
+- An attachment embed is never a note link: it does not count as a link, a backlink or a label.
 - An embed is a **block embed** when its line is paragraph text (not a heading, table row, list item or block quote line) and holds nothing else: only spaces and tabs before the `!`, only whitespace after the `]]`. Postapad shows a block embed as a box with the file's text. Any other embed is shown as written.
 
 **Which file.** The name refers to an attachment of the note that holds the embed: in a folder vault the file `attachments/<note id>/<name>` (§5.1); in the browser the attachment stored with the note under that name; in an export of all notes, `attachments/<note id>/<name>` in the archive. Names are compared exactly; when no attachment has exactly that name, the one whose name is equal after NFC normalization and case folding (the collision rule of §5.3) is used. A valid name is one file name: not empty, at most 255 UTF-8 bytes, no `< > : " / \ | ? *` and no control characters, no whitespace at either end, not starting with `.` and not ending with `.`, and not a Windows device name (§5.3 step 6, compared on the part before the first `.`). An embed whose name is not valid, or whose attachment does not exist, is shown as missing; the line is kept as written.
@@ -497,14 +502,103 @@ The line `![[meeting notes.txt]]` shows the text file `meeting notes.txt`, attac
 **Writing.** Inserting a text file stores it as an attachment of the note and writes the embed as a line of its own:
 
 - The name comes from the file's own name (without its folder), after dropping leading whitespace and dots. When it has a `.` followed by 1 to 15 UTF-16 code units, that last part is the extension: it is normalized to NFC and loses its whitespace, `< > : " / \ | ? *` and control characters, and the part before the `.` is cleaned like a title (§5.3 sanitizing, steps 1–7). Otherwise the whole name is cleaned like a title. When the note already has an attachment whose name collides (§5.3 collisions), ` (2)`, ` (3)`, ... goes before the extension.
-- In the embed, `\`, `[`, `]`, backtick and `<` of the name are escaped with a backslash; nothing else is changed.
+- A name that is a ULID (§4, any case, after trimming) collides as if the note had an attachment of that name, so it gets ` (2)`: the embed must not read as a note embed.
+- In the embed, `\`, `[`, `]`, backtick and `<` of the name are escaped with a backslash. When the part of the name before its first `#`, trimmed, is a ULID, that `#` is escaped too (`![[01JFD3Q8ZK7W2N5V9XGMRT4B6C\#2.txt]]`), for the same reason. Nothing else is changed.
 - The embed line goes after the line holding the caret (on an empty line: that line), with the line ending of that line (§2.2).
 
 **Keeping data.** Removing or changing an embed line never deletes the attachment: attachments are deleted only with their note, when it is deleted from the trash. Several embeds may show the same attachment.
 
-### 6.6 Other
+### 6.6 Note embeds
 
-Version 1 gives no special meaning to any other syntax.
+```markdown
+# The whole report
+
+![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Part 1: background]]
+
+![[01JFD3Q8ZK7W2N5V9XGMRT4B6D#Results|Part 2: results only]]
+```
+
+A **note embed** shows another note, or one section of it, inside this note as if its text were written here (transclusion). This helps to write one long text as several notes. The text stays in its own note: the embedding note holds only the embed line, and nothing is copied. Test cases: the `noteEmbeds` section of [`fixtures/links/manifest.json`](../fixtures/links/).
+
+**Syntax.** A note embed is an embed (§6.5) whose inside, read as the inside of a note link (§6.3.1), is an id link: `![[ID|text]]`, `![[ID]]`, `![[ID#heading|text]]`. Its **id**, **anchor** and **text** are those of that link. Title targets do not make note embeds: `![[Reading list]]` is an attachment embed.
+
+- A note embed is a **block note embed** when its line holds nothing else (only spaces and tabs before the `!`, only whitespace after the `]]`), it is indented at most three spaces, and it is paragraph text at the top level of the body: not a heading or table row, and not inside a list item or block quote (also not as a lazy continuation line of one). Only block note embeds show the other note; any other note embed is shown as a link to it.
+- A note embed resolves like an id link (§6.3.4) and counts as a backlink and a graph edge (§6.3.5). It is not one of the note's note links (§6.3.1), never a quote (§6.3.2), and its `[` `]` are not a label.
+
+**Content.** The content of a block note embed whose target resolves with state `ok` is:
+
+- without an anchor, the target's body (the text after its frontmatter block, §3.1);
+- with an anchor, the target's **section** of that heading: take the first heading at the top level of the target's body (ATX or setext; not in a code block, HTML block, list item or block quote) whose title text (§3.5: inline markup removed, trimmed) equals the anchor after trimming, NFC normalization and case folding (as in §6.3.4); the section runs from the start of that heading's first line to the start of the next such heading of the same or a higher level (ATX: as many or fewer `#`; a setext heading with `=` is level 1, with `-` level 2), or to the end of the body;
+- for a target that is a code note (§6), its body as one fenced code block (see flattening); a code note has no sections.
+
+A block note embed is **expanded** (its content shown, printed or flattened in its place) only when all of these hold; otherwise it is shown as a link, with the reason:
+
+1. the target resolves with state `ok` (not missing, ambiguous or trashed, §6.3.4);
+2. with an anchor, a matching heading exists;
+3. the target is neither the note being shown nor a note whose embed is already being expanded around this one (no loops: a note that embeds itself, or `A` → `B` → `A`, shows the inner embed as a link);
+4. its **depth** is at most 5: an embed in the note being shown has depth 1, an embed in that embed's content depth 2, and so on;
+5. fewer than 500 embeds have been expanded for the note being shown, counted in text order, where an embed's content is expanded before the embeds after it.
+
+These rules are the same for showing, printing and flattening, so all three agree.
+
+**Editing.** Changing the shown content changes the target's file, never the embedding note (as in the merge view, §6.3.7). Postapad may show the content read-only with a command to open the target; checking a checkbox or resolving a label in the content changes the target (§6.1, §6.2, §6.4). Removing or editing the embed line never changes or deletes the target. Postapad writes a note embed only by command (embed a note; turn a note link that is alone on its line into a note embed by adding `!`, or back by removing it); its text follows the link writing rules (§6.3.3).
+
+**Flattening.** Exporting or printing a note "with embedded notes" uses its **flattened** body: each expanded block note embed replaced by its content, so the result reads as one document. Flattening gives a new text; it never changes a stored file.
+
+1. The **result line ending** is the first line ending in the body of the note being flattened (the outermost one), or LF if it has none. It is used at every depth.
+2. The content is first flattened itself by these rules (depth, loop path and count continue from the embed; the line before and after in step 4 are those of the content's own note). Then its leading and trailing blank lines are dropped and each of its line endings becomes the result line ending, so it does not end with a line ending. If nothing is left, the content is **empty**.
+3. The content of a code note is a fence of backticks, one longer than the longest run of backticks in its body and at least three, followed by the note's language id when `code` is a string; the result line ending; the body with its line endings changed to the result line ending and its trailing line endings and blank lines dropped; the result line ending; the same fence.
+4. The embed's line is replaced, from the start of the line through its line ending (or to the end of the body if it has none), by: the result line ending when the line before exists, is not blank and is not itself an expanded embed line (so a blank line separates them); the content; the result line ending when the embed line had a line ending; and one more result line ending when the line after exists and is not blank. When the content is empty, the line and its line ending are removed and nothing is added.
+5. Embeds that are not expanded stay as written. Every other byte of the body is kept.
+
+Heading levels of the content are kept as written.
+
+### 6.7 Dates: due and start
+
+```markdown
+- [ ] send the draft 📅 2026-12-10
+- [ ] prepare the slides 🛫 2026-12-07 📅 2026-12-11T17:00:00+09:00
+- [x] book the room 📅 2026-12-05 ✅ 2026-12-04T18:20:11+09:00
+[긴급] call the bank about the card 📅 2026-12-08
+## Release 1.0 🛫 2026-12-01 📅 2026-12-20
+```
+
+A **date mark** at the end of a line gives that line a due date (`📅`) or a start date (`🛫`); task tools in other apps use the same signs. A whole note gets them with the `due` and `start` keys (§3.3). Like stamps (§6.4), date marks are ordinary text: other apps show them as written. This convention was added within format version 1 (§7); Postapad never adds a date mark on its own. The one visible effect on older files is that text with the syntax of a date mark is left out of the derived title (§3.5). Test cases: the `dates` section of [`fixtures/format/manifest.json`](../fixtures/format/README.md).
+
+**Syntax.** A date mark is, on one line:
+
+1. one or more spaces or tabs: all of the spaces and tabs before the sign, so a date mark starts at the start of the line or after a character that is neither,
+2. a **sign**: `📅` (U+1F4C5, due) or `🛫` (U+1F6EB, start), optionally followed by U+FE0F,
+3. one or more spaces or tabs,
+4. a time, as in a stamp (§6.4 steps 4 and 5): a date or a date-time, followed by the end of the line or by a character that is not an ASCII letter or digit.
+
+Text inside a code span is never a date mark.
+
+**Which lines.** Date marks count on the lines of paragraphs, headings and list items, also inside block quotes. They do not count in code blocks, HTML blocks, table rows, the frontmatter or a code note (§6). On such a line:
+
+- The **tail** is as for checking (§6.4): the line's trailing spaces and tabs, or, when there are none and the line ends in an odd number of backslashes, the last backslash and the spaces and tabs before it.
+- The **end stamp** is a stamp (§6.4 syntax) that ends where the tail starts and does not start right after `~~`, if there is one. The **mark position** is the start of the end stamp, or else the start of the tail.
+- The **date run** is found from the mark position leftwards: the date mark that ends exactly there, then the date mark that ends exactly where that one starts, and so on. It stops when no date mark ends there, or before a date mark whose sign is already in the run.
+- The line's **due** is the time of the `📅` mark of its date run, its **start** the time of the `🛫` mark; without such a mark it has none. Every other date mark is text: one followed by other text, or a second mark of the same sign further left.
+
+A line with a due or a start is a **dated line**. When it is the first line of a task list item, its dates are the task's; otherwise they are the line's (with the labels on it, or the section of a heading). A note's own dates are its `start` and `due` keys.
+
+**Times.** A date (`2026-12-10`) is a whole calendar day in the reader's time zone: due on the 10th is due until the end of the 10th wherever the reader is. A date-time names one instant (its offset says where it was written) and is shown in the reader's time zone. A time that is not a real date or date-time (the calendar rule of §3.3, for example `2026-02-30`) stays as written and gives no date: the mark still belongs to the date run, but the line has no due (or start) from it.
+
+**Writing.** Only commands that set, change or clear a date (a date picker, moving an item in a calendar) write date marks. Typing, loading, saving, scanning and switching modes never do.
+
+- Setting the due of a line that has one replaces only its time text. Otherwise a space, `📅`, a space and the time are inserted at the mark position. Setting the start replaces only its time text, or inserts a space, `🛫`, a space and the time right before the line's due mark if it has one, else at the mark position. So a checked task keeps its stamp last: `- [x] a ✅ <time>` gets `- [x] a 📅 2026-12-10 ✅ <time>`.
+- The time written is a date (the day picked) or, when a time of day is picked, a date-time written as in §3.3 (whole seconds, the device's offset at that instant).
+- Clearing removes the mark from its first space or tab to the end of its time.
+- A date mark is written, replaced or removed only if the result reads back with the line's due and start as intended, and every other line's dates and every checkbox and label (state and stamp, §6.4) unchanged. Otherwise nothing changes.
+- Checking a task with a due puts the stamp after the date run (§6.4): `- [ ] a 📅 2026-12-10` checked gives `- [x] a 📅 2026-12-10 ✅ <time>`.
+- `start` and `due` in the frontmatter are written by §3.4.
+
+**Display.** In the formatted and full-WYSIWYG modes Postapad may draw a date mark as a short date in the device's language and time zone; the file keeps the text as written. Deleting a drawn mark deletes the whole mark, from its first space or tab to the end of its time. Reminders, overdue indicators and calendar views are device features: nothing about them is stored in notes.
+
+### 6.8 Other
+
+Version 1 gives no special meaning to any other syntax. In particular, other task-tool fields such as recurrence (`🔁 every week`), scheduled (`⏳`) and priority signs are text.
 
 ## 7. Versioning
 
@@ -527,7 +621,9 @@ Version 1 gives no special meaning to any other syntax.
 - ` ✅ 2026-12-05T14:02:11+09:00` at the end of a done task line, or right after a resolved label `~~[name]~~`, records when it was checked or resolved (§6.4). Keep it when editing. When you check a box or resolve a label you may add one with the current time; when you uncheck or unresolve, remove that item's stamp too.
 - `[[ID|text]]` links to the note whose `id` is `ID`; the text is only a label for readers. To link to a note, write its id, never its file name. Keep links and their ids as they are when editing; do not "fix" a link by replacing the id with a title. `[[Some title]]` is a weaker link by title.
 - A block quote that starts with a line holding only `[[ID|title]]` quotes that note; the text after the quote is a comment on it.
-- `![[name]]` (with `!`) is not a link: it shows the note's attached file `attachments/<note id>/<name>` inside the note. Keep it as written; deleting the line does not delete the file. To edit the embedded text, edit that file.
+- `![[name]]` (with `!` and a file name) is not a link: it shows the note's attached file `attachments/<note id>/<name>` inside the note. Keep it as written; deleting the line does not delete the file. To edit the embedded text, edit that file.
+- `![[ID|text]]` (with `!` and a note id) on a line of its own shows the note with that `id` (or, with `#heading`, that section) here, as if its text were written in this place (§6.6). Its text is not in this file: to change it, edit the note with that id. To read the whole document, read the embedded notes in place of these lines.
+- ` 📅 2026-12-10` and ` 🛫 2026-12-07` at the end of a line give it a due and a start date (§6.7); the keys `due` and `start` do so for a whole note. A date without a time is a whole day in the reader's time zone. Keep them when editing; to change a date, change only its text, and keep a ` ✅ …` stamp after them.
 - The folder a file is in is its group; there is no group key.
 - `.postapad/labels.json` lists the label names (§5.4). When editing it, keep members you do not understand and the order of entries; never delete it to "fix" it.
 
@@ -540,8 +636,10 @@ Version 1 gives no special meaning to any other syntax.
 - The title part of a file name is cut at 100 bytes; very long titles are only fully visible in the note itself.
 - Resolve stamps (§6.4): a task line that ends in `~~` gets no stamp when checked; text typed after a checkbox stamp turns the stamp into ordinary text, because it must end the line; a stamp records only the last check or resolve, not earlier ones.
 - Embeds (§6.5): other apps show `![[name]]` as text or, like Obsidian, look the name up in the whole vault instead of the note's own `attachments/<note id>/` folder. An embedded text file is edited as a whole file; two devices editing the same attachment at once keep the last save.
+- Note embeds (§6.6): other apps show `![[ID|text]]` as text or, like Obsidian, as a missing file, because they look embeds up by file name; export with embedded notes for a self-contained file. Title targets (`![[Some title]]`) are attachment embeds, not note embeds. Heading levels of embedded content are not adjusted. An unclosed code fence at the end of embedded content runs on in a flattened text.
+- Dates (§6.7): only date marks at the very end of a line count, so text typed after them turns them into plain text; dates on a later line of a task list item belong to that line, not to the task; recurrence and other task-tool fields are text, so checking a recurring task does not create the next one.
 - Links (§6.3): title links break when the target's title changes; relative Markdown links to files (`[x](other.md)`) and bare e-mail addresses are not followed; a note link in the first line of a note is part of its derived title as written.
 
 ## Appendix A. Test corpus
 
-Machine-readable cases for this document live in `fixtures/format/`, for `.postapad/labels.json` (§5.4) in `fixtures/labels/`, and for links (§6.3) and embeds (§6.5) in `fixtures/links/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name, collision and resolve-stamp (§6.4, in `stamps/`) cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.
+Machine-readable cases for this document live in `fixtures/format/`, for `.postapad/labels.json` (§5.4) in `fixtures/labels/`, and for links (§6.3) and embeds (§6.5, §6.6) in `fixtures/links/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name, collision, resolve-stamp (§6.4, in `stamps/`) and date (§6.7, the `dates` section) cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. The links manifest has a `noteEmbeds` section for §6.6. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.

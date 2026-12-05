@@ -328,6 +328,41 @@ export function checkLinksCorpus(repoRoot) {
     }
   }
   for (const o of manifest.openable) addId(`openable/${o.id}`);
+  const noteEmbeds = manifest.noteEmbeds;
+  if (noteEmbeds) {
+    for (const c of noteEmbeds.scan) {
+      const label = `links noteEmbeds/scan/${c.id}`;
+      addId(`noteEmbeds/scan/${c.id}`);
+      for (const [kind, items] of [
+        ["noteEmbeds", c.noteEmbeds],
+        ["embeds", c.embeds],
+      ]) {
+        let prev = -1;
+        items.forEach((it, i) => {
+          if (it.from <= prev) problems.push(`${label}: ${kind}[${i}] is not in body order`);
+          prev = it.from;
+          if (c.body.slice(it.from, it.to) !== it.raw)
+            problems.push(
+              `${label}: ${kind}[${i}].raw is not the body text at ${it.from}..${it.to}`,
+            );
+          if (!it.raw.startsWith("![[")) problems.push(`${label}: ${kind}[${i}] is not at a ![[`);
+        });
+      }
+    }
+    for (const w of noteEmbeds.attachmentWrites) {
+      addId(`noteEmbeds/attachmentWrites/${w.id}`);
+      if (!w.embed.startsWith("![[") || !w.embed.endsWith("]]"))
+        problems.push(`links noteEmbeds/attachmentWrites/${w.id}: embed must be ![[...]]`);
+    }
+    for (const t of noteEmbeds.titles) addId(`noteEmbeds/titles/${t.id}`);
+    for (const f of noteEmbeds.flatten) {
+      const label = `links noteEmbeds/flatten/${f.id}`;
+      addId(`noteEmbeds/flatten/${f.id}`);
+      const keys = new Set(f.notes.map((n) => n.key));
+      if (keys.size !== f.notes.length) problems.push(`${label}: duplicate note key`);
+      if (!keys.has(f.root)) problems.push(`${label}: root ${f.root} is not a note`);
+    }
+  }
   for (const rel of listMarkdown(base)) {
     if (!referenced.has(rel)) problems.push(`links/${rel}: not referenced by any case`);
   }
@@ -603,6 +638,59 @@ function checkFormatCorpus(repoRoot) {
       }
     }
     for (const ti of stamps.titles) addId(`stamps/titles/${ti.id}`);
+  }
+
+  const dates = manifest.dates;
+  if (dates) {
+    const linesOf = (body) => body.split(/\r\n|\n|\r/);
+    for (const rd of dates.reads) {
+      const label = `dates/reads/${rd.id}`;
+      addId(label);
+      const lines = linesOf(rd.body);
+      let prev = -1;
+      for (const l of rd.lines) {
+        if (l.line <= prev) problems.push(`${label}: line ${l.line} is not in order`);
+        prev = l.line;
+        if (l.line >= lines.length) {
+          problems.push(`${label}: line ${l.line} out of range`);
+          continue;
+        }
+        if (l.start === null && l.due === null)
+          problems.push(`${label}: line ${l.line} lists neither start nor due`);
+        for (const [sign, time] of [
+          ["\u{1F6EB}", l.start],
+          ["\u{1F4C5}", l.due],
+        ]) {
+          if (time !== null && !(lines[l.line].includes(sign) && lines[l.line].includes(time)))
+            problems.push(`${label}: line ${l.line} has no ${sign} ${time}`);
+        }
+      }
+    }
+    for (const k of dates.keys) {
+      addId(`dates/keys/${k.id}`);
+      if (!k.text.startsWith("---")) problems.push(`dates/keys/${k.id}: text has no frontmatter`);
+    }
+    for (const k of dates.keyEdits) {
+      addId(`dates/keyEdits/${k.id}`);
+      if (!k.text.startsWith("---"))
+        problems.push(`dates/keyEdits/${k.id}: text has no frontmatter`);
+    }
+    for (const ed of dates.edits) {
+      const label = `dates/edits/${ed.id}`;
+      addId(label);
+      const count = linesOf(ed.body).length;
+      for (const op of ed.ops) {
+        if (op.op === "toggleCheckbox") {
+          if (op.index === undefined || op.line !== undefined || op.time !== undefined)
+            problems.push(`${label}: toggleCheckbox takes index (and at) only`);
+        } else if (op.line === undefined || !("time" in op) || op.index !== undefined) {
+          problems.push(`${label}: ${op.op} takes line and time only`);
+        } else if (op.line >= count) {
+          problems.push(`${label}: ${op.op} line ${op.line} out of range`);
+        }
+      }
+    }
+    for (const ti of dates.titles) addId(`dates/titles/${ti.id}`);
   }
 
   for (const rel of listMarkdown(base)) {

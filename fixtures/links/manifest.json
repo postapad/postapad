@@ -1183,5 +1183,624 @@
       ],
       "broken": []
     }
-  ]
+  ],
+  "noteEmbeds": {
+    "status": "pending",
+    "scan": [
+      {
+        "id": "kinds",
+        "purpose": "Note embeds (id target) vs attachment embeds: block at the top level (also inside a paragraph, indented two spaces, trailing spaces), inline, in a list item, quote or heading; lower-case id; anchor and text trimmed; title target and an escaped `#` after a ULID are attachments; code span, escaped `!` and an indented code block are not embeds.",
+        "spec": "6.6",
+        "body": "Intro\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Part 1]]\n  ![[01jfd3q8zk7w2n5v9xgmrt4b6d#Results|Part 2]]  \nText ![[01JFD3Q8ZK7W2N5V9XGMRT4B6C]] inline.\n- ![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|in list]]\n> ![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|in quote]]\n# ![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|in heading]]\n![[notes.txt]]\n![[Reading list]]\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\#2.txt]]\n![[ 01JFD3Q8ZK7W2N5V9XGMRT4B6C # Intro | spaced ]]\n`![[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]`\n\\![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|escaped]]\n\n    ![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|code block]]\n",
+        "noteEmbeds": [
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Part 1]]",
+            "from": 7,
+            "to": 45,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": null,
+            "text": "Part 1",
+            "block": true
+          },
+          {
+            "raw": "![[01jfd3q8zk7w2n5v9xgmrt4b6d#Results|Part 2]]",
+            "from": 48,
+            "to": 94,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "anchor": "Results",
+            "text": "Part 2",
+            "block": true
+          },
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]",
+            "from": 102,
+            "to": 133,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": null,
+            "text": null,
+            "block": false
+          },
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|in list]]",
+            "from": 144,
+            "to": 183,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": null,
+            "text": "in list",
+            "block": false
+          },
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|in quote]]",
+            "from": 186,
+            "to": 226,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": null,
+            "text": "in quote",
+            "block": false
+          },
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|in heading]]",
+            "from": 229,
+            "to": 271,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": null,
+            "text": "in heading",
+            "block": false
+          },
+          {
+            "raw": "![[ 01JFD3Q8ZK7W2N5V9XGMRT4B6C # Intro | spaced ]]",
+            "from": 344,
+            "to": 394,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": "Intro",
+            "text": "spaced",
+            "block": true
+          }
+        ],
+        "embeds": [
+          {
+            "raw": "![[notes.txt]]",
+            "from": 272,
+            "to": 286,
+            "name": "notes.txt",
+            "block": true
+          },
+          {
+            "raw": "![[Reading list]]",
+            "from": 287,
+            "to": 304,
+            "name": "Reading list",
+            "block": true
+          },
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\#2.txt]]",
+            "from": 305,
+            "to": 343,
+            "name": "01JFD3Q8ZK7W2N5V9XGMRT4B6C#2.txt",
+            "block": true
+          }
+        ]
+      },
+      {
+        "id": "containers-crlf",
+        "purpose": "A lazy continuation line of a list item and a table cell (pipe escaped) are not block note embeds; CRLF and a last line without a line ending are.",
+        "spec": "6.6",
+        "body": "- item\r\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|lazy]]\r\n\r\n| a |\r\n| - |\r\n| ![[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\|cell]] |\r\n\r\nend\r\n\r\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]",
+        "noteEmbeds": [
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|lazy]]",
+            "from": 8,
+            "to": 44,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": null,
+            "text": "lazy",
+            "block": false
+          },
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\|cell]]",
+            "from": 64,
+            "to": 101,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "anchor": null,
+            "text": "cell",
+            "block": false
+          },
+          {
+            "raw": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]",
+            "from": 114,
+            "to": 145,
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "anchor": null,
+            "text": null,
+            "block": true
+          }
+        ],
+        "embeds": []
+      }
+    ],
+    "attachmentWrites": [
+      {
+        "id": "ulid-hash",
+        "purpose": "A `#` after a ULID is escaped, so the embed stays an attachment embed.",
+        "spec": "6.5",
+        "name": "01JFD3Q8ZK7W2N5V9XGMRT4B6C#2.txt",
+        "embed": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\#2.txt]]"
+      },
+      {
+        "id": "ulid-space-hash",
+        "purpose": "The part before `#` is trimmed before the ULID test; only the first `#` is escaped.",
+        "spec": "6.5",
+        "name": "01jfd3q8zk7w2n5v9xgmrt4b6c #x#y",
+        "embed": "![[01jfd3q8zk7w2n5v9xgmrt4b6c \\#x#y]]"
+      },
+      {
+        "id": "hash-not-ulid",
+        "purpose": "Other names keep `#` as is.",
+        "spec": "6.5",
+        "name": "notes #1.txt",
+        "embed": "![[notes #1.txt]]"
+      },
+      {
+        "id": "ulid-extension",
+        "purpose": "A ULID followed by an extension is not a ULID: written as is.",
+        "spec": "6.5",
+        "name": "01JFD3Q8ZK7W2N5V9XGMRT4B6C.txt",
+        "embed": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C.txt]]"
+      }
+    ],
+    "titles": [
+      {
+        "id": "text",
+        "purpose": "A note embed counts as its text.",
+        "spec": "3.5",
+        "body": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Part 1]]\n",
+        "title": "Part 1"
+      },
+      {
+        "id": "no-text",
+        "purpose": "Without text, as its id in upper case; the anchor is dropped.",
+        "spec": "3.5",
+        "body": "![[01jfd3q8zk7w2n5v9xgmrt4b6c#Intro]]\n",
+        "title": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+      },
+      {
+        "id": "attachment",
+        "purpose": "An attachment embed counts as its whole name, `#` included.",
+        "spec": "3.5",
+        "body": "![[notes#1.txt]]\n",
+        "title": "notes#1.txt"
+      }
+    ],
+    "flatten": [
+      {
+        "id": "basic",
+        "purpose": "Each block note embed is replaced by the target body without its leading and trailing blank lines.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "# Report\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|Part 1]]\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E|Part 2]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "Background text.\n\n- [ ] check sources\n\n"
+          },
+          {
+            "key": "c",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+            "trashed": false,
+            "code": false,
+            "body": "\n\nResults here.\n"
+          }
+        ],
+        "root": "a",
+        "output": "# Report\n\nBackground text.\n\n- [ ] check sources\n\nResults here.\n"
+      },
+      {
+        "id": "padding",
+        "purpose": "Blank lines are added against non-blank neighbours, one between two expanded embeds.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "Intro line\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E]]\nOutro\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "Bee\n"
+          },
+          {
+            "key": "c",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+            "trashed": false,
+            "code": false,
+            "body": "Sea\n"
+          }
+        ],
+        "root": "a",
+        "output": "Intro line\n\nBee\n\nSea\n\nOutro\n"
+      },
+      {
+        "id": "section",
+        "purpose": "An anchor takes the section up to the next heading of the same or a higher level; case folded.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6D#results|r]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "# Report\n\nIntro.\n\n## Method\n\nM.\n\n## Results\n\nR1.\n\n### Detail\n\nD.\n\n## Next\n\nN.\n"
+          }
+        ],
+        "root": "a",
+        "output": "## Results\n\nR1.\n\n### Detail\n\nD.\n"
+      },
+      {
+        "id": "section-setext",
+        "purpose": "Setext headings: `=` is level 1, `-` level 2.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6D#Part]]\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D#Title]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "Title\n=====\n\nA\n\nPart\n----\n\nP\n\nOther\n=====\n\nO\n"
+          }
+        ],
+        "root": "a",
+        "output": "Part\n----\n\nP\n\nTitle\n=====\n\nA\n\nPart\n----\n\nP\n"
+      },
+      {
+        "id": "section-missing",
+        "purpose": "No matching heading: not expanded.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6D#Nope|x]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "# Yes\n"
+          }
+        ],
+        "root": "a",
+        "output": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6D#Nope|x]]\n"
+      },
+      {
+        "id": "loop",
+        "purpose": "A note on the expansion path is not expanded again.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "A1\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "B1\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]\n"
+          }
+        ],
+        "root": "a",
+        "output": "A1\n\nB1\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]\n"
+      },
+      {
+        "id": "self",
+        "purpose": "A note that embeds itself shows the embed as written.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "x\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C#x]]\n"
+          }
+        ],
+        "root": "a",
+        "output": "x\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C#x]]\n"
+      },
+      {
+        "id": "depth",
+        "purpose": "Depth 5 is the last expanded level.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "A\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "B\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E]]\n"
+          },
+          {
+            "key": "c",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+            "trashed": false,
+            "code": false,
+            "body": "C\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6F]]\n"
+          },
+          {
+            "key": "d",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6F",
+            "trashed": false,
+            "code": false,
+            "body": "D\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6G]]\n"
+          },
+          {
+            "key": "e",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6G",
+            "trashed": false,
+            "code": false,
+            "body": "E\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6H]]\n"
+          },
+          {
+            "key": "f",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6H",
+            "trashed": false,
+            "code": false,
+            "body": "F\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6J]]\n"
+          },
+          {
+            "key": "g",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6J",
+            "trashed": false,
+            "code": false,
+            "body": "G\n"
+          }
+        ],
+        "root": "a",
+        "output": "A\n\nB\n\nC\n\nD\n\nE\n\nF\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6J]]\n"
+      },
+      {
+        "id": "targets",
+        "purpose": "Missing, trashed and ambiguous (duplicate id) targets are not expanded.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6Z]]\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E]]\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6F]]\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|x]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "Fine.\n"
+          },
+          {
+            "key": "c",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+            "trashed": true,
+            "code": false,
+            "body": "Trashed.\n"
+          },
+          {
+            "key": "d1",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6F",
+            "trashed": false,
+            "code": false,
+            "body": "One.\n"
+          },
+          {
+            "key": "d2",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6F",
+            "trashed": false,
+            "code": false,
+            "body": "Two.\n"
+          }
+        ],
+        "root": "a",
+        "output": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6Z]]\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E]]\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6F]]\n\nFine.\n"
+      },
+      {
+        "id": "line-endings",
+        "purpose": "Content takes the root body's first line ending; a last embed line without a line ending gets none.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "Start\r\n\r\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\r\nEnd\r\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E]]"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "one\ntwo\rthree\r\n\r\n"
+          },
+          {
+            "key": "c",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+            "trashed": false,
+            "code": false,
+            "body": "last\n"
+          }
+        ],
+        "root": "a",
+        "output": "Start\r\n\r\none\r\ntwo\r\nthree\r\n\r\nEnd\r\n\r\nlast"
+      },
+      {
+        "id": "nested-line-endings",
+        "purpose": "Nested content is flattened with its own neighbours and the root's line ending.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\r\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "b\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E]]\n"
+          },
+          {
+            "key": "c",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+            "trashed": false,
+            "code": false,
+            "body": "c\n"
+          }
+        ],
+        "root": "a",
+        "output": "b\r\n\r\nc\r\n"
+      },
+      {
+        "id": "code-notes",
+        "purpose": "A code note becomes one fenced block, the fence one longer than its longest backtick run; with `code: true` no language; a code note has no sections.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "Code:\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E]]\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E#a]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": "python",
+            "body": "print(1)\n```\nx = '``'\n\n"
+          },
+          {
+            "key": "c",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+            "trashed": false,
+            "code": true,
+            "body": "a\n"
+          }
+        ],
+        "root": "a",
+        "output": "Code:\n\n````python\nprint(1)\n```\nx = '``'\n````\n\n```\na\n```\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6E#a]]\n"
+      },
+      {
+        "id": "not-block",
+        "purpose": "Inline, list, quote and lazy-continuation note embeds stay as written.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "See ![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|inline]] here.\n- ![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|list]]\n> ![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|quote]]\n\n- item\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|lazy]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "x\n"
+          }
+        ],
+        "root": "a",
+        "output": "See ![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|inline]] here.\n- ![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|list]]\n> ![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|quote]]\n\n- item\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D|lazy]]\n"
+      },
+      {
+        "id": "empty",
+        "purpose": "Empty content removes the embed line and adds nothing.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "Before\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\nAfter\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "\n  \n"
+          }
+        ],
+        "root": "a",
+        "output": "Before\nAfter\n"
+      },
+      {
+        "id": "twice",
+        "purpose": "The same note may be expanded twice when it is not on the path.",
+        "spec": "6.6",
+        "notes": [
+          {
+            "key": "a",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+            "trashed": false,
+            "code": false,
+            "body": "![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6D]]\n"
+          },
+          {
+            "key": "b",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+            "trashed": false,
+            "code": false,
+            "body": "Same\n"
+          }
+        ],
+        "root": "a",
+        "output": "Same\n\nSame\n"
+      }
+    ]
+  }
 }
