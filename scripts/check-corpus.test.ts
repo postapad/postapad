@@ -14,9 +14,8 @@ function copyCorpus(): { root: string; base: string } {
   tempDirs.push(root);
   const base = join(root, "fixtures", "format");
   cpSync(join(repoRoot, "fixtures", "format"), base, { recursive: true });
-  cpSync(join(repoRoot, "fixtures", "labels"), join(root, "fixtures", "labels"), {
-    recursive: true,
-  });
+  for (const dir of ["labels", "links"])
+    cpSync(join(repoRoot, "fixtures", dir), join(root, "fixtures", dir), { recursive: true });
   return { root, base };
 }
 

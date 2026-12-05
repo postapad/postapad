@@ -103,9 +103,15 @@ pub fn find_label_matches<S: AsRef<str>>(body: &str, label_set: &[S]) -> Vec<Lab
             defs.contains(&ref_key(if ref_text.is_empty() { own } else { ref_text }))
         };
         let links: Vec<&BracketPair> = brackets.iter().filter(|b| is_link(b)).collect();
+        // `[name]` directly wrapped by another pair, as in `[[name]]`, is a note link, not a label.
+        let wrapped = |b: &BracketPair| -> bool {
+            brackets
+                .iter()
+                .any(|o| o.open + 1 == b.open && o.close == b.close + 1)
+        };
         for b in brackets {
             let inside = &s[b.open + 1..b.close];
-            if b.image || inside.contains('[') {
+            if b.image || inside.contains('[') || wrapped(b) {
                 continue;
             }
             let Some(name) = by_nfc.get(&nfc(inside)) else {
@@ -167,6 +173,13 @@ mod tests {
     fn skips_code_links_images() {
         let body = "`[idea]` [idea](x) ![idea](y) \\[idea]\n\n```\n[idea]\n```\n";
         assert!(find_labels(body, &SET).is_empty());
+    }
+
+    #[test]
+    fn note_links_are_not_labels() {
+        let body = "[[중요]] [중요] [x [중요]] \\[[중요]]";
+        let from: Vec<usize> = find_labels(body, &SET).iter().map(|l| l.from).collect();
+        assert_eq!(from, vec![11, 23, 35]);
     }
 
     #[test]

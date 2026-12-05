@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-05",
+    "en": "Reads links between notes: [[id|text]] links to a note by its id (renaming a note never breaks it), [[title]] links from other apps, quotes of a note, and ordinary web links, with a rule for which web links may be opened (only http, https and mailto). Writes id links safely, also inside tables. [[name]] is now a note link rather than the label [name]. No other visible change in the app yet.",
+    "ko": "노트 사이의 링크를 읽습니다. [[id|텍스트]]는 노트의 id로 노트를 가리키므로 노트 이름을 바꿔도 끊어지지 않고, 다른 앱에서 쓴 [[제목]] 링크, 노트 인용, 일반 웹 링크도 읽으며, 열 수 있는 웹 링크를 http, https, mailto로만 제한하는 규칙을 둡니다. 표 안에서도 id 링크를 안전하게 씁니다. 이제 [[이름]]은 라벨 [이름]이 아니라 노트 링크입니다. 그 밖에 앱에서 보이는 변화는 아직 없습니다."
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-05",
     "en": "Storage can now move a whole group to the trash in one step (every note inside keeps its text, attachments and folder, and the folders are removed), and a topic index counts the notes per topic. Both are available to the app; no visible change by itself.",

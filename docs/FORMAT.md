@@ -303,18 +303,111 @@ GFM task list items: `- [ ] open`, `- [x] done` (`[X]` also counts as done). Tog
 ### 6.2 Labels
 
 - A **label** is `[name]` where `name` exactly matches (after NFC normalization) a label defined in the vault's label set (`.postapad/labels.json`, §5.4). Other bracketed text is just text.
-- Not a label: text in code spans or code blocks; link text or link references (`[text](url)`, `[text][ref]`, `[text]` when a link reference definition `[text]: ...` exists); images; task list markers (`[ ]`, `[x]`); escaped brackets (`\[name]`).
+- Not a label: text in code spans or code blocks; link text or link references (`[text](url)`, `[text][ref]`, `[text]` when a link reference definition `[text]: ...` exists); images; task list markers (`[ ]`, `[x]`); escaped brackets (`\[name]`); a bracket pair directly inside another one, as in the note link `[[name]]` (§6.3).
 - A label is **resolved** when it is inside GFM strikethrough. Resolving writes exactly `~~[name]~~`; unresolving removes that `~~` pair only when it wraps exactly the label. Resolving never deletes the label or the note.
 - Example (with labels `중요` and `긴급` defined): `[중요]` is an open label, `~~[긴급]~~` a resolved one, `[maybe]` is plain text.
 
-### 6.3 Other
+### 6.3 Links (link convention 1)
 
-Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` is plain text in version 1.
+Notes link to notes with `[[...]]` and to web pages with ordinary Markdown links. This section has its own number, the **link convention**, so tools can say which rules they follow. It was added within format version 1 (§7): it only gives meaning to text, and nothing in it makes Postapad rewrite a file on its own. Before it, `[[...]]` was plain text; the one visible effect on older files is that `[[name]]` is no longer read as the label `[name]` (§6.2).
+
+Test cases: [`fixtures/links/`](../fixtures/links/) (§6.3.1–6.3.3, 6.3.6) and `note-links.md` in [`fixtures/format/`](../fixtures/format/README.md) (labels).
+
+#### 6.3.1 Note links
+
+```markdown
+[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Shopping ideas]]     id link with display text (what Postapad writes)
+[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]                    id link; the target's current title is shown
+[[01JFD3Q8ZK7W2N5V9XGMRT4B6C#Weekend|the plan]]   id link to a heading
+[[Reading list]]                                  title link (written by hand or by another app)
+```
+
+**Syntax.** A note link is `[[`, the *inside*, and the first following `]]`:
+
+- The inside has no line break and no `[` or `]` unless escaped with a backslash (`\[`, `\]`). Otherwise the text is not a link (for example `[[a]b]]`, `[[a[b]]`, a `[[` with no `]]` on the same line). The opening `[[` must not be escaped: `\[[x]]` is text.
+- A backslash before ASCII punctuation escapes it (CommonMark); other backslashes are literal.
+- The inside is split at its first unescaped `|`: before it is the **target part**, after it the **text**. The target part is split at its first unescaped `#`: before it is the **target**, after it the **anchor**. Each part has its escapes removed and is trimmed (whitespace as in Terms). An empty text or anchor counts as absent. An empty target means the text is not a link (`[[]]`, `[[ |x]]`, `[[#heading]]`).
+- A target that is a ULID (§4, any case) makes an **id link**; its id is compared case-insensitively and written upper case. Any other target makes a **title link**.
+- The scan goes left to right. A code span that starts before `[[` hides the link; inside a link, backticks are plain characters. `[[[x]]]` is `[` + the link `[[x]]` + `]`; `![[x]]` is `!` + a link (the `!` has no meaning in this convention).
+- In a GFM table row, every `\|` is read as `|` before anything else (as GFM does), so `[[ID\|text]]` in a cell is a link with text.
+
+**Where.** Note links count in paragraphs, headings, list and task items, block quotes and table cells. They do not count in code spans, code blocks (an unclosed fence runs to the end of the note), HTML blocks, autolinks or link destinations.
+
+#### 6.3.2 Quotes
+
+A **quote** of a note is a block quote whose first line holds exactly one note link and nothing else; the following lines of the block quote are the quoted text. A comment on the quote is ordinary text after it.
+
+```markdown
+> [[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Shopping ideas]]
+> - [ ] light bulbs
+> coffee filters
+
+Both are on sale this week.
+```
+
+- The first line starts with up to three spaces and `>` (also `>>`), and the line before it is absent or does not start that way. The block quote ends before the next line that does not start with up to three spaces and `>`.
+- The quoted text is the lines after the first with one `>` (and one following space) removed. It is a copy: Postapad never writes into the quoted note. To show where the passage is, Postapad looks for the quoted text in the target's body; if it is no longer there, the quote is shown as changed in the source, never deleted or rewritten.
+- A link elsewhere in a block quote is an ordinary link.
+
+#### 6.3.3 Writing links
+
+Postapad writes only id links. Autocomplete, the quote command and "copy link" write `[[ID|text]]` with the id upper case and the target's display title (§3.5) at that moment as text.
+
+- The text and the anchor are trimmed; each line break (CR LF, LF, CR, U+0085, U+2028, U+2029) becomes one space. Then `\`, `[`, `]`, backtick and `<` are escaped with a backslash; in the anchor also `|` and `#`. Empty text gives `[[ID]]`.
+- In a GFM table row every `|` of the link, the separator included, gets one more backslash (`[[ID\|a\|b]]`), because the table reads `\|` as `|` first.
+- A quote is written `> ` + the link, then each quoted line as `> line` (`>` for an empty line), with the note's line ending (§2.2), then a blank line before the comment.
+- Converting a title link into an id link is an explicit user command that rewrites only that link.
+
+#### 6.3.4 Resolving links, renaming and deleting
+
+These rules are for apps; they never change a file.
+
+- An **id link** resolves to the note whose `id` matches. A **title link** resolves to the notes whose display title (§3.5) matches after trimming, NFC normalization and case folding (the topic rule, §3.3). Unadopted notes (§4) can be the target of title links only.
+- State: `ok` when exactly one note outside the trash matches; `ambiguous` when several do (a duplicate id, §4, or a shared title): the user picks; `trashed` when the only matches are in the trash: shown struck through, opening offers to restore; `missing` otherwise: shown as a broken link.
+- An anchor names a heading of the target, compared like titles; when no heading matches, the note opens at the top.
+- **Rename.** Changing a title, file name or group never changes any link: id links keep working, title links may stop resolving (they are for compatibility). The text of a link is kept as written; when it differs from the target's current title, Postapad may show the current title next to it. Postapad never rewrites other notes because of a rename. It may offer a command that updates, in the notes the user confirms, the text of links to that note whose text equals the old title.
+- **Delete.** A note moved to the trash keeps every link that points to it and every link it holds; links to it become `trashed` and work again after a restore. Postapad never removes a link implicitly.
+- Following a link opens the note inside Postapad. Links never navigate the app window (§6.3.6).
+
+#### 6.3.5 Backlinks
+
+The **backlinks** of a note are the note links in other notes outside the trash that resolve to it with state `ok` (a note's links to itself are not backlinks; a title link counts only when it resolves to exactly one note). Like the topic index, the backlink index is derived from note text in memory: it is never written into notes or vault files and can be rebuilt at any time. Each backlink carries the linking note, the link's offsets and its line, so the context can be shown. The link graph (notes as nodes, `ok` links as edges) is derived the same way.
+
+#### 6.3.6 URL links
+
+Links to web pages are ordinary Markdown; this convention adds no syntax for them. Postapad recognizes:
+
+| Kind | Example | URL to open |
+| --- | --- | --- |
+| inline link or image | `[site](https://example.com)`, `![logo](https://example.com/a.png)` | the destination (`<...>` removed, backslash escapes removed) |
+| autolink | `<https://example.com>`, `<me@example.com>` | as written; an email gets `mailto:` |
+| bare URL (GFM) | `https://example.com/x`, `www.example.com` | as written; `www.` gets `http://` |
+| reference definition | `[ref]: https://example.com` | the destination |
+
+- Inline links follow CommonMark: the destination may be `<...>` or a run without spaces with balanced parentheses, optionally followed by a title; a link cannot contain another link, while a note link inside link text is kept.
+- A bare URL starts at the start of a line or after whitespace, `*`, `_`, `~` or `(`; it is `http://` or `https://` (any case) or `www.`, then a domain of at least two dot-separated parts (ASCII letters and digits, `-`, `_` and non-ASCII characters other than whitespace; the last two parts non-empty and without `_`), up to whitespace, `<`, a backtick or the start of another link. Trailing `?` `!` `.` `,` `:` `*` `_` `~` `'` `"`, an unmatched `)` and an entity-like `&name;` are not part of it. E-mail addresses without `<>` are not links in this convention.
+- Nothing in code spans, code blocks or HTML blocks is a link.
+
+**Opening.** A URL may be opened only if it starts with `http://`, `https://` or `mailto:` (any case) and has no control character; anything else (`javascript:`, `data:`, `file:`, relative paths such as `other.md`) is shown as text with its URL visible and cannot be opened. An opened URL always goes outside the app: a new browser tab without access to the app (`noopener`, `noreferrer`) on the web, the system browser on desktop. A click on a link inside a note never navigates the app window.
+
+**No requests.** Postapad does not fetch anything a note points to: no page titles, previews, icons or remote images. A remote image is shown as a link. Fetching a link preview, if ever offered, is opt-in, off by default and listed in [SECURITY.md](SECURITY.md).
+
+#### 6.3.7 Split and merge views (informative)
+
+Split and merge are **views**; they add no syntax and never change files.
+
+- **Split view** shows one note as several parts, cut before each heading up to a chosen level (outside code blocks). Editing a part edits that range of the one file.
+- **Merge view** shows several notes as one scrolling document, in the order of a selection or of the note links of one note. Each part stays its own file and an edit is saved to that file. Which notes are merged is device-local view state, never stored in notes.
+
+### 6.4 Other
+
+Version 1 gives no special meaning to any other syntax.
 
 ## 7. Versioning
 
 - The format version is the frontmatter `postapad` key. This document is version **1**. A file without the key is read as version 1.
 - **No version change** for: new optional keys, new color or shape names, new optional body conventions that do not change the meaning of existing text. Older readers keep the unknown keys, so files stay safe.
+- A body convention with its own number, such as the link convention (§6.3), raises that number when its rules change incompatibly; the format version stays unless file bytes or round-trip rules are affected.
 - **New version** for anything that changes the meaning or syntax of existing keys or text, or the round-trip rules.
 - A reader that sees a higher version than it supports, or a `postapad` value that is not a positive integer, **must** open the file read-only and never rewrite it. (This overrides the "invalid value behaves as absent" rule of §3.3 for this key.)
 - Postapad writes `postapad: 1` when it adopts or creates a note. It never lowers a version.
@@ -328,6 +421,8 @@ Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` i
 - Keep the file's line endings (CRLF stays CRLF) and do not normalize whitespace or Unicode.
 - `[name]` may be a label (a tag inside text, often Korean such as `[중요]` "important" or `[긴급]` "urgent"). `~~[name]~~` means the label was resolved; it is still part of the note. To resolve a label, wrap it in `~~`; never delete it.
 - `- [ ]` / `- [x]` are open / done checkboxes.
+- `[[ID|text]]` links to the note whose `id` is `ID`; the text is only a label for readers. To link to a note, write its id, never its file name. Keep links and their ids as they are when editing; do not "fix" a link by replacing the id with a title. `[[Some title]]` is a weaker link by title.
+- A block quote that starts with a line holding only `[[ID|title]]` quotes that note; the text after the quote is a comment on it.
 - The folder a file is in is its group; there is no group key.
 - `.postapad/labels.json` lists the label names (§5.4). When editing it, keep members you do not understand and the order of entries; never delete it to "fix" it.
 
@@ -338,7 +433,8 @@ Version 1 gives no special meaning to any other syntax. Text such as `[[...]]` i
 - A YAML document-end marker `...` does not close the frontmatter; a `...` line inside it makes the frontmatter invalid (§3.2).
 - Postapad reads a YAML subset (§3.2): rarer valid YAML layouts are treated as invalid frontmatter, which is kept but not adopted or edited.
 - File names are cut at 100 bytes; very long titles are only fully visible in the note itself.
+- Links (§6.3): title links break when the target's title changes; relative Markdown links to files (`[x](other.md)`) and bare e-mail addresses are not followed; a note link in the first line of a note is part of its derived title as written.
 
 ## Appendix A. Test corpus
 
-Machine-readable cases for this document live in `fixtures/format/` and, for `.postapad/labels.json` (§5.4), in `fixtures/labels/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name and collision cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.
+Machine-readable cases for this document live in `fixtures/format/`, for `.postapad/labels.json` (§5.4) in `fixtures/labels/`, and for links (§6.3) in `fixtures/links/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name and collision cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.

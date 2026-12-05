@@ -1,0 +1,145 @@
+// Link model types (docs/FORMAT.md §6.3, link convention 1): note links `[[target|text]]`,
+// URL links (standard Markdown), quotes, and the derived backlink index contract.
+// Pure TypeScript: no DOM, Node or Electron APIs.
+
+import type { Ulid } from "../format/types";
+
+/** Version of the link convention described in FORMAT.md §6.3. */
+export const LINK_CONVENTION_VERSION = 1;
+
+/** What a note link points at. */
+export type NoteLinkTarget =
+  /** Target is a ULID: identity (rename-safe). `id` is upper case. */
+  | { readonly kind: "id"; readonly id: Ulid }
+  /** Any other target: matched against display titles (compatibility; not rename-safe). */
+  | { readonly kind: "title"; readonly title: string };
+
+/** One `[[...]]` occurrence in a note body. */
+export interface NoteLink {
+  /** UTF-16 offset of the first `[` in the body. */
+  readonly from: number;
+  /** UTF-16 offset just after the closing `]]`. */
+  readonly to: number;
+  readonly target: NoteLinkTarget;
+  /** Text after `#` in the target part, unescaped and trimmed; `null` when absent or empty. */
+  readonly anchor: string | null;
+  /** Display text after the separator, unescaped and trimmed; `null` when absent or empty. */
+  readonly text: string | null;
+  /** True when the link is the whole first line of a block quote (a quote of the target). */
+  readonly quote: boolean;
+}
+
+/** How a URL link is written. */
+export type UrlLinkKind =
+  /** `[text](url)` or `![alt](url)`. */
+  | "inline"
+  /** `<scheme:...>` or `<user@example.com>`. */
+  | "autolink"
+  /** A bare `https://...`, `http://...` or `www....` in text (GFM autolink). */
+  | "bare"
+  /** A link reference definition line `[label]: url`. */
+  | "definition";
+
+/** One URL link occurrence in a note body. */
+export interface UrlLink {
+  /** UTF-16 offset of the construct start in the body (`!` of an image, `[`, `<` or the URL). */
+  readonly from: number;
+  /** UTF-16 offset just after the construct. */
+  readonly to: number;
+  readonly kind: UrlLinkKind;
+  /** Destination as written, without `<` `>` around it and with backslash escapes removed. */
+  readonly href: string;
+  /** The URL to open: `href`, `http://` + `href` for `www.`, `mailto:` + `href` for an email autolink. */
+  readonly url: string;
+  /** `![alt](url)`: an image. Postapad never loads a remote image by itself. */
+  readonly image: boolean;
+  /** `url` may be opened (outside the app window): `http://`, `https://` or `mailto:`, no control characters. */
+  readonly openable: boolean;
+}
+
+/** A block quote whose first line is a single note link: a quote of that note. */
+export interface QuoteBlock {
+  /** Index of the quote's link in `LinkScan.notes`. */
+  readonly link: number;
+  /** UTF-16 offset of the first quote line in the body. */
+  readonly from: number;
+  /** UTF-16 offset of the end of the last quote line, before its line ending. */
+  readonly to: number;
+  /** The quoted lines after the first, one quote marker (`>` plus one optional space) removed, joined by `\n`. */
+  readonly text: string;
+}
+
+/** Every link of one note body, in body order. */
+export interface LinkScan {
+  readonly notes: readonly NoteLink[];
+  readonly urls: readonly UrlLink[];
+  readonly quotes: readonly QuoteBlock[];
+}
+
+/** Resolution state of a note link (FORMAT.md §6.3.4). */
+export type LinkState =
+  /** Exactly one note outside the trash matches. */
+  | "ok"
+  /** The only matches are in the trash. */
+  | "trashed"
+  /** No note matches. */
+  | "missing"
+  /** Id link: several notes share the id (FORMAT.md §4). Title link: several notes have the title. */
+  | "ambiguous";
+
+/** A note as the backlink index sees it. */
+export interface LinkSource {
+  /** Stable key of the note in the vault: its id, or its vault path when unadopted. */
+  readonly key: string;
+  /** Valid `id`, or `null` for an unadopted note. */
+  readonly id: Ulid | null;
+  /** Display title (FORMAT.md §3.5), used to resolve title links. */
+  readonly title: string;
+  /** In the trash: its own links are not indexed, links to it resolve as `trashed`. */
+  readonly trashed: boolean;
+  /** The note links of its body (`findLinks(body).notes`). */
+  readonly links: readonly NoteLink[];
+}
+
+/** A link from `source` that resolves to the note asked about. */
+export interface Backlink {
+  /** `LinkSource.key` of the linking note. */
+  readonly source: string;
+  readonly link: NoteLink;
+}
+
+/** Result of resolving a link target against the index. */
+export interface Resolution {
+  readonly state: LinkState;
+  /**
+   * Keys of the matching notes outside the trash (several when ambiguous), or of the matching
+   * notes in the trash when `state` is `trashed`; empty when missing. Ascending UTF-16 order.
+   */
+  readonly keys: readonly string[];
+}
+
+/**
+ * In-memory backlink index (FORMAT.md §6.3.5). Derived from note text like the topic index:
+ * never stored, never writes, can be rebuilt at any time. The caller feeds it from the text it
+ * already reads (search index, storage events).
+ */
+export interface BacklinkIndex {
+  /** Adds or replaces one note. Cost proportional to the note's old and new links. */
+  update(source: LinkSource): void;
+  /** Removes a note by key (unknown keys are ignored). */
+  remove(key: string): void;
+  /** Resolves a target as seen from any note. */
+  resolve(target: NoteLinkTarget): Resolution;
+  /**
+   * Links from other notes outside the trash that resolve (state `ok`) to the note with `key`,
+   * ordered by source key, then offset. A note's links to itself are not backlinks.
+   */
+  backlinks(key: string): Backlink[];
+  /** Links of notes outside the trash whose state is not `ok`, ordered by source key, then offset. */
+  broken(): Array<Backlink & { readonly state: Exclude<LinkState, "ok"> }>;
+  /** Number of indexed notes. */
+  readonly size: number;
+}
+
+/** Signature of the factory an implementation exports as `createBacklinkIndex`. */
+export type CreateBacklinkIndex = (sources?: Iterable<LinkSource>) => BacklinkIndex;

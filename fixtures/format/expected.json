@@ -505,6 +505,31 @@
       "invalidKeys": [],
       "readOnly": null,
       "displayTitle": "😀 pair"
+    },
+    {
+      "file": "note-links.md",
+      "purpose": "`[[name]]` is a note link, not a label, also inside strikethrough; a label inside other brackets and after an escaped `[` still counts.",
+      "frontmatter": "valid",
+      "id": "01JFDA0B2C4D6E8F0G2H4J6K8M",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 113,
+        "close": 4,
+        "body": 195
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Labels next to note links: [중요] stays a label.",
+      "labels": [
+        { "name": "중요", "resolved": false },
+        { "name": "idea", "resolved": false },
+        { "name": "긴급", "resolved": false }
+      ]
     }
   ]
 }

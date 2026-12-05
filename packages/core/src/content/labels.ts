@@ -56,8 +56,11 @@ export function findLabelMatches(body: string, labelSet: LabelSet): LabelMatch[]
       return defs.has(refKey(refText === "" ? own : refText));
     };
     const links = brackets.filter(isLink);
+    // `[name]` directly wrapped by another pair, as in `[[name]]`, is a note link (§6.3), not a label.
+    const wrapped = (b: { open: number; close: number }): boolean =>
+      brackets.some((o) => o.open === b.open - 1 && o.close === b.close + 1);
     for (const b of brackets) {
-      if (b.image || s.slice(b.open + 1, b.close).includes("[")) continue;
+      if (b.image || s.slice(b.open + 1, b.close).includes("[") || wrapped(b)) continue;
       const name = byNfc.get(s.slice(b.open + 1, b.close).normalize("NFC"));
       if (name === undefined) continue;
       if (links.some((l) => l.open <= b.open && l.close >= b.close)) continue;

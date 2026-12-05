@@ -2,6 +2,7 @@ export * from "./format/index";
 export * from "./content/index";
 export * from "./storage/index";
 export * from "./vault/index";
+export * from "./links/index";
 
 export function greeting(name: string): string {
   return `Hello ${name}`;

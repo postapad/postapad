@@ -1,0 +1,546 @@
+{
+  "$schema": "./manifest.schema.json",
+  "corpus": "links",
+  "convention": 1,
+  "offsetUnit": "utf16",
+  "scan": [
+    {
+      "id": "basic",
+      "purpose": "Id links (upper and lower case, text, anchor), title links, trimming, escapes, Korean and emoji offsets; non-links and extra brackets.",
+      "spec": "6.3.1",
+      "file": "basic.md",
+      "notes": [
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Shopping ideas]]",
+          "from": 37,
+          "to": 82,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": "Shopping ideas",
+          "quote": false
+        },
+        {
+          "raw": "[[01jfd3q8zk7w2n5v9xgmrt4b6c#Weekend plan]]",
+          "from": 116,
+          "to": 159,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": "Weekend plan",
+          "text": null,
+          "quote": false
+        },
+        {
+          "raw": "[[Reading list]]",
+          "from": 192,
+          "to": 208,
+          "target": {
+            "kind": "title",
+            "title": "Reading list"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        },
+        {
+          "raw": "[[ Reading list | my books ]]",
+          "from": 223,
+          "to": 252,
+          "target": {
+            "kind": "title",
+            "title": "Reading list"
+          },
+          "anchor": null,
+          "text": "my books",
+          "quote": false
+        },
+        {
+          "raw": "[[C\\# notes|a \\] b \\| c]]",
+          "from": 263,
+          "to": 288,
+          "target": {
+            "kind": "title",
+            "title": "C# notes"
+          },
+          "anchor": null,
+          "text": "a ] b | c",
+          "quote": false
+        },
+        {
+          "raw": "[[Reading list]]",
+          "from": 425,
+          "to": 441,
+          "target": {
+            "kind": "title",
+            "title": "Reading list"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        },
+        {
+          "raw": "[[Reading list]]",
+          "from": 448,
+          "to": 464,
+          "target": {
+            "kind": "title",
+            "title": "Reading list"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        },
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]",
+          "from": 482,
+          "to": 512,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        },
+        {
+          "raw": "[[회의 메모|회의]]",
+          "from": 520,
+          "to": 532,
+          "target": {
+            "kind": "title",
+            "title": "회의 메모"
+          },
+          "anchor": null,
+          "text": "회의",
+          "quote": false
+        },
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|쇼핑]]",
+          "from": 537,
+          "to": 570,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": "쇼핑",
+          "quote": false
+        }
+      ],
+      "urls": [],
+      "quotes": []
+    },
+    {
+      "id": "quote",
+      "purpose": "A block quote whose first line is one note link quotes that note (CRLF file); links elsewhere in quotes are ordinary.",
+      "spec": "6.3.2",
+      "file": "quote.md",
+      "notes": [
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Shopping ideas]]",
+          "from": 29,
+          "to": 74,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": "Shopping ideas",
+          "quote": true
+        },
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]",
+          "from": 171,
+          "to": 201,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        },
+        {
+          "raw": "[[Reading list]]",
+          "from": 228,
+          "to": 244,
+          "target": {
+            "kind": "title",
+            "title": "Reading list"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        }
+      ],
+      "urls": [],
+      "quotes": [
+        {
+          "link": 0,
+          "from": 27,
+          "to": 121,
+          "text": "- [ ] light bulbs [중요]\n\ncoffee filters"
+        }
+      ]
+    },
+    {
+      "id": "urls",
+      "purpose": "URL links: inline (balanced parentheses, title), image, autolinks (URI, email), bare URLs (trailing punctuation, www.), unsafe schemes, a definition; non-URLs.",
+      "spec": "6.3.6",
+      "file": "urls.md",
+      "notes": [],
+      "urls": [
+        {
+          "raw": "[site](https://example.com/a_(b))",
+          "from": 8,
+          "to": 41,
+          "kind": "inline",
+          "href": "https://example.com/a_(b)",
+          "url": "https://example.com/a_(b)",
+          "image": false,
+          "openable": true
+        },
+        {
+          "raw": "[mail](mailto:me@example.com \"Mail me\")",
+          "from": 46,
+          "to": 85,
+          "kind": "inline",
+          "href": "mailto:me@example.com",
+          "url": "mailto:me@example.com",
+          "image": false,
+          "openable": true
+        },
+        {
+          "raw": "![logo](https://example.com/logo.png)",
+          "from": 94,
+          "to": 131,
+          "kind": "inline",
+          "href": "https://example.com/logo.png",
+          "url": "https://example.com/logo.png",
+          "image": true,
+          "openable": true
+        },
+        {
+          "raw": "<https://example.org/x>",
+          "from": 170,
+          "to": 193,
+          "kind": "autolink",
+          "href": "https://example.org/x",
+          "url": "https://example.org/x",
+          "image": false,
+          "openable": true
+        },
+        {
+          "raw": "<me@example.org>",
+          "from": 198,
+          "to": 214,
+          "kind": "autolink",
+          "href": "me@example.org",
+          "url": "mailto:me@example.org",
+          "image": false,
+          "openable": true
+        },
+        {
+          "raw": "https://example.net/path?q=1",
+          "from": 222,
+          "to": 250,
+          "kind": "bare",
+          "href": "https://example.net/path?q=1",
+          "url": "https://example.net/path?q=1",
+          "image": false,
+          "openable": true
+        },
+        {
+          "raw": "www.example.com",
+          "from": 256,
+          "to": 271,
+          "kind": "bare",
+          "href": "www.example.com",
+          "url": "http://www.example.com",
+          "image": false,
+          "openable": true
+        },
+        {
+          "raw": "http://example.net/x",
+          "from": 274,
+          "to": 294,
+          "kind": "bare",
+          "href": "http://example.net/x",
+          "url": "http://example.net/x",
+          "image": false,
+          "openable": true
+        },
+        {
+          "raw": "[run](javascript:alert(1))",
+          "from": 311,
+          "to": 337,
+          "kind": "inline",
+          "href": "javascript:alert(1)",
+          "url": "javascript:alert(1)",
+          "image": false,
+          "openable": false
+        },
+        {
+          "raw": "[file](file:///tmp/x)",
+          "from": 342,
+          "to": 363,
+          "kind": "inline",
+          "href": "file:///tmp/x",
+          "url": "file:///tmp/x",
+          "image": false,
+          "openable": false
+        },
+        {
+          "raw": "[rel](other.md)",
+          "from": 368,
+          "to": 383,
+          "kind": "inline",
+          "href": "other.md",
+          "url": "other.md",
+          "image": false,
+          "openable": false
+        },
+        {
+          "raw": "[ref]: <https://example.com/docs>",
+          "from": 512,
+          "to": 545,
+          "kind": "definition",
+          "href": "https://example.com/docs",
+          "url": "https://example.com/docs",
+          "image": false,
+          "openable": true
+        }
+      ],
+      "quotes": []
+    },
+    {
+      "id": "code",
+      "purpose": "Nothing in code spans, indented code, HTML blocks, fenced or unclosed fenced code is a link.",
+      "spec": "6.3.1",
+      "file": "code.md",
+      "notes": [
+        {
+          "raw": "[[after html]]",
+          "from": 166,
+          "to": 180,
+          "target": {
+            "kind": "title",
+            "title": "after html"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        }
+      ],
+      "urls": [],
+      "quotes": []
+    },
+    {
+      "id": "table",
+      "purpose": "Table rows: `\\|` is read as `|` first (GFM), also in a quoted table; a bare URL in a cell.",
+      "spec": "6.3.1",
+      "file": "table.md",
+      "notes": [
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\|Shopping ideas]]",
+          "from": 31,
+          "to": 77,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": "Shopping ideas",
+          "quote": false
+        },
+        {
+          "raw": "[[Reading list]]",
+          "from": 91,
+          "to": 107,
+          "target": {
+            "kind": "title",
+            "title": "Reading list"
+          },
+          "anchor": null,
+          "text": null,
+          "quote": false
+        },
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\|a \\| b]]",
+          "from": 178,
+          "to": 216,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": "a | b",
+          "quote": false
+        }
+      ],
+      "urls": [
+        {
+          "raw": "https://example.com",
+          "from": 114,
+          "to": 133,
+          "kind": "bare",
+          "href": "https://example.com",
+          "url": "https://example.com",
+          "image": false,
+          "openable": true
+        }
+      ],
+      "quotes": []
+    }
+  ],
+  "writes": [
+    {
+      "id": "text",
+      "purpose": "An id link with the target's title as text.",
+      "spec": "6.3.3",
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "text": "Shopping ideas",
+      "table": false,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|Shopping ideas]]"
+    },
+    {
+      "id": "no-text",
+      "purpose": "No text: the id alone; the id is written upper case.",
+      "spec": "6.3.3",
+      "noteId": "01jfd3q8zk7w2n5v9xgmrt4b6c",
+      "table": false,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]"
+    },
+    {
+      "id": "blank-text",
+      "purpose": "Blank text counts as no text.",
+      "spec": "6.3.3",
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "text": " \t",
+      "table": false,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]"
+    },
+    {
+      "id": "escapes",
+      "purpose": "Backslash, brackets, backtick and `<` are escaped in the text; `|` and `#` are not.",
+      "spec": "6.3.3",
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "text": "a]] `b` <c> \\ | #",
+      "table": false,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|a\\]\\] \\`b\\` \\<c> \\\\ | #]]"
+    },
+    {
+      "id": "line-breaks",
+      "purpose": "Line breaks become one space each; the text is trimmed.",
+      "spec": "6.3.3",
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "text": " line one\r\nline two\n",
+      "table": false,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|line one line two]]"
+    },
+    {
+      "id": "anchor",
+      "purpose": "An anchor escapes `|` and `#` too.",
+      "spec": "6.3.3",
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "text": "Plan",
+      "anchor": "Plan|B#2",
+      "table": false,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C#Plan\\|B\\#2|Plan]]"
+    },
+    {
+      "id": "table",
+      "purpose": "In a table row every `|` gets a backslash, the separator too.",
+      "spec": "6.3.3",
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "text": "a|b",
+      "table": true,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C\\|a\\|b]]"
+    },
+    {
+      "id": "korean",
+      "purpose": "Korean and emoji are written as they are.",
+      "spec": "6.3.3",
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "text": "회의 메모 😀",
+      "table": false,
+      "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|회의 메모 😀]]"
+    }
+  ],
+  "openable": [
+    {
+      "id": "https",
+      "url": "https://example.com/a",
+      "openable": true
+    },
+    {
+      "id": "http-upper",
+      "url": "HTTP://EXAMPLE.COM",
+      "openable": true
+    },
+    {
+      "id": "mailto",
+      "url": "mailto:me@example.com",
+      "openable": true
+    },
+    {
+      "id": "javascript",
+      "url": "javascript:alert(1)",
+      "openable": false
+    },
+    {
+      "id": "javascript-mixed-case",
+      "url": "JaVaScRiPt:alert(1)",
+      "openable": false
+    },
+    {
+      "id": "data",
+      "url": "data:text/html,hi",
+      "openable": false
+    },
+    {
+      "id": "file",
+      "url": "file:///etc/hosts",
+      "openable": false
+    },
+    {
+      "id": "no-slashes",
+      "url": "https:example.com",
+      "openable": false
+    },
+    {
+      "id": "protocol-relative",
+      "url": "//example.com",
+      "openable": false
+    },
+    {
+      "id": "relative",
+      "url": "other.md",
+      "openable": false
+    },
+    {
+      "id": "fragment",
+      "url": "#heading",
+      "openable": false
+    },
+    {
+      "id": "leading-space",
+      "url": " https://example.com",
+      "openable": false
+    },
+    {
+      "id": "control-character",
+      "url": "https://example.com/\tx",
+      "openable": false
+    },
+    {
+      "id": "c1-control",
+      "url": "https://example.com/",
+      "openable": false
+    }
+  ]
+}

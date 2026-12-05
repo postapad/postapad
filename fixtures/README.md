@@ -2,7 +2,7 @@
 
 `fixtures/` is the only test data in this repo. Everything here is invented; no real notes.
 
-Logic that exists in more than one implementation (today: the note file format and the label definitions file) is pinned down by a **language-neutral golden corpus**: plain files plus JSON that any language can read. Every implementation runs the whole corpus in its own test suite, and a change to the format lands together with its corpus cases and every implementation in one change. The corpus never contains code; it states inputs and exact expected results.
+Logic that exists in more than one implementation (today: the note file format, the label definitions file and, soon, links) is pinned down by a **language-neutral golden corpus**: plain files plus JSON that any language can read. Every implementation runs the whole corpus in its own test suite, and a change to the format lands together with its corpus cases and every implementation in one change. The corpus never contains code; it states inputs and exact expected results.
 
 Run `npm run corpus:check` (also part of `npm test`) after editing anything here.
 
@@ -103,3 +103,26 @@ Files are byte-exact like the format corpus (CRLF, BOM and a missing final newli
 | `writes` | write a label list | Writing `labels` (in order; `from` = index of the entry in the input this label continues, absent for a new label) over `input` (`null` = no file yet) gives exactly the bytes of `output`, or the write is refused with `error` (`read-only`: the input is invalid or newer). `output` equal to `input` means nothing changes. A test also checks that writing the output again with every entry continued gives the same bytes. |
 
 `corpus:check` also checks this corpus without a labels reader: the manifest schema, that every listed file exists and is UTF-8, that no `.json` file is orphaned, that `JSON.parse` agrees with each `status`/`error` (a `duplicate-key` file is JSON, an `invalid-json` file is not), that refused writes start from a non-valid input, and that every write output that starts from nothing or from a file matching `labels.schema.json` matches it too.
+
+## Links corpus (`fixtures/links/`)
+
+Contract: [`docs/FORMAT.md`](../docs/FORMAT.md) §6.3 (link convention 1): note links `[[target#anchor|text]]`, quotes, writing links, URL links and which URLs may be opened.
+
+```
+fixtures/links/
+  manifest.json            index of every case (schema: manifest.schema.json)
+  manifest.schema.json     JSON Schema (2020-12) of the manifest
+  *.md                     note files to scan (byte-exact, like the format corpus)
+```
+
+Offsets are UTF-16 code units into the note **body** (the text after the frontmatter block, FORMAT.md §2). Each expected link also gives `raw`, the body text it covers, so the corpus can be read without counting.
+
+| Section | Operation | A case passes when |
+| --- | --- | --- |
+| `scan` | find the links of a body | The file round-trips, and scanning its body gives exactly `notes` (offsets, `target` as `{kind: "id", id}` with the id upper case or `{kind: "title", title}`, `anchor`, `text`, `quote`), `urls` (offsets, `kind`, `href`, `url`, `image`, `openable`) and `quotes` (`link` = index in `notes`, offsets of the block quote lines, quoted `text` joined by `\n`), each in body order. |
+| `writes` | write an id link | Writing a link to `noteId` with the optional `text` and `anchor`, in a table row when `table`, gives exactly `link`; scanning the written link gives back the id (upper case), the anchor and the text (trimmed, line breaks as spaces, `null` when empty). |
+| `openable` | URL safety | Whether `url` may be opened (`http://`, `https://`, `mailto:`, no control characters) is `openable`. |
+
+The TypeScript core runs this corpus. The Rust implementation of links is not written yet; until it is, nothing in Rust reads links, and it must pass this corpus when it lands.
+
+`corpus:check` checks this corpus without a link parser: the manifest schema, that every file exists and is UTF-8, that no `.md` file is orphaned, that ids are unique, that every `raw` is the body text at its offsets and items are in body order, that `quotes` lists exactly the links marked `quote`, and that every written link starts with `[[` and the upper-case id.

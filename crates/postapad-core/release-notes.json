@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.1",
+    "date": "2026-12-05",
+    "en": "[[name]] is no longer read as the label [name], matching the TypeScript core: it is a link to a note. Checked by the shared test files.",
+    "ko": "TypeScript 코어와 같이 [[이름]]을 라벨 [이름]으로 읽지 않습니다. 이것은 노트 링크입니다. 공용 테스트 파일로 확인합니다."
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-05",
     "en": "Reads and edits the vault label definitions file (.postapad/labels.json) byte for byte like the TypeScript code, using the same test files. No visible change in the app yet.",

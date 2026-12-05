@@ -37,7 +37,7 @@ What a v1 reader must get from each fixture:
 | `mixed-line-endings.md` | LF frontmatter; body mixes CRLF, LF and one lone CR. All kept; inserted lines use LF. |
 | `no-frontmatter.md` | Plain Markdown from another app. Unadopted; reading never adds frontmatter. |
 | `empty.md` | Zero bytes. Unadopted, empty body, title `Untitled`. |
-| `unknown-keys.md` | Unknown keys (nested map, block list, quoted key, block scalar, `group`), comments, out-of-order known keys, block-style `topics`, a trailing comment, `[[...]]` text. All kept byte-exact. |
+| `unknown-keys.md` | Unknown keys (nested map, block list, quoted key, block scalar, `group`), comments, out-of-order known keys, block-style `topics`, a trailing comment, `[[...]]` text (a title link under the link convention, FORMAT.md 6.3). All kept byte-exact. |
 | `bom.md` | UTF-8 BOM before the frontmatter. BOM kept; frontmatter still recognized. |
 | `no-trailing-newline.md` | Last body line has no line ending. Stays without one. |
 | `frontmatter-only.md` | Frontmatter, empty body, closing `---` is the last line without a newline. |
@@ -49,3 +49,4 @@ What a v1 reader must get from each fixture:
 | `future-version.md` | `postapad: 2`: read-only, never rewritten. |
 | `code-mode.md` | Whole note in code mode (`code: python`), unfenced code body. |
 | `labels.md` | Labels with label set {중요, 긴급, idea}: open, resolved, inside a wider strikethrough, and non-label contexts (code span/block, link, image, escaped, undefined name, task marker). |
+| `note-links.md` | Labels next to note links (FORMAT.md 6.2, 6.3): `[[name]]` is a note link, not a label, also inside strikethrough; a label inside other brackets or after an escaped `[` still counts. |

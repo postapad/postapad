@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks the language-neutral golden corpora in fixtures/format/ and fixtures/labels/
-// (contract: fixtures/README.md).
+// Checks the language-neutral golden corpora in fixtures/format/, fixtures/labels/ and
+// fixtures/links/ (contract: fixtures/README.md).
 // It does not parse notes: it validates the manifest and expectation files against their
 // JSON Schemas, checks that every listed file exists, that no fixture file is orphaned,
 // and that byte-level facts (BOM, line ending, final newline, segment lengths) match the files.
@@ -217,11 +217,94 @@ function listMarkdown(dir, prefix = "") {
 }
 
 /**
- * Checks fixtures/format/ and fixtures/labels/ under `repoRoot`.
+ * Checks fixtures/format/, fixtures/labels/ and fixtures/links/ under `repoRoot`.
  * @returns {string[]} problems; empty when the corpora are consistent
  */
 export function checkCorpus(repoRoot) {
-  return [...checkFormatCorpus(repoRoot), ...checkLabelsCorpus(repoRoot)];
+  return [
+    ...checkFormatCorpus(repoRoot),
+    ...checkLabelsCorpus(repoRoot),
+    ...checkLinksCorpus(repoRoot),
+  ];
+}
+
+const DELIMITER = /^---[ \t]*(\r\n|\n|\r|$)/;
+
+/** The body of a note text (docs/FORMAT.md 3.1): everything after a closed frontmatter block. */
+function noteBody(text) {
+  const t = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const open = DELIMITER.exec(t);
+  if (!open || open[1] === "") return t;
+  const re = /(\r\n|\n|\r)---[ \t]*(\r\n|\n|\r|$)/g;
+  re.lastIndex = open[0].length - open[1].length;
+  const close = re.exec(t);
+  return close ? t.slice(close.index + close[0].length) : t;
+}
+
+/**
+ * Checks fixtures/links/ (link convention 1, docs/FORMAT.md 6.3) without a link parser:
+ * schema, files, ids, orphans, that every `raw` is the body text at its offsets, that items are
+ * in body order, and that quotes point at note links marked `quote`.
+ * @returns {string[]} problems
+ */
+export function checkLinksCorpus(repoRoot) {
+  const problems = [];
+  const base = join(repoRoot, "fixtures", "links");
+  const schema = readJson(
+    join(base, "manifest.schema.json"),
+    problems,
+    "links/manifest.schema.json",
+  );
+  const manifest = readJson(join(base, "manifest.json"), problems, "links/manifest.json");
+  if (!schema || !manifest) return problems;
+  const schemaErrors = validateSchema(manifest, schema).map((e) => `links/manifest.json ${e}`);
+  if (schemaErrors.length) return [...problems, ...schemaErrors];
+
+  const ids = new Set();
+  const addId = (id) => {
+    if (ids.has(id)) problems.push(`duplicate case id links ${id}`);
+    ids.add(id);
+  };
+  const referenced = new Set();
+  for (const c of manifest.scan) {
+    const label = `links scan/${c.id}`;
+    addId(`scan/${c.id}`);
+    referenced.add(c.file);
+    const text = decode(join(base, c.file), problems, `${label} ${c.file}`);
+    if (text === null) continue;
+    const body = noteBody(text);
+    for (const [kind, items] of [
+      ["notes", c.notes],
+      ["urls", c.urls],
+    ]) {
+      let prev = -1;
+      items.forEach((it, i) => {
+        if (it.from <= prev) problems.push(`${label}: ${kind}[${i}] is not in body order`);
+        prev = it.from;
+        if (body.slice(it.from, it.to) !== it.raw)
+          problems.push(`${label}: ${kind}[${i}].raw is not the body text at ${it.from}..${it.to}`);
+      });
+    }
+    const quoted = c.notes.flatMap((n, i) => (n.quote ? [i] : []));
+    const links = c.quotes.map((q) => q.link);
+    if (JSON.stringify(quoted) !== JSON.stringify(links))
+      problems.push(`${label}: quotes must list exactly the notes marked quote, in order`);
+    c.quotes.forEach((q, i) => {
+      const n = c.notes[q.link];
+      if (q.to > body.length || q.from >= q.to || (n && (n.from < q.from || n.to > q.to)))
+        problems.push(`${label}: quotes[${i}] range does not hold its link`);
+    });
+  }
+  for (const w of manifest.writes) {
+    addId(`writes/${w.id}`);
+    if (!w.link.startsWith(`[[${w.noteId.toUpperCase()}`))
+      problems.push(`links writes/${w.id}: link must start with [[ and the upper-case id`);
+  }
+  for (const o of manifest.openable) addId(`openable/${o.id}`);
+  for (const rel of listMarkdown(base)) {
+    if (!referenced.has(rel)) problems.push(`links/${rel}: not referenced by any case`);
+  }
+  return problems;
 }
 
 function listFiles(dir, ext, prefix = "") {
@@ -468,5 +551,5 @@ if (isMain) {
     for (const p of problems) console.error(`  - ${p}`);
     process.exit(1);
   }
-  console.log("corpus:check: fixtures/format and fixtures/labels are consistent.");
+  console.log("corpus:check: fixtures/format, fixtures/labels and fixtures/links are consistent.");
 }
