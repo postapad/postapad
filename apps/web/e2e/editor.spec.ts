@@ -76,6 +76,11 @@ test("bold toggles with the shortcut and the toolbar, one undo step each", async
   expect(await value(page)).toBe("오늘 **회의** 메모");
   await page.keyboard.press("ControlOrMeta+z");
   expect(await value(page)).toBe("오늘 회의 메모");
+  // Redo with the chord the Edit menu shows (Ctrl+Shift+Z on Windows too), then undo again.
+  await page.keyboard.press("ControlOrMeta+Shift+KeyZ"); // KeyZ: key "Z" as a real keyboard sends
+  expect(await value(page)).toBe("오늘 **회의** 메모");
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await value(page)).toBe("오늘 회의 메모");
   await select(page, 3, 5);
   await page.getByTestId("fmt-bold").click();
   expect(await value(page)).toBe("오늘 **회의** 메모");

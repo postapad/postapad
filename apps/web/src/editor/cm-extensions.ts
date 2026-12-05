@@ -10,7 +10,7 @@ import {
   type Range,
 } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, insertNewline } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, insertNewline, redo } from "@codemirror/commands";
 import {
   Language,
   defineLanguageFacet,
@@ -71,6 +71,12 @@ export const REMOVED_CM_KEYS: readonly string[] = [
 ];
 
 const editorKeymap = defaultKeymap.filter((b) => !b.key || !REMOVED_CM_KEYS.includes(b.key));
+
+/**
+ * Redo on Mod+Shift+Z everywhere (the Edit menu shows that chord). CodeMirror binds it only on macOS and Linux;
+ * Windows keeps Ctrl+Y as well.
+ */
+const redoKeymap = [{ key: "Mod-Shift-z", run: redo, preventDefault: true }];
 
 // ---- live preview ---------------------------------------------------------------------------------------------
 
@@ -175,7 +181,7 @@ export function baseExtensions(): Extension[] {
     // Enter = bare newline (no auto-indent). List continuation is done by the typing-key handler, before CM.
     Prec.high(keymap.of([{ key: "Enter", run: insertNewline, shift: insertNewline }])),
     history(),
-    keymap.of([...editorKeymap, ...historyKeymap]),
+    keymap.of([...editorKeymap, ...historyKeymap, ...redoKeymap]),
     markdownLanguage,
     syntaxHighlighting(markdownHighlighter),
     focusField,

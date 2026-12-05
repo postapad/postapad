@@ -11,7 +11,6 @@ import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./
 import { activeFormats, type FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
-import { installTestHook } from "./test-hook";
 import "./editor.css";
 
 /** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
@@ -54,7 +53,15 @@ export function EditorPane() {
           onKeyDown: createTypingKeyHandler({ mac: isMac, readOnly: () => false }),
         });
         setActiveEditor(ed);
-        installTestHook(ed);
+        // Browser-test builds only (VITE_E2E=1): dead code, and no chunk, in a normal build.
+        if (import.meta.env.VITE_E2E) {
+          const hooked = ed;
+          // A reload can abort the chunk load: ignore that rather than raise an unhandled rejection.
+          import("./test-hook").then(
+            (m) => m.installTestHook(hooked),
+            () => undefined,
+          );
+        }
         setEditor(ed);
       })
       .catch(() => {

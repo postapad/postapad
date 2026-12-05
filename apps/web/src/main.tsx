@@ -28,4 +28,8 @@ startPwa();
 render(<Shell />, document.getElementById("app")!);
 
 // Production builds made for the browser tests (VITE_E2E=1) expose a small hook; normal builds drop it.
-if (import.meta.env.VITE_E2E) void import("./notes/testHook").then((m) => m.installTestHook());
+if (import.meta.env.VITE_E2E)
+  import("./notes/testHook").then(
+    (m) => m.installTestHook(),
+    () => undefined, // a reload can abort the chunk load
+  );

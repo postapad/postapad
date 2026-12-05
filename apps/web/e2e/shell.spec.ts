@@ -102,8 +102,8 @@ test.describe("command palette", () => {
     await expect(palette).toBeVisible();
     const input = palette.getByRole("combobox");
     await expect(input).toBeFocused();
-    // disabled commands are not listed
-    await expect(palette.getByText("Undo")).toHaveCount(0);
+    // disabled commands are not listed (no note is selected)
+    await expect(palette.getByText("Move note to trash")).toHaveCount(0);
 
     await input.fill("sidebar");
     const items = palette.getByTestId("palette-item");
