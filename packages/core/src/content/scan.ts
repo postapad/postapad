@@ -107,7 +107,7 @@ function stripQuote(s: string): string {
 
 /**
  * Classifies every line of `body`. Fenced code runs to the end of the body when
- * unclosed (I-5 corpus: unclosed fences). Indented code is recognised only after a
+ * unclosed (round-trip corpus: unclosed fences). Indented code is recognised only after a
  * blank line outside a list, so list continuations are not mistaken for code.
  */
 export function scanBody(body: string): ScannedLine[] {

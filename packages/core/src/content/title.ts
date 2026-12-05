@@ -1,5 +1,5 @@
 // Derived title (FORMAT.md §3.5). English fallback `Untitled` is fixed, never
-// translated (I-8). Pure TypeScript: no DOM, Node or Electron APIs.
+// translated (exports are UI-language independent). Pure TypeScript: no DOM, Node or Electron APIs.
 
 import { UNTITLED } from "../format/constants";
 import type { ParsedNote } from "../format/parse";

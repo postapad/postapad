@@ -16,7 +16,7 @@ export function toggleCheckbox(body: string, index: number): string {
   return body.slice(0, item.offset) + (item.checked ? " " : "x") + body.slice(item.offset + 1);
 }
 
-/** Wraps the n-th label in `~~`; an already resolved label is left alone (I-7). */
+/** Wraps the n-th label in `~~`; an already resolved label is left alone (resolving never removes text). */
 export function resolveLabel(body: string, labelSet: LabelSet, index: number): string {
   const m = findLabelMatches(body, labelSet)[index];
   if (!m || m.resolved) return body;
