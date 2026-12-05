@@ -358,11 +358,11 @@ export async function restoreNote(id: string): Promise<void> {
  * first, so it ends up in the trashed note and not in a copy. All or nothing in the backend.
  */
 export async function trashGroup(path: GroupPath): Promise<GroupTrashResult> {
-  const b = writableBackend();
-  for (const sum of await b.list()) {
+  for (const sum of await writableBackend().list()) {
     if (isInGroup(sum.group, path)) await settle(sum.id);
   }
-  const result = await b.trashGroup(path);
+  // Write access is checked again after the awaits, as trashNote does.
+  const result = await writableBackend().trashGroup(path);
   for (const sum of result.notes) await refreshOne(sum.id);
   if (state.selectedId !== null && result.notes.some((n) => n.id === state.selectedId)) {
     publish({ selectedId: null });

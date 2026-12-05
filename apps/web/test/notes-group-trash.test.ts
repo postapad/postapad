@@ -8,6 +8,7 @@ import {
   patchMetadata,
   resetNotesForTests,
   setBeforeChange,
+  setWriteCheck,
   startNotes,
   trashGroup,
 } from "../src/notes/store";
@@ -63,6 +64,20 @@ describe("trashGroup in the notes store", () => {
     expect(getEntry(ID_C)!.trashedAt).toBeNull();
     expect(getNotesState().selectedId).toBeNull();
     expect(await b.listGroups()).toEqual(["other"]);
+  });
+
+  it("does nothing when write access is lost while notes are settled", async () => {
+    const b = getBackend();
+    await b.create(note(ID_A), { group: "g" });
+    setBeforeChange(async () => setWriteCheck(() => false));
+    try {
+      await expect(trashGroup("g")).rejects.toMatchObject({ code: "unavailable" });
+    } finally {
+      setBeforeChange(null);
+      setWriteCheck(() => true);
+    }
+    expect((await b.read(ID_A)).trashedAt).toBeNull();
+    expect(await b.listGroups()).toEqual(["g"]);
   });
 });
 

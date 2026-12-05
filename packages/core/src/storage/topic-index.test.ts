@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { topicKey } from "../format/parse";
 import { createTopicIndex, type TopicSource } from "./topic-index";
 
 let seq = 0;
@@ -102,6 +103,24 @@ describe("topic index", () => {
     const ix = createTopicIndex([note(undefined), note("work"), note([1, 2]), note([])]);
     expect(ix.topics()).toEqual([]);
     expect(ix.size).toBe(4);
+  });
+
+  it("a summary without metadata or with a non-object metadata adds nothing", () => {
+    const bad = [
+      { ...note(["a"]), metadata: undefined },
+      { ...note(["a"]), metadata: null },
+      { ...note(["a"]), metadata: "topics" },
+    ] as unknown as TopicSource[];
+    const ix = createTopicIndex(bad);
+    expect(ix.topics()).toEqual([]);
+    expect(ix.size).toBe(3);
+  });
+
+  it("the label is trimmed like the key, so a U+FEFF-prefixed topic never shows as another topic", () => {
+    const ix = createTopicIndex([note(["﻿work"]), note(["work"])]);
+    const topics = ix.topics();
+    expect(topics).toHaveLength(2);
+    for (const t of topics) expect(topicKey(t.label)).toBe(t.key);
   });
 
   it("archived notes are counted", () => {

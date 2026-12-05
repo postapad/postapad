@@ -3,7 +3,7 @@
 // rebuilt at any time (it is not part of `StorageBackend`).
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
-import { noteTopics } from "../format/accessors";
+import { trimWhitespace } from "../format/lines";
 import { topicKey } from "../format/parse";
 import type { Ulid } from "../format/types";
 import type { NoteSummary } from "./types";
@@ -54,16 +54,24 @@ interface TopicState {
   readonly ids: Set<string>;
 }
 
-/** Topics of one summary as `[key, spelling]`, one per key (the first spelling in the note wins). */
+/**
+ * Topics of one summary as `[key, spelling]`, one per key (the first spelling in the note wins).
+ * Malformed input (no metadata, `topics` not a list, entries that are not strings) adds nothing.
+ * The spelling is trimmed exactly as `topicKey` trims, so a label always belongs to its key.
+ */
 function topicsOf(summary: TopicSource): Array<[string, string]> {
   if (summary.trashedAt !== null) return [];
   const seen = new Map<string, string>();
-  const list: unknown = noteTopics(summary.metadata);
+  const metadata: unknown = summary.metadata;
+  const list: unknown =
+    typeof metadata === "object" && metadata !== null
+      ? (metadata as { topics?: unknown }).topics
+      : undefined;
   if (!Array.isArray(list)) return [];
   for (const t of list) {
     if (typeof t !== "string") continue;
     const key = topicKey(t);
-    if (key !== "" && !seen.has(key)) seen.set(key, t.trim());
+    if (key !== "" && !seen.has(key)) seen.set(key, trimWhitespace(t));
   }
   return [...seen];
 }
