@@ -26,11 +26,15 @@ function listFiles(dir: string): string[] {
 
 const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 
-/** Reads a primitive colour from the design tokens so the manifest never drifts from the UI. */
+/**
+ * Reads a colour from the design tokens so the manifest never drifts from the UI. Follows `var(--other)` aliases
+ * (the first declaration in tokens.css, which is the light theme): --app-bar-bg -> --surface-2 -> --gray-50.
+ */
 function token(css: string, name: string): string {
-  const m = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,8})`).exec(css);
+  // First declaration of the token (the :root light block comes first; later overrides are for other themes).
+  const m = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,8}|var\\((--[\\w-]+)\\))`).exec(css);
   if (!m) throw new Error(`token ${name} not found in tokens.css`);
-  return m[1];
+  return m[2] ? token(css, m[2]) : m[1];
 }
 
 export function buildManifest(base: string, tokensCss: string) {
@@ -42,8 +46,9 @@ export function buildManifest(base: string, tokensCss: string) {
     start_url: base,
     scope: base,
     display: "standalone",
-    theme_color: token(tokensCss, "--gray-800"),
-    background_color: token(tokensCss, "--gray-50"),
+    // The app bar (menubar) colour in light theme, the same value as the index.html theme-color meta.
+    theme_color: token(tokensCss, "--app-bar-bg"),
+    background_color: token(tokensCss, "--app-bar-bg"),
     launch_handler: { client_mode: "focus-existing" },
     icons: [
       { src: `${base}icons/icon-192.png`, sizes: "192x192", type: "image/png", purpose: "any" },

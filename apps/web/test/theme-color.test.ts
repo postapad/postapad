@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { APP_BAR_COLORS, toHexColor } from "../src/appearance/appearance";
+import { buildManifest } from "../vite-plugin-pwa";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const boot = readFileSync(resolve(here, "../public/theme-boot.js"), "utf8");
@@ -38,5 +39,15 @@ describe("app bar colours", () => {
     expect(tokens).toMatch(/--gray-850: #252a30;/);
     expect(APP_BAR_COLORS.light).toBe("#f7f8fa");
     expect(APP_BAR_COLORS.dark).toBe("#252a30");
+  });
+});
+
+describe("manifest colours", () => {
+  it("theme_color and background_color are the light app bar colour, as the index.html meta", () => {
+    const index = readFileSync(resolve(here, "../index.html"), "utf8");
+    const m = buildManifest("/", tokens);
+    expect(m.theme_color).toBe(APP_BAR_COLORS.light);
+    expect(m.background_color).toBe(APP_BAR_COLORS.light);
+    expect(index).toContain(`<meta name="theme-color" content="${APP_BAR_COLORS.light}" />`);
   });
 });

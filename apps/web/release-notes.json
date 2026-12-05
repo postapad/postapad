@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.1",
+    "date": "2026-12-05",
+    "en": "The installed app's title bar and the window's splash colour now use the app bar's light colour (#f7f8fa) instead of the dark toolbar colour, so they match the browser theme colour the app already sets.",
+    "ko": "설치된 앱의 제목 표시줄과 시작 화면 배경색이 이제 어두운 도구 막대 색 대신 앱 상단 막대의 라이트 색(#f7f8fa)을 사용합니다. 앱이 이미 설정한 브라우저 테마 색과 같아집니다."
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-05",
     "en": "New notes, imported files, recovered copies and edited notes now get their created and updated times in your local time zone offset (for example +09:00) with whole seconds, as the note format describes, instead of UTC with milliseconds. Existing notes are not changed.",
