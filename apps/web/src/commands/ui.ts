@@ -19,14 +19,15 @@ export function setPaletteOpen(v: boolean): void {
   paletteOpen = v;
   notify();
 }
+/** Re-renders on every change (not only on a changed value): close+reopen within one frame must still re-sync the dialog. */
 export function usePaletteOpen(): boolean {
-  const [v, setV] = useState(paletteOpen);
+  const [, setN] = useState(0);
   useEffect(() => {
-    const fn = () => setV(paletteOpen);
+    const fn = () => setN((n) => n + 1);
     listeners.add(fn);
     return () => void listeners.delete(fn);
   }, []);
-  return v;
+  return paletteOpen;
 }
 
 export function useShortcutsOpen(): boolean {

@@ -4,7 +4,7 @@ import { createCompositionTracker, formatShortcut } from "../commands/keymap";
 import { moveIndex, rankItems } from "../commands/palette";
 import { isMac, useCommandState } from "../commands/platform";
 import { isEnabled, listCommands, runCommand, shortcutSpecs } from "../commands/registry";
-import { isPaletteOpen, setPaletteOpen, usePaletteOpen } from "../commands/ui";
+import { setPaletteOpen, usePaletteOpen } from "../commands/ui";
 import { readUsage } from "../commands/usage";
 
 const PALETTE_COMMAND = "view.commandPalette";
@@ -48,7 +48,7 @@ export function CommandPalette() {
       inputRef.current?.focus();
     }
     if (!open && el.open) el.close();
-  }, [open]);
+  }); // every render: a close+reopen within one frame leaves `open` unchanged but the dialog closed
 
   useEffect(() => {
     document.getElementById(`palette-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
@@ -89,15 +89,6 @@ export function CommandPalette() {
         // Esc: close synchronously so state never lags behind the dialog (a quick Ctrl+K afterwards must reopen it).
         e.preventDefault();
         finish(null);
-      }}
-      onClose={() => {
-        // Esc closes the native dialog: sync state and restore focus.
-        if (isPaletteOpen()) {
-          setPaletteOpen(false);
-          const back = returnFocus.current;
-          returnFocus.current = null;
-          if (back?.isConnected) back.focus();
-        }
       }}
     >
       {open && (
