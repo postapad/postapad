@@ -260,6 +260,7 @@ test("basics", "declares capabilities", async ({ backend }) => {
     "blobs",
     "externalChanges",
     "vaultFiles",
+    "revisions",
   ] as const) {
     same(typeof caps[flag], "boolean", `capabilities.${flag} type`);
   }
@@ -1453,6 +1454,321 @@ test("vault files", "vault files survive reopening", async (ctx) => {
   const r = await again.readVaultFile(LABELS);
   sameText(r.text, text, "text after reopen");
   same(r.rev, w.rev, "rev after reopen");
+});
+
+// ---- revisions (capability `revisions`)
+
+/** A small policy for the cap cases (time-based thinning is covered by the planner's unit tests). */
+const CAP3 = { keepAllDays: 7, dailyDays: 90, cap: 3 } as const;
+
+function revisionEvents(events: readonly StorageEvent[]): string[] {
+  return events.flatMap((e) =>
+    e.kind === "revision" ? [`${e.change}:${e.noteId}:${e.revisionIds.join(",")}:${e.origin}`] : [],
+  );
+}
+
+test("revisions", "revision calls are unsupported without the capability", async ({ backend }) => {
+  if (backend.capabilities.revisions) return;
+  const { id } = await createNote(backend);
+  await rejects(backend.listRevisions(id), "unsupported", "listRevisions");
+  await rejects(backend.readRevision(id, "1"), "unsupported", "readRevision");
+  await rejects(backend.saveRevision(id), "unsupported", "saveRevision");
+  await rejects(
+    backend.restoreRevision(id, "1", { expectedRev: "1" }),
+    "unsupported",
+    "restoreRevision",
+  );
+});
+
+test(
+  "revisions",
+  "a note starts without revisions; unknown notes are not-found",
+  async ({ backend }) => {
+    if (!backend.capabilities.revisions) return;
+    const { id } = await createNote(backend);
+    sameJson(await backend.listRevisions(id), { revisions: [], pruned: [] }, "new note");
+    await rejects(backend.listRevisions(newId()), "not-found", "listRevisions of a missing note");
+    await rejects(backend.saveRevision(newId()), "not-found", "saveRevision of a missing note");
+    await rejects(backend.listRevisions("nope"), "invalid-input", "malformed note id");
+    await rejects(backend.readRevision(id, "1"), "not-found", "readRevision without revisions");
+    await rejects(backend.readRevision(id, ""), "invalid-input", "empty revision id");
+  },
+);
+
+test("revisions", "saveRevision copies the stored text byte for byte", async ({ backend }) => {
+  if (!backend.capabilities.revisions) return;
+  for (const sample of SAMPLES) {
+    const id = newId();
+    const text = sample.text(id);
+    const summary = await backend.create(text);
+    const r = await backend.saveRevision(id);
+    check(r.created, `${sample.name}: created`);
+    same(r.revision.noteId, summary.id, `${sample.name}: noteId`);
+    same(r.revision.noteRev, summary.rev, `${sample.name}: noteRev`);
+    same(r.revision.size, utf8Length(text), `${sample.name}: size`);
+    same(r.revision.reason, "auto", `${sample.name}: default reason`);
+    same(r.revision.restoredFrom, null, `${sample.name}: restoredFrom`);
+    const rec = await backend.readRevision(id, r.revision.id);
+    sameText(rec.text, text, `${sample.name}: readRevision().text`);
+    same(
+      (await backend.read(id)).rev,
+      summary.rev,
+      `${sample.name}: a snapshot does not change the note`,
+    );
+  }
+});
+
+test("revisions", "an unchanged text makes no new revision", async ({ backend }) => {
+  if (!backend.capabilities.revisions) return;
+  const { id } = await createNote(backend);
+  const first = await backend.saveRevision(id, { reason: "manual" });
+  same(first.revision.reason, "manual", "manual reason");
+  const log = recorder(backend);
+  const again = await backend.saveRevision(id);
+  same(again.created, false, "created for an unchanged text");
+  same(again.revision.id, first.revision.id, "the newest revision is returned");
+  sameJson(log.events, [], "no events for an unchanged text");
+  same((await backend.listRevisions(id)).revisions.length, 1, "revision count");
+  log.stop();
+  await rejects(
+    backend.saveRevision(id, { reason: "restore" as "auto" }),
+    "invalid-input",
+    "reason other than auto/manual",
+  );
+});
+
+test("revisions", "revisions are listed newest first and keep each text", async ({ backend }) => {
+  if (!backend.capabilities.revisions) return;
+  const { id, summary } = await createNote(backend, "one\n");
+  const texts: string[] = [];
+  const ids: string[] = [];
+  let rev = summary.rev;
+  for (const body of ["one\n", "two\r\n", "셋\n", ""]) {
+    const text = noteText(id, body);
+    rev = (await backend.write(id, text, { expectedRev: rev })).rev;
+    const log = recorder(backend);
+    const r = await backend.saveRevision(id);
+    sameJson(
+      revisionEvents(log.events),
+      [`saved:${id}:${r.revision.id}:local`],
+      "event delivered before saveRevision resolves",
+    );
+    log.stop();
+    check(!ids.includes(r.revision.id), "revision ids are unique");
+    texts.push(text);
+    ids.push(r.revision.id);
+  }
+  const listed = await backend.listRevisions(id);
+  sameJson(
+    listed.revisions.map((r) => r.id),
+    [...ids].reverse(),
+    "newest first",
+  );
+  for (let i = 0; i < ids.length; i++) {
+    sameText((await backend.readRevision(id, ids[i]!)).text, texts[i]!, `revision ${i}`);
+  }
+  sameJson(
+    (await backend.list()).map((s) => s.id),
+    [id.toUpperCase()],
+    "revisions are not notes",
+  );
+});
+
+test("revisions", "trash keeps revisions; purge removes them", async ({ backend }) => {
+  if (!backend.capabilities.revisions) return;
+  const { id } = await createNote(backend);
+  const r = await backend.saveRevision(id);
+  const t = await backend.trash(id);
+  same((await backend.listRevisions(id)).revisions.length, 1, "revisions of a trashed note");
+  sameText(
+    (await backend.readRevision(id, r.revision.id)).text,
+    (await backend.read(id)).text,
+    "a trashed note's revision is readable",
+  );
+  await rejects(backend.saveRevision(id), "trashed", "saveRevision of a trashed note");
+  await rejects(
+    backend.restoreRevision(id, r.revision.id, { expectedRev: t.rev }),
+    "trashed",
+    "restoreRevision of a trashed note",
+  );
+  const back = await backend.restore(id);
+  same((await backend.listRevisions(id)).revisions.length, 1, "revisions after restore from trash");
+  await backend.trash(id, { expectedRev: back.rev });
+  await backend.purge(id);
+  await rejects(backend.listRevisions(id), "not-found", "revisions after purge");
+});
+
+test(
+  "revisions",
+  "restoreRevision writes the old text as new revisions and never overwrites history",
+  async ({ backend }) => {
+    if (!backend.capabilities.revisions) return;
+    const { id, text: v1, summary } = await createNote(backend, "version one\r\n");
+    const r1 = await backend.saveRevision(id);
+    const v2 = noteText(id, "version two\n");
+    const s2 = await backend.write(id, v2, { expectedRev: summary.rev });
+
+    await rejects(
+      backend.restoreRevision(id, r1.revision.id, { expectedRev: summary.rev }),
+      "conflict",
+      "stale expectedRev",
+    );
+    await rejects(
+      backend.restoreRevision(id, r1.revision.id, {} as { expectedRev: string }),
+      "invalid-input",
+      "missing expectedRev",
+    );
+    await rejects(
+      backend.restoreRevision(id, "999999999", { expectedRev: s2.rev }),
+      "not-found",
+      "unknown revision",
+    );
+    sameText((await backend.read(id)).text, v2, "nothing changed after failed restores");
+    same(
+      (await backend.listRevisions(id)).revisions.length,
+      1,
+      "no revisions from failed restores",
+    );
+
+    const log = recorder(backend);
+    const res = await backend.restoreRevision(id, r1.revision.id, { expectedRev: s2.rev });
+    log.stop();
+    same(res.changed, true, "changed");
+    check(res.before !== null && res.restored !== null, "before and restored revisions");
+    same(res.before.reason, "before-restore", "before reason");
+    same(res.before.noteRev, s2.rev, "before noteRev");
+    same(res.restored.reason, "restore", "restored reason");
+    same(res.restored.restoredFrom, r1.revision.id, "restoredFrom");
+    same(res.restored.noteRev, res.summary.rev, "restored noteRev = new note rev");
+    check(res.summary.rev !== s2.rev, "the note has a new rev");
+    const now = await backend.read(id);
+    sameText(now.text, v1, "the note has the old text exactly");
+    same(now.rev, res.summary.rev, "summary rev");
+    sameText((await backend.readRevision(id, res.before.id)).text, v2, "replaced text kept");
+    sameText((await backend.readRevision(id, res.restored.id)).text, v1, "restored text kept");
+    sameText((await backend.readRevision(id, r1.revision.id)).text, v1, "old revision unchanged");
+    sameJson(
+      (await backend.listRevisions(id)).revisions.map((r) => r.id),
+      [res.restored.id, res.before.id, r1.revision.id],
+      "history after restore",
+    );
+    sameJson(
+      [...revisionEvents(log.events), ...noteEvents(log.events)],
+      [
+        `saved:${id}:${res.before.id}:local`,
+        `saved:${id}:${res.restored.id}:local`,
+        `updated:${id}:${res.summary.rev}:local`,
+      ],
+      "events",
+    );
+    const order = log.events.map((e) => e.kind);
+    sameJson(order, ["revision", "note", "revision"], "event order");
+
+    // The replaced text already being the newest revision: no duplicate before-restore revision.
+    const again = await backend.restoreRevision(id, res.before.id, { expectedRev: now.rev });
+    same(again.before?.id, res.restored.id, "the newest revision stands for the replaced text");
+    same((await backend.listRevisions(id)).revisions.length, 4, "one new revision");
+    // Restoring the text the note already has changes nothing.
+    const current = await backend.read(id);
+    const log2 = recorder(backend);
+    const same2 = await backend.restoreRevision(id, res.before.id, { expectedRev: current.rev });
+    log2.stop();
+    same(same2.changed, false, "restoring the current text");
+    same(same2.summary.rev, current.rev, "rev unchanged");
+    sameJson(log2.events, [], "no events");
+  },
+);
+
+test("revisions", "retention caps revisions and reports every removal", async ({ backend }) => {
+  if (!backend.capabilities.revisions) return;
+  const { id, summary } = await createNote(backend, "0\n");
+  let rev = summary.rev;
+  const manual = await backend.saveRevision(id, { reason: "manual" });
+  const autos: string[] = [];
+  for (let i = 1; i <= 4; i++) {
+    rev = (await backend.write(id, noteText(id, `${i}\n`), { expectedRev: rev })).rev;
+    const log = recorder(backend);
+    const r = await backend.saveRevision(id, { retention: CAP3 });
+    log.stop();
+    autos.push(r.revision.id);
+    const removed = r.pruned.map((p) => p.id);
+    if (i <= 2) sameJson(removed, [], `save ${i}: nothing over the cap`);
+    else {
+      sameJson(removed, [autos[i - 3]!], `save ${i}: the oldest auto revision goes first`);
+      sameJson(
+        revisionEvents(log.events),
+        [`saved:${id}:${r.revision.id}:local`, `pruned:${id}:${removed.join(",")}:local`],
+        `save ${i}: events`,
+      );
+    }
+  }
+  const h = await backend.listRevisions(id);
+  sameJson(
+    h.revisions.map((r) => r.id),
+    [autos[3], autos[2], manual.revision.id],
+    "kept: the manual revision and the two newest auto ones",
+  );
+  same(h.pruned.length, 2, "two pruning records");
+  same(h.pruned[0]!.count, 1, "count of the newest record");
+  check(h.pruned[0]!.size > 0, "size of the pruned revisions");
+  await rejects(backend.readRevision(id, autos[0]!), "not-found", "a pruned revision");
+  // Without a policy nothing is pruned.
+  rev = (await backend.write(id, noteText(id, "5\n"), { expectedRev: rev })).rev;
+  same((await backend.saveRevision(id)).pruned.length, 0, "no policy, no pruning");
+  same((await backend.listRevisions(id)).revisions.length, 4, "count without a policy");
+});
+
+test("revisions", "a closed backend rejects revision calls", async ({ backend }) => {
+  const { id } = await createNote(backend);
+  await backend.close();
+  await rejects(backend.listRevisions(id), "unavailable", "listRevisions after close");
+  await rejects(backend.saveRevision(id), "unavailable", "saveRevision after close");
+});
+
+test("revisions", "another instance's revisions arrive as external events", async (ctx) => {
+  if (!ctx.backend.capabilities.revisions) return;
+  const peer = await ctx.peer();
+  if (!peer) return;
+  const { backend } = ctx;
+  const { id } = await createNote(backend);
+  const log = recorder(backend);
+  const r = await peer.saveRevision(id);
+  if (backend.capabilities.externalChanges) {
+    await waitFor(
+      () =>
+        log.events.some(
+          (e) =>
+            e.kind === "revision" &&
+            e.change === "saved" &&
+            e.revisionIds.includes(r.revision.id) &&
+            e.origin === "external",
+        ),
+      "external revision event",
+    );
+  }
+  same(
+    (await backend.listRevisions(id)).revisions[0]?.id,
+    r.revision.id,
+    "seen by the first instance",
+  );
+  log.stop();
+});
+
+test("revisions", "revisions survive reopening", async (ctx) => {
+  const { backend } = ctx;
+  if (!backend.capabilities.revisions) return;
+  const id = newId();
+  const text = SAMPLES[1]!.text(id);
+  const s = await backend.create(text);
+  const r = await backend.saveRevision(id, { reason: "manual" });
+  await backend.write(id, noteText(id, "later\n"), { expectedRev: s.rev });
+  const again = await ctx.reopen(backend);
+  if (!again) return;
+  const h = await again.listRevisions(id);
+  sameJson(h.revisions, [r.revision], "revisions after reopen");
+  sameText((await again.readRevision(id, r.revision.id)).text, text, "text after reopen");
+  const next = await again.saveRevision(id);
+  check(next.revision.id !== r.revision.id, "a new revision after reopen gets a new id");
 });
 
 // ---------------------------------------------------------------------------

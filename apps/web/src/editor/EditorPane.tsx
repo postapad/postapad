@@ -9,6 +9,7 @@ import { getSettings } from "../settings";
 import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
 import { LinkStrip } from "../embeds/LinkStrip";
+import { RevisionNotices } from "../revisions";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
@@ -138,6 +139,7 @@ export function EditorPane() {
         <h1 class="editor-title">{t("app.welcome", "Welcome to {name}", { name: "Postapad" })}</h1>
       </div>
       <EditorBanners binding={binding} />
+      <RevisionNotices />
       <div
         class="editor-toolbar"
         role="toolbar"

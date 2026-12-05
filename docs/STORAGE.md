@@ -24,6 +24,7 @@ The note file format itself is defined in [FORMAT.md](FORMAT.md). Storage never 
 | Trash | A note with `trashedAt` set. It keeps its text, group and attachments and is still readable. |
 | Attachment | Bytes stored under a note, identified by `(note id, file name)`. |
 | Rev | Opaque string. Changes on every change of the note's text, group or trash state. Compare by equality only. |
+| Revision | A snapshot of a note's exact text (capability `revisions`): `id` (opaque, unique within the note), `at`, the `noteRev` it was copied from, `size`, `reason` (`auto`, `manual`, `before-restore`, `restore`), `restoredFrom`. Local to the device; not part of the note file or of an export. |
 | Vault file | A file in the vault's `.postapad/` folder that storage carries for the app (capability `vaultFiles`): exact `text`, `rev`, `modifiedAt`. Only names on an allowlist; today `labels.json` (FORMAT.md §5.4). Not a note. |
 
 A summary (`NoteSummary`) adds facts derived from the stored text by a read-only parse: `frontmatter` state (`none`/`valid`/`invalid`), valid known `metadata`, `textId` (the id written in the text, or `null`), `readOnly` reason, `size` in UTF-8 bytes, and `title`: the frontmatter `title` when it is not blank, else the title derived from the body (FORMAT.md §3.5), or `null` when neither gives one (the app shows its own placeholder). With `title` a note list needs no note text.
@@ -108,6 +109,23 @@ Postapad keeps some vault-level data next to the notes, in `.postapad/` (FORMAT.
 - A folder vault that finds bytes that are not UTF-8 returns `readOnly: "invalid-utf8"` (with a lossy `text`) and fails `writeVaultFile` with `read-only`.
 - Without the capability both calls fail with `unsupported`.
 
+### Revisions (capability `revisions`)
+
+A local revision history of each note. Snapshots are exact copies of the **stored** text (never unsaved editor text), so a revision is byte-exact like the note.
+
+| Operation | Behaviour |
+| --- | --- |
+| `listRevisions(noteId)` | `{ revisions, pruned }`: the note's revisions, newest first, and its pruning records (`at`, `count`, `size`; newest first, at most 50). Works for trashed notes. No note: `not-found`. |
+| `readRevision(noteId, revisionId)` | The revision with its exact `text`. Unknown revision: `not-found`; an empty or overlong id: `invalid-input`. |
+| `saveRevision(noteId, {reason?, retention?})` | Copies the stored text as a new revision (`reason` `auto`, the default, or `manual`). If the newest revision already has exactly this text nothing changes: the call returns it with `created: false` and emits nothing. A trashed note: `trashed`. With `retention`, prunes in the same step (below). Events: `revision`/`saved`, then `revision`/`pruned` when something was removed. |
+| `restoreRevision(noteId, revisionId, {expectedRev, retention?})` | Makes a revision's text the note's text without overwriting history. In one step: the replaced text becomes a `before-restore` revision (unless the newest revision already holds it, which is then reported as `before`), the note gets the revision's text exactly (new rev), and that text becomes a new `restore` revision with `restoredFrom`. `expectedRev` is required (`conflict` on a mismatch); a trashed note: `trashed`; unknown revision: `not-found`. If the note already has the revision's text nothing changes (`changed: false`, no events). Events: `revision`/`saved` (before-restore), `note`/`updated`, `revision`/`saved` (restore), then `revision`/`pruned`. |
+
+- **Retention** (`RetentionPolicy`, default `DEFAULT_RETENTION`): every revision younger than `keepAllDays` (7) is kept; between that and `dailyDays` (90) the newest `auto` revision of each UTC day; older ones the newest `auto` revision of each 7-day period counted from the epoch. Buckets are absolute, so a kept revision is not thinned later. `manual`, `before-restore` and `restore` revisions are not thinned. Then at most `cap` (200) revisions per note remain: the oldest `auto` ones go first, other ones only after the last `auto` one. The newest revision and the revisions the call itself made are never removed. The planner is `planRetention` in `@postapad/core`; every backend uses it.
+- **Pruning is never silent.** A backend prunes only inside `saveRevision`/`restoreRevision` when the caller passes `retention`; the result lists every removed revision, a `pruned` event is emitted, and a pruning record is kept in the note's history. There is no other way revisions disappear, except `purge` of the note.
+- **Lifecycle.** Revisions follow their note: `trash` and `restore` keep them, `purge` removes them with the note. They are never listed, exported or counted as notes.
+- **Storage full.** A failing snapshot or restore (`quota-exceeded`) changes nothing: the note, its text and every revision stay as they were. Nothing is pruned to make room.
+- Revision ids come from the same counter as note revs. Without the capability all four calls fail with `unsupported`.
+
 ### Events
 
 `watch(listener)` returns an unsubscribe function. Events:
@@ -118,6 +136,7 @@ Postapad keeps some vault-level data next to the notes, in `.postapad/` (FORMAT.
 | `group` | `change` (`created`, `deleted`, `renamed`), `path`, `from` (for `renamed`) |
 | `blob` | `change` (`put`), `noteId`, `name` |
 | `vault-file` | `change` (`written`), `name`, `rev` |
+| `revision` | `change` (`saved`, `pruned`), `noteId`, `revisionIds` |
 | `reset` | Something changed outside the app in a way the backend cannot describe; re-list everything. |
 
 `trashGroup` has no event of its own: it emits the `note` and `group` events of what it did.
@@ -171,14 +190,16 @@ Implementations in other languages use the same code strings.
 | `blobs` | Attachments are supported. |
 | `externalChanges` | Changes made outside this instance are reported as `external` events. |
 | `vaultFiles` | `readVaultFile` / `writeVaultFile` are supported. |
+| `revisions` | `listRevisions` / `readRevision` / `saveRevision` / `restoreRevision` are supported. |
 
-New flags may be added; a missing flag means "not supported". Planned directions: revision history, full-text search inside the backend, presence/locks for shared vaults, notes without an id addressed by path (files from other apps in a folder vault, FORMAT.md §4).
+New flags may be added; a missing flag means "not supported". Planned directions: full-text search inside the backend, presence/locks for shared vaults, notes without an id addressed by path (files from other apps in a folder vault, FORMAT.md §4).
 
 ## 7. Backend notes
 
 - **Text encoding.** A backend that stores bytes writes UTF-8 without adding a BOM (a BOM in the text is a U+FEFF character and is stored as such). When it reads a file that is not valid UTF-8, it reports `readOnly: "invalid-utf8"` and fails `write` to that note with `read-only` so the original bytes are never replaced.
 - **Folder vaults.** The group of a note is its folder (FORMAT.md §5.2); the file name follows the vault's naming setting and is not identity. Trash location is backend-defined but must be restorable through `restore`.
 - **Browser storage.** All origin-shared names (databases, keys, channels, locks) start with `postapad`. The group is stored as a field of the note's summary. Vault files are rows of the database's `meta` store under `vault:<name>`; their revs come from the same counter as note revs.
+- **Revisions in the browser (IndexedDB schema version 3).** Revision rows (`noteId`, `seq`, `at`, `noteRev`, `size`, `reason`, `restoredFrom`; the id is `String(seq)`) are in `revisions` and their texts in `revisionTexts`, both keyed by `[note id, seq]`, so listing a history reads no text. A note's pruning records are the `meta` row `revlog:<note id>`. A snapshot, a restore with its note write, and pruning each run in one transaction with the note's rows. Version 3 only adds these two stores; opening a version 2 database adds them in the version-change transaction.
 - **Browser storage layout (IndexedDB schema version 2).** A note's exact text is one row of `texts`; its summary sits in a row of `summaries` that holds every summary of the notes outside (`n…`) or inside (`t…`) the trash whose id ends in the same character. Both are written in the same transaction. `list` therefore never reads a note text, and reads at most 32 rows per trash state however large the vault is (each row read has a fixed cost, so per-note summary rows were the slow part of listing; in exchange a write rewrites one bucket, about 1/32 of the summaries). Version 1 kept summary and text in one `notes` row per note; opening a version 1 database upgrades it in the version-change transaction (texts to `texts`, summaries with their new `title` into buckets, then `notes` is dropped). The upgrade is all or nothing and keeps every text, rev, time, group, trash state, attachment and vault file. A tab still running an older app version is closed by the upgrade (`onversionchange`) and asked to reload. A failed upgrade (e.g. storage full) leaves version 1 as it was; the app then runs on volatile storage and does not recover pending text into it. An app version that finds a newer schema version than it knows (a stale cached build) leaves the database alone, stays read-only and asks for a reload.
 - **Attachment files in the browser.** Where the origin-private file system (OPFS) works, attachment bytes are files in `<database name>/<note id>/` with backend-chosen names, and the `blobs` row names its file; elsewhere the bytes are in the row. The file is written before its row is committed, so a crash can leave a file no row refers to. Once a day, after recovery, the tab that may write moves such files to `<database name>/postapad-trash/` when all of these hold: the name has the generated shape, the note exists (in or out of the trash), no row refers to the file (rows are read after the files are listed) and the file is more than 24 hours old (a missing or future date counts as new). A quarantined file that a row refers to again is moved back, by the sweep or by the next read of the attachment; one that stays unreferenced is deleted 7 days after it was quarantined. Files in the folder of a note the database does not have are never touched (after a database reset they would be the only copy). The sweep never runs on volatile or read-only storage.
 
@@ -194,7 +215,7 @@ A case may be **pending**: its contract is written down but no backend implement
 
 The harness supplies `create()` (a new, empty backend) and optionally `peer(backend)` (a second open instance over the same data, required when `externalChanges` is true), `reopen(backend)` (close and open the same data again, required when `persistent` is true), and `dispose(backends)` (delete the data after a case).
 
-The suite covers: summary titles; `readMany` (request order, `null` for missing ids, trashed notes, malformed ids, after reopen); byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; vault files (exact text, allowlist, `null`-rev creation, conflicts, no-op writes, events, not notes, peers, reopen); moving groups by rename and which notes it touches; style and organization keys in summaries; `trashGroup` (subtree trashing with one `trashedAt`, kept groups and attachments, restore into re-created folders, errors, event order, peers, reopen); event order and origin; cross-instance changes; persistence across reopen.
+The suite covers: summary titles; `readMany` (request order, `null` for missing ids, trashed notes, malformed ids, after reopen); byte-exact storage of LF, CRLF, lone CR and mixed endings, BOM, missing final newline, Korean text in NFC and NFD, `---` in the body, unclosed code fences, unknown and oddly formatted frontmatter, astral characters and NUL, a newer format version, and a 1 MiB note; content-agnostic writes; identity rules; rev conflicts and concurrent writers; trash semantics (no implicit delete, restore into deleted groups, purge only from the trash); group rules; attachment bytes and copies; vault files (exact text, allowlist, `null`-rev creation, conflicts, no-op writes, events, not notes, peers, reopen); revisions (byte-exact snapshots, no duplicate of an unchanged text, newest-first listing, trash and purge, restore as new revisions with conflict checks and event order, the cap and its reports, peers, reopen, unsupported without the capability); moving groups by rename and which notes it touches; style and organization keys in summaries; `trashGroup` (subtree trashing with one `trashedAt`, kept groups and attachments, restore into re-created folders, errors, event order, peers, reopen); event order and origin; cross-instance changes; persistence across reopen.
 
 A backend is complete when the whole suite passes.
 

@@ -76,3 +76,18 @@ describe("schema", () => {
     expect(out).toEqual({ future: { a: 1 }, lang: "ko" });
   });
 });
+
+describe("revision history settings", () => {
+  it("is off by default and keeps only valid note ids", () => {
+    expect(DEFAULT_SETTINGS.revisionHistory).toBe(false);
+    expect(DEFAULT_SETTINGS.revisionNotes).toEqual([]);
+    expect(normalizeSettings({ revisionHistory: "yes" }).revisionHistory).toBe(false);
+    expect(normalizeSettings({ revisionHistory: true }).revisionHistory).toBe(true);
+    const id = "01JEXAMPLE0000000000000000".slice(0, 26);
+    const good = "01HZY3J5Q4X7M9N2P8R6S0T1V2";
+    expect(
+      normalizeSettings({ revisionNotes: [good.toLowerCase(), good, 3, "nope", id] }).revisionNotes,
+    ).toEqual([good]);
+    expect(normalizeSettings({ revisionNotes: "x" }).revisionNotes).toEqual([]);
+  });
+});

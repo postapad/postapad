@@ -228,6 +228,29 @@ export function SettingsDialog() {
               name={filenameName}
               onPick={(v) => void setSettings({ filenameMode: v })}
             />
+            <div class="settings-row">
+              <label for="settings-history">
+                {t("settings.revisionHistory", "Keep a revision history of every note")}
+              </label>
+              <input
+                id="settings-history"
+                data-testid="settings-history"
+                type="checkbox"
+                aria-describedby="settings-history-note"
+                checked={s.revisionHistory}
+                onChange={(e) =>
+                  void setSettings({
+                    revisionHistory: (e.currentTarget as HTMLInputElement).checked,
+                  })
+                }
+              />
+            </div>
+            <p id="settings-history-note" class="dialog-note settings-note">
+              {t(
+                "settings.revisionHistory.note",
+                "Snapshots are saved on this device 5 minutes after the last change. All are kept for 7 days, then one a day for 90 days, then one a week (at most 200 per note); you are told when old ones are removed. Single notes can be turned on in Notes > Note history.",
+              )}
+            </p>
           </section>
 
           <section aria-labelledby="settings-links">

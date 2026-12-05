@@ -82,7 +82,7 @@ test("attachments use OPFS where the browser supports it", async ({ browserName 
   expect(await page.evaluate(() => window.__conformance.usesOpfs())).toBe(true);
 });
 
-test("a version 1 database is upgraded to version 2 without losing anything", async () => {
+test("a version 1 database is upgraded to the current version without losing anything", async () => {
   // A version 1 database as the M1 app wrote it: one `notes` row per note with summary fields and text.
   const name = `postapad-conf-v1-${Date.now().toString(36)}`;
   const live = ulid();
@@ -178,7 +178,7 @@ test("a version 1 database is upgraded to version 2 without losing anything", as
     return out;
   }, name);
   expect(schema).toEqual({
-    version: 2,
-    stores: ["blobs", "groups", "meta", "summaries", "texts"],
+    version: 3,
+    stores: ["blobs", "groups", "meta", "revisionTexts", "revisions", "summaries", "texts"],
   });
 });

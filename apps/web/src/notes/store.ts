@@ -131,6 +131,9 @@ async function settle(id: string): Promise<void> {
   }
 }
 
+/** Writes what the editor still holds for a note before an action reads its stored text (history snapshots). */
+export const flushPending = (id: string): Promise<void> => settle(id);
+
 /** The visible list for the current view, query and (persisted) sort. Memoized per state revision. */
 export function visibleNotes(): NoteEntry[] {
   const sort = getSettings().noteSort;

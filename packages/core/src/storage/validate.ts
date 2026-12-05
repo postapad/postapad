@@ -144,3 +144,11 @@ export function checkVaultFileName(name: string): VaultFileName {
   }
   return name as VaultFileName;
 }
+
+/** A revision id as given by a caller: a non-empty string of at most 64 characters, else `invalid-input`. */
+export function checkRevisionId(id: unknown): string {
+  if (typeof id !== "string" || id === "" || id.length > 64) {
+    throw new StorageError("invalid-input", "Not a valid revision id.");
+  }
+  return id;
+}

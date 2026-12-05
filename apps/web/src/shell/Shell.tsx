@@ -12,6 +12,7 @@ import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
 import { LabelsDialog } from "../labels";
 import { ShortcutDialog } from "./ShortcutDialog";
+import { HistoryDialog } from "../revisions";
 
 const STEP = 16;
 
@@ -98,6 +99,7 @@ export function Shell() {
       <ShortcutDialog />
       <LabelsDialog />
       <SettingsDialog />
+      <HistoryDialog />
       <CommandPalette />
     </div>
   );

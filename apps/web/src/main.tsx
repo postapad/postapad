@@ -11,6 +11,7 @@ import { registerEditorCommands } from "./editor/commands";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands } from "./notes";
 import { registerNoteStyleCommands } from "./note-style";
+import { registerRevisionCommands, startRevisions } from "./revisions";
 import { startSession } from "./notes/session";
 import { registerViewCommands } from "./views";
 import { registerBacklinksCommands } from "./panels/backlinks";
@@ -29,12 +30,13 @@ startSettingsEffects();
 registerBuiltinCommands();
 registerNoteCommands();
 registerNoteStyleCommands();
+registerRevisionCommands();
 registerViewCommands();
 registerBacklinksCommands();
 registerBoardCommands();
 registerIoCommands();
 const started = startSession();
-void started;
+void started.then(startRevisions, () => undefined);
 scheduleOrphanSweep();
 registerEditorCommands();
 registerLabelCommands();
@@ -50,6 +52,12 @@ if (import.meta.env.VITE_E2E)
   Promise.all([import("./notes/testHook"), started]).then(
     ([m]) => m.installTestHook(),
     () => undefined, // a reload can abort the chunk load
+  );
+
+if (import.meta.env.VITE_E2E)
+  Promise.all([import("./revisions/test-hook"), started]).then(
+    ([m]) => m.installRevisionTestHook(),
+    () => undefined,
   );
 
 if (import.meta.env.VITE_E2E)

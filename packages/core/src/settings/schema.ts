@@ -2,6 +2,8 @@
 // Storage I/O, the reactive store and apply-effects live in each app.
 // One prefixed localStorage JSON object (shared-origin naming rule); unknown keys are always preserved (never delete user data).
 
+import { isUlid } from "../format/ulid";
+
 export const SETTINGS_KEY = "postapad:settings";
 /** Raw text that could not be parsed is copied here instead of being deleted (never delete user data). */
 export const SETTINGS_CORRUPT_KEY = "postapad:settings:corrupt";
@@ -65,6 +67,10 @@ export interface Settings {
   linkPreview: boolean;
   /** Click-to-load video players for allowlisted sites. Off by default (opt-in; loading one contacts that site). */
   embeds: boolean;
+  /** Local revision history for every note of this vault (off by default; docs/STORAGE.md §3 Revisions). */
+  revisionHistory: boolean;
+  /** Notes that keep a revision history while `revisionHistory` is off (upper-case ids, no duplicates). */
+  revisionNotes: string[];
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -82,7 +88,23 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   editorMode: "formatted",
   linkPreview: false,
   embeds: false,
+  revisionHistory: false,
+  revisionNotes: [],
 };
+
+/** Most note ids kept in `revisionNotes`; beyond that the vault-wide switch is the better tool. */
+export const MAX_REVISION_NOTES = 10_000;
+
+/** Valid note ids only, upper-case, first occurrence kept, at most MAX_REVISION_NOTES. */
+export function normalizeRevisionNotes(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out = new Set<string>();
+  for (const x of v as unknown[]) {
+    if (isUlid(x)) out.add(x.toUpperCase());
+    if (out.size >= MAX_REVISION_NOTES) break;
+  }
+  return [...out];
+}
 
 /** Renamed option ids: never drop an old id, add a row here. */
 export const LEGACY_THEMES: Readonly<Record<string, ThemeMode>> = { auto: "system" };
@@ -163,6 +185,9 @@ export function normalizeSettings(raw: RawSettings): Settings {
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
     linkPreview: typeof raw.linkPreview === "boolean" ? raw.linkPreview : d.linkPreview,
     embeds: typeof raw.embeds === "boolean" ? raw.embeds : d.embeds,
+    revisionHistory:
+      typeof raw.revisionHistory === "boolean" ? raw.revisionHistory : d.revisionHistory,
+    revisionNotes: normalizeRevisionNotes(raw.revisionNotes),
   };
 }
 

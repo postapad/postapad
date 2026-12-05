@@ -35,6 +35,11 @@ defineStorageConformance("MemoryBackend without attachments", harness({ blobs: f
   it,
 });
 
+defineStorageConformance("MemoryBackend without revisions", harness({ revisions: false }), {
+  describe,
+  it,
+});
+
 defineStorageConformance("MemoryBackend without vault files", harness({ vaultFiles: false }), {
   describe,
   it,

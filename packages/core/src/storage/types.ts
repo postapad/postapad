@@ -43,6 +43,8 @@ export interface StorageCapabilities {
   readonly externalChanges: boolean;
   /** Vault files in `.postapad/` (`readVaultFile`/`writeVaultFile`) are supported. */
   readonly vaultFiles: boolean;
+  /** Local revision history (`listRevisions`/`readRevision`/`saveRevision`/`restoreRevision`) is supported. */
+  readonly revisions: boolean;
 }
 
 /** Read-only view of a stored note, without its text. */
@@ -154,6 +156,95 @@ export interface VaultFileWriteOptions {
   readonly expectedRev: Rev | null;
 }
 
+// ---- revisions (capability `revisions`) ----
+
+/**
+ * Why a revision was taken. `auto`: the app's idle snapshot. `manual`: the user asked for one. `before-restore`: the
+ * text a restore replaced. `restore`: the text a restore wrote (a copy of an older revision).
+ */
+export type RevisionReason = "auto" | "manual" | "before-restore" | "restore";
+
+/** A stored snapshot of a note's exact text, without the text. */
+export interface RevisionInfo {
+  /** Opaque, unique within the note. Compare by equality only. */
+  readonly id: string;
+  readonly noteId: Ulid;
+  /** When the snapshot was taken (backend clock). */
+  readonly at: EpochMs;
+  /** The note rev whose text was copied. */
+  readonly noteRev: Rev;
+  /** Size of the text in UTF-8 bytes. */
+  readonly size: number;
+  readonly reason: RevisionReason;
+  /** For `restore`: the revision whose text was restored; else `null`. */
+  readonly restoredFrom: string | null;
+}
+
+/** A revision with its exact text. */
+export interface RevisionRecord extends RevisionInfo {
+  readonly text: string;
+}
+
+/** A record that a retention rule removed revisions of a note (shown to the user; never silent). */
+export interface PruneRecord {
+  readonly at: EpochMs;
+  /** Number of revisions removed. */
+  readonly count: number;
+  /** Their total size in UTF-8 bytes. */
+  readonly size: number;
+}
+
+/** The revisions of a note, newest first, and the latest pruning records, newest first. */
+export interface RevisionHistory {
+  readonly revisions: readonly RevisionInfo[];
+  readonly pruned: readonly PruneRecord[];
+}
+
+/**
+ * How long revisions are kept (docs/STORAGE.md §3 Revisions). Every revision younger than `keepAllDays`; then the
+ * newest `auto` revision per UTC day until `dailyDays`; after that the newest `auto` revision per week. Revisions of
+ * other reasons are not thinned. At most `cap` revisions per note (oldest `auto` ones go first). The newest revision
+ * is never removed.
+ */
+export interface RetentionPolicy {
+  readonly keepAllDays: number;
+  readonly dailyDays: number;
+  readonly cap: number;
+}
+
+export interface SaveRevisionOptions {
+  /** `auto` (default) or `manual`. */
+  readonly reason?: "auto" | "manual";
+  /** Apply this retention policy in the same step (pruned revisions are reported). Absent: nothing is pruned. */
+  readonly retention?: RetentionPolicy;
+}
+
+export interface SaveRevisionResult {
+  /** The new revision, or the newest existing one when the stored text equals it (`created: false`). */
+  readonly revision: RevisionInfo;
+  readonly created: boolean;
+  /** Revisions removed by `retention`, oldest first. */
+  readonly pruned: readonly RevisionInfo[];
+}
+
+export interface RestoreRevisionOptions {
+  /** Required: the note rev the caller last read. A different stored rev rejects with `conflict`. */
+  readonly expectedRev: Rev;
+  readonly retention?: RetentionPolicy;
+}
+
+export interface RestoreRevisionResult {
+  /** The note after the restore (unchanged when it already had the revision's text). */
+  readonly summary: NoteSummary;
+  /** `false` when the note already had exactly the revision's text: nothing was written. */
+  readonly changed: boolean;
+  /** The revision holding the text the restore replaced (new `before-restore`, or the newest one when equal). */
+  readonly before: RevisionInfo | null;
+  /** The new `restore` revision holding the restored text. */
+  readonly restored: RevisionInfo | null;
+  readonly pruned: readonly RevisionInfo[];
+}
+
 /** Where a change came from: this backend instance, or anywhere else. */
 export type ChangeOrigin = "local" | "external";
 
@@ -188,6 +279,14 @@ export type StorageEvent =
       readonly change: "written";
       readonly name: VaultFileName;
       readonly rev: Rev;
+      readonly origin: ChangeOrigin;
+    }
+  | {
+      readonly kind: "revision";
+      /** `saved`: a new revision (`revisionIds` has its id). `pruned`: a retention rule removed `revisionIds`. */
+      readonly change: "saved" | "pruned";
+      readonly noteId: Ulid;
+      readonly revisionIds: readonly string[];
       readonly origin: ChangeOrigin;
     }
   | {
@@ -282,6 +381,29 @@ export interface StorageBackend {
     text: string,
     options: VaultFileWriteOptions,
   ): Promise<VaultFileRecord>;
+
+  /**
+   * The revisions of a note (newest first) and its pruning records. Works for trashed notes. Needs
+   * `capabilities.revisions`.
+   */
+  listRevisions(noteId: string): Promise<RevisionHistory>;
+  /** One revision with its exact text. Unknown revision: `not-found`. */
+  readRevision(noteId: string, revisionId: string): Promise<RevisionRecord>;
+  /**
+   * Snapshots the note's stored text as a new revision, unless it equals the newest revision's text (then that
+   * one is returned, `created: false`, nothing changes). Never reads unsaved editor text. A trashed note:
+   * `trashed`. With `retention`, prunes in the same step and reports what it removed.
+   */
+  saveRevision(noteId: string, options?: SaveRevisionOptions): Promise<SaveRevisionResult>;
+  /**
+   * Writes a revision's text as the note's new text in one step that never overwrites history: the replaced text
+   * is kept as a `before-restore` revision and the written text as a new `restore` revision.
+   */
+  restoreRevision(
+    noteId: string,
+    revisionId: string,
+    options: RestoreRevisionOptions,
+  ): Promise<RestoreRevisionResult>;
 
   /** Subscribes to changes. Events of a mutation are delivered before its promise resolves. */
   watch(listener: StorageListener): Unsubscribe;

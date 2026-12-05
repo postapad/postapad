@@ -16,6 +16,8 @@
 //   2  `texts` (exact text per note) + `summaries` (summary rows, which gained `title`,
 //      NoteSummary.title, in buckets keyed by trash state + id suffix). The upgrade moves every
 //      v1 row, then drops `notes`; revs, times, groups, trash state and texts are unchanged.
+//   3  adds `revisions` (revision info rows) and `revisionTexts` (their exact texts), both keyed by
+//      [note id, sequence number]; per-note pruning records are `meta` rows `revlog:<note id>`. Nothing else changes.
 
 import {
   StorageError,
@@ -24,9 +26,12 @@ import {
   checkText,
   checkVaultFileName,
   groupKey,
+  checkRevisionId,
   isInGroup,
   nameKey,
   normalizeId,
+  planRetention,
+  PRUNE_LOG_LIMIT,
   textFacts,
   utf8Length,
   type BlobInfo,
@@ -38,8 +43,18 @@ import {
   type MutationOptions,
   type NoteRecord,
   type NoteSummary,
+  type PruneRecord,
   type PutBlobOptions,
+  type RestoreRevisionOptions,
+  type RestoreRevisionResult,
+  type RetentionPolicy,
   type Rev,
+  type RevisionHistory,
+  type RevisionInfo,
+  type RevisionReason,
+  type RevisionRecord,
+  type SaveRevisionOptions,
+  type SaveRevisionResult,
   type StorageBackend,
   type StorageCapabilities,
   type StorageEvent,
@@ -67,7 +82,7 @@ export const DEFAULT_DB_NAME = "postapad-notes";
 export const CHANNEL_NAME = "postapad:storage";
 
 /** Current schema version; see the header comment. */
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 /** Summary of a note (inside a `summaries` bucket). The text is in `texts` under the same id. */
 interface NoteRow extends TextFacts {
@@ -142,6 +157,55 @@ interface VaultFileRow {
 
 const vaultKey = (name: VaultFileName): string => `vault:${name}`;
 
+/** A revision without its text (store `revisions`, key [noteId, seq]). Its id is `String(seq)`. */
+interface RevisionRow {
+  readonly noteId: string;
+  readonly seq: number;
+  readonly at: EpochMs;
+  readonly noteRev: Rev;
+  readonly size: number;
+  readonly reason: RevisionReason;
+  readonly restoredFrom: string | null;
+}
+
+/** The exact text of a revision (store `revisionTexts`, same key as its `revisions` row). */
+interface RevisionTextRow {
+  readonly noteId: string;
+  readonly seq: number;
+  readonly text: string;
+}
+
+/** Pruning records of a note, newest first (`meta` row `revlog:<note id>`). */
+interface PruneLogRow {
+  readonly k: string;
+  readonly log: readonly PruneRecord[];
+}
+
+const pruneLogKey = (noteId: string): string => `revlog:${noteId}`;
+
+/** Every revision key of a note. */
+const revisionsOf = (noteId: string): IDBKeyRange =>
+  IDBKeyRange.bound([noteId, -Infinity], [noteId, Infinity]);
+
+/** The sequence number behind a revision id, or `null` when no revision can have this id. */
+function revisionSeq(id: string): number | null {
+  if (!/^[1-9][0-9]*$/.test(id)) return null;
+  const n = Number(id);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+function revisionInfo(row: RevisionRow): RevisionInfo {
+  return {
+    id: String(row.seq),
+    noteId: row.noteId as Ulid,
+    at: row.at,
+    noteRev: row.noteRev,
+    size: row.size,
+    reason: row.reason,
+    restoredFrom: row.restoredFrom,
+  };
+}
+
 function vaultRecord(name: VaultFileName, row: VaultFileRow): VaultFileRecord {
   return {
     name,
@@ -153,7 +217,11 @@ function vaultRecord(name: VaultFileName, row: VaultFileRow): VaultFileRecord {
   };
 }
 
-type StoreName = "summaries" | "texts" | "groups" | "blobs" | "meta";
+type StoreName =
+  "summaries" | "texts" | "groups" | "blobs" | "meta" | "revisions" | "revisionTexts";
+
+/** The stores a revision change touches. */
+const REVISION_STORES: StoreName[] = ["summaries", "texts", "revisions", "revisionTexts", "meta"];
 type WithoutOrigin<E> = E extends unknown ? Omit<E, "origin"> : never;
 type EventBody = WithoutOrigin<StorageEvent>;
 
@@ -277,27 +345,41 @@ function upgradeSchema(db: IDBDatabase, tx: IDBTransaction, oldVersion: number):
   if (oldVersion < 2) {
     const texts = db.createObjectStore("texts", { keyPath: "id" });
     const summaries = db.createObjectStore("summaries", { keyPath: "b" });
-    if (oldVersion < 1) return;
-    // Move every version 1 row: its text to `texts`, its summary (plus the new `title`) into its bucket;
-    // then drop the old store. All in this transaction: a failure aborts the upgrade and leaves version 1.
-    const buckets = new Map<string, Record<string, NoteRow>>();
-    const cursor = tx.objectStore("notes").openCursor();
-    cursor.onsuccess = () => {
-      const c = cursor.result;
-      if (c) {
-        const { text, ...rest } = c.value as V1NoteRow;
-        texts.put({ id: rest.id, text } satisfies TextRow);
-        const b = bucketOf(rest);
-        const bucket = buckets.get(b) ?? {};
-        bucket[rest.id] = { ...rest, title: textFacts(text).title };
-        buckets.set(b, bucket);
-        c.continue();
-        return;
-      }
-      for (const [b, notes] of buckets) summaries.put({ b, notes } satisfies BucketRow);
-      db.deleteObjectStore("notes");
-    };
+    if (oldVersion >= 1) moveVersion1(db, tx, texts, summaries);
   }
+  if (oldVersion < 3) {
+    db.createObjectStore("revisions", { keyPath: ["noteId", "seq"] });
+    db.createObjectStore("revisionTexts", { keyPath: ["noteId", "seq"] });
+  }
+}
+
+/**
+ * Moves every version 1 row: its text to `texts`, its summary (plus the new `title`) into its bucket; then drops the
+ * old store. All in the version-change transaction: a failure aborts the upgrade and leaves version 1.
+ */
+function moveVersion1(
+  db: IDBDatabase,
+  tx: IDBTransaction,
+  texts: IDBObjectStore,
+  summaries: IDBObjectStore,
+): void {
+  const buckets = new Map<string, Record<string, NoteRow>>();
+  const cursor = tx.objectStore("notes").openCursor();
+  cursor.onsuccess = () => {
+    const c = cursor.result;
+    if (c) {
+      const { text, ...rest } = c.value as V1NoteRow;
+      texts.put({ id: rest.id, text } satisfies TextRow);
+      const b = bucketOf(rest);
+      const bucket = buckets.get(b) ?? {};
+      bucket[rest.id] = { ...rest, title: textFacts(text).title };
+      buckets.set(b, bucket);
+      c.continue();
+      return;
+    }
+    for (const [b, notes] of buckets) summaries.put({ b, notes } satisfies BucketRow);
+    db.deleteObjectStore("notes");
+  };
 }
 
 /** The open transaction handed to a mutation body. Await only these calls inside it. */
@@ -343,8 +425,21 @@ class Tx {
   put(store: StoreName, value: unknown): Promise<unknown> {
     return promisify(this.tx.objectStore(store).put(value));
   }
-  delete(store: StoreName, key: IDBValidKey): Promise<unknown> {
+  delete(store: StoreName, key: IDBValidKey | IDBKeyRange): Promise<unknown> {
     return promisify(this.tx.objectStore(store).delete(key));
+  }
+  /** The newest revision row of a note and its text, if any. */
+  async latestRevision(noteId: string): Promise<{ row: RevisionRow; text: string } | undefined> {
+    const row = await new Promise<RevisionRow | undefined>((resolve, reject) => {
+      const request = this.tx.objectStore("revisions").openCursor(revisionsOf(noteId), "prev");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result?.value as RevisionRow | undefined);
+    });
+    if (!row) return undefined;
+    const text = await this.get<RevisionTextRow>("revisionTexts", [noteId, row.seq]);
+    if (!text)
+      throw new StorageError("unavailable", "A revision text is missing from the database.");
+    return { row, text: text.text };
   }
 
   private bucket(b: string): Promise<BucketRow> {
@@ -429,6 +524,7 @@ export class IdbBackend implements StorageBackend {
       blobs: true,
       externalChanges: true,
       vaultFiles: true,
+      revisions: true,
     });
     db.onversionchange = () => {
       // Another tab (or a newer app version) wants to upgrade or delete the database:
@@ -671,7 +767,15 @@ export class IdbBackend implements StorageBackend {
 
   async purge(id: string, options: MutationOptions = {}): Promise<void> {
     const key = normalizeId(id);
-    await this.mutate(["summaries", "texts", "blobs"], async (t, events) => {
+    const stores: StoreName[] = [
+      "summaries",
+      "texts",
+      "blobs",
+      "revisions",
+      "revisionTexts",
+      "meta",
+    ];
+    await this.mutate(stores, async (t, events) => {
       const row = await this.getNote(t, key);
       this.checkRev(row, options.expectedRev);
       if (row.trashedAt === null) {
@@ -681,6 +785,10 @@ export class IdbBackend implements StorageBackend {
         );
       }
       for (const blob of await t.blobsOf(key)) await t.delete("blobs", [key, blob.key]);
+      // Its history goes with it (purge is the explicit, permanent removal of the note).
+      await t.delete("revisions", revisionsOf(key));
+      await t.delete("revisionTexts", revisionsOf(key));
+      await t.delete("meta", pruneLogKey(key));
       await t.delete("texts", key);
       await t.deleteNote(row);
       events.push({ kind: "note", change: "purged", id: key, rev: null });
@@ -952,6 +1060,123 @@ export class IdbBackend implements StorageBackend {
     });
   }
 
+  // ---- revisions ----
+
+  async listRevisions(noteId: string): Promise<RevisionHistory> {
+    const key = normalizeId(noteId);
+    return this.run(["summaries", "revisions", "meta"], "readonly", async (t) => {
+      await this.getNote(t, key);
+      const rows = await t.all<RevisionRow>("revisions", revisionsOf(key));
+      const log = await t.get<PruneLogRow>("meta", pruneLogKey(key));
+      return { revisions: rows.map(revisionInfo).reverse(), pruned: [...(log?.log ?? [])] };
+    });
+  }
+
+  async readRevision(noteId: string, revisionId: string): Promise<RevisionRecord> {
+    const key = normalizeId(noteId);
+    const seq = revisionSeq(checkRevisionId(revisionId));
+    return this.run(["summaries", "revisions", "revisionTexts"], "readonly", async (t) => {
+      await this.getNote(t, key);
+      const row = seq === null ? undefined : await t.get<RevisionRow>("revisions", [key, seq]);
+      const text = row && (await t.get<RevisionTextRow>("revisionTexts", [key, row.seq]));
+      if (!row || !text) throw new StorageError("not-found", "No such revision.");
+      return { ...revisionInfo(row), text: text.text };
+    });
+  }
+
+  async saveRevision(
+    noteId: string,
+    options: SaveRevisionOptions = {},
+  ): Promise<SaveRevisionResult> {
+    const key = normalizeId(noteId);
+    const reason = options.reason ?? "auto";
+    if (reason !== "auto" && reason !== "manual") {
+      throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
+    }
+    return this.mutate(REVISION_STORES, async (t, events) => {
+      const row = await this.getNote(t, key);
+      this.assertNotTrashed(row);
+      const text = await this.getText(t, key);
+      const latest = await t.latestRevision(key);
+      if (latest && latest.text === text) {
+        return { revision: revisionInfo(latest.row), created: false, pruned: [] };
+      }
+      const info = await this.addRevision(t, row, text, reason, null);
+      const pruned = await this.prune(t, key, options.retention, new Set([info.id]));
+      events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [info.id] });
+      if (pruned.length > 0) {
+        events.push({
+          kind: "revision",
+          change: "pruned",
+          noteId: key,
+          revisionIds: pruned.map((r) => r.id),
+        });
+      }
+      return { revision: info, created: true, pruned };
+    });
+  }
+
+  async restoreRevision(
+    noteId: string,
+    revisionId: string,
+    options: RestoreRevisionOptions,
+  ): Promise<RestoreRevisionResult> {
+    const key = normalizeId(noteId);
+    const rid = checkRevisionId(revisionId);
+    if (typeof options?.expectedRev !== "string") {
+      throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
+    }
+    const seq = revisionSeq(rid);
+    return this.mutate(REVISION_STORES, async (t, events) => {
+      const row = await this.getNote(t, key);
+      this.checkRev(row, options.expectedRev);
+      this.assertNotTrashed(row);
+      const source =
+        seq === null ? undefined : await t.get<RevisionTextRow>("revisionTexts", [key, seq]);
+      if (!source) throw new StorageError("not-found", "No such revision.");
+      const current = await this.getText(t, key);
+      if (source.text === current) {
+        return {
+          summary: summaryOf(row),
+          changed: false,
+          before: null,
+          restored: null,
+          pruned: [],
+        };
+      }
+      const latest = await t.latestRevision(key);
+      const keptBefore = latest && latest.text === current ? revisionInfo(latest.row) : null;
+      const before =
+        keptBefore ?? (await this.addRevision(t, row, current, "before-restore", null));
+      const next: NoteRow = {
+        ...textFacts(source.text),
+        id: row.id,
+        group: row.group,
+        rev: await t.nextRev(),
+        modifiedAt: this.now(),
+        trashedAt: null,
+      };
+      await t.putNote(next);
+      await t.put("texts", { id: row.id, text: source.text } satisfies TextRow);
+      const restored = await this.addRevision(t, next, source.text, "restore", rid);
+      const pruned = await this.prune(t, key, options.retention, new Set([before.id, restored.id]));
+      if (!keptBefore) {
+        events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [before.id] });
+      }
+      events.push({ kind: "note", change: "updated", id: key, rev: next.rev });
+      events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [restored.id] });
+      if (pruned.length > 0) {
+        events.push({
+          kind: "revision",
+          change: "pruned",
+          noteId: key,
+          revisionIds: pruned.map((r) => r.id),
+        });
+      }
+      return { summary: summaryOf(next), changed: true, before, restored, pruned };
+    });
+  }
+
   // ---- events, lifecycle ----
 
   watch(listener: StorageListener): Unsubscribe {
@@ -1084,6 +1309,58 @@ export class IdbBackend implements StorageBackend {
 
   private assertNotTrashed(row: NoteRow): void {
     if (row.trashedAt !== null) throw new StorageError("trashed", "The note is in the trash.");
+  }
+
+  /** Stores a snapshot of `text` as the newest revision of note `row`. */
+  private async addRevision(
+    t: Tx,
+    row: NoteRow,
+    text: string,
+    reason: RevisionReason,
+    restoredFrom: string | null,
+  ): Promise<RevisionInfo> {
+    const seq = Number(await t.nextRev());
+    const info: RevisionRow = {
+      noteId: row.id,
+      seq,
+      at: this.now(),
+      noteRev: row.rev,
+      size: row.size,
+      reason,
+      restoredFrom,
+    };
+    await t.put("revisions", info);
+    await t.put("revisionTexts", { noteId: row.id, seq, text } satisfies RevisionTextRow);
+    return revisionInfo(info);
+  }
+
+  /** Applies `retention` (if given) to a note's revisions and records what it removed. */
+  private async prune(
+    t: Tx,
+    noteId: string,
+    retention: RetentionPolicy | undefined,
+    protect: ReadonlySet<string>,
+  ): Promise<RevisionInfo[]> {
+    if (!retention) return [];
+    const all = (await t.all<RevisionRow>("revisions", revisionsOf(noteId))).map(revisionInfo);
+    const plan = new Set(planRetention(all, this.now(), retention, protect).map((r) => r.id));
+    if (plan.size === 0) return [];
+    const pruned = all.filter((r) => plan.has(r.id));
+    for (const r of pruned) {
+      await t.delete("revisions", [noteId, Number(r.id)]);
+      await t.delete("revisionTexts", [noteId, Number(r.id)]);
+    }
+    const old = await t.get<PruneLogRow>("meta", pruneLogKey(noteId));
+    const record: PruneRecord = {
+      at: this.now(),
+      count: pruned.length,
+      size: pruned.reduce((n, r) => n + r.size, 0),
+    };
+    await t.put("meta", {
+      k: pruneLogKey(noteId),
+      log: [record, ...(old?.log ?? [])].slice(0, PRUNE_LOG_LIMIT),
+    } satisfies PruneLogRow);
+    return pruned;
   }
 
   private async loadGroups(t: Tx): Promise<Map<string, GroupPath>> {

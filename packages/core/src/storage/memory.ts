@@ -6,6 +6,7 @@
 
 import type { GroupPath, Ulid } from "../format/types";
 import { StorageError } from "./errors";
+import { PRUNE_LOG_LIMIT, planRetention } from "../revisions/retention";
 import { isInGroup } from "./groups";
 import type {
   BlobInfo,
@@ -16,8 +17,18 @@ import type {
   MutationOptions,
   NoteRecord,
   NoteSummary,
+  PruneRecord,
   PutBlobOptions,
+  RestoreRevisionOptions,
+  RestoreRevisionResult,
+  RetentionPolicy,
   Rev,
+  RevisionHistory,
+  RevisionInfo,
+  RevisionReason,
+  RevisionRecord,
+  SaveRevisionOptions,
+  SaveRevisionResult,
   StorageBackend,
   StorageCapabilities,
   StorageEvent,
@@ -31,6 +42,7 @@ import type {
 import {
   checkBlobName,
   checkGroupPath,
+  checkRevisionId,
   checkText,
   checkVaultFileName,
   groupKey,
@@ -58,6 +70,15 @@ interface StoredNote {
   trashedAt: EpochMs | null;
   /** Keyed by `nameKey(name)`. */
   readonly blobs: Map<string, StoredBlob>;
+  /** Oldest first. */
+  readonly revisions: StoredRevision[];
+  /** Newest first, at most `PRUNE_LOG_LIMIT`. */
+  pruned: PruneRecord[];
+}
+
+interface StoredRevision {
+  readonly info: RevisionInfo;
+  readonly text: string;
 }
 
 type WithoutOrigin<E> = E extends unknown ? Omit<E, "origin"> : never;
@@ -92,6 +113,8 @@ export interface MemoryBackendOptions {
   readonly blobs?: boolean;
   /** Support vault files in `.postapad/` (default `true`). */
   readonly vaultFiles?: boolean;
+  /** Support local revision history (default `true`). */
+  readonly revisions?: boolean;
 }
 
 function freezeFacts(facts: TextFacts): TextFacts {
@@ -133,6 +156,7 @@ export class MemoryBackend implements StorageBackend {
       blobs: options.blobs ?? true,
       externalChanges: true,
       vaultFiles: options.vaultFiles ?? true,
+      revisions: options.revisions ?? true,
     });
     this.store.backends.add(this);
   }
@@ -185,6 +209,8 @@ export class MemoryBackend implements StorageBackend {
       modifiedAt: this.now(),
       trashedAt: null,
       blobs: new Map(),
+      revisions: [],
+      pruned: [],
     };
     this.store.notes.set(id, note);
     for (const path of created) this.emit({ kind: "group", change: "created", path });
@@ -458,6 +484,92 @@ export class MemoryBackend implements StorageBackend {
     return vaultRecord(key, file);
   }
 
+  // ---- revisions ----
+
+  async listRevisions(noteId: string): Promise<RevisionHistory> {
+    this.assertOpen();
+    this.assertRevisions();
+    const note = this.get(noteId);
+    return {
+      revisions: note.revisions.map((r) => r.info).reverse(),
+      pruned: [...note.pruned],
+    };
+  }
+
+  async readRevision(noteId: string, revisionId: string): Promise<RevisionRecord> {
+    this.assertOpen();
+    this.assertRevisions();
+    const rid = checkRevisionId(revisionId);
+    const r = this.get(noteId).revisions.find((x) => x.info.id === rid);
+    if (!r) throw new StorageError("not-found", "No such revision.");
+    return { ...r.info, text: r.text };
+  }
+
+  async saveRevision(
+    noteId: string,
+    options: SaveRevisionOptions = {},
+  ): Promise<SaveRevisionResult> {
+    this.assertOpen();
+    this.assertRevisions();
+    const reason = options.reason ?? "auto";
+    if (reason !== "auto" && reason !== "manual") {
+      throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
+    }
+    const note = this.get(noteId);
+    this.assertNotTrashed(note);
+    const latest = note.revisions[note.revisions.length - 1];
+    if (latest && latest.text === note.text) {
+      return { revision: latest.info, created: false, pruned: [] };
+    }
+    const info = this.addRevision(note, reason, null);
+    const pruned = this.prune(note, options.retention, new Set([info.id]));
+    this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [info.id] });
+    this.emitPruned(note, pruned);
+    return { revision: info, created: true, pruned };
+  }
+
+  async restoreRevision(
+    noteId: string,
+    revisionId: string,
+    options: RestoreRevisionOptions,
+  ): Promise<RestoreRevisionResult> {
+    this.assertOpen();
+    this.assertRevisions();
+    const rid = checkRevisionId(revisionId);
+    if (typeof options?.expectedRev !== "string") {
+      throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
+    }
+    const note = this.get(noteId);
+    this.checkRev(note, options.expectedRev);
+    this.assertNotTrashed(note);
+    const source = note.revisions.find((x) => x.info.id === rid);
+    if (!source) throw new StorageError("not-found", "No such revision.");
+    if (source.text === note.text) {
+      return {
+        summary: this.summary(note),
+        changed: false,
+        before: null,
+        restored: null,
+        pruned: [],
+      };
+    }
+    const latest = note.revisions[note.revisions.length - 1];
+    const keptBefore = latest && latest.text === note.text ? latest.info : null;
+    const before = keptBefore ?? this.addRevision(note, "before-restore", null);
+    note.text = source.text;
+    note.facts = freezeFacts(textFacts(source.text));
+    this.touch(note);
+    const restored = this.addRevision(note, "restore", rid);
+    const pruned = this.prune(note, options.retention, new Set([before.id, restored.id]));
+    if (!keptBefore) {
+      this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [before.id] });
+    }
+    this.emit({ kind: "note", change: "updated", id: note.id, rev: note.rev });
+    this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [restored.id] });
+    this.emitPruned(note, pruned);
+    return { summary: this.summary(note), changed: true, before, restored, pruned };
+  }
+
   // ---- events, lifecycle ----
 
   watch(listener: StorageListener): Unsubscribe {
@@ -563,6 +675,67 @@ export class MemoryBackend implements StorageBackend {
       resolved = this.store.groups.get(groupKey(candidate)) ?? candidate;
     }
     return resolved;
+  }
+
+  /** Appends a snapshot of the note's current text. */
+  private addRevision(
+    note: StoredNote,
+    reason: RevisionReason,
+    restoredFrom: string | null,
+  ): RevisionInfo {
+    const info: RevisionInfo = Object.freeze({
+      id: this.store.nextRev(),
+      noteId: note.id,
+      at: this.now(),
+      noteRev: note.rev,
+      size: note.facts.size,
+      reason,
+      restoredFrom,
+    });
+    note.revisions.push({ info, text: note.text });
+    return info;
+  }
+
+  /** Applies `retention` (if given) and records what it removed. */
+  private prune(
+    note: StoredNote,
+    retention: RetentionPolicy | undefined,
+    protect: ReadonlySet<string>,
+  ): RevisionInfo[] {
+    if (!retention) return [];
+    const plan = planRetention(
+      note.revisions.map((r) => r.info),
+      this.now(),
+      retention,
+      protect,
+    );
+    if (plan.length === 0) return [];
+    const gone = new Set(plan.map((p) => p.id));
+    const pruned = note.revisions.filter((r) => gone.has(r.info.id)).map((r) => r.info);
+    const keep = note.revisions.filter((r) => !gone.has(r.info.id));
+    note.revisions.splice(0, note.revisions.length, ...keep);
+    const record: PruneRecord = {
+      at: this.now(),
+      count: pruned.length,
+      size: pruned.reduce((n, r) => n + r.size, 0),
+    };
+    note.pruned = [record, ...note.pruned].slice(0, PRUNE_LOG_LIMIT);
+    return pruned;
+  }
+
+  private emitPruned(note: StoredNote, pruned: readonly RevisionInfo[]): void {
+    if (pruned.length === 0) return;
+    this.emit({
+      kind: "revision",
+      change: "pruned",
+      noteId: note.id,
+      revisionIds: pruned.map((r) => r.id),
+    });
+  }
+
+  private assertRevisions(): void {
+    if (!this.capabilities.revisions)
+      throw new StorageError("unsupported", "Revision history is not supported.");
   }
 
   private assertVaultFiles(): void {

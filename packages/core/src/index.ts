@@ -1,6 +1,7 @@
 export * from "./format/index";
 export * from "./content/index";
 export * from "./storage/index";
+export * from "./revisions/index";
 export * from "./vault/index";
 export * from "./links/index";
 export * from "./settings/index";
