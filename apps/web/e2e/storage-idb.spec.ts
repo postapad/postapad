@@ -73,6 +73,42 @@ for (const mode of ["auto", "idb"] as const) {
   });
 }
 
+test("createMany: a failed chunk is retried note by note, and a full disk stops the rest", async () => {
+  // Runs before the console check below: a chunk that fails mid-way must not leave unhandled rejections either.
+  const note = (label: string) => `---
+id: ${ulid()}
+postapad: 1
+---
+${label}
+`;
+  const full = ["a", "b", "c", "d", "FULL", "e", "f", "g"].map(note);
+  const quota = await page.evaluate(
+    ([texts]) => window.__conformance.createManyWithFaults(texts!, 3, { FULL: "quota" }),
+    [full],
+  );
+  // Chunk 1 is stored; chunk 2 fails, its first note still fits; at the full disk the rest is not tried.
+  expect(quota.codes).toEqual([
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "quota-exceeded",
+    "quota-exceeded",
+    "quota-exceeded",
+    "quota-exceeded",
+  ]);
+  expect(quota.stored).toEqual(full.slice(0, 4));
+
+  const odd = ["a", "BAD", "b", "c"].map(note);
+  const other = await page.evaluate(
+    ([texts]) => window.__conformance.createManyWithFaults(texts!, 3, { BAD: "other" }),
+    [odd],
+  );
+  // One note that cannot be stored costs only itself: its neighbours and the next chunk are stored.
+  expect(other.codes).toEqual(["ok", "unavailable", "ok", "ok"]);
+  expect(other.stored).toEqual([odd[0], odd[2], odd[3]]);
+});
+
 test("no console errors or page errors during the suite", () => {
   expect(pageProblems).toEqual([]);
 });

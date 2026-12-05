@@ -774,10 +774,10 @@ export class IdbBackend implements StorageBackend {
         try {
           const outcome = await this.commitCreateChunk(chunk);
           chunk.forEach((p, i) => (results[p.index] = outcome[i]!));
-        } catch (chunkError) {
+        } catch {
           // Nothing of this chunk was stored (one transaction). Retry item by item so one oversized note does
-          // not cost its neighbours; once storage is full, stop trying.
-          full = isStorageError(chunkError, "quota-exceeded") ? chunkError : null;
+          // not cost its neighbours, and a chunk too big for the space left still stores the notes that fit;
+          // once a single note hits the quota, storage is full: stop trying.
           for (const p of chunk) {
             if (full) {
               results[p.index] = { ok: false, error: full };
@@ -843,7 +843,10 @@ export class IdbBackend implements StorageBackend {
           trashedAt: null,
         };
         await t.addNoteDeferred(row);
-        puts.push(t.put("texts", { id: p.id, text: p.text } satisfies TextRow));
+        const put = t.put("texts", { id: p.id, text: p.text } satisfies TextRow);
+        // If the body throws before the final await, the abort rejects these: never an unhandled rejection.
+        put.catch(() => undefined);
+        puts.push(put);
         events.push({ kind: "note", change: "created", id: row.id as Ulid, rev: row.rev });
         out.push({ ok: true, note: summaryOf(row) });
       }

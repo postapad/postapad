@@ -24,6 +24,16 @@ interface Api {
   usesOpfs(): Promise<boolean>;
   /** Opens database `name` with IdbBackend, reads everything, writes `noteId` once, closes. */
   inspect(name: string, noteId: string, blobName: string): Promise<Inspection>;
+  /**
+   * Runs `createMany(texts, {chunkSize})` on a fresh database while every IndexedDB `put` of a text containing a
+   * key of `faults` throws: "quota" as a full disk (`QuotaExceededError`), "other" as any other failure. Returns the
+   * per-item outcome (`ok` or the error code) and the texts stored afterwards, in the order given.
+   */
+  createManyWithFaults(
+    texts: string[],
+    chunkSize: number,
+    faults: Record<string, "quota" | "other">,
+  ): Promise<{ codes: string[]; stored: string[] }>;
 }
 declare global {
   interface Window {
@@ -100,6 +110,43 @@ window.__conformance = {
       return { notes, trash, records, groups, labels, blob, writeRev: written.rev };
     } finally {
       await b.close();
+    }
+  },
+  async createManyWithFaults(texts, chunkSize, faults) {
+    const name = `postapad-conf-faults-${Date.now().toString(36)}-${counter++}`;
+    const b = await IdbBackend.open({ name, blobs: "idb" });
+    const realPut = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      const text = (value as { text?: unknown } | null)?.text;
+      if (typeof text === "string") {
+        for (const [marker, kind] of Object.entries(faults)) {
+          if (!text.includes(marker)) continue;
+          throw kind === "quota"
+            ? new DOMException("injected full disk", "QuotaExceededError")
+            : new DOMException("injected failure", "DataError");
+        }
+      }
+      return key === undefined ? realPut.call(this, value) : realPut.call(this, value, key);
+    };
+    try {
+      const results = await b.createMany(
+        texts.map((text) => ({ text })),
+        { chunkSize },
+      );
+      IDBObjectStore.prototype.put = realPut;
+      const codes = results.map((r) => (r.ok ? "ok" : r.error.code));
+      const kept = new Set(
+        (await b.readMany((await b.list()).map((n) => n.id))).map((r) => r?.text),
+      );
+      return { codes, stored: texts.filter((text) => kept.has(text)) };
+    } finally {
+      IDBObjectStore.prototype.put = realPut;
+      await b.close();
+      await IdbBackend.destroy(name);
     }
   },
   async usesOpfs() {

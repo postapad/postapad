@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.51.1",
+    "date": "2026-12-05",
+    "en": "When storage fills up during an import, the files of the batch that hit the limit are now saved one by one until the space runs out, so more of your files are kept.",
+    "ko": "가져오기 도중 저장 공간이 가득 차면, 한도에 걸린 묶음의 파일을 공간이 남는 데까지 하나씩 저장합니다. 그래서 더 많은 파일이 남습니다."
+  },
+  {
     "version": "0.51.0",
     "date": "2026-12-05",
     "en": "Attached files that are not text no longer get read every time a note opens: PDFs, images, archives and other binary files, and any file over 5 MB, appear as a chip without reading the file, so a large attachment no longer slows opening a note. SVG and HTML files always appear as a chip (they are never opened as a page). Text files over 1 MB open in the box with a notice that editing may be slow; larger ones show a chip with Open and Save as. Insert text file now refuses a file over 5 MB with a message and inserts nothing; Attach file still takes any size.",
