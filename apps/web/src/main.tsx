@@ -7,8 +7,10 @@ import { render } from "preact";
 import { t, useLang } from "./i18n";
 import { startSettingsEffects } from "./settings";
 import { IconButton } from "./icons/IconButton";
+import { startPwa } from "./pwa";
 
 startSettingsEffects();
+startPwa();
 
 function App() {
   useLang(); // re-render when the language changes

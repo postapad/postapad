@@ -16,8 +16,9 @@ export const CSP_DIRECTIVES: Record<string, string[]> = {
   "font-src": ["'self'"],
   // Network starts at own origin only; opt-in features (embeds, AI, relay) add a commented line each.
   "connect-src": ["'self'"],
-  // Web workers / service worker are same-origin only.
+  // Reason: the offline service worker (/sw.js) is registered from the app origin. Same-origin only.
   "worker-src": ["'self'"],
+  // Reason: the web app manifest (/manifest.webmanifest) is served from the app origin.
   "manifest-src": ["'self'"],
   "object-src": ["'none'"],
   "base-uri": ["'self'"],

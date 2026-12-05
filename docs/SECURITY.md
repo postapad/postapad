@@ -14,13 +14,17 @@ Defined once in `apps/web/csp.ts`, injected as a `<meta>` tag at build time (and
 | img-src | 'self' data: blob: | data: for small inline icons, blob: for local object URLs |
 | font-src | 'self' | Bundled fonts only |
 | connect-src | 'self' | No network beyond the app origin |
-| worker-src | 'self' | Same-origin workers and service worker only |
-| manifest-src | 'self' | Web app manifest |
+| worker-src | 'self' | The offline service worker (`/sw.js`, registered at the app scope only); same-origin only |
+| manifest-src | 'self' | Web app manifest (`/manifest.webmanifest`) |
 | object-src | 'none' | No plugins |
 | base-uri, form-action | 'self' | Prevent base/form hijacking |
 | frame-ancestors (header only) | 'none' | Not supported in meta tags; applied by the desktop shell |
 
-There are currently no exceptions. Any future opt-in feature that needs an external origin must add one commented line in `csp.ts` and a row here.
+There are currently no exceptions (`worker-src` and `manifest-src` only restate the same-origin default for the installable app).
+
+## Offline cache
+
+The service worker only handles same-origin GET requests under its scope, only creates and deletes Cache Storage entries named `postapad-*`, and never uses the global `caches.match()`. It makes no network requests other than fetching the app's own files. Any future opt-in feature that needs an external origin must add one commented line in `csp.ts` and a row here.
 
 ## Testing
 

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-05",
+    "en": "Postapad can now be installed as an app and keeps working without a connection. After the first visit it prepares an offline copy of itself (you will see \"Preparing offline\" and then \"Ready offline\") and asks the browser to keep your stored data from being cleared automatically.",
+    "ko": "Postapad를 앱으로 설치할 수 있고 인터넷 연결이 없어도 계속 동작합니다. 처음 방문하면 오프라인용 사본을 준비하며(\"오프라인 준비 중\" 다음 \"오프라인 사용 준비됨\"이 표시됩니다), 저장된 데이터가 자동으로 지워지지 않도록 브라우저에 보존을 요청합니다."
+  },
+  {
     "version": "0.3.0",
     "date": "2026-12-05",
     "en": "The interface colours now follow your system light or dark setting. Light, dark, high-contrast and accent colour options are built in and will appear in the settings screen. The theme is applied before the page first shows, so there is no flash of the wrong colours.",

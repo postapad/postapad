@@ -1,0 +1,118 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Plugin } from "vite";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** "/" or "/sub/" from BASE_PATH (always leading and trailing slash). */
+export function normalizeBase(raw: string | undefined): string {
+  let b = (raw ?? "/").trim() || "/";
+  if (!b.startsWith("/")) b = "/" + b;
+  if (!b.endsWith("/")) b += "/";
+  return b;
+}
+
+function listFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) out.push(...listFiles(p));
+    else out.push(p);
+  }
+  return out.sort();
+}
+
+const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+/** Reads a primitive colour from the design tokens so the manifest never drifts from the UI. */
+function token(css: string, name: string): string {
+  const m = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,8})`).exec(css);
+  if (!m) throw new Error(`token ${name} not found in tokens.css`);
+  return m[1];
+}
+
+export function buildManifest(base: string, tokensCss: string) {
+  return {
+    id: base,
+    name: "Postapad",
+    short_name: "Postapad",
+    description: "Local-first notes that stay on your device.",
+    start_url: base,
+    scope: base,
+    display: "standalone",
+    theme_color: token(tokensCss, "--gray-800"),
+    background_color: token(tokensCss, "--gray-50"),
+    launch_handler: { client_mode: "focus-existing" },
+    icons: [
+      { src: `${base}icons/icon-192.png`, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: `${base}icons/icon-512.png`, sizes: "512x512", type: "image/png", purpose: "any" },
+      {
+        src: `${base}icons/icon-maskable-512.png`,
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+    ],
+  };
+}
+
+/**
+ * Build-time PWA assets: manifest.webmanifest, the <link> tags, and /sw.js with the precache list and a cache name
+ * derived from the content hash of everything it precaches ("postapad-<hash>"). Production builds only.
+ */
+export function pwaPlugin(base: string): Plugin {
+  const publicDir = join(here, "public");
+  const tokensCss = readFileSync(join(here, "src/styles/tokens.css"), "utf8");
+  return {
+    name: "postapad-pwa",
+    apply: "build",
+    transformIndexHtml() {
+      return [
+        {
+          tag: "link",
+          attrs: { rel: "manifest", href: `${base}manifest.webmanifest` },
+          injectTo: "head",
+        },
+        {
+          tag: "link",
+          attrs: { rel: "icon", type: "image/svg+xml", href: `${base}icons/icon.svg` },
+          injectTo: "head",
+        },
+        {
+          tag: "link",
+          attrs: { rel: "apple-touch-icon", href: `${base}icons/apple-touch-icon.png` },
+          injectTo: "head",
+        },
+      ];
+    },
+    generateBundle: {
+      order: "post",
+      handler(_options, bundle) {
+        const entries = new Map<string, string>(); // url -> content hash
+        const manifest = JSON.stringify(buildManifest(base, tokensCss), null, 2) + "\n";
+        this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifest });
+        entries.set(`${base}manifest.webmanifest`, sha(manifest));
+        for (const [fileName, chunk] of Object.entries(bundle)) {
+          const body = chunk.type === "chunk" ? chunk.code : chunk.source;
+          const url = fileName === "index.html" ? base : base + fileName;
+          entries.set(url, sha(body));
+        }
+        for (const file of listFiles(publicDir)) {
+          const rel = relative(publicDir, file).split("\\").join("/");
+          if (rel === "CNAME") continue; // hosting file, not part of the app
+          entries.set(base + rel, sha(readFileSync(file)));
+        }
+        const urls = [...entries.keys()].sort();
+        const cacheName =
+          "postapad-" + sha(urls.map((u) => `${u}:${entries.get(u)}`).join("\n")).slice(0, 16);
+        const template = readFileSync(join(here, "sw/sw.js"), "utf8");
+        const source = template
+          .replace('"__CACHE_NAME__"', JSON.stringify(cacheName))
+          .replace('"__PRECACHE__"', JSON.stringify(urls));
+        this.emitFile({ type: "asset", fileName: "sw.js", source });
+      },
+    },
+  };
+}

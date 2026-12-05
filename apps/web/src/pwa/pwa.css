@@ -1,0 +1,13 @@
+.offline-badge {
+  position: fixed;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  z-index: var(--z-badge);
+  padding: 2px var(--space-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+}

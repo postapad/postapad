@@ -1,0 +1,115 @@
+// Postapad service worker (template). vite-plugin-pwa.ts fills in the two placeholders below and emits the result
+// as /sw.js. Plain classic script: no imports, no bundler, no version or commit inside.
+//
+// Rules (shared origin with other apps):
+// - Only names prefixed "postapad-" are ever created or deleted here.
+// - Never call the global caches.match(); always open our own cache and match inside it.
+// - Only same-origin GET requests under the registration scope are handled.
+const CACHE_NAME = "__CACHE_NAME__";
+const PRECACHE = /** @type {string[]} */ ("__PRECACHE__");
+const PREFIX = "postapad-";
+const MSG = "postapad:sw";
+
+const scopeUrl = new URL(self.registration.scope);
+const ROOT = scopeUrl.pathname; // "/" in production
+
+let done = 0;
+let phase = "idle"; // idle | preparing | ready
+
+async function broadcast() {
+  const percent = PRECACHE.length ? Math.round((done / PRECACHE.length) * 100) : 100;
+  const msg = { type: MSG, state: phase, percent };
+  const all = await self.clients.matchAll({ includeUncontrolled: true, type: "window" });
+  for (const c of all) c.postMessage(msg);
+}
+
+async function precache() {
+  const cache = await caches.open(CACHE_NAME);
+  phase = "preparing";
+  done = 0;
+  await broadcast();
+  const queue = PRECACHE.slice();
+  async function worker() {
+    for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
+      if (!(await cache.match(url))) {
+        const res = await fetch(new Request(url, { cache: "reload" }));
+        if (!res.ok) throw new Error("precache failed: " + url + " " + res.status);
+        await cache.put(url, res);
+      }
+      done++;
+      await broadcast();
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  phase = "ready";
+  await broadcast();
+}
+
+async function isComplete() {
+  if (!(await caches.has(CACHE_NAME))) return false;
+  const cache = await caches.open(CACHE_NAME);
+  const keys = await cache.keys();
+  return keys.length >= PRECACHE.length;
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(precache().then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const name of await caches.keys()) {
+        if (name.startsWith(PREFIX) && name !== CACHE_NAME) await caches.delete(name);
+      }
+      await self.clients.claim();
+      if (await isComplete()) {
+        phase = "ready";
+        done = PRECACHE.length;
+      }
+      await broadcast();
+    })(),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== MSG || event.data.request !== "status") return;
+  event.waitUntil(
+    (async () => {
+      if (phase === "idle" && (await isComplete())) {
+        phase = "ready";
+        done = PRECACHE.length;
+      }
+      await broadcast();
+    })(),
+  );
+});
+
+async function networkFirstNavigation(request) {
+  try {
+    return await fetch(request);
+  } catch (err) {
+    const cache = await caches.open(CACHE_NAME);
+    const shell = await cache.match(ROOT, { ignoreVary: true });
+    if (shell) return shell;
+    throw err;
+  }
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const hit = await cache.match(request, { ignoreVary: true });
+  return hit || fetch(request);
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(ROOT)) return;
+  if (request.mode === "navigate") {
+    event.respondWith(networkFirstNavigation(request));
+  } else {
+    event.respondWith(cacheFirst(request));
+  }
+});
