@@ -1,0 +1,304 @@
+/* Editor pane and CodeMirror look. CodeMirror's own base theme sits in the "codemirror" cascade layer
+   (cm-styles.ts), so these unlayered rules always win over it. Colours and sizes come from the design tokens. */
+
+.editor-wrap {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.editor-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4) 0;
+}
+.editor-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+.editor-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.editor-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.editor-toolbar-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px var(--space-1);
+  background: var(--border);
+}
+.fmt-btn {
+  min-width: var(--control-h-sm);
+}
+.fmt-btn[aria-pressed="true"] {
+  background: var(--accent-soft-strong);
+  color: var(--accent-text);
+}
+.fmt-bold {
+  font-weight: 700;
+}
+.fmt-italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+.fmt-strike {
+  text-decoration: line-through;
+}
+.fmt-code {
+  font-family: var(--font-mono);
+}
+.seg {
+  display: inline-flex;
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.seg-btn {
+  font: inherit;
+  font-size: var(--fs-sm);
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.seg-btn + .seg-btn {
+  border-left: var(--border-w) solid var(--border-strong);
+}
+.seg-btn:hover {
+  background: var(--hover);
+}
+.seg-btn[aria-pressed="true"] {
+  background: var(--accent-soft-strong);
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+.seg-btn:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: -2px;
+}
+.editor-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.editor-error {
+  margin: var(--space-4);
+  color: var(--danger-text);
+}
+
+/* ---- CodeMirror: both modes ---- */
+.editor-host .cm-editor {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  background: var(--surface);
+  color: var(--text);
+}
+.editor-host .cm-editor.cm-focused {
+  outline: none;
+}
+.editor-host .cm-scroller {
+  /* 16 px minimum: iOS zooms into smaller text fields on focus. */
+  font: max(16px, var(--fs-lg)) / 1.6 var(--font-ui);
+  overflow: auto;
+}
+.editor-host .cm-content {
+  padding: var(--space-3) 0 var(--space-8);
+  caret-color: var(--text);
+}
+.editor-host .cm-content:focus-visible {
+  outline: none;
+}
+.editor-host .cm-line {
+  padding: 0 var(--space-4);
+}
+.editor-host .cm-cursor {
+  border-left-color: var(--text);
+}
+.editor-host .cm-placeholder {
+  color: var(--text-subtle);
+}
+.editor-host .cm-activeLine {
+  background: transparent;
+}
+.editor-host .cm-editor.cm-focused .cm-activeLine {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.editor-host .cm-specialChar {
+  color: var(--danger-text);
+}
+
+/* Syntax classes (cm-extensions.ts). Markdown mode: source with gentle emphasis; markers dimmed. */
+.editor-host .tok-heading {
+  font-weight: var(--fw-semibold);
+}
+.editor-host .tok-strong {
+  font-weight: 700;
+}
+.editor-host .tok-emphasis {
+  font-style: italic;
+}
+.editor-host .tok-strike {
+  text-decoration: line-through;
+}
+.editor-host .tok-code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+.editor-host .tok-mark,
+.editor-host .tok-hr,
+.editor-host .tok-comment {
+  color: var(--text-muted);
+}
+.editor-host .tok-link,
+.editor-host .tok-url {
+  color: var(--accent-text);
+}
+.editor-host .tok-quote {
+  color: var(--text-muted);
+}
+.editor-host .tok-label {
+  color: var(--text-muted);
+}
+
+/* ---- Formatted mode (live preview): every element except the one being edited is rendered ---- */
+.cm-formatted .cm-md-h1,
+.cm-formatted .cm-md-h2,
+.cm-formatted .cm-md-h3,
+.cm-formatted .cm-md-h4,
+.cm-formatted .cm-md-h5,
+.cm-formatted .cm-md-h6 {
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  /* padding, never vertical margin: CodeMirror measures the border box */
+  padding-top: 0.35em;
+  padding-bottom: 0.1em;
+}
+.cm-formatted .cm-md-h1 {
+  font-size: 1.6em;
+}
+.cm-formatted .cm-md-h2 {
+  font-size: 1.35em;
+}
+.cm-formatted .cm-md-h3 {
+  font-size: 1.15em;
+}
+.cm-formatted .cm-md-h5,
+.cm-formatted .cm-md-h6 {
+  color: var(--text-muted);
+}
+.cm-formatted .cm-md-setext {
+  color: var(--text-muted);
+}
+.cm-formatted .cm-md-strong {
+  font-weight: 700;
+}
+.cm-formatted .cm-md-em {
+  font-style: italic;
+}
+.cm-formatted .cm-md-strike {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-muted);
+}
+.cm-formatted .cm-md-code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.05em 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  border: var(--border-w) solid var(--border);
+}
+/* Code blocks: text exactly as typed, monospace, on a panel. */
+.cm-formatted .cm-md-codeblock {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--surface-3);
+  border-left: var(--border-w) solid var(--border);
+  border-right: var(--border-w) solid var(--border);
+  margin: 0 var(--space-4);
+  padding-inline: var(--space-3);
+}
+.cm-formatted .cm-md-codeblock-first {
+  border-top: var(--border-w) solid var(--border);
+  border-top-left-radius: var(--radius-sm);
+  border-top-right-radius: var(--radius-sm);
+}
+.cm-formatted .cm-md-codeblock-last {
+  border-bottom: var(--border-w) solid var(--border);
+  border-bottom-left-radius: var(--radius-sm);
+  border-bottom-right-radius: var(--radius-sm);
+}
+.cm-formatted .cm-md-codeblock .tok-heading,
+.cm-formatted .cm-md-codeblock .tok-strong,
+.cm-formatted .cm-md-codeblock .tok-emphasis {
+  font-weight: inherit;
+  font-style: inherit;
+}
+.cm-formatted .cm-md-codeinfo {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.cm-formatted .cm-md-quote {
+  border-left: 3px solid var(--border-strong);
+  margin: 0 var(--space-4);
+  padding-left: var(--space-3);
+  color: var(--text-muted);
+}
+.cm-formatted .cm-md-hr {
+  background: linear-gradient(var(--border-strong), var(--border-strong)) center /
+    calc(100% - 2 * var(--space-4)) 1px no-repeat;
+}
+.cm-formatted .cm-md-bullet {
+  display: inline-block;
+  min-width: 0.9em;
+  color: var(--text-muted);
+}
+.cm-formatted .cm-md-olmark {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.cm-formatted .cm-md-task {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -0.1em;
+  margin-right: 0.4em;
+}
+.cm-formatted .cm-md-task input {
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.cm-formatted .cm-md-task input:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.cm-formatted .cm-md-task-done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-subtle);
+}
+@media (forced-colors: active) {
+  .cm-formatted .cm-md-code,
+  .cm-formatted .cm-md-codeblock {
+    border-color: CanvasText;
+  }
+}

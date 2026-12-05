@@ -4,6 +4,7 @@ import { clampSidebarWidth, getSettings, SIDEBAR_WIDTH, setSettings } from "../s
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
 import { ViewsPane } from "../views";
+import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutDialog } from "./ShortcutDialog";
@@ -84,17 +85,7 @@ export function Shell() {
           </>
         )}
         <main class="editor-pane" data-testid="editor-pane">
-          <div class="empty-state">
-            <h1 class="empty-title">
-              {t("app.welcome", "Welcome to {name}", { name: "Postapad" })}
-            </h1>
-            <p class="empty-hint">
-              {t(
-                "shell.editor.emptyHint",
-                "Select a note to start writing. Press ? for keyboard shortcuts.",
-              )}
-            </p>
-          </div>
+          <EditorPane />
           <ViewsPane />
         </main>
       </div>

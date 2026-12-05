@@ -1,0 +1,162 @@
+// Editor pane: mode switch ("Markdown | Formatted"), formatting toolbar and the editor. CodeMirror is loaded
+// lazily (its own chunk; still precached for offline use). Until notes exist the pane holds an unsaved scratch
+// document, and says so.
+import { useEffect, useRef, useState } from "preact/hooks";
+import { t, useLang } from "../i18n";
+import { formatShortcut } from "../commands/keymap";
+import { isMac, useCommandState } from "../commands/platform";
+import { getSettings } from "../settings";
+import type { EditorAdapter, EditorMode } from "./adapter";
+import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
+import { activeFormats, type FormatKind } from "./formatting";
+import { FORMAT_SHORTCUTS } from "./keys";
+import { runFormat, createTypingKeyHandler } from "./typing-keys";
+import { installTestHook } from "./test-hook";
+import "./editor.css";
+
+/** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
+const TOOLBAR: ReadonlyArray<readonly [FormatKind, string] | null> = [
+  ["bold", "B"],
+  ["italic", "I"],
+  ["strike", "S"],
+  ["code", "</>"],
+  null,
+  ["heading", "H"],
+  ["bullet", "•"],
+  ["numbered", "1."],
+  ["task", "☐"],
+  ["quote", "❝"],
+];
+
+const editorLabel = () => t("editor.label", "Note text");
+const editorPlaceholder = () => t("editor.placeholder", "Start writing…");
+
+export function EditorPane() {
+  useLang();
+  useCommandState();
+  const mode = getSettings().editorMode;
+  const host = useRef<HTMLDivElement>(null);
+  const [editor, setEditor] = useState<EditorAdapter | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [pressed, setPressed] = useState<ReadonlySet<FormatKind>>(new Set());
+  const mac = isMac();
+
+  useEffect(() => {
+    let cancelled = false;
+    let ed: EditorAdapter | null = null;
+    import("./cm-editor")
+      .then(({ CmEditor }) => {
+        if (cancelled || !host.current) return;
+        ed = new CmEditor(host.current, {
+          label: editorLabel(),
+          placeholder: editorPlaceholder(),
+          mode: getSettings().editorMode,
+          onKeyDown: createTypingKeyHandler({ mac: isMac, readOnly: () => false }),
+        });
+        setActiveEditor(ed);
+        installTestHook(ed);
+        setEditor(ed);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (ed && getActiveEditor() === ed) setActiveEditor(null);
+      ed?.destroy();
+    };
+  }, []);
+
+  // Settings -> editor mode; UI language -> label and placeholder.
+  useEffect(() => editor?.setMode(mode), [editor, mode]);
+  useEffect(() => {
+    editor?.setLabels(editorLabel(), editorPlaceholder());
+  });
+
+  // Toolbar pressed state, at most once per frame.
+  useEffect(() => {
+    if (!editor) return;
+    let frame = 0;
+    const update = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setPressed(activeFormats(editor.getLineView(), editor.getSelection()));
+      });
+    };
+    const off = editor.onSelectionChange(update);
+    update();
+    return () => {
+      off();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [editor]);
+
+  const modeButton = (m: EditorMode, label: string) => (
+    <button
+      type="button"
+      class="seg-btn"
+      aria-pressed={mode === m}
+      data-testid={`mode-${m}`}
+      onMouseDown={(e) => e.preventDefault()} // keep focus and selection in the editor
+      onClick={() => void setEditorMode(m)}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div class="editor-wrap">
+      <div class="editor-head">
+        <h1 class="editor-title">{t("app.welcome", "Welcome to {name}", { name: "Postapad" })}</h1>
+        <p class="editor-note" data-testid="scratch-note">
+          {t("editor.scratchNote", "Scratch pad: this text is not saved yet.")}
+        </p>
+      </div>
+      <div
+        class="editor-toolbar"
+        role="toolbar"
+        aria-label={t("editor.toolbar", "Formatting")}
+        data-testid="editor-toolbar"
+      >
+        <div class="seg" role="group" aria-label={t("editor.mode", "Editor mode")}>
+          {modeButton("markdown", t("editor.mode.markdown", "Markdown"))}
+          {modeButton("formatted", t("editor.mode.formatted", "Formatted"))}
+        </div>
+        <span class="editor-toolbar-sep" aria-hidden="true" />
+        {TOOLBAR.map((item, i) => {
+          if (!item) return <span key={`sep${i}`} class="editor-toolbar-sep" aria-hidden="true" />;
+          const [kind, glyph] = item;
+          const title = formatTitle(kind);
+          const sc = FORMAT_SHORTCUTS[kind];
+          return (
+            <button
+              key={kind}
+              type="button"
+              class={`btn btn--ghost btn--sm fmt-btn fmt-${kind}`}
+              aria-label={title}
+              title={sc ? `${title} (${formatShortcut(sc, mac)})` : title}
+              aria-pressed={pressed.has(kind)}
+              disabled={!editor}
+              data-testid={`fmt-${kind}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => editor && void runFormat(editor, kind)}
+            >
+              <span aria-hidden="true">{glyph}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div class="editor-host" ref={host} data-testid="editor" data-mode={mode}>
+        {failed && (
+          <p class="editor-error" role="alert">
+            {t(
+              "editor.loadFailed",
+              "The editor could not be loaded. Reload the page to try again.",
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

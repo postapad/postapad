@@ -1,0 +1,63 @@
+// The keydown handler shared by every editor instance (capture phase on the editor wrapper, so it runs before
+// CodeMirror and also sees keys during an IME composition). Order: Tab -> format chords -> Enter list continuation.
+// Everything else (including Ctrl/Cmd+/ for the shortcut help) falls through to CodeMirror and the app.
+import type { EditorAdapter } from "./adapter";
+import { applyFormat, continueList, type FormatKind } from "./formatting";
+import { indentEdit } from "./indent";
+import { TAB_SIZE, formatForKey, isIndentKey, isPlainEnter } from "./keys";
+
+/** Run a formatting command: commit any IME composition first, then apply as one undo step. */
+export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
+  if (ed.isComposing()) await ed.commitComposition();
+  const edit = applyFormat(ed.getLineView(), ed.getSelection(), kind);
+  if (edit) ed.applyEdit(edit);
+  else ed.focus();
+}
+
+async function runIndent(ed: EditorAdapter, outdent: boolean): Promise<void> {
+  if (ed.isComposing()) await ed.commitComposition();
+  const edit = indentEdit(ed.getLineView(), ed.getSelection(), TAB_SIZE, outdent);
+  if (edit) ed.applyEdit(edit);
+}
+
+export interface TypingKeyOptions {
+  mac: () => boolean;
+  readOnly: () => boolean;
+}
+
+/** A handler with its own "previous key was Escape" memory (Esc then Tab always leaves the editor). */
+export function createTypingKeyHandler(
+  opts: TypingKeyOptions,
+): (e: KeyboardEvent, ed: EditorAdapter) => void {
+  let afterEscape = false;
+  return (e, ed) => {
+    const wasEscape = afterEscape;
+    afterEscape = e.key === "Escape";
+    if (e.defaultPrevented || opts.readOnly()) return;
+
+    if (isIndentKey(e)) {
+      if (wasEscape) return; // keyboard-trap escape hatch: the browser moves focus
+      e.preventDefault();
+      e.stopPropagation();
+      void runIndent(ed, e.shiftKey);
+      return;
+    }
+
+    const kind = formatForKey(e, opts.mac());
+    if (kind) {
+      // preventDefault also stops the browser's own Ctrl+B/I/E.
+      e.preventDefault();
+      e.stopPropagation();
+      void runFormat(ed, kind);
+      return;
+    }
+
+    if (isPlainEnter(e) && !ed.isComposing()) {
+      const edit = continueList(ed.getLineView(), ed.getSelection());
+      if (!edit) return; // CodeMirror inserts a plain newline
+      e.preventDefault();
+      e.stopPropagation();
+      ed.applyEdit(edit);
+    }
+  };
+}

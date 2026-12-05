@@ -1,0 +1,193 @@
+// The ONE module for CodeMirror setup shared by every editor instance: Markdown language and syntax classes,
+// the live-preview decoration field (IME-safe), keymaps, and the base extensions. Keep it single: a second
+// copy of decoration mapping or keymaps in another file is how editors drift apart.
+import {
+  EditorState,
+  Prec,
+  StateEffect,
+  StateField,
+  type Extension,
+  type Range,
+} from "@codemirror/state";
+import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, insertNewline } from "@codemirror/commands";
+import {
+  Language,
+  defineLanguageFacet,
+  ensureSyntaxTree,
+  languageDataProp,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import { tagHighlighter, tags } from "@lezer/highlight";
+import { computeLivePreview, type SelRange } from "./live-preview";
+import { markdownParser } from "./markdown";
+import { normalizeInsert, viewText } from "./doc-text";
+import { TaskWidget } from "./task-widget";
+
+// ---- language ------------------------------------------------------------------------------------------------
+
+const markdownData = defineLanguageFacet({
+  commentTokens: { block: { open: "<!--", close: "-->" } },
+});
+export const markdownLanguage = new Language(
+  markdownData,
+  markdownParser.configure({ props: [languageDataProp.add({ Document: markdownData })] }),
+  [],
+  "markdown",
+);
+
+/** Syntax classes only (no injected theme CSS): editor.css styles them in both modes. */
+const markdownHighlighter = tagHighlighter([
+  { tag: tags.heading, class: "tok-heading" },
+  { tag: tags.emphasis, class: "tok-emphasis" },
+  { tag: tags.strong, class: "tok-strong" },
+  { tag: tags.strikethrough, class: "tok-strike" },
+  { tag: tags.link, class: "tok-link" },
+  { tag: tags.url, class: "tok-url" },
+  { tag: tags.monospace, class: "tok-code" },
+  { tag: tags.processingInstruction, class: "tok-mark" },
+  { tag: tags.quote, class: "tok-quote" },
+  { tag: tags.comment, class: "tok-comment" },
+  { tag: tags.labelName, class: "tok-label" },
+  { tag: tags.contentSeparator, class: "tok-hr" },
+]);
+
+// ---- keymap ---------------------------------------------------------------------------------------------------
+
+/**
+ * CodeMirror default bindings removed in this app (reversible defaults: delete a key here to restore it).
+ *   Mod-/      toggleComment: Ctrl/Cmd+/ opens the app's keyboard-shortcut help instead.
+ *   Alt-A      toggleBlockComment (Ctrl-A on Mac): comments are not a note feature; Ctrl+A must select all on Mac.
+ *   Mod-Enter  insertBlankLine: Ctrl/Cmd+Enter toggles a checklist box.
+ *   Mod-i      selectParentSyntax: Ctrl/Cmd+I is italic.
+ *   Mod-Alt-\  indentSelection: language re-indentation would rewrite leading whitespace of whole lines.
+ */
+export const REMOVED_CM_KEYS: readonly string[] = [
+  "Mod-/",
+  "Alt-A",
+  "Mod-Enter",
+  "Mod-i",
+  "Mod-Alt-\\",
+];
+
+const editorKeymap = defaultKeymap.filter((b) => !b.key || !REMOVED_CM_KEYS.includes(b.key));
+
+// ---- live preview ---------------------------------------------------------------------------------------------
+
+/** Never innerHTML: widgets are built with createElement/textContent. */
+class BulletWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const s = document.createElement("span");
+    s.className = "cm-md-bullet";
+    s.textContent = "•";
+    return s;
+  }
+}
+const bulletDeco = Decoration.replace({ widget: new BulletWidget() });
+const hideDeco = Decoration.replace({});
+const taskDecos = new Map<string, Decoration>();
+const taskDeco = (checked: boolean, interactive: boolean) => {
+  const k = `${checked}|${interactive}`;
+  let d = taskDecos.get(k);
+  if (!d)
+    taskDecos.set(k, (d = Decoration.replace({ widget: new TaskWidget(checked, interactive) })));
+  return d;
+};
+const markDecos = new Map<string, Decoration>();
+const markDeco = (cls: string) => {
+  let d = markDecos.get(cls);
+  if (!d) markDecos.set(cls, (d = Decoration.mark({ class: cls })));
+  return d;
+};
+const lineDecos = new Map<string, Decoration>();
+const lineDeco = (cls: string) => {
+  let d = lineDecos.get(cls);
+  if (!d) lineDecos.set(cls, (d = Decoration.line({ class: cls })));
+  return d;
+};
+
+/** Live-preview decorations for `state` (selections empty = render everything). */
+export function buildDecorations(state: EditorState, sels: readonly SelRange[]): DecorationSet {
+  const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? undefined;
+  const specs = computeLivePreview(viewText(state), sels, tree);
+  const interactive = !state.readOnly;
+  const out: Range<Decoration>[] = [];
+  for (const s of specs) {
+    if (s.type === "line") out.push(lineDeco(s.cls).range(s.at));
+    else if (s.to <= s.from) continue;
+    else if (s.type === "hide") out.push(hideDeco.range(s.from, s.to));
+    else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
+    else if (s.type === "task") out.push(taskDeco(s.checked, interactive).range(s.from, s.to));
+    else out.push(markDeco(s.cls).range(s.from, s.to));
+  }
+  return Decoration.set(out, true);
+}
+
+/** Force a decoration rebuild (composition ended, mode or read-only changed). */
+export const refreshEffect = StateEffect.define<null>();
+const focusEffect = StateEffect.define<boolean>();
+
+/** Whether the view has focus, as editor state (so the preview field can depend on it). */
+const focusField = StateField.define<boolean>({
+  create: () => false,
+  update: (v, tr) => {
+    for (const e of tr.effects) if (e.is(focusEffect)) v = e.value;
+    return v;
+  },
+});
+
+/** DOM-side state the editor state cannot see. One object per editor instance. */
+export interface PreviewCtx {
+  composing: boolean;
+}
+
+/**
+ * The live-preview field. A StateField (not a ViewPlugin) so it may later carry block widgets.
+ * IME rule: while a composition is active the decorations are only mapped through changes, never rebuilt
+ * (rebuilding around the composition drops or duplicates characters); compositionend dispatches refreshEffect.
+ */
+export function previewField(ctx: PreviewCtx): StateField<DecorationSet> {
+  const sels = (state: EditorState): SelRange[] =>
+    state.field(focusField, false)
+      ? state.selection.ranges.map((r) => ({ from: r.from, to: r.to }))
+      : []; // unfocused: render everything (a stored caret would otherwise keep one block raw)
+  return StateField.define<DecorationSet>({
+    create: (state) => buildDecorations(state, sels(state)),
+    update(deco, tr) {
+      if (ctx.composing || tr.isUserEvent("input.type.compose")) return deco.map(tr.changes);
+      const force = tr.effects.some((e) => e.is(refreshEffect) || e.is(focusEffect));
+      if (!force && !tr.docChanged && !tr.selection && tr.startState.readOnly === tr.state.readOnly)
+        return deco;
+      return buildDecorations(tr.state, sels(tr.state));
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  });
+}
+
+// ---- base -----------------------------------------------------------------------------------------------------
+
+/** Extensions every editable instance shares (history, keymaps, language, input filters, focus tracking). */
+export function baseExtensions(): Extension[] {
+  return [
+    // Enter = bare newline (no auto-indent). List continuation is done by the typing-key handler, before CM.
+    Prec.high(keymap.of([{ key: "Enter", run: insertNewline, shift: insertNewline }])),
+    history(),
+    keymap.of([...editorKeymap, ...historyKeymap]),
+    markdownLanguage,
+    syntaxHighlighting(markdownHighlighter),
+    focusField,
+    EditorView.focusChangeEffect.of((_s, focusing) => focusEffect.of(focusing)),
+    // Pasted / dropped text gets the document's own line separator (never a foreign one mixed in).
+    EditorView.clipboardInputFilter.of((text, state) => normalizeInsert(state, text)),
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({
+      "aria-multiline": "true",
+      spellcheck: "false",
+      autocorrect: "off",
+      autocapitalize: "off",
+    }),
+  ];
+}

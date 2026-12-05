@@ -1,0 +1,56 @@
+// The editor interface. The app talks only to EditorAdapter, so the engine behind it (CodeMirror 6 today, a
+// different implementation for full WYSIWYG later) can be swapped without touching commands, menus or the pane.
+// Every formatting command is a pure function (formatting.ts / indent.ts) applied through applyEdit(), so any
+// implementation produces byte-identical text for the same command.
+import type { FormatEdit } from "./formatting";
+
+/** "markdown" = plain Markdown source (syntax colouring only); "formatted" = live preview (semi-WYSIWYG). */
+export type EditorMode = "markdown" | "formatted";
+export const EDITOR_MODES: readonly EditorMode[] = ["markdown", "formatted"];
+
+export interface Selection {
+  from: number;
+  to: number;
+}
+
+export interface EditorAdapter {
+  /** The document exactly as stored: what setValue received plus the user's edits, nothing else. */
+  getValue(): string;
+  /** Replace the whole document and reset undo history (document switch). */
+  setValue(text: string): void;
+  /**
+   * The document as "\n"-separated lines: the text formatting commands work on. Offsets equal editor
+   * positions (a line break counts as one, whatever bytes the document uses for it).
+   */
+  getLineView(): string;
+  /** Main selection in line-view offsets (from <= to). */
+  getSelection(): Selection;
+  setSelection(from: number, to?: number): void;
+  /**
+   * Apply a command result computed on getLineView() as ONE undo step, select [selFrom, selTo) and focus.
+   * Unchanged line breaks keep their exact bytes.
+   */
+  applyEdit(edit: FormatEdit): void;
+  getMode(): EditorMode;
+  setMode(mode: EditorMode): void;
+  setReadOnly(readOnly: boolean): void;
+  /** Accessible name and placeholder text (they follow the UI language). */
+  setLabels(label: string, placeholder: string): void;
+  focus(): void;
+  hasFocus(): boolean;
+  /** An IME composition is in progress. */
+  isComposing(): boolean;
+  /**
+   * Resolve once no composition is active: after `compositionend`, or after a blur/focus cycle when it does not
+   * arrive within `timeoutMs` (default 300 ms). Commands call this before editing.
+   */
+  commitComposition(timeoutMs?: number): Promise<void>;
+  undo(): void;
+  redo(): void;
+  /** Called after every document change with the stored text. Returns an unsubscribe function. */
+  onChange(cb: (value: string) => void): () => void;
+  /** Called when the selection or the document changes (toolbar pressed state). */
+  onSelectionChange(cb: () => void): () => void;
+  onFocusChange(cb: (focused: boolean) => void): () => void;
+  destroy(): void;
+}

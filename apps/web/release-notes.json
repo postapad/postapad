@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.11.0",
+    "date": "2026-12-05",
+    "en": "New Markdown editor in the editor area. \"Formatted\" view shows headings, bold, lists, quotes and code blocks as they will look and reveals the Markdown only where your cursor is; \"Markdown\" shows the plain source. Your text is kept exactly as typed, including Windows line endings. Format menu and toolbar: bold, italic, strikethrough, code, heading, lists, checklist and quote (Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+Shift+X, Ctrl+Shift+.). Lists continue when you press Enter, Tab indents list items (Esc then Tab leaves the editor), and checklist boxes can be clicked. The editor is not connected to your notes yet: text typed there is a scratch pad and is not saved.",
+    "ko": "편집 영역에 새 마크다운 편집기가 추가되었습니다. \"서식\" 보기는 제목, 굵게, 목록, 인용, 코드 블록을 실제 모습으로 보여 주고 커서가 있는 곳에서만 마크다운 기호를 드러냅니다. \"마크다운\" 보기는 원문을 그대로 보여 줍니다. 입력한 텍스트는 Windows 줄 끝을 포함해 입력한 그대로 유지됩니다. 서식 메뉴와 도구 모음: 굵게, 기울임꼴, 취소선, 코드, 제목, 목록, 체크리스트, 인용(Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+Shift+X, Ctrl+Shift+.). Enter를 누르면 목록이 이어지고, Tab으로 목록 항목을 들여 쓰며(Esc 다음 Tab을 누르면 편집기를 벗어납니다), 체크리스트 상자를 클릭할 수 있습니다. 편집기는 아직 노트와 연결되지 않았습니다. 여기에 입력한 텍스트는 임시 메모장으로, 저장되지 않습니다."
+  },
+  {
     "version": "0.10.0",
     "date": "2026-12-05",
     "en": "Export and import. File > Export note saves the open note as a .md file with its text exactly as stored, and File > Export all notes saves everything outside the Trash as one .zip (groups become folders). File > Import notes, or dropping .md and .txt files on the sidebar, adds them as notes and records the original file name as the source. A file whose id already exists is never overwritten: you choose to keep both or skip. Files that are not valid UTF-8 are refused.",

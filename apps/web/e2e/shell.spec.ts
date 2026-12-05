@@ -19,7 +19,7 @@ test("shortcut dialog opens from the Help menu and with ?, closes with Esc", asy
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  await page.locator("body").click();
+  await page.getByTestId("sidebar-empty").click(); // outside the editor: a bare "?" is a shortcut there
   await page.keyboard.press("Shift+Slash");
   await expect(dialog).toBeVisible();
 });

@@ -1,0 +1,55 @@
+// Editor key decisions, pure and DOM-free (unit-tested). The DOM handler lives in typing-keys.ts.
+//
+// Default chords (Mac: Cmd instead of Ctrl). Bullet / numbered / checklist / heading have NO default chord:
+// Ctrl+Shift+1..9 belong to note labels, so the usual Mod+Shift+7/8/9 list chords would clash. Typing "- ",
+// "1. ", "- [ ] " or "## " works, and the toolbar, Format menu and command palette run them.
+import { matchShortcut, type KeyLike } from "../commands/keymap";
+import type { FormatKind } from "./formatting";
+
+export const FORMAT_SHORTCUTS: Readonly<Partial<Record<FormatKind, string>>> = {
+  bold: "Mod+B",
+  italic: "Mod+I",
+  code: "Mod+E",
+  strike: "Mod+Shift+X",
+  quote: "Mod+Shift+.",
+  check: "Mod+Enter",
+};
+
+/** Spaces per indent level for Tab / Shift+Tab (0 would let Tab move focus). */
+export const TAB_SIZE = 2;
+
+function matches(e: KeyLike, spec: string, mac: boolean): boolean {
+  // Period by physical key: Shift turns "." into ">" (or something else) depending on the layout.
+  if (spec.endsWith("+.")) {
+    const wantMeta = mac;
+    return (
+      e.code === "Period" &&
+      e.metaKey === wantMeta &&
+      e.ctrlKey === !mac &&
+      !e.altKey &&
+      e.shiftKey === spec.includes("Shift+")
+    );
+  }
+  return matchShortcut(e, spec, mac);
+}
+
+/** The format command for a keydown inside the editor, or null. Never while an IME is composing. */
+export function formatForKey(e: KeyLike, mac: boolean): FormatKind | null {
+  if (e.isComposing || e.keyCode === 229) return null;
+  for (const [kind, spec] of Object.entries(FORMAT_SHORTCUTS) as [FormatKind, string][])
+    if (matches(e, spec, mac)) return kind;
+  return null;
+}
+
+/** Composition-related keydown that must stay with the IME (no list continuation, no indent). */
+export const isImeKey = (e: Pick<KeyLike, "isComposing" | "keyCode">): boolean =>
+  e.isComposing === true || e.keyCode === 229;
+
+const noMods = (e: KeyLike) => !e.ctrlKey && !e.metaKey && !e.altKey;
+
+/** Plain Enter (list continuation candidate). Shift+Enter is always a plain newline. */
+export const isPlainEnter = (e: KeyLike): boolean =>
+  e.key === "Enter" && !e.shiftKey && noMods(e) && !isImeKey(e);
+
+/** Tab or Shift+Tab without other modifiers, outside a composition. */
+export const isIndentKey = (e: KeyLike): boolean => e.key === "Tab" && noMods(e) && !isImeKey(e);

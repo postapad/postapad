@@ -11,6 +11,8 @@ export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interfac
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const NOTE_SORTS = ["modified", "created", "title"] as const; // sidebar order (pinned notes always first)
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
+/** "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is). */
+export const EDITOR_MODES = ["markdown", "formatted"] as const;
 
 export const LABEL_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
 export type LabelColor = (typeof LABEL_COLORS)[number];
@@ -30,6 +32,7 @@ export type LangCode = (typeof LANG_CODES)[number];
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
+export type EditorModeSetting = (typeof EDITOR_MODES)[number];
 
 export interface Settings {
   /** null = follow the browser language. */
@@ -43,6 +46,7 @@ export interface Settings {
   noteSort: NoteSort;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
+  editorMode: EditorModeSetting;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -54,6 +58,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   sidebarVisible: true,
   noteSort: "modified",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
+  editorMode: "formatted",
 };
 
 /** Renamed option ids: never drop an old id, add a row here. */
@@ -126,6 +131,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
     labels: normalizeLabels(raw.labels),
+    editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
   };
 }
 

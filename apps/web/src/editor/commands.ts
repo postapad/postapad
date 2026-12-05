@@ -1,0 +1,102 @@
+// Editor commands in the app command registry: the Format menu, the toolbar, the shortcut help and the command
+// palette all run these. Chords are handled inside the editor (typing-keys.ts), so they are displayOnly here.
+import { t } from "../i18n";
+import { MENU } from "../commands/builtin";
+import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
+import { getSettings, setSettings } from "../settings";
+import type { EditorAdapter, EditorMode } from "./adapter";
+import type { FormatKind } from "./formatting";
+import { FORMAT_SHORTCUTS } from "./keys";
+import { runFormat } from "./typing-keys";
+
+let active: EditorAdapter | null = null;
+
+/** The editor that commands act on (the pane's editor; later the last focused one). */
+export function setActiveEditor(ed: EditorAdapter | null): void {
+  active = ed;
+}
+export const getActiveEditor = (): EditorAdapter | null => active;
+
+export const FORMAT_MENU = "format";
+
+/** Command id for a format kind. */
+export const formatCommandId = (kind: FormatKind): string => `format.${kind}`;
+
+const TITLES: Record<FormatKind, () => string> = {
+  bold: () => t("cmd.format.bold", "Bold"),
+  italic: () => t("cmd.format.italic", "Italic"),
+  strike: () => t("cmd.format.strike", "Strikethrough"),
+  code: () => t("cmd.format.code", "Inline code"),
+  heading: () => t("cmd.format.heading", "Heading"),
+  bullet: () => t("cmd.format.bullet", "Bulleted list"),
+  numbered: () => t("cmd.format.numbered", "Numbered list"),
+  task: () => t("cmd.format.task", "Checklist"),
+  quote: () => t("cmd.format.quote", "Quote"),
+  check: () => t("cmd.format.check", "Check or uncheck item"),
+};
+
+export const formatTitle = (kind: FormatKind): string => TITLES[kind]();
+
+const editable = () => !!active;
+
+/** Switch the editor mode (persisted). Any IME composition is committed first. */
+export async function setEditorMode(mode: EditorMode): Promise<void> {
+  const ed = active;
+  if (ed?.isComposing()) await ed.commitComposition();
+  if (getSettings().editorMode !== mode) setSettings({ editorMode: mode });
+}
+
+export function registerEditorCommands(): void {
+  registerMenu({ id: FORMAT_MENU, title: () => t("menu.format", "Format"), order: 25 });
+
+  for (const kind of Object.keys(TITLES) as FormatKind[]) {
+    const shortcut = FORMAT_SHORTCUTS[kind];
+    registerCommand({
+      id: formatCommandId(kind),
+      title: TITLES[kind],
+      ...(shortcut ? { shortcut, displayOnly: true } : {}),
+      enabled: editable,
+      run: () => (active ? runFormat(active, kind) : undefined),
+    });
+  }
+  registerMenuItems(FORMAT_MENU, [
+    "format.bold",
+    "format.italic",
+    "format.strike",
+    "format.code",
+    "-",
+    "format.heading",
+    "format.bullet",
+    "format.numbered",
+    "format.task",
+    "format.quote",
+    "-",
+    "format.check",
+  ]);
+
+  registerCommand({
+    id: "view.formatted",
+    title: () => t("cmd.view.formatted", "Formatted view"),
+    checked: () => getSettings().editorMode === "formatted",
+    run: () => setEditorMode(getSettings().editorMode === "formatted" ? "markdown" : "formatted"),
+  });
+  registerMenuItems(MENU.view, ["-", "view.formatted"]);
+
+  // Replace the shell's disabled Undo/Redo placeholders now that an editor exists.
+  registerCommand({
+    id: "edit.undo",
+    title: () => t("cmd.edit.undo", "Undo"),
+    shortcut: "Mod+Z",
+    displayOnly: true,
+    enabled: editable,
+    run: () => active?.undo(),
+  });
+  registerCommand({
+    id: "edit.redo",
+    title: () => t("cmd.edit.redo", "Redo"),
+    shortcut: "Mod+Shift+Z",
+    displayOnly: true,
+    enabled: editable,
+    run: () => active?.redo(),
+  });
+}

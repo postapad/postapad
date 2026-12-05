@@ -1,0 +1,273 @@
+// CodeMirror 6 behind the EditorAdapter interface. One instance serves both modes: "Markdown" (source with syntax
+// classes) and "Formatted" (live preview), switched by reconfiguring a compartment, so a mode switch never
+// touches the document.
+//
+// Data safety: the state is created with the document's own line separator (doc-text.ts), getValue() returns
+// state.sliceDoc(), and every programmatic edit goes through editToChanges(), so the stored text changes only
+// by the user's edit.
+// IME: decorations are mapped (not rebuilt) while composing; commands wait for commitComposition() first.
+import "./cm-styles"; // before any EditorView exists: CodeMirror CSS via constructable stylesheets (CSP)
+import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+import {
+  EditorView,
+  highlightActiveLine,
+  highlightSpecialChars,
+  placeholder,
+} from "@codemirror/view";
+import { isolateHistory, redo, undo } from "@codemirror/commands";
+import type { EditorAdapter, EditorMode, Selection } from "./adapter";
+import type { FormatEdit } from "./formatting";
+import { baseExtensions, previewField, refreshEffect, type PreviewCtx } from "./cm-extensions";
+import { docText, editToChanges, lineSeparatorFor, normalizeInsert, viewText } from "./doc-text";
+
+export interface CmEditorOptions {
+  label: string;
+  placeholder: string;
+  mode: EditorMode;
+  /** keydown in the capture phase on the editor wrapper (runs before CodeMirror, also during composition). */
+  onKeyDown?: (e: KeyboardEvent, editor: CmEditor) => void;
+}
+
+const COMPOSITION_FALLBACK_MS = 300;
+
+export class CmEditor implements EditorAdapter {
+  readonly view: EditorView;
+  private readonly ctx: PreviewCtx = { composing: false };
+  private readonly preview;
+  private readonly modeComp = new Compartment();
+  private readonly readOnlyComp = new Compartment();
+  private readonly labelComp = new Compartment();
+  private mode: EditorMode;
+  private readOnly = false;
+  private destroyed = false;
+  private readonly changeCbs = new Set<(v: string) => void>();
+  private readonly selCbs = new Set<() => void>();
+  private readonly focusCbs = new Set<(f: boolean) => void>();
+  private readonly cleanup: Array<() => void> = [];
+
+  constructor(
+    parent: HTMLElement,
+    private readonly opts: CmEditorOptions,
+  ) {
+    this.mode = opts.mode;
+    this.preview = previewField(this.ctx);
+    this.view = new EditorView({ parent, state: this.makeState("") });
+    const on = <K extends keyof HTMLElementEventMap>(
+      target: HTMLElement,
+      type: K,
+      fn: (e: HTMLElementEventMap[K]) => void,
+      capture = false,
+    ) => {
+      target.addEventListener(type, fn, capture);
+      this.cleanup.push(() => target.removeEventListener(type, fn, capture));
+    };
+    const content = this.view.contentDOM;
+    if (opts.onKeyDown) {
+      const handler = opts.onKeyDown;
+      on(this.view.dom, "keydown", (e) => handler(e, this), true);
+    }
+    on(content, "compositionstart", () => {
+      this.ctx.composing = true;
+    });
+    on(content, "compositionend", () => {
+      this.ctx.composing = false;
+      // Let CodeMirror read the committed text from the DOM first, then rebuild the decorations.
+      setTimeout(() => this.refresh(), 0);
+    });
+  }
+
+  private modeExtensions(mode: EditorMode) {
+    return mode === "formatted"
+      ? [this.preview, EditorView.editorAttributes.of({ class: "cm-formatted" })]
+      : [];
+  }
+
+  private makeState(text: string): EditorState {
+    return EditorState.create({
+      doc: text,
+      extensions: [
+        lineSeparatorFor(text),
+        baseExtensions(),
+        highlightSpecialChars(), // a foreign line ending inside a line stays visible as a marker, never lost
+        highlightActiveLine(),
+        this.labelComp.of(this.labelExtensions()),
+        this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
+        this.modeComp.of(this.modeExtensions(this.mode)),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) {
+            const v = docText(u.state);
+            this.changeCbs.forEach((cb) => cb(v));
+          }
+          if (u.docChanged || u.selectionSet) this.selCbs.forEach((cb) => cb());
+          if (u.focusChanged) this.focusCbs.forEach((cb) => cb(u.view.hasFocus));
+        }),
+      ],
+    });
+  }
+
+  private labelExtensions() {
+    return [
+      EditorView.contentAttributes.of({ "aria-label": this.opts.label }),
+      placeholder(this.opts.placeholder),
+    ];
+  }
+
+  /** Accessible name and placeholder (UI language change). */
+  setLabels(label: string, placeholderText: string): void {
+    if (this.destroyed || (label === this.opts.label && placeholderText === this.opts.placeholder))
+      return;
+    this.opts.label = label;
+    this.opts.placeholder = placeholderText;
+    this.view.dispatch({ effects: this.labelComp.reconfigure(this.labelExtensions()) });
+  }
+
+  private readOnlyExtensions(ro: boolean) {
+    return [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
+  }
+
+  /** Rebuild the decorations (deferred while composing: compositionend triggers it). */
+  refresh(): void {
+    if (this.destroyed || this.ctx.composing) return;
+    this.view.dispatch({ effects: refreshEffect.of(null) });
+  }
+
+  // ---- EditorAdapter ----
+
+  getValue(): string {
+    return docText(this.view.state);
+  }
+
+  setValue(text: string): void {
+    this.view.setState(this.makeState(text)); // fresh state: own line separator, empty undo history
+  }
+
+  getLineView(): string {
+    return viewText(this.view.state);
+  }
+
+  getSelection(): Selection {
+    const r = this.view.state.selection.main;
+    return { from: r.from, to: r.to };
+  }
+
+  setSelection(from: number, to = from): void {
+    const len = this.view.state.doc.length;
+    const c = (p: number) => Math.max(0, Math.min(p, len));
+    this.view.dispatch({ selection: EditorSelection.single(c(from), c(to)), scrollIntoView: true });
+  }
+
+  applyEdit(edit: FormatEdit): void {
+    if (this.readOnly) return;
+    const state = this.view.state;
+    const changes = state.changes(editToChanges(state, edit));
+    const len = changes.newLength;
+    const c = (p: number) => Math.max(0, Math.min(p, len));
+    this.view.dispatch({
+      changes,
+      selection: EditorSelection.single(c(edit.selFrom), c(edit.selTo)),
+      annotations: isolateHistory.of("full"), // one command = one undo step
+      userEvent: "input.format",
+      scrollIntoView: true,
+    });
+    this.view.focus();
+  }
+
+  /** Insert text at the selection as one undo step (line endings normalized to the document's own). */
+  insertText(text: string): void {
+    if (this.readOnly) return;
+    const state = this.view.state;
+    this.view.dispatch(state.replaceSelection(normalizeInsert(state, text)), {
+      annotations: isolateHistory.of("full"),
+      userEvent: "input",
+      scrollIntoView: true,
+    });
+  }
+
+  getMode(): EditorMode {
+    return this.mode;
+  }
+
+  setMode(mode: EditorMode): void {
+    if (mode === this.mode || this.destroyed) return;
+    this.mode = mode;
+    this.view.dispatch({ effects: this.modeComp.reconfigure(this.modeExtensions(mode)) });
+  }
+
+  setReadOnly(ro: boolean): void {
+    if (ro === this.readOnly || this.destroyed) return;
+    this.readOnly = ro;
+    this.view.dispatch({ effects: this.readOnlyComp.reconfigure(this.readOnlyExtensions(ro)) });
+  }
+
+  focus(): void {
+    this.view.focus();
+  }
+
+  hasFocus(): boolean {
+    return this.view.hasFocus;
+  }
+
+  isComposing(): boolean {
+    return this.ctx.composing || this.view.composing;
+  }
+
+  commitComposition(timeoutMs = COMPOSITION_FALLBACK_MS): Promise<void> {
+    if (!this.isComposing()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const content = this.view.contentDOM;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        content.removeEventListener("compositionend", finish);
+        // Give CodeMirror a moment to read the committed text before the command reads the document.
+        setTimeout(() => {
+          this.ctx.composing = false;
+          this.refresh();
+          resolve();
+        }, 20);
+      };
+      content.addEventListener("compositionend", finish);
+      // Fallback: some IMEs only commit on focus loss.
+      const timer = setTimeout(() => {
+        content.blur();
+        this.view.focus();
+        finish();
+      }, timeoutMs);
+    });
+  }
+
+  undo(): void {
+    this.view.focus();
+    undo(this.view);
+  }
+
+  redo(): void {
+    this.view.focus();
+    redo(this.view);
+  }
+
+  onChange(cb: (value: string) => void): () => void {
+    this.changeCbs.add(cb);
+    return () => this.changeCbs.delete(cb);
+  }
+
+  onSelectionChange(cb: () => void): () => void {
+    this.selCbs.add(cb);
+    return () => this.selCbs.delete(cb);
+  }
+
+  onFocusChange(cb: (focused: boolean) => void): () => void {
+    this.focusCbs.add(cb);
+    return () => this.focusCbs.delete(cb);
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.cleanup.forEach((f) => f());
+    for (const s of [this.changeCbs, this.selCbs, this.focusCbs]) s.clear();
+    this.view.destroy();
+  }
+}

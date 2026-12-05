@@ -6,6 +6,7 @@ import "./appearance/appearance";
 import { render } from "preact";
 import "./shell/shell.css";
 import { registerBuiltinCommands } from "./commands/builtin";
+import { registerEditorCommands } from "./editor/commands";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands, startNotes } from "./notes";
 import { registerViewCommands } from "./views";
@@ -20,6 +21,7 @@ registerNoteCommands();
 registerViewCommands();
 registerIoCommands();
 void startNotes();
+registerEditorCommands();
 installShortcutLayer();
 startPwa();
 
