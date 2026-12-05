@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-12-05",
+    "en": "Export and import. File > Export note saves the open note as a .md file with its text exactly as stored, and File > Export all notes saves everything outside the Trash as one .zip (groups become folders). File > Import notes, or dropping .md and .txt files on the sidebar, adds them as notes and records the original file name as the source. A file whose id already exists is never overwritten: you choose to keep both or skip. Files that are not valid UTF-8 are refused.",
+    "ko": "내보내기와 가져오기가 추가되었습니다. 파일 > 노트 내보내기는 열려 있는 노트를 저장된 텍스트 그대로 .md 파일로 저장하고, 파일 > 모든 노트 내보내기는 휴지통 밖의 모든 노트를 하나의 .zip(그룹은 폴더)으로 저장합니다. 파일 > 노트 가져오기나 사이드바에 .md, .txt 파일을 끌어다 놓으면 노트로 추가되고 원래 파일 이름이 출처로 기록됩니다. id가 이미 있는 파일은 덮어쓰지 않고 둘 다 유지할지 건너뛸지 선택합니다. 올바른 UTF-8이 아닌 파일은 가져오지 않습니다."
+  },
+  {
     "version": "0.9.0",
     "date": "2026-12-05",
     "en": "New cross-note views. Open Labels or Checkboxes from the sidebar (or the Notes menu and command palette) to see every label and every checkbox across all your notes, with the note title and line. Mark a label resolved or open, or tick a checkbox, right from the list and the change is written back to the note, touching only that one spot. Labels come from a small starter set for now (important, urgent, check, in Korean).",
