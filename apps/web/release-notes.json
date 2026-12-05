@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.46.0",
+    "date": "2026-12-05",
+    "en": "You can now embed a text file in a note: choose Format > Insert text file (or the command palette), pick a .txt, .md, .csv or other UTF-8 text file, and it is attached to the note and shown in a box where it appears. Edit the text right in the box, Korean included; changes are saved to the attached file, never into the note text, which keeps only a small link line. Remove from note takes the box away and keeps the file. Works in the Formatted and WYSIWYG views.",
+    "ko": "노트에 텍스트 파일을 임베드할 수 있습니다. 서식 > 텍스트 파일 삽입(또는 명령 팔레트)을 고르고 .txt, .md, .csv 같은 UTF-8 텍스트 파일을 선택하면 노트에 첨부되어 해당 위치에 상자로 표시됩니다. 상자 안에서 한글을 포함해 바로 고칠 수 있으며, 고친 내용은 첨부 파일에 저장되고 노트 본문에는 짧은 링크 한 줄만 남습니다. '노트에서 빼기'는 상자만 없애고 파일은 남깁니다. 서식 보기와 위지윅 보기에서 동작합니다."
+  },
+  {
     "version": "0.45.0",
     "date": "2026-12-05",
     "en": "The Backlinks panel now also lists the open note's own broken links: links to a note that no longer exists, links to a note in the trash, and title links that match several notes. Each shows the line it sits on. You can open a note that matches, and for a title link that matches several notes you can pick the one you mean; only then is the link rewritten to an id link, as one undo step.",

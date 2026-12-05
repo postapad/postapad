@@ -149,7 +149,8 @@ class EmbedBox {
   private async load(): Promise<void> {
     const backend = this.host.backend();
     const id = this.resolveNote();
-    if (!backend || !backend.capabilities.blobs || id === null) return this.setStatus("unavailable");
+    if (!backend || !backend.capabilities.blobs || id === null)
+      return this.setStatus("unavailable");
     this.noteId = id;
     this.watch(backend, id);
     try {
@@ -347,7 +348,7 @@ const boxes = new WeakMap<HTMLElement, EmbedBox>();
 export class EmbedWidget extends WidgetType {
   constructor(
     readonly name: string,
-    readonly editable: boolean,
+    readonly writable: boolean,
     private readonly host: EmbedHost,
     private readonly remove: RemoveEmbed,
   ) {
@@ -355,11 +356,11 @@ export class EmbedWidget extends WidgetType {
   }
 
   override eq(other: EmbedWidget): boolean {
-    return other.name === this.name && other.editable === this.editable;
+    return other.name === this.name && other.writable === this.writable;
   }
 
   toDOM(view: EditorView): HTMLElement {
-    const box = new EmbedBox(view, this.name, this.editable, this.host, this.remove);
+    const box = new EmbedBox(view, this.name, this.writable, this.host, this.remove);
     boxes.set(box.dom, box);
     return box.dom;
   }

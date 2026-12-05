@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-12-05",
+    "en": "Added the text-file embed link syntax (a block link to an attachment), attachment name helpers, and note titles that skip embed lines.",
+    "ko": "텍스트 파일 임베드 링크 문법(첨부 파일을 가리키는 블록 링크)과 첨부 파일 이름 도우미가 추가되었고, 노트 제목을 구할 때 임베드 줄은 건너뜁니다."
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-05",
     "en": "The link index can list the broken, trashed and ambiguous links of one note, with the notes each one matches, without scanning the other notes.",

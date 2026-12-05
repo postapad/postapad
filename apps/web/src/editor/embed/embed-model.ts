@@ -38,7 +38,11 @@ export function blockEmbeds(view: string): EmbedBlock[] {
  * on that line when it is empty. A caret in the locked frontmatter counts as the start of the body. The caret ends
  * at the end of the embed line. New line breaks take the ending of their region (applyEdit).
  */
-export function insertEmbedEdit(view: string, sel: { from: number; to: number }, embed: string): FormatEdit {
+export function insertEmbedEdit(
+  view: string,
+  sel: { from: number; to: number },
+  embed: string,
+): FormatEdit {
   const at = Math.max(Math.min(sel.to, view.length), bodyStart(view));
   const lineFrom = view.lastIndexOf("\n", at - 1) + 1;
   const nl = view.indexOf("\n", at);

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-05",
+    "en": "Recognizes the text-file embed link syntax and skips embed lines when computing note titles, matching the TypeScript core.",
+    "ko": "텍스트 파일 임베드 링크 문법을 인식하고, 노트 제목을 구할 때 임베드 줄을 건너뜁니다. TypeScript 코어와 같은 결과를 냅니다."
+  },
+  {
     "version": "0.6.1",
     "date": "2026-12-05",
     "en": "The link index can list the broken, trashed and ambiguous links of one note, with the notes each one matches. Same change as the TypeScript code.",

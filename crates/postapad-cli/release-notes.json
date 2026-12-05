@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.1.10",
+    "date": "2026-12-05",
+    "en": "Uses postapad-core 0.7.0 (text-file embed links). No visible change otherwise.",
+    "ko": "postapad-core 0.7.0(텍스트 파일 임베드 링크)을 사용합니다. 그 밖에 눈에 보이는 변화는 없습니다."
+  },
+  {
+    "version": "0.1.9",
+    "date": "2026-12-05",
+    "en": "Uses postapad-core 0.7.0 (text-file embed links). No visible change otherwise.",
+    "ko": "postapad-core 0.7.0(텍스트 파일 임베드 링크)을 사용합니다. 그 밖에 눈에 보이는 변화는 없습니다."
+  },
+  {
+    "version": "0.1.8",
+    "date": "2026-12-05",
+    "en": "Uses postapad-core 0.7.0 (text-file embed links). No visible change otherwise.",
+    "ko": "postapad-core 0.7.0(텍스트 파일 임베드 링크)을 사용합니다. 그 밖에 눈에 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.1.7",
     "date": "2026-12-05",
     "en": "Uses the faster label, checkbox and title scanning of postapad-core 0.5.3. No visible change in the app.",

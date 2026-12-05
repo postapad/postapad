@@ -44,7 +44,12 @@ function removeAt(mode: EmbedMode, field: StateField<EmbedValue>) {
   };
 }
 
-function build(state: EditorState, mode: EmbedMode, host: EmbedHost, remove: ReturnType<typeof removeAt>): EmbedValue {
+function build(
+  state: EditorState,
+  mode: EmbedMode,
+  host: EmbedHost,
+  remove: ReturnType<typeof removeAt>,
+): EmbedValue {
   const blocks = blockEmbeds(viewText(state));
   const editable = !state.readOnly;
   const out: Range<Decoration>[] = [];
