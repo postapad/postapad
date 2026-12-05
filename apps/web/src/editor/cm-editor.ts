@@ -42,6 +42,9 @@ import {
 import { fullModeExtensions, fullModeField, type OpenLink } from "./full/full-extension";
 import { fullEditRules } from "./full/edit-rules-extension";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
+import { embedExtensions } from "./embed/embed-extension";
+import { appEmbedHost } from "./embed/embed-host";
+import { EMBED_CLASS } from "./embed/embed-widget";
 
 export interface CmEditorOptions {
   label: string;
@@ -58,6 +61,9 @@ const LF = "\n";
 
 const inTableCell = (el: EventTarget | null): boolean =>
   el instanceof Element && el.closest(`.${TABLE_CELL_CLASS}, .${TABLE_WRAP_CLASS}`) !== null;
+/** Inside an embed box: keys there belong to the box's own editor (embed/embed-widget.ts). */
+const inEmbed = (el: EventTarget | null): boolean =>
+  el instanceof Element && el.closest(`.${EMBED_CLASS}`) !== null;
 
 export class CmEditor implements EditorAdapter {
   readonly view: EditorView;
@@ -105,7 +111,12 @@ export class CmEditor implements EditorAdapter {
     if (opts.onKeyDown) {
       const handler = opts.onKeyDown;
       // Keys typed inside a full-mode table cell belong to the cell, not to the editor's selection.
-      on(this.view.dom, "keydown", (e) => !inTableCell(e.target) && handler(e, this), true);
+      on(
+        this.view.dom,
+        "keydown",
+        (e) => !inTableCell(e.target) && !inEmbed(e.target) && handler(e, this),
+        true,
+      );
     }
     on(content, "compositionstart", () => {
       this.ctx.composing = true;
@@ -125,12 +136,14 @@ export class CmEditor implements EditorAdapter {
         this.preview,
         this.resolveButton,
         EditorView.editorAttributes.of({ class: "cm-formatted" }),
+        embedExtensions("formatted", this.ctx, appEmbedHost),
       ];
     if (mode === "full")
       return [
         fullModeExtensions(this.full, this.opts.onOpenLink),
         this.editRules,
         this.resolveButton,
+        embedExtensions("full", this.ctx, appEmbedHost),
       ];
     return [];
   }

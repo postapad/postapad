@@ -107,7 +107,7 @@ Files are byte-exact like the format corpus (CRLF, BOM and a missing final newli
 
 ## Links corpus (`fixtures/links/`)
 
-Contract: [`docs/FORMAT.md`](../docs/FORMAT.md) §6.3 (link convention 1): note links `[[target#anchor|text]]`, quotes, writing links, URL links and which URLs may be opened.
+Contract: [`docs/FORMAT.md`](../docs/FORMAT.md) §6.3 (link convention 1): note links `[[target#anchor|text]]`, quotes, writing links, URL links and which URLs may be opened; and §6.5: embeds `![[name]]`.
 
 ```
 fixtures/links/
@@ -120,11 +120,12 @@ Offsets are UTF-16 code units into the note **body** (the text after the frontma
 
 | Section | Operation | A case passes when |
 | --- | --- | --- |
-| `scan` | find the links of a body | The file round-trips, and scanning its body gives exactly `notes` (offsets, `target` as `{kind: "id", id}` with the id upper case or `{kind: "title", title}`, `anchor`, `text`, `quote`), `urls` (offsets, `kind`, `href`, `url`, `image`, `openable`) and `quotes` (`link` = index in `notes`, offsets of the block quote lines, quoted `text` joined by `\n`), each in body order. |
+| `scan` | find the links of a body | The file round-trips, and scanning its body gives exactly `notes` (offsets, `target` as `{kind: "id", id}` with the id upper case or `{kind: "title", title}`, `anchor`, `text`, `quote`), `urls` (offsets, `kind`, `href`, `url`, `image`, `openable`), `quotes` (`link` = index in `notes`, offsets of the block quote lines, quoted `text` joined by `\n`) and `embeds` (offsets from the `!`, attachment `name`, `block`), each in body order. |
+| `embedWrites` | write an embed | Writing the embed of attachment `name` gives exactly `embed`; scanning `embed` alone on a line gives back `name` as a block embed. |
 | `writes` | write an id link | Writing a link to `noteId` with the optional `text` and `anchor`, in a table row when `table`, gives exactly `link`; scanning the written link gives back the id (upper case), the anchor and the text (trimmed, line breaks as spaces, `null` when empty). |
 | `resolve` | backlink index | Feeding every note of `notes` (`key`, `id` or `null`, display `title`, `trashed`, `body`; its links are the note links of `body`) to an index gives: for each `resolve` entry the `state` (`ok`, `trashed`, `missing`, `ambiguous`) and matching note `keys` (ascending UTF-16 order; live notes, or trashed ones when the state is `trashed`); for each `backlinks` entry the links (`source` key and body offset, ordered by source key then offset) that resolve `ok` to that note, and no backlinks for notes not listed; and exactly the `broken` links (links of notes outside the trash whose state is not `ok`, same order). Titles compare after trimming, NFC and case folding. |
 | `openable` | URL safety | Whether `url` may be opened (`http://`, `https://`, `mailto:`, no control characters) is `openable`. |
 
-The TypeScript core runs this corpus. The Rust implementation of links (scan, writes, openable and the `resolve` backlink index) is not written yet; until it is, nothing in Rust reads links, and it must pass this corpus when it lands.
+The TypeScript core and the Rust core (`crates/postapad-core/tests/corpus.rs`) both run this corpus.
 
-`corpus:check` checks this corpus without a link parser: the manifest schema, that every file exists and is UTF-8, that no `.md` file is orphaned, that ids are unique, that every `raw` is the body text at its offsets and items are in body order, that `quotes` lists exactly the links marked `quote`, that every written link starts with `[[` and the upper-case id, and that every `resolve` backlink and broken offset is a `[[` in a note of the case.
+`corpus:check` checks this corpus without a link parser: the manifest schema, that every file exists and is UTF-8, that no `.md` file is orphaned, that ids are unique, that every `raw` (links and embeds) is the body text at its offsets and items are in body order, that `quotes` lists exactly the links marked `quote`, that every written link starts with `[[` and the upper-case id, that every written embed is `![[...]]`, and that every `resolve` backlink and broken offset is a `[[` in a note of the case.

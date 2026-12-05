@@ -1,5 +1,5 @@
 // Seeded generator of link writing requests for the differential fuzz (`cmd: "link"`): the id
-// link, the quote and the openable check (FORMAT.md 6.3.2, 6.3.3, 6.3.6).
+// link, the quote, the openable check and the embed (FORMAT.md 6.3.2, 6.3.3, 6.3.6, 6.4).
 import { caseSeed, makeRng } from "./diff-gen.mjs";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -87,6 +87,7 @@ export function generateLinkCase(seed, i) {
       quoted: pieces(r, 8),
       eol: r.pick(["\n", "\r\n", "\r"]),
       url: r.pick(URLS),
+      embedName: pieces(r, 5),
     },
   };
 }

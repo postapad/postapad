@@ -8,6 +8,7 @@ import {
   autolinkAt,
   codeSpanEnds,
   noteLinkEnd,
+  parseEmbedInside,
   parseNoteLinkInside,
   type NoteLinkParts,
 } from "../links/syntax";
@@ -48,6 +49,18 @@ function replaceNoteLinks(input: string, esc: string[]): string {
       const end = a ? a.end : i + 1;
       out += input.slice(i, end);
       i = end;
+    } else if (c === "!" && input[i + 1] === "[" && input[i + 2] === "[") {
+      // An embed `![[name]]` (§6.5) counts as its name.
+      const end = noteLinkEnd(input, i + 1);
+      const name = end === -1 ? null : parseEmbedInside(input.slice(i + 3, end - 2));
+      if (name !== null) {
+        esc.push(name);
+        out += `${esc.length - 1}`;
+        i = end;
+      } else {
+        out += "!";
+        i++;
+      }
     } else if (c === "[" && input[i + 1] === "[") {
       const end = noteLinkEnd(input, i);
       const parts = end === -1 ? null : parseNoteLinkInside(input.slice(i + 2, end - 2));

@@ -243,7 +243,7 @@ function noteBody(text) {
 
 /**
  * Checks fixtures/links/ (link convention 1, docs/FORMAT.md 6.3) without a link parser:
- * schema, files, ids, orphans, that every `raw` is the body text at its offsets, that items are
+ * schema, files, ids, orphans, that every `raw` (of links and embeds) is the body text at its offsets, that items are
  * in body order, and that quotes point at note links marked `quote`.
  * @returns {string[]} problems
  */
@@ -276,6 +276,7 @@ export function checkLinksCorpus(repoRoot) {
     for (const [kind, items] of [
       ["notes", c.notes],
       ["urls", c.urls],
+      ["embeds", c.embeds],
     ]) {
       let prev = -1;
       items.forEach((it, i) => {
@@ -299,6 +300,11 @@ export function checkLinksCorpus(repoRoot) {
     addId(`writes/${w.id}`);
     if (!w.link.startsWith(`[[${w.noteId.toUpperCase()}`))
       problems.push(`links writes/${w.id}: link must start with [[ and the upper-case id`);
+  }
+  for (const w of manifest.embedWrites) {
+    addId(`embedWrites/${w.id}`);
+    if (!w.embed.startsWith("![[") || !w.embed.endsWith("]]"))
+      problems.push(`links embedWrites/${w.id}: embed must be ![[...]]`);
   }
   for (const r of manifest.resolve) {
     const label = `links resolve/${r.id}`;

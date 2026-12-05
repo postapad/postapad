@@ -15,7 +15,7 @@
     },
     {
       "id": "basic",
-      "purpose": "Id links (upper and lower case, text, anchor), title links, trimming, escapes, Korean and emoji offsets; non-links and extra brackets.",
+      "purpose": "Id links (upper and lower case, text, anchor), title links, trimming, escapes, Korean and emoji offsets; non-links and extra brackets; `![[...]]` is an embed, not a link.",
       "spec": "6.3.1",
       "file": "basic.md",
       "notes": [
@@ -92,18 +92,6 @@
           "quote": false
         },
         {
-          "raw": "[[Reading list]]",
-          "from": 448,
-          "to": 464,
-          "target": {
-            "kind": "title",
-            "title": "Reading list"
-          },
-          "anchor": null,
-          "text": null,
-          "quote": false
-        },
-        {
           "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]",
           "from": 482,
           "to": 512,
@@ -141,7 +129,16 @@
         }
       ],
       "urls": [],
-      "quotes": []
+      "quotes": [],
+      "embeds": [
+        {
+          "raw": "![[Reading list]]",
+          "from": 447,
+          "to": 464,
+          "name": "Reading list",
+          "block": false
+        }
+      ]
     },
     {
       "id": "quote",
@@ -194,7 +191,8 @@
           "to": 121,
           "text": "- [ ] light bulbs [중요]\n\ncoffee filters"
         }
-      ]
+      ],
+      "embeds": []
     },
     {
       "id": "urls",
@@ -324,7 +322,8 @@
           "openable": true
         }
       ],
-      "quotes": []
+      "quotes": [],
+      "embeds": []
     },
     {
       "id": "code",
@@ -346,7 +345,8 @@
         }
       ],
       "urls": [],
-      "quotes": []
+      "quotes": [],
+      "embeds": []
     },
     {
       "id": "table",
@@ -403,7 +403,109 @@
           "openable": true
         }
       ],
-      "quotes": []
+      "quotes": [],
+      "embeds": []
+    },
+    {
+      "id": "embeds",
+      "purpose": "Embeds `![[name]]`: block (alone on a paragraph line, indented, trailing whitespace, CRLF, last line without newline) and inline (in text, list item, quote, heading-free table cell); escapes, trimming, `#` and `|` in names, Korean and emoji offsets; an escaped `!` before a note link; non-embeds (empty, broken brackets, line break, code span, fenced code).",
+      "spec": "6.4",
+      "file": "embeds.md",
+      "notes": [
+        {
+          "raw": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|a link]]",
+          "from": 227,
+          "to": 264,
+          "target": {
+            "kind": "id",
+            "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+          },
+          "anchor": null,
+          "text": "a link",
+          "quote": false
+        }
+      ],
+      "urls": [],
+      "quotes": [],
+      "embeds": [
+        {
+          "raw": "![[meeting notes.txt]]",
+          "from": 10,
+          "to": 32,
+          "name": "meeting notes.txt",
+          "block": true
+        },
+        {
+          "raw": "![[회의 메모.txt]]",
+          "from": 36,
+          "to": 50,
+          "name": "회의 메모.txt",
+          "block": true
+        },
+        {
+          "raw": "![[inline.txt]]",
+          "from": 65,
+          "to": 80,
+          "name": "inline.txt",
+          "block": false
+        },
+        {
+          "raw": "![[in list.txt]]",
+          "from": 94,
+          "to": 110,
+          "name": "in list.txt",
+          "block": false
+        },
+        {
+          "raw": "![[in quote.txt]]",
+          "from": 113,
+          "to": 130,
+          "name": "in quote.txt",
+          "block": false
+        },
+        {
+          "raw": "![[in table.txt]]",
+          "from": 151,
+          "to": 168,
+          "name": "in table.txt",
+          "block": false
+        },
+        {
+          "raw": "![[a \\[1\\] b.txt]]",
+          "from": 181,
+          "to": 199,
+          "name": "a [1] b.txt",
+          "block": false
+        },
+        {
+          "raw": "![[ c#d|e.txt ]]",
+          "from": 204,
+          "to": 220,
+          "name": "c#d|e.txt",
+          "block": false
+        },
+        {
+          "raw": "![[crlf.txt]]",
+          "from": 340,
+          "to": 353,
+          "name": "crlf.txt",
+          "block": true
+        },
+        {
+          "raw": "![[😀.txt]]",
+          "from": 358,
+          "to": 369,
+          "name": "😀.txt",
+          "block": false
+        },
+        {
+          "raw": "![[last.txt]]",
+          "from": 396,
+          "to": 409,
+          "name": "last.txt",
+          "block": true
+        }
+      ]
     }
   ],
   "writes": [
@@ -478,6 +580,36 @@
       "text": "회의 메모 😀",
       "table": false,
       "link": "[[01JFD3Q8ZK7W2N5V9XGMRT4B6C|회의 메모 😀]]"
+    }
+  ],
+  "embedWrites": [
+    {
+      "id": "plain",
+      "purpose": "A plain file name is written as is.",
+      "spec": "6.4",
+      "name": "notes.txt",
+      "embed": "![[notes.txt]]"
+    },
+    {
+      "id": "korean-spaces",
+      "purpose": "Korean and inner spaces are kept.",
+      "spec": "6.4",
+      "name": "회의 메모.txt",
+      "embed": "![[회의 메모.txt]]"
+    },
+    {
+      "id": "escapes",
+      "purpose": "`\\`, `[`, `]`, backtick and `<` are escaped; `#`, `|` and other punctuation are not.",
+      "spec": "6.4",
+      "name": "a [b] `c` <d> \\e #f|g!.txt",
+      "embed": "![[a \\[b\\] \\`c\\` \\<d> \\\\e #f|g!.txt]]"
+    },
+    {
+      "id": "brackets-only",
+      "purpose": "A name of brackets reads back.",
+      "spec": "6.4",
+      "name": "]]",
+      "embed": "![[\\]\\]]]"
     }
   ],
   "openable": [

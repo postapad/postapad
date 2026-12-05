@@ -1,5 +1,5 @@
 //! Link model (docs/FORMAT.md 6.3, link convention 1): note links `[[target|text]]`, URL links
-//! (standard Markdown) and quotes. Mirrors `packages/core/src/links`.
+//! (standard Markdown), quotes and embeds `![[name]]` (6.4). Mirrors `packages/core/src/links`.
 //!
 //! Offsets are UTF-8 byte offsets into the body; the corpus states UTF-16 code units.
 
@@ -10,10 +10,10 @@ pub mod syntax;
 pub use backlinks::{
     Backlink, BacklinkIndex, BrokenLink, LinkSource, LinkState, OutgoingProblem, Resolution,
 };
-pub use find::{find_links, find_note_links};
+pub use find::{find_embeds, find_links, find_note_links};
 pub use syntax::{
-    FormatNoteLinkOptions, format_note_link, format_quote, is_openable_url, parse_note_link_inside,
-    unescape_markdown,
+    FormatNoteLinkOptions, format_embed, format_note_link, format_quote, is_openable_url,
+    parse_embed_inside, parse_note_link_inside, unescape_markdown,
 };
 
 /// Version of the link convention described in FORMAT.md 6.3.
@@ -105,10 +105,25 @@ pub struct QuoteBlock {
     pub text: String,
 }
 
-/// Every link of one note body, in body order.
+/// One embed `![[name]]` in a note body (FORMAT.md 6.5): an attached file of the note shown
+/// inside it. An embed is never a note link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Embed {
+    /// Byte offset of the `!`.
+    pub from: usize,
+    /// Byte offset just after the closing `]]`.
+    pub to: usize,
+    /// Attachment name: the inside, escapes removed and trimmed (never empty).
+    pub name: String,
+    /// Alone on a paragraph line (only spaces and tabs before it, whitespace after it).
+    pub block: bool,
+}
+
+/// Every link and embed of one note body, in body order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkScan {
     pub notes: Vec<NoteLink>,
     pub urls: Vec<UrlLink>,
     pub quotes: Vec<QuoteBlock>,
+    pub embeds: Vec<Embed>,
 }

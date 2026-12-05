@@ -6,12 +6,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   createBacklinkIndex,
+  findEmbeds,
   findLinks,
   markdownBody,
+  formatEmbed,
   formatNoteLink,
   isOpenableUrl,
   parseNote,
   serializeNote,
+  type Embed,
   type LinkSource,
   type NoteLink,
   type NoteLinkTarget,
@@ -29,6 +32,12 @@ interface ScanCase {
   notes: (NoteLink & { raw: string })[];
   urls: (UrlLink & { raw: string })[];
   quotes: QuoteBlock[];
+  embeds: (Embed & { raw: string })[];
+}
+interface EmbedWriteCase {
+  id: string;
+  name: string;
+  embed: string;
 }
 interface WriteCase {
   id: string;
@@ -48,6 +57,7 @@ interface ResolveCase {
 const manifest = JSON.parse(readFileSync(join(base, "manifest.json"), "utf8")) as {
   scan: ScanCase[];
   writes: WriteCase[];
+  embedWrites: EmbedWriteCase[];
   resolve: ResolveCase[];
   openable: { id: string; url: string; openable: boolean }[];
 };
@@ -70,6 +80,7 @@ describe("links corpus: scan", () => {
       expect(s.notes).toEqual(strip(c.notes));
       expect(s.urls).toEqual(strip(c.urls));
       expect(s.quotes).toEqual(c.quotes);
+      expect(s.embeds).toEqual(strip(c.embeds));
     });
   }
 });
@@ -92,6 +103,19 @@ describe("links corpus: writes", () => {
           anchor: trimmed(c.anchor),
           text: trimmed(c.text),
         },
+      ]);
+    });
+  }
+});
+
+describe("links corpus: embed writes", () => {
+  for (const c of manifest.embedWrites) {
+    it(`embedWrites/${c.id}`, () => {
+      const embed = formatEmbed(c.name);
+      expect(embed).toBe(c.embed);
+      // Alone on a line, the written embed reads back as a block embed of the same name.
+      expect(findEmbeds(`x\n${embed}\r\ny`)).toEqual([
+        { from: 2, to: 2 + embed.length, name: c.name, block: true },
       ]);
     });
   }

@@ -1,11 +1,12 @@
-//! Finds the links of a note body (docs/FORMAT.md 6.3): note links, URL links and quotes.
+//! Finds the links of a note body (docs/FORMAT.md 6.3): note links, URL links and quotes, and its
+//! embeds (6.4).
 //! Read-only: never changes text, never fetches anything. Mirrors `links/find.ts`.
 
 use super::syntax::{
     BareUrlMemo, CodeSpans, autolink_at, bare_url_boundary, bare_url_end, inline_destination,
-    is_openable_url, note_link_end, parse_note_link_inside, unescape_markdown,
+    is_openable_url, note_link_end, parse_embed_inside, parse_note_link_inside, unescape_markdown,
 };
-use super::{LinkScan, NoteLink, NoteLinkParts, QuoteBlock, UrlLink, UrlLinkKind};
+use super::{Embed, LinkScan, NoteLink, NoteLinkParts, QuoteBlock, UrlLink, UrlLinkKind};
 use crate::content::scan::{LineKind, ScannedLine, scan_body};
 use crate::format::lines::is_whitespace;
 
@@ -189,6 +190,19 @@ struct RunNote {
     parts: NoteLinkParts,
 }
 
+struct RunEmbed {
+    from: usize,
+    to: usize,
+    name: String,
+}
+
+/// What `scan_run` finds in one run.
+struct RunScan {
+    notes: Vec<RunNote>,
+    urls: Vec<RunUrl>,
+    embeds: Vec<RunEmbed>,
+}
+
 struct RunUrl {
     from: usize,
     to: usize,
@@ -203,13 +217,14 @@ struct Opener {
     image: bool,
 }
 
-/// Scans one run left to right. Backslash escapes and code spans are skipped; `<...>` autolinks
-/// and `[[...]]` note links are taken where they start; `[` / `![` open link text that becomes an
+/// Scans one run left to right. Backslash escapes and code spans are skipped; `<...>` autolinks,
+/// `![[...]]` embeds and `[[...]]` note links are taken where they start; `[` / `![` open link text that becomes an
 /// inline link when its `]` is followed by a valid `(destination)`. A second pass finds bare
 /// URLs outside everything already taken.
-fn scan_run(s: &str) -> (Vec<RunNote>, Vec<RunUrl>) {
+fn scan_run(s: &str) -> RunScan {
     let b = s.as_bytes();
     let mut notes: Vec<RunNote> = Vec::new();
+    let mut embeds: Vec<RunEmbed> = Vec::new();
     let mut urls: Vec<RunUrl> = Vec::new();
     let mut openers: Vec<Opener> = Vec::new();
     // Text openers (not images) below this stack index can no longer start a link.
@@ -253,7 +268,21 @@ fn scan_run(s: &str) -> (Vec<RunNote>, Vec<RunUrl>) {
                 });
                 i += 1;
             }
-        } else if c == b'!' && b.get(i + 1) == Some(&b'[') && b.get(i + 2) != Some(&b'[') {
+        } else if c == b'!' && b.get(i + 1) == Some(&b'[') && b.get(i + 2) == Some(&b'[') {
+            // `![[...]]` is an embed, never a note link; otherwise the `!` is text.
+            let end = note_link_end(s, i + 1);
+            let name = end.and_then(|e| parse_embed_inside(&s[i + 3..e - 2]));
+            if let (Some(name), Some(end)) = (name, end) {
+                embeds.push(RunEmbed {
+                    from: i,
+                    to: end,
+                    name,
+                });
+                i = end;
+            } else {
+                i += 1;
+            }
+        } else if c == b'!' && b.get(i + 1) == Some(&b'[') {
             openers.push(Opener {
                 pos: i + 1,
                 image: true,
@@ -299,6 +328,7 @@ fn scan_run(s: &str) -> (Vec<RunNote>, Vec<RunUrl>) {
 
     let mut taken: Vec<(usize, usize)> = notes.iter().map(|n| (n.from, n.to)).collect();
     taken.extend(urls.iter().map(|u| (u.from, u.to)));
+    taken.extend(embeds.iter().map(|e| (e.from, e.to)));
     taken.sort_by_key(|t| t.0);
     let mut t = 0;
     let mut memo = BareUrlMemo::default();
@@ -339,7 +369,11 @@ fn scan_run(s: &str) -> (Vec<RunNote>, Vec<RunUrl>) {
         }
     }
     urls.sort_by_key(|u| u.from);
-    (notes, urls)
+    RunScan {
+        notes,
+        urls,
+        embeds,
+    }
 }
 
 /// Index of the line containing body offset `at` (lines sorted by start).
@@ -384,7 +418,24 @@ fn quote_of(lines: &[ScannedLine], link: &NoteLink, index: usize) -> Option<Quot
     })
 }
 
-/// Every link of a note body in body order (FORMAT.md 6.3). `body` is the note text after the
+/// True when the embed at body bytes `from..to` is alone on a paragraph line (FORMAT.md 6.5):
+/// only spaces and tabs before it, only whitespace after it.
+fn is_block_embed(lines: &[ScannedLine], from: usize, to: usize) -> bool {
+    let line = &lines[line_at(lines, from)];
+    if line.kind != LineKind::Text {
+        return false;
+    }
+    let (Some(a), Some(b)) = (from.checked_sub(line.start), to.checked_sub(line.start)) else {
+        return false;
+    };
+    b <= line.text.len()
+        && line.text.as_bytes()[..a]
+            .iter()
+            .all(|c| matches!(c, b' ' | b'\t'))
+        && line.text[b..].chars().all(is_whitespace)
+}
+
+/// Every link and embed of a note body in body order (FORMAT.md 6.3, 6.4). `body` is the note text after the
 /// frontmatter; offsets are byte indices into it. Nothing in code spans, code blocks (also an
 /// unclosed fence) or HTML blocks is a link.
 #[must_use]
@@ -399,9 +450,23 @@ pub fn find_links(body: &str) -> LinkScan {
     let (runs, definitions) = build_link_runs(&lines);
     let mut notes: Vec<NoteLink> = Vec::new();
     let mut urls = definitions;
+    let mut embeds: Vec<Embed> = Vec::new();
     for run in &runs {
-        let (rn, ru) = scan_run(&run.text);
+        let RunScan {
+            notes: rn,
+            urls: ru,
+            embeds: re,
+        } = scan_run(&run.text);
         let at = |k: usize| run.offsets[k];
+        for e in re {
+            let (from, to) = (at(e.from), at(e.to - 1) + 1);
+            embeds.push(Embed {
+                from,
+                to,
+                name: e.name,
+                block: is_block_embed(&lines, from, to),
+            });
+        }
         for n in rn {
             notes.push(NoteLink {
                 from: at(n.from),
@@ -425,6 +490,7 @@ pub fn find_links(body: &str) -> LinkScan {
     }
     notes.sort_by_key(|n| n.from);
     urls.sort_by_key(|u| u.from);
+    embeds.sort_by_key(|e| e.from);
     let mut quotes = Vec::new();
     for (index, note) in notes.iter_mut().enumerate() {
         if let Some(q) = quote_of(&lines, note, index) {
@@ -436,6 +502,7 @@ pub fn find_links(body: &str) -> LinkScan {
         notes,
         urls,
         quotes,
+        embeds,
     }
 }
 
@@ -443,6 +510,15 @@ pub fn find_links(body: &str) -> LinkScan {
 #[must_use]
 pub fn find_note_links(body: &str) -> Vec<NoteLink> {
     find_links(body).notes
+}
+
+/// The embeds of a body (`find_links(body).embeds`, FORMAT.md 6.5).
+#[must_use]
+pub fn find_embeds(body: &str) -> Vec<Embed> {
+    if !body.contains("![[") {
+        return Vec::new();
+    }
+    find_links(body).embeds
 }
 
 #[cfg(test)]

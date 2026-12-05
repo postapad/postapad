@@ -1,4 +1,5 @@
-// Finds the links of a note body (docs/FORMAT.md §6.3): note links, URL links and quotes.
+// Finds the links of a note body (docs/FORMAT.md §6.3): note links, URL links and quotes, and its
+// embeds (§6.5).
 // Read-only: never changes text, never fetches anything.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
@@ -13,11 +14,12 @@ import {
   isOpenableUrl,
   newBareUrlMemo,
   noteLinkEnd,
+  parseEmbedInside,
   parseNoteLinkInside,
   unescapeMarkdown,
   type NoteLinkParts,
 } from "./syntax";
-import type { LinkScan, NoteLink, QuoteBlock, UrlLink, UrlLinkKind } from "./types";
+import type { Embed, LinkScan, NoteLink, QuoteBlock, UrlLink, UrlLinkKind } from "./types";
 
 /** Inline text scanned as one unit; `offsets[i]` is the body offset of `text[i]` (-1 for a joining `\n`). */
 interface Run {
@@ -120,6 +122,11 @@ interface RunNote {
   readonly to: number;
   readonly parts: NoteLinkParts;
 }
+interface RunEmbed {
+  readonly from: number;
+  readonly to: number;
+  readonly name: string;
+}
 interface RunUrl {
   readonly from: number;
   readonly to: number;
@@ -131,12 +138,13 @@ interface RunUrl {
 
 /**
  * Scans one run left to right. Backslash escapes and code spans are skipped; `<...>`
- * autolinks and `[[...]]` note links are taken where they start; `[` / `![` open link text
+ * autolinks, `![[...]]` embeds and `[[...]]` note links are taken where they start; `[` / `![` open link text
  * that becomes an inline link when its `]` is followed by a valid `(destination)`.
  * A second pass finds bare URLs outside everything already taken.
  */
-function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
+function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[]; embeds: RunEmbed[] } {
   const notes: RunNote[] = [];
+  const embeds: RunEmbed[] = [];
   const urls: RunUrl[] = [];
   const openers: { pos: number; image: boolean }[] = [];
   // Text openers (not images) below this stack index can no longer start a link.
@@ -172,7 +180,15 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
         openers.push({ pos: i, image: false });
         i++;
       }
-    } else if (c === "!" && s[i + 1] === "[" && s[i + 2] !== "[") {
+    } else if (c === "!" && s[i + 1] === "[" && s[i + 2] === "[") {
+      // `![[...]]` is an embed, never a note link; otherwise the `!` is text.
+      const end = noteLinkEnd(s, i + 1);
+      const name = end === -1 ? null : parseEmbedInside(s.slice(i + 3, end - 2));
+      if (name !== null) {
+        embeds.push({ from: i, to: end, name });
+        i = end;
+      } else i++;
+    } else if (c === "!" && s[i + 1] === "[") {
       openers.push({ pos: i + 1, image: true });
       i += 2;
     } else if (c === "[") {
@@ -200,7 +216,7 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
     } else i++;
   }
 
-  const taken = [...notes, ...urls].sort((a, b) => a.from - b.from);
+  const taken = [...notes, ...urls, ...embeds].sort((a, b) => a.from - b.from);
   let t = 0;
   const memo = newBareUrlMemo();
   i = 0;
@@ -232,7 +248,7 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
     } else i++;
   }
   urls.sort((a, b) => a.from - b.from);
-  return { notes, urls };
+  return { notes, urls, embeds };
 }
 
 /** Index of the line containing body offset `at` (lines sorted by start). */
@@ -288,17 +304,27 @@ function quoteOf(
   };
 }
 
+/** True when the embed at body offsets [from, to) is alone on a paragraph line (FORMAT.md §6.5). */
+function isBlockEmbed(lines: readonly ScannedLine[], from: number, to: number): boolean {
+  const line = lines[lineAt(lines, from)]!;
+  if (line.kind !== "text") return false;
+  const a = from - line.start;
+  const b = to - line.start;
+  return /^[ \t]*$/.test(line.text.slice(0, a)) && isBlankRange(line.text, b, line.text.length);
+}
+
 /**
- * Every link of a note body in body order (FORMAT.md §6.3). `body` is the note text after the
+ * Every link and embed of a note body in body order (FORMAT.md §6.3, §6.5). `body` is the note text after the
  * frontmatter; offsets are UTF-16 indices into it. Nothing in code spans, code blocks (also an
  * unclosed fence) or HTML blocks is a link.
  */
 export function findLinks(body: string): LinkScan {
-  if (!/[[<:w]/i.test(body)) return { notes: [], urls: [], quotes: [] };
+  if (!/[[<:w]/i.test(body)) return { notes: [], urls: [], quotes: [], embeds: [] };
   const lines = scanBody(body);
   const { runs, definitions } = buildLinkRuns(lines);
   const notes: NoteLink[] = [];
   const urls: UrlLink[] = [...definitions];
+  const embeds: Embed[] = [];
   for (const run of runs) {
     const r = scanRun(run.text);
     const at = (k: number): number => run.offsets[k]!;
@@ -308,7 +334,13 @@ export function findLinks(body: string): LinkScan {
     for (const u of r.urls) {
       urls.push(urlLink(u.kind, at(u.from), at(u.to - 1) + 1, u.href, u.image, u.email));
     }
+    for (const e of r.embeds) {
+      const from = at(e.from);
+      const to = at(e.to - 1) + 1;
+      embeds.push({ from, to, name: e.name, block: isBlockEmbed(lines, from, to) });
+    }
   }
+  embeds.sort((a, b) => a.from - b.from);
   notes.sort((a, b) => a.from - b.from);
   urls.sort((a, b) => a.from - b.from);
   const quotes: QuoteBlock[] = [];
@@ -318,10 +350,16 @@ export function findLinks(body: string): LinkScan {
     quotes.push(q);
     return { ...link, quote: true };
   });
-  return { notes: withQuotes, urls, quotes };
+  return { notes: withQuotes, urls, quotes, embeds };
 }
 
 /** The note links of a body (`findLinks(body).notes`). */
 export function findNoteLinks(body: string): NoteLink[] {
   return [...findLinks(body).notes];
+}
+
+/** The embeds of a body (`findLinks(body).embeds`, FORMAT.md §6.5). */
+export function findEmbeds(body: string): Embed[] {
+  if (!body.includes("![[")) return [];
+  return [...findLinks(body).embeds];
 }

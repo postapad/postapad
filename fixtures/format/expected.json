@@ -650,6 +650,26 @@
       "displayTitle": "Use [[not a link]] and a *link* ] **b**, [[escaped]]"
     },
     {
+      "file": "title-embed.md",
+      "purpose": "An embed `![[name]]` in the derived title counts as its attachment name, escapes removed (FORMAT.md 3.5, 6.4).",
+      "frontmatter": "valid",
+      "id": "01JFDE1A2B3C4D5E6F7G8H9J0K",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 113,
+        "close": 4,
+        "body": 87
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "meeting [2] notes.txt"
+    },
+    {
       "file": "nesting-limit.md",
       "purpose": "Values nested exactly 64 lists and mappings deep (flow list, block list, flow mapping): still valid YAML subset.",
       "frontmatter": "valid",

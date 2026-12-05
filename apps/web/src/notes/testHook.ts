@@ -41,6 +41,12 @@ export interface PostapadTestHook {
   /** Creates a note with a title in a group (the folders are created too); returns its id. */
   createInGroup(group: string, title: string): Promise<string>;
   vaultFile(name: string): Promise<{ text: string; rev: string } | null>;
+  /** Bytes of an attachment of a note, or null when there is none. */
+  blob(id: string, name: string): Promise<number[] | null>;
+  /** Stores an attachment of a note (as another tab would). */
+  putBlob(id: string, name: string, bytes: number[]): Promise<void>;
+  /** Names of a note's attachments. */
+  blobNames(id: string): Promise<string[]>;
 }
 
 export function installTestHook(): void {
@@ -98,6 +104,23 @@ export function installTestHook(): void {
         if (err instanceof StorageError && err.code === "not-found") return null;
         throw err;
       }
+    },
+    blob: async (id, name) => {
+      await startNotes();
+      try {
+        return Array.from(await getBackend().getBlob(id, name));
+      } catch (err) {
+        if (err instanceof StorageError && err.code === "not-found") return null;
+        throw err;
+      }
+    },
+    putBlob: async (id, name, bytes) => {
+      await startNotes();
+      await getBackend().putBlob(id, name, new Uint8Array(bytes), { type: "text/plain" });
+    },
+    blobNames: async (id) => {
+      await startNotes();
+      return (await getBackend().listBlobs(id)).map((b) => b.name);
     },
     addUnmergedLabels: (text) => addUnmergedForTests(text),
     pin: async (id, pinned) => {

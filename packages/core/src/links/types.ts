@@ -1,5 +1,6 @@
 // Link model types (docs/FORMAT.md §6.3, link convention 1): note links `[[target|text]]`,
-// URL links (standard Markdown), quotes, and the derived backlink index contract.
+// URL links (standard Markdown), quotes, embeds `![[name]]` (§6.5), and the derived backlink
+// index contract.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import type { Ulid } from "../format/types";
@@ -69,11 +70,27 @@ export interface QuoteBlock {
   readonly text: string;
 }
 
-/** Every link of one note body, in body order. */
+/**
+ * One embed `![[name]]` in a note body (FORMAT.md §6.5): an attached file of the note shown inside
+ * it. An embed is never a note link.
+ */
+export interface Embed {
+  /** UTF-16 offset of the `!` in the body. */
+  readonly from: number;
+  /** UTF-16 offset just after the closing `]]`. */
+  readonly to: number;
+  /** Attachment name: the inside, escapes removed and trimmed (never empty). */
+  readonly name: string;
+  /** Alone on a paragraph line (only spaces and tabs before it, whitespace after it): shown as a box. */
+  readonly block: boolean;
+}
+
+/** Every link and embed of one note body, in body order. */
 export interface LinkScan {
   readonly notes: readonly NoteLink[];
   readonly urls: readonly UrlLink[];
   readonly quotes: readonly QuoteBlock[];
+  readonly embeds: readonly Embed[];
 }
 
 /** Resolution state of a note link (FORMAT.md §6.3.4). */

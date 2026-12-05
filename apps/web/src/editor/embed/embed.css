@@ -1,0 +1,51 @@
+/* Embed boxes (embed-widget.ts) in the Formatted and Full editor modes. */
+.cm-embed {
+  margin: var(--space-1) 0;
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+.cm-embed:focus-within {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+.cm-embed-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.15rem var(--space-2);
+  border-bottom: var(--border-w) solid var(--border);
+  font-size: var(--fs-xs);
+}
+.cm-embed-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cm-embed-status {
+  flex: 1;
+  color: var(--text-muted, inherit);
+}
+.cm-embed[data-state="missing"] .cm-embed-status,
+.cm-embed[data-state="binary"] .cm-embed-status,
+.cm-embed[data-state="failed"] .cm-embed-status {
+  color: var(--danger-text);
+}
+.cm-embed-remove {
+  min-width: 1.75rem;
+}
+.cm-embed-body .cm-editor {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+.cm-embed-body .cm-content {
+  padding: var(--space-1) 0;
+}
+.cm-embed-body .cm-line {
+  padding: 0 var(--space-2);
+}
+/* The `![[name]]` line above a box in Formatted mode. */
+.cm-formatted .cm-embed-src {
+  color: var(--text-muted, inherit);
+  font-size: var(--fs-sm);
+}

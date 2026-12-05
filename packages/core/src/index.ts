@@ -4,6 +4,7 @@ export * from "./storage/index";
 export * from "./revisions/index";
 export * from "./vault/index";
 export * from "./links/index";
+export * from "./attachments/index";
 export * from "./settings/index";
 
 export function greeting(name: string): string {

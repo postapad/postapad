@@ -20,8 +20,8 @@ use postapad_core::format::{
     resolve_collision, sanitize_title, serialize_note, set_metadata_value, update_metadata,
 };
 use postapad_core::links::{
-    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_links, format_note_link,
-    is_openable_url,
+    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_embeds, find_links,
+    format_embed, format_note_link, is_openable_url,
 };
 use postapad_core::vault::{
     LabelsFileLabel, LabelsFileParse, LabelsFileStatus, parse_labels_file, resolve_labels,
@@ -596,7 +596,35 @@ fn check_links_scan(base: &Path, c: &Value) -> Check {
         eq("quote to", u[q.to], num(w, "to"))?;
         eq("quote text", q.text.as_str(), str_of(w, "text"))?;
     }
+
+    let want_embeds = c["embeds"].as_array().expect("embeds");
+    eq("embed count", s.embeds.len(), want_embeds.len())?;
+    for (e, w) in s.embeds.iter().zip(want_embeds) {
+        eq("embed from", u[e.from], num(w, "from"))?;
+        eq("embed to", u[e.to], num(w, "to"))?;
+        eq("embed name", e.name.as_str(), str_of(w, "name"))?;
+        eq(
+            "embed block",
+            e.block,
+            w["block"].as_bool().unwrap_or(false),
+        )?;
+    }
     Ok(())
+}
+
+fn check_embed_write(c: &Value) -> Check {
+    let name = str_of(c, "name");
+    let embed = format_embed(name).ok_or("would not read back")?;
+    eq("embed", embed.as_str(), str_of(c, "embed"))?;
+    // Alone on a line, the written embed reads back as a block embed of the same name.
+    let body = format!("x\n{embed}\r\ny");
+    let embeds = find_embeds(&body);
+    eq("read back count", embeds.len(), 1)?;
+    let e = &embeds[0];
+    eq("read back from", e.from, 2)?;
+    eq("read back to", e.to, 2 + embed.len())?;
+    eq("read back name", e.name.as_str(), name)?;
+    eq("read back block", e.block, true)
 }
 
 fn check_links_write(c: &Value) -> Check {
@@ -737,6 +765,10 @@ fn run_links_corpus(r: &mut Runner) {
     for c in manifest["writes"].as_array().expect("writes") {
         let name = format!("links-writes/{}", str_of(c, "id"));
         r.case("links-writes", name, |_| check_links_write(c));
+    }
+    for c in manifest["embedWrites"].as_array().expect("embedWrites") {
+        let name = format!("links-embedWrites/{}", str_of(c, "id"));
+        r.case("links-embedWrites", name, |_| check_embed_write(c));
     }
     for c in manifest["openable"].as_array().expect("openable") {
         let name = format!("links-openable/{}", str_of(c, "id"));

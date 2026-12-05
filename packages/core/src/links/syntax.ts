@@ -1,5 +1,6 @@
 // Note link grammar and URL rules of docs/FORMAT.md §6.3 that work on one run of inline text:
-// `[[target#anchor|text]]`, autolinks, inline link destinations, bare URLs, writing a link.
+// `[[target#anchor|text]]`, embeds `![[name]]` (§6.5), autolinks, inline link destinations, bare
+// URLs, writing a link or an embed.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import { ULID_PATTERN } from "../format/constants";
@@ -89,6 +90,16 @@ export function parseNoteLinkInside(inside: string): NoteLinkParts | null {
     ? { kind: "id", id: name.toUpperCase() as Ulid }
     : { kind: "title", title: name };
   return { target, anchor: anchor === "" ? null : anchor, text: text === "" ? null : text };
+}
+
+/**
+ * The attachment name of an embed's inside (the text between `![[` and `]]`, FORMAT.md §6.5):
+ * escapes removed, trimmed; `null` when empty (then the text is not an embed). `|` and `#` are
+ * part of the name.
+ */
+export function parseEmbedInside(inside: string): string | null {
+  const name = trimWhitespace(unescapeMarkdown(inside));
+  return name === "" ? null : name;
 }
 
 /**
@@ -424,4 +435,15 @@ export function formatQuote(
   let out = `> ${formatNoteLink(id, { text: title })}${lineEnding}`;
   for (const l of lines) out += (l === "" ? ">" : `> ${l}`) + lineEnding;
   return out;
+}
+
+/**
+ * Writes the embed of attachment `name` (FORMAT.md §6.5): `![[name]]` with `\`, `[`, `]`, backtick
+ * and `<` escaped by a backslash. Throws a RangeError when the name would not read back as itself:
+ * empty, with whitespace (Terms) at either end, or with a CR or LF.
+ */
+export function formatEmbed(name: string): string {
+  if (name === "" || trimWhitespace(name) !== name || /[\r\n]/.test(name))
+    throw new RangeError("formatEmbed: the name would not read back");
+  return `![[${name.replace(/[\\[\]`<]/g, (c) => `\\${c}`)}]]`;
 }

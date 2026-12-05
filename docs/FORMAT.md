@@ -196,7 +196,7 @@ When `title` is absent, invalid or blank, the display title is taken from the fi
 
 Resolve stamps (§6.4) are not title text: before inline markup is removed, every text outside code spans that has the syntax of a stamp is removed with its leading spaces and tabs, whether or not it belongs to an item (so the rule needs no label set): `- [x] buy milk ✅ 2026-12-05T14:02:11+09:00` gives `buy milk`.
 
-A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. A link inside a code span is not a link.
+A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. An embed `![[name]]` (§6.5) counts as its name. A link or embed inside a code span is not one.
 
 Code blocks, thematic breaks, HTML blocks and tables are skipped. A code note (§6) uses its first non-blank body line, trimmed.
 
@@ -226,7 +226,7 @@ An unknown name is shown as the default and kept unchanged. New names may be add
 A vault is a folder. Notes are the `.md` files in it (extension compared case-insensitively), at any depth, except:
 
 - `.postapad/` — reserved for Postapad's own data (vault settings, label definitions (§5.4), history, device-local state). Nothing in it is a note.
-- `attachments/` at the vault root — reserved for files attached to notes.
+- `attachments/` at the vault root — reserved for files attached to notes: `attachments/<note id>/<name>` (§6.5).
 - any folder whose name starts with `.` (for example `.git`, `.obsidian`).
 
 Reserved names are compared case-insensitively. Postapad never creates a group named `attachments` at the vault root. Other files are ignored and never modified.
@@ -356,7 +356,7 @@ Test cases: [`fixtures/links/`](../fixtures/links/) (§6.3.1–6.3.3, 6.3.6) and
 - A backslash before ASCII punctuation escapes it (CommonMark); other backslashes are literal.
 - The inside is split at its first unescaped `|`: before it is the **target part**, after it the **text**. The target part is split at its first unescaped `#`: before it is the **target**, after it the **anchor**. Each part has its escapes removed and is trimmed (whitespace as in Terms). An empty text or anchor counts as absent. An empty target means the text is not a link (`[[]]`, `[[ |x]]`, `[[#heading]]`).
 - A target that is a ULID (§4, any case) makes an **id link**; its id is compared case-insensitively and written upper case. Any other target makes a **title link**.
-- The scan goes left to right. A code span that starts before `[[` hides the link; inside a link, backticks are plain characters. `[[[x]]]` is `[` + the link `[[x]]` + `]`; `![[x]]` is `!` + a link (the `!` has no meaning in this convention).
+- The scan goes left to right. A code span that starts before `[[` hides the link; inside a link, backticks are plain characters. `[[[x]]]` is `[` + the link `[[x]]` + `]`. `![[x]]` is an embed (§6.4), not a link; `\![[x]]` is `!` + the link `[[x]]`.
 - In a GFM table row, every `\|` is read as `|` before anything else (as GFM does), so `[[ID\|text]]` in a cell is a link with text.
 
 **Where.** Note links count in paragraphs, headings, list and task items, block quotes and table cells. They do not count in code spans, code blocks (an unclosed fence runs to the end of the note), HTML blocks, autolinks or link destinations.
@@ -471,7 +471,35 @@ Checking an item and unchecking it again therefore gives back the original bytes
 
 Test cases: the `stamps` section of [`fixtures/format/manifest.json`](../fixtures/format/README.md).
 
-### 6.5 Other
+### 6.5 Embedded text files
+
+```markdown
+Notes from the call:
+
+![[meeting notes.txt]]
+```
+
+The line `![[meeting notes.txt]]` shows the text file `meeting notes.txt`, attached to this note, inside the note, where it can be read and edited. The file is an **attachment** of the note: its bytes are kept next to the note, never copied into the note text. Test cases: `embeds.md` and the `embedWrites` cases in [`fixtures/links/`](../fixtures/links/), and `title-embed.md` in [`fixtures/format/`](../fixtures/format/README.md).
+
+**Syntax.** An embed is `!` directly followed by what would otherwise be a note link (§6.3.1): `![[`, the *inside*, and the first following `]]`. The inside follows the note link rules (no line break; `[` and `]` only escaped), and embeds count in the same places as note links (not in code spans, code blocks, HTML blocks, autolinks or link destinations).
+
+- The inside, with backslash escapes removed and trimmed (whitespace as in Terms), is the attachment **name**. `|` and `#` have no special meaning in it. An empty name means the text is not an embed (`![[]]`, `![[ ]]`).
+- `![[...]]` is never a note link: it does not count as a link, a backlink or a label.
+- An embed is a **block embed** when its line is paragraph text (not a heading, table row, list item or block quote line) and holds nothing else: only spaces and tabs before the `!`, only whitespace after the `]]`. Postapad shows a block embed as a box with the file's text. Any other embed is shown with its name only.
+
+**Which file.** The name refers to an attachment of the note that holds the embed: in a folder vault the file `attachments/<note id>/<name>` (§5.1); in the browser the attachment stored with the note under that name; in an export of all notes, `attachments/<note id>/<name>` in the archive. Names are compared exactly; when no attachment has exactly that name, the one whose name is equal after NFC normalization and case folding (the collision rule of §5.3) is used. A valid name is one file name: not empty, at most 255 UTF-8 bytes, no `< > : " / \ | ? *` and no control characters, no whitespace at either end, not starting with `.` and not ending with `.`, and not a Windows device name (§5.3 step 6, compared on the part before the first `.`). An embed whose name is not valid, or whose attachment does not exist, is shown as missing; the line is kept as written.
+
+**Text.** An attachment whose bytes are valid UTF-8 is shown as text and can be edited in place. Saving writes exactly the edited text: line endings (LF, CRLF, lone CR, mixed; new line breaks follow §2.2), a BOM, a missing final newline and the Unicode form are kept, and only the edited range changes. Bytes that are not valid UTF-8 are never decoded and rewritten; such a file is not shown inline. Postapad reads only the note's own attachments: an embed never fetches anything (§6.3.6).
+
+**Writing.** Inserting a text file stores it as an attachment of the note and writes the embed as a line of its own:
+
+- The name comes from the file's own name (without its folder), after dropping leading whitespace and dots. When it has a `.` followed by 1 to 15 UTF-16 code units, that last part is the extension: it is normalized to NFC and loses its whitespace, `< > : " / \ | ? *` and control characters, and the part before the `.` is cleaned like a title (§5.3 sanitizing, steps 1–7). Otherwise the whole name is cleaned like a title. When the note already has an attachment whose name collides (§5.3 collisions), ` (2)`, ` (3)`, ... goes before the extension.
+- In the embed, `\`, `[`, `]`, backtick and `<` of the name are escaped with a backslash; nothing else is changed.
+- The embed line goes after the line holding the caret (on an empty line: that line), with the line ending of that line (§2.2).
+
+**Keeping data.** Removing or changing an embed line never deletes the attachment: attachments are deleted only with their note, when it is deleted from the trash. Several embeds may show the same attachment.
+
+### 6.6 Other
 
 Version 1 gives no special meaning to any other syntax.
 
@@ -496,6 +524,7 @@ Version 1 gives no special meaning to any other syntax.
 - ` ✅ 2026-12-05T14:02:11+09:00` at the end of a done task line, or right after a resolved label `~~[name]~~`, records when it was checked or resolved (§6.4). Keep it when editing. When you check a box or resolve a label you may add one with the current time; when you uncheck or unresolve, remove that item's stamp too.
 - `[[ID|text]]` links to the note whose `id` is `ID`; the text is only a label for readers. To link to a note, write its id, never its file name. Keep links and their ids as they are when editing; do not "fix" a link by replacing the id with a title. `[[Some title]]` is a weaker link by title.
 - A block quote that starts with a line holding only `[[ID|title]]` quotes that note; the text after the quote is a comment on it.
+- `![[name]]` (with `!`) is not a link: it shows the note's attached file `attachments/<note id>/<name>` inside the note. Keep it as written; deleting the line does not delete the file. To edit the embedded text, edit that file.
 - The folder a file is in is its group; there is no group key.
 - `.postapad/labels.json` lists the label names (§5.4). When editing it, keep members you do not understand and the order of entries; never delete it to "fix" it.
 
@@ -507,8 +536,9 @@ Version 1 gives no special meaning to any other syntax.
 - Postapad reads a YAML subset (§3.2): rarer valid YAML layouts are treated as invalid frontmatter, which is kept but not adopted or edited.
 - File names are cut at 100 bytes; very long titles are only fully visible in the note itself.
 - Resolve stamps (§6.4): a task line that ends in `~~` gets no stamp when checked; text typed after a checkbox stamp turns the stamp into ordinary text, because it must end the line; a stamp records only the last check or resolve, not earlier ones.
+- Embeds (§6.5): other apps show `![[name]]` as text or, like Obsidian, look the name up in the whole vault instead of the note's own `attachments/<note id>/` folder. An embedded text file is edited as a whole file; two devices editing the same attachment at once keep the last save.
 - Links (§6.3): title links break when the target's title changes; relative Markdown links to files (`[x](other.md)`) and bare e-mail addresses are not followed; a note link in the first line of a note is part of its derived title as written.
 
 ## Appendix A. Test corpus
 
-Machine-readable cases for this document live in `fixtures/format/`, for `.postapad/labels.json` (§5.4) in `fixtures/labels/`, and for links (§6.3) in `fixtures/links/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name, collision and resolve-stamp (§6.4, in `stamps/`) cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.
+Machine-readable cases for this document live in `fixtures/format/`, for `.postapad/labels.json` (§5.4) in `fixtures/labels/`, and for links (§6.3) and embeds (§6.5) in `fixtures/links/`. In `fixtures/format/`, `manifest.json` indexes parse, round-trip, edit, value-quoting, file-name and collision cases, and `manifest.schema.json` / `expected.schema.json` are their JSON Schemas. Offsets and lengths in the corpus are UTF-16 code units. The layout, case naming and the meaning of each edit operation are described in [`fixtures/README.md`](../fixtures/README.md). Every implementation of this format must pass the whole corpus.

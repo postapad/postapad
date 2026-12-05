@@ -1,5 +1,6 @@
 //! Note link grammar and URL rules of docs/FORMAT.md 6.3 that work on one run of inline text:
-//! `[[target#anchor|text]]`, autolinks, inline link destinations, bare URLs, writing a link.
+//! `[[target#anchor|text]]`, embeds `![[name]]` (6.4), autolinks, inline link destinations, bare
+//! URLs, writing a link or an embed.
 //!
 //! Mirrors `packages/core/src/links/syntax.ts`. Its regular expressions are written out by hand
 //! (no regex crate). All indexes are UTF-8 byte offsets.
@@ -704,5 +705,34 @@ pub fn format_quote(
         }
         push(&quoted[start..]);
     }
+    Some(out)
+}
+
+/// The attachment name of an embed's inside (the text between `![[` and `]]`, FORMAT.md 6.5):
+/// escapes removed, trimmed; `None` when empty (then the text is not an embed). `|` and `#` are
+/// part of the name.
+#[must_use]
+pub fn parse_embed_inside(inside: &str) -> Option<String> {
+    let name = trim_whitespace(&unescape_markdown(inside)).to_string();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Writes the embed of attachment `name` (FORMAT.md 6.5): `![[name]]` with `\`, `[`, `]`,
+/// backtick and `<` escaped by a backslash. `None` when the name would not read back as itself:
+/// empty, with whitespace at either end, or with a CR or LF.
+#[must_use]
+pub fn format_embed(name: &str) -> Option<String> {
+    if name.is_empty() || trim_whitespace(name) != name || name.contains(['\r', '\n']) {
+        return None;
+    }
+    let mut out = String::with_capacity(name.len() + 6);
+    out.push_str("![[");
+    for c in name.chars() {
+        if matches!(c, '\\' | '[' | ']' | '`' | '<') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push_str("]]");
     Some(out)
 }

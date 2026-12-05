@@ -18,8 +18,8 @@ use postapad_core::format::{
     remove_metadata_key, resolve_collision, sanitize_title, serialize_note, set_metadata_value,
 };
 use postapad_core::links::{
-    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_links, format_note_link,
-    format_quote, is_openable_url,
+    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_links, format_embed,
+    format_note_link, format_quote, is_openable_url,
 };
 use postapad_core::utf16_len;
 use postapad_core::vault::{
@@ -115,7 +115,14 @@ fn links_report(u16: &U16Offsets, body: &str) -> Value {
             })
         })
         .collect();
-    json!({"notes": notes, "quotes": quotes, "urls": urls})
+    let embeds: Vec<Value> = scan
+        .embeds
+        .iter()
+        .map(|e| {
+            json!({"from": u16.at(e.from), "to": u16.at(e.to), "name": e.name, "block": e.block})
+        })
+        .collect();
+    json!({"embeds": embeds, "notes": notes, "quotes": quotes, "urls": urls})
 }
 
 /// The canonical parse report of `text` for the vault label set `labels`.
@@ -405,7 +412,7 @@ fn name_report(req: &Value) -> Result<Value, String> {
     }))
 }
 
-/// Link writing report for `{ id, text, anchor, table, title, quoted, eol, url }`.
+/// Link writing report for `{ id, text, anchor, table, title, quoted, eol, url, embedName }`.
 fn link_report(req: &Value) -> Value {
     let id = req["id"].as_str().unwrap_or("");
     let opts = FormatNoteLinkOptions {
@@ -423,6 +430,7 @@ fn link_report(req: &Value) -> Value {
     "),
         ),
         "openable": is_openable_url(req["url"].as_str().unwrap_or("")),
+        "embed": format_embed(req["embedName"].as_str().unwrap_or("")),
     })
 }
 
