@@ -74,6 +74,24 @@ test("typed text (Korean included) survives a reload byte-exact", async ({ page 
   expect(await stored(page, id)).toBe(full);
 });
 
+test("a reload right after typing keeps the text, with no copy and no missing notice", async ({
+  page,
+}) => {
+  await open(page);
+  const id = await newNote(page);
+  await content(page).click();
+  await type(page, "typed right before the reload");
+  await expect.poll(() => editorValue(page)).toBe("typed right before the reload");
+  await page.reload(); // inside the save delay: the text may only be in the pending copy
+  await page.waitForFunction(() => "__postapadTest" in globalThis && "__postapadEditor" in window);
+  await expect.poll(async () => body(await stored(page, id))).toBe("typed right before the reload");
+  expect(await ids(page)).toHaveLength(1);
+  await page.getByTestId("note-row").first().click();
+  await expect.poll(() => editorValue(page)).toBe("typed right before the reload");
+  await expect(page.getByTestId("banner-missing")).toHaveCount(0);
+  await expect(content(page)).toHaveAttribute("contenteditable", "true");
+});
+
 test("the frontmatter is locked: typing, Backspace and Delete cannot reach it", async ({
   page,
 }) => {

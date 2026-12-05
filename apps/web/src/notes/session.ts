@@ -4,7 +4,8 @@
 // A tab may write only after it holds the lock, the notes are loaded and the leftovers of an unfinished session
 // were recovered. A second tab stays read-only; when the first one goes away it takes the lock, recovers what that
 // tab left in the mirror, and only then becomes writable (the editor re-reads the open note before editing).
-import { getBackend, refreshAccess, setWriteCheck, startNotes } from "./store";
+import { getBackend, refreshAccess, refreshNotes, setWriteCheck, startNotes } from "./store";
+import { readPending } from "../storage/save-scheduler";
 import { setBackendHooks } from "./backend";
 import { recoverNotes, type RecoveryResult } from "./recovery";
 
@@ -88,11 +89,16 @@ async function recover(): Promise<void> {
   // of the mirror and lose it when the tab closes. The entries wait for a start with working storage.
   const b = getBackend();
   if (!b.capabilities.persistent) return;
+  // The index was built before this step. The page that left these entries can still land its last write
+  // (no change event reaches this tab for it), so every such note is read again once recovery is done.
+  const ids = readPending().map((e) => e.id);
   try {
     const r = await recoverNotes(b);
     if (r.restored + r.copies + r.failed > 0) set({ recovery: r });
   } catch (err) {
     console.warn("recovery failed", err);
+  } finally {
+    if (ids.length > 0) await refreshNotes(ids).catch(() => undefined);
   }
 }
 

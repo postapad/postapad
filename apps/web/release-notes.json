@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.20.3",
+    "date": "2026-12-05",
+    "en": "Reloading right after typing is safer. If the page that was closing finishes saving a moment late, the note list and the open note now show that saved text instead of an older version, and the text is not saved a second time as a \"Recovered\" copy. The \"note is missing\" notice now appears only after the note has been looked up directly and is really gone.",
+    "ko": "입력 직후 새로고침해도 더 안전해졌습니다. 닫히던 페이지가 조금 늦게 저장을 끝내더라도 노트 목록과 열려 있는 노트가 이전 버전이 아니라 그 저장된 내용을 보여 주고, 같은 내용이 \"Recovered\" 사본으로 한 번 더 저장되지 않습니다. \"노트가 없습니다\" 안내는 노트를 직접 조회해 정말 없을 때만 표시됩니다."
+  },
+  {
     "version": "0.20.2",
     "date": "2026-12-05",
     "en": "Internal cleanup: the settings rules and the accent color list now come from one shared place. Settings and appearance behave exactly as before.",

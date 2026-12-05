@@ -83,6 +83,13 @@ export async function recoverNotes(
       } catch (err) {
         if (!(err instanceof StorageError && (err.code === "conflict" || err.code === "trashed")))
           throw err;
+        // The page that left the text may have finished its own write just now (it lands late and no event
+        // reaches this tab in time): equal text is stored, so nothing is left to recover, and no copy is made.
+        try {
+          if ((await backend.read(entry.id)).text === entry.text) return;
+        } catch (readErr) {
+          if (!(readErr instanceof StorageError && readErr.code === "not-found")) throw readErr;
+        }
       }
     }
     await createCopy(backend, splitNoteSource(entry.text).body, copyTitle(entry.text));

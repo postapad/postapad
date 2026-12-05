@@ -161,6 +161,10 @@ async function loadOne(id: string): Promise<void> {
 /** Shows a note another module stored (its summary is read again). */
 export const refreshNote = (id: string): Promise<void> => refreshOne(id);
 
+/** Reads several notes again (the index may have missed their last write). */
+export const refreshNotes = (ids: readonly string[]): Promise<void[]> =>
+  Promise.all(ids.map((id) => refreshOne(id)));
+
 function refreshOne(id: string): Promise<void> {
   // Serialize per id so a slow read never overwrites a newer one.
   const prev = inflight.get(id) ?? Promise.resolve();

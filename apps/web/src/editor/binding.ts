@@ -20,7 +20,9 @@ import { getSession, isVaultWritable, subscribeSession } from "../notes/session"
 import {
   getBackend,
   getEntry,
+  openNote,
   readNote,
+  refreshNote,
   saveText,
   selectedId,
   setBeforeChange,
@@ -124,6 +126,8 @@ export class NoteBinding {
   private readonly missing = new Set<string>();
   /** "Save as a new note" is running (a second click must not make a second copy). */
   private savingMissing = false;
+  /** Notes whose absence from the index is being checked with a direct read. */
+  private readonly confirming = new Set<string>();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly offs: Array<() => void> = [];
@@ -213,14 +217,34 @@ export class NoteBinding {
     if (id === null || this.seqBusy) return;
     const entry = getEntry(id);
     if (!entry) {
-      // Gone from the index (purged elsewhere). Keep the editor text visible, read-only; nothing is lost.
-      this.markMissing(id);
+      // Not in the index (purged elsewhere, or the index is behind). Keep the editor text visible.
+      void this.confirmMissing(id);
       return;
     }
     if (this.missing.has(id)) this.unmarkMissing(id); // it exists again (restored by a recovery)
     const k = this.known.get(id);
     if (k && entry.rev !== k.rev && this.writing === 0) void this.reload(id);
     this.refreshReadOnly();
+  }
+
+  /** The index alone never declares a note missing: a direct read of the note decides. */
+  private async confirmMissing(id: string): Promise<void> {
+    if (this.missing.has(id) || this.confirming.has(id)) return;
+    this.confirming.add(id);
+    try {
+      const rec = await readNote(id);
+      if (this.disposed) return;
+      if (rec === null) {
+        if (this.id === id) this.markMissing(id);
+      } else {
+        await refreshNote(id); // the note exists: the index catches up
+        if (this.id === id && selectedId() === null) await openNote(id); // the store dropped the selection
+      }
+    } catch (err) {
+      console.warn("could not check whether the note exists", err); // not declared missing
+    } finally {
+      this.confirming.delete(id);
+    }
   }
 
   private markMissing(id: string): void {
@@ -295,7 +319,7 @@ export class NoteBinding {
         // The open note vanished from storage (purged elsewhere) and the store dropped the selection with it.
         // The editor keeps its text (read-only); the notice offers a new note. Nothing is cleared or dropped.
         this.seqBusy = false;
-        this.markMissing(prev);
+        void this.confirmMissing(prev);
         this.refreshReadOnly();
         return;
       }
