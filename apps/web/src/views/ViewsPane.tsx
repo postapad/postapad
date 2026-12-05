@@ -29,7 +29,11 @@ import "./views.css";
 
 function useTick(subscribe: (fn: () => void) => () => void): void {
   const [, set] = useState(0);
-  useEffect(() => subscribe(() => set((n) => n + 1)), []);
+  useEffect(() => {
+    const off = subscribe(() => set((n) => n + 1));
+    set((n) => n + 1); // a change between the first render and this subscription
+    return off;
+  }, []);
 }
 
 const messageFor = (r: WriteResult): string | null =>

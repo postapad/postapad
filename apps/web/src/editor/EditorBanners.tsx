@@ -6,7 +6,11 @@ import { getBindingStatus, subscribeBinding, type NoteBinding } from "./binding"
 
 function useExternal<T>(get: () => T, subscribe: (fn: () => void) => () => void): T {
   const [, bump] = useState(0);
-  useEffect(() => subscribe(() => bump((n) => n + 1)), []);
+  useEffect(() => {
+    const off = subscribe(() => bump((n) => n + 1));
+    bump((n) => n + 1); // a change between the first render and this subscription
+    return off;
+  }, []);
   return get();
 }
 

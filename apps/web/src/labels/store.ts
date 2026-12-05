@@ -463,6 +463,13 @@ export function setLabelDefs(next: readonly LabelDef[]): Promise<boolean> {
     return Promise.resolve(true);
   }
   if (!state.loaded || state.problem || !backend || !mayWrite()) return Promise.resolve(false);
+  // An edit made on a list that was replaced meanwhile (the file was read again) would drop the entries it does
+  // not know: refuse it and show the current list instead.
+  const current = new Set(state.defs.map((d) => (d as Item).key));
+  if ((next as readonly Item[]).some((d) => d.key !== undefined && !current.has(d.key))) {
+    publish({});
+    return Promise.resolve(false);
+  }
   const b = backend;
   // Shown at once; written in order. Every item gets a key so later edits find its entry.
   const items = withSlots(

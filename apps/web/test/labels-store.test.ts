@@ -363,6 +363,24 @@ describe("labels store: pending copy", () => {
     expect(list[0]!.text).toContain("mine");
   });
 
+  it("an edit made on a list that was read again meanwhile is refused (it would drop labels)", async () => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    await start();
+    const stale = getLabelDefs();
+    const other = new MemoryBackend({ store });
+    const cur = await other.readVaultFile(LABELS);
+    const theirs = createLabelsFile([
+      { name: "a", color: "red", slot: null },
+      { name: "added", color: "green", slot: null },
+    ]);
+    await other.writeVaultFile(LABELS, theirs, { expectedRev: cur.rev });
+    await vi.waitFor(() => expect(names()).toEqual(["a", "added"]));
+    expect(await setLabelDefs(addLabel(stale, "new", "blue"))).toBe(false);
+    expect(await fileText()).toBe(theirs);
+    expect(await setLabelDefs(addLabel(getLabelDefs(), "new", "blue"))).toBe(true);
+    expect(names()).toEqual(["a", "added", "new"]);
+  });
+
   it("a tab that may not write never recovers or removes the copy", async () => {
     const text = createLabelsFile([{ name: "b", color: "blue", slot: null }]);
     const copy = JSON.stringify({ text, base: null, at: 1 });

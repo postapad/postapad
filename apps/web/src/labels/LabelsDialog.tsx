@@ -79,14 +79,15 @@ export function LabelsDialog() {
   const [newColor, setNewColor] = useState<LabelColor>("blue");
   const mac = isMac();
 
-  useEffect(
-    () =>
-      subscribeLabels(() => {
-        setDefs(getLabelDefs());
-        setLabels(getLabelsState());
-      }),
-    [],
-  );
+  useEffect(() => {
+    const sync = () => {
+      setDefs(getLabelDefs());
+      setLabels(getLabelsState());
+    };
+    const off = subscribeLabels(sync);
+    sync(); // the definitions may have loaded between the first render and this subscription
+    return off;
+  }, []);
   const locked = labels.problem !== null || (labels.source === "vault" && !labels.loaded);
   const warning = problemText(labels);
   useEffect(() => {

@@ -61,7 +61,11 @@ export function subscribeLang(fn: () => void): () => void {
 /** Subscribes the calling Preact component so it re-renders when the language changes. */
 export function useLang(): Lang {
   const [l, setL] = useState<Lang>(currentLang);
-  useEffect(() => subscribeLang(() => setL(currentLang)), []);
+  useEffect(() => {
+    const off = subscribeLang(() => setL(currentLang));
+    setL(currentLang); // the language chunk may have arrived between the first render and this subscription
+    return off;
+  }, []);
   return l;
 }
 
