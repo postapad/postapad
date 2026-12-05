@@ -52,3 +52,6 @@ What a v1 reader must get from each fixture:
 | `code-mode.md` | Whole note in code mode (`code: python`), unfenced code body. |
 | `labels.md` | Labels with label set {중요, 긴급, idea}: open, resolved, inside a wider strikethrough, and non-label contexts (code span/block, link, image, escaped, undefined name, task marker). |
 | `note-links.md` | Labels next to note links (FORMAT.md 6.2, 6.3): `[[name]]` is a note link, not a label, also inside strikethrough; a label inside other brackets or after an escaped `[` still counts. |
+| `title-link-text.md` | Derived title with a note link that has text (FORMAT.md 3.5, 6.3): the title shows the text, not `[[...]]`. |
+| `title-link-target.md` | Derived title with links without text: the title link's title, the id link's id in upper case; anchor dropped; text trimmed; inside a block quote. |
+| `title-link-code.md` | Derived title: a link in a code span stays text, link text is not stripped of markup, an escaped `\[[` is not a link. |

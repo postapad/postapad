@@ -7,6 +7,9 @@ import { isWhitespace, trimWhitespace } from "../format/lines";
 import type { Ulid } from "../format/types";
 import type { NoteLinkTarget } from "./types";
 
+/** Deepest nesting of parentheses inside an unbracketed link destination (as CommonMark). */
+const MAX_DESTINATION_DEPTH = 32;
+
 /** ASCII punctuation: the characters a backslash escapes (CommonMark). */
 export const isAsciiPunctuation = (c: string | undefined): boolean =>
   c !== undefined && /^[!-/:-@[-`{-~]$/.test(c);
@@ -23,6 +26,21 @@ function unescapedIndex(s: string, ch: string): number {
     else if (s[i] === ch) return i;
   }
   return -1;
+}
+
+/** End of a code span opened by the backticks at `i`, or `i + n` when it is never closed. */
+export function codeSpanEnd(s: string, i: number): number {
+  let n = 1;
+  while (s[i + n] === "`") n++;
+  for (let j = i + n; j < s.length;) {
+    if (s[j] === "`") {
+      let m = 1;
+      while (s[j + m] === "`") m++;
+      if (m === n) return j + m;
+      j += m;
+    } else j++;
+  }
+  return i + n;
 }
 
 /** The parts of a note link's inside (the text between `[[` and `]]`). */
@@ -123,8 +141,9 @@ export function inlineDestination(s: string, open: number): { raw: string; end: 
       }
       // eslint-disable-next-line no-control-regex -- CommonMark: a destination has no control characters
       if (c === " " || c === "\t" || c === "\n" || /[\x00-\x1F\x7F]/.test(c)) break;
-      if (c === "(") depth++;
-      else if (c === ")") {
+      if (c === "(") {
+        if (++depth > MAX_DESTINATION_DEPTH) return null;
+      } else if (c === ")") {
         if (depth === 0) break;
         depth--;
       }
@@ -156,7 +175,6 @@ export function bareUrlBoundary(prev: string | undefined): boolean {
 }
 
 const BARE_START = /^(?:[Hh][Tt][Tt][Pp][Ss]?:\/\/|www\.)/;
-const ENTITY_SUFFIX = /&[A-Za-z0-9]+;$/;
 
 function validDomain(domain: string): boolean {
   const parts = domain.split(".");
@@ -173,34 +191,56 @@ function validDomain(domain: string): boolean {
 export function bareUrlEnd(s: string, i: number, limit: number): number {
   const m = BARE_START.exec(s.slice(i, i + 8));
   if (!m) return -1;
+  const hostStart = i + m[0].length - (m[0] === "www." ? 4 : 0);
+  // A valid host is the host run without its trailing `.` and `_`, so a run that is not valid
+  // is refused before looking for the end of the URL (keeps a long line linear).
+  let run = Math.min(hostStart, limit);
+  while (run < limit && isHostRunChar(s[run]!)) run++;
+  let trimmed = run;
+  while (trimmed > hostStart && (s[trimmed - 1] === "." || s[trimmed - 1] === "_")) trimmed--;
+  if (
+    !validDomain(s.slice(Math.min(hostStart, limit), Math.max(trimmed, Math.min(hostStart, limit))))
+  ) {
+    return -1;
+  }
   let end = i;
   while (end < limit && !isWhitespace(s[end]) && s[end] !== "<" && s[end] !== "`") end++;
+  let opens = 0;
+  let closes = 0;
+  for (let k = i; k < end; k++) {
+    if (s[k] === "(") opens++;
+    else if (s[k] === ")") closes++;
+  }
   for (;;) {
     const last = s[end - 1]!;
     if (/^[?!.,:*_~'"]$/.test(last)) end--;
     else if (last === ")") {
-      const cand = s.slice(i, end);
-      const opens = cand.split("(").length - 1;
-      const closes = cand.split(")").length - 1;
-      if (closes > opens) end--;
-      else break;
+      if (closes > opens) {
+        end--;
+        closes--;
+      } else break;
     } else if (last === ";") {
-      const e = ENTITY_SUFFIX.exec(s.slice(i, end));
-      if (e) end -= e[0].length;
+      let k = end - 1;
+      while (k > i && /^[A-Za-z0-9]$/.test(s[k - 1]!)) k--;
+      if (k < end - 1 && k > i && s[k - 1] === "&") end = k - 1;
       else break;
     } else break;
     if (end <= i) return -1;
   }
-  const hostStart = i + m[0].length - (m[0] === "www." ? 4 : 0);
-  let h = hostStart;
-  while (h < end && (s[h] === "." || s[h] === "-" || s[h] === "_" || isHostChar(s[h]!))) h++;
-  if (!validDomain(s.slice(hostStart, h))) return -1;
+  let h = Math.min(hostStart, end);
+  while (h < end && isHostRunChar(s[h]!)) h++;
+  if (!validDomain(s.slice(Math.min(hostStart, end), h))) return -1;
   return end;
 }
 
 /** ASCII letter or digit, or any non-ASCII character that is not whitespace. */
 function isHostChar(c: string): boolean {
   return /^[A-Za-z0-9]$/.test(c) || (c.charCodeAt(0) > 0x7f && !isWhitespace(c));
+}
+
+/** A character of the host part of a bare URL: `.`, `-`, `_` or a host character. */
+function isHostRunChar(c: string): boolean {
+  return c === "." || c === "-" || c === "_" || isHostChar(c);
 }
 
 /** A URL Postapad may open (outside the app window): `http://`, `https://` or `mailto:`, no control characters. */

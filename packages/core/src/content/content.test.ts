@@ -114,6 +114,15 @@ describe("edit ops", () => {
 
 describe("deriveTitle", () => {
   const t = (b: string) => deriveTitle(b);
+
+  it("shows a note link as its display text", () => {
+    const id = "01JFD3Q8ZK7W2N5V9XGMRT4B6C";
+    expect(t(`# Trip [[${id}|Shopping ideas]]`)).toBe("Trip Shopping ideas");
+    expect(t("[[Reading list#Plan]]")).toBe("Reading list");
+    expect(t(`[[${id.toLowerCase()}]]`)).toBe(id);
+    expect(t("`[[a]]` [[b|*c*]]")).toBe("[[a]] *c*");
+    expect(t("[[ ]] [[|x]]")).toBe("[[ ]] [[|x]]");
+  });
   it("heading or first paragraph line, markup removed, label brackets kept", () => {
     expect(t("# **Big** `title` #\nbody")).toBe("Big title");
     expect(t("Setext\n======\n")).toBe("Setext");

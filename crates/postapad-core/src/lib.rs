@@ -9,6 +9,7 @@
 
 pub mod content;
 pub mod format;
+pub mod links;
 pub mod vault;
 
 /// Crate name, used by tools that report which core is in use.

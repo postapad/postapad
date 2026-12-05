@@ -1,0 +1,110 @@
+//! Link model (docs/FORMAT.md 6.3, link convention 1): note links `[[target|text]]`, URL links
+//! (standard Markdown) and quotes. Mirrors `packages/core/src/links`.
+//!
+//! Offsets are UTF-8 byte offsets into the body; the corpus states UTF-16 code units.
+
+pub mod find;
+pub mod syntax;
+
+pub use find::{find_links, find_note_links};
+pub use syntax::{
+    FormatNoteLinkOptions, format_note_link, format_quote, is_openable_url, parse_note_link_inside,
+    unescape_markdown,
+};
+
+/// Version of the link convention described in FORMAT.md 6.3.
+pub const LINK_CONVENTION_VERSION: u32 = 1;
+
+/// What a note link points at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoteLinkTarget {
+    /// Target is a ULID: identity (rename-safe). The id is upper case.
+    Id(String),
+    /// Any other target: matched against display titles (compatibility; not rename-safe).
+    Title(String),
+}
+
+/// The parts of a note link's inside (the text between `[[` and `]]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteLinkParts {
+    pub target: NoteLinkTarget,
+    /// Text after `#` in the target part, unescaped and trimmed.
+    pub anchor: Option<String>,
+    /// Display text after the separator, unescaped and trimmed.
+    pub text: Option<String>,
+}
+
+/// One `[[...]]` occurrence in a note body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteLink {
+    /// Byte offset of the first `[`.
+    pub from: usize,
+    /// Byte offset just after the closing `]]`.
+    pub to: usize,
+    pub target: NoteLinkTarget,
+    pub anchor: Option<String>,
+    pub text: Option<String>,
+    /// The link is the whole first line of a block quote (a quote of the target).
+    pub quote: bool,
+}
+
+/// How a URL link is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UrlLinkKind {
+    /// `[text](url)` or `![alt](url)`.
+    Inline,
+    /// `<scheme:...>` or `<user@example.com>`.
+    Autolink,
+    /// A bare `https://...`, `http://...` or `www....` in text (GFM autolink).
+    Bare,
+    /// A link reference definition line `[label]: url`.
+    Definition,
+}
+
+impl UrlLinkKind {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Inline => "inline",
+            Self::Autolink => "autolink",
+            Self::Bare => "bare",
+            Self::Definition => "definition",
+        }
+    }
+}
+
+/// One URL link occurrence in a note body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UrlLink {
+    pub from: usize,
+    pub to: usize,
+    pub kind: UrlLinkKind,
+    /// Destination as written, without `<` `>` and with backslash escapes removed.
+    pub href: String,
+    /// The URL to open: `href`, `http://` + `href` for `www.`, `mailto:` + `href` for an email.
+    pub url: String,
+    pub image: bool,
+    /// `url` may be opened (outside the app window).
+    pub openable: bool,
+}
+
+/// A block quote whose first line is a single note link: a quote of that note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuoteBlock {
+    /// Index of the quote's link in `LinkScan::notes`.
+    pub link: usize,
+    /// Byte offset of the first quote line.
+    pub from: usize,
+    /// Byte offset of the end of the last quote line, before its line ending.
+    pub to: usize,
+    /// The quoted lines after the first, one quote marker removed, joined by `\n`.
+    pub text: String,
+}
+
+/// Every link of one note body, in body order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinkScan {
+    pub notes: Vec<NoteLink>,
+    pub urls: Vec<UrlLink>,
+    pub quotes: Vec<QuoteBlock>,
+}

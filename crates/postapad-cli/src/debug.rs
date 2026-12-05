@@ -17,6 +17,10 @@ use postapad_core::format::{
     Patch, adopt_note, collision_key, create_note_text, cut_to_bytes, file_name_for, parse_note,
     remove_metadata_key, resolve_collision, sanitize_title, serialize_note, set_metadata_value,
 };
+use postapad_core::links::{
+    FormatNoteLinkOptions, NoteLinkTarget, find_links, format_note_link, format_quote,
+    is_openable_url,
+};
 use postapad_core::utf16_len;
 use postapad_core::vault::{
     LabelsFileLabel, LabelsFileParse, parse_labels_file, resolve_labels, write_labels_file,
@@ -66,6 +70,52 @@ fn entry_json(u16: &U16Offsets, e: &FrontmatterEntry) -> Value {
         "to": u16.at(e.to),
         "eol": eol_name(e.eol),
     })
+}
+
+/// The links of `body` as the canonical JSON of `scripts/lib/debug-json.mjs`.
+fn links_report(u16: &U16Offsets, body: &str) -> Value {
+    let scan = find_links(body);
+    let notes: Vec<Value> = scan
+        .notes
+        .iter()
+        .map(|n| {
+            let target = match &n.target {
+                NoteLinkTarget::Id(id) => json!({"kind": "id", "id": id}),
+                NoteLinkTarget::Title(t) => json!({"kind": "title", "title": t}),
+            };
+            json!({
+                "from": u16.at(n.from),
+                "to": u16.at(n.to),
+                "target": target,
+                "anchor": n.anchor,
+                "text": n.text,
+                "quote": n.quote,
+            })
+        })
+        .collect();
+    let quotes: Vec<Value> = scan
+        .quotes
+        .iter()
+        .map(
+            |q| json!({"link": q.link, "from": u16.at(q.from), "to": u16.at(q.to), "text": q.text}),
+        )
+        .collect();
+    let urls: Vec<Value> = scan
+        .urls
+        .iter()
+        .map(|l| {
+            json!({
+                "from": u16.at(l.from),
+                "to": u16.at(l.to),
+                "kind": l.kind.as_str(),
+                "href": l.href,
+                "url": l.url,
+                "image": l.image,
+                "openable": l.openable,
+            })
+        })
+        .collect();
+    json!({"notes": notes, "quotes": quotes, "urls": urls})
 }
 
 /// The canonical parse report of `text` for the vault label set `labels`.
@@ -129,6 +179,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
             })
         })
         .collect();
+    let links_json = links_report(&body_u16, &src.body);
     let invalid: Vec<&str> = note
         .metadata
         .invalid_keys
@@ -154,6 +205,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
         "known": known,
         "labels": labels_json,
         "lineEnding": eol_name(note.line_ending),
+        "links": links_json,
         "readOnly": note.read_only.map(|r| r.as_str()),
         "roundTrip": serialize_note(src) == text,
         "segments": {
@@ -350,14 +402,36 @@ fn name_report(req: &Value) -> Result<Value, String> {
     }))
 }
 
+/// Link writing report for `{ id, text, anchor, table, title, quoted, eol, url }`.
+fn link_report(req: &Value) -> Value {
+    let id = req["id"].as_str().unwrap_or("");
+    let opts = FormatNoteLinkOptions {
+        text: req["text"].as_str(),
+        anchor: req["anchor"].as_str(),
+        table: req["table"].as_bool() == Some(true),
+    };
+    json!({
+        "link": format_note_link(id, &opts),
+        "quote": format_quote(
+            id,
+            req["title"].as_str(),
+            req["quoted"].as_str().unwrap_or(""),
+            req["eol"].as_str().unwrap_or("
+    "),
+        ),
+        "openable": is_openable_url(req["url"].as_str().unwrap_or("")),
+    })
+}
+
 /// One batch request: `{ "cmd": "parse", "text", "labels" }`, `{ "cmd": "edit", ... }`,
-/// `{ "cmd": "labels", "text", "write" }` or `{ "cmd": "name", ... }`.
+/// `{ "cmd": "labels", "text", "write" }`, `{ "cmd": "name", ... }` or `{ "cmd": "link", ... }`.
 fn run_request(req: &Value) -> Result<Value, String> {
     match str_of(req, "cmd")? {
         "parse" => Ok(parse_report(str_of(req, "text")?, &labels_of(req))),
         "edit" => edit_report(req),
         "labels" => labels_report(req),
         "name" => name_report(req),
+        "link" => Ok(link_report(req)),
         other => Err(format!("unknown cmd {other}")),
     }
 }

@@ -3,11 +3,12 @@
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import { scanBody, type ScannedLine } from "../content/scan";
-import { trimWhitespace } from "../format/lines";
+import { isWhitespace } from "../format/lines";
 import {
   autolinkAt,
   bareUrlBoundary,
   bareUrlEnd,
+  codeSpanEnd,
   inlineDestination,
   isOpenableUrl,
   noteLinkEnd,
@@ -113,21 +114,6 @@ function buildLinkRuns(lines: readonly ScannedLine[]): { runs: Run[]; definition
   return { runs, definitions };
 }
 
-/** End of a code span opened by the backticks at `i`, or `i + n` when it is never closed. */
-function codeSpanEnd(s: string, i: number): number {
-  let n = 1;
-  while (s[i + n] === "`") n++;
-  for (let j = i + n; j < s.length;) {
-    if (s[j] === "`") {
-      let m = 1;
-      while (s[j + m] === "`") m++;
-      if (m === n) return j + m;
-      j += m;
-    } else j++;
-  }
-  return i + n;
-}
-
 interface RunNote {
   readonly from: number;
   readonly to: number;
@@ -151,7 +137,9 @@ interface RunUrl {
 function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
   const notes: RunNote[] = [];
   const urls: RunUrl[] = [];
-  const openers: { pos: number; image: boolean; active: boolean }[] = [];
+  const openers: { pos: number; image: boolean }[] = [];
+  // Text openers (not images) below this stack index can no longer start a link.
+  let deadBelow = 0;
   let i = 0;
   while (i < s.length) {
     const c = s[i]!;
@@ -179,18 +167,20 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
         notes.push({ from: i, to: end, parts });
         i = end;
       } else {
-        openers.push({ pos: i, image: false, active: true });
+        openers.push({ pos: i, image: false });
         i++;
       }
     } else if (c === "!" && s[i + 1] === "[" && s[i + 2] !== "[") {
-      openers.push({ pos: i + 1, image: true, active: true });
+      openers.push({ pos: i + 1, image: true });
       i += 2;
     } else if (c === "[") {
-      openers.push({ pos: i, image: false, active: true });
+      openers.push({ pos: i, image: false });
       i++;
     } else if (c === "]") {
       const o = openers.pop();
-      const d = o && o.active && s[i + 1] === "(" ? inlineDestination(s, i + 1) : null;
+      const live = o !== undefined && (o.image || openers.length >= deadBelow);
+      deadBelow = Math.min(deadBelow, openers.length);
+      const d = o && live && s[i + 1] === "(" ? inlineDestination(s, i + 1) : null;
       if (o && d) {
         const from = o.image ? o.pos - 1 : o.pos;
         urls.push({
@@ -202,7 +192,7 @@ function scanRun(s: string): { notes: RunNote[]; urls: RunUrl[] } {
           email: false,
         });
         // Links cannot contain links: earlier `[` openers can no longer form one.
-        if (!o.image) for (const e of openers) if (!e.image) e.active = false;
+        if (!o.image) deadBelow = openers.length;
         i = d.end;
       } else i++;
     } else i++;
@@ -254,6 +244,12 @@ function lineAt(lines: readonly ScannedLine[], at: number): number {
   return lo;
 }
 
+/** True when `s[from, to)` is only whitespace. */
+function isBlankRange(s: string, from: number, to: number): boolean {
+  for (let i = from; i < to; i++) if (!isWhitespace(s[i])) return false;
+  return true;
+}
+
 /** The quote block a note link starts, if the link is the whole first line of a block quote. */
 function quoteOf(
   lines: readonly ScannedLine[],
@@ -265,8 +261,18 @@ function quoteOf(
   const line = lines[n]!;
   if (line.kind !== "text" || !QUOTE_LINE.test(line.text)) return null;
   if (n > 0 && QUOTE_LINE.test(lines[n - 1]!.text)) return null;
-  const content = trimWhitespace(line.text.replace(QUOTE_PREFIX, ""));
-  if (content !== body.slice(link.from, link.to)) return null;
+  // The link is the whole content: only whitespace around it after the quote markers.
+  const prefix = QUOTE_PREFIX.exec(line.text)?.[0].length ?? 0;
+  const from = link.from - line.start;
+  const to = link.to - line.start;
+  if (
+    from < prefix ||
+    to > line.text.length ||
+    !isBlankRange(line.text, prefix, from) ||
+    !isBlankRange(line.text, to, line.text.length)
+  ) {
+    return null;
+  }
   let last = n;
   while (last + 1 < lines.length && QUOTE_LINE.test(lines[last + 1]!.text)) last++;
   const quoted: string[] = [];

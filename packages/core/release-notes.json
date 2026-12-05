@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-05",
+    "en": "A note whose first line contains a note link now gets the link's display text as its title instead of the raw [[...]] (a link without text shows its target). Link scanning also stays fast on very long or odd lines.",
+    "ko": "첫 줄에 노트 링크가 있는 노트의 제목이 이제 [[...]] 원문 대신 링크의 표시 텍스트로 만들어집니다(텍스트가 없는 링크는 대상을 보여 줍니다). 아주 길거나 특이한 줄에서도 링크 검색이 빠르게 유지됩니다."
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-05",
     "en": "A shared formatter writes the created and updated times exactly as the format specifies: whole seconds and the device's own offset (for example 2026-12-05T13:20:00+09:00), with +00:00 instead of Z. Readers still accept both forms and fractional seconds.",

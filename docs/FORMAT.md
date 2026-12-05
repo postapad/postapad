@@ -172,6 +172,8 @@ When `title` is absent, invalid or blank, the display title is taken from the fi
 1. its first line of text, with inline markup removed and trimmed (task list markers are not text; label brackets are), else
 2. `Untitled` (also for an empty body).
 
+A note link `[[target#anchor|text]]` (§6.3) counts as its display text: the text, or without text its target (the title of a title link, the id of an id link in upper case; the anchor is dropped). The text is used as written: no markup in it is removed, and backslash escapes in it are removed. A link inside a code span is not a link.
+
 Code blocks, thematic breaks, HTML blocks and tables are skipped. A note in code mode (`code` set) uses its first non-blank body line, trimmed.
 
 The derived title is used for display and file names only; it is not written into the file.
@@ -384,7 +386,7 @@ Links to web pages are ordinary Markdown; this convention adds no syntax for the
 | bare URL (GFM) | `https://example.com/x`, `www.example.com` | as written; `www.` gets `http://` |
 | reference definition | `[ref]: https://example.com` | the destination |
 
-- Inline links follow CommonMark: the destination may be `<...>` or a run without spaces with balanced parentheses, optionally followed by a title; a link cannot contain another link, while a note link inside link text is kept.
+- Inline links follow CommonMark: the destination may be `<...>` or a run without spaces with balanced parentheses (nested at most 32 deep), optionally followed by a title; a link cannot contain another link, while a note link inside link text is kept.
 - A bare URL starts at the start of a line or after whitespace, `*`, `_`, `~` or `(`; it is `http://` or `https://` (any case) or `www.`, then a domain of at least two dot-separated parts (ASCII letters and digits, `-`, `_` and non-ASCII characters other than whitespace; the last two parts non-empty and without `_`), up to whitespace, `<`, a backtick or the start of another link. Trailing `?` `!` `.` `,` `:` `*` `_` `~` `'` `"`, an unmatched `)` and an entity-like `&name;` are not part of it. E-mail addresses without `<>` are not links in this convention.
 - Nothing in code spans, code blocks or HTML blocks is a link.
 

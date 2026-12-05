@@ -1,6 +1,6 @@
 // Differential fuzz: the TypeScript core against the Rust core (`postapad debug batch`) on
 // seeded, structure-aware generated notes and edit operations (some with random mutations),
-// labels.json files and writes, and file names. Both sides print the canonical
+// labels.json files and writes, file names and link writing. Both sides print the canonical
 // JSON of crates/postapad-cli/src/debug.rs; the lines must be byte-identical.
 //
 //   node scripts/diff-fuzz.mjs [--cases N] [--seed S] [--budget SECONDS] [--only INDEX]
@@ -19,6 +19,7 @@ import { resolveCliBin } from "./lib/cli-bin.mjs";
 import { canonical, runRequest } from "./lib/debug-json.mjs";
 import { LABEL_SET, generateCase } from "./lib/diff-gen.mjs";
 import { generateLabelsCase } from "./lib/labels-gen.mjs";
+import { generateLinkCase } from "./lib/link-gen.mjs";
 import { generateNameCase } from "./lib/name-gen.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -181,6 +182,7 @@ async function main() {
       generateCase(o.seed, o.only),
       generateLabelsCase(o.seed, o.only),
       generateNameCase(o.seed, o.only),
+      generateLinkCase(o.seed, o.only),
     ];
   else cases = [];
   const failures = [];
@@ -217,6 +219,7 @@ async function main() {
           generateCase(o.seed, j),
           generateLabelsCase(o.seed, j),
           generateNameCase(o.seed, j),
+          generateLinkCase(o.seed, j),
         );
       }
       await runChunk(chunk);

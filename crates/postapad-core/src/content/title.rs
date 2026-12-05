@@ -9,6 +9,8 @@ use super::scan::{LineKind, ScannedLine, scan_body};
 use crate::format::constants::UNTITLED;
 use crate::format::lines::{is_js_space, js_trim};
 use crate::format::parse::{CodeMode, ParsedNote};
+use crate::links::syntax::{autolink_at, code_span_end, note_link_end, parse_note_link_inside};
+use crate::links::{NoteLinkParts, NoteLinkTarget};
 
 const PLACEHOLDER_OPEN: char = '\u{E000}';
 const PLACEHOLDER_CLOSE: char = '\u{E001}';
@@ -211,20 +213,77 @@ fn italic(s: &str, i: usize, m: u8) -> Option<(usize, String)> {
     None
 }
 
-/// Removes inline Markdown markup; label brackets stay (they are text).
+/// What a note link shows: its text, else its target (the title, or the id).
+fn link_display_text(p: NoteLinkParts) -> String {
+    match (p.text, p.target) {
+        (Some(text), _) => text,
+        (None, NoteLinkTarget::Id(s) | NoteLinkTarget::Title(s)) => s,
+    }
+}
+
+/// Replaces each note link `[[target#anchor|text]]` (FORMAT.md 6.3) by its display text, kept in
+/// `esc` so the markup rules below leave it alone. Backslash escapes, code spans and autolinks are
+/// copied unchanged.
+fn replace_note_links(input: &str, esc: &mut Vec<String>) -> String {
+    if !input.contains("[[") {
+        return input.to_string();
+    }
+    let b = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        let c = b[i];
+        if c == b'\\' {
+            // The backslash and the character after it.
+            let n = input[i + 1..].chars().next().map_or(0, char::len_utf8);
+            out.push_str(&input[i..i + 1 + n]);
+            i += 1 + n;
+        } else if c == b'`' {
+            let end = code_span_end(input, i);
+            out.push_str(&input[i..end]);
+            i = end;
+        } else if c == b'<' {
+            let end = autolink_at(input, i).map_or(i + 1, |a| a.end);
+            out.push_str(&input[i..end]);
+            i = end;
+        } else if c == b'[' && b.get(i + 1) == Some(&b'[') {
+            let end = note_link_end(input, i);
+            let parts = end.and_then(|e| parse_note_link_inside(&input[i + 2..e - 2]));
+            if let (Some(parts), Some(end)) = (parts, end) {
+                esc.push(link_display_text(parts));
+                out.push(PLACEHOLDER_OPEN);
+                out.push_str(&(esc.len() - 1).to_string());
+                out.push(PLACEHOLDER_CLOSE);
+                i = end;
+            } else {
+                out.push('[');
+                i += 1;
+            }
+        } else {
+            let n = input[i..].chars().next().map_or(1, char::len_utf8);
+            out.push_str(&input[i..i + n]);
+            i += n;
+        }
+    }
+    out
+}
+
+/// Removes inline Markdown markup; a note link becomes its display text; label brackets stay
+/// (they are text).
 #[must_use]
 pub fn strip_inline_markup(input: &str) -> String {
     // Protect backslash escapes from the rules below; restored at the end.
-    let mut esc: Vec<char> = Vec::new();
-    let mut s = String::with_capacity(input.len());
-    let mut it = input.chars().peekable();
+    let mut esc: Vec<String> = Vec::new();
+    let linked = replace_note_links(input, &mut esc);
+    let mut s = String::with_capacity(linked.len());
+    let mut it = linked.chars().peekable();
     while let Some(c) = it.next() {
         if c == '\\'
             && let Some(&n) = it.peek()
             && is_ascii_punct(n)
         {
             it.next();
-            esc.push(n);
+            esc.push(n.to_string());
             s.push(PLACEHOLDER_OPEN);
             s.push_str(&(esc.len() - 1).to_string());
             s.push(PLACEHOLDER_CLOSE);
@@ -249,7 +308,7 @@ pub fn strip_inline_markup(input: &str) -> String {
 }
 
 /// Replaces `\u{E000}<n>\u{E001}` by the n-th protected character.
-fn restore_escapes(s: &str, esc: &[char]) -> String {
+fn restore_escapes(s: &str, esc: &[String]) -> String {
     replace_all(s, |t, i| {
         let r = t[i..].strip_prefix(PLACEHOLDER_OPEN)?;
         let n = r.bytes().take_while(u8::is_ascii_digit).count();
@@ -259,7 +318,7 @@ fn restore_escapes(s: &str, esc: &[char]) -> String {
         let idx: usize = r[..n].parse().ok()?;
         let rep = esc
             .get(idx)
-            .map_or_else(|| "undefined".to_string(), char::to_string);
+            .map_or_else(|| "undefined".to_string(), Clone::clone);
         Some((
             i + PLACEHOLDER_OPEN.len_utf8() + n + PLACEHOLDER_CLOSE.len_utf8(),
             rep,

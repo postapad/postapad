@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-05",
+    "en": "Adds the link parser (note links, URL links, quotes, writing links, openable URLs) matching the TypeScript core, and the derived title now uses a note link's display text. No visible change in the app yet.",
+    "ko": "TypeScript 코어와 동일한 링크 파서(노트 링크, URL 링크, 인용, 링크 쓰기, 열 수 있는 URL)를 추가하고, 노트 제목 생성에서 노트 링크의 표시 텍스트를 사용합니다. 앱에는 아직 보이는 변화가 없습니다."
+  },
+  {
     "version": "0.2.2",
     "date": "2026-12-05",
     "en": "Frontmatter nested more than 64 levels deep is read as invalid (kept as written) instead of crashing the program, and files with very many keys or label entries are read in linear time. No visible change in the app yet.",

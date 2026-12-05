@@ -76,6 +76,7 @@ export async function parseReport(text, labels = []) {
   ]) {
     if (k[key] !== undefined) known[key] = k[key];
   }
+  const links = core.findLinks(src.body);
   return {
     bom: src.bom !== "",
     checkboxes: core.findCheckboxes(src.body).map((c) => ({
@@ -107,6 +108,26 @@ export async function parseReport(text, labels = []) {
       wrap: l.wrap ? { from: l.wrap.from, to: l.wrap.to } : undefined,
     })),
     lineEnding: eolName(note.lineEnding),
+    links: {
+      notes: links.notes.map((n) => ({
+        from: n.from,
+        to: n.to,
+        target: n.target,
+        anchor: n.anchor,
+        text: n.text,
+        quote: n.quote,
+      })),
+      quotes: links.quotes.map((q) => ({ link: q.link, from: q.from, to: q.to, text: q.text })),
+      urls: links.urls.map((u) => ({
+        from: u.from,
+        to: u.to,
+        kind: u.kind,
+        href: u.href,
+        url: u.url,
+        image: u.image,
+        openable: u.openable,
+      })),
+    },
     readOnly: note.readOnly,
     roundTrip: core.serializeNote(src) === text,
     segments: {
@@ -230,11 +251,42 @@ export async function nameReport(req) {
   };
 }
 
+/**
+ * Link writing report for `{ id, text, anchor, table, title, quoted, eol, url }`: the id link,
+ * the quote and whether `url` may be opened (FORMAT.md 6.3.2, 6.3.3, 6.3.6). `null` when `id` is
+ * not a ULID.
+ */
+export async function linkReport(req) {
+  const core = await loadCore();
+  const orNull = (f) => {
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof RangeError) return null;
+      throw e;
+    }
+  };
+  return {
+    link: orNull(() =>
+      core.formatNoteLink(req.id, {
+        text: req.text,
+        anchor: req.anchor,
+        table: req.table === true,
+      }),
+    ),
+    quote: orNull(() =>
+      core.formatQuote(req.id, req.title ?? null, req.quoted ?? "", req.eol ?? "\n"),
+    ),
+    openable: core.isOpenableUrl(req.url ?? ""),
+  };
+}
+
 /** One batch request (same protocol as `postapad debug batch`). */
 export async function runRequest(req) {
   if (req.cmd === "parse") return parseReport(req.text, req.labels ?? []);
   if (req.cmd === "edit") return editReport(req);
   if (req.cmd === "labels") return labelsReport(req);
   if (req.cmd === "name") return nameReport(req);
+  if (req.cmd === "link") return linkReport(req);
   return { error: `unknown cmd ${req.cmd}` };
 }

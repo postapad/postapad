@@ -416,6 +416,7 @@ function bodyLine(r, st) {
     ["html", 1],
     ["setext", 1],
     ["tilde", 2],
+    ["linky", 6],
   ]);
   const words = (m) =>
     Array.from({ length: 1 + r.int(m) }, () => word(r)).join(r.pick([" ", " ", "  "]));
@@ -434,6 +435,55 @@ function bodyLine(r, st) {
       const len = 3 + r.int(2);
       st.fence = r.chance(0.85) ? { ch, len } : null;
       return `${" ".repeat(r.int(4))}${ch.repeat(len)}${r.pick(["", "js", " ts", "한글", " a`b"])}`;
+    }
+    case "linky": {
+      const id = "01JFD3Q8ZK7W2N5V9XGMRT4B6C";
+      const site = () => r.pick(["https://example.com/a", "www.example.com", "http://a.b/c_d"]);
+      const piece = () =>
+        r.pick([
+          `[[${word(r)}]]`,
+          `[[${id}]]`,
+          `[[${id.toLowerCase()}#${word(r)}|${words(2)}]]`,
+          `[[ ${word(r)} | ${words(2)} ]]`,
+          `[[${word(r)}\\|${word(r)}]]`,
+          `[[a\\]b|c\\[d]]`,
+          `[[${word(r)}`,
+          "[[]]",
+          "[[ ]]",
+          "[[[x]]]",
+          `![[${word(r)}]]`,
+          `[${words(2)}](${site()})`,
+          `[${words(2)}](<${site()}> "t")`,
+          `![${word(r)}](${site()})`,
+          "[a [b](u1)](u2)",
+          `[a](${"(".repeat(r.int(40))}x)`,
+          `<${site()}>`,
+          "<me@example.com>",
+          `<a@${"b".repeat(r.pick([1, 63, 64]))}.com>`,
+          "<x:y>",
+          site(),
+          `(${site()})`,
+          `${site()}).`,
+          `${site()}&amp;&amp;?`,
+          "(www.",
+          "www.a.b._/",
+          "https://a_b.c",
+          `\`[[${word(r)}]]\``,
+          `\\[[${word(r)}]]`,
+          `~~[[${word(r)}]]~~`,
+          `[${word(r)}]: ${site()}`,
+        ]);
+      const body = Array.from({ length: 1 + r.int(4) }, piece).join(r.pick([" ", " ", "", "\\|"]));
+      return r.pick([
+        body,
+        `> ${body}`,
+        `- ${body}`,
+        `# ${body}`,
+        `> [[${id}|${words(2)}]]`,
+        `>> [[${word(r)}]]  `,
+        `| ${body} | x |`,
+        `   ${body}`,
+      ]);
     }
     case "tilde":
       return r.pick([
@@ -781,6 +831,12 @@ function generateOp(r, text) {
  * endings, and characters whose UTF-8 and UTF-16 lengths differ (Hangul, astral, combining, BOM).
  */
 const MUTATION_TOKENS = [
+  "[[",
+  "]]",
+  "](",
+  "https://",
+  "www.",
+  "<",
   "-",
   "---",
   "[",

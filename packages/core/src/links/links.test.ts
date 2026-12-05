@@ -226,3 +226,21 @@ describe("labels and note links", () => {
     ]);
   });
 });
+
+describe("pathological input", () => {
+  it("destination parentheses nest at most 32 deep", () => {
+    expect(findLinks(`[a](${"(".repeat(32)}x${")".repeat(32)})`).urls).toHaveLength(1);
+    expect(findLinks(`[a](${"(".repeat(33)}x${")".repeat(33)})`).urls).toHaveLength(0);
+  });
+
+  it("long runs of openers, links and bare URL starts stay fast", () => {
+    const start = Date.now();
+    findLinks("[](".repeat(30000));
+    findLinks("[[[a]]" + "[b](c)".repeat(30000));
+    findLinks("(www.".repeat(30000));
+    findLinks("https://a.b" + ")".repeat(30000));
+    findLinks("https://a.b" + "&a;".repeat(30000));
+    findLinks("> " + "[[a]] ".repeat(30000));
+    expect(Date.now() - start).toBeLessThan(3000);
+  });
+});

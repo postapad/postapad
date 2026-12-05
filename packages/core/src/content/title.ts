@@ -3,6 +3,13 @@
 
 import { UNTITLED } from "../format/constants";
 import type { ParsedNote } from "../format/parse";
+import {
+  autolinkAt,
+  codeSpanEnd,
+  noteLinkEnd,
+  parseNoteLinkInside,
+  type NoteLinkParts,
+} from "../links/syntax";
 import { scanBody, type ScannedLine } from "./scan";
 
 export interface DeriveTitleOptions {
@@ -10,11 +17,59 @@ export interface DeriveTitleOptions {
   readonly code?: boolean;
 }
 
-/** Removes inline Markdown markup; label brackets stay (they are text). */
+/** What a note link shows: its text, else its target (the title, or the id). */
+function linkDisplayText(p: NoteLinkParts): string {
+  if (p.text !== null) return p.text;
+  return p.target.kind === "id" ? p.target.id : p.target.title;
+}
+
+/**
+ * Replaces each note link `[[target#anchor|text]]` (FORMAT.md §6.3) by its display text, kept in
+ * `esc` so the markup rules below leave it alone. Backslash escapes, code spans and autolinks are
+ * copied unchanged.
+ */
+function replaceNoteLinks(input: string, esc: string[]): string {
+  if (!input.includes("[[")) return input;
+  let out = "";
+  let i = 0;
+  while (i < input.length) {
+    const c = input[i]!;
+    if (c === "\\") {
+      out += input.slice(i, i + 2);
+      i += 2;
+    } else if (c === "`") {
+      const end = codeSpanEnd(input, i);
+      out += input.slice(i, end);
+      i = end;
+    } else if (c === "<") {
+      const a = autolinkAt(input, i);
+      const end = a ? a.end : i + 1;
+      out += input.slice(i, end);
+      i = end;
+    } else if (c === "[" && input[i + 1] === "[") {
+      const end = noteLinkEnd(input, i);
+      const parts = end === -1 ? null : parseNoteLinkInside(input.slice(i + 2, end - 2));
+      if (parts) {
+        esc.push(linkDisplayText(parts));
+        out += `${esc.length - 1}`;
+        i = end;
+      } else {
+        out += "[";
+        i++;
+      }
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Removes inline Markdown markup; a note link becomes its display text; label brackets stay (they are text). */
 export function stripInlineMarkup(input: string): string {
   // Protect backslash escapes from the rules below; restored at the end.
   const esc: string[] = [];
-  let s = input.replace(/\\([!-/:-@[-`{-~])/g, (_m, c: string) => {
+  let s = replaceNoteLinks(input, esc).replace(/\\([!-/:-@[-`{-~])/g, (_m, c: string) => {
     esc.push(c);
     return `\uE000${esc.length - 1}\uE001`;
   });

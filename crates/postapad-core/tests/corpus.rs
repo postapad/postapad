@@ -18,6 +18,9 @@ use postapad_core::format::{
     adopt_note, create_note_text, file_name_for, parse_note, remove_metadata_key,
     resolve_collision, sanitize_title, serialize_note, set_metadata_value, update_metadata,
 };
+use postapad_core::links::{
+    FormatNoteLinkOptions, NoteLinkTarget, find_links, format_note_link, is_openable_url,
+};
 use postapad_core::vault::{
     LabelsFileLabel, LabelsFileParse, LabelsFileStatus, parse_labels_file, resolve_labels,
     write_labels_file,
@@ -508,6 +511,161 @@ fn run_labels_corpus(r: &mut Runner) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Links corpus (`fixtures/links/manifest.json`, docs/FORMAT.md 6.3)
+
+/// UTF-16 offset of every UTF-8 byte offset of `text` (character boundaries only).
+fn utf16_table(text: &str) -> Vec<usize> {
+    let mut t = vec![usize::MAX; text.len() + 1];
+    let mut units = 0;
+    for (b, c) in text.char_indices() {
+        t[b] = units;
+        units += c.len_utf16();
+    }
+    t[text.len()] = units;
+    t
+}
+
+fn opt_str(v: &Value) -> Option<String> {
+    v.as_str().map(str::to_string)
+}
+
+fn num(v: &Value, key: &str) -> usize {
+    v[key]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or_else(|| panic!("missing number field {key}"))
+}
+
+fn check_links_scan(base: &Path, c: &Value) -> Check {
+    let bytes = fs::read(base.join(str_of(c, "file"))).expect("read links fixture");
+    let text = String::from_utf8(bytes).expect("UTF-8");
+    let note = parse_note(&text);
+    if serialize_note(&note.source) != text {
+        return Err("round trip differs".into());
+    }
+    let body = &note.source.body;
+    let u = utf16_table(body);
+    let s = find_links(body);
+
+    let want_notes = c["notes"].as_array().expect("notes");
+    eq("note count", s.notes.len(), want_notes.len())?;
+    for (n, w) in s.notes.iter().zip(want_notes) {
+        let target = match &n.target {
+            NoteLinkTarget::Id(id) => ("id", id.clone()),
+            NoteLinkTarget::Title(t) => ("title", t.clone()),
+        };
+        let wt = &w["target"];
+        let want_target = if wt["kind"] == "id" {
+            ("id", str_of(wt, "id").to_string())
+        } else {
+            ("title", str_of(wt, "title").to_string())
+        };
+        eq("note target", target, want_target)?;
+        eq("note from", u[n.from], num(w, "from"))?;
+        eq("note to", u[n.to], num(w, "to"))?;
+        eq("note anchor", n.anchor.clone(), opt_str(&w["anchor"]))?;
+        eq("note text", n.text.clone(), opt_str(&w["text"]))?;
+        eq("note quote", n.quote, w["quote"].as_bool().unwrap_or(false))?;
+    }
+
+    let want_urls = c["urls"].as_array().expect("urls");
+    eq("url count", s.urls.len(), want_urls.len())?;
+    for (l, w) in s.urls.iter().zip(want_urls) {
+        eq("url kind", l.kind.as_str(), str_of(w, "kind"))?;
+        eq("url from", u[l.from], num(w, "from"))?;
+        eq("url to", u[l.to], num(w, "to"))?;
+        eq("url href", l.href.as_str(), str_of(w, "href"))?;
+        eq("url url", l.url.as_str(), str_of(w, "url"))?;
+        eq("url image", l.image, w["image"].as_bool().unwrap_or(false))?;
+        eq(
+            "url openable",
+            l.openable,
+            w["openable"].as_bool().unwrap_or(false),
+        )?;
+    }
+
+    let want_quotes = c["quotes"].as_array().expect("quotes");
+    eq("quote count", s.quotes.len(), want_quotes.len())?;
+    for (q, w) in s.quotes.iter().zip(want_quotes) {
+        eq("quote link", q.link, num(w, "link"))?;
+        eq("quote from", u[q.from], num(w, "from"))?;
+        eq("quote to", u[q.to], num(w, "to"))?;
+        eq("quote text", q.text.as_str(), str_of(w, "text"))?;
+    }
+    Ok(())
+}
+
+fn check_links_write(c: &Value) -> Check {
+    let table = c["table"].as_bool().unwrap_or(false);
+    let opts = FormatNoteLinkOptions {
+        text: c["text"].as_str(),
+        anchor: c["anchor"].as_str(),
+        table,
+    };
+    let link = format_note_link(str_of(c, "noteId"), &opts).ok_or("not a ULID")?;
+    eq("link", link.as_str(), str_of(c, "link"))?;
+    let body = if table {
+        format!("| h |\n| - |\n| {link} |\n")
+    } else {
+        format!("x {link} y\n")
+    };
+    let notes = find_links(&body).notes;
+    eq("read back count", notes.len(), 1)?;
+    let n = &notes[0];
+    eq(
+        "read back target",
+        n.target.clone(),
+        NoteLinkTarget::Id(str_of(c, "noteId").to_ascii_uppercase()),
+    )?;
+    let trimmed = |s: Option<&str>| {
+        let t = s
+            .unwrap_or("")
+            .replace("\r\n", " ")
+            .replace(['\n', '\r'], " ");
+        let t = t.trim().to_string();
+        (!t.is_empty()).then_some(t)
+    };
+    eq(
+        "read back anchor",
+        n.anchor.clone(),
+        trimmed(c["anchor"].as_str()),
+    )?;
+    eq(
+        "read back text",
+        n.text.clone(),
+        trimmed(c["text"].as_str()),
+    )
+}
+
+fn run_links_corpus(r: &mut Runner) {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/links");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(base.join("manifest.json")).expect("links manifest"))
+            .expect("links manifest JSON");
+    for c in manifest["scan"].as_array().expect("scan") {
+        let name = format!("links-scan/{}", str_of(c, "id"));
+        r.case("links-scan", name, |_| check_links_scan(&base, c));
+    }
+    for c in manifest["writes"].as_array().expect("writes") {
+        let name = format!("links-writes/{}", str_of(c, "id"));
+        r.case("links-writes", name, |_| check_links_write(c));
+    }
+    for c in manifest["openable"].as_array().expect("openable") {
+        let name = format!("links-openable/{}", str_of(c, "id"));
+        r.case("links-openable", name, |_| {
+            eq(
+                "openable",
+                is_openable_url(str_of(c, "url")),
+                c["openable"].as_bool().unwrap_or(false),
+            )
+        });
+    }
+    if let Some(cases) = manifest["resolve"].as_array() {
+        assert!(cases.is_empty(), "resolve cases need a runner");
+    }
+}
+
 fn main() -> ExitCode {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/format");
     let mut r = Runner {
@@ -606,6 +764,7 @@ fn main() -> ExitCode {
     }
 
     run_labels_corpus(&mut r);
+    run_links_corpus(&mut r);
 
     let mut counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut failed = false;
