@@ -24,6 +24,10 @@ import {
   subscribeRollup,
   subscribeViews,
 } from "./store";
+import { GraphView } from "./graph/GraphView";
+import { SplitView } from "./split/SplitView";
+import { showSplit } from "./split/store";
+import { selectedId } from "../notes/store";
 import { writeBack, type WriteResult } from "./writeback";
 import "./views.css";
 
@@ -305,6 +309,27 @@ export function ViewsPane() {
           >
             {t("views.checkboxes", "Checkboxes")}
           </button>
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="views-tab-graph"
+            aria-pressed={kind === "graph"}
+            onClick={() => openView("graph")}
+          >
+            {t("views.graph", "Graph")}
+          </button>
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="views-tab-split"
+            aria-pressed={kind === "split"}
+            onClick={() => {
+              void showSplit(selectedId());
+              openView("split");
+            }}
+          >
+            {t("views.split", "Split")}
+          </button>
         </div>
         <IconButton
           icon="close"
@@ -318,7 +343,11 @@ export function ViewsPane() {
         {msg}
       </div>
       <div class="views-body">
-        {pending && notes.length === 0 ? (
+        {kind === "graph" ? (
+          <GraphView />
+        ) : kind === "split" ? (
+          <SplitView />
+        ) : pending && notes.length === 0 ? (
           <p class="views-empty">{t("views.loading", "Reading notes...")}</p>
         ) : kind === "labels" ? (
           <LabelsView run={run} />

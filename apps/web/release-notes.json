@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-12-05",
+    "en": "Two new views open from the Notes menu, the sidebar and the command palette. The Graph view draws your notes as dots and the links between them as lines; filter it by group or topic, click a dot to open that note, or use the list next to it with the keyboard. With thousands of notes it shows one dot per group (choose a group to look inside) instead of slowing down. The Split view shows the open note cut into parts at its headings, or merged back into one text. It is only a view: the note file is never changed.",
+    "ko": "노트 메뉴, 사이드바, 명령 팔레트에서 새 보기 두 가지를 열 수 있습니다. 그래프 보기는 노트를 점으로, 노트 사이의 링크를 선으로 그려 줍니다. 그룹이나 주제로 걸러 볼 수 있고, 점을 누르면 그 노트가 열리며, 옆의 목록은 키보드로도 쓸 수 있습니다. 노트가 수천 개일 때는 느려지는 대신 그룹마다 점 하나로 보여 주며, 그룹을 고르면 안쪽을 볼 수 있습니다. 나누기 보기는 열어 둔 노트를 제목 단위로 나누어 보여 주거나 다시 하나로 합쳐 보여 줍니다. 보기 전용이라 노트 파일은 바뀌지 않습니다."
+  },
+  {
     "version": "0.32.0",
     "date": "2026-12-05",
     "en": "Editing in the WYSIWYG view now behaves like a rich-text editor. Typing at the end of bold, italic or strikethrough text continues it, and the format button or shortcut there stops it. Backspace at the start of a heading, list item, checkbox item or quote removes only that formatting, and deleting bold text never leaves stray asterisks behind. Punctuation such as * or > that would accidentally turn into formatting is saved escaped (with a hidden backslash), so the text looks the same in every app; typing - , 1. , # , > or a closing ** still starts a list, heading, quote or bold. The exact rules are listed in the note format document.",

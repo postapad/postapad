@@ -22,6 +22,22 @@ export function ViewsNav() {
       >
         {t("views.checkboxes", "Checkboxes")}
       </button>
+      <button
+        type="button"
+        class="view-tab"
+        data-testid="open-graph"
+        onClick={() => void runCommand("view.graph")}
+      >
+        {t("views.graph", "Graph")}
+      </button>
+      <button
+        type="button"
+        class="view-tab"
+        data-testid="open-split"
+        onClick={() => void runCommand("view.split")}
+      >
+        {t("views.split", "Split")}
+      </button>
     </div>
   );
 }

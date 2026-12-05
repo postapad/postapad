@@ -7,7 +7,10 @@ import { allEntries, getText, saveText, subscribeNotes } from "../notes/store";
 import { sortEntries } from "../notes/model";
 import { scanNote, type ScannedNote } from "./aggregate";
 
-export type ViewKind = "labels" | "checkboxes";
+export type ViewKind = "labels" | "checkboxes" | "graph" | "split";
+
+/** The views that read labels and checkboxes from every note. */
+const usesRollup = (k: ViewKind | null): boolean => k === "labels" || k === "checkboxes";
 
 let open: ViewKind | null = null;
 const viewListeners = new Set<() => void>();
@@ -19,7 +22,7 @@ export function subscribeViews(fn: () => void): () => void {
 export function openView(kind: ViewKind | null): void {
   if (open === kind) return;
   open = kind;
-  if (kind) startRollup();
+  if (usesRollup(kind)) startRollup();
   else stopRollup();
   viewListeners.forEach((fn) => fn());
 }

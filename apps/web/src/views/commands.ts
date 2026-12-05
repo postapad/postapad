@@ -2,7 +2,9 @@
 import { t } from "../i18n";
 import { registerCommand, registerMenuItems } from "../commands/registry";
 import { NOTES_MENU } from "../notes/commands";
+import { selectedId } from "../notes/store";
 import { openView } from "./store";
+import { showSplit } from "./split/store";
 
 export function registerViewCommands(): void {
   registerCommand({
@@ -15,5 +17,24 @@ export function registerViewCommands(): void {
     title: () => t("cmd.view.checkboxes", "Show checkboxes from all notes"),
     run: () => openView("checkboxes"),
   });
-  registerMenuItems(NOTES_MENU, ["-", "view.labels", "view.checkboxes"]);
+  registerCommand({
+    id: "view.graph",
+    title: () => t("cmd.view.graph", "Show the network graph of notes"),
+    run: () => openView("graph"),
+  });
+  registerCommand({
+    id: "view.split",
+    title: () => t("cmd.view.split", "Show this note split by heading"),
+    run: () => {
+      void showSplit(selectedId());
+      openView("split");
+    },
+  });
+  registerMenuItems(NOTES_MENU, [
+    "-",
+    "view.labels",
+    "view.checkboxes",
+    "view.graph",
+    "view.split",
+  ]);
 }
