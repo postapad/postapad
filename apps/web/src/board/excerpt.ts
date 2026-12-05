@@ -8,6 +8,8 @@ export interface Run {
   italic?: true;
   strike?: true;
   code?: true;
+  /** A link drawn as a chip: "url" (outside page) or "note" (a note link). The target is never kept here. */
+  link?: "url" | "note";
 }
 export interface Block {
   kind: "heading" | "text" | "item" | "task" | "quote" | "code";
@@ -16,8 +18,13 @@ export interface Block {
   /** Bullet or number of a list item ("•", "3."). */
   marker?: string;
   checked?: boolean;
+  /** Block quote depth (0: not quoted). A quoted line keeps its own kind (heading, item...) inside the bar. */
+  quote?: number;
   runs: Run[];
 }
+
+/** Display text of an id link without text of its own: the note's title, or null when it is not known. */
+export type NoteTitle = (id: string) => string | null;
 
 /** Blocks kept per note and characters per block: a sticker never shows more than a screenful anyway. */
 export const MAX_BLOCKS = 60;
@@ -30,7 +37,7 @@ const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
 /** Blocks of `body`, skipping a first heading that only repeats the title. */
-export function previewBlocks(body: string, title: string): Block[] {
+export function previewBlocks(body: string, title: string, noteTitle?: NoteTitle): Block[] {
   const out: Block[] = [];
   let fence = false;
   let first = true;
@@ -47,7 +54,7 @@ export function previewBlocks(body: string, title: string): Block[] {
       continue;
     }
     if (line.trim() === "" || RULE.test(line) || TABLE_RULE.test(line)) continue;
-    const block = lineBlock(line);
+    const block = lineBlock(line, noteTitle);
     if (first) {
       first = false;
       if (block.kind === "heading" && plain(block).normalize("NFC") === title) continue;
@@ -63,8 +70,22 @@ const plain = (b: Block): string =>
     .join("")
     .trim();
 
-function lineBlock(line: string): Block {
-  let m = /^\s{0,3}(#{1,6})\s+(.*)$/.exec(line);
+function lineBlock(line: string, noteTitle?: NoteTitle): Block {
+  // Block quotes first: each `>` is one level; what follows is classified as any other line.
+  let quote = 0;
+  let rest = line;
+  for (let q = /^\s{0,3}>\s?(.*)$/.exec(rest); q; q = /^\s{0,3}>\s?(.*)$/.exec(rest)) {
+    quote++;
+    rest = q[1]!;
+  }
+  const inner = classify(rest, noteTitle);
+  if (quote === 0) return inner;
+  return { ...inner, kind: inner.kind === "text" ? "quote" : inner.kind, quote };
+}
+
+function classify(line: string, noteTitle?: NoteTitle): Block {
+  const inline = (s: string): Run[] => inlineRuns(s, noteTitle);
+  let m = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+\s*)?$/.exec(line);
   if (m) return { kind: "heading", level: m[1]!.length, runs: inline(m[2]!) };
   m = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
   if (m)
@@ -78,8 +99,6 @@ function lineBlock(line: string): Block {
   if (m) return { kind: "item", level: depth(m[1]!), marker: "•", runs: inline(m[2]!) };
   m = /^(\s*)(\d{1,9})[.)]\s+(.*)$/.exec(line);
   if (m) return { kind: "item", level: depth(m[1]!), marker: `${m[2]}.`, runs: inline(m[3]!) };
-  m = /^\s{0,3}>\s?(.*)$/.exec(line);
-  if (m) return { kind: "quote", level: 0, runs: inline(m[1]!) };
   return { kind: "text", level: 0, runs: inline(line.trim()) };
 }
 
@@ -95,41 +114,69 @@ function clip(text: string, max: number): string {
 }
 const cut = (text: string): string => clip(text, BLOCK_MAX);
 
-type Style = Pick<Run, "bold" | "italic" | "strike">;
-// Order matters: the first alternative that matches at the earliest position wins.
-const TOKEN =
-  /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|\*([^*\s][^*]*)\*|(?<![\p{L}\p{N}_])_([^_\s][^_]*)_(?![\p{L}\p{N}_])|!?\[([^\]]*)\]\([^)]*\)/gu;
+type Style = Pick<Run, "bold" | "italic" | "strike" | "link">;
+// Order matters: the first alternative that matches at the earliest position wins. Groups:
+// 1 escaped character, 2 code span fence, 3 code text, 4 note link inside, 5 image alt, 6 link text,
+// 7 autolink, 8 bare URL, 9 bold (**), 10 bold (__), 11 strike, 12 italic (*), 13 italic (_).
+const TOKEN = new RegExp(
+  [
+    String.raw`\\([!-/:-@\[-` + "`" + String.raw`{-~])`,
+    String.raw`(` + "`+)(?!`)([\\s\\S]*?[^`])\\2(?!`)",
+    String.raw`\[\[([^\[\]]+?)\]\]`,
+    String.raw`!\[([^\]]*)\]\([^)]*\)`,
+    String.raw`\[([^\]]*)\]\([^)]*\)`,
+    String.raw`<((?:https?://|mailto:)[^>\s]+)>`,
+    String.raw`(?<![\p{L}\p{N}])(https?://[^\s<>]*[^\s<>.,;:!?'")\]])`,
+    String.raw`\*\*(?=\S)(.+?)(?<=\S)\*\*(?!\*)`,
+    String.raw`__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])`,
+    String.raw`~~(?=\S)(.+?)(?<=\S)~~`,
+    String.raw`\*(?=[^*\s])(.+?)(?<=[^*\s])\*(?!\*)`,
+    String.raw`(?<![\p{L}\p{N}_])_(?=[^_\s])(.+?)(?<=[^_\s])_(?![\p{L}\p{N}_])`,
+  ].join("|"),
+  "gu",
+);
+
+/** The text a note link shows: its own text, else the title of the note, else what it points at. */
+function noteLinkText(inside: string, noteTitle?: NoteTitle): string {
+  const bar = /(?<!\\)\|/.exec(inside);
+  const target = (bar ? inside.slice(0, bar.index) : inside).replace(/#.*$/s, "").trim();
+  const text = bar ? inside.slice(bar.index + 1).trim() : "";
+  if (text !== "") return text.replace(/\\(.)/g, "$1");
+  const id = /^[0-9A-HJKMNP-TV-Z]{26}$/i.test(target) ? target.toUpperCase() : null;
+  return (id ? noteTitle?.(id) : null) ?? target.replace(/\\(.)/g, "$1");
+}
 
 /** Styled runs of one line. Emphasis markers and link targets are not shown; everything else is kept as typed. */
-export function inline(text: string): Run[] {
+export function inlineRuns(text: string, noteTitle?: NoteTitle): Run[] {
   const runs: Run[] = [];
   const walk = (s: string, style: Style): void => {
+    const re = new RegExp(TOKEN.source, "gu");
     let at = 0;
-    TOKEN.lastIndex = 0;
-    for (let m = TOKEN.exec(s); m; m = TOKEN.exec(s)) {
+    for (let m = re.exec(s); m; m = re.exec(s)) {
       if (m.index > at) runs.push({ text: s.slice(at, m.index), ...style });
-      const next = TOKEN.lastIndex;
-      if (m[1] !== undefined) runs.push({ text: m[1], ...style, code: true });
-      else if (m[2] !== undefined || m[3] !== undefined)
-        nest(m[2] ?? m[3]!, { ...style, bold: true });
-      else if (m[4] !== undefined) nest(m[4], { ...style, strike: true });
-      else if (m[5] !== undefined || m[6] !== undefined)
-        nest(m[5] ?? m[6]!, { ...style, italic: true });
-      else runs.push({ text: m[7] ?? "", ...style });
-      at = next;
-      TOKEN.lastIndex = next;
+      at = re.lastIndex;
+      if (m[1] !== undefined) runs.push({ text: m[1], ...style });
+      else if (m[3] !== undefined) runs.push({ text: m[3].trim() || m[3], ...style, code: true });
+      else if (m[4] !== undefined)
+        runs.push({ text: noteLinkText(m[4], noteTitle), ...style, link: "note" });
+      else if (m[5] !== undefined) runs.push({ text: m[5], ...style });
+      else if (m[6] !== undefined) {
+        if (m[6] === "") continue;
+        walk(m[6], { ...style, link: "url" });
+      } else if (m[7] !== undefined) runs.push({ text: m[7], ...style, link: "url" });
+      else if (m[8] !== undefined) runs.push({ text: m[8], ...style, link: "url" });
+      else if (m[9] !== undefined || m[10] !== undefined)
+        walk(m[9] ?? m[10]!, { ...style, bold: true });
+      else if (m[11] !== undefined) walk(m[11], { ...style, strike: true });
+      else if (m[12] !== undefined || m[13] !== undefined)
+        walk(m[12] ?? m[13]!, { ...style, italic: true });
     }
     if (at < s.length) runs.push({ text: s.slice(at), ...style });
-  };
-  // A nested pass uses its own regex state: save and restore the position of the outer scan.
-  const nest = (s: string, style: Style): void => {
-    const keep = TOKEN.lastIndex;
-    walk(s, style);
-    TOKEN.lastIndex = keep;
   };
   walk(text, {});
   return trim(runs);
 }
+export const inline = (text: string): Run[] => inlineRuns(text);
 
 /** Merges neighbouring runs of one style, drops empty ones and cuts the line to `BLOCK_MAX` characters. */
 function trim(runs: Run[]): Run[] {
@@ -145,7 +192,8 @@ function trim(runs: Run[]): Run[] {
       prev.bold === r.bold &&
       prev.italic === r.italic &&
       prev.strike === r.strike &&
-      prev.code === r.code
+      prev.code === r.code &&
+      prev.link === r.link
     )
       prev.text += text;
     else out.push({ ...r, text });

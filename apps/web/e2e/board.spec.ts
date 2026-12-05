@@ -90,11 +90,11 @@ test("arrow keys move a focused card and the place survives a reload; the note i
   expect(after).toBe(before);
 });
 
-test("Enter opens the note in the app", async ({ page }) => {
+test("Ctrl+Enter opens the note in the app", async ({ page }) => {
   await seed(page);
   await openBoard(page);
   await card(page, "Beta").focus();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+Enter");
   await expect(page.getByTestId("board")).toBeHidden();
   await expect(page.getByTestId("board-back")).toBeVisible();
   await expect(page.getByTestId("note-row").filter({ hasText: "Beta" })).toHaveAttribute(
@@ -239,4 +239,148 @@ test("the board is not offered in a narrow window", async ({ page }) => {
   await expect(page.getByTestId("board")).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByTestId("board")).toBeVisible();
+});
+
+const textOf = (page: Page, id: string) =>
+  page.evaluate((i) => (window as unknown as { __postapadTest: Hook }).__postapadTest.text(i), id);
+
+test("Enter edits a sticker in place, saves like the editor and Esc ends it", async ({ page }) => {
+  const [a] = await seed(page);
+  await openBoard(page);
+  await card(page, "Alpha").focus();
+  await page.keyboard.press("Enter");
+  const editor = card(page, "Alpha").getByTestId("board-editor");
+  await expect(editor.locator(".cm-content")).toBeFocused();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("typed in the sticker");
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Alpha").getByTestId("board-editor")).toHaveCount(0);
+  await expect(page.getByTestId("board")).toBeVisible();
+  await expect.poll(() => textOf(page, a!)).toContain("typed in the sticker");
+  await expect(card(page, "Alpha")).toContainText("typed in the sticker");
+  expect(await textOf(page, a!)).toMatch(/^---[\s\S]*updated:/);
+});
+
+test("the Edit button edits a sticker; a click outside ends the edit", async ({ page }) => {
+  await seed(page);
+  await openBoard(page);
+  await card(page, "Beta").hover();
+  await card(page, "Beta").getByTestId("board-edit").click();
+  await expect(card(page, "Beta").getByTestId("board-editor")).toBeVisible();
+  await page.getByTestId("board-canvas").click({ position: { x: 700, y: 400 } });
+  await expect(card(page, "Beta").getByTestId("board-editor")).toHaveCount(0);
+});
+
+test("a note open in the main editor is released before its sticker is edited (one writer)", async ({
+  page,
+}) => {
+  const [a] = await seed(page);
+  await page.getByTestId("note-row").filter({ hasText: "Alpha" }).click();
+  await openBoard(page);
+  await card(page, "Alpha").focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page, "Alpha").getByTestId("board-editor")).toBeVisible();
+  await expect(page.getByTestId("note-row").filter({ hasText: "Alpha" })).not.toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect(card(page, "Alpha").locator(".cm-content")).toBeFocused();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("one writer");
+  // Opening the note writes the sticker's text first and ends the sticker edit.
+  await card(page, "Alpha").locator(".board-card-title").dblclick();
+  await expect(page.getByTestId("board")).toBeHidden();
+  await expect(page.getByTestId("editor").locator(".cm-content")).toContainText("one writer");
+  expect(await textOf(page, a!)).toContain("one writer");
+});
+
+test("dragging from the connector handle links the notes, shows an edge and Undo removes the link", async ({
+  page,
+}) => {
+  const [a, b] = await seed(page);
+  await openBoard(page);
+  await expect(page.getByTestId("board-edge")).toHaveCount(0);
+  const from = card(page, "Alpha");
+  await from.hover();
+  const h = (await from.getByTestId("board-connect").boundingBox())!;
+  const to = (await card(page, "Beta").boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId("board-edge")).toHaveCount(1);
+  await expect(page.getByTestId("board-edge")).toHaveAttribute("data-source", a!);
+  await expect(page.getByTestId("board-edge")).toHaveAttribute("data-target", b!);
+  const link = `[[${b}|Beta]]`;
+  const stored = await textOf(page, a!);
+  expect(stored.trimEnd().endsWith(link)).toBe(true);
+  expect(await textOf(page, b!)).not.toContain("[[");
+  await page.getByTestId("toast-action").click();
+  await expect.poll(() => textOf(page, a!)).not.toContain(link);
+  await expect(page.getByTestId("board-edge")).toHaveCount(0);
+});
+
+test("an edge follows the links in the notes; removing it lists the link and asks first", async ({
+  page,
+}) => {
+  const [a, b] = await seed(page);
+  await page.evaluate(
+    async ([id, other]) => {
+      const h = (window as unknown as { __postapadTest: Hook }).__postapadTest;
+      await h.setBody(id!, `# Alpha\nsee [[${other}|Beta]] here\n`);
+    },
+    [a, b],
+  );
+  await openBoard(page);
+  const edge = page.getByTestId("board-edge");
+  await expect(edge).toHaveCount(1);
+  await edge.focus();
+  await page.keyboard.press("Delete");
+  const dialog = page.getByTestId("board-unlink-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("board-unlink-list")).toContainText(`[[${b}|Beta]]`);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(await textOf(page, a!)).toContain(`[[${b}|Beta]]`); // nothing was written
+  await edge.click({ button: "right", force: true });
+  await page.getByTestId("board-edge-remove").click();
+  await dialog.getByRole("button", { name: "Remove link" }).click();
+  await expect(edge).toHaveCount(0);
+  expect(await textOf(page, a!)).not.toContain("[[");
+  expect(await textOf(page, a!)).toContain("see here");
+});
+
+test("stickers draw quotes, emphasis, code, headings, lists and links as formatted text", async ({
+  page,
+}) => {
+  const [a, b] = await seed(page);
+  await page.evaluate(
+    async ([id, other]) => {
+      const h = (window as unknown as { __postapadTest: Hook }).__postapadTest;
+      await h.setBody(
+        id!,
+        `# Alpha
+> quoted *italic*\n**bold** ~~gone~~ \`code\` [site](https://example.com) [[${other}|Beta]]\n- [x] task\n`,
+      );
+    },
+    [a, b],
+  );
+  await openBoard(page);
+  const body = card(page, "Alpha").getByTestId("board-card-body");
+  await expect(body.locator(".pv[data-quote='1'] .r-i")).toHaveText("italic");
+  await expect(body.locator(".r-b")).toHaveText("bold");
+  await expect(body.locator(".r-s")).toHaveText("gone");
+  await expect(body.locator(".r-c")).toHaveText("code");
+  await expect(body.locator(".r-l")).toHaveCount(2);
+  await expect(body.locator("a")).toHaveCount(0);
+});
+
+test("the board button in the app bar toggles the board", async ({ page }) => {
+  await seed(page);
+  const btn = page.getByTestId("board-toggle");
+  await expect(btn).toHaveAttribute("aria-pressed", "false");
+  await btn.click();
+  await expect(page.getByTestId("board")).toBeVisible();
+  await expect(btn).toHaveAttribute("aria-pressed", "true");
+  await btn.click();
+  await expect(page.getByTestId("board")).toBeHidden();
 });

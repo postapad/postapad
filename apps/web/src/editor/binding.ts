@@ -25,6 +25,7 @@ import { requestPersistentStorage } from "../pwa/offline";
 import { copyTitle, createCopy } from "../notes/recovery";
 import { getSession, isVaultWritable, subscribeSession } from "../notes/session";
 import {
+  addBeforeChange,
   getBackend,
   getEntry,
   openNote,
@@ -32,7 +33,6 @@ import {
   refreshNote,
   saveText,
   selectedId,
-  setBeforeChange,
   subscribeNotes,
 } from "../notes/store";
 import { SaveScheduler } from "../storage/save-scheduler";
@@ -85,12 +85,9 @@ const initial: BindingStatus = {
   resolveFailed: false,
   missing: null,
 };
+/** What the app-wide editor (the main pane's binding) reports; sticker bindings report to their own owner. */
 let status: BindingStatus = initial;
 const listeners = new Set<() => void>();
-function setStatus(patch: Partial<BindingStatus>): void {
-  status = { ...status, ...patch };
-  listeners.forEach((fn) => fn());
-}
 export const getBindingStatus = (): BindingStatus => status;
 export function subscribeBinding(fn: () => void): () => void {
   listeners.add(fn);
@@ -121,6 +118,13 @@ export interface NoteBindingOptions {
   /** Clock for the `updated` value (tests). */
   now?: () => Date;
   idleMs?: number;
+  /**
+   * Which note this binding follows (default: the note selected in the notes list, which the main editor pane
+   * shows). A sticker editor passes its own note here and calls `retarget()` when it changes. Such a binding is
+   * not the primary one: it reports its status to its owner only, and it does not take the app-wide hooks (save
+   * command, reveal requests, the app-wide status).
+   */
+  target?: () => string | null;
 }
 
 export class NoteBinding {
@@ -159,6 +163,10 @@ export class NoteBinding {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly now: () => Date;
   private readonly idleMs: number;
+  private readonly target: () => string | null;
+  private readonly primary: boolean;
+  private own: BindingStatus = { ...initial };
+  private readonly ownListeners = new Set<() => void>();
 
   constructor(
     private readonly editor: EditorAdapter,
@@ -166,6 +174,8 @@ export class NoteBinding {
   ) {
     this.now = options.now ?? (() => new Date());
     this.idleMs = options.idleMs ?? IDLE_STAMP_MS;
+    this.primary = options.target === undefined;
+    this.target = options.target ?? selectedId;
     this.scheduler = new SaveScheduler({
       write: (id, text) => this.persist(id, text),
       onError: (id, err) => this.onSaveError(id, err),
@@ -177,14 +187,38 @@ export class NoteBinding {
     this.offs.push(editor.onFocusChange((focused) => this.onFocus(focused)));
     this.offs.push(subscribeNotes(() => this.onStore()));
     this.offs.push(subscribeSession(() => this.onSession()));
-    this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
+    if (this.primary) this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
     // Store actions on a note (trash, metadata) first write what is pending for it.
-    setBeforeChange((id) => this.flushNow(id));
-    this.offs.push(() => setBeforeChange(null));
-    setSaveNow(() => this.flush()); // an explicit save also ends the edit session
-    this.offs.push(() => setSaveNow(null));
+    this.offs.push(addBeforeChange((id) => this.flushNow(id)));
+    if (this.primary) {
+      setSaveNow(() => this.flush()); // an explicit save also ends the edit session
+      this.offs.push(() => setSaveNow(null));
+    }
     editor.setReadOnly(true);
     this.onStore();
+  }
+
+  /** The status of this binding (the app-wide one is `getBindingStatus()` for the primary binding). */
+  getStatus(): BindingStatus {
+    return this.own;
+  }
+  /** Called when the status of this binding changed. Returns an unsubscribe function. */
+  subscribe(fn: () => void): () => void {
+    this.ownListeners.add(fn);
+    return () => this.ownListeners.delete(fn);
+  }
+  /** The note this binding follows may have changed (see `NoteBindingOptions.target`). */
+  retarget(): void {
+    this.onStore();
+  }
+
+  private setStatus(patch: Partial<BindingStatus>): void {
+    this.own = { ...this.own, ...patch };
+    if (this.primary) {
+      status = this.own;
+      listeners.forEach((fn) => fn());
+    }
+    this.ownListeners.forEach((fn) => fn());
   }
 
   /** Flush what can be flushed and stop. Unwritten text stays in the localStorage mirror. */
@@ -198,7 +232,7 @@ export class NoteBinding {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.later.forEach((t) => clearTimeout(t));
     this.offs.forEach((f) => f());
-    setStatus({ ...initial });
+    this.setStatus({ ...initial });
   }
 
   /** Writes any pending text now and ends the edit session of the open note (save command, tests). */
@@ -248,7 +282,7 @@ export class NoteBinding {
 
   private onStore(): void {
     if (this.disposed) return;
-    const sel = selectedId();
+    const sel = this.target();
     if (sel !== this.requested) {
       this.requested = sel;
       void this.select(sel);
@@ -279,7 +313,7 @@ export class NoteBinding {
         if (this.id === id) this.markMissing(id);
       } else {
         await refreshNote(id); // the note exists: the index catches up
-        if (this.id === id && selectedId() === null) await openNote(id); // the store dropped the selection
+        if (this.id === id && this.target() === null && this.primary) await openNote(id); // the store dropped the selection
       }
     } catch (err) {
       console.warn("could not check whether the note exists", err); // not declared missing
@@ -292,14 +326,14 @@ export class NoteBinding {
     if (this.missing.has(id)) return; // the notice is shown once per note
     this.missing.add(id);
     if (id === this.id) {
-      setStatus({ missing: "notice" });
+      this.setStatus({ missing: "notice" });
       this.refreshReadOnly();
     }
   }
 
   private unmarkMissing(id: string): void {
     this.missing.delete(id);
-    if (id === this.id) setStatus({ missing: null });
+    if (id === this.id) this.setStatus({ missing: null });
     if (this.scheduler.hasPending(id)) void this.scheduler.flush(id);
   }
 
@@ -310,22 +344,22 @@ export class NoteBinding {
   async saveMissingAsNote(): Promise<void> {
     const id = this.id;
     if (id === null || !this.missing.has(id) || !isVaultWritable() || this.savingMissing) return;
-    if (status.missing !== "notice") return; // already saved
+    if (this.own.missing !== "notice") return; // already saved
     this.savingMissing = true;
-    setStatus({ resolveFailed: false });
+    this.setStatus({ resolveFailed: false });
     try {
       const text = this.editor.getValue();
       const { body } = splitForEditor(text);
       await createCopy(getBackend(), body, copyTitle(text));
     } catch (err) {
       console.warn("could not save the text as a new note", err);
-      setStatus({ resolveFailed: true });
+      this.setStatus({ resolveFailed: true });
       return; // the text is still in the editor and the mirror
     } finally {
       this.savingMissing = false;
     }
     this.scheduler.discard(id);
-    setStatus({ missing: "saved" });
+    this.setStatus({ missing: "saved" });
   }
 
   private onSession(): void {
@@ -376,7 +410,7 @@ export class NoteBinding {
         this.show(null, "", "", "none-selected");
         return;
       }
-      setStatus({
+      this.setStatus({
         readOnly: "loading",
         id,
         conflict: null,
@@ -434,7 +468,7 @@ export class NoteBinding {
     } finally {
       this.applying = false;
     }
-    setStatus({
+    this.setStatus({
       id: this.id,
       conflict: rec ? (this.conflicts.get(rec.id) ?? null) : null,
       readOnly: reason,
@@ -446,7 +480,7 @@ export class NoteBinding {
   /** Puts the caret on the line a view asked for, once that note is the one shown. */
   private applyReveal(): void {
     const id = this.id;
-    if (id === null || this.disposed) return;
+    if (id === null || this.disposed || !this.primary) return;
     const req = takeReveal(id);
     if (!req) return;
     const view = this.editor.getLineView();
@@ -474,7 +508,7 @@ export class NoteBinding {
     if (this.disposed || (this.seqBusy && !force)) return;
     const reason = this.computeReadOnly(rec);
     this.editor.setReadOnly(reason !== null);
-    if (reason !== status.readOnly) setStatus({ readOnly: reason });
+    if (reason !== this.own.readOnly) this.setStatus({ readOnly: reason });
   }
 
   /** The body currently in the editor. */
@@ -664,7 +698,7 @@ export class NoteBinding {
       const rev = await saveText(id, out, k.rev);
       this.known.set(id, { rev, prefix, body: mine.body });
       this.stampDone(id, mine.body, ends);
-      setStatus({ saveFailed: false });
+      this.setStatus({ saveFailed: false });
       if (id === this.id) this.adoptPrefix(prefix);
       void requestPersistentStorage(); // asked at the first save, once per browser profile
     } catch (err) {
@@ -702,7 +736,7 @@ export class NoteBinding {
       this.known.set(id, { rev, prefix, body: mine.body });
       this.parts.set(id, { prefix: theirs.prefix, body: mine.body });
       this.stampDone(id, mine.body, ends);
-      setStatus({ saveFailed: false });
+      this.setStatus({ saveFailed: false });
       if (id === this.id) this.adoptPrefix(prefix);
       return;
     }
@@ -720,7 +754,7 @@ export class NoteBinding {
     if (id === this.id) {
       // The editor shows my text with the prefix it was based on (what the conflict banner describes).
       if (this.editorBody() === mine.body) this.adoptPrefix(mine.prefix);
-      setStatus({ conflict: info });
+      this.setStatus({ conflict: info });
       this.refreshReadOnly();
     }
     throw new Held();
@@ -730,7 +764,7 @@ export class NoteBinding {
     const rec = await readNote(id);
     const title = copyTitle(rec?.text ?? joinNote(mine.prefix, mine.body));
     const copy = await createCopy(getBackend(), mine.body, title);
-    if (id === this.id) setStatus({ copiedAs: copy });
+    if (id === this.id) this.setStatus({ copiedAs: copy });
     // The text now lives in the copy; the pending write for the trashed note is complete.
   }
 
@@ -741,7 +775,7 @@ export class NoteBinding {
       return;
     }
     console.warn("save failed; the text is kept and will be retried", err);
-    setStatus({ saveFailed: true });
+    this.setStatus({ saveFailed: true });
     if (this.retry === null && !this.disposed) {
       this.retry = setTimeout(() => {
         this.retry = null;
@@ -757,16 +791,16 @@ export class NoteBinding {
    * "mine": my text stays (and is saved over the stored one) and the stored version becomes a new note.
    */
   async resolveConflict(keep: "mine" | "theirs"): Promise<void> {
-    const c = status.conflict;
+    const c = this.own.conflict;
     if (c?.id !== this.id) return;
-    setStatus({ resolveFailed: false });
+    this.setStatus({ resolveFailed: false });
     try {
       const backend = getBackend();
       if (keep === "theirs") await createCopy(backend, c.mineBody, copyTitle(c.mineText));
       else await createCopy(backend, c.theirsBody, copyTitle(c.theirsText));
     } catch (err) {
       console.warn("could not save the other version as a note", err);
-      setStatus({ resolveFailed: true });
+      this.setStatus({ resolveFailed: true });
       return; // both versions are still intact
     }
     this.conflicts.delete(c.id);
@@ -783,7 +817,7 @@ export class NoteBinding {
       this.replaceText(joinNote(base.prefix, c.mineBody), base.prefix);
       this.scheduler.schedule(c.id, joinNote(base.prefix, c.mineBody));
     }
-    setStatus({ conflict: null });
+    this.setStatus({ conflict: null });
     this.refreshReadOnly();
     this.markStamp(c.id); // keeping my version ends its edit session
     void this.scheduler.flush(c.id);

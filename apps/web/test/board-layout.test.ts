@@ -210,7 +210,9 @@ describe("preview", () => {
       { text: "b", italic: true },
       { text: " " },
       { text: "c", strike: true },
-      { text: " d snake_case_name" },
+      { text: " " },
+      { text: "d", link: "url" },
+      { text: " snake_case_name" },
     ]);
     expect(inline("**a _b_ c**")).toEqual([
       { text: "a ", bold: true },

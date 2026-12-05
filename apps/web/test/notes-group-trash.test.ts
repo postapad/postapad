@@ -49,11 +49,11 @@ describe("trashGroup in the notes store", () => {
     await b.create(note(ID_B), { group: "g/sub" });
     await b.create(note(ID_C), { group: "other" });
     await startNotes(b); // reload the index
+    await openNote(ID_A);
     const settled: string[] = [];
     setBeforeChange(async (id) => {
       settled.push(id);
     });
-    await openNote(ID_A);
     const r = await trashGroup("g");
     setBeforeChange(null);
     expect(settled.sort()).toEqual([ID_A, ID_B]);

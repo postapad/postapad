@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.60.0",
+    "date": "2026-12-06",
+    "en": "Stickers on the board can be edited in place: press Enter or F2, or use a sticker's Edit button, and its body becomes the note's editor (Formatted mode, same links and labels, same autosave); Esc or a click outside ends it, and Ctrl+Enter or a double-click opens the note in the main editor. Drag from the dot on a sticker's edge to another sticker to link the two notes: a link is added on a new last line of the first note (Undo is offered). Links between notes on the board are drawn as arrows; select one and press Delete, or use its context menu, to remove that link text after a confirmation that lists it. Sticker previews now show quotes with a bar, nested emphasis, escaped characters, headings, lists and tasks, and links as chips. The board has its own button at the right end of the app bar.",
+    "ko": "보드의 스티커를 그 자리에서 편집할 수 있습니다. Enter나 F2를 누르거나 스티커의 편집 버튼을 쓰면 스티커 본문이 노트 편집기로 바뀝니다(서식 모드, 같은 링크와 라벨, 같은 자동 저장). Esc나 바깥 클릭으로 끝내고, Ctrl+Enter나 더블클릭하면 주 편집기에서 노트가 열립니다. 스티커 가장자리의 점을 다른 스티커로 끌면 두 노트가 연결되고, 첫 노트의 새 마지막 줄에 링크가 추가됩니다(실행 취소 제공). 보드에 있는 노트 사이의 링크는 화살표로 그려지며, 선택해 Delete를 누르거나 오른쪽 클릭 메뉴를 쓰면 해당 링크 텍스트를 목록으로 확인한 뒤 제거합니다. 스티커 미리보기가 인용(막대), 중첩된 강조, 이스케이프 문자, 제목, 목록, 할 일, 링크 칩을 제대로 보여줍니다. 앱 바 오른쪽 끝에 보드 전용 버튼이 생겼습니다."
+  },
+  {
     "version": "0.59.0",
     "date": "2026-12-06",
     "en": "Label chips and note-link chips now behave like objects in Formatted and WYSIWYG views. A click selects the whole chip; drag it to move it (a resolved label moves together with its resolve time) in one undo step, or press Alt+Shift+Left / Right to move the selected chip by a word. Double-click a chip to edit its text (the label name or the link text), and press Esc or click elsewhere to leave editing. Ctrl/Cmd+click still opens a link, and the Resolve button also shows when a label chip is selected.",

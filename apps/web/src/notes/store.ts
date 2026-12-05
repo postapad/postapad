@@ -109,6 +109,7 @@ export const getBackend = (): StorageBackend => {
 // startup recovery). Until then, and in a read-only second tab, actions are disabled and refuse to run.
 let writeCheck: () => boolean = () => true;
 let beforeChange: ((id: string) => Promise<void>) | null = null;
+const beforeChangeHooks = new Set<(id: string) => Promise<void>>();
 
 export function setWriteCheck(fn: () => boolean): void {
   writeCheck = fn;
@@ -123,13 +124,22 @@ export const canWrite = (): boolean => backend !== null && state.ready && writeC
 export function setBeforeChange(fn: ((id: string) => Promise<void>) | null): void {
   beforeChange = fn;
 }
+/**
+ * Another place that edits note text (a sticker editor) writes what it still holds for a note before a store
+ * action changes that note. Returns the function that removes it.
+ */
+export function addBeforeChange(fn: (id: string) => Promise<void>): () => void {
+  beforeChangeHooks.add(fn);
+  return () => void beforeChangeHooks.delete(fn);
+}
 function writableBackend(): StorageBackend {
   if (!canWrite()) throw new StorageError("unavailable", "notes cannot be changed in this tab now");
   return getBackend();
 }
 async function settle(id: string): Promise<void> {
+  const key = id.toUpperCase();
   try {
-    await beforeChange?.(id.toUpperCase());
+    await Promise.all([beforeChange?.(key), ...[...beforeChangeHooks].map((fn) => fn(key))]);
   } catch {
     // A failed save stays pending (mirror); the action itself is rev-checked.
   }
@@ -346,6 +356,7 @@ export async function resetNotesForTests(): Promise<void> {
 
 export async function openNote(id: string): Promise<NoteRecord | null> {
   try {
+    await settle(id); // a sticker editor may still hold text of this note: it is written before the note is shown
     const rec = await getBackend().read(id);
     publish({ selectedId: rec.id });
     return rec;

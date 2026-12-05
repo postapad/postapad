@@ -460,6 +460,7 @@ body {
   /* Everything clickable opts out: menu buttons, open menus, dialogs and their backdrops. */
   .menubar,
   .update-badge,
+  .board-toggle,
   .menu-pop,
   .dialog,
   dialog,

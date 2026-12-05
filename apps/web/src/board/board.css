@@ -175,3 +175,178 @@
 .board-back .icon {
   transform: rotate(180deg);
 }
+/* The board button at the right end of the app bar. */
+.board-toggle {
+  margin-left: auto;
+}
+.board-toggle[aria-pressed="true"] {
+  background: var(--accent-soft-strong);
+  color: var(--accent-text);
+}
+
+/* Quoted lines in a sticker keep their own look inside a bar. */
+.pv[data-quote] {
+  padding-left: 0.6em;
+  border-left: 3px solid currentColor;
+  opacity: 0.85;
+}
+.pv[data-quote="2"] {
+  box-shadow: inset 7px 0 0 -4px currentColor;
+}
+.pv[data-quote="3"] {
+  box-shadow: inset 7px 0 0 -4px currentColor;
+}
+.r-l {
+  padding: 0 0.35em;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+.r-ln {
+  text-decoration: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* Editing inside a sticker. */
+.board-card[data-editing] {
+  cursor: default;
+  user-select: text;
+  z-index: 100000 !important;
+}
+.board-card-editor-wrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  cursor: text;
+}
+.board-card-editor-wrap .board-card-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.board-card-editor .cm-editor {
+  background: transparent;
+  color: inherit;
+}
+.board-card-editor .cm-scroller {
+  font: var(--fs-sm) / 1.4 var(--font-ui);
+}
+.board-card-editor .cm-content {
+  padding: 2px 0;
+  caret-color: currentColor;
+}
+.board-card-editor .cm-line {
+  padding: 0;
+}
+.board-edit-note {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  padding-top: var(--space-1);
+  font-size: var(--fs-xs, 12px);
+}
+
+/* Edit and open buttons, and the connector handle, show on hover, focus or selection. */
+.board-card-actions {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+.board-card:hover .board-card-actions,
+.board-card:focus-within .board-card-actions,
+.board-card[data-selected] .board-card-actions {
+  opacity: 1;
+}
+.board-card[data-editing] .board-card-actions {
+  display: none;
+}
+.board-act {
+  display: inline-flex;
+  padding: 2px;
+  color: inherit;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.board-connect {
+  position: absolute;
+  top: 50%;
+  right: -7px;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: crosshair;
+  opacity: 0;
+}
+.board-card:hover .board-connect,
+.board-card:focus-within .board-connect,
+.board-card[data-selected] .board-connect {
+  opacity: 1;
+}
+.board-card {
+  overflow: visible;
+}
+.board-card[data-link-target] {
+  outline: 3px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+/* Edges: derived from the links between the notes. */
+.board-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+  color: var(--text-muted);
+}
+.board-edge {
+  outline: none;
+}
+.board-edge-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.board-edge-line {
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+}
+.board-edge-draft {
+  stroke-dasharray: 5 4;
+  color: var(--accent);
+}
+.board-edge[data-selected] .board-edge-line,
+.board-edge:focus-visible .board-edge-line {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.board-edge-menu {
+  position: fixed;
+  z-index: 100002;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  box-shadow: var(--shadow-md);
+}
+.board-unlink-list {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}

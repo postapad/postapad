@@ -2,20 +2,46 @@
 // colour and shape, its title and as much of the note as fits (rendered as text nodes, never innerHTML). Drag with
 // the pointer or move with the arrow keys (Shift = bigger steps); Alt+arrows or the corner handle resize it.
 // Select with a click (Shift/Ctrl/Cmd adds) or a rubber band, group the selection, and a group moves together.
-// A double-click or Enter opens the note in the editor, which offers the way back. Everything here is per device.
+// Enter, F2 or the Edit button turns a sticker's body into an editor for its note (StickerEditor); a double-click
+// or Ctrl/Cmd+Enter opens the note in the editor, which offers the way back. Dragging from a sticker's connector
+// handle to another sticker links the two notes: the link is written into the source note, and the lines on the
+// board are derived from the links the notes hold (edges.ts). Everything about places is per device.
 import { isImeProcessKey } from "../ime-key";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { splitNoteSource } from "@postapad/core";
+import { findNoteLinks, splitNoteSource, type NoteLink } from "@postapad/core";
 import { t, useLang } from "../i18n";
 import { noteColorVars, noteShapeVar } from "../styles/note-presets";
 import { styleLabel } from "../note-style/names";
-import { allEntries, getText, openNote } from "../notes/store";
+import {
+  allEntries,
+  canWrite,
+  closeNote,
+  flushPending,
+  getEntry,
+  getText,
+  openNote,
+  selectedId,
+  subscribeNotes,
+} from "../notes/store";
+import { getBindingStatus } from "../editor/binding";
+import { showToast } from "../shell/toast";
+import { FormDialog } from "../sidebar/dialogs";
+import { Icon } from "../icons/Icon";
 import { useNotes } from "../notes/useNotes";
 import { NOTE_MIME, hasNoteDrag } from "../sidebar/note-drag";
 import { useBoardAvailable } from "./device";
 import { boardEntries } from "./entries";
 import { previewBlocks, type Block, type Run } from "./excerpt";
+import { borderToward, deriveEdges, edgeSegment, type Edge, type LinkedNote } from "./edges";
+import {
+  applyDisconnect,
+  connectNotes,
+  planDisconnect,
+  resolveEdgeTarget,
+  type DisconnectPlan,
+} from "./edge-actions";
+import { StickerEditor } from "./StickerEditor";
 import { expandSelection, groupOf } from "./groups";
 import {
   CARD_H,
@@ -48,7 +74,16 @@ import {
 } from "./store";
 import "./board.css";
 
-const previews = new Map<string, { rev: string; title: string; blocks: Block[] }>();
+const previews = new Map<
+  string,
+  { rev: string; title: string; blocks: Block[]; body: string; links: readonly NoteLink[] }
+>();
+
+/** The title an id link without text of its own shows in a preview. */
+const noteTitleOf = (id: string): string | null => {
+  const e = getEntry(id);
+  return e && !e.untitled ? e.title : null;
+};
 
 function useTick(subscribe: (fn: () => void) => () => void): void {
   const [, set] = useState(0);
@@ -94,6 +129,14 @@ interface Band {
   base: ReadonlySet<string>;
   moved: boolean;
 }
+interface Linking {
+  /** The sticker the drag started from, the pointer on the board and the sticker under it. */
+  id: string;
+  pointer: number;
+  x: number;
+  y: number;
+  target: string | null;
+}
 interface Box {
   x: number;
   y: number;
@@ -106,6 +149,7 @@ const RUN_CLASS: [keyof Run, string][] = [
   ["italic", "r-i"],
   ["strike", "r-s"],
   ["code", "r-c"],
+  ["link", "r-l"],
 ];
 
 function Runs({ runs }: { runs: Run[] }) {
@@ -114,6 +158,7 @@ function Runs({ runs }: { runs: Run[] }) {
       {runs.map((r, i) => {
         const cls = RUN_CLASS.filter(([k]) => r[k])
           .map(([, c]) => c)
+          .concat(r.link === "note" ? ["r-ln"] : [])
           .join(" ");
         return cls ? (
           <span key={i} class={cls}>
@@ -133,8 +178,11 @@ function Preview({ blocks }: { blocks: Block[] }): ComponentChildren {
       key={i}
       class={`pv pv-${b.kind}`}
       data-level={b.kind === "heading" ? String(b.level) : undefined}
+      data-quote={b.quote ? String(Math.min(b.quote, 3)) : undefined}
       style={
-        b.kind === "item" || b.kind === "task" ? { paddingLeft: `${b.level * 12}px` } : undefined
+        b.kind === "item" || b.kind === "task"
+          ? { paddingLeft: `${b.level * 12 + (b.quote ? 10 : 0)}px` }
+          : undefined
       }
     >
       {b.kind === "item" && <span class="pv-mark">{b.marker}</span>}
@@ -162,6 +210,14 @@ export function BoardPane() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [resize, setResize] = useState<Resize | null>(null);
   const [band, setBand] = useState<Band | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [linking, setLinking] = useState<Linking | null>(null);
+  const [edgeSel, setEdgeSel] = useState<string | null>(null);
+  const [edgeMenu, setEdgeMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [confirm, setConfirm] = useState<DisconnectPlan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const linkRef = useRef<Linking | null>(null);
+  const edgeMenuEl = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const resizeRef = useRef<Resize | null>(null);
   const bandRef = useRef<Band | null>(null);
@@ -189,10 +245,13 @@ export function BoardPane() {
       if (have?.rev === c.rev && have.title === c.title) continue;
       void getText(c.id).then(
         (r) => {
+          const body = splitNoteSource(r.text).body;
           previews.set(c.id, {
             rev: r.rev,
             title: c.title,
-            blocks: previewBlocks(splitNoteSource(r.text).body, c.title),
+            blocks: previewBlocks(body, c.title, noteTitleOf),
+            body,
+            links: findNoteLinks(body),
           });
           if (alive) bumpText((n) => n + 1);
         },
@@ -230,6 +289,40 @@ export function BoardPane() {
     el.scrollLeft = view.left;
     el.scrollTop = view.top;
   });
+
+  // The board hides (a note was opened, the board was switched off): the sticker editor ends and writes its text.
+  useEffect(() => {
+    if (!shown) {
+      setEditing(null);
+      setEdgeSel(null);
+      setEdgeMenu(null);
+    }
+  }, [shown]);
+  // The main editor takes the note a sticker is editing (opened from the list or a link): one writer per note,
+  // so the sticker editor ends. The notes store has already asked it to write its text.
+  useEffect(() => {
+    if (editing === null) return;
+    return subscribeNotes(() => {
+      if (selectedId() === editing) setEditing(null);
+    });
+  }, [editing]);
+  // The edge menu closes on a click elsewhere or Escape.
+  useEffect(() => {
+    if (!edgeMenu) return;
+    edgeMenuEl.current?.querySelector<HTMLElement>("button")?.focus();
+    const away = (e: Event) => {
+      if (!edgeMenuEl.current?.contains(e.target as Node)) setEdgeMenu(null);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEdgeMenu(null);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [edgeMenu]);
 
   // A sticker whose text does not fit fades out at its bottom edge.
   useLayoutEffect(() => {
@@ -288,9 +381,177 @@ export function BoardPane() {
     openedFromBoard();
   };
 
+  const titleOf = (id: string): string => {
+    const e = getEntry(id);
+    return e && !e.untitled ? e.title : t("sidebar.untitled", "Untitled");
+  };
+
+  // ---- editing inside a sticker ----
+  // One writer per note: the main editor first writes what it holds for the note and lets go of it, then the
+  // sticker editor binds to the stored note. A note the main editor cannot save (conflict, failed save) is left
+  // to the main editor.
+  const startEdit = async (id: string) => {
+    if (editing === id) return;
+    if (!canWrite()) {
+      showToast(
+        t("board.edit.readonly", "Notes cannot be changed in this tab now."),
+        undefined,
+        4000,
+      );
+      return;
+    }
+    setEditing(null);
+    await flushPending(id);
+    if (selectedId() === id) {
+      const st = getBindingStatus();
+      if (st.conflict || st.saveFailed || st.missing !== null) {
+        showToast(
+          t(
+            "board.edit.openFirst",
+            "Resolve this note in the editor first: open it with a double-click.",
+          ),
+          undefined,
+          5000,
+        );
+        return;
+      }
+      closeNote();
+    }
+    setSelection([id]);
+    setEditing(id);
+  };
+
+  // ---- connections ----
+  const sources = new Map<string, LinkedNote>();
+  for (const c of cards) {
+    const pv = previews.get(c.id);
+    if (pv) sources.set(c.id, { body: pv.body, links: pv.links });
+  }
+  const edges = deriveEdges(sources, visibleIds, resolveEdgeTarget);
+  const edgeOf = (id: string): Edge | undefined => edges.find((e) => e.id === id);
+
+  const connect = async (source: string, target: string) => {
+    const r = await connectNotes(source, target);
+    if (r.status === "linked") {
+      showToast(
+        t("board.linked", 'Linked "{from}" to "{to}".', {
+          from: titleOf(source),
+          to: titleOf(target),
+        }),
+        {
+          label: t("board.undo", "Undo"),
+          run: () =>
+            void r.undo().then((ok) => {
+              if (!ok)
+                showToast(
+                  t("board.undoFailed", "The note changed since, so the link was left in place."),
+                  undefined,
+                  5000,
+                );
+            }),
+        },
+        8000,
+      );
+    } else if (r.status === "exists") {
+      showToast(t("board.alreadyLinked", "These notes are already linked."), undefined, 3000);
+    } else {
+      showToast(
+        r.status === "readonly"
+          ? t("board.link.readonly", "That note cannot be changed now.")
+          : r.status === "unsupported"
+            ? t("board.link.unsupported", "A link cannot be added at the end of that note.")
+            : t("board.link.failed", "The link could not be added. Nothing was changed."),
+        undefined,
+        5000,
+      );
+    }
+  };
+
+  /** Asks to remove an edge: the dialog lists the exact link texts; nothing is written before the user confirms. */
+  const askDisconnect = async (edge: Edge) => {
+    setEdgeMenu(null);
+    if (!canWrite()) {
+      showToast(t("board.link.readonly", "That note cannot be changed now."), undefined, 4000);
+      return;
+    }
+    const plan = await planDisconnect(edge);
+    if (plan) setConfirm(plan);
+    else showToast(t("board.unlink.gone", "That link is no longer in the note."), undefined, 4000);
+  };
+  const doDisconnect = async () => {
+    if (!confirm || busy) return;
+    setBusy(true);
+    const r = await applyDisconnect(confirm);
+    setBusy(false);
+    setConfirm(null);
+    setEdgeSel(null);
+    if (r.status === "removed") {
+      showToast(
+        t("board.unlinked", 'Removed the link from "{from}".', { from: titleOf(confirm.source) }),
+        {
+          label: t("board.undo", "Undo"),
+          run: () =>
+            void r.undo().then((ok) => {
+              if (!ok)
+                showToast(
+                  t("board.undoFailed", "The note changed since, so the link was left in place."),
+                  undefined,
+                  5000,
+                );
+            }),
+        },
+        8000,
+      );
+    } else {
+      showToast(
+        r.status === "changed"
+          ? t("board.unlink.changed", "The note changed, so nothing was removed. Try again.")
+          : t("board.link.readonly", "That note cannot be changed now."),
+        undefined,
+        5000,
+      );
+    }
+  };
+
+  const linkTargetAt = (x: number, y: number, source: string): string | null => {
+    let best: { id: string; z: number } | null = null;
+    for (const c of cards) {
+      if (c.id === source) continue;
+      const b = boxes.get(c.id)!;
+      if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) continue;
+      const z = stored[c.id]!.z;
+      if (!best || z > best.z) best = { id: c.id, z };
+    }
+    return best?.id ?? null;
+  };
+  const onLinkDown = (e: PointerEvent, id: string) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const at = toPlane(e.clientX, e.clientY);
+    linkRef.current = { id, pointer: e.pointerId, x: at.x, y: at.y, target: null };
+    setLinking(linkRef.current);
+  };
+  const onLinkMove = (e: PointerEvent) => {
+    const l = linkRef.current;
+    if (!l || l.pointer !== e.pointerId) return;
+    const at = toPlane(e.clientX, e.clientY);
+    linkRef.current = { ...l, x: at.x, y: at.y, target: linkTargetAt(at.x, at.y, l.id) };
+    setLinking(linkRef.current);
+  };
+  const onLinkUp = (e: PointerEvent) => {
+    const l = linkRef.current;
+    if (!l || l.pointer !== e.pointerId) return;
+    linkRef.current = null;
+    setLinking(null);
+    if (e.type === "pointerup" && l.target) void connect(l.id, l.target);
+  };
+
   // ---- cards ----
   const onPointerDown = (e: PointerEvent, id: string) => {
     if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest(".board-card-editor-wrap, .board-card-actions")) return;
     const group = expandSelection(groups, [id]);
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
       const next = new Set(selected);
@@ -337,7 +598,14 @@ export function BoardPane() {
     else if (!d.moved) setSelection(expandSelection(groups, [d.id])); // a plain click selects only this one
   };
   const onKeyDown = (e: KeyboardEvent, id: string) => {
-    if (e.isComposing || isImeProcessKey(e) || e.ctrlKey || e.metaKey) return;
+    if ((e.target as HTMLElement).closest(".board-card-editor-wrap, .board-card-actions")) return;
+    if (e.isComposing || isImeProcessKey(e)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      open(id);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) return;
     if (e.altKey) {
       const b = boxes.get(id)!;
       const to = keyResize(e.key, e.shiftKey, b);
@@ -346,9 +614,9 @@ export function BoardPane() {
       store.resize(id, to, b);
       return;
     }
-    if (e.key === "Enter") {
+    if (e.key === "Enter" || e.key === "F2") {
       e.preventDefault();
-      open(id);
+      void startEdit(id);
       return;
     }
     if (e.key === " ") {
@@ -413,7 +681,8 @@ export function BoardPane() {
 
   // ---- rubber band ----
   const onPlaneDown = (e: PointerEvent) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest(".board-card")) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".board-card, .board-edge")) return;
+    setEdgeSel(null);
     const at = toPlane(e.clientX, e.clientY);
     const additive = e.shiftKey || e.ctrlKey || e.metaKey;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -476,6 +745,20 @@ export function BoardPane() {
 
   const onBoardKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing || isImeProcessKey(e)) return;
+    if ((e.target as HTMLElement).closest(".board-card-editor-wrap")) return;
+    if ((e.key === "Delete" || e.key === "Backspace") && edgeSel !== null) {
+      const edge = edgeOf(edgeSel);
+      if (edge && (e.target as HTMLElement).closest(".board-edges")) {
+        e.preventDefault();
+        void askDisconnect(edge);
+        return;
+      }
+    }
+    if (e.key === "Escape" && edgeSel !== null) {
+      e.preventDefault();
+      setEdgeSel(null);
+      return;
+    }
     if (e.key === "Escape" && selected.size > 0) {
       e.preventDefault();
       setSelection([]);
@@ -502,7 +785,7 @@ export function BoardPane() {
         <span class="board-hint" id="board-hint">
           {t(
             "board.hint",
-            "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Double-click or Enter opens the note.",
+            "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Enter or F2 edits the note in place; double-click or Ctrl+Enter opens it. Drag from the dot on a sticker's edge to another sticker to link the two notes.",
           )}
         </span>
         <span class="board-tools">
@@ -601,6 +884,89 @@ export function BoardPane() {
                 style={{ left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px`, height: `${f.h}px` }}
               />
             ))}
+            <svg
+              class="board-edges"
+              width={planeW}
+              height={planeH}
+              aria-hidden={edges.length === 0 && !linking ? "true" : undefined}
+            >
+              <defs>
+                <marker
+                  id="board-arrow"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="8"
+                  markerHeight="8"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M0 0L10 5L0 10z" fill="currentColor" />
+                </marker>
+              </defs>
+              {edges.map((edge) => {
+                const a = boxes.get(edge.source)!;
+                const z = boxes.get(edge.target)!;
+                const back = edges.some(
+                  (o) => o.source === edge.target && o.target === edge.source,
+                );
+                const seg = edgeSegment(a, z, back ? 6 : 0);
+                const label = t(
+                  "board.edge.label",
+                  "Link from {from} to {to}. Delete removes it.",
+                  {
+                    from: titleOf(edge.source),
+                    to: titleOf(edge.target),
+                  },
+                );
+                return (
+                  <g
+                    key={edge.id}
+                    class="board-edge"
+                    data-testid="board-edge"
+                    data-source={edge.source}
+                    data-target={edge.target}
+                    data-selected={edgeSel === edge.id ? "" : undefined}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={label}
+                    onPointerDown={(e: PointerEvent) => {
+                      if (e.button !== 0) return;
+                      e.stopPropagation();
+                      setEdgeSel(edge.id);
+                      setSelection([]);
+                      (e.currentTarget as unknown as SVGElement).focus();
+                    }}
+                    onFocus={() => setEdgeSel(edge.id)}
+                    onContextMenu={(e: MouseEvent) => {
+                      e.preventDefault();
+                      setEdgeSel(edge.id);
+                      setEdgeMenu({ id: edge.id, x: e.clientX, y: e.clientY });
+                    }}
+                  >
+                    <line class="board-edge-hit" x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} />
+                    <line
+                      class="board-edge-line"
+                      x1={seg.x1}
+                      y1={seg.y1}
+                      x2={seg.x2}
+                      y2={seg.y2}
+                      marker-end="url(#board-arrow)"
+                    />
+                  </g>
+                );
+              })}
+              {linking && (
+                <line
+                  class="board-edge-line board-edge-draft"
+                  data-testid="board-edge-draft"
+                  x1={borderToward(boxes.get(linking.id)!, linking.x, linking.y).x}
+                  y1={borderToward(boxes.get(linking.id)!, linking.x, linking.y).y}
+                  x2={linking.x}
+                  y2={linking.y}
+                  marker-end="url(#board-arrow)"
+                />
+              )}
+            </svg>
             {cards.map((c) => {
               const b = boxes.get(c.id)!;
               const z = stored[c.id]!.z;
@@ -646,14 +1012,65 @@ export function BoardPane() {
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
                   onPointerCancel={onPointerUp}
-                  onDblClick={() => open(c.id)}
+                  data-editing={editing === c.id ? "" : undefined}
+                  data-link-target={linking?.target === c.id ? "" : undefined}
+                  onDblClick={(e) => {
+                    if (
+                      (e.target as HTMLElement).closest(
+                        ".board-card-editor-wrap, .board-card-actions",
+                      )
+                    )
+                      return;
+                    open(c.id);
+                  }}
                   onKeyDown={(e) => onKeyDown(e, c.id)}
                   onFocus={() => store.raise(c.id, b)}
                 >
                   <div class="board-card-title">{title}</div>
-                  <div class="board-card-body" data-testid="board-card-body">
-                    <Preview blocks={blocks} />
-                  </div>
+                  {editing === c.id ? (
+                    <StickerEditor
+                      key={c.id}
+                      id={c.id}
+                      onClose={() => setEditing((cur) => (cur === c.id ? null : cur))}
+                      onOpenNote={open}
+                    />
+                  ) : (
+                    <div class="board-card-body" data-testid="board-card-body">
+                      <Preview blocks={blocks} />
+                    </div>
+                  )}
+                  <span class="board-card-actions">
+                    <button
+                      type="button"
+                      class="board-act"
+                      data-testid="board-edit"
+                      aria-label={t("board.edit", "Edit {title}", { title })}
+                      title={t("board.edit.title", "Edit the note here (Enter)")}
+                      onClick={() => void startEdit(c.id)}
+                    >
+                      <Icon name="pencil" size="sm" />
+                    </button>
+                    <button
+                      type="button"
+                      class="board-act"
+                      data-testid="board-open"
+                      aria-label={t("board.open", "Open {title} in the editor", { title })}
+                      title={t("board.open.title", "Open in the editor (double-click)")}
+                      onClick={() => open(c.id)}
+                    >
+                      <Icon name="chevron" size="sm" />
+                    </button>
+                  </span>
+                  <span
+                    class="board-connect"
+                    data-testid="board-connect"
+                    role="presentation"
+                    title={t("board.connect", "Drag to another sticker to link the notes")}
+                    onPointerDown={(e) => onLinkDown(e, c.id)}
+                    onPointerMove={onLinkMove}
+                    onPointerUp={onLinkUp}
+                    onPointerCancel={onLinkUp}
+                  />
                   <span
                     class="board-resize"
                     data-testid="board-resize"
@@ -681,6 +1098,53 @@ export function BoardPane() {
           </div>
         </div>
       </div>
+      {edgeMenu && edgeOf(edgeMenu.id) && (
+        <div
+          class="board-edge-menu"
+          role="menu"
+          ref={edgeMenuEl}
+          data-testid="board-edge-menu"
+          style={{ left: `${edgeMenu.x}px`, top: `${edgeMenu.y}px` }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="board-edge-remove"
+            onClick={() => void askDisconnect(edgeOf(edgeMenu.id)!)}
+          >
+            {t("board.edge.remove", "Remove the link…")}
+          </button>
+        </div>
+      )}
+      <FormDialog
+        open={confirm !== null}
+        testid="board-unlink-dialog"
+        title={t("board.unlink.title", "Remove link")}
+        confirm={t("board.unlink.confirm", "Remove link")}
+        error={null}
+        onCancel={() => setConfirm(null)}
+        onSubmit={() => void doDisconnect()}
+      >
+        {confirm && (
+          <>
+            <p class="dialog-note">
+              {t(
+                "board.unlink.note",
+                'This removes the following link text from the note "{from}". The note "{to}" is not changed.',
+                { from: titleOf(confirm.source), to: titleOf(confirm.target) },
+              )}
+            </p>
+            <ul class="board-unlink-list" data-testid="board-unlink-list">
+              {confirm.links.map((raw, i) => (
+                <li key={i}>
+                  <code>{raw}</code>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </FormDialog>
     </section>
   );
 }
