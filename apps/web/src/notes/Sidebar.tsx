@@ -20,6 +20,7 @@ import {
   visibleNotes,
 } from "./store";
 import { useNotes } from "./useNotes";
+import { ViewsNav } from "../views/ViewsNav";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
 
@@ -241,6 +242,7 @@ export function Sidebar() {
           ))}
         </select>
       </div>
+      <ViewsNav />
       {!st.ready ? null : list.length === 0 ? (
         <EmptyState view={st.view} searching={st.query.trim() !== ""} />
       ) : (

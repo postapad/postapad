@@ -12,6 +12,20 @@ export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const NOTE_SORTS = ["modified", "created", "title"] as const; // sidebar order (pinned notes always first)
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 
+export const LABEL_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
+export type LabelColor = (typeof LABEL_COLORS)[number];
+/** A defined label: `[name]` in a note body is a label only when its name is in this set (docs/FORMAT.md 6.2). */
+export interface LabelDef {
+  name: string;
+  color: LabelColor;
+}
+/** Starter set, used until the user defines their own. Order = shortcut slots. */
+export const DEFAULT_LABELS: readonly LabelDef[] = [
+  { name: "중요", color: "red" },
+  { name: "긴급", color: "orange" },
+  { name: "확인", color: "blue" },
+];
+
 export type LangCode = (typeof LANG_CODES)[number];
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
@@ -27,6 +41,8 @@ export interface Settings {
   sidebarWidth: number;
   sidebarVisible: boolean;
   noteSort: NoteSort;
+  /** The defined label set (names unique after NFC, no brackets/newlines). */
+  labels: LabelDef[];
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -37,6 +53,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,
   noteSort: "modified",
+  labels: DEFAULT_LABELS.map((l) => ({ ...l })),
 };
 
 /** Renamed option ids: never drop an old id, add a row here. */
@@ -70,6 +87,25 @@ export function parseRaw(json: string | null | undefined): ParsedRaw {
   return { raw: {}, corrupt: true };
 }
 
+const NAME_FORBIDDEN = new RegExp("[\\[\\]\\r\\n]");
+
+/** Invalid entries and duplicates are dropped; a stored empty array stays empty (the user removed them all). */
+export function normalizeLabels(v: unknown): LabelDef[] {
+  if (!Array.isArray(v)) return DEFAULT_SETTINGS.labels.map((l) => ({ ...l }));
+  const seen = new Set<string>();
+  const out: LabelDef[] = [];
+  for (const x of v as unknown[]) {
+    if (!x || typeof x !== "object") continue;
+    const { name, color } = x as { name?: unknown; color?: unknown };
+    if (typeof name !== "string") continue;
+    const n = name.normalize("NFC").trim();
+    if (n === "" || NAME_FORBIDDEN.test(n) || seen.has(n)) continue;
+    seen.add(n);
+    out.push({ name: n, color: oneOf(LABEL_COLORS, color) ? color : "gray" });
+  }
+  return out;
+}
+
 /** Every field validated individually; invalid -> default. */
 export function normalizeSettings(raw: RawSettings): Settings {
   const d = DEFAULT_SETTINGS;
@@ -89,6 +125,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
     sidebarWidth: isNum(raw.sidebarWidth) ? clampSidebarWidth(raw.sidebarWidth) : d.sidebarWidth,
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
+    labels: normalizeLabels(raw.labels),
   };
 }
 

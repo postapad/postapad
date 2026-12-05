@@ -6,6 +6,7 @@ import { allEntries, getText, saveText } from "./store";
 export interface PostapadTestHook {
   setBody(id: string, body: string): Promise<void>;
   ids(): string[];
+  text(id: string): Promise<string>;
 }
 
 export function installTestHook(): void {
@@ -17,6 +18,7 @@ export function installTestHook(): void {
       await saveText(id, s.bom + fm + body, rev);
     },
     ids: () => allEntries().map((e) => e.id),
+    text: async (id) => (await getText(id)).text,
   };
   (globalThis as unknown as { __postapadTest: PostapadTestHook }).__postapadTest = hook;
 }

@@ -1,0 +1,327 @@
+// Cross-note views (labels roll-up, checkbox roll-up). Rendered over the editor pane while a view is open.
+import { useEffect, useState } from "preact/hooks";
+import { t, useLang } from "../i18n";
+import { getSettings, subscribeSettings } from "../settings";
+import { Icon } from "../icons/Icon";
+import { IconButton } from "../icons/IconButton";
+import { openNote } from "../notes/store";
+import {
+  filterChecks,
+  groupLabels,
+  planSetLabelResolved,
+  planToggleCheck,
+  type CheckHit,
+  type LabelHit,
+  type ScannedNote,
+} from "./aggregate";
+import {
+  closeViews,
+  getOpenView,
+  getRollup,
+  getText,
+  openView,
+  saveText,
+  subscribeRollup,
+  subscribeViews,
+} from "./store";
+import { writeBack, type WriteResult } from "./writeback";
+import "./views.css";
+
+function useTick(subscribe: (fn: () => void) => () => void): void {
+  const [, set] = useState(0);
+  useEffect(() => subscribe(() => set((n) => n + 1)), []);
+}
+
+const messageFor = (r: WriteResult): string | null =>
+  r === "ok"
+    ? null
+    : r === "stale"
+      ? t(
+          "views.msg.stale",
+          "That note changed, so nothing was written. The list has been refreshed.",
+        )
+      : r === "conflict"
+        ? t(
+            "views.msg.conflict",
+            "The note was changed elsewhere and could not be updated. Nothing was overwritten; try again.",
+          )
+        : r === "read-only"
+          ? t("views.msg.readOnly", "That note is read-only and was not changed.")
+          : t("views.msg.failed", "The note could not be saved. Nothing was changed.");
+
+const noteTitle = (n: ScannedNote): string =>
+  n.untitled ? t("sidebar.untitled", "Untitled") : n.title;
+
+function goTo(id: string): void {
+  void openNote(id);
+  closeViews();
+}
+
+function NoteLink({ note }: { note: ScannedNote }) {
+  return (
+    <button type="button" class="views-note" data-testid="views-note" onClick={() => goTo(note.id)}>
+      {noteTitle(note)}
+    </button>
+  );
+}
+
+function LabelRow({
+  note,
+  hit,
+  names,
+  run,
+}: {
+  note: ScannedNote;
+  hit: LabelHit;
+  names: string[];
+  run: (p: (text: string) => string | null, id: string) => void;
+}) {
+  return (
+    <li class="views-row" data-testid="label-row" data-resolved={hit.resolved ? "true" : undefined}>
+      <button
+        type="button"
+        class="views-toggle"
+        data-testid="label-toggle"
+        aria-pressed={hit.resolved}
+        title={
+          hit.resolved
+            ? t("views.label.unresolve", "Mark as open")
+            : t("views.label.resolve", "Mark as resolved")
+        }
+        onClick={() =>
+          run((text) => planSetLabelResolved(text, names, hit, !hit.resolved), note.id)
+        }
+      >
+        <Icon name="check" size="sm" />
+        <span class="sr-only">
+          {hit.resolved
+            ? t("views.label.unresolve", "Mark as open")
+            : t("views.label.resolve", "Mark as resolved")}
+        </span>
+      </button>
+      <span class="views-main">
+        <span class="views-snippet" data-testid="label-snippet">
+          {hit.snippet}
+        </span>
+        <NoteLink note={note} />
+      </span>
+    </li>
+  );
+}
+
+function LabelsView({ run }: { run: (p: (text: string) => string | null, id: string) => void }) {
+  const { notes } = getRollup();
+  const defs = getSettings().labels;
+  const names = defs.map((l) => l.name);
+  const groups = groupLabels(notes, names);
+  if (defs.length === 0)
+    return <p class="views-empty">{t("views.labels.none", "No labels are defined.")}</p>;
+  return (
+    <div data-testid="labels-view">
+      {groups.map((g) => (
+        <section class="views-group" key={g.name} data-testid="label-group" data-label={g.name}>
+          <h3 class="views-group-title">
+            <span class="views-dot" data-color={defs.find((d) => d.name === g.name)?.color} />[
+            {g.name}]
+            <span class="views-count">
+              {t("views.counts", "{open} open, {done} resolved", {
+                open: g.open.length,
+                done: g.resolved.length,
+              })}
+            </span>
+          </h3>
+          {g.open.length + g.resolved.length === 0 ? (
+            <p class="views-empty">{t("views.labels.unused", "Not used in any note.")}</p>
+          ) : (
+            <ul class="views-list">
+              {g.open.map(({ note, hit }) => (
+                <LabelRow
+                  key={`${note.id}:${hit.index}`}
+                  note={note}
+                  hit={hit}
+                  names={names}
+                  run={run}
+                />
+              ))}
+              {g.resolved.map(({ note, hit }) => (
+                <LabelRow
+                  key={`${note.id}:${hit.index}`}
+                  note={note}
+                  hit={hit}
+                  names={names}
+                  run={run}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function CheckRowView({
+  note,
+  hit,
+  run,
+}: {
+  note: ScannedNote;
+  hit: CheckHit;
+  run: (p: (text: string) => string | null, id: string) => void;
+}) {
+  return (
+    <li class="views-row" data-testid="check-row" data-checked={hit.checked ? "true" : undefined}>
+      <input
+        type="checkbox"
+        class="views-check"
+        data-testid="check-toggle"
+        checked={hit.checked}
+        aria-label={hit.text}
+        onChange={() => run((text) => planToggleCheck(text, hit), note.id)}
+      />
+      <span class="views-main">
+        <span class="views-snippet" data-testid="check-text">
+          {hit.text}
+        </span>
+        <NoteLink note={note} />
+      </span>
+    </li>
+  );
+}
+
+function CheckboxesView({
+  run,
+}: {
+  run: (p: (text: string) => string | null, id: string) => void;
+}) {
+  const { notes } = getRollup();
+  const [noteId, setNoteId] = useState<string>("");
+  const [label, setLabel] = useState<string>("");
+  const defs = getSettings().labels;
+  const { open, done } = filterChecks(notes, { noteId: noteId || null, label: label || null });
+  const withChecks = notes.filter((n) => n.scan.checks.length > 0);
+  return (
+    <div data-testid="checkboxes-view">
+      <div class="views-filters">
+        <label>
+          {t("views.filter.note", "Note")}{" "}
+          <select
+            data-testid="check-filter-note"
+            value={noteId}
+            onChange={(e) => setNoteId((e.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="">{t("views.filter.all", "All")}</option>
+            {withChecks.map((n) => (
+              <option key={n.id} value={n.id}>
+                {noteTitle(n)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("views.filter.label", "Label")}{" "}
+          <select
+            data-testid="check-filter-label"
+            value={label}
+            onChange={(e) => setLabel((e.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="">{t("views.filter.all", "All")}</option>
+            {defs.map((d) => (
+              <option key={d.name} value={d.name}>
+                [{d.name}]
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <section class="views-group" data-testid="check-open">
+        <h3 class="views-group-title">
+          {t("views.checks.open", "Open")} <span class="views-count">{open.length}</span>
+        </h3>
+        <ul class="views-list">
+          {open.map(({ note, hit }) => (
+            <CheckRowView key={`${note.id}:${hit.index}`} note={note} hit={hit} run={run} />
+          ))}
+        </ul>
+      </section>
+      <section class="views-group" data-testid="check-done">
+        <h3 class="views-group-title">
+          {t("views.checks.done", "Done")} <span class="views-count">{done.length}</span>
+        </h3>
+        <ul class="views-list">
+          {done.map(({ note, hit }) => (
+            <CheckRowView key={`${note.id}:${hit.index}`} note={note} hit={hit} run={run} />
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+export function ViewsPane() {
+  useLang();
+  useTick(subscribeViews);
+  useTick(subscribeRollup);
+  useTick(subscribeSettings);
+  const [msg, setMsg] = useState<string | null>(null);
+  const kind = getOpenView();
+  if (kind === null) return null;
+
+  const run = (plan: (text: string) => string | null, id: string): void => {
+    void writeBack({ getText, saveText }, id, plan).then((r) => setMsg(messageFor(r)));
+  };
+  const { notes, pending } = getRollup();
+
+  return (
+    <section
+      class="views-pane"
+      data-testid="views-pane"
+      aria-label={t("views.title", "Cross-note views")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.isComposing) closeViews();
+      }}
+    >
+      <header class="views-head">
+        <div class="views-tabs" role="group" aria-label={t("views.title", "Cross-note views")}>
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="views-tab-labels"
+            aria-pressed={kind === "labels"}
+            onClick={() => openView("labels")}
+          >
+            {t("views.labels", "Labels")}
+          </button>
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="views-tab-checkboxes"
+            aria-pressed={kind === "checkboxes"}
+            onClick={() => openView("checkboxes")}
+          >
+            {t("views.checkboxes", "Checkboxes")}
+          </button>
+        </div>
+        <IconButton
+          icon="close"
+          class="views-close"
+          label={t("views.close", "Close view")}
+          data-testid="views-close"
+          onClick={closeViews}
+        />
+      </header>
+      <div class="views-status" role="status" data-testid="views-status">
+        {msg}
+      </div>
+      <div class="views-body">
+        {pending && notes.length === 0 ? (
+          <p class="views-empty">{t("views.loading", "Reading notes...")}</p>
+        ) : kind === "labels" ? (
+          <LabelsView run={run} />
+        ) : (
+          <CheckboxesView run={run} />
+        )}
+      </div>
+    </section>
+  );
+}

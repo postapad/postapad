@@ -10,6 +10,7 @@ const PATHS = {
   label: "M3.5 12.2V5.5a1 1 0 0 1 1-1h6.7l9.3 9.3-7.7 7.7z M7.5 8.5h.01",
   restore: "M4 12a8 8 0 1 0 2.6-5.9 M4 4v4.5h4.5",
   check: "M5 12.5l4.5 4.5L19 7.5",
+  close: "M6 6l12 12 M18 6L6 18",
 } as const;
 
 export type IconName = keyof typeof PATHS;

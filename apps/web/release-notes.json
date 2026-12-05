@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-05",
+    "en": "New cross-note views. Open Labels or Checkboxes from the sidebar (or the Notes menu and command palette) to see every label and every checkbox across all your notes, with the note title and line. Mark a label resolved or open, or tick a checkbox, right from the list and the change is written back to the note, touching only that one spot. Labels come from a small starter set for now (important, urgent, check, in Korean).",
+    "ko": "노트 간 보기가 추가되었습니다. 사이드바(또는 노트 메뉴와 명령 팔레트)에서 라벨 또는 체크박스를 열면 모든 노트의 라벨과 체크박스를 노트 제목과 줄과 함께 모아 볼 수 있습니다. 목록에서 바로 라벨을 해결됨/열림으로 바꾸거나 체크박스를 체크하면 해당 노트의 그 부분만 정확히 고쳐 저장됩니다. 라벨은 우선 기본 세트(중요, 긴급, 확인)를 사용합니다."
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-05",
     "en": "Groundwork for saving your notes on this device: a local note store built on the browser's database, with attachments kept in its private file area when available. Notes are saved half a second after you stop typing, immediately when you switch away or close the tab, and text not yet saved is recovered the next time Postapad starts. This is not visible in the app yet.",

@@ -3,6 +3,7 @@ import { t, useLang } from "../i18n";
 import { clampSidebarWidth, getSettings, SIDEBAR_WIDTH, setSettings } from "../settings";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
+import { ViewsPane } from "../views";
 import { MenuBar } from "./MenuBar";
 import { CommandPalette } from "./CommandPalette";
 import { ShortcutDialog } from "./ShortcutDialog";
@@ -94,6 +95,7 @@ export function Shell() {
               )}
             </p>
           </div>
+          <ViewsPane />
         </main>
       </div>
       <ShortcutDialog />
