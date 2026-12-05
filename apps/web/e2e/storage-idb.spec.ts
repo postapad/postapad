@@ -59,7 +59,11 @@ for (const mode of ["auto", "idb"] as const) {
   test.describe(`IdbBackend conformance (attachments: ${mode})`, () => {
     for (const c of cases) {
       // Pending cases specify a contract whose implementation has not landed yet.
-      (c.pending ? test.fixme : test)(`${c.group} > ${c.name}`, async () => {
+      (c.pending ? test.fixme : test)(`${c.group} > ${c.name}`, async ({ browserName }) => {
+        // Playwright's WebKit on Windows spends about 100 ms on every IndexedDB transaction (Chromium: about 1 ms),
+        // so a case with a few hundred of them ("many notes survive trash and restore": ~200, 21-27 s unloaded)
+        // runs close to the default 30 s timeout. The cases run one after another, so this is time, not a race.
+        test.slow(browserName === "webkit", "about 100 ms per IndexedDB transaction");
         await page.evaluate(
           ([m, key]) => window.__conformance.run(m as "auto" | "idb", key as string),
           [mode, `${c.group} > ${c.name}`],
