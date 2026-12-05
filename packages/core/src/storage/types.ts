@@ -6,6 +6,7 @@
 // adds or removes a BOM, or touches frontmatter. Parsing happens only to build
 // read-only summaries.
 
+import type { StorageError } from "./errors";
 import type {
   FrontmatterState,
   GroupPath,
@@ -95,6 +96,25 @@ export interface CreateOptions {
   /** Target group; `""` (default) = vault root. Missing folders are created. */
   readonly group?: GroupPath;
 }
+
+/** One note for `createMany`. */
+export interface CreateManyItem {
+  readonly text: string;
+  /** Target group; `""` (default) = vault root. */
+  readonly group?: GroupPath;
+}
+
+export interface CreateManyOptions {
+  /** Notes per commit (default and upper bound are backend-specific; at least 1). */
+  readonly chunkSize?: number;
+  /** Called after each chunk was committed (or failed) with the number of items handled so far and the total. */
+  readonly onChunk?: (handled: number, total: number) => void;
+}
+
+/** The outcome of one item of `createMany`: the stored note, or why it was not stored. */
+export type CreateManyResult =
+  | { readonly ok: true; readonly note: NoteSummary }
+  | { readonly ok: false; readonly error: StorageError };
 
 export interface WriteOptions {
   /** Required: the rev the caller last read. A different stored rev rejects with `conflict`. */
@@ -323,6 +343,17 @@ export interface StorageBackend {
    * valid ULID not used by any note (trash included).
    */
   create(text: string, options?: CreateOptions): Promise<NoteSummary>;
+  /**
+   * Stores many new notes, a chunk per commit. Each item follows the rules of `create` (and a text whose id
+   * repeats an earlier item of the same call is `already-exists`); the result has one entry per item, in order.
+   * A bad item fails alone. When a commit fails (storage full), only the items of that chunk are lost: earlier
+   * chunks stay stored, the failed chunk is retried item by item, and once storage is full the remaining items
+   * fail with `quota-exceeded` without being tried. Events of a chunk are delivered together after it committed.
+   */
+  createMany(
+    items: readonly CreateManyItem[],
+    options?: CreateManyOptions,
+  ): Promise<CreateManyResult[]>;
   /**
    * Replaces the text exactly. Content is never validated beyond being well-formed
    * Unicode: invalid or missing frontmatter is stored as given and the id stays.

@@ -3,18 +3,19 @@
 import { generateNotes } from "../../../fixtures/perf/generate";
 import { expect, test } from "./fixtures";
 
-// WebKit commits each IndexedDB write slowly (about 10 files/s here), so it checks a smaller batch.
+// Files are stored in chunked transactions (one commit per chunk). IMPORT_NOTES overrides the count to measure.
 const full = (browserName: string) => browserName !== "webkit";
 test.describe.configure({ timeout: 240_000 });
 
-test("importing 3,000 files (150 in WebKit) stores every one, byte-exact", async ({
+test("importing 3,000 files (600 in WebKit) stores every one, byte-exact", async ({
   page,
   browserName,
 }) => {
-  const COUNT = full(browserName) ? 3000 : 150;
+  const COUNT = Number(process.env.IMPORT_NOTES ?? (full(browserName) ? 3000 : 600));
   await page.goto("/");
   await page.waitForFunction(() => "__postapadTest" in globalThis);
   const notes = generateNotes(COUNT);
+  const started = Date.now();
   await page.getByTestId("import-input").setInputFiles(
     notes.map((n) => ({
       name: n.name,
@@ -29,6 +30,10 @@ test("importing 3,000 files (150 in WebKit) stores every one, byte-exact", async
     },
   );
   await expect(page.getByTestId("io-progress")).toHaveCount(0);
+  const seconds = (Date.now() - started) / 1000;
+  console.log(
+    `import ${browserName}: ${COUNT} files in ${seconds.toFixed(1)} s (${(COUNT / seconds).toFixed(0)} files/s)`,
+  );
 
   const rows = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((res, rej) => {

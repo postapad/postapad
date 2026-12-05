@@ -489,6 +489,111 @@ test(
 );
 
 test(
+  "batch create",
+  "createMany stores every note byte for byte, in order",
+  async ({ backend }) => {
+    const items = SAMPLES.map((sample, i) => ({
+      text: sample.text(newId()),
+      ...(i % 2 === 0 ? { group: "batch/inner" } : {}),
+    }));
+    const chunks: number[] = [];
+    const results = await backend.createMany(items, {
+      chunkSize: 2,
+      onChunk: (handled) => chunks.push(handled),
+    });
+    same(results.length, items.length, "one result per item");
+    for (let i = 0; i < items.length; i++) {
+      const r = results[i]!;
+      check(r.ok, `item ${i} stored`);
+      const record = await backend.read(r.note.id);
+      sameText(record.text, items[i]!.text, `item ${i}: text`);
+      same(record.rev, r.note.rev, `item ${i}: rev`);
+      same(record.group, items[i]!.group ?? "", `item ${i}: group`);
+      same(r.note.size, utf8Length(items[i]!.text), `item ${i}: size`);
+    }
+    same((await backend.list()).length, items.length, "list() length");
+    same(chunks[chunks.length - 1], items.length, "onChunk reports the total");
+    const groups = await backend.listGroups();
+    check(groups.includes("batch") && groups.includes("batch/inner"), "groups created");
+  },
+);
+
+test(
+  "batch create",
+  "createMany fails a bad item alone and stores the rest",
+  async ({ backend }) => {
+    const existing = await createNote(backend);
+    const dupe = noteText(newId(), "twice\n");
+    const good = noteText(newId(), "good\n");
+    const results = await backend.createMany([
+      { text: "no frontmatter\n" },
+      { text: good },
+      { text: noteText(existing.id, "other\n") },
+      { text: dupe },
+      { text: dupe },
+      { text: noteText(newId(), "x\uDC00") },
+      { text: noteText(newId(), "bad group\n"), group: "a:b" },
+    ]);
+    const codes = results.map((r) => (r.ok ? "ok" : r.error.code));
+    sameJson(
+      codes,
+      [
+        "invalid-input",
+        "ok",
+        "already-exists",
+        "ok",
+        "already-exists",
+        "invalid-input",
+        "invalid-input",
+      ],
+      "per-item outcome",
+    );
+    sameText((await backend.read(existing.id)).text, existing.text, "existing note untouched");
+    same((await backend.list()).length, 3, "only the valid notes were stored");
+    sameJson(await backend.createMany([]), [], "empty batch");
+  },
+);
+
+test(
+  "batch create",
+  "createMany emits one created event per stored note, before it resolves",
+  async ({ backend }) => {
+    const { events, stop } = recorder(backend);
+    const texts = [0, 1, 2].map((i) => noteText(newId(), `n${i}\n`));
+    const results = await backend.createMany(
+      texts.map((text) => ({ text })),
+      { chunkSize: 2 },
+    );
+    stop();
+    sameJson(
+      noteEvents(events),
+      results.map((r) => (r.ok ? `created:${r.note.id}:${r.note.rev}:local` : "")),
+      "created events in order",
+    );
+    await rejects(backend.create(texts[0]!), "already-exists", "ids are in use afterwards");
+  },
+);
+
+test("batch create", "a batch note can be revised like any other", async ({ backend }) => {
+  if (!backend.capabilities.revisions) return;
+  const text = noteText(newId(), "v1\n");
+  const [r] = await backend.createMany([{ text }]);
+  check(r?.ok === true, "stored");
+  const saved = await backend.saveRevision(r.note.id);
+  same(saved.created, true, "revision created");
+  sameText((await backend.readRevision(r.note.id, saved.revision.id)).text, text, "revision text");
+});
+
+test(
+  "batch create",
+  "a closed backend rejects createMany with unavailable",
+  async ({ backend }) => {
+    await backend.close();
+    await rejects(backend.createMany([{ text: noteText(newId()) }]), "unavailable", "createMany");
+  },
+);
+
+test(
   "identity",
   "create rejects an id in use, in any case and in the trash",
   async ({ backend }) => {

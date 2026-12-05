@@ -59,6 +59,9 @@ export async function exportAllNotes(): Promise<number> {
   return notes.length;
 }
 
+/** Notes per storage commit while importing. */
+const IMPORT_CHUNK = 200;
+
 export interface ImportSummary {
   imported: number;
   /** Imported with a new id because the id already existed. */
@@ -91,29 +94,42 @@ export async function importFiles(
     conflicts.length > 0 ? await askConflicts(conflicts.map((c) => c.name)) : "skip";
   const sum: ImportSummary = { imported: 0, keptBoth: 0, skipped: 0, refused: [] };
   await runBulk(async () => {
-    let done = 0;
+    const stores: { name: string; text: string; kept: boolean }[] = [];
+    let handled = 0;
     for (const it of items) {
       if (it.status === "refused") {
         sum.refused.push({ name: it.name, reason: it.reason });
+        handled++;
       } else if (it.status === "conflict" && choice === "skip") {
         sum.skipped++;
+        handled++;
       } else {
-        try {
-          const text = it.status === "conflict" ? withNewId(it.text, ulid()) : it.text;
-          await b.create(text);
-          sum.imported++;
-          if (it.status === "conflict") sum.keptBoth++;
-        } catch (err) {
-          console.warn("import: could not store a file", err);
-          sum.refused.push({ name: it.name, reason: "store-failed" });
-        }
-      }
-      done++;
-      if (onProgress && (done % 25 === 0 || done === items.length)) {
-        onProgress(done, items.length);
-        await new Promise<void>((r) => setTimeout(r, 0)); // let the progress line paint
+        const kept = it.status === "conflict";
+        stores.push({ name: it.name, text: kept ? withNewId(it.text, ulid()) : it.text, kept });
       }
     }
+    onProgress?.(handled, items.length);
+    // One transaction per chunk: a full disk loses only the chunk it hits, and the files that failed are named.
+    const base = handled;
+    const results = await b.createMany(
+      stores.map((st) => ({ text: st.text })),
+      {
+        chunkSize: IMPORT_CHUNK,
+        onChunk: (n) => {
+          onProgress?.(base + n, items.length);
+        },
+      },
+    );
+    stores.forEach((st, i) => {
+      const r = results[i]!;
+      if (r.ok) {
+        sum.imported++;
+        if (st.kept) sum.keptBoth++;
+      } else {
+        console.warn("import: could not store a file", r.error);
+        sum.refused.push({ name: st.name, reason: "store-failed" });
+      }
+    });
   });
   return sum;
 }

@@ -5,11 +5,14 @@
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import type { GroupPath, Ulid } from "../format/types";
-import { StorageError } from "./errors";
+import { StorageError, isStorageError } from "./errors";
 import { PRUNE_LOG_LIMIT, planRetention } from "../revisions/retention";
 import { isInGroup } from "./groups";
 import type {
   BlobInfo,
+  CreateManyItem,
+  CreateManyOptions,
+  CreateManyResult,
   CreateOptions,
   EpochMs,
   GroupTrashResult,
@@ -216,6 +219,29 @@ export class MemoryBackend implements StorageBackend {
     for (const path of created) this.emit({ kind: "group", change: "created", path });
     this.emit({ kind: "note", change: "created", id, rev: note.rev });
     return this.summary(note);
+  }
+
+  async createMany(
+    items: readonly CreateManyItem[],
+    options: CreateManyOptions = {},
+  ): Promise<CreateManyResult[]> {
+    this.assertOpen();
+    const size = Math.max(1, Math.floor(options.chunkSize ?? 100));
+    const out: CreateManyResult[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      try {
+        out.push({
+          ok: true,
+          note: await this.create(item.text, item.group === undefined ? {} : { group: item.group }),
+        });
+      } catch (error) {
+        if (!isStorageError(error)) throw error;
+        out.push({ ok: false, error });
+      }
+      if ((i + 1) % size === 0 || i + 1 === items.length) options.onChunk?.(i + 1, items.length);
+    }
+    return out;
   }
 
   async write(id: string, text: string, options: WriteOptions): Promise<NoteSummary> {

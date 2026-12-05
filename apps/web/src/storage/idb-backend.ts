@@ -21,6 +21,7 @@
 
 import {
   StorageError,
+  isStorageError,
   checkBlobName,
   checkGroupPath,
   checkText,
@@ -35,6 +36,9 @@ import {
   textFacts,
   utf8Length,
   type BlobInfo,
+  type CreateManyItem,
+  type CreateManyOptions,
+  type CreateManyResult,
   type CreateOptions,
   type EpochMs,
   type GroupPath,
@@ -256,6 +260,16 @@ function promisify<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+/** Notes per transaction at most; a chunk is also one set of events and one rewrite of each summary bucket. */
+const CREATE_MANY_MAX_CHUNK = 500;
+
+function asStorageError(error: unknown): StorageError {
+  const mapped = mapError(error);
+  return mapped instanceof StorageError
+    ? mapped
+    : new StorageError("unavailable", mapped instanceof Error ? mapped.message : "Storage failed.");
+}
+
 function mapError(error: unknown): unknown {
   if (error instanceof StorageError) return error;
   if (error instanceof DOMException) {
@@ -386,6 +400,8 @@ function moveVersion1(
 class Tx {
   /** Buckets read in this transaction; changes are made to these objects, then put. */
   private readonly buckets = new Map<string, Promise<BucketRow>>();
+  /** Buckets changed by `addNoteDeferred` and not written yet. */
+  private readonly dirty = new Set<string>();
 
   constructor(private readonly tx: IDBTransaction) {}
 
@@ -482,6 +498,22 @@ class Tx {
     bucket.notes[row.id] = row;
     await this.put("summaries", bucket);
   }
+  /**
+   * Adds the summary row of a note that does not exist yet to its bucket without writing it; `flushBuckets`
+   * writes every bucket changed this way once (a chunk of imports touches each bucket many times).
+   */
+  async addNoteDeferred(row: NoteRow): Promise<void> {
+    const bucket = await this.bucket(bucketOf(row));
+    bucket.notes[row.id] = row;
+    this.dirty.add(bucket.b);
+  }
+  async flushBuckets(): Promise<void> {
+    const puts: Promise<unknown>[] = [];
+    for (const b of this.dirty)
+      puts.push(this.bucket(b).then((bucket) => this.put("summaries", bucket)));
+    this.dirty.clear();
+    await Promise.all(puts);
+  }
   /** Removes a summary row. */
   async deleteNote(row: NoteRow): Promise<void> {
     await this.removeFrom(await this.bucket(bucketOf(row)), row.id);
@@ -490,6 +522,13 @@ class Tx {
     delete bucket.notes[id];
     if (Object.keys(bucket.notes).length === 0) await this.delete("summaries", bucket.b);
     else await this.put("summaries", bucket);
+  }
+  /** `count` consecutive revs with one read and one write of the counter. */
+  async nextRevs(count: number): Promise<Rev[]> {
+    const row = await this.get<MetaRow>("meta", "rev");
+    const n = row?.n ?? 0;
+    await this.put("meta", { k: "rev", n: n + count } satisfies MetaRow);
+    return Array.from({ length: count }, (_, i) => String(n + i + 1));
   }
   async nextRev(): Promise<Rev> {
     const row = await this.get<MetaRow>("meta", "rev");
@@ -681,6 +720,135 @@ export class IdbBackend implements StorageBackend {
       await t.put("texts", { id, text } satisfies TextRow);
       events.push({ kind: "note", change: "created", id: row.id as Ulid, rev: row.rev });
       return summaryOf(row);
+    });
+  }
+
+  async createMany(
+    items: readonly CreateManyItem[],
+    options: CreateManyOptions = {},
+  ): Promise<CreateManyResult[]> {
+    this.assertOpen();
+    const chunkSize = Math.min(
+      CREATE_MANY_MAX_CHUNK,
+      Math.max(1, Math.floor(options.chunkSize ?? 100)),
+    );
+    const results = new Array<CreateManyResult>(items.length);
+    interface Prepared {
+      readonly index: number;
+      readonly text: string;
+      readonly group: GroupPath;
+      readonly id: string;
+      readonly facts: TextFacts;
+    }
+    // Checks that need no storage run first, so a bad item never aborts a commit.
+    const prepared: Prepared[] = [];
+    const seen = new Set<string>();
+    let handled = 0;
+    items.forEach((item, index) => {
+      try {
+        checkText(item.text);
+        const group = checkGroupPath(item.group ?? "", true);
+        const facts = textFacts(item.text);
+        if (facts.textId === null) {
+          throw new StorageError(
+            "invalid-input",
+            "A new note needs a valid id in its frontmatter.",
+          );
+        }
+        if (seen.has(facts.textId)) {
+          throw new StorageError("already-exists", "A note with this id exists.");
+        }
+        seen.add(facts.textId);
+        prepared.push({ index, text: item.text, group, id: facts.textId, facts });
+      } catch (error) {
+        results[index] = { ok: false, error: asStorageError(error) };
+        handled++;
+      }
+    });
+    let full: StorageError | null = null;
+    for (let from = 0; from < prepared.length; from += chunkSize) {
+      const chunk = prepared.slice(from, from + chunkSize);
+      if (full) {
+        for (const p of chunk) results[p.index] = { ok: false, error: full };
+      } else {
+        try {
+          const outcome = await this.commitCreateChunk(chunk);
+          chunk.forEach((p, i) => (results[p.index] = outcome[i]!));
+        } catch (chunkError) {
+          // Nothing of this chunk was stored (one transaction). Retry item by item so one oversized note does
+          // not cost its neighbours; once storage is full, stop trying.
+          full = isStorageError(chunkError, "quota-exceeded") ? chunkError : null;
+          for (const p of chunk) {
+            if (full) {
+              results[p.index] = { ok: false, error: full };
+              continue;
+            }
+            try {
+              const note = await this.create(p.text, { group: p.group });
+              results[p.index] = { ok: true, note };
+            } catch (error) {
+              const err = asStorageError(error);
+              if (err.code === "quota-exceeded") full = err;
+              results[p.index] = { ok: false, error: err };
+            }
+          }
+        }
+      }
+      handled += chunk.length;
+      options.onChunk?.(handled, items.length);
+    }
+    if (prepared.length === 0) options.onChunk?.(handled, items.length);
+    return results;
+  }
+
+  /** One transaction for `chunk`: a note that already exists fails alone, any storage error aborts it all. */
+  private commitCreateChunk(
+    chunk: readonly {
+      readonly text: string;
+      readonly group: GroupPath;
+      readonly id: string;
+      readonly facts: TextFacts;
+    }[],
+  ): Promise<CreateManyResult[]> {
+    return this.mutate(["summaries", "texts", "groups", "meta"], async (t, events) => {
+      const groups = await this.loadGroups(t);
+      const revs = await t.nextRevs(chunk.length);
+      const out: CreateManyResult[] = [];
+      const puts: Promise<unknown>[] = [];
+      const now = this.now();
+      for (let i = 0; i < chunk.length; i++) {
+        const p = chunk[i]!;
+        if (await t.note(p.id)) {
+          out.push({
+            ok: false,
+            error: new StorageError("already-exists", "A note with this id exists."),
+          });
+          continue;
+        }
+        let created: GroupPath[];
+        try {
+          created = await this.ensureGroups(t, groups, p.group);
+        } catch (error) {
+          if (!isStorageError(error)) throw error;
+          out.push({ ok: false, error });
+          continue;
+        }
+        for (const path of created) events.push({ kind: "group", change: "created", path });
+        const row: NoteRow = {
+          ...p.facts,
+          id: p.id,
+          group: p.group,
+          rev: revs[i]!,
+          modifiedAt: now,
+          trashedAt: null,
+        };
+        await t.addNoteDeferred(row);
+        puts.push(t.put("texts", { id: p.id, text: p.text } satisfies TextRow));
+        events.push({ kind: "note", change: "created", id: row.id as Ulid, rev: row.rev });
+        out.push({ ok: true, note: summaryOf(row) });
+      }
+      await Promise.all([t.flushBuckets(), ...puts]);
+      return out;
     });
   }
 
