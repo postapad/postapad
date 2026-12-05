@@ -1,5 +1,5 @@
 // Backlinks panel: the notes that link to the open note, each with the line the link sits on.
-// Everything is rendered as text nodes (I-14); a click opens the linking note in the app.
+// Everything is rendered as text nodes, never innerHTML; a click opens the linking note in the app.
 import { useEffect, useState } from "preact/hooks";
 import { splitNoteSource } from "@postapad/core";
 import { t, useLang } from "../../i18n";
