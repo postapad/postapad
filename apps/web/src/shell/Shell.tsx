@@ -1,6 +1,12 @@
 import { useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import { clampSidebarWidth, getSettings, SIDEBAR_WIDTH, setSettings } from "../settings";
+import {
+  clampSidebarWidth,
+  getSettings,
+  SIDEBAR_WIDTH,
+  SettingsDialog,
+  setSettings,
+} from "../settings";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
 import { ViewsPane } from "../views";
@@ -92,6 +98,7 @@ export function Shell() {
       </div>
       <ShortcutDialog />
       <LabelsDialog />
+      <SettingsDialog />
       <CommandPalette />
     </div>
   );

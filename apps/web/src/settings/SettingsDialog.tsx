@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { LANGS, setLang, t, useLang, type Lang } from "../i18n";
+import {
+  ACCENT_IDS,
+  EDITOR_MODES,
+  FILENAME_MODES,
+  FONT_SCALE_STEPS,
+  NOTE_SORTS,
+  THEME_MODES,
+  UI_SCALES,
+  type AccentId,
+  type EditorModeSetting,
+  type FilenameMode,
+  type NoteSort,
+  type ThemeMode,
+} from "./schema";
+import { getSettings, setSettings, subscribeSettings } from "./store";
+import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
+import { uiScaleAvailable } from "./apply";
+
+const pct = (n: number): string => `${Math.round(n * 100)}%`;
+
+const themeName = (m: ThemeMode): string =>
+  m === "system"
+    ? t("settings.theme.system", "Follow system")
+    : m === "light"
+      ? t("settings.theme.light", "Light")
+      : t("settings.theme.dark", "Dark");
+const accentName = (a: AccentId): string => {
+  switch (a) {
+    case "blue":
+      return t("settings.accent.blue", "Blue");
+    case "green":
+      return t("settings.accent.green", "Green");
+    case "purple":
+      return t("settings.accent.purple", "Purple");
+    case "orange":
+      return t("settings.accent.orange", "Orange");
+    case "rose":
+      return t("settings.accent.rose", "Rose");
+    case "gray":
+      return t("settings.accent.gray", "Gray");
+  }
+};
+const langName = (l: Lang): string => (l === "ko" ? "한국어" : "English");
+const sortName = (v: NoteSort): string =>
+  v === "modified"
+    ? t("settings.sort.modified", "Last modified")
+    : v === "created"
+      ? t("settings.sort.created", "Created")
+      : t("settings.sort.title", "Title");
+const editorName = (v: EditorModeSetting): string =>
+  v === "formatted"
+    ? t("settings.editor.formatted", "Formatted (live preview)")
+    : t("settings.editor.markdown", "Markdown source");
+const filenameName = (v: FilenameMode): string => {
+  switch (v) {
+    case "title":
+      return t("settings.filename.title", "Title (Title.md)");
+    case "title-id":
+      return t("settings.filename.titleId", "Title and id");
+    case "date-title":
+      return t("settings.filename.dateTitle", "Date and title");
+    case "id":
+      return t("settings.filename.id", "Id only");
+  }
+};
+
+interface SelectProps<T extends string | number> {
+  id: string;
+  label: string;
+  value: T;
+  options: readonly T[];
+  name: (v: T) => string;
+  onPick: (v: T) => void;
+  disabled?: boolean;
+}
+function SelectRow<T extends string | number>(p: SelectProps<T>) {
+  return (
+    <div class="settings-row">
+      <label for={p.id}>{p.label}</label>
+      <select
+        id={p.id}
+        data-testid={p.id}
+        value={String(p.value)}
+        disabled={p.disabled}
+        onChange={(e) => {
+          const raw = (e.currentTarget as HTMLSelectElement).value;
+          const hit = p.options.find((o) => String(o) === raw);
+          if (hit !== undefined) p.onPick(hit);
+        }}
+      >
+        {p.options.map((o) => (
+          <option key={String(o)} value={String(o)}>
+            {p.name(o)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Native modal dialog (focus trap, Esc, inert background from the browser). Every control is a native form
+ * control, so Tab / arrow keys / Space work without extra code. Changes apply and persist at once. */
+export function SettingsDialog() {
+  const lang = useLang();
+  const [, setN] = useState(0);
+  useEffect(() => {
+    const off = subscribeSettings(() => setN((n) => n + 1));
+    setN((n) => n + 1); // a change may have landed between the render and this subscription
+    return off;
+  }, []);
+  const open = useSettingsDialogOpen();
+  const ref = useRef<HTMLDialogElement>(null);
+  const s = getSettings();
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    if (!open && el.open) el.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      class="dialog settings-dialog"
+      data-testid="settings-dialog"
+      aria-labelledby="settings-title"
+      onClose={() => setSettingsDialogOpen(false)}
+    >
+      {open && (
+        <div class="dialog-body">
+          <h2 id="settings-title">{t("settings.title", "Settings")}</h2>
+
+          <section aria-labelledby="settings-appearance">
+            <h3 id="settings-appearance">{t("settings.section.appearance", "Appearance")}</h3>
+            <SelectRow
+              id="settings-theme"
+              label={t("settings.theme", "Theme")}
+              value={s.theme}
+              options={THEME_MODES}
+              name={themeName}
+              onPick={(v) => void setSettings({ theme: v })}
+            />
+            <SelectRow
+              id="settings-accent"
+              label={t("settings.accent", "Accent color")}
+              value={s.accent}
+              options={ACCENT_IDS}
+              name={accentName}
+              onPick={(v) => void setSettings({ accent: v })}
+            />
+            <div class="settings-row">
+              <label for="settings-contrast">{t("settings.contrast", "High contrast")}</label>
+              <input
+                id="settings-contrast"
+                data-testid="settings-contrast"
+                type="checkbox"
+                checked={s.highContrast}
+                onChange={(e) =>
+                  void setSettings({ highContrast: (e.currentTarget as HTMLInputElement).checked })
+                }
+              />
+            </div>
+            <SelectRow
+              id="settings-font"
+              label={t("settings.fontSize", "Text size")}
+              value={
+                (FONT_SCALE_STEPS as readonly number[]).includes(s.fontScale) ? s.fontScale : 1
+              }
+              options={FONT_SCALE_STEPS}
+              name={pct}
+              onPick={(v) => void setSettings({ fontScale: v })}
+            />
+            <SelectRow
+              id="settings-zoom"
+              label={t("settings.uiScale", "Interface size")}
+              value={s.uiScale}
+              options={UI_SCALES}
+              name={pct}
+              disabled={!uiScaleAvailable()}
+              onPick={(v) => void setSettings({ uiScale: v })}
+            />
+          </section>
+
+          <section aria-labelledby="settings-language">
+            <h3 id="settings-language">{t("settings.section.language", "Language")}</h3>
+            <SelectRow
+              id="settings-lang"
+              label={t("settings.lang", "Interface language")}
+              value={lang}
+              options={LANGS}
+              name={langName}
+              onPick={(v) => void setLang(v)}
+            />
+          </section>
+
+          <section aria-labelledby="settings-notes">
+            <h3 id="settings-notes">{t("settings.section.notes", "Notes")}</h3>
+            <SelectRow
+              id="settings-sort"
+              label={t("settings.noteSort", "Sort notes by")}
+              value={s.noteSort}
+              options={NOTE_SORTS}
+              name={sortName}
+              onPick={(v) => void setSettings({ noteSort: v })}
+            />
+            <SelectRow
+              id="settings-editor"
+              label={t("settings.editorMode", "Editor view")}
+              value={s.editorMode}
+              options={EDITOR_MODES}
+              name={editorName}
+              onPick={(v) => void setSettings({ editorMode: v })}
+            />
+            <SelectRow
+              id="settings-filename"
+              label={t("settings.filenameMode", "File names when exporting")}
+              value={s.filenameMode}
+              options={FILENAME_MODES}
+              name={filenameName}
+              onPick={(v) => void setSettings({ filenameMode: v })}
+            />
+          </section>
+
+          <div class="dialog-actions">
+            <button type="button" autofocus onClick={() => setSettingsDialogOpen(false)}>
+              {t("dialog.close", "Close")}
+            </button>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}

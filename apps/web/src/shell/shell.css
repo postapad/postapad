@@ -316,6 +316,20 @@ body {
   margin: 14px 0 0;
   color: var(--text-muted);
 }
+.settings-dialog {
+  width: min(480px, 92vw);
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+.settings-row select {
+  min-width: 11em;
+  font: inherit;
+}
 .dialog-actions {
   display: flex;
   justify-content: flex-end;

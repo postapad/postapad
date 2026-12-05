@@ -1,10 +1,17 @@
-// Apply-effects: push settings to the page. Placeholders until theme tokens (T1-xx) and the language switcher land.
+// Apply-effects: push settings to the page. Language is applied by the i18n module itself.
+import { applyAppearance } from "../appearance/appearance";
 import { getSettings, subscribeSettings } from "./store";
 import type { Settings } from "./schema";
 
+/** Theme, accent, high contrast and text size go to <html> in this window; other windows follow the storage event. */
 function applyTheme(s: Settings): void {
   if (typeof document === "undefined") return;
-  document.documentElement.dataset.theme = s.theme; // placeholder: CSS tokens consume this later
+  applyAppearance(document.documentElement, {
+    theme: s.theme,
+    accent: s.accent,
+    highContrast: s.highContrast,
+    fontScale: s.fontScale,
+  });
 }
 
 /** Interface size via CSS zoom on <html> (CSSOM write, allowed under the strict CSP). Off on touch devices. */

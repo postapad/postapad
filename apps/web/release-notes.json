@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-05",
+    "en": "New Settings dialog (File menu, the command palette, or Ctrl+, / Cmd+,). Choose the theme, accent color, high contrast, text size, interface size, language, note sort order, editor view and the file names used when exporting. Changes apply at once, are kept after a reload, and every control works from the keyboard.",
+    "ko": "설정 창이 생겼습니다(파일 메뉴, 명령 팔레트, 또는 Ctrl+, / Cmd+,). 테마, 강조 색, 고대비, 글자 크기, 화면 크기, 언어, 노트 정렬 기준, 편집기 보기, 내보낼 때 파일 이름을 고를 수 있습니다. 변경은 바로 적용되고 새로 고쳐도 유지되며, 모든 항목을 키보드로 사용할 수 있습니다."
+  },
+  {
     "version": "0.19.0",
     "date": "2026-12-05",
     "en": "Label definitions that an earlier session could not save (because the label file changed in the meantime) are now shown in the label definitions window instead of staying hidden. For each one you can merge it into the current definitions after a preview of what will be added or recoloured, or save it as a note. The copy is removed only after its content is stored. A tab that cannot edit only shows the notice.",

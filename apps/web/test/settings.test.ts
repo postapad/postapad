@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LANGS } from "../src/i18n";
+import { ACCENTS, normalizeAppearance } from "../src/appearance/appearance";
 import {
+  ACCENT_IDS,
   DEFAULT_SETTINGS,
   LANG_CODES,
   SETTINGS_CORRUPT_KEY,
@@ -65,6 +67,35 @@ describe("schema", () => {
     expect(normalizeSettings({ sidebarWidth: NaN }).sidebarWidth).toBe(260);
     expect(normalizeSettings({ sidebarVisible: false }).sidebarVisible).toBe(false);
     expect(normalizeSettings({ sidebarVisible: "no" }).sidebarVisible).toBe(true);
+  });
+  it("accent, high contrast and text size are validated per field", () => {
+    const d = DEFAULT_SETTINGS;
+    expect([d.accent, d.highContrast, d.fontScale]).toEqual(["blue", false, 1]);
+    expect(normalizeSettings({ accent: "rose" }).accent).toBe("rose");
+    expect(normalizeSettings({ accent: "pink" }).accent).toBe("blue");
+    expect(normalizeSettings({ accent: 3 }).accent).toBe("blue");
+    expect(normalizeSettings({ highContrast: true }).highContrast).toBe(true);
+    expect(normalizeSettings({ highContrast: "yes" }).highContrast).toBe(false);
+    expect(normalizeSettings({ fontScale: 1.25 }).fontScale).toBe(1.25);
+    expect(normalizeSettings({ fontScale: 0.8 }).fontScale).toBe(0.8);
+    expect(normalizeSettings({ fontScale: 2 }).fontScale).toBe(2);
+    for (const bad of [0.5, 3, NaN, Infinity, "1.5", null])
+      expect(normalizeSettings({ fontScale: bad }).fontScale).toBe(1);
+  });
+  it("agrees with the appearance module and the boot script lists", () => {
+    expect([...ACCENT_IDS]).toEqual([...ACCENTS]);
+    for (const raw of [
+      { accent: "green", highContrast: true, fontScale: 1.5, theme: "dark" },
+      { accent: "x", highContrast: 1, fontScale: 9 },
+    ]) {
+      const s = normalizeSettings(raw);
+      expect(normalizeAppearance(raw)).toEqual({
+        theme: s.theme,
+        accent: s.accent,
+        highContrast: s.highContrast,
+        fontScale: s.fontScale,
+      });
+    }
   });
   it("legacy theme id maps; prototype keys do not", () => {
     expect(normalizeSettings({ theme: "auto" }).theme).toBe("system");

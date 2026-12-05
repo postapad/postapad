@@ -14,7 +14,7 @@ import { registerViewCommands } from "./views";
 import { registerLabelCommands } from "./labels";
 import { registerIoCommands } from "./io";
 import { Shell } from "./shell/Shell";
-import { startSettingsEffects } from "./settings";
+import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 
@@ -28,6 +28,7 @@ void started;
 scheduleOrphanSweep();
 registerEditorCommands();
 registerLabelCommands();
+registerSettingsCommands();
 installShortcutLayer();
 startPwa();
 

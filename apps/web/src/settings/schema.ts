@@ -7,6 +7,11 @@ export const SETTINGS_CORRUPT_KEY = "postapad:settings:corrupt";
 
 export const LANG_CODES = ["en", "ko"] as const; // must equal LANGS in ../i18n (tested)
 export const THEME_MODES = ["system", "light", "dark"] as const;
+/** Must equal ACCENTS in ../appearance and the list in public/theme-boot.js (tested). */
+export const ACCENT_IDS = ["blue", "green", "purple", "orange", "rose", "gray"] as const;
+/** Text size factor (--font-scale). Any stored number in the range is valid; the dialog offers these steps. */
+export const FONT_SCALE = { min: 0.8, max: 2, default: 1 } as const;
+export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interface size steps
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const NOTE_SORTS = ["modified", "created", "title"] as const; // sidebar order (pinned notes always first)
@@ -30,6 +35,7 @@ export const DEFAULT_LABELS: readonly LabelDef[] = [
 
 export type LangCode = (typeof LANG_CODES)[number];
 export type ThemeMode = (typeof THEME_MODES)[number];
+export type AccentId = (typeof ACCENT_IDS)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 export type EditorModeSetting = (typeof EDITOR_MODES)[number];
@@ -38,6 +44,10 @@ export interface Settings {
   /** null = follow the browser language. */
   lang: LangCode | null;
   theme: ThemeMode;
+  accent: AccentId;
+  highContrast: boolean;
+  /** Text size factor, FONT_SCALE.min..max. */
+  fontScale: number;
   filenameMode: FilenameMode;
   /** Interface size factor, one of UI_SCALES. */
   uiScale: number;
@@ -52,6 +62,9 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   lang: null,
   theme: "system",
+  accent: "blue",
+  highContrast: false,
+  fontScale: FONT_SCALE.default,
   filenameMode: "title", // T1 {title}.md, docs/FORMAT.md 5.3
   uiScale: 1,
   sidebarWidth: SIDEBAR_WIDTH.default,
@@ -122,6 +135,12 @@ export function normalizeSettings(raw: RawSettings): Settings {
   return {
     lang: oneOf(LANG_CODES, raw.lang) ? raw.lang : d.lang,
     theme,
+    accent: oneOf(ACCENT_IDS, raw.accent) ? raw.accent : d.accent,
+    highContrast: typeof raw.highContrast === "boolean" ? raw.highContrast : d.highContrast,
+    fontScale:
+      isNum(raw.fontScale) && raw.fontScale >= FONT_SCALE.min && raw.fontScale <= FONT_SCALE.max
+        ? raw.fontScale
+        : d.fontScale,
     filenameMode: oneOf(FILENAME_MODES, raw.filenameMode) ? raw.filenameMode : d.filenameMode,
     uiScale:
       isNum(raw.uiScale) && (UI_SCALES as readonly number[]).includes(raw.uiScale)
