@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.14.3",
+    "date": "2026-12-05",
+    "en": "Labels, checkboxes and note titles stay fast on very long lines and unusual text: long runs of brackets, backticks, tildes, asterisks or underscores no longer slow them down, and renaming a label in a long note is quicker. Results do not change.",
+    "ko": "대괄호, 백틱, 물결표, 별표, 밑줄이 길게 이어진 아주 긴 줄이나 특이한 글에서도 라벨, 체크박스, 노트 제목 계산이 빠릅니다. 긴 노트에서 라벨 이름을 바꾸는 것도 더 빨라졌습니다. 결과는 바뀌지 않습니다."
+  },
+  {
     "version": "0.14.2",
     "date": "2026-12-05",
     "en": "Finding links in a very long paragraph stays fast: many unclosed code spans, or many web address starts inside one long word, no longer slow it down. Which links are found does not change.",

@@ -3,7 +3,7 @@
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import type { LabelOccurrence } from "../format/types";
-import { buildRuns, tokenizeRun } from "./inline";
+import { buildRuns, tokenizeRun, type StrikePair } from "./inline";
 import { scanBody, type ScannedLine } from "./scan";
 
 /** The labels defined for the vault (names without brackets). */
@@ -44,34 +44,83 @@ export function findLabelMatches(body: string, labelSet: LabelSet): LabelMatch[]
   for (const run of buildRuns(lines)) {
     const s = run.text;
     const { brackets, strikes } = tokenizeRun(s);
-    // A bracket pair is link text when `(` follows its `]`, when it is followed by
-    // `[ref]` / `[]` naming a link reference definition, or when it names one itself.
+    if (brackets.length === 0) continue;
+    // Prefix counts: `[` characters, and `]` or backslash characters (neither can be in a link
+    // reference definition label), before each index of the run text.
+    const opens = new Int32Array(s.length + 1);
+    const stops = new Int32Array(s.length + 1);
+    for (let k = 0; k < s.length; k++) {
+      const ch = s[k];
+      opens[k + 1] = opens[k]! + (ch === "[" ? 1 : 0);
+      stops[k + 1] = stops[k]! + (ch === "]" || ch === "\\" ? 1 : 0);
+    }
+    const closeOf = new Map<number, number>();
+    for (const b of brackets) closeOf.set(b.open, b.close);
+    /** The reference key of the text between `from` and `to`; "" when it cannot name a definition. */
+    const keyOf = (from: number, to: number): string | null =>
+      stops[to]! - stops[from]! > 0 ? null : refKey(s.slice(from, to));
+    // A bracket pair is link text when `(` follows its `]`, when it is followed by `[ref]` /
+    // `[]` naming a link reference definition, or when it names one itself.
     const isLink = (b: { open: number; close: number }): boolean => {
-      const own = s.slice(b.open + 1, b.close);
-      if (s[b.close + 1] === "(" || defs.has(refKey(own))) return true;
+      const ownKey = keyOf(b.open + 1, b.close);
+      if (s[b.close + 1] === "(" || (ownKey !== null && defs.has(ownKey))) return true;
       if (s[b.close + 1] !== "[") return false;
-      const ref = brackets.find((r) => r.open === b.close + 1);
-      if (!ref) return false;
-      const refText = s.slice(ref.open + 1, ref.close);
-      return defs.has(refKey(refText === "" ? own : refText));
+      const refClose = closeOf.get(b.close + 1);
+      if (refClose === undefined) return false;
+      const key = refClose === b.close + 2 ? ownKey : keyOf(b.close + 2, refClose);
+      return key !== null && defs.has(key);
     };
-    const links = brackets.filter(isLink);
-    // `[name]` directly wrapped by another pair, as in `[[name]]`, is a note link (§6.3), not a label.
-    const wrapped = (b: { open: number; close: number }): boolean =>
-      brackets.some((o) => o.open === b.open - 1 && o.close === b.close + 1);
+    // Bracket pairs nest or are disjoint, so a pair lies inside a link pair exactly when its `[`
+    // does. Built on first use.
+    let inLink: Int32Array | null = null;
+    const insideLink = (pos: number): boolean => {
+      if (inLink === null) {
+        const diff = new Int32Array(s.length + 2);
+        for (const b of brackets) {
+          if (!isLink(b)) continue;
+          diff[b.open]!++;
+          diff[b.close + 1]!--;
+        }
+        for (let k = 1; k < diff.length; k++) diff[k]! += diff[k - 1]!;
+        inLink = diff;
+      }
+      return inLink[pos]! > 0;
+    };
+    // The strikethrough pair with the last opener at or before `pos` (pairs are disjoint, in order).
+    const strikeBefore = (pos: number): StrikePair | undefined => {
+      let lo = 0;
+      let hi = strikes.length - 1;
+      let at: StrikePair | undefined;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (strikes[mid]!.open <= pos) {
+          at = strikes[mid];
+          lo = mid + 1;
+        } else hi = mid - 1;
+      }
+      return at;
+    };
     for (const b of brackets) {
-      if (b.image || s.slice(b.open + 1, b.close).includes("[") || wrapped(b)) continue;
+      // `[name]` directly wrapped by another pair, as in `[[name]]`, is a note link (§6.3), not a label.
+      if (
+        b.image ||
+        opens[b.close]! - opens[b.open + 1]! > 0 ||
+        closeOf.get(b.open - 1) === b.close + 1
+      ) {
+        continue;
+      }
       const name = byNfc.get(s.slice(b.open + 1, b.close).normalize("NFC"));
       if (name === undefined) continue;
-      if (links.some((l) => l.open <= b.open && l.close >= b.close)) continue;
-      const resolved = strikes.some((p) => p.open + 2 <= b.open && p.close >= b.close + 1);
-      const exact = strikes.find((p) => p.open + 2 === b.open && p.close === b.close + 1);
+      if (insideLink(b.open)) continue;
+      const st = strikeBefore(b.open - 2);
+      const resolved = st !== undefined && st.close >= b.close + 1;
+      const exact = st !== undefined && st.open + 2 === b.open && st.close === b.close + 1;
       found.push({
         name,
         resolved,
         from: run.offsets[b.open]!,
         to: run.offsets[b.close]! + 1,
-        wrap: exact ? { from: run.offsets[exact.open]!, to: run.offsets[exact.close]! + 2 } : null,
+        wrap: exact ? { from: run.offsets[st.open]!, to: run.offsets[st.close]! + 2 } : null,
       });
     }
   }

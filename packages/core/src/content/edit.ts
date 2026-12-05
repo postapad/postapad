@@ -73,11 +73,14 @@ export function renameLabel(body: string, from: string, to: string): LabelRename
   const same = nfc(from) === nfc(to);
   const matches = same || !writableName(to) ? [] : findLabelMatches(body, [from]);
   if (matches.length === 0) return { text: body, count: 0 };
-  let next = body;
-  for (let i = matches.length - 1; i >= 0; i--) {
-    const m = matches[i]!;
-    next = next.slice(0, m.from + 1) + to + next.slice(m.to - 1);
+  const parts: string[] = [];
+  let at = 0;
+  for (const m of matches) {
+    parts.push(body.slice(at, m.from + 1), to);
+    at = m.to - 1;
   }
+  parts.push(body.slice(at));
+  const next = parts.join("");
   const before = findLabelMatches(body, bracketTexts(body));
   const after = findLabelMatches(next, bracketTexts(next));
   const ok =

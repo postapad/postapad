@@ -65,12 +65,28 @@ export interface RunTokens {
 
 const isSpace = (c: string | undefined): boolean => c === undefined || /\s/.test(c);
 
+/** Maximal backtick runs of `s`, grouped by length (starts ascending), each with a cursor. */
+function backtickRuns(s: string): Map<number, { starts: number[]; cur: number }> {
+  const byLen = new Map<number, { starts: number[]; cur: number }>();
+  for (let i = s.indexOf("`"); i !== -1 && i < s.length; i++) {
+    if (s[i] !== "`") continue;
+    let e = i + 1;
+    while (s[e] === "`") e++;
+    const entry = byLen.get(e - i);
+    if (entry) entry.starts.push(i);
+    else byLen.set(e - i, { starts: [i], cur: 0 });
+    i = e - 1;
+  }
+  return byLen;
+}
+
 /** Tokenizes a run: code spans and backslash escapes are skipped entirely. */
 export function tokenizeRun(s: string): RunTokens {
   const brackets: BracketPair[] = [];
   const strikes: StrikePair[] = [];
   const stack: { pos: number; image: boolean }[] = [];
   let pending: number | null = null;
+  let runs: Map<number, { starts: number[]; cur: number }> | null = null;
   let i = 0;
   while (i < s.length) {
     const c = s[i]!;
@@ -79,18 +95,15 @@ export function tokenizeRun(s: string): RunTokens {
     } else if (c === "`") {
       let n = 1;
       while (s[i + n] === "`") n++;
-      let j = i + n;
+      // A code span closes at the next backtick run of exactly the same length. Openers move
+      // forward, so each length keeps a cursor into its list of run starts.
+      runs ??= backtickRuns(s);
+      const entry = runs.get(n);
       let end = -1;
-      while (j < s.length) {
-        if (s[j] === "`") {
-          let m = 1;
-          while (s[j + m] === "`") m++;
-          if (m === n) {
-            end = j + m;
-            break;
-          }
-          j += m;
-        } else j++;
+      if (entry) {
+        while (entry.cur < entry.starts.length && entry.starts[entry.cur]! <= i + n) entry.cur++;
+        const p = entry.starts[entry.cur];
+        if (p !== undefined) end = p + n;
       }
       i = end === -1 ? i + n : end;
     } else if (c === "[") {

@@ -1,6 +1,8 @@
 //! Inline tokenizer shared by label detection (FORMAT.md 6.2): brackets, GFM strikethrough pairs
 //! and code spans/escapes inside one paragraph-like run. Indexes are UTF-8 byte offsets.
 
+use std::collections::HashMap;
+
 use super::scan::{LineKind, ScannedLine};
 use crate::format::lines::is_js_space;
 
@@ -90,6 +92,27 @@ fn is_space_at(s: &str, i: usize) -> bool {
         .is_none_or(is_js_space)
 }
 
+/// Maximal backtick runs grouped by length: ascending start offsets and a cursor into them.
+type BacktickRuns = HashMap<usize, (Vec<usize>, usize)>;
+
+fn backtick_runs(b: &[u8]) -> BacktickRuns {
+    let mut by_len = BacktickRuns::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'`' {
+            i += 1;
+            continue;
+        }
+        let mut e = i + 1;
+        while b.get(e) == Some(&b'`') {
+            e += 1;
+        }
+        by_len.entry(e - i).or_default().0.push(i);
+        i = e;
+    }
+    by_len
+}
+
 /// Tokenizes a run: code spans and backslash escapes are skipped entirely.
 #[must_use]
 pub fn tokenize_run(s: &str) -> RunTokens {
@@ -98,6 +121,7 @@ pub fn tokenize_run(s: &str) -> RunTokens {
     let mut strikes = Vec::new();
     let mut stack: Vec<(usize, bool)> = Vec::new();
     let mut pending: Option<usize> = None;
+    let mut runs: Option<BacktickRuns> = None;
     let mut i = 0;
     while i < b.len() {
         let c = b[i];
@@ -108,22 +132,15 @@ pub fn tokenize_run(s: &str) -> RunTokens {
             while b.get(i + n) == Some(&b'`') {
                 n += 1;
             }
-            let mut j = i + n;
+            // A code span closes at the next backtick run of exactly the same length. Openers move
+            // forward, so each length keeps a cursor into its list of run starts.
+            let by_len = runs.get_or_insert_with(|| backtick_runs(b));
             let mut end = None;
-            while j < b.len() {
-                if b[j] == b'`' {
-                    let mut m = 1;
-                    while b.get(j + m) == Some(&b'`') {
-                        m += 1;
-                    }
-                    if m == n {
-                        end = Some(j + m);
-                        break;
-                    }
-                    j += m;
-                } else {
-                    j += 1;
+            if let Some((starts, cur)) = by_len.get_mut(&n) {
+                while *cur < starts.len() && starts[*cur] <= i + n {
+                    *cur += 1;
                 }
+                end = starts.get(*cur).map(|p| p + n);
             }
             i = end.unwrap_or(i + n);
         } else if c == b'[' {

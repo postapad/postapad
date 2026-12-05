@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.7",
+    "date": "2026-12-05",
+    "en": "Uses the faster label, checkbox and title scanning of postapad-core 0.5.3. No visible change in the app.",
+    "ko": "postapad-core 0.5.3의 더 빠른 라벨, 체크박스, 제목 계산을 사용합니다. 앱에는 보이는 변화가 없습니다."
+  },
+  {
     "version": "0.1.6",
     "date": "2026-12-05",
     "en": "Uses the faster link scanning of postapad-core 0.5.2; the developer-only debug link command writes a quote with a plain line feed when no line ending is given. No visible change in the app.",

@@ -86,48 +86,82 @@ pub fn find_label_matches<S: AsRef<str>>(body: &str, label_set: &[S]) -> Vec<Lab
         let s = run.text.as_str();
         let tokens = tokenize_run(s);
         let brackets = &tokens.brackets;
+        if brackets.is_empty() {
+            continue;
+        }
+        let sb = s.as_bytes();
+        // Prefix counts: `[` bytes, and `]` or backslash bytes (neither can be in a link reference
+        // definition label), before each index of the run text.
+        let mut opens = vec![0u32; sb.len() + 1];
+        let mut stops = vec![0u32; sb.len() + 1];
+        for (k, c) in sb.iter().enumerate() {
+            opens[k + 1] = opens[k] + u32::from(*c == b'[');
+            stops[k + 1] = stops[k] + u32::from(*c == b']' || *c == b'\\');
+        }
+        let close_of: HashMap<usize, usize> = brackets.iter().map(|b| (b.open, b.close)).collect();
+        // The reference key of `s[from..to]`; `None` when it cannot name a definition.
+        let key_of = |from: usize, to: usize| -> Option<String> {
+            (stops[to] == stops[from]).then(|| ref_key(&s[from..to]))
+        };
         // A bracket pair is link text when `(` follows its `]`, when it is followed by `[ref]` /
         // `[]` naming a link reference definition, or when it names one itself.
         let is_link = |b: &BracketPair| -> bool {
-            let own = &s[b.open + 1..b.close];
-            if s.as_bytes().get(b.close + 1) == Some(&b'(') || defs.contains(&ref_key(own)) {
+            let own_key = key_of(b.open + 1, b.close);
+            if sb.get(b.close + 1) == Some(&b'(')
+                || own_key.as_ref().is_some_and(|k| defs.contains(k))
+            {
                 return true;
             }
-            if s.as_bytes().get(b.close + 1) != Some(&b'[') {
+            if sb.get(b.close + 1) != Some(&b'[') {
                 return false;
             }
-            let Some(r) = brackets.iter().find(|r| r.open == b.close + 1) else {
+            let Some(&ref_close) = close_of.get(&(b.close + 1)) else {
                 return false;
             };
-            let ref_text = &s[r.open + 1..r.close];
-            defs.contains(&ref_key(if ref_text.is_empty() { own } else { ref_text }))
+            let key = if ref_close == b.close + 2 {
+                own_key
+            } else {
+                key_of(b.close + 2, ref_close)
+            };
+            key.is_some_and(|k| defs.contains(&k))
         };
-        let links: Vec<&BracketPair> = brackets.iter().filter(|b| is_link(b)).collect();
-        // `[name]` directly wrapped by another pair, as in `[[name]]`, is a note link, not a label.
-        let wrapped = |b: &BracketPair| -> bool {
-            brackets
-                .iter()
-                .any(|o| o.open + 1 == b.open && o.close == b.close + 1)
-        };
+        // Bracket pairs nest or are disjoint, so a pair lies inside a link pair exactly when its
+        // `[` does. Built on first use.
+        let mut in_link: Option<Vec<i32>> = None;
+        let strikes = &tokens.strikes;
         for b in brackets {
-            let inside = &s[b.open + 1..b.close];
-            if b.image || inside.contains('[') || wrapped(b) {
+            // `[name]` directly wrapped by another pair, as in `[[name]]`, is a note link, not a label.
+            if b.image
+                || opens[b.close] > opens[b.open + 1]
+                || (b.open > 0 && close_of.get(&(b.open - 1)) == Some(&(b.close + 1)))
+            {
                 continue;
             }
-            let Some(name) = by_nfc.get(&nfc(inside)) else {
+            let Some(name) = by_nfc.get(&nfc(&s[b.open + 1..b.close])) else {
                 continue;
             };
-            if links.iter().any(|l| l.open <= b.open && l.close >= b.close) {
+            let cover = in_link.get_or_insert_with(|| {
+                let mut diff = vec![0i32; sb.len() + 2];
+                for l in brackets.iter().filter(|l| is_link(l)) {
+                    diff[l.open] += 1;
+                    diff[l.close + 1] -= 1;
+                }
+                for k in 1..diff.len() {
+                    diff[k] += diff[k - 1];
+                }
+                diff
+            });
+            if cover[b.open] > 0 {
                 continue;
             }
-            let resolved = tokens
-                .strikes
-                .iter()
-                .any(|p| p.open + 2 <= b.open && p.close > b.close);
-            let exact = tokens
-                .strikes
-                .iter()
-                .find(|p| p.open + 2 == b.open && p.close == b.close + 1);
+            // The strikethrough pair with the last opener at or before `b.open - 2` (pairs are
+            // disjoint and in order).
+            let st = (b.open >= 2)
+                .then(|| strikes.partition_point(|p| p.open + 2 <= b.open))
+                .and_then(|n| n.checked_sub(1))
+                .map(|n| strikes[n]);
+            let resolved = st.is_some_and(|p| p.close > b.close);
+            let exact = st.filter(|p| p.open + 2 == b.open && p.close == b.close + 1);
             found.push(LabelMatch {
                 name: (*name).to_string(),
                 resolved,

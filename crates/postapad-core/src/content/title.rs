@@ -5,6 +5,8 @@
 //! is written out by hand (no regex crate), keeping the leftmost-match, greedy/lazy and
 //! backtracking behavior of the original patterns.
 
+use std::collections::HashMap;
+
 use super::scan::{LineKind, ScannedLine, scan_body};
 use crate::format::constants::UNTITLED;
 use crate::format::lines::{is_js_space, js_trim};
@@ -16,7 +18,7 @@ const PLACEHOLDER_OPEN: char = '\u{E000}';
 const PLACEHOLDER_CLOSE: char = '\u{E001}';
 
 /// Global replace: at each position `f` may return the end of a match and its replacement.
-fn replace_all(s: &str, f: impl Fn(&str, usize) -> Option<(usize, String)>) -> String {
+fn replace_all(s: &str, mut f: impl FnMut(&str, usize) -> Option<(usize, String)>) -> String {
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
@@ -103,48 +105,114 @@ fn inline_html(s: &str, i: usize) -> Option<(usize, String)> {
     Some((i + consumed, String::new()))
 }
 
-/// `!?\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])` -> text, for one of the four link/image forms.
-fn bracket_form(s: &str, i: usize, image: bool, paren: bool) -> Option<(usize, String)> {
-    let r = &s[i..];
-    let r = if image {
-        r.strip_prefix("![")?
-    } else {
-        r.strip_prefix('[')?
-    };
-    let close = r.find(']')?;
-    let text = &r[..close];
-    let tail = &r[close + 1..];
-    let (open_c, close_c) = if paren { ('(', ')') } else { ('[', ']') };
-    let tail = tail.strip_prefix(open_c)?;
-    let end = tail.find(close_c)?;
-    let consumed = r.len() - tail[end + 1..].len();
-    Some((i + (s[i..].len() - r.len()) + consumed, text.to_string()))
+/// First occurrence of one byte at or after a position, for queries that mostly move forward:
+/// the last answer is reused while it is still ahead of the query.
+struct NextByte<'a> {
+    s: &'a [u8],
+    c: u8,
+    from: usize,
+    found: Option<Option<usize>>,
 }
 
-/// ``(`+)([\s\S]*?[^`])\1(?!`)`` -> group 2 (a code span).
-fn code_span(s: &str, i: usize) -> Option<(usize, String)> {
-    let b = s.as_bytes();
-    if b[i] != b'`' {
-        return None;
-    }
-    let run = b[i..].iter().take_while(|c| **c == b'`').count();
-    for n in (1..=run).rev() {
-        let content_from = i + n;
-        for (off, c) in s[content_from..].char_indices() {
-            if c == '`' {
-                continue;
-            }
-            let pos = content_from + off + c.len_utf8();
-            let ticks = b[pos.min(b.len())..]
-                .iter()
-                .take_while(|x| **x == b'`')
-                .count();
-            if ticks == n {
-                return Some((pos + n, s[content_from..pos].to_string()));
-            }
+impl<'a> NextByte<'a> {
+    fn new(s: &'a str, c: u8) -> Self {
+        Self {
+            s: s.as_bytes(),
+            c,
+            from: 0,
+            found: None,
         }
     }
-    None
+
+    fn at(&mut self, pos: usize) -> Option<usize> {
+        if pos >= self.from {
+            match self.found {
+                Some(None) => return None,
+                Some(Some(t)) if t >= pos => return Some(t),
+                _ => {}
+            }
+        }
+        self.from = pos;
+        let r = self
+            .s
+            .get(pos..)
+            .and_then(|r| r.iter().position(|b| *b == self.c))
+            .map(|n| pos + n);
+        self.found = Some(r);
+        r
+    }
+}
+
+/// `!?\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])` -> text, for one of the four link/image forms.
+fn bracket_form(s: &str, image: bool, paren: bool) -> String {
+    if !s.contains('[') {
+        return s.to_string();
+    }
+    let mut close_text = NextByte::new(s, b']');
+    let mut close_tail = NextByte::new(s, if paren { b')' } else { b']' });
+    let open = if image { "![" } else { "[" };
+    let tail_open = if paren { b'(' } else { b'[' };
+    replace_all(s, |t, i| {
+        if !t[i..].starts_with(open) {
+            return None;
+        }
+        let from = i + open.len();
+        let close = close_text.at(from)?;
+        if t.as_bytes().get(close + 1) != Some(&tail_open) {
+            return None;
+        }
+        let end = close_tail.at(close + 2)?;
+        Some((end + 1, t[from..close].to_string()))
+    })
+}
+
+/// ``(`+)([\s\S]*?[^`])\1(?!`)`` -> group 2 (a code span). The closing run is the first backtick
+/// run of exactly the opener's length after it; when no run of the full length follows, shorter
+/// openers are tried (the extra backticks become part of the content).
+fn code_spans(s: &str) -> String {
+    if !s.contains('`') {
+        return s.to_string();
+    }
+    let b = s.as_bytes();
+    // Maximal backtick runs grouped by length: ascending starts and a cursor into them.
+    let mut by_len: HashMap<usize, (Vec<usize>, usize)> = HashMap::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'`' {
+            i += 1;
+            continue;
+        }
+        let mut e = i + 1;
+        while b.get(e) == Some(&b'`') {
+            e += 1;
+        }
+        by_len.entry(e - i).or_default().0.push(i);
+        i = e;
+    }
+    let mut failed_until = 0;
+    replace_all(s, |t, i| {
+        if b[i] != b'`' || i < failed_until {
+            return None;
+        }
+        let mut e = i + 1;
+        while b.get(e) == Some(&b'`') {
+            e += 1;
+        }
+        for n in (1..=e - i).rev() {
+            let Some((starts, cur)) = by_len.get_mut(&n) else {
+                continue;
+            };
+            while *cur < starts.len() && starts[*cur] <= e {
+                *cur += 1;
+            }
+            if let Some(&p) = starts.get(*cur) {
+                return Some((p + n, t[i + n..p].to_string()));
+            }
+        }
+        // Shorter openers inside this run fail too.
+        failed_until = e;
+        None
+    })
 }
 
 /// `~~([^~]+)~~` -> group 1.
@@ -155,62 +223,80 @@ fn strike(s: &str, i: usize) -> Option<(usize, String)> {
 }
 
 /// `(\*\*|__)(?=\S)([\s\S]*?\S)\1` -> group 2.
-fn bold(s: &str, i: usize) -> Option<(usize, String)> {
-    let marker = if s[i..].starts_with("**") {
-        "**"
-    } else if s[i..].starts_with("__") {
-        "__"
-    } else {
-        return None;
-    };
-    let a = i + 2;
-    if s[a..].chars().next().is_none_or(is_js_space) {
-        return None;
+fn bold_pass(s: &str) -> String {
+    if !s.contains("**") && !s.contains("__") {
+        return s.to_string();
     }
-    for (off, c) in s[a..].char_indices() {
-        let end = a + off + c.len_utf8();
-        if !is_js_space(c) && s[end..].starts_with(marker) {
-            return Some((end + 2, s[a..end].to_string()));
+    let b = s.as_bytes();
+    // For each marker: positions where it starts after a non-space character, ascending, and a cursor.
+    let mut lists: HashMap<u8, (Vec<usize>, usize)> = HashMap::new();
+    replace_all(s, |t, i| {
+        let m = match b.get(i..i + 2)? {
+            b"**" => b'*',
+            b"__" => b'_',
+            _ => return None,
+        };
+        let a = i + 2;
+        if t[a..].chars().next().is_none_or(is_js_space) {
+            return None;
         }
-    }
-    None
+        let (at, cur) = lists.entry(m).or_insert_with(|| {
+            let at = (1..b.len().saturating_sub(1))
+                .filter(|&p| b[p] == m && b[p + 1] == m)
+                .filter(|&p| t[..p].chars().next_back().is_some_and(|c| !is_js_space(c)))
+                .collect();
+            (at, 0)
+        });
+        while *cur < at.len() && at[*cur] <= a {
+            *cur += 1;
+        }
+        let p = *at.get(*cur)?;
+        Some((p + 2, t[a..p].to_string()))
+    })
 }
 
 /// `(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])` (and the `_` twin) -> `$1$2`.
-fn italic(s: &str, i: usize, m: u8) -> Option<(usize, String)> {
+fn italic_pass(s: &str, m: u8) -> String {
+    if !s.as_bytes().contains(&m) {
+        return s.to_string();
+    }
     let b = s.as_bytes();
-    let mut candidates: Vec<(String, usize)> = Vec::new();
-    if i == 0 {
-        candidates.push((String::new(), 0));
-    }
-    let c = s[i..].chars().next()?;
-    if !(c.is_ascii() && is_word(c as u8)) && c != char::from(m) {
-        candidates.push((c.to_string(), i + c.len_utf8()));
-    }
-    for (g1, star) in candidates {
-        if b.get(star) != Some(&m) {
-            continue;
-        }
-        let a = star + 1;
-        if s[a..].chars().next().is_none_or(is_js_space) {
-            continue;
-        }
-        let mut j = a;
-        while let Some(x) = s[j..].chars().next() {
-            let after = j + x.len_utf8();
-            if !is_js_space(x) && b.get(after) == Some(&m) {
-                let next = b.get(after + 1).copied();
-                if next.is_none_or(|n| !(is_word(n) || n == m)) {
-                    return Some((after + 1, format!("{g1}{}", &s[a..after])));
-                }
+    let mut next = NextByte::new(s, m);
+    let ok_after = |c: Option<&u8>| c.is_none_or(|n| !(is_word(*n) || *n == m));
+    replace_all(s, |t, i| {
+        let mut try_at = |g1: &str, star: usize| -> Option<(usize, String)> {
+            if b.get(star) != Some(&m) {
+                return None;
             }
-            if x == char::from(m) {
-                break;
+            let a = star + 1;
+            if t[a..].chars().next().is_none_or(is_js_space) {
+                return None;
             }
-            j = after;
+            let t1 = next.at(a)?;
+            // The content is `[^m]*?` then one non-space character, then the closing `m`: that
+            // character is the one before the first `m` after `a`, or that `m` itself.
+            if t1 > a
+                && t[..t1].chars().next_back().is_some_and(|c| !is_js_space(c))
+                && ok_after(b.get(t1 + 1))
+            {
+                return Some((t1 + 1, format!("{g1}{}", &t[a..t1])));
+            }
+            if b.get(t1 + 1) == Some(&m) && ok_after(b.get(t1 + 2)) {
+                return Some((t1 + 2, format!("{g1}{}", &t[a..=t1])));
+            }
+            None
+        };
+        if i == 0
+            && let Some(r) = try_at("", 0)
+        {
+            return Some(r);
         }
-    }
-    None
+        let c = t[i..].chars().next()?;
+        if (c.is_ascii() && is_word(c as u8)) || c == char::from(m) {
+            return None;
+        }
+        try_at(&c.to_string(), i + c.len_utf8())
+    })
 }
 
 /// What a note link shows: its text, else its target (the title, or the id).
@@ -294,15 +380,15 @@ pub fn strip_inline_markup(input: &str) -> String {
     }
     s = replace_all(&s, autolink);
     s = replace_all(&s, inline_html);
-    s = replace_all(&s, |t, i| bracket_form(t, i, true, true));
-    s = replace_all(&s, |t, i| bracket_form(t, i, true, false));
-    s = replace_all(&s, |t, i| bracket_form(t, i, false, true));
-    s = replace_all(&s, |t, i| bracket_form(t, i, false, false));
-    s = replace_all(&s, code_span);
+    s = bracket_form(&s, true, true);
+    s = bracket_form(&s, true, false);
+    s = bracket_form(&s, false, true);
+    s = bracket_form(&s, false, false);
+    s = code_spans(&s);
     s = replace_all(&s, strike);
-    s = replace_all(&s, bold);
-    s = replace_all(&s, |t, i| italic(t, i, b'*'));
-    s = replace_all(&s, |t, i| italic(t, i, b'_'));
+    s = bold_pass(&s);
+    s = italic_pass(&s, b'*');
+    s = italic_pass(&s, b'_');
     s = restore_escapes(&s, &esc);
     let words: Vec<&str> = s.split(is_js_space).filter(|w| !w.is_empty()).collect();
     words.join(" ")

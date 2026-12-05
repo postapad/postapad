@@ -2,6 +2,8 @@
 //! Each changes only the target bytes; everything else stays exact. An index that does not
 //! exist, or an op that has nothing to do, returns the input unchanged.
 
+use std::collections::HashSet;
+
 use super::checkboxes::find_checkboxes;
 use super::labels::find_label_matches;
 use crate::format::edit::{EditError, EditErrorReason};
@@ -91,6 +93,7 @@ fn writable_name(n: &str) -> bool {
 /// could have.
 fn bracket_texts(body: &str) -> Vec<&str> {
     let mut out: Vec<&str> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     let bytes = body.as_bytes();
     let mut i = 0;
     while let Some(off) = body[i..].find('[') {
@@ -102,7 +105,7 @@ fn bracket_texts(body: &str) -> Vec<&str> {
         {
             Some(n) if n > 0 && rest[n] == b']' => {
                 let text = &body[open + 1..open + 1 + n];
-                if !out.contains(&text) {
+                if seen.insert(text) {
                     out.push(text);
                 }
                 i = open + 1 + n + 1;
@@ -136,10 +139,14 @@ pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
     if matches.is_empty() {
         return unchanged();
     }
-    let mut next = body.to_string();
-    for m in matches.iter().rev() {
-        next.replace_range(m.from + 1..m.to - 1, to);
+    let mut next = String::with_capacity(body.len());
+    let mut at = 0;
+    for m in &matches {
+        next.push_str(&body[at..=m.from]);
+        next.push_str(to);
+        at = m.to - 1;
     }
+    next.push_str(&body[at..]);
     let before = find_label_matches(body, &bracket_texts(body));
     let after = find_label_matches(&next, &bracket_texts(&next));
     let (from_nfc, to_nfc) = (nfc(from), nfc(to));
