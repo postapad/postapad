@@ -6,6 +6,7 @@ import {
   FILENAME_FORBIDDEN_CHARS,
   WINDOWS_RESERVED_NAMES,
 } from "../format/constants";
+import { collisionKey } from "../format/filename";
 import { parseNote } from "../format/parse";
 import type {
   FrontmatterState,
@@ -15,6 +16,7 @@ import type {
   Ulid,
 } from "../format/types";
 import { isUlid } from "../format/ulid";
+import { utf8Length } from "../format/utf8";
 import { StorageError } from "./errors";
 
 /** Longest folder or attachment name, in UTF-8 bytes (common file system limit). */
@@ -29,10 +31,10 @@ export function normalizeId(id: string): Ulid {
   return id.toUpperCase() as Ulid;
 }
 
-/** Key for comparing folder and attachment names: NFC + case folding (FORMAT.md §5.3). */
-export function nameKey(name: string): string {
-  return name.normalize("NFC").toUpperCase().toLowerCase();
-}
+/** Key for comparing folder and attachment names: the same `collisionKey` as file names (FORMAT.md §5.3). */
+export const nameKey = collisionKey;
+
+export { utf8Length };
 
 /** Key of a whole group path: `nameKey` of each segment. */
 export function groupKey(path: GroupPath): string {
@@ -93,24 +95,6 @@ export function checkText(text: string): string {
     );
   }
   return text;
-}
-
-/** Number of UTF-8 bytes of a well-formed string. */
-export function utf8Length(text: string): number {
-  let n = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
-      const d = text.charCodeAt(i + 1);
-      if (d >= 0xdc00 && d <= 0xdfff) {
-        n += 4;
-        i++;
-      } else n += 3;
-    } else n += 3;
-  }
-  return n;
 }
 
 /** Text-derived summary fields (`NoteSummary`), from a read-only parse. */

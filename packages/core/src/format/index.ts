@@ -4,6 +4,7 @@ export * from "./lines";
 export * from "./parse";
 export * from "./edit";
 export * from "./ulid";
+export * from "./filename";
 export {
   formatYamlString,
   needsQuoting,

@@ -7,6 +7,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   MetadataEditError,
+  fileNameFor,
+  resolveCollision,
+  sanitizeTitle,
+  type FilenameStrategy,
   NOTE_KEYS,
   adoptNote,
   createNoteText,
@@ -80,10 +84,35 @@ interface ScalarCase {
   yaml: string;
 }
 
+interface SanitizeCase {
+  id: string;
+  title: string;
+  stem: string;
+}
+
+interface FilenameCase {
+  id: string;
+  strategy: FilenameStrategy;
+  input?: string;
+  meta?: { title: string; id: string; created: string };
+  name: string;
+}
+
+interface CollisionCase {
+  id: string;
+  name: string;
+  existing: string[];
+  own?: string;
+  result: string;
+}
+
 interface Manifest {
   parse: string[];
   edits: EditCase[];
   yamlScalars: ScalarCase[];
+  sanitize: SanitizeCase[];
+  filenames: FilenameCase[];
+  collisions: CollisionCase[];
 }
 
 const manifest = readJson<Manifest>("manifest.json");
@@ -215,6 +244,45 @@ describe("yamlScalars", () => {
       const note = parseNote(`---\n${yaml}\n---\n`);
       if (flow) expect(note.metadata.known.topics).toEqual([c.value.trim()].filter(Boolean));
       else expect(note.metadata.known.title).toBe(c.value);
+    });
+  }
+});
+
+describe("sanitize", () => {
+  for (const c of manifest.sanitize) {
+    it(`sanitize/${c.id}`, () => {
+      expect(sanitizeTitle(c.title)).toBe(c.stem);
+    });
+  }
+});
+
+describe("filenames", () => {
+  for (const c of manifest.filenames) {
+    it(`filenames/${c.id}`, () => {
+      if (c.input !== undefined) {
+        const note = parseNote(load(c.input).text);
+        expect(
+          fileNameFor(
+            {
+              title: displayTitle(note),
+              id: note.metadata.known.id ?? "",
+              created: note.metadata.known.created,
+            },
+            c.strategy,
+          ),
+        ).toBe(c.name);
+      } else {
+        const m = c.meta!;
+        expect(fileNameFor(m, c.strategy)).toBe(c.name);
+      }
+    });
+  }
+});
+
+describe("collisions", () => {
+  for (const c of manifest.collisions) {
+    it(`collisions/${c.id}`, () => {
+      expect(resolveCollision(c.name, c.existing, c.own)).toBe(c.result);
     });
   }
 });

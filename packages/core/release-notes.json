@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.5.0",
+    "date": "2026-12-05",
+    "en": "Works out note file names from titles: unsafe characters are replaced, long titles are shortened at a character boundary (Korean, emoji and accents stay whole), the four naming styles are supported, and duplicates get (2), (3) suffixes. No visible change in the app yet.",
+    "ko": "노트 제목으로 파일 이름을 만듭니다. 안전하지 않은 문자는 바꾸고, 긴 제목은 글자 단위로(한글, 이모지, 악센트 글자를 쪼개지 않고) 줄이며, 네 가지 이름 방식을 지원하고, 이름이 겹치면 (2), (3)을 붙입니다. 아직 앱에서 보이는 변화는 없습니다."
+  },
+  {
     "version": "0.4.1",
     "date": "2026-12-05",
     "en": "Metadata edits keep the spacing and comments around a changed value, new notes keep their text exactly as typed (no newline added), text with unusual spaces or characters is quoted safely, and very long metadata lines no longer slow reading down. No visible change in the app yet.",
