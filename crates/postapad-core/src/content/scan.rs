@@ -315,7 +315,7 @@ fn is_single_tag(s: &str) -> bool {
 }
 
 /// Opening fence of `s` (no indentation): the fence byte, its run length and the info string
-/// check of CommonMark (a backtick fence may not have a backtick in its info string).
+/// check of `CommonMark` (a backtick fence may not have a backtick in its info string).
 fn fence_open(s: &str) -> Option<(u8, usize)> {
     let c = *s.as_bytes().first()?;
     if c != b'`' && c != b'~' {
@@ -333,7 +333,7 @@ fn fence_open(s: &str) -> Option<(u8, usize)> {
     Some((c, n))
 }
 
-/// Closing fence `^(`{3,}|~{3,})[ \t]*$`: fence byte and run length.
+/// Closing fence ``^(`{3,}|~{3,})[ \t]*$``: fence byte and run length.
 fn fence_close(s: &str) -> Option<(u8, usize)> {
     let c = *s.as_bytes().first()?;
     if c != b'`' && c != b'~' {

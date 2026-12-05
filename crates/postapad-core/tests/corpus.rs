@@ -60,6 +60,7 @@ impl Runner {
     }
 }
 
+#[allow(clippy::needless_pass_by_value)] // call sites pass fresh values; references would only add noise
 fn eq<T: PartialEq + std::fmt::Debug>(what: &str, got: T, want: T) -> Check {
     if got == want {
         Ok(())
@@ -433,12 +434,19 @@ fn check_setremove(r: &Runner, file: &str) -> Check {
     Ok(())
 }
 
+// Corpus file names are lowercase by convention.
+fn has_md_extension(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+}
+
 fn md_files(dir: &Path, prefix: &str, out: &mut Vec<String>) {
     let mut names: Vec<String> = fs::read_dir(dir)
         .expect("read_dir")
-        .filter_map(|e| e.ok())
+        .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".md") && n != "README.md")
+        .filter(|n| has_md_extension(n) && n != "README.md")
         .collect();
     names.sort();
     out.extend(names.into_iter().map(|n| format!("{prefix}{n}")));

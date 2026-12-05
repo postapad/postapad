@@ -14,3 +14,15 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Justified exceptions to pedantic:
+# - too_many_lines: the parsers and serializers are single-pass state machines; splitting them would scatter
+#   one invariant over helpers that share a lot of mutable state.
+too_many_lines = "allow"
+# - many_single_char_names, similar_names: byte-level scanning code uses the conventional short names
+#   (i, j, c, s, n) and paired names (start/end, open/close) on purpose.
+many_single_char_names = "allow"
+similar_names = "allow"
+# - cast_possible_truncation: the cast values are byte offsets and counts bounded by the size of one note (or one
+#   archive entry, which is range-checked first), far below 4 GiB. The one cast of an untrusted ZIP size uses try_from.
+cast_possible_truncation = "allow"

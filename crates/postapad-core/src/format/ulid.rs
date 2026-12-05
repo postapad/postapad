@@ -35,7 +35,7 @@ pub fn ulid_time(id: &str) -> Option<u64> {
         return None;
     }
     let mut t = 0u64;
-    for c in id.as_bytes()[..TIME_LENGTH].iter() {
+    for c in &id.as_bytes()[..TIME_LENGTH] {
         let v = ULID_ALPHABET
             .iter()
             .position(|a| *a == c.to_ascii_uppercase())?;

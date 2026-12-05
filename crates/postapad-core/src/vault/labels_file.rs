@@ -4,7 +4,7 @@
 //! endings keep their exact bytes. Offsets are UTF-8 byte offsets.
 
 use std::collections::HashSet;
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -370,7 +370,9 @@ fn json_str(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
@@ -381,10 +383,10 @@ fn json_str(s: &str) -> String {
 fn canonical_entry(label: &LabelsFileLabel) -> String {
     let mut out = format!("{{ \"name\": {}", json_str(&label.name));
     if let Some(c) = &label.color {
-        out.push_str(&format!(", \"color\": {}", json_str(c)));
+        let _ = write!(out, ", \"color\": {}", json_str(c));
     }
     if let Some(s) = label.slot {
-        out.push_str(&format!(", \"slot\": {s}"));
+        let _ = write!(out, ", \"slot\": {s}");
     }
     out.push_str(" }");
     out
@@ -620,7 +622,7 @@ pub fn write_labels_file(
         });
     }
     let layout = array_layout(&p);
-    let mut out = String::from(&previous[..p.array.start + 1]);
+    let mut out = String::from(&previous[..=p.array.start]);
     out.push_str(&layout.lead);
     let mut prev_from: Option<usize> = None;
     for (i, l) in labels.iter().enumerate() {

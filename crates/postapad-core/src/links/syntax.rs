@@ -9,12 +9,12 @@ use super::{NoteLinkParts, NoteLinkTarget};
 use crate::format::lines::{is_whitespace, trim_whitespace};
 use crate::format::ulid::is_ulid;
 
-/// Deepest nesting of parentheses inside an unbracketed link destination (as CommonMark).
+/// Deepest nesting of parentheses inside an unbracketed link destination (as `CommonMark`).
 const MAX_DESTINATION_DEPTH: usize = 32;
 /// An autolink must lie within this many UTF-16 code units.
 const AUTOLINK_MAX_UNITS: usize = 4096;
 
-/// ASCII punctuation: the characters a backslash escapes (CommonMark).
+/// ASCII punctuation: the characters a backslash escapes (`CommonMark`).
 #[must_use]
 pub fn is_ascii_punctuation(c: u8) -> bool {
     matches!(c, b'!'..=b'/' | b':'..=b'@' | b'['..=b'`' | b'{'..=b'~')

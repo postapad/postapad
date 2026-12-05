@@ -127,10 +127,6 @@ fn url_link(
 /// markers) joined by `\n`, and each table row on its own with every `\|` read as `|` (GFM).
 /// Link reference definition lines are not inline text; they are returned separately.
 fn build_link_runs(lines: &[ScannedLine]) -> (Vec<Run>, Vec<UrlLink>) {
-    let mut runs = Vec::new();
-    let mut definitions = Vec::new();
-    let mut text = String::new();
-    let mut offsets: Vec<usize> = Vec::new();
     fn flush(runs: &mut Vec<Run>, text: &mut String, offsets: &mut Vec<usize>) {
         if !text.is_empty() {
             runs.push(Run {
@@ -141,6 +137,10 @@ fn build_link_runs(lines: &[ScannedLine]) -> (Vec<Run>, Vec<UrlLink>) {
         text.clear();
         offsets.clear();
     }
+    let mut runs = Vec::new();
+    let mut definitions = Vec::new();
+    let mut text = String::new();
+    let mut offsets: Vec<usize> = Vec::new();
     for l in lines {
         if l.kind == LineKind::Table {
             flush(&mut runs, &mut text, &mut offsets);

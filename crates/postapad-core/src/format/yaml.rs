@@ -7,6 +7,7 @@
 
 use std::cell::Cell;
 use std::collections::HashSet;
+use std::fmt::Write as _;
 
 use super::lines::{has_js_line_terminator, is_whitespace};
 
@@ -490,7 +491,9 @@ pub fn quote_yaml_string(value: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\u{c}' => out.push_str("\\f"),
             '\r' => out.push_str("\\r"),
-            c if is_escaped_char(c) => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if is_escaped_char(c) => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
@@ -638,7 +641,7 @@ fn read_double_quoted(s: &str, pos: usize) -> R<(String, usize)> {
                 return fail("bad escape in double-quoted scalar");
             }
             let cp = u32::from_str_radix(hex, 16).unwrap_or(u32::MAX);
-            if cp > 0x10ffff {
+            if cp > 0x0010_ffff {
                 return fail("bad code point in double-quoted scalar");
             }
             i += 2 + len;

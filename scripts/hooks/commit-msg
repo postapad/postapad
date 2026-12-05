@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rejects planning identifiers in commit messages. Enable once per clone:
+#   git config core.hooksPath scripts/hooks
+exec node "$(dirname "$0")/../check-commit-messages.mjs" --file "$1"

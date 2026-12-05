@@ -114,6 +114,8 @@ struct NextByte<'a> {
     s: &'a [u8],
     c: u8,
     from: usize,
+    // `None`: not searched yet; `Some(None)`: no further occurrence; `Some(Some(at))`: the last answer.
+    #[allow(clippy::option_option)]
     found: Option<Option<usize>>,
 }
 

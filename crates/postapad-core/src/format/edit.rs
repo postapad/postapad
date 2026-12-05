@@ -2,7 +2,7 @@
 //! regenerated: a change rewrites only the lines of the key it is about. Output never depends
 //! on the UI language.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 use super::constants::{
     DEFAULT_LINE_ENDING, DEFAULT_NOTE_COLOR, DEFAULT_NOTE_SHAPE, FORMAT_VERSION,
@@ -297,11 +297,7 @@ pub fn update_metadata(
         let eol = note.line_ending;
         let mut block = format!("{FRONTMATTER_DELIMITER}{eol}");
         for (k, v) in lines {
-            block.push_str(&format!(
-                "{}: {}{eol}",
-                k.as_str(),
-                v.as_deref().unwrap_or("")
-            ));
+            let _ = write!(block, "{}: {}{eol}", k.as_str(), v.as_deref().unwrap_or(""));
         }
         block.push_str(FRONTMATTER_DELIMITER);
         block.push_str(eol);
@@ -534,7 +530,7 @@ pub fn create_note_text(metadata: &Patch, body: &str) -> Result<String, EditErro
     for k in patch.keys() {
         let v = patch.get(k).and_then(Option::as_ref);
         if let Some(text) = format_metadata_value(k, v)? {
-            out.push_str(&format!("{}: {text}{DEFAULT_LINE_ENDING}", k.as_str()));
+            let _ = write!(out, "{}: {text}{DEFAULT_LINE_ENDING}", k.as_str());
         }
     }
     out.push_str(FRONTMATTER_DELIMITER);

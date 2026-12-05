@@ -215,7 +215,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
         "labels": labels_json,
         "lineEnding": eol_name(note.line_ending),
         "links": links_json,
-        "readOnly": note.read_only.map(|r| r.as_str()),
+        "readOnly": note.read_only.map(postapad_core::format::ReadOnlyReason::as_str),
         "roundTrip": serialize_note(src) == text,
         "segments": {
             "bom": utf16_len(&src.bom),

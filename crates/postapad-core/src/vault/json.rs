@@ -58,6 +58,8 @@ struct Reader<'a> {
 type R<T> = Result<T, JsonSyntaxError>;
 
 impl Reader<'_> {
+    // Kept as a method so every error site reads `self.fail(..)`.
+    #[allow(clippy::unused_self)]
     fn fail<T>(&self, message: &str, at: usize) -> R<T> {
         Err(JsonSyntaxError {
             message: format!("{message} at offset {at}"),

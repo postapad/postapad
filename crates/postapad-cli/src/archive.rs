@@ -193,9 +193,11 @@ impl Archive {
                 if e.compressed != file.size {
                     return Err(format!("{}: damaged ZIP entry (sizes differ)", file.path));
                 }
+                let truncated = || format!("{}: truncated ZIP entry", file.path);
+                let compressed = usize::try_from(e.compressed).map_err(|_| truncated())?;
                 let data = bytes
-                    .get(e.start..e.start + e.compressed as usize)
-                    .ok_or_else(|| format!("{}: truncated ZIP entry", file.path))?;
+                    .get(e.start..e.start + compressed)
+                    .ok_or_else(truncated)?;
                 if crc32(data) != e.crc {
                     return Err(format!("{}: ZIP checksum mismatch", file.path));
                 }
