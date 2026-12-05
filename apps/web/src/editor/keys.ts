@@ -55,6 +55,16 @@ export function labelSlotForKey(e: KeyLike, mac: boolean): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Chord that resolves / reopens the label at the caret (or flips a checklist box); also shown in the Labels menu. */
+export const RESOLVE_SHORTCUT = "Mod+Shift+Enter";
+
+/**
+ * Whether a keydown is the resolve chord. Like the label slots it is not gated on `isComposing`: a chord with
+ * Ctrl/Cmd is never text for the IME, and the handler commits the composition before editing (labels/run.ts).
+ */
+export const isResolveKey = (e: KeyLike, mac: boolean): boolean =>
+  matchShortcut(e, RESOLVE_SHORTCUT, mac);
+
 /** Composition-related keydown that must stay with the IME (no list continuation, no indent). */
 export const isImeKey = (e: Pick<KeyLike, "isComposing" | "keyCode">): boolean =>
   e.isComposing === true || e.keyCode === 229;

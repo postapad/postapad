@@ -1,0 +1,18 @@
+.cm-label-resolve {
+  padding: 2px;
+}
+.cm-label-resolve-btn {
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.2;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface, Canvas);
+  color: inherit;
+  cursor: pointer;
+}
+.cm-label-resolve-btn:hover,
+.cm-label-resolve-btn:focus-visible {
+  background: var(--chip, var(--border-strong));
+}

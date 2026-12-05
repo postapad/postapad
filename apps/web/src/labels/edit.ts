@@ -17,6 +17,24 @@ export function labelInsertEdit(view: string, sel: Sel, name: string): FormatEdi
   return { from: at, to: at, insert, selFrom: at + insert.length, selTo: at + insert.length };
 }
 
+/** The label whose extent (with its `~~` pair when resolved) touches the selection: that extent and its state. */
+export function labelAtCaret(
+  view: string,
+  sel: Sel,
+  names: readonly string[],
+): { from: number; to: number; resolved: boolean } | null {
+  const body = parseNote(view).source.body;
+  const start = view.length - body.length;
+  const lo = Math.min(sel.from, sel.to) - start;
+  const hi = Math.max(sel.from, sel.to) - start;
+  for (const m of findLabelMatches(body, names)) {
+    const a = m.wrap?.from ?? m.from;
+    const b = m.wrap?.to ?? m.to;
+    if (a <= hi && b >= lo) return { from: start + a, to: start + b, resolved: m.resolved };
+  }
+  return null;
+}
+
 /**
  * Resolve the open label under the selection, or unresolve the resolved one. The target is the first label whose
  * extent (with its `~~` pair when resolved) touches the selection. Null when there is none or the change is not

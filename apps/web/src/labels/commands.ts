@@ -3,6 +3,7 @@
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { getActiveEditor } from "../editor/commands";
+import { RESOLVE_SHORTCUT } from "../editor/keys";
 import { MAX_SLOTS, slotLabel } from "./defs";
 import { runLabelInsert, runLabelToggle } from "./run";
 import { setLabelsDialogOpen } from "./ui";
@@ -36,6 +37,8 @@ export function registerLabelCommands(): void {
   registerCommand({
     id: "label.toggleResolved",
     title: () => t("cmd.label.toggleResolved", "Resolve or reopen label at cursor"),
+    shortcut: RESOLVE_SHORTCUT,
+    displayOnly: true,
     enabled: () => !!getActiveEditor(),
     run: () => {
       const ed = getActiveEditor();

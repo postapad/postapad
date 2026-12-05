@@ -11,8 +11,15 @@ import {
 } from "./formatting";
 import { formatExit } from "./full/edit-rules";
 import { indentEdit } from "./indent";
-import { TAB_SIZE, formatForKey, isIndentKey, isPlainEnter, labelSlotForKey } from "./keys";
-import { runLabelInsert } from "../labels/run";
+import {
+  TAB_SIZE,
+  formatForKey,
+  isIndentKey,
+  isPlainEnter,
+  isResolveKey,
+  labelSlotForKey,
+} from "./keys";
+import { runLabelInsert, runLabelToggle } from "../labels/run";
 
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
@@ -67,6 +74,13 @@ export function createTypingKeyHandler(
       e.preventDefault();
       e.stopPropagation();
       void runLabelInsert(ed, slot);
+      return;
+    }
+
+    if (isResolveKey(e, opts.mac())) {
+      e.preventDefault();
+      e.stopPropagation();
+      void runLabelToggle(ed);
       return;
     }
 

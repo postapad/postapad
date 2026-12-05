@@ -155,3 +155,104 @@ test("the label dialog adds, renames, recolors and reorders; notes are not rewri
   await page.keyboard.press("Control+Shift+Digit1");
   expect(await value(page)).toContain("[나중에]");
 });
+
+const resolveBtn = (page: Page) => page.locator(".cm-label-resolve-btn");
+
+test("Ctrl+Shift+Enter resolves and reopens the label at the caret; one undo each", async ({
+  page,
+}) => {
+  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급]한글 뒤\n";
+  await setValue(page, text);
+  await select(page, text.indexOf("[긴급]") + 2);
+  await content(page).focus();
+  await page.keyboard.press("Control+Shift+Enter");
+  const resolved = text.replace("[긴급]", "~~[긴급]~~");
+  expect(await value(page)).toBe(resolved);
+  await page.keyboard.press("Control+Shift+Enter");
+  expect(await value(page)).toBe(text);
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await value(page)).toBe(resolved);
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await value(page)).toBe(text);
+});
+
+test("the same chord flips the checkbox of a task line without a label under the caret", async ({
+  page,
+}) => {
+  const text = "---\nid: 01J0000000000000000000000\n---\n- [ ] 할 일 [긴급]\n";
+  await setValue(page, text);
+  await select(page, text.indexOf("할 일"));
+  await content(page).focus();
+  await page.keyboard.press("Control+Shift+Enter");
+  expect(await value(page)).toBe(text.replace("[ ]", "[x]"));
+  await page.keyboard.press("Control+Shift+Enter");
+  expect(await value(page)).toBe(text);
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await value(page)).toBe(text.replace("[ ]", "[x]"));
+});
+
+test("a Resolve / Reopen button appears next to the label at the caret and toggles it", async ({
+  page,
+}) => {
+  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급]한글 뒤\n";
+  await setValue(page, text);
+  await select(page, text.indexOf("한글"));
+  await content(page).focus();
+  await select(page, text.indexOf("[긴급]") + 2);
+  await expect(resolveBtn(page)).toHaveText("Resolve");
+  await resolveBtn(page).click();
+  const resolved = text.replace("[긴급]", "~~[긴급]~~");
+  expect(await value(page)).toBe(resolved);
+  await expect(resolveBtn(page)).toHaveText("Reopen");
+  await resolveBtn(page).click();
+  expect(await value(page)).toBe(text);
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await value(page)).toBe(resolved);
+  await select(page, resolved.indexOf("뒤"));
+  await expect(resolveBtn(page)).toHaveCount(0);
+});
+
+test("the button is hidden and nothing is edited while composing; the commit runs the chord", async ({
+  page,
+}) => {
+  const text = "---\nid: 01J0000000000000000000000\n---\n[긴급]\n";
+  await setValue(page, text);
+  await content(page).focus();
+  await select(page, text.indexOf("[긴급]") + 2);
+  await expect(resolveBtn(page)).toHaveCount(1);
+  await page.evaluate(() =>
+    document
+      .querySelector(".editor-host .cm-content")!
+      .dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" })),
+  );
+  await page.keyboard.press("Control+Shift+Enter");
+  expect(await value(page)).toBe(text);
+  await page.evaluate(() =>
+    document
+      .querySelector(".editor-host .cm-content")!
+      .dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" })),
+  );
+  await expect.poll(() => value(page)).toBe(text.replace("[긴급]", "~~[긴급]~~"));
+});
+
+test("real IME composition (Chromium) right before a label: the chord commits the syllable, then resolves", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "IME events are driven through the DevTools protocol");
+  const text = "---\nid: 01J0000000000000000000000\n---\n[긴급]\n";
+  await setValue(page, text);
+  await content(page).focus();
+  await select(page, text.indexOf("[긴급]"));
+  const cdp = await page.context().newCDPSession(page);
+  for (const step of ["ㅎ", "하", "한"])
+    await cdp.send("Input.imeSetComposition", {
+      text: step,
+      selectionStart: step.length,
+      selectionEnd: step.length,
+    });
+  await page.keyboard.press("Control+Shift+Enter");
+  await expect
+    .poll(() => value(page))
+    .toBe("---\nid: 01J0000000000000000000000\n---\n한~~[긴급]~~\n");
+});

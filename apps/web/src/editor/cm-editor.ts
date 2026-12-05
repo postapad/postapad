@@ -27,6 +27,8 @@ import {
   type PreviewCtx,
 } from "./cm-extensions";
 import type { LabelStyle } from "./live-preview";
+import { labelResolveButton } from "../labels/resolve-button";
+import { runLabelToggle } from "../labels/run";
 import { lockFilter, prefixReplace } from "./prefix-lock";
 import {
   docText,
@@ -64,6 +66,10 @@ export class CmEditor implements EditorAdapter {
   private readonly modeComp = new Compartment();
   private readonly readOnlyComp = new Compartment();
   private readonly labelComp = new Compartment();
+  private readonly resolveButton = labelResolveButton({
+    composing: () => this.ctx.composing || this.view?.composing === true,
+    run: () => void runLabelToggle(this),
+  });
   private mode: EditorMode;
   private codeMode = false;
   private readOnly = false;
@@ -112,9 +118,17 @@ export class CmEditor implements EditorAdapter {
     // Code mode draws no Markdown whatever the mode (code-mode.css reduces the syntax classes to plain text).
     if (this.codeMode) return [EditorView.editorAttributes.of({ class: "cm-code-mode" })];
     if (mode === "formatted")
-      return [this.preview, EditorView.editorAttributes.of({ class: "cm-formatted" })];
+      return [
+        this.preview,
+        this.resolveButton,
+        EditorView.editorAttributes.of({ class: "cm-formatted" }),
+      ];
     if (mode === "full")
-      return [fullModeExtensions(this.full, this.opts.onOpenLink), this.editRules];
+      return [
+        fullModeExtensions(this.full, this.opts.onOpenLink),
+        this.editRules,
+        this.resolveButton,
+      ];
     return [];
   }
 

@@ -153,7 +153,7 @@ export const refreshEffect = StateEffect.define<null>();
 const focusEffect = StateEffect.define<boolean>();
 
 /** Whether the view has focus, as editor state (so the preview field can depend on it). */
-const focusField = StateField.define<boolean>({
+export const focusField = StateField.define<boolean>({
   create: () => false,
   update: (v, tr) => {
     for (const e of tr.effects) if (e.is(focusEffect)) v = e.value;

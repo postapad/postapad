@@ -8,9 +8,9 @@ import {
   renameLabel,
   slotLabel,
 } from "../src/labels/defs";
-import { labelInsertEdit, labelToggleEdit } from "../src/labels/edit";
+import { labelAtCaret, labelInsertEdit, labelToggleEdit } from "../src/labels/edit";
 import { computeLivePreview } from "../src/editor/live-preview";
-import { labelSlotForKey } from "../src/editor/keys";
+import { isResolveKey, labelSlotForKey } from "../src/editor/keys";
 import type { LabelDef } from "@postapad/core";
 
 const defs: LabelDef[] = [
@@ -115,5 +115,40 @@ describe("label chord", () => {
     expect(labelSlotForKey(ev({ altKey: true }), false)).toBeNull();
     expect(labelSlotForKey(ev({ ctrlKey: false, metaKey: true }), false)).toBeNull();
     expect(labelSlotForKey(ev({ ctrlKey: false, metaKey: true }), true)).toBe(1);
+  });
+});
+
+describe("resolve chord and caret lookup", () => {
+  const ev = (o: Partial<KeyboardEvent>) =>
+    ({
+      key: "Enter",
+      code: "Enter",
+      altKey: false,
+      shiftKey: true,
+      ctrlKey: true,
+      metaKey: false,
+      ...o,
+    }) as KeyboardEvent;
+  it("is Ctrl/Cmd+Shift+Enter, also while an IME reports Process", () => {
+    expect(isResolveKey(ev({}), false)).toBe(true);
+    expect(isResolveKey(ev({ key: "Process", isComposing: true, keyCode: 229 }), false)).toBe(true);
+    expect(isResolveKey(ev({ shiftKey: false }), false)).toBe(false);
+    expect(isResolveKey(ev({ altKey: true }), false)).toBe(false);
+    expect(isResolveKey(ev({ ctrlKey: false, metaKey: true }), true)).toBe(true);
+  });
+  it("finds the label and its extent next to the caret, resolved or not", () => {
+    const text = "앞 [긴급] 뒤 ~~[중요]~~";
+    expect(labelAtCaret(text, { from: 4, to: 4 }, names)).toEqual({
+      from: 2,
+      to: 6,
+      resolved: false,
+    });
+    const at = text.indexOf("[중요]") + 2;
+    expect(labelAtCaret(text, { from: at, to: at }, names)).toEqual({
+      from: text.indexOf("~~"),
+      to: text.length,
+      resolved: true,
+    });
+    expect(labelAtCaret(text, { from: 7, to: 7 }, names)).toBeNull();
   });
 });

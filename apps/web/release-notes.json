@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2026-12-05",
+    "en": "Labels can be resolved from the keyboard: press Ctrl+Shift+Enter (Cmd+Shift+Enter on Mac) with the cursor on a label to strike it through, and again to reopen it. When the cursor is on a checklist line without a label, the same key flips the checkbox. A small Resolve (or Reopen) button also appears next to the label under the cursor in the formatted and WYSIWYG views. Both are also in the Labels menu and the command palette.",
+    "ko": "라벨을 키보드로 해결할 수 있습니다. 커서를 라벨에 두고 Ctrl+Shift+Enter(Mac은 Cmd+Shift+Enter)를 누르면 취소선이 그어지고, 다시 누르면 다시 열립니다. 라벨이 없는 체크리스트 줄에서는 같은 키가 체크박스를 켜고 끕니다. 서식 보기와 위지윅 보기에서는 커서가 있는 라벨 옆에 작은 해결(또는 다시 열기) 버튼도 나타납니다. 둘 다 라벨 메뉴와 명령 팔레트에서도 쓸 수 있습니다."
+  },
+  {
     "version": "0.37.1",
     "date": "2026-12-05",
     "en": "WYSIWYG editing: a quote now reads as one block, including the line the caret is on, which used to lose its bar. Inline code and fenced code inside quotes render as code with the quote markers and fences hidden, and the inline-code button and shortcut work on text inside a quote and keep the \"> \" markers.",
