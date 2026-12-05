@@ -45,7 +45,7 @@ export function findHeadings(body: string): Heading[] {
       .replace(/\r$/, "");
     const f = FENCE.exec(line);
     if (fence) {
-      if (f && f[1]![0] === fence.ch && f[1]!.length >= fence.len && line.trim() === f[1])
+      if (f && f[1]!.startsWith(fence.ch) && f[1]!.length >= fence.len && line.trim() === f[1])
         fence = null;
     } else if (f) {
       fence = { ch: f[1]![0]!, len: f[1]!.length };

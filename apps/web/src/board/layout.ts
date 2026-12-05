@@ -87,11 +87,7 @@ export function bringToFront(
   at: { x: number; y: number },
 ): Positions {
   const cur = stored[id];
-  if (
-    cur &&
-    cur.z === topZ(stored) &&
-    Object.values(stored).filter((p) => p.z === cur.z).length === 1
-  )
+  if (cur?.z === topZ(stored) && Object.values(stored).filter((p) => p.z === cur.z).length === 1)
     return stored;
   const z = topZ(stored) + 1;
   const next = { ...stored, [id]: { ...cur, x: cur?.x ?? at.x, y: cur?.y ?? at.y, z } };
@@ -253,7 +249,7 @@ export function pruneMissing(stored: Positions, existing: ReadonlySet<string>): 
   for (const id of Object.keys(stored)) {
     if (existing.has(id)) continue;
     out ??= { ...stored };
-    delete out[id];
+    Reflect.deleteProperty(out, id);
   }
   return out ?? stored;
 }

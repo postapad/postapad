@@ -155,7 +155,7 @@ export function BoardPane() {
   const shown = isBoardVisible() && available;
   const state = useNotes();
   const store = positionStore();
-  useTick(store.subscribe);
+  useTick((fn) => store.subscribe(fn));
   const [, bumpText] = useState(0);
   const [area, setArea] = useState<Area | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);

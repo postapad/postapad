@@ -69,12 +69,10 @@ export function diffLines(before: string, after: string, maxEdits = DEFAULT_MAX_
   const lines: DiffLine[] = a.slice(0, head).map((text) => ({ kind: "same", text }));
   let middle = myers(midA, midB, maxEdits);
   const coarse = middle === null;
-  if (middle === null) {
-    middle = [
-      ...midA.map((text): DiffLine => ({ kind: "del", text })),
-      ...midB.map((text): DiffLine => ({ kind: "add", text })),
-    ];
-  }
+  middle ??= [
+    ...midA.map((text): DiffLine => ({ kind: "del", text })),
+    ...midB.map((text): DiffLine => ({ kind: "add", text })),
+  ];
   lines.push(...middle);
   for (const text of a.slice(a.length - tail)) lines.push({ kind: "same", text });
   let added = 0;

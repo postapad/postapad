@@ -7,7 +7,7 @@ import { listMenus, menuEntries, shortcutSpecs } from "../commands/registry";
 import { setShortcutsOpen, useShortcutsOpen } from "../commands/ui";
 
 /** Keys inside a table cell of the WYSIWYG view (handled by the table, not commands: table-widget.ts). */
-const tableKeys = (): Array<[string, string[]]> => [
+const tableKeys = (): [string, string[]][] => [
   [t("dialog.shortcuts.table.next", "Next cell (adds a row after the last cell)"), ["Tab"]],
   [t("dialog.shortcuts.table.previous", "Previous cell"), ["Shift+Tab"]],
   [t("dialog.shortcuts.table.down", "Cell below"), ["Enter", "ArrowDown"]],

@@ -13,7 +13,7 @@ export const isUlid = (s: string): boolean => ULID.test(s);
 const same = (a: string, b: string): boolean => a.normalize("NFC") === b.normalize("NFC");
 
 /** The note links of a text (its body; none in a code note) with their offsets in `text`. */
-export function linksOf(text: string): Array<NoteLink & { table: boolean }> {
+export function linksOf(text: string): (NoteLink & { table: boolean })[] {
   if (!text.includes("[[")) return [];
   const body = markdownBodyOf(text);
   const start = text.length - body.length;
@@ -106,7 +106,7 @@ export function idLinkFor(link: TitleLink, id: string): string {
  */
 export function convertEdit(
   text: string,
-  items: ReadonlyArray<{ link: TitleLink; id: string }>,
+  items: readonly { link: TitleLink; id: string }[],
   caret: number,
 ): FormatEdit | null {
   if (items.length === 0) return null;

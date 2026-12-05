@@ -48,7 +48,8 @@ export function installShortcutLayer(win: Window = window): () => void {
     // Safari fires compositionend before the committing keydown: nothing left to wait for.
     if (!composition.composing) {
       deferred = { id, timer: null };
-      return runDeferred();
+      runDeferred();
+      return;
     }
     deferred = { id, timer: setTimeout(() => (deferred = null), COMMIT_WAIT_MS) };
   };

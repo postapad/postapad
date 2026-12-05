@@ -114,7 +114,7 @@ export function toggleCheckboxChanges(
   }
   if (!stamped) return [state];
   const changes = [state, stamped];
-  const want = { state: checking, at: checking ? (at as string) : null };
+  const want = { state: checking, at: checking ? at! : null };
   const ok = readsBack(
     snapshot(body, labelSet),
     snapshot(applyChanges(body, changes), labelSet),

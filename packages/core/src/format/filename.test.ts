@@ -18,7 +18,7 @@ const ID = "01JFE0A1B2C3D4E5F6G7H8J9KM";
 describe("sanitizeTitle", () => {
   it("fits about 33 Korean syllables in 100 bytes", () => {
     const out = sanitizeTitle("가".repeat(50));
-    expect([...out]).toHaveLength(33);
+    expect(Array.from(out)).toHaveLength(33);
     expect(utf8Length(out)).toBe(99);
   });
   it("drops an emoji ZWJ family whole", () => {

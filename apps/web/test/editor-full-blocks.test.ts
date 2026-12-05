@@ -164,7 +164,9 @@ describe("code inside quotes", () => {
     const cut = new Array<boolean>(text.length).fill(false);
     for (const s of computeFullPreview(text))
       if (s.type === "hide") for (let i = s.from; i < s.to; i++) cut[i] = true;
-    return [...text].filter((_, i) => !cut[i]).join("");
+    return Array.from(text)
+      .filter((_, i) => !cut[i])
+      .join("");
   };
 
   it("hides the quote markers and the fences of a quoted code block", () => {

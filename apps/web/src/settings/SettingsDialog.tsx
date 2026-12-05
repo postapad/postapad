@@ -88,7 +88,7 @@ function SelectRow<T extends string | number>(p: SelectProps<T>) {
         value={String(p.value)}
         disabled={p.disabled}
         onChange={(e) => {
-          const raw = (e.currentTarget as HTMLSelectElement).value;
+          const raw = e.currentTarget.value;
           const hit = p.options.find((o) => String(o) === raw);
           if (hit !== undefined) p.onPick(hit);
         }}
@@ -164,9 +164,7 @@ export function SettingsDialog() {
                 data-testid="settings-contrast"
                 type="checkbox"
                 checked={s.highContrast}
-                onChange={(e) =>
-                  void setSettings({ highContrast: (e.currentTarget as HTMLInputElement).checked })
-                }
+                onChange={(e) => void setSettings({ highContrast: e.currentTarget.checked })}
               />
             </div>
             <SelectRow
@@ -238,9 +236,7 @@ export function SettingsDialog() {
                 type="checkbox"
                 aria-describedby="settings-stamps-note"
                 checked={s.resolveStamps}
-                onChange={(e) =>
-                  void setSettings({ resolveStamps: (e.currentTarget as HTMLInputElement).checked })
-                }
+                onChange={(e) => void setSettings({ resolveStamps: e.currentTarget.checked })}
               />
             </div>
             <p id="settings-stamps-note" class="dialog-note settings-note">
@@ -261,7 +257,7 @@ export function SettingsDialog() {
                 checked={s.revisionHistory}
                 onChange={(e) =>
                   void setSettings({
-                    revisionHistory: (e.currentTarget as HTMLInputElement).checked,
+                    revisionHistory: e.currentTarget.checked,
                   })
                 }
               />
@@ -286,9 +282,7 @@ export function SettingsDialog() {
                 type="checkbox"
                 aria-describedby="settings-link-preview-note"
                 checked={s.linkPreview}
-                onChange={(e) =>
-                  void setSettings({ linkPreview: (e.currentTarget as HTMLInputElement).checked })
-                }
+                onChange={(e) => void setSettings({ linkPreview: e.currentTarget.checked })}
               />
             </div>
             <p id="settings-link-preview-note" class="settings-note">
@@ -305,9 +299,7 @@ export function SettingsDialog() {
                 type="checkbox"
                 aria-describedby="settings-embeds-note"
                 checked={s.embeds}
-                onChange={(e) =>
-                  void setSettings({ embeds: (e.currentTarget as HTMLInputElement).checked })
-                }
+                onChange={(e) => void setSettings({ embeds: e.currentTarget.checked })}
               />
             </div>
             <p id="settings-embeds-note" class="settings-note">

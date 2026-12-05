@@ -94,7 +94,7 @@ export function deletionFilter(composing: () => boolean, field: FullField): Exte
       tr.isUserEvent("delete") || (tr.isUserEvent("input") && !tr.isUserEvent("input.format"));
     if (!user || tr.startState.selection.ranges.length > 1) return tr;
     const changes: TextChange[] = [];
-    let deletes = false;
+    let deletes = false as boolean;
     tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
       changes.push({ from: fromA, to: toA, insert: inserted.toString() });
       if (toA > fromA) deletes = true;
@@ -167,7 +167,7 @@ export function deleteKeySpec(
   const text = viewText(state);
   const pos = sel.main.head;
   // A link drawn as its target's title is one unit: the key next to it removes the whole link.
-  let chip: Span | null = null;
+  let chip = null as Span | null;
   state.field(field, false)?.deco.between(pos - 1, pos + 1, (f, t, d) => {
     if (
       (d.spec as { widget?: unknown }).widget instanceof LinkTitleWidget &&
@@ -177,7 +177,7 @@ export function deleteKeySpec(
   });
   if (chip)
     return {
-      changes: { from: (chip as Span).from, to: (chip as Span).to, insert: "" },
+      changes: { from: chip.from, to: chip.to, insert: "" },
       userEvent: forward ? "delete.forward" : "delete.backward",
       scrollIntoView: true,
     };

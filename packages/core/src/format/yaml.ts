@@ -93,13 +93,14 @@ const CORE_NAN = /^\.(?:nan|NaN|NAN)$/;
 /** Resolves a plain scalar with the YAML 1.2 core schema (§3.2). */
 export function resolvePlain(text: string): YamlScalarValue {
   if (CORE_NULL.test(text)) return { type: "null" };
-  if (CORE_BOOL.test(text)) return { type: "bool", value: text[0] === "t" || text[0] === "T" };
+  if (CORE_BOOL.test(text))
+    return { type: "bool", value: text.startsWith("t") || text.startsWith("T") };
   if (CORE_INT_DEC.test(text)) return { type: "int", value: Number.parseInt(text, 10) };
   if (CORE_INT_OCT.test(text)) return { type: "int", value: Number.parseInt(text.slice(2), 8) };
   if (CORE_INT_HEX.test(text)) return { type: "int", value: Number.parseInt(text.slice(2), 16) };
   if (CORE_FLOAT.test(text)) return { type: "float", value: Number.parseFloat(text) };
   if (CORE_INF.test(text)) {
-    return { type: "float", value: text[0] === "-" ? -Infinity : Infinity };
+    return { type: "float", value: text.startsWith("-") ? -Infinity : Infinity };
   }
   if (CORE_NAN.test(text)) return { type: "float", value: Number.NaN };
   return { type: "str", value: text };
@@ -207,8 +208,8 @@ function classify(raw: string): Classified {
   const rest = raw.slice(indent);
   const trimmed = rest.replace(/^[ \t]+/, "");
   if (trimmed === "") return { kind: "blank", indent, content: "" };
-  if (trimmed[0] === "#") return { kind: "comment", indent, content: trimmed };
-  if (rest[0] === "\t") fail("tab used for indentation");
+  if (trimmed.startsWith("#")) return { kind: "comment", indent, content: trimmed };
+  if (rest.startsWith("\t")) fail("tab used for indentation");
   return { kind: "content", indent, content: rest };
 }
 
@@ -253,7 +254,7 @@ function readDoubleQuoted(s: string, pos: number): { text: string; end: number }
   let out = "";
   let i = pos + 1;
   while (i < s.length) {
-    const c = s[i] as string;
+    const c = s[i]!;
     if (c === '"') return { text: out, end: i + 1 };
     if (c === "\\") {
       const e = s[i + 1];
@@ -283,7 +284,7 @@ function readDoubleQuoted(s: string, pos: number): { text: string; end: number }
         P: "\u2029",
       };
       if (e !== undefined && e in simple) {
-        out += simple[e];
+        out += simple[e]!;
         i += 2;
         continue;
       }
@@ -325,7 +326,7 @@ function readSingleQuoted(s: string, pos: number): { text: string; end: number }
   let out = "";
   let i = pos + 1;
   while (i < s.length) {
-    const c = s[i] as string;
+    const c = s[i]!;
     if (c === "'") {
       if (s[i + 1] === "'") {
         out += "'";
@@ -362,7 +363,7 @@ function foldLineBreak(s: string, i: number, set: (out: string) => void, out: st
 /** After a flow value: only whitespace and comments may follow. */
 function checkTrailing(s: string, end: number): void {
   const parts = s.slice(end).split("\n");
-  const first = parts[0] as string;
+  const first = parts[0]!;
   if (!/^[ \t]*$/.test(first) && !/^[ \t]+#/.test(first)) fail("text after value");
   for (const p of parts.slice(1)) {
     if (!/^[ \t]*(?:#.*)?$/.test(p)) fail("text after value");
@@ -391,7 +392,7 @@ class FlowReader {
       const c = s[this.i];
       if (c === " " || c === "\t" || c === "\n") {
         this.i++;
-      } else if (c === "#" && (this.i === 0 || /[ \t\n]/.test(s[this.i - 1] as string))) {
+      } else if (c === "#" && (this.i === 0 || /[ \t\n]/.test(s[this.i - 1]!))) {
         while (this.i < s.length && s[this.i] !== "\n") this.i++;
       } else {
         return;
@@ -420,7 +421,7 @@ class FlowReader {
       // properties must not recurse once per property.
       for (;;) {
         const k = s[this.i];
-        while (this.i < s.length && !/[ \t\n,[\]{}]/.test(s[this.i] as string)) this.i++;
+        while (this.i < s.length && !/[ \t\n,[\]{}]/.test(s[this.i]!)) this.i++;
         if (k === "*") return { kind: "opaque" };
         this.skip();
         const n = s[this.i];
@@ -632,11 +633,11 @@ function parseValue(
 ): YamlNode {
   endsInKeep = false;
   const s = inline.replace(/^[ \t]+/, "");
-  if (s === "" || s[0] === "#") {
+  if (s === "" || s.startsWith("#")) {
     if (s !== "" && inline === s) fail("comment without preceding space");
     return parseBlockNode(cont, parentIndent, depth);
   }
-  const c = s[0] as string;
+  const c = s[0]!;
   if (c === "|" || c === ">") return parseBlockScalar(s, cont, parentIndent);
   if (c === "&" || c === "!" || c === "*") {
     // Anchors, tags and aliases are valid YAML but not interpreted here.
@@ -648,7 +649,7 @@ function parseValue(
     const spanned = (end: number): void => {
       let start = s.length + 1;
       let n = 0;
-      while (n < cont.length && start < end) start += (cont[n++] as string).length + 1;
+      while (n < cont.length && start < end) start += cont[n++]!.length + 1;
       requireDeeper(cont.slice(0, n), parentIndent);
     };
     if (c === '"' || c === "'") {
@@ -667,7 +668,7 @@ function parseValue(
 }
 
 function parsePlain(first: string, cont: readonly string[], parentIndent: number): YamlNode {
-  const c = first[0] as string;
+  const c = first[0]!;
   if (/[,[\]{}#|>'"%@`]/.test(c)) fail("plain scalar starts with an indicator");
   if ((c === "-" || c === "?" || c === ":") && (first.length === 1 || isWs(first[1]))) {
     fail("unexpected indicator");
@@ -683,7 +684,7 @@ function parsePlain(first: string, cont: readonly string[], parentIndent: number
   };
   take(first);
   let empties = 0;
-  let out = parts[0] as string;
+  let out = parts[0]!;
   for (const raw of cont) {
     if (/^[ \t]*$/.test(raw)) {
       empties++;
@@ -692,7 +693,7 @@ function parsePlain(first: string, cont: readonly string[], parentIndent: number
     let n = 0;
     while (raw.charCodeAt(n) === 0x20) n++;
     const t = raw.replace(/^[ \t]+/, "");
-    if (t[0] === "#") {
+    if (t.startsWith("#")) {
       ended = true;
       empties = 0;
       continue;
@@ -700,7 +701,7 @@ function parsePlain(first: string, cont: readonly string[], parentIndent: number
     if (n <= parentIndent || ended) fail("unexpected text after plain scalar");
     parts.length = 0;
     take(t);
-    out += (empties > 0 ? "\n".repeat(empties) : " ") + (parts[0] as string);
+    out += (empties > 0 ? "\n".repeat(empties) : " ") + parts[0]!;
     empties = 0;
   }
   return { kind: "scalar", style: "plain", text: out };
@@ -770,7 +771,7 @@ function parseBlockNode(cont: readonly string[], parentIndent: number, depth: nu
   const cls = cont.map(classify);
   const idx = cls.findIndex((l) => l.kind === "content");
   if (idx < 0) return { kind: "scalar", style: "plain", text: "" };
-  const first = cls[idx] as Classified;
+  const first = cls[idx]!;
   if (first.indent < parentIndent) fail("line not indented enough");
   if (isSeqItem(first.content)) {
     return parseBlockSeq(cont.slice(idx), first.indent, nested(depth));
@@ -808,7 +809,7 @@ function parseItem(
   depth: number,
 ): YamlNode {
   const s = inline.replace(/^[ \t]+/, "");
-  if (s === "" || s[0] === "#") return parseValue(inline, lines, indent, depth);
+  if (s === "" || s.startsWith("#")) return parseValue(inline, lines, indent, depth);
   // Column of the item content (a tab after `-` counts as one column).
   const col = indent + 1 + (inline.length - s.length);
   const synthetic = [" ".repeat(col) + s, ...lines];
@@ -862,7 +863,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
     const seen = new Set<string>();
     let i = 0;
     while (i < lines.length) {
-      const t = lines[i] as string;
+      const t = lines[i]!;
       const cl = classify(t);
       if (cl.kind !== "content") {
         i++;
@@ -876,11 +877,11 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
       seen.add(kl.key);
       let last = i;
       for (let j = i + 1; j < lines.length; j++) {
-        const u = lines[j] as string;
-        if (/^[ \t]*$/.test(u) || u[0] === "#") continue;
+        const u = lines[j]!;
+        if (/^[ \t]*$/.test(u) || u.startsWith("#")) continue;
         // "Starts with `-`" is read as a block list item (`-` + space/tab/end), as the
         // rule's own example says; `-key: x` is a new top-level key, not a list item.
-        if (u[0] === " " || u[0] === "\t" || isSeqItem(u)) {
+        if (u.startsWith(" ") || u.startsWith("\t") || isSeqItem(u)) {
           last = j;
           continue;
         }
@@ -892,7 +893,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
       // without them (they are content in a block scalar, so those keep them). This
       // keeps comments when a key is removed or a key is inserted above them.
       let end = last;
-      while (end > i && /^[ \t]*(?:#.*)?$/.test(lines[end] as string)) end--;
+      while (end > i && /^[ \t]*(?:#.*)?$/.test(lines[end]!)) end--;
       if (end < last) {
         try {
           const trimmed = parseValue(kl.rest, lines.slice(i + 1, end + 1), 0, 0);
@@ -912,7 +913,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
       let trailingBlank = 0;
       if (keep) {
         let k = last + 1;
-        while (k < lines.length && /^[ \t]*$/.test(lines[k] as string)) k++;
+        while (k < lines.length && /^[ \t]*$/.test(lines[k]!)) k++;
         if (k > last + 1) {
           try {
             value = parseValue(kl.rest, lines.slice(i + 1, k), 0, 0);
@@ -956,7 +957,7 @@ export function trailingCommentStart(rest: string): number {
   // Last character before `i` that is not whitespace (outside quotes).
   let prev = "";
   for (; i < rest.length; i++) {
-    const c = rest[i] as string;
+    const c = rest[i]!;
     if (quote === '"') {
       if (c === "\\") i++;
       else if (c === '"') {

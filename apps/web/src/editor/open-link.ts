@@ -41,7 +41,7 @@ export function openLink(hit: LinkHit): void {
             .then((rec) => {
               if (!rec) showToast(t("link.missing", "No note matches this link."), undefined, 4000);
             })
-            .catch((err) => {
+            .catch((err: unknown) => {
               console.warn("restore from a link failed", err);
               showToast(
                 t("link.restoreFailed", "The note could not be restored."),

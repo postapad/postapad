@@ -55,19 +55,19 @@ export interface FileBlobEntry {
   readonly modifiedAt: number;
 }
 
-type DirectoryWithEntries = {
+interface DirectoryWithEntries {
   entries(): AsyncIterable<[string, FileSystemHandle]>;
-};
+}
 
 interface WritableFile {
   write(data: Uint8Array): Promise<void>;
   close(): Promise<void>;
   abort?(): Promise<void>;
 }
-type FileHandleLike = {
+interface FileHandleLike {
   createWritable?: () => Promise<WritableFile>;
   move?: (dir: FileSystemDirectoryHandle, name: string) => Promise<void>;
-};
+}
 
 async function writeFile(
   dir: FileSystemDirectoryHandle,
@@ -247,7 +247,7 @@ class OpfsBlobStore implements FileBlobStore {
     let best: { name: string; at: number } | null = null;
     for await (const [name, handle] of entriesOf(dir)) {
       const m = QUARANTINED_NAME.exec(name);
-      if (handle.kind !== "file" || !m || m[2] !== file) continue;
+      if (handle.kind !== "file" || m?.[2] !== file) continue;
       const at = Number(m[1]);
       if (!best || at > best.at) best = { name, at };
     }

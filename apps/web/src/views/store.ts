@@ -1,6 +1,7 @@
 // State of the cross-note views: which view is open, and an incremental index of labels/checkboxes per note.
 // The index is built only while a view is open; it follows the notes store (subscribeNotes) and re-scans a note
 // only when its rev (or the defined label set) changed.
+import { optionalGlobal } from "../optional-env";
 import { StorageError } from "@postapad/core";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { allEntries, getText, saveText, subscribeNotes } from "../notes/store";
@@ -32,7 +33,7 @@ export const closeViews = (): void => openView(null);
 const HIDE_KEY = "postapad:views-hide-resolved";
 let hideResolved = ((): boolean => {
   try {
-    return globalThis.localStorage?.getItem(HIDE_KEY) === "1";
+    return optionalGlobal.localStorage?.getItem(HIDE_KEY) === "1";
   } catch {
     return false;
   }
@@ -47,7 +48,7 @@ export function setHideResolved(on: boolean): void {
   if (on === hideResolved) return;
   hideResolved = on;
   try {
-    globalThis.localStorage?.setItem(HIDE_KEY, on ? "1" : "0");
+    optionalGlobal.localStorage?.setItem(HIDE_KEY, on ? "1" : "0");
   } catch {
     // storage unavailable: the choice lasts until reload
   }
@@ -82,7 +83,7 @@ function rebuild(): void {
   const notes: ScannedNote[] = [];
   for (const e of entries) {
     const c = cache.get(e.id);
-    if (c && c.key === key) notes.push({ ...c.note, title: e.title, untitled: e.untitled });
+    if (c?.key === key) notes.push({ ...c.note, title: e.title, untitled: e.untitled });
   }
   snapshot = { notes, pending: pendingIds.size > 0 };
   listeners.forEach((fn) => fn());

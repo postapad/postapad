@@ -1,5 +1,6 @@
 // The note picker: a dialog with a search box and the notes that match, opened by "Link to note". Enter or a click
 // picks, Esc cancels. Enter, the arrows and Esc that belong to an IME composition never act.
+import { maybe } from "../../optional-env";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "../../i18n";
 import { createCompositionTracker } from "../../commands/keymap";
@@ -68,7 +69,9 @@ export function NotePicker() {
   }, [open]);
 
   useEffect(() => {
-    document.getElementById(`note-pick-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
+    maybe(document.getElementById(`note-pick-opt-${active}`))?.scrollIntoView?.({
+      block: "nearest",
+    });
   }, [active, items]);
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -114,7 +117,7 @@ export function NotePicker() {
             data-testid="note-picker-input"
             value={query}
             onInput={(e) => {
-              setQuery((e.currentTarget as HTMLInputElement).value);
+              setQuery(e.currentTarget.value);
               setActive(0);
             }}
             onBlur={() => composition.current.end()}

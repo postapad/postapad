@@ -95,7 +95,7 @@ export function buildGraph(
   const kept = filterEntries(entries, filter);
   const idSet = new Set(kept.map((e) => e.id));
   // Directed pairs "source -> target" between kept notes, each pair once.
-  const pairs: Array<[string, string]> = [];
+  const pairs: [string, string][] = [];
   const degree = new Map<string, number>();
   for (const e of kept) {
     const seen = new Set<string>();
@@ -173,7 +173,7 @@ export function buildGraph(
 
 function finish(
   nodes: GraphNode[],
-  pairs: Array<[string, string]>,
+  pairs: [string, string][],
   total: number,
   mode: GraphModel["mode"],
 ): GraphModel {

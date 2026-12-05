@@ -50,7 +50,11 @@ function editorState(text: string, ctx: PreviewCtx = { composing: false }, extra
 function hiddenIn(state: EditorState, deco: DecorationSet): string[] {
   const out: string[] = [];
   deco.between(0, state.doc.length, (from, to, d) => {
-    if (d.spec.widget === undefined && (d.spec as { block?: boolean }).block !== true && to > from)
+    if (
+      (d.spec as { widget?: unknown }).widget === undefined &&
+      (d.spec as { block?: boolean }).block !== true &&
+      to > from
+    )
       if (d.point) out.push(state.doc.sliceString(from, to));
   });
   return out;
@@ -182,7 +186,7 @@ describe("full-mode field", () => {
     const interactive = (st: EditorState) => {
       const out: boolean[] = [];
       st.field(field).deco.between(0, st.doc.length, (_f, _t, d) => {
-        const w = d.spec.widget as { interactive?: boolean } | undefined;
+        const w = (d.spec as { widget?: { interactive?: boolean } }).widget;
         if (w && "interactive" in w) out.push(w.interactive!);
       });
       return out;

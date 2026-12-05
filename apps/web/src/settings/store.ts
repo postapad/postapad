@@ -1,5 +1,6 @@
 // Reactive settings store over the single `postapad:settings` localStorage key.
 // Writes are merge-safe (unknown keys kept). Unparseable stored text is backed up, never deleted.
+import { optionalGlobal } from "../optional-env";
 import {
   DEFAULT_SETTINGS,
   SETTINGS_CORRUPT_KEY,
@@ -57,7 +58,7 @@ function ensureLoaded(): void {
   loaded = true;
   current = read();
   try {
-    globalThis.addEventListener?.("storage", (e: Event) => {
+    optionalGlobal.addEventListener?.("storage", (e: Event) => {
       const key = (e as StorageEvent).key;
       if (key === null || key === SETTINGS_KEY) publish(read());
     });

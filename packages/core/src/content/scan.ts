@@ -133,7 +133,7 @@ function stripQuote(s: string): string {
     const ind = leadingIndent(rest);
     if (ind.width <= 3 && rest[ind.length] === ">") {
       rest = rest.slice(ind.length + 1);
-      if (rest[0] === " ") rest = rest.slice(1);
+      if (rest.startsWith(" ")) rest = rest.slice(1);
     } else return rest;
   }
 }
@@ -174,7 +174,7 @@ export function scanBody(body: string): ScannedLine[] {
       const ind = leadingIndent(rest);
       const body2 = rest.slice(ind.length);
       const m = /^(`{3,}|~{3,})[ \t]*$/.exec(body2);
-      if (m && m[1]![0] === fence.char && m[1]!.length >= fence.length) fence = null;
+      if (m && m[1]!.startsWith(fence.char) && m[1]!.length >= fence.length) fence = null;
       prevBlank = false;
       continue;
     }
@@ -222,7 +222,7 @@ export function scanBody(body: string): ScannedLine[] {
 
     // Fence opening (inside a list any indentation is allowed).
     const fm = /^(`{3,}|~{3,})(.*)$/.exec(inner);
-    if (fm && (qInd.width <= 3 || listOpen) && !(fm[1]![0] === "`" && fm[2]!.includes("`"))) {
+    if (fm && (qInd.width <= 3 || listOpen) && !(fm[1]!.startsWith("`") && fm[2]!.includes("`"))) {
       fence = { char: fm[1]![0]!, length: fm[1]!.length };
       push("fence");
       prevBlank = false;
@@ -233,7 +233,7 @@ export function scanBody(body: string): ScannedLine[] {
     if (pre.listItem) {
       const afterMarker = text.slice(pre.inlineFrom);
       const lm = /^(`{3,}|~{3,})(.*)$/.exec(afterMarker);
-      if (lm && !(lm[1]![0] === "`" && lm[2]!.includes("`"))) {
+      if (lm && !(lm[1]!.startsWith("`") && lm[2]!.includes("`"))) {
         fence = { char: lm[1]![0]!, length: lm[1]!.length };
         listOpen = true;
         push("fence");

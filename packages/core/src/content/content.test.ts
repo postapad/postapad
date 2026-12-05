@@ -272,7 +272,7 @@ function fuzz(pieces: readonly string[], seed: number, strict: boolean): void {
   for (let n = 0; n < 2000; n++) {
     let b = "";
     const len = 1 + Math.floor(rand() * 30);
-    for (let i = 0; i < len; i++) b += pieces[Math.floor(rand() * pieces.length)];
+    for (let i = 0; i < len; i++) b += pieces[Math.floor(rand() * pieces.length)]!;
     const boxes = findCheckboxes(b);
     for (let i = 0; i < boxes.length; i++) {
       const o = toggleCheckbox(b, i);

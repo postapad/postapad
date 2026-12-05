@@ -45,7 +45,7 @@ function world(n: number, fan: number, groups = 1) {
   const index = createBacklinkIndex(
     ids.map((id, i) => ({
       key: id,
-      id: id as Ulid,
+      id: id,
       title: "",
       trashed: false,
       links: Array.from({ length: fan }, (_, k) => linkTo(ids[(i + k + 1) % n]!)),

@@ -2,6 +2,7 @@
 // file name, docs/FORMAT.md §6.5) and writes its embed `![[name]]` on a line of its own after the caret line. The
 // attachment keeps the exact bytes. Whether it is drawn as an editable text box or as a file chip is decided when it
 // is shown (UTF-8 text: box; anything else: chip).
+import { maybe } from "../optional-env";
 import {
   attachmentNameFor,
   formatEmbed,
@@ -81,7 +82,7 @@ let input: HTMLInputElement | null = null;
 /** The hidden file input (kept in the document: iOS ignores a second pick from a detached input). */
 function fileInput(): HTMLInputElement | null {
   if (input?.isConnected) return input;
-  if (typeof document === "undefined" || !document.body) return null;
+  if (typeof document === "undefined" || !maybe(document).body) return null;
   const el = document.createElement("input");
   el.type = "file";
   el.multiple = true;
@@ -106,7 +107,7 @@ export function pickFilesToAttach(): void {
 
 /** Makes the editor host take dropped files as attachments (instead of the editor reading them as text). */
 export function installEditorDrop(host: HTMLElement): () => void {
-  const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer?.types?.includes("Files");
+  const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes("Files");
   const over = (e: DragEvent) => {
     if (!hasFiles(e)) return;
     e.preventDefault();

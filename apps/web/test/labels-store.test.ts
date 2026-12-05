@@ -31,7 +31,7 @@ class FakeStorage {
     return this.map.get(k) ?? null;
   }
   setItem(k: string, v: string) {
-    this.map.set(k, String(v));
+    this.map.set(k, v);
   }
   removeItem(k: string) {
     this.map.delete(k);
@@ -198,10 +198,12 @@ describe("labels store: settings fallback", () => {
     expect(getLabelsState().source).toBe("settings");
     await setLabelDefs(addLabel(getLabelDefs(), "새", "green"));
     expect(names()).toEqual(["중요", "긴급", "확인", "새"]);
-    expect(JSON.parse(ls.getItem(SETTINGS_KEY)!).labels).toHaveLength(4);
+    expect((JSON.parse(ls.getItem(SETTINGS_KEY)!) as { labels: unknown[] }).labels).toHaveLength(4);
     expect(await fileText()).toBeNull();
     expect(
-      JSON.parse(await labelsFileForExport()).labels.map((l: { name: string }) => l.name),
+      (JSON.parse(await labelsFileForExport()) as { labels: { name: string }[] }).labels.map(
+        (l) => l.name,
+      ),
     ).toEqual(["중요", "긴급", "확인", "새"]);
   });
 

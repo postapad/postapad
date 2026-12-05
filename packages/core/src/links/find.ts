@@ -61,7 +61,7 @@ function urlLink(
   email = false,
 ): UrlLink {
   const url =
-    kind === "bare" && /^www\./.test(href) ? `http://${href}` : email ? `mailto:${href}` : href;
+    kind === "bare" && href.startsWith("www.") ? `http://${href}` : email ? `mailto:${href}` : href;
   return { from, to, kind, href, url, image, openable: isOpenableUrl(url) };
 }
 
@@ -86,7 +86,7 @@ function buildLinkRuns(lines: readonly ScannedLine[]): { runs: Run[]; definition
       const from = QUOTE_PREFIX.exec(l.text)?.[0].length ?? 0;
       for (let i = from; i < l.text.length; i++) {
         if (l.text[i] === "\\" && l.text[i + 1] === "|") continue;
-        text += l.text[i];
+        text += l.text[i]!;
         offsets.push(l.start + i);
       }
       flush();
@@ -108,7 +108,7 @@ function buildLinkRuns(lines: readonly ScannedLine[]): { runs: Run[]; definition
       offsets.push(-1);
     }
     for (let i = l.inlineFrom; i < l.text.length; i++) {
-      text += l.text[i];
+      text += l.text[i]!;
       offsets.push(l.start + i);
     }
     if (l.kind === "heading") flush();

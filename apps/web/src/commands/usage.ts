@@ -1,9 +1,10 @@
 // Per-command usage counts in their own `postapad:`-prefixed key (kept out of the settings object).
+import { optionalGlobal } from "../optional-env";
 import { parseUsage, recordUse, USAGE_KEY, type UsageMap } from "./palette";
 
 export function readUsage(): UsageMap {
   try {
-    return parseUsage(globalThis.localStorage?.getItem(USAGE_KEY));
+    return parseUsage(optionalGlobal.localStorage?.getItem(USAGE_KEY));
   } catch {
     return {};
   }
@@ -11,7 +12,7 @@ export function readUsage(): UsageMap {
 
 export function noteCommandUse(id: string): void {
   try {
-    globalThis.localStorage?.setItem(
+    optionalGlobal.localStorage?.setItem(
       USAGE_KEY,
       JSON.stringify(recordUse(readUsage(), id, Date.now())),
     );

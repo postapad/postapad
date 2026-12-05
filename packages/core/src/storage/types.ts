@@ -337,7 +337,7 @@ export interface StorageBackend {
    * The result has one entry per requested id, in order: the record, or `null` for an id with no note.
    * Malformed ids reject with `invalid-input`. Used to index many notes without one `read` per note.
    */
-  readMany(ids: readonly string[]): Promise<Array<NoteRecord | null>>;
+  readMany(ids: readonly string[]): Promise<(NoteRecord | null)[]>;
   /**
    * Stores a new note. The id is taken from the text's frontmatter, which must hold a
    * valid ULID not used by any note (trash included).

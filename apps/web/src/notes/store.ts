@@ -193,8 +193,9 @@ async function loadOne(id: string): Promise<void> {
 export const refreshNote = (id: string): Promise<void> => refreshOne(id);
 
 /** Reads several notes again (the index may have missed their last write). */
-export const refreshNotes = (ids: readonly string[]): Promise<void[]> =>
-  Promise.all(ids.map((id) => refreshOne(id)));
+export const refreshNotes = async (ids: readonly string[]): Promise<void> => {
+  await Promise.all(ids.map((id) => refreshOne(id)));
+};
 
 function refreshOne(id: string): Promise<void> {
   // Serialize per id so a slow read never overwrites a newer one.
@@ -247,7 +248,7 @@ async function indexTexts(b: StorageBackend, run: number): Promise<void> {
       for (const rec of records) {
         const cur = rec && entries.get(rec.id);
         // A note that changed meanwhile is (or will be) rebuilt from its change event.
-        if (rec && cur && cur.haystack === null && cur.rev === rec.rev) {
+        if (rec && cur?.haystack === null && cur.rev === rec.rev) {
           const indexed = indexText(cur, rec.text);
           entries.set(rec.id, indexed.entry);
           feedLinks(indexed.entry, indexed.links);
@@ -306,7 +307,7 @@ export function startNotes(custom?: StorageBackend): Promise<void> {
       } else if (ev.kind === "reset") {
         // A backend that was closed under us (version change) resets before it goes: the list stays as it was
         // and the session asks for a reload.
-        loadAll().catch((err) => console.warn("could not reload the note list", err));
+        loadAll().catch((err: unknown) => console.warn("could not reload the note list", err));
       }
     });
     await loadAll();

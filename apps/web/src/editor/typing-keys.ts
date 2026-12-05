@@ -29,7 +29,10 @@ import { getLabelDefs } from "../labels/store";
 
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
-  if (ed.isCodeMode()) return ed.focus(); // a code note has no Markdown formatting
+  if (ed.isCodeMode()) {
+    ed.focus();
+    return;
+  } // a code note has no Markdown formatting
   if (ed.isComposing()) await ed.commitComposition();
   if (ed.getMode() === "full" && (INLINE_FORMATS as readonly string[]).includes(kind)) {
     // Full mode, caret at the end of bold / italic / strike text: the command moves the caret to the other side of

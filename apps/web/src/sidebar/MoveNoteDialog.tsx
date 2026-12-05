@@ -23,7 +23,7 @@ export function MoveNoteDialog() {
       void getBackend()
         .listGroups()
         .then((g) => setChoices(groupChoices(g)))
-        .catch((err) => console.warn("could not read the groups", err));
+        .catch((err: unknown) => console.warn("could not read the groups", err));
     });
     return () => onMoveNoteRequest(null);
   }, []);
@@ -43,8 +43,11 @@ export function MoveNoteDialog() {
       onCancel={close}
       onSubmit={() => {
         if (!req) return;
-        if (target === req.group) return close();
-        moveNote(req.id, target).then(close, (err) => {
+        if (target === req.group) {
+          close();
+          return;
+        }
+        moveNote(req.id, target).then(close, (err: unknown) => {
           console.warn("could not move the note", err);
           setError(groupErrorText(err));
         });

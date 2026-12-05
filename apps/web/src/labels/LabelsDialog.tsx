@@ -1,3 +1,4 @@
+import { isImeProcessKey } from "../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
@@ -358,7 +359,10 @@ export function LabelsDialog() {
   const choose = async (rewrite: boolean | null) => {
     const o = offer;
     if (!o) return;
-    if (rewrite === null) return setOffer(null);
+    if (rewrite === null) {
+      setOffer(null);
+      return;
+    }
     // The definitions are read again now: they may have changed since the offer was made (another tab).
     const current = getLabelDefs();
     const at = current.findIndex((d) => d.name === o.from);
@@ -491,7 +495,7 @@ export function LabelsDialog() {
               data-testid="label-new-name"
               onInput={(e) => setNewName(e.currentTarget.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
+                if (e.key === "Enter" && !e.isComposing && !isImeProcessKey(e)) {
                   e.preventDefault();
                   add();
                 }

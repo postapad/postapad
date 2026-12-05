@@ -33,7 +33,7 @@ export function buildRuns(lines: readonly ScannedLine[]): InlineRun[] {
       offsets.push(-1);
     }
     for (let i = l.inlineFrom; i < l.text.length; i++) {
-      text += l.text[i];
+      text += l.text[i]!;
       offsets.push(l.start + i);
     }
     if (l.kind === "heading") flush();

@@ -8,6 +8,8 @@ export function isMac(): boolean {
   const nav = globalThis.navigator as
     (Navigator & { userAgentData?: { platform?: string } }) | undefined;
   if (!nav) return false;
+  // `navigator.platform` is deprecated but the only source on engines without userAgentData.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
   const platform = nav.userAgentData?.platform || nav.platform || "";
   return /Mac|iPhone|iPad|iPod/i.test(platform);
 }

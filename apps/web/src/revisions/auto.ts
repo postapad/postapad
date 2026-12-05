@@ -21,8 +21,8 @@ export interface AutoSnapshotDeps {
   snapshot(noteId: string): Promise<void>;
   idleMs?(): number;
   retryMs?: number;
-  setTimer?(fn: () => void, ms: number): unknown;
-  clearTimer?(handle: unknown): void;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
 }
 
 export class AutoSnapshots {

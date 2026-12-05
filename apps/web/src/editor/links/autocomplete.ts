@@ -4,6 +4,8 @@
 // IME rule (as everywhere in the editor): nothing opens, closes or re-ranks while a composition is active. The list
 // stays as it was, its anchor mapped through the changes; compositionend makes the editor dispatch a refresh, which
 // recomputes it from the committed text. Enter, Tab and the arrows belong to the IME while it composes.
+import { isImeProcessKey } from "../../ime-key";
+import { maybe } from "../../optional-env";
 import { StateEffect, StateField, Prec, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, showTooltip, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
@@ -29,7 +31,7 @@ interface Popup {
 }
 
 const moveEffect = StateEffect.define<number>();
-const dismissEffect = StateEffect.define<null>();
+const dismissEffect = StateEffect.define();
 
 const NOT_LINK = new Set(["InlineCode", "FencedCode", "CodeBlock", "HTMLBlock", "CommentBlock"]);
 const LIST_ID = "postapad-link-complete";
@@ -98,7 +100,7 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
       }),
       EditorView.contentAttributes.compute([f], (state): Record<string, string> => {
         const v = state.field(f);
-        return v && v.items.length
+        return v?.items.length
           ? { "aria-controls": LIST_ID, "aria-activedescendant": `${LIST_ID}-${v.active}` }
           : {};
       }),
@@ -167,7 +169,7 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
         });
         list.append(li);
       });
-      list.children[v.active]?.scrollIntoView?.({ block: "nearest" });
+      maybe(list.children[v.active])?.scrollIntoView?.({ block: "nearest" });
     };
     render(view.state);
     return { dom, update: (u: { state: EditorState }) => render(u.state) };
@@ -176,7 +178,7 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
   const keys = EditorView.domEventHandlers({
     keydown(e, view) {
       const v = view.state.field(field, false);
-      if (!v || e.isComposing || e.keyCode === 229 || view.composing) return false;
+      if (!v || e.isComposing || isImeProcessKey(e) || view.composing) return false;
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
       let handled = true;
       if (e.key === "Escape") view.dispatch({ effects: dismissEffect.of(null) });

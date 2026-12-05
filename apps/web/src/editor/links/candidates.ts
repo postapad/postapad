@@ -26,7 +26,7 @@ export function rankCandidates(
   except?: string | null,
 ): LinkChoice[] {
   const q = normalizeQuery(query);
-  const hits: Array<{ e: CandidateEntry; starts: boolean }> = [];
+  const hits: { e: CandidateEntry; starts: boolean }[] = [];
   for (const e of entries) {
     if (e.trashedAt !== null || e.id === except) continue;
     const at = q === "" ? 0 : e.titleKey.indexOf(q);

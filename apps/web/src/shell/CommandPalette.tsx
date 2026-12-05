@@ -1,3 +1,4 @@
+import { maybe } from "../optional-env";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { createCompositionTracker, formatShortcut } from "../commands/keymap";
@@ -66,7 +67,7 @@ export function CommandPalette() {
   }, [open]);
 
   useEffect(() => {
-    document.getElementById(`palette-opt-${active}`)?.scrollIntoView?.({ block: "nearest" });
+    maybe(document.getElementById(`palette-opt-${active}`))?.scrollIntoView?.({ block: "nearest" });
   }, [active, items]);
 
   const finish = (id: string | null) => {
@@ -123,7 +124,7 @@ export function CommandPalette() {
             aria-label={t("dialog.palette.placeholder", "Type a command")}
             value={query}
             onInput={(e) => {
-              setQuery((e.currentTarget as HTMLInputElement).value);
+              setQuery(e.currentTarget.value);
               setActive(0);
             }}
             onBlur={() => composition.current.end()}

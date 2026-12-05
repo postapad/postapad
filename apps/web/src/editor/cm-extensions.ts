@@ -161,7 +161,7 @@ export const labelsExtension = (initial: readonly LabelStyle[]): Extension =>
   labelsState.init(() => initial);
 
 /** Force a decoration rebuild (composition ended, mode or read-only changed). */
-export const refreshEffect = StateEffect.define<null>();
+export const refreshEffect = StateEffect.define();
 /** Sets focusField (CodeMirror sends it on focus changes; a fresh state set on a focused view needs it too). */
 export const focusEffect = StateEffect.define<boolean>();
 

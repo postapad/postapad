@@ -1,6 +1,7 @@
 // "Insert text file…" (Format menu, command palette): stores a picked text file as an attachment of the open note
 // and writes its embed `![[name]]` on a line of its own (docs/FORMAT.md §6.5). The file must be UTF-8 text; other
 // files are refused with a message and nothing is stored.
+import { maybe } from "../../optional-env";
 import {
   attachmentNameFor,
   formatEmbed,
@@ -32,8 +33,7 @@ export function canInsertTextFile(): boolean {
     s.id !== null &&
     s.readOnly === null &&
     canWrite() &&
-    b !== null &&
-    b.capabilities.blobs === true
+    b?.capabilities.blobs === true
   );
 }
 
@@ -98,7 +98,7 @@ let input: HTMLInputElement | null = null;
 /** The hidden file input (kept in the document: iOS ignores a second pick from a detached input). */
 function fileInput(): HTMLInputElement | null {
   if (input?.isConnected) return input;
-  if (typeof document === "undefined" || !document.body) return null;
+  if (typeof document === "undefined" || !maybe(document).body) return null;
   const el = document.createElement("input");
   el.type = "file";
   el.accept = ACCEPT;

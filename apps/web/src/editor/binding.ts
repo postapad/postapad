@@ -149,7 +149,7 @@ export class NoteBinding {
   private readonly confirming = new Set<string>();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly offs: Array<() => void> = [];
+  private readonly offs: (() => void)[] = [];
   private readonly scheduler: SaveScheduler;
   private disposed = false;
   /** Per note: the body that its stored `updated` value describes (the body at load or at the last stamp). */
@@ -372,7 +372,10 @@ export class NoteBinding {
         await this.flushNow(prev);
         if (seq !== this.seq) return;
       }
-      if (id === null) return this.show(null, "", "", "none-selected");
+      if (id === null) {
+        this.show(null, "", "", "none-selected");
+        return;
+      }
       setStatus({
         readOnly: "loading",
         id,
@@ -383,7 +386,10 @@ export class NoteBinding {
       });
       const rec = await readNote(id);
       if (seq !== this.seq) return;
-      if (!rec) return this.show(null, "", "", "none-selected");
+      if (!rec) {
+        this.show(null, "", "", "none-selected");
+        return;
+      }
       const { prefix, body } = splitForEditor(rec.text);
       const conflict = this.conflicts.get(rec.id);
       const pending = this.parts.get(rec.id);
@@ -482,17 +488,22 @@ export class NoteBinding {
   private async reload(id: string): Promise<void> {
     if (id !== this.id || this.scheduler.hasPending(id) || this.conflicts.has(id)) return;
     // Never replace text under an IME composition; look again once it is over.
-    if (this.editor.isComposing()) return this.soon("store", () => this.onStore());
+    if (this.editor.isComposing()) {
+      this.soon("store", () => this.onStore());
+      return;
+    }
     const rec = await readNote(id);
     if (!rec || id !== this.id || this.scheduler.hasPending(id) || this.conflicts.has(id)) return;
-    if (this.editor.isComposing()) return this.soon("store", () => this.onStore());
+    if (this.editor.isComposing()) {
+      this.soon("store", () => this.onStore());
+      return;
+    }
     const k = this.known.get(id);
     if (k && k.rev === rec.rev) return;
     const { prefix, body } = splitForEditor(rec.text);
     // A body written elsewhere, or a metadata change that set `updated` (pin, colour...), is already described
     // by the stored `updated`: no session of ours has to set it again.
-    if (!k || k.body !== body || updatedRaw(k.prefix) !== updatedRaw(prefix))
-      this.stamped.set(id, body);
+    if (k?.body !== body || updatedRaw(k.prefix) !== updatedRaw(prefix)) this.stamped.set(id, body);
     this.known.set(id, { rev: rec.rev, prefix, body });
     if (body === this.editorBody()) this.adoptPrefix(prefix);
     else if (rec.text !== this.editor.getValue()) this.replaceText(rec.text, prefix);
@@ -503,7 +514,10 @@ export class NoteBinding {
   private adoptPrefix(prefix: string): void {
     const locked = editorPrefix(prefix);
     if (locked === this.shownPrefix) return;
-    if (this.editor.isComposing()) return this.soon("prefix", () => this.adoptKnownPrefix());
+    if (this.editor.isComposing()) {
+      this.soon("prefix", () => this.adoptKnownPrefix());
+      return;
+    }
     this.applying = true;
     try {
       this.editor.replacePrefix(locked);
@@ -592,7 +606,10 @@ export class NoteBinding {
       this.idleTimer = null;
       const id = this.id;
       if (id === null || this.disposed) return;
-      if (this.editor.isComposing()) return this.armIdle(COMPOSING_RETRY_MS);
+      if (this.editor.isComposing()) {
+        this.armIdle(COMPOSING_RETRY_MS);
+        return;
+      }
       this.markStamp(id);
       void this.scheduler.flush(id);
     }, ms);

@@ -113,7 +113,8 @@ describe("MemoryBackend", () => {
     class Unsafe extends MemoryBackend {
       override async purge(id: string) {
         try {
-          return await super.purge(id);
+          await super.purge(id);
+          return;
         } catch (e) {
           if (!isStorageError(e, "not-trashed")) throw e;
           await super.trash(id);

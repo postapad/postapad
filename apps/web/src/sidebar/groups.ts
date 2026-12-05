@@ -203,7 +203,7 @@ export function typeaheadIndex(
 ): number {
   if (rows.length === 0 || query === "") return -1;
   const q = query.toLocaleLowerCase();
-  const repeated = [...q].every((c) => c === q[0]);
+  const repeated = Array.from(q).every((c) => c === q[0]);
   const needle = repeated ? q[0]! : q;
   const start = repeated ? from + 1 : from;
   for (let i = 0; i < rows.length; i++) {

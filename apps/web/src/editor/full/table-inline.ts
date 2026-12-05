@@ -64,7 +64,7 @@ export function parseInline(s: string): Inline[] {
       i += run.length;
       continue;
     }
-    const pair: Array<[string, "strong" | "em" | "del"]> = [
+    const pair: [string, "strong" | "em" | "del"][] = [
       ["**", "strong"],
       ["__", "strong"],
       ["~~", "del"],

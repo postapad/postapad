@@ -134,7 +134,9 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 
-type TimerHost = { setTimeout(fn: () => void, ms: number): unknown };
+interface TimerHost {
+  setTimeout(fn: () => void, ms: number): unknown;
+}
 
 function delay(ms: number): Promise<void> {
   const host = globalThis as unknown as Partial<TimerHost>;
@@ -203,7 +205,7 @@ const SAMPLES: readonly Sample[] = [
 ];
 
 /** Texts `write` must accept as-is even though they have no usable id. */
-const ID_LESS_TEXTS: ReadonlyArray<readonly [string, string]> = [
+const ID_LESS_TEXTS: readonly (readonly [string, string])[] = [
   ["empty", ""],
   ["no frontmatter", "just text, no frontmatter\n"],
   ["invalid frontmatter", "---\nid: [unclosed\n---\nbody\n"],
@@ -421,7 +423,7 @@ test(
   async (ctx) => {
     const { backend } = ctx;
     sameJson(await backend.readMany([]), [], "readMany([])");
-    const notes: Array<{ id: string; text: string }> = [];
+    const notes: { id: string; text: string }[] = [];
     for (const sample of SAMPLES.slice(0, 6)) {
       const id = newId();
       const text = sample.text(id);
@@ -1257,7 +1259,10 @@ test("events", "group and attachment changes emit events", async ({ backend }) =
     log.events.length = 0;
     await backend.putBlob(id, "f.bin", new Uint8Array(1));
     const e = log.events[0];
-    check(e?.kind === "blob" && e.change === "put" && e.name === "f.bin", "blob put event");
+    check(
+      e?.kind === "blob" && (e.change as string) === "put" && e.name === "f.bin",
+      "blob put event",
+    );
     same(e.noteId, id.toUpperCase(), "blob event noteId");
   }
   log.stop();
@@ -1316,7 +1321,7 @@ test("instances", "another instance's changes arrive as external events", async 
 
 test("persistence", "notes, groups, trash and attachments survive reopening", async (ctx) => {
   const { backend } = ctx;
-  const created: Array<{ id: string; text: string; rev: string }> = [];
+  const created: { id: string; text: string; rev: string }[] = [];
   for (const sample of SAMPLES) {
     const id = newId();
     const text = sample.text(id);
@@ -1358,7 +1363,7 @@ test("persistence", "notes, groups, trash and attachments survive reopening", as
 const LABELS = "labels.json" as const;
 
 /** Vault file texts every backend must store byte for byte; content is never validated. */
-const VAULT_TEXTS: ReadonlyArray<readonly [string, string]> = [
+const VAULT_TEXTS: readonly (readonly [string, string])[] = [
   [
     "canonical JSON",
     '{\n  "version": 1,\n  "labels": [\n    { "name": "중요", "color": "red" }\n  ]\n}\n',

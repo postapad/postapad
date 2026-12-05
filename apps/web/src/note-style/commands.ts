@@ -15,7 +15,7 @@ import { requestNoteStyle } from "./request";
 
 const styleable = (): boolean => {
   const e = selectedEntry();
-  return canWrite() && e !== undefined && e.trashedAt === null && !e.readOnly;
+  return canWrite() && e?.trashedAt === null && !e.readOnly;
 };
 
 export function registerNoteStyleCommands(): void {

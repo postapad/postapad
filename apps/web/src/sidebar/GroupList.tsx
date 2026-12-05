@@ -5,6 +5,7 @@
 // group onto another group. Only the rows in view are in the DOM. In the trash, groups that were deleted
 // together are listed with "Restore group".
 import { NOTE_MIME } from "./note-drag";
+import { isImeProcessKey } from "../ime-key";
 import { StorageError, groupJoin, groupLeaf, groupParent, type GroupPath } from "@postapad/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
@@ -106,7 +107,7 @@ function useGroupData(revision: number, ready: boolean): Data {
           list.sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1));
         const trashed = trashedGroups(await b.list({ in: "trash" }));
         if (!stale) setData({ rows, groups, notes, loose, loaded: true, trashed });
-      })().catch((err) => console.warn("could not read the groups", err));
+      })().catch((err: unknown) => console.warn("could not read the groups", err));
     }, 100);
     return () => {
       stale = true;
@@ -390,12 +391,17 @@ function Tree({
       setFormError(groupErrorText(err));
     };
     if (dlg.kind === "move") {
-      if (!canMoveGroup(dlg.path, target)) return endDialog();
+      if (!canMoveGroup(dlg.path, target)) {
+        endDialog();
+        return;
+      }
       moveGroup(dlg.path, target).then(endDialog, fail);
       return;
     }
-    if (bad(name))
-      return setFormError(groupErrorText(new StorageError("invalid-input", "invalid group name")));
+    if (bad(name)) {
+      setFormError(groupErrorText(new StorageError("invalid-input", "invalid group name")));
+      return;
+    }
     const leaf = name.trim();
     if (dlg.kind === "create") {
       const path = groupJoin(dlg.parent, leaf);
@@ -406,7 +412,10 @@ function Tree({
       }, fail);
     } else {
       const to = groupJoin(groupParent(dlg.path), leaf);
-      if (to === dlg.path) return endDialog();
+      if (to === dlg.path) {
+        endDialog();
+        return;
+      }
       relocate(dlg.path, to).then(endDialog, fail);
     }
   };
@@ -437,10 +446,10 @@ function Tree({
 
   const onKeyDown = (e: KeyboardEvent) => {
     // Keys that belong to an IME composition never act (Safari: keyCode 229 after compositionend).
-    if (e.isComposing || e.keyCode === 229) return;
+    if (e.isComposing || isImeProcessKey(e)) return;
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[role="treeitem"]');
     if (!li || e.target !== li) return;
-    const path = li.dataset.path as GroupPath;
+    const path = li.dataset.path!;
     const index = rows.findIndex((r) => r.path === path);
     if (index < 0) return;
     const row = rows[index]!;
@@ -541,7 +550,7 @@ function Tree({
           onKeyDown={onKeyDown}
           onFocusIn={(e) => {
             const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-path]");
-            if (li) setFocusPath(li.dataset.path as GroupPath);
+            if (li) setFocusPath(li.dataset.path!);
           }}
         >
           {shown.map((i) => {
@@ -692,7 +701,7 @@ function Tree({
           ref={menuEl}
           style={{ left: `${menu.x}px`, top: `${menu.y}px` }}
           onKeyDown={(e) => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (e.isComposing || isImeProcessKey(e)) return;
             const all = Array.from(
               menuEl.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
             );
@@ -802,7 +811,7 @@ function Tree({
         }}
         onConfirm={(g: GroupRow) => {
           setConfirm(null);
-          void run(() => trashGroup(g.path as GroupPath));
+          void run(() => trashGroup(g.path));
         }}
       />
     </section>
@@ -840,7 +849,7 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
                   onClick={() => {
                     if (!writable) return;
                     setError(null);
-                    restoreGroup(g.path, g.trashedAt).catch((err) => {
+                    restoreGroup(g.path, g.trashedAt).catch((err: unknown) => {
                       console.warn("group action failed", err);
                       setError(groupErrorText(err));
                     });

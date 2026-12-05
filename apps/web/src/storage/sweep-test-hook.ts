@@ -28,7 +28,9 @@ async function dbDir(): Promise<FileSystemDirectoryHandle> {
   return root.getDirectoryHandle(DEFAULT_DB_NAME, { create: true });
 }
 
-type Listable = { entries(): AsyncIterable<[string, FileSystemHandle]> };
+interface Listable {
+  entries(): AsyncIterable<[string, FileSystemHandle]>;
+}
 
 /** `<folder>/<file>` of every file one level below `dir`, without the folders in `skip`. */
 async function filesBelow(dir: FileSystemDirectoryHandle, skip: string[]): Promise<string[]> {

@@ -2,6 +2,7 @@
 // swapped until the user accepts in the dialog. Release info comes from the waiting worker's own cache (same
 // origin, no network request). Version/commit never live in bundled JS: the running version is read from the
 // index.html meta tag.
+import { maybe } from "../optional-env";
 import { compareVersions, notesBetween, parseReleaseInfo, parseVersion } from "./notes";
 import { getUpdateState, setUpdateState } from "./state";
 
@@ -97,7 +98,10 @@ async function onControllerChange(): Promise<void> {
 
 function watchInstalling(worker: ServiceWorker | null): Promise<void> {
   return new Promise((resolve) => {
-    if (!worker) return resolve();
+    if (!worker) {
+      resolve();
+      return;
+    }
     const done = () => {
       if (worker.state === "installed" || worker.state === "activated") {
         // A worker that installs while another one controls the page is an update; the first install is not.
@@ -192,7 +196,8 @@ export function flushAll(): Promise<void> {
 export async function reloadAfterFailedStart(): Promise<void> {
   try {
     const reg =
-      registration ?? (await navigator.serviceWorker?.getRegistration(import.meta.env.BASE_URL));
+      registration ??
+      (await maybe(navigator).serviceWorker?.getRegistration(import.meta.env.BASE_URL));
     const waiting = reg?.waiting;
     if (waiting) {
       const switched = new Promise<void>((resolve) => {

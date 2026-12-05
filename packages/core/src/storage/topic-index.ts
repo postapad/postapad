@@ -59,7 +59,7 @@ interface TopicState {
  * Malformed input (no metadata, `topics` not a list, entries that are not strings) adds nothing.
  * The spelling is trimmed exactly as `topicKey` trims, so a label always belongs to its key.
  */
-function topicsOf(summary: TopicSource): Array<[string, string]> {
+function topicsOf(summary: TopicSource): [string, string][] {
   if (summary.trashedAt !== null) return [];
   const seen = new Map<string, string>();
   const metadata: unknown = summary.metadata;
@@ -92,7 +92,7 @@ function labelOf(state: TopicState): string {
 export const createTopicIndex: CreateTopicIndex = (summaries) => {
   const byTopic = new Map<string, TopicState>();
   /** Each indexed note's topics, to remove them again without a scan. */
-  const byNote = new Map<string, Array<[string, string]>>();
+  const byNote = new Map<string, [string, string][]>();
 
   const remove = (id: string): void => {
     const key = id.toUpperCase();

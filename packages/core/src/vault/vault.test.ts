@@ -47,7 +47,9 @@ describe("parseJsonWithSpans", () => {
       " []",
       "tru",
     ]) {
-      expect(() => JSON.parse(s), s).toThrow();
+      expect(() => {
+        JSON.parse(s);
+      }, s).toThrow();
       expect(() => parseJsonWithSpans(s), s).toThrow(JsonSyntaxError);
     }
   });

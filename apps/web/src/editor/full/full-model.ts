@@ -62,7 +62,7 @@ export function computeFullPreview(
   const quoteDepth = new Map<number, number>();
   let depth = 0;
   /** Block ranges as [first line, last line]: code blocks (their blank lines stay as typed). */
-  const codeLines: Array<[number, number]> = [];
+  const codeLines: [number, number][] = [];
   /** Line starts whose Formatted-mode line class is dropped here, and the rule ranges that replace a hide. */
   const dropLines = new Set<number>();
   const ruleHides = new Set<number>();
@@ -255,8 +255,8 @@ export function computeFullPreview(
 }
 
 /** Ranges the caret must skip (hidden markers and replaced widgets), sorted and merged. */
-export function atomicRanges(specs: readonly FullSpec[]): Array<{ from: number; to: number }> {
-  const r: Array<{ from: number; to: number }> = [];
+export function atomicRanges(specs: readonly FullSpec[]): { from: number; to: number }[] {
+  const r: { from: number; to: number }[] = [];
   for (const s of specs) {
     if (s.type === "hide" || s.type === "bullet" || s.type === "task" || s.type === "chiptext")
       r.push({ from: s.from, to: s.to });
@@ -264,7 +264,7 @@ export function atomicRanges(specs: readonly FullSpec[]): Array<{ from: number; 
     else if (s.type === "table") r.push({ from: s.model.from, to: s.model.to });
   }
   r.sort((a, b) => a.from - b.from || a.to - b.to);
-  const merged: Array<{ from: number; to: number }> = [];
+  const merged: { from: number; to: number }[] = [];
   for (const x of r) {
     const last = merged[merged.length - 1];
     if (last && x.from <= last.to) last.to = Math.max(last.to, x.to);

@@ -73,7 +73,9 @@ const key = (init: Partial<KeyboardEvent>) => {
     preventDefault() {
       this.defaultPrevented = true;
     },
-    stopPropagation() {},
+    stopPropagation() {
+      // not needed by these tests
+    },
   };
   return e as unknown as KeyboardEvent;
 };

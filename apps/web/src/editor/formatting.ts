@@ -52,7 +52,7 @@ function fenceMask(lines: readonly string[]): boolean[] {
       out.push(true);
       if (
         run &&
-        run.charAt(0) === fence.ch &&
+        run.startsWith(fence.ch) &&
         run.length >= fence.len &&
         /^ {0,3}(`+|~+)\s*$/.test(q.rest)
       )
@@ -155,7 +155,7 @@ export function inlineSpans(line: string): Span[] {
   const scan = (re: RegExp, kind: InlineFormat, len: number) => {
     const s = masked.join("");
     for (const m of s.matchAll(re)) {
-      const from = m.index ?? 0;
+      const from = m.index;
       const to = from + m[0].length;
       spans.push({ kind, from, to, open: len, close: len });
       for (let k = 0; k < len; k++) masked[from + k] = masked[to - 1 - k] = "\0";
@@ -578,8 +578,8 @@ export function continueList(text: string, sel: Sel): FormatEdit | null {
     for (let j = l + 1; j < info.lines.length && !info.isLocked(j); j++) {
       const sj = info.line(j);
       const s = /^([ \t]*)(\d{1,9})([.)])([ \t]+)/.exec(sj);
-      if (!s || s[1] !== indent || s[3] !== delim) break;
-      insert += "\n" + indent + k++ + sj.slice(indent.length + (s[2] ?? "").length);
+      if (s?.[1] !== indent || s[3] !== delim) break;
+      insert += `\n${indent}${k++}${sj.slice(indent.length + (s[2] ?? "").length)}`;
       end = info.start(j) + sj.length;
     }
   }

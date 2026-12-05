@@ -1,6 +1,7 @@
 // Page side of the offline cache: registers /sw.js (app scope only) and tracks "Preparing offline n%" / "Ready offline".
 // The worker does the caching; this module only listens to its progress messages.
 
+import { maybe } from "../optional-env";
 import { watchUpdates } from "../update";
 
 export type OfflineState =
@@ -24,7 +25,7 @@ export function subscribeOffline(fn: () => void): () => void {
 
 function onMessage(e: MessageEvent): void {
   const d = e.data as { type?: string; state?: string; percent?: number } | null;
-  if (!d || d.type !== MSG) return;
+  if (d?.type !== MSG) return;
   if (d.state === "ready") set({ phase: "ready" });
   else if (d.state === "preparing") set({ phase: "preparing", percent: d.percent ?? 0 });
 }
@@ -56,8 +57,8 @@ const ASKED_KEY = "postapad:persist-asked";
 /** Asks the browser to keep local data from eviction. Asked once per browser profile; the answer is not stored. */
 export async function requestPersistentStorage(): Promise<void> {
   try {
-    if (!navigator.storage?.persist || localStorage.getItem(ASKED_KEY)) return;
-    if (await navigator.storage.persisted?.()) return;
+    if (!maybe(navigator).storage?.persist || localStorage.getItem(ASKED_KEY)) return;
+    if (await maybe(navigator.storage).persisted?.()) return;
     localStorage.setItem(ASKED_KEY, "1");
     await navigator.storage.persist();
   } catch {

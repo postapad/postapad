@@ -3,6 +3,7 @@
 // this module applies the same values once the bundle runs and whenever the stored value changes in another window.
 // Theme comes from the settings schema (single source of the theme list and normalisation). Accent, high contrast
 // and font size are not in the settings schema yet; they are read here from the same key with the same rules.
+import { optionalGlobal } from "../optional-env";
 import { ACCENT_IDS, SETTINGS_KEY, THEME_MODES, normalizeSettings, parseRaw } from "@postapad/core";
 
 export const THEMES = THEME_MODES;
@@ -40,7 +41,7 @@ export function normalizeAppearance(raw: unknown): Appearance {
 
 /** Reads the stored appearance synchronously. Storage can throw (privacy modes): then the defaults apply. */
 export function readStoredAppearance(
-  storage: Storage | undefined = globalThis.localStorage,
+  storage: Storage | undefined = optionalGlobal.localStorage,
 ): Appearance {
   try {
     return normalizeAppearance(parseRaw(storage?.getItem(SETTINGS_KEY)).raw);
@@ -116,7 +117,7 @@ export function initAppearance(): void {
   if (started || typeof document === "undefined") return;
   started = true;
   applyAppearance(document.documentElement, readStoredAppearance());
-  globalThis.addEventListener?.("storage", (e) => {
+  optionalGlobal.addEventListener?.("storage", (e) => {
     if (e.key === SETTINGS_KEY || e.key === null)
       applyAppearance(document.documentElement, readStoredAppearance());
   });
@@ -126,7 +127,7 @@ export function initAppearance(): void {
     attributes: true,
     attributeFilter: ["data-theme", "data-accent", "data-contrast"],
   });
-  globalThis
+  optionalGlobal
     .matchMedia?.("(prefers-color-scheme: dark)")
     .addEventListener("change", () => syncThemeColor());
 }

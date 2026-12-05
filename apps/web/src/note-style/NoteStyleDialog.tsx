@@ -61,8 +61,11 @@ export function NoteStyleDialog() {
           ...(color !== req.color && { color }),
           ...(shape !== req.shape && { shape }),
         };
-        if (!("color" in change) && !("shape" in change)) return close();
-        setNoteStyle(req.id, change).then(close, (err) => {
+        if (!("color" in change) && !("shape" in change)) {
+          close();
+          return;
+        }
+        setNoteStyle(req.id, change).then(close, (err: unknown) => {
           console.warn("could not change the note style", err);
           setError(t("noteStyle.error", "The note could not be changed. Nothing was lost."));
         });

@@ -37,7 +37,7 @@ export async function runConvertTitleLinks(ed: EditorAdapter, all: boolean): Pro
     );
     return;
   }
-  const items: Array<{ link: TitleLink; id: string }> = [];
+  const items: { link: TitleLink; id: string }[] = [];
   let skipped = 0;
   let asking = true;
   for (const link of chosen) {

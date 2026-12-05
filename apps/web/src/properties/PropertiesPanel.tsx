@@ -58,18 +58,18 @@ function TextField(props: {
       disabled={props.disabled}
       placeholder={props.placeholder}
       onFocus={(e) => {
-        atFocus.current = (e.currentTarget as HTMLInputElement).value;
+        atFocus.current = e.currentTarget.value;
         missed.current = false;
       }}
       onBlur={(e) => {
         // Left unchanged, or the stored value moved on meanwhile: show the stored value (a change typed here is
         // already being saved and comes back the same way).
-        const el = e.currentTarget as HTMLInputElement;
+        const el = e.currentTarget;
         if (missed.current || el.value === atFocus.current) el.value = latest.current;
         atFocus.current = null;
         missed.current = false;
       }}
-      onChange={(e) => props.onCommit((e.currentTarget as HTMLInputElement).value)}
+      onChange={(e) => props.onCommit(e.currentTarget.value)}
     />
   );
 }
@@ -139,7 +139,7 @@ export function PropertiesPanel() {
   }, [visible, id, rev]);
 
   if (!visible) return null;
-  const data = loaded && loaded.id === id ? loaded : null;
+  const data = loaded?.id === id ? loaded : null;
   const editable =
     id !== null && entry !== undefined && canWrite() && !entry.readOnly && entry.trashedAt === null;
 
@@ -166,7 +166,7 @@ export function PropertiesPanel() {
           data-testid={fid}
           defaultChecked={v === true}
           disabled={off}
-          onChange={(e) => save(key, (e.currentTarget as HTMLInputElement).checked)}
+          onChange={(e) => save(key, e.currentTarget.checked)}
         />
       );
     } else if (key === "code") {
@@ -206,7 +206,7 @@ export function PropertiesPanel() {
           data-testid={fid}
           value={String(v)}
           disabled={off}
-          onChange={(e) => save(key, (e.currentTarget as HTMLSelectElement).value)}
+          onChange={(e) => save(key, e.currentTarget.value)}
         >
           {options.map((o) => (
             <option key={o} value={o}>

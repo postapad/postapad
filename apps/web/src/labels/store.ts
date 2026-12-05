@@ -19,6 +19,7 @@ import {
   type VaultFileRecord,
 } from "@postapad/core";
 import { canWrite, getBackend, getNotesState, refreshNote, subscribeNotes } from "../notes/store";
+import { optionalGlobal } from "../optional-env";
 import { createCopy } from "../notes/recovery";
 import { getSettings, setSettings, subscribeSettings } from "../settings";
 import {
@@ -161,7 +162,7 @@ interface PendingLabels {
 
 function lsGet(key: string): string | null {
   try {
-    return globalThis.localStorage?.getItem(key) ?? null;
+    return optionalGlobal.localStorage?.getItem(key) ?? null;
   } catch {
     return null;
   }
@@ -169,7 +170,7 @@ function lsGet(key: string): string | null {
 /** False when the value could not be stored (full or blocked). */
 function lsSet(key: string, value: string): boolean {
   try {
-    const ls = globalThis.localStorage;
+    const ls = optionalGlobal.localStorage;
     if (!ls) return false;
     ls.setItem(key, value);
     return true;
@@ -179,7 +180,7 @@ function lsSet(key: string, value: string): boolean {
 }
 function lsRemove(key: string): void {
   try {
-    globalThis.localStorage?.removeItem(key);
+    optionalGlobal.localStorage?.removeItem(key);
   } catch {
     // Nothing to do.
   }
@@ -356,7 +357,7 @@ async function restoreMirror(b: StorageBackend): Promise<void> {
 function legacyLabels(): LabelDef[] | null {
   let text: string | null = null;
   try {
-    text = globalThis.localStorage?.getItem(SETTINGS_KEY) ?? null;
+    text = optionalGlobal.localStorage?.getItem(SETTINGS_KEY) ?? null;
   } catch {
     return null;
   }
@@ -679,7 +680,9 @@ export function startLabelsWith(
     b.watch((ev) => {
       // Own writes are already applied; another tab's (or app's) change is read again.
       const theirs =
-        ev.origin === "external" && ev.kind === "vault-file" && ev.name === LABELS_FILE_NAME;
+        ev.origin === "external" &&
+        ev.kind === "vault-file" &&
+        (ev.name as string) === LABELS_FILE_NAME;
       if (theirs || ev.kind === "reset") void enqueue(() => loadVault(b));
     }),
   );

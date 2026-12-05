@@ -411,7 +411,7 @@ describe("fuzz", () => {
       expect(k, `seed ${seed}: redo gave a state that never existed`).toBeGreaterThanOrEqual(0);
       at = k;
     }
-    expect(ed.text, `seed ${seed}`).toBe(prefix + bodies[bodies.length - 1]);
+    expect(ed.text, `seed ${seed}`).toBe(prefix + bodies[bodies.length - 1]!);
   }
 
   const seeds = (from: number) => Array.from({ length: 400 }, (_, i) => from + i);

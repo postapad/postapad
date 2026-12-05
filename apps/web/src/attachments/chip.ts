@@ -56,7 +56,7 @@ function showMenu(
   doc: Document,
   anchor: HTMLElement,
   at: { x: number; y: number },
-  items: Array<[string, () => void]>,
+  items: [string, () => void][],
 ): void {
   closeChipMenu();
   const menu = doc.createElement("div");
@@ -140,7 +140,7 @@ export function createChip(
   el.append(badge, name, sizeEl);
 
   const open = (): void => openFile(file);
-  const menuItems = (): Array<[string, () => void]> => [
+  const menuItems = (): [string, () => void][] => [
     [t("attach.open", "Open"), open],
     [t("attach.saveAs", "Save as…"), () => void saveFile(file, host)],
   ];

@@ -7,6 +7,7 @@
 // only by the user's edit and new lines take the line ending of the region they are typed in.
 // IME: decorations are mapped (not rebuilt) while composing (one composition flag per instance, shared by the
 // Formatted and Full fields); commands and mode switches wait for commitComposition() first.
+import { maybe } from "../optional-env";
 import "./cm-styles"; // before any EditorView exists: CodeMirror CSS via constructable stylesheets (CSP)
 import { Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import { parseNote } from "@postapad/core";
@@ -105,7 +106,7 @@ export class CmEditor implements EditorAdapter {
   private readonly readOnlyComp = new Compartment();
   private readonly labelComp = new Compartment();
   private readonly resolveButton = labelResolveButton({
-    composing: () => this.ctx.composing || this.view?.composing === true,
+    composing: () => this.ctx.composing || maybe(this).view?.composing === true,
     run: () => void runLabelToggle(this),
   });
   private mode: EditorMode;
@@ -118,7 +119,7 @@ export class CmEditor implements EditorAdapter {
   private readonly selCbs = new Set<() => void>();
   private readonly focusCbs = new Set<(f: boolean) => void>();
   private readonly codeCbs = new Set<(on: boolean) => void>();
-  private readonly cleanup: Array<() => void> = [];
+  private readonly cleanup: (() => void)[] = [];
 
   constructor(
     parent: HTMLElement,

@@ -4,7 +4,7 @@ import { DAY_MS, DEFAULT_RETENTION, normalizeRetention, planRetention, WEEK_MS }
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const item = (id: string, at: number, reason: RevisionReason = "auto") => ({ id, at, reason });
-const ids = (xs: Array<{ id: string }>) => xs.map((x) => x.id);
+const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
 
 describe("planRetention", () => {
   it("keeps everything younger than keepAllDays", () => {

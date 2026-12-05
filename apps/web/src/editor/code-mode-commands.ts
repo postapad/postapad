@@ -10,7 +10,7 @@ import { getActiveEditor } from "./commands";
 /** Whether the selected note can be turned into a code note or back now. */
 export const codeModeAvailable = () => {
   const e = selectedEntry();
-  return canWrite() && e !== undefined && e.trashedAt === null && !e.readOnly;
+  return canWrite() && e?.trashedAt === null && !e.readOnly;
 };
 
 /** Toggle code mode of the selected note; a pending IME composition is committed first. */

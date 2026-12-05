@@ -22,7 +22,7 @@ const IMAGE_TYPES: Readonly<Record<string, string>> = {
   ico: "image/x-icon",
 };
 
-const GROUPS: ReadonlyArray<readonly [AttachmentKind, readonly string[]]> = [
+const GROUPS: readonly (readonly [AttachmentKind, readonly string[]])[] = [
   ["svg", ["svg", "svgz"]],
   ["html", ["html", "htm", "xhtml", "xht", "shtml", "mht", "mhtml"]],
   ["audio", ["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "opus"]],

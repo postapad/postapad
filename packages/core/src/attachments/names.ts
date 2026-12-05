@@ -13,7 +13,9 @@ const MAX_EXTENSION = 16;
 const EXTENSION_DROP = /[<>:"/\\|?*\u0000-\u001F\u007F-\u009F]/u;
 
 const cleanExtension = (ext: string): string =>
-  [...ext.normalize("NFC")].filter((c) => !isWhitespace(c) && !EXTENSION_DROP.test(c)).join("");
+  Array.from(ext.normalize("NFC"))
+    .filter((c) => !isWhitespace(c) && !EXTENSION_DROP.test(c))
+    .join("");
 
 /** True when `name` can be an attachment name (one file name; the storage folder-name rules). */
 export function isValidAttachmentName(name: string): boolean {

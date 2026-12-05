@@ -1,6 +1,7 @@
 // Network graph of the notes: notes are nodes, links between them are edges. Drawn on a canvas (no markup is
 // built from note text), laid out in short slices so the page stays responsive, with a keyboard-navigable
 // list of the same nodes as the accessible alternative.
+import { maybe } from "../../optional-env";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../../i18n";
 import { allEntries, getNotesState, openNote, subscribeNotes } from "../../notes/store";
@@ -110,11 +111,10 @@ export function GraphView() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const off = subscribeNotes(() => {
-      if (timer === null)
-        timer = setTimeout(() => {
-          timer = null;
-          setRev((n) => n + 1);
-        }, 300);
+      timer ??= setTimeout(() => {
+        timer = null;
+        setRev((n) => n + 1);
+      }, 300);
     });
     return () => {
       off();
@@ -262,9 +262,7 @@ export function GraphView() {
           <select
             data-testid="graph-filter-group"
             value={filter.group}
-            onChange={(e) =>
-              setFilter({ ...filter, group: (e.currentTarget as HTMLSelectElement).value })
-            }
+            onChange={(e) => setFilter({ ...filter, group: e.currentTarget.value })}
           >
             <option value="">{t("views.filter.all", "All")}</option>
             {options.groups.map((g) => (
@@ -279,9 +277,7 @@ export function GraphView() {
           <select
             data-testid="graph-filter-topic"
             value={filter.topic}
-            onChange={(e) =>
-              setFilter({ ...filter, topic: (e.currentTarget as HTMLSelectElement).value })
-            }
+            onChange={(e) => setFilter({ ...filter, topic: e.currentTarget.value })}
           >
             <option value="">{t("views.filter.all", "All")}</option>
             {options.topics.map((x) => (
@@ -299,7 +295,7 @@ export function GraphView() {
             onChange={(e) =>
               setFilter({
                 ...filter,
-                includeArchived: (e.currentTarget as HTMLInputElement).checked,
+                includeArchived: e.currentTarget.checked,
               })
             }
           />{" "}
@@ -328,7 +324,7 @@ export function GraphView() {
           )}
           onPointerDown={(e) => {
             drag.current = { x: e.clientX, y: e.clientY, moved: false };
-            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+            maybe(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
           }}
           onPointerMove={(e) => {
             const d = drag.current;
@@ -372,7 +368,7 @@ export function GraphView() {
             placeholder={t("graph.search", "Find a note in the graph")}
             aria-label={t("graph.search", "Find a note in the graph")}
             value={query}
-            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+            onInput={(e) => setQuery(e.currentTarget.value)}
           />
           <ul class="graph-list" data-testid="graph-list" onKeyDown={onListKey}>
             {shown.slice(0, LIST_LIMIT).map(({ n, i }) => (

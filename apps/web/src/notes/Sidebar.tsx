@@ -1,3 +1,5 @@
+import { isImeProcessKey } from "../ime-key";
+import { maybe } from "../optional-env";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
 import { NOTE_SORTS, type NoteSort } from "@postapad/core";
@@ -94,7 +96,7 @@ function SearchBox() {
       value={text}
       ref={inputRef}
       onInput={(e) => {
-        const v = (e.currentTarget as HTMLInputElement).value;
+        const v = e.currentTarget.value;
         setText(v);
         if (composition.current.composing || (e as InputEvent).isComposing) return;
         commit(v);
@@ -127,7 +129,9 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
   // Mutating actions are off until the notes are ready, and in a read-only second tab.
   const writable = canWrite();
   const act = (fn: () => Promise<unknown>) => () =>
-    writable ? void fn().catch((err) => console.warn("note action failed", err)) : undefined;
+    writable
+      ? void fn().catch((err: unknown) => console.warn("note action failed", err))
+      : undefined;
   return (
     <li
       class="note-row"
@@ -365,7 +369,7 @@ function NoteList({
   }, [selectedId]); // only on selection changes, as before virtualization
 
   const indexOf = (target: EventTarget | null): number | null => {
-    const li = (target as HTMLElement | null)?.closest?.<HTMLElement>(".note-row[data-index]");
+    const li = maybe(target as HTMLElement | null)?.closest?.<HTMLElement>(".note-row[data-index]");
     const n = li ? Number(li.dataset.index) : NaN;
     return Number.isInteger(n) ? n : null;
   };
@@ -373,7 +377,10 @@ function NoteList({
   /** Delete moves the row's note to the trash, A toggles its archive state. Returns true when the key was used. */
   const listAction = (e: KeyboardEvent, from: number): boolean => {
     const entry = list[from];
-    if (!entry || (e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]"))
+    if (
+      !entry ||
+      maybe(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")
+    )
       return false;
     // The Mac "delete" key is Backspace (forward Delete needs Fn): both trash there, as the hint says "Delete".
     const del = e.key === "Delete" || (e.key === "Backspace" && isMac());
@@ -394,7 +401,7 @@ function NoteList({
         setFocused(next);
         forceRender((n) => n + 1); // the focus is applied by a render; focused may already equal next
       })
-      .catch((err) => console.warn("note action failed", err));
+      .catch((err: unknown) => console.warn("note action failed", err));
     return true;
   };
 
@@ -402,7 +409,7 @@ function NoteList({
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const from = indexOf(e.target);
     if (from === null) return;
-    if (e.keyCode !== 229 && listAction(e, from)) return;
+    if (!isImeProcessKey(e) && listAction(e, from)) return;
     const pageRows = Math.max(
       1,
       Math.floor((scroller.current?.clientHeight ?? viewport) / rowHeight),
@@ -426,11 +433,7 @@ function NoteList({
   });
 
   return (
-    <div
-      class="note-list"
-      ref={scroller}
-      onScroll={(e) => setScrollTop((e.currentTarget as HTMLDivElement).scrollTop)}
-    >
+    <div class="note-list" ref={scroller} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
       <ul
         class="note-list-items"
         data-testid="note-list"
@@ -631,7 +634,7 @@ export function Sidebar() {
           data-testid="note-sort"
           aria-label={t("sidebar.sort.label", "Sort by")}
           value={sort}
-          onChange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as NoteSort)}
+          onChange={(e) => setSort(e.currentTarget.value as NoteSort)}
         >
           {NOTE_SORTS.map((s) => (
             <option key={s} value={s}>

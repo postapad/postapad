@@ -135,7 +135,7 @@ describe("table columns", () => {
     for (const out of [left, right]) {
       const t = computeFullPreview(out).filter((s) => s.type === "table");
       expect(t).toHaveLength(1);
-      expect(t[0]!.type === "table" && t[0]!.model.rows.length).toBe(3);
+      expect(t[0]!.model.rows.length).toBe(3);
     }
     const lead = "| a | b\n| - | -\n| 1 | 2";
     expect(apply(lead, removeColumnChanges(parseTable(lead, 0, lead.length), 1))).toBe(
@@ -270,16 +270,7 @@ describe("cell inline rendering", () => {
 describe("cell text round trip", () => {
   const BS = String.fromCharCode(92);
   it("a backslash before a pipe reads back literally; a plain pipe is escaped once", () => {
-    const values = [
-      `C:${BS}|`,
-      `a${BS}${BS}|b`,
-      "a|b",
-      `x${BS}y`,
-      `${BS}`,
-      `end${BS}`,
-      "한글|표",
-      "||",
-    ];
+    const values = [`C:${BS}|`, `a${BS}${BS}|b`, "a|b", `x${BS}y`, BS, `end${BS}`, "한글|표", "||"];
     for (const v of values) {
       const text = "| h |\n| - |\n|  |\n";
       const m = parseTable(text, 0, text.length - 1);

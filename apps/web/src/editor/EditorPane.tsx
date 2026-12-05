@@ -33,7 +33,7 @@ import { codeModeAvailable, toggleCodeMode } from "./code-mode-commands";
 import "./editor.css";
 
 /** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
-const TOOLBAR: ReadonlyArray<readonly [FormatKind, string] | null> = [
+const TOOLBAR: readonly (readonly [FormatKind, string] | null)[] = [
   ["bold", "B"],
   ["italic", "I"],
   ["strike", "S"],

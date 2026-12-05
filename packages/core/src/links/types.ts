@@ -161,7 +161,7 @@ export interface BacklinkIndex {
    */
   backlinks(key: string): Backlink[];
   /** Links of notes outside the trash whose state is not `ok`, ordered by source key, then offset. */
-  broken(): Array<Backlink & { readonly state: Exclude<LinkState, "ok"> }>;
+  broken(): (Backlink & { readonly state: Exclude<LinkState, "ok"> })[];
   /**
    * Links of the note with `key` whose state is not `ok`, in body order, with the matching keys.
    * Empty for an unknown or trashed note (its links are not indexed). Same entries as `broken()`

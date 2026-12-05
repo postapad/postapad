@@ -62,7 +62,7 @@ export function recordUse(usage: UsageMap, id: string, now: number): UsageMap {
     ids
       .sort((a, b) => next[a]!.last - next[b]!.last)
       .slice(0, ids.length - USAGE_MAX_ENTRIES)
-      .forEach((k) => delete next[k]);
+      .forEach((k) => Reflect.deleteProperty(next, k));
   }
   return next;
 }

@@ -76,7 +76,7 @@ describe("schema", () => {
     expect(normalizeSettings({ theme: "constructor" }).theme).toBe("system");
   });
   it("merge keeps unknown keys, null deletes, undefined skipped", () => {
-    const out = JSON.parse(
+    const out: unknown = JSON.parse(
       mergeIntoRawText('{"future":{"a":1},"lang":"en","theme":"dark"}', {
         lang: "ko",
         theme: null,

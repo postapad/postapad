@@ -16,7 +16,7 @@ export function requestReveal(req: RevealRequest): void {
 
 /** The pending request when it is for note `id`; it is cleared. */
 export function takeReveal(id: string): RevealRequest | null {
-  if (!pending || pending.id !== id) return null;
+  if (pending?.id !== id) return null;
   const r = pending;
   pending = null;
   return r;

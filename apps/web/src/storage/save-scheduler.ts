@@ -10,6 +10,8 @@
 // Pure of DOM types: storage, timers and page events are injected (and default to the
 // browser globals).
 
+import { optionalGlobal } from "../optional-env";
+
 export const PENDING_PREFIX = "postapad:pending:";
 export const DEFAULT_DELAY_MS = 500;
 
@@ -60,7 +62,7 @@ export interface SaveSchedulerOptions {
 
 function defaultStorage(): PendingStorage | null {
   try {
-    return globalThis.localStorage ?? null;
+    return optionalGlobal.localStorage ?? null;
   } catch {
     return null; // access denied (privacy mode, sandboxed frame)
   }
@@ -107,7 +109,7 @@ export function readPending(storage: PendingStorage | null = defaultStorage()): 
   const out: PendingEntry[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (key === null || !key.startsWith(PENDING_PREFIX)) continue;
+    if (!key?.startsWith(PENDING_PREFIX)) continue;
     const id = key.slice(PENDING_PREFIX.length);
     const entry = decode(id, storage.getItem(key));
     if (entry) out.push(entry);
@@ -119,7 +121,7 @@ export interface RecoverResult {
   /** Ids whose pending text was written and cleared. */
   readonly recovered: string[];
   /** Ids whose write failed; their text stays in the mirror for the next start. */
-  readonly failed: Array<{ id: string; error: unknown }>;
+  readonly failed: { id: string; error: unknown }[];
 }
 
 /**
@@ -132,7 +134,7 @@ export async function recoverPending(
   storage: PendingStorage | null = defaultStorage(),
 ): Promise<RecoverResult> {
   const recovered: string[] = [];
-  const failed: Array<{ id: string; error: unknown }> = [];
+  const failed: { id: string; error: unknown }[] = [];
   for (const entry of readPending(storage)) {
     try {
       await write(entry);

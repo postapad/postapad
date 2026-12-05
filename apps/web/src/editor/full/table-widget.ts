@@ -11,6 +11,7 @@
 // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y undo / redo through the note's history. The
 // editor's own arrow keys enter the table (full-extension.ts). Structure edits are minimal text changes: untouched
 // rows stay byte-exact, ragged rows stay ragged. Read-only editor: the cells are not editable.
+import { isImeProcessKey } from "../../ime-key";
 import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
@@ -118,7 +119,7 @@ function caretOffset(box: HTMLElement): number | null {
 
 function focusBox(box: HTMLElement): void {
   box.focus();
-  setCaret(box, (box.textContent ?? "").length);
+  setCaret(box, box.textContent.length);
 }
 
 /** Draw `text` as rendered inline Markdown (nothing hidden or styled: just the text). */
@@ -153,7 +154,7 @@ function sync(view: EditorView, ui: TableUi, box: HTMLElement, force = false): v
   if (s.composing && !force) return;
   const cell = cellModel(modelOf(view, ui), box);
   if (!cell) return;
-  const value = (box.textContent ?? "").replace(/\r\n|\r|\n/g, " ").trim();
+  const value = box.textContent.replace(/\r\n|\r|\n/g, " ").trim();
   if (stored(value) === cell.text) return;
   view.dispatch({
     changes: cellChange(cell, value),
@@ -303,7 +304,7 @@ function undoInCell(view: EditorView, ui: TableUi, box: HTMLElement, isRedo: boo
 }
 
 function onKey(view: EditorView, ui: TableUi, box: HTMLElement, e: KeyboardEvent): void {
-  if (e.isComposing || e.keyCode === 229) return; // the IME owns these keys while composing
+  if (e.isComposing || isImeProcessKey(e)) return; // the IME owns these keys while composing
   const boxes = boxesOf(ui.wrap);
   const at = boxes.indexOf(box);
   const r = rowOf(box);
@@ -344,7 +345,7 @@ function onKey(view: EditorView, ui: TableUi, box: HTMLElement, e: KeyboardEvent
     e.key === "ArrowRight" &&
     plain(e) &&
     at === boxes.length - 1 &&
-    caretOffset(box) === (box.textContent ?? "").length
+    caretOffset(box) === box.textContent.length
   ) {
     go(undefined, "after");
   } else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -520,7 +521,7 @@ export class TableWidget extends WidgetType {
   /** Keep the DOM (and the focus and caret in it) when only cell texts changed; a new shape is redrawn. */
   override updateDOM(dom: HTMLElement, view: EditorView): boolean {
     const ui = uis.get(dom);
-    if (!ui || ui.shape !== shapeOf(this.model, this.cellsEditable)) return false;
+    if (ui?.shape !== shapeOf(this.model, this.cellsEditable)) return false;
     ui.lookup = this.lookup;
     this.measure(view, dom);
     const doc = dom.ownerDocument;
@@ -531,7 +532,7 @@ export class TableWidget extends WidgetType {
       if (s.composing) continue; // never touch a cell in the middle of a composition
       if (s.raw && doc.activeElement === box) {
         // Its own edit coming back: leave the text and the caret alone. Anything else (undo, another window).
-        if (stored((box.textContent ?? "").replace(/\r\n|\r|\n/g, " ")) !== cell.text)
+        if (stored(box.textContent.replace(/\r\n|\r|\n/g, " ")) !== cell.text)
           showRaw(box, cell.text);
         s.drawn = cell.text;
       } else if (s.drawn !== cell.text) draw(box, cell.text);

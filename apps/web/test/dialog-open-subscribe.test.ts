@@ -6,7 +6,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 const h = vi.hoisted(() => ({
   slots: [] as { v: unknown }[],
   idx: 0,
-  effects: [] as Array<() => void | (() => void)>,
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- mirrors Preact's EffectCallback type
+  effects: [] as (() => void | (() => void))[],
   rerender: null as null | (() => void),
 }));
 
@@ -14,7 +15,7 @@ vi.mock("preact/hooks", () => ({
   useState: (init: unknown) => {
     const i = h.idx++;
     h.slots[i] ??= { v: init };
-    const slot = h.slots[i]!;
+    const slot = h.slots[i];
     const set = (next: unknown) => {
       const value = typeof next === "function" ? (next as (p: unknown) => unknown)(slot.v) : next;
       if (value === slot.v) return;
@@ -23,6 +24,7 @@ vi.mock("preact/hooks", () => ({
     };
     return [slot.v, set];
   },
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- mirrors Preact's EffectCallback type
   useEffect: (fn: () => void | (() => void)) => {
     h.effects.push(fn);
   },
@@ -33,7 +35,8 @@ import { setShortcutsOpen, useShortcutsOpen } from "../src/commands/ui";
 /** Renders a hook once, returns its value and the effects that a real render would commit. */
 function renderOnce<T>(hook: () => T): {
   value: () => T;
-  effects: Array<() => void | (() => void)>;
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- mirrors Preact's EffectCallback type
+  effects: (() => void | (() => void))[];
 } {
   let value: T;
   const run = () => {

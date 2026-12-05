@@ -73,7 +73,7 @@ function type1(state: EditorState, ch: string): EditorState {
   };
   return state.update(spec).state;
 }
-const type = (state: EditorState, s: string) => [...s].reduce(type1, state);
+const type = (state: EditorState, s: string) => Array.from(s).reduce(type1, state);
 
 /** Backspace / Delete like the editor: the full-mode key, else CodeMirror's command (atomic ranges included). */
 function key(state: EditorState, forward: boolean): EditorState {
@@ -121,7 +121,7 @@ describe("E-1 caret side at a hidden closing marker", () => {
   });
   it("decides where an IME composition lands next to a hidden marker (CRLF kept)", () => {
     // [text, caret set by the app, stored text after composing 한글]
-    const cases: Array<[string, number, string]> = [
+    const cases: [string, number, string][] = [
       ["**굵게** 다음\r\n끝\r\n", 6, "**굵게한글** 다음\r\n끝\r\n"],
       ["**굵게** 다음\r\n끝\r\n", 4, "**굵게한글** 다음\r\n끝\r\n"],
       ["[링크](https://e.com) 끝\r\n", 3, "[링크](https://e.com)한글 끝\r\n"],
@@ -166,7 +166,7 @@ describe("E-1 caret side at a hidden closing marker", () => {
 describe("E-2 Backspace at the start of a block removes only its hidden prefix", () => {
   it("innermost first, indentation kept", () => {
     // [line, length of its hidden prefix (the caret goes right after it), line after Backspace]
-    const cases: Array<[string, number, string]> = [
+    const cases: [string, number, string][] = [
       ["## 제목", 3, "제목"],
       ["> 인용", 2, "인용"],
       ["> > 안쪽", 4, "> 안쪽"],
@@ -344,7 +344,7 @@ describe("E-5 commands write the same bytes in full and Markdown mode", () => {
 
 describe("E-6 typed punctuation that would become syntax is escaped", () => {
   // [text before, caret, typed, stored text after]
-  const cases: Array<[string, number, string, string]> = [
+  const cases: [string, number, string, string][] = [
     ["", 0, "2 * 4 * 5", "2 * 4 * 5"], // never syntax: as typed
     ["", 0, "a*b*c", "a*b*c"], // a closing * completes a pair: shortcut
     ["", 0, "**굵게**", "**굵게**"],

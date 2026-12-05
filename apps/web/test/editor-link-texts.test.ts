@@ -91,7 +91,7 @@ describe("title links to id links", () => {
 
 describe("a link with no text", () => {
   const resolve = Object.assign(() => "ok" as const, { title: () => "Plan B" });
-  const specs = (text: string, sel: Array<{ from: number; to: number }> = []) => {
+  const specs = (text: string, sel: { from: number; to: number }[] = []) => {
     const out: InlineSpec[] = [];
     pushNoteLinks(out, text, sel, resolve);
     return out;
@@ -104,7 +104,7 @@ describe("a link with no text", () => {
         from: 2,
         to: 2 + `[[${A}]]`.length,
         text: "Plan B",
-        cls: expect.any(String),
+        cls: expect.any(String) as string,
       },
     ]);
   });

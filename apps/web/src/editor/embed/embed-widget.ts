@@ -109,7 +109,10 @@ class EmbedBox {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private writing: Promise<void> | null = null;
   private destroyed = false;
-  private readonly offs: Array<() => void> = [];
+  private isDestroyed(): boolean {
+    return this.destroyed;
+  }
+  private readonly offs: (() => void)[] = [];
 
   constructor(
     private readonly outer: EditorView,
@@ -190,8 +193,10 @@ class EmbedBox {
   private async load(): Promise<void> {
     const backend = this.host.backend();
     const id = this.resolveNote();
-    if (!backend || !backend.capabilities.blobs || id === null)
-      return this.setStatus("unavailable");
+    if (!backend || !backend.capabilities.blobs || id === null) {
+      this.setStatus("unavailable");
+      return;
+    }
     this.noteId = id;
     this.watch(backend, id);
     try {
@@ -203,7 +208,8 @@ class EmbedBox {
       );
       if (stored === null) {
         this.stored = null;
-        return this.setStatus("missing");
+        this.setStatus("missing");
+        return;
       }
       const info = infos.find((i: BlobInfo) => i.name === stored)!;
       this.type = info.type;
@@ -212,24 +218,32 @@ class EmbedBox {
       const render = this.host.chipFor?.(stored, info.size, info.type, false) ?? null;
       if (render) {
         this.stored = stored;
-        return this.showChip(render, id, stored);
+        this.showChip(render, id, stored);
+        return;
       }
       await pending.get(keyOf(id, stored));
       const bytes = await backend.getBlob(id, stored);
-      if (this.destroyed) return;
+      if (this.isDestroyed()) return;
       const text = decodeAttachmentText(bytes);
       if (text === null) {
         const binary = this.host.chipFor?.(stored, info.size, info.type, true) ?? null;
-        if (!binary) return this.setStatus("binary");
+        if (!binary) {
+          this.setStatus("binary");
+          return;
+        }
         this.stored = stored;
-        return this.showChip(binary, id, stored);
+        this.showChip(binary, id, stored);
+        return;
       }
       this.stored = stored;
       this.clearChip();
       this.show(text);
     } catch (err) {
       if (this.destroyed) return;
-      if (err instanceof StorageError && err.code === "not-found") return this.setStatus("missing");
+      if (err instanceof StorageError && err.code === "not-found") {
+        this.setStatus("missing");
+        return;
+      }
       console.warn("embed: could not read the attachment", err);
       this.setStatus("unavailable");
     }
@@ -480,5 +494,7 @@ export function focusEmbedAt(view: EditorView, pos: number, at: "start" | "end")
 /** Writes every unsaved box of `view` now (before a mode switch or a note switch removes them). */
 export function flushEmbeds(view: EditorView): Promise<void> {
   const els = Array.from(view.dom.querySelectorAll<HTMLElement>(`.${EMBED_CLASS}`));
-  return Promise.all(els.map((el) => boxes.get(el)?.flush(true))).then(() => undefined);
+  return Promise.all(els.map((el) => boxes.get(el)?.flush(true) ?? Promise.resolve())).then(
+    () => undefined,
+  );
 }

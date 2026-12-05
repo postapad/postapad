@@ -205,7 +205,7 @@ export function mergeRaw(raw: RawSettings, patch: Partial<Record<string, unknown
   const out: RawSettings = { ...raw };
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined) continue;
-    if (v === null) delete out[k];
+    if (v === null) Reflect.deleteProperty(out, k);
     else out[k] = v;
   }
   return out;

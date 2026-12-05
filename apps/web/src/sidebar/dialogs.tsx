@@ -1,5 +1,6 @@
 // Small modal forms for the group tree: a name field (new subgroup, rename) and a "where to" list (move a group
 // or a note). Both are native <dialog>s, so focus stays inside and Escape cancels.
+import { isImeProcessKey } from "../ime-key";
 import type { GroupPath } from "@postapad/core";
 import { StorageError } from "@postapad/core";
 import type { ComponentChildren } from "preact";
@@ -70,7 +71,7 @@ export function FormDialog({
           onKeyDown={(e) => {
             // Enter that ends an IME composition must not submit the form.
             if (e.key !== "Enter") return;
-            if (e.isComposing || e.keyCode === 229) e.preventDefault();
+            if (e.isComposing || isImeProcessKey(e)) e.preventDefault();
             else if ((e.target as HTMLElement).tagName === "SELECT") {
               // A list does not submit a form by itself.
               e.preventDefault();
@@ -125,7 +126,7 @@ export function NameField({
         autocomplete="off"
         spellcheck={false}
         value={value}
-        onInput={(e) => onInput((e.currentTarget as HTMLInputElement).value)}
+        onInput={(e) => onInput(e.currentTarget.value)}
       />
     </label>
   );
@@ -153,7 +154,7 @@ export function TargetField({
         class="field"
         data-testid="group-target"
         value={value}
-        onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value)}
+        onChange={(e) => onChange(e.currentTarget.value)}
       >
         {choices.map((c) => (
           <option key={c.path} value={c.path}>

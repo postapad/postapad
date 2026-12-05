@@ -168,7 +168,7 @@ export function HistoryDialog() {
           return next;
         });
       },
-      (err) => console.warn("could not read a snapshot", err),
+      (err: unknown) => console.warn("could not read a snapshot", err),
     );
     return () => {
       alive = false;
@@ -305,10 +305,7 @@ export function HistoryDialog() {
                     data-testid="history-track"
                     checked={tracked}
                     disabled={all || id === null}
-                    onChange={(e) =>
-                      id !== null &&
-                      setNoteTracked(id, (e.currentTarget as HTMLInputElement).checked)
-                    }
+                    onChange={(e) => id !== null && setNoteTracked(id, e.currentTarget.checked)}
                   />
                   {t("history.track", "Save snapshots of this note automatically")}
                 </label>
@@ -413,9 +410,7 @@ export function HistoryDialog() {
                       <select
                         data-testid="history-compare"
                         value={compare}
-                        onChange={(e) =>
-                          setCompare((e.currentTarget as HTMLSelectElement).value as Compare)
-                        }
+                        onChange={(e) => setCompare(e.currentTarget.value as Compare)}
                       >
                         <option value="current">
                           {t(

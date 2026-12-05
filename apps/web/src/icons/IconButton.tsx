@@ -1,8 +1,8 @@
-import type { JSX } from "preact";
+import type { HTMLAttributes } from "preact";
 import { Icon, type IconName } from "./Icon";
 
 export interface IconButtonProps extends Omit<
-  JSX.HTMLAttributes<HTMLButtonElement>,
+  HTMLAttributes<HTMLButtonElement>,
   "title" | "children"
 > {
   icon: IconName;
@@ -26,6 +26,8 @@ export function IconButton({
   class: cls,
   ...rest
 }: IconButtonProps) {
+  // `class` may be a signal whose toString() is its value, which join() relies on.
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string
   const classes = [
     "btn",
     variant === "primary" && "btn--primary",

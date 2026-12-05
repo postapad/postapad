@@ -44,7 +44,10 @@ function focusEditorWhenReady(id: string): void {
       ed.setSelection(end, end);
       ed.focus();
     }, 0);
-  if (ready()) return focus();
+  if (ready()) {
+    focus();
+    return;
+  }
   let off: (() => void) | null = null;
   const done = () => {
     clearTimeout(timer);
@@ -65,7 +68,7 @@ export async function trashWithUndo(id: string): Promise<void> {
     t("toast.trashed", "Moved to trash"),
     {
       label: t("toast.undo", "Undo"),
-      run: () => void restoreNote(id).catch((err) => console.warn("restore failed", err)),
+      run: () => void restoreNote(id).catch((err: unknown) => console.warn("restore failed", err)),
     },
     7000,
   );
@@ -74,14 +77,15 @@ export async function archiveWithUndo(id: string): Promise<void> {
   await archiveNote(id);
   showToast(t("toast.archived", "Archived"), {
     label: t("toast.undo", "Undo"),
-    run: () => void unarchiveNote(id).catch((err) => console.warn("unarchive failed", err)),
+    run: () =>
+      void unarchiveNote(id).catch((err: unknown) => console.warn("unarchive failed", err)),
   });
 }
 export async function unarchiveWithUndo(id: string): Promise<void> {
   await unarchiveNote(id);
   showToast(t("toast.unarchived", "Unarchived"), {
     label: t("toast.undo", "Undo"),
-    run: () => void archiveNote(id).catch((err) => console.warn("archive failed", err)),
+    run: () => void archiveNote(id).catch((err: unknown) => console.warn("archive failed", err)),
   });
 }
 
@@ -115,7 +119,7 @@ export function registerNoteCommands(): void {
   });
   const live = () => {
     const e = selectedEntry();
-    return canWrite() && e !== undefined && e.trashedAt === null;
+    return canWrite() && e?.trashedAt === null;
   };
   registerCommand({
     id: "note.delete",

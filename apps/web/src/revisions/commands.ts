@@ -21,7 +21,7 @@ export function registerRevisionCommands(): void {
     title: () => t("cmd.note.snapshot", "Save snapshot of note"),
     enabled: () => {
       const e = selectedEntry();
-      return canChangeHistory() && e !== undefined && e.trashedAt === null;
+      return canChangeHistory() && e?.trashedAt === null;
     },
     run: async () => {
       const e = selectedEntry();

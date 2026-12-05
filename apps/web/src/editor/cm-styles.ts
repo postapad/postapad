@@ -65,7 +65,7 @@ function adoptedMount(
   let st = states.get(doc);
   if (!st) {
     st = {
-      sheet: new (doc.defaultView as Window & typeof globalThis).CSSStyleSheet(),
+      sheet: new doc.defaultView!.CSSStyleSheet(),
       modules: [],
     };
     states.set(doc, st);

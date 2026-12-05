@@ -30,7 +30,6 @@ import {
   serializeNote,
   setMetadataValue,
   updateMetadata,
-  type DateTimeString,
   type KnownMetadata,
   type LineEnding,
   type NewNoteMetadata,
@@ -39,6 +38,7 @@ import {
 } from "../src/index";
 
 const base = fileURLToPath(new URL("../../../fixtures/format/", import.meta.url));
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller names the fixture's shape
 const readJson = <T>(rel: string): T => JSON.parse(readFileSync(join(base, rel), "utf8")) as T;
 // ignoreBOM: keep a BOM in the decoded text; fatal: corpus files must be valid UTF-8.
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true, fatal: true });
@@ -217,8 +217,8 @@ function applyOp(text: string | null, op: Op): string {
     case "adopt":
       return adoptNote(text ?? "", {
         id: op.id as Ulid,
-        created: op.created as DateTimeString,
-        updated: op.updated as DateTimeString,
+        created: op.created,
+        updated: op.updated,
       });
     case "set":
       return setMetadataValue(text ?? "", op.key, op.value as KnownMetadata[NoteKey]);
@@ -244,9 +244,9 @@ describe("edits", () => {
         return;
       }
       for (const op of c.ops) text = applyOp(text, op);
-      const expected = load(c.output as string);
+      const expected = load(c.output!);
       expect(text).toBe(expected.text);
-      expect(encoder.encode(text as string)).toEqual(expected.bytes);
+      expect(encoder.encode(text!)).toEqual(expected.bytes);
     });
   }
 });

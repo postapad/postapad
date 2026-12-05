@@ -26,7 +26,7 @@ export function planIdRewrite(docText: string, shown: NoteLink, id: string): For
   const link =
     same.find((l) => l.from === shown.from && l.to === shown.to) ??
     (same.length === 1 ? same[0] : undefined);
-  if (!link || link.target.kind !== "title") return null;
+  if (link?.target.kind !== "title") return null;
   const lineStart =
     Math.max(body.lastIndexOf("\n", link.from - 1), body.lastIndexOf("\r", link.from - 1)) + 1;
   const table = body.slice(lineStart, link.from).trimStart().startsWith("|");

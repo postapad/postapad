@@ -94,7 +94,7 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
 export function labelNameProblem(name: string): "empty" | "invalid" | null {
   if (name === "") return "empty";
   if (isWhitespace(name[0]) || isWhitespace(name[name.length - 1])) {
-    return [...name].every((c) => isWhitespace(c)) ? "empty" : "invalid";
+    return Array.from(name).every((c) => isWhitespace(c)) ? "empty" : "invalid";
   }
   if (NAME_FORBIDDEN.test(name) || LONE_SURROGATE.test(name)) return "invalid";
   return null;
@@ -129,7 +129,7 @@ function parseInner(text: string): Inner {
     return { ok: false, error: "not-an-object", message: "The file is not a JSON object." };
   }
   const v = member(root, "version")?.value;
-  if (!v || v.type !== "number" || !isPositiveIntegerText(text.slice(v.start, v.end))) {
+  if (v?.type !== "number" || !isPositiveIntegerText(text.slice(v.start, v.end))) {
     return {
       ok: false,
       error: "invalid-version",
@@ -137,14 +137,14 @@ function parseInner(text: string): Inner {
     };
   }
   const a = member(root, "labels")?.value;
-  if (!a || a.type !== "array") {
+  if (a?.type !== "array") {
     return { ok: false, error: "invalid-labels", message: "`labels` must be an array." };
   }
   const entries: LabelsFileEntry[] = [];
   const seen = new Set<string>();
   for (const [i, item] of a.items.entries()) {
     const nameNode = item.type === "object" ? member(item, "name")?.value : undefined;
-    if (item.type !== "object" || !nameNode || nameNode.type !== "string") {
+    if (item.type !== "object" || nameNode?.type !== "string") {
       return {
         ok: false,
         error: "invalid-labels",
@@ -153,13 +153,13 @@ function parseInner(text: string): Inner {
     }
     const c = member(item, "color")?.value;
     const s = member(item, "slot")?.value;
-    const slotText = s && s.type === "number" ? text.slice(s.start, s.end) : "";
+    const slotText = s?.type === "number" ? text.slice(s.start, s.end) : "";
     const key = nameNode.value.normalize("NFC");
     const usable = labelNameProblem(key) === null && !seen.has(key);
     if (usable) seen.add(key);
     entries.push({
       name: nameNode.value,
-      color: c && c.type === "string" ? c.value : null,
+      color: c?.type === "string" ? c.value : null,
       slot: /^[1-9]$/.test(slotText) ? Number(slotText) : null,
       usable,
     });

@@ -9,7 +9,10 @@ import { getLabelDefs } from "./store";
 
 /** Insert the label of hotkey slot 1..9 at the caret. A slot without a definition does nothing. */
 export async function runLabelInsert(ed: EditorAdapter, slot: number): Promise<void> {
-  if (ed.isCodeMode()) return ed.focus(); // a code note has no labels (FORMAT.md section 6)
+  if (ed.isCodeMode()) {
+    ed.focus();
+    return;
+  } // a code note has no labels (FORMAT.md section 6)
   if (ed.isComposing()) await ed.commitComposition();
   const def = slotLabel(getLabelDefs(), slot);
   if (!def) {
@@ -25,7 +28,10 @@ export async function runLabelInsert(ed: EditorAdapter, slot: number): Promise<v
  * larger strikethrough) leaves the note unchanged: the checkbox is not flipped in its place. One undo step.
  */
 export async function runLabelToggle(ed: EditorAdapter): Promise<void> {
-  if (ed.isCodeMode()) return ed.focus(); // no labels or checkboxes in a code note
+  if (ed.isCodeMode()) {
+    ed.focus();
+    return;
+  } // no labels or checkboxes in a code note
   if (ed.isComposing()) await ed.commitComposition();
   const view = ed.getLineView();
   const sel = ed.getSelection();

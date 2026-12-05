@@ -182,7 +182,7 @@ export class MemoryBackend implements StorageBackend {
     return { ...this.summary(note), text: note.text };
   }
 
-  async readMany(ids: readonly string[]): Promise<Array<NoteRecord | null>> {
+  async readMany(ids: readonly string[]): Promise<(NoteRecord | null)[]> {
     this.assertOpen();
     const keys = ids.map((id) => normalizeId(id));
     return keys.map((key) => {
@@ -247,7 +247,7 @@ export class MemoryBackend implements StorageBackend {
   async write(id: string, text: string, options: WriteOptions): Promise<NoteSummary> {
     this.assertOpen();
     checkText(text);
-    if (typeof options?.expectedRev !== "string") {
+    if (typeof (options as WriteOptions | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "write needs expectedRev.");
     }
     const note = this.get(id);
@@ -354,7 +354,7 @@ export class MemoryBackend implements StorageBackend {
     // Check ancestors of `to` before changing anything.
     if (parent !== "") this.planGroups(parent);
 
-    const moved: Array<[string, GroupPath]> = [];
+    const moved: [string, GroupPath][] = [];
     for (const [key, path] of this.store.groups) {
       if (key === fromKey || key.startsWith(fromKey + "/")) moved.push([key, path]);
     }
@@ -459,7 +459,7 @@ export class MemoryBackend implements StorageBackend {
     this.assertBlobs();
     checkBlobName(name);
     const blob = this.get(noteId).blobs.get(nameKey(name));
-    if (!blob || blob.name !== name) throw new StorageError("not-found", "No such attachment.");
+    if (blob?.name !== name) throw new StorageError("not-found", "No such attachment.");
     return blob.data.slice();
   }
 
@@ -491,7 +491,7 @@ export class MemoryBackend implements StorageBackend {
     this.assertVaultFiles();
     const key = checkVaultFileName(name);
     checkText(text);
-    const expected = options?.expectedRev;
+    const expected = (options as { expectedRev?: string | null } | undefined)?.expectedRev;
     if (expected !== null && typeof expected !== "string") {
       throw new StorageError("invalid-input", "writeVaultFile needs expectedRev (a rev or null).");
     }
@@ -503,7 +503,7 @@ export class MemoryBackend implements StorageBackend {
         old?.rev ?? null,
       );
     }
-    if (old && old.text === text) return vaultRecord(key, old);
+    if (old?.text === text) return vaultRecord(key, old);
     const file: StoredVaultFile = { text, rev: this.store.nextRev(), modifiedAt: this.now() };
     this.store.vaultFiles.set(key, file);
     this.emit({ kind: "vault-file", change: "written", name: key, rev: file.rev });
@@ -537,7 +537,7 @@ export class MemoryBackend implements StorageBackend {
   ): Promise<SaveRevisionResult> {
     this.assertOpen();
     this.assertRevisions();
-    const reason = options.reason ?? "auto";
+    const reason: string = options.reason ?? "auto";
     if (reason !== "auto" && reason !== "manual") {
       throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
     }
@@ -562,7 +562,7 @@ export class MemoryBackend implements StorageBackend {
     this.assertOpen();
     this.assertRevisions();
     const rid = checkRevisionId(revisionId);
-    if (typeof options?.expectedRev !== "string") {
+    if (typeof (options as { expectedRev?: string } | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
     }
     const note = this.get(noteId);

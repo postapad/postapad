@@ -67,7 +67,7 @@ export function Viewer() {
         }
         setState({ s: "save", bytes, scripty: kind === "svg" || kind === "html", saved: false });
       },
-      (err) => {
+      (err: unknown) => {
         if (!cancelled) setState({ s: "error", message: failure(err) });
       },
     );

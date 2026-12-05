@@ -1,6 +1,7 @@
 // Runtime i18n: t(key, englishFallback, vars?) plus lazily loaded per-language JSON.
 // English lives only in the t() calls in code. en.json is generated for translators and tools and is never loaded.
 // Dependency-free: components re-render on language change via useLang() below.
+import { optionalGlobal } from "../optional-env";
 import { useEffect, useState } from "preact/hooks";
 import { readSettings, setSettings } from "../settings/store";
 
@@ -20,7 +21,7 @@ function storedLang(): Lang | null {
 export function detectLang(): Lang {
   const stored = storedLang();
   if (stored) return stored;
-  const nav = globalThis.navigator;
+  const nav = optionalGlobal.navigator;
   const candidates = nav?.languages ?? (nav?.language ? [nav.language] : []);
   for (const l of candidates) {
     const base = l.toLowerCase().split("-")[0];

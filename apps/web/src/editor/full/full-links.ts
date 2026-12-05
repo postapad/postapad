@@ -40,6 +40,6 @@ export function linkAt(state: EditorState, pos: number, edge: boolean): LinkHit 
     if (inside(line.from + l.from, line.from + l.to)) return { kind: "note", target: l.target };
   if (!outer || !inside(outer.from, outer.to)) return null;
   const hit = findLinks(state.sliceDoc(outer.from, outer.to)).urls[0];
-  if (!hit || hit.from !== 0 || hit.image || !hit.openable || !isOpenableUrl(hit.url)) return null;
+  if (hit?.from !== 0 || hit.image || !hit.openable || !isOpenableUrl(hit.url)) return null;
   return { kind: "url", url: hit.url };
 }

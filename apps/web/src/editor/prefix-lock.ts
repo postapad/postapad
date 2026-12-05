@@ -13,7 +13,7 @@ export const prefixReplace = Annotation.define<boolean>();
 
 /** A selection range that reaches from the prefix into the body starts at the body instead. */
 function clampSelection(sel: EditorSelection, lock: number): EditorSelection | null {
-  let changed = false;
+  let changed = false as boolean;
   const ranges = sel.ranges.map((r) => {
     if (r.from >= lock || r.to < lock || r.from === r.to) return r;
     changed = true;
@@ -57,7 +57,7 @@ export function lockFilter(
     const clamped = sel ? (hidden ? clampHidden(sel, lock) : clampSelection(sel, lock)) : null;
     return clamped ? [tr, { selection: clamped, sequential: true }] : tr;
   }
-  let touches = false;
+  let touches = false as boolean;
   tr.changes.iterChangedRanges((fromA) => {
     if (fromA < lock) touches = true;
   });
@@ -71,7 +71,7 @@ export function lockFilter(
   // Text dropped onto the prefix (the hidden block, the top edge of the editor) lands at the body start. Dropping
   // it would lose a moved text: the drag's deletion in the body is kept.
   const drop = tr.isUserEvent("input.drop") || tr.isUserEvent("move.drop");
-  let dropped = false;
+  let dropped = false as boolean;
   tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
     if (fromA >= lock) kept.push({ from: fromA, to: toA, insert: inserted });
     else if (toA > lock || (toA === lock && inserted.length > 0))

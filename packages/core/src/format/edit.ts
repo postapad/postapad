@@ -92,7 +92,7 @@ export function formatMetadataValue<K extends NoteKey>(
     case "topics": {
       if (!Array.isArray(v) || !v.every((t) => typeof t === "string"))
         bad(key, "not a string list");
-      const topics = normalizeTopics(v as string[]);
+      const topics = normalizeTopics(v);
       if (topics.length === 0) return null;
       return `[${topics.map((t) => formatYamlString(t, true)).join(", ")}]`;
     }

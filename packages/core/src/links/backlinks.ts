@@ -144,7 +144,7 @@ export const createBacklinkIndex: CreateBacklinkIndex = (sources) => {
       const me = notes.get(key);
       if (!me) return [];
       const out: Backlink[] = [];
-      const own: Array<[Space, string | null]> = [
+      const own: [Space, string | null][] = [
         [ids, me.idName],
         [titles, me.titleName === "" ? null : me.titleName],
       ];
@@ -159,7 +159,7 @@ export const createBacklinkIndex: CreateBacklinkIndex = (sources) => {
       return out.sort(bySourceThenOffset);
     },
     broken() {
-      const out: Array<Backlink & { state: Exclude<LinkState, "ok"> }> = [];
+      const out: (Backlink & { state: Exclude<LinkState, "ok"> })[] = [];
       for (const space of [ids, titles]) {
         for (const [name, list] of space.incoming) {
           const { state } = resolveIn(space, name);

@@ -91,7 +91,7 @@ function HideResolved({ label }: { label: string }) {
         type="checkbox"
         data-testid="views-hide-resolved"
         checked={getHideResolved()}
-        onChange={(e) => setHideResolved((e.currentTarget as HTMLInputElement).checked)}
+        onChange={(e) => setHideResolved(e.currentTarget.checked)}
       />{" "}
       {label}
     </label>
@@ -262,7 +262,7 @@ function CheckboxesView({
           <select
             data-testid="check-filter-note"
             value={noteId}
-            onChange={(e) => setNoteId((e.currentTarget as HTMLSelectElement).value)}
+            onChange={(e) => setNoteId(e.currentTarget.value)}
           >
             <option value="">{t("views.filter.all", "All")}</option>
             {withChecks.map((n) => (
@@ -277,7 +277,7 @@ function CheckboxesView({
           <select
             data-testid="check-filter-label"
             value={label}
-            onChange={(e) => setLabel((e.currentTarget as HTMLSelectElement).value)}
+            onChange={(e) => setLabel(e.currentTarget.value)}
           >
             <option value="">{t("views.filter.all", "All")}</option>
             {defs.map((d) => (

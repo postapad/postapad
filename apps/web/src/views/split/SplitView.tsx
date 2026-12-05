@@ -71,7 +71,7 @@ export function SplitView() {
             data-testid="split-level"
             value={String(level)}
             disabled={levels.length === 0}
-            onChange={(e) => setSplitLevel(Number((e.currentTarget as HTMLSelectElement).value))}
+            onChange={(e) => setSplitLevel(Number(e.currentTarget.value))}
           >
             {(levels.length ? [1, 2, 3, 4, 5, 6] : [1]).map((l) => (
               <option key={l} value={l}>

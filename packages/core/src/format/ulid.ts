@@ -60,7 +60,7 @@ export function ulidTime(id: string): number {
 function encodeTime(time: number): string {
   let out = "";
   for (let i = 0; i < TIME_LENGTH; i++) {
-    out = ULID_ALPHABET[time % 32] + out;
+    out = ULID_ALPHABET[time % 32]! + out;
     time = Math.floor(time / 32);
   }
   return out;
@@ -90,7 +90,7 @@ export function createUlidGenerator(options: UlidGeneratorOptions = {}): UlidGen
         i--;
       }
       if (i < 0) throw new Error("ULID random part overflow");
-      lastRandom[i] = (lastRandom[i] as number) + 1;
+      lastRandom[i] = lastRandom[i]! + 1;
     } else {
       const bytes = new Uint8Array(RANDOM_LENGTH);
       random(bytes);

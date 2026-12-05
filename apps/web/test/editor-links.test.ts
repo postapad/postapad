@@ -120,8 +120,9 @@ describe("link chips", () => {
   it("hides the id part and the closing brackets, keeps the text", () => {
     const specs = computeLivePreview(text, [], undefined, [], resolve);
     expect(hidden(text, specs)).toEqual([`[[${ID}|`, "]]"]);
-    const chip = specs.find((s) => s.type === "mark" && s.cls.includes("cm-md-notelink-ok"));
-    expect(chip && text.slice(chip.from, (chip as { to: number }).to)).toBe("the plan");
+    const chip = specs.find((s) => s.type === "mark" && s.cls.includes("cm-md-notelink-ok")) as
+      { from: number; to: number } | undefined;
+    expect(chip && text.slice(chip.from, chip.to)).toBe("the plan");
   });
   it("shows the markers of a link the selection touches (still marked)", () => {
     const at = text.indexOf("plan");

@@ -133,7 +133,7 @@ export function ImportHost() {
         tabIndex={-1}
         aria-hidden="true"
         onChange={(e) => {
-          const el = e.currentTarget as HTMLInputElement;
+          const el = e.currentTarget;
           const files = [...(el.files ?? [])];
           el.value = ""; // picking the same file again must fire change again
           void runImport(files);

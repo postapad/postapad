@@ -256,7 +256,8 @@ export interface IdbBackendOptions {
 function promisify<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () =>
+      reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
   });
 }
 
@@ -421,16 +422,18 @@ class Tx {
    * id of every note (the keys of `texts`: every note has exactly one text row, in or out of the trash).
    */
   async sweepReferences(): Promise<SweepReferences> {
-    const notes = new Set(
-      ((await promisify(this.tx.objectStore("texts").getAllKeys())) as IDBValidKey[]).map(String),
-    );
+    const notes = new Set((await promisify(this.tx.objectStore("texts").getAllKeys())).map(String));
     const files = await new Promise<Set<string>>((resolve, reject) => {
       const refs = new Set<string>();
       const request = this.tx.objectStore("blobs").openCursor();
-      request.onerror = () => reject(request.error);
+      request.onerror = () =>
+        reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
       request.onsuccess = () => {
         const cursor = request.result;
-        if (!cursor) return resolve(refs);
+        if (!cursor) {
+          resolve(refs);
+          return;
+        }
         const row = cursor.value as BlobRow;
         if (row.file !== null) refs.add(`${row.noteId}/${row.file}`);
         cursor.continue();
@@ -448,7 +451,8 @@ class Tx {
   async latestRevision(noteId: string): Promise<{ row: RevisionRow; text: string } | undefined> {
     const row = await new Promise<RevisionRow | undefined>((resolve, reject) => {
       const request = this.tx.objectStore("revisions").openCursor(revisionsOf(noteId), "prev");
-      request.onerror = () => reject(request.error);
+      request.onerror = () =>
+        reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
       request.onsuccess = () => resolve(request.result?.value as RevisionRow | undefined);
     });
     if (!row) return undefined;
@@ -519,7 +523,7 @@ class Tx {
     await this.removeFrom(await this.bucket(bucketOf(row)), row.id);
   }
   private async removeFrom(bucket: BucketRow, id: string): Promise<void> {
-    delete bucket.notes[id];
+    Reflect.deleteProperty(bucket.notes, id);
     if (Object.keys(bucket.notes).length === 0) await this.delete("summaries", bucket.b);
     else await this.put("summaries", bucket);
   }
@@ -595,6 +599,8 @@ export class IdbBackend implements StorageBackend {
       request.onupgradeneeded = (e) =>
         upgradeSchema(request.result, request.transaction!, e.oldVersion);
       request.onsuccess = () => resolve(request.result);
+      // The rejection value is the failure kind (a string), which openIdbBackend turns into an error.
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
       request.onerror = () => reject(classifyOpenError(request.error, request.transaction?.error));
       // The open continues once the other tab closes its connection; meanwhile tell the user.
       request.onblocked = () => options.onBlocked?.();
@@ -616,7 +622,8 @@ export class IdbBackend implements StorageBackend {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.deleteDatabase(name);
       request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
+      request.onerror = () =>
+        reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
     });
     await deleteOpfsBlobStore(name);
   }
@@ -670,7 +677,7 @@ export class IdbBackend implements StorageBackend {
     });
   }
 
-  async readMany(ids: readonly string[]): Promise<Array<NoteRecord | null>> {
+  async readMany(ids: readonly string[]): Promise<(NoteRecord | null)[]> {
     const keys = ids.map((id) => normalizeId(id));
     if (keys.length === 0) {
       this.assertOpen();
@@ -680,7 +687,7 @@ export class IdbBackend implements StorageBackend {
       // Issue every request at once (one transaction, one snapshot), then collect.
       const rows = keys.map((key) => t.note(key));
       const texts = keys.map((key) => t.get<TextRow>("texts", key));
-      const out: Array<NoteRecord | null> = [];
+      const out: (NoteRecord | null)[] = [];
       for (let i = 0; i < keys.length; i++) {
         const row = await rows[i]!;
         const text = await texts[i]!;
@@ -857,7 +864,7 @@ export class IdbBackend implements StorageBackend {
 
   async write(id: string, text: string, options: WriteOptions): Promise<NoteSummary> {
     checkText(text);
-    if (typeof options?.expectedRev !== "string") {
+    if (typeof (options as WriteOptions | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "write needs expectedRev.");
     }
     const key = normalizeId(id);
@@ -1007,7 +1014,7 @@ export class IdbBackend implements StorageBackend {
       // Check ancestors of `to` before changing anything.
       if (parent !== "") this.planGroups(groups, parent);
 
-      const moved: Array<[string, GroupPath]> = [];
+      const moved: [string, GroupPath][] = [];
       for (const [key, path] of groups) {
         if (key === fromKey || key.startsWith(fromKey + "/")) moved.push([key, path]);
       }
@@ -1159,7 +1166,7 @@ export class IdbBackend implements StorageBackend {
     const row = await this.run(["summaries", "blobs"], "readonly", async (t) => {
       await this.getNote(t, id);
       const blob = await t.get<BlobRow>("blobs", [id, key]);
-      if (!blob || blob.name !== name) throw new StorageError("not-found", "No such attachment.");
+      if (blob?.name !== name) throw new StorageError("not-found", "No such attachment.");
       return blob;
     });
     if (row.file !== null) {
@@ -1205,7 +1212,7 @@ export class IdbBackend implements StorageBackend {
   ): Promise<VaultFileRecord> {
     const key = checkVaultFileName(name);
     checkText(text);
-    const expected = options?.expectedRev;
+    const expected = (options as { expectedRev?: string | null } | undefined)?.expectedRev;
     if (expected !== null && typeof expected !== "string") {
       throw new StorageError("invalid-input", "writeVaultFile needs expectedRev (a rev or null).");
     }
@@ -1218,7 +1225,7 @@ export class IdbBackend implements StorageBackend {
           old?.rev ?? null,
         );
       }
-      if (old && old.text === text) return vaultRecord(key, old);
+      if (old?.text === text) return vaultRecord(key, old);
       const row: VaultFileRow = {
         k: vaultKey(key),
         text,
@@ -1260,7 +1267,7 @@ export class IdbBackend implements StorageBackend {
     options: SaveRevisionOptions = {},
   ): Promise<SaveRevisionResult> {
     const key = normalizeId(noteId);
-    const reason = options.reason ?? "auto";
+    const reason: string = options.reason ?? "auto";
     if (reason !== "auto" && reason !== "manual") {
       throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
     }
@@ -1269,7 +1276,7 @@ export class IdbBackend implements StorageBackend {
       this.assertNotTrashed(row);
       const text = await this.getText(t, key);
       const latest = await t.latestRevision(key);
-      if (latest && latest.text === text) {
+      if (latest?.text === text) {
         return { revision: revisionInfo(latest.row), created: false, pruned: [] };
       }
       const info = await this.addRevision(t, row, text, reason, null);
@@ -1294,7 +1301,7 @@ export class IdbBackend implements StorageBackend {
   ): Promise<RestoreRevisionResult> {
     const key = normalizeId(noteId);
     const rid = checkRevisionId(revisionId);
-    if (typeof options?.expectedRev !== "string") {
+    if (typeof (options as { expectedRev?: string } | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
     }
     const seq = revisionSeq(rid);
@@ -1316,7 +1323,7 @@ export class IdbBackend implements StorageBackend {
         };
       }
       const latest = await t.latestRevision(key);
-      const keptBefore = latest && latest.text === current ? revisionInfo(latest.row) : null;
+      const keptBefore = latest?.text === current ? revisionInfo(latest.row) : null;
       const before =
         keptBefore ?? (await this.addRevision(t, row, current, "before-restore", null));
       const next: NoteRow = {
@@ -1358,6 +1365,7 @@ export class IdbBackend implements StorageBackend {
     };
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- the interface is Promise-based; this closes synchronously
   async close(): Promise<void> {
     this.shutdown(false);
   }
@@ -1441,7 +1449,7 @@ export class IdbBackend implements StorageBackend {
     return result;
   }
 
-  private receive(message: Message): void {
+  private receive(message: Message | null): void {
     if (this.closed || !message || message.db !== this.name || message.from === this.instanceId) {
       return;
     }

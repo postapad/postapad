@@ -78,7 +78,7 @@ export function parseSearchDate(input: string): number | null {
       const oh = Number(digits.slice(0, 2));
       const om = digits.length > 2 ? Number(digits.slice(2, 4)) : 0;
       if (oh > 23 || om > 59) return null;
-      offset = (oh * 60 + om) * 60_000 * (zone[0] === "-" ? -1 : 1);
+      offset = (oh * 60 + om) * 60_000 * (zone.startsWith("-") ? -1 : 1);
     }
     time = utc - offset;
   }
@@ -127,7 +127,7 @@ function readValue(q: string, i: number): { value: string; end: number; quoted: 
     return { value: q.slice(i + 1, close < 0 ? q.length : close), end, quoted: true };
   }
   let end = i;
-  while (end < q.length && !SPACE.test(q[end] as string)) end++;
+  while (end < q.length && !SPACE.test(q[end]!)) end++;
   return { value: q.slice(i, end), end, quoted: false };
 }
 
@@ -141,15 +141,15 @@ export function parseSearchQuery(query: string): ParsedSearch {
   const filters: SearchFilter[] = [];
   let i = 0;
   while (i < query.length) {
-    if (SPACE.test(query[i] as string)) {
+    if (SPACE.test(query[i]!)) {
       i++;
       continue;
     }
     const start = i;
     const head = /^(-?)([A-Za-z]+):/u.exec(query.slice(i, i + 40));
-    if (head && OPERATORS.has((head[2] as string).toLowerCase())) {
+    if (head && OPERATORS.has(head[2]!.toLowerCase())) {
       const v = readValue(query, i + head[0].length);
-      const f = buildFilter((head[2] as string).toLowerCase(), v.value, head[1] === "-");
+      const f = buildFilter(head[2]!.toLowerCase(), v.value, head[1] === "-");
       i = v.end;
       if (f) filters.push(f);
       else terms.push(foldSearch(query.slice(start, i)));
@@ -180,7 +180,7 @@ export interface SearchDoc {
 function matchesOne(f: SearchFilter, d: SearchDoc): boolean {
   switch (f.kind) {
     case "label":
-      return d.labels !== null && d.labels.includes(f.value);
+      return d.labels?.includes(f.value) === true;
     case "topic":
       return d.topics.includes(f.value);
     case "color":
@@ -213,7 +213,7 @@ export function extractSearchFields(body: string): {
   const labels = new Set<string>();
   if (body.includes("[")) {
     for (const m of body.matchAll(LABEL_RE)) {
-      const name = (m[1] as string).trim();
+      const name = m[1]!.trim();
       if (name !== "") labels.add(foldSearch(name));
     }
   }

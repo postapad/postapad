@@ -189,7 +189,7 @@ const endingsField = StateField.define<Endings>({
     let next = value;
     if (mapped || restores.length) {
       const list = mapped ? mapped.list : value.list.slice();
-      for (const e of restores) restore(list, tr.state.doc, e.value as Restore);
+      for (const e of restores) restore(list, tr.state.doc, e.value);
       next = endingsOf(list);
     }
     return tr.docChanged && next.cr > 0 ? guard(next, mapped?.added ?? NO_BREAKS, tr) : next;

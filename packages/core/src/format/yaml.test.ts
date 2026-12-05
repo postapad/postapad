@@ -164,7 +164,7 @@ describe("written strings read back exactly", () => {
     for (let n = 0; n < 3000; n++) {
       let s = "";
       const len = Math.floor(rnd() * 6);
-      for (let i = 0; i < len; i++) s += pieces[Math.floor(rnd() * pieces.length)];
+      for (let i = 0; i < len; i++) s += pieces[Math.floor(rnd() * pieces.length)]!;
       const text = createNoteText(
         {
           id: "01JFD3Q8ZK7W2N5V9XGMRT4B6C" as Ulid,

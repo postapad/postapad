@@ -1,5 +1,6 @@
 // Context menu of a note in the sidebar: "Move to group..." and "Remove from group" (the note goes to the top
 // level; nothing is deleted).
+import { isImeProcessKey } from "../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { boardAvailable } from "../board/device";
@@ -55,7 +56,8 @@ export function NoteMenu() {
     [
       "note-menu-ungroup",
       t("group.removeFromGroup", "Remove from group"),
-      () => void moveNote(req.id, "").catch((err) => console.warn("note action failed", err)),
+      () =>
+        void moveNote(req.id, "").catch((err: unknown) => console.warn("note action failed", err)),
       req.group !== "",
       true,
     ],
@@ -81,7 +83,7 @@ export function NoteMenu() {
         top: `${req.y + MENU_HEIGHT > window.innerHeight ? Math.max(0, req.y - MENU_HEIGHT) : req.y}px`,
       }}
       onKeyDown={(e) => {
-        if (e.isComposing || e.keyCode === 229) return;
+        if (e.isComposing || isImeProcessKey(e)) return;
         const all = Array.from(
           el.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
         );

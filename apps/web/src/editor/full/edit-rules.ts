@@ -207,7 +207,7 @@ function hiddenRunEnd(hidden: readonly Span[], pos: number, limit: number): numb
 }
 
 // Innermost prefix first: a task box, a list marker, an ATX heading, one quote level. Group 1 is what stays.
-const PREFIXES: Array<{ re: RegExp; node: string }> = [
+const PREFIXES: { re: RegExp; node: string }[] = [
   {
     re: /^([ \t]*(?:>[ \t]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[ xX]\][ \t]$/,
     node: "TaskMarker",
@@ -301,7 +301,7 @@ interface Pair {
 /** Inline elements with hidden markers overlapping [from, to), and escapes / hard breaks with a hidden backslash. */
 function markersIn(tree: Tree, text: string, from: number, to: number) {
   const pairs: Pair[] = [];
-  const escapes: Array<{ slash: Span; rest: Span }> = [];
+  const escapes: { slash: Span; rest: Span }[] = [];
   tree.iterate({
     from: Math.max(0, from - 1),
     to: Math.min(text.length, to + 1),
@@ -498,7 +498,7 @@ function variant(text: string, tree: Tree | undefined, edits: readonly TextChang
   let out = "";
   let last = 0;
   let delta = 0;
-  const ranges: Array<{ fromA: number; toA: number; fromB: number; toB: number }> = [];
+  const ranges: { fromA: number; toA: number; fromB: number; toB: number }[] = [];
   for (const e of edits) {
     out += text.slice(last, e.from) + e.insert;
     ranges.push({

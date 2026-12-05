@@ -18,14 +18,14 @@ export interface TableModel {
   /** Row 0 is the header; the delimiter row is not included. */
   rows: TableCell[][];
   /** Per column: alignment from the delimiter row. */
-  align: Array<"left" | "right" | "center" | null>;
+  align: ("left" | "right" | "center" | null)[];
   /** The delimiter row's cells (the column count of the table). */
   delim: TableCell[];
   /**
    * Per source line (header, delimiter, then the data rows): absolute start, start of the row text after the
    * container's markers (a quote's `>`; the header starts at `from`), content end (before a CR) and ending.
    */
-  lines: Array<{ start: number; content: number; end: number; eol: string }>;
+  lines: { start: number; content: number; end: number; eol: string }[];
 }
 
 const BS = "\\";

@@ -98,7 +98,7 @@ describe("SaveScheduler", () => {
 
   it("does not clear newer text that arrives while a write is in flight", async () => {
     const storage = new FakeStorage();
-    const release: Array<() => void> = [];
+    const release: (() => void)[] = [];
     const written: string[] = [];
     const write = vi.fn(
       (_id: string, text: string) =>
@@ -144,7 +144,7 @@ describe("SaveScheduler", () => {
     const s = new SaveScheduler({ write, storage, baseOf: () => rev });
     s.schedule(ID, "one");
     expect(readPending(storage)).toEqual([
-      { id: ID, text: "one", at: expect.any(Number), base: "r0" },
+      { id: ID, text: "one", at: expect.any(Number) as number, base: "r0" },
     ]);
     const first = s.flush();
     await vi.advanceTimersByTimeAsync(0);
@@ -156,7 +156,7 @@ describe("SaveScheduler", () => {
     expect(readPending(storage)[0]).toEqual({
       id: ID,
       text: "one two",
-      at: expect.any(Number),
+      at: expect.any(Number) as number,
       base: "r1",
     });
     // A failed write records nothing new; newer text scheduled after it carries no stale in-flight text.
@@ -186,7 +186,7 @@ describe("SaveScheduler", () => {
     expect(readPending(storage)[0]).toEqual({
       id: ID,
       text: "y".repeat(25),
-      at: expect.any(Number),
+      at: expect.any(Number) as number,
       base: "r0",
     });
   });
