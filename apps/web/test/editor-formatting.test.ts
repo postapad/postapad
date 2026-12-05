@@ -172,3 +172,31 @@ describe("indentEdit", () => {
     expect(tab("a|", true)).toBe("a|");
   });
 });
+
+describe("formatting inside quotes", () => {
+  it("wraps text after the quote marker, not the marker", () => {
+    expect(run("> [[hello]]", "code")).toBe("> `[[hello]]`");
+    expect(run("[[> hello]]", "code")).toBe("> `[[hello]]`");
+    expect(run("> > he|llo", "code")).toBe("> > `he|llo`");
+    expect(run("> `[[hello]]`", "code")).toBe("> [[hello]]");
+  });
+
+  it("keeps the marker on every selected line", () => {
+    expect(run("[[> one\n> two]]", "code")).toBe("> `[[one`\n> `two]]`");
+    expect(run("[[> `one`\n> `two`]]", "code")).toBe("> [[one\n> two]]");
+    expect(run("[[> one\n>\n> two]]", "code")).toBe("> `[[one`\n>\n> `two]]`");
+  });
+
+  it("never touches a fenced code block inside a quote", () => {
+    expect(run("> ```\n> co|de\n> ```", "code")).toBe("> ```\n> co|de\n> ```");
+    expect(run("> ```\n> [[a\n> b]]\n> ```", "bold")).toBe("> ```\n> [[a\n> b]]\n> ```");
+    // The fence ends with the quote.
+    expect(run("> ```\n> x\n\nsa|y", "code")).toBe("> ```\n> x\n\n`sa|y`");
+  });
+
+  it("reports the code format inside a quote", () => {
+    const { text, from, to } = parse("> a `co|de` b");
+    expect(activeFormats(text, { from, to }).has("code")).toBe(true);
+    expect(activeFormats(text, { from, to }).has("quote")).toBe(true);
+  });
+});

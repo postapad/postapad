@@ -157,3 +157,31 @@ describe("size", () => {
     expect(model).toBeLessThan(Math.max(1500, parse * 4));
   });
 });
+
+describe("code inside quotes", () => {
+  /** What stays visible once every hidden range is removed. */
+  const visible = (text: string) => {
+    const cut = new Array<boolean>(text.length).fill(false);
+    for (const s of computeFullPreview(text))
+      if (s.type === "hide") for (let i = s.from; i < s.to; i++) cut[i] = true;
+    return [...text].filter((_, i) => !cut[i]).join("");
+  };
+
+  it("hides the quote markers and the fences of a quoted code block", () => {
+    expect(visible("> a\n> ```\n> let x;\n>\n> y\n> ```\n> end\n")).toBe("a\nlet x;\n\ny\nend\n");
+    expect(visible("> > ```\n> > x\n> > ```\n")).toBe("x\n");
+  });
+
+  it("keeps the code panel and the quote bar on the same lines", () => {
+    const text = "> a\n> ```\n> code 1\n> code 2\n> ```\n> b\n";
+    expect(lines(text, /codeblock-first/)).toHaveLength(1);
+    expect(lines(text, /codeblock-last/).map((s) => text.slice(s.at, s.at + 8))).toEqual([
+      "> code 2",
+    ]);
+    expect(lines(text, /^cm-full-q1$/)).toHaveLength(6);
+  });
+
+  it("does not collapse the fence lines of an empty quoted block", () => {
+    expect(hides("> ```\n> ```\n")).not.toContain("> ```\n");
+  });
+});

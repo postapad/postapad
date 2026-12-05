@@ -11,15 +11,34 @@
 // Span detection is a light CommonMark approximation, enough to decide toggling and the toolbar pressed state.
 // Rendering comes from @lezer/markdown (live-preview.ts), not from this file.
 
-/** true for every line inside a fenced code block (fence lines included). */
+/** Quote markers at the start of a line (up to 3 spaces of indent, each `>` with one optional blank). */
+const QUOTE_PREFIX = /^ {0,3}(?:>[ \t]?)+/;
+
+/** Quote depth and the text after the quote markers. */
+function unquote(line: string): { depth: number; rest: string; len: number } {
+  const m = QUOTE_PREFIX.exec(line);
+  if (!m) return { depth: 0, rest: line, len: 0 };
+  return {
+    depth: (m[0].match(/>/g) ?? []).length,
+    rest: line.slice(m[0].length),
+    len: m[0].length,
+  };
+}
+
+/**
+ * true for every line inside a fenced code block (fence lines included). A fence inside a quote ("> ```")
+ * counts; it ends where the quote does.
+ */
 function fenceMask(lines: readonly string[]): boolean[] {
   const out: boolean[] = [];
-  let fence: { ch: string; len: number } | null = null;
+  let fence: { ch: string; len: number; depth: number } | null = null;
   for (const l of lines) {
-    const m = /^ {0,3}(`{3,}|~{3,})/.exec(l);
+    const q = unquote(l);
+    const m = /^ {0,3}(`{3,}|~{3,})/.exec(q.rest);
     const run = m?.[1];
+    if (fence && q.depth < fence.depth) fence = null;
     if (!fence) {
-      if (run) fence = { ch: run.charAt(0), len: run.length };
+      if (run) fence = { ch: run.charAt(0), len: run.length, depth: q.depth };
       out.push(!!run);
     } else {
       out.push(true);
@@ -27,7 +46,7 @@ function fenceMask(lines: readonly string[]): boolean[] {
         run &&
         run.charAt(0) === fence.ch &&
         run.length >= fence.len &&
-        /^ {0,3}(`+|~+)\s*$/.test(l)
+        /^ {0,3}(`+|~+)\s*$/.test(q.rest)
       )
         fence = null;
     }
@@ -379,8 +398,10 @@ export function applyFormat(text: string, sel: Sel, kind: FormatKind): FormatEdi
     const k = kind as InlineFormat;
     const parts = editable.map((l) => {
       const line = info.line(l);
-      const a = l === selA.l ? selA.c : 0;
-      const b = l === selB.l ? selB.c : line.length;
+      // Quote markers are never part of the formatted text: the range starts after them.
+      const q = unquote(line).len;
+      const a = Math.max(q, l === selA.l ? selA.c : 0);
+      const b = Math.max(q, l === selB.l ? selB.c : line.length);
       return { l, a, b };
     });
     // Multi-line: unwrap only when every non-blank part already has the format; otherwise wrap them all.

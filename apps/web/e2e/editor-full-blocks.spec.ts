@@ -117,3 +117,75 @@ test("a note link opens that note in the app", async ({ page }) => {
     await page.evaluate(() => (window as unknown as { __opened: unknown[] }).__opened.length),
   ).toBe(0);
 });
+
+test("a quote reads as one block: every line, the caret line included, keeps the bar and touches the next", async ({
+  page,
+}) => {
+  const text = "intro\n\n> one\n> two\n> three\n\nafter\n";
+  await setValue(page, text);
+  await page.evaluate(
+    (n) =>
+      (
+        window as unknown as { __postapadEditor: { setSelection(a: number): void } }
+      ).__postapadEditor.setSelection(n),
+    text.indexOf("three") + 5,
+  );
+  await content(page).focus();
+  const lines = page.locator(".cm-line.cm-full-q1");
+  await expect(lines).toHaveCount(3);
+  await expect(page.locator(".cm-activeLine.cm-full-q1")).toHaveCount(1);
+  const rects = await lines.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return {
+        top: r.top,
+        bottom: r.bottom,
+        left: r.left,
+        right: r.right,
+        bar: cs.backgroundImage,
+      };
+    }),
+  );
+  for (const [i, r] of rects.entries()) {
+    expect(r.bar, `line ${i} keeps its quote bar`).not.toBe("none");
+    expect(r.left).toBe(rects[0]!.left);
+    expect(r.right).toBe(rects[0]!.right);
+    if (i > 0) expect(Math.abs(r.top - rects[i - 1]!.bottom)).toBeLessThan(0.5);
+  }
+  expect(await value(page)).toBe(text);
+});
+
+test("inline code and a fenced block inside a quote render as code; the toolbar wraps quoted text", async ({
+  page,
+}) => {
+  const text = "> a `tick` b\n> ```js\n> let x = 1;\n>\n> y()\n> ```\n> plain words\n";
+  await setValue(page, text);
+  await expect(page.locator(".cm-md-code", { hasText: "tick" })).toHaveCount(1);
+  await expect(page.locator(".cm-md-codeblock")).not.toHaveCount(0);
+  const shown = await page.locator(".cm-content .cm-line").allInnerTexts();
+  const body = shown.slice(shown.findIndex((l) => l.startsWith("a ")));
+  expect(body.join("\n")).not.toMatch(/[>`]{1}(?!js)/);
+  expect(body.join("\n")).toContain("let x = 1;");
+  expect(await value(page)).toBe(text);
+  // The code format on a selection inside the quote keeps the "> " markers and never touches the fenced lines.
+  const from = text.indexOf("plain");
+  await page.evaluate(
+    ([a, b]) =>
+      (
+        window as unknown as { __postapadEditor: { setSelection(a: number, b: number): void } }
+      ).__postapadEditor.setSelection(a!, b!),
+    [from, from + 5],
+  );
+  await page.getByTestId("fmt-code").click();
+  expect(await value(page)).toBe(text.replace("plain", "`plain`"));
+  await page.evaluate(
+    (a) =>
+      (
+        window as unknown as { __postapadEditor: { setSelection(a: number, b: number): void } }
+      ).__postapadEditor.setSelection(a, a + 5),
+    text.indexOf("let x") + 1,
+  );
+  await page.getByTestId("fmt-code").click();
+  expect(await value(page)).toBe(text.replace("plain", "`plain`"));
+});

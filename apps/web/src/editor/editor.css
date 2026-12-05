@@ -134,11 +134,10 @@
 .editor-host .cm-placeholder {
   color: var(--text-subtle);
 }
-.editor-host .cm-activeLine {
-  background: transparent;
-}
+/* The caret line is tinted with an inset shadow, not a background: a background would replace the quote bars
+   (background images) and the code panel colour of that line. */
 .editor-host .cm-editor.cm-focused .cm-activeLine {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--text) 4%, transparent);
 }
 .editor-host .cm-specialChar {
   color: var(--danger-text);

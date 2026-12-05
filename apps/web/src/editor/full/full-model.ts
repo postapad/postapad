@@ -166,7 +166,9 @@ export function computeFullPreview(
             const closed = marks.length >= 2 && lineAt(starts, marks[marks.length - 1]!.from) === b;
             const first = a + 1;
             const last = closed ? b - 1 : b;
-            const plain = (from: number, to: number) => /^\s*$/.test(text.slice(from, to));
+            // Only blanks and quote markers may precede a fence on its line.
+            const plain = (from: number, to: number) =>
+              /^[ \t]*(?:>[ \t]?)*[ \t]*$/.test(text.slice(from, to));
             if (
               last >= first &&
               n.from >= body &&

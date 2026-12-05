@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.37.1",
+    "date": "2026-12-05",
+    "en": "WYSIWYG editing: a quote now reads as one block, including the line the caret is on, which used to lose its bar. Inline code and fenced code inside quotes render as code with the quote markers and fences hidden, and the inline-code button and shortcut work on text inside a quote and keep the \"> \" markers.",
+    "ko": "WYSIWYG 편집: 인용문이 캐럿이 있는 줄까지 하나의 블록으로 보입니다(이전에는 그 줄의 인용 막대가 사라졌습니다). 인용문 안의 인라인 코드와 코드 블록이 코드로 표시되며 인용 기호와 펜스는 숨겨지고, 인라인 코드 버튼과 단축키도 인용문 안의 글에서 동작하며 \"> \" 기호를 유지합니다."
+  },
+  {
     "version": "0.37.0",
     "date": "2026-12-05",
     "en": "Notes can keep a revision history on this device. Turn it on for every note in Settings, or for one note in Notes > Note history. A snapshot is saved 5 minutes after your last change (never in the middle of typing Korean or other IME input), and you can save one yourself at any time. The history shows each snapshot with a line-by-line comparison, and Restore this version brings an older text back while keeping the text it replaced as a snapshot, so nothing is overwritten. All snapshots are kept for 7 days, then one a day for 90 days, then one a week (at most 200 per note); when old ones are removed you are told. If storage is full, automatic snapshots pause and say so; nothing is removed to make room.",

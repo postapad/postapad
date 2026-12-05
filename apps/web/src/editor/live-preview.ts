@@ -167,6 +167,12 @@ export function computeLivePreview(
           const last = l === b ? " cm-md-codeblock-last" : "";
           out.push({ type: "line", at: startOf(l), cls: `cm-md-codeblock${first}${last}` });
         }
+        // Inside a quote the block's lines carry their own quote markers; they hide like the others.
+        for (const m of n.node.getChildren("QuoteMark")) {
+          if (rawSpan(m.from, m.to)) continue;
+          const to = isBlank(text.charAt(m.to)) ? m.to + 1 : m.to;
+          if (to > m.from) out.push({ type: "hide", from: m.from, to });
+        }
         if (name === "FencedCode" && !touched(n.from, n.to)) {
           for (const m of n.node.getChildren("CodeMark"))
             if (m.to > m.from) out.push({ type: "hide", from: m.from, to: m.to });
