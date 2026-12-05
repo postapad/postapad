@@ -14,13 +14,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: postapad/.github/actions/checkout-sha256@a3baf25cb1326f0c3cf9fc3d3c191b5f12bd3a43 # shared sha256 checkout
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: postapad-cli-linux
           path: bin

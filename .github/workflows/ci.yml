@@ -30,8 +30,8 @@ jobs:
       rust: ${{ steps.map.outputs.rust }}
       diff: ${{ steps.map.outputs.diff }}
     steps:
-      - uses: postapad/.github/actions/checkout-sha256@a3baf25cb1326f0c3cf9fc3d3c191b5f12bd3a43 # shared sha256 checkout
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
       # Fails open: any problem listing the changed files runs every job.
