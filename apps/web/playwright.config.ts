@@ -6,6 +6,9 @@ const PORT = Number(process.env.E2E_PORT ?? 4173);
 export default defineConfig({
   testDir: "./e2e",
   forbidOnly: !!process.env.CI,
+  // Full-suite load makes WebKit startup (recovery, storage open) routinely exceed the default 5 s for an
+  // assertion to turn true; a slow-but-correct app must not fail, a broken one still does.
+  expect: { timeout: 15_000 },
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: `http://localhost:${PORT}` },

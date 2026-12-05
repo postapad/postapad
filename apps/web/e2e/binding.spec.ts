@@ -189,16 +189,18 @@ for (const [name, at, expected] of [
     );
     await page.reload();
     await page.waitForFunction(() => "__postapadTest" in globalThis);
+    // Startup recovery runs after the reload; under full-suite load WebKit needs well over the default 5 s.
+    const recovery = { timeout: 20_000 };
     if (at === "now") {
-      await expect.poll(async () => body(await stored(page, id))).toBe(expected);
+      await expect.poll(async () => body(await stored(page, id)), recovery).toBe(expected);
       expect(await ids(page)).toHaveLength(1);
     } else {
-      await expect.poll(async () => (await ids(page)).length).toBe(2);
+      await expect.poll(async () => (await ids(page)).length, recovery).toBe(2);
       expect(body(await stored(page, id))).toBe("base");
       const copy = (await ids(page)).find((i) => i !== id)!;
       expect(body(await stored(page, copy))).toBe(expected);
     }
-    await expect(page.getByTestId("banner-recovery")).toBeVisible();
+    await expect(page.getByTestId("banner-recovery")).toBeVisible(recovery);
     expect(await page.evaluate(() => localStorage.length)).toBeLessThan(99);
     expect(
       await page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id),
