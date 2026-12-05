@@ -435,6 +435,33 @@
       "output": "edit/tasks-in-code-toggle.out.md"
     },
     {
+      "id": "nested-keep-scalars-set-title",
+      "purpose": "Block scalars nested in an unknown mapping keep their bytes when a later key changes in place.",
+      "spec": "3.4",
+      "input": "edit/nested-keep-scalars.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "title",
+          "value": "Renamed"
+        }
+      ],
+      "output": "edit/nested-keep-scalars-set-title.out.md"
+    },
+    {
+      "id": "nested-keep-scalars-remove-title",
+      "purpose": "Removing the key after a mapping that ends in a `|+` value is refused: the blank lines around it would join the value.",
+      "spec": "3.4",
+      "input": "edit/nested-keep-scalars.md",
+      "ops": [
+        {
+          "op": "remove",
+          "key": "title"
+        }
+      ],
+      "error": "unsafe-edit"
+    },
+    {
       "id": "future-version-set-title",
       "purpose": "A newer format version is read-only.",
       "spec": "7",

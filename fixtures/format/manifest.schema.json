@@ -82,7 +82,7 @@
         },
         "error": {
           "description": "The edit is refused and nothing is written.",
-          "enum": ["unsupported-version", "invalid-frontmatter", "invalid-id"]
+          "enum": ["unsupported-version", "invalid-frontmatter", "invalid-id", "unsafe-edit"]
         }
       },
       "oneOf": [{ "required": ["output"] }, { "required": ["error"] }]

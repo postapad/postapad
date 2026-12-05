@@ -8,7 +8,7 @@ import {
   setMetadataValue,
   updateMetadata,
 } from "./edit";
-import { parseNote } from "./parse";
+import { parseNote, serializeNote } from "./parse";
 import type { Ulid } from "./types";
 
 const ID = "01JFD3Q8ZK7W2N5V9XGMRT4B6C" as Ulid;
@@ -142,6 +142,56 @@ describe("updateMetadata: existing frontmatter (§3.4)", () => {
     );
   });
 
+  it("refuses an edit that would move blank lines owned by a nested |+ value", () => {
+    for (const nested of [
+      ["notes:", "  a: |+", "    keep", ""],
+      ["notes:", "  - |+", "    keep", ""],
+      ["notes:", "  - k: >+", "      keep", ""],
+    ]) {
+      // Removing the key after the value would join the blank lines below it to the value.
+      const text = lf("---", ...nested, "title: x", "", "---");
+      expect(reason(() => removeMetadataKey(text, "title"))).toBe("unsafe-edit");
+      expect(setMetadataValue(text, "title", "new")).toBe(
+        lf("---", ...nested, "title: new", "", "---"),
+      );
+    }
+    // Other chomping styles do not own the blank lines.
+    for (const header of ["|", "|-", ">", ">-"]) {
+      const text = lf("---", "notes:", `  a: ${header}`, "    keep", "", "title: x", "---");
+      expect(removeMetadataKey(text, "title")).toBe(
+        lf("---", "notes:", `  a: ${header}`, "    keep", "", "---"),
+      );
+    }
+  });
+
+  it("round-trips nested block scalars byte-exact", () => {
+    const text = lf(
+      "---",
+      "notes:",
+      "  keep: |+",
+      "    one",
+      "",
+      "  strip: |-",
+      "    two",
+      "  fold: >",
+      "    three",
+      "",
+      "  last: |+",
+      "    four",
+      "",
+      "",
+      "title: x",
+      "---",
+      "body",
+    );
+    const parsed = parseNote(text);
+    expect(parsed.metadata.state).toBe("valid");
+    expect(serializeNote(parsed.source)).toBe(text);
+    const crlfText = text.split("\n").join("\r\n");
+    expect(serializeNote(parseNote(crlfText).source)).toBe(crlfText);
+    expect(setMetadataValue(text, "title", "new")).toBe(text.replace("title: x", "title: new"));
+  });
+
   it("keeps a quoted key as written", () => {
     expect(setMetadataValue(lf("---", '"title": old', "---"), "title", "new")).toBe(
       lf("---", '"title": new', "---"),
@@ -249,7 +299,7 @@ describe("updateMetadata: refusals", () => {
 
   it("changes nothing in a note with an invalid id unless confirmed (§4)", () => {
     const text = lf("---", "id: not-a-ulid", "title: x", "---");
-    expect(reason(() => setMetadataValue(text, "title", "y"))).toBe("invalid-id");
+    expect(reason(() => setMetadataValue(text, "title", "new"))).toBe("invalid-id");
     expect(reason(() => adoptNote(text, { id: ID, created: T1, updated: T1 }))).toBe("invalid-id");
     expect(setMetadataValue(text, "id", ID, { allowIdChange: true })).toBe(
       lf("---", `id: ${ID}`, "title: x", "---"),

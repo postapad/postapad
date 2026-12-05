@@ -41,6 +41,12 @@ export interface YamlEntry {
   readonly line: number;
   /** Number of lines of the extent: key line + its value lines (§3.4). */
   readonly lineCount: number;
+  /**
+   * Blank lines right after the extent that the value owns: YAML reads them as trailing line breaks of
+   * a keep-chomping block scalar (`|+`, `>+`) that ends the value, at any depth. They stay outside the
+   * extent (§3.4), so an edit that moved them would change the value.
+   */
+  readonly trailingBlank: number;
   readonly value: YamlNode;
 }
 
@@ -59,6 +65,12 @@ function fail(message: string): never {
  * subset: invalid frontmatter. Also bounds the recursion of this reader on untrusted text.
  */
 export const MAX_YAML_DEPTH = 64;
+
+/**
+ * Whether the value parsed last ends in a keep-chomping block scalar. Every `parseValue` resets it
+ * and `parseBlockScalar` sets it, so after parsing a value it describes that value's last node.
+ */
+let endsInKeep = false;
 
 /** Nesting level of a collection inside `depth` enclosing ones; fails past the limit. */
 function nested(depth: number): number {
@@ -595,6 +607,7 @@ function parseValue(
   parentIndent: number,
   depth: number,
 ): YamlNode {
+  endsInKeep = false;
   const s = inline.replace(/^[ \t]+/, "");
   if (s === "" || s[0] === "#") {
     if (s !== "" && inline === s) fail("comment without preceding space");
@@ -725,6 +738,7 @@ function parseBlockScalar(header: string, cont: readonly string[], parentIndent:
   }
   if (chomp === "+") result += "\n".repeat(didRead ? 1 + empties : empties);
   else if (chomp === "" && didRead) result += "\n";
+  endsInKeep = chomp === "+";
   return { kind: "scalar", style: folded ? "folded" : "literal", text: result };
 }
 
@@ -850,6 +864,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
         break;
       }
       let value = parseValue(kl.rest, lines.slice(i + 1, last + 1), 0, 0);
+      let keep = endsInKeep;
       // Trailing comment-only lines belong to no key when the value reads the same
       // without them (they are content in a block scalar, so those keep them). This
       // keeps comments when a key is removed or a key is inserted above them.
@@ -858,21 +873,27 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
       if (end < last) {
         try {
           const trimmed = parseValue(kl.rest, lines.slice(i + 1, end + 1), 0, 0);
-          if (JSON.stringify(trimmed) === JSON.stringify(value)) last = end;
+          if (JSON.stringify(trimmed) === JSON.stringify(value)) {
+            last = end;
+            keep = endsInKeep;
+          }
         } catch (e) {
           if (!(e instanceof YamlError)) throw e;
         }
       }
-      // A keep-chomping block scalar (`|+`, `>+`) also owns the blank lines after its
-      // extent: YAML reads them as trailing line breaks of the value. They stay outside
-      // the extent (§3.4), but the value includes them, so an edit that would move
-      // them (a key inserted right after this one) is caught by the edit safety net.
-      if (value.kind === "scalar" && /^[ \t]*[|>](?:[1-9]?\+|\+[1-9]?)/.test(kl.rest)) {
+      // A keep-chomping block scalar (`|+`, `>+`) that ends the value, at any depth, also owns the
+      // blank lines after its extent: YAML reads them as trailing line breaks of the scalar. They
+      // stay outside the extent (§3.4), but the value includes them (a scalar or sequence item
+      // shows them in its text, a mapping in `trailingBlank`), so an edit that would move them
+      // (a key inserted right after this one) is caught by the edit safety net.
+      let trailingBlank = 0;
+      if (keep) {
         let k = last + 1;
         while (k < lines.length && /^[ \t]*$/.test(lines[k] as string)) k++;
         if (k > last + 1) {
           try {
             value = parseValue(kl.rest, lines.slice(i + 1, k), 0, 0);
+            trailingBlank = k - last - 1;
           } catch (e) {
             if (!(e instanceof YamlError)) throw e;
           }
@@ -884,6 +905,7 @@ export function parseYamlDocument(lines: readonly string[]): YamlDocument {
         rest: kl.rest,
         line: i,
         lineCount: last - i + 1,
+        trailingBlank,
         value,
       });
       i = last + 1;

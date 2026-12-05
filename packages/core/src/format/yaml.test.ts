@@ -361,3 +361,74 @@ describe("keep-chomping block scalars (|+)", () => {
     expect(d.ok && d.entries[0]!.lineCount).toBe(2);
   });
 });
+
+describe("block scalars nested in mappings and lists", () => {
+  const lf = (...lines: string[]) => lines.join("\n");
+  const first = (yaml: string) => {
+    const d = doc(yaml);
+    if (!d.ok) throw new Error(d.error);
+    return d.entries[0]!;
+  };
+
+  it("hand the blank lines after a nested |+ to the value", () => {
+    for (const header of ["|+", ">+", "|2+", "|+2"]) {
+      const e = first(lf("a:", `  b: ${header}`, "    t", "", "", "c: 1"));
+      expect(e.trailingBlank).toBe(2);
+      expect(e.lineCount).toBe(3);
+    }
+    const seq = first(lf("a:", "  - |+", "    t", "", "c: 1"));
+    expect(seq.trailingBlank).toBe(1);
+    expect(seq.value).toEqual({
+      kind: "seq",
+      items: [{ kind: "scalar", style: "literal", text: "t\n\n" }],
+    });
+    expect(first(lf("a:", "  - k: |+", "      t", "", "c: 1")).trailingBlank).toBe(1);
+    expect(first(lf("a:", "  b:", "    c: >+", "      t", "", "", "", "d: 1")).trailingBlank).toBe(3);
+  });
+
+  it("leave other chomping, and a |+ that does not end the value, alone", () => {
+    for (const header of ["|", "|-", ">", ">-"]) {
+      expect(first(lf("a:", `  b: ${header}`, "    t", "", "c: 1")).trailingBlank).toBe(0);
+    }
+    expect(first(lf("a:", "  b: |+", "    t", "  d: 1", "", "c: 1")).trailingBlank).toBe(0);
+    expect(first(lf("a:", "  b: |+", "    t", "  d: [x]", "", "c: 1")).trailingBlank).toBe(0);
+    expect(first(lf("a:", "  b: |+", "    t", "  d:", "", "c: 1")).trailingBlank).toBe(0);
+    expect(first(lf("a: |+", "  t", "", "c: 1")).trailingBlank).toBe(1);
+    expect(first(lf("a: |+", "  t")).trailingBlank).toBe(0);
+  });
+
+  it("read |+, |- and > inside nested maps and keep their lines in the extent", () => {
+    const yaml = lf(
+      "a:",
+      "  keep: |+",
+      "    one",
+      "",
+      "  strip: |-",
+      "    two",
+      "",
+      "  fold: >",
+      "    three",
+      "    four",
+      "",
+      "    five",
+      "b: 1",
+    );
+    const e = first(yaml);
+    expect(e.value).toEqual({ kind: "map", keys: ["keep", "strip", "fold"] });
+    expect(e.lineCount).toBe(12);
+    expect(e.trailingBlank).toBe(0);
+  });
+
+  it("stay linear with many nested keep scalars", () => {
+    const rows = (n: number) =>
+      "a:\n" + Array.from({ length: n }, (_, i) => `  k${i}: |+\n    t\n\n\n`).join("") + "z: 1";
+    const time = (n: number) => {
+      const lines = rows(n).split("\n");
+      const t0 = performance.now();
+      expect(parseYamlDocument(lines).ok).toBe(true);
+      return performance.now() - t0;
+    };
+    time(1000);
+    expect(time(20_000)).toBeLessThan(1500);
+  });
+});

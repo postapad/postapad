@@ -276,7 +276,7 @@ function verifyEdit(
   }
   // Unknown keys: the same keys in the same order with the same parsed values.
   const unknown = (n: ParsedNote) =>
-    JSON.stringify(n.entries.filter((e) => !KNOWN_KEYS.has(e.key)).map((e) => [e.key, e.value]));
+    JSON.stringify(n.entries.filter((e) => !KNOWN_KEYS.has(e.key)).map((e) => [e.key, e.value, e.trailingBlank]));
   if (unknown(after) !== unknown(before)) unsafe("unknown keys would change");
 }
 

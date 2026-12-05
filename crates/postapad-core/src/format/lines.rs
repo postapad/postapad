@@ -61,6 +61,41 @@ pub fn split_lines(text: &str) -> Vec<SourceLine<'_>> {
     lines
 }
 
+/// The line that starts at byte `start` of `text` (`start < text.len()`), found without
+/// looking past its ending. Same result as the matching entry of `split_lines`.
+#[must_use]
+pub fn line_at(text: &str, start: usize) -> SourceLine<'_> {
+    let b = text.as_bytes();
+    for i in start..b.len() {
+        match b[i] {
+            b'\n' => {
+                return SourceLine {
+                    start,
+                    text: &text[start..i],
+                    eol: "\n",
+                };
+            }
+            b'\r' => {
+                return SourceLine {
+                    start,
+                    text: &text[start..i],
+                    eol: if b.get(i + 1) == Some(&b'\n') {
+                        "\r\n"
+                    } else {
+                        "\r"
+                    },
+                };
+            }
+            _ => {}
+        }
+    }
+    SourceLine {
+        start,
+        text: &text[start..],
+        eol: "",
+    }
+}
+
 /// The first line ending in `text`, or LF when it has none (2.2).
 #[must_use]
 pub fn first_line_ending(text: &str) -> &'static str {

@@ -211,6 +211,20 @@
       "invalidKeys": [],
       "readOnly": null,
       "displayTitle": "Real title after an empty heading"
+    },
+    {
+      "file": "nested-keep-scalars.md",
+      "purpose": "Keep-chomping (`|+`), strip (`|-`) and folded (`>`) block scalars inside an unknown nested mapping. The blank lines after the mapping belong to its last `|+` value; the file reads and round-trips byte-exact.",
+      "frontmatter": "valid",
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": { "bom": 0, "open": 4, "yaml": 155, "close": 4, "body": 11 },
+      "unknownKeys": ["notes"],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Nested"
     }
   ]
 }

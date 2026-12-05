@@ -457,7 +457,7 @@ fn verify_edit(
         n.entries
             .iter()
             .filter(|e| NoteKey::from_name(&e.key).is_none())
-            .map(|e| (e.key.clone(), e.value.clone()))
+            .map(|e| (e.key.clone(), e.value.clone(), e.trailing_blank))
             .collect::<Vec<_>>()
     };
     if unknown(after) != unknown(before) {

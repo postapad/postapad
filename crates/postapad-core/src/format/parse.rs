@@ -6,7 +6,9 @@ use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 
 use super::constants::{BOM, FORMAT_VERSION, NoteKey, is_date_time};
-use super::lines::{first_line_ending, has_final_line_ending, split_lines, trim_whitespace};
+use super::lines::{
+    first_line_ending, has_final_line_ending, line_at, split_lines, trim_whitespace,
+};
 use super::ulid::is_ulid;
 use super::yaml::{YamlDocument, YamlNode, YamlScalarValue, parse_yaml_document, resolve_scalar};
 
@@ -135,6 +137,8 @@ pub struct FrontmatterEntry {
     pub to: usize,
     /// Line ending of the last extent line.
     pub eol: &'static str,
+    /// Blank lines after the extent that the value owns (keep-chomping block scalar at its end).
+    pub trailing_blank: usize,
     /// Parsed value (structure only).
     pub value: YamlNode,
 }
@@ -166,24 +170,27 @@ fn is_delimiter_line(text: &str) -> bool {
 pub fn split_note_source(text: &str) -> NoteSource {
     let bom = if text.starts_with(BOM) { BOM } else { "" };
     let rest = &text[bom.len()..];
-    let lines = split_lines(rest);
-    if let Some(first) = lines.first()
-        && !first.eol.is_empty()
-        && is_delimiter_line(first.text)
-    {
-        for line in &lines[1..] {
-            if !is_delimiter_line(line.text) {
-                continue;
+    if !rest.is_empty() {
+        let first = line_at(rest, 0);
+        if !first.eol.is_empty() && is_delimiter_line(first.text) {
+            let open_len = first.text.len() + first.eol.len();
+            let mut start = open_len;
+            while start < rest.len() {
+                let line = line_at(rest, start);
+                let close_len = line.text.len() + line.eol.len();
+                if is_delimiter_line(line.text) {
+                    return NoteSource {
+                        bom: bom.to_string(),
+                        frontmatter: Some(FrontmatterSource {
+                            open: rest[..open_len].to_string(),
+                            yaml: rest[open_len..start].to_string(),
+                            close: rest[start..start + close_len].to_string(),
+                        }),
+                        body: rest[start + close_len..].to_string(),
+                    };
+                }
+                start += close_len;
             }
-            let open = format!("{}{}", first.text, first.eol);
-            let close = format!("{}{}", line.text, line.eol);
-            let yaml = rest[open.len()..line.start].to_string();
-            let body = rest[line.start + close.len()..].to_string();
-            return NoteSource {
-                bom: bom.to_string(),
-                frontmatter: Some(FrontmatterSource { open, yaml, close }),
-                body,
-            };
         }
     }
     NoteSource {
@@ -384,6 +391,7 @@ pub fn parse_note(text: &str) -> ParsedNote {
                 } else {
                     last.eol
                 },
+                trailing_blank: e.trailing_blank,
                 value: e.value.clone(),
             }
         })

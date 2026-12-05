@@ -34,6 +34,8 @@ export interface FrontmatterEntry {
   readonly to: number;
   /** Line ending of the last extent line. */
   readonly eol: LineEnding;
+  /** Blank lines after the extent that the value owns (keep-chomping block scalar at its end). */
+  readonly trailingBlank: number;
   /** Parsed value (structure only; nested mappings list their keys). */
   readonly value: YamlNode;
 }
@@ -57,24 +59,42 @@ export interface ParsedNote {
 
 const DELIMITER_LINE = /^---[ \t]*$/;
 
-/** Splits a note text into BOM, frontmatter block and body (§2, §3.1). */
+/**
+ * End of the line that starts at `start`: the offset of its line ending and the ending's length
+ * (0 for a last line without one).
+ */
+function lineEnd(text: string, start: number): { end: number; eolLength: number } {
+  for (let i = start; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 0x0a) return { end: i, eolLength: 1 };
+    if (c === 0x0d) return { end: i, eolLength: text.charCodeAt(i + 1) === 0x0a ? 2 : 1 };
+  }
+  return { end: text.length, eolLength: 0 };
+}
+
+/**
+ * Splits a note text into BOM, frontmatter block and body (§2, §3.1). Reads lines only up to the
+ * closing delimiter, so the cost does not depend on the size of the body.
+ */
 export function splitNoteSource(text: string): NoteSource {
   const bom = text.startsWith(BOM) ? BOM : "";
   const rest = text.slice(bom.length);
-  const lines = splitLines(rest);
-  const first = lines[0];
-  if (first && first.eol !== "" && DELIMITER_LINE.test(first.text)) {
-    for (let k = 1; k < lines.length; k++) {
-      const line = lines[k]!;
-      if (!DELIMITER_LINE.test(line.text)) continue;
-      const open = first.text + first.eol;
-      const close = line.text + line.eol;
-      const frontmatter: FrontmatterSource = {
-        open,
-        yaml: rest.slice(open.length, line.start),
-        close,
-      };
-      return { bom, frontmatter, body: rest.slice(line.start + close.length) };
+  const first = lineEnd(rest, 0);
+  if (first.eolLength > 0 && DELIMITER_LINE.test(rest.slice(0, first.end))) {
+    const openLength = first.end + first.eolLength;
+    let start = openLength;
+    while (start < rest.length) {
+      const { end, eolLength } = lineEnd(rest, start);
+      if (DELIMITER_LINE.test(rest.slice(start, end))) {
+        const closeEnd = end + eolLength;
+        const frontmatter: FrontmatterSource = {
+          open: rest.slice(0, openLength),
+          yaml: rest.slice(openLength, start),
+          close: rest.slice(start, closeEnd),
+        };
+        return { bom, frontmatter, body: rest.slice(closeEnd) };
+      }
+      start = end + eolLength;
     }
   }
   return { bom, frontmatter: null, body: rest };
@@ -204,6 +224,7 @@ export function parseNote(text: string): ParsedNote {
       from: yamlStart + yamlLines[e.line]!.start,
       to: yamlStart + lastLine.start + lastLine.text.length + lastLine.eol.length,
       eol: lastLine.eol === "" ? lineEnding : lastLine.eol,
+      trailingBlank: e.trailingBlank,
       value: e.value,
     };
   });

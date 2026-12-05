@@ -5,6 +5,7 @@
 //!
 //! All structural characters are ASCII, so the reader works on byte positions of `&str`.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 
 use super::lines::{has_js_line_terminator, is_whitespace};
@@ -60,6 +61,10 @@ pub struct YamlEntry {
     pub line: usize,
     /// Number of lines of the extent: key line + its value lines.
     pub line_count: usize,
+    /// Blank lines right after the extent that the value owns: YAML reads them as trailing line
+    /// breaks of a keep-chomping block scalar (`|+`, `>+`) that ends the value, at any depth. They
+    /// stay outside the extent (3.4), so an edit that moved them would change the value.
+    pub trailing_blank: usize,
     pub value: YamlNode,
 }
 
@@ -76,6 +81,13 @@ type R<T> = Result<T, YamlError>;
 
 fn fail<T>(msg: &'static str) -> R<T> {
     Err(YamlError(msg))
+}
+
+thread_local! {
+    /// Whether the value parsed last ends in a keep-chomping block scalar. Every `parse_value`
+    /// resets it and `parse_block_scalar` sets it, so after parsing a value it describes that
+    /// value's last node.
+    static ENDS_IN_KEEP: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Nesting level of a collection inside `depth` enclosing ones, or an error past the limit.
@@ -1035,6 +1047,7 @@ fn require_deeper(lines: &[String], parent_indent: usize) -> R<()> {
 /// `-` on the same line, `cont` the raw lines that belong to the value. `depth` is the number
 /// of collections enclosing the value (the top-level mapping not counted).
 fn parse_value(inline: &str, cont: &[String], parent_indent: usize, depth: usize) -> R<YamlNode> {
+    ENDS_IN_KEEP.set(false);
     let s = trim_start_ws(inline);
     if s.is_empty() || s.starts_with('#') {
         if !s.is_empty() && inline.len() == s.len() {
@@ -1236,6 +1249,7 @@ fn parse_block_scalar(header: &str, cont: &[String], parent_indent: usize) -> R<
         None if did_read => result.push('\n'),
         _ => {}
     }
+    ENDS_IN_KEEP.set(chomp == Some(b'+'));
     Ok(YamlNode::Scalar {
         style: if folded {
             YamlScalarStyle::Folded
@@ -1357,19 +1371,6 @@ fn is_blank_or_comment(s: &str) -> bool {
     t.is_empty() || (t.starts_with('#') && !has_js_line_terminator(t))
 }
 
-/// `^[ \t]*[|>](?:[1-9]?\+|\+[1-9]?)` on the text after `key:`.
-fn is_keep_block_header(rest: &str) -> bool {
-    let t = trim_start_ws(rest).as_bytes();
-    if !matches!(t.first(), Some(b'|' | b'>')) {
-        return false;
-    }
-    match t.get(1) {
-        Some(b'+') => true,
-        Some(d) if (b'1'..=b'9').contains(d) => t.get(2) == Some(&b'+'),
-        _ => false,
-    }
-}
-
 /// Parses frontmatter YAML text given as lines (without line endings). Valid iff it is empty /
 /// only comments, or a block mapping with unique keys (3.2). Extents follow 3.4: a key line
 /// plus the following lines that are indented, blank or a block list item (`- x` in column 1),
@@ -1420,6 +1421,7 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
             break;
         }
         let mut value = parse_value(&kl.rest, &lines[i + 1..=last], 0, 0)?;
+        let mut keep = ENDS_IN_KEEP.get();
         // Trailing comment-only lines belong to no key when the value reads the same without
         // them (they are content in a block scalar, so those keep them).
         let mut end = last;
@@ -1431,10 +1433,13 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
             && trimmed == value
         {
             last = end;
+            keep = ENDS_IN_KEEP.get();
         }
-        // A keep-chomping block scalar (`|+`, `>+`) also owns the blank lines after its extent
-        // in its value (not in its extent).
-        if matches!(value, YamlNode::Scalar { .. }) && is_keep_block_header(&kl.rest) {
+        // A keep-chomping block scalar (`|+`, `>+`) that ends the value, at any depth, also owns
+        // the blank lines after its extent in its value (a scalar or sequence item shows them in
+        // its text, a mapping in `trailing_blank`), not in its extent.
+        let mut trailing_blank = 0;
+        if keep {
             let mut k = last + 1;
             while k < lines.len() && is_blank(&lines[k]) {
                 k += 1;
@@ -1443,6 +1448,7 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
                 && let Ok(v) = parse_value(&kl.rest, &lines[i + 1..k], 0, 0)
             {
                 value = v;
+                trailing_blank = k - last - 1;
             }
         }
         entries.push(YamlEntry {
@@ -1451,6 +1457,7 @@ fn parse_yaml_document_inner(lines: &[String]) -> R<Vec<YamlEntry>> {
             rest: kl.rest,
             line: i,
             line_count: last - i + 1,
+            trailing_blank,
             value,
         });
         i = last + 1;
