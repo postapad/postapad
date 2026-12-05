@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.42.0",
+    "date": "2026-12-05",
+    "en": "The installed desktop app now uses the menu bar as its title bar, so the app name is no longer shown twice and the whole empty part of the top bar drags the window. The welcome heading above the editor is gone, and an empty note list offers Create a note and Import notes buttons.",
+    "ko": "설치한 데스크톱 앱에서 메뉴 막대가 제목 표시줄을 겸합니다. 앱 이름이 두 번 보이지 않고, 상단 막대의 빈 곳을 끌어 창을 옮길 수 있습니다. 편집기 위의 환영 문구를 없앴고, 노트가 없을 때는 노트 만들기와 노트 가져오기 버튼이 나타납니다."
+  },
+  {
     "version": "0.41.0",
     "date": "2026-12-05",
     "en": "Updates are now yours to apply. When a new version is ready, an \"Update available\" button appears in the menu bar; it opens a window with the current and new version and what changed in between, with \"Reload now\" and \"Later\". Reloading saves your notes first. Help > Check for updates looks for a new version right away. The page is never reloaded on its own while you are editing.",

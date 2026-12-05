@@ -46,6 +46,8 @@ export function buildManifest(base: string, tokensCss: string) {
     start_url: base,
     scope: base,
     display: "standalone",
+    // Installed desktop app: the menubar doubles as the title bar. Falls back to `display` where unsupported.
+    display_override: ["window-controls-overlay"],
     // The app bar (menubar) colour in light theme, the same value as the index.html theme-color meta.
     theme_color: token(tokensCss, "--app-bar-bg"),
     background_color: token(tokensCss, "--app-bar-bg"),

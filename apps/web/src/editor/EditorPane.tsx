@@ -138,9 +138,6 @@ export function EditorPane() {
 
   return (
     <div class="editor-wrap">
-      <div class="editor-head">
-        <h1 class="editor-title">{t("app.welcome", "Welcome to {name}", { name: "Postapad" })}</h1>
-      </div>
       <EditorBanners binding={binding} />
       <RevisionNotices />
       <div

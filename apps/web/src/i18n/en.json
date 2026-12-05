@@ -1,6 +1,5 @@
 {
   "app.name": "Postapad",
-  "app.welcome": "Welcome to {name}",
   "backlinks.empty": "No other note links to this note.",
   "backlinks.noNote": "Open a note to see the notes that link to it.",
   "backlinks.title": "Backlinks",
@@ -351,8 +350,10 @@
   "shell.sidebar.resize": "Resize sidebar",
   "sidebar.empty.archiveHint": "Archived notes are kept here, out of your main list.",
   "sidebar.empty.archiveTitle": "Archive is empty",
+  "sidebar.empty.create": "Create a note",
   "sidebar.empty.groupHint": "Show all notes, or drag a note onto the group.",
   "sidebar.empty.groupTitle": "No notes in this group",
+  "sidebar.empty.import": "Import notes",
   "sidebar.empty.noMatchHint": "Try different words.",
   "sidebar.empty.noMatchTitle": "No matching notes",
   "sidebar.empty.pinnedHint": "Pin a note, or show all notes again.",

@@ -22,7 +22,7 @@ test("stored dark, accent and high contrast are on <html> after load and reload"
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-accent", "green");
   await expect(html).toHaveAttribute("data-contrast", "high");
-  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
+  await expect(page.getByTestId("editor-pane")).toBeVisible();
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-contrast", "high");

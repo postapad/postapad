@@ -463,6 +463,7 @@ function EmptyState({
   pinnedOnly: boolean;
   grouped: boolean;
 }) {
+  const noNotes = !grouped && !pinnedOnly && !searching && view !== "archive" && view !== "trash";
   const [title, hint] = grouped
     ? [
         t("sidebar.empty.groupTitle", "No notes in this group"),
@@ -499,6 +500,28 @@ function EmptyState({
     <div class="empty-state" data-testid="sidebar-empty">
       <p class="empty-title">{title}</p>
       <p class="empty-hint">{hint}</p>
+      {noNotes && (
+        <div class="empty-actions">
+          <button
+            type="button"
+            class="btn btn--primary"
+            data-testid="empty-new-note"
+            disabled={!canWrite()}
+            onClick={() => void runCommand("file.newNote")}
+          >
+            {t("sidebar.empty.create", "Create a note")}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-testid="empty-import"
+            disabled={!canWrite()}
+            onClick={() => void runCommand("file.import")}
+          >
+            {t("sidebar.empty.import", "Import notes")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

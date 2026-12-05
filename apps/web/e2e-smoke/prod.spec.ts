@@ -2,9 +2,9 @@ import { expect, test } from "../e2e/fixtures";
 
 // Run against the production dist: any CSP violation, console error or page error fails the test (fixtures).
 
-test("production build boots and shows the welcome heading", async ({ page }) => {
+test("production build boots and shows the editor pane", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
+  await expect(page.getByTestId("editor-pane")).toBeVisible();
 });
 
 test("production build carries no test hook", async ({ page }) => {

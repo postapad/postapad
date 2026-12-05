@@ -13,6 +13,7 @@ test("manifest is linked and valid", async ({ page, request }) => {
     start_url: "/",
     name: "Postapad",
     display: "standalone",
+    display_override: ["window-controls-overlay"],
   });
   expect(m.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
   expect(m.background_color).toMatch(/^#[0-9a-f]{6}$/i);
@@ -44,10 +45,10 @@ test("service worker registers, caches the app and the page reloads offline", as
 
   // The worker controls the page after claim(); reload once so requests flow through it.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
+  await expect(page.getByTestId("editor-pane")).toBeVisible();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Welcome to Postapad" })).toBeVisible();
+  await expect(page.getByTestId("editor-pane")).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "system");
   await context.setOffline(false);
 });

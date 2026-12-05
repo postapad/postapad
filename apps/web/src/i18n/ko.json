@@ -1,6 +1,5 @@
 {
   "app.name": "Postapad",
-  "app.welcome": "{name}에 오신 것을 환영합니다",
   "cmd.app.settings": "설정...",
   "cmd.edit.redo": "다시 실행",
   "cmd.edit.undo": "실행 취소",
@@ -429,5 +428,7 @@
   "toast.saved": "저장했습니다",
   "toast.trashed": "휴지통으로 옮겼습니다",
   "toast.unarchived": "보관을 해제했습니다",
-  "toast.undo": "되돌리기"
+  "toast.undo": "되돌리기",
+  "sidebar.empty.create": "노트 만들기",
+  "sidebar.empty.import": "노트 가져오기"
 }

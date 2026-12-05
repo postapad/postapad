@@ -198,6 +198,13 @@ body {
 .empty-hint {
   margin: 0;
 }
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
 
 .menubar-wrap {
   display: flex;
@@ -427,4 +434,34 @@ body {
 .toast-action:hover,
 .toast-close:hover {
   background: var(--hover);
+}
+
+/* Installed desktop app with Window Controls Overlay: the menubar strip is the title bar. Every window kind
+   without this menubar needs its own drag region (none exists yet; add one with the same rules). */
+@media (display-mode: window-controls-overlay) {
+  .menubar-wrap {
+    min-height: max(32px, env(titlebar-area-height, 0px));
+    padding-left: calc(env(titlebar-area-x, 0px) + 8px);
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  /* Everything clickable opts out: menu buttons, open menus, dialogs and their backdrops. */
+  .menubar,
+  .update-badge,
+  .menu-pop,
+  .dialog,
+  dialog,
+  [aria-modal="true"] {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+}
+
+/* Installed with the native title bar (overlay folded back): the OS already shows the app name. Phones and
+   tablets (coarse pointer) have no title bar and keep it. */
+@media (display-mode: standalone) and (hover: hover) and (pointer: fine) {
+  .app-name {
+    display: none;
+  }
 }

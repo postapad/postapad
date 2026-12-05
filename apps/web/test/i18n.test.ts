@@ -17,7 +17,7 @@ describe("t()", () => {
   });
 
   it("returns the English fallback in English", () => {
-    expect(t("app.welcome", "Welcome to {name}", { name: "Postapad" })).toBe("Welcome to Postapad");
+    expect(t("cmd.file.newNote", "New note")).toBe("New note");
   });
 
   it("returns the fallback for an unknown key, never the key itself", () => {
@@ -30,15 +30,13 @@ describe("t()", () => {
 
   it("uses the loaded dictionary after setLang and falls back when a key is missing", async () => {
     await setLang("ko");
-    expect(t("app.welcome", "Welcome to {name}", { name: "Postapad" })).toBe(
-      "Postapad에 오신 것을 환영합니다",
-    );
+    expect(t("cmd.file.newNote", "New note")).toBe("새 노트");
     expect(t("missing.key", "English only")).toBe("English only");
   });
 
   it("loadLang('en') is a no-op and keeps English", async () => {
     await loadLang("en");
-    expect(t("app.welcome", "Welcome to {name}", { name: "A" })).toBe("Welcome to A");
+    expect(t("cmd.file.newNote", "New note")).toBe("New note");
   });
 });
 
