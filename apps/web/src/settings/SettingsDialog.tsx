@@ -268,7 +268,7 @@ export function SettingsDialog() {
             />
             <SelectRow
               id="settings-cat-art"
-              label={t("settings.catArt", "Cat style")}
+              label={t("settings.catArt", "Cat look")}
               value={s.catArt}
               options={CAT_ARTS}
               name={catArtName}

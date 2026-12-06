@@ -189,6 +189,7 @@ async function setNeeds(
   await page.evaluate((v) => (window as HookWindow).__postapadCatTest!.setNeeds(v), n);
 }
 async function pet(page: import("@playwright/test").Page) {
+  await page.waitForFunction(() => !!(window as HookWindow).__postapadCatTest);
   return page.evaluate(() => (window as HookWindow).__postapadCatTest!.get());
 }
 async function runCommand(page: import("@playwright/test").Page, text: string) {
