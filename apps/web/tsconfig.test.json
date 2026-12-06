@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["vite/client", "node"] },
-  "include": ["test", "src/**/*.test.ts", "src/**/*.test.tsx"]
+  "include": ["vite-plugin-pwa.test.ts", "test", "src/**/*.test.ts", "src/**/*.test.tsx"]
 }
