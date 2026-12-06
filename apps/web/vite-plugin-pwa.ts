@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -66,6 +67,25 @@ export function buildManifest(base: string, tokensCss: string) {
 }
 
 /**
+ * The commit this build was made from: GITHUB_SHA in CI, else `git rev-parse HEAD`, else "unknown".
+ * Used only in index.html meta, never in bundled JS (hash-stable chunks).
+ */
+export function buildCommit(env: NodeJS.ProcessEnv, cwd: string): string {
+  const fromEnv = env["GITHUB_SHA"]?.trim();
+  if (fromEnv && /^[0-9a-f]{7,64}$/i.test(fromEnv)) return fromEnv.toLowerCase();
+  try {
+    const out = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return /^[0-9a-f]{40,64}$/.test(out) ? out : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
  * Build-time PWA assets: manifest.webmanifest, the <link> tags, and /sw.js with the precache list and a cache name
  * derived from the content hash of everything it precaches ("postapad-<hash>"). Production builds only.
  */
@@ -76,6 +96,7 @@ export function pwaPlugin(base: string): Plugin {
   ).version;
   const notes = readFileSync(join(here, "release-notes.json"), "utf8");
   const tokensCss = readFileSync(join(here, "src/styles/tokens.css"), "utf8");
+  const commit = buildCommit(process.env, here);
   return {
     name: "postapad-pwa",
     apply: "build",
@@ -83,6 +104,7 @@ export function pwaPlugin(base: string): Plugin {
       return [
         // The release version lives here and in release.json only, never in bundled JS (hash-stable chunks).
         { tag: "meta", attrs: { name: "postapad-version", content: version }, injectTo: "head" },
+        { tag: "meta", attrs: { name: "postapad-commit", content: commit }, injectTo: "head" },
         {
           tag: "link",
           attrs: { rel: "manifest", href: `${base}manifest.webmanifest` },
