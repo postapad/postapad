@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+// Direct file import: the Vite config runs in plain Node, which cannot load the core index (extensionless imports).
+import { SHELL_API } from "../../packages/core/src/platform/desktop-api.ts";
 import type { Plugin } from "vite";
+import { cspHeader } from "./csp.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -24,6 +27,9 @@ function listFiles(dir: string): string[] {
   }
   return out.sort();
 }
+
+/** Lowest shell contract this web layer runs on. Moves to core (platform/desktop-api.ts) with the contract change. */
+export const MIN_SHELL = 4;
 
 const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 
@@ -146,32 +152,39 @@ export function pwaPlugin(base: string): Plugin {
     generateBundle: {
       order: "post",
       handler(_options, bundle) {
-        const entries = new Map<string, string>(); // url -> content hash
+        const entries = new Map<string, string>(); // url -> content hash (service worker precache + cache name)
+        const files: Record<string, { sha256: string; size: number }> = {}; // release.json `files`, final bytes
+        const bytes = (body: string | Uint8Array) =>
+          typeof body === "string" ? Buffer.from(body, "utf8") : body;
+        const addFile = (name: string, body: string | Uint8Array) => {
+          const b = bytes(body);
+          files[name] = { sha256: sha(b), size: b.byteLength };
+        };
         const manifest = JSON.stringify(buildManifest(base, tokensCss), null, 2) + "\n";
         this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifest });
         entries.set(`${base}manifest.webmanifest`, sha(manifest));
-        let size = 0; // bytes of every cached file except release.json itself
-        const sizeOf = (body: string | Uint8Array) =>
-          typeof body === "string" ? Buffer.byteLength(body) : body.byteLength;
+        addFile("manifest.webmanifest", manifest);
+        let size = 0; // bytes of every precached file except release.json itself
         for (const [fileName, chunk] of Object.entries(bundle)) {
           const body = chunk.type === "chunk" ? chunk.code : chunk.source;
           const url = fileName === "index.html" ? base : base + fileName;
           entries.set(url, sha(body));
-          size += sizeOf(body);
+          addFile(fileName, body);
+          size += bytes(body).byteLength;
         }
         for (const file of listFiles(publicDir)) {
           const rel = relative(publicDir, file).split("\\").join("/");
-          if (rel === "CNAME") continue; // hosting file, not part of the app
           const body = readFileSync(file);
+          addFile(rel, body); // hosting files too: `files` is the whole dist set
+          if (rel === "CNAME") continue; // hosting file, not part of the app (not precached)
           entries.set(base + rel, sha(body));
           size += body.byteLength;
         }
-        size += sizeOf(manifest);
-        // Shipped with the release so the update dialog can read it from the new worker's own cache.
-        const release =
-          JSON.stringify({ version, commit, built, size, notes: JSON.parse(notes) }) + "\n";
-        this.emitFile({ type: "asset", fileName: "release.json", source: release });
-        entries.set(`${base}release.json`, sha(release));
+        size += bytes(manifest).byteLength;
+        // The release's own fields. They stand in for release.json in the cache name: the real file lists sw.js in
+        // `files` and sw.js carries the cache name, so hashing release.json itself would be circular.
+        const meta = { version, commit, built, notes: JSON.parse(notes) as unknown };
+        entries.set(`${base}release.json`, sha(JSON.stringify(meta)));
         const urls = [...entries.keys()].sort();
         const cacheName =
           "postapad-" + sha(urls.map((u) => `${u}:${entries.get(u)}`).join("\n")).slice(0, 16);
@@ -180,6 +193,28 @@ export function pwaPlugin(base: string): Plugin {
           .replace('"__CACHE_NAME__"', JSON.stringify(cacheName))
           .replace('"__PRECACHE__"', JSON.stringify(urls));
         this.emitFile({ type: "asset", fileName: "sw.js", source });
+        addFile("sw.js", source);
+        // Shipped with the release so the update dialog can read it from the new worker's own cache. Schema 2 adds
+        // the verifiable file list; older readers use version/commit/built/size/notes and ignore the rest.
+        const release =
+          JSON.stringify({
+            schema: 2,
+            app: "postapad",
+            version,
+            commit,
+            built,
+            size,
+            minShell: MIN_SHELL,
+            shellApi: SHELL_API,
+            cspSha256: sha(cspHeader()),
+            files: Object.fromEntries(
+              Object.keys(files)
+                .sort()
+                .map((k) => [k, files[k]]),
+            ),
+            notes: meta.notes,
+          }) + "\n";
+        this.emitFile({ type: "asset", fileName: "release.json", source: release });
       },
     },
   };
