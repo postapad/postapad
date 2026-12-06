@@ -1,21 +1,9 @@
 [
   {
-    "version": "0.101.0",
-    "date": "2026-12-06",
-    "en": "New: take care of the cat. Put out a bowl (Place bowl, or Feed cat) and click it to fill it; a hungry cat runs over to eat, and a full one leaves the food for later. Check its fullness, energy and affection by hovering over it or with Cat status. Play with a teaser wand, a laser dot or a yarn ball from the paw button at the right end of the floor or the command palette, and give treats (three an hour). A tired cat lies down to rest; a stuffed one washes up, flops over and naps. Reset cat is in Settings, Fun.",
-    "ko": "새 기능: 고양이를 돌볼 수 있습니다. 밥그릇을 놓고(밥그릇 놓기 또는 고양이 밥 주기) 클릭해 채우면, 배고픈 고양이는 달려와서 먹고 배부른 고양이는 나중으로 미룹니다. 고양이 위에 마우스를 올리거나 고양이 상태 명령으로 포만감, 기운, 애정을 볼 수 있습니다. 바닥 오른쪽 끝의 발바닥 버튼이나 명령 팔레트에서 낚싯대, 레이저 점, 털실 공으로 놀아 주고 간식도 줄 수 있습니다(시간당 3개). 지친 고양이는 누워서 쉬고, 배부른 고양이는 세수하고 배를 드러내고 낮잠을 잡니다. 설정(재미)에 고양이 초기화가 있습니다."
-  },
-  {
-    "version": "0.100.0",
-    "date": "2026-12-06",
-    "en": "New: the cat has a more realistic look. Choose Simple or Realistic in Settings, Fun, and pick a coat for the realistic cat: tabby, orange, black, white, gray or calico. It sits, walks on four legs, sleeps and breathes, twitches its ears and shows slit pupils that turn round when it plays. The simple cat is unchanged.",
-    "ko": "새 기능: 고양이가 더 사실적인 모습이 되었습니다. 설정(재미)에서 단순 또는 사실적 스타일을 고르고, 사실적 고양이는 털색(고등어 태비, 치즈, 검정, 흰색, 회색, 삼색)을 선택할 수 있습니다. 앉고, 네 발로 걷고, 잠자며 숨 쉬고, 귀를 쫑긋거리며, 눈동자는 세로로 가늘다가 놀 때 동그래집니다. 단순 고양이는 그대로입니다."
-  },
-  {
     "version": "0.99.0",
     "date": "2026-12-06",
-    "en": "New: the cat now wanders along the bottom edge of the window instead of sitting in the sidebar. It walks, grooms, stretches and naps, and it can be bigger (Settings, Fun). Pet it, stroke it, or pick it up and put it down somewhere else. There are a few hidden surprises. Turn it off in Settings or with Toggle cat; Summon cat and Feed cat are in the command palette. It never touches your notes.",
-    "ko": "새 기능: 고양이가 사이드바에 앉아 있는 대신 창 아랫부분을 돌아다닙니다. 걷고, 털을 고르고, 기지개를 켜고, 낮잠을 자며, 설정(재미)에서 크기를 키울 수 있습니다. 쓰다듬거나, 문지르거나, 들어 올려 다른 곳에 내려놓을 수 있습니다. 숨겨진 깜짝 요소도 몇 가지 있습니다. 설정이나 '고양이 켜기/끄기'로 끌 수 있고, '고양이 부르기'와 '고양이 밥 주기'는 명령 팔레트에 있습니다. 노트에는 전혀 손대지 않습니다."
+    "en": "New: the cat now wanders along the bottom edge of the window. Pet it, or pick it up and put it down somewhere else. In Settings, Fun, choose its size, a simple or realistic look, and a coat. Put out a bowl and give treats to feed it, check its fullness, energy and affection on the status card, and play with it using a teaser wand, a laser dot or a yarn ball. It also has a few hidden surprises.",
+    "ko": "새 기능: 고양이가 창 아랫부분을 돌아다닙니다. 쓰다듬거나, 들어서 다른 곳에 내려놓을 수 있습니다. 설정(재미)에서 크기, 단순 또는 사실적 스타일, 털색을 고를 수 있습니다. 밥그릇을 놓고 간식을 주어 먹이고, 상태 카드에서 배부름·기력·애정을 확인하며, 낚싯대, 레이저 점, 털실 공으로 함께 놀 수 있습니다. 숨겨진 깜짝 요소도 몇 가지 있습니다."
   },
   {
     "version": "0.98.3",
