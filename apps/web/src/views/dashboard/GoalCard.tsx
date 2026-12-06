@@ -1,4 +1,5 @@
 // Weekly goal card in the sidebar footer: notes edited this week against a goal the user sets (per profile).
+import { isComposingKey } from "../../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { weekProgress } from "@postapad/core";
@@ -37,7 +38,7 @@ function GoalField(p: { initial: number | null; onDone: () => void }): JSX.Eleme
       onInput={(e) => setText(e.currentTarget.value)}
       onBlur={p.onDone}
       onKeyDown={(e) => {
-        if (e.isComposing) return;
+        if (isComposingKey(e)) return;
         if (e.key === "Enter") {
           const n = parseGoal(text);
           if (n === null) return;

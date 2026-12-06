@@ -1,4 +1,5 @@
 // All / Recent / Archived / Pinned as a segmented tab list (roving tabindex, arrow keys move).
+import { isComposingKey } from "../../ime-key";
 import { DASHBOARD_TABS, type DashboardTab } from "@postapad/core";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../../i18n";
@@ -30,7 +31,7 @@ export function Tabs() {
         ref={list}
         aria-label={t("views.dashboard", "Dashboard")}
         onKeyDown={(e) => {
-          if (e.isComposing) return;
+          if (isComposingKey(e)) return;
           const i = DASHBOARD_TABS.indexOf(active);
           if (e.key === "ArrowRight") move(i + 1);
           else if (e.key === "ArrowLeft") move(i - 1);

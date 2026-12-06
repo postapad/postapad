@@ -1,4 +1,5 @@
 // Cross-note views (labels roll-up, checkbox roll-up). Rendered over the editor pane while a view is open.
+import { isComposingKey } from "../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
@@ -46,7 +47,7 @@ import { RecentView } from "./recent/RecentView";
 import { LinksView } from "./links/LinksView";
 import { writeBack, type WriteResult } from "./writeback";
 import { DashboardView } from "./dashboard/DashboardView";
-import { getSelectedIds } from "./dashboard/selection";
+import { clearSelection, getSelectedIds } from "./dashboard/selection";
 import "./views.css";
 
 function useTick(subscribe: (fn: () => void) => () => void): void {
@@ -456,8 +457,11 @@ export function ViewsPane() {
         data-expanded={expanded ? "true" : "false"}
         aria-label={VIEW_TITLES[kind]()}
         onKeyDown={(e) => {
-          if (e.key !== "Escape" || e.isComposing) return;
-          if (kind === "dashboard" && getSelectedIds().length > 0) return; // Escape clears the selection first
+          if (e.key !== "Escape" || isComposingKey(e)) return;
+          if (kind === "dashboard" && getSelectedIds().length > 0) {
+            clearSelection(); // decided by state, not focus: Escape clears the selection first
+            return;
+          }
           closeViews();
         }}
       >

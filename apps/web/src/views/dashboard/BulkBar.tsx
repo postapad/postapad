@@ -6,7 +6,8 @@ import { t, useLang } from "../../i18n";
 import { getLabelDefs } from "../../labels/store";
 import type { NoteEntry } from "../../notes/model";
 import { allEntries, canWrite, getEntry } from "../../notes/store";
-import { archiveKind, pinKind, runBulkAction, type BulkKind } from "./bulk";
+import { archiveKind, pinKind, runBulkAction, useBulkBusy, type BulkKind } from "./bulk";
+import { isComposingKey } from "../../ime-key";
 import { focusTable } from "./keys";
 import { clearSelection, pruneSelection, syncShown, useSelection } from "./selection";
 import { getDashState, setCursor } from "./state";
@@ -52,7 +53,7 @@ function Popover(p: {
       class="dash-bulk-pop"
       ref={root}
       onKeyDown={(e) => {
-        if (e.isComposing) return;
+        if (isComposingKey(e)) return;
         if (e.key === "Escape" && open) {
           e.stopPropagation();
           setOpen(false);
@@ -109,11 +110,17 @@ export function BulkBar(p: { rows: readonly NoteEntry[] }): JSX.Element | null {
   useLang();
   const sel = useSelection();
   const bar = useRef<HTMLDivElement>(null);
-  const [busy, setBusy] = useState(false);
+  const busy = useBulkBusy();
   syncShown(p.rows.map((r) => r.id));
   useEffect(pruneSelection, [p.rows]);
   // The rows went away (or the view closed): nothing selected stays behind.
-  useEffect(() => clearSelection, []);
+  useEffect(
+    () => () => {
+      clearSelection();
+      syncShown([]); // reopening starts from nothing
+    },
+    [],
+  );
   // The list shrank under the cursor: it stays on the row that took the place.
   useEffect(() => {
     const c = getDashState().cursor;
@@ -128,11 +135,9 @@ export function BulkBar(p: { rows: readonly NoteEntry[] }): JSX.Element | null {
 
   const run = (kind: BulkKind, arg = "") => {
     if (busy) return;
-    setBusy(true);
     void runBulkAction(kind, sel, arg)
       .catch((err: unknown) => console.warn("bulk action failed", err))
       .finally(() => {
-        setBusy(false);
         if (bar.current?.contains(document.activeElement)) focusTable();
       });
   };
@@ -151,7 +156,7 @@ export function BulkBar(p: { rows: readonly NoteEntry[] }): JSX.Element | null {
       data-testid="dash-bulk"
       aria-label={t("dash.bulk.selected", "{count} selected", { count: sel.length })}
       onKeyDown={(e) => {
-        if (e.key !== "Escape" || e.isComposing) return;
+        if (e.key !== "Escape" || isComposingKey(e)) return;
         e.stopPropagation(); // clears the selection; the pane stays open
         clearSelection();
         focusTable();

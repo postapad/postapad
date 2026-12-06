@@ -1,4 +1,5 @@
 // Checkbox column: a header checkbox (select all rows, indeterminate when some) and one checkbox per row.
+import { isComposingKey } from "../../ime-key";
 import { useEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import { t, useLang } from "../../i18n";
@@ -31,7 +32,7 @@ export function SelectHeader(p: { rows: readonly NoteEntry[] }): JSX.Element | n
       class="dash-cell dash-head-cell dash-col-select"
       role="columnheader"
       onKeyDown={(e) => {
-        if (e.key !== "Escape" || e.isComposing || sel.length === 0) return;
+        if (e.key !== "Escape" || isComposingKey(e) || sel.length === 0) return;
         e.stopPropagation(); // clears the selection; the pane stays open
         clearSelection();
       }}

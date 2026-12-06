@@ -36,6 +36,8 @@ export function syncShown(ids: readonly string[]): void {
   shown = ids;
 }
 
+export const getShownIds = (): readonly string[] => shown;
+
 /** Drops the selected ids that are no longer shown (sort and filter changes keep the ones still shown). */
 export function pruneSelection(): void {
   const keep = new Set(shown);

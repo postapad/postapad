@@ -1,4 +1,5 @@
 // A split dropdown button ("Sort by | Last changed") that opens a menu of choices; checkmarks for the chosen ones.
+import { isComposingKey } from "../../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../icons/Icon";
 
@@ -37,7 +38,7 @@ export function SplitMenu(p: {
       root.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])')?.focus();
   }, [open]);
   const onKey = (e: KeyboardEvent) => {
-    if (e.isComposing) return;
+    if (isComposingKey(e)) return;
     if (e.key === "Escape") {
       e.stopPropagation();
       setOpen(false);

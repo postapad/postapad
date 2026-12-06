@@ -3,12 +3,14 @@
 // after every write is persisted. A note that cannot be changed (read-only, held by another window, a failed
 // write) is skipped and counted; nothing is deleted for good (trash only, I-4).
 import { addNoteLabel } from "@postapad/core";
+import { useEffect, useState } from "preact/hooks";
 import { t } from "../../i18n";
 import { getLabelDefs } from "../../labels/store";
 import type { NoteEntry } from "../../notes/model";
 import {
   archiveNote,
   canWrite,
+  flushPending,
   getEntry,
   getText,
   moveNote,
@@ -28,6 +30,8 @@ export interface BulkOps {
   canWrite(): boolean;
   entry(id: string): NoteEntry | undefined;
   run<T>(fn: () => Promise<T>): Promise<T>;
+  /** Saves the text typed into the note so far (before it is read or restored). */
+  flush(id: string): Promise<void>;
   setPinned(id: string, pinned: boolean): Promise<void>;
   archive(id: string): Promise<void>;
   unarchive(id: string): Promise<void>;
@@ -45,6 +49,7 @@ export const storeOps: BulkOps = {
   canWrite,
   entry: getEntry,
   run: runBulk,
+  flush: flushPending,
   setPinned,
   archive: archiveNote,
   unarchive: unarchiveNote,
@@ -74,12 +79,47 @@ export function archiveKind(entries: readonly NoteEntry[]): "archive" | "unarchi
   return entries.length > 0 && entries.every((e) => e.archived) ? "unarchive" : "archive";
 }
 
+// Bulk runs form one serial queue: a bar button, a key or a toast Undo waits for the run before it (I-27).
+let queue: Promise<unknown> = Promise.resolve();
+let pending = 0;
+const busyListeners = new Set<() => void>();
+export const isBulkBusy = (): boolean => pending > 0;
+export function subscribeBulkBusy(fn: () => void): () => void {
+  busyListeners.add(fn);
+  return () => busyListeners.delete(fn);
+}
+export function useBulkBusy(): boolean {
+  const [, set] = useState(0);
+  useEffect(() => subscribeBulkBusy(() => set((n) => n + 1)), []);
+  return pending > 0;
+}
+export function serial<T>(fn: () => Promise<T>): Promise<T> {
+  pending++;
+  busyListeners.forEach((l) => l());
+  const done = () => {
+    pending--;
+    busyListeners.forEach((l) => l());
+  };
+  const r = queue.then(fn, fn);
+  queue = r.then(done, done);
+  return r;
+}
+
 /** Applies `kind` to each id in order. `arg` is the group path (move) or the label name (label). */
 export async function applyBulk(
   kind: BulkKind,
   ids: readonly string[],
   arg: string,
   ops: BulkOps = storeOps,
+): Promise<BulkRun> {
+  return serial(() => applyNow(kind, ids, arg, ops));
+}
+
+async function applyNow(
+  kind: BulkKind,
+  ids: readonly string[],
+  arg: string,
+  ops: BulkOps,
 ): Promise<BulkRun> {
   const out: BulkRun = { changed: [], skipped: 0 };
   if (!ops.canWrite()) return { changed: [], skipped: ids.length };
@@ -131,9 +171,16 @@ async function applyOne(
       if (e.group === arg) return null;
       const from = e.group;
       await ops.move(id, arg);
-      return { id, undo: () => ops.move(id, from) };
+      return {
+        id,
+        undo: async () => {
+          if (ops.entry(id)?.group !== arg) throw new Error("the note is no longer in the group");
+          await ops.move(id, from);
+        },
+      };
     }
     case "label": {
+      await ops.flush(id); // text typed just before is saved first, so the rev read is the current one
       const { text, rev } = await ops.read(id);
       const next = addNoteLabel(text, arg, ops.labelNames()); // null: cannot be added; throws when read-only
       if (next === null) return "skip";
@@ -141,6 +188,7 @@ async function applyOne(
       return {
         id,
         undo: async () => {
+          await ops.flush(id); // typed since: the rev moves on and the write below refuses
           await ops.write(id, text, written);
         },
       };
@@ -153,18 +201,20 @@ export async function undoBulk(
   changed: readonly BulkChange[],
   ops: Pick<BulkOps, "run"> = storeOps,
 ): Promise<number> {
-  let failed = 0;
-  await ops.run(async () => {
-    for (const c of [...changed].reverse()) {
-      try {
-        await c.undo();
-      } catch (err) {
-        console.warn("undo skipped a note", err);
-        failed++;
+  return serial(async () => {
+    let failed = 0;
+    await ops.run(async () => {
+      for (const c of [...changed].reverse()) {
+        try {
+          await c.undo();
+        } catch (err) {
+          console.warn("undo skipped a note", err);
+          failed++;
+        }
       }
-    }
+    });
+    return failed;
   });
-  return failed;
 }
 
 const DONE: Record<BulkKind, () => (n: number) => string> = {

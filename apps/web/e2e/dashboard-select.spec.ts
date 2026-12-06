@@ -99,3 +99,19 @@ test("keyboard: arrows, Space, Shift+arrow, Escape keeps the view, S pins", asyn
   await page.keyboard.press("Escape"); // no selection: the pane closes
   await expect(page.getByTestId("dashboard")).toHaveCount(0);
 });
+
+test("Escape with a row checkbox focused clears the selection, then closes the view", async ({
+  page,
+}) => {
+  const box = page.getByTestId("dash-select").first();
+  await box.check();
+  await expect(page.getByTestId("dash-bulk")).toBeVisible();
+  await box.focus();
+  await page.keyboard.press("ArrowDown"); // table keys work from the checkbox
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("dash-bulk")).toHaveCount(0);
+  await expect(page.getByTestId("dashboard")).toBeVisible();
+  await box.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("dashboard")).toHaveCount(0);
+});

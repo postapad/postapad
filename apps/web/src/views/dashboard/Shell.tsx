@@ -1,5 +1,6 @@
 // Layout of the dashboard: a sidebar that docks when the container is wide enough (else a drawer behind a menu
 // button), then header, tabs, toolbar and the body. Sizes come from container queries on the views container.
+import { isComposingKey } from "../../ime-key";
 import type { ComponentChildren } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -77,7 +78,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
     closeDrawer,
   };
   const onDrawerKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !e.isComposing) {
+    if (e.key === "Escape" && !isComposingKey(e)) {
       e.stopPropagation();
       closeDrawer();
       return;
@@ -105,7 +106,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
         data-compact={size.compact ? "true" : "false"}
         onKeyDown={(e) => {
           // Escape with the drawer open closes only the drawer, wherever focus is.
-          if (e.key !== "Escape" || e.isComposing || !drawerWanted.current || docked) return;
+          if (e.key !== "Escape" || isComposingKey(e) || !drawerWanted.current || docked) return;
           e.stopPropagation();
           closeDrawer();
         }}

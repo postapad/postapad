@@ -2,7 +2,7 @@
 // keys move a row cursor, Space toggles the cursor row, Enter opens it. Single-key commands (S, A, Delete) never fire
 // while an IME composes or when the target is a text field. The pin key comes from the command registry (P-9).
 import { t } from "../../i18n";
-import { isImeProcessKey } from "../../ime-key";
+import { isComposingKey } from "../../ime-key";
 import { getCommand, registerCommand, runCommand, shortcutSpecs } from "../../commands/registry";
 import { keyName, matchShortcut } from "../../commands/keymap";
 import { isMac } from "../../commands/platform";
@@ -11,17 +11,18 @@ import { navigateIndex } from "../../notes/virtual";
 import { archiveWithUndo, trashWithUndo, unarchiveWithUndo } from "../../notes/commands";
 import { canWrite, getEntry, setPinned } from "../../notes/store";
 import { getOpenView } from "../store";
-import { archiveKind, pinKind, runBulkAction } from "./bulk";
+import { archiveKind, isBulkBusy, pinKind, runBulkAction } from "./bulk";
 import { openFromDashboard } from "./Row";
 import {
   clearSelection,
   getSelectedIds,
+  getShownIds,
   replaceWithRange,
   selectAllShown,
   syncShown,
   toggleSelected,
 } from "./selection";
-import { setCursor } from "./state";
+import { getDashState, setCursor } from "./state";
 
 export const PIN_COMMAND = "dashboard.pin";
 
@@ -30,10 +31,7 @@ interface TableCtx {
   cursor: number;
   pageRows: number;
 }
-/** The rows and cursor of the last key the table saw: the pin command (menu, palette) acts on them. */
-let lastCtx: Pick<TableCtx, "rows" | "cursor"> | null = null;
-
-const TEXT_TARGET = "input, textarea, select, [contenteditable]";
+const TEXT_TARGET = "input:not([type=checkbox]), textarea, select, [contenteditable]";
 const CLICKABLE = "input, textarea, select, button, a, [contenteditable]";
 const isIn = (e: KeyboardEvent, selector: string): boolean =>
   e.target instanceof Element && e.target.closest(selector) !== null;
@@ -45,18 +43,19 @@ export function focusTable(): void {
     ?.focus({ preventScroll: true });
 }
 
-/** The selected ids, else the cursor row's id. */
-function targetIds(ctx: Pick<TableCtx, "rows" | "cursor">): readonly string[] {
+/** The selected ids, else the id of the cursor row among the rows shown right now (cursor clamped). */
+function targetIds(): readonly string[] {
   const sel = getSelectedIds();
   if (sel.length > 0) return sel;
-  const row = ctx.rows[ctx.cursor];
-  return row ? [row.id] : [];
+  const shown = getShownIds();
+  const id = shown[Math.min(getDashState().cursor, shown.length - 1)];
+  return id === undefined ? [] : [id];
 }
 
 /** Pin or unpin the selection (one Undo), else the cursor row (no toast, like the pin star). */
-export async function pinTargets(ctx: Pick<TableCtx, "rows" | "cursor">): Promise<void> {
-  if (!canWrite()) return;
-  const ids = targetIds(ctx);
+export async function pinTargets(): Promise<void> {
+  if (!canWrite() || isBulkBusy()) return;
+  const ids = targetIds();
   if (ids.length === 0) return;
   if (getSelectedIds().length > 0) {
     const entries = ids.map((id) => getEntry(id)).filter((e): e is NoteEntry => e !== undefined);
@@ -68,7 +67,7 @@ export async function pinTargets(ctx: Pick<TableCtx, "rows" | "cursor">): Promis
 }
 
 async function archiveTargets(ctx: Pick<TableCtx, "rows" | "cursor">): Promise<void> {
-  if (!canWrite()) return;
+  if (!canWrite() || isBulkBusy()) return;
   if (getSelectedIds().length > 0) {
     const entries = getSelectedIds()
       .map((id) => getEntry(id))
@@ -82,7 +81,7 @@ async function archiveTargets(ctx: Pick<TableCtx, "rows" | "cursor">): Promise<v
 }
 
 async function trashTargets(ctx: Pick<TableCtx, "rows" | "cursor">): Promise<void> {
-  if (!canWrite()) return;
+  if (!canWrite() || isBulkBusy()) return;
   if (getSelectedIds().length > 0) {
     await runBulkAction("trash", getSelectedIds());
     return;
@@ -95,8 +94,7 @@ const warn = (err: unknown) => console.warn("dashboard action failed", err);
 
 /** Handles one key on the table; true when the key was used. */
 export function handleTableKey(e: KeyboardEvent, ctx: TableCtx): boolean {
-  if (e.isComposing || isImeProcessKey(e)) return false;
-  lastCtx = { rows: ctx.rows, cursor: ctx.cursor };
+  if (isComposingKey(e)) return false;
   if (isIn(e, TEXT_TARGET)) return false;
   const used = (): true => {
     e.preventDefault();
@@ -169,7 +167,7 @@ export function registerDashboardCommands(): void {
     displayOnly: true, // handled by the table, which only has the keyboard while it is focused
     enabled: () => getOpenView() === "dashboard" && canWrite(),
     run: async () => {
-      await pinTargets(lastCtx ?? { rows: [], cursor: 0 });
+      await pinTargets();
     },
   });
 }

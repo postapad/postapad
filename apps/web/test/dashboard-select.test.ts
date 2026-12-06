@@ -1,6 +1,11 @@
 // Selection store and bulk actions of the dashboard, with a fake notes store.
+import { MemoryBackend } from "@postapad/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NoteEntry } from "../src/notes/model";
+import { createNote, getEntry, resetNotesForTests, startNotes } from "../src/notes/store";
+import { pinTargets } from "../src/views/dashboard/keys";
+import { setCursor } from "../src/views/dashboard/state";
+import { isComposingKey } from "../src/ime-key";
 import {
   applyBulk,
   archiveKind,
@@ -101,6 +106,7 @@ function fakeOps(entries: NoteEntry[], over: Partial<BulkOps> = {}) {
         log.push("run:end");
       }
     },
+    flush: async (id) => void log.push(`flush:${id}`),
     setPinned: async (id, v) => void log.push(`pin:${id}:${v}`),
     archive: async (id) => void log.push(`archive:${id}`),
     unarchive: async (id) => void log.push(`unarchive:${id}`),
@@ -151,9 +157,11 @@ describe("bulk actions", () => {
     expect(archiveKind([])).toBe("archive");
   });
   it("moves to a group and back; skips notes already there", async () => {
-    const { ops, log } = fakeOps([entry("a", { group: "x" }), entry("b", { group: "y" })]);
+    const b = entry("b", { group: "y" });
+    const { ops, log } = fakeOps([entry("a", { group: "x" }), b]);
     const r = await applyBulk("move", ["a", "b"], "x", ops);
     expect(r.changed.map((c) => c.id)).toEqual(["b"]);
+    (b as { group: string }).group = "x"; // the move took effect
     log.length = 0;
     await undoBulk(r.changed, ops);
     expect(log).toContain("move:b:y");
@@ -205,5 +213,90 @@ describe("bulk actions", () => {
     const r = await applyBulk("pin", ["a", "b"], "", ops);
     expect(bulkMessage("pin", r)).toBe("Pinned 1 notes, 1 skipped");
     expect(bulkMessage("pin", { changed: [], skipped: 2 })).toBe("2 skipped");
+  });
+});
+
+/* eslint-disable @typescript-eslint/no-deprecated -- keyCode 229 is the only IME signal Safari gives */
+describe("bulk safety", () => {
+  it("flushes the note before the label read and before its undo", async () => {
+    const { ops, log } = fakeOps([entry("a")]);
+    const r = await applyBulk("label", ["a"], "x", ops);
+    expect(log.indexOf("flush:a")).toBeGreaterThan(-1);
+    expect(log.indexOf("flush:a")).toBeLessThan(log.indexOf("write:a"));
+    log.length = 0;
+    await undoBulk(r.changed, ops);
+    expect(log.slice(0, 3)).toEqual(["run:start", "flush:a", "write:a"]);
+  });
+  it("undo of a label refuses and reports when typing changed the rev", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { ops, texts } = fakeOps([entry("a")]);
+    ops.flush = async (id) => void texts.set(id, { text: "typed", rev: "r7" }); // pending text saved by the flush
+    const r = await applyBulk("label", ["a"], "x", ops);
+    texts.set("a", { text: "T-a\n[x]", rev: "r2" });
+    expect(await undoBulk(r.changed, ops)).toBe(1);
+  });
+  it("runs queue up: no interleaving between two actions or an undo", async () => {
+    const { ops, log } = fakeOps([entry("a"), entry("b")]);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = {
+      ...ops,
+      setPinned: async (id: string, v: boolean) => (await gate, void log.push(`pin:${id}:${v}`)),
+    };
+    const first = applyBulk("pin", ["a"], "", slow);
+    const second = applyBulk("archive", ["b"], "", ops);
+    const undo = first.then((r) => undoBulk(r.changed, ops));
+    await Promise.resolve();
+    expect(log).toEqual(["run:start"]);
+    release();
+    await Promise.all([first, second, undo]);
+    expect(log).toEqual([
+      "run:start",
+      "pin:a:true",
+      "run:end",
+      "run:start",
+      "archive:b",
+      "run:end",
+      "run:start",
+      "pin:a:false",
+      "run:end",
+    ]);
+  });
+  it("undo of a move skips notes that are no longer in the target group", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const a = entry("a", { group: "old" });
+    const b = entry("b", { group: "old" });
+    const { ops, log } = fakeOps([a, b]);
+    const r = await applyBulk("move", ["a", "b"], "new", ops);
+    (a as { group: string }).group = "new";
+    (b as { group: string }).group = "elsewhere";
+    log.length = 0;
+    expect(await undoBulk(r.changed, ops)).toBe(1);
+    expect(log).toContain("move:a:old");
+    expect(log).not.toContain("move:b:old");
+  });
+  it("treats keyCode 229 as an IME key even when isComposing is false", () => {
+    expect(isComposingKey({ isComposing: false, keyCode: 229 } as KeyboardEvent)).toBe(true);
+    expect(isComposingKey({ isComposing: true, keyCode: 13 } as KeyboardEvent)).toBe(true);
+    expect(isComposingKey({ isComposing: false, keyCode: 13 } as KeyboardEvent)).toBe(false);
+  });
+});
+
+describe("pin command target", () => {
+  it("uses the rows shown now and clamps a stale cursor", async () => {
+    const mem = new MemoryBackend();
+    await startNotes(mem);
+    const a = await createNote("A\n", { open: false });
+    const b = await createNote("B\n", { open: false });
+    syncShown([a, b]);
+    setCursor(5); // beyond the end after the list shrank
+    await pinTargets();
+    expect(getEntry(b)?.pinned).toBe(true);
+    expect(getEntry(a)?.pinned).toBe(false);
+    syncShown([a]); // the list changed: the command follows it
+    setCursor(0);
+    await pinTargets();
+    expect(getEntry(a)?.pinned).toBe(true);
+    await resetNotesForTests();
   });
 });

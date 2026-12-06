@@ -1,5 +1,6 @@
 // Phone card list (container < 448 px): one card per note with a checkbox slot, pin, title, group path,
 // label chips and the updated time. Virtualized like the table; same cursor, keys and selection seams.
+import { isComposingKey } from "../../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { foldSearch } from "@postapad/core";
@@ -173,7 +174,7 @@ export function CardList({ rows }: { rows: readonly NoteEntry[] }): JSX.Element 
         data-testid="dash-scroll"
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         onKeyDown={(e) => {
-          if (e.isComposing) return;
+          if (isComposingKey(e)) return;
           const pageRows = Math.max(
             1,
             Math.floor((scroller.current?.clientHeight ?? viewport) / cardHeight),
