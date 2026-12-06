@@ -62,10 +62,12 @@ pub struct FolderVault {
     pub(crate) notes: HashMap<String, Entry>,
     foreign: Vec<ForeignFile>,
     groups: Vec<String>,
-    _lock: Option<File>,
     index: scan_index::Saver,
     index_fp: u64,
     index_saved: Option<std::time::Instant>,
+    // Declared last so it is dropped after `index`: the folder stays locked until the pending
+    // index write has finished.
+    _lock: Option<File>,
 }
 
 pub(crate) struct DirItem {

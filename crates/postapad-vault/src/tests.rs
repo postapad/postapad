@@ -1363,8 +1363,9 @@ fn a_missing_or_broken_scan_index_changes_nothing() {
     }
     let mut v = open(&t);
     let fresh = listing(&mut v);
-    let good = wait_for_index(&t);
+    // Dropping the vault waits for its background index write to finish.
     drop(v);
+    let good = fs::read(index_path(&t)).unwrap();
     let broken: Vec<Vec<u8>> = vec![
         Vec::new(),
         b"not json".to_vec(),

@@ -184,10 +184,13 @@ pub(crate) fn fingerprint(notes: &HashMap<String, Entry>) -> u64 {
 }
 
 /// Writes the index on a background thread, one write at a time; a newer snapshot wins.
+/// Dropping the saver waits for every pending write, so a closed vault never leaves a write
+/// running into a later open of the same folder.
 pub(crate) struct Saver {
     root: std::path::PathBuf,
     state: Arc<Mutex<u64>>,
     next: u64,
+    pending: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl Saver {
@@ -196,6 +199,14 @@ impl Saver {
             root: root.to_path_buf(),
             state: Arc::new(Mutex::new(0)),
             next: 0,
+            pending: Vec::new(),
+        }
+    }
+
+    /// Waits until every write started so far has finished.
+    pub fn flush(&mut self) {
+        for handle in self.pending.drain(..) {
+            let _ = handle.join();
         }
     }
 
@@ -212,7 +223,8 @@ impl Saver {
         let written_at = now_ms();
         let root = self.root.clone();
         let state = Arc::clone(&self.state);
-        let _ = std::thread::Builder::new()
+        self.pending.retain(|h| !h.is_finished());
+        let spawned = std::thread::Builder::new()
             .name("scan-index".into())
             .spawn(move || {
                 let bytes = encode(&snapshot, written_at);
@@ -227,5 +239,14 @@ impl Saver {
                     *last = generation;
                 }
             });
+        if let Ok(handle) = spawned {
+            self.pending.push(handle);
+        }
+    }
+}
+
+impl Drop for Saver {
+    fn drop(&mut self) {
+        self.flush();
     }
 }
