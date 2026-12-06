@@ -190,7 +190,7 @@ async function loadOne(id: string): Promise<void> {
     const rec = await b.read(id);
     const indexed = indexText(entryFromSummary(rec), rec.text);
     entries.set(rec.id, indexed.entry);
-    feedLinks(indexed.entry, indexed.links);
+    feedLinks(indexed.entry, indexed.links, indexed.embeds);
   } catch (err) {
     if (err instanceof StorageError && err.code === "not-found") {
       entries.delete(id.toUpperCase());
@@ -261,7 +261,7 @@ async function indexTexts(b: StorageBackend, run: number): Promise<void> {
         if (rec && cur?.haystack === null && cur.rev === rec.rev) {
           const indexed = indexText(cur, rec.text);
           entries.set(rec.id, indexed.entry);
-          feedLinks(indexed.entry, indexed.links);
+          feedLinks(indexed.entry, indexed.links, indexed.embeds);
         }
       }
       if (state.query !== "") publish(); // a running search sees the notes indexed so far

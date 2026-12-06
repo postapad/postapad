@@ -1,8 +1,16 @@
 // Export and import actions on top of the notes store. The pure parts live in exportPlan/importPlan/zip.
-import { LABELS_FILE_NAME, ulid, type StorageBackend } from "@postapad/core";
+import {
+  LABELS_FILE_NAME,
+  splitNoteSource,
+  ulid,
+  type StorageBackend,
+  type Ulid,
+} from "@postapad/core";
 import { labelsFileForExport } from "../labels/store";
+import { codeModeOf } from "../editor/code-mode";
+import { flattenWithNotes } from "../note-embed/vault";
 import { getSettings } from "../settings";
-import { getBackend, getText, runBulk, selectedEntry } from "../notes/store";
+import { flushPending, getBackend, getText, runBulk, selectedEntry } from "../notes/store";
 import { downloadBytes } from "./download";
 import {
   exportArchiveName,
@@ -25,6 +33,32 @@ export async function exportCurrentNote(): Promise<boolean> {
     getSettings().filenameMode,
   );
   downloadBytes(name, textBytes(text), "text/markdown;charset=utf-8");
+  return true;
+}
+
+/**
+ * Exports the selected note with the notes it embeds written out in place (docs/FORMAT.md 6.6): the frontmatter is
+ * the note's own, byte for byte, and the body is the flattened text. The stored notes are not changed.
+ */
+export async function exportCurrentNoteInline(): Promise<boolean> {
+  const e = selectedEntry();
+  if (!e) return false;
+  await flushPending(e.id);
+  const { text } = await getText(e.id);
+  const body = splitNoteSource(text).body;
+  let out = text;
+  if (codeModeOf(text) === false) {
+    const flat = await flattenWithNotes(
+      { key: e.id, id: e.id as Ulid, trashed: false, code: false, body },
+      body,
+    );
+    out = text.slice(0, text.length - body.length) + flat.text;
+  }
+  const name = exportFileName(
+    { id: e.id, text, group: "", modifiedAt: e.modified },
+    getSettings().filenameMode,
+  );
+  downloadBytes(name, textBytes(out), "text/markdown;charset=utf-8");
   return true;
 }
 

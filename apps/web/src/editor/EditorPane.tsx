@@ -22,6 +22,8 @@ import { openLink } from "./open-link";
 import { registerBeforeReload } from "../update";
 import { linkCompleteOptions, resolveLinkState, runInsertLink } from "./links/app-links";
 import { setLinkResolver } from "./links/link-resolver";
+import { setNoteEmbedHost } from "./note-embed/host";
+import { appNoteEmbedHost } from "../note-embed/app-host";
 import { subscribeNotes } from "../notes";
 import { LINK_SHORTCUT } from "../shell/commands-links";
 import "./links/links.css";
@@ -117,6 +119,7 @@ export function EditorPane() {
   useEffect(() => {
     if (!editor) return;
     setLinkResolver(resolveLinkState);
+    setNoteEmbedHost(appNoteEmbedHost);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = subscribeNotes(() => {
       clearTimeout(timer);
@@ -127,6 +130,7 @@ export function EditorPane() {
       off();
       clearTimeout(timer);
       setLinkResolver(undefined);
+      setNoteEmbedHost(undefined);
     };
   }, [editor]);
 

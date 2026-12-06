@@ -2,7 +2,7 @@
 import { t } from "../i18n";
 import { registerCommand, registerMenuItems } from "../commands/registry";
 import { canWrite, getNotesState, selectedEntry } from "../notes/store";
-import { exportAllNotes, exportCurrentNote } from "./actions";
+import { exportAllNotes, exportCurrentNote, exportCurrentNoteInline } from "./actions";
 import { openFilePicker, setIoState } from "./state";
 
 const fail = (err: unknown): void => {
@@ -18,6 +18,12 @@ export function registerIoCommands(): void {
     enabled: () => selectedEntry() !== undefined,
   });
   registerCommand({
+    id: "file.exportNoteInline",
+    title: () => t("cmd.file.exportNoteInline", "Export with embedded notes written out (.md)"),
+    run: () => void exportCurrentNoteInline().catch(fail),
+    enabled: () => selectedEntry() !== undefined,
+  });
+  registerCommand({
     id: "file.exportAll",
     title: () => t("cmd.file.exportAll", "Export all notes (.zip)"),
     run: () => void exportAllNotes().catch(fail),
@@ -29,5 +35,11 @@ export function registerIoCommands(): void {
     run: () => openFilePicker(),
     enabled: canWrite,
   });
-  registerMenuItems("file", ["-", "file.import", "file.exportNote", "file.exportAll"]);
+  registerMenuItems("file", [
+    "-",
+    "file.import",
+    "file.exportNote",
+    "file.exportNoteInline",
+    "file.exportAll",
+  ]);
 }

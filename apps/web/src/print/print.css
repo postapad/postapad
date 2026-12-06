@@ -1,0 +1,70 @@
+/* Printing (print/print-root.ts): on screen the print root is not there to see; the printer sees only it. */
+#postapad-print-root {
+  display: none;
+}
+@page {
+  margin: 18mm;
+}
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  body > *:not(#postapad-print-root) {
+    display: none !important;
+  }
+  #postapad-print-root {
+    display: block;
+    color: #000;
+    background: #fff;
+    font-size: 11pt;
+    line-height: 1.45;
+    print-color-adjust: economy;
+  }
+  #postapad-print-root a {
+    color: #000;
+    text-decoration: underline;
+  }
+  #postapad-print-root .print-date {
+    margin: 0 0 1em;
+    font-size: 9pt;
+  }
+  #postapad-print-root .print-break {
+    break-before: page;
+  }
+  #postapad-print-root .print-appended:not(.print-break) {
+    margin-top: 2em;
+  }
+  #postapad-print-root h1,
+  #postapad-print-root h2,
+  #postapad-print-root h3,
+  #postapad-print-root h4,
+  #postapad-print-root h5,
+  #postapad-print-root h6 {
+    break-after: avoid;
+  }
+  #postapad-print-root pre,
+  #postapad-print-root tr,
+  #postapad-print-root blockquote {
+    break-inside: avoid;
+  }
+  #postapad-print-root pre.pr-code {
+    background: #fff;
+    border-color: #000;
+    white-space: pre-wrap;
+  }
+  #postapad-print-root blockquote {
+    color: #000;
+    border-left-color: #000;
+  }
+  #postapad-print-root th,
+  #postapad-print-root td,
+  #postapad-print-root .pr-label,
+  #postapad-print-root .pr-attachment,
+  #postapad-print-root .pr-image {
+    border-color: #000;
+  }
+}

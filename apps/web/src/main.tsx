@@ -25,6 +25,7 @@ import { registerBoardCommands } from "./board";
 import { registerLabelCommands } from "./labels";
 import { registerLinkCommands } from "./shell/commands-links";
 import { registerIoCommands } from "./io";
+import { registerPrintCommands } from "./print/commands";
 import { Shell } from "./shell/Shell";
 import { startWindowRegistry } from "./windows/registry";
 import { registerWindowCommands } from "./windows/commands";
@@ -68,6 +69,7 @@ if (isViewerSearch(window.location.search)) {
     registerBoardCommands();
     registerIoCommands();
     startWindowRegistry();
+    registerPrintCommands();
     const started = startSession();
     void started.then(startRevisions, () => undefined);
     scheduleOrphanSweep();

@@ -1,0 +1,50 @@
+/* Note embeds (note-embed-widget.ts) in the Formatted and Full editor modes: the other note's content, read only. */
+.cm-noteembed {
+  margin: var(--space-1) 0;
+  border: var(--border-w) solid var(--border);
+  border-left: 3px solid var(--accent, var(--border-strong));
+  border-radius: var(--radius-md);
+  background: var(--surface-2, var(--surface));
+  overflow: hidden;
+  cursor: pointer;
+}
+.cm-noteembed:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+.cm-noteembed-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0.15rem var(--space-2);
+  border-bottom: var(--border-w) solid var(--border);
+  font-size: var(--fs-xs);
+}
+.cm-noteembed-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cm-noteembed-status {
+  flex: 1;
+  color: var(--text-muted, inherit);
+}
+.cm-noteembed[data-state="missing"] .cm-noteembed-status,
+.cm-noteembed[data-state="trashed"] .cm-noteembed-status,
+.cm-noteembed[data-state="failed"] .cm-noteembed-status,
+.cm-noteembed[data-state="loop"] .cm-noteembed-status {
+  color: var(--danger-text);
+}
+.cm-noteembed-btn {
+  min-height: 1.5rem;
+  padding: 0 var(--space-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.cm-noteembed-body {
+  padding: var(--space-1) var(--space-3);
+}
+.cm-noteembed[data-state="loading"] .cm-noteembed-body,
+.cm-noteembed:not([data-state="ready"]) .cm-noteembed-body {
+  display: none;
+}

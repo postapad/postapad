@@ -60,6 +60,7 @@ import { fullEditRules } from "./full/edit-rules-extension";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
 import { embedExtensions } from "./embed/embed-extension";
 import { appEmbedHost } from "./embed/embed-host";
+import { noteEmbedExtensions } from "./note-embed/note-embed-extension";
 import { EMBED_CLASS } from "./embed/embed-widget";
 
 export interface CmEditorOptions {
@@ -173,6 +174,7 @@ export class CmEditor implements EditorAdapter {
         this.resolveButton,
         EditorView.editorAttributes.of({ class: "cm-formatted" }),
         embedExtensions("formatted", this.ctx, appEmbedHost),
+        noteEmbedExtensions(this.ctx),
         links,
       ];
     if (mode === "full")
@@ -182,6 +184,7 @@ export class CmEditor implements EditorAdapter {
         this.chipObjects(),
         this.resolveButton,
         embedExtensions("full", this.ctx, appEmbedHost),
+        noteEmbedExtensions(this.ctx),
         links,
       ];
     return [links];

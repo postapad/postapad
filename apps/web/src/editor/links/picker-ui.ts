@@ -2,13 +2,24 @@
 import { useEffect, useState } from "preact/hooks";
 import type { LinkChoice } from "./link-edit";
 
+/** What the picker offers besides the list. */
+export interface PickOptions {
+  /** Show a "show the note inline" checkbox (a link can be written as an embed). */
+  offerEmbed?: boolean;
+  /** The checkbox starts checked. */
+  embed?: boolean;
+}
+
 let waiting: ((choice: LinkChoice | null) => void) | null = null;
+let options: PickOptions = {};
+export const getPickOptions = (): PickOptions => options;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 
 /** Open the picker; resolves with the chosen note, or null when it is closed without a choice. */
-export function pickNote(): Promise<LinkChoice | null> {
+export function pickNote(opts: PickOptions = {}): Promise<LinkChoice | null> {
   waiting?.(null);
+  options = opts;
   return new Promise((resolve) => {
     waiting = resolve;
     notify();

@@ -13,6 +13,8 @@ export interface LinkChoice {
   label: string;
   /** The display title a link gets as text; null for an untitled note (the link is then `[[ID]]`). */
   title: string | null;
+  /** The user asked to show the note inline (a note embed, FORMAT.md 6.6) instead of linking it. */
+  embed?: boolean;
 }
 
 const lineAt = (text: string, pos: number): { from: number; text: string } => {
@@ -50,6 +52,11 @@ export function insertLinkEdit(
   });
   const at = range.from + link.length;
   return { from: range.from, to: range.to, insert: link, selFrom: at, selTo: at };
+}
+
+/** A note embed `![[ID|title]]` (FORMAT.md 6.6): a link with a `!` in front. */
+export function formatNoteEmbed(id: string, title: string | null): string {
+  return `!${formatNoteLink(id, { text: title })}`;
 }
 
 /** The edit that links `choice` where a note was dropped (`pos`), never inside the frontmatter block. */

@@ -5,6 +5,7 @@ import {
   createBacklinkIndex,
   type Backlink,
   type LinkSource,
+  type NoteEmbed,
   type NoteLink,
   type NoteLinkTarget,
   type OutgoingProblem,
@@ -16,7 +17,9 @@ import type { NoteEntry } from "./model";
 let index = createBacklinkIndex();
 /** Links per note found in its indexed text; absent until the text was indexed. */
 const links = new Map<string, readonly NoteLink[]>();
+const embedsOf = new Map<string, readonly NoteEmbed[]>();
 const NONE: readonly NoteLink[] = [];
+const NO_EMBEDS: readonly NoteEmbed[] = [];
 /** Keys the index holds. */
 let liveKeys = new Set<string>();
 
@@ -27,12 +30,18 @@ function toSource(e: NoteEntry): LinkSource {
     title: e.untitled ? "" : e.title,
     trashed: e.trashedAt !== null,
     links: links.get(e.id) ?? NONE,
+    embeds: embedsOf.get(e.id) ?? NO_EMBEDS,
   };
 }
 
 /** A note's text was indexed: replace its links (and its title and trash state, from `entry`). */
-export function feedLinks(entry: NoteEntry, found: readonly NoteLink[]): void {
+export function feedLinks(
+  entry: NoteEntry,
+  found: readonly NoteLink[],
+  embeds: readonly NoteEmbed[] = NO_EMBEDS,
+): void {
   links.set(entry.id, found);
+  embedsOf.set(entry.id, embeds);
   liveKeys.add(entry.id);
   index.update(toSource(entry));
 }
@@ -46,11 +55,19 @@ export function syncEntries(
   entries: ReadonlyMap<string, NoteEntry>,
   stale: ReadonlySet<string>,
 ): void {
-  for (const id of links.keys()) if (!entries.has(id)) links.delete(id);
+  for (const id of links.keys()) {
+    if (!entries.has(id)) {
+      links.delete(id);
+      embedsOf.delete(id);
+    }
+  }
   const known = new Set<string>();
   for (const e of entries.values()) {
     known.add(e.id);
-    if (stale.has(e.id)) links.delete(e.id);
+    if (stale.has(e.id)) {
+      links.delete(e.id);
+      embedsOf.delete(e.id);
+    }
     index.update(toSource(e));
   }
   for (const id of liveKeys) if (!known.has(id)) index.remove(id);
@@ -60,6 +77,7 @@ export function syncEntries(
 /** A note is gone from the list. */
 export function dropLinks(id: string): void {
   links.delete(id);
+  embedsOf.delete(id);
   index.remove(id);
   liveKeys.delete(id);
 }
@@ -83,5 +101,6 @@ export function resolveLink(target: NoteLinkTarget): Resolution {
 export function resetLinks(): void {
   index = createBacklinkIndex();
   links.clear();
+  embedsOf.clear();
   liveKeys = new Set();
 }

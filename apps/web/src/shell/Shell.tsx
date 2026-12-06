@@ -17,6 +17,7 @@ import { ShortcutDialog } from "./ShortcutDialog";
 import { HistoryDialog } from "../revisions";
 import { UpdateDialog } from "../update";
 import { NotePicker } from "../editor/links/NotePicker";
+import { PrintDialog } from "../print/PrintDialog";
 import { LinkTextsDialog } from "../notes/link-texts-ui";
 import { ReopenBar } from "../windows/ReopenBar";
 import "../windows/windows.css";
@@ -113,6 +114,7 @@ export function Shell() {
       <CommandPalette />
       <ToastHost />
       <NotePicker />
+      <PrintDialog />
       <LinkTextsDialog />
     </div>
   );

@@ -11,14 +11,18 @@ import { installLinkTextOffer, requestLinkTextUpdate } from "../notes/link-texts
 import { hasTitleLink, runConvertTitleLinks } from "../editor/links/convert-links";
 import {
   canLink,
+  canToggleEmbed,
   quotableSelection,
   runInsertLink,
   runQuoteSelection,
+  runToggleEmbed,
 } from "../editor/links/app-links";
 
 export const INSERT_MENU = "insert";
 export const LINK_INSERT = "link.insert";
 export const LINK_QUOTE = "link.quote";
+export const LINK_EMBED = "link.embed";
+export const LINK_TOGGLE_EMBED = "link.toggleEmbed";
 export const LINK_CONVERT = "link.convertTitle";
 export const LINK_CONVERT_ALL = "link.convertTitleAll";
 export const LINK_UPDATE_TEXTS = "note.updateLinkTexts";
@@ -36,6 +40,24 @@ export function registerLinkCommands(): void {
     run: () => {
       const ed = getActiveEditor();
       return ed ? runInsertLink(ed) : undefined;
+    },
+  });
+  registerCommand({
+    id: LINK_EMBED,
+    title: () => t("cmd.link.embed", "Embed note (show inline)…"),
+    enabled: () => canLink(getActiveEditor()),
+    run: () => {
+      const ed = getActiveEditor();
+      return ed ? runInsertLink(ed, true) : undefined;
+    },
+  });
+  registerCommand({
+    id: LINK_TOGGLE_EMBED,
+    title: () => t("cmd.link.toggleEmbed", "Toggle link / embed (show inline)"),
+    enabled: () => canToggleEmbed(getActiveEditor()),
+    run: () => {
+      const ed = getActiveEditor();
+      return ed ? runToggleEmbed(ed) : undefined;
     },
   });
   registerCommand({
@@ -80,7 +102,15 @@ export function registerLinkCommands(): void {
       return id ? requestLinkTextUpdate(id) : undefined;
     },
   });
-  registerMenuItems(INSERT_MENU, [LINK_INSERT, LINK_QUOTE, "-", LINK_CONVERT, LINK_CONVERT_ALL]);
+  registerMenuItems(INSERT_MENU, [
+    LINK_INSERT,
+    LINK_EMBED,
+    LINK_TOGGLE_EMBED,
+    LINK_QUOTE,
+    "-",
+    LINK_CONVERT,
+    LINK_CONVERT_ALL,
+  ]);
   registerMenuItems(NOTES_MENU, ["-", LINK_UPDATE_TEXTS]);
   installLinkTextOffer();
   watchRenames();

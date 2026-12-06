@@ -13,6 +13,7 @@ import {
   UNTITLED,
   ulidTime,
   type NoteColor,
+  type NoteEmbed,
   type NoteLink,
   type NoteShape,
   type NoteSort,
@@ -118,11 +119,12 @@ export function withText(entry: NoteEntry, text: string): NoteEntry {
 export function indexText(
   entry: NoteEntry,
   text: string,
-): { entry: NoteEntry; links: readonly NoteLink[] } {
+): { entry: NoteEntry; links: readonly NoteLink[]; embeds: readonly NoteEmbed[] } {
   const body = splitNoteSource(text).body;
   // A code note has no labels or links (FORMAT.md section 6); its text is still searched.
   const md = markdownBodyOf(text);
   const fields = extractSearchFields(md);
+  const found = findLinks(md);
   return {
     entry: {
       ...entry,
@@ -130,7 +132,8 @@ export function indexText(
       labels: fields.labels,
       hasAttachment: fields.hasAttachment,
     },
-    links: findLinks(md).notes,
+    links: found.notes,
+    embeds: found.noteEmbeds,
   };
 }
 

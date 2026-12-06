@@ -10,6 +10,9 @@ import { splitForEditor } from "../note-split";
 import type { NoteLinkCompleteOptions } from "./autocomplete";
 import { rankCandidates } from "./candidates";
 import { insertLinkEdit, quoteNoteBody } from "./link-edit";
+import { isUlid } from "./link-texts";
+import { insertNoteEmbedEdit, toggleEmbedEdit } from "../note-embed/note-embed-model";
+import { showToast } from "../../shell/toast";
 import { pickNote } from "./picker-ui";
 
 const COMPLETE_LIMIT = 8;
@@ -48,15 +51,53 @@ export const canLink = (ed: EditorAdapter | null): ed is EditorAdapter =>
  * Link to a note: a picker opens, and the chosen note is linked at the caret (over the selection, whose words then
  * become the link's text). A composition is committed first, so the text being composed is not lost.
  */
-export async function runInsertLink(ed: EditorAdapter): Promise<void> {
+export async function runInsertLink(ed: EditorAdapter, embed = false): Promise<void> {
   if (!canLink(ed)) return;
   if (ed.isComposing()) await ed.commitComposition();
-  const choice = await pickNote();
+  // The picker offers "show the note inline": the choice is then written as a note embed on a line of its own.
+  const choice = await pickNote({ offerEmbed: true, embed });
   if (!choice) {
     ed.focus();
     return;
   }
+  if (choice.embed === true) {
+    ed.applyEdit(insertNoteEmbedEdit(ed.getLineView(), ed.getSelection(), choice));
+    return;
+  }
   ed.applyEdit(insertLinkEdit(ed.getLineView(), ed.getSelection(), choice));
+}
+
+/** The id of the one note a title names, for turning a title link into an embed. */
+const idOfTitle = (title: string): string | null => {
+  const found = resolveLink({ kind: "title", title });
+  const key = found.keys[0];
+  return found.state === "ok" && key !== undefined && isUlid(key) ? key : null;
+};
+
+/** Whether the caret is in a note link or a note embed that "Toggle link / embed" can switch. */
+export function canToggleEmbed(ed: EditorAdapter | null): boolean {
+  return canLink(ed) && toggleEmbedEdit(ed.getLineView(), ed.getSelection().to, idOfTitle) !== null;
+}
+
+/** Switch the note link at the caret to a note embed (shows the note inline) or the embed back to a link. */
+export async function runToggleEmbed(ed: EditorAdapter): Promise<void> {
+  if (!canLink(ed)) return;
+  if (ed.isComposing()) await ed.commitComposition();
+  const r = toggleEmbedEdit(ed.getLineView(), ed.getSelection().to, idOfTitle);
+  if (!r) {
+    showToast(t("embed.toggle.none", "The caret is not in a note link or an embedded note."));
+    return;
+  }
+  ed.applyEdit(r.edit);
+  if (r.toEmbed && !r.block)
+    showToast(
+      t(
+        "embed.toggle.notBlock",
+        "The note is shown inline only when the embed is alone on its line.",
+      ),
+      undefined,
+      5000,
+    );
 }
 
 /** The text a quote would copy: the selected lines of the note body, without leading or trailing blank lines. */

@@ -7,7 +7,8 @@ import { createCompositionTracker } from "../../commands/keymap";
 import { moveIndex } from "../../commands/palette";
 import { allEntries, selectedId } from "../../notes";
 import { rankCandidates } from "./candidates";
-import { finishPick, setPickerCloser, usePickerOpen } from "./picker-ui";
+import { finishPick, getPickOptions, setPickerCloser, usePickerOpen } from "./picker-ui";
+import type { LinkChoice } from "./link-edit";
 
 const LIMIT = 50;
 
@@ -18,6 +19,9 @@ export function NotePicker() {
   const composition = useRef(createCompositionTracker());
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [embed, setEmbed] = useState(false);
+  const offerEmbed = open && getPickOptions().offerEmbed === true;
+  const pick = (item: LinkChoice) => finishPick(offerEmbed ? { ...item, embed } : item);
 
   const items = useMemo(
     () =>
@@ -47,6 +51,7 @@ export function NotePicker() {
     if (open && !el.open) {
       setQuery("");
       setActive(0);
+      setEmbed(getPickOptions().embed === true);
       composition.current.end();
       el.showModal();
       inputRef.current?.focus();
@@ -82,7 +87,7 @@ export function NotePicker() {
     else if (e.key === "End" && items.length) setActive(items.length - 1);
     else if (e.key === "Enter") {
       const item = items[active];
-      if (item) finishPick(item);
+      if (item) pick(item);
     } else return;
     e.preventDefault();
   };
@@ -123,6 +128,17 @@ export function NotePicker() {
             onBlur={() => composition.current.end()}
             onKeyDown={onKeyDown}
           />
+          {offerEmbed && (
+            <label class="note-picker-embed">
+              <input
+                type="checkbox"
+                checked={embed}
+                data-testid="note-picker-embed"
+                onChange={(e) => setEmbed(e.currentTarget.checked)}
+              />{" "}
+              {t("dialog.notePicker.embed", "Show the note inline (embed)")}
+            </label>
+          )}
           {items.length ? (
             <ul class="palette-list" id="note-pick-list" role="listbox">
               {items.map((it, i) => (
@@ -135,7 +151,7 @@ export function NotePicker() {
                   data-note-id={it.id}
                   aria-selected={i === active}
                   onMouseMove={() => i !== active && setActive(i)}
-                  onClick={() => finishPick(it)}
+                  onClick={() => pick(it)}
                 >
                   <span>{it.label}</span>
                 </li>

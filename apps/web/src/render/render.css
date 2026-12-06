@@ -1,0 +1,104 @@
+/* The read-only renderer's output (render/dom.ts) inside any `.pr-doc` container: the embedded-note box, the print root. */
+.pr-doc {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pr-doc > :first-child {
+  margin-top: 0;
+}
+.pr-doc > :last-child {
+  margin-bottom: 0;
+}
+.pr-doc p {
+  margin: 0.4em 0;
+}
+.pr-doc h1,
+.pr-doc h2,
+.pr-doc h3,
+.pr-doc h4,
+.pr-doc h5,
+.pr-doc h6 {
+  margin: 0.8em 0 0.3em;
+  line-height: 1.25;
+}
+.pr-doc h1 {
+  font-size: 1.5em;
+}
+.pr-doc h2 {
+  font-size: 1.3em;
+}
+.pr-doc h3 {
+  font-size: 1.15em;
+}
+.pr-doc ul,
+.pr-doc ol {
+  margin: 0.3em 0;
+  padding-left: 1.6em;
+}
+.pr-doc li > p {
+  margin: 0;
+}
+.pr-doc li.pr-task {
+  list-style: none;
+  margin-left: -1.2em;
+}
+.pr-doc blockquote {
+  margin: 0.4em 0;
+  padding: 0 0 0 0.9em;
+  border-left: 3px solid var(--border-strong, currentColor);
+  color: var(--text-muted, inherit);
+}
+.pr-doc pre.pr-code {
+  margin: 0.4em 0;
+  padding: 0.5em 0.7em;
+  white-space: pre-wrap;
+  background: var(--surface, transparent);
+  border: var(--border-w, 1px) solid var(--border, currentColor);
+  border-radius: var(--radius-md, 4px);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.9em;
+}
+.pr-doc code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.92em;
+}
+.pr-doc table {
+  border-collapse: collapse;
+  margin: 0.4em 0;
+}
+.pr-doc th,
+.pr-doc td {
+  border: var(--border-w, 1px) solid var(--border-strong, currentColor);
+  padding: 0.2em 0.5em;
+}
+.pr-doc [data-align="center"] {
+  text-align: center;
+}
+.pr-doc [data-align="right"] {
+  text-align: right;
+}
+.pr-doc hr {
+  border: 0;
+  border-top: var(--border-w, 1px) solid var(--border-strong, currentColor);
+}
+.pr-doc a.pr-link,
+.pr-doc a.pr-notelink {
+  color: var(--link, var(--accent, inherit));
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pr-doc a.pr-notelink-missing,
+.pr-doc a.pr-notelink-trashed {
+  text-decoration-style: dotted;
+}
+.pr-doc .pr-label,
+.pr-doc .pr-attachment,
+.pr-doc .pr-image {
+  border: var(--border-w, 1px) solid var(--border-strong, currentColor);
+  border-radius: var(--radius-sm, 3px);
+  padding: 0 0.3em;
+  font-size: 0.9em;
+}
+.pr-doc .pr-check {
+  font-family: sans-serif;
+}
