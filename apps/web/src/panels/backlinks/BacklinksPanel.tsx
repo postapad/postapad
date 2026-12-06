@@ -1,6 +1,6 @@
 // Backlinks panel: the notes that link to the open note, each with the line the link sits on.
 // Everything is rendered as text nodes, never innerHTML; a click opens the linking note in the app.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { splitNoteSource } from "@postapad/core";
 import { t, useLang } from "../../i18n";
 import { getEntry, getText, openNote } from "../../notes/store";
@@ -8,6 +8,7 @@ import { backlinksOf, brokenLinksOf } from "../../notes";
 import { useNotes } from "../../notes/useNotes";
 import { BrokenLinks } from "./BrokenLinks";
 import { contextLine } from "./context";
+import { useStaggerIn } from "../../motion-content/motion";
 import { isBacklinksVisible, subscribeBacklinksPanel } from "./store";
 import "./backlinks.css";
 
@@ -26,6 +27,8 @@ export function BacklinksPanel() {
   const state = useNotes();
   const [, setLoaded] = useState(0);
   const id = state.selectedId;
+  const root = useRef<HTMLElement>(null);
+  useStaggerIn(root, ".backlinks-item", id ?? ""); // cubical motion: links fade in on open / another note
   const links = visible && id !== null ? backlinksOf(id) : [];
   const problems = visible && id !== null ? brokenLinksOf(id) : [];
   const sourceKey = [
@@ -73,6 +76,7 @@ export function BacklinksPanel() {
 
   return (
     <aside
+      ref={root}
       class="backlinks-panel"
       data-testid="backlinks-panel"
       onKeyDown={onKeyDown}

@@ -1,7 +1,7 @@
 // Outline panel: the headings of the open note as a table of contents. A click puts the caret at the heading and
 // scrolls it into view; the heading the caret is under is marked. Text nodes only (never innerHTML). The panel
 // follows the editor from its own change events (no timer) and never takes focus while the user types.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { noteOutline, type OutlineItem } from "@postapad/core";
 import { t, useLang } from "../../i18n";
 import { getActiveEditor, subscribeActiveEditor } from "../../editor/commands";
@@ -10,6 +10,7 @@ import { useNotes } from "../../notes/useNotes";
 import { showToast } from "../../shell/toast";
 import { activeHeading, headingLink, indentSteps } from "./model";
 import { isOutlineVisible, subscribeOutlinePanel } from "./store";
+import { useSlidingMarker, useStaggerIn } from "../../motion-content/motion";
 import "./outline.css";
 
 interface Snapshot {
@@ -78,6 +79,11 @@ export function OutlinePanel() {
   const ed = useEditor();
   const id = state.selectedId;
   const { items, pos, code } = useSnapshot(ed, visible && id !== null, id);
+  const root = useRef<HTMLElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // Cubical motion: headings fade in when the panel opens or shows another note; a pill slides to the current one.
+  useStaggerIn(root, ".outline-row", id ?? "");
+  useSlidingMarker(list, '.outline-item[aria-current="location"]');
   if (!visible) return null;
 
   const current = activeHeading(items, pos);
@@ -104,6 +110,7 @@ export function OutlinePanel() {
 
   return (
     <aside
+      ref={root}
       class="outline-panel"
       data-testid="outline-panel"
       aria-label={t("outline.title", "Outline")}
@@ -128,7 +135,7 @@ export function OutlinePanel() {
           {t("outline.empty", "This note has no headings.")}
         </p>
       ) : (
-        <ul class="outline-list" data-testid="outline-list">
+        <ul class="outline-list" data-testid="outline-list" ref={list}>
           {items.map((item, i) => (
             <li key={item.from} class="outline-row" data-indent={Math.min(steps[i] ?? 0, 5)}>
               <button

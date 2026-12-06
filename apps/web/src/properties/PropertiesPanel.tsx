@@ -2,6 +2,7 @@
 // through the note store, which rewrites only that key's lines); unknown keys and Postapad's own fields are shown
 // read-only and are never changed. Everything is rendered as text nodes, never innerHTML.
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useStaggerIn } from "../motion-content/motion";
 import type { RefObject } from "preact";
 import { NOTE_COLORS, NOTE_SHAPES, type NoteColor, type NoteShape } from "@postapad/core";
 import { t, useLang } from "../i18n";
@@ -119,6 +120,8 @@ export function PropertiesPanel() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const topicsInput = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLElement>(null);
+  useStaggerIn(root, ".properties-row", id ?? ""); // cubical motion: fields fade in on open / another note
 
   useEffect(() => {
     if (!visible || id === null) return;
@@ -291,6 +294,7 @@ export function PropertiesPanel() {
 
   return (
     <aside
+      ref={root}
       class="properties-panel"
       data-testid="properties-panel"
       aria-label={t("properties.title", "Properties")}

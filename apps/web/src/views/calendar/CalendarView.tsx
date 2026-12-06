@@ -10,6 +10,7 @@ import { getLabelDefs } from "../../labels/store";
 import { formatDayLong } from "../../dates/format";
 import { getHideResolved, getRollup } from "../store";
 import type { WriteResult } from "../writeback";
+import { useSlideOnChange } from "../../motion-content/motion";
 import {
   addMonths,
   buildEntries,
@@ -26,6 +27,13 @@ import { HideDone } from "./HideDone";
 import "./calendar.css";
 
 const CELL_ITEMS = 3;
+
+/** Slide direction between two grid keys "<mode> <first day>": later dates come in from the right. */
+const slideOrder = (a: string, b: string): number => {
+  const [ma = "", da = ""] = a.split(" ");
+  const [mb = "", db = ""] = b.split(" ");
+  return ma !== mb ? 0 : da.localeCompare(db);
+};
 const DRAG_TYPE = "application/x-postapad-entry";
 
 type Mode = "month" | "week";
@@ -48,6 +56,8 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
   const noteOf = new Map(notes.map((n) => [n.id, n]));
   const firstDay = weekStartOf(lang);
   const weeks = mode === "week" ? [weekOf(picked, firstDay)] : monthGrid(month, firstDay);
+  // Cubical motion: the grid slides in from the side the new month (or week) comes from.
+  useSlideOnChange(gridRef, `${mode} ${weeks[0]?.[0] ?? month}`, slideOrder);
   const fmt = (opts: Intl.DateTimeFormatOptions, day: string): string =>
     new Intl.DateTimeFormat(lang, { timeZone: "UTC", ...opts }).format(
       new Date(`${day}T00:00:00Z`),
