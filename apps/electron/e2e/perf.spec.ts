@@ -1,7 +1,15 @@
 // Desktop performance with a generated 10k-note folder vault. Opt-in: PERF=1. Prints the numbers, never a gate on CI
 // timing; budgets are asserted only with PERF_ENFORCE=1. Notes come from the fixtures generator (invented text).
 import { _electron as electron, expect, test } from "@playwright/test";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateNotes } from "../../../fixtures/perf/generate";
