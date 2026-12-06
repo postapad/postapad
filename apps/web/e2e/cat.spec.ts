@@ -51,6 +51,8 @@ test("at phone width the cat stays inside the sidebar and overlaps no other butt
   await page.setViewportSize({ width: 390, height: 700 });
   await expect(page.getByTestId("sidebar")).toBeVisible();
   const sidebar = page.getByTestId("sidebar");
+  // The overlay sidebar slides in at phone width (Cubical motion); measure once its animations are done.
+  await sidebar.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const catBox = (await page.getByTestId("cat").boundingBox())!;
   const sideBox = (await sidebar.boundingBox())!;
   expect(catBox.x).toBeGreaterThanOrEqual(sideBox.x - 1);
