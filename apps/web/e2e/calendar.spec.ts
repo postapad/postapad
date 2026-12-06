@@ -82,7 +82,7 @@ test("the month can be changed and the Due view lists overdue, today and upcomin
   await page.getByTestId("cal-today").click();
   await expect(page.getByTestId("cal-month")).toHaveText(month ?? "");
 
-  await page.getByTestId("views-tab-due").click();
+  await page.getByTestId("open-due").click();
   await expect(page.getByTestId("due-view")).toBeVisible();
   await expect(page.getByTestId("due-overdue")).toContainText("pay rent");
   await expect(page.getByTestId("due-today")).toContainText("water plants");

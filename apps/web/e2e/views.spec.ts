@@ -127,7 +127,7 @@ test("hide resolved hides resolved labels and checked checkboxes and is remember
   await expect(group.getByTestId("label-row")).toHaveCount(2);
   await page.getByTestId("views-hide-resolved").check();
   await expect(group.getByTestId("label-row")).toHaveCount(1);
-  await page.getByTestId("views-tab-checkboxes").click();
+  await page.getByTestId("open-checkboxes").click();
   await expect(page.getByTestId("views-hide-resolved")).toBeChecked();
   await expect(page.getByTestId("check-done")).toHaveCount(0);
   await expect(page.getByTestId("check-open").getByTestId("check-row")).toHaveCount(1);

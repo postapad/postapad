@@ -15,6 +15,7 @@ import { BoardButton } from "../board";
 import { CalendarButton } from "../views/calendar/CalendarButton";
 import { ProfileChip } from "../profiles/ProfileChip";
 import { getPlatform } from "../platform";
+import { getSettings } from "../settings";
 
 /** WAI-ARIA menubar over the command registry. Click or Enter/Down opens, Left/Right switch, Esc closes. */
 export function MenuBar() {
@@ -120,6 +121,17 @@ export function MenuBar() {
 
   return (
     <div class="menubar-wrap" ref={rootRef}>
+      {/* Narrow windows show the sidebar as an overlay; this button is its visible toggle (hidden when wide). */}
+      <button
+        type="button"
+        class="btn btn--ghost btn--icon btn--sm sidebar-toggle"
+        data-testid="sidebar-toggle"
+        aria-label={t("cmd.view.toggleSidebar", "Show sidebar")}
+        aria-pressed={getSettings().sidebarVisible}
+        onClick={() => void runCommand("view.toggleSidebar")}
+      >
+        <span aria-hidden="true">☰</span>
+      </button>
       <span class="app-name">{t("app.name", "Postapad")}</span>
       <div role="menubar" aria-label={t("menu.label", "Menu bar")} class="menubar">
         {menus.map((m, index) => (

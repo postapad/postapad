@@ -129,6 +129,9 @@
 .editor-host .cm-editor.cm-focused .cm-activeLine {
   box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--text) 4%, transparent);
 }
+:root[data-style="cubical"] .editor-host .cm-editor .cm-activeLine {
+  background-color: transparent; /* drop CodeMirror's blue base tint; the neutral inset shadow above stays */
+}
 .editor-host .cm-specialChar {
   color: var(--danger-text);
 }

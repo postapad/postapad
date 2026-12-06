@@ -3,7 +3,6 @@ import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { Icon } from "../icons/Icon";
-import { IconButton } from "../icons/IconButton";
 import { openNote } from "../notes/store";
 import { formatStamp, stampNow } from "../labels/stamp";
 import { requestReveal } from "../editor/reveal";
@@ -24,7 +23,6 @@ import {
   setResolvedOrder,
   getRollup,
   noteWriteDeps,
-  openView,
   setHideResolved,
   subscribeHideResolved,
   subscribeRollup,
@@ -37,8 +35,6 @@ import { CalendarView } from "./calendar/CalendarView";
 import { DueView } from "./calendar/DueView";
 import { RecentView } from "./recent/RecentView";
 import { LinksView } from "./links/LinksView";
-import { showSplit } from "./split/store";
-import { selectedId } from "../notes/store";
 import { writeBack, type WriteResult } from "./writeback";
 import "./views.css";
 
@@ -383,101 +379,6 @@ export function ViewsPane() {
         if (e.key === "Escape" && !e.isComposing) closeViews();
       }}
     >
-      <header class="views-head">
-        <div class="views-tabs" role="group" aria-label={t("views.title", "Cross-note views")}>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-labels"
-            aria-pressed={kind === "labels"}
-            onClick={() => openView("labels")}
-          >
-            {t("views.labels", "Labels")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-checkboxes"
-            aria-pressed={kind === "checkboxes"}
-            onClick={() => openView("checkboxes")}
-          >
-            {t("views.checkboxes", "Checkboxes")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-calendar"
-            aria-pressed={kind === "calendar"}
-            onClick={() => openView("calendar")}
-          >
-            {t("views.calendar", "Calendar")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-due"
-            aria-pressed={kind === "due"}
-            onClick={() => openView("due")}
-          >
-            {t("views.due", "Due")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-graph"
-            aria-pressed={kind === "graph"}
-            onClick={() => openView("graph")}
-          >
-            {t("views.graph", "Graph")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-split"
-            aria-pressed={kind === "split"}
-            onClick={() => {
-              void showSplit(selectedId());
-              openView("split");
-            }}
-          >
-            {t("views.split", "Split")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-recent"
-            aria-pressed={kind === "recent"}
-            onClick={() => openView("recent")}
-          >
-            {t("views.recent", "Recent")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-links"
-            aria-pressed={kind === "links"}
-            onClick={() => openView("links")}
-          >
-            {t("views.links", "Links")}
-          </button>
-          <button
-            type="button"
-            class="view-tab"
-            data-testid="views-tab-attachments"
-            aria-pressed={kind === "attachments"}
-            onClick={() => openView("attachments")}
-          >
-            {t("views.attachments", "Attachments")}
-          </button>
-        </div>
-        <IconButton
-          icon="close"
-          class="views-close"
-          label={t("views.close", "Close view")}
-          data-testid="views-close"
-          onClick={closeViews}
-        />
-      </header>
       {failed > 0 && (
         <p class="views-warn" role="status" data-testid="views-unreadable">
           {t("views.unreadable", "Some notes could not be read ({count}). Trying again.", {
