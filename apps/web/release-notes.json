@@ -6,6 +6,12 @@
     "ko": "다른 프로그램이 노트를 지웠다가 곧바로 다시 만드는 경우(임시 파일을 거쳐 저장하는 편집기)에 노트가 목록에서 사라진 채로 남지 않습니다. 삭제되었다고 알려진 뒤에 목록이 노트를 다시 읽습니다."
   },
   {
+    "version": "0.74.2",
+    "date": "2026-12-06",
+    "en": "Fix: pressing Enter on a day in the calendar always moves focus into that day's list, even when the list is still filling in.",
+    "ko": "수정: 달력에서 날짜에 Enter를 누르면 목록이 아직 채워지는 중이어도 그 날의 목록으로 포커스가 이동합니다."
+  },
+  {
     "version": "0.74.1",
     "date": "2026-12-06",
     "en": "Fixes: dragging a dated item in the calendar never rewrites a read-only note and is disabled in a tab that cannot write; toggling a checkbox or label inside an embedded note box now changes exactly the item you clicked, including section and nested embeds; calendar and roll-up edits save what you were typing first; the board group shortcut no longer fires while typing with AltGr, and Ctrl+0 on the board at 100% resets the interface size.",
