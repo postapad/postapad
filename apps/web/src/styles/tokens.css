@@ -136,6 +136,15 @@
   --accent-on-dark: #d1d5db;
 }
 
+/* Mono (black/white, shadcn neutral): light primary near-black with white text; the dark overrides sit after the dark
+   blocks below (they also swap --accent-fg). High contrast ignores it like every preset. */
+:root[data-accent="mono"] {
+  --accent-solid: #171717;
+  --accent-solid-hover: #262626;
+  --accent-on-light: #171717;
+  --accent-on-dark: #fafafa;
+}
+
 /* ---- Semantic roles: light (default) ---- */
 :root {
   color-scheme: light;
@@ -270,6 +279,20 @@
     --success-text: var(--green-400);
     --toast-bg: var(--gray-100);
     --toast-fg: var(--gray-900);
+  }
+}
+
+/* ---- Mono accent, dark: near-white primary with near-black text (not in high contrast) ---- */
+:root[data-theme="dark"][data-accent="mono"]:not([data-contrast="high"]) {
+  --accent-solid: #fafafa;
+  --accent-solid-hover: #e5e5e5;
+  --accent-fg: #171717;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="mono"]:not([data-contrast="high"]) {
+    --accent-solid: #fafafa;
+    --accent-solid-hover: #e5e5e5;
+    --accent-fg: #171717;
   }
 }
 

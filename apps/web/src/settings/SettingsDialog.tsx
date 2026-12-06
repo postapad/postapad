@@ -8,11 +8,13 @@ import {
   NOTE_SORTS,
   THEME_MODES,
   UI_SCALES,
+  UI_STYLES,
   type AccentId,
   type EditorModeSetting,
   type FilenameMode,
   type NoteSort,
   type ThemeMode,
+  type UiStyle,
 } from "@postapad/core";
 import { getSettings, setSettings, subscribeSettings } from "./store";
 import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
@@ -28,6 +30,8 @@ const themeName = (m: ThemeMode): string =>
     : m === "light"
       ? t("settings.theme.light", "Light")
       : t("settings.theme.dark", "Dark");
+const uiStyleName = (v: UiStyle): string =>
+  v === "cubical" ? t("settings.style.cubical", "Cubical") : t("settings.style.classic", "Classic");
 export const accentName = (a: AccentId): string => {
   switch (a) {
     case "blue":
@@ -42,6 +46,8 @@ export const accentName = (a: AccentId): string => {
       return t("settings.accent.rose", "Rose");
     case "gray":
       return t("settings.accent.gray", "Gray");
+    case "mono":
+      return t("settings.accent.mono", "Black and white");
   }
 };
 const langName = (l: Lang): string => (l === "ko" ? "한국어" : "English");
@@ -151,6 +157,21 @@ export function SettingsDialog() {
               options={THEME_MODES}
               name={themeName}
               onPick={(v) => void setSettings({ theme: v })}
+            />
+            <SelectRow
+              id="settings-style"
+              label={t("settings.style", "Style")}
+              value={s.uiStyle}
+              options={UI_STYLES}
+              name={uiStyleName}
+              onPick={(v) =>
+                // Picking Cubical from Classic also switches the accent to black and white once; the accent stays changeable.
+                void setSettings(
+                  v === "cubical" && s.uiStyle !== "cubical"
+                    ? { uiStyle: v, accent: "mono" }
+                    : { uiStyle: v },
+                )
+              }
             />
             <SelectRow
               id="settings-accent"

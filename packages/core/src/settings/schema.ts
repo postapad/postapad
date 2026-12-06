@@ -11,7 +11,9 @@ export const SETTINGS_CORRUPT_KEY = "postapad:settings:corrupt";
 export const LANG_CODES = ["en", "ko"] as const; // the web tests that it equals its UI languages
 export const THEME_MODES = ["system", "light", "dark"] as const;
 /** The only accent list. public/theme-boot.js cannot import it; a web test asserts its copy equals this. */
-export const ACCENT_IDS = ["blue", "green", "purple", "orange", "rose", "gray"] as const;
+export const ACCENT_IDS = ["blue", "green", "purple", "orange", "rose", "gray", "mono"] as const;
+/** UI style axis (<html data-style>): "classic" is the original look. public/theme-boot.js keeps a copy; a web test asserts equality. */
+export const UI_STYLES = ["classic", "cubical"] as const;
 /** Text size factor (--font-scale). Any stored number in the range is valid; the dialog offers these steps. */
 export const FONT_SCALE = { min: 0.8, max: 2, default: 1 } as const;
 export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
@@ -41,6 +43,7 @@ export const DEFAULT_LABELS: readonly LabelDef[] = [
 
 export type LangCode = (typeof LANG_CODES)[number];
 export type ThemeMode = (typeof THEME_MODES)[number];
+export type UiStyle = (typeof UI_STYLES)[number];
 export type AccentId = (typeof ACCENT_IDS)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
@@ -51,6 +54,8 @@ export interface Settings {
   lang: LangCode | null;
   theme: ThemeMode;
   accent: AccentId;
+  /** UI style (shapes, density, depth); independent of theme and accent. */
+  uiStyle: UiStyle;
   highContrast: boolean;
   /** Text size factor, FONT_SCALE.min..max. */
   fontScale: number;
@@ -83,6 +88,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   lang: null,
   theme: "system",
   accent: "blue",
+  uiStyle: "classic",
   highContrast: false,
   fontScale: FONT_SCALE.default,
   filenameMode: "title", // T1 {title}.md, docs/FORMAT.md 5.3
@@ -177,6 +183,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
     lang: oneOf(LANG_CODES, raw.lang) ? raw.lang : d.lang,
     theme,
     accent: oneOf(ACCENT_IDS, raw.accent) ? raw.accent : d.accent,
+    uiStyle: oneOf(UI_STYLES, raw.uiStyle) ? raw.uiStyle : d.uiStyle,
     highContrast: typeof raw.highContrast === "boolean" ? raw.highContrast : d.highContrast,
     fontScale:
       isNum(raw.fontScale) && raw.fontScale >= FONT_SCALE.min && raw.fontScale <= FONT_SCALE.max

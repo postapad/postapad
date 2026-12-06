@@ -69,6 +69,10 @@ describe("schema", () => {
     expect(normalizeSettings({ accent: "rose" }).accent).toBe("rose");
     expect(normalizeSettings({ accent: "pink" }).accent).toBe("blue");
     expect(normalizeSettings({ accent: 3 }).accent).toBe("blue");
+    expect(normalizeSettings({ accent: "mono" }).accent).toBe("mono");
+    expect(normalizeSettings({}).uiStyle).toBe("classic");
+    expect(normalizeSettings({ uiStyle: "cubical" }).uiStyle).toBe("cubical");
+    expect(normalizeSettings({ uiStyle: "neon" }).uiStyle).toBe("classic");
     expect(normalizeSettings({ highContrast: true }).highContrast).toBe(true);
     expect(normalizeSettings({ highContrast: "yes" }).highContrast).toBe(false);
     expect(normalizeSettings({ fontScale: 1.25 }).fontScale).toBe(1.25);

@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ACCENT_IDS } from "@postapad/core";
+import { ACCENT_IDS, UI_STYLES } from "@postapad/core";
 import { THEMES, normalizeAppearance, nextTheme } from "../src/appearance/appearance";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(resolve(here, "../src/styles/tokens.css"), "utf8");
+const cubical = readFileSync(resolve(here, "../src/styles/tokens-cubical.css"), "utf8");
 const boot = readFileSync(resolve(here, "../public/theme-boot.js"), "utf8");
 
 /** Declarations of the first rule whose selector list is exactly `selector`, normalised to "name: value" lines. */
@@ -60,6 +61,32 @@ describe("accent presets", () => {
   });
 });
 
+describe("cubical style tokens", () => {
+  const light = ':root[data-style="cubical"]:not([data-contrast="high"])';
+  const dark = ':root[data-style="cubical"][data-theme="dark"]:not([data-contrast="high"])';
+  const sys = ':root[data-style="cubical"]:not([data-theme="light"]):not([data-contrast="high"])';
+  it("explicit dark and system dark are identical", () => {
+    expect(block(dark, cubical)).toEqual(block(sys, cubical));
+  });
+  it("every light colour token is also set in dark", () => {
+    const d = new Set(names(block(dark, cubical)));
+    expect(names(block(light, cubical)).filter((n) => !d.has(n))).toEqual([]);
+  });
+  it("mono has the four accent names and a dark primary swap", () => {
+    expect(names(block(':root[data-accent="mono"]')).sort()).toEqual([
+      "--accent-on-dark",
+      "--accent-on-light",
+      "--accent-solid",
+      "--accent-solid-hover",
+    ]);
+    expect(
+      block(':root[data-theme="dark"][data-accent="mono"]:not([data-contrast="high"])'),
+    ).toEqual(
+      block(':root:not([data-theme="light"])[data-accent="mono"]:not([data-contrast="high"])'),
+    );
+  });
+});
+
 describe("appearance module", () => {
   it("theme list is system, light, dark", () => {
     expect([...THEMES]).toEqual(["system", "light", "dark"]);
@@ -72,6 +99,7 @@ describe("appearance module", () => {
     };
     expect(list("THEMES")).toEqual([...THEMES]);
     expect(list("ACCENTS")).toEqual([...ACCENT_IDS]);
+    expect(list("STYLES")).toEqual([...UI_STYLES]);
   });
 
   it("cycles system -> light -> dark -> system", () => {
@@ -86,6 +114,7 @@ describe("appearance module", () => {
     ).toEqual({
       theme: "system",
       accent: "blue",
+      uiStyle: "classic",
       highContrast: false,
       fontScale: 1,
     });
@@ -94,6 +123,7 @@ describe("appearance module", () => {
     ).toEqual({
       theme: "dark",
       accent: "green",
+      uiStyle: "classic",
       highContrast: true,
       fontScale: 1.5,
     });

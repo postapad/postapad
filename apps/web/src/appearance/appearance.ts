@@ -4,15 +4,24 @@
 // Theme comes from the settings schema (single source of the theme list and normalisation). Accent, high contrast
 // and font size are not in the settings schema yet; they are read here from the same key with the same rules.
 import { optionalGlobal } from "../optional-env";
-import { ACCENT_IDS, SETTINGS_KEY, THEME_MODES, normalizeSettings, parseRaw } from "@postapad/core";
+import {
+  ACCENT_IDS,
+  SETTINGS_KEY,
+  THEME_MODES,
+  UI_STYLES,
+  normalizeSettings,
+  parseRaw,
+} from "@postapad/core";
 
 export const THEMES = THEME_MODES;
 export type Theme = (typeof THEMES)[number];
 export type Accent = (typeof ACCENT_IDS)[number];
+export type UiStyle = (typeof UI_STYLES)[number];
 
 export interface Appearance {
   theme: Theme;
   accent: Accent;
+  uiStyle: UiStyle;
   highContrast: boolean;
   fontScale: number;
 }
@@ -20,6 +29,7 @@ export interface Appearance {
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
   accent: "blue",
+  uiStyle: "classic",
   highContrast: false,
   fontScale: 1,
 };
@@ -36,7 +46,8 @@ export function normalizeAppearance(raw: unknown): Appearance {
   const accent = ACCENT_IDS.find((x) => x === r.accent) ?? DEFAULT_APPEARANCE.accent;
   const f = typeof r.fontScale === "number" ? r.fontScale : NaN;
   const fontScale = f >= 0.8 && f <= 2 ? f : DEFAULT_APPEARANCE.fontScale;
-  return { theme, accent, highContrast: r.highContrast === true, fontScale };
+  const uiStyle = normalizeSettings(r).uiStyle;
+  return { theme, accent, uiStyle, highContrast: r.highContrast === true, fontScale };
 }
 
 /** Reads the stored appearance synchronously. Storage can throw (privacy modes): then the defaults apply. */
@@ -54,6 +65,7 @@ export function readStoredAppearance(
 export function applyAppearance(root: HTMLElement, a: Appearance): void {
   root.dataset.theme = a.theme;
   root.dataset.accent = a.accent;
+  root.dataset.style = a.uiStyle;
   if (a.highContrast) root.dataset.contrast = "high";
   else delete root.dataset.contrast;
   root.style.setProperty("--font-scale", String(a.fontScale));
@@ -69,6 +81,9 @@ export const APP_BAR_COLORS = {
   hcLight: "#ffffff",
   hcDark: "#000000",
 } as const;
+
+/** Same, for the cubical style (its --app-bar-bg); high contrast keeps the classic values above. */
+export const APP_BAR_COLORS_CUBICAL = { light: "#f5f5f5", dark: "#111111" } as const;
 
 /** "rgb(r, g, b)" (comma or space form, opaque) to "#rrggbb"; null for anything else (e.g. a transparent fallback). */
 export function toHexColor(css: string): string | null {
@@ -125,7 +140,7 @@ export function initAppearance(): void {
   // Any writer of the theme attributes (this module, the settings apply-effects) and an OS light/dark switch.
   new MutationObserver(() => syncThemeColor()).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["data-theme", "data-accent", "data-contrast"],
+    attributeFilter: ["data-theme", "data-accent", "data-style", "data-contrast"],
   });
   optionalGlobal
     .matchMedia?.("(prefers-color-scheme: dark)")

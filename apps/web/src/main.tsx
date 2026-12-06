@@ -2,6 +2,7 @@
 // first render), then the app. theme-boot.js has already set the attributes before the bundle runs (no flash).
 import "./styles/tokens.css";
 import "./styles/tokens-note.css";
+import "./styles/tokens-cubical.css";
 import "./styles/ui.css";
 import "./appearance/appearance";
 import { render } from "preact";

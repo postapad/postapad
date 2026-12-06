@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { APP_BAR_COLORS, toHexColor } from "../src/appearance/appearance";
+import { APP_BAR_COLORS, APP_BAR_COLORS_CUBICAL, toHexColor } from "../src/appearance/appearance";
 import { buildManifest } from "../vite-plugin-pwa";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -30,6 +30,14 @@ describe("app bar colours", () => {
   it("the boot script carries exactly the runtime values (first paint = later value)", () => {
     for (const hex of Object.values(APP_BAR_COLORS)) {
       expect(boot, hex).toContain(`"${hex}"`);
+    }
+  });
+
+  it("the boot script carries the cubical bar colours too, equal to its tokens", () => {
+    const cub = readFileSync(resolve(here, "../src/styles/tokens-cubical.css"), "utf8");
+    for (const hex of Object.values(APP_BAR_COLORS_CUBICAL)) {
+      expect(boot, hex).toContain(`"${hex}"`);
+      expect(cub, hex).toContain(`--app-bar-bg: ${hex};`);
     }
   });
 

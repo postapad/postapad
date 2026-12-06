@@ -77,7 +77,8 @@ for (const s of NOTE_SHAPES) {
 TEXT.push(...NOTE_COLORS.map((c) => [`--note-color-${c}-text`, `--note-color-${c}-bg`]));
 UI.push(...NOTE_COLORS.map((c) => [`--note-color-${c}-border`, "--surface"]));
 
-const ACCENTS = ["blue", "green", "purple", "orange", "rose", "gray"];
+const ACCENTS = ["blue", "green", "purple", "orange", "rose", "gray", "mono"];
+const STYLES = ["classic", "cubical"]; // <html data-style>; every style is checked in every mode
 const MODES = [
   { name: "light", scheme: "light", s: { theme: "light" } },
   { name: "dark", scheme: "dark", s: { theme: "dark" } },
@@ -121,85 +122,86 @@ const browser = await chromium.launch();
 let fails = 0;
 let checked = 0;
 try {
-  for (const m of MODES) {
-    const accents = m.name.startsWith("hc") ? ["blue"] : ACCENTS; // high contrast ignores the accent preset
-    for (const a of accents) {
-      const ctx = await browser.newContext({ colorScheme: m.scheme });
-      await ctx.addInitScript(
-        ([k, s]) => localStorage.setItem(k, JSON.stringify(s)),
-        [SETTINGS_KEY, { ...m.s, accent: a }],
-      );
-      const page = await ctx.newPage();
-      await page.goto(BASE);
-      await page.waitForFunction(() => document.documentElement.dataset.theme !== undefined);
-      const res = await page.evaluate(
-        ([TEXT, UI, TB_TEXT, TB_UI]) => {
-          const probe = document.createElement("i");
-          document.body.append(probe);
-          const cvs = document.createElement("canvas");
-          cvs.width = cvs.height = 1;
-          const g = cvs.getContext("2d", { willReadFrequently: true });
-          // Resolve var(--x) to RGB through the canvas, so color-mix() and alpha tokens work; composite over `under`.
-          const rgba = (v, under) => {
-            probe.style.color = `var(${v})`;
-            const css = getComputedStyle(probe).color;
-            g.clearRect(0, 0, 1, 1);
-            if (under) {
-              g.fillStyle = `rgb(${under.join(",")})`;
+  for (const st of STYLES)
+    for (const m of MODES) {
+      const accents = m.name.startsWith("hc") ? ["blue"] : ACCENTS; // high contrast ignores the accent preset
+      for (const a of accents) {
+        const ctx = await browser.newContext({ colorScheme: m.scheme });
+        await ctx.addInitScript(
+          ([k, s]) => localStorage.setItem(k, JSON.stringify(s)),
+          [SETTINGS_KEY, { ...m.s, accent: a, uiStyle: st }],
+        );
+        const page = await ctx.newPage();
+        await page.goto(BASE);
+        await page.waitForFunction(() => document.documentElement.dataset.theme !== undefined);
+        const res = await page.evaluate(
+          ([TEXT, UI, TB_TEXT, TB_UI]) => {
+            const probe = document.createElement("i");
+            document.body.append(probe);
+            const cvs = document.createElement("canvas");
+            cvs.width = cvs.height = 1;
+            const g = cvs.getContext("2d", { willReadFrequently: true });
+            // Resolve var(--x) to RGB through the canvas, so color-mix() and alpha tokens work; composite over `under`.
+            const rgba = (v, under) => {
+              probe.style.color = `var(${v})`;
+              const css = getComputedStyle(probe).color;
+              g.clearRect(0, 0, 1, 1);
+              if (under) {
+                g.fillStyle = `rgb(${under.join(",")})`;
+                g.fillRect(0, 0, 1, 1);
+              }
+              g.fillStyle = css;
               g.fillRect(0, 0, 1, 1);
-            }
-            g.fillStyle = css;
-            g.fillRect(0, 0, 1, 1);
-            return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
-          };
-          const lum = (c) => {
-            const [r, gg, b] = c.map((x) => {
-              x /= 255;
-              return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-            });
-            return 0.2126 * r + 0.7152 * gg + 0.0722 * b;
-          };
-          const ratio = (f, b) => {
-            const [l1, l2] = [lum(f), lum(b)].sort((x, y) => y - x);
-            return (l1 + 0.05) / (l2 + 0.05);
-          };
-          const surf = rgba("--surface", [255, 255, 255]);
-          const rootCs = getComputedStyle(document.documentElement);
-          const defined = (v) => rootCs.getPropertyValue(v).trim() !== "";
-          // An undefined token yields NaN, which fails the threshold test below (never silently skipped).
-          const run = (pairs) =>
-            pairs.map(([f, b]) => {
-              if (!defined(f) || !defined(b)) return [f, b, NaN];
-              const bg = rgba(b, surf);
-              return [f, b, ratio(rgba(f, bg), bg)];
-            });
-          const out = { text: run(TEXT), ui: run(UI) };
-          const tb = document.createElement("div");
-          tb.className = "tb";
-          tb.style.cssText = "position:absolute;visibility:hidden";
-          document.body.append(tb);
-          tb.append(probe);
-          out.text.push(...run(TB_TEXT).map((r) => [`${r[0]} (in .tb)`, r[1], r[2]]));
-          out.ui.push(...run(TB_UI).map((r) => [`${r[0]} (in .tb)`, r[1], r[2]]));
-          return out;
-        },
-        [TEXT, UI, TB_TEXT, TB_UI],
-      );
-      const bad = [
-        ...res.text.filter((r) => !(r[2] >= 4.5)),
-        ...res.ui.filter((r) => !(r[2] >= 3)),
-      ];
-      const pairs = res.text.length + res.ui.length;
-      checked += pairs;
-      fails += bad.length;
-      const fmt = (r) =>
-        `${r[0]} on ${r[1]}: ${Number.isNaN(r[2]) ? "token missing" : r[2].toFixed(2)}`;
-      console.log(
-        `${m.name}/${a}: ${bad.length ? "FAIL " + bad.map(fmt).join("; ") : `ok (${pairs} pairs)`}`,
-      );
-      await ctx.close();
+              return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
+            };
+            const lum = (c) => {
+              const [r, gg, b] = c.map((x) => {
+                x /= 255;
+                return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+              });
+              return 0.2126 * r + 0.7152 * gg + 0.0722 * b;
+            };
+            const ratio = (f, b) => {
+              const [l1, l2] = [lum(f), lum(b)].sort((x, y) => y - x);
+              return (l1 + 0.05) / (l2 + 0.05);
+            };
+            const surf = rgba("--surface", [255, 255, 255]);
+            const rootCs = getComputedStyle(document.documentElement);
+            const defined = (v) => rootCs.getPropertyValue(v).trim() !== "";
+            // An undefined token yields NaN, which fails the threshold test below (never silently skipped).
+            const run = (pairs) =>
+              pairs.map(([f, b]) => {
+                if (!defined(f) || !defined(b)) return [f, b, NaN];
+                const bg = rgba(b, surf);
+                return [f, b, ratio(rgba(f, bg), bg)];
+              });
+            const out = { text: run(TEXT), ui: run(UI) };
+            const tb = document.createElement("div");
+            tb.className = "tb";
+            tb.style.cssText = "position:absolute;visibility:hidden";
+            document.body.append(tb);
+            tb.append(probe);
+            out.text.push(...run(TB_TEXT).map((r) => [`${r[0]} (in .tb)`, r[1], r[2]]));
+            out.ui.push(...run(TB_UI).map((r) => [`${r[0]} (in .tb)`, r[1], r[2]]));
+            return out;
+          },
+          [TEXT, UI, TB_TEXT, TB_UI],
+        );
+        const bad = [
+          ...res.text.filter((r) => !(r[2] >= 4.5)),
+          ...res.ui.filter((r) => !(r[2] >= 3)),
+        ];
+        const pairs = res.text.length + res.ui.length;
+        checked += pairs;
+        fails += bad.length;
+        const fmt = (r) =>
+          `${r[0]} on ${r[1]}: ${Number.isNaN(r[2]) ? "token missing" : r[2].toFixed(2)}`;
+        console.log(
+          `${st}/${m.name}/${a}: ${bad.length ? "FAIL " + bad.map(fmt).join("; ") : `ok (${pairs} pairs)`}`,
+        );
+        await ctx.close();
+      }
     }
-  }
 } finally {
   await browser.close();
   stopServer();

@@ -1,0 +1,137 @@
+/* Cubical UI style: tokens only (colours, sizes, radii, shadows). Component shapes and layout live in cubical.css.
+   Switched by <html data-style="cubical"> (settings uiStyle). Imported right after tokens-note.css, so at equal
+   specificity these win over tokens.css; the colour blocks are scoped :not([data-contrast="high"]) so high contrast
+   keeps the classic palette, while sizes, radii and shadows apply in every theme and contrast mode.
+   Same cascade as tokens.css: light -> dark (explicit) -> dark (prefers-color-scheme). The two dark blocks MUST stay
+   identical (tests/tokens.test.ts compares them). No motion. */
+
+/* ---- Sizes, radii, shadows: all themes, including high contrast ---- */
+:root[data-style="cubical"] {
+  --fs-xs: calc(12px * var(--font-scale));
+  --fs-sm: calc(12px * var(--font-scale));
+  --fs-md: calc(14px * var(--font-scale)); /* UI base */
+  --fs-base: calc(14px * var(--font-scale));
+  --fs-lg: calc(16px * var(--font-scale));
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --control-pad: calc(16px * var(--control-scale) + var(--control-hc));
+  --control-h-sm: calc(32px * var(--control-scale) + var(--control-hc));
+  --control-h: calc(36px * var(--control-scale) + var(--control-hc));
+  --control-h-touch: max(44px, calc(36px * var(--control-scale) + var(--control-hc)));
+  --toolbar-h: max(48px, calc(var(--control-h) + 12px));
+  --menubar-h: calc(36px * var(--control-scale));
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+/* ---- Light: layered neutral greys (chrome 0.97, sidebar 0.985, content white) ---- */
+:root[data-style="cubical"]:not([data-contrast="high"]) {
+  --bg: #f5f5f5;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --app-bar-bg: #f5f5f5;
+  --surface-3: #f0f0f0;
+  --surface-raised: #ffffff;
+  --border: #e5e5e5;
+  --border-strong: #d4d4d4;
+  --border-control: #858585;
+  --text: #0a0a0a;
+  --text-muted: #666666;
+  --text-subtle: #737373;
+  --hover: rgb(10 10 10 / 0.05);
+  --active: rgb(10 10 10 / 0.09);
+  --toolbar-bg: #fafafa;
+  --toolbar-fg: #0a0a0a;
+  --toolbar-fg-muted: #666666;
+  --toolbar-hover: rgb(10 10 10 / 0.06);
+  --toolbar-active: rgb(10 10 10 / 0.1);
+  --toolbar-field-bg: #ffffff;
+  --toolbar-field-border: #858585;
+  --toolbar-accent: var(--accent-text);
+  --menubar-bg: var(--app-bar-bg);
+  --menubar-fg: var(--text);
+  --menubar-fg-muted: var(--text-muted);
+  --menu-bg: var(--surface-raised);
+  --menu-fg: var(--text);
+  --menu-hover-bg: #f5f5f5;
+  --menu-hover-fg: var(--text);
+  --toast-bg: #171717;
+  --toast-fg: #fafafa;
+  --backdrop: rgb(0 0 0 / 0.5);
+}
+
+/* ---- Dark (explicit): near-black, borders carry the depth ---- */
+:root[data-style="cubical"][data-theme="dark"]:not([data-contrast="high"]) {
+  --bg: #111111;
+  --surface: #0a0a0a;
+  --surface-2: #111111;
+  --app-bar-bg: #111111;
+  --surface-3: #1a1a1a;
+  --surface-raised: #141414;
+  --border: #1f1f1f;
+  --border-strong: #2e2e2e;
+  --border-control: #7a7a7a;
+  --text: #fafafa;
+  --text-muted: #a3a3a3;
+  --text-subtle: #8a8a8a;
+  --hover: rgb(255 255 255 / 0.06);
+  --active: rgb(255 255 255 / 0.1);
+  --toolbar-bg: #111111;
+  --toolbar-fg: #fafafa;
+  --toolbar-fg-muted: #a3a3a3;
+  --toolbar-hover: rgb(255 255 255 / 0.07);
+  --toolbar-active: rgb(255 255 255 / 0.12);
+  --toolbar-field-bg: #0a0a0a;
+  --toolbar-field-border: #737373;
+  --toolbar-accent: var(--accent-text);
+  --menubar-bg: var(--app-bar-bg);
+  --menubar-fg: var(--text);
+  --menubar-fg-muted: var(--text-muted);
+  --menu-bg: var(--surface-raised);
+  --menu-fg: var(--text);
+  --menu-hover-bg: rgb(255 255 255 / 0.08);
+  --menu-hover-fg: var(--text);
+  --toast-bg: #fafafa;
+  --toast-fg: #171717;
+  --backdrop: rgb(0 0 0 / 0.6);
+}
+/* ---- Dark (system): KEEP IDENTICAL to the block above (tested) ---- */
+@media (prefers-color-scheme: dark) {
+  :root[data-style="cubical"]:not([data-theme="light"]):not([data-contrast="high"]) {
+    --bg: #111111;
+    --surface: #0a0a0a;
+    --surface-2: #111111;
+    --app-bar-bg: #111111;
+    --surface-3: #1a1a1a;
+    --surface-raised: #141414;
+    --border: #1f1f1f;
+    --border-strong: #2e2e2e;
+    --border-control: #7a7a7a;
+    --text: #fafafa;
+    --text-muted: #a3a3a3;
+    --text-subtle: #8a8a8a;
+    --hover: rgb(255 255 255 / 0.06);
+    --active: rgb(255 255 255 / 0.1);
+    --toolbar-bg: #111111;
+    --toolbar-fg: #fafafa;
+    --toolbar-fg-muted: #a3a3a3;
+    --toolbar-hover: rgb(255 255 255 / 0.07);
+    --toolbar-active: rgb(255 255 255 / 0.12);
+    --toolbar-field-bg: #0a0a0a;
+    --toolbar-field-border: #737373;
+    --toolbar-accent: var(--accent-text);
+    --menubar-bg: var(--app-bar-bg);
+    --menubar-fg: var(--text);
+    --menubar-fg-muted: var(--text-muted);
+    --menu-bg: var(--surface-raised);
+    --menu-fg: var(--text);
+    --menu-hover-bg: rgb(255 255 255 / 0.08);
+    --menu-hover-fg: var(--text);
+    --toast-bg: #fafafa;
+    --toast-fg: #171717;
+    --backdrop: rgb(0 0 0 / 0.6);
+  }
+}

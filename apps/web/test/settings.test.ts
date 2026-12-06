@@ -42,6 +42,7 @@ describe("schema agreement", () => {
       expect(normalizeAppearance(raw)).toEqual({
         theme: s.theme,
         accent: s.accent,
+        uiStyle: s.uiStyle,
         highContrast: s.highContrast,
         fontScale: s.fontScale,
       });

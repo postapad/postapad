@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.95.0",
+    "date": "2026-12-06",
+    "en": "New Cubical style in Settings > Appearance: rounder, roomier controls and layered grey surfaces, with a black and white accent. Your current look stays the default.",
+    "ko": "설정 > 모양에 새 큐비컬 스타일이 생겼습니다. 더 둥글고 넉넉한 컨트롤과 겹겹의 회색 면, 흑백 강조 색을 쓰며, 지금 모양이 기본으로 유지됩니다."
+  },
+  {
     "version": "0.94.3",
     "date": "2026-12-06",
     "en": "Fixed: moving a note (or a group) to the Trash from a window whose note had been taken over by another window no longer trashes it under that window's editor; the other window hands the note over first, so its unsaved text is not turned into a duplicate note. A window that only writes into a note it does not edit no longer answers take-over requests for it, and a take over that has to wait twice no longer reports a failure.",

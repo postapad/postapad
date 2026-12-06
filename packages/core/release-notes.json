@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-06",
+    "en": "Settings gain a UI style (classic or cubical) and a black and white accent preset.",
+    "ko": "설정에 화면 스타일(클래식 또는 큐비컬)과 흑백 강조 색이 추가되었습니다."
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-06",
     "en": "Profiles: store names per profile, the profile registry (parse, name checks, rediscovery) and the split between per-profile and device-wide settings.",
