@@ -3,6 +3,9 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ReleaseNote } from "./notes";
 
+/** How often the page asks the server for a new release while it is visible. */
+export const CHECK_EVERY_MS = 60 * 60 * 1000;
+
 export type UpdatePhase =
   | "idle" // nothing known yet
   | "checking"
@@ -76,13 +79,19 @@ export function setShellState(patch: Partial<ShellUpdate>): void {
   listeners.forEach((fn) => fn());
 }
 
+/** Calls `fn` after every change; returns the unsubscribe. */
+export function subscribeUpdateState(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
 export function useUpdateState(): UpdateState {
   const [, setN] = useState(0);
   useEffect(() => {
     const fn = () => setN((n) => n + 1);
-    listeners.add(fn);
+    const off = subscribeUpdateState(fn);
     fn(); // a change may have landed between the render and this subscription
-    return () => void listeners.delete(fn);
+    return off;
   }, []);
   return state;
 }

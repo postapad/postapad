@@ -1,9 +1,15 @@
 [
   {
+    "version": "0.93.1",
+    "date": "2026-12-06",
+    "en": "Update dialog fixes: while a new version downloads, the dialog keeps saying so until it is ready, instead of briefly claiming you are on the latest version. A check that cannot reach the server now says so and keeps the previous Last checked time. When up to date, Size after update and Download size show the real values. In the desktop app the web section shows the running version, commit, commit time and size and says it is updated together with the app; Check for updates checks the installer.",
+    "ko": "업데이트 창 수정: 새 버전을 내려받는 동안에는 준비될 때까지 그 상태를 계속 보여 주고, 잠깐 최신 버전이라고 표시하지 않습니다. 서버에 연결하지 못한 확인은 그렇다고 알리고 마지막 확인 시각을 바꾸지 않습니다. 최신 버전일 때 '업데이트 후 크기'와 '다운로드 크기'에 실제 값이 나옵니다. 데스크톱 앱에서는 웹 부분이 실행 중인 버전, 커밋, 커밋 시각, 크기를 보여 주고 앱과 함께 업데이트된다고 알려 주며, '업데이트 확인'은 설치 프로그램을 확인합니다."
+  },
+  {
     "version": "0.93.0",
     "date": "2026-12-06",
-    "en": "The Update dialog always shows the same rows: current and latest version (with commit and build time), status, sizes and progress, plus when it was last checked and how often it checks. Release notes of the skipped versions appear below when an update exists. In the desktop app a second section shows the installer update with a Download installer button.",
-    "ko": "업데이트 창이 항상 같은 항목을 보여 줍니다. 현재/최신 버전(커밋과 빌드 시각 포함), 상태, 크기, 진행률, 마지막 확인 시각과 확인 주기입니다. 업데이트가 있으면 건너뛴 버전들의 릴리스 노트가 아래에 나옵니다. 데스크톱 앱에서는 설치 프로그램 업데이트가 두 번째 구역으로 표시되고 '설치 프로그램 내려받기' 버튼이 있습니다."
+    "en": "The Update dialog always shows the same rows: current and latest version (with commit and commit time), status, sizes and progress, plus when it was last checked and how often it checks. Release notes of the skipped versions appear below when an update exists. In the desktop app a second section shows the installer update with a Download installer button.",
+    "ko": "업데이트 창이 항상 같은 항목을 보여 줍니다. 현재/최신 버전(커밋과 커밋 시각 포함), 상태, 크기, 진행률, 마지막 확인 시각과 확인 주기입니다. 업데이트가 있으면 건너뛴 버전들의 릴리스 노트가 아래에 나옵니다. 데스크톱 앱에서는 설치 프로그램 업데이트가 두 번째 구역으로 표시되고 '설치 프로그램 내려받기' 버튼이 있습니다."
   },
   {
     "version": "0.92.0",

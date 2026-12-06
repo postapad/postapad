@@ -4,7 +4,7 @@ import { getLang, t, useLang } from "../i18n";
 import { Icon } from "../icons/Icon";
 import { applyUpdate, checkAll, closeUpdateDialog, openUpdateDialog } from "./check";
 import { scheduleText, shellModel, webModel, type Tone } from "./rows";
-import { getUpdateActions, useUpdateState } from "./state";
+import { getUpdateActions, useUpdateState, type UpdatePhase } from "./state";
 import "./update.css";
 
 /** "Update available" button in the menubar; absent while there is nothing to apply. */
@@ -23,6 +23,20 @@ export function UpdateBadge() {
       {t("update.badge", "Update available")}
     </button>
   );
+}
+
+/** Installer row when there is no button: what the last check found, or that none has run yet. */
+function shellActionText(phase: UpdatePhase): string {
+  switch (phase) {
+    case "unsupported":
+      return t("update.desktopOff", "Update checks are off in this development build.");
+    case "checking":
+      return t("update.checking", "Checking for updates…");
+    case "current":
+      return t("update.shell.none", "Nothing to download");
+    default:
+      return "—";
+  }
 }
 
 const Pill = ({ tone, text }: { tone: Tone; text: string }) => (
@@ -155,14 +169,7 @@ export function UpdateDialog() {
                         {t("update.openReleases", "Open releases page")}
                       </button>
                     ) : (
-                      <span class="update-sub">
-                        {shell.phase === "unsupported"
-                          ? t(
-                              "update.desktopOff",
-                              "Update checks are off in this development build.",
-                            )
-                          : t("update.shell.none", "Nothing to download")}
-                      </span>
+                      <span class="update-sub">{shellActionText(shell.phase)}</span>
                     )}
                   </dd>
                 </div>

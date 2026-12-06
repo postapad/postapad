@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { UpdateState as ShellUpdateState } from "@postapad/core";
 import type { DesktopApi } from "../platform";
 import { fakeDesktop } from "./fake-api";
-import { START_CHECKED_KEY, startDesktopUpdates } from "./update";
+import { loadDesktopRelease, START_CHECKED_KEY, startDesktopUpdates } from "./update";
 import { getUpdateActions, getUpdateState, setUpdateState } from "../update/state";
 
 function memoryStore(): Storage {
@@ -60,7 +60,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("desktop installer updates", () => {
   beforeEach(() => {
-    setUpdateState({ dialogOpen: false, shell: null });
+    setUpdateState({ dialogOpen: false, shell: null, lastChecked: null });
   });
 
   it("sends no request at start while the setting is off", async () => {
@@ -127,5 +127,38 @@ describe("desktop installer updates", () => {
     h.push(null as unknown as ShellUpdateState);
     h.push({ state: "available" } as unknown as ShellUpdateState);
     expect(getUpdateState().shell?.phase).toBe("error");
+  });
+
+  it("moves Last checked only on an answer from the server, not on a failed check", () => {
+    const h = setup();
+    startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
+    h.push({ state: "error", message: "network", releasesUrl: "https://github.com/" });
+    expect(getUpdateState().lastChecked).toBeNull();
+    h.push({ state: "none" });
+    expect(getUpdateState().lastChecked).not.toBeNull();
+  });
+
+  it("reads the size of the running web layer from its own release.json, only for the same build", async () => {
+    const metas: Record<string, string> = {
+      "postapad-version": "0.94.0",
+      "postapad-commit": "abcdef0123456",
+      "postapad-built": "2026-12-06T10:00:00Z",
+    };
+    const doc = {
+      querySelector: (sel: string) => {
+        const name = /name="([^"]+)"/.exec(sel)?.[1] ?? "";
+        return name in metas ? { getAttribute: () => metas[name] } : null;
+      },
+    } as unknown as Document;
+    setUpdateState({ currentMeta: { commit: "", built: "", size: null } });
+    const release = (commit: string) => () =>
+      Promise.resolve({ version: "0.94.0", commit, notes: [], size: 4096 });
+    await loadDesktopRelease(doc, release("ffffff0000000"));
+    expect(getUpdateState().currentMeta).toMatchObject({ commit: "abcdef0123456", size: null });
+    await loadDesktopRelease(doc, release("abcdef0123456"));
+    expect(getUpdateState()).toMatchObject({
+      current: "0.94.0",
+      currentMeta: { commit: "abcdef0123456", built: "2026-12-06T10:00:00Z", size: 4096 },
+    });
   });
 });

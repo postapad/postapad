@@ -134,8 +134,8 @@ test("a waiting release shows the update dialog and Reload now saves first, then
   await expect(page.getByTestId("update-versions")).toContainText(current!);
   await expect(page.getByTestId("update-row-latest")).toContainText("Same as current");
   await expect(page.getByTestId("update-row-status")).toContainText("Up to date");
-  await expect(page.getByTestId("update-row-after")).toContainText("—");
-  await expect(page.getByTestId("update-row-download")).toContainText("—");
+  await expect(page.getByTestId("update-row-after")).toContainText(/\d+(\.\d)? (MB|KB)/);
+  await expect(page.getByTestId("update-row-download")).toContainText("0 B");
   await expect(page.getByTestId("update-row-progress")).toContainText("100% Nothing to download");
   await expect(page.getByTestId("update-row-size")).toContainText(/\d+(\.\d)? (MB|KB)/);
   await expect(page.getByTestId("update-last-checked")).toContainText("Last checked:");

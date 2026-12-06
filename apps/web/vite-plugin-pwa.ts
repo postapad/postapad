@@ -85,10 +85,15 @@ export function buildCommit(env: NodeJS.ProcessEnv, cwd: string): string {
   }
 }
 
-/** Commit time (ISO 8601) of the built commit; "" when git is not available. Shown in the update dialog. */
-export function buildTime(cwd: string): string {
+/**
+ * Commit time (ISO 8601) of the built commit; "" when git is not available. Shown in the update dialog. The commit
+ * time, not the wall-clock time, is used on purpose: the same commit always builds the same bytes. `commit` is the
+ * value of buildCommit, so commit and time always describe the same commit.
+ */
+export function buildTime(cwd: string, commit = "HEAD"): string {
+  const rev = /^[0-9a-f]{7,64}$/i.test(commit) ? commit : "HEAD";
   try {
-    const out = execFileSync("git", ["show", "-s", "--format=%cI", "HEAD"], {
+    const out = execFileSync("git", ["show", "-s", "--format=%cI", rev], {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -111,7 +116,7 @@ export function pwaPlugin(base: string): Plugin {
   const notes = readFileSync(join(here, "release-notes.json"), "utf8");
   const tokensCss = readFileSync(join(here, "src/styles/tokens.css"), "utf8");
   const commit = buildCommit(process.env, here);
-  const built = buildTime(here);
+  const built = buildTime(here, commit);
   return {
     name: "postapad-pwa",
     apply: "build",

@@ -1,8 +1,13 @@
 // Pure row model of the update dialog: what every row says in each state. The dialog always shows the same rows
 // (up to date or not); only the values change, so this is the single place that decides them.
 import { t } from "../i18n";
-import { CHECK_EVERY_MS } from "./check";
-import type { ReleaseMeta, ShellUpdate, UpdatePhase, UpdateState } from "./state";
+import {
+  CHECK_EVERY_MS,
+  type ReleaseMeta,
+  type ShellUpdate,
+  type UpdatePhase,
+  type UpdateState,
+} from "./state";
 
 export type Tone = "ok" | "info" | "error" | "muted";
 
@@ -126,8 +131,41 @@ function statusLine(s: UpdateState): { tone: Tone; text: string } {
   }
 }
 
+/**
+ * Web-layer card of the desktop app. Its web layer is not updated on its own: a new one comes with the installer,
+ * so the card shows what runs and points to the installer section instead of a check or a download.
+ */
+function desktopWebModel(s: UpdateState): WebModel {
+  const pill = { tone: "muted" as const, text: t("update.pill.withApp", "Updated with the app") };
+  return {
+    status: {
+      tone: "muted",
+      text: t(
+        "update.line.withApp",
+        "This part is updated together with the desktop app: see the installer section below.",
+      ),
+    },
+    pill,
+    percent: null,
+    rows: [
+      {
+        id: "current",
+        label: t("update.row.current", "Current version"),
+        value: describeRelease(s.current, s.currentMeta),
+      },
+      { id: "status", label: t("update.row.status", "Status"), value: pill.text },
+      {
+        id: "size",
+        label: t("update.row.size", "Current size"),
+        value: formatBytes(s.currentMeta.size),
+      },
+    ],
+  };
+}
+
 /** Every row of the web-layer card for the given state. */
 export function webModel(s: UpdateState): WebModel {
+  if (s.shell) return desktopWebModel(s);
   const available = s.phase === "available" || s.phase === "applying";
   let percent: number | null = 0;
   let progress = DASH;
@@ -173,12 +211,20 @@ export function webModel(s: UpdateState): WebModel {
       {
         id: "after",
         label: t("update.row.after", "Size after update"),
-        value: available ? formatBytes(s.nextMeta.size) : DASH,
+        value: available
+          ? formatBytes(s.nextMeta.size)
+          : s.phase === "current"
+            ? formatBytes(s.currentMeta.size)
+            : DASH,
       },
       {
         id: "download",
         label: t("update.row.download", "Download size"),
-        value: available ? formatBytes(s.nextMeta.size) : DASH,
+        value: available
+          ? formatBytes(s.nextMeta.size)
+          : s.phase === "current"
+            ? formatBytes(0)
+            : DASH,
       },
       {
         id: "progress",

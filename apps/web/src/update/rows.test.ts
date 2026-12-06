@@ -28,8 +28,8 @@ describe("update dialog rows", () => {
     expect(val(base, "current")).toBe("0.26.0 · 2a59932");
     expect(val(base, "latest")).toBe("Same as current");
     expect(val(base, "size")).toBe("14.1 MB");
-    expect(val(base, "after")).toBe("—");
-    expect(val(base, "download")).toBe("—");
+    expect(val(base, "after")).toBe("14.1 MB");
+    expect(val(base, "download")).toBe("0 B");
     expect(val(base, "progress")).toBe("100% Nothing to download");
     expect(m.percent).toBe(100);
   });
@@ -65,6 +65,21 @@ describe("update dialog rows", () => {
     const m = webModel({ ...base, phase: "downloading", next: "0.27.0" });
     expect(m.pill.text).toBe("Downloading");
     expect(m.percent).toBeNull();
+  });
+
+  it("desktop app: the web card shows what runs and that it comes with the installer", () => {
+    const s: UpdateState = {
+      ...base,
+      phase: "idle",
+      shell: { phase: "idle", current: "0.3.0", next: "", notes: "" },
+    };
+    const m = webModel(s);
+    expect(ids(s)).toEqual(["current", "status", "size"]);
+    expect(val(s, "current")).toBe("0.26.0 · 2a59932");
+    expect(val(s, "size")).toBe("14.1 MB");
+    expect(m.pill).toEqual({ tone: "muted", text: "Updated with the app" });
+    expect(m.status.text).toContain("installer section below");
+    expect(m.status.text).not.toContain("not available");
   });
 
   it("formats sizes and builds", () => {

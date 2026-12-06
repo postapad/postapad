@@ -948,5 +948,7 @@
   "update.shell.installer": "설치 프로그램",
   "update.shell.latest": "최신 앱 버전",
   "update.shell.none": "다운로드할 것이 없음",
-  "update.shell.title": "데스크톱 앱(설치 프로그램)"
+  "update.shell.title": "데스크톱 앱(설치 프로그램)",
+  "update.pill.withApp": "앱과 함께 업데이트",
+  "update.line.withApp": "이 부분은 데스크톱 앱과 함께 업데이트됩니다. 아래 설치 프로그램 구역을 보세요."
 }

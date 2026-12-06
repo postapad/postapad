@@ -137,6 +137,17 @@ test.describe("installer update check", () => {
     for (const id of ["current", "latest", "status", "action"])
       await expect(page.getByTestId(`update-shell-${id}`)).toBeVisible();
     await expect(page.getByTestId("update-meta")).toContainText("installer is checked only");
+    // The web layer comes with the installer: it shows what runs, never "not available" or a web check.
+    await expect(page.getByTestId("update-status")).toContainText(
+      "updated together with the desktop app",
+    );
+    await expect(page.getByTestId("update-row-status")).toContainText("Updated with the app");
+    await expect(page.getByTestId("update-versions")).toContainText(/\d+\.\d+\.\d+ · [0-9a-f]{7}/);
+    await expect(page.getByTestId("update-row-size")).toContainText(/\d+(\.\d)? (MB|KB)/);
+    await expect(page.getByTestId("update-row-progress")).toHaveCount(0);
+    await expect(page.getByTestId("update-dialog")).not.toContainText("not available");
+    // The check answered, so the time of the last check is shown.
+    await expect(page.getByTestId("update-last-checked")).not.toContainText("not yet");
     await page.keyboard.press("Escape");
   });
 

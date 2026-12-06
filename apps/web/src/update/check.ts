@@ -4,11 +4,15 @@
 // index.html meta tag.
 import { maybe } from "../optional-env";
 import { compareVersions, notesBetween, parseReleaseInfo, parseVersion } from "./notes";
-import { getUpdateActions, getUpdateState, setUpdateState, type ReleaseMeta } from "./state";
+import {
+  CHECK_EVERY_MS,
+  getUpdateActions,
+  getUpdateState,
+  setUpdateState,
+  type ReleaseMeta,
+} from "./state";
 
 const MSG = "postapad:sw";
-/** How often the page asks the server for a new release while it is visible. */
-export const CHECK_EVERY_MS = 60 * 60 * 1000;
 const RELOAD_WAIT_MS = 4000;
 const INSTALL_WAIT_MS = 60_000;
 /** A flush that hangs must not block the update: unwritten text is also in the synchronous pending copy. */
@@ -110,23 +114,58 @@ async function onControllerChange(): Promise<void> {
   offer(raw, current);
 }
 
-function watchInstalling(worker: ServiceWorker | null): Promise<void> {
-  return new Promise((resolve) => {
-    if (!worker) {
-      resolve();
-      return;
-    }
+/** One watch per installing worker, so a check and the `updatefound` listener share it (one offer, one order). */
+const installs = new WeakMap<ServiceWorker, Promise<void>>();
+
+/** Ends a user check that is still showing "Downloading" once the worker's install has ended. */
+function endDownloading(phase: "current" | "error"): void {
+  if (getUpdateState().phase === "downloading") setUpdateState({ phase });
+}
+
+/**
+ * Resolves when the worker's install has ended: for an update, only after onWaiting has read its release and
+ * offered it, so "Downloading" goes straight to "A new version is ready" and never shows "up to date" in between.
+ * A worker that turns redundant failed to install; a running check then reports an error.
+ */
+function installEnded(worker: ServiceWorker): Promise<void> {
+  let ended = installs.get(worker);
+  if (ended) return ended;
+  ended = new Promise<void>((resolve) => {
     const done = () => {
       if (worker.state === "installed" || worker.state === "activated") {
+        worker.removeEventListener("statechange", done);
         // A worker that installs while another one controls the page is an update; the first install is not.
-        if (navigator.serviceWorker.controller) void onWaiting(worker);
+        const offered = navigator.serviceWorker.controller ? onWaiting(worker) : Promise.resolve();
+        void offered
+          .catch(() => undefined)
+          .then(() => {
+            endDownloading("current"); // nothing was offered: the page already runs it, or it is older
+            resolve();
+          });
+      } else if (worker.state === "redundant") {
+        worker.removeEventListener("statechange", done);
+        endDownloading("error");
         resolve();
-      } else if (worker.state === "redundant") resolve();
+      }
     };
     worker.addEventListener("statechange", done);
-    setTimeout(resolve, INSTALL_WAIT_MS);
     done();
   });
+  installs.set(worker, ended);
+  return ended;
+}
+
+/**
+ * Waits for the install of `worker` to end (see installEnded), at most INSTALL_WAIT_MS. On a slow link the wait can
+ * run out first: the watch goes on and ends the "Downloading" phase itself when the install ends.
+ */
+function watchInstalling(worker: ServiceWorker | null): Promise<void> {
+  if (!worker) return Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, INSTALL_WAIT_MS);
+  });
+  return Promise.race([installEnded(worker), waited]).finally(() => clearTimeout(timer));
 }
 
 /** Starts watching the registration made by the offline layer: waiting worker, new installs, periodic checks. */
@@ -144,8 +183,11 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
   let last = Date.now();
   const again = () => {
     last = Date.now();
-    setUpdateState({ lastChecked: last });
-    void reg.update().catch(() => undefined); // offline or server unreachable: try again later
+    // "Last checked" moves only when the server answered; offline or unreachable: try again later.
+    void reg.update().then(
+      () => setUpdateState({ lastChecked: Date.now() }),
+      () => undefined,
+    );
   };
   setInterval(again, CHECK_EVERY_MS);
   document.addEventListener("visibilitychange", () => {
@@ -161,6 +203,8 @@ export async function loadCurrentRelease(): Promise<void> {
   const info = parseReleaseInfo(await askRelease(ctl));
   if (!info || compareVersions(info.version, current) !== 0) return;
   const meta = readCurrentMeta();
+  // A change that is not user-visible keeps the version: the size must still belong to the running build.
+  if (meta.commit && info.commit && meta.commit !== info.commit) return;
   setUpdateState({
     currentMeta: {
       commit: meta.commit || info.commit || "",
@@ -170,15 +214,20 @@ export async function loadCurrentRelease(): Promise<void> {
   });
 }
 
-/** The dialog's Check button: the web layer, plus the desktop installer when running in the desktop app. */
+/**
+ * The dialog's Check button and Help > Check for updates. In the browser: the web layer. In the desktop app the web
+ * layer comes only with the installer, so only the installer is checked.
+ */
 export async function checkAll(): Promise<void> {
-  await Promise.all([checkForUpdates(), getUpdateActions()?.check()]);
+  const actions = getUpdateActions();
+  if (getUpdateState().shell && actions) return actions.check();
+  await checkForUpdates();
 }
 
-/** Help > Check for updates: asks the server now and opens the dialog with the answer. */
+/** Asks the server now and opens the dialog with the answer. */
 export async function checkForUpdates(): Promise<void> {
   const s = getUpdateState();
-  if (s.phase === "available" || s.phase === "applying") {
+  if (s.phase === "available" || s.phase === "applying" || s.phase === "downloading") {
     setUpdateState({ dialogOpen: true });
     return;
   }
@@ -192,17 +241,17 @@ export async function checkForUpdates(): Promise<void> {
   setUpdateState({ phase: "checking", dialogOpen: true });
   try {
     await reg.update();
-    if (reg.installing && getUpdateState().phase === "checking")
-      setUpdateState({ phase: "downloading" });
-    await watchInstalling(reg.installing);
   } catch {
-    /* offline: reported as "up to date as far as known" below */
+    // Offline or server unreachable: say so, and keep the time of the last check that reached the server.
+    if (getUpdateState().phase === "checking") setUpdateState({ phase: "error" });
+    return;
   }
-  const phase = getUpdateState().phase;
-  setUpdateState({
-    lastChecked: Date.now(),
-    ...(phase === "checking" || phase === "downloading" ? { phase: "current" as const } : {}),
-  });
+  setUpdateState({ lastChecked: Date.now() });
+  const worker = reg.installing;
+  if (worker && getUpdateState().phase === "checking") setUpdateState({ phase: "downloading" });
+  await watchInstalling(worker);
+  // Only a check that found nothing to install ends here as "up to date"; "Downloading" is ended by the install.
+  if (getUpdateState().phase === "checking") setUpdateState({ phase: "current" });
 }
 
 /**
