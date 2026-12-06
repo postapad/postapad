@@ -301,16 +301,10 @@ pub fn note_dates(known: &KnownMetadata) -> (Option<&str>, Option<&str>) {
 }
 
 type DateRow = (usize, Option<String>, Option<String>);
+type ItemRows = Vec<(bool, Option<String>)>;
 
 /// The dated lines as rows, and the state and stamp of every checkbox and label (6.4, 6.7).
-fn read_back<S: AsRef<str>>(
-    body: &str,
-    label_set: &[S],
-) -> (
-    Vec<DateRow>,
-    Vec<(bool, Option<String>)>,
-    Vec<(bool, Option<String>)>,
-) {
+fn read_back<S: AsRef<str>>(body: &str, label_set: &[S]) -> (Vec<DateRow>, ItemRows, ItemRows) {
     (
         find_dated_lines(body)
             .into_iter()

@@ -2,7 +2,6 @@
 // Syntax only; which line a mark belongs to is decided by dates.ts.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
-import { isDateOrDateTime } from "../format/constants";
 import { codeSpanEnds, isAsciiPunctuation } from "../links/syntax";
 import { matchStampTime, stampFrom, STAMP_MARK } from "./stamps";
 
