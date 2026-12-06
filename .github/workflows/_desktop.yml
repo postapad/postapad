@@ -31,7 +31,10 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: cargo build --release --locked -p postapad-cli
+      # The end-to-end build has the test hook compiled in (inert unless a test switches it on); the installer step rebuilds the web app without it.
       - run: npm run build -w @postapad/web
+        env:
+          VITE_E2E: "1"
       - run: node scripts/vitest.mjs run apps/electron
       # The unpackaged app spawns the sidecar from this path; the job builds only the release binary.
       - run: npm run test:e2e:electron -w @postapad/electron
