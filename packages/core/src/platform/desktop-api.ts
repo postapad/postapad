@@ -4,7 +4,13 @@ import type { Unsubscribe } from "../storage/types";
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 3;
+export const SHELL_API = 4;
+/**
+ * Lowest SHELL_API the web build needs; written to release.json `minShell`. A shell below it gets the plain web
+ * bridge. Bump only when web code stops feature-detecting a member (a downloaded web layer may run on an older
+ * shell, so raising SHELL_API alone must never lock one out).
+ */
+export const MIN_SHELL = 4;
 
 export type DesktopOs = "windows" | "macos" | "linux";
 
@@ -72,6 +78,84 @@ export type UpdateState =
   | { readonly state: "ready"; readonly version: string }
   | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
 
+/** Why a web-layer check or download failed. */
+export type WebLayerError =
+  | "offline"
+  | "timeout"
+  | "http"
+  | "too-large"
+  | "bad-signature"
+  | "bad-manifest"
+  | "hash-mismatch"
+  | "disk"
+  | "feed-refused";
+
+/** The web layer this shell serves now. */
+export interface WebLayerRunning {
+  /** Release id `<version>+<commit[0..12]>` of a downloaded layer; `null` = the layer built into the installer. */
+  readonly id: string | null;
+  readonly version: string;
+  readonly source: "embedded" | "downloaded";
+}
+
+/** A release note of a version after the running one (plain text, never rendered as HTML). */
+export interface WebLayerNote {
+  readonly version: string;
+  readonly en: string;
+  readonly ko: string;
+}
+
+/** Signed web-layer updates (the app content), as main reports them. */
+export type WebLayerState = {
+  readonly running: WebLayerRunning;
+  /** Set once after a downloaded layer failed its first start and the shell went back to `to`. */
+  readonly rolledBack?: { readonly from: string; readonly to: string };
+} & (
+  | { readonly state: "idle" | "disabled" | "checking" | "none" }
+  | {
+      readonly state: "available";
+      readonly version: string;
+      readonly built: string;
+      readonly commit: string;
+      /** Only versions after the running one. */
+      readonly notes: readonly WebLayerNote[];
+      readonly downloadBytes: number;
+      readonly downloadFiles: number;
+      readonly totalBytes: number;
+    }
+  | { readonly state: "needs-shell"; readonly version: string; readonly minShell: number }
+  | {
+      readonly state: "downloading";
+      readonly version: string;
+      readonly doneBytes: number;
+      readonly totalBytes: number;
+    }
+  | { readonly state: "ready"; readonly version: string }
+  | { readonly state: "applying"; readonly version: string; readonly waiting: number }
+  | { readonly state: "error"; readonly code: WebLayerError }
+);
+
+/** The `webLayer` group of the desktop API (shells from SHELL_API 4; the web app feature-detects it). */
+export interface DesktopWebLayer {
+  state(): Promise<WebLayerState>;
+  /** Downloads the missing files of the offered layer (verified); progress arrives on `onState`. */
+  download(): Promise<void>;
+  cancel(): Promise<void>;
+  /** Asks every app window to flush (`onPrepare`), then switches to the downloaded layer and reloads them. */
+  apply(): Promise<void>;
+  /** Switches and reloads without waiting for windows that have not answered `prepare`. */
+  applyAnyway(): Promise<void>;
+  /** This window flushed its pending saves for the `prepare` with this token. */
+  prepared(token: string): void;
+  /** The app shell of the running layer rendered (`id` of `running`). */
+  booted(id: string | null): void;
+  /** The running layer could not start (start-failure screen). */
+  bootFailed(id: string | null): void;
+  onState(cb: (state: WebLayerState) => void): Unsubscribe;
+  /** Main asks the page to flush before a layer switch; answer with `prepared(token)`. */
+  onPrepare(cb: (token: string) => void): Unsubscribe;
+}
+
 export type SaveKind = "zip" | "md" | "pdf" | "json";
 
 /** What `saveFile` sends: a bare file name (never a path), the bytes and the kind that picks the dialog filter. */
@@ -132,6 +216,8 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     install(): Promise<void>;
     onState(cb: (state: UpdateState) => void): Unsubscribe;
   };
+  /** Signed web-layer updates. Optional: older shells lack it, so the web app feature-detects it. */
+  readonly webLayer?: DesktopWebLayer;
 }
 
 /** Fixed channel names; preload and main both import this table. */
@@ -165,6 +251,16 @@ export const CHANNELS = {
   updateDownload: "pp:update:download",
   updateInstall: "pp:update:install",
   updateState: "pp:update:state",
+  webState: "pp:web:state",
+  webDownload: "pp:web:download",
+  webCancel: "pp:web:cancel",
+  webApply: "pp:web:apply",
+  webApplyAnyway: "pp:web:apply-anyway",
+  webPrepared: "pp:web:prepared",
+  webBooted: "pp:web:booted",
+  webBootFailed: "pp:web:boot-failed",
+  webChanged: "pp:web:changed",
+  webPrepare: "pp:web:prepare",
 } as const;
 
 export type DesktopChannel = (typeof CHANNELS)[keyof typeof CHANNELS];
@@ -205,4 +301,14 @@ export const CHANNEL_KINDS: {
   updateDownload: "invoke",
   updateInstall: "invoke",
   updateState: "push",
+  webState: "invoke",
+  webDownload: "invoke",
+  webCancel: "invoke",
+  webApply: "invoke",
+  webApplyAnyway: "invoke",
+  webPrepared: "send",
+  webBooted: "send",
+  webBootFailed: "send",
+  webChanged: "push",
+  webPrepare: "push",
 };

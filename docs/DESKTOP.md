@@ -167,7 +167,7 @@ Preload rules:
 
 The interface is not repeated here: [`packages/core/src/platform/desktop-api.ts`](../packages/core/src/platform/desktop-api.ts) is its only definition (types plus the constant tables `DESKTOP_GLOBAL`, `SHELL_API`, `CHANNELS`, `CHANNEL_KINDS`; no DOM, Node or Electron import). The preload (`apps/electron/src/preload/index.ts`) implements `PostapadDesktop`, main (`apps/electron/src/main/ipc.ts`, `policy.ts`) types its replies and argument checks with the same types (`DesktopBoot`, `DesktopInfo`, `VaultRef`, `BackendRequest`, `SaveFileRequest`, `SaveFileResult`, `UpdateState`, `OpenedFile`, `OpeningProgress`), and the web app uses `PostapadDesktop<SidecarFrame | HostFrame, HelloResult>` (`apps/web/src/platform/types.ts`): core must not depend on `packages/sidecar-client`, so the wire types are type parameters. Neither side keeps a local copy.
 
-Members, in short: `shellApi`, `os`; `info()`; `vault.{current, recent, choose, openDefault, open, forget, reveal, onChanged, onOpening}`; `backend.{open, request, cancel, onFrame, close}`; `window.{setAlwaysOnTop, isAlwaysOnTop, focus, setTitleBarColor}`; `openExternal(url)`; `saveFile(opts)`; `files.onOpen(cb)`; `update.{check, download, install, onState}`. `SHELL_API` (now 3) increases whenever a member is added or changed; the web app feature-detects by it.
+Members, in short: `shellApi`, `os`; `info()`; `vault.{current, recent, choose, openDefault, open, forget, reveal, onChanged, onOpening}`; `backend.{open, request, cancel, onFrame, close}`; `window.{setAlwaysOnTop, isAlwaysOnTop, focus, setTitleBarColor}`; `openExternal(url)`; `saveFile(opts)`; `files.onOpen(cb)`; `update.{check, download, install, onState}`; optional `webLayer.{state, download, cancel, apply, applyAnyway, prepared, booted, bootFailed, onState, onPrepare}`. `SHELL_API` (now 4) increases whenever a member is added or changed. The web app accepts any shell at or above `MIN_SHELL` (now 4; also written to `release.json` as `minShell`) and feature-detects newer members, so a downloaded web layer still runs on an older shell.
 
 `shellApi`, `os` are constants read once by the preload with a single synchronous call at load (`sendSync("pp:boot")`), so the page can pick its platform before the first render.
 
@@ -205,6 +205,14 @@ Kinds: `sync` = renderer `sendSync`, main `ipcMain.on` returning `event.returnVa
 | `pp:update:check` | invoke | `update.check()` | none | one update check (section 15); the state arrives on `pp:update:state`; `void` |
 | `pp:update:download` | invoke | `update.download()` | none | opens the Release page of the offered version in the default browser; `void` |
 | `pp:update:install` | invoke | `update.install()` | none | always rejects `unsupported` (no in-app install in this version) |
+| `pp:web:state` | invoke | `webLayer.state()` | none | not implemented yet: rejects `unsupported` (will return `WebLayerState`) |
+| `pp:web:download` | invoke | `webLayer.download()` | none | not implemented yet: rejects `unsupported` |
+| `pp:web:cancel` | invoke | `webLayer.cancel()` | none | not implemented yet: rejects `unsupported` |
+| `pp:web:apply` | invoke | `webLayer.apply()` | none | not implemented yet: rejects `unsupported` |
+| `pp:web:apply-anyway` | invoke | `webLayer.applyAnyway()` | none | not implemented yet: rejects `unsupported` |
+| `pp:web:prepared` | send | `webLayer.prepared(token)` | one string `[0-9a-f]{16}` | not implemented yet: ignored, no reply |
+| `pp:web:booted` | send | `webLayer.booted(id)` | one: release id or `null` (embedded) | not implemented yet: ignored, no reply |
+| `pp:web:boot-failed` | send | `webLayer.bootFailed(id)` | one: release id or `null` (embedded) | not implemented yet: ignored, no reply |
 <!-- ipc-requests:end -->
 
 Main → renderer events (main sends them with `webContents.send` to app-origin windows only; it registers no handler for them, and the preload hands the page only the payload, never the IPC event):
@@ -217,6 +225,8 @@ Main → renderer events (main sends them with `webContents.send` to app-origin 
 | `pp:sc:frame` | push | `backend.onFrame` | sidecar `res`/`progress` (to the requesting window), `evt`/`status` and host `link` frames (to every window of the vault), in sidecar order | section 8 |
 | `pp:files:open` | push | `files.onOpen` | `OpenedFile[]` (base names only, never a path) | the main window, after `pp:files:ready` |
 | `pp:update:state` | push | `update.onState` | `UpdateState` (notes as plain text) | every app window |
+| `pp:web:changed` | push | `webLayer.onState` | `WebLayerState` (notes as plain text) | every app window (not sent yet) |
+| `pp:web:prepare` | push | `webLayer.onPrepare` | token, 16 lowercase hex | every app window before a layer switch (not sent yet) |
 <!-- ipc-push:end -->
 
 `validateParams` (from `packages/sidecar-client/src/protocol.ts`, the same table the client is typed by) checks per method: exactly the allowed keys; types; ids are ULIDs; `expectedRev` strings ≤ 64 chars; `text` strings ≤ `maxNoteBytes` UTF-8 bytes; `bytes` base64 strings whose decoded size ≤ `maxBlobBytes`; arrays ≤ `maxReadMany`/`maxBatchItems`; `chunkSize` integer 1–1000; `retention` numbers finite and non-negative; vault file `name` on the allowlist. **Path-like strings** (`group`, `from`, `to`, `path`, attachment `name`) are rejected when they contain `\`, `:`, NUL or a control character, start with `/`, or contain a `.` or `..` segment. The sidecar enforces the full rules again (SIDECAR.md section 12); main's check is a cheap first fence so an absolute path never even reaches the sidecar.

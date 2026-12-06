@@ -243,4 +243,24 @@ export function registerIpc(deps: IpcDeps): void {
     log.info("update-install-unsupported", {});
     throw new Error("unsupported");
   });
+
+  // Web-layer updates: the contract is in place, the shell side is not yet. Every call is refused with no effect.
+  for (const channel of [
+    CHANNELS.webState,
+    CHANNELS.webDownload,
+    CHANNELS.webCancel,
+    CHANNELS.webApply,
+    CHANNELS.webApplyAnyway,
+  ]) {
+    handle(channel, (_e, ...a) => {
+      noArgs(channel, a);
+      log.info("web-layer-unsupported", { channel });
+      throw new Error("unsupported");
+    });
+  }
+  for (const channel of [CHANNELS.webPrepared, CHANNELS.webBooted, CHANNELS.webBootFailed]) {
+    ipcMain.on(channel, (e) => {
+      if (trusted(e, channel)) log.info("web-layer-unsupported", { channel });
+    });
+  }
 }

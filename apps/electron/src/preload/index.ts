@@ -6,6 +6,7 @@ import {
   DESKTOP_GLOBAL,
   type BackendRequest,
   type DesktopBoot,
+  type DesktopWebLayer,
   type OpenedFile,
   type PostapadDesktop,
   type SaveFileRequest,
@@ -37,8 +38,30 @@ function listener<T>(channel: string): (cb: (payload: T) => void) => Unsubscribe
 
 const onFilesOpen = listener<OpenedFile[]>(CHANNELS.filesOpen);
 
+/** A layer id as main expects it: a string, or `null` for the embedded layer. */
+const layerId = (id: string | null): string | null => (id === null ? null : String(id));
+
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args) as Promise<T>;
+
+const webLayer: DesktopWebLayer = {
+  state: () => invoke(CHANNELS.webState),
+  download: () => invoke(CHANNELS.webDownload),
+  cancel: () => invoke(CHANNELS.webCancel),
+  apply: () => invoke(CHANNELS.webApply),
+  applyAnyway: () => invoke(CHANNELS.webApplyAnyway),
+  prepared: (token) => {
+    ipcRenderer.send(CHANNELS.webPrepared, String(token));
+  },
+  booted: (id) => {
+    ipcRenderer.send(CHANNELS.webBooted, layerId(id));
+  },
+  bootFailed: (id) => {
+    ipcRenderer.send(CHANNELS.webBootFailed, layerId(id));
+  },
+  onState: listener(CHANNELS.webChanged),
+  onPrepare: listener(CHANNELS.webPrepare),
+};
 
 const api: PostapadDesktop = {
   shellApi: boot?.shellApi ?? 0,
@@ -101,8 +124,11 @@ const api: PostapadDesktop = {
     install: () => invoke(CHANNELS.updateInstall),
     onState: listener(CHANNELS.updateState),
   },
+  webLayer,
 };
 
 // Freezing the objects here freezes the copies; contextBridge hands the page a frozen proxy.
-for (const o of [api.vault, api.window, api.backend, api.files, api.update, api]) Object.freeze(o);
+for (const o of [api.vault, api.window, api.backend, api.files, api.update, webLayer, api]) {
+  Object.freeze(o);
+}
 contextBridge.exposeInMainWorld(DESKTOP_GLOBAL, api);

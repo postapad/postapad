@@ -1,6 +1,12 @@
 // A scripted stand-in for `window.postapadDesktop`, for unit tests.
 import type { HelloResult, HostFrame, SidecarFrame } from "@postapad/sidecar-client";
-import { SHELL_API, type BackendRequest, type VaultRef } from "@postapad/core";
+import {
+  SHELL_API,
+  type BackendRequest,
+  type DesktopWebLayer,
+  type VaultRef,
+  type WebLayerState,
+} from "@postapad/core";
 import type { DesktopApi } from "../platform";
 
 type Frame = SidecarFrame | HostFrame;
@@ -14,11 +20,37 @@ export interface FakeDesktop {
   push(frame: Frame): void;
   /** Answers every request with `reply(req)`, right away. */
   autoReply(reply: (req: BackendRequest) => unknown): void;
+  /** What the page sent through `webLayer`, in order (e.g. `download`, `prepared:<token>`, `booted:null`). */
+  webCalls: string[];
+  /** Sets the web-layer state `webLayer.state()` returns and pushes it to `webLayer.onState` listeners. */
+  setWebState(state: WebLayerState): void;
+  /** Main asks the page to flush before a layer switch (`webLayer.onPrepare`). */
+  prepare(token: string): void;
 }
 
-export function fakeDesktop(opts: { current?: VaultRef | null } = {}): FakeDesktop {
+/** The state of a shell that serves its embedded layer and has not checked. */
+export const IDLE_WEB_STATE: WebLayerState = {
+  state: "idle",
+  running: { id: null, version: "1.0.0", source: "embedded" },
+};
+
+/** `webLayer: false` stands in for a shell older than the web-layer group. */
+export function fakeDesktop(
+  opts: { current?: VaultRef | null; webLayer?: boolean } = {},
+): FakeDesktop {
   const listeners = new Set<(f: Frame) => void>();
+  const stateListeners = new Set<(s: WebLayerState) => void>();
+  const prepareListeners = new Set<(token: string) => void>();
+  let webState = IDLE_WEB_STATE;
   const fake: FakeDesktop = {
+    webCalls: [],
+    setWebState: (s) => {
+      webState = s;
+      for (const l of [...stateListeners]) l(s);
+    },
+    prepare: (token) => {
+      for (const l of [...prepareListeners]) l(token);
+    },
     requests: [],
     cancelled: [],
     closed: 0,
@@ -38,6 +70,28 @@ export function fakeDesktop(opts: { current?: VaultRef | null } = {}): FakeDeskt
     capabilities: { persistent: true },
     limits: { maxReadMany: 100 },
   } as unknown as HelloResult;
+  const record = (call: string): Promise<void> => {
+    fake.webCalls.push(call);
+    return Promise.resolve();
+  };
+  const webLayer: DesktopWebLayer = {
+    state: () => Promise.resolve(webState),
+    download: () => record("download"),
+    cancel: () => record("cancel"),
+    apply: () => record("apply"),
+    applyAnyway: () => record("applyAnyway"),
+    prepared: (token) => void record(`prepared:${token}`),
+    booted: (id) => void record(`booted:${String(id)}`),
+    bootFailed: (id) => void record(`bootFailed:${String(id)}`),
+    onState: (cb) => {
+      stateListeners.add(cb);
+      return () => void stateListeners.delete(cb);
+    },
+    onPrepare: (cb) => {
+      prepareListeners.add(cb);
+      return () => void prepareListeners.delete(cb);
+    },
+  };
   fake.api = {
     shellApi: SHELL_API,
     os: "windows",
@@ -89,6 +143,7 @@ export function fakeDesktop(opts: { current?: VaultRef | null } = {}): FakeDeskt
       install: () => Promise.resolve(),
       onState: () => () => undefined,
     },
+    ...(opts.webLayer === false ? {} : { webLayer }),
   };
   return fake;
 }

@@ -207,6 +207,14 @@ const MALFORMED: Record<string, unknown[][]> = {
   [CHANNELS.updateCheck]: [[1]],
   [CHANNELS.updateDownload]: [["https://example.com/"]],
   [CHANNELS.updateInstall]: [[1]],
+  [CHANNELS.webState]: [[1]],
+  [CHANNELS.webDownload]: [["https://example.com/"]],
+  [CHANNELS.webCancel]: [[1]],
+  [CHANNELS.webApply]: [["x"]],
+  [CHANNELS.webApplyAnyway]: [[true]],
+  [CHANNELS.webPrepared]: [[], [1], ["0123456789ABCDEF"], ["0123456789abcdef", "x"]],
+  [CHANNELS.webBooted]: [[], [1], ["../x"], [null, "x"]],
+  [CHANNELS.webBootFailed]: [[], [1], ["../x"], [null, "x"]],
 };
 
 /** One well-formed call per channel, to show the refusals above are about the arguments. */
@@ -233,7 +241,20 @@ const VALID: Record<string, unknown[]> = {
   [CHANNELS.filesReady]: [],
   [CHANNELS.updateCheck]: [],
   [CHANNELS.updateDownload]: [],
+  [CHANNELS.webPrepared]: ["0123456789abcdef"],
+  [CHANNELS.webBooted]: [null],
+  [CHANNELS.webBootFailed]: ["1.2.3+0123456789ab"],
 };
+
+/** Channels that are refused as `unsupported` whatever the arguments (no valid call exists yet). */
+const UNSUPPORTED = [
+  CHANNELS.updateInstall,
+  CHANNELS.webState,
+  CHANNELS.webDownload,
+  CHANNELS.webCancel,
+  CHANNELS.webApply,
+  CHANNELS.webApplyAnyway,
+] as string[];
 
 let r: ReturnType<typeof rig>;
 beforeEach(() => {
@@ -315,7 +336,7 @@ describe("IPC sender check", () => {
 describe("IPC argument validation", () => {
   it("has malformed and valid cases for every registered channel", () => {
     expect(Object.keys(MALFORMED).sort()).toEqual(registered());
-    const withValid = registered().filter((c) => c !== CHANNELS.updateInstall);
+    const withValid = registered().filter((c) => !UNSUPPORTED.includes(c));
     expect(Object.keys(VALID).sort()).toEqual(withValid);
   });
 
@@ -356,10 +377,9 @@ describe("IPC argument validation", () => {
     if (channel === CHANNELS.boot) expect(e.returnValue).not.toBeNull();
   });
 
-  it("update.install is refused as unsupported", async () => {
-    expect(await call(CHANNELS.updateInstall, event(), [])).toEqual({
-      ok: false,
-      error: "unsupported",
-    });
+  it.each(UNSUPPORTED)("%s is refused as unsupported", async (channel) => {
+    const e = event();
+    expect(await call(channel, e, [])).toEqual({ ok: false, error: "unsupported" });
+    expect(hadEffect(e)).toBe(false);
   });
 });

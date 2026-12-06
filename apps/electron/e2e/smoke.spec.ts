@@ -75,6 +75,8 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       windowFrozen: Object.isFrozen(d.window),
       windowKeys: Object.keys(d.window as Record<string, unknown>).sort(),
       vaultKeys: Object.keys(d.vault as Record<string, unknown>).sort(),
+      webLayerFrozen: Object.isFrozen(d.webLayer),
+      webLayerKeys: Object.keys(d.webLayer as Record<string, unknown>).sort(),
       shellApi: d.shellApi,
     };
   });
@@ -93,6 +95,7 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       "shellApi",
       "update",
       "vault",
+      "webLayer",
       "window",
     ].sort(),
   );
@@ -112,8 +115,23 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       "reveal",
     ].sort(),
   );
-  // SHELL_API = 3 in packages/core, as documented in docs/DESKTOP.md section 6.
-  expect(r.shellApi).toBe(3);
+  expect(r.webLayerFrozen).toBe(true);
+  expect(r.webLayerKeys).toEqual(
+    [
+      "apply",
+      "applyAnyway",
+      "bootFailed",
+      "booted",
+      "cancel",
+      "download",
+      "onPrepare",
+      "onState",
+      "prepared",
+      "state",
+    ].sort(),
+  );
+  // SHELL_API = 4 in packages/core, as documented in docs/DESKTOP.md section 6.
+  expect(r.shellApi).toBe(4);
 });
 
 test("navigation away from the app is blocked", async () => {
