@@ -22,9 +22,14 @@ export const test = base.extend<{
     async ({ page, catOn }, use, testInfo) => {
       if (!catOn) {
         await page.addInitScript(() => {
-          const k = "postapad:settings";
-          const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
-          localStorage.setItem(k, JSON.stringify({ ...cur, cat: false }));
+          // Runs in every frame of the page; sandboxed or opaque-origin frames have no localStorage.
+          try {
+            const k = "postapad:settings";
+            const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
+            localStorage.setItem(k, JSON.stringify({ ...cur, cat: false }));
+          } catch {
+            /* no storage in this frame */
+          }
         });
       }
       const problems: Problems = { csp: [], console: [], pageErrors: [] };
