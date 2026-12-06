@@ -124,7 +124,7 @@ test("boards: create, rename, switch, delete to trash and restore; a note can be
   // Boards survive a reload.
   await page.reload();
   await page.waitForFunction(() => "__postapadTest" in globalThis);
-  await page.getByTestId("board-toggle").click();
+  await expect(page.getByTestId("board")).toBeVisible(); // the board stays open across a reload
   await expect(page.getByTestId("board-select").locator("option")).toHaveCount(2);
 });
 

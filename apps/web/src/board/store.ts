@@ -197,7 +197,22 @@ export function resetPositionStoreForTests(): void {
 }
 
 // ---- in-memory state: shown or hidden, way back, selection, view ----
-let visible = false;
+const OPEN_KEY = "postapad:board:open";
+const readOpen = (): boolean => {
+  try {
+    return globalThis.localStorage?.getItem(OPEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const writeOpen = (v: boolean): void => {
+  try {
+    globalThis.localStorage?.setItem(OPEN_KEY, v ? "1" : "0");
+  } catch {
+    // Kept in memory for this session.
+  }
+};
+let visible = readOpen();
 let backOffered = false;
 let selection: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
@@ -210,6 +225,7 @@ export function subscribeBoard(fn: () => void): () => void {
 export function setBoardVisible(v: boolean): void {
   if (v === visible) return;
   visible = v;
+  writeOpen(v);
   if (v) backOffered = false;
   emit();
 }
@@ -218,6 +234,7 @@ export const toggleBoard = (): void => setBoardVisible(!visible);
 /** The board is left for a note opened from it: the editor then offers the way back. */
 export function openedFromBoard(): void {
   visible = false;
+  writeOpen(false);
   backOffered = true;
   emit();
 }
@@ -259,14 +276,30 @@ export function setBoardView(v: Partial<BoardView>): void {
   Object.assign(view, v);
 }
 export function stepZoom(dir: 1 | -1): void {
-  const i = ZOOMS.findIndex((z) => z >= view.zoom - 1e-6);
-  const at = i < 0 ? ZOOMS.length - 1 : i;
-  view.zoom = ZOOMS[Math.min(Math.max(at + dir, 0), ZOOMS.length - 1)]!;
+  const z = view.zoom;
+  const next =
+    dir > 0 ? ZOOMS.find((s) => s > z + 1e-6) : [...ZOOMS].reverse().find((s) => s < z - 1e-6);
+  view.zoom = next ?? z;
+  emit();
+}
+/** Sets the zoom to any value inside the allowed range (wheel and pinch zoom). */
+export function setZoom(z: number): void {
+  const next = Math.min(Math.max(z, ZOOMS[0]), ZOOMS[ZOOMS.length - 1]!);
+  if (Math.abs(next - view.zoom) < 1e-4) return;
+  view.zoom = next;
   emit();
 }
 export function resetZoom(): void {
   view.zoom = 1;
   emit();
+}
+
+/** Ctrl+0 with the board focused resets the board zoom instead of the interface size; true when it did. */
+export function resetZoomIfBoardFocused(): boolean {
+  if (!visible || typeof document === "undefined") return false;
+  if (!document.activeElement?.closest(".board-pane")) return false;
+  resetZoom();
+  return true;
 }
 
 /** Width of the board as last measured, for choosing free places of new stickers. */
@@ -281,4 +314,14 @@ export function addToBoard(id: string): void {
 export function removeFromBoard(id: string): void {
   positionStore().remove(id);
   if (selection.has(id)) setSelection([...selection].filter((s) => s !== id));
+}
+
+// ---- connecting two stickers from the keyboard ----
+let connectFrom: string | null = null;
+export const getConnectFrom = (): string | null => connectFrom;
+/** Opens the picker that links the given sticker's note to another sticker's note (null closes it). */
+export function startConnect(id: string | null): void {
+  if (connectFrom === id) return;
+  connectFrom = id;
+  emit();
 }

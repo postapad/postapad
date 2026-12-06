@@ -15,7 +15,7 @@ import { openOutside } from "../editor/open-link";
 import { createTypingKeyHandler } from "../editor/typing-keys";
 import { isImeProcessKey } from "../ime-key";
 import { isMac } from "../commands/platform";
-import { getLabelDefs } from "../labels/store";
+import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { resolveLink } from "../notes";
 import { registerBeforeReload } from "../update";
 import { addBeforeChange } from "../notes/store";
@@ -114,6 +114,8 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
         // The sticker shows the note's text only: the frontmatter block never appears (it stays protected).
         created.setPrefixHidden(true);
         created.setLabelDefs(getLabelDefs());
+        // Label colours and names changed while this editor is open: its chips follow.
+        offs.push(subscribeLabels(() => created.setLabelDefs(getLabelDefs())));
         const b = new NoteBinding(created, { target: () => id });
         binding = b;
         live.current = { ed: created, binding: b };

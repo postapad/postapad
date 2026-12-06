@@ -1,6 +1,7 @@
 // Built-in commands and menus for the app shell. Features register their own commands where they live.
 import { t } from "../i18n";
 import { getSettings, setSettings, uiScaleAvailable } from "../settings";
+import { resetZoomIfBoardFocused } from "../board/store";
 import { stepScale } from "./keymap";
 import { registerCommand, registerMenu, registerMenuItems } from "./registry";
 import { setPaletteOpen, setShortcutsOpen } from "./ui";
@@ -68,7 +69,9 @@ export function registerBuiltinCommands(): void {
     shortcut: "Mod+0",
     capture: true,
     enabled: uiScaleAvailable,
-    run: () => void setSettings({ uiScale: 1 }),
+    run: () => {
+      if (!resetZoomIfBoardFocused()) void setSettings({ uiScale: 1 });
+    },
   });
 
   registerCommand({

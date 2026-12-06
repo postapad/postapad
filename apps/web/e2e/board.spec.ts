@@ -81,7 +81,7 @@ test("arrow keys move a focused card and the place survives a reload; the note i
 
   await page.reload();
   await page.waitForFunction(() => "__postapadTest" in globalThis);
-  await openBoard(page);
+  await expect(page.getByTestId("board")).toBeVisible(); // the board stays open across a reload
   expect(await pos(page, "Alpha")).toEqual(p1);
   const after = await page.evaluate(
     (id) => (window as unknown as { __postapadTest: Hook }).__postapadTest.text(id),

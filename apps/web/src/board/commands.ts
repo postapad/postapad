@@ -15,11 +15,15 @@ import {
   isBoardVisible,
   positionStore,
   removeFromBoard,
+  resetZoom,
+  startConnect,
   toggleBoard,
   ungroupSelection,
 } from "./store";
 
 export const BACK_TO_BOARD_SHORTCUT = "Mod+Alt+B";
+export const GROUP_SHORTCUT = "Mod+Alt+G";
+export const UNGROUP_SHORTCUT = "Mod+Alt+Shift+G";
 
 const target = () => {
   const e = selectedEntry();
@@ -61,15 +65,46 @@ export function registerBoardCommands(): void {
   registerCommand({
     id: "board.group",
     title: () => t("cmd.board.group", "Group selected stickers"),
+    shortcut: GROUP_SHORTCUT,
     enabled: () => isBoardVisible() && visibleSelection().size >= 2,
     run: () => groupSelection(visibleSelection()),
   });
   registerCommand({
     id: "board.ungroup",
     title: () => t("cmd.board.ungroup", "Ungroup selected stickers"),
+    shortcut: UNGROUP_SHORTCUT,
     enabled: () => isBoardVisible() && visibleSelection().size > 0,
     run: ungroupSelection,
   });
-  registerMenuItems(MENU.view, ["view.backToBoard", "view.toggleBoard"]);
-  registerMenuItems(NOTES_MENU, ["-", "note.addToBoard", "note.removeFromBoard"]);
+  registerCommand({
+    id: "board.connect",
+    title: () => t("cmd.board.connect", "Connect sticker to…"),
+    description: () =>
+      t(
+        "cmd.board.connect.desc",
+        "Adds a link from the selected sticker's note to another sticker's note",
+      ),
+    enabled: () =>
+      isBoardVisible() &&
+      visibleSelection().size === 1 &&
+      boardEntries(allEntries(), positionStore().get()).length >= 2,
+    run: () => startConnect([...visibleSelection()][0] ?? null),
+  });
+  registerCommand({
+    id: "board.zoomReset",
+    title: () => t("cmd.board.zoomReset", "Reset board zoom (board focused)"),
+    shortcut: "Mod+0",
+    displayOnly: true, // handled by "Reset zoom", which resets the board when it has focus
+    enabled: () => isBoardVisible(),
+    run: resetZoom,
+  });
+  registerMenuItems(MENU.view, ["view.backToBoard", "view.toggleBoard", "board.zoomReset"]);
+  registerMenuItems(NOTES_MENU, [
+    "-",
+    "note.addToBoard",
+    "note.removeFromBoard",
+    "board.group",
+    "board.ungroup",
+    "board.connect",
+  ]);
 }

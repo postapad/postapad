@@ -745,5 +745,11 @@
   "print.title": "인쇄",
   "print.unavailable": "여기서는 인쇄할 수 없습니다.",
   "board.edit.inWindow": "이 노트는 별도의 창에서 열려 있습니다.",
-  "board.edit.otherWindow": "이 노트는 별도의 창에서 열려 있습니다."
+  "board.edit.otherWindow": "이 노트는 별도의 창에서 열려 있습니다.",
+  "board.connect.confirm": "연결",
+  "board.connect.from": "\"{from}\"에서 연결할 스티커",
+  "board.connect.title": "다른 스티커에 연결",
+  "cmd.board.connect": "스티커 연결…",
+  "cmd.board.connect.desc": "선택한 스티커의 노트에서 다른 스티커의 노트로 가는 링크를 추가합니다",
+  "cmd.board.zoomReset": "보드 배율 초기화 (보드에 포커스가 있을 때)"
 }

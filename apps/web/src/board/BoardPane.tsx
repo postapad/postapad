@@ -55,6 +55,9 @@ import {
 } from "./edge-actions";
 import { StickerEditor } from "./StickerEditor";
 import { colorName, shapeName } from "../note-style/names";
+import { formatShortcut } from "../commands/keymap";
+import { isMac } from "../commands/platform";
+import { GROUP_SHORTCUT, UNGROUP_SHORTCUT } from "./commands";
 import { expandSelection, groupOf } from "./groups";
 import {
   CARD_H,
@@ -74,6 +77,7 @@ import {
 } from "./layout";
 import {
   boardView,
+  getConnectFrom,
   getSelection,
   groupSelection,
   isBoardVisible,
@@ -84,6 +88,8 @@ import {
   setBoardView,
   setBoardWidth,
   setSelection,
+  setZoom,
+  startConnect,
   stepZoom,
   subscribeBoard,
   ungroupSelection,
@@ -287,6 +293,8 @@ export function BoardPane() {
   const cardMenuEl = useRef<HTMLDivElement>(null);
   const [nameDlg, setNameDlg] = useState<{ mode: "new" | "rename"; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [connectTo, setConnectTo] = useState("");
+  const zoomAnchor = useRef<{ cx: number; cy: number; bx: number; by: number } | null>(null);
   const linkRef = useRef<Linking | null>(null);
   const edgeMenuEl = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -403,7 +411,28 @@ export function BoardPane() {
       if (!cardMenuEl.current?.contains(e.target as Node)) setCardMenu(null);
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setCardMenu(null);
+      if (e.isComposing || isImeProcessKey(e)) return;
+      if (e.key === "Escape") {
+        setCardMenu(null);
+        // Focus goes back to the sticker the menu was opened on.
+        canvas.current
+          ?.querySelector<HTMLElement>(`.board-card[data-id="${cardMenu.id}"]`)
+          ?.focus();
+        return;
+      }
+      const items = [
+        ...(cardMenuEl.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []),
+      ];
+      if (items.length === 0) return;
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      let to: number;
+      if (e.key === "ArrowDown") to = at < 0 ? 0 : (at + 1) % items.length;
+      else if (e.key === "ArrowUp") to = at <= 0 ? items.length - 1 : at - 1;
+      else if (e.key === "Home") to = 0;
+      else if (e.key === "End") to = items.length - 1;
+      else return;
+      e.preventDefault();
+      items[to]!.focus();
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", key);
@@ -426,6 +455,48 @@ export function BoardPane() {
   useLayoutEffect(() => {
     for (const el of canvas.current?.querySelectorAll<HTMLElement>(".board-card-body") ?? [])
       el.toggleAttribute("data-clipped", el.scrollHeight > el.clientHeight + 1);
+  });
+
+  // Ctrl+wheel (and a trackpad pinch, which arrives as Ctrl+wheel) zooms around the pointer.
+  useEffect(() => {
+    const el = canvas.current;
+    if (!shown || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const pl = plane.current;
+      if (!pl) return;
+      const prev = zoomAnchor.current;
+      if (prev) {
+        prev.cx = e.clientX;
+        prev.cy = e.clientY;
+      } else {
+        const r = pl.getBoundingClientRect();
+        const s = uiScale() * boardView().zoom;
+        zoomAnchor.current = {
+          cx: e.clientX,
+          cy: e.clientY,
+          bx: (e.clientX - r.left) / s,
+          by: (e.clientY - r.top) / s,
+        };
+      }
+      const dy = Math.max(-100, Math.min(100, e.deltaY * (e.deltaMode === 1 ? 16 : 1)));
+      setZoom(boardView().zoom * Math.exp(-dy * 0.0015));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [shown]);
+  // After the zoom is drawn, the board point under the pointer is put back under it.
+  useLayoutEffect(() => {
+    const a = zoomAnchor.current;
+    const el = canvas.current;
+    const pl = plane.current;
+    if (!a || !el || !pl) return;
+    zoomAnchor.current = null;
+    const r = pl.getBoundingClientRect();
+    const s = uiScale() * boardView().zoom;
+    el.scrollLeft += r.left + a.bx * s - a.cx;
+    el.scrollTop += r.top + a.by * s - a.cy;
   });
 
   if (!shown) return null;
@@ -471,6 +542,8 @@ export function BoardPane() {
     return [{ g, x, y, w: x2 - x, h: y2 - y, count: bs.length }];
   });
 
+  const connectFrom = getConnectFrom();
+  const connectOptions = cards.filter((c) => c.id !== connectFrom);
   const canGroup = [...selected].filter((id) => visibleIds.has(id)).length >= 2;
   const canUngroup = [...selected].some((id) => groupOf(groups, id) !== undefined);
 
@@ -951,7 +1024,7 @@ export function BoardPane() {
       setEdgeSel(null);
       return;
     }
-    if (e.key === "Escape" && selected.size > 0) {
+    if (e.key === "Escape" && selected.size > 0 && cardMenu === null && edgeMenu === null) {
       e.preventDefault();
       setSelection([]);
     }
@@ -1412,6 +1485,47 @@ export function BoardPane() {
           >
             {t("board.menu.edit", "Edit here")}
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="board-menu-group"
+            disabled={!canGroup}
+            onClick={() => {
+              setCardMenu(null);
+              groupSelection(visibleIds);
+            }}
+          >
+            {t("cmd.board.group", "Group selected stickers")}
+            <span class="menu-key">{formatShortcut(GROUP_SHORTCUT, isMac())}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="board-menu-ungroup"
+            disabled={!canUngroup}
+            onClick={() => {
+              setCardMenu(null);
+              ungroupSelection();
+            }}
+          >
+            {t("cmd.board.ungroup", "Ungroup selected stickers")}
+            <span class="menu-key">{formatShortcut(UNGROUP_SHORTCUT, isMac())}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="board-menu-connect"
+            disabled={cards.length < 2}
+            onClick={() => {
+              setCardMenu(null);
+              startConnect(menuCard.id);
+            }}
+          >
+            {t("cmd.board.connect", "Connect sticker to…")}
+          </button>
           <div class="board-menu-label" role="presentation">
             {t("board.menu.color", "Colour")}
           </div>
@@ -1511,6 +1625,44 @@ export function BoardPane() {
             onInput={(v) => setNameDlg({ ...nameDlg, value: v })}
           />
         )}
+      </FormDialog>
+      <FormDialog
+        open={connectFrom !== null}
+        testid="board-connect-dialog"
+        title={t("board.connect.title", "Connect to another sticker")}
+        confirm={t("board.connect.confirm", "Connect")}
+        error={null}
+        onCancel={() => startConnect(null)}
+        onSubmit={() => {
+          const from = connectFrom;
+          const to = connectOptions.some((c) => c.id === connectTo)
+            ? connectTo
+            : connectOptions[0]?.id;
+          startConnect(null);
+          if (from && to) void connect(from, to);
+        }}
+      >
+        <label class="group-field">
+          <span>
+            {t("board.connect.from", 'Link from "{from}" to', {
+              from: connectFrom ? titleOf(connectFrom) : "",
+            })}
+          </span>
+          <select
+            class="field"
+            data-testid="board-connect-target"
+            value={
+              connectOptions.some((c) => c.id === connectTo) ? connectTo : connectOptions[0]?.id
+            }
+            onChange={(e) => setConnectTo(e.currentTarget.value)}
+          >
+            {connectOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {titleOf(c.id)}
+              </option>
+            ))}
+          </select>
+        </label>
       </FormDialog>
       <FormDialog
         open={confirm !== null}
