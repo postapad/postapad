@@ -83,6 +83,14 @@ body {
   padding: 2px 6px;
   cursor: pointer;
 }
+.view-badge {
+  margin-left: 4px;
+  padding: 0 5px;
+  font-size: var(--fs-xs);
+  color: var(--danger-text);
+  background: var(--danger-soft);
+  border-radius: 8px;
+}
 .view-tab:hover {
   background: var(--hover);
 }
@@ -157,6 +165,20 @@ body {
 .note-time {
   font-size: var(--fs-xs);
   color: var(--text-muted);
+}
+.note-meta {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.note-due {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.note-due[data-overdue="true"] {
+  color: var(--danger-text);
+  font-weight: 600;
 }
 .note-actions {
   display: flex;

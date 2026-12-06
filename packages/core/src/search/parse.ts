@@ -248,6 +248,32 @@ export interface SearchDateFact {
   /** The date or date-time as written. */
   readonly time: string;
   readonly state: "note" | "open" | "plain";
+  /**
+   * For a plain line that has `[name]` text: the folded names and whether each is resolved. Which of them are
+   * labels is decided when the filter runs (with the vault's current label set), so the index never depends on
+   * when the label definitions were loaded.
+   */
+  readonly brackets?: readonly { readonly name: string; readonly resolved: boolean }[];
+}
+
+/** The facts that still count: a bracketed line is open or done by the label set; done lines drop out. */
+export function liveDateFacts(
+  dates: readonly SearchDateFact[] | null | undefined,
+  names: ReadonlySet<string> | undefined,
+): readonly SearchDateFact[] {
+  const all = dates ?? [];
+  if (!names) return all;
+  const out: SearchDateFact[] = [];
+  for (const f of all) {
+    if (f.state !== "plain" || !f.brackets) {
+      out.push(f);
+      continue;
+    }
+    const mine = f.brackets.filter((b) => names.has(b.name));
+    if (mine.length === 0) out.push(f);
+    else if (mine.some((b) => !b.resolved)) out.push({ ...f, state: "open" });
+  }
+  return out;
 }
 
 function matchesDate(
@@ -255,8 +281,9 @@ function matchesDate(
   test: DateTest,
   d: SearchDoc,
   ctx: DayContext,
+  names: ReadonlySet<string> | undefined,
 ): boolean {
-  const facts = (d.dates ?? []).filter((f) => f.kind === kind);
+  const facts = liveDateFacts(d.dates, names).filter((f) => f.kind === kind);
   if ("word" in test && test.word === "none") return d.dates != null && facts.length === 0;
   const today = todayOf(ctx);
   return facts.some((f) => {
@@ -291,7 +318,12 @@ function matchesDate(
   });
 }
 
-function matchesOne(f: SearchFilter, d: SearchDoc, ctx: DayContext): boolean {
+function matchesOne(
+  f: SearchFilter,
+  d: SearchDoc,
+  ctx: DayContext,
+  names: ReadonlySet<string> | undefined,
+): boolean {
   switch (f.kind) {
     case "label":
       return d.labels?.includes(f.value) === true;
@@ -307,10 +339,10 @@ function matchesOne(f: SearchFilter, d: SearchDoc, ctx: DayContext): boolean {
       return f.value === "archived" ? d.archived : d.pinned;
     case "has":
       if (f.value === "attachment") return d.hasAttachment === true;
-      return (d.dates ?? []).some((x) => x.kind === f.value);
+      return liveDateFacts(d.dates, names).some((x) => x.kind === f.value);
     case "due":
     case "start":
-      return matchesDate(f.kind, f.test, d, ctx);
+      return matchesDate(f.kind, f.test, d, ctx, names);
   }
 }
 
@@ -319,12 +351,13 @@ export function matchesSearchFilters(
   filters: readonly SearchFilter[],
   doc: SearchDoc,
   ctx: DayContext = { now: Date.now() },
+  labelNames?: ReadonlySet<string>,
 ): boolean {
-  for (const f of filters) if (matchesOne(f, doc, ctx) === f.negated) return false;
+  for (const f of filters) if (matchesOne(f, doc, ctx, labelNames) === f.negated) return false;
   return true;
 }
 
-const LABEL_RE = /(?<![[\]])\[([^[\]\r\n]{1,64})\](?![\](:[])/gu;
+export const LABEL_RE = /(?<![[\]])\[([^[\]\r\n]{1,64})\](?![\](:[])/gu;
 const ATTACHMENT_RE = /\]\(\s*<?(?:[^)\s>]*\/)?attachments\//u;
 
 /** Searchable facts of a note body: the `[name]` labels (folded, unique) and whether it links an attachment. */

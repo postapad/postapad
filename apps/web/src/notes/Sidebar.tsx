@@ -10,7 +10,9 @@ import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { runCommand } from "../commands/registry";
 import { archiveWithUndo, trashWithUndo, unarchiveWithUndo } from "./commands";
-import { formatModified, type NoteEntry, type NoteView } from "./model";
+import { formatModified, noteDue, type NoteEntry, type NoteView } from "./model";
+import { formatDay } from "../dates/format";
+import { dayOfTime, type DayContext } from "@postapad/core";
 import {
   archiveNote,
   canWrite,
@@ -25,6 +27,7 @@ import {
   viewCounts,
   visibleNotes,
 } from "./store";
+import { getSearchLabelNames } from "./store";
 import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { ViewsNav } from "../views/ViewsNav";
@@ -53,7 +56,9 @@ const sortLabel = (s: NoteSort): string =>
     ? t("sidebar.sort.modified", "Last modified")
     : s === "created"
       ? t("sidebar.sort.created", "Date created")
-      : t("sidebar.sort.title", "Title");
+      : s === "due"
+        ? t("sidebar.sort.due", "Due date")
+        : t("sidebar.sort.title", "Title");
 
 /** Search box: the query is committed only outside an IME composition (and once more when it ends). */
 function SearchBox() {
@@ -126,6 +131,9 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
   const title = e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
   const when = e.trashedAt ?? e.modified;
   const trashed = view === "trash";
+  const ctx: DayContext = { now: Date.now() };
+  const due = trashed ? null : noteDue(e, getSearchLabelNames(), ctx);
+  const dueDay = due ? dayOfTime(due.time, ctx.zone) : null;
   // Mutating actions are off until the notes are ready, and in a read-only second tab.
   const writable = canWrite();
   const act = (fn: () => Promise<unknown>) => () =>
@@ -174,9 +182,21 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
           {hasCustomStyle(e) && <NoteBadge color={e.color} shape={e.shape} />}
           {title}
         </span>
-        <time class="note-time" dateTime={new Date(when).toISOString()}>
-          {formatModified(when, Date.now(), getLang())}
-        </time>
+        <span class="note-meta">
+          <time class="note-time" dateTime={new Date(when).toISOString()}>
+            {formatModified(when, Date.now(), getLang())}
+          </time>
+          {due && dueDay !== null && (
+            <span
+              class="note-due"
+              data-testid="note-due"
+              data-overdue={due.overdue ? "true" : undefined}
+              title={due.overdue ? t("sidebar.due.overdue", "Overdue") : t("sidebar.due", "Due")}
+            >
+              📅 {formatDay(dueDay, getLang(), ctx)}
+            </span>
+          )}
+        </span>
       </button>
       <span class="note-actions">
         {trashed ? (

@@ -1,7 +1,12 @@
 // Pure, DOM-free model of the note list: index entries, views, sort and search.
 // Built from stored notes; the UI and the store only call these functions.
 import {
+  dayOfTime,
   extractSearchDates,
+  foldSearch,
+  isPastDue,
+  liveDateFacts,
+  type DayContext,
   extractSearchFields,
   findLinks,
   matchesSearchFilters,
@@ -156,9 +161,85 @@ export function inView(e: NoteEntry, view: NoteView): boolean {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-function compare(a: NoteEntry, b: NoteEntry, sort: NoteSort): number {
+/** The folded form a label name is compared in (the same as the indexed `[name]` texts). */
+export const foldLabelName = (name: string): string => foldSearch(name.trim());
+
+/** The upcoming due of a note that still counts: its own, or that of an open line; the earliest, overdue first. */
+export interface NoteDue {
+  /** The time as written. */
+  time: string;
+  overdue: boolean;
+}
+
+/** The due shown on a note's row (null: none, or the text is not indexed yet). `names` are folded label names. */
+export function noteDue(
+  e: NoteEntry,
+  names: ReadonlySet<string> | undefined,
+  ctx: DayContext,
+): NoteDue | null {
+  let best: { key: string; due: NoteDue } | null = null;
+  for (const f of liveDateFacts(e.dates, names)) {
+    if (f.kind !== "due" || f.state === "plain") continue;
+    const day = dayOfTime(f.time, ctx.zone);
+    if (day === null) continue;
+    const overdue = (f.state === "open" || !e.archived) && isPastDue(f.time, ctx);
+    // Overdue ones first (oldest), then the rest by time.
+    const key = (overdue ? "0" : "1") + day + f.time;
+    if (!best || key < best.key) best = { key, due: { time: f.time, overdue } };
+  }
+  return best?.due ?? null;
+}
+
+/** How many due dates have passed on open items (and on the own due of notes that are not archived), trash left out. */
+export function countOverdue(
+  entries: Iterable<NoteEntry>,
+  names: ReadonlySet<string> | undefined,
+  ctx: DayContext,
+): number {
+  let n = 0;
+  for (const e of entries) {
+    if (e.trashedAt !== null || e.dates === null) continue;
+    for (const f of liveDateFacts(e.dates, names))
+      if (
+        f.kind === "due" &&
+        (f.state === "open" || (f.state === "note" && !e.archived)) &&
+        isPastDue(f.time, ctx)
+      )
+        n++;
+  }
+  return n;
+}
+
+/** Sort key of the "by due date" order: notes with a due first (earliest), the rest after. */
+function dueKey(e: NoteEntry, names: ReadonlySet<string> | undefined): string | null {
+  let best: string | null = null;
+  for (const f of liveDateFacts(e.dates, names)) {
+    if (f.kind !== "due" || f.state === "plain") continue;
+    const day = dayOfTime(f.time, undefined);
+    if (day === null) continue;
+    const key = day + f.time;
+    if (best === null || key < best) best = key;
+  }
+  return best;
+}
+
+function compare(
+  a: NoteEntry,
+  b: NoteEntry,
+  sort: NoteSort,
+  names: ReadonlySet<string> | undefined,
+): number {
   let d = 0;
-  if (sort === "title") d = collator.compare(a.titleKey, b.titleKey);
+  if (sort === "due") {
+    const ka = dueKey(a, names);
+    const kb = dueKey(b, names);
+    if (ka !== kb) {
+      if (ka === null) return 1;
+      if (kb === null) return -1;
+      return ka < kb ? -1 : 1;
+    }
+    d = b.modified - a.modified;
+  } else if (sort === "title") d = collator.compare(a.titleKey, b.titleKey);
   else if (sort === "created") d = b.created - a.created;
   else d = b.modified - a.modified;
   if (d !== 0) return d;
@@ -168,11 +249,15 @@ function compare(a: NoteEntry, b: NoteEntry, sort: NoteSort): number {
 }
 
 /** Pinned notes first (not in the trash view), then by `sort`. Returns a new array. */
-export function sortEntries(entries: readonly NoteEntry[], sort: NoteSort): NoteEntry[] {
+export function sortEntries(
+  entries: readonly NoteEntry[],
+  sort: NoteSort,
+  names?: ReadonlySet<string>,
+): NoteEntry[] {
   return [...entries].sort((a, b) => {
     if (a.pinned !== b.pinned && a.trashedAt === null && b.trashedAt === null)
       return a.pinned ? -1 : 1;
-    return compare(a, b, sort);
+    return compare(a, b, sort, names);
   });
 }
 
@@ -198,6 +283,7 @@ export function selectNotes(
   sort: NoteSort,
   query: string,
   pinnedOnly = false,
+  labelNames?: ReadonlySet<string>,
 ): NoteEntry[] {
   const { terms, filters } = parseSearchQuery(query);
   // `is:archived` looks into the archive even from the notes view.
@@ -211,10 +297,10 @@ export function selectNotes(
       inView(e, effView) &&
       (!pinnedOnly || e.pinned) &&
       matchesTerms(e, terms) &&
-      (filters.length === 0 || matchesSearchFilters(filters, e))
+      (filters.length === 0 || matchesSearchFilters(filters, e, undefined, labelNames))
     )
       out.push(e);
-  const sorted = sortEntries(out, sort);
+  const sorted = sortEntries(out, sort, labelNames);
   if (terms.length === 0) return sorted;
   const hits: NoteEntry[] = [];
   const rest: NoteEntry[] = [];

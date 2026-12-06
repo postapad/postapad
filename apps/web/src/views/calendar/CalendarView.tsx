@@ -1,20 +1,40 @@
 // The calendar: a month grid of every note's and line's due and start dates, with the overdue items and the picked
 // day's items beside it. Clicking an item opens the note at its line and closes the overlay.
-import { useState } from "preact/hooks";
-import { dayKey, todayOf } from "@postapad/core";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { addDays, dayKey, todayOf } from "@postapad/core";
 import { t, useLang } from "../../i18n";
+import { isImeProcessKey } from "../../ime-key";
+import { showToast } from "../../shell/toast";
 import { getLabelDefs } from "../../labels/store";
 import { formatDayLong } from "../../dates/format";
 import { getHideResolved, getRollup } from "../store";
-import { buildEntries, byDay, monthGrid, shiftMonth, weekStartOf } from "./model";
+import type { WriteResult } from "../writeback";
+import {
+  addMonths,
+  buildEntries,
+  byDay,
+  monthGrid,
+  shiftMonth,
+  weekOf,
+  weekStartOf,
+  type DateEntry,
+} from "./model";
+import { movedTime, setEntryTime } from "./reschedule";
 import { EntryRow, entryLabel, goToEntry, type RunPlan } from "./EntryRow";
 import { HideDone } from "./HideDone";
 import "./calendar.css";
 
 const CELL_ITEMS = 3;
+const DRAG_TYPE = "application/x-postapad-entry";
 
-export function CalendarView({ run }: { run: RunPlan }) {
+type Mode = "month" | "week";
+
+export function CalendarView({ run, report }: { run: RunPlan; report?: (r: WriteResult) => void }) {
   const lang = useLang();
+  const [mode, setMode] = useState<Mode>("month");
+  const gridRef = useRef<HTMLDivElement>(null);
+  const focusPick = useRef(false);
+  const [dropDay, setDropDay] = useState<string | null>(null);
   const ctx = { now: Date.now() };
   const today = todayOf(ctx);
   const [month, setMonth] = useState(`${today.slice(0, 7)}-01`);
@@ -24,12 +44,19 @@ export function CalendarView({ run }: { run: RunPlan }) {
   const entries = buildEntries(notes, ctx, { showDone: !getHideResolved() });
   const days = byDay(entries);
   const noteOf = new Map(notes.map((n) => [n.id, n]));
-  const weeks = monthGrid(month, weekStartOf(lang));
-  const monthLabel = new Intl.DateTimeFormat(lang, {
-    timeZone: "UTC",
-    year: "numeric",
-    month: "long",
-  }).format(new Date(`${month}T00:00:00Z`));
+  const firstDay = weekStartOf(lang);
+  const weeks = mode === "week" ? [weekOf(picked, firstDay)] : monthGrid(month, firstDay);
+  const fmt = (opts: Intl.DateTimeFormatOptions, day: string): string =>
+    new Intl.DateTimeFormat(lang, { timeZone: "UTC", ...opts }).format(
+      new Date(`${day}T00:00:00Z`),
+    );
+  const monthLabel =
+    mode === "week"
+      ? `${fmt({ month: "short", day: "numeric" }, weeks[0]![0]!)} – ${fmt(
+          { month: "short", day: "numeric", year: "numeric" },
+          weeks[0]![6]!,
+        )}`
+      : fmt({ year: "numeric", month: "long" }, month);
   const weekdays = weeks[0]!.map((d) =>
     new Intl.DateTimeFormat(lang, { timeZone: "UTC", weekday: "short" }).format(
       new Date(`${d}T00:00:00Z`),
@@ -38,6 +65,95 @@ export function CalendarView({ run }: { run: RunPlan }) {
   const overdue = entries.filter((e) => e.overdue);
   const pickedEntries = days.get(picked) ?? [];
   const go = (m: string): void => setMonth(m);
+  const step = (dir: -1 | 1): void => {
+    if (mode === "week") {
+      const next = addDays(picked, 7 * dir);
+      setPicked(next);
+      setMonth(`${next.slice(0, 7)}-01`);
+    } else go(shiftMonth(month, dir));
+  };
+  /** Moves the keyboard cursor (the picked day) and keeps it visible. */
+  const moveTo = (day: string): void => {
+    focusPick.current = true;
+    setPicked(day);
+    setMonth(`${day.slice(0, 7)}-01`);
+  };
+  useLayoutEffect(() => {
+    if (!focusPick.current) return;
+    focusPick.current = false;
+    gridRef.current?.querySelector<HTMLElement>('[data-testid="cal-pick"][tabindex="0"]')?.focus();
+  });
+
+  const onGridKey = (e: KeyboardEvent): void => {
+    if (e.isComposing || isImeProcessKey(e) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target as HTMLElement;
+    // Only the day-number buttons drive the grid; the items inside a cell keep their own keys.
+    if (target.dataset.testid !== "cal-pick") return;
+    let next: string | null = null;
+    switch (e.key) {
+      case "ArrowLeft":
+        next = addDays(picked, -1);
+        break;
+      case "ArrowRight":
+        next = addDays(picked, 1);
+        break;
+      case "ArrowUp":
+        next = addDays(picked, -7);
+        break;
+      case "ArrowDown":
+        next = addDays(picked, 7);
+        break;
+      case "PageUp":
+        next = mode === "week" ? addDays(picked, -7) : addMonths(picked, -1);
+        break;
+      case "PageDown":
+        next = mode === "week" ? addDays(picked, 7) : addMonths(picked, 1);
+        break;
+      case "Home":
+        next = weekOf(picked, firstDay)[0]!;
+        break;
+      case "End":
+        next = weekOf(picked, firstDay)[6]!;
+        break;
+      case "t":
+        next = today;
+        break;
+      case "Enter":
+      case " ": {
+        // Open the day: the side list shows it; move into its first item.
+        e.preventDefault();
+        setPicked(picked);
+        document
+          .querySelector<HTMLElement>('[data-testid="cal-day-list"] [data-testid="cal-open"]')
+          ?.focus();
+        return;
+      }
+    }
+    if (next === null) return;
+    e.preventDefault();
+    moveTo(next);
+  };
+
+  const reschedule = async (entry: DateEntry, day: string): Promise<void> => {
+    if (day === entry.day) return;
+    const to = movedTime(entry.time, day);
+    if (to === null) return;
+    const r = await setEntryTime(entry, entry.time, to, names);
+    report?.(r);
+    if (r !== "ok") return;
+    showToast(t("calendar.moved", "Moved to {day}", { day: formatDayLong(day, lang, ctx) }), {
+      label: t("toast.undo", "Undo"),
+      run: () => void setEntryTime(entry, to, entry.time, names).then((u) => report?.(u)),
+    });
+  };
+  const onDrop = (day: string, e: DragEvent): void => {
+    setDropDay(null);
+    const key = e.dataTransfer?.getData(DRAG_TYPE);
+    if (!key) return;
+    e.preventDefault();
+    const entry = entries.find((x) => x.key === key);
+    if (entry) void reschedule(entry, day);
+  };
 
   return (
     <div data-testid="calendar-view" class="cal">
@@ -45,8 +161,12 @@ export function CalendarView({ run }: { run: RunPlan }) {
         <button
           type="button"
           data-testid="cal-prev"
-          aria-label={t("calendar.prev", "Previous month")}
-          onClick={() => go(shiftMonth(month, -1))}
+          aria-label={
+            mode === "week"
+              ? t("calendar.prevWeek", "Previous week")
+              : t("calendar.prev", "Previous month")
+          }
+          onClick={() => step(-1)}
         >
           ‹
         </button>
@@ -56,8 +176,10 @@ export function CalendarView({ run }: { run: RunPlan }) {
         <button
           type="button"
           data-testid="cal-next"
-          aria-label={t("calendar.next", "Next month")}
-          onClick={() => go(shiftMonth(month, 1))}
+          aria-label={
+            mode === "week" ? t("calendar.nextWeek", "Next week") : t("calendar.next", "Next month")
+          }
+          onClick={() => step(1)}
         >
           ›
         </button>
@@ -71,13 +193,38 @@ export function CalendarView({ run }: { run: RunPlan }) {
         >
           {t("calendar.today", "Today")}
         </button>
+        <span role="group" class="cal-modes" aria-label={t("calendar.mode", "Calendar view")}>
+          <button
+            type="button"
+            data-testid="cal-mode-month"
+            aria-pressed={mode === "month"}
+            onClick={() => setMode("month")}
+          >
+            {t("calendar.month", "Month")}
+          </button>
+          <button
+            type="button"
+            data-testid="cal-mode-week"
+            aria-pressed={mode === "week"}
+            onClick={() => setMode("week")}
+          >
+            {t("calendar.week", "Week")}
+          </button>
+        </span>
         <HideDone />
         {pending && notes.length === 0 && (
           <span class="views-empty">{t("views.loading", "Reading notes...")}</span>
         )}
       </div>
       <div class="cal-layout">
-        <div class="cal-grid" role="grid" aria-label={monthLabel}>
+        <div
+          class="cal-grid"
+          role="grid"
+          aria-label={monthLabel}
+          data-mode={mode}
+          ref={gridRef}
+          onKeyDown={onGridKey}
+        >
           <div class="cal-row cal-head" role="row">
             {weekdays.map((w, i) => (
               <div class="cal-weekday" role="columnheader" key={i}>
@@ -99,6 +246,14 @@ export function CalendarView({ run }: { run: RunPlan }) {
                     data-today={d === today ? "true" : undefined}
                     data-outside={d.slice(0, 7) !== month.slice(0, 7) ? "true" : undefined}
                     data-picked={d === picked ? "true" : undefined}
+                    data-drop={d === dropDay ? "true" : undefined}
+                    onDragOver={(e) => {
+                      if (!e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+                      e.preventDefault();
+                      if (dropDay !== d) setDropDay(d);
+                    }}
+                    onDragLeave={() => setDropDay((cur) => (cur === d ? null : cur))}
+                    onDrop={(e) => onDrop(d, e)}
                   >
                     <button
                       type="button"
@@ -106,11 +261,12 @@ export function CalendarView({ run }: { run: RunPlan }) {
                       data-testid="cal-pick"
                       aria-label={formatDayLong(d, lang, ctx)}
                       aria-pressed={d === picked}
+                      tabIndex={d === picked ? 0 : -1}
                       onClick={() => setPicked(d)}
                     >
                       {Number(d.slice(8))}
                     </button>
-                    {list.slice(0, CELL_ITEMS).map((e) => (
+                    {(mode === "week" ? list : list.slice(0, CELL_ITEMS)).map((e) => (
                       <button
                         type="button"
                         key={e.key}
@@ -119,13 +275,18 @@ export function CalendarView({ run }: { run: RunPlan }) {
                         data-overdue={e.overdue ? "true" : undefined}
                         data-done={e.status === "done" ? "true" : undefined}
                         data-which={e.which}
+                        draggable
+                        onDragStart={(ev) => {
+                          ev.dataTransfer?.setData(DRAG_TYPE, e.key);
+                          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+                        }}
                         title={entryLabel(e)}
                         onClick={() => goToEntry(e)}
                       >
                         {e.which === "due" ? "📅" : "🛫"} {entryLabel(e)}
                       </button>
                     ))}
-                    {list.length > CELL_ITEMS && (
+                    {mode === "month" && list.length > CELL_ITEMS && (
                       <button
                         type="button"
                         class="cal-more"

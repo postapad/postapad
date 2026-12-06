@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scanNote, type ScannedNote } from "../aggregate";
-import { buildAgenda, buildEntries, monthGrid, shiftMonth } from "./model";
+import { addMonths, buildAgenda, buildEntries, monthGrid, shiftMonth, weekOf } from "./model";
 
 const ctx = { now: Date.parse("2026-12-10T12:00:00Z"), zone: "UTC" };
 const scanned = (id: string, text: string, archived = false): ScannedNote => ({
@@ -58,5 +58,25 @@ describe("month grid", () => {
   it("shifts months across years", () => {
     expect(shiftMonth("2026-12-10", 1)).toBe("2027-01-01");
     expect(shiftMonth("2026-01-31", -1)).toBe("2025-12-01");
+  });
+});
+
+describe("weekOf and addMonths", () => {
+  it("gives the seven days from the first day of the week", () => {
+    expect(weekOf("2026-12-10", 1)).toEqual([
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+    ]);
+    expect(weekOf("2026-12-13", 0)[0]).toBe("2026-12-13");
+  });
+  it("clamps the day of the month", () => {
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonths("2026-12-15", 1)).toBe("2027-01-15");
+    expect(addMonths("2026-01-15", -1)).toBe("2025-12-15");
   });
 });

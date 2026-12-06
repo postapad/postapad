@@ -120,3 +120,34 @@ describe("extractSearchDates", () => {
     expect(extractSearchDates(note("", "hello"))).toEqual([]);
   });
 });
+
+describe("bracketed dated lines and the label set", () => {
+  const note = (fm: string, body: string) =>
+    `---
+id: 01J00000000000000000000000
+${fm}postapad: 1
+---
+${body}
+`;
+  const facts = extractSearchDates(
+    note("", "[긴급] open 📅 2026-12-01\n~~[긴급]~~ shut 📅 2026-12-02\n[zzz] other 📅 2026-12-03"),
+  );
+  const run = (q: string, names?: string[]) =>
+    matchesSearchFilters(
+      parseSearchQuery(q).filters,
+      doc(facts),
+      { now: NOW, zone: "UTC" },
+      names ? new Set(names) : undefined,
+    );
+  it("treats the lines as plain without a label set", () => {
+    expect(facts.every((f) => f.state === "plain")).toBe(true);
+    expect(run("due:overdue")).toBe(false);
+  });
+  it("decides open and done from the label set given when the filter runs", () => {
+    expect(run("due:overdue", ["긴급"])).toBe(true);
+    expect(run("due:2026-12-02", ["긴급"])).toBe(false); // the resolved line is done
+    expect(run("due:2026-12-03", ["긴급"])).toBe(true); // [zzz] is no label: a plain line
+    expect(run("due:overdue", ["zzz"])).toBe(true);
+    expect(run("due:overdue", ["other"])).toBe(false);
+  });
+});

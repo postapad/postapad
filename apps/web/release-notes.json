@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.70.0",
+    "date": "2026-12-06",
+    "en": "Deadlines and the calendar are more complete. Notes with a due date (their own, or an open task on a line) show a due badge in the sidebar, red when overdue, and the sort menu has Due date. The Calendar and Due entries show how many items are overdue. The calendar has a Week view, arrow keys move between days (Page Up/Down change month, Enter opens the day), and you can drag an item to another day to reschedule it (Undo in the toast). The due: and start: search operators now use your label set, so a line with a resolved label no longer counts as open.",
+    "ko": "마감일과 달력이 더 완성되었습니다. 마감일이 있는 노트(노트 자체의 마감일이나 줄의 미완료 할 일)는 사이드바에 마감 배지가 표시되고 기한이 지나면 빨갛게 보이며, 정렬 메뉴에 마감일이 추가되었습니다. 달력과 마감 항목에는 기한이 지난 항목 수가 표시됩니다. 달력에는 주 보기가 생기고, 화살표 키로 날짜를 옮기며(Page Up/Down은 달 이동, Enter는 그날 열기), 항목을 다른 날로 끌어 일정을 바꿀 수 있습니다(알림 메시지에서 실행 취소). due: 와 start: 검색 연산자는 이제 레이블 목록을 사용하므로 해결된 레이블이 있는 줄은 더 이상 미완료로 취급되지 않습니다."
+  },
+  {
     "version": "0.69.1",
     "date": "2026-12-06",
     "en": "Random note in the Notes menu (and the command palette) opens a random note that is not in the trash or archived and is not the one open now. Above the editor, the note's group path is shown as clickable segments; a click opens that group in the sidebar.",

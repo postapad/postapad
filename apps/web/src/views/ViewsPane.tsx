@@ -470,7 +470,7 @@ export function ViewsPane() {
         ) : kind === "split" ? (
           <SplitView />
         ) : kind === "calendar" ? (
-          <CalendarView run={run} />
+          <CalendarView run={run} report={(r) => setMsg(messageFor(r))} />
         ) : kind === "due" ? (
           <DueView run={run} />
         ) : pending && notes.length === 0 ? (

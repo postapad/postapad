@@ -49,7 +49,9 @@ const sortName = (v: NoteSort): string =>
     ? t("settings.sort.modified", "Last modified")
     : v === "created"
       ? t("settings.sort.created", "Created")
-      : t("settings.sort.title", "Title");
+      : v === "due"
+        ? t("settings.sort.due", "Due date")
+        : t("settings.sort.title", "Title");
 const editorName = (v: EditorModeSetting): string =>
   v === "full"
     ? t("settings.editor.full", "WYSIWYG (no Markdown marks)")

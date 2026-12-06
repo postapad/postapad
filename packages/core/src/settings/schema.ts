@@ -17,7 +17,7 @@ export const FONT_SCALE = { min: 0.8, max: 2, default: 1 } as const;
 export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interface size steps
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
-export const NOTE_SORTS = ["modified", "created", "title"] as const; // sidebar order (pinned notes always first)
+export const NOTE_SORTS = ["modified", "created", "title", "due"] as const; // sidebar order (pinned notes always first)
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 /**
  * "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is); "full" = WYSIWYG

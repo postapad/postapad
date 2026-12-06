@@ -4,7 +4,8 @@ import { findDatedItems } from "../content/dates";
 import { markdownBody } from "../content/markdown-body";
 import { isDateOrDateTime } from "../format/constants";
 import { parseNote } from "../format/parse";
-import type { SearchDateFact } from "./parse";
+import { findLabelMatches } from "../content/labels";
+import { LABEL_RE, foldSearch, type SearchDateFact } from "./parse";
 
 /**
  * The note's own `start` / `due` and those of its dated lines that are not done. `labelNames` decides which
@@ -25,11 +26,25 @@ export function extractSearchDates(
     out.push({ kind: "start", time: own.start, state: "note" });
   if (own.due && isDateOrDateTime(own.due)) out.push({ kind: "due", time: own.due, state: "note" });
   if (!mark) return out;
-  for (const item of findDatedItems(markdownBody(note), labelNames)) {
+  const body = markdownBody(note);
+  let guess: ReturnType<typeof findLabelMatches> | null = null;
+  for (const item of findDatedItems(body, labelNames)) {
     if (item.status === "done") continue;
     const state = item.status === "open" ? "open" : "plain";
-    if (item.start?.valid) out.push({ kind: "start", time: item.start.time, state });
-    if (item.due?.valid) out.push({ kind: "due", time: item.due.time, state });
+    let brackets: SearchDateFact["brackets"];
+    if (state === "plain" && item.kind === "line" && item.labels === 0 && body.includes("[")) {
+      // Every `[name]` could be a label: record each with its resolved state, so the label set that is current
+      // when a search runs decides (the index never waits for the definitions to load).
+      guess ??= findLabelMatches(body, [
+        ...new Set([...body.matchAll(LABEL_RE)].map((m) => m[1]!)),
+      ]);
+      const here = guess.filter((m) => m.from >= item.from && m.from < item.to);
+      if (here.length > 0)
+        brackets = here.map((m) => ({ name: foldSearch(m.name.trim()), resolved: m.resolved }));
+    }
+    const extra = brackets ? { brackets } : {};
+    if (item.start?.valid) out.push({ kind: "start", time: item.start.time, state, ...extra });
+    if (item.due?.valid) out.push({ kind: "due", time: item.due.time, state, ...extra });
   }
   return out;
 }

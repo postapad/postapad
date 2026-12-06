@@ -8,6 +8,7 @@ import { MAX_SLOTS, slotLabel } from "./defs";
 import { runLabelInsert, runLabelToggle } from "./run";
 import { setLabelsDialogOpen } from "./ui";
 import { getLabelDefs, startLabels, subscribeLabels } from "./store";
+import { setSearchLabelNames } from "../notes/store";
 
 export const LABELS_MENU = "labels";
 
@@ -60,8 +61,10 @@ export function registerLabelCommands(): void {
 
   // Definitions come from the vault (or settings); keep the active editor's chips in step with them.
   startLabels();
+  setSearchLabelNames(getLabelDefs().map((l) => l.name));
   let last = JSON.stringify(getLabelDefs());
   subscribeLabels(() => {
+    setSearchLabelNames(getLabelDefs().map((l) => l.name));
     const next = JSON.stringify(getLabelDefs());
     if (next === last) return;
     last = next;

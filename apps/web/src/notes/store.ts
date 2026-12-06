@@ -36,12 +36,14 @@ import {
   type StorageBackend,
 } from "@postapad/core";
 import { getSettings, setSettings } from "../settings";
-import type { NoteSort } from "@postapad/core";
+import { todayOf, type NoteSort } from "@postapad/core";
 import { createBackend } from "./backend";
 import { dropLinks, feedLinks, resetLinks, syncEntries } from "./backlinks";
 import {
+  countOverdue,
   countViews,
   entryFromSummary,
+  foldLabelName,
   indexText,
   selectNotes,
   type NoteEntry,
@@ -148,16 +150,44 @@ async function settle(id: string): Promise<void> {
 /** Writes what the editor still holds for a note before an action reads its stored text (history snapshots). */
 export const flushPending = (id: string): Promise<void> => settle(id);
 
+/** The defined label names, folded: a `[name]` on a dated line is a label only when it is in this set. */
+let labelSet: ReadonlySet<string> | undefined;
+export const getSearchLabelNames = (): ReadonlySet<string> | undefined => labelSet;
+/** Tells the list which names are labels (for `due:` / `start:` and the due sort); the list is rebuilt on a change. */
+export function setSearchLabelNames(names: readonly string[]): void {
+  const next = new Set(names.map(foldLabelName));
+  const prev = labelSet;
+  if (prev?.size === next.size && [...next].every((n) => prev.has(n))) return;
+  labelSet = next;
+  publish();
+}
+
 /** The visible list for the current view, query and (persisted) sort. Memoized per state revision. */
 export function visibleNotes(): NoteEntry[] {
   const sort = getSettings().noteSort;
   const key = `${state.revision}|${sort}`;
   if (cache?.key === key) return cache.list;
-  const all = selectNotes(entries.values(), state.view, sort, state.query, state.pinnedOnly);
+  const all = selectNotes(
+    entries.values(),
+    state.view,
+    sort,
+    state.query,
+    state.pinnedOnly,
+    labelSet,
+  );
   const only = state.groupFilter;
   const list = only === null ? all : all.filter((e) => isInGroup(e.group, only));
   cache = { key, list };
   return list;
+}
+let overdueCache: { key: string; n: number } | null = null;
+/** The number of overdue items across the notes (the badge of the Calendar and Due entries). */
+export function overdueCount(): number {
+  const ctx = { now: Date.now() };
+  const key = `${state.revision}|${todayOf(ctx)}`;
+  if (overdueCache?.key !== key)
+    overdueCache = { key, n: countOverdue(entries.values(), labelSet, ctx) };
+  return overdueCache.n;
 }
 export const viewCounts = (): ViewCounts => countViews(entries.values());
 export const allEntries = (): NoteEntry[] => [...entries.values()];

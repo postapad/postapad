@@ -1,9 +1,23 @@
 import { t, useLang } from "../i18n";
 import { runCommand } from "../commands/registry";
+import { overdueCount } from "../notes/store";
+import { useNotes } from "../notes/useNotes";
 
 /** Sidebar section: entry points of the cross-note views. */
 export function ViewsNav() {
   useLang();
+  useNotes();
+  const overdue = overdueCount();
+  const badge = (id: string) =>
+    overdue > 0 ? (
+      <span
+        class="view-badge"
+        data-testid={id}
+        title={t("views.overdueN", "{n} overdue", { n: overdue })}
+      >
+        {t("views.overdueN", "{n} overdue", { n: overdue })}
+      </span>
+    ) : null;
   return (
     <div class="views-nav" role="group" aria-label={t("views.title", "Cross-note views")}>
       <button
@@ -29,6 +43,7 @@ export function ViewsNav() {
         onClick={() => void runCommand("view.calendar")}
       >
         {t("views.calendar", "Calendar")}
+        {badge("overdue-badge-calendar")}
       </button>
       <button
         type="button"
@@ -37,6 +52,7 @@ export function ViewsNav() {
         onClick={() => void runCommand("view.due")}
       >
         {t("views.due", "Due")}
+        {badge("overdue-badge-due")}
       </button>
       <button
         type="button"

@@ -166,6 +166,19 @@ export function monthGrid(day: string, firstDay: number): string[][] {
   return weeks;
 }
 
+/** The seven days of the week holding `day`, starting on `firstDay` (0 = Sunday ... 6 = Saturday). */
+export function weekOf(day: string, firstDay: number): string[] {
+  const lead = (weekdayOf(day) - firstDay + 7) % 7;
+  return Array.from({ length: 7 }, (_, i) => addDays(day, i - lead));
+}
+
+/** `day` moved by `delta` months, keeping the day of the month (clamped to the target month's length). */
+export function addMonths(day: string, delta: number): string {
+  const first = shiftMonth(day, delta);
+  const n = Math.min(Number(day.slice(8)), daysInMonth(first));
+  return `${first.slice(0, 8)}${String(n).padStart(2, "0")}`;
+}
+
 /** The first day of the week for a UI language (0 = Sunday), from the platform's locale data when it has it. */
 export function weekStartOf(lang: string): number {
   try {
