@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.90.0",
+    "date": "2026-12-06",
+    "en": "Desktop app: a large vault on slow storage (a network drive, thousands of notes) can now be opened, because the app no longer gives up while the folder is still being listed. New Help > Open-source licences shows the licences of the program parts inside the desktop app.",
+    "ko": "데스크톱 앱: 느린 저장소(네트워크 드라이브, 수천 개의 노트)에 있는 큰 보관함도 이제 열 수 있습니다. 폴더 목록을 읽는 동안 앱이 더 이상 포기하지 않습니다. 새 도움말 > 오픈소스 라이선스에서 데스크톱 앱 안의 프로그램 부분의 라이선스를 볼 수 있습니다."
+  },
+  {
     "version": "0.89.0",
     "date": "2026-12-06",
     "en": "Desktop app: Labels, Checkboxes, Calendar, Due and the board now read every note of a large vault (hundreds of notes) reliably, retry notes that could not be read and say so when some still fail; saves are no longer held up by those reads. Open Default in new window now opens the default profile.",

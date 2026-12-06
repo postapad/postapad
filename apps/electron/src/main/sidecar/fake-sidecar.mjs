@@ -1,11 +1,13 @@
 // A stand-in for `postapad sidecar` used by the host tests: speaks the line protocol with canned behaviour.
-// FAKE_EXIT_AT_START=<code> exits at once; FAKE_HANG=1 never answers anything; FAKE_OPENING=<n> sends n `opening` frames at start; FAKE_API=<n> changes the reported protocol version.
+// FAKE_EXIT_AT_START=<code> exits at once; FAKE_HANG=1 never answers anything; FAKE_OPENING=<n> sends n `opening` frames at start; FAKE_ALIVE=<n> sends n count-less `opening` frames (total 0) first; FAKE_API=<n> changes the reported protocol version.
 import { createInterface } from "node:readline";
 
 if (process.env.FAKE_EXIT_AT_START) process.exit(Number(process.env.FAKE_EXIT_AT_START));
 
 if (process.env.FAKE_HANG) setInterval(() => undefined, 1000); // alive, silent, ignores a closed stdin
 const out = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
+const alive = Number(process.env.FAKE_ALIVE ?? 0);
+for (let i = 0; i < alive; i++) out({ t: "opening", done: 0, total: 0 });
 const opening = Number(process.env.FAKE_OPENING ?? 0);
 for (let i = 1; i <= opening; i++) out({ t: "opening", done: i, total: opening });
 const limits = {

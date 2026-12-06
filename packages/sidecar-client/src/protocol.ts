@@ -260,7 +260,11 @@ export type SidecarFrame =
       readonly handled: number;
       readonly total: number;
     }
-  /** Only before the first `$hello` answer: `done` of `total` files of the vault are accounted for. */
+  /**
+   * Only before the first `$hello` answer: `done` of `total` files of the vault are accounted for.
+   * `total` 0 is a liveness frame: the open is still working (trash pass, stat walk, index load) and
+   * there is no count yet.
+   */
   | { readonly t: "opening"; readonly done: number; readonly total: number }
   | {
       readonly t: "status";

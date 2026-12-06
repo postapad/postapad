@@ -97,3 +97,12 @@
   margin: 6px 0 0;
   font-size: 0.9em;
 }
+
+.licenses-text {
+  max-height: 50vh;
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 0.8em;
+  user-select: text;
+}

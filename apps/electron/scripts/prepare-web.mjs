@@ -1,6 +1,7 @@
 // Copies the built web app (apps/web/dist) into dist/web and writes files.json, the list of every path the
 // app:// handler may serve. Not copied: sw.js (no service worker in the desktop app), CNAME, source maps.
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -70,6 +71,24 @@ function walk(dir) {
   }
 }
 walk(source);
+
+// Licence notices of the Rust crates in the sidecar binary. The installer ships the file as a resource
+// (resources/licenses/rust-licenses.txt) and the web app shows it in Help > Open-source licences.
+const notices = join(here, "..", "dist", "notices", "rust-licenses.txt");
+const gen = spawnSync(
+  process.execPath,
+  [join(here, "..", "..", "..", "scripts", "rust-notices.mjs"), "--out", notices],
+  { stdio: "inherit" },
+);
+if (gen.status !== 0) {
+  console.error("could not generate the Rust licence notices (is cargo on PATH?)");
+  process.exit(1);
+}
+cpSync(notices, join(target, "rust-licenses.txt"));
+files.push({
+  path: "rust-licenses.txt",
+  sha256: createHash("sha256").update(readFileSync(notices)).digest("hex"),
+});
 files.sort((a, b) => a.path.localeCompare(b.path));
 writeFileSync(join(target, "files.json"), JSON.stringify(files));
 console.log(`web: ${files.length} files`);

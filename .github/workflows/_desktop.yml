@@ -31,6 +31,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: cargo build --release --locked -p postapad-cli
+      # Every Rust crate in the sidecar binary must have a licence notice (shipped with the installer).
+      - run: node scripts/rust-notices.mjs --check
       # The end-to-end build has the test hook compiled in (inert unless a test switches it on); the installer step rebuilds the web app without it.
       - run: npm run build -w @postapad/web
         env:

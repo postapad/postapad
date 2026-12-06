@@ -28,8 +28,8 @@ use crate::fsops::{
     system_time_ms, token, touch_now,
 };
 use crate::scan::{
-    Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan, scan_forced,
-    scan_with_progress, vault_file_rev,
+    BEAT_EVERY, Beat, Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan,
+    scan_forced, scan_with_progress, vault_file_rev,
 };
 use crate::sha256::sha256;
 use crate::watch::watched_path;
@@ -258,6 +258,10 @@ impl FolderVault {
             },
             limits: Limits::standard(),
         };
+        // Loading the index reads a file that grows with the vault, and recovery can take a while on
+        // slow storage: report that the open is alive around both.
+        let mut beat = Beat::new(BEAT_EVERY);
+        beat.tick(progress);
         let index_file = options.cache_dir.map(|d| scan_index::index_path(&d, &root));
         if !read_only {
             // An index kept inside the vault by an earlier version would be synced to other
@@ -267,6 +271,7 @@ impl FolderVault {
         let prev = index_file
             .as_deref()
             .map_or_else(HashMap::new, scan_index::load);
+        beat.tick(progress);
         let mut v = FolderVault {
             index: scan_index::Saver::new(index_file),
             index_fp: scan_index::fingerprint(&prev),

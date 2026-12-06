@@ -1602,3 +1602,59 @@ fn an_entry_read_inside_the_unreliable_window_of_its_own_read_is_not_persisted()
     assert!(loaded.contains_key(&id(2)));
     assert!(!loaded.contains_key(&id(1)));
 }
+
+#[test]
+fn slow_walk_still_reports_liveness_before_the_total_is_known() {
+    use std::collections::{HashMap, HashSet};
+    use std::time::Duration;
+    let t = Temp::new();
+    for n in 1..=20 {
+        old_note(&t, n, "body");
+    }
+    for g in ["a", "b", "c"] {
+        fs::create_dir_all(t.path().join(g)).unwrap();
+    }
+    let mut calls: Vec<(u64, u64)> = Vec::new();
+    // The consumer is slow (as a walk over slow storage is): every report takes a few ms, and the
+    // liveness interval is shorter than that, so every entry of the walk reports.
+    crate::scan::scan_with_progress_beat(
+        t.path(),
+        &HashMap::new(),
+        &HashSet::new(),
+        &mut |d, n| {
+            std::thread::sleep(Duration::from_millis(3));
+            calls.push((d, n));
+        },
+        Duration::ZERO,
+    )
+    .unwrap();
+    let first_count = calls
+        .iter()
+        .position(|c| c.1 > 0)
+        .expect("a counted report");
+    assert!(
+        first_count >= 3,
+        "liveness frames come before the counts: {first_count}"
+    );
+    assert!(calls[..first_count].iter().all(|c| *c == (0, 0)));
+    assert_eq!(*calls.last().unwrap(), (20, 20));
+}
+
+#[test]
+fn a_fast_open_sends_no_liveness_frames() {
+    let t = Temp::new();
+    for n in 1..=10 {
+        old_note(&t, n, "body");
+    }
+    let mut calls: Vec<(u64, u64)> = Vec::new();
+    drop(
+        FolderVault::open_with_progress(t.path(), OpenOptions::default(), &mut |d, n| {
+            calls.push((d, n));
+        })
+        .unwrap(),
+    );
+    assert!(
+        calls.iter().all(|c| c.1 > 0),
+        "no count-less frame: {calls:?}"
+    );
+}

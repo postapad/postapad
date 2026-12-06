@@ -13,7 +13,8 @@ use serde_json::json;
 
 const EXIT_VAULT: u8 = 3;
 const EXIT_LOCKED: u8 = 4;
-/// Fewer files than this to read opens quickly enough that no progress is announced.
+/// Fewer files than this to read opens quickly enough that no counted progress is announced
+/// (liveness frames are independent of this).
 const OPENING_MIN_READS: u64 = 64;
 
 struct Args {
@@ -84,10 +85,12 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let args = parse(args)?;
     let log = Logger::stderr(args.level);
     // Opening takes the vault lock, recovers leftover temporary files and scans the folder. While
-    // many files have to be read, `opening` frames tell the host how far it is.
+    // many files have to be read, `opening` frames tell the host how far it is. A report without a
+    // count (`total == 0`) says only that the open is alive; the vault rate-limits those, they always
+    // go out, and the host does not show them.
     let mut announced = false;
     let mut report = |done: u64, total: u64| {
-        if !announced && total.saturating_sub(done) < OPENING_MIN_READS {
+        if total > 0 && !announced && total.saturating_sub(done) < OPENING_MIN_READS {
             return;
         }
         announced = true;

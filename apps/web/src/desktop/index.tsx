@@ -6,6 +6,7 @@ import { DesktopBanner } from "./Banner";
 import { registerDesktopCommands } from "./commands";
 import { listenForOpenedFiles } from "./open-files";
 import { CheckVaultDialog } from "./CheckVaultDialog";
+import { LicensesDialog } from "./LicensesDialog";
 import { mountOpeningBar } from "./OpeningBar";
 import { listenForOpening } from "./opening";
 import { startDesktopUpdates } from "./update";
@@ -31,6 +32,7 @@ export function startDesktopUi(api: DesktopApi, ready: Promise<unknown>): void {
       <DesktopBanner />
       <VaultDialog api={api} />
       <CheckVaultDialog />
+      <LicensesDialog />
     </>,
     mount,
   );

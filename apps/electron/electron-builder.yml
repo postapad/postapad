@@ -15,6 +15,9 @@ files:
 extraResources:
   - from: ../../target/release/postapad.exe
     to: bin/postapad.exe
+  # Licence notices of the Rust crates in that binary (written by build:web).
+  - from: dist/notices/rust-licenses.txt
+    to: licenses/rust-licenses.txt
 electronFuses:
   runAsNode: false
   enableCookieEncryption: true

@@ -209,6 +209,19 @@ describe("sidecar host", () => {
     expect(await err).toMatchObject({ reason: "timeout" });
   });
 
+  it("restarts the handshake wait with count-less frames and does not forward them", async () => {
+    const r = rig({ FAKE_HANG: "1", FAKE_ALIVE: "3" });
+    const started = r.host.start("/v", false);
+    const err = started.catch((e: unknown) => e);
+    await vi.waitFor(() => {
+      expect(r.handshakes.length).toBe(4);
+    });
+    expect(r.handshakes.map((h) => h.cancelled)).toEqual([true, true, true, false]);
+    expect(r.openings).toEqual([]);
+    r.handshakes[3]!.fn();
+    expect(await err).toMatchObject({ reason: "timeout" });
+  });
+
   it("tells the windows the link is dead when it stops for good", async () => {
     const r = rig();
     await r.host.start("/v", false);

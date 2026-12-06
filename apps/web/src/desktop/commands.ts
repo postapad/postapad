@@ -8,6 +8,7 @@ import { setVaultDialogOpen } from "./dialog-state";
 import { WINDOW_MENU } from "../windows/commands";
 import { runVaultCheck } from "./check-vault";
 import { changeVault } from "./vaults";
+import { openLicenses } from "./licenses-state";
 
 /** File-menu entries of the desktop app: open a vault folder, show it in the file manager, switch vault. */
 export function registerDesktopCommands(api: DesktopApi): void {
@@ -54,6 +55,11 @@ export function registerDesktopCommands(api: DesktopApi): void {
       t("cmd.file.checkVault.hint", "Read every note file and list anything that looks wrong"),
     run: () => runVaultCheck(),
   });
+  registerCommand({
+    id: "help.licenses",
+    title: () => t("cmd.help.licenses", "Open-source licences…"),
+    run: () => void openLicenses(),
+  });
   let onTop = false;
   api.window.isAlwaysOnTop().then(
     (v) => (onTop = v),
@@ -74,5 +80,6 @@ export function registerDesktopCommands(api: DesktopApi): void {
     "file.reveal",
     "file.checkVault",
   ]);
+  registerMenuItems(MENU.help, ["help.licenses"]);
   registerMenuItems(WINDOW_MENU, ["window.keepOnTop"]);
 }

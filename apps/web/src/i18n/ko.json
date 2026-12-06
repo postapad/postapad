@@ -908,5 +908,11 @@
   "profile.toast.created": "프로필을 만들었습니다.",
   "profile.toast.deleted": "프로필을 완전히 삭제했습니다.",
   "profile.toast.trashed": "프로필을 휴지통으로 옮겼습니다. 노트는 그대로 있습니다.",
-  "profile.trash": "휴지통으로 이동"
+  "profile.trash": "휴지통으로 이동",
+  "cmd.help.licenses": "오픈소스 라이선스…",
+  "desktop.licenses.close": "닫기",
+  "desktop.licenses.failed": "라이선스 고지를 불러오지 못했습니다.",
+  "desktop.licenses.intro": "데스크톱 앱의 프로그램 부분(사이드카 안의 Rust 크레이트)과 그 라이선스입니다.",
+  "desktop.licenses.loading": "불러오는 중…",
+  "desktop.licenses.title": "오픈소스 라이선스"
 }

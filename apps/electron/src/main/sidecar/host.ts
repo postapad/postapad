@@ -484,8 +484,10 @@ export class SidecarHost {
         return;
       }
       case "opening":
+        // Any `opening` frame is a sign of life. A frame without a count (`total` 0) only says the
+        // sidecar is still working, so it re-arms the timer and is not shown.
         this.onOpeningFrame?.();
-        this.ports.opening(frame.done, frame.total);
+        if (frame.total > 0) this.ports.opening(frame.done, frame.total);
         return;
       case "evt":
       case "status":

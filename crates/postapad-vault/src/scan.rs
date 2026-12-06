@@ -326,13 +326,42 @@ pub(crate) fn scan_forced(
     prev: &HashMap<String, Entry>,
     forced: &HashSet<String>,
 ) -> VResult<Scan> {
-    scan_with_progress(root, prev, forced, &mut |_, _| {})
+    scan_with_progress_beat(root, prev, forced, &mut |_, _| {}, BEAT_EVERY)
 }
+
+/// Rate limiter for liveness reports: `(0, 0)` means "still working, no count yet". Every phase
+/// whose cost grows with the vault (trash pass, stat walk, index load) calls `tick` often; a report
+/// goes out at most once per `every`, so a fast open sends none.
+pub(crate) struct Beat {
+    last: std::time::Instant,
+    every: std::time::Duration,
+}
+
+impl Beat {
+    pub(crate) fn new(every: std::time::Duration) -> Self {
+        Self {
+            last: std::time::Instant::now(),
+            every,
+        }
+    }
+
+    pub(crate) fn tick(&mut self, progress: &mut dyn FnMut(u64, u64)) {
+        if self.last.elapsed() >= self.every {
+            self.last = std::time::Instant::now();
+            progress(0, 0);
+        }
+    }
+}
+
+/// How often a phase without a count reports that it is alive.
+pub(crate) const BEAT_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Reports `(files_done, files_total)` while a scan reads files. The total is the number of note
 /// files found by the stat pass and is known before the first read; files reused from the cache
 /// count as done at once. Calls are rate-limited (about every 100 ms or every 1 %), the first call
-/// carries the total with the reused count, and the last call has `done == total`.
+/// carries the total with the reused count, and the last call has `done == total`. Before the
+/// total is known (trash pass, stat walk) the callback gets `(0, 0)` about once a second, so a
+/// caller can tell that the scan is alive; such a call carries no count.
 pub type ScanProgress<'a> = &'a mut dyn FnMut(u64, u64);
 
 struct Throttle {
@@ -343,6 +372,10 @@ struct Throttle {
 
 impl Throttle {
     fn report(&mut self, done: u64, force: bool, progress: &mut dyn FnMut(u64, u64)) {
+        // `(0, 0)` is reserved for liveness reports, so an empty vault reports nothing.
+        if self.total == 0 {
+            return;
+        }
         let step = (self.total / 100).max(1);
         if force
             || self.last.elapsed() >= std::time::Duration::from_millis(100)
@@ -362,6 +395,18 @@ pub(crate) fn scan_with_progress(
     forced: &HashSet<String>,
     progress: ScanProgress<'_>,
 ) -> VResult<Scan> {
+    scan_with_progress_beat(root, prev, forced, progress, BEAT_EVERY)
+}
+
+/// [`scan_with_progress`] with an explicit liveness interval (tests use a tiny one).
+pub(crate) fn scan_with_progress_beat(
+    root: &Path,
+    prev: &HashMap<String, Entry>,
+    forced: &HashSet<String>,
+    progress: ScanProgress<'_>,
+    beat_every: std::time::Duration,
+) -> VResult<Scan> {
+    let mut beat = Beat::new(beat_every);
     let prev_by_path: HashMap<String, &Entry> = prev.values().map(|e| (e.rel_path(), e)).collect();
     let mut notes: HashMap<String, Entry> = HashMap::new();
     let mut foreign: Vec<ForeignFile> = Vec::new();
@@ -383,6 +428,7 @@ pub(crate) fn scan_with_progress(
                 continue;
             }
             let id = dir_name.to_uppercase();
+            beat.tick(progress);
             if let Some(e) = read_trashed(&item.path(), &id) {
                 notes.insert(id, e);
                 checked += 1;
@@ -395,7 +441,9 @@ pub(crate) fn scan_with_progress(
     let mut stack: Vec<(std::path::PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, group)) = stack.pop() {
         let rd = fs::read_dir(&dir).map_err(|e| map_io(&e))?;
+        beat.tick(progress);
         for item in rd.flatten() {
+            beat.tick(progress);
             let Ok(name) = item.file_name().into_string() else {
                 continue;
             };
