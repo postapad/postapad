@@ -122,7 +122,12 @@ test.describe("calendar", () => {
     await expect(page.getByTestId("cal-day-list").getByTestId("cal-open")).toBeFocused();
   });
 
-  test("dragging an item to another day moves its due, and Undo puts it back", async ({ page }) => {
+  test("dragging an item to another day moves its due, and Undo puts it back", async ({
+    page,
+    browserName,
+  }) => {
+    // Playwright's WebKit does not run the native drag-and-drop sequence (same as the group tree drag spec).
+    test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
     const from = page
       .locator(`[data-testid=cal-day][data-day="${day(0)}"]`)
       .getByTestId("cal-item");
