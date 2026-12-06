@@ -117,10 +117,12 @@ export function Shell() {
         )}
         <main class="editor-pane" data-testid="editor-pane">
           <ViewBar />
-          <div class="editor-stage">
-            <EditorPane />
+          <div class="editor-split">
+            <div class="editor-stage">
+              <EditorPane />
+              <BoardPane />
+            </div>
             <ViewsPane />
-            <BoardPane />
           </div>
         </main>
         <PropertiesPanel />

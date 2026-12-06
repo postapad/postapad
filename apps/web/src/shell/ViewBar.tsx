@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { runCommand } from "../commands/registry";
-import { IconButton } from "../icons/IconButton";
 import { overdueCount } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
 import { closeViews, getOpenView, subscribeViews, type ViewKind } from "../views/store";
@@ -22,8 +21,7 @@ const MORE_W = 40; // the "more" button plus its gap
 const GAP = 2;
 
 /**
- * Sub-navigation at the top of the main pane: one tab per cross-note view (the open one is selected) and, while
- * a view is open, its close button. Tabs that do not fit move into a "more" menu; nothing is ever clipped.
+ * Sub-navigation at the top of the main pane: one tab per cross-note view (the open one is selected) (the open one is selected; clicking it again closes the panel). Tabs that do not fit move into a "more" menu; nothing is ever clipped.
  */
 export function ViewBar() {
   useLang();
@@ -45,8 +43,7 @@ export function ViewBar() {
     const bar = barRef.current;
     const list = listRef.current;
     if (!bar || !list) return;
-    const closeW = bar.querySelector<HTMLElement>(".viewbar-close")?.offsetWidth ?? 0;
-    const room = bar.clientWidth - closeW - (closeW > 0 ? 8 : 0);
+    const room = bar.clientWidth;
     const widths = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(
       (el) => el.offsetWidth,
     );
@@ -89,7 +86,9 @@ export function ViewBar() {
 
   const go = (kind: ViewKind) => {
     setMore(false);
-    void runCommand(`view.${kind}`);
+    if (getOpenView() === kind)
+      closeViews(); // the active tab again closes the panel
+    else void runCommand(`view.${kind}`);
   };
   const hidden = TABS.slice(fit);
   const activeHidden = hidden.some((tab) => tab.kind === open);
@@ -209,15 +208,6 @@ export function ViewBar() {
             </div>
           )}
         </div>
-      )}
-      {open !== null && (
-        <IconButton
-          icon="close"
-          class="viewbar-close"
-          label={t("views.close", "Close view")}
-          data-testid="views-close"
-          onClick={closeViews}
-        />
       )}
     </div>
   );

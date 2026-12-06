@@ -89,7 +89,7 @@ test.describe("links view", () => {
     await page.getByRole("menuitem", { name: /link maintenance/i }).click();
     await expect(page.getByTestId("links-view")).toBeVisible();
     await expect(page.getByTestId("links-wanted-empty")).toBeVisible();
-    await page.getByTestId("views-close").click();
+    await page.getByTestId("views-x").click();
     await expect(page.getByTestId("links-view")).toHaveCount(0);
 
     const mod = (await page.evaluate(() => /Mac/i.test(navigator.platform))) ? "Meta" : "Control";
