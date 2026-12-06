@@ -37,6 +37,8 @@ export interface HostOptions {
   bin: string;
   cwd?: string;
   env: NodeJS.ProcessEnv;
+  /** Absolute folder for the sidecar's device-local scan cache (`--cache-dir`); outside every vault. */
+  cacheDir?: string;
   now?: () => number;
   /**
    * How long the first `$hello` may stay without any sign of progress (the start, or the last `opening`
@@ -313,7 +315,13 @@ export class SidecarHost {
 
   private async launch(): Promise<void> {
     const gen = ++this.gen;
-    const args = ["sidecar", "--vault", this.root, ...(this.create ? ["--create"] : [])];
+    const args = [
+      "sidecar",
+      "--vault",
+      this.root,
+      ...(this.create ? ["--create"] : []),
+      ...(this.opts.cacheDir ? ["--cache-dir", this.opts.cacheDir] : []),
+    ];
     const proc = this.spawnFn(this.opts.bin, args, {
       shell: false,
       windowsHide: true,

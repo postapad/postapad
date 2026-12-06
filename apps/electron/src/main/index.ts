@@ -107,6 +107,8 @@ function start(): void {
       bin: binary,
       cwd: app.isPackaged ? process.resourcesPath : dirname(binary),
       env: minimalEnv(process.env, process.platform),
+      // Device-local scan cache, outside every vault; each test run has its own userData.
+      cacheDir: join(userData, "vault-cache"),
     },
     ports: {
       frame: (windowId, frame) => {

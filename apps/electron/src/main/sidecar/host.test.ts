@@ -15,10 +15,13 @@ interface Rig {
   /** The handshake timeout timers, kept apart from backoff and quit-grace timers. */
   handshakes: { fn: () => void; ms: number; cancelled: boolean }[];
   openings: [number, number][];
+  /** The arguments of every sidecar spawn. */
+  spawned: string[][];
   waitFor(windowId: number, pred: (f: Record<string, unknown>) => boolean): Promise<void>;
 }
 
-function rig(extraEnv: Record<string, string> = {}): Rig {
+function rig(extraEnv: Record<string, string> = {}, cacheDir?: string): Rig {
+  const spawned: string[][] = [];
   const frames = new Map<number, Record<string, unknown>[]>();
   const waiters: (() => void)[] = [];
   const fatals: FatalReason[] = [];
@@ -42,6 +45,7 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
     {
       bin: "unused",
       env: { ...process.env, ...extraEnv },
+      cacheDir,
       setTimer: (fn, ms) => {
         if (ms === 60_000) {
           const h = { fn, ms, cancelled: false };
@@ -53,8 +57,10 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
         timers.push({ fn, ms });
         return () => undefined;
       },
-      spawnFn: (_bin, args, o) =>
-        spawn(process.execPath, [fake, ...args], o) as ReturnType<typeof spawn> as never,
+      spawnFn: (_bin, args, o) => {
+        spawned.push(args);
+        return spawn(process.execPath, [fake, ...args], o) as ReturnType<typeof spawn> as never;
+      },
     },
     ports,
   );
@@ -67,7 +73,7 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
       await new Promise<void>((r) => waiters.push(r));
     }
   };
-  return { host, frames, fatals, timers, handshakes, openings, waitFor };
+  return { host, frames, fatals, timers, handshakes, openings, spawned, waitFor };
 }
 
 const isRes = (id: number) => (f: Record<string, unknown>) => f.t === "res" && f.id === id;
@@ -220,6 +226,14 @@ describe("sidecar host", () => {
     expect(r.openings).toEqual([]);
     r.handshakes[3]!.fn();
     expect(await err).toMatchObject({ reason: "timeout" });
+  });
+
+  it("passes the cache folder to the sidecar", async () => {
+    const r = rig({}, "/user/data/vault-cache");
+    await r.host.start("/v", false);
+    expect(r.spawned).toEqual([
+      ["sidecar", "--vault", "/v", "--cache-dir", "/user/data/vault-cache"],
+    ]);
   });
 
   it("tells the windows the link is dead when it stops for good", async () => {
