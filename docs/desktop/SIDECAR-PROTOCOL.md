@@ -291,7 +291,7 @@ Host (Electron main) duties, in this order:
 2. Send `{"t":"link","state":"down","epoch":n}` to every window (host frame, see ELECTRON-SECURITY.md). Windows show the read-only banner; unsaved text stays in the app's existing pending-save mirror.
 3. Restart with backoff 1, 2, 4, 8, 16, 30, 30 … s. After 5 crashes within 10 minutes stop and show an error dialog with the log folder. Exit codes 2, 3, 4 are not restarted (section 2.1).
 4. After a successful `$hello`, re-open the same connection numbers and send `{"t":"link","state":"up","epoch":n+1}`.
-5. When the host stops for good (step 3, a protocol mismatch), send `{"t":"link","state":"dead","epoch":n}`. Nothing follows: the client fails every request and every wait for a restart with `unavailable`. The first `$hello` of a start must arrive within 20 s; otherwise the host kills the process and the start fails (the app offers Retry / Choose another folder / Quit).
+5. When the host stops for good (step 3, a protocol mismatch), send `{"t":"link","state":"dead","epoch":n}`. Nothing follows: the client fails every request and every wait for a restart with `unavailable`. The first `$hello` of a start must arrive within 20 s of the sidecar reporting on stderr that the vault is open (`sidecar started`; opening scans the folder, so its duration grows with the vault, and only a 10 min cap applies until then); otherwise the host kills the process and the start fails (the app offers Retry / Choose another folder / Quit).
 
 Client duties:
 

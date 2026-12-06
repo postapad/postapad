@@ -36,7 +36,7 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
       bin: "unused",
       env: { ...process.env, ...extraEnv },
       setTimer: (fn, ms) => {
-        (ms === 20_000 ? handshakes : timers).push({ fn, ms });
+        (ms === 20_000 || ms === 600_000 ? handshakes : timers).push({ fn, ms });
         return () => undefined;
       },
       spawnFn: (_bin, args, o) =>

@@ -60,11 +60,14 @@ interface Pending {
   id: number;
   conn: number;
   method: string;
+  at: number;
 }
 
 const STDERR_MAX = 4096;
 const QUIT_GRACE_MS = 5000;
 const HANDSHAKE_MS = 20_000;
+const OPEN_MS = 600_000;
+const SLOW_REQUEST_MS = 250;
 const PING_AFTER_MS = 60_000;
 const DEAD_AFTER_MS = 30_000;
 
@@ -97,6 +100,7 @@ export function errorFrame(
 
 export class SidecarHost {
   private readonly now: () => number;
+  private onVaultOpen: (() => void) | null = null;
   private readonly setTimer: (fn: () => void, ms: number) => () => void;
   private readonly spawnFn: NonNullable<HostOptions["spawnFn"]>;
   private readonly policy = new RestartPolicy();
@@ -223,7 +227,7 @@ export class SidecarHost {
     const wire = this.nextWire++;
     mine.set(req.id, wire);
     this.byWindow.set(windowId, mine);
-    this.pending.set(wire, { windowId, id: req.id, conn, method: req.method });
+    this.pending.set(wire, { windowId, id: req.id, conn, method: req.method, at: this.now() });
     this.write(
       encodeRequest({
         id: wire,
@@ -349,7 +353,9 @@ export class SidecarHost {
     });
     this.ports.log.info("sidecar-spawned", {});
 
+    const t0 = this.now();
     const hello = (await this.handshake(gen, proc)) as HelloResult;
+    this.ports.log.info("sidecar-hello", { ms: this.now() - t0 });
     if (hello.sidecarApi < SIDECAR_API || hello.sidecarApi > SIDECAR_API) {
       this.ports.log.error("sidecar-api-mismatch", { api: hello.sidecarApi });
       this.state = "stopped";
@@ -372,7 +378,7 @@ export class SidecarHost {
   private async handshake(gen: number, proc: ChildProcessWithoutNullStreams): Promise<unknown> {
     let cancel: () => void = () => undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
-      cancel = this.setTimer(() => {
+      const fire = (): void => {
         if (gen !== this.gen) return;
         this.ports.log.error("sidecar-handshake-timeout", {});
         this.gen += 1; // later events of this process are ignored
@@ -384,7 +390,17 @@ export class SidecarHost {
         }
         reject(new StartError("timeout")); // settles the race before failAll rejects the hello
         this.failAll();
-      }, this.opts.handshakeMs ?? HANDSHAKE_MS);
+      };
+      // The sidecar opens (scans) the vault before it reads its first request, so the wait for the
+      // hello is counted from the moment it reports that the vault is open; until then only a
+      // generous cap applies, so a large vault cannot make the handshake time out.
+      const wait = this.opts.handshakeMs ?? HANDSHAKE_MS;
+      cancel = this.setTimer(fire, this.opts.handshakeMs ?? OPEN_MS);
+      this.onVaultOpen = () => {
+        this.onVaultOpen = null;
+        cancel();
+        cancel = this.setTimer(fire, wait);
+      };
     });
     try {
       return await Promise.race([
@@ -395,6 +411,7 @@ export class SidecarHost {
         timeout,
       ]);
     } finally {
+      this.onVaultOpen = null;
       cancel();
     }
   }
@@ -408,6 +425,7 @@ export class SidecarHost {
       const v = JSON.parse(line) as { level?: unknown; msg?: unknown };
       if (typeof v.level === "string" && typeof v.msg === "string") {
         const fields = { level: v.level.slice(0, 8), msg: v.msg.slice(0, 200) };
+        if (v.msg === "sidecar started") this.onVaultOpen?.();
         if (v.level === "error" || v.level === "warn") this.ports.log.error("sidecar-log", fields);
         else this.ports.log.info("sidecar-log", fields);
         return;
@@ -426,11 +444,11 @@ export class SidecarHost {
     }
     this.lastFrameAt = this.now();
     this.pingSentAt = null;
-    this.route(frame);
+    this.route(frame, line);
   }
 
   /** Frames are handled synchronously in stdout order, so every window sees them in sidecar order. */
-  private route(frame: SidecarFrame): void {
+  private route(frame: SidecarFrame, line: string): void {
     switch (frame.t) {
       case "res": {
         if (frame.id === null) {
@@ -450,6 +468,10 @@ export class SidecarHost {
         if (!p) return; // its window is gone
         this.pending.delete(frame.id);
         this.byWindow.get(p.windowId)?.delete(p.id);
+        const ms = this.now() - p.at;
+        if (ms >= SLOW_REQUEST_MS) {
+          this.ports.log.info("sidecar-slow-request", { method: p.method, ms, len: line.length });
+        }
         this.ports.frame(p.windowId, { ...frame, id: p.id, conn: p.conn } as unknown);
         return;
       }

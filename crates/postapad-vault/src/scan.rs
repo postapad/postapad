@@ -222,6 +222,69 @@ struct Candidate {
     entry: Entry,
 }
 
+/// A note file that has to be read during a scan.
+struct ReadJob {
+    path: std::path::PathBuf,
+    rel: String,
+    group: String,
+    name: String,
+    size: u64,
+    mtime: i64,
+    bad_location: bool,
+}
+
+enum ReadOut {
+    Note(Box<Entry>),
+    Foreign(ForeignFile),
+}
+
+fn read_one(j: &ReadJob) -> Option<ReadOut> {
+    let bytes = fs::read(&j.path).ok()?;
+    let facts = facts_of(&bytes);
+    let reason = if j.size > MAX_NOTE_BYTES as u64 {
+        Some(ForeignReason::TooLarge)
+    } else if j.bad_location {
+        Some(ForeignReason::InvalidLocation)
+    } else if let Class::Foreign(r) = facts.class {
+        Some(r)
+    } else {
+        None
+    };
+    match (reason, &facts.text_id) {
+        (None, Some(id)) => Some(ReadOut::Note(Box::new(Entry::from_bytes(
+            id,
+            &j.group,
+            &j.name,
+            None,
+            &bytes,
+            facts.clone(),
+            j.mtime,
+        )))),
+        (Some(r), _) => Some(ReadOut::Foreign(foreign_file(
+            &j.rel, r, &bytes, &facts, j.mtime,
+        ))),
+        (None, None) => None,
+    }
+}
+
+fn read_parallel(jobs: &[ReadJob]) -> Vec<ReadOut> {
+    const THREADS: usize = 32;
+    if jobs.len() < 64 {
+        return jobs.iter().filter_map(read_one).collect();
+    }
+    let chunk = jobs.len().div_ceil(THREADS);
+    std::thread::scope(|s| {
+        let handles: Vec<_> = jobs
+            .chunks(chunk)
+            .map(|c| s.spawn(move || c.iter().filter_map(read_one).collect::<Vec<_>>()))
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    })
+}
+
 /// Reads the whole vault. `prev` lets unchanged files (same path, size and modification time) be
 /// reused without reading them again.
 pub(crate) fn scan(root: &Path, prev: &HashMap<String, Entry>) -> VResult<Scan> {
@@ -277,6 +340,7 @@ pub(crate) fn scan_forced(
         }
     }
     let mut cands: Vec<Candidate> = Vec::new();
+    let mut reads: Vec<ReadJob> = Vec::new();
     let mut invalid_location: HashSet<String> = HashSet::new();
     let mut stack: Vec<(std::path::PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, group)) = stack.pop() {
@@ -332,36 +396,24 @@ pub(crate) fn scan_forced(
                     });
                     continue;
                 }
-                let Ok(bytes) = fs::read(item.path()) else {
-                    continue;
-                };
-                let facts = facts_of(&bytes);
-                let reason = if size > MAX_NOTE_BYTES as u64 {
-                    Some(ForeignReason::TooLarge)
-                } else if bad_location {
-                    Some(ForeignReason::InvalidLocation)
-                } else if let Class::Foreign(r) = facts.class {
-                    Some(r)
-                } else {
-                    None
-                };
-                match (reason, &facts.text_id) {
-                    (None, Some(id)) => {
-                        let e = Entry::from_bytes(
-                            id,
-                            &group,
-                            &name,
-                            None,
-                            &bytes,
-                            facts.clone(),
-                            mtime,
-                        );
-                        cands.push(Candidate { entry: e });
-                    }
-                    (Some(r), _) => foreign.push(foreign_file(&rel, r, &bytes, &facts, mtime)),
-                    (None, None) => {}
-                }
+                reads.push(ReadJob {
+                    path: item.path(),
+                    rel,
+                    group: group.clone(),
+                    name,
+                    size,
+                    mtime,
+                    bad_location,
+                });
             }
+        }
+    }
+    // The reads are the cost of a cold scan (every file is opened and hashed, and the system may
+    // inspect each new file), so they run on several threads.
+    for out in read_parallel(&reads) {
+        match out {
+            ReadOut::Note(e) => cands.push(Candidate { entry: *e }),
+            ReadOut::Foreign(f) => foreign.push(f),
         }
     }
 
