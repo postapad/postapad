@@ -88,17 +88,32 @@ async function start(userData: string, vault: string, problems: string[]): Promi
       );
     });
   };
-  await page.waitForLoadState("load");
+  // The first document has rendered its sidebar (the app-ready signal before the test hook is switched on).
+  // Reload only after that, so the reload never cuts into the app's own boot.
+  await page.getByTestId("new-note").waitFor({ state: "visible", timeout: 30_000 });
   await page.addInitScript(init);
-  await page.reload();
+  await reloadOnce(page);
+  await appReady(page);
+  return { app, page };
+}
+
+/** The app-ready signal: the test hook and the editor handle exist in the page. */
+async function appReady(page: Page): Promise<void> {
   await page.waitForFunction(
     () => "__postapadTest" in globalThis && "__postapadEditor" in window,
     undefined,
-    {
-      timeout: 30_000,
-    },
+    { timeout: 30_000 },
   );
-  return { app, page };
+}
+
+/** Reloads the page; retries once, and only when the reload was aborted (net::ERR_ABORTED). */
+async function reloadOnce(page: Page): Promise<void> {
+  try {
+    await page.reload({ waitUntil: "load" });
+  } catch (err) {
+    if (!String(err).includes("ERR_ABORTED")) throw err;
+    await page.reload({ waitUntil: "load" });
+  }
 }
 
 export const test = base.extend<{ desktop: Desktop }>({
