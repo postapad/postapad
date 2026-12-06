@@ -35,6 +35,7 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
   const [mode, setMode] = useState<Mode>("month");
   const gridRef = useRef<HTMLDivElement>(null);
   const focusPick = useRef(false);
+  const focusOpen = useRef(false);
   const [dropDay, setDropDay] = useState<string | null>(null);
   const ctx = { now: Date.now() };
   const today = todayOf(ctx);
@@ -84,12 +85,23 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
     focusPick.current = false;
     gridRef.current?.querySelector<HTMLElement>('[data-testid="cal-pick"][tabindex="0"]')?.focus();
   });
+  // Enter on a day moves focus into its list; when the list is not rendered yet, it happens once it is.
+  useLayoutEffect(() => {
+    if (!focusOpen.current) return;
+    const first = document.querySelector<HTMLElement>(
+      '[data-testid="cal-day-list"] [data-testid="cal-open"]',
+    );
+    if (!first) return;
+    focusOpen.current = false;
+    first.focus();
+  });
 
   const onGridKey = (e: KeyboardEvent): void => {
     if (e.isComposing || isImeProcessKey(e) || e.altKey || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement;
     // Only the day-number buttons drive the grid; the items inside a cell keep their own keys.
     if (target.dataset.testid !== "cal-pick") return;
+    focusOpen.current = false;
     let next: string | null = null;
     switch (e.key) {
       case "ArrowLeft":
@@ -123,10 +135,12 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
       case " ": {
         // Open the day: the side list shows it; move into its first item.
         e.preventDefault();
+        focusOpen.current = true;
         setPicked(picked);
         document
           .querySelector<HTMLElement>('[data-testid="cal-day-list"] [data-testid="cal-open"]')
           ?.focus();
+        if (document.activeElement !== target) focusOpen.current = false;
         return;
       }
     }
