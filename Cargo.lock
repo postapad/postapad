@@ -37,7 +37,11 @@ version = "0.0.0"
 
 [[package]]
 name = "postapad-vault"
-version = "0.0.0"
+version = "0.1.0"
+dependencies = [
+ "postapad-core",
+ "serde_json",
+]
 
 [[package]]
 name = "proc-macro2"

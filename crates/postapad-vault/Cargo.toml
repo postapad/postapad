@@ -1,11 +1,15 @@
 [package]
 name = "postapad-vault"
 description = "Folder vault storage for Postapad"
-version = "0.0.0"
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[dependencies]
+postapad-core = { path = "../postapad-core" }
+serde_json = "1"
 
 [lints]
 workspace = true
