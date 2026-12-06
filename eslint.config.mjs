@@ -77,6 +77,7 @@ export default tseslint.config(
   {
     files: [
       "packages/core/{src,test}/**/*.ts",
+      "packages/sidecar-client/{src,test}/**/*.ts",
       "apps/web/{src,test}/**/*.{ts,tsx}",
       "apps/web/csp.ts",
     ],
@@ -86,6 +87,8 @@ export default tseslint.config(
         project: [
           "packages/core/tsconfig.json",
           "packages/core/tsconfig.test.json",
+          "packages/sidecar-client/tsconfig.json",
+          "packages/sidecar-client/tsconfig.test.json",
           "apps/web/tsconfig.json",
           "apps/web/tsconfig.test.json",
         ],
@@ -96,6 +99,7 @@ export default tseslint.config(
   {
     files: [
       "packages/core/{src,test}/**/*.ts",
+      "packages/sidecar-client/{src,test}/**/*.ts",
       "apps/web/{src,test}/**/*.{ts,tsx}",
       "apps/web/csp.ts",
     ],
@@ -120,6 +124,7 @@ export default tseslint.config(
     files: [
       "packages/core/src/storage/memory.ts",
       "packages/core/src/storage/conformance.ts",
+      "packages/sidecar-client/test/**",
       "**/*.test.ts",
       "apps/web/test/**",
     ],
@@ -131,11 +136,21 @@ export default tseslint.config(
   },
   {
     files: ["**/*.{ts,tsx}"],
-    ignores: ["packages/core/{src,test}/**", "apps/web/{src,test}/**", "apps/web/csp.ts"],
+    ignores: [
+      "packages/core/{src,test}/**",
+      "packages/sidecar-client/{src,test}/**",
+      "apps/web/{src,test}/**",
+      "apps/web/csp.ts",
+    ],
     extends: [...tseslint.configs.recommended],
   },
   {
-    files: ["packages/core/src/**/*.ts", "apps/web/src/**/*.{ts,tsx}", "apps/web/sw/**/*.js"],
+    files: [
+      "packages/core/src/**/*.ts",
+      "packages/sidecar-client/src/**/*.ts",
+      "apps/web/src/**/*.{ts,tsx}",
+      "apps/web/sw/**/*.js",
+    ],
     rules: {
       "no-restricted-globals": ["error", ...NETWORK_GLOBALS],
       "no-restricted-properties": ["error", ...NETWORK_PROPERTIES],
@@ -188,6 +203,45 @@ export default tseslint.config(
         ].map((name) => ({
           name,
           message: "core must stay platform-free (no DOM or Node globals).",
+        })),
+      ],
+    },
+  },
+  // The sidecar client runs in the renderer: pure TypeScript, the transport is injected (Node lives in test/).
+  {
+    files: ["packages/sidecar-client/src/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["node:*", "electron", "electron/*"],
+              message: "the client must stay platform-free.",
+            },
+            {
+              group: ["@postapad/web", "@postapad/web/*"],
+              message: "the client never imports app code.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        ...NETWORK_GLOBALS,
+        ...[
+          "window",
+          "document",
+          "navigator",
+          "localStorage",
+          "sessionStorage",
+          "indexedDB",
+          "process",
+          "Buffer",
+          "require",
+        ].map((name) => ({
+          name,
+          message: "the client must stay platform-free (no DOM or Node globals).",
         })),
       ],
     },

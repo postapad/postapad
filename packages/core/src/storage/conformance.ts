@@ -664,19 +664,41 @@ test(
 
 test(
   "concurrency",
-  "every change gets a new rev; writing the same text is a no-op",
+  "a change gets a new rev (consecutive revs differ, equal revs mean equal state); writing the same text is a no-op",
   async ({ backend }) => {
     const { id, text, summary } = await createNote(backend);
-    const revs = [summary.rev];
     const log = recorder(backend);
     const same1 = await backend.write(id, text, { expectedRev: summary.rev });
     same(same1.rev, summary.rev, "rev after writing identical text");
     same(log.events.length, 0, "events after identical write");
-    revs.push((await backend.write(id, noteText(id, "x\n"), { expectedRev: same1.rev })).rev);
-    revs.push((await backend.move(id, "g")).rev);
-    revs.push((await backend.trash(id)).rev);
-    revs.push((await backend.restore(id)).rev);
-    same(new Set(revs).size, revs.length, `all revs distinct (${revs.join(", ")})`);
+    // A backend may derive revs from the state (so returning to an earlier state gives that rev again); it must
+    // never give two different states the same rev, and a change always gives a rev different from the one before.
+    const states: { rev: string; state: string }[] = [];
+    const observe = async (rev: string): Promise<void> => {
+      const rec = await backend.read(id);
+      same(rec.rev, rev, "read rev equals the returned rev");
+      states.push({ rev, state: JSON.stringify([rec.text, rec.group, rec.trashedAt !== null]) });
+    };
+    await observe(summary.rev);
+    const w = await backend.write(id, noteText(id, "x\n"), { expectedRev: same1.rev });
+    await observe(w.rev);
+    await observe((await backend.move(id, "g")).rev);
+    await observe((await backend.trash(id)).rev);
+    await observe((await backend.restore(id)).rev);
+    const shown = states.map((s) => s.rev).join(", ");
+    for (let i = 1; i < states.length; i++) {
+      check(
+        states[i]!.rev !== states[i - 1]!.rev,
+        `consecutive revs differ at step ${i} (${shown})`,
+      );
+    }
+    for (let i = 0; i < states.length; i++) {
+      for (let j = i + 1; j < states.length; j++) {
+        if (states[i]!.rev === states[j]!.rev) {
+          same(states[j]!.state, states[i]!.state, `equal revs ${i} and ${j} mean equal state`);
+        }
+      }
+    }
     log.stop();
   },
 );
