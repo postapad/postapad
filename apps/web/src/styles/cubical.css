@@ -1,0 +1,358 @@
+/* Cubical UI style: component shapes, layout and depth (ObsidianUI / shadcn new-york look). Token values live in
+   tokens-cubical.css. Every rule is scoped under :root[data-style="cubical"], which out-ranks the plain component
+   rules wherever they load. Classic is untouched. No motion: only the short colour and shadow transitions. */
+
+/* ---- Layout: chrome behind everything, the editor area is a raised sheet (wide screens only) ---- */
+:root[data-style="cubical"] .shell {
+  background: var(--bg);
+}
+:root[data-style="cubical"] .shell-top {
+  border-bottom: 0;
+  background: var(--bg);
+}
+:root[data-style="cubical"] .menubar-wrap {
+  min-height: max(var(--menubar-h), env(titlebar-area-height, 0px));
+}
+:root[data-style="cubical"] .sidebar {
+  background: transparent;
+}
+@media (min-width: 768px) {
+  :root[data-style="cubical"] .shell-main {
+    padding-bottom: 8px;
+    padding-right: 8px;
+  }
+  :root[data-style="cubical"] .splitter {
+    width: 8px;
+    background: transparent;
+  }
+  :root[data-style="cubical"] .splitter:hover,
+  :root[data-style="cubical"] .splitter:focus-visible {
+    background: var(--border-strong);
+  }
+  :root[data-style="cubical"] .shell-main > .editor-pane:first-child {
+    margin-left: 8px;
+  }
+  :root[data-style="cubical"] .editor-pane {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+    background: var(--surface);
+  }
+}
+
+/* ---- Menubar ---- */
+:root[data-style="cubical"] .menubar-wrap,
+:root[data-style="cubical"] .menubar {
+  background: transparent;
+  color: var(--menubar-fg);
+}
+:root[data-style="cubical"] .menu-top {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+}
+
+/* ---- Menus and popups ---- */
+:root[data-style="cubical"] .menu-pop {
+  padding: 4px;
+  background: var(--menu-bg);
+  color: var(--menu-fg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+:root[data-style="cubical"] .menu-item {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-md);
+}
+:root[data-style="cubical"] .menu-top:hover,
+:root[data-style="cubical"] .menu-top[aria-expanded="true"] {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .menu-item:hover:not([aria-disabled="true"]),
+:root[data-style="cubical"] .menu-item:focus-visible {
+  background: var(--menu-hover-bg);
+  color: var(--menu-hover-fg);
+}
+:root[data-style="cubical"] .menu-key {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+:root[data-style="cubical"] .menu-sep {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--border);
+}
+
+/* ---- Buttons ---- */
+:root[data-style="cubical"] .btn {
+  border-color: var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color 0.1s,
+    box-shadow 0.1s;
+}
+:root[data-style="cubical"] .btn--sm {
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .btn--primary,
+:root[data-style="cubical"] .btn--primary:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+:root[data-style="cubical"] .btn--primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+:root[data-style="cubical"] .btn--ghost,
+:root[data-style="cubical"] .btn--ghost:hover {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-style="cubical"] .btn--ghost:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .btn--danger {
+  color: var(--danger-text);
+}
+:root[data-style="cubical"] .btn--icon {
+  width: var(--control-h);
+  min-width: var(--control-h);
+  padding: 0;
+}
+:root[data-style="cubical"] .btn--icon.btn--sm {
+  width: var(--control-h-sm);
+  min-width: var(--control-h-sm);
+}
+
+/* ---- Inputs ---- */
+:root[data-style="cubical"]
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea
+  ),
+:root[data-style="cubical"] .sidebar-search,
+:root[data-style="cubical"] .sidebar-sort {
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color 0.1s,
+    box-shadow 0.1s;
+}
+:root[data-style="cubical"] .sidebar-search {
+  min-height: var(--control-h);
+  padding: 4px 12px;
+}
+:root[data-style="cubical"] .sidebar-sort {
+  min-height: var(--control-h-sm);
+}
+:root[data-style="cubical"]
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    select,
+    textarea
+  ):focus-visible,
+:root[data-style="cubical"] .sidebar-search:focus-visible,
+:root[data-style="cubical"] .sidebar-sort:focus-visible {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 50%, transparent);
+}
+
+/* ---- Dialogs ---- */
+:root[data-style="cubical"] .dialog {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-style="cubical"] .dialog::backdrop {
+  background: var(--backdrop);
+}
+:root[data-style="cubical"] .dialog-body {
+  padding: 24px;
+}
+:root[data-style="cubical"] .dialog h2 {
+  margin: 0 0 8px;
+  font-size: calc(18px * var(--font-scale));
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+}
+:root[data-style="cubical"] .dialog h3 {
+  margin: 16px 0 4px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+}
+:root[data-style="cubical"] .dialog-note {
+  margin: 16px 0 0;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+:root[data-style="cubical"] .dialog-actions {
+  gap: 8px;
+  margin-top: 16px;
+}
+:root[data-style="cubical"] .settings-row {
+  gap: 16px;
+  padding: 6px 0;
+}
+:root[data-style="cubical"] .print-form {
+  gap: 16px;
+}
+:root[data-style="cubical"] .print-group {
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+}
+
+/* ---- Tabs / segmented control ---- */
+:root[data-style="cubical"] .sidebar-views {
+  gap: 0;
+  padding: 3px;
+  background: var(--surface-3);
+  border-radius: var(--radius-lg);
+}
+:root[data-style="cubical"] .view-tab {
+  min-height: calc(var(--control-h-sm) - 6px);
+  padding: 2px 10px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .view-tab:hover {
+  background: transparent;
+  color: var(--text);
+}
+:root[data-style="cubical"] .view-tab[aria-pressed="true"] {
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- Sidebar rows ---- */
+:root[data-style="cubical"] .note-row {
+  left: 8px;
+  right: 8px;
+  border-left: 0;
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .note-row:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .note-row[data-selected] {
+  background: var(--active);
+}
+:root[data-style="cubical"] .group-section {
+  padding: 0 8px var(--space-2);
+}
+:root[data-style="cubical"] .group-row {
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .group-row-inner {
+  min-height: var(--control-h-sm);
+  padding-left: 8px;
+}
+:root[data-style="cubical"] .group-row:hover,
+:root[data-style="cubical"] .group-note[data-selected="true"] {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .group-note[data-selected="true"] {
+  background: var(--active);
+}
+:root[data-style="cubical"] .group-heading {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+:root[data-style="cubical"] .group-label {
+  font-size: var(--fs-md);
+}
+:root[data-style="cubical"] .group-root {
+  border-radius: var(--radius-md);
+}
+
+/* ---- Cards (board) ---- */
+:root[data-style="cubical"] .board-card {
+  box-shadow: var(--shadow-sm);
+}
+:root[data-style="cubical"] .board-head {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--fs-md);
+}
+
+/* ---- Toasts ---- */
+:root[data-style="cubical"] .toast {
+  padding: 10px 14px;
+  color: var(--toast-fg);
+  background: var(--toast-bg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-style="cubical"] .toast-action,
+:root[data-style="cubical"] .toast-close {
+  color: var(--toast-fg);
+}
+:root[data-style="cubical"] .toast-action:hover,
+:root[data-style="cubical"] .toast-close:hover {
+  background: color-mix(in srgb, var(--toast-fg) 15%, transparent);
+}
+
+/* ---- Command palette (cmdk-like) ---- */
+:root[data-style="cubical"] .palette {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-style="cubical"] .palette-input {
+  min-height: var(--control-h);
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-style="cubical"] .palette-input:focus-visible {
+  border-bottom-color: var(--border);
+  box-shadow: none;
+}
+:root[data-style="cubical"] .palette-item {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-md);
+}
+:root[data-style="cubical"] .palette-item[aria-selected="true"] {
+  background: var(--menu-hover-bg);
+}
+:root[data-style="cubical"] .palette-key {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.1em;
+}
+
+/* Form controls inside dialogs and the board header follow the 36px control height. */
+:root[data-style="cubical"] .dialog select,
+:root[data-style="cubical"]
+  .dialog
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]) {
+  min-height: var(--control-h);
+  padding: 0 8px;
+}
+:root[data-style="cubical"] .board-hint {
+  flex: 1 1 18em;
+}
+:root[data-style="cubical"] .board-head {
+  flex-wrap: wrap;
+}

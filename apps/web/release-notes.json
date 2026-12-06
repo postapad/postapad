@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.95.1",
+    "date": "2026-12-06",
+    "en": "The Cubical style now has its own look: the note area is a raised sheet on a grey frame, with rounded menus, buttons, inputs, dialogs and tabs and soft shadows. Classic is unchanged.",
+    "ko": "큐비컬 스타일에 고유한 모양이 생겼습니다. 노트 영역이 회색 틀 위에 떠 있는 판처럼 보이고, 메뉴, 버튼, 입력란, 대화 상자, 탭이 둥글어지며 부드러운 그림자가 더해집니다. 클래식은 그대로입니다."
+  },
+  {
     "version": "0.95.0",
     "date": "2026-12-06",
     "en": "New Cubical style in Settings > Appearance: rounder, roomier controls and layered grey surfaces, with a black and white accent. Your current look stays the default.",
