@@ -270,6 +270,20 @@ describe("crash handling", () => {
     await backend.list();
   });
 
+  it("write with unknown outcome fails once the host gives up", async () => {
+    const { transport, backend } = setup();
+    transport.handler = (f) => {
+      if (f.method === "write") transport.fail(f, "unavailable", { detail: "outcome-unknown" });
+    };
+    const p = backend.write(ID, text, { expectedRev: "r1" });
+    down(transport, 1);
+    transport.emit({ t: "link", state: "dead", epoch: 1 });
+    expect(isStorageError(await p.catch((e: unknown) => e), "unavailable")).toBe(true);
+    up(transport, 2); // ignored: nothing comes back after the host gave up
+    const err = await backend.list().catch((e: unknown) => e);
+    expect(isStorageError(err, "unavailable")).toBe(true);
+  });
+
   it("write with unknown outcome: stored text equal means success", async () => {
     const { transport, backend } = setup();
     transport.handler = (f) => {

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SidecarHost, StartError, type FatalReason, type HostPorts } from "./host";
 
 const fake = join(dirname(fileURLToPath(import.meta.url)), "fake-sidecar.mjs");
@@ -12,6 +12,8 @@ interface Rig {
   frames: Map<number, Record<string, unknown>[]>;
   fatals: FatalReason[];
   timers: { fn: () => void; ms: number }[];
+  /** The handshake timeout timers, kept apart from backoff and quit-grace timers. */
+  handshakes: { fn: () => void; ms: number }[];
   waitFor(windowId: number, pred: (f: Record<string, unknown>) => boolean): Promise<void>;
 }
 
@@ -20,6 +22,7 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
   const waiters: (() => void)[] = [];
   const fatals: FatalReason[] = [];
   const timers: { fn: () => void; ms: number }[] = [];
+  const handshakes: { fn: () => void; ms: number }[] = [];
   const ports: HostPorts = {
     frame: (w, f) => {
       frames.set(w, [...(frames.get(w) ?? []), f as Record<string, unknown>]);
@@ -33,7 +36,7 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
       bin: "unused",
       env: { ...process.env, ...extraEnv },
       setTimer: (fn, ms) => {
-        timers.push({ fn, ms });
+        (ms === 20_000 ? handshakes : timers).push({ fn, ms });
         return () => undefined;
       },
       spawnFn: (_bin, args, o) =>
@@ -50,7 +53,7 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
       await new Promise<void>((r) => waiters.push(r));
     }
   };
-  return { host, frames, fatals, timers, waitFor };
+  return { host, frames, fatals, timers, handshakes, waitFor };
 }
 
 const isRes = (id: number) => (f: Record<string, unknown>) => f.t === "res" && f.id === id;
@@ -156,6 +159,37 @@ describe("sidecar host", () => {
       await expect(r.host.start("/v", false)).rejects.toMatchObject({ reason });
       expect(r.timers).toEqual([]);
     }
+  });
+
+  it("gives up on a sidecar that never answers the first handshake", async () => {
+    const r = rig({ FAKE_HANG: "1" });
+    const started = r.host.start("/v", false);
+    const err = started.catch((e: unknown) => e);
+    await vi.waitFor(() => {
+      expect(r.handshakes.length).toBe(1);
+    });
+    r.handshakes[0]!.fn();
+    expect(await err).toMatchObject({ reason: "timeout" });
+    expect(r.host.running).toBe(false);
+    expect(r.fatals).toEqual([]);
+  });
+
+  it("tells the windows the link is dead when it stops for good", async () => {
+    const r = rig();
+    await r.host.start("/v", false);
+    await r.host.open(1);
+    // Four crashes are restarted, the fifth one stops for good.
+    for (let i = 0; i < 4; i++) {
+      r.host.request(1, { id: 10 + i, method: "create", params: { text: "CRASH" } });
+      await vi.waitFor(() => {
+        expect(r.timers.length).toBe(i + 1);
+      });
+      r.timers[i]!.fn();
+      await r.waitFor(1, (f) => f.t === "link" && f.state === "up" && f.epoch === i + 2);
+    }
+    r.host.request(1, { id: 20, method: "create", params: { text: "CRASH" } });
+    await r.waitFor(1, (f) => f.t === "link" && f.state === "dead");
+    expect(r.fatals).toEqual(["too-many-crashes"]);
   });
 
   it("refuses a sidecar with another protocol version", async () => {

@@ -36,6 +36,8 @@ export interface HostOptions {
   cwd?: string;
   env: NodeJS.ProcessEnv;
   now?: () => number;
+  /** How long the first `$hello` may take before the start fails with `timeout`. Default 20 s. */
+  handshakeMs?: number;
   /** Starts a one-shot timer and returns its cancel function. Used for restart backoff and the quit grace. */
   setTimer?: (fn: () => void, ms: number) => () => void;
   spawnFn?: (bin: string, args: string[], options: SpawnOptions) => ChildProcessWithoutNullStreams;
@@ -48,7 +50,7 @@ export interface HostSession {
 }
 
 export class StartError extends Error {
-  constructor(readonly reason: FatalReason | "failed") {
+  constructor(readonly reason: FatalReason | "failed" | "timeout") {
     super(reason);
   }
 }
@@ -62,6 +64,7 @@ interface Pending {
 
 const STDERR_MAX = 4096;
 const QUIT_GRACE_MS = 5000;
+const HANDSHAKE_MS = 20_000;
 const PING_AFTER_MS = 60_000;
 const DEAD_AFTER_MS = 30_000;
 
@@ -346,10 +349,7 @@ export class SidecarHost {
     });
     this.ports.log.info("sidecar-spawned", {});
 
-    const hello = (await this.hostCall("$hello", {
-      client: "postapad-desktop/0.1.0",
-      accept: { min: SIDECAR_API, max: SIDECAR_API },
-    })) as HelloResult;
+    const hello = (await this.handshake(gen, proc)) as HelloResult;
     if (hello.sidecarApi < SIDECAR_API || hello.sidecarApi > SIDECAR_API) {
       this.ports.log.error("sidecar-api-mismatch", { api: hello.sidecarApi });
       this.state = "stopped";
@@ -360,12 +360,43 @@ export class SidecarHost {
         /* already gone */
       }
       this.failAll();
-      this.broadcast({ t: "link", state: "down", epoch: this.epoch });
+      this.broadcast({ t: "link", state: "dead", epoch: this.epoch });
       this.ports.fatal("mismatch");
       throw new StartError("mismatch");
     }
     this.hello = hello;
     for (const conn of this.conns.values()) await this.hostCall("$open", { conn });
+  }
+
+  /** The first `$hello`; a sidecar that never answers is killed and the start fails with `timeout`. */
+  private async handshake(gen: number, proc: ChildProcessWithoutNullStreams): Promise<unknown> {
+    let cancel: () => void = () => undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      cancel = this.setTimer(() => {
+        if (gen !== this.gen) return;
+        this.ports.log.error("sidecar-handshake-timeout", {});
+        this.gen += 1; // later events of this process are ignored
+        this.proc = null;
+        try {
+          proc.kill();
+        } catch {
+          /* already gone */
+        }
+        reject(new StartError("timeout")); // settles the race before failAll rejects the hello
+        this.failAll();
+      }, this.opts.handshakeMs ?? HANDSHAKE_MS);
+    });
+    try {
+      return await Promise.race([
+        this.hostCall("$hello", {
+          client: "postapad-desktop/0.1.0",
+          accept: { min: SIDECAR_API, max: SIDECAR_API },
+        }),
+        timeout,
+      ]);
+    } finally {
+      cancel();
+    }
   }
 
   private onStderr(line: string): void {
@@ -471,6 +502,7 @@ export class SidecarHost {
     const d = this.policy.onCrash(this.now(), code);
     if (d.action === "stop") {
       this.state = "stopped";
+      this.broadcast({ t: "link", state: "dead", epoch: this.epoch });
       this.ports.fatal(d.reason === "too-many-crashes" ? "too-many-crashes" : fatalOfExit(code));
       return;
     }

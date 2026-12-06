@@ -269,7 +269,8 @@ export type SidecarFrame =
 /** Frames the host itself adds on the renderer channel (never written by the sidecar). */
 export interface HostFrame {
   readonly t: "link";
-  readonly state: "up" | "down";
+  /** `dead`: the host gave up (too many crashes, API mismatch, fatal exit); no `up` will follow. */
+  readonly state: "up" | "down" | "dead";
   readonly epoch: number;
 }
 

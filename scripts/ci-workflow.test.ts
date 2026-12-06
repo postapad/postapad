@@ -211,6 +211,22 @@ describe("step order", () => {
     expect(all["_desktop.yml"]).not.toMatch(/contents: write|tags:/);
   });
 
+  it("runs the sidecar binary tests in the rust job and keeps them out of the binary-free web unit job", () => {
+    const rust = jobs(all["_rust.yml"]!)["rust"]!;
+    expect(
+      rust.indexOf("POSTAPAD_BIN: ${{ github.workspace }}/target/debug/postapad"),
+    ).toBeGreaterThan(order(rust, /cargo build -p postapad-cli/));
+    expect(rust).toContain("vitest.mjs run packages/sidecar-client/test");
+    const cfg = readFileSync(join(ROOT, "vitest.config.mjs"), "utf8");
+    expect(cfg).toContain("process.env.CI && !process.env.POSTAPAD_BIN");
+    expect(cfg).toContain("packages/sidecar-client/test/conformance.test.ts");
+  });
+
+  it("points the desktop e2e at the release sidecar binary by absolute path", () => {
+    const b = jobs(all["_desktop.yml"]!)["desktop"]!;
+    expect(b).toContain("POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad.exe");
+  });
+
   it("limits the rust cache to main", () => {
     expect(all["_rust.yml"]).toMatch(/save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/);
   });

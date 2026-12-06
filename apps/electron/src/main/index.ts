@@ -17,6 +17,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createBoundary } from "./boundary";
+import { openedFiles } from "./open-files";
 import { sidecarBinaryPath } from "./sidecar/binary";
 import { minimalEnv } from "./sidecar/host";
 import { registerIpc } from "./ipc";
@@ -30,7 +31,7 @@ import {
   schemeOf,
   shouldCancelRequest,
 } from "./policy";
-import { resolveRequest, responseHeaders } from "./routing";
+import { isAppOrigin, resolveRequest, responseHeaders } from "./routing";
 import {
   DEFAULT_SIZE,
   MIN_HEIGHT,
@@ -40,7 +41,7 @@ import {
   sanitizeWindowState,
   writeJsonAtomic,
 } from "./window-state";
-import { CHANNELS } from "../shared/desktop-api";
+import { CHANNELS, type OpenedFile } from "../shared/desktop-api";
 import type { ForbiddenContext } from "./vault/folder-check";
 
 // 1. Identity: permanent once released.
@@ -134,7 +135,8 @@ function start(): void {
       },
       vaultChanged: (ref) => {
         for (const w of windows.values()) {
-          if (w.isDestroyed()) continue;
+          // A window still showing the start-up screen loads the app itself once the vault is open.
+          if (w.isDestroyed() || !isAppOrigin(w.webContents.getURL())) continue;
           w.webContents.send(CHANNELS.vaultChanged, ref);
           w.webContents.reload();
         }
@@ -162,7 +164,10 @@ function start(): void {
     windows.set(id, win);
     // A window's connection ends with its page: reload, navigation, renderer crash or close.
     win.webContents.on("did-start-navigation", (d) => {
-      if (d.isMainFrame && !d.isSameDocument) void boundary.close(id);
+      if (d.isMainFrame && !d.isSameDocument) {
+        void boundary.close(id);
+        readyWindows.delete(id); // the new page subscribes again
+      }
     });
     win.webContents.on("render-process-gone", () => void boundary.close(id));
     win.on("closed", () => {
@@ -171,12 +176,42 @@ function start(): void {
     });
   });
 
-  // Second launch: focus the first window.
-  app.on("second-instance", () => {
+  // Files from "Open with" or a second launch wait here until the page has subscribed; the page offers
+  // them as an import into the open vault (the original file is never written).
+  const pendingFiles: OpenedFile[] = [];
+  const readyWindows = new Set<number>();
+  const flushFiles = (): void => {
+    const win = mainWindow;
+    if (!win || win.isDestroyed() || !readyWindows.has(win.webContents.id)) return;
+    if (pendingFiles.length === 0) return;
+    win.webContents.send(CHANNELS.filesOpen, pendingFiles.splice(0));
+  };
+  let vaultSettled: Promise<void> = Promise.resolve();
+  const queueArgv = (argv: readonly string[]): void => {
+    void vaultSettled
+      .then(() =>
+        openedFiles(argv, {
+          platform: process.platform,
+          currentRoot: () => boundary.currentRoot(),
+          resolveInCurrent: (p) => boundary.resolveInCurrent(p),
+        }),
+      )
+      .then((files) => {
+        pendingFiles.push(...files);
+        flushFiles();
+      })
+      .catch(() => {
+        log.error("open-files-failed", {});
+      });
+  };
+
+  // Second launch: focus the first window, then handle its file arguments.
+  app.on("second-instance", (_e, argv) => {
     const win = mainWindow;
     if (!win || win.isDestroyed()) return;
     if (win.isMinimized()) win.restore();
     win.focus();
+    queueArgv(argv);
   });
   app.on("window-all-closed", () => {
     app.quit();
@@ -204,16 +239,63 @@ function start(): void {
 
     installSession(session.defaultSession, log);
     if (process.platform !== "darwin") Menu.setApplicationMenu(null);
-    registerIpc({ log, boundary, windows, webVersion });
+    registerIpc({
+      log,
+      boundary,
+      windows,
+      webVersion,
+      filesReady: (id) => {
+        readyWindows.add(id);
+        flushFiles();
+      },
+    });
 
-    // A test or developer vault (never honoured in a packaged app), else the last one used.
-    await boundary.startup(!app.isPackaged ? (process.env.POSTAPAD_VAULT ?? null) : null);
     setInterval(() => {
       boundary.liveness();
     }, 10_000).unref();
-    mainWindow = createMainWindow(userData);
+    // The window comes first with a "starting" screen; the first sidecar handshake never blocks it.
+    const first = createMainWindow(userData);
+    mainWindow = first;
     log.info("window-opened", {});
+    // A test or developer vault (never honoured in a packaged app), else the last one used.
+    vaultSettled = openFirstVault(
+      first,
+      !app.isPackaged ? (process.env.POSTAPAD_VAULT ?? null) : null,
+    );
+    queueArgv(process.argv);
   });
+
+  /** Opens the first vault; on failure asks (Retry / Choose another folder / Quit) and then loads the app. */
+  async function openFirstVault(win: BrowserWindow, folder: string | null): Promise<void> {
+    for (;;) {
+      const r = await boundary.startup(folder);
+      if (win.isDestroyed()) return;
+      if (r.state !== "failed") break;
+      const choice = await dialog.showMessageBox(win, {
+        type: "error",
+        message: "Postapad could not open your vault.",
+        detail: `${r.message} Your notes on disk are safe.`,
+        buttons: ["Retry", "Choose another folder", "Quit"],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true,
+      });
+      if (win.isDestroyed()) return;
+      if (choice.response === 2) {
+        app.quit();
+        return;
+      }
+      if (choice.response === 1) {
+        try {
+          if ((await boundary.vault.choose(win.webContents.id)) !== null) break;
+        } catch {
+          /* already reported; ask again */
+        }
+        if (win.isDestroyed()) return;
+      }
+    }
+    void win.loadURL(APP_URL);
+  }
 
   app.on("before-quit", () => {
     log.info("quit", {});
@@ -312,6 +394,19 @@ function windowOptions(
   };
 }
 
+const APP_URL = "app://postapad/";
+
+/** Shown until the first vault is open: a static page of the shell itself (no script, no network). */
+const STARTING_URL = `data:text/html;charset=utf-8,${encodeURIComponent(
+  `<!doctype html><meta charset="utf-8"><title>Postapad</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>
+html{color-scheme:light dark}
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;background:#f7f8fa;color:#1b1d21}
+@media (prefers-color-scheme:dark){body{background:#1b1d21;color:#e6e8eb}}
+</style><body><p>Opening your vault…</p>`,
+)}`;
+
 function createMainWindow(userData: string): BrowserWindow {
   const stateFile = join(userData, "window-state.json");
   const areas = screen.getAllDisplays().map((d) => d.workArea);
@@ -344,7 +439,7 @@ function createMainWindow(userData: string): BrowserWindow {
   win.once("ready-to-show", () => {
     win.show();
   });
-  void win.loadURL("app://postapad/");
+  void win.loadURL(STARTING_URL);
   return win;
 }
 

@@ -6,6 +6,7 @@ import {
   DESKTOP_GLOBAL,
   type BackendRequest,
   type DesktopOs,
+  type OpenedFile,
   type PostapadDesktop,
   type SaveKind,
   type Unsubscribe,
@@ -32,6 +33,8 @@ function listener<T>(channel: string): (cb: (payload: T) => void) => Unsubscribe
     };
   };
 }
+
+const onFilesOpen = listener<OpenedFile[]>(CHANNELS.filesOpen);
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args) as Promise<T>;
@@ -75,7 +78,13 @@ const api: PostapadDesktop = {
       bytes: opts.bytes,
       kind: String(opts.kind) as SaveKind,
     }),
-  files: { onOpen: listener(CHANNELS.filesOpen) },
+  files: {
+    onOpen: (cb) => {
+      const off = onFilesOpen(cb);
+      ipcRenderer.send(CHANNELS.filesReady);
+      return off;
+    },
+  },
   update: {
     check: () => invoke(CHANNELS.updateCheck),
     download: () => invoke(CHANNELS.updateDownload),

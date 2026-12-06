@@ -33,7 +33,10 @@ jobs:
       - run: cargo build --release --locked -p postapad-cli
       - run: npm run build -w @postapad/web
       - run: node scripts/vitest.mjs run apps/electron
+      # The unpackaged app spawns the sidecar from this path; the job builds only the release binary.
       - run: npm run test:e2e:electron -w @postapad/electron
+        env:
+          POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad.exe
       - run: npm run dist:win -w @postapad/electron
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

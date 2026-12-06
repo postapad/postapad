@@ -324,7 +324,8 @@ fn hello_comes_from_the_vault_info() {
     );
     assert_eq!(lines[0]["result"]["capabilities"]["foreignFiles"], true);
     assert_eq!(lines[0]["result"]["limits"]["maxReadMany"], 1000);
-    assert_eq!(lines[1], json!({"t":"status","vault":"ok","watcher":"ok"}));
+    // The stub runs without a folder watcher, so the status says external changes are not detected.
+    assert_eq!(lines[1], json!({"t":"status","vault":"ok","watcher":"off"}));
 }
 
 #[test]

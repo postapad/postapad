@@ -20,8 +20,8 @@ use crate::framing::{Frame, FrameReader};
 use crate::log::{Level, Logger};
 use crate::params::{HelloParams, Params};
 use crate::protocol::{
-    HelloResult, Limits, WatcherState, OutFrame, RequestFrame, ResFrame, SIDECAR_API, WireError, WireEvent, code,
-    detail, parse_request, recover_id,
+    HelloResult, Limits, OutFrame, RequestFrame, ResFrame, SIDECAR_API, WatcherState, WireError,
+    WireEvent, code, detail, parse_request, recover_id,
 };
 
 pub struct ServeConfig {
@@ -466,13 +466,12 @@ where
         );
         w
     });
-    if let Some(w) = &watcher {
-        info.status.1 = if w.mode() == Mode::Native {
-            WatcherState::Ok
-        } else {
-            WatcherState::Degraded
-        };
-    }
+    info.status.1 = match &watcher {
+        // No watcher: external changes are not detected, so say so (the client offers "Reload vault").
+        None => WatcherState::Off,
+        Some(w) if w.mode() == Mode::Native => WatcherState::Ok,
+        Some(_) => WatcherState::Degraded,
+    };
 
     let mut reader = Reader {
         sink: Arc::clone(&sink),

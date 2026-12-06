@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+# Only the desktop job needs the Electron binary; skip the download everywhere else.
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
 jobs:
   rust:
     runs-on: ubuntu-latest
@@ -30,6 +34,16 @@ jobs:
           path: target/debug/postapad
           if-no-files-found: error
           retention-days: 14
+      # The sidecar conformance and session tests drive this binary; the web unit job leaves them out.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Sidecar tests against the built binary
+        env:
+          POSTAPAD_BIN: ${{ github.workspace }}/target/debug/postapad
+        run: node scripts/vitest.mjs run packages/sidecar-client/test
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check

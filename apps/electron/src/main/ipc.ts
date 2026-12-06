@@ -35,6 +35,8 @@ export interface IpcDeps {
   /** Windows main created, by webContents id. */
   windows: ReadonlyMap<number, BrowserWindow>;
   webVersion: string;
+  /** A page subscribed to opened files (window id). */
+  filesReady(windowId: number): void;
 }
 
 const SAVE_FILTERS: Record<string, { name: string; extensions: string[] }> = {
@@ -164,6 +166,10 @@ export function registerIpc(deps: IpcDeps): void {
       return;
     }
     boundary.cancel(e.sender.id, id);
+  });
+
+  ipcMain.on(CHANNELS.filesReady, (e) => {
+    if (trusted(e, CHANNELS.filesReady)) deps.filesReady(e.sender.id);
   });
 
   handle(CHANNELS.openExternal, async (_e, url) => {

@@ -33,14 +33,23 @@ export interface BackendBoundary {
     forget(vaultId: string): Promise<void>;
     reveal(noteId: string | undefined): Promise<void>;
   };
-  /** Opens `folder` (created when missing) or else the last vault, once at start-up. */
-  startup(folder: string | null): Promise<void>;
+  /**
+   * Opens `folder` (created when missing) or else the last vault, once at start-up. Never shows a dialog and
+   * never rejects: a failure comes back as text for the caller's own error screen.
+   */
+  startup(folder: string | null): Promise<StartupResult>;
   /** The vault the folder belongs to, when it is the open one: used by file opening. */
   currentRoot(): string | null;
   resolveInCurrent(path: string): Promise<string | null>;
   liveness(): void;
   shutdown(): Promise<void>;
 }
+
+export type StartupResult =
+  | { state: "opened" }
+  /** Nothing to open yet: the app shows its vault chooser. */
+  | { state: "empty" }
+  | { state: "failed"; message: string };
 
 export interface BoundaryPorts {
   /** One frame to one window. */
@@ -77,7 +86,8 @@ const PROBLEM_TEXT: Record<FolderProblem, string> = {
   "inside-vault-data": "A vault's internal folder cannot be a vault.",
 };
 
-const START_TEXT: Record<FatalReason | "failed", string> = {
+const START_TEXT: Record<FatalReason | "failed" | "timeout", string> = {
+  timeout: "The storage engine did not answer. It may be blocked by security software.",
   mismatch: "The app and its storage engine do not match. Reinstall the app.",
   usage: "The storage engine could not start. Reinstall the app.",
   "vault-unavailable": "The vault folder is not available.",
@@ -86,6 +96,10 @@ const START_TEXT: Record<FatalReason | "failed", string> = {
   failed: "The storage engine could not start.",
 };
 
+const SHUTDOWN_WAIT_MS = 8000;
+
+class StartFailure extends Error {}
+
 export function createBoundary(deps: BoundaryDeps): BackendBoundary {
   const { ports, log } = deps;
   const now = deps.now ?? Date.now;
@@ -93,6 +107,9 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
   const store = new VaultStore(deps.vaultsFile);
   let host: SidecarHost | null = null;
   let current: VaultEntry | null = null;
+  // The host whose first handshake is still running, so a quit does not wait for it.
+  let starting: SidecarHost | null = null;
+  let quitting = false;
   // Vault switches run one after another (one writer, no timing).
   let chain: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -124,11 +141,21 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
     current = null;
     log.setVault(path);
     const h = makeHost();
-    await h.start(path, create);
+    starting = h;
+    try {
+      await h.start(path, create);
+    } finally {
+      starting = null;
+    }
     host = h;
   };
 
-  const switchTo = (path: string, create: boolean, windowId: number | null): Promise<VaultRef> =>
+  const switchTo = (
+    path: string,
+    create: boolean,
+    windowId: number | null,
+    quiet = false,
+  ): Promise<VaultRef> =>
     serial(async () => {
       const previous = current;
       if (current && host?.running && samePath(current.path, path)) return refOf(current);
@@ -137,17 +164,21 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
       } catch (e) {
         const reason = e instanceof StartError ? e.reason : "failed";
         log.error("vault-open-failed", { reason });
-        ports.showError(windowId, START_TEXT[reason]);
+        if (quitting) throw new Error("vault-open-failed");
+        if (!quiet) ports.showError(windowId, START_TEXT[reason]);
         if (previous) {
           // Put the previous vault back so the windows keep working.
           try {
             await startOn(previous.path, false);
             current = previous;
+            // The windows were told nothing yet, but their connections ended with the old process.
+            ports.vaultChanged(refOf(previous));
           } catch {
             current = null;
             ports.vaultChanged(null);
           }
         }
+        if (quiet) throw new StartFailure(START_TEXT[reason]);
         throw new Error("vault-open-failed");
       }
       const name = basename(path) || path;
@@ -240,13 +271,18 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
     startup: async (folder) => {
       try {
         if (folder !== null) {
-          await switchTo(folder, true, null);
-          return;
+          await switchTo(folder, true, null, true);
+          return { state: "opened" };
         }
         const last = [...store.all()].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0];
-        if (last && existsSync(last.path)) await switchTo(last.path, false, null);
-      } catch {
-        /* switchTo already reported it */
+        if (!last || !existsSync(last.path)) return { state: "empty" };
+        await switchTo(last.path, false, null, true);
+        return { state: "opened" };
+      } catch (e) {
+        return {
+          state: "failed",
+          message: e instanceof StartFailure ? e.message : START_TEXT.failed,
+        };
       }
     },
     currentRoot: () => current?.path ?? null,
@@ -262,7 +298,17 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
       host?.checkLiveness();
     },
     shutdown: async () => {
-      await chain;
+      quitting = true;
+      // A start that waits for a silent sidecar must not hold up the quit.
+      await starting?.stop().catch(() => undefined);
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        chain,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, SHUTDOWN_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
       if (host) await host.stop();
       host = null;
     },

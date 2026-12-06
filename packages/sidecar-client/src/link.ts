@@ -32,7 +32,7 @@ export interface RequestOptions {
   readonly signal?: CancelSignal;
 }
 
-export type LinkState = "up" | "down";
+export type LinkState = "up" | "down" | "dead";
 export type VaultStatus = Extract<SidecarFrame, { t: "status" }>;
 
 export interface LinkOptions {
@@ -65,7 +65,7 @@ export class SidecarLink {
   private readonly off: () => void;
   private disposed = false;
 
-  /** `up` until the host says `down`. */
+  /** `up` until the host says `down` (restart pending) or `dead` (it gave up). */
   state: LinkState = "up";
   /** Epoch of the last `link` frame (or the initial one); `null` before any. */
   epoch: number | null;
@@ -93,7 +93,7 @@ export class SidecarLink {
   ): Promise<ResultOf<M>> {
     if (this.disposed)
       return Promise.reject(localError("unavailable", "storage connection is closed"));
-    if (this.state === "down" && !method.startsWith("$")) {
+    if (this.state !== "up" && !method.startsWith("$")) {
       return Promise.reject(
         localError("unavailable", "storage engine is not running", "sidecar-exited"),
       );
@@ -191,6 +191,10 @@ export class SidecarLink {
   waitForRestart(since: number): Promise<void> {
     if (this.disposed)
       return Promise.reject(localError("unavailable", "storage connection is closed"));
+    if (this.state === "dead")
+      return Promise.reject(
+        localError("unavailable", "storage engine is not running", "sidecar-exited"),
+      );
     if (this.generation > since && this.state === "up") return Promise.resolve();
     return new Promise((resolve, reject) => {
       this.waiters.push({ since, resolve, reject });
@@ -259,11 +263,22 @@ export class SidecarLink {
   }
 
   private onLink(frame: HostFrame): void {
+    if (frame.state === "dead") {
+      this.state = "dead";
+      const waiters = this.waiters;
+      this.waiters = [];
+      this.notifyState(frame.epoch);
+      for (const w of waiters) {
+        w.reject(localError("unavailable", "storage engine is not running", "sidecar-exited"));
+      }
+      return;
+    }
     if (frame.state === "down") {
-      this.state = "down";
+      if (this.state !== "dead") this.state = "down";
       this.notifyState(frame.epoch);
       return;
     }
+    if (this.state === "dead") return; // nothing comes back after the host gave up
     const restarted = this.state === "down" || (this.epoch !== null && frame.epoch !== this.epoch);
     this.state = "up";
     this.epoch = frame.epoch;

@@ -114,6 +114,8 @@ export const CHANNELS = {
   openExternal: "pp:open-external",
   saveFile: "pp:save-file",
   filesOpen: "pp:files:open",
+  /** The page subscribed to `filesOpen`: queued files are delivered now. */
+  filesReady: "pp:files:ready",
   updateCheck: "pp:update:check",
   updateDownload: "pp:update:download",
   updateInstall: "pp:update:install",
