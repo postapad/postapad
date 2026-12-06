@@ -391,3 +391,32 @@ test("the board button in the app bar toggles the board", async ({ page }) => {
   await btn.click();
   await expect(page.getByTestId("board")).toBeHidden();
 });
+
+for (const style of ["classic", "cubical"]) {
+  test(`board header keeps its controls on screen and the hint on one line (${style})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await page.addInitScript((s) => {
+      localStorage.setItem("postapad:settings", JSON.stringify({ uiStyle: s, sidebarWidth: 520 }));
+    }, style);
+    await seed(page);
+    await openBoard(page);
+    const pane = (await page.getByTestId("board").boundingBox())!;
+    for (const id of [
+      "board-select",
+      "board-new",
+      "board-delete",
+      "board-group",
+      "board-zoom-in",
+    ]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.x, id).toBeGreaterThanOrEqual(pane.x - 1);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(pane.x + pane.width + 1);
+    }
+    const select = (await page.getByTestId("board-select").boundingBox())!;
+    expect(select.width).toBeGreaterThanOrEqual(100);
+    const hint = (await page.locator("#board-hint").boundingBox())!;
+    expect(hint.height).toBeLessThan(30);
+  });
+}

@@ -1,0 +1,262 @@
+/* Cubical UI style: shapes for the views, the board, the side panels (outline, backlinks), history, the update
+   dialog and profiles. Same rules as cubical.css (36px controls, radii and shadows from tokens-cubical.css,
+   neutral hover) so the views read as one system. Every rule is scoped under :root[data-style="cubical"]. */
+
+/* ---- View panel content (the header tab row belongs to the shell) ---- */
+:root[data-style="cubical"] .views-body {
+  padding: var(--space-4);
+}
+:root[data-style="cubical"] .views-warn {
+  padding: 6px var(--space-4);
+}
+:root[data-style="cubical"] .views-toggle {
+  width: var(--control-h-sm);
+  min-width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-color: var(--border-control);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .views-toggle:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .views-toggle[aria-pressed="true"] {
+  background: var(--active);
+}
+:root[data-style="cubical"] .views-row {
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .views-row:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .views-sort {
+  min-height: var(--control-h-sm);
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .views-sort:hover {
+  background: var(--hover);
+}
+
+/* ---- Calendar and due ---- */
+:root[data-style="cubical"] .cal-grid {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .cal-weekday {
+  background: var(--surface-3);
+}
+:root[data-style="cubical"] .cal-cell[data-picked="true"] {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px var(--border-control);
+}
+:root[data-style="cubical"] .cal-daynum {
+  min-height: calc(var(--control-h-sm) - 8px);
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .cal-daynum:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .cal-cell[data-today="true"] .cal-daynum {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+:root[data-style="cubical"] .cal-item,
+:root[data-style="cubical"] .cal-more {
+  border-radius: var(--radius-sm);
+}
+:root[data-style="cubical"] .cal-cell[data-drop="true"] {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .cal-modes {
+  gap: 0;
+  padding: 3px;
+  background: var(--surface-3);
+  border-radius: var(--radius-lg);
+}
+:root[data-style="cubical"] .cal-modes button {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .cal-modes button:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .cal-modes button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+:root[data-style="cubical"] .cal-month {
+  min-width: 9em;
+}
+
+/* ---- Graph, split, links, recent, attachments ---- */
+:root[data-style="cubical"] .graph-canvas {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .graph-item {
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .split-part {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] :is(.links-action, .recent-action, .backlinks-action) {
+  min-height: var(--control-h-sm);
+  padding: 0 12px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  white-space: nowrap;
+}
+:root[data-style="cubical"]
+  :is(.links-action, .recent-action, .backlinks-action):hover:not(:disabled) {
+  background: var(--hover);
+}
+:root[data-style="cubical"] :is(.links-open, .recent-open, .backlinks-open, .outline-item) {
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"]
+  :is(.links-open, .recent-open, .backlinks-open, .outline-item):is(:hover, :focus-visible):not(
+    :disabled
+  ) {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .outline-item[aria-current="location"] {
+  background: var(--active);
+}
+:root[data-style="cubical"] .outline-copy {
+  min-width: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .attv-row {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .attv-row:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .att-chip {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .att-menu {
+  padding: 4px;
+  border-color: var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+:root[data-style="cubical"] .att-menu-item {
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-sm);
+}
+:root[data-style="cubical"] .views-pane.views-pane--side {
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+}
+
+/* ---- Side panels (outline, backlinks) ---- */
+:root[data-style="cubical"] :is(.outline-head, .backlinks-head) {
+  padding: var(--space-2) var(--space-3);
+}
+
+/* ---- History, update, profiles ---- */
+:root[data-style="cubical"] .diff-lines {
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .history-item {
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .history-item:hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"] .history-item:has(input:focus-visible) {
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 50%, transparent);
+}
+:root[data-style="cubical"] .update-badge {
+  min-height: var(--control-h-sm);
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .update-card {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .update-notes {
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .update-buttons {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:root[data-style="cubical"] .profile-chip {
+  min-height: var(--control-h-sm);
+}
+:root[data-style="cubical"] .profile-menu {
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+:root[data-style="cubical"] .profile-row {
+  border-radius: var(--radius-md);
+}
+
+/* ---- Board: header controls share the 36px control height, stickers keep their own look ---- */
+:root[data-style="cubical"] .board-select {
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .board-toggle[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--text);
+}
+:root[data-style="cubical"] .board-card[data-selected] {
+  outline: 0;
+  box-shadow:
+    0 0 0 1px var(--focus),
+    0 0 0 4px color-mix(in srgb, var(--focus) 35%, transparent);
+}
+:root[data-style="cubical"] .board-card[data-dragging] {
+  box-shadow: var(--shadow-lg);
+}
+:root[data-style="cubical"] .board-group {
+  border-radius: var(--radius-lg);
+}
+:root[data-style="cubical"] .board-swatch[aria-checked="true"] {
+  outline: 0;
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 3px var(--focus);
+}
+:root[data-style="cubical"] .board-card-menu {
+  min-width: 14em;
+}
+:root[data-style="cubical"] .board-band {
+  border-radius: var(--radius-sm);
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 12%, transparent);
+}
+
+/* ---- Attachments view tools: search and selects share one height ---- */
+:root[data-style="cubical"] .attv-tools {
+  align-items: center;
+}
+:root[data-style="cubical"] .attv-tools :is(input, select) {
+  box-sizing: border-box;
+  min-height: var(--control-h);
+  padding: 0 12px;
+}
+:root[data-style="cubical"] .graph-search {
+  min-height: var(--control-h);
+  padding: 0 12px;
+}
