@@ -177,6 +177,8 @@ type NeedsHook = {
     energy: number;
     affection: number;
     bowl: { x: number; food: boolean } | null;
+    treats: number[];
+    hiddenUntil: number;
   };
 };
 type HookWindow = Window & { __postapadCatTest?: NeedsHook };
@@ -312,4 +314,122 @@ test("Reset cat in Settings asks first and then resets the needs", async ({ page
   expect((await pet(page)).hunger).toBeGreaterThan(85);
   await page.getByTestId("settings-cat-reset-yes").click();
   await expect.poll(async () => (await pet(page)).hunger).toBeLessThan(40);
+});
+
+async function catHook(page: import("@playwright/test").Page) {
+  await page.waitForFunction(() => !!(window as HookWindow).__postapadCatTest);
+}
+
+test("right-clicking the cat opens its menu and Treat works", async ({ page }) => {
+  await catHook(page);
+  await page.getByTestId("cat-button").click({ button: "right" });
+  const menu = page.getByTestId("cat-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Treat" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Treat" }).click();
+  await expect(menu).toHaveCount(0);
+  expect((await pet(page)).treats.length).toBe(1);
+});
+
+test("the ContextMenu key on the focused cat opens the menu, arrows move, Esc returns focus to the cat", async ({
+  page,
+}) => {
+  const btn = page.getByTestId("cat-button");
+  await btn.focus();
+  await page.keyboard.press("ContextMenu");
+  const menu = page.getByTestId("cat-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute("role", "menu");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem").nth(1)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(btn).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+});
+
+test("with the wand out a right-click shows the app menu, not the browser menu, and puts the wand away", async ({
+  page,
+}) => {
+  await runCommand(page, "teaser wand");
+  await expect(page.getByTestId("cat-wand")).toBeVisible();
+  await expect(page.getByTestId("cat-hint")).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { __ctx: boolean[] }).__ctx = [];
+    window.addEventListener("contextmenu", (e) =>
+      (window as unknown as { __ctx: boolean[] }).__ctx.push(e.defaultPrevented),
+    );
+  });
+  await page.mouse.click(400, 200, { button: "right" });
+  const menu = page.getByTestId("cat-menu");
+  await expect(menu).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __ctx: boolean[] }).__ctx)).toEqual([
+    true,
+  ]);
+  await expect(page.getByTestId("cat-hint")).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: /Put away/ }).click();
+  await expect(page.getByTestId("cat-wand")).toHaveCount(0);
+});
+
+test("with no tool out a right-click elsewhere is left alone", async ({ page }) => {
+  await page.evaluate(() => {
+    (window as unknown as { __ctx: boolean[] }).__ctx = [];
+    window.addEventListener("contextmenu", (e) =>
+      (window as unknown as { __ctx: boolean[] }).__ctx.push(e.defaultPrevented),
+    );
+  });
+  await page.mouse.click(400, 200, { button: "right" });
+  await expect(page.getByTestId("cat-menu")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __ctx: boolean[] }).__ctx)).toEqual([
+    false,
+  ]);
+});
+
+test("the cat stays fully inside the window while it jumps for the wand and while it is carried", async ({
+  page,
+}) => {
+  const vp = page.viewportSize()!;
+  const inside = async () => {
+    const b = (await page.getByTestId("cat").boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(-1);
+    expect(b.x).toBeGreaterThanOrEqual(-1);
+    expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
+    expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1);
+  };
+  await runCommand(page, "teaser wand");
+  const c = (await page.getByTestId("cat").boundingBox())!;
+  for (let i = 0; i < 40; i++) {
+    await page.mouse.move(c.x + c.width / 2 + (i % 2) * 60, vp.height - 40 - (i % 5) * 20);
+    await page.waitForTimeout(80);
+    await inside();
+  }
+  await page.keyboard.press("Escape");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const b = (await page.getByTestId("cat").boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 40, 0, { steps: 5 });
+  await expect(page.getByTestId("cat")).toHaveAttribute("data-pose", "carried");
+  await inside();
+  await page.mouse.move(vp.width + 200, 0, { steps: 3 });
+  await inside();
+  await page.mouse.up();
+});
+
+test("Hide cat for 1 hour hides the cat and it comes back when the time runs out", async ({
+  page,
+}) => {
+  await catHook(page);
+  await page.getByTestId("cat-button").click({ button: "right" });
+  await page.getByTestId("cat-menu").getByRole("menuitem", { name: "Hide cat for 1 hour" }).click();
+  await expect(page.getByTestId("cat")).toHaveCount(0);
+  expect((await pet(page)).hiddenUntil).toBeGreaterThan(Date.now() + 3000_000);
+  await page.evaluate(() =>
+    (
+      window as unknown as { __postapadCatTest: { setHiddenUntil(t: number): void } }
+    ).__postapadCatTest.setHiddenUntil(Date.now() + 1200),
+  );
+  await expect(page.getByTestId("cat")).toBeVisible({ timeout: 5000 });
 });

@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { feedAction, hasBowl, removeBowlAction, toggleBowlAction, treatAction } from "./actions";
 import type { CatArt as CatArtStyle } from "@postapad/core";
 import { Bowl } from "./CatArt";
+import { isCatMenuOpen, onCatContext, onCatMenuKey } from "./CatMenu";
 import { fillBowl, fullness, moveBowl } from "./pet";
 import { getPet, updatePet, usePet } from "./pet-store";
 import {
@@ -137,7 +138,7 @@ export function ToyLayer({ mode, px }: { mode: "wand" | "laser"; px: number }) {
       else raf = requestAnimationFrame(frame);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setToyMode("off");
+      if (e.key === "Escape" && !isCatMenuOpen()) setToyMode("off");
     };
     document.addEventListener("pointermove", onMove, true);
     document.addEventListener("keydown", onKey, true);
@@ -237,6 +238,7 @@ export function Yarn({ floor, px }: { floor: RefObject<HTMLDivElement>; px: numb
       ref={el}
       class="cat-prop cat-yarn"
       data-testid="cat-yarn"
+      onContextMenu={(e) => onCatContext(e, "yarn")}
       style={{ width: `${size}px`, height: `${size}px` }}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -329,6 +331,8 @@ export function BowlProp({
         type="button"
         class="cat-bowl-btn"
         data-testid="cat-bowl"
+        onContextMenu={(e) => onCatContext(e, "bowl")}
+        onKeyDown={(e) => onCatMenuKey(e, "bowl")}
         data-food={bowl.food}
         data-shake={shake}
         data-lifted={lift !== null}

@@ -1,8 +1,17 @@
 // The cat's registrations: commands for the palette and the View menu.
 import { t } from "../i18n";
 import { registerCommand, registerMenuItems } from "../commands/registry";
-import { feedAction, hasBowl, placeBowlAction, removeBowlAction, treatAction } from "./actions";
-import { emitCat } from "./bus";
+import {
+  callCatAction,
+  feedAction,
+  hasBowl,
+  hasToyOut,
+  hideCatAction,
+  placeBowlAction,
+  putAwayToyAction,
+  removeBowlAction,
+  treatAction,
+} from "./actions";
 import { isCatEnabled, setCatEnabled } from "./enabled";
 import { getUi, showStatus, toggleToy, toggleYarn } from "./toys";
 
@@ -15,11 +24,7 @@ export function registerCatCommands(): void {
     checked: isCatEnabled,
     run: () => setCatEnabled(!isCatEnabled()),
   });
-  reg(
-    "view.summonCat",
-    () => t("cmd.view.summonCat", "Summon cat"),
-    () => emitCat("summon"),
-  );
+  reg("view.summonCat", () => t("cmd.view.summonCat", "Summon cat"), callCatAction);
   reg("view.feedCat", () => t("cmd.view.feedCat", "Feed cat"), feedAction);
   reg("view.placeBowl", () => t("cmd.view.placeBowl", "Place bowl"), placeBowlAction);
   registerCommand({
@@ -47,6 +52,13 @@ export function registerCatCommands(): void {
     toggleYarn,
     () => getUi().yarn,
   );
+  registerCommand({
+    id: "view.catPutAway",
+    title: () => t("cmd.view.catPutAway", "Put away toy"),
+    enabled: () => isCatEnabled() && hasToyOut(),
+    run: putAwayToyAction,
+  });
+  reg("view.catHide", () => t("cmd.view.catHide", "Hide cat for 1 hour"), hideCatAction);
   reg("view.catStatus", () => t("cmd.view.catStatus", "Cat status"), showStatus);
   registerMenuItems("view", [
     "-",
@@ -59,6 +71,8 @@ export function registerCatCommands(): void {
     "view.catWand",
     "view.catLaser",
     "view.catYarn",
+    "view.catPutAway",
+    "view.catHide",
     "view.catStatus",
   ]);
 }

@@ -123,6 +123,7 @@ export type CatEvent =
   | { type: "stroke"; now: number }
   | { type: "grab"; now: number }
   | { type: "drag"; x: number }
+  | { type: "fit"; max: number } // the floor got narrower: keep the cat inside
   | { type: "drop"; now: number }
   | { type: "wiggle"; now: number; px: number }
   | { type: "dblclick"; now: number; roll: number }
@@ -702,6 +703,8 @@ export function catReducer(s: CatState, e: CatEvent): CatState {
         hold: "none",
         eatKind: "none",
       };
+    case "fit":
+      return s.x > e.max || s.x < 0 ? { ...s, x: clamp(s.x, 0, Math.max(0, e.max)) } : s;
     case "drag":
       return s.pose === "carried" ? { ...s, x: e.x } : s;
     case "drop":

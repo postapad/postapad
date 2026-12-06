@@ -5,6 +5,7 @@ import { flushPet, getPet, updatePet } from "./pet-store";
 
 export interface CatTestHook {
   setNeeds(n: { hunger?: number; energy?: number; affection?: number }): void;
+  setHiddenUntil(t: number): void;
   get(): PetState;
 }
 
@@ -12,6 +13,10 @@ export function installCatTestHook(): void {
   const hook: CatTestHook = {
     setNeeds(n) {
       updatePet((p) => withNeeds(p, n));
+      flushPet();
+    },
+    setHiddenUntil(t) {
+      updatePet((p) => ({ ...p, hiddenUntil: t }));
       flushPet();
     },
     get: getPet,
