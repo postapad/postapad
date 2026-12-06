@@ -255,6 +255,7 @@ describe("the missing-note notice", () => {
       expect(getEntry(n.id)).toBeUndefined();
       await openNote(n.id);
       await vi.waitFor(() => expect(getBindingStatus().id).toBe(n.id));
+      await vi.waitFor(() => expect(getBindingStatus().readOnly).not.toBe("loading")); // the note is shown
       setQuery("x"); // any index change runs the binding's check
       await vi.waitFor(() => expect(getEntry(n.id)).toBeDefined());
       await new Promise((r) => setTimeout(r, 20));
@@ -273,6 +274,7 @@ describe("the missing-note notice", () => {
       const n = await seed(b, "stored by another page");
       await openNote(n.id);
       await vi.waitFor(() => expect(getBindingStatus().id).toBe(n.id));
+      await vi.waitFor(() => expect(getBindingStatus().readOnly).not.toBe("loading")); // the note is shown
       let reads = 0;
       const read = b.read.bind(b);
       b.read = async (id) => {
@@ -298,6 +300,7 @@ describe("the missing-note notice", () => {
     try {
       await openNote(n.id);
       await vi.waitFor(() => expect(getBindingStatus().id).toBe(n.id));
+      await vi.waitFor(() => expect(getBindingStatus().readOnly).not.toBe("loading")); // the note is shown
       await b.trash(n.id);
       await b.purge(n.id);
       setQuery("x");

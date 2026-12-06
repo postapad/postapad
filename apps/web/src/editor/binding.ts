@@ -102,8 +102,8 @@ let status: BindingStatus = initial;
 const listeners = new Set<() => void>();
 export const getBindingStatus = (): BindingStatus => status;
 /** The binding of the main editor pane (the "Take over editing" command and banner act on it). */
-let primaryBinding: NoteBinding | null = null;
-export const takeOverShown = (): Promise<void> => primaryBinding?.takeOver() ?? Promise.resolve();
+let primaryTakeOver: (() => Promise<void>) | null = null;
+export const takeOverShown = (): Promise<void> => primaryTakeOver?.() ?? Promise.resolve();
 export function subscribeBinding(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -226,9 +226,10 @@ export class NoteBinding {
       }),
     );
     if (this.primary) {
-      primaryBinding = this;
+      const mine = (): Promise<void> => this.takeOver();
+      primaryTakeOver = mine;
       this.offs.push(() => {
-        if (primaryBinding === this) primaryBinding = null;
+        if (primaryTakeOver === mine) primaryTakeOver = null;
       });
       setSaveNow(() => this.flush()); // an explicit save also ends the edit session
       this.offs.push(() => setSaveNow(null));

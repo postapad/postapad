@@ -9,7 +9,8 @@ let instance: EditLocks | null = null;
 
 export function editLocks(): EditLocks {
   instance ??= new EditLocks({
-    locks: typeof navigator === "undefined" ? undefined : (navigator as { locks?: LockManager }).locks,
+    locks:
+      typeof navigator === "undefined" ? undefined : (navigator as { locks?: LockManager }).locks,
     lockName: noteLockName,
     ownId,
     send: postWindows,
@@ -17,7 +18,9 @@ export function editLocks(): EditLocks {
     policy: localPolicy(),
     focusSelf: () => {
       window.focus();
-      void getPlatform().desktop?.window.focus().catch(() => undefined);
+      void getPlatform()
+        .desktop?.window.focus()
+        .catch(() => undefined);
     },
   });
   return instance;

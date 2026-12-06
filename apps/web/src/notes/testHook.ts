@@ -73,7 +73,7 @@ export interface PostapadTestHook {
   lockState(id: string): string;
 }
 
-let writeGate: { promise: Promise<void>; open: () => void } | null = null
+let writeGate: { promise: Promise<void>; open: () => void } | null = null;
 
 export function installTestHook(): void {
   const hook: Omit<PostapadTestHook, "holdWrites" | "ignoreHandoff" | "lockState"> = {

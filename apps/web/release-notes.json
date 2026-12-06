@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.92.0",
+    "date": "2026-12-06",
+    "en": "Editing rights are now per note: a second tab or window is no longer read-only as a whole. Only a note that another window is editing is read-only there, with the banner \"This note is being edited in another window\". New Take over editing (banner button and command palette) moves a note to this window: the other window saves first, and if it cannot, you are told why and can retry or show that window. A window that does not answer is overruled without losing its unsaved text.",
+    "ko": "편집 권한이 이제 노트 단위입니다. 두 번째 탭이나 창이 통째로 읽기 전용이 되지 않고, 다른 창에서 편집 중인 노트만 \"이 노트는 다른 창에서 편집 중입니다\" 안내와 함께 읽기 전용이 됩니다. 새로운 '편집 넘겨받기'(안내 줄 버튼, 명령 팔레트)로 노트를 이 창으로 가져올 수 있습니다. 다른 창이 먼저 저장하며, 저장하지 못하면 이유를 알려 드리고 다시 시도하거나 그 창을 보여 줄 수 있습니다. 응답하지 않는 창은 저장하지 않은 텍스트를 잃지 않고 넘겨받습니다."
+  },
+  {
     "version": "0.91.0",
     "date": "2026-12-06",
     "en": "New app icon: a pad of notes with a P, in the same blue and white tile for the browser tab, the home screen and the desktop app.",

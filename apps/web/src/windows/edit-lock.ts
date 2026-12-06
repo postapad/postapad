@@ -38,8 +38,7 @@ export interface TakeoverIo {
 }
 export type TakeoverOutcome =
   /** The lock may be taken; `steal` when the holder never answered (it is taken from it). */
-  | { go: true; steal: boolean }
-  | { go: false; reason: TakeoverFailure };
+  { go: true; steal: boolean } | { go: false; reason: TakeoverFailure };
 
 /**
  * How a take over is negotiated with the holder.
@@ -73,9 +72,7 @@ export function localPolicy(silentMs = LOCAL_SILENT_MS, busyMs = LOCAL_BUSY_MS):
 }
 
 /** What a window registers so it can hand a note over: write now; `busy` when a write is in flight. */
-export interface YieldHook {
-  (noteId: string): { busy: boolean; done: Promise<void> } | null;
-}
+export type YieldHook = (noteId: string) => { busy: boolean; done: Promise<void> } | null;
 
 export interface EditLockDeps {
   locks: LockManager | undefined;
@@ -259,14 +256,15 @@ export class EditLocks {
       })
       .catch(() => {
         // Our own abort ends the wait; a take over (steal) breaks it too, and then the note is still held: wait again.
-        if (!ac.signal.aborted && this.entries.get(e.id) === e && e.state !== "held") this.watchFree(e);
+        if (!ac.signal.aborted && this.entries.get(e.id) === e && e.state !== "held")
+          this.watchFree(e);
       });
   }
 
   /** Gives the lock up without a request (the caller could not make the note safe to edit). */
   giveUp(noteId: string): void {
     const e = this.entries.get(noteId.toUpperCase());
-    if (!e || e.state !== "held") return;
+    if (e?.state !== "held") return;
     e.drop?.();
     this.setState(e, "moved");
   }
@@ -293,28 +291,29 @@ export class EditLocks {
     if (await this.tryFree(e)) return { ok: true };
     const set = this.replies.get(e.id) ?? new Set();
     this.replies.set(e.id, set);
-    let waiter: ((s: ReleaseStatus) => void) | null = null;
+    const mine: { fn: ((s: ReleaseStatus) => void) | null } = { fn: null };
     const io: TakeoverIo = {
       send: () => this.deps.send({ type: "release", noteId: e.id, from: this.deps.ownId }),
       nextReply: (ms) =>
         new Promise<ReleaseStatus | null>((resolve) => {
           const timer = setTimeout(() => {
-            if (waiter) set.delete(waiter);
+            if (mine.fn) set.delete(mine.fn);
             resolve(null);
           }, ms);
-          waiter = (s) => {
+          const fn = (s: ReleaseStatus): void => {
             clearTimeout(timer);
-            set.delete(waiter!);
+            set.delete(fn);
             resolve(s);
           };
-          set.add(waiter);
+          mine.fn = fn;
+          set.add(fn);
         }),
     };
     let outcome: TakeoverOutcome;
     try {
       outcome = await this.deps.policy.negotiate(io);
     } finally {
-      if (waiter) set.delete(waiter);
+      if (mine.fn) set.delete(mine.fn);
     }
     if (!outcome.go) return this.fail(e, outcome.reason);
     const got = await new Promise<boolean>((resolve) => {
@@ -338,13 +337,12 @@ export class EditLocks {
   private onMessage(m: WindowsMessage): void {
     if (m.type === "release") {
       if (!this.deaf) void this.onRelease(m.noteId, m.from);
-    }
-    else if (m.type === "release-reply") {
+    } else if (m.type === "release-reply") {
       if (m.to === this.deps.ownId) this.replies.get(m.noteId)?.forEach((fn) => fn(m.status));
     } else if (m.type === "taken") {
       // This window gave the note up (or lost it): once the new holder is done it takes the note back.
       const e = this.entries.get(m.noteId);
-      if (e && e.state === "moved" && !e.watch && m.from !== this.deps.ownId) this.watchFree(e);
+      if (e?.state === "moved" && !e.watch && m.from !== this.deps.ownId) this.watchFree(e);
     } else if (m.type === "focus") {
       if (this.state(m.noteId) === "held") this.deps.focusSelf();
     }
@@ -352,7 +350,7 @@ export class EditLocks {
 
   private async onRelease(noteId: string, from: string): Promise<void> {
     const e = this.entries.get(noteId);
-    if (!e || e.state !== "held" || from === this.deps.ownId) return;
+    if (e?.state !== "held" || from === this.deps.ownId) return;
     const reply = (status: ReleaseStatus): void =>
       this.deps.send({ type: "release-reply", noteId, to: from, status });
     // Read-only first: nothing more can be typed while the text is written.
@@ -363,7 +361,8 @@ export class EditLocks {
       await Promise.all(jobs.map((j) => j.done));
     } catch (err) {
       console.warn("could not write the note before handing it over", err);
-      if (this.entries.get(noteId) === e && (e.state as LockState) === "moved" && e.drop) this.setState(e, "held");
+      if (this.entries.get(noteId) === e && (e.state as LockState) === "moved" && e.drop)
+        this.setState(e, "held");
       reply("failed");
       return;
     }

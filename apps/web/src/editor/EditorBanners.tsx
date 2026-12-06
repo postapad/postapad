@@ -37,7 +37,10 @@ export function takeoverMessage(reason: NonNullable<BindingStatus["takeoverFaile
         "Couldn't load the latest saved text, so editing was not taken over. Try again.",
       );
     default:
-      return t("editor.takeover.unavailable", "Couldn't take over editing right now. Try again in a moment.");
+      return t(
+        "editor.takeover.unavailable",
+        "Couldn't take over editing right now. Try again in a moment.",
+      );
   }
 }
 

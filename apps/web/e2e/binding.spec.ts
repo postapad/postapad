@@ -291,7 +291,10 @@ test("a metadata change written elsewhere is never reverted by later typing", as
   await expect.poll(async () => stored(page, id)).toContain("pinned: true");
 });
 
-test("a second tab is read-only only for the note the first tab holds, until the first one closes", async ({ page, context }) => {
+test("a second tab is read-only only for the note the first tab holds, until the first one closes", async ({
+  page,
+  context,
+}) => {
   await open(page);
   const id = await newNote(page);
   await content(page).click();

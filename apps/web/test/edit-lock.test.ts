@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
 import { describe, expect, it } from "vitest";
 import { EditLocks, localPolicy, type YieldHook } from "../src/windows/edit-lock";
 import { parseWindowsMessage, type WindowsMessage } from "../src/windows/route";
@@ -32,7 +33,9 @@ class FakeLocks {
           if (opts.signal?.aborted) return;
           void Promise.resolve(cb({ name })).then(() => resolve(undefined));
         };
-        opts.signal?.addEventListener("abort", () => reject(Object.assign(new Error("a"), { name: "AbortError" })));
+        opts.signal?.addEventListener("abort", () =>
+          reject(Object.assign(new Error("a"), { name: "AbortError" })),
+        );
         if (!this.held.has(name)) run();
         else this.waiting.set(name, [...(this.waiting.get(name) ?? []), run]);
       });
@@ -60,7 +63,8 @@ function setup(opts: { deafA?: boolean; silentMs?: number; busyMs?: number } = {
       ownId: own,
       send: (m) => {
         sent.push(m);
-        for (const [k, h] of handlers) if (k !== own) queueMicrotask(() => h(parseWindowsMessage(m)!));
+        for (const [k, h] of handlers)
+          if (k !== own) queueMicrotask(() => h(parseWindowsMessage(m)!));
       },
       listen: (fn) => {
         if (!deaf) handlers.set(own, fn);
@@ -180,6 +184,6 @@ describe("stale writes after a take over", () => {
       }),
     ).rejects.toSatisfy((e: unknown) => e instanceof StorageError && e.code === "conflict");
     const now = await store.read(first.id);
-    expect(now?.text).toContain("two from the new holder");
+    expect(now.text).toContain("two from the new holder");
   });
 });

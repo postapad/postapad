@@ -9,9 +9,8 @@ interface Ed {
 const call = (page: Page, name: string, arg?: unknown): Promise<unknown> =>
   page.evaluate(
     ([n, a]) =>
-      (globalThis as unknown as { __postapadTest: Record<string, (x?: unknown) => unknown> }).__postapadTest[
-        n as string
-      ]!(a),
+      (globalThis as unknown as { __postapadTest: Record<string, (x?: unknown) => unknown> })
+        .__postapadTest[n as string]!(a),
     [name, arg],
   );
 const ids = async (page: Page) => (await call(page, "ids")) as string[];
@@ -82,9 +81,7 @@ test("take over moves editing; text typed in the first tab just before is kept",
   await content(second).click();
   await second.keyboard.press("Control+End");
   await second.keyboard.type("!", { delay: 20 });
-  await expect
-    .poll(async () => body(await text(second, id)))
-    .toBe("alpha more!");
+  await expect.poll(async () => body(await text(second, id))).toBe("alpha more!");
   // The first tab can take it back (its own Take over button).
   await page.getByTestId("banner-take-over").click();
   await expect(content(page)).toHaveAttribute("contenteditable", "true");

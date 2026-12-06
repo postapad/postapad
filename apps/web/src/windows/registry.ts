@@ -56,14 +56,13 @@ function follow(id: string): void {
   notify();
   // A take over (steal) breaks the request too: the note is still held, so ask again.
   const wait = (): void => {
-    void locks.request(noteLockName(id), { mode: "shared" }, () => undefined).then(
-      () => {
+    void locks
+      .request(noteLockName(id), { mode: "shared" }, () => undefined)
+      .then(() => {
         open.delete(id);
         handles.delete(id);
         notify();
-      },
-      wait,
-    );
+      }, wait);
   };
   wait();
 }

@@ -103,11 +103,11 @@ test("every state of a note window has a drag bar with no-drag controls", async 
   await bad.goto("/?view=note&note=nope");
   await expect(bad.getByTestId("win-status")).toBeVisible();
   expect(await appRegion(bad, "win-bar")).toBe("drag");
-  // The same note a second time waits for the first window and still shows the bar.
+  // The same note a second time takes the note over from the first window and shows the bar too.
   const second = await context.newPage();
   const url = w.url();
   await second.goto(url.replace(/handover=1&?/, ""));
-  await expect(second.getByTestId("note-window")).toHaveAttribute("data-state", "waiting");
+  await expect(second.getByTestId("note-window")).toHaveAttribute("data-state", "ready");
   expect(await appRegion(second, "win-bar")).toBe("drag");
 });
 

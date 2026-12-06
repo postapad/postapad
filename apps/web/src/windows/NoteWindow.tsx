@@ -22,7 +22,7 @@ import type { Claim, TakeoverFailure } from "./edit-lock";
 import { takeoverMessage } from "../editor/EditorBanners";
 import { getPlatform } from "../platform";
 import { keepOnTopSupported, openKeepOnTop } from "./pip";
-import { noteLockName, noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
+import { noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
 import { windowTitle } from "../profiles/view";
 import "./windows.css";
 
@@ -224,13 +224,13 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
       ? t("window.waiting", "Opening the note…")
       : phase === "blocked"
         ? takeoverMessage(blockedBy ?? "unavailable")
-      : phase === "syncing"
-        ? t("window.connecting", "Taking over editing from the other window…")
-        : phase === "missing"
-          ? t("window.missing", "This note no longer exists.")
-          : phase === "pip"
-            ? t("window.onTop", "This note is shown in the always-on-top window.")
-            : null;
+        : phase === "syncing"
+          ? t("window.connecting", "Taking over editing from the other window…")
+          : phase === "missing"
+            ? t("window.missing", "This note no longer exists.")
+            : phase === "pip"
+              ? t("window.onTop", "This note is shown in the always-on-top window.")
+              : null;
 
   return (
     <div class="note-window" data-testid="note-window" data-state={phase}>
