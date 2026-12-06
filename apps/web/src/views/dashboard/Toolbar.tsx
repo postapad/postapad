@@ -7,7 +7,7 @@ import { getLabelDefs, subscribeLabels } from "../../labels/store";
 import { groupRows } from "../../sidebar/groups";
 import { SplitMenu, type MenuChoice } from "./SplitMenu";
 import { newNoteFromFilter, exportIds, exportShown } from "./actions";
-import { editsVisible } from "./edits";
+import { useEditsVisible } from "./edits";
 import { allEntries, canWrite, useNotesRevision } from "./notes-state";
 import { getSelectedIds, subscribeSelection } from "./selection";
 import {
@@ -40,6 +40,7 @@ function allGroupPaths(): string[] {
 export function Toolbar() {
   useLang();
   useNotesRevision();
+  const editsOn = useEditsVisible();
   const [, set] = useState(0);
   useEffect(() => {
     const bump = () => set((n) => n + 1);
@@ -53,7 +54,7 @@ export function Toolbar() {
   const sortLabel = SORTS.find((s) => s.key === st.sort.key)!.label();
 
   const sortItems: MenuChoice[] = SORTS.map((s) => {
-    const off = s.key === "edits" && !editsVisible();
+    const off = s.key === "edits" && !editsOn;
     return {
       id: s.key,
       label: s.label(),

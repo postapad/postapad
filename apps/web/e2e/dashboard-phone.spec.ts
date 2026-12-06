@@ -69,6 +69,7 @@ for (const size of [
       const sb = (await side.boundingBox())!;
       expect(sb.x).toBeGreaterThanOrEqual(0);
       expect(sb.x + sb.width).toBeLessThanOrEqual(size.width);
+      await expect(side.locator(":focus")).toHaveCount(1); // Escape reaches the drawer only once focus is inside
       await page.keyboard.press("Escape");
       await expect(side).toHaveAttribute("data-open", "false");
 
