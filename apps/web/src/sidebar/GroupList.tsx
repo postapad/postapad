@@ -25,6 +25,7 @@ import { useNotes } from "../notes/useNotes";
 import { requestNoteMenu } from "./noteMenuRequest";
 import { showNoteInEditor } from "./showNote";
 import { revealOffset, visibleRange } from "../notes/virtual";
+import { useListMotion } from "../motion-content/motion";
 import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
 import { HandoverRefused } from "../notes/handover";
 import {
@@ -54,6 +55,7 @@ const GROUP_MIME = "application/x-postapad-group";
 
 const OVERSCAN = 6;
 const DEFAULT_ROW_HEIGHT = 28;
+const rowPath = (r: { path: string }): string => r.path;
 const TYPEAHEAD_MS = 700;
 
 interface Data {
@@ -239,6 +241,7 @@ function Tree({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(200);
   const scroller = useRef<HTMLDivElement>(null);
+  const treeList = useRef<HTMLUListElement>(null);
   const section = useRef<HTMLElement>(null);
   const menuEl = useRef<HTMLDivElement>(null);
   const pending = useRef<GroupPath | null>(null);
@@ -250,6 +253,8 @@ function Tree({
     () => treeRows(data.rows, expanded, data.notes),
     [data.rows, expanded, data.notes],
   );
+  // Cubical motion: opening a group slides its children in and the rows below glide down (closing: back up).
+  useListMotion(treeList, rows, rowPath, rowHeight, "");
   const tabPath =
     focusPath !== null && rows.some((r) => r.path === focusPath) ? focusPath : rows[0]?.path;
   const tabIndex = rows.findIndex((r) => r.path === tabPath);
@@ -545,6 +550,7 @@ function Tree({
       >
         <ul
           class="group-list"
+          ref={treeList}
           role="tree"
           aria-label={t("group.title", "Groups")}
           data-testid="group-list"

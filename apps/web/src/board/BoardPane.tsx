@@ -98,6 +98,14 @@ import {
   ZOOMS,
 } from "./store";
 import "./board.css";
+import { contentMotion, easeZoom, useBoardEnter } from "../motion-content/motion";
+
+/** Identity of a sticker, link or group frame on the board, for the enter motion. */
+const boardItemId = (el: Element): string => {
+  if (el.classList.contains("board-card")) return `c ${el.getAttribute("data-id") ?? ""}`;
+  if (el.classList.contains("board-group")) return `g ${el.getAttribute("data-group") ?? ""}`;
+  return `e ${el.getAttribute("data-source") ?? ""} ${el.getAttribute("data-target") ?? ""}`;
+};
 
 /** Failed preview reads per note, so a note that stays unreadable is retried a few times, not forever. */
 const previewFails = new Map<string, number>();
@@ -526,6 +534,57 @@ export function BoardPane() {
     el.scrollLeft += r.left + a.bx * s - a.cx;
     el.scrollTop += r.top + a.by * s - a.cy;
   });
+
+  // ---- cubical motion (decoration only; see motion-content/motion.ts) ----
+  // Stickers, links and group frames arrive with an enter motion (all of them when a board opens).
+  useBoardEnter(plane, [shown, activeBoardId, key, groups], boardItemId);
+  // Step zooms (the zoom buttons, keyboard, reset) ease between the two sizes; wheel and pinch zoom stay direct.
+  const lastZoom = useRef(zoom);
+  useLayoutEffect(() => {
+    const from = lastZoom.current;
+    lastZoom.current = zoom;
+    const pl = plane.current;
+    const el = canvas.current;
+    if (!pl || !el || from === zoom || Math.abs(zoom - from) < 0.2) return;
+    // A step goes from one zoom step to the next, or back to 100 %; a wheel zoom never lands on a step from one.
+    const steps = ZOOMS as readonly number[];
+    if (!steps.includes(zoom) || (!steps.includes(from) && zoom !== 1)) return;
+    const before = boardView(); // the scroll position from before this zoom (scroll events come later)
+    easeZoom(pl, from, zoom, { x: el.scrollLeft - before.left, y: el.scrollTop - before.top });
+  }, [zoom]);
+  // A soft light follows the mouse over a sticker (CSS variables read by .board-card::before).
+  useEffect(() => {
+    const el = canvas.current;
+    if (!shown || !el) return;
+    let frame = 0;
+    let last: PointerEvent | null = null;
+    const paint = () => {
+      frame = 0;
+      const target = last?.target;
+      const card = target instanceof Element ? target.closest<HTMLElement>(".board-card") : null;
+      if (!last || !card) return;
+      const r = card.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      card.style.setProperty(
+        "--motion-mx",
+        `${Math.round(((last.clientX - r.left) / r.width) * 100)}%`,
+      );
+      card.style.setProperty(
+        "--motion-my",
+        `${Math.round(((last.clientY - r.top) / r.height) * 100)}%`,
+      );
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || !contentMotion()) return;
+      last = e;
+      if (frame === 0) frame = requestAnimationFrame(paint);
+    };
+    el.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      el.removeEventListener("pointermove", onMove);
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
+  }, [shown]);
 
   if (!shown) return null;
 
@@ -1249,6 +1308,7 @@ export function BoardPane() {
                 key={f.g}
                 class="board-group"
                 data-testid="board-group-frame"
+                data-group={f.g}
                 data-count={f.count}
                 style={{ left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px`, height: `${f.h}px` }}
               />

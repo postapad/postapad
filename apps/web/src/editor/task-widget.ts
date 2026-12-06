@@ -21,6 +21,19 @@ export class TaskWidget extends WidgetType {
     return other.checked === this.checked && other.interactive === this.interactive;
   }
 
+  /**
+   * A toggle (click, keyboard, undo, sync) keeps the box element and only flips its state, so the cubical style
+   * can animate the change (styles/cubical-motion-content.css) and the line keeps its DOM. No new decoration;
+   * the box is never part of an IME composition.
+   */
+  override updateDOM(dom: HTMLElement): boolean {
+    const box = dom.querySelector("input");
+    if (!box) return false;
+    box.checked = this.checked;
+    box.disabled = !this.interactive;
+    return true;
+  }
+
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement("span");
     wrap.className = "cm-md-task";
@@ -33,8 +46,10 @@ export class TaskWidget extends WidgetType {
     // Keep the caret and the focus where they are: the click edits the document directly.
     box.addEventListener("mousedown", (e) => e.preventDefault());
     box.addEventListener("click", (e) => {
-      e.preventDefault();
-      toggleTaskAt(view, view.posAtDOM(wrap));
+      // The note is the truth: when the toggle is refused (read-only, IME composition), the browser's own toggle
+      // is cancelled. When it happens, the box keeps the browser's toggle, which is the new state: cancelling
+      // it would restore the old state onto this box after the click (updateDOM keeps the box element).
+      if (!toggleTaskAt(view, view.posAtDOM(wrap))) e.preventDefault();
     });
     wrap.appendChild(box);
     return wrap;
