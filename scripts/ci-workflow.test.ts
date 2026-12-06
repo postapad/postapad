@@ -227,6 +227,43 @@ describe("step order", () => {
     expect(b).toContain("POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad.exe");
   });
 
+  it("splits the static checks by tier and covers each check exactly once", () => {
+    const b = jobs(all["_static.yml"]!)["static"]!;
+    expect(all["_static.yml"]).toMatch(/inputs:\n {6}tier:\n[\s\S]*?required: true/);
+    const tierOf = (cmd: RegExp) =>
+      steps(b)
+        .filter((s) => cmd.test(s))
+        .map((s) => /if: inputs\.tier == '([\w-]+)'/.exec(s)?.[1]);
+    const critical = [
+      /eslint \. --ignore-pattern "apps\/electron\/\*\*"/,
+      /licenses:check/,
+      /check:release-notes/,
+      /privacy:check/,
+      /corpus:check/,
+      /typecheck -w @postapad\/core -w @postapad\/sidecar-client -w @postapad\/web$/m,
+    ];
+    const nonCritical = [
+      /format:check/,
+      /commits:check/,
+      /eslint apps\/electron/,
+      /typecheck -w @postapad\/electron$/m,
+    ];
+    for (const c of critical) expect(tierOf(c), String(c)).toEqual(["pwa-critical"]);
+    for (const c of nonCritical) expect(tierOf(c), String(c)).toEqual(["non-critical"]);
+    // No unconditional check, and no whole-repo lint or typecheck left over.
+    for (const s of steps(b).filter((x) => /run: (npm run|npx)/.test(x))) {
+      expect(s).toMatch(/if: inputs\.tier == /);
+    }
+    expect(b).not.toMatch(/run: npm run (lint|typecheck)$/m);
+    expect(b).toMatch(/inputs\.tier != 'pwa-critical' && inputs\.tier != 'non-critical'/);
+  });
+
+  it("keeps the desktop shell's unit tests out of the critical web unit job", () => {
+    const unit = jobs(all["_web.yml"]!)["unit"]!;
+    expect(unit).toContain(`run: npm test -- --exclude "apps/electron/**"`);
+    expect(jobs(all["_desktop.yml"]!)["desktop"]).toContain("vitest.mjs run apps/electron");
+  });
+
   it("limits the rust cache to main", () => {
     expect(all["_rust.yml"]).toMatch(/save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/);
   });
@@ -251,8 +288,24 @@ describe("orchestrator graph", () => {
     expect(ci).toMatch(/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   });
 
+  // The two branches of checks. Only the pwa-critical one gates the web deploy.
+  const CRITICAL = ["static-pwa-critical", "web"];
+  const NON_CRITICAL = ["static-non-critical", "rust", "diff", "desktop"];
+  const GATES = ["pwa-critical-ok", "non-critical-ok"];
+
+  /** Every job reachable through needs (direct and indirect). */
+  const ancestors = (n: string, seen = new Set<string>()): Set<string> => {
+    for (const p of needsOf(j[n]!)) {
+      if (!seen.has(p)) {
+        seen.add(p);
+        ancestors(p, seen);
+      }
+    }
+    return seen;
+  };
+
   it("makes every component job depend on changes and gates it on its output", () => {
-    for (const n of ["static", "web", "rust", "diff", "desktop"]) {
+    for (const n of [...CRITICAL, ...NON_CRITICAL]) {
       expect(needsOf(j[n]!)).toContain("changes");
     }
     for (const n of ["web", "rust", "diff", "desktop"]) {
@@ -262,22 +315,47 @@ describe("orchestrator graph", () => {
     expect(needsOf(j["changes"]!)).toEqual([]);
   });
 
-  it("aggregates every other job in ci-ok, always evaluated, skipped counts as pass", () => {
-    const others = Object.keys(j).filter((n) => n !== "ci-ok" && n !== "deploy-pwa");
-    expect(needsOf(j["ci-ok"]!).sort()).toEqual(others.sort());
-    expect(j["ci-ok"]).toMatch(/if: always\(\)/);
-    expect(j["ci-ok"]).toMatch(/"failure" or \.result == "cancelled"/);
-    expect(j["ci-ok"]).not.toMatch(/skipped/);
-    expect(j["ci-ok"]).toMatch(/\.changes\.result.*success/);
+  it("puts every component job in exactly one branch", () => {
+    const components = Object.keys(j).filter(
+      (n) => n !== "changes" && n !== "deploy-pwa" && !GATES.includes(n),
+    );
+    expect([...CRITICAL, ...NON_CRITICAL].sort()).toEqual(components.sort());
   });
 
-  it("gates deploy-pwa on ci-ok, main pushes and an affected web", () => {
+  it("calls the static checks once per tier", () => {
+    expect(j["static-pwa-critical"]).toMatch(/uses: \.\/\.github\/workflows\/_static\.yml/);
+    expect(j["static-pwa-critical"]).toMatch(/tier: pwa-critical$/m);
+    expect(j["static-non-critical"]).toMatch(/uses: \.\/\.github\/workflows\/_static\.yml/);
+    expect(j["static-non-critical"]).toMatch(/tier: non-critical$/m);
+  });
+
+  it("aggregates each branch in its own gate, always evaluated, skipped counts as pass", () => {
+    expect(needsOf(j["pwa-critical-ok"]!).sort()).toEqual(["changes", ...CRITICAL].sort());
+    expect(needsOf(j["non-critical-ok"]!).sort()).toEqual(["changes", ...NON_CRITICAL].sort());
+    for (const g of GATES) {
+      expect(j[g], g).toMatch(/if: always\(\)/);
+      expect(j[g], g).toMatch(/"failure" or \.result == "cancelled"/);
+      expect(j[g], g).not.toMatch(/skipped/);
+      expect(j[g], g).toMatch(/\.changes\.result.*success/);
+    }
+  });
+
+  it("keeps the critical branch independent of the non-critical one", () => {
+    for (const n of [...CRITICAL, "pwa-critical-ok", "deploy-pwa"]) {
+      const up = ancestors(n);
+      for (const nc of [...NON_CRITICAL, "non-critical-ok"])
+        expect(up.has(nc), `${n} <- ${nc}`).toBe(false);
+    }
+  });
+
+  it("gates deploy-pwa on pwa-critical-ok, main pushes and an affected web", () => {
     const d = j["deploy-pwa"]!;
-    expect(needsOf(d).sort()).toEqual(["changes", "ci-ok", "web"]);
+    expect(needsOf(d).sort()).toEqual(["changes", "pwa-critical-ok", "web"]);
     expect(d).toMatch(/github\.event_name == 'push'/);
     expect(d).toMatch(/github\.ref == 'refs\/heads\/main'/);
     expect(d).toMatch(/needs\.changes\.outputs\.web == 'true'/);
-    expect(d).toMatch(/needs\.ci-ok\.result == 'success'/);
+    expect(d).toMatch(/needs\.pwa-critical-ok\.result == 'success'/);
+    expect(d).not.toMatch(/non-critical/);
     expect(d).toMatch(/dist-digest: \$\{\{ needs\.web\.outputs\.dist-digest \}\}/);
     for (const n of Object.keys(j)) {
       if (n !== "deploy-pwa") expect(needsOf(j[n]!), n).not.toContain("deploy-pwa");

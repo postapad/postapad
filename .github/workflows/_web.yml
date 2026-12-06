@@ -27,7 +27,8 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - run: npm test
+      # The desktop shell's unit tests run in the desktop job, outside the web deploy gate.
+      - run: npm test -- --exclude "apps/electron/**"
 
   # The one production build of this run. Smoke, contrast and the deploy all use these exact bytes.
   build:

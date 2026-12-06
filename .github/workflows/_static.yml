@@ -1,7 +1,15 @@
 name: Static checks
 
+# Called twice by ci.yml, once per tier.
+# pwa-critical: checks of what the web app ships (the deploy waits for them).
+# non-critical: formatting, commit messages and the desktop shell (they fail the run but never block the web deploy).
 on:
   workflow_call:
+    inputs:
+      tier:
+        description: pwa-critical or non-critical
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -25,13 +33,30 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run licenses:check
-      - run: npm run check:release-notes
-      - run: npm run privacy:check
-      - run: npm run commits:check
+      - name: Unknown tier
+        if: inputs.tier != 'pwa-critical' && inputs.tier != 'non-critical'
+        run: exit 1
+      # pwa-critical
+      - if: inputs.tier == 'pwa-critical'
+        run: npx eslint . --ignore-pattern "apps/electron/**"
+      - if: inputs.tier == 'pwa-critical'
+        run: npm run licenses:check
+      - if: inputs.tier == 'pwa-critical'
+        run: npm run check:release-notes
+      - if: inputs.tier == 'pwa-critical'
+        run: npm run privacy:check
+      - if: inputs.tier == 'pwa-critical'
+        run: npm run corpus:check
+      - if: inputs.tier == 'pwa-critical'
+        run: npm run typecheck -w @postapad/core -w @postapad/sidecar-client -w @postapad/web
+      # non-critical
+      - if: inputs.tier == 'non-critical'
+        run: npm run format:check
+      - if: inputs.tier == 'non-critical'
+        run: npm run commits:check
         env:
           BEFORE_SHA: ${{ github.event.before }}
-      - run: npm run corpus:check
-      - run: npm run typecheck
+      - if: inputs.tier == 'non-critical'
+        run: npx eslint apps/electron
+      - if: inputs.tier == 'non-critical'
+        run: npm run typecheck -w @postapad/electron

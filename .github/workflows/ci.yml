@@ -41,9 +41,26 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/changes.mjs
 
-  static:
+  # Two branches of checks.
+  # pwa-critical: everything the web app (PWA) ships depends on. Gated by pwa-critical-ok, which the deploy waits for.
+  # non-critical: formatting, commit messages and the desktop side (Electron shell, Rust backend, TS/Rust
+  # differential fuzz). Gated by non-critical-ok: a failure turns the run red but never blocks the web deploy.
+  # Once the web app talks to the Rust backend, move rust and diff to pwa-critical-ok. A desktop-critical
+  # branch for the Electron build and release can follow the same pattern.
+
+  static-pwa-critical:
     needs: changes
     uses: ./.github/workflows/_static.yml
+    with:
+      tier: pwa-critical
+    permissions:
+      contents: read
+
+  static-non-critical:
+    needs: changes
+    uses: ./.github/workflows/_static.yml
+    with:
+      tier: non-critical
     permissions:
       contents: read
 
@@ -75,9 +92,9 @@ jobs:
     permissions:
       contents: read
 
-  # The single aggregate gate: skipped jobs count as passed, failed or cancelled ones do not.
-  ci-ok:
-    needs: [changes, static, web, rust, diff, desktop]
+  # Aggregate gates: skipped jobs count as passed, failed or cancelled ones do not.
+  pwa-critical-ok:
+    needs: [changes, static-pwa-critical, web]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -91,11 +108,28 @@ jobs:
           bad=$(echo "$NEEDS" | jq -r '[.[] | select(.result == "failure" or .result == "cancelled")] | length')
           test "$bad" = "0"
 
+  non-critical-ok:
+    needs: [changes, static-non-critical, rust, diff, desktop]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          test "$(echo "$NEEDS" | jq -r '.changes.result')" = "success"
+          bad=$(echo "$NEEDS" | jq -r '[.[] | select(.result == "failure" or .result == "cancelled")] | length')
+          test "$bad" = "0"
+
+  # Waits only for the critical branch: nothing non-critical is in its needs, directly or through
+  # another job, so a red non-critical branch neither blocks nor delays the deploy.
   deploy-pwa:
-    needs: [changes, web, ci-ok]
+    needs: [changes, web, pwa-critical-ok]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      needs.changes.outputs.web == 'true' && needs.ci-ok.result == 'success'
+      needs.changes.outputs.web == 'true' && needs.pwa-critical-ok.result == 'success'
     uses: ./.github/workflows/_deploy-pwa.yml
     with:
       dist-digest: ${{ needs.web.outputs.dist-digest }}
