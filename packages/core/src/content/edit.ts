@@ -293,6 +293,33 @@ function inNote(text: string, edit: (body: string) => string): string {
   return next === body ? text : text.slice(0, text.length - body.length) + next;
 }
 
+/**
+ * Appends `[name]` on a new last line of the body (the line break style of the text is kept). Null when the
+ * name cannot be written as a label, the note is a code note, or the note already has that label unresolved.
+ * Everything before the appended bytes stays exact. Throws `MetadataEditError` for a read-only note.
+ */
+export function addNoteLabel(text: string, name: string, labelSet: LabelSet): string | null {
+  if (!writableName(name)) return null;
+  const note = parseNote(text);
+  if (note.readOnly !== null) {
+    throw new MetadataEditError(note.readOnly, `The note is read-only (${note.readOnly}).`);
+  }
+  if (isCodeNote(note.metadata.known)) return null;
+  const nfc = (s: string) => s.normalize("NFC");
+  const body = note.source.body;
+  const set = [...labelSet, name];
+  const before = findLabelMatches(body, set);
+  if (before.some((m) => !m.resolved && nfc(m.name) === nfc(name))) return null;
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const next = text + (text === "" || /[\r\n]$/.test(text) ? "" : eol) + "[" + name + "]";
+  // The new line must read back as one more label and leave every other label as it was.
+  const after = findLabelMatches(parseNote(next).source.body, set);
+  const ok =
+    after.length === before.length + 1 &&
+    before.every((m, i) => after[i]!.resolved === m.resolved && after[i]!.from === m.from);
+  return ok ? next : null;
+}
+
 /** `toggleCheckbox` on a whole note text. Throws `MetadataEditError` for a read-only note. */
 export function toggleNoteCheckbox(
   text: string,
