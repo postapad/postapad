@@ -31,7 +31,7 @@ test("opening a vault with 600 notes: the Checkboxes and Labels views show every
   await expect(d.page.getByTestId("check-row")).toHaveCount(COUNT, { timeout: 90_000 });
   await expect(d.page.getByTestId("views-unreadable")).toHaveCount(0);
 
-  await d.page.getByTestId("views-tab-labels").click();
+  await d.page.getByTestId("open-labels").click();
   await expect(d.page.getByTestId("label-row")).toHaveCount(COUNT, { timeout: 90_000 });
   await expect(d.page.getByTestId("views-unreadable")).toHaveCount(0);
 });

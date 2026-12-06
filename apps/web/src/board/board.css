@@ -392,8 +392,11 @@
   min-width: 0;
 }
 .board-tools {
+  flex: 0 1 auto;
   flex-wrap: wrap;
+  justify-content: flex-end;
   margin-inline-start: auto;
+  max-width: 100%;
   min-width: 0;
 }
 .board-head .btn {

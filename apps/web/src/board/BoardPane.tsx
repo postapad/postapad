@@ -434,9 +434,14 @@ export function BoardPane() {
   }, [edgeMenu]);
 
   // The sticker menu closes on a click elsewhere or Escape; focus goes to its first item.
+  // Only when it opens: the ContextMenu key also fires a contextmenu event that re-places an open menu, and that
+  // must not pull focus back to the first item.
+  const cardMenuOpen = cardMenu !== null;
+  useEffect(() => {
+    if (cardMenuOpen) cardMenuEl.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [cardMenuOpen]);
   useEffect(() => {
     if (!cardMenu) return;
-    cardMenuEl.current?.querySelector<HTMLElement>("button")?.focus();
     const away = (e: Event) => {
       if (!cardMenuEl.current?.contains(e.target as Node)) setCardMenu(null);
     };

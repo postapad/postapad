@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.98.2",
+    "date": "2026-12-06",
+    "en": "Board header controls no longer slip past the edge with wider fonts.",
+    "ko": "글꼴이 넓어도 보드 위쪽 버튼이 영역 밖으로 밀려나지 않습니다."
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-06",
     "en": "Cubical style: opening another note no longer flashes a scrollbar next to the editor.",
