@@ -11,6 +11,7 @@ import { registerEditorCommands } from "./editor/commands";
 import { registerEmbedCommands } from "./editor/embed/embed-commands";
 import { registerAttachmentCommands } from "./attachments";
 import { isViewerSearch } from "./viewer/route";
+import { isNoteWindowSearch } from "./windows/route";
 import { installBackdropClose } from "./commands/backdrop";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands } from "./notes";
@@ -25,6 +26,8 @@ import { registerLabelCommands } from "./labels";
 import { registerLinkCommands } from "./shell/commands-links";
 import { registerIoCommands } from "./io";
 import { Shell } from "./shell/Shell";
+import { startWindowRegistry } from "./windows/registry";
+import { registerWindowCommands } from "./windows/commands";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
 import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "./update";
@@ -45,6 +48,12 @@ if (isViewerSearch(window.location.search)) {
     (m) => m.startViewer(document.getElementById("app")!),
     showStartFailure,
   );
+} else if (isNoteWindowSearch(window.location.search)) {
+  // A note in its own window: the editor for one note, no sidebar and no vault lock.
+  import("./windows/start").then(
+    (m) => m.startNoteWindow(document.getElementById("app")!),
+    showStartFailure,
+  );
 } else {
   try {
     registerBuiltinCommands();
@@ -58,6 +67,7 @@ if (isViewerSearch(window.location.search)) {
     registerPropertiesCommands();
     registerBoardCommands();
     registerIoCommands();
+    startWindowRegistry();
     const started = startSession();
     void started.then(startRevisions, () => undefined);
     scheduleOrphanSweep();
@@ -66,6 +76,7 @@ if (isViewerSearch(window.location.search)) {
     registerAttachmentCommands();
     registerLabelCommands();
     registerLinkCommands();
+    registerWindowCommands();
     registerSettingsCommands();
     installShortcutLayer();
     installBackdropClose();

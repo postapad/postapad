@@ -7,6 +7,9 @@
   color: var(--text, CanvasText);
 }
 .viewer-bar {
+  -webkit-app-region: drag;
+  app-region: drag;
+  user-select: none;
   display: flex;
   align-items: center;
   gap: var(--space-2, 8px);
@@ -36,7 +39,11 @@
     min-height: max(32px, env(titlebar-area-height, 0px));
     padding-left: calc(env(titlebar-area-x, 0px) + 8px);
     padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
-    -webkit-app-region: drag;
-    app-region: drag;
   }
+}
+.viewer-bar button,
+.viewer-bar a,
+.viewer-bar input {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }

@@ -1,0 +1,274 @@
+// The note window (`?view=note&note=<id>`): one note in its own window, with the full editor. It has no menubar, so
+// every state it can be in (waiting, connecting, missing, error, editing) carries the same title bar, which is a drag
+// region for the installed app, with the controls marked no-drag.
+//
+// Ownership: the window edits the note only while it holds the Web Lock `postapad:note-<id>`. The main window learns of
+// the window from a message, writes what its own editor still holds for the note, and answers; only then does this
+// window read the note and allow edits, so two editors never hold different texts of one note.
+import { useEffect, useRef, useState } from "preact/hooks";
+import { t, useLang } from "../i18n";
+import { allowNoteWindowWrites, VAULT_LOCK } from "../notes/session";
+import { getEntry, openNote, selectedId, subscribeNotes } from "../notes/store";
+import { EditorPane } from "../editor/EditorPane";
+import { saveNow } from "../editor/save-now";
+import { NotePicker } from "../editor/links/NotePicker";
+import { ToastHost } from "../shell/toast";
+import { onWindowsMessage, postWindows } from "./channel";
+import { forgetWindow, saveWindowBounds } from "./registry";
+import { keepOnTopSupported, openKeepOnTop } from "./pip";
+import { noteLockName, noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
+import "./windows.css";
+
+type Phase = "waiting" | "syncing" | "ready" | "missing" | "pip";
+
+const ownId = crypto.randomUUID();
+
+const boundsNow = (): WindowBounds => ({
+  x: window.screenX,
+  y: window.screenY,
+  w: window.outerWidth,
+  h: window.outerHeight,
+});
+
+/** Takes the note's lock (waits while another window holds it). `release()` gives it up. */
+function takeLock(noteId: string): { granted: Promise<void>; release: () => void } {
+  let release: () => void = () => undefined;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  const granted = new Promise<void>((resolve) => {
+    void navigator.locks.request(noteLockName(noteId), () => {
+      resolve();
+      return hold;
+    });
+  });
+  return { granted, release };
+}
+
+/** The main window (the holder of the vault lock) writes what it holds for the note; resolves when it says so. */
+async function syncWithMain(noteId: string): Promise<void> {
+  const held = await navigator.locks.query();
+  const mainThere = (held.held ?? []).some((l) => l.name === VAULT_LOCK);
+  if (!mainThere) return; // no main window: nothing is held elsewhere
+  await new Promise<void>((resolve) => {
+    const off = onWindowsMessage((m) => {
+      if (m.type === "flushed" && m.noteId === noteId && m.to === ownId) {
+        off();
+        resolve();
+      }
+    });
+    postWindows({ type: "open", noteId, from: ownId });
+  });
+}
+
+export function NoteWindow({ target }: { target: NoteWindowTarget }) {
+  useLang();
+  const { noteId } = target;
+  const [phase, setPhase] = useState<Phase>("waiting");
+  const [, bump] = useState(0);
+  const lock = useRef<ReturnType<typeof takeLock> | null>(null);
+  const pipSize = useRef({ w: 420, h: 520 });
+  // Which time the window takes its lock: bumped to take it again after Picture-in-Picture ends.
+  const [round, setRound] = useState(0);
+
+  // Take the note, agree with the main window, then read the note.
+  useEffect(() => {
+    const run = { cancelled: false };
+    const stopped = (): boolean => run.cancelled;
+    const l = takeLock(noteId);
+    lock.current = l;
+    setPhase("waiting");
+    void (async () => {
+      await l.granted;
+      if (stopped()) return;
+      setPhase("syncing");
+      await syncWithMain(noteId);
+      if (stopped()) return;
+      allowNoteWindowWrites();
+      const rec = await openNote(noteId);
+      if (stopped()) return;
+      setPhase(rec ? "ready" : "missing");
+    })().catch((err: unknown) => {
+      console.warn("could not open the note window", err);
+      if (!run.cancelled) setPhase("missing");
+    });
+    return () => {
+      run.cancelled = true;
+      l.release();
+    };
+  }, [noteId, round]);
+
+  // Messages from the main window and from other note windows.
+  useEffect(
+    () =>
+      onWindowsMessage((m) => {
+        if (m.type === "focus" && m.noteId === noteId) window.focus();
+        else if (m.type === "gather") {
+          const b = m.slots[noteId];
+          if (!b) return;
+          try {
+            window.resizeTo(b.w, b.h);
+            window.moveTo(b.x, b.y);
+          } catch {
+            // a window the browser does not let a script move
+          }
+          saveWindowBounds(noteId, b);
+        }
+      }),
+    [noteId],
+  );
+
+  // This window shows only its note: a link to another note is shown in the main window.
+  useEffect(
+    () =>
+      subscribeNotes(() => {
+        bump((n) => n + 1);
+        if (phase !== "ready") return;
+        const sel = selectedId();
+        if (sel !== null && sel !== noteId) {
+          postWindows({ type: "show", noteId: sel });
+          void openNote(noteId);
+        }
+      }),
+    [noteId, phase],
+  );
+
+  // The window's place is remembered whenever it can have changed (a window has no move event; it is read on every
+  // event that follows a move or resize, and when the window goes away).
+  useEffect(() => {
+    if (target.pip || phase !== "ready") return;
+    const save = () => saveWindowBounds(noteId, boundsNow());
+    save();
+    const events: [EventTarget, string][] = [
+      [window, "resize"],
+      [window, "blur"],
+      [window, "focus"],
+      [window, "pagehide"],
+      [document, "visibilitychange"],
+      [document.documentElement, "pointerenter"],
+      [document.documentElement, "pointerleave"],
+    ];
+    events.forEach(([el, ev]) => el.addEventListener(ev, save));
+    return () => events.forEach(([el, ev]) => el.removeEventListener(ev, save));
+  }, [noteId, phase, target.pip]);
+
+  const entry = getEntry(noteId);
+  const title = entry && !entry.untitled ? entry.title : t("window.untitled", "Untitled note");
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  const close = async () => {
+    await saveNow().catch(() => undefined);
+    if (!target.pip) forgetWindow(noteId);
+    // A closed window is not asked about again; this also ends a Picture-in-Picture frame (its own window).
+    if (target.pip) window.parent.close();
+    else window.close();
+  };
+
+  const keepOnTop = async () => {
+    const src = noteWindowUrl(
+      new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
+      {
+        noteId,
+        handOver: true,
+        pip: true,
+      },
+    );
+    pipSize.current = { w: Math.min(window.innerWidth, 560), h: Math.min(window.innerHeight, 640) };
+    try {
+      await saveNow();
+      const ok = await openKeepOnTop(src, pipSize.current, () => setRound((n) => n + 1));
+      if (ok) setPhase("pip"); // lock released by the effect cleanup below
+    } catch (err) {
+      console.warn("could not open the always-on-top window", err);
+    }
+  };
+  useEffect(() => {
+    if (phase === "pip") lock.current?.release();
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase === "missing" && !target.pip) forgetWindow(noteId); // a note that is gone is not offered again
+  }, [phase, noteId, target.pip]);
+
+  const backToWindow = () => window.parent.close(); // the opener window sees this and takes the note back
+
+  const status =
+    phase === "waiting"
+      ? t("window.waiting", "This note is open in another window. Waiting for it…")
+      : phase === "syncing"
+        ? t("window.connecting", "Connecting to the main window…")
+        : phase === "missing"
+          ? t("window.missing", "This note no longer exists.")
+          : phase === "pip"
+            ? t("window.onTop", "This note is shown in the always-on-top window.")
+            : null;
+
+  return (
+    <div class="note-window" data-testid="note-window" data-state={phase}>
+      <header class="win-bar" data-testid="win-bar">
+        <h1 class="win-title" data-testid="win-title">
+          {title}
+        </h1>
+        <div class="win-actions">
+          {target.pip ? (
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              data-testid="win-back"
+              onClick={backToWindow}
+            >
+              {t("window.backToWindow", "Back to window")}
+            </button>
+          ) : (
+            <>
+              {keepOnTopSupported() && phase === "ready" && (
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  data-testid="win-keep-on-top"
+                  title={t(
+                    "window.keepOnTop.hint",
+                    "Show this note in a small window that stays above other windows",
+                  )}
+                  onClick={() => void keepOnTop()}
+                >
+                  {t("window.keepOnTop", "Keep on top")}
+                </button>
+              )}
+              {phase === "ready" && (
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  data-testid="win-show-main"
+                  onClick={() => postWindows({ type: "show", noteId })}
+                >
+                  {t("window.showInMain", "Show in main window")}
+                </button>
+              )}
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                data-testid="win-close"
+                onClick={() => void close()}
+              >
+                {t("window.close", "Close window")}
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+      {status !== null && (
+        <p class="win-status" role="status" data-testid="win-status">
+          {status}
+        </p>
+      )}
+      {phase === "ready" && (
+        <main class="win-editor">
+          <EditorPane />
+        </main>
+      )}
+      <NotePicker />
+      <ToastHost />
+    </div>
+  );
+}

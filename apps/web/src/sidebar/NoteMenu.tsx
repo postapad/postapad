@@ -6,12 +6,14 @@ import { t, useLang } from "../i18n";
 import { boardAvailable } from "../board/device";
 import { addToBoard, positionStore, removeFromBoard } from "../board/store";
 import { canWrite, moveNote } from "../notes/store";
+import { openNoteInWindow } from "../windows/commands";
+import { windowsAvailable } from "../windows/registry";
 import { requestMoveNote } from "./moveNote";
 import { onNoteMenuRequest, type NoteMenuRequest } from "./noteMenuRequest";
 import "./sidebar.css";
 
 const MENU_WIDTH = 220;
-const MENU_HEIGHT = 130;
+const MENU_HEIGHT = 170;
 
 export function NoteMenu() {
   useLang();
@@ -69,6 +71,14 @@ export function NoteMenu() {
         : t("cmd.note.addToBoard", "Add to board"),
       () => (onBoard ? removeFromBoard(req.id) : addToBoard(req.id)),
       boardAvailable(),
+      false,
+    ],
+    // Straight from the click: the browser opens a window only inside the user's gesture.
+    [
+      "note-menu-window",
+      t("cmd.window.openNote", "Open note in new window"),
+      () => openNoteInWindow(req.id),
+      windowsAvailable() && !req.readOnly,
       false,
     ],
   ];

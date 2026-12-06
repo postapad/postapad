@@ -18,6 +18,8 @@ import { HistoryDialog } from "../revisions";
 import { UpdateDialog } from "../update";
 import { NotePicker } from "../editor/links/NotePicker";
 import { LinkTextsDialog } from "../notes/link-texts-ui";
+import { ReopenBar } from "../windows/ReopenBar";
+import "../windows/windows.css";
 
 const STEP = 16;
 
@@ -66,6 +68,7 @@ export function Shell() {
       <header class="shell-top">
         <MenuBar />
       </header>
+      <ReopenBar />
       <div class="shell-main">
         {s.sidebarVisible && (
           <>

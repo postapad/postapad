@@ -1,0 +1,78 @@
+/* The note window. It has no menubar, so its title bar is the drag region (also in every waiting / error state), and
+   everything clickable in it is marked no-drag. */
+.note-window {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg, Canvas);
+  color: var(--text, CanvasText);
+}
+.win-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-height: 36px;
+  padding: var(--space-1, 4px) var(--space-3, 12px);
+  background: var(--app-bar-bg, transparent);
+  border-bottom: var(--border-w, 1px) solid var(--border, currentColor);
+  -webkit-app-region: drag;
+  app-region: drag;
+  user-select: none;
+}
+.win-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md, 1rem);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.win-actions {
+  display: flex;
+  gap: var(--space-1, 4px);
+  flex: none;
+}
+.win-bar button,
+.win-bar a,
+.win-bar input,
+.win-bar select {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.win-status {
+  margin: 0;
+  padding: var(--space-4, 16px);
+}
+.win-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.win-editor .editor-wrap {
+  flex: 1;
+  min-height: 0;
+}
+/* The properties panel belongs to the main window. */
+.note-window [data-testid="properties-toggle"] {
+  display: none;
+}
+@media (display-mode: window-controls-overlay) {
+  .win-bar {
+    min-height: max(36px, env(titlebar-area-height, 0px));
+    padding-left: calc(env(titlebar-area-x, 0px) + 8px);
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+  }
+}
+.reopen-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: var(--space-1, 4px) var(--space-3, 12px);
+  background: var(--surface-2, transparent);
+  border-bottom: var(--border-w, 1px) solid var(--border, currentColor);
+}

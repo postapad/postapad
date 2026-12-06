@@ -448,7 +448,8 @@ body {
 }
 
 /* Installed desktop app with Window Controls Overlay: the menubar strip is the title bar. Every window kind
-   without this menubar needs its own drag region (none exists yet; add one with the same rules). */
+   without this menubar needs its own drag region: the attachment viewer (viewer.css) and the note window
+   (windows/windows.css) have one in every state. */
 @media (display-mode: window-controls-overlay) {
   .menubar-wrap {
     min-height: max(32px, env(titlebar-area-height, 0px));

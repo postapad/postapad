@@ -37,6 +37,7 @@ import {
 } from "../notes/store";
 import { SaveScheduler } from "../storage/save-scheduler";
 import { setSaveNow } from "./save-now";
+import { isOpenInWindow, subscribeOpenWindows } from "../windows/registry";
 import type { EditorAdapter } from "./adapter";
 import { editorPrefix, joinNote, splitForEditor } from "./note-split";
 import { codeLanguageOf, isCodeText } from "./code-mode";
@@ -44,7 +45,14 @@ import { lineOffset, subscribeReveal, takeReveal } from "./reveal";
 import { nowStamp, stampPrefix, updatedRaw } from "./updated-stamp";
 
 export type ReadOnlyReason =
-  "none-selected" | "loading" | "trashed" | "format" | "other-tab" | "conflict" | "missing";
+  | "none-selected"
+  | "loading"
+  | "trashed"
+  | "format"
+  | "other-tab"
+  | "other-window"
+  | "conflict"
+  | "missing";
 
 export interface ConflictInfo {
   id: string;
@@ -187,6 +195,7 @@ export class NoteBinding {
     this.offs.push(editor.onFocusChange((focused) => this.onFocus(focused)));
     this.offs.push(subscribeNotes(() => this.onStore()));
     this.offs.push(subscribeSession(() => this.onSession()));
+    if (this.primary) this.offs.push(subscribeOpenWindows(() => this.refreshReadOnly()));
     if (this.primary) this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
     // Store actions on a note (trash, metadata) first write what is pending for it.
     this.offs.push(addBeforeChange((id) => this.flushNow(id)));
@@ -495,6 +504,7 @@ export class NoteBinding {
     if (this.syncing) return "loading";
     if (this.missing.has(id)) return "missing";
     if (this.conflicts.has(id)) return "conflict";
+    if (this.primary && isOpenInWindow(id)) return "other-window"; // the note is edited in its own window
     const entry = getEntry(id);
     const trashed = rec ? rec.trashedAt !== null : entry ? entry.trashedAt !== null : false;
     if (trashed) return "trashed";

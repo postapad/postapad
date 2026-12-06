@@ -1,0 +1,197 @@
+// Main-window side of the note windows: which notes are open in their own window (so the main editor leaves them
+// alone), the remembered positions, opening and reopening windows, and gathering them.
+//
+// A note window holds the Web Lock `postapad:note-<id>` for as long as it lives, so the lock itself is the truth about
+// "open": the main window learns of a new window from a message and then waits for that lock; the wait ends exactly
+// when the window is gone (closed, crashed or the browser quit). Nothing is polled and no timer orders anything.
+import { flushPending, openNote } from "../notes/store";
+import { onWindowsMessage, postWindows } from "./channel";
+import {
+  DEFAULT_WINDOW,
+  WINDOW_KEY_PREFIX,
+  fitToArea,
+  gatherLayout,
+  noteIdOfLock,
+  noteLockName,
+  noteWindowName,
+  noteWindowUrl,
+  parseSavedWindow,
+  serializeSavedWindow,
+  windowKey,
+  type SavedWindow,
+  type WindowBounds,
+} from "./route";
+import { isVaultWritable } from "../notes/session";
+
+const open = new Set<string>();
+const listeners = new Set<() => void>();
+const handles = new Map<string, Window>();
+let started = false;
+let ready: Promise<void> = Promise.resolve();
+
+/** Web Locks, where the browser has them. */
+const locksApi = (): LockManager | undefined => (navigator as { locks?: LockManager }).locks;
+
+const notify = (): void => listeners.forEach((fn) => fn());
+export function subscribeOpenWindows(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+/** The note is being edited in its own window. */
+export const isOpenInWindow = (noteId: string): boolean => open.has(noteId.toUpperCase());
+export const openWindowCount = (): number => open.size;
+export const openWindowIds = (): string[] => [...open];
+
+/** Note windows need real windows (a desktop pointer) and Web Locks to say who edits a note. */
+export function windowsAvailable(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  if (!locksApi()) return false;
+  return !(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+}
+
+/** Starts following a window that holds the lock of `id`; ends when that lock is released. */
+function follow(id: string): void {
+  const locks = locksApi();
+  if (open.has(id) || !locks) return;
+  open.add(id);
+  notify();
+  void locks
+    .request(noteLockName(id), { mode: "shared" }, () => undefined)
+    .then(() => {
+      open.delete(id);
+      handles.delete(id);
+      notify();
+    });
+}
+
+/** The vault holder answers a note window that opened: the note is followed and what the editor holds is written. */
+async function onOpen(id: string, from: string): Promise<void> {
+  if (!isVaultWritable()) return; // only the window that may write has anything to write
+  follow(id);
+  try {
+    await flushPending(id);
+  } catch (err) {
+    console.warn("could not write the note before it moved to its window", err);
+  }
+  postWindows({ type: "flushed", noteId: id, to: from });
+}
+
+/** Main window start: follow windows that already exist (a reload) and answer note windows. */
+export function startWindowRegistry(): void {
+  if (started) return;
+  started = true;
+  onWindowsMessage((m) => {
+    if (m.type === "open") void onOpen(m.noteId, m.from);
+    else if (m.type === "show") {
+      void openNote(m.noteId);
+      window.focus();
+    }
+  });
+  const locks = locksApi();
+  if (!locks) return;
+  ready = locks.query().then((q) => {
+    for (const l of q.held ?? []) {
+      const id = l.name === undefined ? null : noteIdOfLock(l.name);
+      if (id) follow(id);
+    }
+  });
+}
+export const windowRegistryReady = (): Promise<void> => ready;
+
+// ---- remembered windows ----
+
+export function readSavedWindows(): SavedWindow[] {
+  const out: SavedWindow[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(WINDOW_KEY_PREFIX)) continue;
+      const w = parseSavedWindow(k.slice(WINDOW_KEY_PREFIX.length), localStorage.getItem(k));
+      if (w) out.push(w);
+    }
+  } catch {
+    // storage unavailable: nothing is remembered
+  }
+  return out.sort((a, b) => a.noteId.localeCompare(b.noteId));
+}
+export function saveWindowBounds(noteId: string, b: WindowBounds): void {
+  try {
+    localStorage.setItem(windowKey(noteId), serializeSavedWindow(b));
+  } catch {
+    // storage full or unavailable: the position is simply not remembered
+  }
+}
+export function forgetWindow(noteId: string): void {
+  try {
+    localStorage.removeItem(windowKey(noteId));
+  } catch {
+    // nothing to forget
+  }
+}
+
+/** Remembered windows that are not open now. */
+export const reopenable = (): SavedWindow[] =>
+  readSavedWindows().filter((w) => !open.has(w.noteId));
+
+// ---- opening, focusing, reopening, gathering ----
+
+/**
+ * Opens (or brings forward) the window of a note. Runs `window.open` synchronously: call it straight from the click,
+ * key or menu handler, never after an await. False when the browser refused the window.
+ */
+export function openNoteWindow(noteId: string, at?: WindowBounds): boolean {
+  const id = noteId.toUpperCase();
+  const known = handles.get(id);
+  if (known && !known.closed) {
+    known.focus();
+    return true;
+  }
+  if (open.has(id)) {
+    postWindows({ type: "focus", noteId: id }); // opened by an earlier page load: it brings itself forward
+    return true;
+  }
+  const base = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+  const size = at ?? { x: window.screenX + 48, y: window.screenY + 48, ...DEFAULT_WINDOW };
+  const features = `popup=yes,left=${Math.round(size.x)},top=${Math.round(size.y)},width=${Math.round(size.w)},height=${Math.round(size.h)}`;
+  const w = window.open(noteWindowUrl(base, { noteId: id }), noteWindowName(id), features);
+  if (!w) return false;
+  handles.set(id, w);
+  return true;
+}
+
+/** Reopens the remembered windows at their last positions. Returns how many the browser refused. */
+export function reopenWindows(): number {
+  const area = screenArea();
+  let refused = 0;
+  for (const w of reopenable()) {
+    if (!openNoteWindow(w.noteId, fitToArea(w, area))) refused++;
+  }
+  return refused;
+}
+
+function screenArea(): WindowBounds {
+  const s = window.screen as Screen & { availLeft?: number; availTop?: number };
+  return { x: s.availLeft ?? 0, y: s.availTop ?? 0, w: s.availWidth, h: s.availHeight };
+}
+
+/** Moves every note window of this session next to this window. Returns how many windows were asked to move. */
+export function gatherWindows(): number {
+  const saved = new Map(readSavedWindows().map((w) => [w.noteId, w]));
+  const ids = openWindowIds().sort();
+  if (ids.length === 0) return 0;
+  const sizes = ids.map((id) => {
+    const s = saved.get(id);
+    return { w: s?.w ?? DEFAULT_WINDOW.w, h: s?.h ?? DEFAULT_WINDOW.h };
+  });
+  const main: WindowBounds = {
+    x: window.screenX,
+    y: window.screenY,
+    w: window.outerWidth,
+    h: window.outerHeight,
+  };
+  const layout = gatherLayout(main, screenArea(), sizes);
+  const slots: Record<string, WindowBounds> = {};
+  ids.forEach((id, i) => (slots[id] = layout[i]!));
+  postWindows({ type: "gather", slots });
+  return ids.length;
+}

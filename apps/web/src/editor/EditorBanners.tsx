@@ -2,6 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { dismissRecovery, getSession, subscribeSession } from "../notes/session";
+import { postWindows } from "../windows/channel";
 import { getBindingStatus, subscribeBinding, type NoteBinding } from "./binding";
 
 function useExternal<T>(get: () => T, subscribe: (fn: () => void) => () => void): T {
@@ -110,6 +111,22 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
         )}
       </p>,
     );
+  if (st.readOnly === "other-window" && st.id !== null) {
+    const noteId = st.id;
+    out.push(
+      <p key="window" class="editor-banner" role="status" data-testid="banner-other-window">
+        {t("editor.otherWindow", "This note is open in its own window.")}{" "}
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          data-testid="banner-show-window"
+          onClick={() => postWindows({ type: "focus", noteId })}
+        >
+          {t("editor.showWindow", "Show that window")}
+        </button>
+      </p>,
+    );
+  }
   if (st.readOnly === "trashed")
     out.push(
       <p key="trashed" class="editor-banner" role="status" data-testid="banner-trashed">

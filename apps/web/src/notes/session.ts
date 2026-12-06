@@ -114,8 +114,7 @@ async function becomeWriter(): Promise<void> {
   set({ writable: true, otherTab: false });
 }
 
-/** Startup: lock, open storage, recover leftovers (lock holder only). */
-export async function startSession(): Promise<void> {
+function installHooks(): void {
   setBackendHooks({
     onVolatile: () => set({ volatile: true }),
     onVersionChange: () => set({ needsReload: true }),
@@ -130,7 +129,26 @@ export async function startSession(): Promise<void> {
     },
   });
   setWriteCheck(isVaultWritable);
+}
+
+/** Startup: lock, open storage, recover leftovers (lock holder only). */
+export async function startSession(): Promise<void> {
+  installHooks();
   const holder = await acquireVaultLock(becomeWriter);
   if (holder) await becomeWriter();
   else await startNotes();
+}
+
+/**
+ * Startup of a note window: it never takes the vault lock (the main window keeps it); it edits only the one note whose
+ * lock it holds. Opens storage and loads the notes, but stays read-only until `allowNoteWindowWrites`.
+ */
+export async function startNoteWindowSession(): Promise<void> {
+  installHooks();
+  await startNotes();
+}
+
+/** The note window holds its note's lock and the main window wrote what it held: editing may begin. */
+export function allowNoteWindowWrites(): void {
+  if (!newerDatabase) set({ writable: true, otherTab: false });
 }
