@@ -26,6 +26,7 @@ export default {
       "apps/*/src/**/*.test.ts",
       "apps/*/test/**/*.test.ts",
       "scripts/**/*.test.{ts,mjs}",
+      "apps/*/scripts/**/*.test.mjs",
     ],
   },
 };
