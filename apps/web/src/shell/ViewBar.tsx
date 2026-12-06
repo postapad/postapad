@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { runCommand } from "../commands/registry";
-import { IconButton } from "../icons/IconButton";
+import { Icon } from "../icons/Icon";
+import { backToBoard } from "../board/store";
+import { useBoardAvailable } from "../board/device";
 import { overdueCount } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
 import { closeViews, getOpenView, subscribeViews, type ViewKind } from "../views/store";
@@ -39,13 +41,14 @@ export function ViewBar() {
     setOpen(getOpenView());
     return off;
   }, []);
+  const boardAvailable = useBoardAvailable();
   const overdue = overdueCount();
 
   const measure = () => {
     const bar = barRef.current;
     const list = listRef.current;
     if (!bar || !list) return;
-    const closeW = bar.querySelector<HTMLElement>(".viewbar-close")?.offsetWidth ?? 0;
+    const closeW = bar.querySelector<HTMLElement>(".viewbar-back")?.offsetWidth ?? 0;
     const room = bar.clientWidth - closeW - (closeW > 0 ? 8 : 0);
     const widths = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(
       (el) => el.offsetWidth,
@@ -211,13 +214,32 @@ export function ViewBar() {
         </div>
       )}
       {open !== null && (
-        <IconButton
-          icon="close"
-          class="viewbar-close"
-          label={t("views.close", "Close view")}
-          data-testid="views-close"
-          onClick={closeViews}
-        />
+        <div class="viewbar-back">
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm viewbar-back-btn"
+            data-testid="views-close"
+            aria-label={t("views.backToNote", "Back to note")}
+            title={t("views.backToNote", "Back to note")}
+            onClick={closeViews}
+          >
+            <Icon name="pencil" size="sm" />
+            <span class="viewbar-back-label">{t("views.backToNote", "Back to note")}</span>
+          </button>
+          {boardAvailable && (
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm viewbar-back-btn"
+              data-testid="views-back-board"
+              aria-label={t("cmd.view.backToBoard", "Back to board")}
+              title={t("cmd.view.backToBoard", "Back to board")}
+              onClick={backToBoard}
+            >
+              <Icon name="board" size="sm" />
+              <span class="viewbar-back-label">{t("cmd.view.backToBoard", "Back to board")}</span>
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

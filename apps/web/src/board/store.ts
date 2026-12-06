@@ -3,6 +3,7 @@
 // (store names are prefixed) and never in a note (per device, never stored in note files). Only entries of notes
 // that no longer exist are pruned; this never deletes note data. Whether the board is open, the selection and the
 // scroll/zoom of the board are in memory, like the backlinks.
+import { closeViews } from "../views/store";
 import { names } from "../profiles/active";
 import {
   addCard,
@@ -227,7 +228,10 @@ export function setBoardVisible(v: boolean): void {
   if (v === visible) return;
   visible = v;
   writeOpen(v);
-  if (v) backOffered = false;
+  if (v) {
+    backOffered = false;
+    closeViews(); // the board and an open view are exclusive
+  }
   emit();
 }
 export const toggleBoard = (): void => setBoardVisible(!visible);

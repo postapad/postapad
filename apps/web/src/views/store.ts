@@ -8,6 +8,7 @@ import { allEntries, flushPending, getText, saveText, subscribeNotes } from "../
 import { sortEntries } from "../notes/model";
 import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
 import { names } from "../profiles/active";
+import { setBoardVisible } from "../board/store";
 
 export type ViewKind =
   | "labels"
@@ -34,6 +35,7 @@ export function subscribeViews(fn: () => void): () => void {
 export function openView(kind: ViewKind | null): void {
   if (open === kind) return;
   open = kind;
+  if (kind !== null) setBoardVisible(false); // the board would cover the view; its toggle returns to it
   if (usesRollup(kind)) startRollup();
   else stopRollup();
   viewListeners.forEach((fn) => fn());
