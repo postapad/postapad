@@ -311,6 +311,27 @@ impl FolderVault {
 
     /// Existing folders are matched by NFC + case folding; missing ones are created when asked.
     /// Returns the absolute folder, the stored spelling of each segment and the paths created.
+    /// A group that exists under another spelling (case or Unicode form) is a clash: only the stored
+    /// spelling may name it. Checked before anything is created.
+    fn check_spelling(&self, segs: &[&str]) -> VResult<()> {
+        let mut cur = self.root.clone();
+        for seg in segs {
+            let items = list_dir(&cur)?;
+            let key = collision_key(seg);
+            let Some(item) = items.iter().find(|i| collision_key(&i.name) == key) else {
+                return Ok(());
+            };
+            if item.name != *seg && item.is_dir {
+                return Err(VaultError::new(
+                    ErrorCode::AlreadyExists,
+                    "A group with this name exists.",
+                ));
+            }
+            cur.push(&item.name);
+        }
+        Ok(())
+    }
+
     fn resolve_dir(
         &self,
         segs: &[&str],
@@ -407,6 +428,7 @@ impl FolderVault {
                 "A note with this id exists.",
             ));
         }
+        self.check_spelling(&segs)?;
         let (dir, stored, created) = self.resolve_dir(&segs, true)?;
         let stored_group = stored.join("/");
         let mut name = String::new();
@@ -1029,6 +1051,7 @@ impl Vault for FolderVault {
     fn create_group(&mut self, ev: &mut Events, path: &str) -> VResult<()> {
         self.writable()?;
         let segs = validate_group_nonempty(path)?;
+        self.check_spelling(&segs)?;
         let (_, _, created) = self.resolve_dir(&segs, true)?;
         self.emit_created_groups(ev, created);
         Ok(())

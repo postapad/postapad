@@ -49,6 +49,7 @@ import type {
   SidecarLimits,
   VerifyReport,
 } from "./protocol";
+import { allStringsWellFormed } from "./protocol";
 
 export interface SidecarBackendOptions {
   /** Called once by `close()`, e.g. to ask the host to `$close` this connection. */
@@ -174,11 +175,23 @@ export class SidecarBackend implements StorageBackend {
     items: readonly CreateManyItem[],
     options?: CreateManyOptions,
   ): Promise<CreateManyResult[]> {
-    const results: CreateManyResult[] = [];
-    const total = items.length;
+    // An item whose text is not well-formed Unicode fails alone; the others are still sent.
+    const sendable: CreateManyItem[] = [];
+    const slots: (CreateManyResult | null)[] = items.map((item) => {
+      if (allStringsWellFormed(item)) {
+        sendable.push(item);
+        return null;
+      }
+      return {
+        ok: false,
+        error: localError("invalid-input", "text is not well-formed Unicode"),
+      };
+    });
+    const sent: CreateManyResult[] = [];
+    const total = sendable.length;
     const max = this.limits.maxBatchItems;
     for (let start = 0; start < total; start += max) {
-      const part = items
+      const part = sendable
         .slice(start, start + max)
         .map((i) => (i.group === undefined ? { text: i.text } : { text: i.text, group: i.group }));
       const params: Methods["createMany"][0] = { items: part };
@@ -191,12 +204,16 @@ export class SidecarBackend implements StorageBackend {
         },
       });
       for (const r of wire) {
-        results.push(
+        sent.push(
           r.ok ? { ok: true, note: r.note } : { ok: false, error: toStorageError(r.error) },
         );
       }
     }
-    return results;
+    let next = 0;
+    return slots.map(
+      (slot) =>
+        slot ?? sent[next++] ?? { ok: false, error: localError("internal", "missing result") },
+    );
   }
 
   async write(id: string, text: string, options: WriteOptions): Promise<NoteSummary> {

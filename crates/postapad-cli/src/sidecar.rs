@@ -6,10 +6,12 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use postapad_sidecar::log::{Level, Logger};
-use postapad_sidecar::{NullEngine, ServeConfig, serve};
+use postapad_sidecar::{ServeConfig, VaultEngine, serve};
+use postapad_vault::{FolderVault, OpenError, OpenOptions};
 use serde_json::json;
 
 const EXIT_VAULT: u8 = 3;
+const EXIT_LOCKED: u8 = 4;
 
 struct Args {
     vault: PathBuf,
@@ -42,27 +44,26 @@ fn parse(args: &[String]) -> Result<Args, String> {
     })
 }
 
-/// Checks the folder as section 2.1 says: missing without `--create`, or not a folder, is exit 3.
-fn open_folder(args: &Args) -> Result<String, &'static str> {
-    if !args.vault.exists() && args.create {
-        std::fs::create_dir(&args.vault).map_err(|_| "the vault folder cannot be created")?;
-    }
-    let meta = std::fs::metadata(&args.vault).map_err(|_| "the vault folder is not available")?;
-    if !meta.is_dir() || std::fs::read_dir(&args.vault).is_err() {
-        return Err("the vault is not a readable folder");
-    }
-    Ok(args
-        .vault
-        .file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned()))
-}
-
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let args = parse(args)?;
     let log = Logger::stderr(args.level);
-    let name = match open_folder(&args) {
-        Ok(n) => n,
-        Err(msg) => {
+    // Opening takes the vault lock, recovers leftover temporary files and scans the folder.
+    let vault = match FolderVault::open(
+        &args.vault,
+        OpenOptions {
+            create: args.create,
+        },
+    ) {
+        Ok(v) => v,
+        Err(OpenError::Locked) => {
+            log.log(Level::Error, "the vault is open in another process", &[]);
+            return Ok(ExitCode::from(EXIT_LOCKED));
+        }
+        Err(e) => {
+            let msg = match e {
+                OpenError::Io => "the vault folder cannot be read",
+                _ => "the vault folder is not available",
+            };
             log.log(Level::Error, msg, &[]);
             return Ok(ExitCode::from(EXIT_VAULT));
         }
@@ -79,7 +80,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         "sidecar started",
         &[("api", json!(postapad_sidecar::protocol::SIDECAR_API))],
     );
-    let engine = Box::new(NullEngine::new(&name));
+    let engine = Box::new(VaultEngine::new(vault));
     let cfg = ServeConfig {
         max_frame: None,
         log: log.clone(),

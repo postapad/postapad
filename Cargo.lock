@@ -137,6 +137,7 @@ version = "0.3.0"
 dependencies = [
  "postapad-core",
  "postapad-sidecar",
+ "postapad-vault",
  "serde_json",
 ]
 

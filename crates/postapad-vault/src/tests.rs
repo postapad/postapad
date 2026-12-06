@@ -214,17 +214,20 @@ fn percent_encoded_names_are_literal_and_stay_inside() {
 }
 
 #[test]
-fn case_and_normalization_variants_reuse_the_folder() {
+fn case_and_normalization_variants_clash_with_the_folder() {
     let t = Temp::new();
     let mut v = open(&t);
     v.create(&mut ev(), &note(1, "A", "x"), "Work").unwrap();
-    let s = v.create(&mut ev(), &note(2, "B", "x"), "work").unwrap();
-    assert_eq!(s.group, "Work");
+    let e = v.create(&mut ev(), &note(2, "B", "x"), "work/sub").unwrap_err();
+    assert_eq!(e.code.as_str(), "already-exists");
     let nfc = "caf\u{e9}";
     let nfd = "cafe\u{301}";
     v.create(&mut ev(), &note(3, "C", "x"), nfc).unwrap();
-    let s = v.create(&mut ev(), &note(4, "D", "x"), nfd).unwrap();
-    assert_eq!(s.group, nfc);
+    let e = v.create(&mut ev(), &note(4, "D", "x"), nfd).unwrap_err();
+    assert_eq!(e.code.as_str(), "already-exists");
+    let e = v.create_group(&mut ev(), "WORK").unwrap_err();
+    assert_eq!(e.code.as_str(), "already-exists");
+    v.create_group(&mut ev(), "Work").unwrap();
     let dirs: Vec<String> = fs::read_dir(t.path())
         .unwrap()
         .flatten()

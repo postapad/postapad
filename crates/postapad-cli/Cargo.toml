@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 postapad-core = { path = "../postapad-core" }
 postapad-sidecar = { path = "../postapad-sidecar" }
+postapad-vault = { path = "../postapad-vault" }
 serde_json = "1"
 
 [lints]
