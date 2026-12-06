@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.94.3",
+    "date": "2026-12-06",
+    "en": "Fixed: moving a note (or a group) to the Trash from a window whose note had been taken over by another window no longer trashes it under that window's editor; the other window hands the note over first, so its unsaved text is not turned into a duplicate note. A window that only writes into a note it does not edit no longer answers take-over requests for it, and a take over that has to wait twice no longer reports a failure.",
+    "ko": "수정: 다른 창이 편집을 넘겨받은 노트(또는 그룹)를 원래 창에서 휴지통으로 옮길 때, 이제 그 창의 편집기 아래에서 바로 버리지 않고 먼저 노트를 넘겨받습니다. 그래서 그 창의 저장되지 않은 텍스트가 중복 노트로 바뀌지 않습니다. 편집하지 않는 노트에 쓰기만 하는 창은 더 이상 넘겨받기 요청에 답하지 않으며, 두 번 기다려야 하는 넘겨받기가 실패로 표시되지 않습니다."
+  },
+  {
     "version": "0.94.2",
     "date": "2026-12-06",
     "en": "Fixed: in Safari, reloading the page could hang forever after a note had been opened for editing. A window waiting for a note no longer keeps asking for it while the page is being closed.",

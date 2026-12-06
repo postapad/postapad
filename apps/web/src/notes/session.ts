@@ -105,7 +105,9 @@ function acquireVaultLock(onLater: () => Promise<void>): Promise<boolean> {
  * it with nothing of its own for the note yet (at startup its editor is read-only until recovery is done; later it
  * has typed nothing since it took the note, or is just taking it back, and it reads the recovered text when
  * recovery refreshes the note), or when the window that edits the note says it has typed nothing yet (it reloads the
- * recovered text when the change reaches it; a key it types before that gets a conflict, never an overwrite). Each attempt is decided by the lock manager's state, never by a timer.
+ * recovered text when the change reaches it; a key it types before that gets a conflict, never an overwrite). The lock
+ * manager's state decides every attempt. Only the question to the editing window is bounded by a timer
+ * (HANDOVER_TIMING.idleAskMs): an editing window that does not answer in time gets the safe result, a copy.
  */
 export async function whileFree(noteId: string, writeNow: () => Promise<void>): Promise<boolean> {
   // A take over that asks for the note meanwhile is answered "busy" and waits for the write (it never steals under it).
@@ -121,7 +123,7 @@ export async function whileFree(noteId: string, writeNow: () => Promise<void>): 
   for (let attempt = 0; attempt < 3; attempt++) {
     const done = await locks.request(name, { ifAvailable: true }, async (lock) => {
       if (!lock) return false;
-      await write();
+      await editLocks().whileHeldFor(noteId, write); // this window holds the note now: it answers take overs
       return true;
     });
     if (done) return true;

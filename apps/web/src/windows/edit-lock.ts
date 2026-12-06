@@ -74,6 +74,12 @@ export const HANDOVER_TIMING = {
   silentMs: 300,
   /** How long a holder that answered "busy" may take to finish its write. */
   busyMs: 1500,
+  /**
+   * How long recovery waits for the editing window to say it has typed nothing (askIdle). This timer only picks the
+   * safe side: without an answer the leftover text becomes a separate copy, it is never written over anything. On a
+   * slow machine the result can be a copy where a fast one restores in place; no text is lost either way.
+   */
+  idleAskMs: 300,
 } as const;
 export const LOCAL_SILENT_MS = HANDOVER_TIMING.silentMs;
 export const LOCAL_BUSY_MS = HANDOVER_TIMING.busyMs;
@@ -213,6 +219,25 @@ export class EditLocks {
     if (e.state === s) return;
     e.state = s;
     this.listeners.forEach((fn) => fn());
+  }
+
+  /** Notes whose lock this window holds for a moment only (whileEditable, recovery): see `answersFor`. */
+  private readonly tempHeld = new Map<string, number>();
+  /** Marks `id` as held by this window for the duration of `fn` (a lock taken for one write). */
+  async whileHeldFor<T>(noteId: string, fn: () => Promise<T>): Promise<T> {
+    const id = noteId.toUpperCase();
+    this.tempHeld.set(id, (this.tempHeld.get(id) ?? 0) + 1);
+    try {
+      return await fn();
+    } finally {
+      const n = (this.tempHeld.get(id) ?? 1) - 1;
+      if (n > 0) this.tempHeld.set(id, n);
+      else this.tempHeld.delete(id);
+    }
+  }
+  /** Only the window that holds a note's lock answers take overs for it (never one that merely writes into it). */
+  private holdsLock(id: string): boolean {
+    return this.holds(id) || this.tempHeld.has(id);
   }
 
   /** Read through a call: the field changes across awaits. */
@@ -394,7 +419,7 @@ export class EditLocks {
     if (!locks || this.state(id) === "held")
       return { ok: true, value: await this.busyWhile(id, fn) };
     const r = await locks.request(this.deps.lockName(id), { ifAvailable: true }, async (lock) =>
-      lock ? { value: await this.busyWhile(id, fn) } : NOT_FREE,
+      lock ? { value: await this.whileHeldFor(id, () => this.busyWhile(id, fn)) } : NOT_FREE,
     );
     if (r === NOT_FREE) {
       this.deps.send({ type: "focus", noteId: id });
@@ -464,7 +489,10 @@ export class EditLocks {
     for (const id of ids) {
       const c = this.claim(id);
       claims.push(c);
-      if ((await c.ready) !== "held") {
+      await c.ready;
+      // The state now, not the first attempt's: a note this window held and then lost to another window's take over
+      // must be handed over again (else the change would run under that window's editor).
+      if (c.state() !== "held") {
         const r = await this.takeOver(id);
         if (!r.ok) {
           release();
@@ -481,7 +509,7 @@ export class EditLocks {
    * it says it is busy or does not answer within `ms`. The editing window is not stopped: should it type right after,
    * its next write is judged by the rev checks (a conflict, never an overwrite).
    */
-  askIdle(noteId: string, ms = LOCAL_SILENT_MS): Promise<boolean> {
+  askIdle(noteId: string, ms: number = HANDOVER_TIMING.idleAskMs): Promise<boolean> {
     const id = noteId.toUpperCase();
     const set = this.idleReplies.get(id) ?? new Set();
     this.idleReplies.set(id, set);
@@ -643,9 +671,10 @@ export class EditLocks {
   private async onRelease(noteId: string, from: string, busySent = false): Promise<void> {
     if (from === this.deps.ownId) return;
     const work = this.work.get(noteId);
-    if (work) {
-      // This window is writing into the note itself (recovery, restore, trash): the requester waits until it is done.
-      this.deps.send({ type: "release-reply", noteId, to: from, status: "busy" });
+    if (work && this.holdsLock(noteId)) {
+      // This window holds the note and writes into it itself (recovery, restore, trash): the requester waits until
+      // it is done. One "busy" per request: a second one would read as a failure on the requester's side.
+      if (!busySent) this.deps.send({ type: "release-reply", noteId, to: from, status: "busy" });
       const key = `${noteId}|${from}`;
       const w = { cancelled: false };
       this.waiting.set(key, w);

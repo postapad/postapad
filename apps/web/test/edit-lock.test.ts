@@ -532,6 +532,90 @@ describe("acquiring notes for an action (trash)", () => {
   });
 });
 
+describe("acquiring a note this window lost to a take over", () => {
+  it("single trash: the window that lost the note asks for it again instead of running under the other editor", async () => {
+    const { a, b, sent } = setup();
+    a.claim(ID); // A shows the note and holds it first
+    await settle();
+    expect(a.state(ID)).toBe("held");
+    b.claim(ID);
+    await settle();
+    a.addYieldHook(() => job());
+    b.addYieldHook(() => job());
+    expect(await b.takeOver(ID)).toEqual({ ok: true });
+    await settle();
+    expect(a.state(ID)).toBe("moved");
+    const before = sent.filter((m) => m.type === "release" && m.from === "A").length;
+    const got = await a.acquire([ID]);
+    expect(got.ok).toBe(true);
+    expect(sent.filter((m) => m.type === "release" && m.from === "A").length).toBe(before + 1);
+    expect(a.state(ID)).toBe("held");
+    expect(b.state(ID)).not.toBe("held");
+    if (got.ok) got.release();
+  });
+
+  it("group trash: a member this window lost is handed over again too", async () => {
+    const { a, b, sent } = setup();
+    a.claim(ID);
+    await settle();
+    b.claim(ID);
+    await settle();
+    a.addYieldHook(() => job());
+    b.addYieldHook(() => job());
+    expect(await b.takeOver(ID)).toEqual({ ok: true });
+    await settle();
+    const got = await a.acquire([ID, OTHER]);
+    expect(got.ok).toBe(true);
+    expect(sent.some((m) => m.type === "release" && m.from === "A" && m.noteId === ID)).toBe(true);
+    expect(a.state(ID)).toBe("held");
+    expect(b.state(ID)).not.toBe("held");
+    if (got.ok) got.release();
+  });
+});
+
+describe("only the holder answers take overs", () => {
+  it("a window that writes into a note it does not hold never answers for it", async () => {
+    const { a, b, sent } = setup();
+    await b.claim(ID).ready; // B holds the note
+    let finish: () => void = () => undefined;
+    // A writes into the note without its lock (recovery next to an idle editor): it must not answer.
+    const work = a.busyWhile(ID, () => new Promise<void>((r) => (finish = r)));
+    b.addYieldHook(() => job());
+    // A request from a third window Z, delivered to A.
+    (a as unknown as { onMessage(m: unknown): void }).onMessage({
+      type: "release",
+      noteId: ID,
+      from: "Z",
+    });
+    await settle();
+    expect(sent.filter((m) => m.type === "release-reply" && m.to === "Z")).toEqual([]);
+    finish();
+    await work;
+  });
+
+  it("new work during a wait does not send a second busy (it would read as a failure)", async () => {
+    const { a, b, sent } = setup({ silentMs: 30, busyMs: 500 });
+    await a.claim(ID).ready;
+    await b.claim(ID).ready;
+    let finish: () => void = () => undefined;
+    const work = a.busyWhile(ID, () => new Promise<void>((r) => (finish = r)));
+    // The holder already answered "busy" for this request and finds new work when it looks again.
+    const again = (
+      a as unknown as { onRelease(id: string, from: string, busySent: boolean): Promise<void> }
+    ).onRelease(ID, "B", true);
+    await settle(3);
+    expect(sent.filter((m) => m.type === "release-reply" && m.to === "B")).toEqual([]);
+    finish();
+    await work;
+    await again;
+    const replies = sent.flatMap((m) =>
+      m.type === "release-reply" && m.to === "B" ? [m.status] : [],
+    );
+    expect(replies).not.toContain("busy");
+    expect(replies).toContain("released");
+  });
+});
+
 describe("asking whether the editing window typed anything", () => {
   it("answers idle when nothing is unsaved, busy otherwise, and false without an answer", async () => {
     const { a, b } = setup();

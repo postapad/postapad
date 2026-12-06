@@ -14,6 +14,7 @@ const fakeLocks = {
       calls.push(`idle ${id}`);
     }
   }),
+  whileHeldFor: vi.fn(<T>(_id: string, fn: () => Promise<T>): Promise<T> => fn()),
 };
 vi.mock("../src/windows/edit-lock-page", () => ({ editLocks: () => fakeLocks }));
 
