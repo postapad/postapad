@@ -33,6 +33,7 @@
   padding-block: var(--space-2);
 }
 .views-body {
+  container: views / inline-size;
   flex: 1;
   min-height: 0;
   overflow: auto;

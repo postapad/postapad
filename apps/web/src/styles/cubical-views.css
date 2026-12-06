@@ -157,10 +157,6 @@
   min-height: var(--control-h-sm);
   border-radius: var(--radius-sm);
 }
-:root[data-style="cubical"] .views-pane.views-pane--side {
-  border-left: 1px solid var(--border);
-  box-shadow: var(--shadow-lg);
-}
 
 /* ---- Side panels (outline, backlinks) ---- */
 :root[data-style="cubical"] :is(.outline-head, .backlinks-head) {
@@ -254,9 +250,27 @@
 :root[data-style="cubical"] .attv-tools :is(input, select) {
   box-sizing: border-box;
   min-height: var(--control-h);
-  padding: 0 12px;
+}
+:root[data-style="cubical"] .attv-tools select {
+  flex: 1 1 7em;
+  min-width: 7em;
 }
 :root[data-style="cubical"] .graph-search {
   min-height: var(--control-h);
   padding: 0 12px;
+}
+
+@container views (max-width: 560px) {
+  :root[data-style="cubical"] .cal-item {
+    border-radius: 50%;
+  }
+  :root[data-style="cubical"] .cal-daynum {
+    min-height: 0;
+    padding: 0;
+  }
+}
+
+/* Dialog buttons share the 36px control height, also the small ones (update, profiles, history) */
+:root[data-style="cubical"] :is(.update-dialog, .profiles-dialog, .history-dialog) .btn {
+  min-height: var(--control-h);
 }
