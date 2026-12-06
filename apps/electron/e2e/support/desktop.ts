@@ -179,13 +179,15 @@ export const noteText = (id: string, body: string, extra = ""): string =>
   `---\nid: ${id}\ncreated: 2026-12-05T10:00:00+09:00\nupdated: 2026-12-05T10:00:00+09:00\n${extra}postapad: 1\n---\n${body}`;
 
 /**
- * Makes every download of the app save straight into `dir` (no native save dialog), under the name the page asked
- * for. Returns nothing; the files are then found in `dir`.
+ * Makes the native save dialog answer at once with a file in `dir`, named as the app suggested (no dialog window).
+ * The app's `saveFile` bridge then writes there; the files are found in `dir`.
  */
-export async function saveDownloadsTo(app: ElectronApplication, dir: string): Promise<void> {
-  await app.evaluate(({ session }, target) => {
-    session.defaultSession.on("will-download", (_e, item) => {
-      item.setSavePath(`${target}/${item.getFilename()}`);
-    });
+export async function saveDialogTo(app: ElectronApplication, dir: string): Promise<void> {
+  await app.evaluate(({ dialog }, target) => {
+    (dialog as unknown as { showSaveDialog: unknown }).showSaveDialog = (...args: unknown[]) => {
+      const options = args[args.length - 1] as { defaultPath?: string };
+      const name = (options.defaultPath ?? "file").split(/[\\/]/).pop();
+      return Promise.resolve({ canceled: false, filePath: `${target}/${name}` });
+    };
   }, dir);
 }

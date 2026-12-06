@@ -202,7 +202,14 @@ export class NoteBinding {
     this.offs.push(subscribeOpenWindows(() => void this.onWindows()));
     if (this.primary) this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
     // Store actions on a note (trash, metadata) first write what is pending for it.
-    this.offs.push(addBeforeChange((id) => this.flushNow(id)));
+    this.offs.push(
+      addBeforeChange((id) => {
+        // The edit session of the note ends with the action, so its `updated` stamp is written now, before the
+        // note is trashed, and not by a later blur that would find the note in the trash.
+        this.markStamp(id);
+        return this.flushNow(id);
+      }),
+    );
     if (this.primary) {
       setSaveNow(() => this.flush()); // an explicit save also ends the edit session
       this.offs.push(() => setSaveNow(null));
@@ -803,6 +810,8 @@ export class NoteBinding {
 
   private async onTrashed(id: string, mine: Parts): Promise<void> {
     const rec = await readNote(id);
+    // The trashed note already holds this text (only its `updated` stamp was still to be written): no copy.
+    if (rec && splitForEditor(rec.text).body === mine.body) return;
     const title = copyTitle(rec?.text ?? joinNote(mine.prefix, mine.body));
     const copy = await createCopy(getBackend(), mine.body, title);
     if (id === this.id) this.setStatus({ copiedAs: copy });

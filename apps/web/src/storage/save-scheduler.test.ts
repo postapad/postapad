@@ -69,6 +69,17 @@ describe("SaveScheduler", () => {
     expect(s.hasPending()).toBe(false);
   });
 
+  it("a flush queued behind a finished write does not write the stored text again", async () => {
+    const write = vi.fn(async () => undefined);
+    const s = new SaveScheduler({ write, storage: new FakeStorage() });
+    s.schedule(ID, "a");
+    const first = s.flush(ID);
+    const second = s.flush(ID); // queued while the first write is in flight
+    await Promise.all([first, second]);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(s.hasPending(ID)).toBe(false);
+  });
+
   it("flush writes immediately and cancels the timer", async () => {
     const write = vi.fn(async () => undefined);
     const s = new SaveScheduler({ write, storage: new FakeStorage() });

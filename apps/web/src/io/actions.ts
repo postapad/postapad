@@ -11,7 +11,7 @@ import { codeModeOf } from "../editor/code-mode";
 import { flattenWithNotes } from "../note-embed/vault";
 import { getSettings } from "../settings";
 import { flushPending, getBackend, getText, runBulk, selectedEntry } from "../notes/store";
-import { downloadBytes } from "./download";
+import { saveBytes } from "./download";
 import {
   exportArchiveName,
   exportFileName,
@@ -34,7 +34,7 @@ export async function exportCurrentNote(): Promise<boolean> {
     { id: e.id, text, group: "", modifiedAt: e.modified },
     getSettings().filenameMode,
   );
-  downloadBytes(name, textBytes(text), "text/markdown;charset=utf-8");
+  await saveBytes(name, textBytes(text), "text/markdown;charset=utf-8");
   return true;
 }
 
@@ -60,7 +60,7 @@ export async function exportCurrentNoteInline(): Promise<boolean> {
     { id: e.id, text, group: "", modifiedAt: e.modified },
     getSettings().filenameMode,
   );
-  downloadBytes(name, textBytes(out), "text/markdown;charset=utf-8");
+  await saveBytes(name, textBytes(out), "text/markdown;charset=utf-8");
   return true;
 }
 
@@ -93,7 +93,7 @@ export async function exportAllNotes(): Promise<number> {
   const zip = writeZip(planExport(notes, getSettings().filenameMode, blobs, [labels]), now);
   const cur = currentProfile();
   const profileName = isDefaultProfile() ? null : profileLabel(cur);
-  downloadBytes(exportArchiveName(now, profileName), zip, "application/zip");
+  await saveBytes(exportArchiveName(now, profileName), zip, "application/zip");
   return notes.length;
 }
 

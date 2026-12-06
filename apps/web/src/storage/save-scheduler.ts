@@ -285,6 +285,7 @@ export class SaveScheduler {
       slot.timer = null;
     }
     const run = slot.chain.then(async () => {
+      if (this.slots.get(id) !== slot) return; // an earlier write of the chain stored it and dropped the slot
       const { text, at } = slot;
       slot.writing = text;
       try {

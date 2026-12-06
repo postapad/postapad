@@ -11,7 +11,7 @@ import {
   killSidecar,
   newNote,
   readAll,
-  saveDownloadsTo,
+  saveDialogTo,
   test,
 } from "./support/desktop";
 
@@ -68,7 +68,7 @@ test("export note and export all write the stored bytes to the chosen file", asy
   await expect.poll(() => readAll(d.vault).length).toBe(2);
   const stored = await d.hook((h, a) => h.text(a.id), { id });
   const outDir = mkdtempSync(join(tmpdir(), "postapad-e2e-out-"));
-  await saveDownloadsTo(d.app, outDir);
+  await saveDialogTo(d.app, outDir);
   await d.page.getByTestId("note-row").filter({ hasText: "장보기" }).click();
   await menu(d.page, /Export note/);
   const one = join(outDir, "장보기 목록.md");
@@ -165,9 +165,7 @@ test("Korean IME composition in the editor lands once, exactly", async ({ deskto
   await expect.poll(() => readAll(d.vault)[0]).toMatch(/한글$/);
 });
 
-// Known defect: trashing and then restoring a note that was just edited in the editor lists two extra
-// "Recovered" copies of it on the desktop (the browser build does not). Remove the fixme when fixed.
-test.fixme("saved edit, trash and restore leaves exactly one note", async ({ desktop: d }) => {
+test("saved edit, trash and restore leaves exactly one note", async ({ desktop: d }) => {
   await newNote(d, "# Files\n");
   await editor(d.page).click();
   await d.page.keyboard.type("hello", { delay: 10 });
