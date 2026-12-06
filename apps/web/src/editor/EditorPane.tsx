@@ -25,7 +25,7 @@ import { linkCompleteOptions, resolveLinkState, runInsertLink } from "./links/ap
 import { setLinkResolver } from "./links/link-resolver";
 import { setNoteEmbedHost } from "./note-embed/host";
 import { appNoteEmbedHost } from "../note-embed/app-host";
-import { subscribeNotes } from "../notes";
+import { selectedId, subscribeNotes } from "../notes";
 import { LINK_SHORTCUT } from "../shell/commands-links";
 import "./links/links.css";
 import { ATTACH_COMMAND, installEditorDrop } from "../attachments";
@@ -114,6 +114,32 @@ export function EditorPane() {
       if (ed && getActiveEditor() === ed) setActiveEditor(null);
       ed?.destroy();
     };
+  }, []);
+
+  // Opening another note: the editor content settles in with a short fade and rise (cubical, motion allowed).
+  // Purely visual and fire-and-forget; it only reacts to the open note changing, never to typing.
+  useEffect(() => {
+    let last = selectedId();
+    return subscribeNotes(() => {
+      const id = selectedId();
+      if (id === last) return;
+      last = id;
+      const el = host.current;
+      if (
+        !el ||
+        id === null ||
+        document.documentElement.dataset.style !== "cubical" ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches
+      )
+        return;
+      el.animate(
+        [
+          { opacity: 0.35, transform: "translateY(4px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    });
   }, []);
 
   // Link chips show what each link points at: draw them again when the notes change (never mid-composition).

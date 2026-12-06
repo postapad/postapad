@@ -66,7 +66,11 @@
     /* Narrow windows: the sidebar and the side panels float over the editor. */
     @media (max-width: 700px) {
       :root[data-style="cubical"]:not([data-contrast="high"])
-        :is(.sidebar, .shell-main > :is(.properties-panel, .outline-panel, .backlinks-panel)) {
+        :is(
+          .sidebar,
+          .views-pane.views-pane--panel,
+          .shell-main > :is(.properties-panel, .outline-panel, .backlinks-panel)
+        ) {
         background: var(--glass-bg);
         -webkit-backdrop-filter: var(--glass-filter);
         backdrop-filter: var(--glass-filter);
