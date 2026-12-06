@@ -67,10 +67,12 @@ export async function exportCurrentNoteInline(): Promise<boolean> {
 /** Reads every note outside the trash, with attachments when the backend has them. */
 export async function collectExport(
   b: StorageBackend,
+  only?: ReadonlySet<string>,
 ): Promise<{ notes: ExportNote[]; blobs: ExportBlob[] }> {
   const notes: ExportNote[] = [];
   const blobs: ExportBlob[] = [];
   for (const s of await b.list()) {
+    if (only && !only.has(s.id)) continue;
     const rec = await b.read(s.id);
     notes.push({ id: rec.id, text: rec.text, group: rec.group, modifiedAt: rec.modifiedAt });
     if (b.capabilities.blobs) {
@@ -87,7 +89,12 @@ export async function collectExport(
  * `.postapad/labels.json`. Returns the note count.
  */
 export async function exportAllNotes(): Promise<number> {
-  const { notes, blobs } = await collectExport(getBackend());
+  return exportNotes();
+}
+
+/** Like `exportAllNotes`, limited to the given note ids (all notes when `ids` is omitted). Returns the note count. */
+export async function exportNotes(ids?: readonly string[]): Promise<number> {
+  const { notes, blobs } = await collectExport(getBackend(), ids ? new Set(ids) : undefined);
   const labels = { name: LABELS_FILE_NAME, text: await labelsFileForExport() };
   const now = new Date();
   const zip = writeZip(planExport(notes, getSettings().filenameMode, blobs, [labels]), now);

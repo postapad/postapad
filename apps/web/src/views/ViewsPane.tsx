@@ -45,6 +45,8 @@ import { DueView } from "./calendar/DueView";
 import { RecentView } from "./recent/RecentView";
 import { LinksView } from "./links/LinksView";
 import { writeBack, type WriteResult } from "./writeback";
+import { DashboardView } from "./dashboard/DashboardView";
+import { getSelectedIds } from "./dashboard/selection";
 import "./views.css";
 
 function useTick(subscribe: (fn: () => void) => () => void): void {
@@ -365,6 +367,7 @@ function CheckboxesView({
 }
 
 const VIEW_TITLES: Record<ViewKind, () => string> = {
+  dashboard: () => t("views.dashboard", "Dashboard"),
   labels: () => t("views.labels", "Labels"),
   checkboxes: () => t("views.checkboxes", "Checkboxes"),
   calendar: () => t("views.calendar", "Calendar"),
@@ -453,7 +456,9 @@ export function ViewsPane() {
         data-expanded={expanded ? "true" : "false"}
         aria-label={VIEW_TITLES[kind]()}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && !e.isComposing) closeViews();
+          if (e.key !== "Escape" || e.isComposing) return;
+          if (kind === "dashboard" && getSelectedIds().length > 0) return; // Escape clears the selection first
+          closeViews();
         }}
       >
         <header class="views-head">
@@ -525,8 +530,10 @@ export function ViewsPane() {
         <div class="views-status" role="status" data-testid="views-status">
           {msg}
         </div>
-        <div class="views-body">
-          {kind === "attachments" ? (
+        <div class="views-body" data-kind={kind}>
+          {kind === "dashboard" ? (
+            <DashboardView />
+          ) : kind === "attachments" ? (
             <AttachmentsView />
           ) : kind === "graph" ? (
             <GraphView />

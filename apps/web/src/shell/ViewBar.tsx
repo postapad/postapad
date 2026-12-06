@@ -6,6 +6,7 @@ import { useNotes } from "../notes/useNotes";
 import { closeViews, getOpenView, subscribeViews, type ViewKind } from "../views/store";
 
 const TABS: readonly { kind: ViewKind; label: () => string }[] = [
+  { kind: "dashboard", label: () => t("views.dashboard", "Dashboard") },
   { kind: "labels", label: () => t("views.labels", "Labels") },
   { kind: "checkboxes", label: () => t("views.checkboxes", "Checkboxes") },
   { kind: "calendar", label: () => t("views.calendar", "Calendar") },

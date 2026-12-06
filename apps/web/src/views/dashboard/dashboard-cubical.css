@@ -1,0 +1,21 @@
+/* Cubical style extras for the dashboard: pills and active states from the style's shadow and radius tokens. */
+:root[data-style="cubical"] .dash {
+  --dash-row-h: calc(var(--control-h) + 14px);
+}
+:root[data-style="cubical"] .dash-nav-item,
+:root[data-style="cubical"] .dash-tab {
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .dash-nav-item[data-active="true"],
+:root[data-style="cubical"] .dash-tab[aria-selected="true"] {
+  background: var(--surface-3);
+  box-shadow: var(--shadow-xs);
+}
+:root[data-style="cubical"] .dash-pill {
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .dash-menu {
+  background: var(--menu-bg);
+  box-shadow: var(--shadow-md);
+}

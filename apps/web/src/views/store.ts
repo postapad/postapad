@@ -25,6 +25,7 @@ import {
 } from "../panels/backlinks/store";
 
 export type ViewKind =
+  | "dashboard"
   | "labels"
   | "checkboxes"
   | "graph"
@@ -46,10 +47,13 @@ export function subscribeViews(fn: () => void): () => void {
   viewListeners.add(fn);
   return () => viewListeners.delete(fn);
 }
-export function openView(kind: ViewKind | null): void {
-  if (open === kind) return;
+export function openView(kind: ViewKind | null, opts: { expanded?: boolean } = {}): void {
+  if (open === kind) {
+    if (opts.expanded) setViewExpanded(true);
+    return;
+  }
   open = kind;
-  expanded = false; // a view opens in the side panel; expanding is per open view
+  expanded = opts.expanded === true; // a view opens in the side panel unless it asks for the full pane
   if (kind !== null) {
     // One right-hand slot: the view replaces whichever other right panel is open.
     setPropertiesVisible(false);

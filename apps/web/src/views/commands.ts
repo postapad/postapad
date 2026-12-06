@@ -6,8 +6,15 @@ import { NOTES_MENU } from "../notes/commands";
 import { selectedId } from "../notes/store";
 import { openView } from "./store";
 import { showSplit } from "./split/store";
+import { registerDashboardCommands } from "./dashboard/keys";
 
 export function registerViewCommands(): void {
+  registerCommand({
+    id: "view.dashboard",
+    title: () => t("cmd.view.dashboard", "Show the notes dashboard"),
+    run: () => openView("dashboard", { expanded: true }),
+  });
+  registerDashboardCommands();
   registerCommand({
     id: "view.labels",
     title: () => t("cmd.view.labels", "Show labels from all notes"),
@@ -59,6 +66,7 @@ export function registerViewCommands(): void {
   });
   registerMenuItems(MENU.view, [
     "-",
+    "view.dashboard",
     "view.attachments",
     "view.calendar",
     "view.due",
@@ -67,6 +75,7 @@ export function registerViewCommands(): void {
   ]);
   registerMenuItems(NOTES_MENU, [
     "-",
+    "view.dashboard",
     "view.labels",
     "view.checkboxes",
     "view.calendar",
