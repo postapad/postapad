@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.81.0",
+    "date": "2026-12-06",
+    "en": "Profiles: a profile chip (name and color) is always shown in the app bar and opens the profile menu, also with Ctrl+Alt+P. Manage profiles lets you create (with an option to copy note settings), rename, recolor and move profiles to a profile trash, restore them, or delete one permanently after typing its name. The default and the open profile cannot be trashed. The profile list updates in other tabs at once, exports are named after the profile, and window titles show it.",
+    "ko": "프로필: 앱 상단에 프로필 칩(이름과 색)이 항상 표시되고, 누르면 프로필 메뉴가 열립니다(Ctrl+Alt+P도 가능). 프로필 관리에서 만들기(노트 설정 복사 선택 가능), 이름과 색 변경, 프로필 휴지통으로 이동, 복원, 이름을 입력한 뒤 영구 삭제를 할 수 있습니다. 기본 프로필과 현재 열린 프로필은 휴지통으로 옮길 수 없습니다. 프로필 목록은 다른 탭에도 바로 반영되고, 내보내기 파일 이름과 창 제목에 프로필 이름이 표시됩니다."
+  },
+  {
     "version": "0.80.0",
     "date": "2026-12-06",
     "en": "Desktop app: Help > Check for updates asks GitHub for a newer version and shows its notes; Download installer opens the release page in your browser (nothing is downloaded or installed by itself). Settings > Updates > Check for updates on start is off by default, so the app sends nothing until you ask.",

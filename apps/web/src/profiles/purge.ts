@@ -28,7 +28,7 @@ export async function purgeProfile(rawId: string): Promise<PurgeResult> {
   const id = normalizeProfileId(rawId);
   if (id === null || id === DEFAULT_PROFILE_ID || id === activeProfileId()) return "refused";
   const entry = findProfile(readRegistry(), id);
-  if (!entry || entry.trashedAt === null) return "refused";
+  if (typeof entry?.trashedAt !== "number") return "refused";
   try {
     if (await profileInUse(id)) return "locked";
     const n = profileStoreNames(id);
@@ -38,7 +38,7 @@ export async function purgeProfile(rawId: string): Promise<PurgeResult> {
     const keys: string[] = [];
     for (let i = 0; i < ls.length; i++) {
       const k = ls.key(i);
-      if (k !== null && k.startsWith(n.lsPrefix)) keys.push(k);
+      if (k?.startsWith(n.lsPrefix) === true) keys.push(k);
     }
     keys.forEach((k) => ls.removeItem(k));
     await updateRegistry((r) => removeProfile(r, id));
