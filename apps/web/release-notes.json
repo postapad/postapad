@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-06",
+    "en": "Cubical style: opening another note no longer flashes a scrollbar next to the editor.",
+    "ko": "큐비컬 스타일: 다른 노트를 열 때 편집기 옆에 스크롤바가 잠깐 나타났다 사라지던 문제를 고쳤습니다."
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-06",
     "en": "New: a small cat now sits at the bottom of the sidebar. It blinks, sways its tail, watches while you type and curls up to sleep after 3 minutes of quiet. Click it (or press Enter or Space on it) to pet it. Turn it off in Settings (Fun) or with the Toggle cat command; it never touches your notes.",

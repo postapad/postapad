@@ -217,6 +217,11 @@
   :root[data-style="cubical"] .editor-wrap {
     animation: cubical-rise 220ms var(--ease-soft);
   }
+  /* The rises (and the editor's own rise on opening another note, EditorPane.tsx) start a few px low: in the
+     stage's overflow: auto that flashed a scrollbar for a few frames. Its panes fill it, so clipping hides nothing. */
+  :root[data-style="cubical"] .editor-stage {
+    overflow: clip;
+  }
 
   /* Overlay sidebar and floating panels (narrow windows) slide in from their side. */
   @media (max-width: 700px) {
