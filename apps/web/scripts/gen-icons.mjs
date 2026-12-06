@@ -1,4 +1,4 @@
-// Generates the placeholder app icons from one logo geometry using the Chromium that ships with
+// Generates the app icons from one logo geometry using the Chromium that ships with
 // @playwright/test. Run manually (`node apps/web/scripts/gen-icons.mjs`) after changing the logo; the PNGs and
 // icon.svg in public/icons are committed, so builds never need a browser.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,13 +13,16 @@ const BG = "#2e333a"; // --gray-800
 const SHEET = "#f7f8fa"; // --gray-50
 const ACCENT = "#2563eb"; // --accent-solid (default blue)
 
-// Logo mark on a 512 grid: a note sheet with a folded corner and two text lines.
-const mark = `
-  <path d="M160 112h138l84 84v204a16 16 0 0 1-16 16H160a16 16 0 0 1-16-16V128a16 16 0 0 1 16-16z" fill="${SHEET}"/>
-  <path d="M298 112l84 84h-68a16 16 0 0 1-16-16z" fill="${ACCENT}"/>
-  <rect x="184" y="248" width="160" height="16" rx="8" fill="${ACCENT}"/>
-  <rect x="184" y="296" width="120" height="16" rx="8" fill="${BG}" opacity="0.55"/>
-  <rect x="184" y="344" width="140" height="16" rx="8" fill="${BG}" opacity="0.55"/>`;
+const FOLD = "#b9c1cc"; // --gray-300-ish, the curled corner's underside
+
+// Logo mark on a 512 grid: a pad of notes. A tilted accent note sits behind a sheet with a curled
+// bottom-right corner, and the sheet carries a rounded "P". Shifted so the whole pad is optically centred.
+const mark = `<g transform="translate(-14 10)">
+  <rect x="150" y="98" width="256" height="256" rx="28" fill="${ACCENT}" transform="rotate(9 278 226)"/>
+  <path d="M154 150H358a26 26 0 0 1 26 26V330L308 406H154a26 26 0 0 1-26-26V176a26 26 0 0 1 26-26Z" fill="${SHEET}"/>
+  <path d="M384 330L308 406V352a22 22 0 0 1 22-22Z" fill="${FOLD}"/>
+  <path d="M216 362V218H268a38 38 0 0 1 0 76H216" fill="none" stroke="${BG}" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+</g>`;
 
 /** "any" icon: rounded tile. maskable: full-bleed tile with the mark inside the central safe zone (80%). */
 function svg(maskable) {
