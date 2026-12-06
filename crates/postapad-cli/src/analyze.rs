@@ -300,6 +300,7 @@ impl Vault {
                 title: n.title.clone(),
                 trashed: false,
                 links: n.scan.notes.clone(),
+                embeds: n.scan.note_embeds.clone(),
             });
         }
         let mut r = LinkReport {

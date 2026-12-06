@@ -6,8 +6,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   createBacklinkIndex,
+  createFlattenVault,
+  deriveTitle,
   findEmbeds,
   findLinks,
+  flattenBody,
   markdownBody,
   formatEmbed,
   formatNoteLink,
@@ -15,7 +18,9 @@ import {
   parseNote,
   serializeNote,
   type Embed,
+  type FlattenNote,
   type LinkSource,
+  type NoteEmbed,
   type NoteLink,
   type NoteLinkTarget,
   type QuoteBlock,
@@ -39,6 +44,17 @@ interface EmbedWriteCase {
   name: string;
   embed: string;
 }
+interface NoteEmbedCases {
+  scan: {
+    id: string;
+    body: string;
+    noteEmbeds: (NoteEmbed & { raw: string })[];
+    embeds: (Embed & { raw: string })[];
+  }[];
+  attachmentWrites: EmbedWriteCase[];
+  titles: { id: string; body: string; title: string }[];
+  flatten: { id: string; notes: (FlattenNote & { key: string })[]; root: string; output: string }[];
+}
 interface WriteCase {
   id: string;
   noteId: string;
@@ -60,6 +76,7 @@ const manifest = JSON.parse(readFileSync(join(base, "manifest.json"), "utf8")) a
   embedWrites: EmbedWriteCase[];
   resolve: ResolveCase[];
   openable: { id: string; url: string; openable: boolean }[];
+  noteEmbeds: NoteEmbedCases;
 };
 
 /** Drops `raw`, which the corpus carries only for readers. */
@@ -155,6 +172,52 @@ describe("links corpus: openable", () => {
   for (const c of manifest.openable) {
     it(`openable/${c.id}`, () => {
       expect(isOpenableUrl(c.url)).toBe(c.openable);
+    });
+  }
+});
+
+describe("links corpus: note embeds", () => {
+  const ne = manifest.noteEmbeds;
+  for (const c of ne.scan) {
+    it(`noteEmbeds/scan/${c.id}`, () => {
+      const s = findLinks(c.body);
+      expect(s.noteEmbeds).toEqual(strip(c.noteEmbeds));
+      expect(s.embeds).toEqual(strip(c.embeds));
+      // A note embed is not one of the note's links.
+      for (const e of s.noteEmbeds)
+        expect(s.notes.some((n) => n.from >= e.from && n.from < e.to)).toBe(false);
+    });
+  }
+  for (const c of ne.attachmentWrites) {
+    it(`noteEmbeds/attachmentWrites/${c.id}`, () => {
+      const embed = formatEmbed(c.name);
+      expect(embed).toBe(c.embed);
+      // It reads back as an attachment embed of the same name, never as a note embed.
+      const s = findLinks(`x
+${embed}
+y`);
+      expect(s.noteEmbeds).toEqual([]);
+      expect(s.embeds).toEqual([{ from: 2, to: 2 + embed.length, name: c.name, block: true }]);
+    });
+  }
+  for (const c of ne.titles) {
+    it(`noteEmbeds/titles/${c.id}`, () => {
+      expect(deriveTitle(c.body)).toBe(c.title);
+    });
+  }
+  for (const c of ne.flatten) {
+    it(`noteEmbeds/flatten/${c.id}`, () => {
+      const notes: FlattenNote[] = c.notes.map((n) => ({
+        key: n.key,
+        id: n.id,
+        trashed: n.trashed,
+        code: n.code,
+        body: n.body,
+      }));
+      const vault = createFlattenVault(notes);
+      expect(flattenBody(c.root, vault)).toBe(c.output);
+      // Flattening is pure: the stored bodies are untouched.
+      expect(notes.map((n) => n.body)).toEqual(c.notes.map((n) => n.body));
     });
   }
 });

@@ -21,8 +21,8 @@ use postapad_core::format::{
     resolve_collision, sanitize_title, serialize_note, set_metadata_value, update_metadata,
 };
 use postapad_core::links::{
-    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_embeds, find_links,
-    format_embed, format_note_link, is_openable_url,
+    BacklinkIndex, FlattenNote, FlattenVault, FormatNoteLinkOptions, LinkSource, NoteLinkTarget,
+    find_embeds, find_links, flatten_body, format_embed, format_note_link, is_openable_url,
 };
 use postapad_core::vault::{
     LabelsFileLabel, LabelsFileParse, LabelsFileStatus, parse_labels_file, resolve_labels,
@@ -724,12 +724,14 @@ fn check_links_resolve(c: &Value) -> Check {
     for n in notes {
         let body = str_of(n, "body");
         offsets.insert(str_of(n, "key").to_string(), utf16_table(body));
+        let scan = find_links(body);
         ix.update(LinkSource {
             key: str_of(n, "key").to_string(),
             id: opt_str(&n["id"]),
             title: str_of(n, "title").to_string(),
             trashed: n["trashed"].as_bool().unwrap_or(false),
-            links: find_links(body).notes,
+            links: scan.notes,
+            embeds: scan.note_embeds,
         });
     }
     let from16 = |source: &str, from: usize| offsets[source][from];
@@ -801,6 +803,86 @@ fn check_links_resolve(c: &Value) -> Check {
     eq("broken", got_all, want)
 }
 
+fn check_note_embed_scan(c: &Value) -> Check {
+    let body = str_of(c, "body");
+    let u = utf16_table(body);
+    let s = find_links(body);
+    let want = c["noteEmbeds"].as_array().expect("noteEmbeds");
+    eq("note embed count", s.note_embeds.len(), want.len())?;
+    for (e, w) in s.note_embeds.iter().zip(want) {
+        eq("note embed from", u[e.from], num(w, "from"))?;
+        eq("note embed to", u[e.to], num(w, "to"))?;
+        eq("note embed id", e.id.as_str(), str_of(w, "id"))?;
+        eq("note embed anchor", e.anchor.clone(), opt_str(&w["anchor"]))?;
+        eq("note embed text", e.text.clone(), opt_str(&w["text"]))?;
+        eq(
+            "note embed block",
+            e.block,
+            w["block"].as_bool().unwrap_or(false),
+        )?;
+        // A note embed is not one of the note's links.
+        if s.notes.iter().any(|n| n.from >= e.from && n.from < e.to) {
+            return Err("note embed counted as a note link".into());
+        }
+    }
+    let want_embeds = c["embeds"].as_array().expect("embeds");
+    eq("embed count", s.embeds.len(), want_embeds.len())?;
+    for (e, w) in s.embeds.iter().zip(want_embeds) {
+        eq("embed from", u[e.from], num(w, "from"))?;
+        eq("embed to", u[e.to], num(w, "to"))?;
+        eq("embed name", e.name.as_str(), str_of(w, "name"))?;
+        eq(
+            "embed block",
+            e.block,
+            w["block"].as_bool().unwrap_or(false),
+        )?;
+    }
+    Ok(())
+}
+
+fn check_note_embed_attachment_write(c: &Value) -> Check {
+    let name = str_of(c, "name");
+    let embed = format_embed(name).ok_or("would not read back")?;
+    eq("embed", embed.as_str(), str_of(c, "embed"))?;
+    // It reads back as an attachment embed of the same name, never as a note embed.
+    let s = find_links(&format!(
+        "x
+{embed}
+y"
+    ));
+    eq("note embeds", s.note_embeds.len(), 0)?;
+    eq("embeds", s.embeds.len(), 1)?;
+    let e = &s.embeds[0];
+    eq("from", e.from, 2)?;
+    eq("to", e.to, 2 + embed.len())?;
+    eq("name", e.name.as_str(), name)?;
+    eq("block", e.block, true)
+}
+
+fn check_note_embed_flatten(c: &Value) -> Check {
+    let notes = c["notes"].as_array().expect("notes").iter().map(|n| {
+        let (code, language) = match &n["code"] {
+            Value::Bool(b) => (*b, None),
+            Value::String(s) => (!s.is_empty(), Some(s.clone()).filter(|s| !s.is_empty())),
+            _ => (false, None),
+        };
+        FlattenNote {
+            key: str_of(n, "key").to_string(),
+            id: opt_str(&n["id"]),
+            trashed: n["trashed"].as_bool().unwrap_or(false),
+            code,
+            language,
+            body: str_of(n, "body").to_string(),
+        }
+    });
+    let vault = FlattenVault::new(notes);
+    eq(
+        "output",
+        flatten_body(str_of(c, "root"), &vault),
+        str_of(c, "output").to_string(),
+    )
+}
+
 fn run_links_corpus(r: &mut Runner) {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/links");
     let manifest: Value =
@@ -831,6 +913,31 @@ fn run_links_corpus(r: &mut Runner) {
     for c in manifest["resolve"].as_array().expect("resolve") {
         let name = format!("links-resolve/{}", str_of(c, "id"));
         r.case("links-resolve", name, |_| check_links_resolve(c));
+    }
+    let ne = &manifest["noteEmbeds"];
+    for c in ne["scan"].as_array().expect("noteEmbeds scan") {
+        let name = format!("links-noteEmbeds/scan/{}", str_of(c, "id"));
+        r.case("links-noteEmbeds", name, |_| check_note_embed_scan(c));
+    }
+    for c in ne["attachmentWrites"].as_array().expect("attachmentWrites") {
+        let name = format!("links-noteEmbeds/attachmentWrites/{}", str_of(c, "id"));
+        r.case("links-noteEmbeds", name, |_| {
+            check_note_embed_attachment_write(c)
+        });
+    }
+    for c in ne["titles"].as_array().expect("titles") {
+        let name = format!("links-noteEmbeds/titles/{}", str_of(c, "id"));
+        r.case("links-noteEmbeds", name, |_| {
+            eq(
+                "title",
+                derive_title(str_of(c, "body"), false),
+                str_of(c, "title").to_string(),
+            )
+        });
+    }
+    for c in ne["flatten"].as_array().expect("flatten") {
+        let name = format!("links-noteEmbeds/flatten/{}", str_of(c, "id"));
+        r.case("links-noteEmbeds", name, |_| check_note_embed_flatten(c));
     }
 }
 

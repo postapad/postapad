@@ -8,6 +8,7 @@ import type {
   CreateBacklinkIndex,
   LinkSource,
   LinkState,
+  NoteLink,
   NoteLinkTarget,
   OutgoingProblem,
   Resolution,
@@ -116,15 +117,30 @@ export const createBacklinkIndex: CreateBacklinkIndex = (sources) => {
       const idTargets: string[] = [];
       const titleTargets: string[] = [];
       if (!source.trashed) {
-        for (const link of source.links) {
+        const add = (link: NoteLink, embed: boolean): void => {
           const t = link.target;
           const space = t.kind === "id" ? ids : titles;
           const name = t.kind === "id" ? t.id.toUpperCase() : topicKey(t.title);
           (t.kind === "id" ? idTargets : titleTargets).push(name);
-          const entry = { source: source.key, link };
+          const entry = { source: source.key, link, embed };
           const list = space.incoming.get(name);
           if (list) list.push(entry);
           else space.incoming.set(name, [entry]);
+        };
+        for (const link of source.links) add(link, false);
+        // A note embed counts like an id link (FORMAT.md §6.6).
+        for (const e of source.embeds ?? []) {
+          add(
+            {
+              from: e.from,
+              to: e.to,
+              target: { kind: "id", id: e.id },
+              anchor: e.anchor,
+              text: e.text,
+              quote: false,
+            },
+            true,
+          );
         }
       }
       const titleName = topicKey(source.title);
@@ -164,7 +180,8 @@ export const createBacklinkIndex: CreateBacklinkIndex = (sources) => {
         for (const [name, list] of space.incoming) {
           const { state } = resolveIn(space, name);
           if (state === "ok") continue;
-          for (const b of list) out.push({ ...b, state });
+          // A note embed is a backlink and a graph edge, not a broken link to report.
+          for (const b of list) if (!b.embed) out.push({ ...b, state });
         }
       }
       return out.sort(bySourceThenOffset);

@@ -6,7 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use super::{NoteLink, NoteLinkTarget};
+use super::{NoteEmbed, NoteLink, NoteLinkTarget};
 use crate::format::topic_key;
 
 /// Resolution state of a note link (FORMAT.md 6.3.4).
@@ -47,6 +47,9 @@ pub struct LinkSource {
     pub trashed: bool,
     /// The note links of its body (`find_links(body).notes`).
     pub links: Vec<NoteLink>,
+    /// The note embeds of its body (`find_links(body).note_embeds`); they count as backlinks and
+    /// graph edges (6.6).
+    pub embeds: Vec<NoteEmbed>,
 }
 
 /// A link from `source` that resolves to the note asked about.
@@ -54,7 +57,10 @@ pub struct LinkSource {
 pub struct Backlink {
     /// `LinkSource::key` of the linking note.
     pub source: String,
+    /// For a note embed, the equivalent id link (same offsets, `quote` false).
     pub link: NoteLink,
+    /// True when the reference is a note embed `![[ID]]` (6.6), false for a note link.
+    pub embed: bool,
 }
 
 /// A link whose state is not `Ok`.
@@ -163,7 +169,27 @@ impl BacklinkIndex {
         let mut id_targets = Vec::new();
         let mut title_targets = Vec::new();
         if !source.trashed {
-            for link in &source.links {
+            // A note embed counts like an id link (6.6).
+            let as_links = source.embeds.iter().map(|e| {
+                (
+                    NoteLink {
+                        from: e.from,
+                        to: e.to,
+                        target: NoteLinkTarget::Id(e.id.clone()),
+                        anchor: e.anchor.clone(),
+                        text: e.text.clone(),
+                        quote: false,
+                    },
+                    true,
+                )
+            });
+            for (link, embed) in source
+                .links
+                .iter()
+                .cloned()
+                .map(|l| (l, false))
+                .chain(as_links)
+            {
                 let (space, name, targets) = match &link.target {
                     NoteLinkTarget::Id(id) => (&mut self.ids, id.to_uppercase(), &mut id_targets),
                     NoteLinkTarget::Title(t) => {
@@ -173,7 +199,8 @@ impl BacklinkIndex {
                 targets.push(name.clone());
                 space.incoming.entry(name).or_default().push(Backlink {
                     source: source.key.clone(),
-                    link: link.clone(),
+                    link,
+                    embed,
                 });
             }
         }
@@ -328,7 +355,8 @@ impl BacklinkIndex {
                 if state == LinkState::Ok {
                     continue;
                 }
-                out.extend(list.iter().map(|b| BrokenLink {
+                // A note embed is a backlink and a graph edge, not a broken link to report.
+                out.extend(list.iter().filter(|b| !b.embed).map(|b| BrokenLink {
                     source: b.source.clone(),
                     link: b.link.clone(),
                     state,

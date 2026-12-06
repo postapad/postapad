@@ -133,6 +133,14 @@ export async function parseReport(text, labels = []) {
     lineEnding: eolName(note.lineEnding),
     links: {
       embeds: links.embeds.map((e) => ({ from: e.from, to: e.to, name: e.name, block: e.block })),
+      noteEmbeds: links.noteEmbeds.map((e) => ({
+        from: e.from,
+        to: e.to,
+        id: e.id,
+        anchor: e.anchor,
+        text: e.text,
+        block: e.block,
+      })),
       notes: links.notes.map((n) => ({
         from: n.from,
         to: n.to,
@@ -333,6 +341,7 @@ export async function backlinksReport(req) {
       title: n.title,
       trashed: n.trashed,
       links: core.findLinks(n.body).notes,
+      embeds: core.findLinks(n.body).noteEmbeds,
     })),
   );
   const pos = (b) => ({ source: b.source, from: b.link.from });
@@ -344,6 +353,21 @@ export async function backlinksReport(req) {
   };
 }
 
+/**
+ * Flattening report for `{ notes: [{ key, id, trashed, code, body }], root }` (FORMAT.md 6.6): the
+ * flattened text, the number of expanded embeds and the reasons of the embeds that stayed links.
+ */
+export async function flattenReport(req) {
+  const core = await loadCore();
+  const vault = core.createFlattenVault(req.notes);
+  const r = core.flattenNote(req.root, vault);
+  return {
+    text: r.text,
+    expanded: r.expanded,
+    skipped: r.skipped.map((s) => ({ note: s.note, reason: s.reason })),
+  };
+}
+
 /** One batch request (same protocol as `postapad debug batch`). */
 export async function runRequest(req) {
   if (req.cmd === "parse") return parseReport(req.text, req.labels ?? []);
@@ -352,5 +376,6 @@ export async function runRequest(req) {
   if (req.cmd === "name") return nameReport(req);
   if (req.cmd === "link") return linkReport(req);
   if (req.cmd === "backlinks") return backlinksReport(req);
+  if (req.cmd === "flatten") return flattenReport(req);
   return { error: `unknown cmd ${req.cmd}` };
 }

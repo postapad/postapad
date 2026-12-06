@@ -13,7 +13,7 @@ use crate::format::constants::UNTITLED;
 use crate::format::lines::{is_js_space, js_trim};
 use crate::format::parse::ParsedNote;
 use crate::links::syntax::{
-    CodeSpans, autolink_at, note_link_end, parse_embed_inside, parse_note_link_inside,
+    CodeSpans, EmbedInside, autolink_at, note_link_end, parse_embed_kind, parse_note_link_inside,
 };
 use crate::links::{NoteLinkParts, NoteLinkTarget};
 
@@ -339,11 +339,15 @@ fn replace_note_links(input: &str, esc: &mut Vec<String>) -> String {
             out.push_str(&input[i..end]);
             i = end;
         } else if c == b'!' && b.get(i + 1) == Some(&b'[') && b.get(i + 2) == Some(&b'[') {
-            // An embed `![[name]]` (6.5) counts as its name.
+            // An embed `![[name]]` (6.5) counts as its name, a note embed `![[ID|text]]` (6.6)
+            // like a note link: its text, else its id.
             let end = note_link_end(input, i + 1);
-            let name = end.and_then(|e| parse_embed_inside(&input[i + 3..e - 2]));
-            if let (Some(name), Some(end)) = (name, end) {
-                esc.push(name);
+            let kind = end.and_then(|e| parse_embed_kind(&input[i + 3..e - 2]));
+            if let (Some(kind), Some(end)) = (kind, end) {
+                esc.push(match kind {
+                    EmbedInside::Attachment(name) => name,
+                    EmbedInside::Note { id, text, .. } => text.unwrap_or(id),
+                });
                 out.push(PLACEHOLDER_OPEN);
                 out.push_str(&(esc.len() - 1).to_string());
                 out.push(PLACEHOLDER_CLOSE);

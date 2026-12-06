@@ -19,8 +19,8 @@ use postapad_core::format::{
     remove_metadata_key, resolve_collision, sanitize_title, serialize_note, set_metadata_value,
 };
 use postapad_core::links::{
-    BacklinkIndex, FormatNoteLinkOptions, LinkSource, NoteLinkTarget, find_links, format_embed,
-    format_note_link, format_quote, is_openable_url,
+    BacklinkIndex, FlattenNote, FlattenVault, FormatNoteLinkOptions, LinkSource, NoteLinkTarget,
+    find_links, flatten_note, format_embed, format_note_link, format_quote, is_openable_url,
 };
 use postapad_core::utf16_len;
 use postapad_core::vault::{
@@ -123,7 +123,21 @@ fn links_report(u16: &U16Offsets, body: &str) -> Value {
             json!({"from": u16.at(e.from), "to": u16.at(e.to), "name": e.name, "block": e.block})
         })
         .collect();
-    json!({"embeds": embeds, "notes": notes, "quotes": quotes, "urls": urls})
+    let note_embeds: Vec<Value> = scan
+        .note_embeds
+        .iter()
+        .map(|e| {
+            json!({
+                "from": u16.at(e.from),
+                "to": u16.at(e.to),
+                "id": e.id,
+                "anchor": e.anchor,
+                "text": e.text,
+                "block": e.block,
+            })
+        })
+        .collect();
+    json!({"embeds": embeds, "noteEmbeds": note_embeds, "notes": notes, "quotes": quotes, "urls": urls})
 }
 
 /// The canonical parse report of `text` for the vault label set `labels`.
@@ -501,12 +515,14 @@ fn backlinks_report(req: &Value) -> Result<Value, String> {
         let body = str_of(n, "body")?;
         let key = str_of(n, "key")?.to_string();
         offsets.insert(key.clone(), U16Offsets::new(body));
+        let scan = find_links(body);
         ix.update(LinkSource {
             key,
             id: n["id"].as_str().map(str::to_string),
             title: str_of(n, "title")?.to_string(),
             trashed: n["trashed"].as_bool() == Some(true),
-            links: find_links(body).notes,
+            links: scan.notes,
+            embeds: scan.note_embeds,
         });
     }
     let pos = |source: &str, from: usize| json!({"source": source, "from": offsets.get(source).map_or(-1, |u| u.at(from))});
@@ -544,6 +560,34 @@ fn backlinks_report(req: &Value) -> Result<Value, String> {
     Ok(json!({"size": ix.len(), "resolve": resolve, "backlinks": backlinks, "broken": broken}))
 }
 
+/// Flattening report for `{ notes: [{ key, id, trashed, code, body }], root }` (the shape of
+/// `flattenReport` in `scripts/lib/debug-json.mjs`): the flattened text, the number of expanded
+/// embeds and the reasons of the embeds that stayed links.
+fn flatten_report(req: &Value) -> Result<Value, String> {
+    let notes = req["notes"].as_array().ok_or("missing notes")?;
+    let vault = FlattenVault::new(notes.iter().map(|n| {
+        let language = n["code"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        FlattenNote {
+            key: n["key"].as_str().unwrap_or("").to_string(),
+            id: n["id"].as_str().map(str::to_string),
+            trashed: n["trashed"].as_bool() == Some(true),
+            code: n["code"].as_bool() == Some(true) || language.is_some(),
+            language,
+            body: n["body"].as_str().unwrap_or("").to_string(),
+        }
+    }));
+    let r = flatten_note(str_of(req, "root")?, &vault);
+    let skipped: Vec<Value> = r
+        .skipped
+        .iter()
+        .map(|s| json!({"note": s.note, "reason": s.reason.as_str()}))
+        .collect();
+    Ok(json!({"text": r.text, "expanded": r.expanded, "skipped": skipped}))
+}
+
 /// One batch request: `{ "cmd": "parse", "text", "labels" }`, `{ "cmd": "edit", ... }`,
 /// `{ "cmd": "labels", "text", "write" }`, `{ "cmd": "name", ... }` or `{ "cmd": "link", ... }`.
 fn run_request(req: &Value) -> Result<Value, String> {
@@ -554,6 +598,7 @@ fn run_request(req: &Value) -> Result<Value, String> {
         "name" => name_report(req),
         "link" => Ok(link_report(req)),
         "backlinks" => backlinks_report(req),
+        "flatten" => flatten_report(req),
         other => Err(format!("unknown cmd {other}")),
     }
 }

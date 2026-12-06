@@ -4,16 +4,24 @@
 //! Offsets are UTF-8 byte offsets into the body; the corpus states UTF-16 code units.
 
 pub mod backlinks;
+pub mod blocks;
 pub mod find;
+pub mod flatten;
 pub mod syntax;
 
 pub use backlinks::{
     Backlink, BacklinkIndex, BrokenLink, LinkSource, LinkState, OutgoingProblem, Resolution,
 };
-pub use find::{find_embeds, find_links, find_note_links};
+pub use blocks::{TopHeading, top_level_blocks};
+pub use find::{find_embeds, find_links, find_note_embeds, find_note_links};
+pub use flatten::{
+    EmbedSkipReason, FlattenNote, FlattenResult, FlattenVault, MAX_EMBED_DEPTH,
+    MAX_EXPANDED_EMBEDS, SkippedEmbed, embed_content, flatten_body, flatten_note, note_section,
+};
 pub use syntax::{
-    FormatNoteLinkOptions, format_embed, format_note_link, format_quote, is_openable_url,
-    parse_embed_inside, parse_note_link_inside, unescape_markdown,
+    EmbedInside, FormatNoteLinkOptions, format_embed, format_note_link, format_quote,
+    is_openable_url, parse_embed_inside, parse_embed_kind, parse_note_link_inside,
+    unescape_markdown,
 };
 
 /// Version of the link convention described in FORMAT.md 6.3.
@@ -119,11 +127,35 @@ pub struct Embed {
     pub block: bool,
 }
 
+/// One note embed `![[ID|text]]` in a note body (FORMAT.md 6.6): another note, or a section of
+/// it, shown here as if its text were written in this place. It is not a note link and not an
+/// attachment embed, but resolves like an id link and counts as a backlink and a graph edge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteEmbed {
+    /// Byte offset of the `!`.
+    pub from: usize,
+    /// Byte offset just after the closing `]]`.
+    pub to: usize,
+    /// Upper-case id of the embedded note.
+    pub id: String,
+    /// Heading after `#`, unescaped and trimmed.
+    pub anchor: Option<String>,
+    /// Display text after the separator, unescaped and trimmed.
+    pub text: Option<String>,
+    /// A block note embed: alone on its line, indented at most three spaces, paragraph text at
+    /// the top level (not a heading, table row, list item or block quote, not a lazy
+    /// continuation line). Only block note embeds can be expanded.
+    pub block: bool,
+}
+
 /// Every link and embed of one note body, in body order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LinkScan {
     pub notes: Vec<NoteLink>,
     pub urls: Vec<UrlLink>,
     pub quotes: Vec<QuoteBlock>,
+    /// Attachment embeds (6.5).
     pub embeds: Vec<Embed>,
+    /// Note embeds (6.6).
+    pub note_embeds: Vec<NoteEmbed>,
 }

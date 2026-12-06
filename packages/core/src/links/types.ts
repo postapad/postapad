@@ -85,12 +85,39 @@ export interface Embed {
   readonly block: boolean;
 }
 
+/**
+ * One note embed `![[ID|text]]` in a note body (FORMAT.md §6.6): another note, or a section of it,
+ * shown here as if its text were written in this place. It is not a note link and not an
+ * attachment embed, but resolves like an id link and counts as a backlink and a graph edge.
+ */
+export interface NoteEmbed {
+  /** UTF-16 offset of the `!` in the body. */
+  readonly from: number;
+  /** UTF-16 offset just after the closing `]]`. */
+  readonly to: number;
+  /** Upper-case id of the embedded note. */
+  readonly id: Ulid;
+  /** Heading after `#`, unescaped and trimmed; `null` when absent or empty. */
+  readonly anchor: string | null;
+  /** Display text after the separator, unescaped and trimmed; `null` when absent or empty. */
+  readonly text: string | null;
+  /**
+   * A block note embed: alone on its line, indented at most three spaces, paragraph text at the
+   * top level (not a heading, table row, list item or block quote, not a lazy continuation line).
+   * Only block note embeds can be expanded.
+   */
+  readonly block: boolean;
+}
+
 /** Every link and embed of one note body, in body order. */
 export interface LinkScan {
   readonly notes: readonly NoteLink[];
   readonly urls: readonly UrlLink[];
   readonly quotes: readonly QuoteBlock[];
+  /** Attachment embeds (§6.5). */
   readonly embeds: readonly Embed[];
+  /** Note embeds (§6.6). */
+  readonly noteEmbeds: readonly NoteEmbed[];
 }
 
 /** Resolution state of a note link (FORMAT.md §6.3.4). */
@@ -116,13 +143,18 @@ export interface LinkSource {
   readonly trashed: boolean;
   /** The note links of its body (`findLinks(body).notes`). */
   readonly links: readonly NoteLink[];
+  /** The note embeds of its body (`findLinks(body).noteEmbeds`); they count as backlinks and graph edges (§6.6). */
+  readonly embeds?: readonly NoteEmbed[];
 }
 
 /** A link from `source` that resolves to the note asked about. */
 export interface Backlink {
   /** `LinkSource.key` of the linking note. */
   readonly source: string;
+  /** For a note embed, the equivalent id link (same offsets, `quote` false). */
   readonly link: NoteLink;
+  /** True when the reference is a note embed `![[ID]]` (§6.6), false for a note link. */
+  readonly embed: boolean;
 }
 
 /** A link of one note whose state is not `ok`, with the notes that match it. */

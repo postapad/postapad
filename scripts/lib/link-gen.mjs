@@ -114,7 +114,8 @@ export function generateBacklinksCase(seed, i) {
     const t = target();
     const inside = t.kind === "id" ? t.id : r.pick(["", " ", "\t"]) + t.title + r.pick(["", " "]);
     const tail = r.chance(0.3) ? "|" + pieces(r, 2) : r.chance(0.2) ? "#" + pieces(r, 2) : "";
-    return "[[" + inside + tail + "]]";
+    // Some links are note embeds `![[ID]]` (FORMAT.md 6.6): a backlink and an edge too.
+    return (t.kind === "id" && r.chance(0.3) ? "!" : "") + "[[" + inside + tail + "]]";
   };
   const keys = [...KEYS].sort(() => r.int(3) - 1).slice(0, 2 + r.int(4));
   const notes = keys.map((key) => {
@@ -130,4 +131,75 @@ export function generateBacklinksCase(seed, i) {
   });
   const targets = Array.from({ length: 4 }, target);
   return { index: i, name: { cmd: "backlinks", notes, targets } };
+}
+
+const FLATTEN_IDS = [
+  "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+  "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+  "01JFD3Q8ZK7W2N5V9XGMRT4B6E",
+  "01JFD3Q8ZK7W2N5V9XGMRT4B6F",
+];
+const FLATTEN_HEADINGS = ["Alpha", "alpha", "Beta", "한글", "é", "Sec **b**"];
+
+/** One body line (with its own ending) for the flatten generator, mixing every block context. */
+function flattenLine(r, eol) {
+  const id = () => {
+    const x = r.pick(FLATTEN_IDS);
+    return r.chance(0.3) ? x.toLowerCase() : x;
+  };
+  const embed = () => {
+    const anchor = r.chance(0.3) ? "#" + r.pick(FLATTEN_HEADINGS) : "";
+    const text = r.chance(0.5) ? "|" + r.pick(["t", "Part 1", "x y"]) : "";
+    return `![[${id()}${anchor}${text}]]`;
+  };
+  const line = r.pick([
+    () => embed(),
+    () => embed(),
+    () => embed(),
+    () => r.pick(["  ", "   ", " ", "\t", "    "]) + embed() + r.pick(["", " ", "\t"]),
+    () => "- " + embed(),
+    () => "> " + embed(),
+    () => "text " + embed(),
+    () => embed() + " tail",
+    () => "| " + embed() + " |",
+    () => "# " + r.pick(FLATTEN_HEADINGS),
+    () => "## " + r.pick(FLATTEN_HEADINGS) + " ##",
+    () => "### " + r.pick(FLATTEN_HEADINGS),
+    () => r.pick(FLATTEN_HEADINGS),
+    () => r.pick(["===", "---", "-", "- - -", "  ==", "```", "~~~", "    code"]),
+    () => "- item",
+    () => "1. item",
+    () => "  " + embed(),
+    () => "plain line",
+    () => "",
+    () => "",
+    () => " ",
+  ])();
+  return line + eol;
+}
+
+/** Flatten request `i` of run `seed`: a few notes embedding each other (FORMAT.md 6.6). */
+export function generateFlattenCase(seed, i) {
+  const r = makeRng(caseSeed(seed, i) ^ 0x666c6174);
+  const count = 2 + r.int(4);
+  const notes = [];
+  for (let k = 0; k < count; k++) {
+    const eol = r.pick(["\n", "\n", "\r\n", "\r"]);
+    let body = "";
+    for (let n = r.int(9); n > 0; n--)
+      body += flattenLine(r, r.chance(0.1) ? r.pick(["\n", "\r\n"]) : eol);
+    if (r.chance(0.2)) body = body.replace(/(\r\n|\n|\r)$/, "");
+    notes.push({
+      key: "k" + k,
+      id: r.chance(0.08)
+        ? null
+        : k < FLATTEN_IDS.length && !r.chance(0.08)
+          ? FLATTEN_IDS[k]
+          : r.pick(FLATTEN_IDS),
+      trashed: r.chance(0.08),
+      code: r.chance(0.8) ? false : r.pick([true, "py", "", "`x`"]),
+      body,
+    });
+  }
+  return { index: i, name: { cmd: "flatten", notes, root: r.pick(notes).key } };
 }

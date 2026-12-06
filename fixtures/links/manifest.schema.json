@@ -17,7 +17,7 @@
     "resolve": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/resolveCase" } },
     "openable": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/openableCase" } },
     "noteEmbeds": {
-      "description": "Note embeds (FORMAT.md 6.6) and the attachment-embed writing rule they need (6.5). While `status` is `pending`, implementations do not run this section yet. Bodies are inline strings.",
+      "description": "Note embeds (FORMAT.md 6.6) and the attachment-embed writing rule they need (6.5). Bodies are inline strings.",
       "type": "object",
       "required": [
         "scan",
@@ -27,11 +27,6 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "status": {
-          "enum": [
-            "pending"
-          ]
-        },
         "scan": {
           "type": "array",
           "minItems": 1,

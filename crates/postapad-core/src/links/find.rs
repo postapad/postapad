@@ -4,9 +4,12 @@
 
 use super::syntax::{
     BareUrlMemo, CodeSpans, autolink_at, bare_url_boundary, bare_url_end, inline_destination,
-    is_openable_url, note_link_end, parse_embed_inside, parse_note_link_inside, unescape_markdown,
+    is_openable_url, note_link_end, parse_embed_kind, parse_note_link_inside, unescape_markdown,
 };
-use super::{Embed, LinkScan, NoteLink, NoteLinkParts, QuoteBlock, UrlLink, UrlLinkKind};
+use super::{
+    Embed, EmbedInside, LinkScan, NoteEmbed, NoteLink, NoteLinkParts, QuoteBlock, UrlLink,
+    UrlLinkKind, blocks::top_level_blocks,
+};
 use crate::content::scan::{LineKind, ScannedLine, scan_body};
 use crate::format::lines::is_whitespace;
 
@@ -196,11 +199,20 @@ struct RunEmbed {
     name: String,
 }
 
+struct RunNoteEmbed {
+    from: usize,
+    to: usize,
+    id: String,
+    anchor: Option<String>,
+    text: Option<String>,
+}
+
 /// What `scan_run` finds in one run.
 struct RunScan {
     notes: Vec<RunNote>,
     urls: Vec<RunUrl>,
     embeds: Vec<RunEmbed>,
+    note_embeds: Vec<RunNoteEmbed>,
 }
 
 struct RunUrl {
@@ -225,6 +237,7 @@ fn scan_run(s: &str) -> RunScan {
     let b = s.as_bytes();
     let mut notes: Vec<RunNote> = Vec::new();
     let mut embeds: Vec<RunEmbed> = Vec::new();
+    let mut note_embeds: Vec<RunNoteEmbed> = Vec::new();
     let mut urls: Vec<RunUrl> = Vec::new();
     let mut openers: Vec<Opener> = Vec::new();
     // Text openers (not images) below this stack index can no longer start a link.
@@ -269,18 +282,30 @@ fn scan_run(s: &str) -> RunScan {
                 i += 1;
             }
         } else if c == b'!' && b.get(i + 1) == Some(&b'[') && b.get(i + 2) == Some(&b'[') {
-            // `![[...]]` is an embed, never a note link; otherwise the `!` is text.
+            // `![[...]]` is an embed, never a note link: a note embed (id target) or an attachment
+            // embed. Otherwise the `!` is text.
             let end = note_link_end(s, i + 1);
-            let name = end.and_then(|e| parse_embed_inside(&s[i + 3..e - 2]));
-            if let (Some(name), Some(end)) = (name, end) {
-                embeds.push(RunEmbed {
-                    from: i,
-                    to: end,
-                    name,
-                });
-                i = end;
-            } else {
-                i += 1;
+            let kind = end.and_then(|e| parse_embed_kind(&s[i + 3..e - 2]));
+            match (kind, end) {
+                (Some(EmbedInside::Note { id, anchor, text }), Some(end)) => {
+                    note_embeds.push(RunNoteEmbed {
+                        from: i,
+                        to: end,
+                        id,
+                        anchor,
+                        text,
+                    });
+                    i = end;
+                }
+                (Some(EmbedInside::Attachment(name)), Some(end)) => {
+                    embeds.push(RunEmbed {
+                        from: i,
+                        to: end,
+                        name,
+                    });
+                    i = end;
+                }
+                _ => i += 1,
             }
         } else if c == b'!' && b.get(i + 1) == Some(&b'[') {
             openers.push(Opener {
@@ -329,6 +354,7 @@ fn scan_run(s: &str) -> RunScan {
     let mut taken: Vec<(usize, usize)> = notes.iter().map(|n| (n.from, n.to)).collect();
     taken.extend(urls.iter().map(|u| (u.from, u.to)));
     taken.extend(embeds.iter().map(|e| (e.from, e.to)));
+    taken.extend(note_embeds.iter().map(|e| (e.from, e.to)));
     taken.sort_by_key(|t| t.0);
     let mut t = 0;
     let mut memo = BareUrlMemo::default();
@@ -373,6 +399,7 @@ fn scan_run(s: &str) -> RunScan {
         notes,
         urls,
         embeds,
+        note_embeds,
     }
 }
 
@@ -435,7 +462,25 @@ fn is_block_embed(lines: &[ScannedLine], from: usize, to: usize) -> bool {
         && line.text[b..].chars().all(is_whitespace)
 }
 
-/// Every link and embed of a note body in body order (FORMAT.md 6.3, 6.5). `body` is the note text after the
+/// True when the note embed at body bytes `from..to` is a block note embed (FORMAT.md 6.6).
+fn is_block_note_embed(lines: &[ScannedLine], top: &[bool], from: usize, to: usize) -> bool {
+    let n = line_at(lines, from);
+    let line = &lines[n];
+    if line.kind != LineKind::Text || !top[n] {
+        return false;
+    }
+    let (Some(a), Some(b)) = (from.checked_sub(line.start), to.checked_sub(line.start)) else {
+        return false;
+    };
+    b <= line.text.len()
+        && a <= 3
+        && line.text.as_bytes()[..a]
+            .iter()
+            .all(|c| matches!(c, b' ' | b'\t'))
+        && line.text[b..].chars().all(is_whitespace)
+}
+
+/// Every link and embed of a note body in body order (FORMAT.md 6.3, 6.5, 6.6). `body` is the note text after the
 /// frontmatter; offsets are byte indices into it. Nothing in code spans, code blocks (also an
 /// unclosed fence) or HTML blocks is a link.
 #[must_use]
@@ -451,11 +496,14 @@ pub fn find_links(body: &str) -> LinkScan {
     let mut notes: Vec<NoteLink> = Vec::new();
     let mut urls = definitions;
     let mut embeds: Vec<Embed> = Vec::new();
+    let mut note_embeds: Vec<NoteEmbed> = Vec::new();
+    let mut top: Option<Vec<bool>> = None;
     for run in &runs {
         let RunScan {
             notes: rn,
             urls: ru,
             embeds: re,
+            note_embeds: rne,
         } = scan_run(&run.text);
         let at = |k: usize| run.offsets[k];
         for e in re {
@@ -465,6 +513,18 @@ pub fn find_links(body: &str) -> LinkScan {
                 to,
                 name: e.name,
                 block: is_block_embed(&lines, from, to),
+            });
+        }
+        for e in rne {
+            let (from, to) = (at(e.from), at(e.to - 1) + 1);
+            let top = top.get_or_insert_with(|| top_level_blocks(&lines).0);
+            note_embeds.push(NoteEmbed {
+                from,
+                to,
+                id: e.id,
+                anchor: e.anchor,
+                text: e.text,
+                block: is_block_note_embed(&lines, top, from, to),
             });
         }
         for n in rn {
@@ -491,6 +551,7 @@ pub fn find_links(body: &str) -> LinkScan {
     notes.sort_by_key(|n| n.from);
     urls.sort_by_key(|u| u.from);
     embeds.sort_by_key(|e| e.from);
+    note_embeds.sort_by_key(|e| e.from);
     let mut quotes = Vec::new();
     for (index, note) in notes.iter_mut().enumerate() {
         if let Some(q) = quote_of(&lines, note, index) {
@@ -503,6 +564,7 @@ pub fn find_links(body: &str) -> LinkScan {
         urls,
         quotes,
         embeds,
+        note_embeds,
     }
 }
 
@@ -519,6 +581,15 @@ pub fn find_embeds(body: &str) -> Vec<Embed> {
         return Vec::new();
     }
     find_links(body).embeds
+}
+
+/// The note embeds of a body (`find_links(body).note_embeds`, FORMAT.md 6.6).
+#[must_use]
+pub fn find_note_embeds(body: &str) -> Vec<NoteEmbed> {
+    if !body.contains("![[") {
+        return Vec::new();
+    }
+    find_links(body).note_embeds
 }
 
 #[cfg(test)]

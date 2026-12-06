@@ -102,6 +102,30 @@ export function parseEmbedInside(inside: string): string | null {
   return name === "" ? null : name;
 }
 
+/** What the inside of `![[...]]` is: a note embed (FORMAT.md §6.6) or an attachment embed (§6.5). */
+export type EmbedInside =
+  | {
+      readonly kind: "note";
+      /** Upper-case ULID. */
+      readonly id: Ulid;
+      readonly anchor: string | null;
+      readonly text: string | null;
+    }
+  | { readonly kind: "attachment"; readonly name: string };
+
+/**
+ * Classifies the inside of an embed (FORMAT.md §6.5): read as the inside of a note link, a ULID
+ * target makes a note embed; anything else is the name of an attachment. `null` when it is empty.
+ */
+export function parseEmbedKind(inside: string): EmbedInside | null {
+  const parts = parseNoteLinkInside(inside);
+  if (parts !== null && parts.target.kind === "id") {
+    return { kind: "note", id: parts.target.id, anchor: parts.anchor, text: parts.text };
+  }
+  const name = parseEmbedInside(inside);
+  return name === null ? null : { kind: "attachment", name };
+}
+
 /**
  * Index just after the closing `]]` of a note link whose `[[` starts at `i`, or -1.
  * The inside may not contain a line break or an unescaped `[` or `]`.
@@ -439,11 +463,19 @@ export function formatQuote(
 
 /**
  * Writes the embed of attachment `name` (FORMAT.md §6.5): `![[name]]` with `\`, `[`, `]`, backtick
- * and `<` escaped by a backslash. Throws a RangeError when the name would not read back as itself:
+ * and `<` escaped by a backslash, and the first `#` too when a ULID precedes it (so the embed is
+ * not a note embed, §6.6). Throws a RangeError when the name would not read back as itself:
  * empty, with whitespace (Terms) at either end, or with a CR or LF.
  */
 export function formatEmbed(name: string): string {
   if (name === "" || trimWhitespace(name) !== name || /[\r\n]/.test(name))
     throw new RangeError("formatEmbed: the name would not read back");
-  return `![[${name.replace(/[\\[\]`<]/g, (c) => `\\${c}`)}]]`;
+  const escaped = name.replace(/[\\[\]`<]/g, (c) => `\\${c}`);
+  // A ULID before the first `#` would read as a note embed: that `#` is escaped (the name is kept).
+  const hash = name.indexOf("#");
+  if (hash !== -1 && ULID_PATTERN.test(trimWhitespace(name.slice(0, hash)))) {
+    const at = escaped.indexOf("#");
+    return `![[${escaped.slice(0, at)}\\${escaped.slice(at)}]]`;
+  }
+  return `![[${escaped}]]`;
 }

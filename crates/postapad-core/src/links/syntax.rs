@@ -717,18 +717,50 @@ pub fn parse_embed_inside(inside: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// What the inside of `![[...]]` is: a note embed (FORMAT.md 6.6) or an attachment embed (6.5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmbedInside {
+    Note {
+        /// Upper-case ULID.
+        id: String,
+        anchor: Option<String>,
+        text: Option<String>,
+    },
+    Attachment(String),
+}
+
+/// Classifies the inside of an embed (FORMAT.md 6.5): read as the inside of a note link, a ULID
+/// target makes a note embed; anything else is the name of an attachment. `None` when empty.
+#[must_use]
+pub fn parse_embed_kind(inside: &str) -> Option<EmbedInside> {
+    if let Some(NoteLinkParts {
+        target: NoteLinkTarget::Id(id),
+        anchor,
+        text,
+    }) = parse_note_link_inside(inside)
+    {
+        return Some(EmbedInside::Note { id, anchor, text });
+    }
+    parse_embed_inside(inside).map(EmbedInside::Attachment)
+}
+
 /// Writes the embed of attachment `name` (FORMAT.md 6.5): `![[name]]` with `\`, `[`, `]`,
-/// backtick and `<` escaped by a backslash. `None` when the name would not read back as itself:
+/// backtick and `<` escaped by a backslash, and the first `#` too when a ULID precedes it (so the
+/// embed is not a note embed, 6.6). `None` when the name would not read back as itself:
 /// empty, with whitespace at either end, or with a CR or LF.
 #[must_use]
 pub fn format_embed(name: &str) -> Option<String> {
     if name.is_empty() || trim_whitespace(name) != name || name.contains(['\r', '\n']) {
         return None;
     }
-    let mut out = String::with_capacity(name.len() + 6);
+    // A ULID before the first `#` would read as a note embed: that `#` is escaped.
+    let hash = name
+        .find('#')
+        .filter(|&h| is_ulid(trim_whitespace(&name[..h])));
+    let mut out = String::with_capacity(name.len() + 7);
     out.push_str("![[");
-    for c in name.chars() {
-        if matches!(c, '\\' | '[' | ']' | '`' | '<') {
+    for (i, c) in name.char_indices() {
+        if matches!(c, '\\' | '[' | ']' | '`' | '<') || hash == Some(i) {
             out.push('\\');
         }
         out.push(c);
