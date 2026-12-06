@@ -12,7 +12,12 @@ html[data-overlay] .menubar-wrap {
 }
 html[data-overlay] .menubar,
 html[data-overlay] .update-badge,
+html[data-overlay] .calendar-toggle,
 html[data-overlay] .board-toggle,
+html[data-overlay] .menubar-wrap button,
+html[data-overlay] .menubar-wrap a,
+html[data-overlay] .menubar-wrap input,
+html[data-overlay] .menubar-wrap select,
 html[data-overlay] .menu-pop,
 html[data-overlay] .dialog,
 html[data-overlay] dialog,

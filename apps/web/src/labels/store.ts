@@ -32,6 +32,7 @@ import {
   type LabelDef,
 } from "@postapad/core";
 import { copyLabels, parseUnmergedList, previewMerge, type UnmergedCopy } from "./unmerged";
+import { scopedKey } from "../storage/mirror-scope";
 
 /** A label definition as the app shows it. `slot` is the resolved hotkey slot (1..9) or null. */
 export interface LabelView extends LabelDef {
@@ -145,12 +146,15 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 // ---- pending copy (the same safety net as notes: recovery is based on the stored rev)
 
 /** Device-local copy of the newest label edit, written in the same synchronous step as the edit. */
+/** Unscoped key (the browser); the desktop app adds the vault id, see `pendingLabelsKey()`. */
 export const PENDING_LABELS_KEY = names().pendingLabels;
+export const pendingLabelsKey = (): string => scopedKey(PENDING_LABELS_KEY);
 /**
  * Copies that could not be written in place (the stored file changed since), as a JSON list, oldest first. Kept,
  * never dropped: a later one is added, never written over an earlier one.
  */
 export const UNMERGED_LABELS_KEY = names().pendingLabelsUnmerged;
+export const unmergedLabelsKey = (): string => scopedKey(UNMERGED_LABELS_KEY);
 
 interface PendingLabels {
   /** The exact text for `labels.json`. */
@@ -190,7 +194,7 @@ function lsRemove(key: string): void {
 function mirror(items: readonly Item[]): void {
   const text = writeLabelsFile(file.text, fileLabels(items).labels);
   const value: PendingLabels = { text, base: file.rev, at: Date.now() };
-  lsSet(PENDING_LABELS_KEY, JSON.stringify(value));
+  lsSet(pendingLabelsKey(), JSON.stringify(value));
 }
 
 function asPending(v: unknown): PendingLabels | null {
@@ -201,7 +205,7 @@ function asPending(v: unknown): PendingLabels | null {
 }
 
 function readMirror(): PendingLabels | null {
-  const raw = lsGet(PENDING_LABELS_KEY);
+  const raw = lsGet(pendingLabelsKey());
   if (raw === null) return null;
   try {
     return asPending(JSON.parse(raw));
@@ -215,7 +219,7 @@ function readMirror(): PendingLabels | null {
  * be read: then nothing may be removed, since the list must never be written over.
  */
 function keepUnmerged(m: PendingLabels): boolean {
-  const raw = lsGet(UNMERGED_LABELS_KEY);
+  const raw = lsGet(unmergedLabelsKey());
   let list: PendingLabels[] = [];
   if (raw !== null) {
     try {
@@ -229,13 +233,13 @@ function keepUnmerged(m: PendingLabels): boolean {
     }
   }
   if (list.some((x) => x.text === m.text)) return true;
-  const ok = lsSet(UNMERGED_LABELS_KEY, JSON.stringify([...list, m]));
+  const ok = lsSet(unmergedLabelsKey(), JSON.stringify([...list, m]));
   if (ok) refreshUnmerged();
   return ok;
 }
 
 function readUnmerged(): UnmergedCopy[] {
-  return (parseUnmergedList(lsGet(UNMERGED_LABELS_KEY)) ?? []).map((x) => ({
+  return (parseUnmergedList(lsGet(unmergedLabelsKey())) ?? []).map((x) => ({
     text: x.text,
     at: x.at,
     labels: copyLabels(x.text),
@@ -257,12 +261,12 @@ export function refreshUnmerged(): void {
  * is never rewritten.
  */
 function dropUnmerged(text: string): boolean {
-  const list = parseUnmergedList(lsGet(UNMERGED_LABELS_KEY));
+  const list = parseUnmergedList(lsGet(unmergedLabelsKey()));
   if (list === null) return false;
   const rest = list.filter((x) => x.text !== text);
   if (rest.length === list.length) return true;
-  if (rest.length === 0) lsRemove(UNMERGED_LABELS_KEY);
-  else if (!lsSet(UNMERGED_LABELS_KEY, JSON.stringify(rest))) return false;
+  if (rest.length === 0) lsRemove(unmergedLabelsKey());
+  else if (!lsSet(unmergedLabelsKey(), JSON.stringify(rest))) return false;
   refreshUnmerged();
   return true;
 }
@@ -300,7 +304,7 @@ export async function saveUnmergedAsNote(text: string): Promise<boolean> {
 /** Moves the pending copy into the unmerged list (it stays where it is if that fails). */
 function moveMirrorToUnmerged(): void {
   const m = readMirror();
-  if (m !== null && keepUnmerged(m)) lsRemove(PENDING_LABELS_KEY);
+  if (m !== null && keepUnmerged(m)) lsRemove(pendingLabelsKey());
 }
 
 /**
@@ -329,7 +333,7 @@ async function restoreMirror(b: StorageBackend): Promise<void> {
     if (rec?.text !== m.text && (rec?.rev ?? null) === m.base) {
       try {
         const w = await b.writeVaultFile(LABELS_FILE_NAME, m.text, { expectedRev: m.base });
-        lsRemove(PENDING_LABELS_KEY);
+        lsRemove(pendingLabelsKey());
         showStored(w);
         return;
       } catch (err) {
@@ -341,10 +345,10 @@ async function restoreMirror(b: StorageBackend): Promise<void> {
     // this tab loaded, and no change event reaches this tab for it.
     showStored(rec);
     if (rec?.text === m.text) {
-      lsRemove(PENDING_LABELS_KEY);
+      lsRemove(pendingLabelsKey());
       return;
     }
-    if (keepUnmerged(m)) lsRemove(PENDING_LABELS_KEY);
+    if (keepUnmerged(m)) lsRemove(pendingLabelsKey());
     console.warn(
       "label definitions saved before the page closed were not restored: the file changed",
     );
@@ -569,7 +573,7 @@ async function commit(b: StorageBackend, items: readonly Item[], gen: number): P
   const ok = await writeVault(b, items, gen);
   if (pending?.items === items) {
     pending = null;
-    if (ok) lsRemove(PENDING_LABELS_KEY);
+    if (ok) lsRemove(pendingLabelsKey());
     else moveMirrorToUnmerged();
   } else if (ok && pending) {
     mirror(pending.items); // newer text waits: based on the rev just written
@@ -608,7 +612,7 @@ export function flushLabels(): Promise<void> {
 function bindUnmergedEvents(): () => void {
   if (typeof window === "undefined") return () => undefined;
   const onStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === UNMERGED_LABELS_KEY) refreshUnmerged();
+    if (e.key === null || e.key === unmergedLabelsKey()) refreshUnmerged();
   };
   window.addEventListener("storage", onStorage);
   return () => window.removeEventListener("storage", onStorage);

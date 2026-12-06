@@ -14,6 +14,7 @@ import type { AccentId } from "@postapad/core";
 import { registerCommand, registerMenuItems } from "../commands/registry";
 import { t } from "../i18n";
 import { optionalGlobal } from "../optional-env";
+import { getPlatform } from "../platform";
 import { getSettings } from "../settings";
 import { showToast } from "../shell/toast";
 import { flushAll } from "../update/check";
@@ -123,6 +124,8 @@ function registerSwitchCommands(): void {
 }
 
 export function registerProfileCommands(): void {
+  // The desktop app has one vault folder per window; profiles would separate nothing there.
+  if (getPlatform().desktop) return;
   registerCommand({
     id: PROFILE_CHIP,
     title: () => t("profile.menu", "Profile menu"),

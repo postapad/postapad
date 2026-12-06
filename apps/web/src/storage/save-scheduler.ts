@@ -12,8 +12,12 @@
 
 import { optionalGlobal } from "../optional-env";
 import { names } from "../profiles/active";
+import { scopedPrefix } from "./mirror-scope";
 
+/** The unscoped prefix (the browser); the desktop app adds the vault id, see `pendingPrefix()`. */
 export const PENDING_PREFIX = names().pendingPrefix;
+/** The prefix of the current vault's pending entries. Entries of other vaults do not start with it. */
+export const pendingPrefix = (): string => scopedPrefix(PENDING_PREFIX);
 export const DEFAULT_DELAY_MS = 500;
 
 /** The part of `localStorage` used here. */
@@ -110,8 +114,8 @@ export function readPending(storage: PendingStorage | null = defaultStorage()): 
   const out: PendingEntry[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (!key?.startsWith(PENDING_PREFIX)) continue;
-    const id = key.slice(PENDING_PREFIX.length);
+    if (!key?.startsWith(pendingPrefix())) continue;
+    const id = key.slice(pendingPrefix().length);
     const entry = decode(id, storage.getItem(key));
     if (entry) out.push(entry);
   }
@@ -140,9 +144,9 @@ export async function recoverPending(
     try {
       await write(entry);
       // Keep it if the app scheduled newer text for this note meanwhile.
-      const current = decode(entry.id, storage?.getItem(PENDING_PREFIX + entry.id) ?? null);
+      const current = decode(entry.id, storage?.getItem(pendingPrefix() + entry.id) ?? null);
       if (current?.at === entry.at && current.text === entry.text) {
-        storage?.removeItem(PENDING_PREFIX + entry.id);
+        storage?.removeItem(pendingPrefix() + entry.id);
       }
       recovered.push(entry.id);
     } catch (error) {
@@ -201,13 +205,13 @@ export class SaveScheduler {
     // Synchronous safety net first: this runs before the page could be gone.
     const base = this.options.baseOf?.(id);
     try {
-      this.storage?.setItem(PENDING_PREFIX + id, encode(text, at, base, slot.writing));
+      this.storage?.setItem(pendingPrefix() + id, encode(text, at, base, slot.writing));
     } catch {
       // Full or blocked. The newest text matters more than the in-flight one (recovery then saves a copy at
       // worst); the debounced write below still runs.
       try {
         if (slot.writing !== null)
-          this.storage?.setItem(PENDING_PREFIX + id, encode(text, at, base));
+          this.storage?.setItem(pendingPrefix() + id, encode(text, at, base));
       } catch {
         // The mirror is only a safety net.
       }
@@ -258,7 +262,7 @@ export class SaveScheduler {
     if (slot?.timer != null) clearTimeout(slot.timer);
     this.slots.delete(id);
     try {
-      this.storage?.removeItem(PENDING_PREFIX + id);
+      this.storage?.removeItem(pendingPrefix() + id);
     } catch {
       // The mirror is only a safety net.
     }
@@ -295,7 +299,7 @@ export class SaveScheduler {
         // Newer text arrived while writing: it is now based on the rev just written.
         try {
           this.storage?.setItem(
-            PENDING_PREFIX + id,
+            pendingPrefix() + id,
             encode(slot.text, slot.at, this.options.baseOf?.(id)),
           );
         } catch {
@@ -305,7 +309,7 @@ export class SaveScheduler {
       }
       this.slots.delete(id);
       try {
-        this.storage?.removeItem(PENDING_PREFIX + id);
+        this.storage?.removeItem(pendingPrefix() + id);
       } catch {
         // The mirror is only a safety net.
       }

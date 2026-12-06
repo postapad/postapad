@@ -145,6 +145,43 @@ test.describe("with a vault folder", () => {
     await expect(page.getByTestId("vault-dialog")).toBeHidden();
   });
 
+  test("there are no profiles in the desktop app, and ?profile= does not open one", async () => {
+    await expect(page.locator(".profile-chip-wrap")).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "File", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Open vault folder…" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /profile/i })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // Mod+Alt+P (matched by key position) opens nothing.
+    await page.keyboard.press("Control+Alt+KeyP");
+    await expect(page.getByTestId("profile-menu")).toHaveCount(0);
+    // The page resolves to the default profile whatever the address asks for.
+    const profile = await page.evaluate(() => sessionStorage.getItem("postapad:profile"));
+    expect(profile).toBe("default");
+  });
+
+  test("every app-bar control opts out of the title-bar drag area", async () => {
+    // The overlay (and so the drag area) exists on Windows only.
+    test.skip(process.platform !== "win32", "title-bar overlay is Windows only");
+    await expect(page.locator("html[data-overlay]")).toHaveCount(1);
+    const regions = await page.evaluate(() => {
+      const region = (el: Element): string => {
+        const cs = getComputedStyle(el);
+        return cs.getPropertyValue("app-region") || cs.getPropertyValue("-webkit-app-region");
+      };
+      return {
+        bar: region(document.querySelector(".menubar-wrap")!),
+        controls: Array.from(document.querySelectorAll(".menubar-wrap button")).map((b) => ({
+          name: b.getAttribute("class") ?? b.textContent ?? "",
+          region: region(b),
+        })),
+      };
+    });
+    expect(regions.bar).toBe("drag");
+    expect(regions.controls.length).toBeGreaterThan(3);
+    expect(regions.controls.filter((c) => c.region !== "no-drag")).toEqual([]);
+    expect(regions.controls.some((c) => c.name.includes("calendar-toggle"))).toBe(true);
+  });
+
   test("boot and use logged no console errors", () => {
     expect(errors).toEqual([]);
   });

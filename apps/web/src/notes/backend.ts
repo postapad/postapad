@@ -32,14 +32,10 @@ export function setBackendHooks(next: BackendHooks): void {
 export async function createBackend(): Promise<StorageBackend> {
   const desktop = getPlatform().desktop;
   if (desktop) {
-    // The desktop app keeps notes in the vault folder, through the storage engine of the shell.
-    try {
-      return await openDesktopBackend(desktop);
-    } catch (err) {
-      console.warn("The vault could not be opened; notes will not be kept", err);
-      hooks.onVolatile?.();
-      return new MemoryBackend();
-    }
+    // The desktop app keeps notes in the vault folder, through the storage engine of the shell. When the vault cannot
+    // be opened there is no fallback store (notes made in memory would vanish): the start fails and the app shows the
+    // vault screen (main.tsx).
+    return openDesktopBackend(desktop);
   }
   try {
     const db = await IdbBackend.open({

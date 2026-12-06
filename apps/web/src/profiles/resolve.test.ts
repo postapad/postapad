@@ -47,4 +47,13 @@ describe("resolveProfileId", () => {
       notice: "trashed",
     });
   });
+  it("always uses the default profile in the desktop app", () => {
+    const text = reg({ ...addProfile(emptyRegistry(), P, "Work", "green", 1), last: P });
+    for (const search of ["", `?profile=${P}`, `?view=note&profile=${P}`]) {
+      expect(resolveProfileId({ search, session: P, registryText: text, desktop: true })).toEqual({
+        id: "default",
+        notice: null,
+      });
+    }
+  });
 });

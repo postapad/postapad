@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setMirrorScope } from "./mirror-scope";
 import {
   PENDING_PREFIX,
+  pendingPrefix,
   SaveScheduler,
   readPending,
   recoverPending,
@@ -248,5 +250,24 @@ describe("pending recovery", () => {
     }, storage);
     expect(result.failed).toHaveLength(1);
     expect(readPending(storage)).toHaveLength(1);
+  });
+});
+
+describe("pending mirror per vault (desktop)", () => {
+  afterEach(() => setMirrorScope(null));
+  it("never offers the text of one vault to another, and keeps it for its own", async () => {
+    const storage = new FakeStorage();
+    setMirrorScope("vault-a");
+    storage.setItem(pendingPrefix() + ID, JSON.stringify({ text: "typed in A", at: 5 }));
+    expect(readPending(storage).map((e) => e.text)).toEqual(["typed in A"]);
+
+    setMirrorScope("vault-b");
+    expect(readPending(storage)).toEqual([]);
+    const seen: string[] = [];
+    await recoverPending(async (e) => void seen.push(e.text), storage);
+    expect(seen).toEqual([]);
+
+    setMirrorScope("vault-a");
+    expect(readPending(storage).map((e) => e.text)).toEqual(["typed in A"]);
   });
 });

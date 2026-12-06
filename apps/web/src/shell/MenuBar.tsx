@@ -14,6 +14,7 @@ import { UpdateBadge } from "../update";
 import { BoardButton } from "../board";
 import { CalendarButton } from "../views/calendar/CalendarButton";
 import { ProfileChip } from "../profiles/ProfileChip";
+import { getPlatform } from "../platform";
 
 /** WAI-ARIA menubar over the command registry. Click or Enter/Down opens, Left/Right switch, Esc closes. */
 export function MenuBar() {
@@ -180,7 +181,7 @@ export function MenuBar() {
       <UpdateBadge />
       <CalendarButton />
       <BoardButton />
-      <ProfileChip />
+      {!getPlatform().desktop && <ProfileChip />}
     </div>
   );
 }

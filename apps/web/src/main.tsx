@@ -34,10 +34,11 @@ import { registerWindowCommands } from "./windows/commands";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
 import { getPlatform } from "./platform";
-import { ensureVault, startDesktopUi } from "./desktop";
+import { ensureVault, showVaultOpenFailure, startDesktopUi } from "./desktop";
 import { startTitleBarSync } from "./desktop/title-bar";
 import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "./update";
 import { flushLabels } from "./labels/store";
+import { setMirrorScope } from "./storage/mirror-scope";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 import { startFrameLock } from "./embeds/frame-lock";
 import { registerProfileCommands } from "./profiles/commands";
@@ -55,27 +56,43 @@ if (platform.hasPwa) startPwa();
 // Every window of the desktop app (main, note, viewer): caption-button colours and the title-bar overlay layout.
 if (platform.desktop) startTitleBarSync(platform.desktop);
 
-if (isViewerSearch(window.location.search)) {
-  // The attachment viewer window: only the viewer starts here, never the note session or the editor.
-  import("./viewer/start").then(
-    (m) => m.startViewer(document.getElementById("app")!),
-    showStartFailure,
-  );
-} else if (isNoteWindowSearch(window.location.search)) {
-  // A note in its own window: the editor for one note, no sidebar and no vault lock.
-  import("./windows/start").then(
-    (m) => m.startNoteWindow(document.getElementById("app")!),
-    showStartFailure,
-  );
-} else if (platform.desktop) {
-  // Desktop: the app starts once a vault folder is open; until then the vault screen is the whole page.
-  const api = platform.desktop;
-  const root = document.getElementById("app")!;
-  ensureVault(api, root).then((ready) => {
-    if (ready) startMain();
-  }, showStartFailure);
+// The desktop app has several vault folders but one localStorage: the unsaved-work mirrors are keyed by vault, and the
+// vault is known before anything reads them.
+function boot(): void {
+  if (isViewerSearch(window.location.search)) {
+    // The attachment viewer window: only the viewer starts here, never the note session or the editor.
+    import("./viewer/start").then(
+      (m) => m.startViewer(document.getElementById("app")!),
+      showStartFailure,
+    );
+  } else if (isNoteWindowSearch(window.location.search)) {
+    // A note in its own window: the editor for one note, no sidebar and no vault lock.
+    import("./windows/start").then(
+      (m) => m.startNoteWindow(document.getElementById("app")!),
+      showStartFailure,
+    );
+  } else if (platform.desktop) {
+    // Desktop: the app starts once a vault folder is open; until then the vault screen is the whole page.
+    const api = platform.desktop;
+    const root = document.getElementById("app")!;
+    ensureVault(api, root).then((ready) => {
+      if (ready) startMain();
+    }, showStartFailure);
+  } else {
+    startMain();
+  }
+}
+
+if (platform.desktop) {
+  void platform.desktop.vault
+    .current()
+    .then(
+      (v) => setMirrorScope(v?.id ?? null),
+      () => undefined,
+    )
+    .then(boot);
 } else {
-  startMain();
+  boot();
 }
 
 function startMain(): void {
@@ -99,7 +116,11 @@ function startMain(): void {
     startWindowRegistry();
     registerPrintCommands();
     const started = startSession();
-    void started.then(startRevisions, () => undefined);
+    void started.then(startRevisions, (err: unknown) => {
+      // The desktop vault could not be opened: the vault screen takes the page instead of an unsaved scratch store.
+      if (platform.desktop)
+        showVaultOpenFailure(platform.desktop, document.getElementById("app")!, err);
+    });
     scheduleOrphanSweep();
     registerEditorCommands();
     registerDateCommands();

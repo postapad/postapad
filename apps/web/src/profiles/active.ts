@@ -2,6 +2,7 @@
 // name is needed (before any store reads a key); switching profiles reloads the page, so the answer never changes
 // while a page lives. Modules ask `names()` here instead of spelling `postapad…` strings (a test enforces that).
 import { DEFAULT_PROFILE_ID, profileStoreNames, type ProfileStoreNames } from "@postapad/core";
+import { getPlatform } from "../platform";
 import { readRegistryText } from "./registry-store";
 import { resolveProfileId, type ProfileNotice } from "./resolve";
 
@@ -33,7 +34,12 @@ function resolve(): NonNullable<typeof cached> {
   } catch {
     /* unavailable */
   }
-  const r = resolveProfileId({ search, session: remembered, registryText: readRegistryText() });
+  const r = resolveProfileId({
+    search,
+    session: remembered,
+    registryText: readRegistryText(),
+    desktop: getPlatform().desktop !== null,
+  });
   if (!new URLSearchParams(search).has("view")) {
     try {
       store?.setItem(SESSION_PROFILE_KEY, r.id);

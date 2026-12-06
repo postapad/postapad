@@ -22,6 +22,8 @@ export interface ResolveInput {
   session: string | null;
   /** Raw registry text, or null. */
   registryText: string | null;
+  /** The desktop app keeps one folder vault per window: profiles do not exist there, the default profile is always used. */
+  desktop?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export interface ResolveInput {
  * An unknown or trashed requested profile falls back to the default profile with a notice.
  */
 export function resolveProfileId(input: ResolveInput): ResolvedProfile {
+  if (input.desktop) return { id: DEFAULT_PROFILE_ID, notice: null };
   const params = new URLSearchParams(input.search);
   const secondary = params.get("view") !== null;
   const asked = params.get("profile");

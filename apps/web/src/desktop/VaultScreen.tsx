@@ -3,7 +3,15 @@ import type { DesktopApi } from "../platform";
 import { VaultPicker } from "./VaultPicker";
 
 /** First run, or the vault folder is gone: the only screen until a vault is open. */
-export function VaultScreen({ api, missing }: { api: DesktopApi; missing: string | null }) {
+export function VaultScreen({
+  api,
+  missing,
+  failed = null,
+}: {
+  api: DesktopApi;
+  missing: string | null;
+  failed?: string | null;
+}) {
   useLang();
   return (
     <main class="vault-screen" data-testid="vault-screen">
@@ -17,6 +25,14 @@ export function VaultScreen({ api, missing }: { api: DesktopApi; missing: string
       {missing !== null && (
         <p class="vault-warning" role="alert" data-testid="vault-missing">
           {t("desktop.vault.missing", "The folder of “{name}” was not found.", { name: missing })}
+        </p>
+      )}
+      {failed !== null && (
+        <p class="vault-warning" role="alert" data-testid="vault-open-failed">
+          {t(
+            "desktop.vault.openFailed",
+            "The notes folder could not be opened. Choose a folder to continue.",
+          )}
         </p>
       )}
       <VaultPicker api={api} />

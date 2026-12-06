@@ -269,6 +269,7 @@
   "desktop.vault.missing": "The folder of “{name}” was not found.",
   "desktop.vault.notFound": "Folder not found",
   "desktop.vault.open": "Open",
+  "desktop.vault.openFailed": "The notes folder could not be opened. Choose a folder to continue.",
   "desktop.vault.openFolder": "Open folder…",
   "desktop.vault.recent": "Recent vaults",
   "desktop.vault.switchTitle": "Switch vault",

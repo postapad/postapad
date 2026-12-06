@@ -8,6 +8,8 @@ import { useEffect, useState } from "preact/hooks";
 import { StorageError } from "@postapad/core";
 import { t, useLang } from "../i18n";
 import { IdbBackend, NewerDatabaseError } from "../storage/idb-backend";
+import { openDesktopBackend } from "../desktop/backend";
+import { getPlatform } from "../platform";
 import { badgeLabel, formatSize, kindOf, looksLikePdf, viewerTypeOf } from "../attachments/kinds";
 import { parseViewerSearch, type ViewerTarget } from "./route";
 import { saveAs } from "./save";
@@ -21,7 +23,9 @@ type State =
   | { s: "save"; bytes: Uint8Array; scripty: boolean; saved: boolean };
 
 async function load(target: ViewerTarget): Promise<Uint8Array> {
-  const backend = await IdbBackend.open();
+  // The desktop app reads through its storage engine (no IndexedDB there); the browser reads its own database.
+  const desktop = getPlatform().desktop;
+  const backend = desktop ? await openDesktopBackend(desktop) : await IdbBackend.open();
   try {
     return await backend.getBlob(target.noteId, target.name);
   } finally {

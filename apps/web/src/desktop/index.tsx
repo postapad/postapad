@@ -32,6 +32,16 @@ export function startDesktopUi(api: DesktopApi, ready: Promise<unknown>): void {
   );
 }
 
+/** The vault looked fine but could not be opened: the vault screen, with the reason, instead of a scratch store. */
+export function showVaultOpenFailure(api: DesktopApi, root: HTMLElement, err: unknown): void {
+  console.warn("The vault could not be opened", err);
+  void api.vault.current().then(
+    (current) =>
+      render(<VaultScreen api={api} missing={null} failed={current?.name ?? ""} />, root),
+    () => render(<VaultScreen api={api} missing={null} failed="" />, root),
+  );
+}
+
 /**
  * Whether the app can start: a vault is open and its folder exists. Otherwise the vault screen takes the page
  * (and `false` is returned); choosing a vault reloads the window.

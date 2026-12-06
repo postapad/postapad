@@ -811,6 +811,7 @@
   "desktop.vault.missing": "“{name}” 폴더를 찾을 수 없습니다.",
   "desktop.vault.notFound": "폴더를 찾을 수 없음",
   "desktop.vault.open": "열기",
+  "desktop.vault.openFailed": "노트 폴더를 열 수 없습니다. 계속하려면 폴더를 선택하세요.",
   "desktop.vault.openFolder": "폴더 열기…",
   "desktop.vault.recent": "최근 저장소",
   "desktop.vault.switchTitle": "저장소 전환",

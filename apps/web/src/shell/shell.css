@@ -483,7 +483,12 @@ body {
   /* Everything clickable opts out: menu buttons, open menus, dialogs and their backdrops. */
   .menubar,
   .update-badge,
+  .calendar-toggle,
   .board-toggle,
+  .menubar-wrap button,
+  .menubar-wrap a,
+  .menubar-wrap input,
+  .menubar-wrap select,
   .profile-chip-wrap,
   .menu-pop,
   .dialog,
