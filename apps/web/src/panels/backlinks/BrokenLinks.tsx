@@ -1,9 +1,11 @@
 // The open note's own links that do not resolve: missing, in the trash, or ambiguous. Text nodes only.
 // Nothing is rewritten unless the user presses "Link to this note" on one candidate.
 import type { OutgoingProblem } from "@postapad/core";
+import { useState } from "preact/hooks";
 import { t } from "../../i18n";
 import { getActiveEditor } from "../../editor/commands";
-import { getEntry, openNote } from "../../notes/store";
+import { canWrite, getEntry, openNote } from "../../notes/store";
+import { createNoteForTitle } from "../../notes/red-link";
 import { planIdRewrite } from "./rewrite";
 
 export interface BrokenLinksProps {
@@ -68,6 +70,9 @@ export function BrokenLinks({ noteId, problems, contextOf }: BrokenLinksProps) {
                   {ctx}
                 </span>
               )}
+              {p.state === "missing" && p.link.target.kind === "title" && canWrite() && (
+                <CreateButton title={p.link.target.title} group={getEntry(noteId)?.group ?? ""} />
+              )}
               {p.keys.length > 0 && (
                 <ul class="backlinks-candidates">
                   {p.keys.map((k) => (
@@ -100,5 +105,26 @@ export function BrokenLinks({ noteId, problems, contextOf }: BrokenLinksProps) {
         })}
       </ul>
     </section>
+  );
+}
+
+/** "Create note" for a red link: makes the note with that title (the link then resolves) and keeps this note open. */
+function CreateButton({ title, group }: { title: string; group: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      class="backlinks-action"
+      data-testid="broken-create"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void createNoteForTitle(title, { group, open: false })
+          .catch((err: unknown) => console.warn("creating a note from a broken link failed", err))
+          .finally(() => setBusy(false));
+      }}
+    >
+      {t("link.createNote", "Create note")}
+    </button>
   );
 }

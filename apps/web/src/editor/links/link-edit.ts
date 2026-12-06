@@ -15,6 +15,8 @@ export interface LinkChoice {
   title: string | null;
   /** The user asked to show the note inline (a note embed, FORMAT.md 6.6) instead of linking it. */
   embed?: boolean;
+  /** Autocomplete only: no note has this title yet; picking makes it (`title` is the new note's title). */
+  create?: boolean;
 }
 
 const lineAt = (text: string, pos: number): { from: number; text: string } => {

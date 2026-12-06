@@ -4,12 +4,21 @@
 import type { LinkState, NoteLinkTarget } from "@postapad/core";
 import type { LinkResolver } from "./link-resolver";
 import { t } from "../../i18n";
-import { allEntries, createNote, getEntry, resolveLink, selectedId } from "../../notes";
+import {
+  allEntries,
+  canWrite,
+  createNote,
+  createNoteForTitle,
+  getEntry,
+  groupOfOpenNote,
+  resolveLink,
+  selectedId,
+} from "../../notes";
 import type { EditorAdapter } from "../adapter";
 import { splitForEditor } from "../note-split";
 import type { NoteLinkCompleteOptions } from "./autocomplete";
-import { rankCandidates } from "./candidates";
-import { insertLinkEdit, quoteNoteBody } from "./link-edit";
+import { normalizeQuery, rankCandidates } from "./candidates";
+import { insertLinkEdit, quoteNoteBody, type LinkChoice } from "./link-edit";
 import { isUlid } from "./link-texts";
 import { insertNoteEmbedEdit, toggleEmbedEdit } from "../note-embed/note-embed-model";
 import { showToast } from "../../shell/toast";
@@ -29,18 +38,40 @@ export const resolveLinkState: LinkResolver = Object.assign(
   },
 );
 
+/**
+ * The autocomplete list for `query`: matching notes, and (when the query names no note outside the Trash and the tab
+ * can write) a last choice that creates a note with that title.
+ */
+export function linkCandidates(query: string): LinkChoice[] {
+  const items = rankCandidates(
+    allEntries(),
+    query,
+    COMPLETE_LIMIT,
+    t("sidebar.untitled", "Untitled"),
+    selectedId(),
+  );
+  const title = query.trim();
+  const key = normalizeQuery(title);
+  if (key === "" || !canWrite()) return items;
+  if (allEntries().some((e) => e.trashedAt === null && e.titleKey === key)) return items;
+  return [
+    ...items,
+    {
+      id: "",
+      create: true,
+      title,
+      label: t("link.complete.create", "Create note “{title}”", { title }),
+    },
+  ];
+}
+
 /** Options of the `[[` autocomplete list. */
 export const linkCompleteOptions: NoteLinkCompleteOptions = {
-  candidates: (query) =>
-    rankCandidates(
-      allEntries(),
-      query,
-      COMPLETE_LIMIT,
-      t("sidebar.untitled", "Untitled"),
-      selectedId(),
-    ),
+  candidates: linkCandidates,
   emptyText: () => t("link.complete.empty", "No matching notes"),
   listLabel: () => t("link.complete.label", "Notes to link"),
+  // The new note starts in the group of the open note and does not replace it in the editor.
+  createNote: (title) => createNoteForTitle(title, { group: groupOfOpenNote(), open: false }),
 };
 
 /** Whether the link and quote commands can act on `ed`: a Markdown note that can be changed. */

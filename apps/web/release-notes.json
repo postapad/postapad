@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.72.0",
+    "date": "2026-12-06",
+    "en": "Red links: a link to a note that does not exist yet is drawn as a red link. Clicking it (Ctrl/Cmd+click) offers \"Create note\", the [[ list ends with \"Create note “…”\" when no note has the typed title, and the Broken links list has a Create note button. The new note gets that title and starts in the group of the linking note; the linking note is not changed.",
+    "ko": "빨간 링크: 아직 없는 노트로 가는 링크는 빨간 링크로 표시됩니다. 링크를 Ctrl/Cmd+클릭하면 \"노트 만들기\"를 권하고, [[ 목록은 입력한 제목의 노트가 없을 때 마지막에 \"노트 “…” 만들기\"를 보여 주며, 깨진 링크 목록에도 노트 만들기 단추가 있습니다. 새 노트는 그 제목을 갖고 링크가 있는 노트와 같은 그룹에 만들어지며, 링크가 있는 노트는 바뀌지 않습니다."
+  },
+  {
     "version": "0.71.0",
     "date": "2026-12-06",
     "en": "Note embeds: checking a box or resolving a label inside an embedded note's box now changes that note (a read-only note or tab refuses), typing ![[ opens the same note list as [[ and writes an embed, Backspace next to a drawn embed shows its text first instead of deleting it, Ctrl/Cmd+P and a Print button work in note windows, the broken links list shows embeds whose note is missing, and a sticker shows an embedded note as a small box.",

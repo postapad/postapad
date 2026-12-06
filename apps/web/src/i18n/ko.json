@@ -770,5 +770,9 @@
   "noteEmbed.toggle.conflict": "다른 곳에서 노트가 바뀌었습니다. 아무것도 덮어쓰지 않았으니 다시 시도하세요.",
   "noteEmbed.toggle.failed": "노트를 업데이트하지 못했습니다.",
   "noteEmbed.toggle.readOnly": "읽기 전용 노트라서 아무것도 바꾸지 않았습니다.",
-  "noteEmbed.toggle.stale": "노트가 바뀌어서 아무것도 쓰지 않았습니다."
+  "noteEmbed.toggle.stale": "노트가 바뀌어서 아무것도 쓰지 않았습니다.",
+  "link.noNote": "“{title}” 노트가 아직 없습니다.",
+  "link.createNote": "노트 만들기",
+  "link.createFailed": "노트를 만들 수 없습니다.",
+  "link.complete.create": "노트 “{title}” 만들기"
 }

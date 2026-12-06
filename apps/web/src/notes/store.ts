@@ -422,15 +422,27 @@ export async function saveText(id: string, text: string, expectedRev?: string): 
 // ---- actions (commands and sidebar buttons) ----
 
 /** Create a note (and show it). `body` is its text after the frontmatter (empty for a blank note). */
-export async function createNote(body = ""): Promise<string> {
+export async function createNote(body = "", opts: CreateNoteOptions = {}): Promise<string> {
   const now = formatDateTime();
   const id = ulid();
-  const text = createNoteText({ id, created: now, updated: now }, body);
-  const sum = await writableBackend().create(text);
+  const text = createNoteText(
+    { id, created: now, updated: now, ...(opts.title !== undefined ? { title: opts.title } : {}) },
+    body,
+  );
+  const sum = await writableBackend().create(text, opts.group ? { group: opts.group } : {});
   await refreshOne(sum.id);
-  // A new note is shown in the main list.
-  publish({ selectedId: sum.id, view: "notes", query: "" });
+  // A new note is shown in the main list, unless the caller keeps the current note open.
+  if (opts.open !== false) publish({ selectedId: sum.id, view: "notes", query: "" });
   return sum.id;
+}
+
+export interface CreateNoteOptions {
+  /** Written as the `title` key (the note's displayed title). */
+  title?: string;
+  /** The group the note starts in. */
+  group?: GroupPath;
+  /** Show the new note (default). False keeps the current note open. */
+  open?: boolean;
 }
 
 export async function trashNote(id: string): Promise<void> {

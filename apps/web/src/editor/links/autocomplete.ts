@@ -20,6 +20,8 @@ export interface NoteLinkCompleteOptions {
   emptyText(): string;
   /** Accessible name of the list. */
   listLabel(): string;
+  /** Makes the note a "create" choice stands for (not shown, so the editor keeps its note); resolves to its id. */
+  createNote?(title: string): Promise<string | null>;
 }
 
 interface Popup {
@@ -113,10 +115,35 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
     ],
   });
 
+  let creating = false;
+
   function accept(view: EditorView, index: number): boolean {
     const v = view.state.field(field);
     const choice = v?.items[index];
     if (!v || !choice) return false;
+    if (choice.create === true) {
+      if (creating || !opts.createNote || choice.title === null) return true;
+      creating = true;
+      const wanted = choice.title;
+      void opts
+        .createNote(wanted)
+        .then((id) => {
+          const now = view.state.field(field, false);
+          // The list may have closed or moved on while the note was being made: then nothing is inserted.
+          if (id && now?.from === v.from && now.query === v.query)
+            insert(view, now, { id, label: wanted, title: wanted });
+        })
+        .catch((err: unknown) => console.warn("creating a note from the link list failed", err))
+        .finally(() => {
+          creating = false;
+        });
+      return true;
+    }
+    insert(view, v, choice);
+    return true;
+  }
+
+  function insert(view: EditorView, v: Popup, choice: LinkChoice): void {
     const caret = view.state.selection.main.head;
     const line = view.state.doc.lineAt(caret);
     // `[[|]]` (the closing brackets were typed too): the link replaces them as well.
@@ -140,7 +167,6 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
       userEvent: "input.complete",
       scrollIntoView: true,
     });
-    return true;
   }
 
   function create(view: EditorView) {
@@ -171,6 +197,7 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
         li.setAttribute("aria-selected", String(i === v.active));
         li.dataset.testid = "link-complete-item";
         li.dataset.noteId = item.id;
+        if (item.create === true) li.dataset.create = "true";
         li.textContent = item.label;
         // mousedown would move the focus out of the editor and end the `[[query`; the click is the pick.
         li.addEventListener("mousedown", (e) => e.preventDefault());

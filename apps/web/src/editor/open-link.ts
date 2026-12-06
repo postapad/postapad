@@ -2,7 +2,14 @@
 // access back to the app. Neither ever navigates the app window, and nothing is fetched.
 import { isOpenableUrl } from "@postapad/core";
 import { t } from "../i18n";
-import { canWrite, openNote, resolveLink, restoreNote } from "../notes";
+import {
+  canWrite,
+  createNoteForTitle,
+  groupOfOpenNote,
+  openNote,
+  resolveLink,
+  restoreNote,
+} from "../notes";
 import { showToast } from "../shell/toast";
 import type { LinkHit } from "./full/full-links";
 
@@ -52,6 +59,26 @@ export function openLink(hit: LinkHit): void {
       },
       8000,
     );
+    return;
+  }
+  if (found.state === "missing" && hit.target.kind === "title") {
+    // A red link: offer to make the note (never automatic). The linking note is not changed; the link now resolves.
+    const title = hit.target.title;
+    if (canWrite()) {
+      const group = groupOfOpenNote();
+      showToast(
+        t("link.noNote", "No note “{title}” yet.", { title }),
+        {
+          label: t("link.createNote", "Create note"),
+          run: () =>
+            void createNoteForTitle(title, { group }).catch((err: unknown) => {
+              console.warn("creating a note from a link failed", err);
+              showToast(t("link.createFailed", "The note could not be created."), undefined, 4000);
+            }),
+        },
+        8000,
+      );
+    } else showToast(t("link.noNote", "No note “{title}” yet.", { title }), undefined, 4000);
     return;
   }
   showToast(

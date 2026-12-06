@@ -75,7 +75,7 @@ test("typing [[ lists notes, narrows as you type, and Enter inserts an id link",
   await content(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.type("see [[");
-  const items = page.getByTestId("link-complete-item");
+  const items = page.locator("[data-testid=link-complete-item]:not([data-create])");
   await expect(items).toHaveCount(1); // the open note is not offered
   await page.keyboard.type("alp");
   await expect(items).toHaveCount(1);
@@ -216,7 +216,7 @@ test("a link to nowhere or to a trashed note shows a message instead of opening"
   await expect(page.getByTestId("toast")).toContainText("No note matches this link.");
   await expect(current(page)).toContainText("Beta");
   await chips.nth(1).click({ modifiers: [mod] });
-  await expect(page.getByTestId("toast")).toContainText("No note matches this link.");
+  await expect(page.getByTestId("toast")).toContainText("No note “No such title” yet.");
 });
 
 test("the stored text is byte-exact across every mode switch (CRLF, table, quote, links)", async ({
@@ -278,7 +278,7 @@ test("Korean composition next to the list: nothing re-ranks mid-composition, no 
   await content(page).click();
   await page.keyboard.press("Control+End");
   await page.keyboard.type("[[");
-  const items = page.getByTestId("link-complete-item");
+  const items = page.locator("[data-testid=link-complete-item]:not([data-create])");
   await expect(items).toHaveCount(2);
   for (const step of ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"])
     await cdp.send("Input.imeSetComposition", {

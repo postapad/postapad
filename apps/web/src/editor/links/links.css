@@ -20,6 +20,8 @@
   --chip: var(--danger);
   color: var(--danger-text);
   border-style: dashed;
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
 }
 .cm-formatted .cm-md-notelink-ambiguous {
   --chip: var(--label-orange);
@@ -54,6 +56,10 @@
 }
 .cm-note-complete-item[aria-selected="true"] {
   background: var(--hover);
+}
+.cm-note-complete-item[data-create="true"] {
+  border-top: 1px solid var(--border);
+  font-style: italic;
 }
 .cm-note-complete-empty {
   color: var(--text-muted);
