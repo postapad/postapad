@@ -370,7 +370,12 @@ export function SettingsDialog() {
           )}
 
           <div class="dialog-actions">
-            <button type="button" autofocus onClick={() => setSettingsDialogOpen(false)}>
+            <button
+              type="button"
+              class="btn"
+              autofocus
+              onClick={() => setSettingsDialogOpen(false)}
+            >
               {t("dialog.close", "Close")}
             </button>
           </div>

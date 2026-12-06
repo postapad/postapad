@@ -97,27 +97,59 @@
 }
 
 /* ---- Buttons ---- */
-:root[data-style="cubical"] .btn {
+:root[data-style="cubical"]
+  :is(.btn, :where(.dialog-actions > button:not([class]), .dialog-actions > button.primary)) {
+  min-height: var(--control-h);
   border-color: var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-xs);
-  transition:
-    background-color 0.1s,
-    box-shadow 0.1s;
+}
+:root[data-style="cubical"]
+  :is(.btn, :where(.dialog-actions > button:not([class]), .dialog-actions > button.primary)):hover {
+  background: var(--hover);
+}
+:root[data-style="cubical"]
+  :is(
+    .btn,
+    :where(.dialog-actions > button:not([class]), .dialog-actions > button.primary)
+  ):focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 50%, transparent);
 }
 :root[data-style="cubical"] .btn--sm {
+  min-height: var(--control-h-sm);
   border-radius: var(--radius-md);
 }
-:root[data-style="cubical"] .btn--primary,
-:root[data-style="cubical"] .btn--primary:hover {
+:root[data-style="cubical"]
+  :is(
+    .btn--primary,
+    :where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary)
+  ),
+:root[data-style="cubical"]
+  :is(
+    .btn--primary,
+    :where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary)
+  ):hover {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
 }
-:root[data-style="cubical"] .btn--primary:hover {
+:root[data-style="cubical"]
+  :is(
+    .btn--primary,
+    :where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary)
+  ):hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+:root[data-style="cubical"]
+  :is(
+    .btn--primary,
+    :where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary)
+  ):focus-visible {
+  border-color: var(--focus);
 }
 :root[data-style="cubical"] .btn--ghost,
 :root[data-style="cubical"] .btn--ghost:hover {
@@ -152,11 +184,21 @@
 :root[data-style="cubical"] .sidebar-sort {
   border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background-color: var(--surface);
   box-shadow: var(--shadow-xs);
-  transition:
-    border-color 0.1s,
-    box-shadow 0.1s;
+}
+:root[data-style="cubical"] select {
+  /* One select shape: native control, arrow from ui.css, height = text fields. */
+  appearance: none;
+  min-height: var(--control-h);
+  padding-right: 30px;
+  background-position:
+    calc(100% - 15px) 50%,
+    calc(100% - 10px) 50%;
+}
+:root[data-style="cubical"] select option {
+  background-color: var(--surface);
+  color: var(--text);
 }
 :root[data-style="cubical"] .sidebar-search {
   min-height: var(--control-h);
@@ -173,6 +215,7 @@
   ):focus-visible,
 :root[data-style="cubical"] .sidebar-search:focus-visible,
 :root[data-style="cubical"] .sidebar-sort:focus-visible {
+  outline: none;
   border-color: var(--focus);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 50%, transparent);
 }
@@ -211,8 +254,26 @@
   margin-top: 16px;
 }
 :root[data-style="cubical"] .settings-row {
-  gap: 16px;
+  column-gap: 16px;
   padding: 6px 0;
+}
+:root[data-style="cubical"] .settings-note {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+:root[data-style="cubical"] .settings-dialog .dialog-actions {
+  padding-top: 16px;
+}
+:root[data-style="cubical"] .settings-dialog h3 {
+  margin: 20px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+:root[data-style="cubical"] .settings-dialog section:first-of-type h3 {
+  margin-top: 8px;
+  padding-top: 0;
+  border-top: 0;
 }
 :root[data-style="cubical"] .print-form {
   gap: 16px;
@@ -372,7 +433,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
 }
-:root[data-style="cubical"] .palette-input {
+:root[data-style="cubical"] .palette .palette-input {
   min-height: var(--control-h);
   padding: 10px 16px;
   border: 0;
@@ -381,8 +442,9 @@
   background: transparent;
   box-shadow: none;
 }
-:root[data-style="cubical"] .palette-input:focus-visible {
-  border-bottom-color: var(--border);
+:root[data-style="cubical"] .palette .palette-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--focus);
   box-shadow: none;
 }
 :root[data-style="cubical"] .palette-item {
@@ -399,12 +461,18 @@
 }
 
 /* Form controls inside dialogs and the board header follow the 36px control height. */
-:root[data-style="cubical"] .dialog select,
+:root[data-style="cubical"] .dialog select {
+  min-height: var(--control-h);
+  padding-left: 8px;
+}
 :root[data-style="cubical"]
-  .dialog
+  :is(.dialog, .properties-panel)
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]) {
   min-height: var(--control-h);
   padding: 0 8px;
+}
+:root[data-style="cubical"] .properties-panel select {
+  padding-left: 8px;
 }
 :root[data-style="cubical"] .board-hint {
   flex: 1 1 18em;

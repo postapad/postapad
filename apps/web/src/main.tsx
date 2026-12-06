@@ -5,6 +5,7 @@ import "./styles/tokens-note.css";
 import "./styles/tokens-cubical.css";
 import "./styles/ui.css";
 import "./styles/cubical.css";
+import "./styles/cubical-motion.css";
 import "./appearance/appearance";
 import { render } from "preact";
 import "./shell/shell.css";

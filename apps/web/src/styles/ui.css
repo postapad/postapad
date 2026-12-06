@@ -73,7 +73,8 @@ kbd {
 }
 
 /* Buttons. One primary button per area; accent only for the primary action, selected state and focus. */
-.btn {
+.btn,
+:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -92,23 +93,29 @@ kbd {
   cursor: pointer;
   user-select: none;
 }
-.btn:hover {
+.btn:hover,
+:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary):hover {
   background: var(--hover);
 }
-.btn:active {
+.btn:active,
+:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary):active {
   background: var(--active);
 }
-.btn:disabled {
+.btn:disabled,
+:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary):disabled {
   cursor: default;
   opacity: 0.5;
 }
 .btn--primary,
-.btn--primary:hover {
+.btn--primary:hover,
+:where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary),
+:where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary):hover {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
 }
-.btn--primary:hover {
+.btn--primary:hover,
+:where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary):hover {
   border-color: var(--accent-hover);
   background: var(--accent-hover);
 }
@@ -180,4 +187,57 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Form fields. Zero-specificity defaults (:where) so any component rule still wins. Selects are one shared shape in
+   both styles: native control and keyboard behaviour kept, arrow drawn as two gradients (no image, no CSP entry),
+   same height as text fields, width = longest option, the current value is never clipped. */
+:where(
+  .dialog
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  .properties-panel input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])
+) {
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+}
+:where(
+  select,
+  .dialog textarea,
+  .properties-panel textarea,
+  .dialog
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  .properties-panel input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])
+) {
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--text);
+  background-color: var(--surface);
+  border: var(--border-w) solid var(--border-control);
+  border-radius: var(--radius-sm);
+}
+:where(select) {
+  appearance: none;
+  min-height: var(--control-h);
+  max-width: 100%;
+  padding: 0 calc(var(--space-2) + 18px) 0 var(--space-2);
+  line-height: 1.3;
+  cursor: pointer;
+}
+:root select {
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 50%,
+    calc(100% - 9px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+:where(select:disabled, input:disabled, textarea:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+:where(select) option {
+  background-color: var(--surface);
+  color: var(--text);
 }

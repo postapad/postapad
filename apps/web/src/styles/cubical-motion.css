@@ -1,0 +1,91 @@
+/* Cubical UI style: motion. Enter-only CSS keyframes and short colour transitions, nothing else.
+   - Every rule is scoped :root[data-style="cubical"] and sits inside prefers-reduced-motion: no-preference, so
+     classic and reduced-motion users see no motion at all.
+   - No exit animations and no script ever waits for animationend / transitionend: an element appears and
+     disappears exactly when the app says so (the animation is decoration on the way in).
+   - Values follow tw-animate-css: menus 150 ms fade + zoom-in-95 + 2 px slide, dialogs 200 ms fade + zoom-in-95,
+     backdrop 150 ms fade, toasts 200 ms slide-in from the bottom + fade, colour transitions 150 ms ease-out. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes cubical-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-2px) scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes cubical-dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes cubical-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes cubical-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Menus, popovers, context menus, dropdown lists */
+  :root[data-style="cubical"]
+    :is(.menu-pop, .att-menu, .board-edge-menu, .group-menu, .topic-suggest) {
+    animation: cubical-pop-in 150ms ease-out;
+    transform-origin: top left;
+  }
+
+  /* Dialogs (settings, palette, print, ...) and their backdrop */
+  :root[data-style="cubical"] .dialog[open] {
+    animation: cubical-dialog-in 200ms ease-out;
+  }
+  :root[data-style="cubical"] .dialog[open]::backdrop {
+    animation: cubical-fade-in 150ms ease-out;
+  }
+
+  /* Toasts (the host keeps its own centring transform; only the toast moves) */
+  :root[data-style="cubical"] .toast {
+    animation: cubical-toast-in 200ms ease-out;
+  }
+
+  /* Colour, border and ring transitions */
+  :root[data-style="cubical"]
+    :is(
+      .btn,
+      .dialog-actions > button,
+      input,
+      select,
+      textarea,
+      .menu-item,
+      .menu-top,
+      .note-row,
+      .group-row,
+      .view-tab,
+      .palette-item,
+      .toast-action,
+      .toast-close
+    ) {
+    transition:
+      background-color 150ms ease-out,
+      color 150ms ease-out,
+      border-color 150ms ease-out,
+      box-shadow 150ms ease-out;
+  }
+}
