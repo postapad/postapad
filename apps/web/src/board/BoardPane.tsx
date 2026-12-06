@@ -291,6 +291,7 @@ export function BoardPane() {
   const [confirm, setConfirm] = useState<DisconnectPlan | null>(null);
   const [cardMenu, setCardMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const cardMenuEl = useRef<HTMLDivElement>(null);
+  const refocusCard = useRef<string | null>(null);
   const [nameDlg, setNameDlg] = useState<{ mode: "new" | "rename"; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [connectTo, setConnectTo] = useState("");
@@ -413,11 +414,9 @@ export function BoardPane() {
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || isImeProcessKey(e)) return;
       if (e.key === "Escape") {
+        // Focus goes back to the sticker the menu was opened on, once the menu is gone.
+        refocusCard.current = cardMenu.id;
         setCardMenu(null);
-        // Focus goes back to the sticker the menu was opened on.
-        canvas.current
-          ?.querySelector<HTMLElement>(`.board-card[data-id="${cardMenu.id}"]`)
-          ?.focus();
         return;
       }
       const items = [
@@ -440,6 +439,12 @@ export function BoardPane() {
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("keydown", key);
     };
+  }, [cardMenu]);
+  useEffect(() => {
+    const id = refocusCard.current;
+    if (cardMenu !== null || id === null) return;
+    refocusCard.current = null;
+    canvas.current?.querySelector<HTMLElement>(`.board-card[data-id="${id}"]`)?.focus();
   }, [cardMenu]);
   // Switching the board ends editing and drops the selection and menus.
   const activeBoardId = store.activeId();

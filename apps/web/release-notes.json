@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.69.0",
+    "date": "2026-12-06",
+    "en": "Board: a sticker can be linked to another from the keyboard (sticker menu, Connect sticker to…), Ctrl+Alt+G groups and Ctrl+Alt+Shift+G ungroups the selected stickers (also in the sticker menu and the shortcut list), Ctrl+wheel or a trackpad pinch zooms the board around the pointer and Ctrl+0 resets it, the board stays open across a reload, and the sticker menu works with the arrow keys and Escape returns to the sticker. Label colours change in a sticker you are editing as soon as you change them.",
+    "ko": "보드: 키보드로 스티커를 다른 스티커에 연결할 수 있습니다(스티커 메뉴의 '스티커 연결…'). Ctrl+Alt+G로 선택한 스티커를 묶고 Ctrl+Alt+Shift+G로 풉니다(스티커 메뉴와 단축키 목록에도 표시). Ctrl+휠이나 트랙패드 핀치로 포인터 위치를 기준으로 보드를 확대/축소하고 Ctrl+0으로 되돌립니다. 보드는 새로고침 후에도 열린 상태를 유지하며, 스티커 메뉴는 방향키로 이동하고 Esc를 누르면 스티커로 돌아갑니다. 편집 중인 스티커의 라벨 색은 바꾸는 즉시 반영됩니다."
+  },
+  {
     "version": "0.68.1",
     "date": "2026-12-06",
     "en": "A note that is open in its own window can no longer be edited from a sticker on the board (the sticker offers to show that window), a date picked on a chip inside a sticker now goes into that sticker's note instead of the editor's note, and when a note window closes the main editor shows what the window wrote before it accepts typing. Keep on top now writes the note before handing it over.",

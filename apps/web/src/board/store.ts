@@ -200,14 +200,14 @@ export function resetPositionStoreForTests(): void {
 const OPEN_KEY = "postapad:board:open";
 const readOpen = (): boolean => {
   try {
-    return globalThis.localStorage?.getItem(OPEN_KEY) === "1";
+    return globalThis.localStorage.getItem(OPEN_KEY) === "1";
   } catch {
     return false;
   }
 };
 const writeOpen = (v: boolean): void => {
   try {
-    globalThis.localStorage?.setItem(OPEN_KEY, v ? "1" : "0");
+    globalThis.localStorage.setItem(OPEN_KEY, v ? "1" : "0");
   } catch {
     // Kept in memory for this session.
   }
