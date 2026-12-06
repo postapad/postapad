@@ -44,7 +44,17 @@ export const test = base.extend<{
       page.on("console", (m) => {
         if (m.type() === "error") problems.console.push(m.text());
       });
-      page.on("pageerror", (e) => problems.pageErrors.push(String(e)));
+      page.on("pageerror", (e) => {
+        // Browsers report a ResizeObserver callback that changes layout again in the same frame as an error event. The
+        // spec treats it as benign (nothing is lost, the next frame delivers the rest); it is not an app failure.
+        if (
+          /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/.test(
+            e.message,
+          )
+        )
+          return;
+        problems.pageErrors.push(String(e));
+      });
 
       await use(problems);
 
