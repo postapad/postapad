@@ -1,0 +1,79 @@
+/* Cubical UI style: glass for FLOATING layers only (menus, popovers, palette, dialogs, toasts, the overlay sidebar,
+   floating side panels, the view-bar pill). Never the editor, lists, the board canvas or the menubar strip (the
+   menubar and the status area stay opaque, which the iOS Home Screen app needs). Tokens: tokens-cubical.css.
+   Fallbacks, all by leaving this block out so the opaque surfaces from cubical.css apply:
+     - no backdrop-filter support (@supports),
+     - prefers-reduced-transparency: reduce,
+     - high contrast ([data-contrast="high"]: the glass tokens are the opaque classic colours, filter none). */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) {
+    :root[data-style="cubical"]:not([data-contrast="high"])
+      :is(
+        .menu-pop,
+        .viewbar-menu,
+        .profile-menu,
+        .att-menu,
+        .board-edge-menu,
+        .group-menu,
+        .board-card-menu,
+        .topic-suggest,
+        .dialog
+      ) {
+      background: var(--glass-bg);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+      border-color: var(--glass-edge-top)
+        color-mix(in srgb, var(--glass-edge-top), var(--glass-edge-bottom)) var(--glass-edge-bottom)
+        color-mix(in srgb, var(--glass-edge-top), var(--glass-edge-bottom));
+      box-shadow:
+        inset 0 1px 0 var(--glass-highlight),
+        var(--glass-shadow);
+    }
+    /* One radius step larger than the flat surfaces. */
+    :root[data-style="cubical"]:not([data-contrast="high"])
+      :is(
+        .menu-pop,
+        .viewbar-menu,
+        .profile-menu,
+        .att-menu,
+        .board-edge-menu,
+        .group-menu,
+        .board-card-menu
+      ) {
+      border-radius: var(--radius-lg);
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"]) .dialog {
+      border-radius: var(--radius-xl);
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"]) .toast {
+      background: var(--glass-toast-bg);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+      border-radius: var(--radius-lg);
+      box-shadow:
+        inset 0 1px 0 var(--glass-highlight),
+        var(--glass-shadow);
+    }
+    /* Selection pills sit on the grey track: a lighter glass. */
+    :root[data-style="cubical"]:not([data-contrast="high"]) .viewbar-tabs > .viewbar-indicator {
+      background: var(--glass-bg);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+      box-shadow:
+        inset 0 1px 0 var(--glass-highlight),
+        var(--shadow-sm);
+    }
+    /* Narrow windows: the sidebar and the side panels float over the editor. */
+    @media (max-width: 700px) {
+      :root[data-style="cubical"]:not([data-contrast="high"])
+        :is(.sidebar, .shell-main > :is(.properties-panel, .outline-panel, .backlinks-panel)) {
+        background: var(--glass-bg);
+        -webkit-backdrop-filter: var(--glass-filter);
+        backdrop-filter: var(--glass-filter);
+        box-shadow:
+          inset 0 1px 0 var(--glass-highlight),
+          var(--glass-shadow);
+      }
+    }
+  }
+}

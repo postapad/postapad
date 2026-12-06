@@ -7,6 +7,7 @@ import "./styles/ui.css";
 import "./styles/cubical.css";
 import "./styles/cubical-views.css";
 import "./styles/cubical-motion.css";
+import "./styles/cubical-glass.css";
 import "./appearance/appearance";
 import { render } from "preact";
 import "./shell/shell.css";
@@ -17,6 +18,7 @@ import { registerAttachmentCommands } from "./attachments";
 import { isViewerSearch } from "./viewer/route";
 import { isNoteWindowSearch } from "./windows/route";
 import { installBackdropClose } from "./commands/backdrop";
+import { installGlide } from "./shell/glide";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands } from "./notes";
 import { registerNoteStyleCommands } from "./note-style";
@@ -137,6 +139,7 @@ function startMain(): void {
     if (platform.desktop) startDesktopUi(platform.desktop, started);
     installShortcutLayer();
     installBackdropClose();
+    installGlide();
 
     render(<Shell />, document.getElementById("app")!);
     installTestHooks(started);

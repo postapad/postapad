@@ -26,6 +26,16 @@
   --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
   --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  /* Glass (floating layers only, see cubical-glass.css). The colour blocks below make --glass-bg translucent; here
+     (and in high contrast) it is the opaque raised surface and the filter is off. */
+  --glass-bg: var(--surface-raised);
+  --glass-toast-bg: var(--toast-bg);
+  --glass-filter: blur(24px) saturate(180%);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-style="cubical"][data-contrast="high"] {
+  --glass-filter: none;
 }
 
 /* ---- Light: layered neutral greys (chrome 0.97, sidebar 0.985, content white) ---- */
@@ -62,6 +72,12 @@
   --toast-bg: #171717;
   --toast-fg: #fafafa;
   --backdrop: rgb(0 0 0 / 0.5);
+  --glass-bg: rgb(255 255 255 / 0.72);
+  --glass-toast-bg: color-mix(in srgb, var(--toast-bg) 86%, transparent);
+  --glass-edge-top: rgb(255 255 255 / 0.9);
+  --glass-edge-bottom: rgb(0 0 0 / 0.14);
+  --glass-highlight: rgb(255 255 255 / 0.5);
+  --glass-shadow: 0 14px 36px -6px rgb(0 0 0 / 0.2), 0 2px 8px rgb(0 0 0 / 0.08);
 }
 
 /* ---- Dark (explicit): near-black, borders carry the depth ---- */
@@ -98,6 +114,12 @@
   --toast-bg: #fafafa;
   --toast-fg: #171717;
   --backdrop: rgb(0 0 0 / 0.6);
+  --glass-bg: rgb(20 20 20 / 0.86);
+  --glass-toast-bg: color-mix(in srgb, var(--toast-bg) 86%, transparent);
+  --glass-edge-top: rgb(255 255 255 / 0.16);
+  --glass-edge-bottom: rgb(255 255 255 / 0.04);
+  --glass-highlight: rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 16px 40px -6px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
 }
 /* ---- Dark (system): KEEP IDENTICAL to the block above (tested) ---- */
 @media (prefers-color-scheme: dark) {
@@ -134,5 +156,11 @@
     --toast-bg: #fafafa;
     --toast-fg: #171717;
     --backdrop: rgb(0 0 0 / 0.6);
+    --glass-bg: rgb(20 20 20 / 0.86);
+    --glass-toast-bg: color-mix(in srgb, var(--toast-bg) 86%, transparent);
+    --glass-edge-top: rgb(255 255 255 / 0.16);
+    --glass-edge-bottom: rgb(255 255 255 / 0.04);
+    --glass-highlight: rgb(255 255 255 / 0.08);
+    --glass-shadow: 0 16px 40px -6px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
   }
 }

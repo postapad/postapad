@@ -63,11 +63,52 @@ export function ViewBar() {
     }
     setFit((cur) => (cur === n ? cur : n));
   };
+  // Purely visual: the cubical selection pill is moved under the selected tab (CSS transform transition).
+  const indRef = useRef<HTMLSpanElement>(null);
+  const place = () => {
+    const list = listRef.current;
+    const ind = indRef.current;
+    if (!list || !ind) return;
+    const tab = list.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]:not([data-overflow="true"])',
+    );
+    if (!tab) {
+      ind.dataset.on = "false";
+      return;
+    }
+    // Fire-and-forget squash while the pill slides to another tab (nothing waits for it).
+    if (
+      ind.dataset.ready === "true" &&
+      ind.dataset.on === "true" &&
+      ind.style.getPropertyValue("--ind-x") !== `${tab.offsetLeft}px` &&
+      document.documentElement.dataset.style === "cubical" &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      ind.animate([{ scale: "1 1" }, { scale: "1.1 0.92", offset: 0.4 }, { scale: "1 1" }], {
+        duration: 320,
+        easing: "ease-out",
+      });
+    ind.style.setProperty("--ind-x", `${tab.offsetLeft}px`);
+    ind.style.setProperty("--ind-y", `${tab.offsetTop}px`);
+    ind.style.setProperty("--ind-w", `${tab.offsetWidth}px`);
+    ind.style.setProperty("--ind-h", `${tab.offsetHeight}px`);
+    ind.dataset.on = "true";
+  };
   useLayoutEffect(measure);
+  useLayoutEffect(place);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      if (indRef.current) indRef.current.dataset.ready = "true";
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
   useEffect(() => {
     const bar = barRef.current;
     if (!bar) return;
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => {
+      measure();
+      place();
+    });
     ro.observe(bar);
     return () => ro.disconnect();
   }, []);
@@ -131,6 +172,7 @@ export function ViewBar() {
         aria-label={t("views.title", "Cross-note views")}
         ref={listRef}
       >
+        <span class="viewbar-indicator" aria-hidden="true" ref={indRef} data-on="false" />
         {TABS.map((tab, i) => (
           <button
             key={tab.kind}
