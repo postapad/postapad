@@ -531,7 +531,8 @@ export function decodeRequestLine(
 ): { ok: true; frame: RequestFrame } | ({ ok: false } & RequestRejection) {
   const prefix = ID_PREFIX.exec(line);
   const recovered = prefix ? Number(prefix[1]) : null;
-  const id = recovered !== null && Number.isSafeInteger(recovered) ? recovered : null;
+  const id =
+    recovered !== null && Number.isSafeInteger(recovered) && recovered >= 1 ? recovered : null;
   if (utf8Bytes(line) + 1 > limits.maxFrameBytes) return { ok: false, code: "too-large", id };
   let value: unknown;
   try {
@@ -539,6 +540,8 @@ export function decodeRequestLine(
   } catch {
     return { ok: false, code: "bad-frame", id };
   }
+  // A lone surrogate escape makes the frame unparseable for the sidecar.
+  if (!allStringsWellFormed(value)) return { ok: false, code: "bad-frame", id };
   if (
     !isRecord(value) ||
     !hasOnly(value, ["id", "conn", "method", "params"]) ||

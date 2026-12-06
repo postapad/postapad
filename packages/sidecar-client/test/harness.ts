@@ -127,3 +127,24 @@ export function sidecarHarness(bin: string): ConformanceHarness {
     },
   };
 }
+
+/**
+ * Starts the binary once and makes one storage call. Returns why the binary cannot serve the suite (for
+ * example a build whose sidecar has no vault engine yet), or `null` when it can.
+ */
+export async function probeEngine(bin: string): Promise<string | null> {
+  const dir = await mkdtemp(join(tmpdir(), "postapad-probe-"));
+  try {
+    const proc = await startSidecar(bin, dir, true);
+    try {
+      await (await openConnection(proc)).list();
+      return null;
+    } finally {
+      await stopSidecar(proc);
+    }
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}

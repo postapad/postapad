@@ -8,7 +8,6 @@
       "dependsOn": ["core-rs"]
     },
     "web": { "paths": ["apps/web/**", "package-lock.json"], "dependsOn": ["core-ts"] },
-    "sidecar-client": { "paths": ["packages/sidecar-client/**"], "dependsOn": ["core-ts"] },
     "electron": { "paths": ["apps/electron/**"], "dependsOn": [] },
     "diff": {
       "paths": ["scripts/diff-fuzz*", "scripts/debug-parse.mjs"],
@@ -20,7 +19,7 @@
     }
   },
   "jobs": {
-    "web": ["web", "sidecar-client"],
+    "web": ["web"],
     "rust": ["rust", "diff"],
     "diff": ["diff"]
   },
