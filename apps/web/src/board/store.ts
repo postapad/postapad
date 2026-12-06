@@ -298,6 +298,8 @@ export function resetZoom(): void {
 export function resetZoomIfBoardFocused(): boolean {
   if (!visible || typeof document === "undefined") return false;
   if (!document.activeElement?.closest(".board-pane")) return false;
+  // At the default zoom there is nothing to reset: the key goes on to reset the interface size.
+  if (Math.abs(view.zoom - 1) < 1e-4) return false;
   resetZoom();
   return true;
 }

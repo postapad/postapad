@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MetadataEditError } from "@postapad/core";
 import { movedTime, planSetEntryTime } from "./reschedule";
 
 const note = (fm: string, body: string) =>
@@ -38,6 +39,20 @@ describe("planSetEntryTime", () => {
     )!;
     expect(moved).toContain("due: 2026-12-12");
     expect(moved).toContain("body");
+  });
+});
+
+describe("planSetEntryTime on a read-only note", () => {
+  it("throws instead of rewriting a note of a newer format version or invalid utf8", () => {
+    const newer = `---
+id: 01J00000000000000000000000
+postapad: 99
+---
+- [ ] a 📅 2026-12-10
+`;
+    expect(() =>
+      planSetEntryTime(newer, { line: 0, which: "due" }, "2026-12-10", "2026-12-12", [], "x"),
+    ).toThrow(MetadataEditError);
   });
 });
 

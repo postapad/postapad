@@ -5,6 +5,7 @@ import { addDays, dayKey, todayOf } from "@postapad/core";
 import { t, useLang } from "../../i18n";
 import { isImeProcessKey } from "../../ime-key";
 import { showToast } from "../../shell/toast";
+import { canWrite } from "../../notes";
 import { getLabelDefs } from "../../labels/store";
 import { formatDayLong } from "../../dates/format";
 import { getHideResolved, getRollup } from "../store";
@@ -135,7 +136,7 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
   };
 
   const reschedule = async (entry: DateEntry, day: string): Promise<void> => {
-    if (day === entry.day) return;
+    if (day === entry.day || !canWrite()) return;
     const to = movedTime(entry.time, day);
     if (to === null) return;
     const r = await setEntryTime(entry, entry.time, to, names);
@@ -143,7 +144,9 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
     if (r !== "ok") return;
     showToast(t("calendar.moved", "Moved to {day}", { day: formatDayLong(day, lang, ctx) }), {
       label: t("toast.undo", "Undo"),
-      run: () => void setEntryTime(entry, to, entry.time, names).then((u) => report?.(u)),
+      run: () => {
+        if (canWrite()) void setEntryTime(entry, to, entry.time, names).then((u) => report?.(u));
+      },
     });
   };
   const onDrop = (day: string, e: DragEvent): void => {
@@ -275,7 +278,7 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
                         data-overdue={e.overdue ? "true" : undefined}
                         data-done={e.status === "done" ? "true" : undefined}
                         data-which={e.which}
-                        draggable
+                        draggable={canWrite()}
                         onDragStart={(ev) => {
                           ev.dataTransfer?.setData(DRAG_TYPE, e.key);
                           if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";

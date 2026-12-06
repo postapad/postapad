@@ -4,7 +4,7 @@
 import { optionalGlobal } from "../optional-env";
 import { StorageError } from "@postapad/core";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
-import { allEntries, getText, saveText, subscribeNotes } from "../notes/store";
+import { allEntries, flushPending, getText, saveText, subscribeNotes } from "../notes/store";
 import { sortEntries } from "../notes/model";
 import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
 
@@ -168,6 +168,8 @@ function stopRollup(): void {
 }
 
 export { saveText, getText };
+/** What `writeBack` needs: pending editor text is flushed first, then read and saved with the rev read. */
+export const noteWriteDeps = { getText, saveText, flush: flushPending };
 
 /** Test hook: forget everything. */
 export function resetViewsForTests(): void {

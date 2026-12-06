@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.74.1",
+    "date": "2026-12-06",
+    "en": "Fixes: dragging a dated item in the calendar never rewrites a read-only note and is disabled in a tab that cannot write; toggling a checkbox or label inside an embedded note box now changes exactly the item you clicked, including section and nested embeds; calendar and roll-up edits save what you were typing first; the board group shortcut no longer fires while typing with AltGr, and Ctrl+0 on the board at 100% resets the interface size.",
+    "ko": "수정: 달력에서 날짜 항목을 끌어도 읽기 전용 노트는 고치지 않고, 쓸 수 없는 탭에서는 끌 수 없습니다. 노트 삽입 상자 안의 체크박스와 라벨은 섹션·중첩 삽입에서도 누른 항목만 바꿉니다. 달력과 모아보기 편집은 입력 중인 내용을 먼저 저장하며, AltGr 입력 중에는 보드 묶기 단축키가 동작하지 않고, 보드가 100%일 때 Ctrl+0은 화면 크기를 초기화합니다."
+  },
+  {
     "version": "0.74.0",
     "date": "2026-12-06",
     "en": "Recent changes: a new Recent view (sidebar, View menu, command palette) lists notes by the day they were last changed, newest first, with a \"new\" badge for notes created that day. It can also show archived notes and the trash (with Restore), each note has a History button, and it updates as you edit.",

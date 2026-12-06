@@ -5,6 +5,8 @@ import { MetadataEditError, isStorageError } from "@postapad/core";
 export type WriteResult = "ok" | "stale" | "conflict" | "read-only" | "failed";
 
 export interface WriteDeps {
+  /** Saves what an open editor still holds before the note is read (optional: the roll-up views pass it). */
+  flush?(id: string): Promise<void>;
   getText(id: string): Promise<{ text: string; rev: string }>;
   saveText(id: string, text: string, expectedRev: string): Promise<string>;
 }
@@ -17,6 +19,7 @@ export async function writeBack(
 ): Promise<WriteResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      await deps.flush?.(id);
       const { text, rev } = await deps.getText(id);
       const next = plan(text);
       if (next === null) return "stale";
@@ -26,7 +29,8 @@ export async function writeBack(
       if (err instanceof MetadataEditError) return "read-only";
       if (isStorageError(err, "conflict")) continue;
       if (isStorageError(err, "not-found")) return "stale";
-      if (isStorageError(err, "read-only")) return "read-only";
+      if (isStorageError(err, "read-only") || isStorageError(err, "unavailable"))
+        return "read-only";
       return "failed";
     }
   }

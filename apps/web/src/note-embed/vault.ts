@@ -57,7 +57,11 @@ const blockEmbedIds = (body: string): string[] =>
  * Reads the notes embedded, directly or through other notes, in `rootBody` and builds a vault with them and `root`.
  * `root` is the note the text belongs to (its body is the text given, not the stored one).
  */
-export async function loadVault(root: FlattenNote, rootBody: string): Promise<LoadedVault> {
+export async function loadVault(
+  root: FlattenNote,
+  rootBody: string,
+  mapBody?: (id: string, body: string) => string,
+): Promise<LoadedVault> {
   const notes = new Map<string, FlattenNote>();
   const deps = new Map<string, string>();
   notes.set(root.id === null ? root.key : root.id.toUpperCase(), root);
@@ -77,7 +81,8 @@ export async function loadVault(root: FlattenNote, rootBody: string): Promise<Lo
         const text = await textOf(id, entry.rev);
         const code = codeModeOf(text);
         const embedded = splitNoteSource(text).body;
-        notes.set(id, { key: id, id: id as Ulid, trashed: false, code, body: embedded });
+        const shown = code === false && mapBody ? mapBody(id, embedded) : embedded;
+        notes.set(id, { key: id, id: id as Ulid, trashed: false, code, body: shown });
         if (code === false) next.push(embedded);
       }
     }
@@ -90,7 +95,8 @@ export async function loadVault(root: FlattenNote, rootBody: string): Promise<Lo
 export async function flattenWithNotes(
   root: FlattenNote,
   body: string,
+  mapBody?: (id: string, body: string) => string,
 ): Promise<FlattenResult & { deps: ReadonlyMap<string, string> }> {
-  const { vault, deps } = await loadVault({ ...root, body }, body);
+  const { vault, deps } = await loadVault({ ...root, body }, body, mapBody);
   return { ...flattenNote(root.key, vault), deps };
 }

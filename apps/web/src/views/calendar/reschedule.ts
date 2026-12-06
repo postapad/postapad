@@ -1,15 +1,14 @@
 // Moving an entry of the calendar to another day: the pure plan (the new note text) and the write with an undo.
 import {
-  applyChanges,
   findDatedLines,
   formatDateTime,
   instantOf,
   parseNote,
-  setLineDateChanges,
+  setNoteLineDate,
   splitNoteSource,
   updateMetadata,
 } from "@postapad/core";
-import { getText, saveText } from "../store";
+import { noteWriteDeps } from "../store";
 import { writeBack, type WriteResult } from "../writeback";
 import type { DateEntry } from "./model";
 
@@ -54,10 +53,9 @@ export function planSetEntryTime(
   const dated = findDatedLines(body).find((d) => d.line === entry.line);
   const mark = entry.which === "due" ? dated?.due : dated?.start;
   if (!mark?.valid || mark.time !== from) return null;
-  const changes = setLineDateChanges(body, entry.line, entry.which, to, labelNames);
-  if (changes.length !== 1) return null;
-  const head = text.slice(0, text.length - body.length);
-  return head + applyChanges(body, changes);
+  // Throws MetadataEditError for a read-only note (never rewritten); a code note has no date marks.
+  const next = setNoteLineDate(text, entry.line, entry.which, to, labelNames);
+  return next === text ? null : next;
 }
 
 /** Writes `to` as the date of `entry` (read as `from`) to its note, guarded by the note's revision. */
@@ -68,7 +66,7 @@ export async function setEntryTime(
   labelNames: readonly string[],
 ): Promise<WriteResult> {
   const stamp = formatDateTime(new Date());
-  return writeBack({ getText, saveText }, entry.noteId, (text) =>
+  return writeBack(noteWriteDeps, entry.noteId, (text) =>
     planSetEntryTime(text, entry, from, to, labelNames, stamp),
   );
 }

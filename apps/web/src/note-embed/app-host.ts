@@ -10,7 +10,7 @@ import { resolveLink } from "../notes";
 import { showToast } from "../shell/toast";
 import { stampNow } from "../labels/stamp";
 import type { WriteResult } from "../views/writeback";
-import { toggleEmbedItem } from "./toggle";
+import { markOrigins, stripOrigins, toggleEmbedItem } from "./toggle";
 import { flattenWithNotes, signatureOf } from "./vault";
 
 /** The text to show when a toggle did not reach the note (null for success). */
@@ -71,15 +71,26 @@ export const appNoteEmbedHost: NoteEmbedHost = {
     // A tab that may not write (another tab holds the notes) and a read-only target refuse before anything is read.
     if (!canWrite() || (target && getEntry(target.id)?.readOnly === true))
       return embedWriteMessage("read-only");
-    const ids = [...content.deps.keys()].filter(
-      (id) => id !== target?.id && getEntry(id)?.trashedAt === null,
+    const labelNames = getLabelDefs().map((l) => l.name);
+    // Flatten again with an origin mark on every item line; it must draw exactly what the box shows.
+    const rootId = selectedId();
+    const flat = await flattenWithNotes(
+      {
+        key: rootId ?? "\u0000root",
+        id: (rootId ?? null) as Ulid | null,
+        trashed: false,
+        code: false,
+        body: source,
+      },
+      source,
+      (id, body) => markOrigins(id, body, labelNames),
     );
+    if (stripOrigins(flat.text) !== content.markdown) return embedWriteMessage("stale");
     const result = await toggleEmbedItem({
       kind,
       ordinal,
-      flatText: content.markdown,
-      candidates: target ? [target.id, ...ids] : ids,
-      labelNames: getLabelDefs().map((l) => l.name),
+      markedText: flat.text,
+      labelNames,
       at: stampNow(),
     });
     return embedWriteMessage(result);

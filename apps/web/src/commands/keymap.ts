@@ -12,6 +12,7 @@ export interface KeyLike {
   metaKey: boolean;
   isComposing?: boolean;
   keyCode?: number;
+  getModifierState?(key: string): boolean;
 }
 
 export interface ParsedShortcut {
@@ -180,6 +181,8 @@ export function resolveBinding(
   ctx: DispatchContext,
 ): KeyBinding | null {
   if (ctx.composition.shouldIgnore(e)) return null;
+  // AltGr arrives as Ctrl+Alt on Windows and types a character on many layouts: never a shortcut.
+  if (e.ctrlKey && e.altKey && e.getModifierState?.("AltGraph") === true) return null;
   const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
   for (const b of bindings) {
     if (ctx.phase === "capture" ? !b.capture : b.capture) continue;

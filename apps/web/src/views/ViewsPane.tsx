@@ -23,9 +23,8 @@ import {
   getResolvedOrder,
   setResolvedOrder,
   getRollup,
-  getText,
+  noteWriteDeps,
   openView,
-  saveText,
   setHideResolved,
   subscribeHideResolved,
   subscribeRollup,
@@ -370,7 +369,7 @@ export function ViewsPane() {
   if (kind === null) return null;
 
   const run = (plan: (text: string) => string | null, id: string): void => {
-    void writeBack({ getText, saveText }, id, plan).then((r) => setMsg(messageFor(r)));
+    void writeBack(noteWriteDeps, id, plan).then((r) => setMsg(messageFor(r)));
   };
   const { notes, pending } = getRollup();
 

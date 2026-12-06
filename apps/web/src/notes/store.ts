@@ -414,7 +414,7 @@ export async function getText(id: string): Promise<{ text: string; rev: string }
 export async function saveText(id: string, text: string, expectedRev?: string): Promise<string> {
   const rev = expectedRev ?? entries.get(id.toUpperCase())?.rev;
   if (rev === undefined) throw new StorageError("not-found", "note is not in the index");
-  const sum = await getBackend().write(id, text, { expectedRev: rev });
+  const sum = await writableBackend().write(id, text, { expectedRev: rev });
   await refreshOne(sum.id); // the new rev is known when this resolves
   return sum.rev;
 }
