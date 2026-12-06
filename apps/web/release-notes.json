@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.69.1",
+    "date": "2026-12-06",
+    "en": "Random note in the Notes menu (and the command palette) opens a random note that is not in the trash or archived and is not the one open now. Above the editor, the note's group path is shown as clickable segments; a click opens that group in the sidebar.",
+    "ko": "노트 메뉴(및 명령 팔레트)의 '무작위 노트'는 휴지통이나 보관함에 없고 지금 열린 노트가 아닌 노트를 무작위로 엽니다. 편집기 위에는 노트가 속한 그룹 경로가 누를 수 있는 구간으로 표시되며, 구간을 누르면 사이드바에서 그 그룹이 열립니다."
+  },
+  {
     "version": "0.69.0",
     "date": "2026-12-06",
     "en": "Board: a sticker can be linked to another from the keyboard (sticker menu, Connect sticker to…), Ctrl+Alt+G groups and Ctrl+Alt+Shift+G ungroups the selected stickers (also in the sticker menu and the shortcut list), Ctrl+wheel or a trackpad pinch zooms the board around the pointer and Ctrl+0 resets it, the board stays open across a reload, and the sticker menu works with the arrow keys and Escape returns to the sticker. Label colours change in a sticker you are editing as soon as you change them.",

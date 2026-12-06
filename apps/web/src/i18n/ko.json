@@ -751,5 +751,9 @@
   "board.connect.title": "다른 스티커에 연결",
   "cmd.board.connect": "스티커 연결…",
   "cmd.board.connect.desc": "선택한 스티커의 노트에서 다른 스티커의 노트로 가는 링크를 추가합니다",
-  "cmd.board.zoomReset": "보드 배율 초기화 (보드에 포커스가 있을 때)"
+  "cmd.board.zoomReset": "보드 배율 초기화 (보드에 포커스가 있을 때)",
+  "cmd.notes.random": "무작위 노트",
+  "crumb.label": "노트 그룹",
+  "crumb.open": "사이드바에서 {group} 보기",
+  "toast.randomNone": "열 수 있는 다른 노트가 없습니다."
 }

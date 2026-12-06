@@ -7,15 +7,19 @@ import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
 import { showToast } from "../shell/toast";
 import {
+  allEntries,
   archiveNote,
   canWrite,
   createNote,
+  openNote,
   restoreNote,
   selectedEntry,
+  selectedId,
   setPinned,
   trashNote,
   unarchiveNote,
 } from "./store";
+import { cryptoRandom, pickRandom, randomCandidates } from "./random";
 
 export const NOTES_MENU = "notes";
 
@@ -182,8 +186,20 @@ export function registerNoteCommands(): void {
     enabled: () => live() && !selectedEntry()!.readOnly,
   });
 
+  registerCommand({
+    id: "notes.random",
+    title: () => t("cmd.notes.random", "Random note"),
+    run: async () => {
+      const pick = pickRandom(randomCandidates(allEntries(), selectedId()), cryptoRandom);
+      if (pick) await openNote(pick.id);
+      else showToast(t("toast.randomNone", "No other note to open."));
+    },
+  });
+
   registerMenuItems("file", ["file.newNote", "file.save"]);
   registerMenuItems(NOTES_MENU, [
+    "notes.random",
+    "-",
     "note.pin",
     "note.archive",
     "note.unarchive",

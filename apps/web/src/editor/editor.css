@@ -528,3 +528,46 @@
 .code-badge-text {
   font-family: var(--font-mono);
 }
+.editor-crumbs {
+  min-width: 0;
+  padding: 0 var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.editor-crumbs ol {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  justify-content: flex-end; /* a long path overflows on the left, so the last segment stays visible */
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+.editor-crumbs li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.editor-crumbs-sep {
+  padding: 0 var(--space-1);
+}
+.editor-crumb {
+  min-width: 0;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.editor-crumb:hover {
+  color: var(--text);
+  text-decoration: underline;
+}

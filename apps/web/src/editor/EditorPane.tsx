@@ -13,6 +13,7 @@ import { EditorBanners } from "./EditorBanners";
 import { LinkStrip } from "../embeds/LinkStrip";
 import { RevisionNotices } from "../revisions";
 import { BackToBoard } from "../board";
+import { Breadcrumb } from "./Breadcrumb";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
@@ -210,6 +211,7 @@ export function EditorPane() {
       <BackToBoard />
       <EditorBanners binding={binding} />
       <RevisionNotices />
+      <Breadcrumb />
       <div
         class="editor-toolbar"
         role="toolbar"
