@@ -5,7 +5,7 @@ import {
   type ElectronApplication,
   type Page,
 } from "@playwright/test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -19,6 +19,7 @@ const editor = (page: Page) => page.locator(".editor-host .cm-content");
 async function launch(
   userData: string,
   vault: string | null,
+  extraArgs: string[] = [],
 ): Promise<{ app: ElectronApplication; page: Page; errors: string[] }> {
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),
@@ -26,7 +27,7 @@ async function launch(
   };
   if (vault) env.POSTAPAD_VAULT = vault;
   else delete env.POSTAPAD_VAULT;
-  const app = await electron.launch({ args: [appDir], env });
+  const app = await electron.launch({ args: [appDir, ...extraArgs], env });
   const page = await app.firstWindow();
   const errors: string[] = [];
   page.on("console", (m) => {
@@ -91,6 +92,32 @@ test.describe("with a vault folder", () => {
       .toEqual([expect.stringMatching(/from outside and more/)]);
   });
 
+  test("a file deleted by another program stays deleted and the typed text is kept", async () => {
+    const [name] = mdFiles(vault);
+    const file = join(vault, name!);
+    // Wait until everything typed so far is stored, so the delete cannot land in the middle of a save.
+    await expect
+      .poll(() => readFileSync(file, "utf8"), { timeout: 15_000 })
+      .toContain("from outside and more");
+    await page.waitForTimeout(1500);
+    await editor(page).click();
+    await page.keyboard.press("Control+End");
+    // Another program deletes the file, and the user keeps typing: the next save must not bring it back.
+    unlinkSync(file);
+    await page.keyboard.type(" unsaved tail", { delay: 20 });
+    await expect(page.getByTestId("banner-missing")).toBeVisible({ timeout: 15_000 });
+    await expect(editor(page)).toContainText("from outside and more");
+    // Give any wrongly retried save time to land: the file must not come back.
+    await page.waitForTimeout(3000);
+    expect(mdFiles(vault)).toEqual([]);
+    await page.getByTestId("missing-save-as-note").click();
+    await expect
+      .poll(() => mdFiles(vault).map((f) => readFileSync(join(vault, f), "utf8")), {
+        timeout: 15_000,
+      })
+      .toEqual([expect.stringContaining("from outside and more")]);
+  });
+
   test("File menu offers the vault entries and Help checks the installer (off in a dev build)", async () => {
     await page.getByRole("menuitem", { name: "File", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Open vault folder…" })).toBeVisible();
@@ -133,12 +160,38 @@ test("first run without a vault shows the vault screen", async () => {
     await expect(page.getByTestId("new-note")).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
-    // With no vault open a normal close does not finish; leave the process directly.
-    await app.evaluate(({ app: a }) => a.exit(0)).catch(() => undefined);
-    try {
-      rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 });
-    } catch {
-      /* the exiting process may still hold its log file; the OS temp folder is cleaned later */
-    }
+    await app.close();
+    rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
+test("a markdown file handed to the app from outside the vault is offered as an import", async () => {
+  const userData = mkdtempSync(join(tmpdir(), "postapad-e2e-ud-"));
+  const vault = mkdtempSync(join(tmpdir(), "postapad-e2e-notes-"));
+  const outside = mkdtempSync(join(tmpdir(), "postapad-e2e-outside-"));
+  const original = "# Opened from outside\n\nBody text 한글\n";
+  const file = join(outside, "from-outside.md");
+  writeFileSync(file, original);
+  const { app, page, errors } = await launch(userData, vault, [file]);
+  try {
+    await expect(page.getByTestId("new-note")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("toast")).toContainText("Import as a new note", {
+      timeout: 30_000,
+    });
+    expect(mdFiles(vault)).toEqual([]);
+    await page.getByTestId("toast-action").click();
+    await expect
+      .poll(() => mdFiles(vault).map((f) => readFileSync(join(vault, f), "utf8")), {
+        timeout: 15_000,
+      })
+      .toEqual([expect.stringContaining("Body text 한글")]);
+    // The original is only read, never written.
+    expect(readFileSync(file, "utf8")).toBe(original);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+    rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    rmSync(vault, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    rmSync(outside, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

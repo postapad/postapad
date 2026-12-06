@@ -594,6 +594,46 @@ fn external_change_is_detected_and_kept() {
 }
 
 #[test]
+fn write_after_external_delete_fails_and_never_recreates_the_file() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v.create(&mut ev(), &note(1, "N", "mine"), "").unwrap();
+    fs::remove_file(t.path().join("N.md")).unwrap();
+    let r = v.write(&mut ev(), &id(1), &note(1, "N", "my edit"), &s.rev);
+    assert!(matches!(code(r), ErrorCode::NotFound | ErrorCode::Conflict));
+    assert!(
+        !t.path().join("N.md").exists(),
+        "the deleted file stays deleted"
+    );
+    assert!(!t.path().join("N.md").exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn write_while_a_delete_is_pending_never_recreates_the_file() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v.create(&mut ev(), &note(1, "N", "mine"), "").unwrap();
+    let file = t.path().join("N.md");
+    // Another program still has the file open when it is deleted: the name stays until the handle closes.
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(7)
+        .open(&file)
+        .unwrap();
+    fs::remove_file(&file).unwrap();
+    let closer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(held);
+    });
+    let r = v.write(&mut ev(), &id(1), &note(1, "N", "my edit"), &s.rev);
+    closer.join().unwrap();
+    assert!(r.is_err(), "the write must fail");
+    assert!(!t.path().join("N.md").exists());
+}
+
+#[test]
 fn replace_atomic_refuses_when_the_target_changed() {
     let t = Temp::new();
     let target = t.path().join("f.md");

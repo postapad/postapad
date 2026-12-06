@@ -324,7 +324,9 @@ function start(): void {
     e.preventDefault();
     void boundary.shutdown().finally(() => {
       sidecarStopped = true;
-      app.quit();
+      // Quit again only after this event's dispatch has returned: when there was nothing to stop the
+      // promise settles inside the dispatch, and a quit requested there is ignored (the app never exits).
+      setImmediate(() => app.quit());
     });
   });
 }
