@@ -6,6 +6,7 @@ import { useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { canWrite, setQuery } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
+import { showToast } from "../shell/toast";
 import { FormDialog } from "../sidebar/dialogs";
 import { mergeTopics, notesWithTopic, topicsInUse } from "./topics";
 import "./topics.css";
@@ -55,6 +56,12 @@ export function TopicChips() {
             }),
           );
         } else close();
+        if (r.merged > 0)
+          showToast(t("topics.merge.done", "Merged topics in {n} notes.", { n: r.merged }), {
+            label: t("toast.undo", "Undo"),
+            run: () =>
+              void r.undo().catch((err: unknown) => console.warn("topic undo failed", err)),
+          });
       },
       (err: unknown) => {
         console.warn("topic merge failed", err);

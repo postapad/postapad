@@ -127,7 +127,13 @@ test("a waiting release shows the update dialog and Reload now saves first, then
   // Help > Check for updates with nothing new says so.
   await page.getByTestId("menu-help").click();
   await page.getByTestId("cmd-help.checkUpdates").click();
-  await expect(page.getByTestId("update-status")).toContainText(`latest version (${current})`);
+  // The up-to-date dialog has the same shape as one with an update: version, notes of this version, check button.
+  await expect(page.getByTestId("update-status")).toContainText("You're up to date");
+  await expect(page.getByTestId("update-versions")).toHaveText(`Version ${current}`);
+  await expect(page.getByTestId("update-notes")).toBeVisible();
+  await expect(page.getByTestId("update-check")).toBeEnabled();
+  await page.getByTestId("update-check").click();
+  await expect(page.getByTestId("update-status")).toContainText("You're up to date");
   await page.getByRole("button", { name: "Close" }).click();
 
   proxy.setNewRelease();
@@ -276,7 +282,7 @@ test("a release the page already runs is taken over without offering it", async 
   proxy.setNewRelease({ version: current! });
   await page.getByTestId("menu-help").click();
   await page.getByTestId("cmd-help.checkUpdates").click();
-  await expect(page.getByTestId("update-status")).toContainText(`latest version (${current})`, {
+  await expect(page.getByTestId("update-status")).toContainText("You're up to date", {
     timeout: 30_000,
   });
   await expect

@@ -47,6 +47,11 @@ export interface MergeResult {
   merged: number;
   /** Notes that could not be rewritten (read-only, newer version, changed meanwhile); left as they were. */
   failed: string[];
+  /**
+   * Puts the merged notes back to their previous topics. A note whose topics were changed again since the merge
+   * is left alone. Resolves to the number of notes restored.
+   */
+  undo: () => Promise<number>;
 }
 
 /**
@@ -54,7 +59,29 @@ export interface MergeResult {
  * is read fresh and saved with patchMetadata; one that cannot be saved is reported and left unchanged.
  */
 export async function mergeTopics(from: string, to: string): Promise<MergeResult> {
-  const result: MergeResult = { merged: 0, failed: [] };
+  const changes: { id: string; before: string[]; after: string[] }[] = [];
+  const result: MergeResult = {
+    merged: 0,
+    failed: [],
+    undo: async () => {
+      let restored = 0;
+      await runBulk(async () => {
+        for (const c of changes) {
+          try {
+            const rec = await readNote(c.id);
+            if (!rec) continue;
+            const now = parseNote(rec.text).metadata.known.topics ?? [];
+            if (now.length !== c.after.length || now.some((x, i) => x !== c.after[i])) continue;
+            await patchMetadata(c.id, { topics: c.before });
+            restored++;
+          } catch (err) {
+            console.warn("topic merge undo: a note was not written", err);
+          }
+        }
+      });
+      return restored;
+    },
+  };
   const fromKey = topicKey(from);
   if (fromKey === "" || topicKey(to) === "" || fromKey === topicKey(to)) return result;
   const ids = notesWithTopic(from).map((e) => e.id);
@@ -65,7 +92,9 @@ export async function mergeTopics(from: string, to: string): Promise<MergeResult
         if (!rec) continue;
         const topics = parseNote(rec.text).metadata.known.topics ?? [];
         if (!topics.some((t) => topicKey(t) === fromKey)) continue;
-        await patchMetadata(id, { topics: mergeTopicInList(topics, from, to) });
+        const after = mergeTopicInList(topics, from, to);
+        await patchMetadata(id, { topics: after });
+        changes.push({ id, before: [...topics], after });
         result.merged++;
       } catch (err) {
         console.warn("topic merge: a note was not written", err);

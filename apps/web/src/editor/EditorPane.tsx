@@ -278,7 +278,14 @@ export function EditorPane() {
         </button>
       </div>
       {codeNote && (
-        <div class="code-badge" data-testid="code-badge">
+        <div
+          class="code-badge"
+          data-testid="code-badge"
+          title={t(
+            "cmd.note.code.desc",
+            "Treat the whole note as source code: monospace, no Markdown, no labels or links",
+          )}
+        >
           <span class="code-badge-text">
             {t("editor.code.badge", "Code note · {language}", {
               language: codeLanguageName(codeLang),

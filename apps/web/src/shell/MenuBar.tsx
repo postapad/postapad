@@ -153,6 +153,7 @@ export function MenuBar() {
                       aria-disabled={enabled ? undefined : "true"}
                       aria-keyshortcuts={specs[0] ? formatShortcut(specs[0], mac) : undefined}
                       class="menu-item"
+                      title={c.description?.()}
                       data-testid={`cmd-${c.id}`}
                       tabIndex={-1}
                       onClick={() => enabled && activate(c, m.id)}

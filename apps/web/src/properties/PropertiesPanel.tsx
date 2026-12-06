@@ -180,6 +180,10 @@ export function PropertiesPanel() {
           data-testid={fid}
           value={selected}
           disabled={off}
+          title={t(
+            "properties.code.desc",
+            "Treat the whole note as source code: monospace, no Markdown, no labels or links",
+          )}
           aria-describedby="prop-code-desc"
           onChange={(e) => save(key, e.currentTarget.value)}
         >

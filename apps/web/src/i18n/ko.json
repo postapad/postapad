@@ -410,7 +410,6 @@
   "split.split": "나누기",
   "update.badge": "업데이트 가능",
   "update.checking": "업데이트를 확인하는 중…",
-  "update.current": "최신 버전({current})을 사용 중입니다.",
   "update.flush": "노트를 먼저 저장한 뒤 새 버전으로 페이지를 다시 불러옵니다.",
   "update.later": "나중에",
   "update.notes": "바뀐 내용",
@@ -621,5 +620,10 @@
   "views.attachments": "첨부 파일",
   "views.sort.newest": "해결 날짜, 최신순",
   "views.sort.oldest": "해결 날짜, 오래된 순",
-  "views.sort.resolved": "해결됨"
+  "views.sort.resolved": "해결됨",
+  "toast.newNoteChord": "팁: 브라우저 탭에서는 Ctrl+N이 새 창에 쓰입니다. 새 노트는 {chord}를 누르거나, 앱으로 설치해 Ctrl+N을 쓰세요.",
+  "topics.merge.done": "{n}개 노트의 주제를 합쳤습니다.",
+  "update.notesCurrent": "이 버전의 릴리스 노트",
+  "update.upToDate": "최신 버전입니다.",
+  "update.version": "버전 {current}"
 }

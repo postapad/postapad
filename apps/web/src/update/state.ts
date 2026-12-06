@@ -19,10 +19,19 @@ export interface UpdateState {
   next: string;
   /** Notes of the versions in between, newest first. */
   notes: ReleaseNote[];
+  /** Release notes of the running version (empty when unknown), shown while there is nothing newer. */
+  currentNotes: ReleaseNote[];
   dialogOpen: boolean;
 }
 
-let state: UpdateState = { phase: "idle", current: "", next: "", notes: [], dialogOpen: false };
+let state: UpdateState = {
+  phase: "idle",
+  current: "",
+  next: "",
+  notes: [],
+  currentNotes: [],
+  dialogOpen: false,
+};
 const listeners = new Set<() => void>();
 
 export const getUpdateState = (): UpdateState => state;

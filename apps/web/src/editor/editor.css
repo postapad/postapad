@@ -386,9 +386,6 @@
   border: 0;
   border-top: 1px solid var(--border-strong);
 }
-.cm-full .cm-full-blank {
-  line-height: 0.7;
-}
 .cm-full .cm-full-image {
   display: inline-block;
   padding: 0 0.5em;

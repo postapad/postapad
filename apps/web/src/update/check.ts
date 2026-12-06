@@ -134,6 +134,18 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
   });
 }
 
+/** Reads the notes of the running version from the active worker's release.json (same origin, no network). */
+export async function loadCurrentNotes(): Promise<void> {
+  const ctl = maybe(navigator).serviceWorker?.controller;
+  const current = readCurrentVersion();
+  if (!ctl || !current) return;
+  const info = parseReleaseInfo(await askRelease(ctl));
+  if (!info) return;
+  setUpdateState({
+    currentNotes: info.notes.filter((n) => compareVersions(n.version, current) === 0),
+  });
+}
+
 /** Help > Check for updates: asks the server now and opens the dialog with the answer. */
 export async function checkForUpdates(): Promise<void> {
   const s = getUpdateState();
@@ -141,6 +153,8 @@ export async function checkForUpdates(): Promise<void> {
     setUpdateState({ dialogOpen: true });
     return;
   }
+  setUpdateState({ current: readCurrentVersion() });
+  void loadCurrentNotes();
   const reg = registration;
   if (!reg) {
     setUpdateState({ phase: "unsupported", current: readCurrentVersion(), dialogOpen: true });
@@ -221,4 +235,5 @@ export function closeUpdateDialog(): void {
 
 export function openUpdateDialog(): void {
   setUpdateState({ dialogOpen: true });
+  void loadCurrentNotes();
 }

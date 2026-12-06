@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.63.0",
+    "date": "2026-12-06",
+    "en": "The update dialog now looks the same whether or not an update exists: it shows the version you run, the release notes of that version, a \"You're up to date\" line and a Check for updates button. In WYSIWYG view an empty line (made with Enter) is now as tall as a text line. In a browser tab, where Ctrl+N belongs to the browser, the first New note shows a one-time tip that Alt+N (Ctrl+Option+N on a Mac) creates a note; installed app windows keep Ctrl+N. Merge topics now offers Undo, and the code note explanation (what a code note is) also appears as a tooltip on its menu item, command palette row, properties picker and badge.",
+    "ko": "업데이트 창이 새 버전이 있든 없든 같은 모양으로 보입니다. 사용 중인 버전, 그 버전의 릴리스 노트, \"최신 버전입니다\" 안내와 업데이트 확인 버튼이 표시됩니다. WYSIWYG 보기에서 Enter로 만든 빈 줄의 높이가 글이 있는 줄과 같아졌습니다. Ctrl+N을 브라우저가 쓰는 탭에서는 처음 새 노트를 만들 때 Alt+N(Mac에서는 Ctrl+Option+N)으로 노트를 만들 수 있다는 안내가 한 번 나타나며, 설치한 앱 창에서는 Ctrl+N을 그대로 씁니다. 주제 합치기에 되돌리기가 생겼고, 코드 노트가 무엇인지 설명하는 문구가 메뉴 항목, 명령 팔레트 행, 속성 선택 상자, 배지의 툴팁으로도 나타납니다."
+  },
+  {
     "version": "0.62.0",
     "date": "2026-12-06",
     "en": "The time a checkbox was checked or a label was resolved now shows as a small chip (for example \"✓ 2026-12-06 14:03\") in the Formatted and Full views instead of raw text; put the caret next to it to see and edit the text. In the Labels and Checkboxes views the Resolved date is a column at the right, and clicking its heading sorts newest first or oldest first (items without a time stay last).",

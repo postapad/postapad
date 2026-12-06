@@ -28,7 +28,12 @@ export function CommandPalette() {
         ? rankItems(
             listCommands()
               .filter((c) => c.id !== PALETTE_COMMAND && isEnabled(c))
-              .map((c) => ({ id: c.id, title: c.title(), specs: shortcutSpecs(c) })),
+              .map((c) => ({
+                id: c.id,
+                title: c.title(),
+                desc: c.description?.(),
+                specs: shortcutSpecs(c),
+              })),
             query,
             readUsage(),
           )
@@ -140,6 +145,7 @@ export function CommandPalette() {
                   class="palette-item"
                   data-testid="palette-item"
                   data-command={it.id}
+                  title={it.desc}
                   aria-selected={i === active}
                   onMouseMove={() => i !== active && setActive(i)}
                   onClick={() => finish(it.id)}

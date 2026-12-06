@@ -89,6 +89,28 @@ export async function unarchiveWithUndo(id: string): Promise<void> {
   });
 }
 
+const NEW_NOTE_HINT_KEY = "postapad:hint:new-note-chord";
+
+/** In a browser tab Ctrl+N belongs to the browser: say once which chord creates a note instead. */
+function hintNewNoteChord(): void {
+  if (isAppWindow()) return;
+  try {
+    if (localStorage.getItem(NEW_NOTE_HINT_KEY)) return;
+    localStorage.setItem(NEW_NOTE_HINT_KEY, "1");
+  } catch {
+    return; // storage unavailable: no hint rather than one on every note
+  }
+  showToast(
+    t(
+      "toast.newNoteChord",
+      "Tip: a browser tab keeps Ctrl+N for a new window. Press {chord} to create a note, or install the app to use Ctrl+N.",
+      { chord: isMac() ? "Ctrl+Option+N" : "Alt+N" },
+    ),
+    undefined,
+    9000,
+  );
+}
+
 export function registerNoteCommands(): void {
   registerMenu({ id: NOTES_MENU, title: () => t("menu.notes", "Notes"), order: 25 });
 
@@ -100,6 +122,7 @@ export function registerNoteCommands(): void {
     shortcut: isAppWindow() ? "Mod+N" : isMac() ? "Ctrl+Alt+N" : "Alt+N",
     run: async () => {
       focusEditorWhenReady(await createNote());
+      hintNewNoteChord();
     },
     enabled: canWrite,
   });

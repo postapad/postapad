@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
-import { applyUpdate, closeUpdateDialog, openUpdateDialog } from "./check";
+import { applyUpdate, checkForUpdates, closeUpdateDialog, openUpdateDialog } from "./check";
 import { useUpdateState } from "./state";
 import "./update.css";
 
@@ -35,6 +35,7 @@ export function UpdateDialog() {
 
   const lang = getLang();
   const available = s.phase === "available" || s.phase === "applying";
+  const shown = available ? s.notes : s.currentNotes;
   const versions = (v: string) => v || t("update.unknown", "unknown");
   return (
     <dialog
@@ -47,44 +48,55 @@ export function UpdateDialog() {
       {s.dialogOpen && (
         <div class="dialog-body">
           <h2 id="update-title">{t("update.title", "Update")}</h2>
-          {available ? (
-            <>
-              <p data-testid="update-versions">
-                {t("update.versions", "Version {current} → {next}", {
+          <p data-testid="update-versions">
+            {available
+              ? t("update.versions", "Version {current} → {next}", {
                   current: versions(s.current),
                   next: versions(s.next),
-                })}
-              </p>
-              {s.notes.length > 0 && (
-                <div class="update-notes" data-testid="update-notes">
-                  <h3>{t("update.notes", "What is new")}</h3>
-                  {s.notes.map((n) => (
-                    <section key={n.version}>
-                      <h4>{n.version}</h4>
-                      <p>{lang === "ko" ? n.ko : n.en}</p>
-                    </section>
-                  ))}
-                </div>
-              )}
-              <p class="dialog-note">
-                {t(
-                  "update.flush",
-                  "Your notes are saved first. The page then reloads with the new version.",
-                )}
-              </p>
-            </>
-          ) : (
-            <p data-testid="update-status">
+                })
+              : t("update.version", "Version {current}", { current: versions(s.current) })}
+          </p>
+          {!available && (
+            <p class="update-state" data-testid="update-status">
               {s.phase === "checking"
                 ? t("update.checking", "Checking for updates…")
                 : s.phase === "unsupported"
                   ? t("update.unsupported", "Updates are not available in this browser session.")
-                  : t("update.current", "You are on the latest version ({current}).", {
-                      current: versions(s.current),
-                    })}
+                  : t("update.upToDate", "You're up to date.")}
+            </p>
+          )}
+          {shown.length > 0 && (
+            <div class="update-notes" data-testid="update-notes">
+              <h3>
+                {available
+                  ? t("update.notes", "What is new")
+                  : t("update.notesCurrent", "Release notes of this version")}
+              </h3>
+              {shown.map((n) => (
+                <section key={n.version}>
+                  <h4>{n.version}</h4>
+                  <p>{lang === "ko" ? n.ko : n.en}</p>
+                </section>
+              ))}
+            </div>
+          )}
+          {available && (
+            <p class="dialog-note">
+              {t(
+                "update.flush",
+                "Your notes are saved first. The page then reloads with the new version.",
+              )}
             </p>
           )}
           <div class="dialog-actions">
+            <button
+              type="button"
+              data-testid="update-check"
+              disabled={s.phase === "checking" || available}
+              onClick={() => void checkForUpdates()}
+            >
+              {t("cmd.help.checkUpdates", "Check for updates")}
+            </button>
             {available ? (
               <>
                 <button type="button" onClick={closeUpdateDialog} disabled={s.phase === "applying"}>
