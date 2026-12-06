@@ -1875,6 +1875,43 @@ test(
   },
 );
 
+test(
+  "revisions",
+  "an invalid retention policy is rejected before anything is saved",
+  async ({ backend }) => {
+    if (!backend.capabilities.revisions) return;
+    const { id, summary } = await createNote(backend, "0\n");
+    const rev = (await backend.write(id, noteText(id, "1\n"), { expectedRev: summary.rev })).rev;
+    const before = (await backend.listRevisions(id)).revisions.length;
+    const bad: unknown[] = [
+      { keepAllDays: -1, dailyDays: 90, cap: 3 },
+      { keepAllDays: 7, dailyDays: 1.5, cap: 3 },
+      { keepAllDays: 7, dailyDays: 90, cap: "3" },
+      { keepAllDays: 7, dailyDays: 90, cap: 4_294_967_296 },
+      { keepAllDays: 7, dailyDays: 90 },
+      { keepAllDays: 7, dailyDays: 90, cap: 3, extra: 1 },
+      [],
+    ];
+    for (const retention of bad) {
+      await rejects(
+        backend.saveRevision(id, { retention } as never),
+        "invalid-input",
+        `saveRevision with ${show(JSON.stringify(retention))}`,
+      );
+    }
+    await rejects(
+      backend.restoreRevision(id, "r", { expectedRev: rev, retention: bad[0] } as never),
+      "invalid-input",
+      "restoreRevision with a bad policy",
+    );
+    same(
+      (await backend.listRevisions(id)).revisions.length,
+      before,
+      "a rejected call saves nothing",
+    );
+  },
+);
+
 test("revisions", "retention caps revisions and reports every removal", async ({ backend }) => {
   if (!backend.capabilities.revisions) return;
   const { id, summary } = await createNote(backend, "0\n");

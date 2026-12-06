@@ -108,6 +108,31 @@ describe("sidecar host", () => {
     await r.host.stop();
   });
 
+  it("a progress frame of a long call re-arms the liveness clock", async () => {
+    const run = async (progress: boolean): Promise<unknown> => {
+      let clock = 1_000_000;
+      const r = rig({ ...(progress ? { FAKE_VERIFY_PROGRESS: "1" } : {}) });
+      (r.host as unknown as { now: () => number }).now = () => clock;
+      await r.host.start("/v", false);
+      await r.host.open(1);
+      r.host.request(1, { id: 9, method: "verify", params: {} });
+      if (progress) {
+        clock += 59_000;
+        await r.waitFor(1, (f) => f.t === "progress");
+        clock += 59_000;
+      } else {
+        clock += 118_000;
+      }
+      r.host.checkLiveness();
+      const pinged = (r.host as unknown as { pingSentAt: number | null }).pingSentAt;
+      await r.host.stop();
+      return pinged;
+    };
+    // Silent for two minutes: the host pings. With a progress frame 59 s ago it does not.
+    expect(await run(false)).not.toBeNull();
+    expect(await run(true)).toBeNull();
+  });
+
   it("rejects bad requests in main without reaching the sidecar", async () => {
     const r = rig();
     await r.host.start("/v", false);

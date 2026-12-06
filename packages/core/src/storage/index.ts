@@ -10,6 +10,7 @@ export {
   MAX_NAME_BYTES,
   checkBlobName,
   checkGroupPath,
+  checkRetention,
   checkRevisionId,
   checkText,
   checkVaultFileName,

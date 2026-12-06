@@ -1700,6 +1700,52 @@ fn slow_walk_still_reports_liveness_before_the_total_is_known() {
 }
 
 #[test]
+fn slow_verify_reports_periodic_progress() {
+    use std::time::Duration;
+    let t = Temp::new();
+    for n in 1..=20 {
+        old_note(&t, n, "body");
+    }
+    for g in ["a", "b", "c"] {
+        fs::create_dir_all(t.path().join(g)).unwrap();
+    }
+    let snap = crate::folder::FolderSnapshot {
+        root: t.path().to_path_buf(),
+    };
+    let mut calls: Vec<(u64, u64)> = Vec::new();
+    // A slow consumer and a zero liveness interval stand in for slow storage: every step of the
+    // walk reports, before any count is known.
+    let report = snap
+        .verify_with_beat(
+            &CancelFlag::new(),
+            &mut |d, n| {
+                std::thread::sleep(Duration::from_millis(3));
+                calls.push((d, n));
+            },
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert_eq!(report.checked, 20);
+    let liveness = calls.iter().filter(|c| **c == (0, 0)).count();
+    assert!(liveness >= 3, "periodic liveness frames: {calls:?}");
+    assert_eq!(*calls.last().unwrap(), (20, 20));
+}
+
+#[test]
+fn a_fast_verify_sends_only_counted_frames() {
+    let t = Temp::new();
+    for n in 1..=10 {
+        old_note(&t, n, "body");
+    }
+    let v = open(&t);
+    let mut calls: Vec<(u64, u64)> = Vec::new();
+    v.snapshot()
+        .verify(&CancelFlag::new(), &mut |d, n| calls.push((d, n)))
+        .unwrap();
+    assert!(calls.iter().all(|c| c.1 > 0), "{calls:?}");
+}
+
+#[test]
 fn a_fast_open_sends_no_liveness_frames() {
     let t = Temp::new();
     for n in 1..=10 {

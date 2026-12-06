@@ -11,7 +11,7 @@ mod verify;
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: postapad --version\n       postapad verify [--json] <dir|zip>\n       postapad stats [--json] <dir|zip>\n       postapad sidecar --vault <absolute dir> [--create] [--cache-dir <absolute dir>] [--log <error|warn|info|debug>]\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)";
+const USAGE: &str = "usage: postapad --version\n       postapad verify [--json] <dir|zip>\n       postapad stats [--json] <dir|zip>\n       postapad sidecar --vault <absolute dir> [--create] [--cache-dir <absolute dir>] [--no-watch] [--log <error|warn|info|debug>]\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)";
 
 /// Text printed for `postapad --version`.
 fn version_line() -> String {

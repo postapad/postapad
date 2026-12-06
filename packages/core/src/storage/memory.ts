@@ -46,6 +46,7 @@ import type {
 import {
   checkBlobName,
   checkGroupPath,
+  checkRetention,
   checkRevisionId,
   checkText,
   checkVaultFileName,
@@ -575,6 +576,7 @@ export class MemoryBackend implements StorageBackend {
   ): Promise<SaveRevisionResult> {
     this.assertOpen();
     this.assertRevisions();
+    checkRetention(options.retention);
     const reason: string = options.reason ?? "auto";
     if (reason !== "auto" && reason !== "manual") {
       throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
@@ -600,6 +602,7 @@ export class MemoryBackend implements StorageBackend {
     this.assertOpen();
     this.assertRevisions();
     const rid = checkRevisionId(revisionId);
+    checkRetention(options.retention);
     if (typeof (options as { expectedRev?: string } | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
     }

@@ -35,7 +35,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   } else if (method === "$locate") ok(id, 0, { path: "a/b.md", trashed: false });
   else if (method.startsWith("$")) ok(id, 0, null);
   else if (method === "verify") {
-    // never answers: lets tests cancel it or crash while it is in flight
+    // never answers: lets tests cancel it or crash while it is in flight; FAKE_VERIFY_PROGRESS=1
+    // sends one count-less progress frame first, as a slow verify does
+    if (process.env.FAKE_VERIFY_PROGRESS) out({ t: "progress", id, conn, handled: 0, total: 0 });
   } else if (method === "create" && params.text === "CRASH") process.exit(101);
   else if (method === "write") {
     out({

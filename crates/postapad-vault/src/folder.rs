@@ -29,7 +29,7 @@ use crate::fsops::{
 };
 use crate::scan::{
     BEAT_EVERY, Beat, Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan,
-    scan_forced, scan_with_progress, vault_file_rev,
+    scan_forced, scan_with_progress, scan_with_progress_beat, vault_file_rev,
 };
 use crate::sha256::sha256;
 use crate::watch::watched_path;
@@ -1551,17 +1551,28 @@ impl FolderVault {
 
 /// Read-only checks that run off the writer thread.
 pub struct FolderSnapshot {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
 }
 
-impl VaultSnapshot for FolderSnapshot {
-    fn verify(
+impl FolderSnapshot {
+    /// The body of `verify`, with an explicit liveness interval (tests use a tiny one).
+    pub(crate) fn verify_with_beat(
         &self,
         cancel: &CancelFlag,
         progress: &mut dyn FnMut(u64, u64),
+        beat_every: std::time::Duration,
     ) -> VResult<VerifyReport> {
-        // A verify only reports; it never persists an index, so it does not probe the clock.
-        let s = scan(&self.root, &HashMap::new(), false)?;
+        // A verify only reports; it never persists an index, so it does not probe the clock. The
+        // scan reports `(done, total)` while it reads and a count-less liveness frame while it
+        // walks, so a slow or huge vault keeps the host's liveness timer re-armed.
+        let s = scan_with_progress_beat(
+            &self.root,
+            &HashMap::new(),
+            &HashSet::new(),
+            progress,
+            beat_every,
+            false,
+        )?;
         let mut problems = Vec::new();
         for f in &s.foreign {
             problems.push(VerifyProblem {
@@ -1585,12 +1596,21 @@ impl VaultSnapshot for FolderSnapshot {
         if cancel.is_cancelled() {
             return Err(VaultError::new(ErrorCode::Cancelled, "Cancelled."));
         }
-        progress(s.checked, s.checked);
         Ok(VerifyReport {
             checked: s.checked,
             problems,
             changed_during_check: false,
         })
+    }
+}
+
+impl VaultSnapshot for FolderSnapshot {
+    fn verify(
+        &self,
+        cancel: &CancelFlag,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> VResult<VerifyReport> {
+        self.verify_with_beat(cancel, progress, BEAT_EVERY)
     }
 
     fn search_candidates(&self, _text: &str, _cancel: &CancelFlag) -> VResult<Option<Vec<String>>> {

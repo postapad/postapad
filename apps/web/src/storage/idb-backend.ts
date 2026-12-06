@@ -28,6 +28,7 @@ import {
   checkText,
   checkVaultFileName,
   groupKey,
+  checkRetention,
   checkRevisionId,
   isInGroup,
   nameKey,
@@ -1333,6 +1334,7 @@ export class IdbBackend implements StorageBackend {
     options: SaveRevisionOptions = {},
   ): Promise<SaveRevisionResult> {
     const key = normalizeId(noteId);
+    checkRetention(options.retention);
     const reason: string = options.reason ?? "auto";
     if (reason !== "auto" && reason !== "manual") {
       throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
@@ -1367,6 +1369,7 @@ export class IdbBackend implements StorageBackend {
   ): Promise<RestoreRevisionResult> {
     const key = normalizeId(noteId);
     const rid = checkRevisionId(revisionId);
+    checkRetention(options.retention);
     if (typeof (options as { expectedRev?: string } | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
     }

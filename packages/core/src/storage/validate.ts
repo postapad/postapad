@@ -145,6 +145,25 @@ export function checkVaultFileName(name: string): VaultFileName {
   return name as VaultFileName;
 }
 
+/**
+ * A retention policy as given by a caller: exactly `keepAllDays`, `dailyDays` and `cap`, each an integer from 0 to
+ * 2^32 - 1, else `invalid-input` (the same rule the sidecar applies). Absent (or null) means "do not prune".
+ */
+export function checkRetention<T>(policy: T): T {
+  const bad = (): never => {
+    throw new StorageError("invalid-input", "Not a valid retention policy.");
+  };
+  if (policy === undefined || policy === null) return policy;
+  if (typeof policy !== "object" || Array.isArray(policy)) return bad();
+  const o = policy as Record<string, unknown>;
+  if (Object.keys(o).length !== 3) return bad();
+  for (const k of ["keepAllDays", "dailyDays", "cap"]) {
+    const v = o[k];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 4_294_967_295) return bad();
+  }
+  return policy;
+}
+
 /** A revision id as given by a caller: a non-empty string of at most 64 characters, else `invalid-input`. */
 export function checkRevisionId(id: unknown): string {
   if (typeof id !== "string" || id === "" || id.length > 64) {
