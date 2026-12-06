@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.97.0",
+    "date": "2026-12-06",
+    "en": "Cubical style: views open in a resizable side panel that can expand, glass-like menus, dialogs and panels, and fluid motion across lists, the board and the editor (off with reduced motion).",
+    "ko": "큐비컬 스타일: 보기가 크기를 바꿀 수 있고 펼칠 수 있는 옆 패널로 열리고, 메뉴·대화상자·패널이 유리처럼 보이며, 목록·보드·편집기에 부드러운 움직임이 들어갔습니다(동작 줄이기 설정 시 꺼짐)."
+  },
+  {
     "version": "0.96.0",
     "date": "2026-12-06",
     "en": "Cubical style polish: view tabs moved to a bar above the editor, narrow-window layout, consistent dropdowns, settings and property fields, and subtle motion in the cubical style.",
