@@ -281,8 +281,12 @@ body {
   font-weight: 600;
   background: var(--hover);
 }
+/* Out of the flow but still measured by ViewBar.tsx: its own width, never one taken from the tab strip (cubical
+   positions the strip; a width that followed it made the fit flip between two counts forever and hung the page). */
 .viewbar .view-tab[data-overflow="true"] {
   position: absolute;
+  width: max-content;
+  max-width: none;
   visibility: hidden;
   pointer-events: none;
 }
