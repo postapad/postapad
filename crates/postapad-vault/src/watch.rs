@@ -728,6 +728,7 @@ mod unit {
             "a\\b.md",
             "C:/x.md",
             ".postapad/labels.json",
+            ".postapad/clock.0123abcd.tmp",
             ".postapad/trash/notes/X/a.md",
             ".git/config",
             "a/.cache/b.md",

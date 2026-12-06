@@ -26,9 +26,11 @@ use postapad_core::format::is_ulid;
 
 /// Bumped whenever the entry layout or the meaning of a field changes.
 pub(crate) const INDEX_VERSION: u64 = 1;
-/// Names the parser behind the cached facts. Bump it when `postapad-core` parsing or the facts
-/// derived from it change; the crate version is included so every release starts clean.
-const FACTS_VERSION: &str = concat!("1:", env!("CARGO_PKG_VERSION"));
+/// Names the parser behind the cached facts: the `postapad-core` parser version, bumped with every
+/// change to the parser or to the facts derived from it (see `PARSER_VERSION`).
+fn facts_version() -> String {
+    format!("parser-{}", postapad_core::format::PARSER_VERSION)
+}
 /// The largest index file that is read.
 const MAX_INDEX_BYTES: u64 = 64 * 1024 * 1024;
 /// A file whose modification time is this close to (or after) the moment it was read (on the
@@ -148,7 +150,7 @@ pub(crate) fn encode(entries: &[Entry], written_at: i64) -> Vec<u8> {
     let body = serde_json::to_vec(&Value::Array(list.clone())).unwrap_or_default();
     let header = json!({
         "version": INDEX_VERSION,
-        "facts": FACTS_VERSION,
+        "facts": facts_version(),
         "writtenAt": written_at,
         "count": list.len(),
         "check": format!("{:016x}", fnv1a(&body)),
@@ -168,7 +170,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<HashMap<String, Entry>> {
     if header.get("version")?.as_u64()? != INDEX_VERSION {
         return None;
     }
-    if header.get("facts")?.as_str()? != FACTS_VERSION {
+    if header.get("facts")?.as_str()? != facts_version() {
         return None;
     }
     if header.get("check")?.as_str()? != format!("{:016x}", fnv1a(body)) {

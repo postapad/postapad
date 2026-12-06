@@ -2,6 +2,12 @@
 
 /// Format version written in the `postapad` frontmatter key (section 7).
 pub const FORMAT_VERSION: i64 = 1;
+/// Version of the note parser (`parse_note`) and of the facts derived from it. Bump it in the same
+/// change as any change to parsing, to the parsed fields, or to the facts the vault caches from them
+/// (`postapad-vault` `facts_of`): the sidecar's scan index is discarded when this value differs, so a
+/// changed parser never trusts facts cached by an older one. Not the crate version, which is not
+/// bumped on every parser change.
+pub const PARSER_VERSION: u32 = 1;
 /// Frontmatter delimiter line content.
 pub const FRONTMATTER_DELIMITER: &str = "---";
 /// UTF-8 byte order mark as text; kept if present, never added.

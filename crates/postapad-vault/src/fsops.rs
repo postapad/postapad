@@ -54,16 +54,39 @@ pub(crate) fn system_time_ms(t: SystemTime) -> i64 {
 /// file written in `.postapad` and removed again. Unlike [`now_ms`] it shares the clock (and
 /// the timestamp granularity) of the note files, also on a network share whose server clock
 /// differs from ours. Returns 0 (which makes every entry unreliable) when the probe fails.
+/// Only called for a writable vault that keeps a scan index.
 pub(crate) fn fs_clock_ms(root: &Path) -> i64 {
-    let probe = root
-        .join(POSTAPAD_DIR)
-        .join(format!("clock.{}.tmp", token()));
+    let probe = root.join(POSTAPAD_DIR).join(format!(
+        "{CLOCK_PROBE_PREFIX}{}{CLOCK_PROBE_SUFFIX}",
+        token()
+    ));
     let t = fs::write(&probe, b"x")
         .and_then(|()| fs::metadata(&probe))
         .and_then(|m| m.modified())
         .map_or(0, system_time_ms);
     let _ = fs::remove_file(&probe);
     t
+}
+
+const CLOCK_PROBE_PREFIX: &str = "clock.";
+const CLOCK_PROBE_SUFFIX: &str = ".tmp";
+
+/// Removes probe files a crash left in `.postapad` (between the write and the remove). Only
+/// regular files are removed, never links or folders.
+pub(crate) fn remove_clock_probes(root: &Path) {
+    let Ok(items) = fs::read_dir(root.join(POSTAPAD_DIR)) else {
+        return;
+    };
+    for item in items.flatten() {
+        let name = item.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(CLOCK_PROBE_PREFIX)
+            && name.ends_with(CLOCK_PROBE_SUFFIX)
+            && item.file_type().is_ok_and(|t| t.is_file())
+        {
+            let _ = fs::remove_file(item.path());
+        }
+    }
 }
 
 /// A fresh unpredictable-enough token for temporary names (uniqueness, not secrecy).

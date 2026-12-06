@@ -300,9 +300,11 @@ fn read_parallel(jobs: &[ReadJob]) -> Vec<ReadOut> {
 }
 
 /// Reads the whole vault. `prev` lets unchanged files (same path, size and modification time) be
-/// reused without reading them again.
-pub(crate) fn scan(root: &Path, prev: &HashMap<String, Entry>) -> VResult<Scan> {
-    scan_forced(root, prev, &HashSet::new())
+/// reused without reading them again. `probe_clock` allows a probe file in `.postapad` to learn the
+/// file-system clock (only a writable vault that keeps a scan index may); without it the entries
+/// read here get no reliable timestamp, so none is persisted.
+pub(crate) fn scan(root: &Path, prev: &HashMap<String, Entry>, probe_clock: bool) -> VResult<Scan> {
+    scan_forced(root, prev, &HashSet::new(), probe_clock)
 }
 
 /// True when `rel` is one of the `forced` paths or lies inside one of them (a folder).
@@ -325,8 +327,9 @@ pub(crate) fn scan_forced(
     root: &Path,
     prev: &HashMap<String, Entry>,
     forced: &HashSet<String>,
+    probe_clock: bool,
 ) -> VResult<Scan> {
-    scan_with_progress_beat(root, prev, forced, &mut |_, _| {}, BEAT_EVERY)
+    scan_with_progress_beat(root, prev, forced, &mut |_, _| {}, BEAT_EVERY, probe_clock)
 }
 
 /// Rate limiter for liveness reports: `(0, 0)` means "still working, no count yet". Every phase
@@ -394,8 +397,9 @@ pub(crate) fn scan_with_progress(
     prev: &HashMap<String, Entry>,
     forced: &HashSet<String>,
     progress: ScanProgress<'_>,
+    probe_clock: bool,
 ) -> VResult<Scan> {
-    scan_with_progress_beat(root, prev, forced, progress, BEAT_EVERY)
+    scan_with_progress_beat(root, prev, forced, progress, BEAT_EVERY, probe_clock)
 }
 
 /// [`scan_with_progress`] with an explicit liveness interval (tests use a tiny one).
@@ -405,6 +409,7 @@ pub(crate) fn scan_with_progress_beat(
     forced: &HashSet<String>,
     progress: ScanProgress<'_>,
     beat_every: std::time::Duration,
+    probe_clock: bool,
 ) -> VResult<Scan> {
     let mut beat = Beat::new(beat_every);
     let prev_by_path: HashMap<String, &Entry> = prev.values().map(|e| (e.rel_path(), e)).collect();
@@ -508,7 +513,12 @@ pub(crate) fn scan_with_progress_beat(
     // The reads are the cost of a cold scan (every file is opened and hashed, and the system may
     // inspect each new file), so they run on several threads.
     if !reads.is_empty() {
-        let seen = crate::fsops::fs_clock_ms(root);
+        // Without the probe the clock is unknown: `seen` stays 0 and nothing read here is persisted.
+        let seen = if probe_clock {
+            crate::fsops::fs_clock_ms(root)
+        } else {
+            0
+        };
         for j in &mut reads {
             j.seen = seen;
         }

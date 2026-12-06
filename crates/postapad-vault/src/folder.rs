@@ -68,6 +68,8 @@ pub struct FolderVault {
     index: scan_index::Saver,
     index_fp: u64,
     index_saved: Option<std::time::Instant>,
+    // Whether scans may probe the file-system clock: only a writable vault that keeps an index.
+    clock_probe: bool,
     // Declared last so it is dropped after `index`: the folder stays locked until the pending
     // index write has finished.
     _lock: Option<File>,
@@ -263,10 +265,13 @@ impl FolderVault {
         let mut beat = Beat::new(BEAT_EVERY);
         beat.tick(progress);
         let index_file = options.cache_dir.map(|d| scan_index::index_path(&d, &root));
+        let clock_probe = !read_only && index_file.is_some();
         if !read_only {
             // An index kept inside the vault by an earlier version would be synced to other
             // devices.
             let _ = fs::remove_file(root.join(POSTAPAD_DIR).join("scan-index.json"));
+            // A crash during a clock probe leaves its file behind.
+            crate::fsops::remove_clock_probes(&root);
         }
         let prev = index_file
             .as_deref()
@@ -276,6 +281,7 @@ impl FolderVault {
             index: scan_index::Saver::new(index_file),
             index_fp: scan_index::fingerprint(&prev),
             index_saved: None,
+            clock_probe,
             root,
             info,
             naming,
@@ -285,7 +291,7 @@ impl FolderVault {
             groups: Vec::new(),
             _lock: lock,
         };
-        let s = scan_with_progress(&v.root, &prev, &HashSet::new(), progress)
+        let s = scan_with_progress(&v.root, &prev, &HashSet::new(), progress, clock_probe)
             .map_err(|_| OpenError::Io)?;
         v.adopt_scan(s);
         v.save_index_if_changed();
@@ -651,7 +657,7 @@ impl FolderVault {
 
     /// Rescan where the files at `forced` paths are always re-read and compared by content.
     fn reconcile_forced(&mut self, ev: &mut Events, forced: &HashSet<String>) -> VResult<()> {
-        let new = scan_forced(&self.root, &self.notes, forced)?;
+        let new = scan_forced(&self.root, &self.notes, forced, self.clock_probe)?;
         for g in &new.groups {
             if !self.groups.contains(g) {
                 ev.push_external(WireEvent::Group {
@@ -730,7 +736,8 @@ impl FolderVault {
 
     /// Updates only the group list and the foreign list from the disk (after our own folder changes).
     fn refresh_layout(&mut self) -> VResult<()> {
-        let s = scan(&self.root, &self.notes)?;
+        // Only the layout is kept, so the entries' timestamps are not needed.
+        let s = scan(&self.root, &self.notes, false)?;
         self.foreign = s.foreign;
         self.groups = s.groups;
         Ok(())
@@ -1553,7 +1560,8 @@ impl VaultSnapshot for FolderSnapshot {
         cancel: &CancelFlag,
         progress: &mut dyn FnMut(u64, u64),
     ) -> VResult<VerifyReport> {
-        let s = scan(&self.root, &HashMap::new())?;
+        // A verify only reports; it never persists an index, so it does not probe the clock.
+        let s = scan(&self.root, &HashMap::new(), false)?;
         let mut problems = Vec::new();
         for f in &s.foreign {
             problems.push(VerifyProblem {

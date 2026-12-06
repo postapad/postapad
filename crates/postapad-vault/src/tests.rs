@@ -1581,11 +1581,69 @@ fn an_index_from_another_parser_version_is_discarded() {
     let good = wait_for_index(&t);
     drop(v);
     assert!(crate::scan_index::decode(&good).is_some());
-    let other = String::from_utf8_lossy(&good).replacen("\"facts\":\"1:", "\"facts\":\"0:", 1);
+    let header = String::from_utf8_lossy(&good).into_owned();
+    assert!(
+        header.contains(&format!(
+            "\"facts\":\"parser-{}\"",
+            postapad_core::format::PARSER_VERSION
+        )),
+        "the index names the core parser version"
+    );
+    let other = header.replacen("\"facts\":\"parser-", "\"facts\":\"parser-0", 1);
     assert!(crate::scan_index::decode(other.as_bytes()).is_none());
     fs::write(index_path(&t), other).unwrap();
     let mut v = open(&t);
     assert_eq!(listing(&mut v), fresh);
+}
+
+#[test]
+fn a_leftover_clock_probe_is_removed_at_open_and_never_recovered() {
+    let t = Temp::new();
+    old_note(&t, 1, "a");
+    fs::create_dir_all(t.path().join(".postapad")).unwrap();
+    let probe = t.path().join(".postapad").join("clock.0123abcd.tmp");
+    fs::write(&probe, b"x").unwrap();
+    let mut v = open(&t);
+    assert!(!probe.exists(), "a crash leftover is removed at open");
+    assert!(!t.path().join(".postapad").join("recovered").exists());
+    assert_eq!(listing(&mut v).len(), 1);
+}
+
+#[test]
+fn a_read_only_vault_neither_probes_nor_removes_the_clock() {
+    let t = Temp::new();
+    fs::create_dir_all(t.path().join(".postapad")).unwrap();
+    fs::write(
+        t.path().join(".postapad/vault.json"),
+        r#"{"postapadVault":2,"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}"#,
+    )
+    .unwrap();
+    old_note(&t, 1, "a");
+    let probe = t.path().join(".postapad").join("clock.0123abcd.tmp");
+    fs::write(&probe, b"x").unwrap();
+    let v = open(&t);
+    assert!(v.info().read_only);
+    assert!(probe.exists(), "a read-only vault is not written at open");
+    assert!(
+        v.notes.values().all(|e| e.seen == 0),
+        "no clock is learned, so nothing read is persisted"
+    );
+}
+
+#[test]
+fn a_vault_without_an_index_does_not_probe_the_clock() {
+    let t = Temp::new();
+    old_note(&t, 1, "a");
+    let v = FolderVault::open(t.path(), OpenOptions::default()).expect("open");
+    assert!(!v.info().read_only);
+    assert!(!t.path().join(".postapad").join("clock.x.tmp").exists());
+    assert!(v.notes.values().all(|e| e.seen == 0));
+    drop(v);
+    let v = open(&t);
+    assert!(
+        v.notes.values().all(|e| e.seen > 0),
+        "a writable indexed vault probes"
+    );
 }
 
 #[test]
@@ -1626,6 +1684,7 @@ fn slow_walk_still_reports_liveness_before_the_total_is_known() {
             calls.push((d, n));
         },
         Duration::ZERO,
+        false,
     )
     .unwrap();
     let first_count = calls
