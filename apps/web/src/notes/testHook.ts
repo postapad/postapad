@@ -12,6 +12,7 @@ import {
 import { addUnmergedForTests } from "../labels/store";
 import {
   allEntries,
+  canWrite,
   getBackend,
   getNotesState,
   getText,
@@ -19,6 +20,15 @@ import {
   setPinned,
   startNotes,
 } from "./store";
+
+/**
+ * Writes as another tab would. A writable tab goes through the store so its list and editor see the change; a
+ * read-only tab (which the store's write guard refuses) writes straight to storage.
+ */
+async function rawWrite(id: string, text: string, rev: string): Promise<void> {
+  if (canWrite()) await saveText(id, text, rev);
+  else await getBackend().write(id, text, { expectedRev: rev });
+}
 
 const blobReads: string[] = [];
 let recording = false;
@@ -63,12 +73,12 @@ export function installTestHook(): void {
       const { text, rev } = await getText(id);
       const s = parseNote(text).source;
       const fm = s.frontmatter ? s.frontmatter.open + s.frontmatter.yaml + s.frontmatter.close : "";
-      await saveText(id, s.bom + fm + body, rev);
+      await rawWrite(id, s.bom + fm + body, rev);
     },
     async setText(id, text) {
       await startNotes();
       const { rev } = await getText(id);
-      await saveText(id, text, rev);
+      await rawWrite(id, text, rev);
     },
     ids: () => allEntries().map((e) => e.id),
     indexed: () => getNotesState().indexed,
@@ -83,7 +93,7 @@ export function installTestHook(): void {
     rawPin: async (id, pinned) => {
       await startNotes();
       const { text, rev } = await getText(id);
-      await saveText(id, updateMetadata(text, { pinned: pinned ? true : null }), rev);
+      await rawWrite(id, updateMetadata(text, { pinned: pinned ? true : null }), rev);
     },
     rawPurge: async (id) => {
       await startNotes();

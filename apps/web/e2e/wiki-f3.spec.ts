@@ -181,7 +181,9 @@ test.describe("outline panel", () => {
     await expect(page.getByTestId("outline-empty")).toBeVisible();
   });
 
-  test("copies a link to the heading", async ({ page, context }) => {
+  test("copies a link to the heading", async ({ page, context, browserName }) => {
+    // Playwright WebKit has no clipboard permissions (grantPermissions rejects "clipboard-write"), so the copy cannot be read back.
+    test.skip(browserName === "webkit", "Playwright WebKit cannot grant clipboard permissions");
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const id = await newNote(page, "# Alpha & Omega\n");
     await showOutline(page);
