@@ -143,6 +143,13 @@ export interface BlobInfo {
   /** Media type given on `putBlob`, else `""`. */
   readonly type: string;
   readonly modifiedAt: EpochMs;
+  /** When the attachment was moved to the trash (`trashBlob`); `null` for an attachment in use. */
+  readonly trashedAt: EpochMs | null;
+}
+
+export interface ListBlobsOptions {
+  /** Also list attachments in the trash (each has `trashedAt`). Default: only those in use. */
+  readonly includeTrashed?: boolean;
 }
 
 export interface PutBlobOptions {
@@ -289,7 +296,7 @@ export type StorageEvent =
     }
   | {
       readonly kind: "blob";
-      readonly change: "put";
+      readonly change: "put" | "trashed" | "restored";
       readonly noteId: Ulid;
       readonly name: string;
       readonly origin: ChangeOrigin;
@@ -395,7 +402,15 @@ export interface StorageBackend {
   ): Promise<BlobInfo>;
   /** A copy of the attachment's bytes. */
   getBlob(noteId: string, name: string): Promise<Uint8Array>;
-  listBlobs(noteId: string): Promise<BlobInfo[]>;
+  listBlobs(noteId: string, options?: ListBlobsOptions): Promise<BlobInfo[]>;
+  /**
+   * Moves one attachment to the trash: it keeps its bytes, is no longer listed (unless `includeTrashed`) and
+   * `getBlob` still reads it. Never removes bytes; they go only with `purge` of the note. The note must exist
+   * and not be in the trash (`trashed`); no such attachment: `not-found`; already in the trash: no change.
+   */
+  trashBlob(noteId: string, name: string): Promise<BlobInfo>;
+  /** Brings an attachment back from the trash (same errors as `trashBlob`; one in use: no change). */
+  restoreBlob(noteId: string, name: string): Promise<BlobInfo>;
 
   /**
    * The exact text of a vault file (`.postapad/<name>`). A missing file rejects with

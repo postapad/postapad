@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-06",
+    "en": "Storage can move a single attachment to the trash and bring it back: trashBlob and restoreBlob keep the bytes, listBlobs hides trashed attachments unless includeTrashed is set (each BlobInfo now has trashedAt), and blob events report trashed and restored.",
+    "ko": "저장소가 첨부 파일 하나를 휴지통으로 옮기고 되돌릴 수 있습니다. trashBlob과 restoreBlob은 데이터를 그대로 보관하고, listBlobs는 includeTrashed를 지정하지 않으면 휴지통의 첨부 파일을 숨기며(BlobInfo에 trashedAt 추가), blob 이벤트가 trashed와 restored를 알립니다."
+  },
+  {
     "version": "0.26.0",
     "date": "2026-12-06",
     "en": "Note embeds: `![[ID|text]]` or `![[ID#heading|text]]` alone on a line shows another note (or one section of it) as if it were written there. findLinks gives noteEmbeds, separate from attachment embeds; backlinks and the link graph count them (LinkSource.embeds); flattenBody and flattenNote expand embeds (depth 5, 500 expansions, loops stop) for screen, print and export; an attachment name that starts with an id is written with an escaped `#`.",

@@ -10,6 +10,7 @@ import { PRUNE_LOG_LIMIT, planRetention } from "../revisions/retention";
 import { isInGroup } from "./groups";
 import type {
   BlobInfo,
+  ListBlobsOptions,
   CreateManyItem,
   CreateManyOptions,
   CreateManyResult,
@@ -61,6 +62,7 @@ interface StoredBlob {
   readonly data: Uint8Array;
   readonly type: string;
   readonly modifiedAt: EpochMs;
+  trashedAt: EpochMs | null;
 }
 
 interface StoredNote {
@@ -127,7 +129,13 @@ function freezeFacts(facts: TextFacts): TextFacts {
 }
 
 function blobInfo(b: StoredBlob): BlobInfo {
-  return { name: b.name, size: b.data.byteLength, type: b.type, modifiedAt: b.modifiedAt };
+  return {
+    name: b.name,
+    size: b.data.byteLength,
+    type: b.type,
+    modifiedAt: b.modifiedAt,
+    trashedAt: b.trashedAt,
+  };
 }
 
 function vaultRecord(name: VaultFileName, f: StoredVaultFile): VaultFileRecord {
@@ -448,6 +456,7 @@ export class MemoryBackend implements StorageBackend {
       data: data.slice(),
       type: options.type ?? "",
       modifiedAt: this.now(),
+      trashedAt: null,
     };
     note.blobs.set(key, blob);
     this.emit({ kind: "blob", change: "put", noteId: note.id, name });
@@ -463,12 +472,41 @@ export class MemoryBackend implements StorageBackend {
     return blob.data.slice();
   }
 
-  async listBlobs(noteId: string): Promise<BlobInfo[]> {
+  async listBlobs(noteId: string, options: ListBlobsOptions = {}): Promise<BlobInfo[]> {
     this.assertOpen();
     this.assertBlobs();
     return [...this.get(noteId).blobs.values()]
+      .filter((b) => b.trashedAt === null || options.includeTrashed === true)
       .map(blobInfo)
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  }
+
+  async trashBlob(noteId: string, name: string): Promise<BlobInfo> {
+    return this.setBlobTrashed(noteId, name, true);
+  }
+
+  async restoreBlob(noteId: string, name: string): Promise<BlobInfo> {
+    return this.setBlobTrashed(noteId, name, false);
+  }
+
+  private setBlobTrashed(noteId: string, name: string, trash: boolean): BlobInfo {
+    this.assertOpen();
+    this.assertBlobs();
+    checkBlobName(name);
+    const note = this.get(noteId);
+    this.assertNotTrashed(note);
+    const blob = note.blobs.get(nameKey(name));
+    if (blob?.name !== name) throw new StorageError("not-found", "No such attachment.");
+    if ((blob.trashedAt !== null) !== trash) {
+      blob.trashedAt = trash ? this.now() : null;
+      this.emit({
+        kind: "blob",
+        change: trash ? "trashed" : "restored",
+        noteId: note.id,
+        name,
+      });
+    }
+    return blobInfo(blob);
   }
 
   // ---- vault files ----

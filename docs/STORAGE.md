@@ -90,11 +90,12 @@ Group path rules (checked by every backend, so a vault moves between platforms):
 | --- | --- |
 | `putBlob(noteId, name, bytes, {type})` | Stores a copy of the bytes; replaces an attachment with the same name. A name that differs from an existing one only in case or normalization: `already-exists`. The note must exist (`not-found`) and not be in the trash (`trashed`). |
 | `getBlob(noteId, name)` | A copy of the bytes. Works for trashed notes. |
-| `listBlobs(noteId)` | `name`, `size`, `type`, `modifiedAt`, sorted by name. |
+| `listBlobs(noteId, {includeTrashed?})` | `name`, `size`, `type`, `modifiedAt`, `trashedAt` (`null` for a file in use), sorted by name. Trashed attachments are listed only with `includeTrashed`. |
+| `trashBlob(noteId, name)` / `restoreBlob(noteId, name)` | Moves one attachment to the trash, or brings it back. The bytes are kept and `getBlob` still reads them; `putBlob` of the same name replaces a trashed one and puts it in use. The note must exist and not be in the trash (`trashed`); no such attachment: `not-found`; already in that state: no change, no event. Emits a `blob` event (`trashed` / `restored`). |
 
-Names follow the segment rules above. Attachments are removed only by `purge` of their note. Removing a single attachment is deliberately not part of version 1; when added, it will go through the trash like notes.
+Names follow the segment rules above. Attachment bytes are removed only by `purge` of their note; `trashBlob` only hides one attachment (it still counts as stored and is still referenced by the orphan sweep).
 
-Without the capability, all three calls fail with `unsupported`.
+Without the capability, all calls above fail with `unsupported`.
 
 ### Vault files (capability `vaultFiles`)
 

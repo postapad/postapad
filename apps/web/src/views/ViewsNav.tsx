@@ -38,6 +38,14 @@ export function ViewsNav() {
       >
         {t("views.split", "Split")}
       </button>
+      <button
+        type="button"
+        class="view-tab"
+        data-testid="open-attachments"
+        onClick={() => void runCommand("view.attachments")}
+      >
+        {t("views.attachments", "Attachments")}
+      </button>
     </div>
   );
 }

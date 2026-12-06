@@ -86,3 +86,85 @@
   outline: var(--focus-w) dashed var(--focus);
   outline-offset: -2px;
 }
+
+/* The Attachments view: a panel on the right of the editor, so a row can be dragged into the note. */
+.views-pane.views-pane--side {
+  inset: 0 0 0 auto;
+  width: min(36rem, 100%);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md, none);
+}
+@media (min-width: 900px) {
+  .views-pane.views-pane--side {
+    width: min(36rem, 55%);
+  }
+}
+.attv-intro,
+.attv-total {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.attv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.attv-search {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.attv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.attv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-2);
+  cursor: grab;
+}
+.attv-main {
+  flex: 1 1 12rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.attv-name {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.attv-meta {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.attv-note {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, inherit);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.attv-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--fs-sm);
+}
+.attv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

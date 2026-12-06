@@ -8,7 +8,7 @@ import { allEntries, getText, saveText, subscribeNotes } from "../notes/store";
 import { sortEntries } from "../notes/model";
 import { scanNote, type ScannedNote } from "./aggregate";
 
-export type ViewKind = "labels" | "checkboxes" | "graph" | "split";
+export type ViewKind = "labels" | "checkboxes" | "graph" | "split" | "attachments";
 
 /** The views that read labels and checkboxes from every note. */
 const usesRollup = (k: ViewKind | null): boolean => k === "labels" || k === "checkboxes";

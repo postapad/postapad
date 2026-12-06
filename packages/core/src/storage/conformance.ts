@@ -1125,6 +1125,8 @@ test(
       await rejects(backend.putBlob(id, "a.bin", new Uint8Array(1)), "unsupported", "putBlob");
       await rejects(backend.getBlob(id, "a.bin"), "unsupported", "getBlob");
       await rejects(backend.listBlobs(id), "unsupported", "listBlobs");
+      await rejects(backend.trashBlob(id, "a.bin"), "unsupported", "trashBlob");
+      await rejects(backend.restoreBlob(id, "a.bin"), "unsupported", "restoreBlob");
       return;
     }
     const all = new Uint8Array(256).map((_, i) => i);
@@ -1191,6 +1193,68 @@ test(
     await backend.trash(id);
     await backend.purge(id);
     await rejects(backend.getBlob(id, "x"), "not-found", "gone after purge");
+  },
+);
+
+test(
+  "attachments",
+  "trashBlob hides one attachment, keeps its bytes and restoreBlob brings it back",
+  async ({ backend }) => {
+    if (!backend.capabilities.blobs) return;
+    const { id } = await createNote(backend);
+    await backend.putBlob(id, "a.txt", new Uint8Array([1, 2]), { type: "text/plain" });
+    await backend.putBlob(id, "b.txt", new Uint8Array([3]));
+    const log = recorder(backend);
+    const t = await backend.trashBlob(id, "a.txt");
+    check(typeof t.trashedAt === "number", "trashedAt set");
+    sameJson(
+      (await backend.listBlobs(id)).map((b) => b.name),
+      ["b.txt"],
+      "listed without trashed",
+    );
+    const all = await backend.listBlobs(id, { includeTrashed: true });
+    sameJson(
+      all.map((b) => [b.name, b.trashedAt === null]),
+      [
+        ["a.txt", false],
+        ["b.txt", true],
+      ],
+      "includeTrashed",
+    );
+    check(bytesEqual(await backend.getBlob(id, "a.txt"), new Uint8Array([1, 2])), "bytes kept");
+    same((await backend.trashBlob(id, "a.txt")).trashedAt, t.trashedAt, "second trash is a no-op");
+    same(log.events.filter((e) => e.kind === "blob").length, 1, "one event");
+    await rejects(backend.trashBlob(id, "missing"), "not-found", "missing attachment");
+    await rejects(backend.trashBlob(newId(), "a.txt"), "not-found", "unknown note");
+    const r = await backend.restoreBlob(id, "a.txt");
+    same(r.trashedAt, null, "restored");
+    same(r.type, "text/plain", "type kept");
+    sameJson(
+      (await backend.listBlobs(id)).map((b) => b.name),
+      ["a.txt", "b.txt"],
+      "listed again",
+    );
+    same((await backend.restoreBlob(id, "a.txt")).trashedAt, null, "restore of one in use");
+    sameJson(
+      log.events.flatMap((e) => (e.kind === "blob" ? [e.change] : [])),
+      ["trashed", "restored"],
+      "event order",
+    );
+    // A new put of the same name replaces a trashed one and puts it back in use.
+    await backend.trashBlob(id, "b.txt");
+    await backend.putBlob(id, "b.txt", new Uint8Array([9]));
+    sameJson(
+      (await backend.listBlobs(id)).map((b) => b.name),
+      ["a.txt", "b.txt"],
+      "put revives",
+    );
+    await backend.trashBlob(id, "b.txt");
+    await backend.trash(id);
+    await rejects(backend.restoreBlob(id, "b.txt"), "trashed", "on a trashed note");
+    check(bytesEqual(await backend.getBlob(id, "b.txt"), new Uint8Array([9])), "still readable");
+    await backend.purge(id);
+    await rejects(backend.getBlob(id, "b.txt"), "not-found", "gone after purge");
+    log.stop();
   },
 );
 

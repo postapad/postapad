@@ -1,5 +1,6 @@
 // Commands that open the cross-note views (menu, palette).
 import { t } from "../i18n";
+import { MENU } from "../commands/builtin";
 import { registerCommand, registerMenuItems } from "../commands/registry";
 import { NOTES_MENU } from "../notes/commands";
 import { selectedId } from "../notes/store";
@@ -30,6 +31,12 @@ export function registerViewCommands(): void {
       openView("split");
     },
   });
+  registerCommand({
+    id: "view.attachments",
+    title: () => t("cmd.view.attachments", "Show attached files"),
+    run: () => openView("attachments"),
+  });
+  registerMenuItems(MENU.view, ["-", "view.attachments"]);
   registerMenuItems(NOTES_MENU, [
     "-",
     "view.labels",

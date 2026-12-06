@@ -36,6 +36,7 @@ import {
   textFacts,
   utf8Length,
   type BlobInfo,
+  type ListBlobsOptions,
   type CreateManyItem,
   type CreateManyOptions,
   type CreateManyResult,
@@ -144,6 +145,8 @@ interface BlobRow {
   /** OPFS file name, or `null` when the bytes are in `data`. */
   readonly file: string | null;
   readonly data: ArrayBuffer | null;
+  /** When the attachment went to the trash; absent or `null` for one in use. */
+  readonly trashedAt?: EpochMs | null;
 }
 
 interface MetaRow {
@@ -330,7 +333,13 @@ function own<T>(record: Record<string, T>, key: string): T | undefined {
 }
 
 function blobInfo(row: BlobRow): BlobInfo {
-  return { name: row.name, size: row.size, type: row.type, modifiedAt: row.modifiedAt };
+  return {
+    name: row.name,
+    size: row.size,
+    type: row.type,
+    modifiedAt: row.modifiedAt,
+    trashedAt: row.trashedAt ?? null,
+  };
 }
 
 function summaryOf(row: NoteRow): NoteSummary {
@@ -1146,6 +1155,7 @@ export class IdbBackend implements StorageBackend {
           modifiedAt: this.now(),
           file,
           data: file === null ? bytes.buffer.slice(0) : null,
+          trashedAt: null,
         };
         await t.put("blobs", next);
         events.push({ kind: "blob", change: "put", noteId: id, name });
@@ -1184,13 +1194,41 @@ export class IdbBackend implements StorageBackend {
     return new Uint8Array(row.data!.slice(0));
   }
 
-  async listBlobs(noteId: string): Promise<BlobInfo[]> {
+  async listBlobs(noteId: string, options: ListBlobsOptions = {}): Promise<BlobInfo[]> {
     const id = normalizeId(noteId);
     return this.run(["summaries", "blobs"], "readonly", async (t) => {
       await this.getNote(t, id);
       return (await t.blobsOf(id))
+        .filter((b) => (b.trashedAt ?? null) === null || options.includeTrashed === true)
         .map(blobInfo)
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    });
+  }
+
+  async trashBlob(noteId: string, name: string): Promise<BlobInfo> {
+    return this.setBlobTrashed(noteId, name, true);
+  }
+
+  async restoreBlob(noteId: string, name: string): Promise<BlobInfo> {
+    return this.setBlobTrashed(noteId, name, false);
+  }
+
+  /** Marks or unmarks one attachment row; the bytes (file or row data) are never touched. */
+  private async setBlobTrashed(noteId: string, name: string, trash: boolean): Promise<BlobInfo> {
+    checkBlobName(name);
+    const id = normalizeId(noteId);
+    const key = nameKey(name);
+    this.assertOpen();
+    return this.mutate(["summaries", "blobs"], async (t, events) => {
+      const note = await this.getNote(t, id);
+      this.assertNotTrashed(note);
+      const row = await t.get<BlobRow>("blobs", [id, key]);
+      if (row?.name !== name) throw new StorageError("not-found", "No such attachment.");
+      if (((row.trashedAt ?? null) !== null) === trash) return blobInfo(row);
+      const next: BlobRow = { ...row, trashedAt: trash ? this.now() : null };
+      await t.put("blobs", next);
+      events.push({ kind: "blob", change: trash ? "trashed" : "restored", noteId: id, name });
+      return blobInfo(next);
     });
   }
 

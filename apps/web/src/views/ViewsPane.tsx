@@ -29,6 +29,7 @@ import {
   subscribeRollup,
   subscribeViews,
 } from "./store";
+import { AttachmentsView } from "../attachments/AttachmentsView";
 import { GraphView } from "./graph/GraphView";
 import { SplitView } from "./split/SplitView";
 import { showSplit } from "./split/store";
@@ -343,7 +344,7 @@ export function ViewsPane() {
 
   return (
     <section
-      class="views-pane"
+      class={kind === "attachments" ? "views-pane views-pane--side" : "views-pane"}
       data-testid="views-pane"
       aria-label={t("views.title", "Cross-note views")}
       onKeyDown={(e) => {
@@ -391,6 +392,15 @@ export function ViewsPane() {
           >
             {t("views.split", "Split")}
           </button>
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="views-tab-attachments"
+            aria-pressed={kind === "attachments"}
+            onClick={() => openView("attachments")}
+          >
+            {t("views.attachments", "Attachments")}
+          </button>
         </div>
         <IconButton
           icon="close"
@@ -404,7 +414,9 @@ export function ViewsPane() {
         {msg}
       </div>
       <div class="views-body">
-        {kind === "graph" ? (
+        {kind === "attachments" ? (
+          <AttachmentsView />
+        ) : kind === "graph" ? (
           <GraphView />
         ) : kind === "split" ? (
           <SplitView />

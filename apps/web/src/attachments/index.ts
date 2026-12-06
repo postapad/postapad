@@ -3,6 +3,7 @@ export {
   attachFile,
   attachFiles,
   canAttachFile,
+  insertStoredAttachment,
   installEditorDrop,
   pickFilesToAttach,
 } from "./attach";

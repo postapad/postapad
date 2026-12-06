@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.61.0",
+    "date": "2026-12-06",
+    "en": "New Attachments view (View menu, command palette and the Attachments button in the sidebar) lists every file stored with your notes: name, type, size, date, the note it belongs to (click to open it) and the total storage used, with search, a filter for files not shown in any note, and sorting. Files are stored in this browser's storage on this device and are included in the .zip export. For each file you can Open it, Save as…, Insert into note (writes ![[name]] after the caret line; a file of another note is copied into the open note), or drag its row into the editor to insert it at the drop point. Delete moves a file that no note shows to the trash (never removes it); it can be restored from the Deleted filter.",
+    "ko": "새 첨부 파일 보기(보기 메뉴, 명령 팔레트, 사이드바의 첨부 파일 버튼)에서 노트에 저장된 모든 파일의 이름, 형식, 크기, 날짜, 속한 노트(누르면 열림), 사용 중인 전체 저장 공간을 볼 수 있습니다. 검색, 노트에 표시되지 않는 파일 필터, 정렬을 지원합니다. 파일은 이 기기의 브라우저 저장소에 보관되며 .zip 내보내기에 포함됩니다. 파일마다 열기, 다른 이름으로 저장…, 노트에 넣기(캐럿 줄 다음에 ![[이름]]을 씀. 다른 노트의 파일은 열린 노트로 복사됨)를 할 수 있고, 행을 편집기로 끌어다 놓으면 놓은 위치에 넣습니다. 삭제는 어떤 노트에도 표시되지 않는 파일을 휴지통으로 옮기며(완전히 지우지 않음) 삭제됨 필터에서 복원할 수 있습니다."
+  },
+  {
     "version": "0.60.0",
     "date": "2026-12-06",
     "en": "Stickers on the board can be edited in place: press Enter or F2, or use a sticker's Edit button, and its body becomes the note's editor (Formatted mode, same links and labels, same autosave); Esc or a click outside ends it, and Ctrl+Enter or a double-click opens the note in the main editor. Drag from the dot on a sticker's edge to another sticker to link the two notes: a link is added on a new last line of the first note (Undo is offered). Links between notes on the board are drawn as arrows; select one and press Delete, or use its context menu, to remove that link text after a confirmation that lists it. Sticker previews now show quotes with a bar, nested emphasis, escaped characters, headings, lists and tasks, and links as chips. The board has its own button at the right end of the app bar.",
