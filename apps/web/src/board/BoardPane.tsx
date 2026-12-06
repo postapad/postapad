@@ -1077,6 +1077,11 @@ export function BoardPane() {
       }
     : null;
 
+  const boardHint = t(
+    "board.hint",
+    "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Enter or F2 edits the note in place; double-click or Ctrl+Enter opens it. Drag from the dot on a sticker's edge to another sticker to link the two notes.",
+  );
+
   return (
     <section
       class="board-pane"
@@ -1085,11 +1090,8 @@ export function BoardPane() {
       onKeyDown={onBoardKeyDown}
     >
       <div class="board-head">
-        <span class="board-hint" id="board-hint">
-          {t(
-            "board.hint",
-            "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Enter or F2 edits the note in place; double-click or Ctrl+Enter opens it. Drag from the dot on a sticker's edge to another sticker to link the two notes.",
-          )}
+        <span class="board-hint" id="board-hint" title={boardHint}>
+          {boardHint}
         </span>
         <span class="board-switcher" data-testid="board-switcher">
           <select

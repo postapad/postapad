@@ -360,18 +360,49 @@
 }
 
 /* Several boards: the switcher in the board header. */
+/* The header is rows of controls: the switcher on the left, the tools on the right, each wrapping as a row when
+   the pane is narrow. The long hint is one truncated line below them (full text in its tooltip and for screen
+   readers through aria-describedby), so it never pushes the controls around. */
 .board-head {
   flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--space-2);
+}
+.board-hint {
+  order: 3;
+  flex: 1 1 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .board-switcher {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+  min-width: 0;
+}
+.board-tools {
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+  min-width: 0;
+}
+.board-head .btn {
+  flex: none;
 }
 .board-select {
-  max-width: 14em;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  min-width: 9em;
+  max-width: min(16em, 100%);
+  min-height: var(--control-h);
+  padding: 0 var(--space-2);
+  text-overflow: ellipsis;
+}
+[data-testid="board-zoom-reset"] {
+  min-width: 4.5em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The sticker menu (shape, colour, size). */
