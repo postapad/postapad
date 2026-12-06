@@ -67,7 +67,9 @@ for (const mode of ["formatted", "full"] as const) {
     for (const [where, pos] of spots) {
       test(`${mode}: composing ${where} a ${c.name} chip keeps every syllable once`, async ({
         page,
+        browserName,
       }) => {
+        test.skip(browserName !== "chromium", "IME events are driven through the Chromium protocol");
         await page.getByTestId(`mode-${mode}`).click();
         await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute("aria-pressed", "true");
         await ed(page, (h, a) => h.setValue(a as string), c.text);

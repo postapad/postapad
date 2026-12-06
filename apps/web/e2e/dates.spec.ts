@@ -144,6 +144,9 @@ test("the Properties panel edits start and due", async ({ page }) => {
   await expect(page.getByTestId("prop-title")).toBeVisible();
   await expect(page.getByTestId("prop-title")).toBeVisible();
   await page.getByTestId("prop-due").fill("2099-01-02");
+  // The WebKit build used here has no date control: its fill sends only "input", while a real date control
+  // reports a picked date with "change".
+  await page.getByTestId("prop-due").dispatchEvent("change");
   await expect.poll(() => stored(page)).toContain("due: 2099-01-02\n");
 });
 

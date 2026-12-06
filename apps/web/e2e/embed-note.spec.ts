@@ -184,6 +184,8 @@ async function runCommand(page: Page, name: string): Promise<void> {
   await page.keyboard.press(`${mod}+k`);
   await page.getByTestId("command-palette").getByRole("combobox").fill(name);
   await page.keyboard.press("Enter");
+  // The palette must be gone before the next shortcut, or that Mod+K lands on the closing dialog.
+  await expect(page.getByTestId("command-palette")).toBeHidden();
 }
 
 async function compose(cdp: CDPSession, steps: readonly string[]): Promise<void> {
