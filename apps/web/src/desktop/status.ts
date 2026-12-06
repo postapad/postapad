@@ -3,7 +3,7 @@
 import type { SidecarLink, VaultStatus } from "@postapad/sidecar-client";
 
 export interface DesktopStatus {
-  engine: "up" | "down";
+  engine: "up" | "down" | "dead";
   vault: VaultStatus["vault"];
   watcher: VaultStatus["watcher"];
 }

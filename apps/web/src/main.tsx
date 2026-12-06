@@ -99,7 +99,7 @@ function startMain(): void {
     registerLinkCommands();
     registerWindowCommands();
     registerSettingsCommands();
-    if (platform.desktop) startDesktopUi(platform.desktop);
+    if (platform.desktop) startDesktopUi(platform.desktop, started);
     installShortcutLayer();
     installBackdropClose();
 

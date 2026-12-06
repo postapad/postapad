@@ -4,6 +4,7 @@ import { render } from "preact";
 import type { DesktopApi } from "../platform";
 import { DesktopBanner } from "./Banner";
 import { registerDesktopCommands } from "./commands";
+import { listenForOpenedFiles } from "./open-files";
 import { VaultDialog } from "./VaultDialog";
 import { VaultScreen } from "./VaultScreen";
 import "./desktop.css";
@@ -11,8 +12,9 @@ import "./desktop.css";
 export { openDesktopBackend } from "./backend";
 
 /** Mounts the status banner and the switch dialog beside the app, and adds the menu entries. */
-export function startDesktopUi(api: DesktopApi): void {
+export function startDesktopUi(api: DesktopApi, ready: Promise<unknown>): void {
   registerDesktopCommands(api);
+  listenForOpenedFiles(api, ready);
   const mount = document.createElement("div");
   mount.id = "desktop-status";
   document.body.appendChild(mount);

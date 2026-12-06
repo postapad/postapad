@@ -815,5 +815,12 @@
   "desktop.vault.recent": "최근 저장소",
   "desktop.vault.switchTitle": "저장소 전환",
   "desktop.vault.title": "노트를 어디에 둘까요?",
-  "desktop.vault.useDefault": "{folder} 사용"
+  "desktop.vault.useDefault": "{folder} 사용",
+  "desktop.file.tooLarge": "{name} 파일이 너무 커서 열 수 없습니다.",
+  "desktop.file.notUtf8": "{name} 파일은 UTF-8 텍스트가 아닙니다.",
+  "desktop.file.io": "{name} 파일을 읽을 수 없습니다.",
+  "desktop.file.offer": "{name} 파일은 저장소 밖에 있습니다.",
+  "desktop.file.import": "새 노트로 가져오기",
+  "desktop.file.importFailed": "파일을 가져올 수 없습니다.",
+  "desktop.banner.dead": "저장 엔진이 멈췄고 다시 시작할 수 없습니다. 디스크의 노트는 안전하니 앱을 다시 실행하세요."
 }

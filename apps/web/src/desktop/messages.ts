@@ -3,13 +3,21 @@ import type { DesktopStatus } from "./status";
 
 export interface BannerMessage {
   /** Stable name for tests and styling. */
-  kind: "engine-down" | "vault-missing" | "vault-read-only" | "watcher";
+  kind: "engine-down" | "engine-dead" | "vault-missing" | "vault-read-only" | "watcher";
   text: string;
 }
 
 /** What the user must know about the storage engine and the folder, most serious first. Empty when all is well. */
 export function bannerMessages(s: DesktopStatus): BannerMessage[] {
   const out: BannerMessage[] = [];
+  if (s.engine === "dead")
+    out.push({
+      kind: "engine-dead",
+      text: t(
+        "desktop.banner.dead",
+        "The storage engine stopped and could not be restarted. Your notes on disk are safe; restart the app to continue.",
+      ),
+    });
   if (s.engine === "down")
     out.push({
       kind: "engine-down",
