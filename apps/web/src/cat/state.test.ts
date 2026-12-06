@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   BOX_CHANCE,
-  EAT_MS,
   GRUMPY_IGNORE_MS,
   NIGHT_SLEEP_AFTER_MS,
   PARTY_MS,
@@ -12,6 +11,8 @@ import {
   purrLevel,
   type CatEvent,
   type CatState,
+  type TickNeeds,
+  EAT_MS,
 } from "./state";
 
 const MAX = 400;
@@ -149,17 +150,6 @@ describe("cat state machine", () => {
     expect(s.pose).toBe("sit");
   });
 
-  it("eats from a bowl that appears, then the bowl goes", () => {
-    let s = catReducer(initialCat(0, 0), { type: "feed", now: 10 });
-    s = tick(s, 100, { roll: 0.5 });
-    expect(s.bowl).toBe(MAX * 0.5);
-    s = run(s, 200, 6000);
-    expect(s.pose).toBe("eat");
-    s = run(s, 6100, 6100 + EAT_MS);
-    expect(s.bowl).toBeNull();
-    expect(s.pose).toBe("sit");
-  });
-
   it("sometimes hops into a box after waking, then leaves it", () => {
     let s = tick(initialCat(0), SLEEP_AFTER_MS);
     s = catReducer(s, { type: "activity", now: SLEEP_AFTER_MS + 1, roll: BOX_CHANCE / 2 });
@@ -186,5 +176,124 @@ describe("cat state machine", () => {
     catReducer(s, { type: "click", now: 1, roll: 0 });
     tick(s, 5000, { roll: 0.1 });
     expect(JSON.stringify(s)).toBe(copy);
+  });
+});
+
+const NEEDS: TickNeeds = {
+  hungry: false,
+  veryHungry: false,
+  stuffed: false,
+  tired: false,
+  canPlay: true,
+  bowlX: 300,
+  bowlFood: true,
+  pointerX: null,
+  toy: null,
+  ateApplied: 0,
+};
+const withNeeds = (n: Partial<TickNeeds>) => ({ needs: { ...NEEDS, ...n } });
+
+describe("cat care", () => {
+  it("a hungry cat runs to the bowl and eats; a fed one ignores it", () => {
+    const calm = run(initialCat(0, 0), 0, 1500, { roll: 0.9, ...withNeeds({}) });
+    expect(calm.goal).toBe("none");
+    let s = run(initialCat(0, 0), 0, 500, { roll: 0.9, ...withNeeds({ hungry: true }) });
+    expect(s.pose).toBe("run");
+    s = run(s, 600, 3000, { roll: 0.9, ...withNeeds({ hungry: true }) });
+    expect(s.pose).toBe("eat");
+    expect(s.x).toBe(300);
+    s = run(s, 3100, 3000 + EAT_MS + 500, {
+      roll: 0.9,
+      ...withNeeds({ hungry: true, bowlFood: false }),
+    });
+    expect(s.ate).toBe(1);
+  });
+
+  it("a stuffed cat licks, washes, flops, blinks and naps after a meal", () => {
+    let s = { ...initialCat(0, 300), ate: 1, fullCheck: true };
+    const n = withNeeds({ stuffed: true, bowlFood: false, ateApplied: 1 });
+    const poses: string[] = [];
+    for (let now = 100; now < 14000; now += 100) {
+      s = tick(s, now, { roll: 0.5, ...n });
+      if (poses.at(-1) !== s.pose) poses.push(s.pose);
+    }
+    expect(poses.slice(0, 5)).toEqual(["lick", "groom", "flop", "blink", "sleep"]);
+    expect(s.hold).toBe("coma");
+    expect(s.napUntil).toBeGreaterThan(14000);
+    s = catReducer(s, { type: "activity", now: 14100, roll: 0.9 });
+    expect(s.pose).toBe("sleep"); // a food coma is not ended by activity
+  });
+
+  it("waits for the meal to be applied before deciding it is stuffed", () => {
+    const s = { ...initialCat(0, 300), ate: 1, fullCheck: true };
+    const r = tick(s, 100, withNeeds({ stuffed: true, ateApplied: 0 }));
+    expect(r.pose).not.toBe("lick");
+  });
+
+  it("a tired cat lies down, then sleeps until rested", () => {
+    let s = tick(initialCat(0, 100), 100, withNeeds({ tired: true }));
+    expect(s.pose).toBe("tired");
+    s = tick(s, 5200, withNeeds({ tired: true }));
+    expect(s.pose).toBe("sleep");
+    s = catReducer(s, { type: "activity", now: 5300, roll: 0.9 });
+    expect(s.pose).toBe("sleep");
+    s = tick(s, 5400, withNeeds({ tired: false }));
+    expect(s.pose).toBe("sit");
+  });
+
+  it("a very hungry cat sits by the empty bowl and paws it", () => {
+    const n = withNeeds({ veryHungry: true, hungry: true, bowlFood: false });
+    const s = run(initialCat(0, 0), 0, 6000, { roll: 0.9, ...n });
+    expect([s.pose, s.goal, s.x]).toEqual(["paw", "wait", 300]);
+  });
+
+  it("follows the pointer when very hungry and there is no bowl", () => {
+    const n = withNeeds({ veryHungry: true, bowlX: null, pointerX: 200 });
+    const s = run(initialCat(0, 0), 0, 6000, { roll: 0.9, ...n });
+    expect(Math.abs(s.x - 200)).toBeLessThan(25);
+  });
+
+  it("ignores the wand when tired or stuffed, and stalks, pounces or jumps when playing", () => {
+    const toy = (o: object) => ({
+      kind: "wand" as const,
+      x: 150,
+      h: 0,
+      speed: 0,
+      still: 0,
+      near: true,
+      interest: 0,
+      ...o,
+    });
+    const fast = tick(initialCat(0, 0), 100, withNeeds({ bowlX: null, toy: toy({ speed: 400 }) }));
+    expect(fast.pose).toBe("run");
+    const stalk = tick(initialCat(0, 0), 100, withNeeds({ bowlX: null, toy: toy({ speed: 10 }) }));
+    expect(stalk.pose).toBe("crouch");
+    const pounce = tick(
+      initialCat(0, 0),
+      100,
+      withNeeds({ bowlX: null, toy: toy({ speed: 10, still: 900 }) }),
+    );
+    expect([pounce.pose, pounce.goal]).toEqual(["crouch", "none"]);
+    const jump = tick(
+      initialCat(0, 150 - 60),
+      100,
+      withNeeds({ bowlX: null, toy: toy({ h: 100 }) }),
+    );
+    expect(jump.pose).toBe("jump");
+    const off = tick(
+      initialCat(0, 0),
+      100,
+      withNeeds({ bowlX: null, canPlay: false, stuffed: true, toy: toy({ speed: 400 }) }),
+    );
+    expect(off.pose).not.toBe("run");
+  });
+
+  it("a treat is eaten where it lies; a refused treat turns the cat away", () => {
+    let s = catReducer(initialCat(0, 0), { type: "treat", now: 10, x: 200, accept: true });
+    s = run(s, 100, 5000, { roll: 0.9, ...withNeeds({ bowlX: null }) });
+    expect(s.treat).toBeNull();
+    const no = catReducer(initialCat(0, 0), { type: "treat", now: 10, x: 200, accept: false });
+    expect(no.dir).toBe(-1);
+    expect(no.treat).toBeNull();
   });
 });

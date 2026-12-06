@@ -21,7 +21,7 @@ import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
 import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 import { getPlatform } from "../platform";
-import { setCatEnabled, useCatEnabled } from "../cat";
+import { resetCat, setCatEnabled, useCatEnabled } from "../cat";
 import {
   CAT_ARTS,
   CAT_COATS,
@@ -126,6 +126,7 @@ function SelectRow<T extends string | number>(p: SelectProps<T>) {
 export function SettingsDialog() {
   const lang = useLang();
   const catOn = useCatEnabled();
+  const [confirmCatReset, setConfirmCatReset] = useState(false);
   const catSizeName = (v: CatSize) =>
     v === "small"
       ? t("settings.catSize.small", "Small")
@@ -283,6 +284,43 @@ export function SettingsDialog() {
               disabled={!catOn || s.catArt !== "realistic"}
               onPick={(v) => void setSettings({ catCoat: v })}
             />
+            <div class="settings-row">
+              <span>{t("settings.catReset", "Reset cat")}</span>
+              {confirmCatReset ? (
+                <span
+                  role="group"
+                  aria-label={t(
+                    "settings.catResetAsk",
+                    "Reset the cat's needs and remove its bowl?",
+                  )}
+                >
+                  <span>
+                    {t("settings.catResetAsk", "Reset the cat's needs and remove its bowl?")}{" "}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="settings-cat-reset-yes"
+                    onClick={() => {
+                      resetCat();
+                      setConfirmCatReset(false);
+                    }}
+                  >
+                    {t("settings.catResetYes", "Reset")}
+                  </button>{" "}
+                  <button type="button" onClick={() => setConfirmCatReset(false)}>
+                    {t("settings.catResetNo", "Cancel")}
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="settings-cat-reset"
+                  onClick={() => setConfirmCatReset(true)}
+                >
+                  {t("settings.catReset", "Reset cat")}
+                </button>
+              )}
+            </div>
           </section>
 
           <section aria-labelledby="settings-language">

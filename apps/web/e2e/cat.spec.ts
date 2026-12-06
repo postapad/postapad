@@ -168,3 +168,147 @@ test("a command summons the cat to the middle and another feeds it", async ({ pa
     })
     .toBeLessThan(40);
 });
+
+// Pet care. A test hook sets the needs, so nothing waits for real hours.
+type NeedsHook = {
+  setNeeds(n: { hunger?: number; energy?: number; affection?: number }): void;
+  get(): {
+    hunger: number;
+    energy: number;
+    affection: number;
+    bowl: { x: number; food: boolean } | null;
+  };
+};
+type HookWindow = Window & { __postapadCatTest?: NeedsHook };
+
+async function setNeeds(
+  page: import("@playwright/test").Page,
+  n: { hunger?: number; energy?: number; affection?: number },
+) {
+  await page.waitForFunction(() => !!(window as HookWindow).__postapadCatTest);
+  await page.evaluate((v) => (window as HookWindow).__postapadCatTest!.setNeeds(v), n);
+}
+async function pet(page: import("@playwright/test").Page) {
+  return page.evaluate(() => (window as HookWindow).__postapadCatTest!.get());
+}
+async function runCommand(page: import("@playwright/test").Page, text: string) {
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("combobox").fill(text);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0); // closed before the next shortcut
+}
+
+test("a hungry cat runs to a filled bowl and eats", async ({ page }) => {
+  await setNeeds(page, { hunger: 70, energy: 90 });
+  await runCommand(page, "place bowl");
+  const bowl = page.getByTestId("cat-bowl");
+  await expect(bowl).toHaveAttribute("data-food", "false");
+  await bowl.click();
+  await expect(bowl).toHaveAttribute("data-food", "true");
+  await expect
+    .poll(
+      async () => {
+        const b = (await bowl.boundingBox())!;
+        const c = (await page.getByTestId("cat").boundingBox())!;
+        return Math.abs(c.x + c.width * 0.78 - (b.x + b.width / 2));
+      },
+      { timeout: 20_000 },
+    )
+    .toBeLessThan(40);
+  await expect(bowl).toHaveAttribute("data-food", "false", { timeout: 15_000 });
+  expect((await pet(page)).hunger).toBeLessThan(40);
+});
+
+test("a cat that is not hungry ignores the food until it is", async ({ page }) => {
+  await setNeeds(page, { hunger: 20, energy: 90 });
+  await runCommand(page, "feed cat"); // places a bowl and fills it
+  const bowl = page.getByTestId("cat-bowl");
+  await expect(bowl).toHaveAttribute("data-food", "true");
+  await page.waitForTimeout(3000);
+  await expect(bowl).toHaveAttribute("data-food", "true");
+  await expect(page.getByTestId("cat")).not.toHaveAttribute("data-goal", "bowl");
+  await setNeeds(page, { hunger: 60 });
+  await expect(bowl).toHaveAttribute("data-food", "false", { timeout: 25_000 });
+});
+
+test("a full bowl cannot be refilled, and a bowl can be dragged off the floor", async ({
+  page,
+}) => {
+  await runCommand(page, "feed cat");
+  const bowl = page.getByTestId("cat-bowl");
+  await bowl.click();
+  await expect(bowl).toHaveAttribute("data-shake", "1");
+  const b = (await bowl.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y - 120, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByTestId("cat-bowl")).toHaveCount(0);
+});
+
+test("the teaser wand follows the pointer, lets clicks through and ends with Esc or a second toggle", async ({
+  page,
+}) => {
+  await runCommand(page, "teaser wand");
+  const wand = page.getByTestId("cat-wand");
+  await expect(wand).toBeVisible();
+  await expect(wand).toHaveCSS("pointer-events", "none");
+  await page.mouse.move(400, 300);
+  const under = await page.evaluate(() =>
+    document.elementFromPoint(400, 300)?.closest(".cat-toylayer"),
+  );
+  expect(under).toBeNull();
+  await page.keyboard.press("Escape");
+  await expect(wand).toHaveCount(0);
+  await runCommand(page, "teaser wand");
+  await expect(wand).toBeVisible();
+  await runCommand(page, "teaser wand");
+  await expect(wand).toHaveCount(0);
+});
+
+test("the laser dot appears and the tray offers the toys", async ({ page }) => {
+  await page.getByTestId("cat-tray-button").click();
+  await expect(page.getByTestId("cat-tray")).toBeVisible();
+  await page.getByTestId("cat-tray-laser").click();
+  await expect(page.getByTestId("cat-laser")).toBeVisible();
+  await page.getByTestId("cat-tray-button").click();
+  await page.getByTestId("cat-tray-yarn").click();
+  await expect(page.getByTestId("cat-yarn")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("cat-laser")).toHaveCount(0);
+});
+
+test("the status card shows three bars with the current needs", async ({ page }) => {
+  await setNeeds(page, { hunger: 20, energy: 55, affection: 70 });
+  await runCommand(page, "cat status");
+  const card = page.getByTestId("cat-status");
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("meter")).toHaveCount(3);
+  await expect(page.getByTestId("cat-bar-fullness")).toHaveAttribute("aria-valuenow", "80");
+  await expect(page.getByTestId("cat-bar-energy")).toHaveAttribute("aria-valuenow", /^5[4-9]$/);
+  await expect(page.getByTestId("cat-bar-affection")).toHaveAttribute("aria-valuenow", "70");
+});
+
+test("a tired cat lies down and the needs and the bowl survive a reload", async ({ page }) => {
+  await setNeeds(page, { hunger: 77, energy: 5 });
+  await expect(page.getByTestId("cat")).toHaveAttribute("data-pose", /^(tired|sleep)$/, {
+    timeout: 15_000,
+  });
+  await runCommand(page, "place bowl");
+  await expect(page.getByTestId("cat-bowl")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("cat")).toBeVisible();
+  await expect(page.getByTestId("cat-bowl")).toBeVisible();
+  const p = await pet(page);
+  expect(p.hunger).toBeGreaterThanOrEqual(77);
+  expect(p.hunger).toBeLessThan(80);
+});
+
+test("Reset cat in Settings asks first and then resets the needs", async ({ page }) => {
+  await setNeeds(page, { hunger: 90 });
+  await openSettings(page);
+  await page.getByTestId("settings-cat-reset").click();
+  expect((await pet(page)).hunger).toBeGreaterThan(85);
+  await page.getByTestId("settings-cat-reset-yes").click();
+  await expect.poll(async () => (await pet(page)).hunger).toBeLessThan(40);
+});

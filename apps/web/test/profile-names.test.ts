@@ -11,6 +11,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 /** Device-wide literals (not per profile), exact value. */
 const DEVICE_WIDE = new Set([
   "postapad:command-usage",
+  "postapad:cat-pet", // the cat's needs: cosmetic, device-wide
   "postapad:hint:new-note-chord",
   "postapad:print",
   "postapad:persist-asked",

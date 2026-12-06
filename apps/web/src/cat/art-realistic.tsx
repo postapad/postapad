@@ -264,6 +264,32 @@ export function RealisticCat({ hat }: { hat: boolean }) {
             <path class="r-fur" d="M13 52l-2.4.6M44 38.4l.4-2M58 39l.8-1.8" />
             <ellipse class="r-coat r-sh" cx="82" cy="62" rx="7" ry="3.6" />
             <path class="r-toes" d="M80 63.4v1.2M82.4 63.6v1.2M84.8 63.4v1.2" />
+            <g class="r-flopx">
+              <ellipse
+                class="r-belly r-bellyup"
+                cx="46"
+                cy="44"
+                rx="28"
+                ry="5.600"
+                fill="url(#r-light)"
+              />
+              <path
+                class="r-fur"
+                d="M30 44l-1.600 1.800M38 45.600l-1 2M48 46l0 2.200M58 45.400l1.200 2M66 43.600l1.600 1.600"
+              />
+              <g transform="translate(26 44) rotate(172) translate(0 -38)">
+                <use href="#r-hindleg" class="r-coat r-far r-sh" />
+              </g>
+              <g transform="translate(35 44) rotate(190) translate(0 -38)">
+                <use href="#r-hindleg" class="r-coat r-sh" />
+              </g>
+              <g transform="translate(58 44) rotate(166) scale(.9) translate(0 -38)">
+                <use href="#r-foreleg" class="r-coat r-far r-sh" />
+              </g>
+              <g transform="translate(66 43) rotate(200) scale(.9) translate(0 -38)">
+                <use href="#r-foreleg" class="r-coat r-sh" />
+              </g>
+            </g>
           </g>
 
           <g class="r-headpos">
@@ -330,6 +356,10 @@ export function RealisticCat({ hat }: { hat: boolean }) {
               <path
                 class="r-mouth"
                 d="M82.9 27.6v1.2M82.9 28.8q-1.6 1.6-3.2.8M82.9 28.8q1.6 1.6 3.2.8"
+              />
+              <path
+                class="r-tongue"
+                d="M82.9 28.800c-.2 2.200.4 3.600 1.800 3.600c1.400-.2 1.400-2 .6-3.800z"
               />
               <g class="r-yawn">
                 <ellipse cx="82.9" cy="30.4" rx="3.2" ry="3" fill="#5a1f2c" />

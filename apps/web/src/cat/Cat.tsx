@@ -4,10 +4,25 @@
 import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { onCat, emitCat } from "./bus";
-import { Bowl, Box, CatArt, Heart } from "./CatArt";
+import { Box, CatArt, Heart } from "./CatArt";
+import { BowlProp, PawTray, StatusCard, ToyLayer, Yarn } from "./floor-ui";
+import {
+  canPlay,
+  catchFeather,
+  eatBowl,
+  giveTreat,
+  isHungry,
+  isStuffed,
+  isTired,
+  isVeryHungry,
+  petCat,
+} from "./pet";
+import { advance } from "./pet";
+import { flushPet, getPet, updatePet } from "./pet-store";
+import { endSession, getUi, setUi, showStatus, toys, useUi } from "./toys";
 import { CAT_PX, useCatArt, useCatCoat, useCatEnabled, useCatSize } from "./enabled";
 import { RealisticDefs } from "./art-realistic";
-import { PARTY_MS, catReducer, initialCat, purrLevel } from "./state";
+import { PARTY_MS, catReducer, initialCat, purrLevel, type TickNeeds, type ToyIn } from "./state";
 import "./cat.css";
 
 const KONAMI = [
@@ -39,6 +54,58 @@ function editable(t: EventTarget | null): boolean {
 const reduced = (): boolean => globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isNight = (d: Date): boolean => d.getHours() < 5;
 
+const clampN = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const STATUS_HOVER_MS = 1000;
+const NEAR_FLOOR_PX = 280;
+
+/** What the main cat is told each frame: its needs, the bowl, the pointer and the toy in use. */
+function buildNeeds(
+  floor: HTMLDivElement | null,
+  max: number,
+  width: number,
+  applied: number,
+  now: number,
+): TickNeeds {
+  const p = getPet();
+  const r = floor?.getBoundingClientRect();
+  const left = r?.left ?? 0;
+  const ui = getUi();
+  let toy: ToyIn | null = null;
+  if (ui.mode !== "off")
+    toy = {
+      kind: ui.mode,
+      x: toys.tipX - left,
+      h: toys.h,
+      speed: toys.speed,
+      still: now - toys.stillSince,
+      near: toys.near,
+      interest: 0,
+    };
+  else if (ui.yarn)
+    toy = {
+      kind: "ball",
+      x: toys.ball.x + toys.ball.size / 2,
+      h: 0,
+      speed: Math.abs(toys.ball.vx),
+      still: 0,
+      near: true,
+      interest: toys.ball.interest,
+    };
+  const nearFloor = r !== undefined && toys.py > r.top - NEAR_FLOOR_PX + width * 0.9;
+  return {
+    hungry: isHungry(p),
+    veryHungry: isVeryHungry(p),
+    stuffed: isStuffed(p),
+    tired: isTired(p),
+    canPlay: canPlay(p),
+    bowlX: p.bowl ? p.bowl.x * max : null,
+    bowlFood: p.bowl?.food ?? false,
+    pointerX: nearFloor ? clampN(toys.px - left - width / 2, 0, max) : null,
+    toy,
+    ateApplied: applied,
+  };
+}
+
 function Critter({
   main,
   px,
@@ -68,12 +135,19 @@ function Critter({
     grabbed: boolean;
     touch: boolean;
     timer: number;
+    far: number;
   } | null>(null);
   const suppress = useRef(false);
   const stroke = useRef({ x: 0, dir: 0 });
   const btn = useRef<HTMLButtonElement>(null);
   const widthRef = useRef(width);
   widthRef.current = width;
+  const sRef = useRef(s);
+  sRef.current = s;
+  const applied = useRef(0);
+  const hover = useRef(0);
+  const batsSeen = useRef(0);
+  const catchesSeen = useRef(0);
 
   // Frame loop: movement only; nothing waits on it.
   useEffect(() => {
@@ -94,12 +168,73 @@ function Critter({
         roll2: Math.random(),
         night: isNight(new Date()),
         still: reduced(),
+        needs: main
+          ? buildNeeds(floor.current, max, widthRef.current, applied.current, Date.now())
+          : undefined,
       });
+      if (main) {
+        toys.catX = sRef.current.x;
+        toys.catW = widthRef.current;
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [floor]);
+  }, [floor, main]);
+
+  // The needs follow the clock (sleeping restores energy, play drains it); a meal finished at the bowl is applied once.
+  useEffect(() => {
+    if (!main) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const cur = sRef.current;
+      const ui = getUi();
+      const toyOn = ui.mode !== "off" || ui.yarn;
+      const pose = cur.pose;
+      const playingNow =
+        toyOn &&
+        (pose === "run" ||
+          pose === "crouch" ||
+          pose === "pounce" ||
+          pose === "jump" ||
+          (pose === "paw" && cur.goal === "bat"));
+      updatePet((p) =>
+        now - p.at > 5000
+          ? advance(p, now, { sleeping: false, playing: false })
+          : advance(p, now, { sleeping: pose === "sleep", playing: playingNow }),
+      );
+      if (playingNow) {
+        toys.playMs += 1000;
+        toys.playKind = ui.mode !== "off" ? ui.mode : "ball";
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+      flushPet();
+    };
+  }, [main]);
+  useEffect(() => {
+    if (!main || s.ate <= applied.current) return;
+    applied.current = s.ate;
+    updatePet(eatBowl);
+  }, [main, s.ate]);
+  useEffect(() => {
+    if (!main || s.catches === catchesSeen.current) return;
+    catchesSeen.current = s.catches;
+    updatePet(catchFeather);
+  }, [main, s.catches]);
+  useEffect(() => {
+    if (!main || s.bats === batsSeen.current) return;
+    batsSeen.current = s.bats;
+    const b = toys.ball;
+    if (!getUi().yarn) return;
+    if (reduced()) {
+      b.x = clampN(b.x + s.batDir * widthRef.current * 2, 0, b.max);
+      b.apply?.();
+    } else b.vx = s.batDir * widthRef.current * (4 + Math.random() * 2);
+    b.interest -= 1;
+    if (b.interest <= 0) endSession("ball");
+  }, [main, s.bats, s.batDir]);
 
   // Activity (timestamps only) and, for the main cat, commands and pointer play.
   useEffect(() => {
@@ -117,6 +252,8 @@ function Critter({
     };
     const w = { x: 0, dir: 0, revs: [] as number[] };
     const onMove = (e: PointerEvent) => {
+      toys.px = e.clientX;
+      toys.py = e.clientY;
       if (e.pointerType !== "mouse" || e.buttons !== 0) return;
       const dx = e.clientX - w.x;
       if (Math.abs(dx) < 6) return;
@@ -139,7 +276,19 @@ function Critter({
     document.addEventListener("pointermove", onMove, true);
     const off = onCat((e) => {
       const now = Date.now();
-      dispatch({ type: e, now });
+      if (e === "treat") {
+        const r = giveTreat(getPet(), now);
+        updatePet(() => r.pet);
+        const f = floor.current;
+        const max = Math.max(0, (f?.clientWidth ?? 0) - widthRef.current);
+        const cur = sRef.current.x;
+        const x = clampN(
+          cur + (cur < max / 2 ? 1 : -1) * (widthRef.current * 1.6 + Math.random() * 120),
+          0,
+          max,
+        );
+        dispatch({ type: "treat", now, x, accept: r.accepted });
+      } else dispatch({ type: e, now });
     });
     return () => {
       document.removeEventListener("keydown", onKey, true);
@@ -149,7 +298,13 @@ function Critter({
     };
   }, [main, floor]);
 
-  useEffect(() => () => window.clearTimeout(drag.current?.timer), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(drag.current?.timer);
+      window.clearTimeout(hover.current);
+    },
+    [],
+  );
 
   const place = (e: PointerEvent) => {
     const f = floor.current;
@@ -178,6 +333,7 @@ function Critter({
     if (!d) return;
     window.clearTimeout(d.timer);
     if (d.grabbed) {
+      if (d.touch && d.far < 12) showStatus(); // a long press that did not move shows the status card
       suppress.current = true;
       setTimeout(() => (suppress.current = false), 0);
       setLift(0);
@@ -190,22 +346,28 @@ function Critter({
   const d = new Date(now);
   const hearts = purr === 2 ? 5 : purr === 1 ? 3 : 0;
   const hasBox = s.box !== null;
+  const jump =
+    s.pose === "jump"
+      ? Math.sin(Math.PI * clampN(1 - (s.poseUntil - now) / 800, 0, 1)) * width * 1.1
+      : 0;
   return (
     <>
-      {s.bowl !== null && (
-        <div class="cat-prop" style={{ transform: `translateX(${s.bowl + width * 0.55}px)` }}>
-          <Bowl />
-        </div>
+      {s.treat !== null && s.eatKind === "none" && (
+        <div
+          class="cat-prop cat-treat"
+          style={{ transform: `translateX(${s.treat + width * 0.7}px)` }}
+        />
       )}
       <div
         class="cat-actor"
         data-testid={main ? "cat" : "kitten"}
         data-pose={s.pose}
+        data-goal={s.goal}
         data-purr={purr}
         data-landing={s.landUntil > now}
         style={{
           width: `${width}px`,
-          transform: `translate(${s.x}px, ${-lift}px)`,
+          transform: `translate(${s.x}px, ${-(lift + jump)}px)`,
         }}
       >
         <button
@@ -231,10 +393,18 @@ function Critter({
               grabbed: false,
               touch,
               timer,
+              far: 0,
             };
           }}
+          onPointerEnter={(e) => {
+            if (!main || e.pointerType !== "mouse") return;
+            window.clearTimeout(hover.current);
+            hover.current = window.setTimeout(showStatus, STATUS_HOVER_MS);
+          }}
+          onPointerLeave={() => window.clearTimeout(hover.current)}
           onPointerMove={(e) => {
             const dr = drag.current;
+            if (dr) dr.far = Math.max(dr.far, Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy));
             if (dr?.grabbed) {
               place(e);
               return;
@@ -258,6 +428,7 @@ function Critter({
           onLostPointerCapture={release}
           onClick={() => {
             if (suppress.current) return;
+            if (main) updatePet((p) => petCat(p, Date.now()));
             dispatch({ type: "click", now: Date.now(), roll: Math.random() });
           }}
           onDblClick={() => dispatch({ type: "dblclick", now: Date.now(), roll: Math.random() })}
@@ -331,22 +502,66 @@ function Floor() {
     };
   }, []);
 
+  // The status card: shown by a hover, a long press or the command; it goes away by itself.
+  const ui = useUi();
+  const [statusLeft, setStatusLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (ui.statusReq === 0) return;
+    setStatusLeft(
+      clampN(toys.catX + toys.catW / 2 - 92, 4, Math.max(4, globalThis.innerWidth - 188)),
+    );
+    const timer = window.setTimeout(() => setStatusLeft(null), 6000);
+    const off = () => setStatusLeft(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") off();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest(".cat-status, .cat-btn")) off();
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [ui.statusReq]);
+  useEffect(() => {
+    toys.px = globalThis.innerWidth / 2;
+    toys.py = globalThis.innerHeight / 2;
+    return () => setUi({ mode: "off", yarn: false, tray: false });
+  }, []);
+  useEffect(() => {
+    if (import.meta.env.VITE_E2E) void import("./test-hook").then((m) => m.installCatTestHook());
+  }, []);
+
   return (
-    <div
-      ref={floor}
-      class="cat-floor"
-      data-testid="cat-floor"
-      data-party={kittens > 0}
-      data-art={art}
-      data-coat={coat}
-      data-size={size}
-      style={{ "--cat-w": `${px}px` }}
-    >
-      {art === "realistic" && <RealisticDefs />}
-      <Critter main px={px} floor={floor} />
-      {Array.from({ length: kittens }, (_, i) => (
-        <Critter key={i} main={false} px={px} floor={floor} />
-      ))}
-    </div>
+    <>
+      <div
+        ref={floor}
+        class="cat-floor"
+        data-testid="cat-floor"
+        data-party={kittens > 0}
+        data-art={art}
+        data-coat={coat}
+        data-size={size}
+        style={{ "--cat-w": `${px}px` }}
+      >
+        {art === "realistic" && <RealisticDefs />}
+        <BowlProp floor={floor} px={px} />
+        {ui.yarn && <Yarn floor={floor} px={px} />}
+        <Critter main px={px} floor={floor} />
+        {Array.from({ length: kittens }, (_, i) => (
+          <Critter key={i} main={false} px={px} floor={floor} />
+        ))}
+        <PawTray />
+      </div>
+      {ui.mode !== "off" && <ToyLayer mode={ui.mode} px={px} />}
+      {statusLeft !== null && (
+        <div class="cat-status-wrap" style={{ "--cat-w": `${px}px` }}>
+          <StatusCard left={statusLeft} />
+        </div>
+      )}
+    </>
   );
 }

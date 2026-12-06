@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.101.0",
+    "date": "2026-12-06",
+    "en": "New: take care of the cat. Put out a bowl (Place bowl, or Feed cat) and click it to fill it; a hungry cat runs over to eat, and a full one leaves the food for later. Check its fullness, energy and affection by hovering over it or with Cat status. Play with a teaser wand, a laser dot or a yarn ball from the paw button at the right end of the floor or the command palette, and give treats (three an hour). A tired cat lies down to rest; a stuffed one washes up, flops over and naps. Reset cat is in Settings, Fun.",
+    "ko": "새 기능: 고양이를 돌볼 수 있습니다. 밥그릇을 놓고(밥그릇 놓기 또는 고양이 밥 주기) 클릭해 채우면, 배고픈 고양이는 달려와서 먹고 배부른 고양이는 나중으로 미룹니다. 고양이 위에 마우스를 올리거나 고양이 상태 명령으로 포만감, 기운, 애정을 볼 수 있습니다. 바닥 오른쪽 끝의 발바닥 버튼이나 명령 팔레트에서 낚싯대, 레이저 점, 털실 공으로 놀아 주고 간식도 줄 수 있습니다(시간당 3개). 지친 고양이는 누워서 쉬고, 배부른 고양이는 세수하고 배를 드러내고 낮잠을 잡니다. 설정(재미)에 고양이 초기화가 있습니다."
+  },
+  {
     "version": "0.100.0",
     "date": "2026-12-06",
     "en": "New: the cat has a more realistic look. Choose Simple or Realistic in Settings, Fun, and pick a coat for the realistic cat: tabby, orange, black, white, gray or calico. It sits, walks on four legs, sleeps and breathes, twitches its ears and shows slit pupils that turn round when it plays. The simple cat is unchanged.",

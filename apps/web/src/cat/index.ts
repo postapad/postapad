@@ -2,3 +2,4 @@
 export { Cat } from "./Cat";
 export { registerCatCommands } from "./commands";
 export { isCatEnabled, setCatEnabled, useCatEnabled } from "./enabled";
+export { resetPet as resetCat } from "./pet-store";

@@ -202,8 +202,15 @@
 .r-yawn,
 .r-z,
 .r-sit,
-.r-lie {
+.r-lie,
+.r-flopx,
+.r-tongue {
   display: none;
+}
+.r-tongue {
+  fill: #d9707f;
+  stroke: #8a3a48;
+  stroke-width: 0.25;
 }
 .r-z {
   fill: var(--text-muted);
@@ -258,24 +265,53 @@
 }
 
 /* Which body is shown */
-:is([data-pose="sit"], [data-pose="groom"], [data-pose="yawn"], [data-pose="box"]) .r-stand {
+:is(
+    [data-pose="sit"],
+    [data-pose="groom"],
+    [data-pose="yawn"],
+    [data-pose="box"],
+    [data-pose="paw"],
+    [data-pose="lick"],
+    [data-pose="blink"]
+  )
+  .r-stand {
   display: none;
 }
-:is([data-pose="sit"], [data-pose="groom"], [data-pose="yawn"], [data-pose="box"]) .r-sit {
+:is(
+    [data-pose="sit"],
+    [data-pose="groom"],
+    [data-pose="yawn"],
+    [data-pose="box"],
+    [data-pose="paw"],
+    [data-pose="lick"],
+    [data-pose="blink"]
+  )
+  .r-sit {
   display: inline;
 }
-[data-pose="sleep"] .r-stand {
+:is([data-pose="sleep"], [data-pose="flop"], [data-pose="tired"]) .r-stand {
   display: none;
 }
-[data-pose="sleep"] .r-lie,
+:is([data-pose="sleep"], [data-pose="flop"], [data-pose="tired"]) .r-lie {
+  display: inline;
+}
 [data-pose="sleep"] .r-z {
   display: inline;
 }
-[data-pose="sleep"] .r-eyes {
+:is([data-pose="sleep"], [data-pose="flop"]) .r-eyes {
   display: none;
 }
-[data-pose="sleep"] .r-shut {
+:is([data-pose="sleep"], [data-pose="flop"]) .r-shut {
   display: inline;
+}
+[data-pose="flop"] .r-flopx {
+  display: inline;
+}
+[data-pose="lick"] .r-tongue {
+  display: inline;
+}
+[data-pose="tired"] .r-eyes {
+  transform: scaleY(0.5);
 }
 [data-pose="box"] .r-leg {
   display: none;
@@ -292,7 +328,12 @@
     [data-pose="sit"],
     [data-pose="box"],
     [data-pose="groom"],
-    [data-pose="yawn"]
+    [data-pose="yawn"],
+    [data-pose="paw"],
+    [data-pose="lick"],
+    [data-pose="blink"],
+    [data-pose="run"],
+    [data-pose="jump"]
   )
   .r-neckpos {
   display: inline;
@@ -302,15 +343,35 @@
     [data-pose="pounce"],
     [data-pose="carried"],
     [data-pose="groom"],
-    [data-pose="crouch"]
+    [data-pose="crouch"],
+    [data-pose="run"],
+    [data-pose="jump"]
   )
   [mask] {
   mask: none;
 }
 /* Poses. The skeleton (.r-skel) is placed per pose; legs, head and tail are placed relative to it. */
 /* sit-like: head on a short neck above the chest */
-:is([data-pose="sit"], [data-pose="box"], [data-pose="groom"], [data-pose="yawn"]) .r-headpos,
-:is([data-pose="sit"], [data-pose="box"], [data-pose="groom"], [data-pose="yawn"]) .r-neckpos {
+:is(
+    [data-pose="sit"],
+    [data-pose="box"],
+    [data-pose="groom"],
+    [data-pose="yawn"],
+    [data-pose="paw"],
+    [data-pose="lick"],
+    [data-pose="blink"]
+  )
+  .r-headpos,
+:is(
+    [data-pose="sit"],
+    [data-pose="groom"],
+    [data-pose="yawn"],
+    [data-pose="box"],
+    [data-pose="paw"],
+    [data-pose="lick"],
+    [data-pose="blink"]
+  )
+  .r-neckpos {
   transform: translate(-12px, -8px);
 }
 :is(
@@ -318,7 +379,12 @@
     [data-pose="box"],
     [data-pose="groom"],
     [data-pose="yawn"],
-    [data-pose="sleep"]
+    [data-pose="sleep"],
+    [data-pose="paw"],
+    [data-pose="lick"],
+    [data-pose="blink"],
+    [data-pose="tired"],
+    [data-pose="flop"]
   )
   .r-tailpos {
   transform: translate(-1px, 27px) rotate(-50deg) scale(0.8);
@@ -338,6 +404,97 @@
 [data-pose="sleep"] .r-headpos,
 [data-pose="sleep"] .r-neckpos {
   transform: translate(-12px, 31px) rotate(12deg);
+}
+/* tired: lying down, head held up and heavy-lidded */
+[data-pose="tired"] .r-headpos,
+[data-pose="tired"] .r-neckpos {
+  transform: translate(-12px, 28px) rotate(4deg);
+}
+[data-pose="tired"] .r-ear1 {
+  transform: rotate(-22deg);
+}
+/* flop: on its side, belly up, head turned back and resting */
+[data-pose="flop"] .r-headpos,
+[data-pose="flop"] .r-neckpos {
+  transform: translate(-10px, 30px) rotate(-14deg);
+}
+/* paw: sitting, head down toward the bowl, one front paw reaching out */
+[data-pose="paw"] .r-headpos,
+[data-pose="paw"] .r-neckpos {
+  transform: translate(-9px, -3px) rotate(18deg);
+}
+[data-pose="paw"] .r-sf1 {
+  transform: rotate(-58deg);
+}
+[data-pose="lick"] .r-headpos,
+[data-pose="lick"] .r-neckpos {
+  transform: translate(-12px, -8px) rotate(-6deg);
+}
+[data-pose="blink"] .r-headpos,
+[data-pose="blink"] .r-neckpos {
+  transform: translate(-12px, -7px) rotate(7deg);
+}
+[data-pose="blink"] .r-eyes {
+  transform: scaleY(0.15);
+}
+
+/* run: full gallop, body stretched and low, legs reaching fore and aft, tail streaming */
+[data-pose="run"] .r-skel {
+  transform-origin: 50px 64px;
+  transform: translateY(-2px) rotate(-3deg) scale(1.07, 0.95);
+}
+[data-pose="run"] :is(.r-b1, .r-b2) {
+  transform: rotate(56deg);
+}
+[data-pose="run"] .r-b2 {
+  transform: rotate(46deg);
+}
+[data-pose="run"] :is(.r-f1, .r-f2) {
+  transform: rotate(-58deg);
+}
+[data-pose="run"] .r-f2 {
+  transform: rotate(-48deg);
+}
+[data-pose="run"] .r-headpos,
+[data-pose="run"] .r-neckpos {
+  transform: translate(3px, 3px) rotate(6deg);
+}
+[data-pose="run"] .r-tailpos {
+  transform: rotate(-44deg);
+}
+[data-pose="run"] .r-ground {
+  display: none;
+}
+
+/* jump: stretched up from the rear, front paws high, hind legs trailing */
+[data-pose="jump"] .r-skel {
+  transform-origin: 27px 50px;
+  transform: rotate(-30deg) scale(1.04, 0.98);
+}
+[data-pose="jump"] .r-f1 {
+  transform: rotate(-138deg);
+}
+[data-pose="jump"] .r-f2 {
+  transform: rotate(-122deg);
+}
+[data-pose="jump"] .r-b1 {
+  transform: rotate(22deg);
+}
+[data-pose="jump"] .r-b2 {
+  transform: rotate(10deg);
+}
+[data-pose="jump"] :is(.r-leg, .r-leg-shade) {
+  mask: none;
+}
+[data-pose="jump"] .r-headpos,
+[data-pose="jump"] .r-neckpos {
+  transform: rotate(-4deg);
+}
+[data-pose="jump"] .r-tailpos {
+  transform: rotate(-12deg);
+}
+[data-pose="jump"] .r-ground {
+  display: none;
 }
 
 /* stretch: rear high, chest low, front legs reaching forward, tail up */
@@ -487,6 +644,8 @@
   transform: translateY(8%);
 }
 .cat-actor[data-pose="stretch"] .cat-real,
+.cat-actor[data-pose="run"] .cat-real,
+.cat-actor[data-pose="jump"] .cat-real,
 .cat-actor[data-pose="yawn"] .cat-real,
 .cat-actor[data-pose="crouch"] .cat-real {
   transform: none;
@@ -536,6 +695,42 @@
   }
   [data-pose="walk"] .r-head {
     animation: r-nod 0.25s ease-in-out infinite alternate;
+  }
+  [data-pose="run"] :is(.r-b1, .r-b2) {
+    animation: r-gallop-b 0.26s ease-in-out infinite alternate;
+  }
+  [data-pose="run"] :is(.r-f1, .r-f2) {
+    animation: r-gallop-f 0.26s ease-in-out infinite alternate;
+  }
+  [data-pose="run"] .r-b2 {
+    animation-delay: 0.04s;
+  }
+  [data-pose="run"] .r-skel {
+    animation: r-bound 0.26s ease-in-out infinite alternate;
+  }
+  [data-pose="run"] .r-tail {
+    animation: none;
+  }
+  [data-pose="jump"] .r-tail {
+    animation: none;
+  }
+  [data-pose="paw"] .r-sf1 {
+    animation: r-tap 0.4s ease-in-out infinite alternate;
+  }
+  [data-pose="lick"] .r-tongue {
+    animation: r-tongue 0.45s ease-in-out infinite alternate;
+  }
+  [data-pose="blink"] .r-eyes {
+    animation: r-slow-blink 2.4s ease-in-out forwards;
+  }
+  [data-pose="tired"] .r-eyes {
+    animation: none;
+  }
+  [data-pose="tired"] .r-head {
+    animation: r-droop 2.2s ease-in-out infinite;
+  }
+  :is([data-pose="flop"], [data-pose="tired"]) .r-all {
+    animation: r-breathe 4.2s ease-in-out infinite;
   }
   [data-pose="carried"] :is(.r-leg, .r-leg-shade) {
     animation: r-dangle 0.7s ease-in-out infinite alternate;
@@ -685,5 +880,66 @@
   }
   to {
     transform: rotate(-168deg) scaleY(0.72);
+  }
+}
+@keyframes r-gallop-b {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(62deg);
+  }
+}
+@keyframes r-gallop-f {
+  from {
+    transform: rotate(16deg);
+  }
+  to {
+    transform: rotate(-64deg);
+  }
+}
+@keyframes r-bound {
+  from {
+    transform: translateY(-1px) rotate(-1deg) scale(1.07, 0.95);
+  }
+  to {
+    transform: translateY(-5px) rotate(-5deg) scale(1.07, 0.95);
+  }
+}
+@keyframes r-tap {
+  from {
+    transform: rotate(-40deg);
+  }
+  to {
+    transform: rotate(-66deg);
+  }
+}
+@keyframes r-tongue {
+  from {
+    transform: translateY(-0.4px);
+  }
+  to {
+    transform: translateY(0.6px) scale(1.1);
+  }
+}
+@keyframes r-slow-blink {
+  0% {
+    transform: scaleY(1);
+  }
+  35%,
+  65% {
+    transform: scaleY(0.15);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+@keyframes r-droop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(1.6px) rotate(3deg);
   }
 }

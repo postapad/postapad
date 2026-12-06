@@ -16,11 +16,11 @@ export function Heart() {
   );
 }
 
-export function Bowl() {
+export function Bowl({ food }: { food: boolean }) {
   return (
     <svg class="cat-bowl" viewBox="0 0 40 24" aria-hidden="true" focusable="false">
       <path class="c-fill" d="M3 8h34c0 9-6 14-17 14S3 17 3 8z" />
-      <path class="c-food" d="M8 8q4-6 8 0t8 0 8 0z" />
+      {food && <path class="c-food" d="M8 8q4-6 8 0t8 0 8 0z" />}
     </svg>
   );
 }
