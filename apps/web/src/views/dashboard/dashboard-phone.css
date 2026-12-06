@@ -1,0 +1,123 @@
+/* Phone layout of the dashboard (container < 448 px, set by Shell as data-compact). Touch sizing keys off
+   pointer: coarse, never the user agent. Class prefix dash-. */
+.dash {
+  --dash-card-h: calc(var(--control-h-touch) + var(--space-6));
+}
+.dash-cards {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.dash-card-probe {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1px;
+  height: var(--dash-card-h);
+  visibility: hidden;
+  pointer-events: none;
+}
+.dash-card {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  padding-inline-start: max(var(--space-2), env(safe-area-inset-left, 0px));
+  padding-inline-end: max(var(--space-3), env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+.dash-card[data-cursor="true"] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.dash-card-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.dash-card-top,
+.dash-card-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dash-card-top .dash-name {
+  flex: 1;
+  min-width: 0;
+}
+.dash-card-updated {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.dash-card-sub .dash-path {
+  flex: 1;
+  min-width: 0;
+}
+.dash-card-sub .dash-chips {
+  flex: none;
+  max-width: 60%;
+}
+
+/* ---- compact container: no horizontal overflow, menus inside the viewport ---- */
+.dash[data-compact="true"] .dash-header {
+  padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px))
+    max(var(--space-3), env(safe-area-inset-right, 0px));
+  min-width: 0;
+}
+.dash[data-compact="true"] .dash-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash[data-compact="true"] .dash-tabs-row {
+  padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px))
+    max(var(--space-3), env(safe-area-inset-right, 0px));
+  overflow-x: auto;
+}
+.dash[data-compact="true"] .dash-toolbar {
+  position: relative;
+  padding: var(--space-3);
+  padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px))
+    max(var(--space-3), env(safe-area-inset-right, 0px));
+}
+.dash[data-compact="true"] .dash-split {
+  position: static;
+}
+.dash[data-compact="true"] .dash-split-value {
+  max-width: 10ch;
+}
+/* The popup spans the toolbar instead of hanging off its button, so it cannot leave a 320 px screen. */
+.dash[data-compact="true"] .dash-menu {
+  inset-inline: var(--space-3);
+  min-width: 0;
+  max-height: min(320px, 60dvh);
+}
+.dash[data-compact="true"] .dash-sidebar {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-inline-start: env(safe-area-inset-left, 0px);
+}
+.dash[data-compact="true"] .dash-empty {
+  padding-inline: var(--space-4);
+}
+
+/* ---- touch targets ---- */
+@media (pointer: coarse) {
+  .dash[data-compact="true"] .dash-tab,
+  .dash[data-compact="true"] .dash-nav-item,
+  .dash[data-compact="true"] .dash-menu-item,
+  .dash[data-compact="true"] .dash-pin,
+  .dash[data-compact="true"] .dash-toolbar .btn {
+    min-height: var(--control-h-touch);
+  }
+  .dash[data-compact="true"] .dash-pin {
+    min-width: var(--control-h-touch);
+  }
+}

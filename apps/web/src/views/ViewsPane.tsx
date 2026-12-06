@@ -462,7 +462,11 @@ export function ViewsPane() {
         }}
       >
         <header class="views-head">
-          <h2 class="views-title" data-testid="views-title">
+          <h2
+            class="views-title"
+            data-testid="views-title"
+            hidden={kind === "dashboard"} // the dashboard header shows the same title
+          >
             {VIEW_TITLES[kind]()}
           </h2>
           <div class="views-actions">

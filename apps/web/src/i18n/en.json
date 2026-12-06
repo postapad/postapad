@@ -280,7 +280,6 @@
   "crumb.label": "Note group",
   "crumb.open": "Show {group} in the sidebar",
   "dash.brand.app": "Postapad",
-<<<<<<< HEAD
   "dash.bulk.addLabel": "Add label…",
   "dash.bulk.archive": "Archive",
   "dash.bulk.clear": "Clear selection",
@@ -291,9 +290,8 @@
   "dash.bulk.trash": "Move to trash",
   "dash.bulk.unarchive": "Unarchive",
   "dash.bulk.unpin": "Unpin",
-=======
   "dash.col.edits": "Edits",
->>>>>>> 01e41d4 (Fill in the dashboard edits sparkline, sidebar counts and weekly goal card)
+  "dash.cards.label": "Notes",
   "dash.col.labels": "Labels",
   "dash.col.name": "Name",
   "dash.col.pin": "Pinned",
