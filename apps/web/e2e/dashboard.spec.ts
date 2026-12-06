@@ -209,7 +209,7 @@ test("keyboard: A archives and Delete trashes the cursor row, each with Undo", a
   await expect(rows(page)).toHaveCount(3);
 });
 
-test("IME guard: S, A and Delete do nothing while composing", async ({ page }) => {
+test("IME guard: S, A and Delete do nothing while composing", async ({ page, browserName }) => {
   await start(page);
   await seedThree(page);
   await page.getByTestId("open-dashboard").click();
@@ -232,29 +232,31 @@ test("IME guard: S, A and Delete do nothing while composing", async ({ page }) =
   await expect(rows(page)).toHaveCount(3);
   await expect(pinned(page)).toHaveCount(0);
 
-  // A real composition in the search box (CDP) never reaches the table's keys.
-  const client = await page.context().newCDPSession(page);
-  await page.keyboard.press("Control+k");
-  const search = page.getByRole("dialog").getByRole("combobox");
-  await search.focus();
-  await client.send("Input.imeSetComposition", {
-    text: "ㅅ",
-    selectionStart: 1,
-    selectionEnd: 1,
-  });
-  await client.send("Input.imeSetComposition", {
-    text: "소",
-    selectionStart: 1,
-    selectionEnd: 1,
-  });
-  await client.send("Input.insertText", { text: "소" });
-  await expect(search).toHaveValue("소");
-  await expect(pinned(page)).toHaveCount(0);
+  if (browserName === "chromium") {
+    // A real composition in the search box (CDP) never reaches the table's keys.
+    const client = await page.context().newCDPSession(page);
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("dialog").getByRole("combobox");
+    await search.focus();
+    await client.send("Input.imeSetComposition", {
+      text: "ㅅ",
+      selectionStart: 1,
+      selectionEnd: 1,
+    });
+    await client.send("Input.imeSetComposition", {
+      text: "소",
+      selectionStart: 1,
+      selectionEnd: 1,
+    });
+    await client.send("Input.insertText", { text: "소" });
+    await expect(search).toHaveValue("소");
+    await expect(pinned(page)).toHaveCount(0);
 
-  // Outside composition the same key works.
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByTestId("dashboard")).toBeVisible();
+    // Outside composition the same key works.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("dashboard")).toBeVisible();
+  }
   await scroll.focus();
   await page.keyboard.press("s");
   await expect(pinned(page)).toHaveCount(1);

@@ -58,6 +58,8 @@ export function Shell({ children }: { children: ComponentChildren }) {
   }, []);
   const docked = width >= DOCK_MIN;
   const open = drawerOpen && !docked;
+  const dockedRef = useRef(docked);
+  dockedRef.current = docked;
   const closeDrawer = () => {
     drawerWanted.current = false;
     setDrawerOpen(false);
@@ -66,6 +68,18 @@ export function Shell({ children }: { children: ComponentChildren }) {
   useEffect(() => {
     if (open) drawer.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
   }, [open]);
+  // Some browsers (WebKit) leave focus on the page body after a button click, so the key never reaches the dashboard:
+  // while the drawer is open, catch Escape at the window.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || isComposingKey(e) || !drawerWanted.current || dockedRef.current)
+        return;
+      e.stopPropagation();
+      closeDrawer();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   const size: Size = {
     docked,
     compact: width < COMPACT_MAX,
