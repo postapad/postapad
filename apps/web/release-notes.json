@@ -1,11 +1,5 @@
 [
   {
-    "version": "0.100.0",
-    "date": "2026-12-06",
-    "en": "The Cubical style is now the default look, with the black-and-white accent, and Pretendard is the default font (bundled with the app, works offline). Classic stays available in Settings, and your saved choices are kept. Buttons, text fields and dropdowns that still showed the browser's default look now match the app in both styles. In the Cubical style, fields and buttons have a soft tinted fill and gentle depth instead of flat white, menus stand out with a clearer shadow, and the Settings footer is translucent glass. The new app icon now appears everywhere: the desktop window and taskbar, the installer, and the logo mark in the top bar and on the vault screen. Fixed the sticky board sometimes not coming back after a narrow window was made wide again.",
-    "ko": "이제 큐비컬 스타일이 기본 디자인이며 기본 강조색은 흑백입니다. 기본 글꼴은 Pretendard로, 앱에 포함되어 오프라인에서도 쓸 수 있습니다. 클래식은 설정에서 그대로 고를 수 있고, 이미 저장한 선택은 그대로 유지됩니다. 브라우저 기본 모양으로 보이던 버튼, 입력란, 드롭다운을 두 스타일 모두에서 앱 디자인에 맞췄습니다. 큐비컬 스타일에서는 입력란과 버튼이 순백 대신 은은한 색과 입체감을 갖고, 메뉴는 더 뚜렷한 그림자로 구분되며, 설정 창 아래쪽 막대가 반투명 유리로 바뀌었습니다. 새 앱 아이콘이 데스크톱 창과 작업 표시줄, 설치 프로그램, 상단 바와 보관함 선택 화면의 로고에 모두 적용되었습니다. 창을 좁혔다가 다시 넓혔을 때 스티커 보드가 가끔 다시 나타나지 않던 문제를 고쳤습니다."
-  },
-  {
     "version": "0.99.0",
     "date": "2026-12-06",
     "en": "New: the cat now wanders along the bottom edge of the window. Pet it, or pick it up and put it down somewhere else. In Settings, Fun, choose its size, a simple or realistic look, and a coat. Put out a bowl and give treats to feed it, check its fullness, energy and affection on the status card, and play with it using a teaser wand, a laser dot or a yarn ball. It also has a few hidden surprises.",
