@@ -1,6 +1,7 @@
 // Pure model of the group list shown in the sidebar: live groups with their note counts, and the groups
 // that were deleted together (same path and the same `trashedAt`) so they can be restored as one.
 import { groupJoin, groupLeaf, groupParent, isInGroup, type GroupPath } from "@postapad/core";
+import { names } from "../profiles/active";
 
 export interface GroupRow {
   path: GroupPath;
@@ -77,7 +78,7 @@ export function trashedGroups(
 // ---- tree ----
 
 /** The `localStorage` key that remembers which groups are expanded (a JSON array of group paths). */
-export const EXPANDED_KEY = "postapad:group-expanded";
+export const EXPANDED_KEY = names().groupExpanded;
 
 /** A note listed under its group in the tree. */
 export interface TreeNote {

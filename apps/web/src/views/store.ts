@@ -7,6 +7,7 @@ import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { allEntries, flushPending, getText, saveText, subscribeNotes } from "../notes/store";
 import { sortEntries } from "../notes/model";
 import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
+import { names } from "../profiles/active";
 
 export type ViewKind =
   "labels" | "checkboxes" | "graph" | "split" | "attachments" | "calendar" | "due" | "recent";
@@ -32,7 +33,7 @@ export function openView(kind: ViewKind | null): void {
 export const closeViews = (): void => openView(null);
 
 // "Hide resolved" is remembered on this device (prefixed localStorage key), not in the settings file.
-const HIDE_KEY = "postapad:views-hide-resolved";
+const HIDE_KEY = names().viewsHideResolved;
 let hideResolved = ((): boolean => {
   try {
     return optionalGlobal.localStorage?.getItem(HIDE_KEY) === "1";
@@ -58,7 +59,7 @@ export function setHideResolved(on: boolean): void {
 }
 
 // The order of the resolved lists (newest first by default) is remembered on this device too.
-const ORDER_KEY = "postapad:views-resolved-order";
+const ORDER_KEY = names().viewsResolvedOrder;
 let resolvedOrder: ResolveOrder = ((): ResolveOrder => {
   try {
     return optionalGlobal.localStorage?.getItem(ORDER_KEY) === "oldest" ? "oldest" : "newest";

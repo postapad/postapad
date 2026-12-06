@@ -20,12 +20,12 @@ import {
 } from "@postapad/core";
 import { canWrite, getBackend, getNotesState, refreshNote, subscribeNotes } from "../notes/store";
 import { optionalGlobal } from "../optional-env";
+import { names } from "../profiles/active";
 import { createCopy } from "../notes/recovery";
 import { getSettings, setSettings, subscribeSettings } from "../settings";
 import {
   DEFAULT_LABELS,
   LABEL_COLORS,
-  SETTINGS_KEY,
   normalizeLabels,
   parseRaw,
   type LabelColor,
@@ -145,12 +145,12 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 // ---- pending copy (the same safety net as notes: recovery is based on the stored rev)
 
 /** Device-local copy of the newest label edit, written in the same synchronous step as the edit. */
-export const PENDING_LABELS_KEY = "postapad:pending-labels";
+export const PENDING_LABELS_KEY = names().pendingLabels;
 /**
  * Copies that could not be written in place (the stored file changed since), as a JSON list, oldest first. Kept,
  * never dropped: a later one is added, never written over an earlier one.
  */
-export const UNMERGED_LABELS_KEY = "postapad:pending-labels-unmerged";
+export const UNMERGED_LABELS_KEY = names().pendingLabelsUnmerged;
 
 interface PendingLabels {
   /** The exact text for `labels.json`. */
@@ -357,7 +357,7 @@ async function restoreMirror(b: StorageBackend): Promise<void> {
 function legacyLabels(): LabelDef[] | null {
   let text: string | null = null;
   try {
-    text = optionalGlobal.localStorage?.getItem(SETTINGS_KEY) ?? null;
+    text = optionalGlobal.localStorage?.getItem(names().settings) ?? null;
   } catch {
     return null;
   }

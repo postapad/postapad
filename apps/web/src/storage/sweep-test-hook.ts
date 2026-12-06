@@ -1,7 +1,7 @@
 // Test-only hook, compiled in only when the build sets VITE_E2E=1. OPFS files cannot be back-dated, so the tests
 // plant an unreferenced file and run the sweep with a chosen grace period instead.
 import { getBackend } from "../notes/store";
-import { DEFAULT_DB_NAME } from "./idb-backend";
+import { names } from "../profiles/active";
 import { QUARANTINE_DIR } from "./blob-store";
 import { sweepNow } from "./blob-sweep-startup";
 import type { SweepResult } from "./blob-sweep";
@@ -25,7 +25,7 @@ export interface SweepTestHook {
 
 async function dbDir(): Promise<FileSystemDirectoryHandle> {
   const root = await navigator.storage.getDirectory();
-  return root.getDirectoryHandle(DEFAULT_DB_NAME, { create: true });
+  return root.getDirectoryHandle(names().db, { create: true });
 }
 
 interface Listable {

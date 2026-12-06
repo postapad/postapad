@@ -217,3 +217,45 @@ export function mergeIntoRawText(
 ): string {
   return JSON.stringify(mergeRaw(parseRaw(json).raw, patch));
 }
+
+/**
+ * Settings that belong to one profile (its notes' naming, order, labels, revisions, stamps). Everything else
+ * (appearance, language, layout, editor mode, link preview, embeds) is device-wide and shared by all profiles.
+ */
+export const PROFILE_SETTING_FIELDS = [
+  "filenameMode",
+  "noteSort",
+  "labels",
+  "revisionHistory",
+  "revisionNotes",
+  "resolveStamps",
+  "showFrontmatter",
+] as const;
+
+const PROFILE_FIELD_SET: ReadonlySet<string> = new Set(PROFILE_SETTING_FIELDS);
+
+/** Splits a settings object (normalized or raw) into device-wide and per-profile parts; unknown keys go to `device`. */
+export function splitSettings(s: Record<string, unknown>): {
+  device: Record<string, unknown>;
+  profile: Record<string, unknown>;
+} {
+  const device: Record<string, unknown> = {};
+  const profile: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) (PROFILE_FIELD_SET.has(k) ? profile : device)[k] = v;
+  return { device, profile };
+}
+
+/** Inverse of `splitSettings`. Profile fields found in `device` (or the reverse) are ignored. */
+export function joinSettings(
+  device: Record<string, unknown>,
+  profile: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(device)) if (!PROFILE_FIELD_SET.has(k)) out[k] = v;
+  for (const [k, v] of Object.entries(profile)) if (PROFILE_FIELD_SET.has(k)) out[k] = v;
+  return out;
+}
+
+export function isProfileSettingField(key: string): boolean {
+  return PROFILE_FIELD_SET.has(key);
+}

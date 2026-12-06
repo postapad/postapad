@@ -21,6 +21,7 @@
 
 import {
   StorageError,
+  storageChannelName,
   isStorageError,
   checkBlobName,
   checkGroupPath,
@@ -72,6 +73,7 @@ import {
   type VaultFileWriteOptions,
   type WriteOptions,
 } from "@postapad/core";
+import { names } from "../profiles/active";
 import { deleteOpfsBlobStore, openOpfsBlobStore, type FileBlobStore } from "./blob-store";
 import {
   sweepOrphanFiles,
@@ -82,9 +84,6 @@ import {
 
 /** Prefix of every database this module creates (origin-shared names start with `postapad`). */
 export const DB_PREFIX = "postapad-";
-export const DEFAULT_DB_NAME = "postapad-notes";
-/** BroadcastChannel that carries change events to other tabs. */
-export const CHANNEL_NAME = "postapad:storage";
 
 /** Current schema version; see the header comment. */
 export const DB_VERSION = 3;
@@ -241,7 +240,7 @@ interface Message {
 export type BlobPlacement = "auto" | "idb";
 
 export interface IdbBackendOptions {
-  /** Database name; must start with `postapad-`. Default `postapad-notes`. */
+  /** Database name; must start with `postapad-`. Default: the active profile's database. */
   readonly name?: string;
   /** Clock for `modifiedAt` / `trashedAt` (default `Date.now`). */
   readonly now?: () => EpochMs;
@@ -586,7 +585,9 @@ export class IdbBackend implements StorageBackend {
     };
     db.onclose = () => this.shutdown(true);
     this.channel =
-      typeof BroadcastChannel === "function" ? new BroadcastChannel(CHANNEL_NAME) : null;
+      typeof BroadcastChannel === "function"
+        ? new BroadcastChannel(storageChannelName(name))
+        : null;
     if (this.channel) {
       this.channel.onmessage = (e: MessageEvent<Message>) => this.receive(e.data);
     }
@@ -594,7 +595,7 @@ export class IdbBackend implements StorageBackend {
 
   /** Opens (creating when needed) the database. */
   static async open(options: IdbBackendOptions = {}): Promise<IdbBackend> {
-    const name = options.name ?? DEFAULT_DB_NAME;
+    const name = options.name ?? names().db;
     if (!name.startsWith(DB_PREFIX)) {
       throw new StorageError("invalid-input", `Database names start with "${DB_PREFIX}".`);
     }

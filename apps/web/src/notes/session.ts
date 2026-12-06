@@ -9,8 +9,9 @@ import { readPending } from "../storage/save-scheduler";
 import { setBackendHooks } from "./backend";
 import { getPlatform } from "../platform";
 import { recoverNotes, type RecoveryResult } from "./recovery";
+import { names } from "../profiles/active";
 
-export const VAULT_LOCK = "postapad:vault";
+export const VAULT_LOCK = names().vaultLock;
 
 export interface SessionState {
   /** This tab owns the vault lock, its notes are loaded and recovered: it may write. */

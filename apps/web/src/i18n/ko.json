@@ -822,5 +822,15 @@
   "desktop.file.offer": "{name} 파일은 저장소 밖에 있습니다.",
   "desktop.file.import": "새 노트로 가져오기",
   "desktop.file.importFailed": "파일을 가져올 수 없습니다.",
-  "desktop.banner.dead": "저장 엔진이 멈췄고 다시 시작할 수 없습니다. 디스크의 노트는 안전하니 앱을 다시 실행하세요."
+  "desktop.banner.dead": "저장 엔진이 멈췄고 다시 시작할 수 없습니다. 디스크의 노트는 안전하니 앱을 다시 실행하세요.",
+  "menu.profile": "프로필",
+  "profile.default": "기본",
+  "profile.switchTo": "{name}(으)로 전환",
+  "profile.new": "새 프로필…",
+  "profile.new.prompt": "새 프로필 이름",
+  "profile.err.taken": "같은 이름의 프로필이 이미 있습니다.",
+  "profile.err.long": "이름이 너무 깁니다(최대 40자).",
+  "profile.err.empty": "프로필 이름을 입력하세요.",
+  "profile.trashed": "그 프로필은 휴지통에 있습니다. 기본 프로필을 열었습니다.",
+  "profile.notFound": "프로필을 찾을 수 없습니다. 기본 프로필을 열었습니다."
 }

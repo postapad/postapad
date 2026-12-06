@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2026-12-06",
+    "en": "Profiles: store names per profile, the profile registry (parse, name checks, rediscovery) and the split between per-profile and device-wide settings.",
+    "ko": "프로필: 프로필별 저장소 이름, 프로필 목록(해석, 이름 검사, 재발견), 프로필별 설정과 기기 공통 설정의 분리."
+  },
+  {
     "version": "0.27.0",
     "date": "2026-12-06",
     "en": "Storage can move a single attachment to the trash and bring it back: trashBlob and restoreBlob keep the bytes, listBlobs hides trashed attachments unless includeTrashed is set (each BlobInfo now has trashedAt), and blob events report trashed and restored.",

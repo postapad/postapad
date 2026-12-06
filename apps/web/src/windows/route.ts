@@ -2,14 +2,16 @@
 // be unit-tested. Only the note id (and two flags) travel in the address; the window reads the note from storage itself.
 // Also the pure parts of remembering window positions and of gathering windows next to the main window.
 
+import { isDefaultProfile, activeProfileId, names } from "../profiles/active";
+
 const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;
 
-/** localStorage key prefix of one remembered window: `postapad:window:<NOTE ID>`. */
-export const WINDOW_KEY_PREFIX = "postapad:window:";
-/** Web Lock held by the window that edits a note: `postapad:note-<NOTE ID>`. */
-export const NOTE_LOCK_PREFIX = "postapad:note-";
+/** localStorage key prefix of one remembered window of the active profile (followed by the note id). */
+export const WINDOW_KEY_PREFIX = names().windowKeyPrefix;
+/** Web Lock prefix of the window that edits a note (followed by the note id); per profile. */
+export const NOTE_LOCK_PREFIX = names().noteLockPrefix;
 /** BroadcastChannel shared by the main window and the note windows. */
-export const WINDOWS_CHANNEL = "postapad:windows";
+export const WINDOWS_CHANNEL = names().windowsChannel;
 
 export interface NoteWindowTarget {
   readonly noteId: string;
@@ -50,11 +52,12 @@ export function noteWindowUrl(
   u.searchParams.set("note", target.noteId.toUpperCase());
   if (target.handOver) u.searchParams.set("handover", "1");
   if (target.pip) u.searchParams.set("pip", "1");
+  if (!isDefaultProfile()) u.searchParams.set("profile", activeProfileId());
   return u.toString();
 }
 
 /** The window name of a note: opening the same name again addresses the same window. */
-export const noteWindowName = (noteId: string): string => `postapad-note-${noteId.toUpperCase()}`;
+export const noteWindowName = (noteId: string): string => names().noteWindowName(noteId);
 export const noteLockName = (noteId: string): string =>
   `${NOTE_LOCK_PREFIX}${noteId.toUpperCase()}`;
 export const windowKey = (noteId: string): string => `${WINDOW_KEY_PREFIX}${noteId.toUpperCase()}`;

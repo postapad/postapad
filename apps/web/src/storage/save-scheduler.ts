@@ -11,8 +11,9 @@
 // browser globals).
 
 import { optionalGlobal } from "../optional-env";
+import { names } from "../profiles/active";
 
-export const PENDING_PREFIX = "postapad:pending:";
+export const PENDING_PREFIX = names().pendingPrefix;
 export const DEFAULT_DELAY_MS = 500;
 
 /** The part of `localStorage` used here. */

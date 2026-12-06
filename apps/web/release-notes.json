@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.77.0",
+    "date": "2026-12-06",
+    "en": "Profiles: keep several separate sets of notes on this device. The new Profile menu switches between profiles and creates one; a profile never shows another profile's notes, search, board or windows. Your existing notes are the Default profile and stay exactly where they were.",
+    "ko": "프로필: 이 기기에서 노트 모음을 여러 개로 나눠 쓸 수 있습니다. 새 프로필 메뉴에서 프로필을 전환하거나 새로 만들 수 있으며, 한 프로필에서는 다른 프로필의 노트, 검색, 보드, 창이 보이지 않습니다. 기존 노트는 기본 프로필이며 그대로 남아 있습니다."
+  },
+  {
     "version": "0.76.0",
     "date": "2026-12-06",
     "en": "The same app now runs as the desktop app: notes are files in a folder you choose (or Documents\\Postapad), with Open vault folder…, Switch vault and Reveal in Explorer in the File menu. Changes made by other programs show up in the app, and the app tells you when its storage engine restarts or the folder cannot be watched. The browser-only parts (offline cache, install and update badge) are hidden in the desktop app.",

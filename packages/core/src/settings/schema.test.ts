@@ -101,3 +101,20 @@ describe("revision history settings", () => {
     expect(normalizeSettings({ revisionNotes: "x" }).revisionNotes).toEqual([]);
   });
 });
+
+describe("settings split", () => {
+  it("splits content settings from device settings and joins back to the same object", async () => {
+    const { PROFILE_SETTING_FIELDS, splitSettings, joinSettings } = await import("./schema");
+    const s = { ...normalizeSettings({}), futureKey: 1 } as Record<string, unknown>;
+    const { device, profile } = splitSettings(s);
+    expect(Object.keys(profile).sort()).toEqual([...PROFILE_SETTING_FIELDS].sort());
+    expect(device.theme).toBe("system");
+    expect(device.futureKey).toBe(1);
+    expect(device.labels).toBeUndefined();
+    expect(joinSettings(device, profile)).toEqual(s);
+    expect(joinSettings({ labels: 1, theme: "dark" }, { theme: "x", noteSort: "title" })).toEqual({
+      theme: "dark",
+      noteSort: "title",
+    });
+  });
+});

@@ -39,6 +39,8 @@ import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "
 import { flushLabels } from "./labels/store";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 import { startFrameLock } from "./embeds/frame-lock";
+import { registerProfileCommands } from "./profiles/commands";
+import { rediscoverProfileEntries } from "./profiles/registry-store";
 
 // First: while embeds are off, a second CSP blocks every frame before anything could create one.
 startFrameLock();
@@ -73,6 +75,8 @@ if (isViewerSearch(window.location.search)) {
 }
 
 function startMain(): void {
+  // A lost profile list must never hide a profile's notes: re-add profiles that have data but no entry (web only).
+  if (!platform.desktop) void rediscoverProfileEntries();
   try {
     registerBuiltinCommands();
     if (platform.hasPwa) registerUpdateCommands();
@@ -85,6 +89,7 @@ function startMain(): void {
     registerOutlineCommands();
     registerPropertiesCommands();
     registerBoardCommands();
+    registerProfileCommands();
     registerIoCommands();
     startWindowRegistry();
     registerPrintCommands();

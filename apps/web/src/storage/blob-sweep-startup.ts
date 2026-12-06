@@ -2,10 +2,11 @@
 // recovery finished (the session turns `writable` on only then). No UI; the outcome goes to the debug console.
 import { getBackend } from "../notes/store";
 import { getSession, subscribeSession } from "../notes/session";
+import { names } from "../profiles/active";
 import { IdbBackend } from "./idb-backend";
 import type { SweepOptions, SweepResult } from "./blob-sweep";
 
-export const SWEEP_KEY = "postapad:blobSweep";
+export const SWEEP_KEY = names().blobSweep;
 export const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export interface SweepKeyStorage {

@@ -1,0 +1,61 @@
+// Every origin-shared store name that belongs to a profile comes from core's profileStoreNames (through
+// profiles/active.ts). A `postapad…` string literal anywhere else in apps/web/src is a stray name that would leak one
+// profile's data into another: this test fails on it unless the literal is a device-wide name listed below.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+
+/** Device-wide literals (not per profile), exact value. */
+const DEVICE_WIDE = new Set([
+  "postapad:command-usage",
+  "postapad:hint:new-note-chord",
+  "postapad:print",
+  "postapad:persist-asked",
+  "postapad:sw",
+  "postapad-trash", // OPFS quarantine folder inside a profile's own database folder
+  "postapad-print-root",
+  "postapad-link-complete",
+  "postapad-export-", // export file name
+  "postapad-version", // <meta name>
+  "postapad-", // generic database-name prefix check
+  "postapad", // message namespace tag
+]);
+
+function sources(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) sources(p, out);
+    else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+const stripComments = (s: string): string =>
+  s
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split(new RegExp(String.fromCharCode(13) + "?" + String.fromCharCode(10)))
+    .map((line) => line.replace(/\s\/\/\s.*$/, "").replace(/^\s*\/\/.*$/, ""))
+    .join(String.fromCharCode(10));
+
+describe("profile store names", () => {
+  it("no stray postapad store-name literal outside the profiles module", () => {
+    const stray: string[] = [];
+    for (const file of sources(SRC)) {
+      const rel = relative(SRC, file).split(String.fromCharCode(92)).join("/");
+      if (rel.startsWith("profiles/") || rel.startsWith("desktop/")) continue;
+      const text = stripComments(readFileSync(file, "utf8"));
+      for (const m of text.matchAll(/(["'`])(postapad[^"'`\n]*)\1/g)) {
+        const value = m[2]!.replace(/\$\{[^}]*\}.*$/, "");
+        if (!DEVICE_WIDE.has(m[2]!) && !DEVICE_WIDE.has(value)) stray.push(`${rel}: ${m[2]}`);
+      }
+      for (const m of text.matchAll(/`(postapad[^`\n]*)`/g)) {
+        const value = m[1]!.replace(/\$\{[^}]*\}.*$/, "");
+        if (!DEVICE_WIDE.has(m[1]!) && !DEVICE_WIDE.has(value)) stray.push(`${rel}: ${m[1]}`);
+      }
+    }
+    expect([...new Set(stray)]).toEqual([]);
+  });
+});

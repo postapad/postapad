@@ -3,6 +3,7 @@
 // (store names are prefixed) and never in a note (per device, never stored in note files). Only entries of notes
 // that no longer exist are pruned; this never deletes note data. Whether the board is open, the selection and the
 // scroll/zoom of the board are in memory, like the backlinks.
+import { names } from "../profiles/active";
 import {
   addCard,
   bringToFront as front,
@@ -36,7 +37,7 @@ import {
   type Groups,
 } from "./groups";
 
-export const LAYOUT_KEY = "postapad:board:layout";
+export const LAYOUT_KEY = names().boardLayout;
 
 export interface BoardInfo {
   id: string;
@@ -197,7 +198,7 @@ export function resetPositionStoreForTests(): void {
 }
 
 // ---- in-memory state: shown or hidden, way back, selection, view ----
-const OPEN_KEY = "postapad:board:open";
+const OPEN_KEY = names().boardOpen;
 const readOpen = (): boolean => {
   try {
     return globalThis.localStorage.getItem(OPEN_KEY) === "1";

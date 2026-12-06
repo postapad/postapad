@@ -2,6 +2,7 @@
 // DOM-free so it can be unit-tested. The viewer reads the attachment itself from storage; nothing but the note id
 // and the attachment name travels in the address, and both are checked before use.
 import { isValidAttachmentName } from "@postapad/core";
+import { activeProfileId, isDefaultProfile } from "../profiles/active";
 
 export interface ViewerTarget {
   readonly noteId: string;
@@ -33,5 +34,6 @@ export function viewerUrl(base: string, target: ViewerTarget): string {
   u.searchParams.set("view", "attachment");
   u.searchParams.set("note", target.noteId);
   u.searchParams.set("name", target.name);
+  if (!isDefaultProfile()) u.searchParams.set("profile", activeProfileId());
   return u.toString();
 }

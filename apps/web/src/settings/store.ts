@@ -1,15 +1,21 @@
-// Reactive settings store over the single `postapad:settings` localStorage key.
+// Reactive settings store over the `postapad:settings` localStorage key. The default profile keeps everything there;
+// another profile keeps its content settings (labels, note order, file naming, revisions, stamps) under its own key and
+// shares the device-wide ones (appearance, language, layout) with every profile.
 // Writes are merge-safe (unknown keys kept). Unparseable stored text is backed up, never deleted.
 import { optionalGlobal } from "../optional-env";
 import {
   DEFAULT_SETTINGS,
   SETTINGS_CORRUPT_KEY,
   SETTINGS_KEY,
+  joinSettings,
   mergeRaw,
   normalizeSettings,
   parseRaw,
+  splitSettings,
+  type RawSettings,
   type Settings,
 } from "@postapad/core";
+import { isDefaultProfile, names } from "../profiles/active";
 
 type Listener = (s: Settings) => void;
 
@@ -33,18 +39,29 @@ function backupCorrupt(ls: Storage, text: string): void {
   }
 }
 
-/** Re-read storage. A corrupt value is backed up but left in place until the next write. */
-function read(): Settings {
-  const ls = storage();
-  let text: string | null = null;
+function readText(ls: Storage | undefined, key: string): string | null {
   try {
-    text = ls?.getItem(SETTINGS_KEY) ?? null;
+    return ls?.getItem(key) ?? null;
   } catch {
-    /* unavailable */
+    return null; // unavailable
   }
+}
+
+/** The stored raw settings of the active profile: device fields plus (non-default profile) its own content fields. */
+function readRawAll(ls: Storage | undefined): RawSettings {
+  const text = readText(ls, SETTINGS_KEY);
   const { raw, corrupt } = parseRaw(text);
   if (corrupt && ls && text !== null) backupCorrupt(ls, text);
-  return normalizeSettings(raw);
+  if (isDefaultProfile()) return raw;
+  const ptext = readText(ls, names().settings);
+  const own = parseRaw(ptext);
+  if (own.corrupt && ls && ptext !== null) backupCorrupt(ls, ptext);
+  return joinSettings(splitSettings(raw).device, own.raw);
+}
+
+/** Re-read storage. A corrupt value is backed up but left in place until the next write. */
+function read(): Settings {
+  return normalizeSettings(readRawAll(storage()));
 }
 
 function publish(next: Settings): void {
@@ -60,7 +77,7 @@ function ensureLoaded(): void {
   try {
     optionalGlobal.addEventListener?.("storage", (e: Event) => {
       const key = (e as StorageEvent).key;
-      if (key === null || key === SETTINGS_KEY) publish(read());
+      if (key === null || key === SETTINGS_KEY || key === names().settings) publish(read());
     });
   } catch {
     /* no window */
@@ -89,20 +106,25 @@ export function subscribeSettings(fn: Listener): () => void {
 export function setSettings(patch: Partial<Record<string, unknown>>): Settings {
   ensureLoaded();
   const ls = storage();
-  let text: string | null = null;
-  try {
-    text = ls?.getItem(SETTINGS_KEY) ?? null;
-  } catch {
-    /* unavailable */
+  const before = readRawAll(ls);
+  const write = (key: string, p: Partial<Record<string, unknown>>): void => {
+    const text = readText(ls, key);
+    const { raw, corrupt } = parseRaw(text);
+    if (corrupt && ls && text !== null) backupCorrupt(ls, text);
+    try {
+      ls?.setItem(key, JSON.stringify(mergeRaw(raw, p)));
+    } catch {
+      /* keep the change in memory only */
+    }
+  };
+  if (isDefaultProfile()) {
+    write(SETTINGS_KEY, patch);
+  } else {
+    const { device, profile } = splitSettings(patch);
+    if (Object.keys(device).length > 0) write(SETTINGS_KEY, device);
+    if (Object.keys(profile).length > 0) write(names().settings, profile);
   }
-  const { raw, corrupt } = parseRaw(text);
-  if (corrupt && ls && text !== null) backupCorrupt(ls, text);
-  const merged = mergeRaw(raw, patch);
-  try {
-    ls?.setItem(SETTINGS_KEY, JSON.stringify(merged));
-  } catch {
-    /* keep the change in memory only */
-  }
+  const merged = mergeRaw(before, patch); // also right when a write failed (the change stays in memory)
   publish(normalizeSettings(merged));
   return current;
 }
