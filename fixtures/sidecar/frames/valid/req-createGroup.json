@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 24,
+    "conn": 1,
+    "method": "createGroup",
+    "params": {
+      "path": "work/ideas"
+    }
+  }
+}

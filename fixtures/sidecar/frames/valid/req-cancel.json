@@ -1,0 +1,12 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 4,
+    "conn": 0,
+    "method": "$cancel",
+    "params": {
+      "conn": 1,
+      "id": 40
+    }
+  }
+}

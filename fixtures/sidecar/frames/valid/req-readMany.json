@@ -1,0 +1,14 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 13,
+    "conn": 1,
+    "method": "readMany",
+    "params": {
+      "ids": [
+        "01jfd3q8zk7w2n5v9xgmrt4b6c",
+        "01JFD3Q8ZK7W2N5V9XGMRT4B6D"
+      ]
+    }
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "vault": null,
+  "steps": [
+    {
+      "send": {
+        "id": 1,
+        "conn": 0,
+        "method": "$hello",
+        "params": {
+          "client": "test/0",
+          "accept": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 1,
+        "conn": 0,
+        "ok": true,
+        "result": {
+          "sidecarApi": 1,
+          "version": "$any",
+          "vault": {
+            "id": "$any",
+            "name": "$any",
+            "readOnly": "$any"
+          },
+          "capabilities": "$any",
+          "limits": "$any"
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "status",
+        "vault": "$any",
+        "watcher": "$any"
+      }
+    },
+    {
+      "sendRaw": "this is not json"
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": null,
+        "conn": null,
+        "ok": false,
+        "error": {
+          "code": "bad-frame",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "sendRaw": "{\"id\":7,\"conn\":0,\"method\":\"$ping\",\"params\":{},\"extra\":1}"
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 7,
+        "conn": null,
+        "ok": false,
+        "error": {
+          "code": "bad-frame",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "sendRaw": "{\"id\":8,\"conn\":0,\"method\":\"$ping\",\"params\":[]"
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 8,
+        "conn": null,
+        "ok": false,
+        "error": {
+          "code": "bad-frame",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "sendRaw": "{\"id\":9,\"conn\":0,\"method\":\"nothing\",\"params\":{}}"
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 9,
+        "conn": 0,
+        "ok": false,
+        "error": {
+          "code": "unknown-method",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "sendRaw": "{\"id\":10,\"conn\":0,\"method\":\"$open\",\"params\":{\"conn\":1,\"x\":1}}"
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 10,
+        "conn": 0,
+        "ok": false,
+        "error": {
+          "code": "bad-params",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "sendRaw": ""
+    },
+    {
+      "sendRaw": "\r"
+    },
+    {
+      "send": {
+        "id": 11,
+        "conn": 0,
+        "method": "$ping",
+        "params": {}
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 11,
+        "conn": 0,
+        "ok": true,
+        "result": null
+      }
+    }
+  ]
+}

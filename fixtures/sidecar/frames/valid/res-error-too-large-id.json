@@ -1,0 +1,13 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 31,
+    "conn": null,
+    "ok": false,
+    "error": {
+      "code": "too-large",
+      "message": "the frame is larger than the frame limit"
+    }
+  }
+}

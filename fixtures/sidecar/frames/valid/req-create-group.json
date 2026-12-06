@@ -1,0 +1,12 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 15,
+    "conn": 1,
+    "method": "create",
+    "params": {
+      "text": "line one\r\nline two\r\n",
+      "group": "work/한글"
+    }
+  }
+}

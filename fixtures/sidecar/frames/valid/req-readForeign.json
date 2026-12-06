@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 45,
+    "conn": 1,
+    "method": "readForeign",
+    "params": {
+      "path": "inbox/plain.md"
+    }
+  }
+}

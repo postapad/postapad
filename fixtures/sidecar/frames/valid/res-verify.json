@@ -1,0 +1,20 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 42,
+    "conn": 1,
+    "ok": true,
+    "result": {
+      "checked": 3,
+      "problems": [
+        {
+          "path": null,
+          "kind": "recovered-file",
+          "message": "A leftover file was moved."
+        }
+      ],
+      "changedDuringCheck": false
+    }
+  }
+}

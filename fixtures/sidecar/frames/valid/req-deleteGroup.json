@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 26,
+    "conn": 1,
+    "method": "deleteGroup",
+    "params": {
+      "path": "job"
+    }
+  }
+}

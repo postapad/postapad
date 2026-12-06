@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 43,
+    "conn": 1,
+    "method": "searchCandidates",
+    "params": {
+      "text": "회의록"
+    }
+  }
+}

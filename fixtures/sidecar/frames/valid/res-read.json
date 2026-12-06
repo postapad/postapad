@@ -1,0 +1,24 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 12,
+    "conn": 1,
+    "ok": true,
+    "result": {
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "rev": "5f0c9d3a7b1e4c2d8a6f0b9e3d7c1a45",
+      "group": "work/meetings",
+      "path": "work/meetings/2026-12-05 Standup.md",
+      "size": 42,
+      "modifiedAt": 1764900000000,
+      "trashedAt": null,
+      "frontmatter": "valid",
+      "metadata": {},
+      "textId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "readOnly": null,
+      "title": "2026-12-05 스탠드업",
+      "text": "안녕하세요\r\n"
+    }
+  }
+}

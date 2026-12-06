@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 27,
+    "conn": 1,
+    "method": "trashGroup",
+    "params": {
+      "path": "job/ideas"
+    }
+  }
+}

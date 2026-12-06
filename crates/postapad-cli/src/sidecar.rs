@@ -1,0 +1,125 @@
+//! `postapad sidecar --vault <absolute dir> [--create] [--log <level>]`: the storage process of the
+//! desktop app. Frames travel as line-delimited JSON on stdin and stdout; stderr is the log.
+
+use std::io;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use postapad_sidecar::log::{Level, Logger};
+use postapad_sidecar::{NullEngine, ServeConfig, serve};
+use serde_json::json;
+
+const EXIT_VAULT: u8 = 3;
+
+struct Args {
+    vault: PathBuf,
+    create: bool,
+    level: Level,
+}
+
+fn parse(args: &[String]) -> Result<Args, String> {
+    let (mut vault, mut create, mut level) = (None, false, Level::Info);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--vault" => vault = Some(PathBuf::from(it.next().ok_or("--vault needs a folder")?)),
+            "--create" => create = true,
+            "--log" => {
+                level = Level::parse(it.next().ok_or("--log needs a level")?)
+                    .ok_or("--log must be one of error, warn, info, debug")?;
+            }
+            _ => return Err(format!("unexpected argument {a}")),
+        }
+    }
+    let vault = vault.ok_or("--vault is required")?;
+    if !vault.is_absolute() {
+        return Err("--vault must be an absolute path".into());
+    }
+    Ok(Args {
+        vault,
+        create,
+        level,
+    })
+}
+
+/// Checks the folder as section 2.1 says: missing without `--create`, or not a folder, is exit 3.
+fn open_folder(args: &Args) -> Result<String, &'static str> {
+    if !args.vault.exists() && args.create {
+        std::fs::create_dir(&args.vault).map_err(|_| "the vault folder cannot be created")?;
+    }
+    let meta = std::fs::metadata(&args.vault).map_err(|_| "the vault folder is not available")?;
+    if !meta.is_dir() || std::fs::read_dir(&args.vault).is_err() {
+        return Err("the vault is not a readable folder");
+    }
+    Ok(args
+        .vault
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned()))
+}
+
+pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    let args = parse(args)?;
+    let log = Logger::stderr(args.level);
+    let name = match open_folder(&args) {
+        Ok(n) => n,
+        Err(msg) => {
+            log.log(Level::Error, msg, &[]);
+            return Ok(ExitCode::from(EXIT_VAULT));
+        }
+    };
+    // A panic must end the process: the writer's in-memory state may disagree with the disk, and a
+    // fresh process rebuilds it. The panic text is not logged because it could embed content.
+    let panic_log = log.clone();
+    std::panic::set_hook(Box::new(move |_| {
+        panic_log.log(Level::Error, "panic", &[]);
+        std::process::exit(101);
+    }));
+    log.log(
+        Level::Info,
+        "sidecar started",
+        &[("api", json!(postapad_sidecar::protocol::SIDECAR_API))],
+    );
+    let engine = Box::new(NullEngine::new(&name));
+    let cfg = ServeConfig {
+        max_frame: None,
+        log: log.clone(),
+    };
+    match serve(io::stdin().lock(), io::stdout(), engine, cfg) {
+        Ok(()) => Ok(ExitCode::SUCCESS),
+        Err(e) => {
+            log.log(
+                Level::Error,
+                "stream error",
+                &[("kind", json!(format!("{:?}", e.kind())))],
+            );
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn arguments() {
+        assert!(parse(&s(&[])).is_err());
+        assert!(parse(&s(&["--vault", "relative/dir"])).is_err());
+        assert!(parse(&s(&["--vault", "/abs", "--log", "loud"])).is_err());
+        assert!(parse(&s(&["--vault", "/abs", "--what"])).is_err());
+        let cwd = std::env::current_dir().unwrap();
+        let a = parse(&s(&[
+            "--vault",
+            cwd.to_str().unwrap(),
+            "--create",
+            "--log",
+            "debug",
+        ]))
+        .unwrap();
+        assert!(a.create && a.level == Level::Debug);
+    }
+}

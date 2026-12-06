@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 7,
+    "conn": 0,
+    "method": "$resolve",
+    "params": {
+      "path": "work/meetings/2026-12-05 Standup.md"
+    }
+  }
+}

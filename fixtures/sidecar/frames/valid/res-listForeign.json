@@ -1,0 +1,20 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 44,
+    "conn": 1,
+    "ok": true,
+    "result": [
+      {
+        "path": "inbox/plain.md",
+        "reason": "no-frontmatter",
+        "textId": null,
+        "size": 10,
+        "modifiedAt": 1764900000000,
+        "title": null,
+        "rev": "5f0c9d3a7b1e4c2d8a6f0b9e3d7c1a45"
+      }
+    ]
+  }
+}

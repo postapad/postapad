@@ -1,0 +1,38 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 1,
+    "conn": 0,
+    "ok": true,
+    "result": {
+      "sidecarApi": 1,
+      "version": "0.1.0",
+      "vault": {
+        "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+        "name": "Postapad",
+        "readOnly": false
+      },
+      "capabilities": {
+        "kind": "folder",
+        "persistent": true,
+        "folders": true,
+        "fileNames": true,
+        "blobs": true,
+        "externalChanges": true,
+        "vaultFiles": true,
+        "revisions": true,
+        "textSearch": false,
+        "foreignFiles": true
+      },
+      "limits": {
+        "maxFrameBytes": 67108864,
+        "maxNoteBytes": 16777216,
+        "maxBlobBytes": 33554432,
+        "maxBatchItems": 1000,
+        "maxReadMany": 1000,
+        "maxInFlightPerConn": 256
+      }
+    }
+  }
+}

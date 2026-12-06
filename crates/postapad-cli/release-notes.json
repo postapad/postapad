@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-06",
+    "en": "New command: `postapad sidecar --vault <folder>` starts the storage process the desktop app talks to over stdin and stdout.",
+    "ko": "새 명령: `postapad sidecar --vault <폴더>`는 데스크톱 앱이 stdin·stdout으로 통신하는 저장소 프로세스를 시작합니다."
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-06",
     "en": "New commands: `postapad verify <folder|zip>` checks an exported folder or ZIP (round trip, ids, file names, links, embeds, attachments) and exits 1 on problems; `postapad stats <folder|zip>` counts notes, groups, labels, checkboxes, links and attachments. Both accept --json.",

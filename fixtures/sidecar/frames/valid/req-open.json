@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 2,
+    "conn": 0,
+    "method": "$open",
+    "params": {
+      "conn": 1
+    }
+  }
+}

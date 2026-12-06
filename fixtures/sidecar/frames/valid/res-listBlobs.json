@@ -1,0 +1,18 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 31,
+    "conn": 1,
+    "ok": true,
+    "result": [
+      {
+        "name": "pic.png",
+        "size": 8,
+        "type": "image/png",
+        "modifiedAt": 1764900000000,
+        "trashedAt": null
+      }
+    ]
+  }
+}

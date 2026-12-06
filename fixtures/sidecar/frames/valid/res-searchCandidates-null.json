@@ -1,0 +1,12 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 43,
+    "conn": 1,
+    "ok": true,
+    "result": {
+      "ids": null
+    }
+  }
+}

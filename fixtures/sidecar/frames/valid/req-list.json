@@ -1,0 +1,9 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 10,
+    "conn": 1,
+    "method": "list",
+    "params": {}
+  }
+}

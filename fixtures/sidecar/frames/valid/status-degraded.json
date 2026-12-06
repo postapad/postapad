@@ -1,0 +1,8 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "status",
+    "vault": "read-only",
+    "watcher": "degraded"
+  }
+}

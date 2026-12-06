@@ -1,0 +1,13 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": null,
+    "conn": null,
+    "ok": false,
+    "error": {
+      "code": "bad-frame",
+      "message": "the frame is not a valid request"
+    }
+  }
+}

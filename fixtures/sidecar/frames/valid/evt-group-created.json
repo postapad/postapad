@@ -1,0 +1,12 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "evt",
+    "cause": 1,
+    "event": {
+      "kind": "group",
+      "change": "created",
+      "path": "job"
+    }
+  }
+}

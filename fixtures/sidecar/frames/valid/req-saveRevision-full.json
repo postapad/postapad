@@ -1,0 +1,17 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 40,
+    "conn": 1,
+    "method": "saveRevision",
+    "params": {
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "reason": "manual",
+      "retention": {
+        "keepAllDays": 7,
+        "dailyDays": 30,
+        "cap": 50
+      }
+    }
+  }
+}

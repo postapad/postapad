@@ -1,16 +1,17 @@
-//! `postapad` command line tool: `--version`, `verify`, `stats` and the `debug` subcommands.
+//! `postapad` command line tool: `--version`, `verify`, `stats`, `sidecar` and the `debug` subcommands.
 #![forbid(unsafe_code)]
 
 mod analyze;
 mod archive;
 mod debug;
+mod sidecar;
 mod stats;
 mod verify;
 
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: postapad --version\n       postapad verify [--json] <dir|zip>\n       postapad stats [--json] <dir|zip>\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)";
+const USAGE: &str = "usage: postapad --version\n       postapad verify [--json] <dir|zip>\n       postapad stats [--json] <dir|zip>\n       postapad sidecar --vault <absolute dir> [--create] [--log <error|warn|info|debug>]\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)";
 
 /// Text printed for `postapad --version`.
 fn version_line() -> String {
@@ -76,6 +77,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         Some("verify") => verify::run(&args[1..]),
         Some("stats") => stats::run(&args[1..]),
+        Some("sidecar") => sidecar::run(&args[1..]),
         Some("debug") => done(match args.get(1).map(String::as_str) {
             Some("parse") => debug_parse(&args[2..]),
             Some("edit") => debug_edit(&args[2..]),

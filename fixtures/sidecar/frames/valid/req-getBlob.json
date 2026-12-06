@@ -1,0 +1,12 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 30,
+    "conn": 1,
+    "method": "getBlob",
+    "params": {
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "name": "pic.png"
+    }
+  }
+}

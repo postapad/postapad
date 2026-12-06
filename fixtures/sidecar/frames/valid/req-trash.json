@@ -1,0 +1,12 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 20,
+    "conn": 1,
+    "method": "trash",
+    "params": {
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "expectedRev": "5f0c9d3a7b1e4c2d8a6f0b9e3d7c1a45"
+    }
+  }
+}

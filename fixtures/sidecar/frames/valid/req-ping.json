@@ -1,0 +1,9 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 5,
+    "conn": 0,
+    "method": "$ping",
+    "params": {}
+  }
+}

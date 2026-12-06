@@ -1,0 +1,14 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 17,
+    "conn": 1,
+    "ok": false,
+    "error": {
+      "code": "conflict",
+      "message": "gone",
+      "currentRev": null
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 18,
+    "conn": 1,
+    "ok": false,
+    "error": {
+      "code": "unavailable",
+      "message": "m",
+      "detail": "name-too-long"
+    }
+  }
+}

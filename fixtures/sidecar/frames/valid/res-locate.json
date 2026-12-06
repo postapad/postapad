@@ -1,0 +1,13 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 6,
+    "conn": 0,
+    "ok": true,
+    "result": {
+      "path": "work/meetings/2026-12-05 Standup.md",
+      "trashed": false
+    }
+  }
+}

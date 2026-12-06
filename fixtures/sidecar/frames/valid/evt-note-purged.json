@@ -1,0 +1,13 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "evt",
+    "cause": 0,
+    "event": {
+      "kind": "note",
+      "change": "purged",
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "rev": null
+    }
+  }
+}

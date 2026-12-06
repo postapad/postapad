@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 11,
+    "conn": 1,
+    "method": "list",
+    "params": {
+      "in": "trash"
+    }
+  }
+}

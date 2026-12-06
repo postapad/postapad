@@ -1,0 +1,13 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 35,
+    "conn": 1,
+    "method": "writeVaultFile",
+    "params": {
+      "name": "labels.json",
+      "text": "{}",
+      "expectedRev": "5f0c9d3a7b1e4c2d8a6f0b9e3d7c1a45"
+    }
+  }
+}

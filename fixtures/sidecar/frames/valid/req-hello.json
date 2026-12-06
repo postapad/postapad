@@ -1,0 +1,15 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 1,
+    "conn": 0,
+    "method": "$hello",
+    "params": {
+      "client": "postapad-desktop/0.1.0",
+      "accept": {
+        "min": 1,
+        "max": 1
+      }
+    }
+  }
+}

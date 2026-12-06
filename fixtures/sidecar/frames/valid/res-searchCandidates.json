@@ -1,0 +1,14 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 43,
+    "conn": 1,
+    "ok": true,
+    "result": {
+      "ids": [
+        "01JFD3Q8ZK7W2N5V9XGMRT4B6C"
+      ]
+    }
+  }
+}

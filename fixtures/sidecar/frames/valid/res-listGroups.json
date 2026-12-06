@@ -1,0 +1,14 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 23,
+    "conn": 1,
+    "ok": true,
+    "result": [
+      "archive",
+      "work",
+      "work/한글"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "evt",
+    "cause": 0,
+    "event": {
+      "kind": "foreign",
+      "change": "changed"
+    }
+  }
+}

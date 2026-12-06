@@ -1,0 +1,20 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 16,
+    "conn": 1,
+    "method": "createMany",
+    "params": {
+      "items": [
+        {
+          "text": "a"
+        },
+        {
+          "text": "b",
+          "group": "g"
+        }
+      ],
+      "chunkSize": 100
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "progress",
+    "id": 16,
+    "conn": 1,
+    "handled": 200,
+    "total": 1000
+  }
+}

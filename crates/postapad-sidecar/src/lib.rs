@@ -1,15 +1,19 @@
-//! Sidecar process protocol for Postapad. This crate is a scaffold; the protocol is added later.
+//! Sidecar process protocol for Postapad: framing, typed frames, dispatch and the serve loop.
+//!
+//! The vault itself sits behind the [`Engine`] trait, so this crate never touches the disk.
 #![forbid(unsafe_code)]
 
-/// Name of this crate, reported by the scaffold smoke test.
-pub const CRATE_NAME: &str = "postapad-sidecar";
+pub mod base64;
+pub mod engine;
+pub mod framing;
+pub mod log;
+pub mod params;
+pub mod protocol;
+pub mod server;
+pub mod vault_engine;
 
-#[cfg(test)]
-mod tests {
-    use super::CRATE_NAME;
-
-    #[test]
-    fn crate_name_is_set() {
-        assert_eq!(CRATE_NAME, "postapad-sidecar");
-    }
-}
+pub use engine::{CallCtx, CancelFlag, Engine, HelloInfo, NullEngine, Snapshot};
+pub use params::Params;
+pub use protocol::{OutFrame, RequestFrame, WireError, WireEvent};
+pub use server::{ServeConfig, serve};
+pub use vault_engine::VaultEngine;

@@ -1,0 +1,13 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "evt",
+    "cause": 1,
+    "event": {
+      "kind": "group",
+      "change": "renamed",
+      "path": "job",
+      "from": "work"
+    }
+  }
+}

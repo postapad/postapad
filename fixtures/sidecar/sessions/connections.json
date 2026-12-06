@@ -1,0 +1,229 @@
+{
+  "vault": null,
+  "steps": [
+    {
+      "send": {
+        "id": 1,
+        "conn": 0,
+        "method": "$hello",
+        "params": {
+          "client": "test/0",
+          "accept": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 1,
+        "conn": 0,
+        "ok": true,
+        "result": {
+          "sidecarApi": 1,
+          "version": "$any",
+          "vault": {
+            "id": "$any",
+            "name": "$any",
+            "readOnly": "$any"
+          },
+          "capabilities": "$any",
+          "limits": "$any"
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "status",
+        "vault": "$any",
+        "watcher": "$any"
+      }
+    },
+    {
+      "send": {
+        "id": 2,
+        "conn": 0,
+        "method": "$open",
+        "params": {
+          "conn": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 2,
+        "conn": 0,
+        "ok": true,
+        "result": null
+      }
+    },
+    {
+      "send": {
+        "id": 3,
+        "conn": 0,
+        "method": "$open",
+        "params": {
+          "conn": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 3,
+        "conn": 0,
+        "ok": false,
+        "error": {
+          "code": "already-exists",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "send": {
+        "id": 4,
+        "conn": 0,
+        "method": "$open",
+        "params": {
+          "conn": 0
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 4,
+        "conn": 0,
+        "ok": false,
+        "error": {
+          "code": "bad-params",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "send": {
+        "id": 5,
+        "conn": 3,
+        "method": "list",
+        "params": {}
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 5,
+        "conn": 3,
+        "ok": false,
+        "error": {
+          "code": "unavailable",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "send": {
+        "id": 6,
+        "conn": 1,
+        "method": "$ping",
+        "params": {}
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 6,
+        "conn": 1,
+        "ok": false,
+        "error": {
+          "code": "unknown-method",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "send": {
+        "id": 7,
+        "conn": 0,
+        "method": "$cancel",
+        "params": {
+          "conn": 1,
+          "id": 999
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 7,
+        "conn": 0,
+        "ok": true,
+        "result": null
+      }
+    },
+    {
+      "send": {
+        "id": 8,
+        "conn": 0,
+        "method": "$close",
+        "params": {
+          "conn": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 8,
+        "conn": 0,
+        "ok": true,
+        "result": null
+      }
+    },
+    {
+      "send": {
+        "id": 9,
+        "conn": 0,
+        "method": "$close",
+        "params": {
+          "conn": 1
+        }
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 9,
+        "conn": 0,
+        "ok": false,
+        "error": {
+          "code": "not-found",
+          "message": "$any"
+        }
+      }
+    },
+    {
+      "send": {
+        "id": 10,
+        "conn": 1,
+        "method": "list",
+        "params": {}
+      }
+    },
+    {
+      "expect": {
+        "t": "res",
+        "id": 10,
+        "conn": 1,
+        "ok": false,
+        "error": {
+          "code": "unavailable",
+          "message": "$any"
+        }
+      }
+    }
+  ]
+}
