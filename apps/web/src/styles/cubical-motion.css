@@ -1,43 +1,106 @@
-/* Cubical UI style: motion. Enter-only CSS keyframes and short colour transitions, nothing else.
-   - Every rule is scoped :root[data-style="cubical"] and sits inside prefers-reduced-motion: no-preference, so
-     classic and reduced-motion users see no motion at all.
-   - No exit animations and no script ever waits for animationend / transitionend: an element appears and
-     disappears exactly when the app says so (the animation is decoration on the way in).
-   - Values follow tw-animate-css: menus 150 ms fade + zoom-in-95 + 2 px slide, dialogs 200 ms fade + zoom-in-95,
-     backdrop 150 ms fade, toasts 200 ms slide-in from the bottom + fade, colour transitions 150 ms ease-out. */
+/* Cubical UI style: motion for the shell (menus, dialogs, palette, toasts, buttons, view bar, panels).
+   - Every animated rule is scoped :root[data-style="cubical"] and sits inside prefers-reduced-motion: no-preference,
+     so classic and reduced-motion users see no motion at all.
+   - Enter-only: no exit animation, no script waits for animationend / transitionend, nothing delays removal or focus.
+   - Transform and opacity only (plus a short filter blur-in on dialogs); no will-change (the browser promotes a
+     layer for the length of an animation by itself). Content micro-interactions live in cubical-motion-content.css.
+   - Curves: --ease-spring (slight overshoot) for scale and translate, ease-out for opacity. */
+
+/* The glide helpers and the view-bar pill exist in the DOM in every style; only cubical with motion shows them. */
+.viewbar-indicator,
+.glide-pill,
+.glide-hl {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes cubical-pop-in {
+  @keyframes cubical-fade {
     from {
       opacity: 0;
-      transform: translateY(-2px) scale(0.95);
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes cubical-pop {
+    from {
+      transform: translateY(-4px) scale(0.92);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes cubical-dialog {
+    from {
+      transform: translateY(8px) scale(0.94);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes cubical-unblur {
+    from {
+      filter: blur(6px);
+    }
+    to {
+      filter: blur(0);
+    }
+  }
+  @keyframes cubical-toast {
+    from {
+      transform: translateY(16px) scale(0.96);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes cubical-rise {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
     }
     to {
       opacity: 1;
       transform: none;
     }
   }
-  @keyframes cubical-dialog-in {
+  @keyframes cubical-from-left {
     from {
-      opacity: 0;
-      transform: scale(0.95);
+      transform: translateX(-18px);
     }
     to {
-      opacity: 1;
       transform: none;
     }
   }
-  @keyframes cubical-fade-in {
+  @keyframes cubical-from-right {
     from {
-      opacity: 0;
+      transform: translateX(18px);
     }
     to {
-      opacity: 1;
+      transform: none;
     }
   }
-  @keyframes cubical-toast-in {
+  @keyframes cubical-focus {
+    from {
+      outline-color: transparent;
+      outline-offset: 6px;
+    }
+  }
+  @keyframes cubical-check {
+    from {
+      transform: scale(0.8);
+    }
+    60% {
+      transform: scale(1.12);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes cubical-stagger {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(3px);
     }
     to {
       opacity: 1;
@@ -45,31 +108,251 @@
     }
   }
 
-  /* Menus, popovers, context menus, dropdown lists */
+  /* Menus, popovers, context menus, dropdown lists: grow from the trigger side with a small overshoot. */
   :root[data-style="cubical"]
-    :is(.menu-pop, .att-menu, .board-edge-menu, .group-menu, .topic-suggest) {
-    animation: cubical-pop-in 150ms ease-out;
+    :is(.menu-pop, .att-menu, .board-edge-menu, .group-menu, .board-card-menu, .topic-suggest) {
+    animation:
+      cubical-fade 140ms ease-out,
+      cubical-pop 260ms var(--ease-spring);
     transform-origin: top left;
   }
+  :root[data-style="cubical"] :is(.viewbar-menu, .profile-menu) {
+    animation:
+      cubical-fade 140ms ease-out,
+      cubical-pop 260ms var(--ease-spring);
+    transform-origin: top right;
+  }
+  /* A menu item row fades in a hair after its menu (first few only, 200 ms in total). */
+  :root[data-style="cubical"] .menu-pop > .menu-item:nth-child(-n + 6) {
+    animation: cubical-stagger 150ms ease-out backwards;
+  }
+  :root[data-style="cubical"] .menu-pop > .menu-item:nth-child(2) {
+    animation-delay: 12ms;
+  }
+  :root[data-style="cubical"] .menu-pop > .menu-item:nth-child(3) {
+    animation-delay: 24ms;
+  }
+  :root[data-style="cubical"] .menu-pop > .menu-item:nth-child(4) {
+    animation-delay: 36ms;
+  }
+  :root[data-style="cubical"] .menu-pop > .menu-item:nth-child(5) {
+    animation-delay: 48ms;
+  }
+  :root[data-style="cubical"] .menu-pop > .menu-item:nth-child(6) {
+    animation-delay: 50ms;
+  }
 
-  /* Dialogs (settings, palette, print, ...) and their backdrop */
+  /* Dialogs (settings, palette, print, ...): scale in from .94 while the blur clears; backdrop fades. */
   :root[data-style="cubical"] .dialog[open] {
-    animation: cubical-dialog-in 200ms ease-out;
+    animation:
+      cubical-fade 180ms ease-out,
+      cubical-dialog 300ms var(--ease-spring),
+      cubical-unblur 220ms ease-out;
   }
   :root[data-style="cubical"] .dialog[open]::backdrop {
-    animation: cubical-fade-in 150ms ease-out;
+    animation: cubical-fade 220ms ease-out;
+  }
+  /* The palette opens from just under the top edge, so it drops rather than scales from the middle. */
+  :root[data-style="cubical"] .palette[open] {
+    transform-origin: top center;
   }
 
-  /* Toasts (the host keeps its own centring transform; only the toast moves) */
+  /* Toasts spring up from the bottom. */
   :root[data-style="cubical"] .toast {
-    animation: cubical-toast-in 200ms ease-out;
+    animation:
+      cubical-fade 180ms ease-out,
+      cubical-toast 320ms var(--ease-spring);
   }
 
-  /* Colour, border and ring transitions */
+  /* Content switches: a view or the board replaces the note with a short rise; the editor rises when it returns. */
+  :root[data-style="cubical"] .views-pane:not(.views-pane--side),
+  :root[data-style="cubical"] .board-pane,
+  :root[data-style="cubical"] .editor-wrap {
+    animation: cubical-rise 220ms var(--ease-soft);
+  }
+
+  /* Overlay sidebar and floating panels (narrow windows) slide in from their side. */
+  @media (max-width: 700px) {
+    :root[data-style="cubical"] .sidebar {
+      animation:
+        cubical-fade 160ms ease-out,
+        cubical-from-left 280ms var(--ease-spring);
+    }
+    :root[data-style="cubical"]
+      .shell-main
+      > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+      animation:
+        cubical-fade 160ms ease-out,
+        cubical-from-right 280ms var(--ease-spring);
+    }
+  }
+  /* Side panels on wide windows: a quick fade and a small slide. */
+  @media (min-width: 701px) {
+    :root[data-style="cubical"]
+      .shell-main
+      > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+      animation:
+        cubical-fade 160ms ease-out,
+        cubical-from-right 240ms var(--ease-soft);
+    }
+  }
+
+  /* Palette results: the first six fade in one after another (total <= 200 ms); the highlight glides. */
+  :root[data-style="cubical"] .palette-item:nth-child(-n + 6) {
+    animation: cubical-stagger 140ms ease-out backwards;
+  }
+  :root[data-style="cubical"] .palette-item:nth-child(2) {
+    animation-delay: 12ms;
+  }
+  :root[data-style="cubical"] .palette-item:nth-child(3) {
+    animation-delay: 24ms;
+  }
+  :root[data-style="cubical"] .palette-item:nth-child(4) {
+    animation-delay: 36ms;
+  }
+  :root[data-style="cubical"] .palette-item:nth-child(5) {
+    animation-delay: 48ms;
+  }
+  :root[data-style="cubical"] .palette-item:nth-child(6) {
+    animation-delay: 60ms;
+  }
+  :root[data-style="cubical"] .empty-state,
+  :root[data-style="cubical"] .palette-empty {
+    animation: cubical-rise 240ms var(--ease-soft);
+  }
+  :root[data-style="cubical"] .palette-list {
+    position: relative;
+  }
+  :root[data-style="cubical"] .palette-list .glide-hl {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--g-w, 0);
+    height: var(--g-h, 0);
+    transform: translate(var(--g-x, 0), var(--g-y, 0));
+    border-radius: var(--radius-sm);
+    background: var(--menu-hover-bg);
+    pointer-events: none;
+    opacity: 0;
+  }
+  :root[data-style="cubical"] .palette-list .glide-hl[data-on="true"] {
+    opacity: 1;
+  }
+  :root[data-style="cubical"] .palette-list .glide-hl[data-ready="true"] {
+    transition:
+      transform 240ms var(--ease-spring),
+      width 200ms var(--ease-soft),
+      height 200ms var(--ease-soft),
+      opacity 120ms ease-out;
+  }
+  /* With the glide element present, the item itself stays transparent and sits above it. */
+  :root[data-style="cubical"] .palette-list:has(> .glide-hl[data-on="true"]) .palette-item {
+    position: relative;
+    background: transparent;
+  }
+
+  /* Menubar: one hover pill glides between the titles (glide.ts). */
+  :root[data-style="cubical"] .menubar {
+    position: relative;
+  }
+  :root[data-style="cubical"] .menubar > .glide-pill {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--g-w, 0);
+    height: var(--g-h, 0);
+    transform: translate(var(--g-x, 0), var(--g-y, 0));
+    border-radius: var(--radius-sm);
+    background: var(--hover);
+    pointer-events: none;
+    opacity: 0;
+  }
+  :root[data-style="cubical"] .menubar > .glide-pill[data-on="true"] {
+    opacity: 1;
+  }
+  :root[data-style="cubical"] .menubar > .glide-pill[data-ready="true"] {
+    transition:
+      transform 260ms var(--ease-spring),
+      width 220ms var(--ease-soft),
+      height 220ms var(--ease-soft),
+      opacity 140ms ease-out;
+  }
+  :root[data-style="cubical"] .menubar:has(> .glide-pill[data-on="true"]) .menu-top {
+    position: relative;
+    z-index: 1;
+    background: transparent;
+  }
+
+  /* View bar: the selection pill slides (and squashes, see ViewBar.tsx) under the selected tab. */
+  :root[data-style="cubical"] .viewbar-tabs {
+    position: relative;
+  }
+  :root[data-style="cubical"] .viewbar-tabs > .viewbar-indicator {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--ind-w, 0);
+    height: var(--ind-h, 0);
+    transform: translate(var(--ind-x, 0), var(--ind-y, 0));
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    pointer-events: none;
+    opacity: 0;
+  }
+  :root[data-style="cubical"] .viewbar-tabs > .viewbar-indicator[data-on="true"] {
+    opacity: 1;
+  }
+  :root[data-style="cubical"] .viewbar-tabs > .viewbar-indicator[data-ready="true"] {
+    transition:
+      transform 320ms var(--ease-spring),
+      width 260ms var(--ease-soft),
+      height 260ms var(--ease-soft),
+      opacity 160ms ease-out;
+  }
+  :root[data-style="cubical"] .viewbar-tabs:has(> .viewbar-indicator[data-on="true"]) .view-tab {
+    position: relative;
+    z-index: 1;
+  }
+  :root[data-style="cubical"]
+    .viewbar-tabs:has(> .viewbar-indicator[data-on="true"])
+    .view-tab[aria-selected="true"] {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* Buttons: press feedback, a shadow step on hover for filled and outline buttons, soft icon-button fades. */
+  :root[data-style="cubical"] :is(.btn, .dialog-actions > button) {
+    transition:
+      background-color 150ms ease-out,
+      color 150ms ease-out,
+      border-color 150ms ease-out,
+      box-shadow 150ms ease-out,
+      transform 160ms var(--ease-spring);
+  }
+  :root[data-style="cubical"] :is(.btn, .dialog-actions > button):active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  :root[data-style="cubical"] .btn:hover:not(:disabled, .btn--ghost, .btn--icon),
+  :root[data-style="cubical"] .dialog-actions > button:hover:not(:disabled) {
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Focus ring eases in on keyboard focus; checkboxes and radios pop when switched on. */
+  :root[data-style="cubical"]
+    :is(a, button, summary, [role="tab"], [role="menuitem"]):focus-visible {
+    animation: cubical-focus 180ms var(--ease-soft);
+  }
+  :root[data-style="cubical"] :is(input[type="checkbox"], input[type="radio"]):checked {
+    animation: cubical-check 220ms var(--ease-spring);
+  }
+
+  /* Colour, border and ring transitions (150 ms ease-out). */
   :root[data-style="cubical"]
     :is(
-      .btn,
-      .dialog-actions > button,
       input,
       select,
       textarea,
@@ -80,7 +363,8 @@
       .view-tab,
       .palette-item,
       .toast-action,
-      .toast-close
+      .toast-close,
+      .viewbar-close
     ) {
     transition:
       background-color 150ms ease-out,

@@ -43,6 +43,14 @@ const TEXT = [
 // Syntax highlighting colours: on the editor surface and on the code-block panel (--surface-3).
 for (const t of ["keyword", "string", "number", "comment", "func", "type"])
   TEXT.push([`--syn-${t}`, "--surface"], [`--syn-${t}`, "--surface-3"]);
+// Cubical glass layers are translucent: text on them is checked composited over the worst thing that can sit
+// underneath, white and the darkest surface token of the theme (see tokens-cubical.css, cubical-glass.css).
+const GLASS_TEXT = [
+  ["--text", "--glass-bg"],
+  ["--text-muted", "--glass-bg"],
+  ["--menu-fg", "--glass-bg"],
+  ["--toast-fg", "--glass-toast-bg"],
+];
 // Evaluated inside a .tb element (dark toolbar: --accent-text and --focus are re-pointed there).
 const TB_TEXT = [["--accent-text", "--toolbar-bg"]];
 const TB_UI = [
@@ -135,7 +143,7 @@ try {
         await page.goto(BASE);
         await page.waitForFunction(() => document.documentElement.dataset.theme !== undefined);
         const res = await page.evaluate(
-          ([TEXT, UI, TB_TEXT, TB_UI]) => {
+          ([TEXT, UI, TB_TEXT, TB_UI, GLASS]) => {
             const probe = document.createElement("i");
             document.body.append(probe);
             const cvs = document.createElement("canvas");
@@ -176,6 +184,22 @@ try {
                 return [f, b, ratio(rgba(f, bg), bg)];
               });
             const out = { text: run(TEXT), ui: run(UI) };
+            const darkest = ["--surface", "--surface-2", "--bg", "--surface-3"]
+              .map((v) => rgba(v, [255, 255, 255]))
+              .sort((a, b) => lum(a) - lum(b))[0];
+            for (const [f, b] of GLASS) {
+              if (!defined(f) || !defined(b)) {
+                out.text.push([f + " (glass)", b, NaN]);
+                continue;
+              }
+              for (const [name, under] of [
+                ["white", [255, 255, 255]],
+                ["darkest", darkest],
+              ]) {
+                const bg = rgba(b, under);
+                out.text.push([`${f} (glass over ${name})`, b, ratio(rgba(f, bg), bg)]);
+              }
+            }
             const tb = document.createElement("div");
             tb.className = "tb";
             tb.style.cssText = "position:absolute;visibility:hidden";
@@ -185,7 +209,7 @@ try {
             out.ui.push(...run(TB_UI).map((r) => [`${r[0]} (in .tb)`, r[1], r[2]]));
             return out;
           },
-          [TEXT, UI, TB_TEXT, TB_UI],
+          [TEXT, UI, TB_TEXT, TB_UI, st === "cubical" ? GLASS_TEXT : []],
         );
         const bad = [
           ...res.text.filter((r) => !(r[2] >= 4.5)),
