@@ -282,7 +282,7 @@ function Critter({
             width: `${width * 1.2}px`,
           }}
         >
-          <Box />
+          <Box art={art} />
         </div>
       )}
     </>
@@ -339,6 +339,7 @@ function Floor() {
       data-party={kittens > 0}
       data-art={art}
       data-coat={coat}
+      data-size={size}
       style={{ "--cat-w": `${px}px` }}
     >
       {art === "realistic" && <RealisticDefs />}

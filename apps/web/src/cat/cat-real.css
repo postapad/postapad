@@ -36,7 +36,9 @@
   --k-inner: #6a4850;
   --k-nose: #7b565e;
   --k-iris: #e0bb1c;
-  --k-rim: #8c8c99;
+  --k-rim: #b8b8c8;
+  --k-rim-w: 0.9;
+  --k-sheen-o: 0.5;
   --k-fur: #62626c;
 }
 .cat-floor[data-coat="white"] {
@@ -97,7 +99,7 @@
 }
 .r-sh {
   stroke: var(--k-rim);
-  stroke-width: 0.6;
+  stroke-width: var(--k-rim-w, 0.6);
   stroke-linejoin: round;
 }
 .r-stripes,
@@ -126,7 +128,7 @@
 .r-sheen {
   fill: none;
   stroke: #fff;
-  stroke-opacity: 0.18;
+  stroke-opacity: var(--k-sheen-o, 0.18);
   stroke-width: 1.5;
   stroke-linecap: round;
 }
@@ -216,11 +218,11 @@
 .r-tail {
   transform-origin: 21px 33px;
 }
-.r-tailpos,
-.r-headpos {
+.r-tailpos {
   transform-origin: 21px 33px;
 }
 .r-headpos,
+.r-neckpos,
 .r-head {
   transform-origin: 72px 30px;
 }
@@ -235,8 +237,24 @@
   transform-box: fill-box;
   transform-origin: center;
 }
-.r-all {
-  transform-origin: 50px 65px;
+.r-all,
+.r-skel {
+  transform-origin: 50px 64px;
+}
+
+/* Small sizes: drop the finest detail so the face and the stripes stay readable */
+[data-size="small"] :is(.r-whisk, .r-fur, .r-toes, .r-contour, .r-tuft) {
+  display: none;
+}
+[data-size="small"] .r-stripes {
+  stroke-width: 2.8;
+  opacity: calc(var(--k-stripe-o) * 0.8);
+}
+[data-size="small"] .r-headstripes {
+  stroke-width: 1.6;
+}
+[data-size="medium"] .r-whisk {
+  stroke-width: 0.5;
 }
 
 /* Which body is shown */
@@ -262,38 +280,184 @@
 [data-pose="box"] .r-leg {
   display: none;
 }
+:is([data-pose="carried"], [data-pose="pounce"]) .r-ground {
+  display: none;
+}
 
-/* Head and tail placement per pose */
-:is([data-pose="sit"], [data-pose="box"]) .r-headpos {
-  transform: translate(-14px, -5px);
+.r-neckpos {
+  display: none;
 }
-[data-pose="groom"] .r-headpos {
-  transform: translate(-14px, -5px) rotate(32deg);
+:is(
+    [data-pose="eat"],
+    [data-pose="sit"],
+    [data-pose="box"],
+    [data-pose="groom"],
+    [data-pose="yawn"]
+  )
+  .r-neckpos {
+  display: inline;
 }
-[data-pose="yawn"] .r-headpos {
-  transform: translate(-14px, -5px) rotate(-10deg);
+:is(
+    [data-pose="stretch"],
+    [data-pose="pounce"],
+    [data-pose="carried"],
+    [data-pose="groom"],
+    [data-pose="crouch"]
+  )
+  [mask] {
+  mask: none;
 }
-[data-pose="sleep"] .r-headpos {
-  transform: translate(-12px, 31px) rotate(12deg);
-}
-[data-pose="eat"] .r-headpos {
-  transform: translate(-3px, 13px) rotate(26deg);
-}
-[data-pose="stretch"] .r-headpos {
-  transform: translate(5px, 12px) rotate(16deg);
-}
-[data-pose="carried"] .r-headpos {
-  transform: rotate(-8deg);
+/* Poses. The skeleton (.r-skel) is placed per pose; legs, head and tail are placed relative to it. */
+/* sit-like: head on a short neck above the chest */
+:is([data-pose="sit"], [data-pose="box"], [data-pose="groom"], [data-pose="yawn"]) .r-headpos,
+:is([data-pose="sit"], [data-pose="box"], [data-pose="groom"], [data-pose="yawn"]) .r-neckpos {
+  transform: translate(-12px, -8px);
 }
 :is(
     [data-pose="sit"],
+    [data-pose="box"],
     [data-pose="groom"],
     [data-pose="yawn"],
-    [data-pose="box"],
     [data-pose="sleep"]
   )
   .r-tailpos {
   transform: translate(-1px, 27px) rotate(-50deg) scale(0.8);
+}
+/* groom: head tilted, one front paw raised to the face */
+[data-pose="groom"] .r-headpos,
+[data-pose="groom"] .r-neckpos {
+  transform: translate(-12px, -7px) rotate(14deg);
+}
+[data-pose="groom"] .r-sf1 {
+  transform: rotate(-158deg) scaleY(0.72);
+}
+[data-pose="yawn"] .r-headpos,
+[data-pose="yawn"] .r-neckpos {
+  transform: translate(-12px, -8px) rotate(-12deg);
+}
+[data-pose="sleep"] .r-headpos,
+[data-pose="sleep"] .r-neckpos {
+  transform: translate(-12px, 31px) rotate(12deg);
+}
+
+/* stretch: rear high, chest low, front legs reaching forward, tail up */
+[data-pose="stretch"] .r-skel {
+  transform-origin: 27px 38px;
+  transform: rotate(12deg);
+}
+[data-pose="stretch"] :is(.r-b1, .r-b2) {
+  transform: rotate(-12deg);
+}
+[data-pose="stretch"] :is(.r-f1, .r-f2) {
+  transform: rotate(-52deg);
+}
+[data-pose="stretch"] .r-f2 {
+  transform: rotate(-44deg);
+}
+[data-pose="stretch"] .r-headpos,
+[data-pose="stretch"] .r-neckpos {
+  transform: translate(2px, 8px) rotate(6deg);
+}
+[data-pose="stretch"] .r-tailpos {
+  transform: rotate(14deg);
+}
+
+/* crouch: low and flat, legs folded, head low and forward, rear slightly raised */
+[data-pose="crouch"] .r-skel {
+  transform: translate(0, 11px) rotate(3deg) scaleY(0.8);
+}
+[data-pose="crouch"] .r-leg,
+[data-pose="crouch"] .r-leg-shade {
+  transform: scaleY(0.5);
+}
+[data-pose="crouch"] .r-headpos,
+[data-pose="crouch"] .r-neckpos {
+  transform: translate(4px, 9px) rotate(8deg);
+}
+[data-pose="crouch"] .r-tailpos {
+  transform: rotate(-52deg);
+}
+
+/* pounce: airborne, body stretched diagonally up, front paws out, hind legs extended back */
+[data-pose="pounce"] .r-skel {
+  transform-origin: 50px 44px;
+  transform: rotate(-14deg) scale(1.04, 0.96);
+}
+[data-pose="pounce"] :is(.r-f1, .r-f2) {
+  transform: rotate(-72deg);
+}
+[data-pose="pounce"] .r-f2 {
+  transform: rotate(-58deg);
+}
+[data-pose="pounce"] .r-b1 {
+  transform: rotate(62deg);
+}
+[data-pose="pounce"] .r-b2 {
+  transform: rotate(48deg);
+}
+[data-pose="pounce"] .r-tailpos {
+  transform: rotate(-34deg);
+}
+[data-pose="pounce"] .r-headpos,
+[data-pose="pounce"] .r-neckpos {
+  transform: rotate(8deg);
+}
+
+/* carried: hanging from the scruff, body vertical, legs and tail dangling */
+[data-pose="carried"] .r-skel {
+  transform-origin: 70px 28px;
+  transform: translate(0, -2px) rotate(-84deg) scale(0.8);
+}
+[data-pose="carried"] .r-leg,
+[data-pose="carried"] .r-leg-shade {
+  transform: rotate(84deg) scaleY(1.05);
+}
+[data-pose="carried"] .r-tailpos {
+  transform: rotate(-52deg);
+}
+[data-pose="carried"] .r-headpos,
+[data-pose="carried"] .r-neckpos {
+  transform: rotate(78deg);
+}
+
+/* eat: head and neck down at bowl level, rear standing */
+[data-pose="eat"] .r-skel {
+  transform-origin: 27px 38px;
+  transform: rotate(5deg);
+}
+[data-pose="eat"] .r-leg,
+[data-pose="eat"] .r-leg-shade {
+  transform: rotate(-5deg);
+}
+[data-pose="eat"] .r-headpos,
+[data-pose="eat"] .r-neckpos {
+  transform: translate(5px, 13px) rotate(38deg);
+}
+[data-pose="eat"] .r-tailpos {
+  transform: rotate(10deg);
+}
+
+/* grumpy: hunched, ears flat to the sides, tail puffed up */
+[data-pose="grumpy"] .r-skel {
+  transform: translateY(-1px) scale(0.94, 1.12);
+}
+[data-pose="grumpy"] .r-headpos,
+[data-pose="grumpy"] .r-neckpos {
+  transform: translate(0, 6px);
+}
+[data-pose="grumpy"] .r-tail > use:first-child {
+  stroke: var(--k-base);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+[data-pose="grumpy"] .r-ear1 {
+  transform: rotate(-62deg) scaleY(0.7);
+}
+[data-pose="grumpy"] .r-ear2 {
+  transform: rotate(62deg) scaleY(0.7);
+}
+[data-pose="grumpy"] .r-eyes {
+  transform: scaleY(0.55);
 }
 
 /* Face */
@@ -306,30 +470,26 @@
 :is([data-pose="crouch"], [data-pose="pounce"]) .r-pupil {
   transform: scale(2.9, 1.1);
 }
-[data-pose="grumpy"] .r-ear1 {
-  transform: rotate(-58deg) scaleY(0.7);
-}
-[data-pose="grumpy"] .r-ear2 {
-  transform: rotate(58deg) scaleY(0.7);
-}
-[data-pose="grumpy"] .r-eyes {
-  transform: scaleY(0.55);
-}
-[data-pose="carried"] .r-leg,
-[data-pose="carried"] .r-leg-shade {
-  transform: scaleY(1.25);
-}
 [data-pose="walk"] :is(.r-b1, .r-f2) {
   transform: rotate(14deg);
 }
 [data-pose="walk"] :is(.r-b2, .r-f1) {
   transform: rotate(-14deg);
 }
-[data-purr="2"] :is(.r-f1, .r-f2) {
+[data-purr="2"] :is(.r-f1, .r-f2, .r-sf1, .r-sf2) {
   transform: translateY(-2px);
 }
 [data-party="true"] .r-coat {
   fill: hsl(330 85% 82%);
+}
+/* The drawing is posed by its parts, so the whole-figure squashes of cat.css are not used here. */
+.cat-actor[data-pose="box"] .cat-real {
+  transform: translateY(8%);
+}
+.cat-actor[data-pose="stretch"] .cat-real,
+.cat-actor[data-pose="yawn"] .cat-real,
+.cat-actor[data-pose="crouch"] .cat-real {
+  transform: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -339,8 +499,18 @@
   [data-pose="walk"] .r-tail {
     animation: r-wave 0.9s ease-in-out infinite;
   }
+  :is(
+      [data-pose="grumpy"],
+      [data-pose="stretch"],
+      [data-pose="crouch"],
+      [data-pose="pounce"],
+      [data-pose="carried"]
+    )
+    .r-tail {
+    animation: none;
+  }
   [data-pose="grumpy"] .r-tail {
-    animation: cat-lash 0.25s ease-in-out infinite;
+    animation: r-bristle 0.5s ease-in-out infinite alternate;
   }
   .r-eyes {
     animation: cat-blink 5.5s infinite;
@@ -370,11 +540,20 @@
   [data-pose="carried"] :is(.r-leg, .r-leg-shade) {
     animation: r-dangle 0.7s ease-in-out infinite alternate;
   }
+  [data-pose="carried"] :is(.r-b2, .r-f2) {
+    animation-direction: alternate-reverse;
+  }
+  .cat-actor[data-pose="crouch"] .cat-real {
+    animation: r-butt 0.14s ease-in-out infinite alternate;
+  }
   :is([data-pose="sit"], [data-pose="sleep"]) .r-all {
     animation: r-breathe 4.2s ease-in-out infinite;
   }
   [data-pose="groom"] .r-head {
     animation: r-lick 0.5s ease-in-out infinite alternate;
+  }
+  [data-pose="groom"] .r-sf1 {
+    animation: r-paw 0.5s ease-in-out infinite alternate;
   }
   [data-pose="eat"] .r-head {
     animation: r-nibble 0.35s ease-in-out infinite alternate;
@@ -382,10 +561,10 @@
   [data-pose="yawn"] .r-yawn {
     animation: cat-gape 1.2s ease-in-out infinite alternate;
   }
-  [data-purr="2"] .r-f1 {
+  [data-purr="2"] :is(.r-f1, .r-sf1) {
     animation: cat-knead 0.3s ease-in-out infinite alternate;
   }
-  [data-purr="2"] .r-f2 {
+  [data-purr="2"] :is(.r-f2, .r-sf2) {
     animation: cat-knead 0.3s ease-in-out infinite alternate-reverse;
   }
   [data-pose="sleep"] .r-z {
@@ -414,6 +593,14 @@
   }
   50% {
     transform: rotate(10deg) skewX(-6deg);
+  }
+}
+@keyframes r-bristle {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(6deg);
   }
 }
 @keyframes r-twitch {
@@ -453,10 +640,18 @@
 }
 @keyframes r-dangle {
   from {
-    transform: scaleY(1.25) rotate(-9deg);
+    transform: rotate(76deg) scaleY(1.05);
   }
   to {
-    transform: scaleY(1.25) rotate(9deg);
+    transform: rotate(92deg) scaleY(1.05);
+  }
+}
+@keyframes r-butt {
+  from {
+    transform: rotate(-1.5deg);
+  }
+  to {
+    transform: rotate(1.5deg);
   }
 }
 @keyframes r-breathe {
@@ -481,6 +676,14 @@
     transform: rotate(0deg);
   }
   to {
-    transform: rotate(9deg) translateY(1px);
+    transform: rotate(6deg) translateY(1px);
+  }
+}
+@keyframes r-paw {
+  from {
+    transform: rotate(-150deg) scaleY(0.72);
+  }
+  to {
+    transform: rotate(-168deg) scaleY(0.72);
   }
 }

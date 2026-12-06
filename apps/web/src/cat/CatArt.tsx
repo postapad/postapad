@@ -1,6 +1,6 @@
 // Shared pieces of the cat's world (hearts, bowl, box) and the switch between the two drawing styles.
 import type { CatArt as CatArtStyle } from "@postapad/core";
-import { RealisticCat } from "./art-realistic";
+import { RealBox, RealisticCat } from "./art-realistic";
 import { SimpleCat } from "./art-simple";
 
 /** Both styles take the same props and honour the same data-pose / data-purr attributes of the wrapper. */
@@ -25,7 +25,8 @@ export function Bowl() {
   );
 }
 
-export function Box() {
+export function Box({ art }: { art: CatArtStyle }) {
+  if (art === "realistic") return <RealBox />;
   return (
     <svg class="cat-box" viewBox="0 0 100 60" aria-hidden="true" focusable="false">
       <path class="c-box-front" d="M6 8h88l-4 50H10z" />
