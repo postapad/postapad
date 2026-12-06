@@ -331,9 +331,11 @@ export function ManageProfilesDialog() {
       return;
     }
     try {
+      const created = name;
       const id = await createProfile({ name, color, copySettings: copy });
       setError(null);
-      setName("");
+      // Text typed while the profile was being created belongs to the next one; keep it.
+      setName((current) => (current === created ? "" : current));
       if (switchNow) await switchProfile(id);
       else showToast(t("profile.toast.created", "Profile created."));
     } catch {

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.90.1",
+    "date": "2026-12-06",
+    "en": "Fix: text typed into the New profile name while a profile is being created is no longer wiped when the creation finishes. Deleting a profile no longer fails in browsers whose private file storage cannot be opened.",
+    "ko": "수정: 프로필을 만드는 동안 새 프로필 이름에 입력한 글이 만들기가 끝날 때 지워지지 않습니다. 비공개 파일 저장소를 열 수 없는 브라우저에서도 프로필 삭제가 실패하지 않습니다."
+  },
+  {
     "version": "0.90.0",
     "date": "2026-12-06",
     "en": "Desktop app: a large vault on slow storage (a network drive, thousands of notes) can now be opened, because the app no longer gives up while the folder is still being listed. New Help > Open-source licences shows the licences of the program parts inside the desktop app.",
