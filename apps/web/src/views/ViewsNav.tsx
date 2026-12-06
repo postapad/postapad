@@ -73,6 +73,14 @@ export function ViewsNav() {
       <button
         type="button"
         class="view-tab"
+        data-testid="open-recent"
+        onClick={() => void runCommand("view.recent")}
+      >
+        {t("views.recent", "Recent")}
+      </button>
+      <button
+        type="button"
+        class="view-tab"
         data-testid="open-attachments"
         onClick={() => void runCommand("view.attachments")}
       >

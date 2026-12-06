@@ -9,7 +9,7 @@ import { sortEntries } from "../notes/model";
 import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
 
 export type ViewKind =
-  "labels" | "checkboxes" | "graph" | "split" | "attachments" | "calendar" | "due";
+  "labels" | "checkboxes" | "graph" | "split" | "attachments" | "calendar" | "due" | "recent";
 
 /** The views that read labels, checkboxes and dates from every note. */
 const usesRollup = (k: ViewKind | null): boolean =>

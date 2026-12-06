@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.74.0",
+    "date": "2026-12-06",
+    "en": "Recent changes: a new Recent view (sidebar, View menu, command palette) lists notes by the day they were last changed, newest first, with a \"new\" badge for notes created that day. It can also show archived notes and the trash (with Restore), each note has a History button, and it updates as you edit.",
+    "ko": "최근 변경: 새 '최근' 보기(사이드바, 보기 메뉴, 명령 팔레트)가 노트를 마지막으로 바꾼 날짜별로 최신순으로 보여 주며, 그날 만든 노트에는 '새 노트' 표시가 붙습니다. 보관한 노트와 휴지통(복원 포함)도 볼 수 있고, 노트마다 기록 단추가 있으며, 편집하면 바로 갱신됩니다."
+  },
+  {
     "version": "0.73.0",
     "date": "2026-12-06",
     "en": "Outline panel: View > Show outline lists the headings of the open note as a table of contents. Clicking a heading puts the caret there and scrolls to it in every editor mode, the heading the caret is under is marked, and the small [[ ]] button copies a link to that heading ([[note#heading|heading]]).",

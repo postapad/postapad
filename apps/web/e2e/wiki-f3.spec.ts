@@ -191,3 +191,75 @@ test.describe("outline panel", () => {
     expect(clip).toBe(`[[${id}#Alpha & Omega|Alpha & Omega]]`);
   });
 });
+
+test.describe("recent changes view", () => {
+  async function openRecent(page: Page) {
+    await page.getByRole("menuitem", { name: "View", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Show recent changes" }).click();
+    await expect(page.getByTestId("recent-view")).toBeVisible();
+  }
+
+  test("lists notes by day, moves an edited note to the top, and opens a note", async ({
+    page,
+  }) => {
+    await newNote(page, "# First note\n");
+    const second = await newNote(page, "# Second note\n");
+    await openRecent(page);
+    await expect(page.getByTestId("recent-day")).toHaveCount(1);
+    await expect(page.getByTestId("recent-day").first()).toContainText("Today");
+    const titles = page.locator("[data-testid=recent-row] .recent-title");
+    await expect(titles).toHaveText(["Second note", "First note"]);
+    await expect(page.getByTestId("recent-new")).toHaveCount(2);
+
+    // Editing the first note (from outside the view, as another writer would) moves it to the top live.
+    const ids = await page.evaluate(() =>
+      (globalThis as unknown as { __postapadTest: Hook }).__postapadTest.ids(),
+    );
+    const first = ids.find((i) => i.toUpperCase() !== second)!;
+    await page.evaluate(
+      ([i, b]) =>
+        (globalThis as unknown as { __postapadTest: Hook }).__postapadTest.setBody(i!, b!),
+      [first, "# First note\nedited\n"],
+    );
+    await expect(titles.first()).toHaveText("First note");
+
+    // Keyboard: arrows move between rows and Enter opens the note, closing the view.
+    await page.getByTestId("recent-open").first().focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("recent-open").nth(1)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("views-pane")).toHaveCount(0);
+    await expect(current(page)).toContainText("Second note");
+  });
+
+  test("shows trashed notes on request with Restore, and offers History for a note", async ({
+    page,
+  }) => {
+    await newNote(page, "# Keep me\n");
+    await newNote(page, "# Drop me\n");
+    await page
+      .getByTestId("note-row")
+      .filter({ hasText: "Drop me" })
+      .getByRole("button", { name: "Move note to trash" })
+      .click();
+    await openRecent(page);
+    const titles = page.locator("[data-testid=recent-row] .recent-title");
+    await expect(titles).toHaveText(["Keep me"]);
+    await page.getByTestId("recent-trash").check();
+    await expect(titles).toHaveCount(2);
+    const trashedRow = page.getByTestId("recent-row").filter({ hasText: "Drop me" });
+    await expect(trashedRow.getByTestId("recent-trashed")).toBeVisible();
+    await trashedRow.getByTestId("recent-restore").click();
+    await expect(trashedRow.getByTestId("recent-history")).toBeVisible();
+    await expect(page.getByTestId("recent-trashed")).toHaveCount(0);
+    await trashedRow.getByTestId("recent-history").click();
+    await expect(page.getByTestId("history-dialog")).toBeVisible();
+  });
+
+  test("the sidebar entry opens the view too", async ({ page }) => {
+    await newNote(page, "# Only note\n");
+    await page.getByTestId("open-recent").click();
+    await expect(page.getByTestId("recent-view")).toBeVisible();
+    await expect(page.getByTestId("views-tab-recent")).toHaveAttribute("aria-pressed", "true");
+  });
+});

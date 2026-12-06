@@ -1,0 +1,66 @@
+/* Recent changes view. Colours from design tokens. */
+.recent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.recent-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.recent-open:hover:not(:disabled),
+.recent-open:focus-visible {
+  background: var(--hover);
+}
+.recent-open:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+.recent-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-badge {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+}
+.recent-group,
+.recent-time {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.recent-time {
+  margin-inline-start: auto;
+}
+.recent-action {
+  flex: none;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.recent-action:hover {
+  background: var(--hover);
+}

@@ -782,5 +782,17 @@
   "outline.empty": "이 노트에는 제목이 없습니다.",
   "outline.copyLink": "제목 링크 복사",
   "outline.copied": "제목 링크를 복사했습니다.",
-  "outline.copyFailed": "링크를 복사할 수 없습니다."
+  "outline.copyFailed": "링크를 복사할 수 없습니다.",
+  "views.recent": "최근",
+  "cmd.view.recent": "최근 변경 보기",
+  "recent.today": "오늘",
+  "recent.yesterday": "어제",
+  "recent.showArchived": "보관한 노트 보기",
+  "recent.showTrash": "휴지통 보기",
+  "recent.empty": "아직 노트가 없습니다.",
+  "recent.new": "새 노트",
+  "recent.trashed": "휴지통",
+  "recent.restore": "복원",
+  "recent.history": "기록",
+  "recent.more": "더 보기 ({n}개 남음)"
 }
