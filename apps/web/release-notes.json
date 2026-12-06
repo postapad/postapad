@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.80.0",
+    "date": "2026-12-06",
+    "en": "Desktop app: Help > Check for updates asks GitHub for a newer version and shows its notes; Download installer opens the release page in your browser (nothing is downloaded or installed by itself). Settings > Updates > Check for updates on start is off by default, so the app sends nothing until you ask.",
+    "ko": "데스크톱 앱: 도움말 > 업데이트 확인을 누르면 GitHub에 새 버전이 있는지 묻고 바뀐 내용을 보여 줍니다. 설치 프로그램 내려받기를 누르면 브라우저에서 릴리스 페이지가 열립니다(저절로 내려받거나 설치하지 않습니다). 설정 > 업데이트 > 시작할 때 업데이트 확인은 기본으로 꺼져 있어, 직접 묻기 전에는 아무것도 보내지 않습니다."
+  },
+  {
     "version": "0.79.0",
     "date": "2026-12-06",
     "en": "Links view: a new Links view (View menu, sidebar, command palette) lists notes that links point at but that do not exist yet, with a Create note button, notes that no other note links to, and notes that share a title.",

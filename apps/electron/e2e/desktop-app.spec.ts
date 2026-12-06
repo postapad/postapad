@@ -91,15 +91,21 @@ test.describe("with a vault folder", () => {
       .toEqual([expect.stringMatching(/from outside and more/)]);
   });
 
-  test("File menu offers the vault entries and Help has no web update entry", async () => {
+  test("File menu offers the vault entries and Help checks the installer (off in a dev build)", async () => {
     await page.getByRole("menuitem", { name: "File", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Open vault folder…" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Switch vault" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Reveal in Explorer" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("menuitem", { name: "Help", exact: true }).click();
-    await expect(page.getByRole("menuitem", { name: "Check for updates" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Check for updates" }).click();
+    // No test feed is set, so this unpacked app makes no update request at all.
+    await expect(page.getByTestId("update-status")).toHaveText(
+      "Update checks are off in this development build.",
+    );
+    await expect(page.getByTestId("update-check")).toBeDisabled();
     await page.keyboard.press("Escape");
+    await expect(page.getByTestId("update-dialog")).toBeHidden();
   });
 
   test("Switch vault opens the picker with the folder choices", async () => {

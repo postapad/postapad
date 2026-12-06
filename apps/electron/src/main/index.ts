@@ -21,6 +21,7 @@ import { openedFiles } from "./open-files";
 import { sidecarBinaryPath } from "./sidecar/binary";
 import { minimalEnv } from "./sidecar/host";
 import { registerIpc } from "./ipc";
+import { createUpdater, DEFAULT_FEED_URL } from "./update/checker";
 import { createLogger } from "./log";
 import {
   decideWindowOpen,
@@ -245,6 +246,21 @@ function start(): void {
       boundary,
       windows,
       webVersion,
+      updater: createUpdater({
+        currentVersion: app.getVersion(),
+        // An unpacked app checks only against a test feed; without one its update check is off.
+        feedUrl: app.isPackaged ? DEFAULT_FEED_URL : (process.env.POSTAPAD_UPDATE_FEED ?? null),
+        allowLocalFeed: !app.isPackaged,
+        fetch: (url, init) => fetch(url, init),
+        log,
+        emit: (state) => {
+          for (const w of windows.values()) {
+            if (!w.isDestroyed() && isAppOrigin(w.webContents.getURL()))
+              w.webContents.send(CHANNELS.updateState, state);
+          }
+        },
+        openExternal: (url) => shell.openExternal(url),
+      }),
       filesReady: (id) => {
         readyWindows.add(id);
         flushFiles();

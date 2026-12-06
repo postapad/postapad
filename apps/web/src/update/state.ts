@@ -9,7 +9,11 @@ export type UpdatePhase =
   | "available" // a new release is installed and waiting
   | "current" // checked, nothing newer
   | "applying" // flushing, then switching workers and reloading
-  | "unsupported"; // no service worker (dev server, private mode)
+  | "unsupported" // no service worker (dev server, private mode); desktop: updates off in this build
+  | "error"; // desktop: the check failed (offline, GitHub unreachable or an unexpected answer)
+
+/** Who provides updates: the service worker (browser) or the desktop shell (installer from GitHub Releases). */
+export type UpdateMode = "pwa" | "desktop";
 
 export interface UpdateState {
   phase: UpdatePhase;
@@ -22,6 +26,9 @@ export interface UpdateState {
   /** Release notes of the running version (empty when unknown), shown while there is nothing newer. */
   currentNotes: ReleaseNote[];
   dialogOpen: boolean;
+  mode: UpdateMode;
+  /** Desktop: plain-text notes of the offered release (shown as text, never as HTML). */
+  desktopNotes: string;
 }
 
 let state: UpdateState = {
@@ -31,6 +38,8 @@ let state: UpdateState = {
   notes: [],
   currentNotes: [],
   dialogOpen: false,
+  mode: "pwa",
+  desktopNotes: "",
 };
 const listeners = new Set<() => void>();
 
@@ -51,3 +60,18 @@ export function useUpdateState(): UpdateState {
   }, []);
   return state;
 }
+
+/** What the dialog's buttons do; the service worker's flow unless the desktop app replaces it. */
+export interface UpdateActions {
+  check(): Promise<void>;
+  /** "Reload now" (browser) or "Download installer" (desktop). */
+  apply(): Promise<void>;
+}
+
+let actions: UpdateActions | null = null;
+
+export function setUpdateActions(a: UpdateActions): void {
+  actions = a;
+}
+
+export const getUpdateActions = (): UpdateActions | null => actions;

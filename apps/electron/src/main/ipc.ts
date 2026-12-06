@@ -15,6 +15,7 @@ import { CHANNELS, SHELL_API, type DesktopInfo, type DesktopOs } from "@postapad
 import type { BackendBoundary } from "./boundary";
 import type { Logger } from "./log";
 import { registerWindowIpc } from "./window-ipc";
+import type { Updater } from "./update/checker";
 import {
   isTrustedSender,
   validateOpenExternal,
@@ -36,6 +37,7 @@ export interface IpcDeps {
   /** Windows main created, by webContents id. */
   windows: ReadonlyMap<number, BrowserWindow>;
   webVersion: string;
+  updater: Updater;
   /** A page subscribed to opened files (window id). */
   filesReady(windowId: number): void;
 }
@@ -208,10 +210,18 @@ export function registerIpc(deps: IpcDeps): void {
     return "saved";
   });
 
-  // Updates are installer-only and not wired yet: the state is permanently "disabled".
-  for (const ch of [CHANNELS.updateCheck, CHANNELS.updateDownload, CHANNELS.updateInstall]) {
-    handle(ch, (_e, ...a) => {
-      noArgs(ch, a);
-    });
-  }
+  // Installer updates: a check only on request, "download" opens the Release page, no in-app install.
+  handle(CHANNELS.updateCheck, async (_e, ...a) => {
+    noArgs(CHANNELS.updateCheck, a);
+    await deps.updater.check();
+  });
+  handle(CHANNELS.updateDownload, (_e, ...a) => {
+    noArgs(CHANNELS.updateDownload, a);
+    return deps.updater.download();
+  });
+  handle(CHANNELS.updateInstall, (_e, ...a) => {
+    noArgs(CHANNELS.updateInstall, a);
+    log.info("update-install-unsupported", {});
+    throw new Error("unsupported");
+  });
 }

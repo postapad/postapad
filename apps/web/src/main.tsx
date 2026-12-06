@@ -82,7 +82,7 @@ function startMain(): void {
   if (!platform.desktop) void rediscoverProfileEntries();
   try {
     registerBuiltinCommands();
-    if (platform.hasPwa) registerUpdateCommands();
+    registerUpdateCommands(); // the desktop app checks its installer instead (desktop/update.ts)
     registerBeforeReload(flushLabels);
     registerNoteCommands();
     registerNoteStyleCommands();

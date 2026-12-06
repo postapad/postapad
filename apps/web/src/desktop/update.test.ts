@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { UpdateState as ShellUpdateState } from "@postapad/core";
+import type { DesktopApi } from "../platform";
+import { fakeDesktop } from "./fake-api";
+import { START_CHECKED_KEY, startDesktopUpdates } from "./update";
+import { getUpdateActions, getUpdateState, setUpdateState } from "../update/state";
+
+function memoryStore(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    clear: () => m.clear(),
+    getItem: (k) => m.get(k) ?? null,
+    key: (i) => [...m.keys()][i] ?? null,
+    removeItem: (k) => void m.delete(k),
+    setItem: (k, v) => void m.set(k, v),
+  };
+}
+
+function setup() {
+  const f = fakeDesktop();
+  const calls = { check: 0, download: 0 };
+  let push: (s: ShellUpdateState) => void = () => undefined;
+  const api: DesktopApi = {
+    ...f.api,
+    info: () =>
+      Promise.resolve({
+        shell: "0.3.0",
+        web: "0.77.0",
+        sidecar: null,
+        sidecarApi: null,
+        electron: "45",
+        os: "windows",
+        arch: "x64",
+      }),
+    update: {
+      check: () => {
+        calls.check++;
+        push({ state: "checking" });
+        push({ state: "none" });
+        return Promise.resolve();
+      },
+      download: () => {
+        calls.download++;
+        return Promise.resolve();
+      },
+      install: () => Promise.reject(new Error("unsupported")),
+      onState: (cb) => {
+        push = cb;
+        return () => undefined;
+      },
+    },
+  };
+  return { api, calls, push: (s: ShellUpdateState) => push(s) };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe("desktop installer updates", () => {
+  beforeEach(() => {
+    setUpdateState({ phase: "idle", dialogOpen: false, mode: "pwa", next: "", desktopNotes: "" });
+  });
+
+  it("sends no request at start while the setting is off", async () => {
+    const h = setup();
+    startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
+    await tick();
+    expect(h.calls.check).toBe(0);
+    expect(getUpdateState().mode).toBe("desktop");
+    expect(getUpdateState().current).toBe("0.3.0");
+    expect(getUpdateState().dialogOpen).toBe(false);
+  });
+
+  it("checks once per window session at start when the setting is on, without opening the dialog", async () => {
+    const h = setup();
+    const session = memoryStore();
+    startDesktopUpdates(h.api, { checkOnStart: true, session });
+    await tick();
+    expect(h.calls.check).toBe(1);
+    expect(session.getItem(START_CHECKED_KEY)).toBe("1");
+    expect(getUpdateState().phase).toBe("current");
+    expect(getUpdateState().dialogOpen).toBe(false);
+    // A reload of the same window (vault switch) does not ask again.
+    startDesktopUpdates(h.api, { checkOnStart: true, session });
+    await tick();
+    expect(h.calls.check).toBe(1);
+  });
+
+  it("Check for updates opens the dialog and shows the shell's answer", async () => {
+    const h = setup();
+    startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
+    await getUpdateActions()?.check();
+    expect(h.calls.check).toBe(1);
+    expect(getUpdateState()).toMatchObject({ dialogOpen: true, phase: "current" });
+  });
+
+  it("shows an offered release with its notes; the primary action opens the release page", async () => {
+    const h = setup();
+    startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
+    h.push({
+      state: "available",
+      version: "0.4.0",
+      notes: "Fixes <b>things</b>",
+      notesUrl: "https://github.com/postapad/postapad/releases/tag/v0.4.0",
+    });
+    expect(getUpdateState()).toMatchObject({
+      phase: "available",
+      next: "0.4.0",
+      desktopNotes: "Fixes <b>things</b>",
+    });
+    await getUpdateActions()?.apply();
+    expect(h.calls.download).toBe(1);
+    // While an update is offered, Check only reopens the dialog.
+    await getUpdateActions()?.check();
+    expect(h.calls.check).toBe(0);
+  });
+
+  it("maps a disabled build and a failed check, and ignores malformed states", () => {
+    const h = setup();
+    startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
+    h.push({ state: "disabled" });
+    expect(getUpdateState().phase).toBe("unsupported");
+    h.push({ state: "error", message: "network", releasesUrl: "https://github.com/" });
+    expect(getUpdateState().phase).toBe("error");
+    h.push(null as unknown as ShellUpdateState);
+    h.push({ state: "available" } as unknown as ShellUpdateState);
+    expect(getUpdateState().phase).toBe("error");
+  });
+});

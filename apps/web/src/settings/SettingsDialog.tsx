@@ -18,6 +18,7 @@ import { getSettings, setSettings, subscribeSettings } from "./store";
 import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
 import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
+import { getPlatform } from "../platform";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -319,6 +320,33 @@ export function SettingsDialog() {
               </p>
             )}
           </section>
+
+          {getPlatform().desktop && (
+            <section aria-labelledby="settings-updates">
+              <h3 id="settings-updates">{t("settings.section.updates", "Updates")}</h3>
+              <div class="settings-row">
+                <label for="settings-check-updates">
+                  {t("settings.checkUpdatesOnStart", "Check for updates on start")}
+                </label>
+                <input
+                  id="settings-check-updates"
+                  data-testid="settings-check-updates"
+                  type="checkbox"
+                  aria-describedby="settings-check-updates-note"
+                  checked={s.checkUpdatesOnStart}
+                  onChange={(e) =>
+                    void setSettings({ checkUpdatesOnStart: e.currentTarget.checked })
+                  }
+                />
+              </div>
+              <p id="settings-check-updates-note" class="settings-note">
+                {t(
+                  "settings.checkUpdatesOnStart.note",
+                  "Asks GitHub for a newer version each time the app starts. When off, nothing is sent until you choose Help > Check for updates. Updates are never downloaded or installed by themselves.",
+                )}
+              </p>
+            </section>
+          )}
 
           <div class="dialog-actions">
             <button type="button" autofocus onClick={() => setSettingsDialogOpen(false)}>

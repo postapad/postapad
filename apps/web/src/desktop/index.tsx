@@ -6,6 +6,8 @@ import { DesktopBanner } from "./Banner";
 import { registerDesktopCommands } from "./commands";
 import { listenForOpenedFiles } from "./open-files";
 import { CheckVaultDialog } from "./CheckVaultDialog";
+import { startDesktopUpdates } from "./update";
+import { getSettings } from "../settings";
 import { VaultDialog } from "./VaultDialog";
 import { VaultScreen } from "./VaultScreen";
 import "./desktop.css";
@@ -16,6 +18,7 @@ export { openDesktopBackend } from "./backend";
 export function startDesktopUi(api: DesktopApi, ready: Promise<unknown>): void {
   registerDesktopCommands(api);
   listenForOpenedFiles(api, ready);
+  startDesktopUpdates(api, { checkOnStart: getSettings().checkUpdatesOnStart });
   const mount = document.createElement("div");
   mount.id = "desktop-status";
   document.body.appendChild(mount);

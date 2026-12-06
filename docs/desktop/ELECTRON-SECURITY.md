@@ -195,7 +195,7 @@ export type OpenedFile =
 
 export type UpdateState =
   | { readonly state: "idle" | "disabled" | "checking" | "none" }
-  | { readonly state: "available"; readonly version: string; readonly notesUrl: string }
+  | { readonly state: "available"; readonly version: string; readonly notes: string; readonly notesUrl: string }
   | { readonly state: "downloading"; readonly percent: number }
   | { readonly state: "ready"; readonly version: string }
   | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
@@ -340,6 +340,7 @@ Lifecycle details are in SIDECAR-PROTOCOL.md sections 2, 5, 9 and 10. Main's sid
 ## 13. Network
 
 - Default: **no request leaves the machine.** The renderer is limited by the CSP (`connect-src 'self'`, no remote images or fonts). Main makes requests only for an update check the user started (or opted into at start-up).
+- The update check (section 15) is the one request main makes: `GET https://api.github.com/repos/postapad/postapad/releases?per_page=30`, https only, host allowlist `api.github.com`, redirects refused, `User-Agent: Postapad-desktop` and no other identifying data, 10 s timeout per attempt, up to 3 attempts with backoff (network errors and 5xx only), body capped at 2 MiB. A loopback test feed (`POSTAPAD_UPDATE_FEED`) is honoured only by an unpackaged app.
 - Defence in depth on the default session (`webRequest.onBeforeRequest`): cancel every request whose scheme is not `app`, `blob`, `data`, `devtools`, or `https`; cancel `https` requests whose `resourceType` is `mainFrame`, and `https` requests started by an `app://postapad` frame that are not frame loads of an embed origin. Requests made inside an embed frame (the player's own resources) are allowed only while embeds are enabled.
 - Spell checking: Windows uses the system spell checker (no download). On other platforms Hunspell dictionaries would be downloaded from a Google CDN (unverified for the current Electron version); there spellcheck stays off until a test proves no request is made.
 - Electron e2e records every `webRequest` and fails on any URL that is not `app://postapad`, `blob:` or `data:` in the default configuration.
@@ -355,9 +356,9 @@ Lifecycle details are in SIDECAR-PROTOCOL.md sections 2, 5, 9 and 10. Main's sid
 ## 15. Updates (summary)
 
 - Installer updates only: the web build is embedded and versioned with the shell; no service worker, no web-layer download in this version.
-- `electron-updater` with `autoDownload = false` and `autoInstallOnAppQuit = false`; feed = GitHub Releases of the app's repository. A check happens only when the user clicks "Check for updates", or at start-up when the user turned that setting on.
-- Unpacked/dev builds and installs that cannot self-update report `disabled`; the UI offers the Releases page through `openExternal`.
-- Before `install`, every window flushes pending saves; the sidecar is shut down as on quit.
+- Check (`apps/electron/src/main/update/`): main asks the GitHub Releases list of the app's repository only when the user clicks Help > Check for updates, or at start-up when the user turned on Settings > Updates > "Check for updates on start" (off by default; once per window session). The answer is schema-checked (fail closed on any malformed entry), drafts, pre-releases and tags other than `v<semver>` are skipped, and only a version strictly newer than the running app is offered (no downgrade). No releases (empty list or 404) is "up to date".
+- No in-app download or install: "Download installer" opens the Release page in the default browser; its address is built from the validated tag, never taken from the response. `update.install` rejects as unsupported.
+- Unpacked/dev builds without a test feed report `disabled` and make no request.
 - Version seams: `SHELL_API` (this preload interface), `sidecarApi` (storage protocol). Version numbers live in `index.html` meta and the package manifest only, never inside bundled web JavaScript.
 
 ## 16. Security test checklist

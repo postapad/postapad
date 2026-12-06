@@ -75,6 +75,8 @@ export interface Settings {
   showFrontmatter: boolean;
   /** Write the time next to a checkbox or label when it is checked or resolved (docs/FORMAT.md 6.4). On by default. */
   resolveStamps: boolean;
+  /** Desktop app: ask GitHub Releases for a newer installer at start. Off by default (opt-in network request). */
+  checkUpdatesOnStart: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -96,6 +98,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   revisionNotes: [],
   showFrontmatter: false,
   resolveStamps: true,
+  checkUpdatesOnStart: false,
 };
 
 /** Most note ids kept in `revisionNotes`; beyond that the vault-wide switch is the better tool. */
@@ -197,6 +200,10 @@ export function normalizeSettings(raw: RawSettings): Settings {
     showFrontmatter:
       typeof raw.showFrontmatter === "boolean" ? raw.showFrontmatter : d.showFrontmatter,
     resolveStamps: typeof raw.resolveStamps === "boolean" ? raw.resolveStamps : d.resolveStamps,
+    checkUpdatesOnStart:
+      typeof raw.checkUpdatesOnStart === "boolean"
+        ? raw.checkUpdatesOnStart
+        : d.checkUpdatesOnStart,
   };
 }
 

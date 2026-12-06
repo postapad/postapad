@@ -48,7 +48,14 @@ export type OpenedFile =
 
 export type UpdateState =
   | { readonly state: "idle" | "disabled" | "checking" | "none" }
-  | { readonly state: "available"; readonly version: string; readonly notesUrl: string }
+  | {
+      readonly state: "available";
+      readonly version: string;
+      /** Release notes as plain text (never rendered as HTML). */
+      readonly notes: string;
+      /** The Release page with the installer. */
+      readonly notesUrl: string;
+    }
   | { readonly state: "downloading"; readonly percent: number }
   | { readonly state: "ready"; readonly version: string }
   | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
@@ -94,6 +101,10 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly files: {
     onOpen(cb: (files: OpenedFile[]) => void): Unsubscribe;
   };
+  /**
+   * Installer updates. `check` asks GitHub Releases (only when called: a click, or the opt-in start-up check);
+   * `download` opens the Release page in the default browser; `install` is not supported in this version.
+   */
   readonly update: {
     check(): Promise<void>;
     download(): Promise<void>;

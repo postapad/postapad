@@ -856,5 +856,17 @@
   "links.reading": "노트를 아직 읽는 중이라 목록이 완전하지 않을 수 있습니다.",
   "links.wanted": "없는 노트",
   "links.wantedEmpty": "없는 노트를 가리키는 링크가 없습니다.",
-  "views.links": "링크"
+  "views.links": "링크",
+  "settings.section.updates": "업데이트",
+  "settings.checkUpdatesOnStart": "시작할 때 업데이트 확인",
+  "settings.checkUpdatesOnStart.note": "앱을 시작할 때마다 GitHub에 새 버전이 있는지 묻습니다. 끄면 도움말 > 업데이트 확인을 고르기 전에는 아무것도 보내지 않습니다. 업데이트를 저절로 내려받거나 설치하지 않습니다.",
+  "update.desktopError": "업데이트를 확인하지 못했습니다. 인터넷 연결을 확인하거나 릴리스 페이지를 열어 보세요.",
+  "update.desktopHow": "브라우저에서 릴리스 페이지가 열립니다. 거기서 설치 프로그램을 내려받아 실행하세요. 노트는 저장소 폴더에 그대로 남습니다.",
+  "update.desktopIdle": "아직 확인하지 않았습니다.",
+  "update.desktopOff": "이 개발용 빌드에서는 업데이트 확인이 꺼져 있습니다.",
+  "update.desktopPrivacy": "확인하면 GitHub에 최신 릴리스를 묻습니다. 저절로 내려받거나 설치하는 것은 없습니다.",
+  "update.desktopVersion": "데스크톱 앱 {current}",
+  "update.desktopVersions": "데스크톱 앱 {current} → {next}",
+  "update.downloadInstaller": "설치 프로그램 내려받기",
+  "update.openReleases": "릴리스 페이지 열기"
 }

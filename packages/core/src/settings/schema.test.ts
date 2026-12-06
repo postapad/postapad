@@ -19,6 +19,12 @@ describe("schema", () => {
       expect(normalizeSettings({ editorMode: m }).editorMode).toBe(m);
     expect(normalizeSettings({ editorMode: "wysiwyg" }).editorMode).toBe("formatted");
   });
+  it("keeps the start-up update check off unless a stored boolean turns it on", () => {
+    expect(DEFAULT_SETTINGS.checkUpdatesOnStart).toBe(false);
+    expect(normalizeSettings({ checkUpdatesOnStart: "true" }).checkUpdatesOnStart).toBe(false);
+    expect(normalizeSettings({ checkUpdatesOnStart: true }).checkUpdatesOnStart).toBe(true);
+  });
+
   it("keeps link preview and embeds off unless a stored boolean turns them on", () => {
     expect(DEFAULT_SETTINGS.linkPreview).toBe(false);
     expect(DEFAULT_SETTINGS.embeds).toBe(false);
