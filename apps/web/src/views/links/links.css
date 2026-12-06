@@ -1,0 +1,66 @@
+/* Links view (wanted notes, orphans, duplicate titles). Colours from design tokens. */
+.links-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.links-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.links-open:hover,
+.links-open:focus-visible {
+  background: var(--hover);
+}
+.links-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.links-badge {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+}
+.links-group {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.links-sources {
+  margin-inline-start: var(--space-4);
+}
+.links-action {
+  flex: none;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.links-action:hover:not(:disabled) {
+  background: var(--hover);
+}
+.links-action:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}

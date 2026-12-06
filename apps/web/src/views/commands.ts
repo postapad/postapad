@@ -34,6 +34,12 @@ export function registerViewCommands(): void {
     run: () => openView("recent"),
   });
   registerCommand({
+    id: "view.links",
+    title: () =>
+      t("cmd.view.links", "Show link maintenance (wanted notes, orphans, duplicate titles)"),
+    run: () => openView("links"),
+  });
+  registerCommand({
     id: "view.graph",
     title: () => t("cmd.view.graph", "Show the network graph of notes"),
     run: () => openView("graph"),
@@ -57,6 +63,7 @@ export function registerViewCommands(): void {
     "view.calendar",
     "view.due",
     "view.recent",
+    "view.links",
   ]);
   registerMenuItems(NOTES_MENU, [
     "-",
@@ -65,6 +72,7 @@ export function registerViewCommands(): void {
     "view.calendar",
     "view.due",
     "view.recent",
+    "view.links",
     "view.graph",
     "view.split",
   ]);

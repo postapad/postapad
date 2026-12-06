@@ -30,3 +30,11 @@ export {
   type SkippedEmbed,
 } from "./flatten";
 export { noteOutline, type OutlineItem } from "./outline";
+export {
+  duplicateTitles,
+  orphanKeys,
+  wantedTargets,
+  type DuplicateTitle,
+  type TitledNote,
+  type WantedTarget,
+} from "./maintenance";

@@ -4,6 +4,7 @@
 import {
   createBacklinkIndex,
   type Backlink,
+  type BacklinkIndex,
   type LinkSource,
   type NoteEmbed,
   type NoteLink,
@@ -134,3 +135,6 @@ export function resetLinks(): void {
   liveKeys = new Set();
   trashedIds.clear();
 }
+
+/** The index as it is now, for the link maintenance lists (read only). */
+export const currentIndex = (): BacklinkIndex => index;

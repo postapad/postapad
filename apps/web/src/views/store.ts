@@ -10,7 +10,15 @@ import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
 import { names } from "../profiles/active";
 
 export type ViewKind =
-  "labels" | "checkboxes" | "graph" | "split" | "attachments" | "calendar" | "due" | "recent";
+  | "labels"
+  | "checkboxes"
+  | "graph"
+  | "split"
+  | "attachments"
+  | "calendar"
+  | "due"
+  | "recent"
+  | "links";
 
 /** The views that read labels, checkboxes and dates from every note. */
 const usesRollup = (k: ViewKind | null): boolean =>
