@@ -64,6 +64,8 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   const { noteId } = target;
   const [phase, setPhase] = useState<Phase>("waiting");
   const [, bump] = useState(0);
+  // The editor is locked while the note is handed to the always-on-top window.
+  const [leaving, setLeaving] = useState(false);
   const lock = useRef<ReturnType<typeof takeLock> | null>(null);
   const pipSize = useRef({ w: 420, h: 520 });
   // Which time the window takes its lock: bumped to take it again after Picture-in-Picture ends.
@@ -164,6 +166,8 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
     else window.close();
   };
 
+  // Hand the note to the always-on-top window, in this order: ask for that window (only a click may), lock this editor,
+  // write everything it holds, and only then give the note's lock up (the phase change below).
   const keepOnTop = async () => {
     const src = noteWindowUrl(
       new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
@@ -174,12 +178,15 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
       },
     );
     pipSize.current = { w: Math.min(window.innerWidth, 560), h: Math.min(window.innerHeight, 640) };
+    const opening = openKeepOnTop(src, pipSize.current, () => setRound((n) => n + 1)); // starts inside the click
+    setLeaving(true);
     try {
       await saveNow();
-      const ok = await openKeepOnTop(src, pipSize.current, () => setRound((n) => n + 1));
-      if (ok) setPhase("pip"); // lock released by the effect cleanup below
+      if (await opening) setPhase("pip"); // the effect below releases the lock; the other window then takes the note
     } catch (err) {
       console.warn("could not open the always-on-top window", err);
+    } finally {
+      setLeaving(false);
     }
   };
   useEffect(() => {
@@ -190,7 +197,11 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
     if (phase === "missing" && !target.pip) forgetWindow(noteId); // a note that is gone is not offered again
   }, [phase, noteId, target.pip]);
 
-  const backToWindow = () => window.parent.close(); // the opener window sees this and takes the note back
+  // The opener window sees the close and takes the note back; what this editor holds is written first.
+  const backToWindow = async () => {
+    await saveNow().catch(() => undefined);
+    window.parent.close();
+  };
 
   const status =
     phase === "waiting"
@@ -215,7 +226,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
               type="button"
               class="btn btn--ghost btn--sm"
               data-testid="win-back"
-              onClick={backToWindow}
+              onClick={() => void backToWindow()}
             >
               {t("window.backToWindow", "Back to window")}
             </button>
@@ -263,7 +274,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
         </p>
       )}
       {phase === "ready" && (
-        <main class="win-editor">
+        <main class="win-editor" inert={leaving}>
           <EditorPane />
         </main>
       )}

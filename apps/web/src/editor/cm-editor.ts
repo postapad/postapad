@@ -230,7 +230,7 @@ export class CmEditor implements EditorAdapter {
         codeNoteExtension({ code: this.codeMode, language: this.codeLanguage }),
         codeHighlight(this.ctx, () => this.lockTo),
         labelsExtension(this.labelDefs),
-        dateChipExtension(),
+        dateChipExtension(() => this),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
         this.modeComp.of(this.modeExtensions(this.mode)),

@@ -6,6 +6,7 @@
 // Esc, a click outside or leaving the board ends the edit; text typed so far is written first. Esc and the
 // outside click wait for an IME composition to finish.
 import { useEffect, useRef, useState } from "preact/hooks";
+import { getPickerTarget } from "../dates/picker-store";
 import { t, useLang } from "../i18n";
 import { NoteBinding, type BindingStatus } from "../editor/binding";
 import type { CmEditor } from "../editor/cm-editor";
@@ -43,6 +44,8 @@ const reasonText = (st: BindingStatus): string | null => {
       return t("board.edit.trashed", "This note is in the Trash and cannot be edited.");
     case "format":
       return t("board.edit.format", "This note is read-only: it is from a newer format.");
+    case "other-window":
+      return t("board.edit.otherWindow", "This note is open in its own window.");
     case "other-tab":
       return t("board.edit.otherTab", "Another tab is editing your notes; this one is read-only.");
     default:
@@ -172,6 +175,8 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
   // A click outside ends the edit.
   useEffect(() => {
     const away = (e: PointerEvent) => {
+      // The date picker opened from a chip in this editor belongs to it: pressing in the picker is not "outside".
+      if (getPickerTarget() !== null) return;
       if (wrap.current && !wrap.current.contains(e.target as Node)) void finish();
     };
     document.addEventListener("pointerdown", away, true);

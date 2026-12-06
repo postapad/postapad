@@ -743,5 +743,7 @@
   "print.printedOn": "인쇄일: {date}",
   "print.run": "인쇄",
   "print.title": "인쇄",
-  "print.unavailable": "여기서는 인쇄할 수 없습니다."
+  "print.unavailable": "여기서는 인쇄할 수 없습니다.",
+  "board.edit.inWindow": "이 노트는 별도의 창에서 열려 있습니다.",
+  "board.edit.otherWindow": "이 노트는 별도의 창에서 열려 있습니다."
 }

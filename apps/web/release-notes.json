@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.68.1",
+    "date": "2026-12-06",
+    "en": "A note that is open in its own window can no longer be edited from a sticker on the board (the sticker offers to show that window), a date picked on a chip inside a sticker now goes into that sticker's note instead of the editor's note, and when a note window closes the main editor shows what the window wrote before it accepts typing. Keep on top now writes the note before handing it over.",
+    "ko": "별도의 창에서 열려 있는 노트는 더 이상 보드의 스티커에서 편집할 수 없고(스티커에서 그 창을 보여 주는 단추가 표시됩니다), 스티커 안의 날짜 칩에서 고른 날짜가 편집기의 노트가 아니라 그 스티커의 노트에 들어가며, 노트 창을 닫으면 주 편집기가 창에서 쓴 내용을 불러온 뒤에 입력을 받습니다. '항상 위에'는 노트를 넘기기 전에 먼저 저장합니다."
+  },
+  {
     "version": "0.68.0",
     "date": "2026-12-06",
     "en": "Deadlines and a calendar. A due or start date can now be set on a line (Format > Set due date… / Set start date…) or on a whole note (Notes > Set due date of this note…, or the Start and Due fields in Properties). A date is written at the end of the line as 📅 2026-12-10 or 🛫 2026-12-07 and drawn as a small chip; click a chip to change it. A due date that has passed on an open task is shown in red. The new Calendar view (app-bar button, View menu, Notes menu) shows a month grid of every note's and line's dates, the overdue items and the items of the day you pick; click an item to open the note at that line, or tick a task in place. The new Due view lists overdue, today and upcoming work, and has a Hide done switch. Search understands due:, start: and has:due (due:overdue, due:today, due:week, due:2026-12, due:<2026-12-10, due:none).",

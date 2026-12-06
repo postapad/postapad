@@ -1,9 +1,11 @@
 // Which date the date picker is editing (the picker is one dialog for the whole app).
 import type { DateKind } from "@postapad/core";
+import type { EditorAdapter } from "../editor/adapter";
 
 /** A line of the open note (the one holding `pos`), or the whole note (its frontmatter `due` / `start`). */
 export type PickerTarget =
-  { scope: "line"; kind: DateKind; pos: number } | { scope: "note"; kind: DateKind };
+  | { scope: "line"; kind: DateKind; pos: number; editor: EditorAdapter }
+  | { scope: "note"; kind: DateKind };
 
 let target: PickerTarget | null = null;
 let after: (() => void | Promise<void>) | null = null;

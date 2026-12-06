@@ -19,6 +19,8 @@ import {
 } from "@postapad/core";
 import { openOutside } from "../editor/open-link";
 import { resolveLink } from "../notes";
+import { postWindows } from "../windows/channel";
+import { isOpenInWindow } from "../windows/registry";
 import { t, useLang } from "../i18n";
 import { noteColorVars, noteShapeVar } from "../styles/note-presets";
 import { styleLabel } from "../note-style/names";
@@ -536,6 +538,18 @@ export function BoardPane() {
         t("board.edit.readonly", "Notes cannot be changed in this tab now."),
         undefined,
         4000,
+      );
+      return;
+    }
+    if (isOpenInWindow(id)) {
+      // Its own window edits this note: a second editor here would be a second writer.
+      showToast(
+        t("board.edit.inWindow", "This note is open in its own window."),
+        {
+          label: t("editor.showWindow", "Show that window"),
+          run: () => postWindows({ type: "focus", noteId: id }),
+        },
+        6000,
       );
       return;
     }

@@ -155,6 +155,10 @@ export class NoteBinding {
   private readonly conflicts = new Map<string, ConflictInfo>();
   /** Notes found gone from storage: no save is attempted for them (no retry loop); the text stays pending. */
   private readonly missing = new Set<string>();
+  /** Notes seen open in their own window (so the end of that window is noticed). */
+  private readonly windowHeld = new Set<string>();
+  /** Notes whose window just closed: read-only until the stored text the window left is shown. */
+  private readonly rereading = new Set<string>();
   /** "Save as a new note" is running (a second click must not make a second copy). */
   private savingMissing = false;
   /** Notes whose absence from the index is being checked with a direct read. */
@@ -195,7 +199,7 @@ export class NoteBinding {
     this.offs.push(editor.onFocusChange((focused) => this.onFocus(focused)));
     this.offs.push(subscribeNotes(() => this.onStore()));
     this.offs.push(subscribeSession(() => this.onSession()));
-    if (this.primary) this.offs.push(subscribeOpenWindows(() => this.refreshReadOnly()));
+    this.offs.push(subscribeOpenWindows(() => void this.onWindows()));
     if (this.primary) this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
     // Store actions on a note (trash, metadata) first write what is pending for it.
     this.offs.push(addBeforeChange((id) => this.flushNow(id)));
@@ -497,6 +501,32 @@ export class NoteBinding {
     this.editor.focus();
   }
 
+  /** A note window opened or closed. After one closes, the stored text is read again before editing resumes. */
+  private async onWindows(): Promise<void> {
+    const id = this.id;
+    if (id === null) return;
+    if (isOpenInWindow(id)) {
+      this.windowHeld.add(id);
+      this.refreshReadOnly();
+      return;
+    }
+    if (!this.windowHeld.delete(id)) {
+      this.refreshReadOnly();
+      return;
+    }
+    this.rereading.add(id);
+    this.refreshReadOnly();
+    try {
+      await refreshNote(id); // the index, as the window left the note
+      if (!this.disposed && this.id === id) await this.reload(id);
+    } catch (err) {
+      console.warn("could not read the note after its window closed", err);
+    } finally {
+      this.rereading.delete(id);
+      this.refreshReadOnly();
+    }
+  }
+
   private computeReadOnly(rec?: NoteRecord): ReadOnlyReason | null {
     const id = this.id;
     if (id === null) return "none-selected";
@@ -504,7 +534,8 @@ export class NoteBinding {
     if (this.syncing) return "loading";
     if (this.missing.has(id)) return "missing";
     if (this.conflicts.has(id)) return "conflict";
-    if (this.primary && isOpenInWindow(id)) return "other-window"; // the note is edited in its own window
+    if (this.rereading.has(id)) return "loading"; // its window closed: read what it left before editing
+    if (isOpenInWindow(id)) return "other-window"; // the note is edited in its own window (no second writer)
     const entry = getEntry(id);
     const trashed = rec ? rec.trashedAt !== null : entry ? entry.trashedAt !== null : false;
     if (trashed) return "trashed";

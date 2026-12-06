@@ -22,7 +22,7 @@ export function pickedTime(day: string, clock: string): string | null {
 
 /** The time now written for `target` (null: none). */
 export function currentTime(target: PickerTarget): string | null {
-  const ed = getActiveEditor();
+  const ed = target.scope === "line" ? target.editor : getActiveEditor();
   if (!ed) return null;
   if (target.scope === "line") return lineDatesAt(ed.getLineView(), target.pos)[target.kind];
   try {
@@ -47,8 +47,7 @@ export async function applyDate(target: PickerTarget, time: string | null): Prom
       return "failed";
     }
   }
-  const ed = getActiveEditor();
-  if (!ed) return "failed";
+  const ed = target.editor;
   if (ed.isComposing()) await ed.commitComposition();
   const edit = planLineDate(
     ed.getLineView(),

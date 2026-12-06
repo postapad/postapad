@@ -26,7 +26,7 @@ export function registerDateCommands(): void {
     enabled: lineOk,
     run: () => {
       const ed = getActiveEditor();
-      if (ed) openDatePicker({ scope: "line", kind: "due", pos: ed.getSelection().to });
+      if (ed) openDatePicker({ scope: "line", kind: "due", pos: ed.getSelection().to, editor: ed });
     },
   });
   registerCommand({
@@ -35,7 +35,8 @@ export function registerDateCommands(): void {
     enabled: lineOk,
     run: () => {
       const ed = getActiveEditor();
-      if (ed) openDatePicker({ scope: "line", kind: "start", pos: ed.getSelection().to });
+      if (ed)
+        openDatePicker({ scope: "line", kind: "start", pos: ed.getSelection().to, editor: ed });
     },
   });
   registerCommand({

@@ -3,10 +3,11 @@
 import type { Extension } from "@codemirror/state";
 import { ViewPlugin } from "@codemirror/view";
 import { openDatePicker } from "../dates/picker-store";
+import type { EditorAdapter } from "./adapter";
 import { DATE_CHIP_CLASS } from "./date-chips";
 import "./date-chips.css";
 
-export function dateChipExtension(): Extension {
+export function dateChipExtension(editor: () => EditorAdapter): Extension {
   // A widget's own events are ignored by CodeMirror's handlers, so the listener sits on the content element.
   return ViewPlugin.define((view) => {
     const onDown = (e: MouseEvent): void => {
@@ -24,7 +25,8 @@ export function dateChipExtension(): Extension {
         return;
       const kind = el.classList.contains(`${DATE_CHIP_CLASS}-start`) ? "start" : "due";
       e.preventDefault();
-      openDatePicker({ scope: "line", kind, pos: view.posAtDOM(el) });
+      // The picker writes into this very editor (a sticker editor is not the app-wide active one).
+      openDatePicker({ scope: "line", kind, pos: view.posAtDOM(el), editor: editor() });
     };
     view.contentDOM.addEventListener("mousedown", onDown);
     return { destroy: () => view.contentDOM.removeEventListener("mousedown", onDown) };
