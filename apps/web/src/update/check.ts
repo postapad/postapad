@@ -4,10 +4,11 @@
 // index.html meta tag.
 import { maybe } from "../optional-env";
 import { compareVersions, notesBetween, parseReleaseInfo, parseVersion } from "./notes";
-import { getUpdateState, setUpdateState } from "./state";
+import { getUpdateActions, getUpdateState, setUpdateState, type ReleaseMeta } from "./state";
 
 const MSG = "postapad:sw";
-const CHECK_EVERY_MS = 60 * 60 * 1000;
+/** How often the page asks the server for a new release while it is visible. */
+export const CHECK_EVERY_MS = 60 * 60 * 1000;
 const RELOAD_WAIT_MS = 4000;
 const INSTALL_WAIT_MS = 60_000;
 /** A flush that hangs must not block the update: unwritten text is also in the synchronous pending copy. */
@@ -26,6 +27,18 @@ export function registerBeforeReload(flush: () => Promise<void>): () => void {
 export function readCurrentVersion(doc: Document = document): string {
   const v = doc.querySelector('meta[name="postapad-version"]')?.getAttribute("content") ?? "";
   return parseVersion(v) ? v : "";
+}
+
+/** Commit and commit time of the running page (index.html meta tags); size is filled in from the worker's release. */
+export function readCurrentMeta(doc: Document = document): ReleaseMeta {
+  const meta = (name: string) =>
+    doc.querySelector(`meta[name="${name}"]`)?.getAttribute("content") ?? "";
+  const commit = meta("postapad-commit");
+  return {
+    commit: /^[0-9a-f]{7,64}$/i.test(commit) ? commit : "",
+    built: meta("postapad-built"),
+    size: getUpdateState().currentMeta.size,
+  };
 }
 
 /** Path of this page's entry script: tells a worker whether the page already runs its release. */
@@ -66,6 +79,7 @@ function offer(raw: unknown, current: string): void {
     current,
     next: info?.version ?? "",
     notes: info ? notesBetween(info.notes, current, info.version) : [],
+    nextMeta: { commit: info?.commit ?? "", built: info?.built ?? "", size: info?.size ?? null },
   });
 }
 
@@ -118,7 +132,11 @@ function watchInstalling(worker: ServiceWorker | null): Promise<void> {
 /** Starts watching the registration made by the offline layer: waiting worker, new installs, periodic checks. */
 export function watchUpdates(reg: ServiceWorkerRegistration): void {
   registration = reg;
-  setUpdateState({ current: readCurrentVersion() });
+  setUpdateState({
+    current: readCurrentVersion(),
+    currentMeta: readCurrentMeta(),
+    lastChecked: Date.now(), // the browser checks the worker script when the page registers it
+  });
   if (reg.waiting && navigator.serviceWorker.controller) void onWaiting(reg.waiting);
   if (reg.installing) void watchInstalling(reg.installing);
   reg.addEventListener("updatefound", () => void watchInstalling(reg.installing));
@@ -126,6 +144,7 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
   let last = Date.now();
   const again = () => {
     last = Date.now();
+    setUpdateState({ lastChecked: last });
     void reg.update().catch(() => undefined); // offline or server unreachable: try again later
   };
   setInterval(again, CHECK_EVERY_MS);
@@ -134,16 +153,26 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
   });
 }
 
-/** Reads the notes of the running version from the active worker's release.json (same origin, no network). */
-export async function loadCurrentNotes(): Promise<void> {
+/** Reads the size of the running release from the active worker's release.json (same origin, no network). */
+export async function loadCurrentRelease(): Promise<void> {
   const ctl = maybe(navigator).serviceWorker?.controller;
   const current = readCurrentVersion();
   if (!ctl || !current) return;
   const info = parseReleaseInfo(await askRelease(ctl));
-  if (!info) return;
+  if (!info || compareVersions(info.version, current) !== 0) return;
+  const meta = readCurrentMeta();
   setUpdateState({
-    currentNotes: info.notes.filter((n) => compareVersions(n.version, current) === 0),
+    currentMeta: {
+      commit: meta.commit || info.commit || "",
+      built: meta.built || info.built || "",
+      size: info.size ?? null,
+    },
   });
+}
+
+/** The dialog's Check button: the web layer, plus the desktop installer when running in the desktop app. */
+export async function checkAll(): Promise<void> {
+  await Promise.all([checkForUpdates(), getUpdateActions()?.check()]);
 }
 
 /** Help > Check for updates: asks the server now and opens the dialog with the answer. */
@@ -153,8 +182,8 @@ export async function checkForUpdates(): Promise<void> {
     setUpdateState({ dialogOpen: true });
     return;
   }
-  setUpdateState({ current: readCurrentVersion() });
-  void loadCurrentNotes();
+  setUpdateState({ current: readCurrentVersion(), currentMeta: readCurrentMeta() });
+  void loadCurrentRelease();
   const reg = registration;
   if (!reg) {
     setUpdateState({ phase: "unsupported", current: readCurrentVersion(), dialogOpen: true });
@@ -163,11 +192,17 @@ export async function checkForUpdates(): Promise<void> {
   setUpdateState({ phase: "checking", dialogOpen: true });
   try {
     await reg.update();
+    if (reg.installing && getUpdateState().phase === "checking")
+      setUpdateState({ phase: "downloading" });
     await watchInstalling(reg.installing);
   } catch {
     /* offline: reported as "up to date as far as known" below */
   }
-  if (getUpdateState().phase === "checking") setUpdateState({ phase: "current" });
+  const phase = getUpdateState().phase;
+  setUpdateState({
+    lastChecked: Date.now(),
+    ...(phase === "checking" || phase === "downloading" ? { phase: "current" as const } : {}),
+  });
 }
 
 /**
@@ -235,5 +270,5 @@ export function closeUpdateDialog(): void {
 
 export function openUpdateDialog(): void {
   setUpdateState({ dialogOpen: true });
-  void loadCurrentNotes();
+  void loadCurrentRelease();
 }

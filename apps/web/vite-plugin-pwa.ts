@@ -85,6 +85,20 @@ export function buildCommit(env: NodeJS.ProcessEnv, cwd: string): string {
   }
 }
 
+/** Commit time (ISO 8601) of the built commit; "" when git is not available. Shown in the update dialog. */
+export function buildTime(cwd: string): string {
+  try {
+    const out = execFileSync("git", ["show", "-s", "--format=%cI", "HEAD"], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return /^\d{4}-\d{2}-\d{2}T/.test(out) ? out : "";
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Build-time PWA assets: manifest.webmanifest, the <link> tags, and /sw.js with the precache list and a cache name
  * derived from the content hash of everything it precaches ("postapad-<hash>"). Production builds only.
@@ -97,6 +111,7 @@ export function pwaPlugin(base: string): Plugin {
   const notes = readFileSync(join(here, "release-notes.json"), "utf8");
   const tokensCss = readFileSync(join(here, "src/styles/tokens.css"), "utf8");
   const commit = buildCommit(process.env, here);
+  const built = buildTime(here);
   return {
     name: "postapad-pwa",
     apply: "build",
@@ -105,6 +120,7 @@ export function pwaPlugin(base: string): Plugin {
         // The release version lives here and in release.json only, never in bundled JS (hash-stable chunks).
         { tag: "meta", attrs: { name: "postapad-version", content: version }, injectTo: "head" },
         { tag: "meta", attrs: { name: "postapad-commit", content: commit }, injectTo: "head" },
+        { tag: "meta", attrs: { name: "postapad-built", content: built }, injectTo: "head" },
         {
           tag: "link",
           attrs: { rel: "manifest", href: `${base}manifest.webmanifest` },
@@ -129,20 +145,28 @@ export function pwaPlugin(base: string): Plugin {
         const manifest = JSON.stringify(buildManifest(base, tokensCss), null, 2) + "\n";
         this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifest });
         entries.set(`${base}manifest.webmanifest`, sha(manifest));
-        // Shipped with the release so the update dialog can read it from the new worker's own cache.
-        const release = JSON.stringify({ version, notes: JSON.parse(notes) }) + "\n";
-        this.emitFile({ type: "asset", fileName: "release.json", source: release });
-        entries.set(`${base}release.json`, sha(release));
+        let size = 0; // bytes of every cached file except release.json itself
+        const sizeOf = (body: string | Uint8Array) =>
+          typeof body === "string" ? Buffer.byteLength(body) : body.byteLength;
         for (const [fileName, chunk] of Object.entries(bundle)) {
           const body = chunk.type === "chunk" ? chunk.code : chunk.source;
           const url = fileName === "index.html" ? base : base + fileName;
           entries.set(url, sha(body));
+          size += sizeOf(body);
         }
         for (const file of listFiles(publicDir)) {
           const rel = relative(publicDir, file).split("\\").join("/");
           if (rel === "CNAME") continue; // hosting file, not part of the app
-          entries.set(base + rel, sha(readFileSync(file)));
+          const body = readFileSync(file);
+          entries.set(base + rel, sha(body));
+          size += body.byteLength;
         }
+        size += sizeOf(manifest);
+        // Shipped with the release so the update dialog can read it from the new worker's own cache.
+        const release =
+          JSON.stringify({ version, commit, built, size, notes: JSON.parse(notes) }) + "\n";
+        this.emitFile({ type: "asset", fileName: "release.json", source: release });
+        entries.set(`${base}release.json`, sha(release));
         const urls = [...entries.keys()].sort();
         const cacheName =
           "postapad-" + sha(urls.map((u) => `${u}:${entries.get(u)}`).join("\n")).slice(0, 16);

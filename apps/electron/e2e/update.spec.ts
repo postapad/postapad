@@ -110,8 +110,9 @@ test.describe("installer update check", () => {
   test("no releases yet: You're up to date", async () => {
     feed.reply = { status: 200, body: [] };
     await openUpdateDialog();
-    await expect(page.getByTestId("update-status")).toHaveText("You're up to date.");
-    await expect(page.getByTestId("update-versions")).toHaveText(/^Desktop app \d+\.\d+\.\d+/);
+    await expect(page.getByTestId("update-shell-status")).toContainText("Up to date");
+    await expect(page.getByTestId("update-shell-latest")).toContainText("Same as current");
+    await expect(page.getByTestId("update-shell-current")).toContainText(/\d+\.\d+\.\d+/);
     expect(feed.requests).toHaveLength(1);
     expect(feed.requests[0]).toContain("ua=Postapad-desktop");
     await page.keyboard.press("Escape");
@@ -120,14 +121,32 @@ test.describe("installer update check", () => {
   test("a 404 from the API (no public releases) is also up to date", async () => {
     feed.reply = { status: 404, body: { message: "Not Found" } };
     await openUpdateDialog();
-    await expect(page.getByTestId("update-status")).toHaveText("You're up to date.");
+    await expect(page.getByTestId("update-shell-status")).toContainText("Up to date");
+    await page.keyboard.press("Escape");
+  });
+
+  test("the dialog has the web section on top and the installer section below it", async () => {
+    feed.reply = { status: 200, body: [] };
+    await openUpdateDialog();
+    const web = page.getByTestId("update-card");
+    const shell = page.getByTestId("update-shell");
+    await expect(web).toBeVisible();
+    await expect(shell).toBeVisible();
+    const [w, s] = await Promise.all([web.boundingBox(), shell.boundingBox()]);
+    expect(w!.y).toBeLessThan(s!.y);
+    for (const id of ["current", "latest", "status", "action"])
+      await expect(page.getByTestId(`update-shell-${id}`)).toBeVisible();
+    await expect(page.getByTestId("update-meta")).toContainText("installer is checked only");
     await page.keyboard.press("Escape");
   });
 
   test("a malformed answer is reported, with the releases page offered", async () => {
     feed.reply = { status: 200, body: { unexpected: true } };
     await openUpdateDialog();
-    await expect(page.getByTestId("update-status")).toContainText("Could not check for updates");
+    await expect(page.getByTestId("update-shell-error")).toContainText(
+      "Could not check for updates",
+    );
+    await expect(page.getByTestId("update-shell-status")).toContainText("Error");
     await page.getByTestId("update-releases").click();
     await expect
       .poll(() => app.evaluate(() => (globalThis as { __opened?: string[] }).__opened ?? []))
@@ -146,14 +165,15 @@ test.describe("installer update check", () => {
       ],
     };
     await openUpdateDialog();
-    await expect(page.getByTestId("update-versions")).toHaveText(/→ 98\.1\.0$/);
-    await expect(page.getByTestId("update-notes")).toContainText("Faster start <b>not bold</b>");
-    await expect(page.getByTestId("update-notes").locator("b")).toHaveCount(0);
+    const shell = page.getByTestId("update-shell");
+    await expect(shell.getByTestId("update-shell-latest")).toContainText("98.1.0");
+    await expect(shell.getByTestId("update-notes")).toContainText("Faster start <b>not bold</b>");
+    await expect(shell.getByTestId("update-notes").locator("b")).toHaveCount(0);
     await page.getByTestId("update-download").click();
     await expect
       .poll(() => app.evaluate(() => (globalThis as { __opened?: string[] }).__opened ?? []))
       .toEqual([RELEASE_PAGE, `${RELEASE_PAGE}/tag/v98.1.0`]);
-    await page.getByRole("button", { name: "Later" }).click();
+    await page.getByTestId("update-close").click();
     await expect(page.getByTestId("update-badge")).toBeVisible();
   });
 

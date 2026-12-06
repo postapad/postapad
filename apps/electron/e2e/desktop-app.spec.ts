@@ -127,10 +127,10 @@ test.describe("with a vault folder", () => {
     await page.getByRole("menuitem", { name: "Help", exact: true }).click();
     await page.getByRole("menuitem", { name: "Check for updates" }).click();
     // No test feed is set, so this unpacked app makes no update request at all.
-    await expect(page.getByTestId("update-status")).toHaveText(
+    await expect(page.getByTestId("update-shell-action")).toContainText(
       "Update checks are off in this development build.",
     );
-    await expect(page.getByTestId("update-check")).toBeDisabled();
+    await expect(page.getByTestId("update-shell-status")).toContainText("Not available");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("update-dialog")).toBeHidden();
   });

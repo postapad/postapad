@@ -60,7 +60,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("desktop installer updates", () => {
   beforeEach(() => {
-    setUpdateState({ phase: "idle", dialogOpen: false, mode: "pwa", next: "", desktopNotes: "" });
+    setUpdateState({ dialogOpen: false, shell: null });
   });
 
   it("sends no request at start while the setting is off", async () => {
@@ -68,8 +68,8 @@ describe("desktop installer updates", () => {
     startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
     await tick();
     expect(h.calls.check).toBe(0);
-    expect(getUpdateState().mode).toBe("desktop");
-    expect(getUpdateState().current).toBe("0.3.0");
+    expect(getUpdateState().shell?.current).toBe("0.3.0");
+    expect(getUpdateState().phase).toBe("idle"); // the web section is not touched
     expect(getUpdateState().dialogOpen).toBe(false);
   });
 
@@ -80,7 +80,7 @@ describe("desktop installer updates", () => {
     await tick();
     expect(h.calls.check).toBe(1);
     expect(session.getItem(START_CHECKED_KEY)).toBe("1");
-    expect(getUpdateState().phase).toBe("current");
+    expect(getUpdateState().shell?.phase).toBe("current");
     expect(getUpdateState().dialogOpen).toBe(false);
     // A reload of the same window (vault switch) does not ask again.
     startDesktopUpdates(h.api, { checkOnStart: true, session });
@@ -93,7 +93,7 @@ describe("desktop installer updates", () => {
     startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
     await getUpdateActions()?.check();
     expect(h.calls.check).toBe(1);
-    expect(getUpdateState()).toMatchObject({ dialogOpen: true, phase: "current" });
+    expect(getUpdateState()).toMatchObject({ dialogOpen: true, shell: { phase: "current" } });
   });
 
   it("shows an offered release with its notes; the primary action opens the release page", async () => {
@@ -105,10 +105,10 @@ describe("desktop installer updates", () => {
       notes: "Fixes <b>things</b>",
       notesUrl: "https://github.com/postapad/postapad/releases/tag/v0.4.0",
     });
-    expect(getUpdateState()).toMatchObject({
+    expect(getUpdateState().shell).toMatchObject({
       phase: "available",
       next: "0.4.0",
-      desktopNotes: "Fixes <b>things</b>",
+      notes: "Fixes <b>things</b>",
     });
     await getUpdateActions()?.apply();
     expect(h.calls.download).toBe(1);
@@ -121,11 +121,11 @@ describe("desktop installer updates", () => {
     const h = setup();
     startDesktopUpdates(h.api, { checkOnStart: false, session: memoryStore() });
     h.push({ state: "disabled" });
-    expect(getUpdateState().phase).toBe("unsupported");
+    expect(getUpdateState().shell?.phase).toBe("unsupported");
     h.push({ state: "error", message: "network", releasesUrl: "https://github.com/" });
-    expect(getUpdateState().phase).toBe("error");
+    expect(getUpdateState().shell?.phase).toBe("error");
     h.push(null as unknown as ShellUpdateState);
     h.push({ state: "available" } as unknown as ShellUpdateState);
-    expect(getUpdateState().phase).toBe("error");
+    expect(getUpdateState().shell?.phase).toBe("error");
   });
 });

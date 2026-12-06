@@ -20,6 +20,8 @@ const DEVICE_WIDE = new Set([
   "postapad-link-complete",
   "postapad-export-", // export file name
   "postapad-version", // <meta name>
+  "postapad-commit", // <meta name>
+  "postapad-built", // <meta name>
   "postapad-", // generic database-name prefix check
   "postapad", // message namespace tag
 ]);

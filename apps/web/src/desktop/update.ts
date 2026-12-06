@@ -1,9 +1,9 @@
-// Installer updates of the desktop app, shown in the same update dialog as the browser's. The shell asks GitHub
+// Installer updates of the desktop app, shown as the second section of the update dialog. The shell asks GitHub
 // Releases only when called: Help > Check for updates, or once per window session at start when the user turned
 // on "Check for updates on start" (off by default). "Download installer" opens the Release page in the browser.
 import type { UpdateState as ShellUpdateState } from "@postapad/core";
 import type { DesktopApi } from "../platform";
-import { getUpdateState, setUpdateActions, setUpdateState } from "../update/state";
+import { getUpdateState, setShellState, setUpdateActions, setUpdateState } from "../update/state";
 
 /** Session flag: a window reload (vault switch) does not repeat the start-up check. */
 export const START_CHECKED_KEY = "postapad:update-start-checked";
@@ -14,24 +14,24 @@ export function applyShellState(raw: unknown): void {
   const s = raw as { state?: unknown; version?: unknown; notes?: unknown };
   switch (s.state as ShellUpdateState["state"]) {
     case "checking":
-      setUpdateState({ phase: "checking" });
+      setShellState({ phase: "checking" });
       return;
     case "disabled":
-      setUpdateState({ phase: "unsupported", next: "", desktopNotes: "" });
+      setShellState({ phase: "unsupported", next: "", notes: "" });
       return;
     case "none":
-      setUpdateState({ phase: "current", next: "", desktopNotes: "" });
+      setShellState({ phase: "current", next: "", notes: "" });
       return;
     case "available":
       if (typeof s.version !== "string") return;
-      setUpdateState({
+      setShellState({
         phase: "available",
         next: s.version,
-        desktopNotes: typeof s.notes === "string" ? s.notes : "",
+        notes: typeof s.notes === "string" ? s.notes : "",
       });
       return;
     case "error":
-      setUpdateState({ phase: "error", next: "", desktopNotes: "" });
+      setShellState({ phase: "error", next: "", notes: "" });
       return;
     default:
       return; // idle, and states this version does not use (no in-app download)
@@ -51,10 +51,10 @@ export function startDesktopUpdates(
   api: DesktopApi,
   opts: { checkOnStart: boolean; session?: Storage | null },
 ): () => void {
-  setUpdateState({ mode: "desktop", phase: "idle", next: "", notes: [], desktopNotes: "" });
+  setUpdateState({ shell: { phase: "idle", current: "", next: "", notes: "" } });
   void api.info().then(
     (info) => {
-      setUpdateState({ current: info.shell });
+      setShellState({ current: info.shell });
     },
     () => undefined,
   );
@@ -64,22 +64,22 @@ export function startDesktopUpdates(
     try {
       await api.update.check();
     } catch {
-      setUpdateState({ phase: "error" });
+      setShellState({ phase: "error" });
     }
   };
   setUpdateActions({
     check: async () => {
       setUpdateState({ dialogOpen: true });
-      const phase = getUpdateState().phase;
+      const phase = getUpdateState().shell?.phase;
       if (phase === "available" || phase === "checking") return;
-      setUpdateState({ phase: "checking" });
+      setShellState({ phase: "checking" });
       await ask();
     },
     apply: async () => {
       try {
         await api.update.download();
       } catch {
-        setUpdateState({ phase: "error" });
+        setShellState({ phase: "error" });
       }
     },
   });

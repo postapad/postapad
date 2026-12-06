@@ -6,16 +6,33 @@ import type { ReleaseNote } from "./notes";
 export type UpdatePhase =
   | "idle" // nothing known yet
   | "checking"
+  | "downloading" // the new release is being fetched by the worker
   | "available" // a new release is installed and waiting
   | "current" // checked, nothing newer
   | "applying" // flushing, then switching workers and reloading
   | "unsupported" // no service worker (dev server, private mode); desktop: updates off in this build
-  | "error"; // desktop: the check failed (offline, GitHub unreachable or an unexpected answer)
+  | "error"; // desktop shell: the check failed (offline, GitHub unreachable or an unexpected answer)
 
-/** Who provides updates: the service worker (browser) or the desktop shell (installer from GitHub Releases). */
-export type UpdateMode = "pwa" | "desktop";
+/** Identity of one release as the dialog shows it: commit, commit time and total size (empty/null when unknown). */
+export interface ReleaseMeta {
+  commit: string;
+  built: string;
+  size: number | null;
+}
+
+export const NO_META: ReleaseMeta = { commit: "", built: "", size: null };
+
+/** Desktop shell (installer) update, shown as a second section of the dialog. Absent in the browser. */
+export interface ShellUpdate {
+  phase: UpdatePhase;
+  current: string;
+  next: string;
+  /** Plain-text notes of the offered release (shown as text, never as HTML). */
+  notes: string;
+}
 
 export interface UpdateState {
+  /** Web layer (service worker) update. */
   phase: UpdatePhase;
   /** Running version, from the index.html meta tag ("" when unknown). */
   current: string;
@@ -23,12 +40,13 @@ export interface UpdateState {
   next: string;
   /** Notes of the versions in between, newest first. */
   notes: ReleaseNote[];
-  /** Release notes of the running version (empty when unknown), shown while there is nothing newer. */
-  currentNotes: ReleaseNote[];
+  currentMeta: ReleaseMeta;
+  nextMeta: ReleaseMeta;
+  /** Time of the last completed check (ms since epoch), null before the first one. */
+  lastChecked: number | null;
   dialogOpen: boolean;
-  mode: UpdateMode;
-  /** Desktop: plain-text notes of the offered release (shown as text, never as HTML). */
-  desktopNotes: string;
+  /** Set only in the desktop app. */
+  shell: ShellUpdate | null;
 }
 
 let state: UpdateState = {
@@ -36,10 +54,11 @@ let state: UpdateState = {
   current: "",
   next: "",
   notes: [],
-  currentNotes: [],
+  currentMeta: NO_META,
+  nextMeta: NO_META,
+  lastChecked: null,
   dialogOpen: false,
-  mode: "pwa",
-  desktopNotes: "",
+  shell: null,
 };
 const listeners = new Set<() => void>();
 
@@ -47,6 +66,13 @@ export const getUpdateState = (): UpdateState => state;
 
 export function setUpdateState(patch: Partial<UpdateState>): void {
   state = { ...state, ...patch };
+  listeners.forEach((fn) => fn());
+}
+
+/** Updates the desktop shell section; no-op in the browser. */
+export function setShellState(patch: Partial<ShellUpdate>): void {
+  if (!state.shell) return;
+  state = { ...state, shell: { ...state.shell, ...patch } };
   listeners.forEach((fn) => fn());
 }
 
@@ -61,10 +87,10 @@ export function useUpdateState(): UpdateState {
   return state;
 }
 
-/** What the dialog's buttons do; the service worker's flow unless the desktop app replaces it. */
+/** What the shell section's buttons do (desktop only). */
 export interface UpdateActions {
   check(): Promise<void>;
-  /** "Reload now" (browser) or "Download installer" (desktop). */
+  /** "Download installer": opens the Release page. */
   apply(): Promise<void>;
 }
 

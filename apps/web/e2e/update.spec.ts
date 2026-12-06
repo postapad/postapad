@@ -127,26 +127,39 @@ test("a waiting release shows the update dialog and Reload now saves first, then
   // Help > Check for updates with nothing new says so.
   await page.getByTestId("menu-help").click();
   await page.getByTestId("cmd-help.checkUpdates").click();
-  // The up-to-date dialog has the same shape as one with an update: version, notes of this version, check button.
-  await expect(page.getByTestId("update-status")).toContainText("You're up to date");
-  await expect(page.getByTestId("update-versions")).toHaveText(`Version ${current}`);
-  await expect(page.getByTestId("update-notes")).toBeVisible();
+  // The up-to-date dialog shows every row; nothing is left out because there is nothing to update.
+  await expect(page.getByTestId("update-status")).toContainText("You are on the latest version");
+  for (const id of ["current", "latest", "status", "size", "after", "download", "progress"])
+    await expect(page.getByTestId(`update-row-${id}`)).toBeVisible();
+  await expect(page.getByTestId("update-versions")).toContainText(current!);
+  await expect(page.getByTestId("update-row-latest")).toContainText("Same as current");
+  await expect(page.getByTestId("update-row-status")).toContainText("Up to date");
+  await expect(page.getByTestId("update-row-after")).toContainText("—");
+  await expect(page.getByTestId("update-row-download")).toContainText("—");
+  await expect(page.getByTestId("update-row-progress")).toContainText("100% Nothing to download");
+  await expect(page.getByTestId("update-row-size")).toContainText(/\d+(\.\d)? (MB|KB)/);
+  await expect(page.getByTestId("update-last-checked")).toContainText("Last checked:");
+  await expect(page.getByTestId("update-meta")).toContainText("every hour");
+  await expect(page.getByTestId("update-notes")).toHaveCount(0);
+  await expect(page.getByTestId("update-close")).toBeFocused();
   await expect(page.getByTestId("update-check")).toBeEnabled();
   await page.getByTestId("update-check").click();
-  await expect(page.getByTestId("update-status")).toContainText("You're up to date");
-  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByTestId("update-status")).toContainText("You are on the latest version");
+  await page.getByTestId("update-close").click();
 
   proxy.setNewRelease();
   await page.getByTestId("menu-help").click();
   await page.getByTestId("cmd-help.checkUpdates").click();
-  await expect(page.getByTestId("update-versions")).toHaveText(`Version ${current} → 99.0.0`, {
+  await expect(page.getByTestId("update-row-latest")).toContainText("99.0.0", {
     timeout: 30_000,
   });
+  await expect(page.getByTestId("update-row-status")).toContainText("Update available");
+  await expect(page.getByTestId("update-versions")).toContainText(current!);
   const notes = page.getByTestId("update-notes");
   await expect(notes).toContainText("English notes for the newest release");
   await expect(notes).toContainText("English notes for the middle release");
   await expect(notes).not.toContainText("Ancient release");
-  await page.getByRole("button", { name: "Later" }).click();
+  await page.getByTestId("update-close").click();
   await expect(page.getByTestId("update-dialog")).not.toBeVisible();
   await expect(page.getByTestId("update-badge")).toBeVisible(); // still offered, nothing reloaded
 
@@ -203,7 +216,7 @@ test("the update button and dialog follow the UI language", async ({ page, baseU
   await expect(page.getByTestId("update-notes")).toContainText("최신 릴리스의 한국어 노트", {
     timeout: 30_000,
   });
-  await page.getByRole("button", { name: "나중에" }).click();
+  await page.getByTestId("update-close").click();
   await expect(page.getByTestId("update-badge")).toHaveText("업데이트 가능");
 });
 
@@ -237,7 +250,9 @@ test("other windows keep the files of their release after one window applies the
   proxy.setNewRelease({ drop: lazy });
   await page.getByTestId("menu-help").click();
   await page.getByTestId("cmd-help.checkUpdates").click();
-  await expect(page.getByTestId("update-versions")).toContainText("99.0.0", { timeout: 30_000 });
+  await expect(page.getByTestId("update-row-latest")).toContainText("99.0.0", {
+    timeout: 30_000,
+  });
   await page.getByTestId("update-reload").click();
   await expect
     .poll(() =>
@@ -282,7 +297,7 @@ test("a release the page already runs is taken over without offering it", async 
   proxy.setNewRelease({ version: current! });
   await page.getByTestId("menu-help").click();
   await page.getByTestId("cmd-help.checkUpdates").click();
-  await expect(page.getByTestId("update-status")).toContainText("You're up to date", {
+  await expect(page.getByTestId("update-status")).toContainText("You are on the latest version", {
     timeout: 30_000,
   });
   await expect
@@ -293,6 +308,6 @@ test("a release the page already runs is taken over without offering it", async 
       }),
     )
     .toEqual({ waiting: false, cache: true });
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByTestId("update-close").click();
   await expect(page.getByTestId("update-badge")).toHaveCount(0);
 });

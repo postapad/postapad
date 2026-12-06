@@ -1,14 +1,18 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
-import { applyUpdate, checkForUpdates, closeUpdateDialog, openUpdateDialog } from "./check";
-import { getUpdateActions, useUpdateState, type UpdateState } from "./state";
+import { Icon } from "../icons/Icon";
+import { applyUpdate, checkAll, closeUpdateDialog, openUpdateDialog } from "./check";
+import { scheduleText, shellModel, webModel, type Tone } from "./rows";
+import { getUpdateActions, useUpdateState } from "./state";
 import "./update.css";
 
 /** "Update available" button in the menubar; absent while there is nothing to apply. */
 export function UpdateBadge() {
   useLang();
   const s = useUpdateState();
-  if (s.phase !== "available" && s.phase !== "applying") return null;
+  const shellAvailable = s.shell?.phase === "available";
+  if (s.phase !== "available" && s.phase !== "applying" && !shellAvailable) return null;
   return (
     <button
       type="button"
@@ -21,32 +25,23 @@ export function UpdateBadge() {
   );
 }
 
-const actions = () => getUpdateActions() ?? { check: checkForUpdates, apply: applyUpdate };
+const Pill = ({ tone, text }: { tone: Tone; text: string }) => (
+  <span class={`update-pill update-pill--${tone}`}>
+    {tone === "ok" && <Icon name="check" size="sm" />}
+    {text}
+  </span>
+);
 
-function statusText(s: UpdateState): string {
-  const desktop = s.mode === "desktop";
-  switch (s.phase) {
-    case "checking":
-      return t("update.checking", "Checking for updates…");
-    case "unsupported":
-      return desktop
-        ? t("update.desktopOff", "Update checks are off in this development build.")
-        : t("update.unsupported", "Updates are not available in this browser session.");
-    case "error":
-      return t(
-        "update.desktopError",
-        "Could not check for updates. Check your connection, or look at the releases page.",
-      );
-    case "idle":
-      return desktop
-        ? t("update.desktopIdle", "Not checked yet.")
-        : t("update.upToDate", "You're up to date.");
-    default:
-      return t("update.upToDate", "You're up to date.");
-  }
+function Notes({ children }: { children: ComponentChildren }) {
+  return (
+    <div class="update-notes" data-testid="update-notes">
+      <h3>{t("update.notes", "What is new")}</h3>
+      {children}
+    </div>
+  );
 }
 
-/** Modal with the version change and the notes in between. Native <dialog>: focus trap and Esc come with it. */
+/** Modal with the version state, always the same rows, and the notes in between when something is newer. */
 export function UpdateDialog() {
   useLang();
   const s = useUpdateState();
@@ -59,138 +54,197 @@ export function UpdateDialog() {
   }, [s.dialogOpen]);
 
   const lang = getLang();
-  const desktop = s.mode === "desktop";
+  const web = webModel(s);
+  const shell = s.shell;
+  const shellView = shell ? shellModel(shell) : null;
   const available = s.phase === "available" || s.phase === "applying";
-  const shown = desktop ? [] : available ? s.notes : s.currentNotes;
-  const versions = (v: string) => v || t("update.unknown", "unknown");
+  const busy = s.phase === "checking" || s.phase === "downloading" || s.phase === "applying";
+  const shellBusy = shell?.phase === "checking";
+  const actions = getUpdateActions();
   return (
     <dialog
       ref={ref}
-      class="dialog"
+      class="dialog update-dialog"
       data-testid="update-dialog"
       aria-labelledby="update-title"
       onClose={closeUpdateDialog}
     >
       {s.dialogOpen && (
         <div class="dialog-body">
-          <h2 id="update-title">{t("update.title", "Update")}</h2>
-          <p data-testid="update-versions">
-            {desktop
-              ? available
-                ? t("update.desktopVersions", "Desktop app {current} → {next}", {
-                    current: versions(s.current),
-                    next: versions(s.next),
-                  })
-                : t("update.desktopVersion", "Desktop app {current}", {
-                    current: versions(s.current),
-                  })
-              : available
-                ? t("update.versions", "Version {current} → {next}", {
-                    current: versions(s.current),
-                    next: versions(s.next),
-                  })
-                : t("update.version", "Version {current}", { current: versions(s.current) })}
+          <div class="update-head">
+            <h2 id="update-title">{t("update.title", "Update")}</h2>
+            <button
+              type="button"
+              class="update-x"
+              aria-label={t("dialog.close", "Close")}
+              onClick={closeUpdateDialog}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+          <p class={`update-line update-line--${web.status.tone}`} data-testid="update-status">
+            {web.status.tone === "ok" && <Icon name="check" size="sm" />}
+            {web.status.text}
           </p>
-          {!available && (
-            <p class="update-state" data-testid="update-status">
-              {statusText(s)}
-            </p>
-          )}
-          {shown.length > 0 && (
-            <div class="update-notes" data-testid="update-notes">
-              <h3>
-                {available
-                  ? t("update.notes", "What is new")
-                  : t("update.notesCurrent", "Release notes of this version")}
-              </h3>
-              {shown.map((n) => (
+          <dl class="update-card" data-testid="update-card">
+            {web.rows.map((r) => (
+              <div class="update-row" data-testid={`update-row-${r.id}`} key={r.id}>
+                <dt>{r.label}</dt>
+                <dd>
+                  {r.id === "status" ? (
+                    <Pill {...web.pill} />
+                  ) : r.id === "progress" ? (
+                    <>
+                      <progress
+                        class="update-bar"
+                        max={100}
+                        value={web.percent ?? undefined}
+                        aria-label={r.label}
+                      />
+                      <span class="update-sub" data-testid="update-progress-text">
+                        {r.value}
+                      </span>
+                    </>
+                  ) : (
+                    <span data-testid={r.id === "current" ? "update-versions" : undefined}>
+                      {r.value}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {available && s.notes.length > 0 && (
+            <Notes>
+              {s.notes.map((n) => (
                 <section key={n.version}>
                   <h4>{n.version}</h4>
                   <p>{lang === "ko" ? n.ko : n.en}</p>
                 </section>
               ))}
-            </div>
+            </Notes>
           )}
-          {desktop && available && s.desktopNotes !== "" && (
-            <div class="update-notes" data-testid="update-notes">
-              <h3>{t("update.notes", "What is new")}</h3>
-              <p>{s.desktopNotes}</p>
-            </div>
+          {shell && shellView && (
+            <section class="update-shell" data-testid="update-shell">
+              <h3>{t("update.shell.title", "Desktop app (installer)")}</h3>
+              <dl class="update-card">
+                {shellView.rows.map((r) => (
+                  <div class="update-row" data-testid={`update-shell-${r.id}`} key={r.id}>
+                    <dt>{r.label}</dt>
+                    <dd>{r.id === "status" ? <Pill {...shellView.pill} /> : r.value}</dd>
+                  </div>
+                ))}
+                <div class="update-row" data-testid="update-shell-action">
+                  <dt>{t("update.shell.installer", "Installer")}</dt>
+                  <dd>
+                    {shell.phase === "available" ? (
+                      <button
+                        type="button"
+                        class="btn btn--primary"
+                        data-testid="update-download"
+                        onClick={() => void actions?.apply()}
+                      >
+                        {t("update.downloadInstaller", "Download installer")}
+                      </button>
+                    ) : shell.phase === "error" ? (
+                      <button
+                        type="button"
+                        data-testid="update-releases"
+                        onClick={() => void actions?.apply()}
+                      >
+                        {t("update.openReleases", "Open releases page")}
+                      </button>
+                    ) : (
+                      <span class="update-sub">
+                        {shell.phase === "unsupported"
+                          ? t(
+                              "update.desktopOff",
+                              "Update checks are off in this development build.",
+                            )
+                          : t("update.shell.none", "Nothing to download")}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+              {shell.phase === "error" && (
+                <p class="update-line update-line--error" data-testid="update-shell-error">
+                  {t(
+                    "update.desktopError",
+                    "Could not check for updates. Check your connection, or look at the releases page.",
+                  )}
+                </p>
+              )}
+              {shell.phase === "available" && shell.notes !== "" && (
+                <Notes>
+                  <p>{shell.notes}</p>
+                </Notes>
+              )}
+              {shell.phase === "available" && (
+                <p class="dialog-note">
+                  {t(
+                    "update.desktopHow",
+                    "The release page opens in your browser. Download and run the installer there; your notes stay in your vault folder.",
+                  )}
+                </p>
+              )}
+            </section>
           )}
           {available && (
             <p class="dialog-note">
-              {desktop
-                ? t(
-                    "update.desktopHow",
-                    "The release page opens in your browser. Download and run the installer there; your notes stay in your vault folder.",
-                  )
-                : t(
-                    "update.flush",
-                    "Your notes are saved first. The page then reloads with the new version.",
-                  )}
-            </p>
-          )}
-          {desktop && !available && (
-            <p class="dialog-note">
               {t(
-                "update.desktopPrivacy",
-                "Checking asks GitHub for the latest release. Nothing is downloaded or installed by itself.",
+                "update.flush",
+                "Your notes are saved first. The page then reloads with the new version.",
               )}
             </p>
           )}
-          <div class="dialog-actions">
-            <button
-              type="button"
-              data-testid="update-check"
-              disabled={
-                s.phase === "checking" || available || (desktop && s.phase === "unsupported")
-              }
-              onClick={() => void actions().check()}
-            >
-              {t("cmd.help.checkUpdates", "Check for updates")}
-            </button>
-            {desktop && s.phase === "error" && (
+          <div class="update-footer">
+            <div class="update-meta" data-testid="update-meta">
+              <span data-testid="update-last-checked">
+                {s.lastChecked === null
+                  ? t("update.lastNever", "Last checked: not yet")
+                  : t("update.lastChecked", "Last checked: {time}", {
+                      time: new Date(s.lastChecked).toLocaleString(lang),
+                    })}
+              </span>
+              <span>
+                {shell
+                  ? t(
+                      "update.schedule.shell",
+                      "The installer is checked only when you press Check for updates, or at start if you turned that on in Settings.",
+                    )
+                  : scheduleText()}
+              </span>
+            </div>
+            <div class="update-buttons">
               <button
                 type="button"
-                data-testid="update-releases"
-                onClick={() => void actions().apply()}
+                data-testid="update-check"
+                disabled={busy || shellBusy}
+                onClick={() => void checkAll()}
               >
-                {t("update.openReleases", "Open releases page")}
+                <Icon name="restore" size="sm" /> {t("cmd.help.checkUpdates", "Check for updates")}
               </button>
-            )}
-            {available ? (
-              <>
-                <button type="button" onClick={closeUpdateDialog} disabled={s.phase === "applying"}>
-                  {t("update.later", "Later")}
+              {available && (
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  data-testid="update-reload"
+                  disabled={s.phase === "applying"}
+                  onClick={() => void applyUpdate()}
+                >
+                  {t("update.reload", "Reload now")}
                 </button>
-                {desktop ? (
-                  <button
-                    type="button"
-                    class="btn btn--primary"
-                    autofocus
-                    data-testid="update-download"
-                    onClick={() => void actions().apply()}
-                  >
-                    {t("update.downloadInstaller", "Download installer")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    class="btn btn--primary"
-                    autofocus
-                    data-testid="update-reload"
-                    disabled={s.phase === "applying"}
-                    onClick={() => void actions().apply()}
-                  >
-                    {t("update.reload", "Reload now")}
-                  </button>
-                )}
-              </>
-            ) : (
-              <button type="button" autofocus onClick={closeUpdateDialog}>
+              )}
+              <button
+                type="button"
+                autofocus
+                data-testid="update-close"
+                onClick={closeUpdateDialog}
+              >
                 {t("dialog.close", "Close")}
               </button>
-            )}
+            </div>
           </div>
         </div>
       )}

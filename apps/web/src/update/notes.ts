@@ -11,6 +11,10 @@ export interface ReleaseNote {
 export interface ReleaseInfo {
   version: string;
   notes: ReleaseNote[];
+  /** Build commit (full hash), commit time (ISO 8601) and total size in bytes; absent in older releases. */
+  commit?: string;
+  built?: string;
+  size?: number;
 }
 
 /** Numeric parts of "1.2.3" (a pre-release suffix is ignored); null when the text is not a version. */
@@ -56,5 +60,12 @@ export function parseReleaseInfo(raw: unknown): ReleaseInfo | null {
         ko: o.ko,
       });
   }
-  return { version: r.version, notes };
+  const o = raw as { commit?: unknown; built?: unknown; size?: unknown };
+  return {
+    version: r.version,
+    notes,
+    commit: typeof o.commit === "string" ? o.commit : undefined,
+    built: typeof o.built === "string" ? o.built : undefined,
+    size: typeof o.size === "number" && Number.isFinite(o.size) && o.size >= 0 ? o.size : undefined,
+  };
 }

@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { describeRelease, formatBytes, scheduleText, shellModel, webModel } from "./rows";
+import { NO_META, type UpdateState } from "./state";
+
+const base: UpdateState = {
+  phase: "current",
+  current: "0.26.0",
+  next: "",
+  notes: [],
+  currentMeta: { commit: "2a599329999999999999999999999999999999ab", built: "", size: 14_800_000 },
+  nextMeta: NO_META,
+  lastChecked: null,
+  dialogOpen: true,
+  shell: null,
+};
+
+const ids = (s: UpdateState) => webModel(s).rows.map((r) => r.id);
+const val = (s: UpdateState, id: string) => webModel(s).rows.find((r) => r.id === id)?.value;
+const ALL = ["current", "latest", "status", "size", "after", "download", "progress"];
+
+describe("update dialog rows", () => {
+  it("up to date: every row is present, latest is 'Same as current', nothing to download", () => {
+    const m = webModel(base);
+    expect(ids(base)).toEqual(ALL);
+    expect(m.status.tone).toBe("ok");
+    expect(m.status.text).toBe("You are on the latest version (0.26.0 · 2a59932)");
+    expect(m.pill).toEqual({ tone: "ok", text: "Up to date" });
+    expect(val(base, "current")).toBe("0.26.0 · 2a59932");
+    expect(val(base, "latest")).toBe("Same as current");
+    expect(val(base, "size")).toBe("14.1 MB");
+    expect(val(base, "after")).toBe("—");
+    expect(val(base, "download")).toBe("—");
+    expect(val(base, "progress")).toBe("100% Nothing to download");
+    expect(m.percent).toBe(100);
+  });
+
+  it("update available: same rows, with the new release, sizes and a full bar", () => {
+    const s: UpdateState = {
+      ...base,
+      phase: "available",
+      next: "0.27.0",
+      nextMeta: { commit: "abcdef0123", built: "", size: 15_000_000 },
+    };
+    const m = webModel(s);
+    expect(ids(s)).toEqual(ALL);
+    expect(m.pill).toEqual({ tone: "info", text: "Update available" });
+    expect(val(s, "latest")).toBe("0.27.0 · abcdef0");
+    expect(val(s, "after")).toBe("14.3 MB");
+    expect(val(s, "download")).toBe("14.3 MB");
+    expect(val(s, "progress")).toBe("100% Downloaded, ready to reload");
+  });
+
+  it("error: same rows, error pill and a red line, nothing to download", () => {
+    const s: UpdateState = { ...base, phase: "error" };
+    const m = webModel(s);
+    expect(ids(s)).toEqual(ALL);
+    expect(m.pill).toEqual({ tone: "error", text: "Error" });
+    expect(m.status.tone).toBe("error");
+    expect(val(s, "latest")).toBe("—");
+    expect(val(s, "download")).toBe("—");
+    expect(val(s, "progress")).toBe("—");
+  });
+
+  it("downloading has an indeterminate bar", () => {
+    const m = webModel({ ...base, phase: "downloading", next: "0.27.0" });
+    expect(m.pill.text).toBe("Downloading");
+    expect(m.percent).toBeNull();
+  });
+
+  it("formats sizes and builds", () => {
+    expect(formatBytes(null)).toBe("—");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(2048)).toBe("2 KB");
+    expect(describeRelease("1.0.0", { commit: "", built: "2026-12-02T15:10:00", size: null })).toBe(
+      "1.0.0 · 2026-12-02 15:10",
+    );
+  });
+
+  it("shell card: installed, latest, status", () => {
+    const cur = shellModel({ phase: "current", current: "0.3.0", next: "", notes: "" });
+    expect(cur.rows.map((r) => r.value)).toEqual(["0.3.0", "Same as current", "Up to date"]);
+    const upd = shellModel({ phase: "available", current: "0.3.0", next: "0.4.0", notes: "" });
+    expect(upd.rows.map((r) => r.value)).toEqual(["0.3.0", "0.4.0", "Update available"]);
+    expect(shellModel({ phase: "error", current: "0.3.0", next: "", notes: "" }).pill.text).toBe(
+      "Error",
+    );
+  });
+
+  it("states the real check interval", () => {
+    expect(scheduleText()).toBe("Checks automatically at app start and every hour.");
+  });
+});
