@@ -2,6 +2,7 @@
 // The worker does the caching; this module only listens to its progress messages.
 
 import { maybe } from "../optional-env";
+import { getPlatform } from "../platform";
 import { watchUpdates } from "../update";
 
 export type OfflineState =
@@ -57,6 +58,7 @@ const ASKED_KEY = "postapad:persist-asked";
 /** Asks the browser to keep local data from eviction. Asked once per browser profile; the answer is not stored. */
 export async function requestPersistentStorage(): Promise<void> {
   try {
+    if (!getPlatform().hasPwa) return;
     if (!maybe(navigator).storage?.persist || localStorage.getItem(ASKED_KEY)) return;
     if (await maybe(navigator.storage).persisted?.()) return;
     localStorage.setItem(ASKED_KEY, "1");

@@ -1,7 +1,7 @@
 // Pure decision functions for the shell's guards. No Electron imports: unit-tested on their own.
 import { EMBED_FRAME_ORIGINS } from "../../../web/csp";
 import { isAppOrigin } from "./routing";
-import type { SaveKind } from "../shared/desktop-api";
+import type { SaveKind } from "@postapad/core";
 
 export type WindowOpenDecision =
   | { action: "allow-app-window"; kind: "note" | "attachment" }

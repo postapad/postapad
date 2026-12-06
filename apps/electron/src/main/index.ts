@@ -41,7 +41,7 @@ import {
   sanitizeWindowState,
   writeJsonAtomic,
 } from "./window-state";
-import { CHANNELS, type OpenedFile } from "../shared/desktop-api";
+import { CHANNELS, type OpenedFile } from "@postapad/core";
 import type { ForbiddenContext } from "./vault/folder-check";
 
 // 1. Identity: permanent once released.

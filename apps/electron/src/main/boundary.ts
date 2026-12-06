@@ -3,7 +3,7 @@
 // parts (dialogs, Explorer, window reload) come in through `BoundaryPorts`, which keeps this unit-testable.
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { BackendRequest, BackendSession, VaultRef } from "../shared/desktop-api";
+import type { BackendRequest, BackendSession, VaultRef } from "@postapad/core";
 import type { Logger } from "./log";
 import { SidecarHost, StartError, type FatalReason, type HostOptions } from "./sidecar/host";
 import {

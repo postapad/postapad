@@ -11,7 +11,7 @@ import {
 import { randomBytes } from "node:crypto";
 import { renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CHANNELS, SHELL_API, type DesktopInfo, type DesktopOs } from "../shared/desktop-api";
+import { CHANNELS, SHELL_API, type DesktopInfo, type DesktopOs } from "@postapad/core";
 import type { BackendBoundary } from "./boundary";
 import type { Logger } from "./log";
 import {

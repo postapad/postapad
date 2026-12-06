@@ -1,0 +1,37 @@
+// The desktop app's own UI around the shared web app: vault choice, File-menu entries and the status banner.
+// Everything here runs only when the platform bridge says the page is hosted by the desktop shell.
+import { render } from "preact";
+import type { DesktopApi } from "../platform";
+import { DesktopBanner } from "./Banner";
+import { registerDesktopCommands } from "./commands";
+import { VaultDialog } from "./VaultDialog";
+import { VaultScreen } from "./VaultScreen";
+import "./desktop.css";
+
+export { openDesktopBackend } from "./backend";
+
+/** Mounts the status banner and the switch dialog beside the app, and adds the menu entries. */
+export function startDesktopUi(api: DesktopApi): void {
+  registerDesktopCommands(api);
+  const mount = document.createElement("div");
+  mount.id = "desktop-status";
+  document.body.appendChild(mount);
+  render(
+    <>
+      <DesktopBanner />
+      <VaultDialog api={api} />
+    </>,
+    mount,
+  );
+}
+
+/**
+ * Whether the app can start: a vault is open and its folder exists. Otherwise the vault screen takes the page
+ * (and `false` is returned); choosing a vault reloads the window.
+ */
+export async function ensureVault(api: DesktopApi, root: HTMLElement): Promise<boolean> {
+  const current = await api.vault.current();
+  if (current?.available) return true;
+  render(<VaultScreen api={api} missing={current ? current.name : null} />, root);
+  return false;
+}

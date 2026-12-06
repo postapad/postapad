@@ -10,7 +10,7 @@ import {
   type PostapadDesktop,
   type SaveKind,
   type Unsubscribe,
-} from "../shared/desktop-api";
+} from "@postapad/core";
 
 const boot = ipcRenderer.sendSync(CHANNELS.boot) as { shellApi: number; os: DesktopOs } | null;
 

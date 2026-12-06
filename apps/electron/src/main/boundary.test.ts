@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import type { VaultRef } from "../shared/desktop-api";
+import type { VaultRef } from "@postapad/core";
 import { createBoundary, type BackendBoundary } from "./boundary";
 import { SidecarHost } from "./sidecar/host";
 

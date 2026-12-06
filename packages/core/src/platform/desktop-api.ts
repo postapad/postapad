@@ -1,11 +1,11 @@
-// Types of `window.postapadDesktop` (types only, no DOM/Node/Electron imports). Mirrors the desktop shell spec;
-// it moves to packages/core/src/platform once that package exposes the shared definition.
+// Types of `window.postapadDesktop` plus the fixed channel names (no DOM, Node or Electron imports). The shell
+// (preload and main) and the web app's platform bridge share this one definition.
+import type { Unsubscribe } from "../storage/types";
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
 export const SHELL_API = 1;
 
-export type Unsubscribe = () => void;
 export type DesktopOs = "windows" | "macos" | "linux";
 
 export interface DesktopInfo {

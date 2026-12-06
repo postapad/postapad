@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.76.0",
+    "date": "2026-12-06",
+    "en": "The same app now runs as the desktop app: notes are files in a folder you choose (or Documents\\Postapad), with Open vault folder…, Switch vault and Reveal in Explorer in the File menu. Changes made by other programs show up in the app, and the app tells you when its storage engine restarts or the folder cannot be watched. The browser-only parts (offline cache, install and update badge) are hidden in the desktop app.",
+    "ko": "같은 앱이 데스크톱 앱으로도 실행됩니다. 노트는 직접 고른 폴더(또는 Documents\\Postapad)의 파일로 저장되고, 파일 메뉴에 저장소 폴더 열기…, 저장소 전환, 탐색기에서 보기가 생겼습니다. 다른 프로그램에서 바꾼 내용이 앱에 나타나며, 저장 엔진이 다시 시작되거나 폴더를 지켜볼 수 없을 때 알려 줍니다. 오프라인 캐시, 설치·업데이트 배지처럼 브라우저 전용 기능은 데스크톱 앱에서 숨겨집니다."
+  },
+  {
     "version": "0.75.0",
     "date": "2026-12-06",
     "en": "A note that another program removes and recreates right away (editors that save through a temporary file) no longer stays missing from the list: the list reads the note again after it was reported removed.",

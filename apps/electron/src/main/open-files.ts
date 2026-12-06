@@ -2,7 +2,7 @@
 // the page to offer as an import. The original file is only ever read. No absolute path reaches the page.
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, relative, sep } from "node:path";
-import type { OpenedFile } from "../shared/desktop-api";
+import type { OpenedFile } from "@postapad/core";
 import { isInside } from "./vault/folder-check";
 
 export const MAX_FILES_PER_LAUNCH = 20;

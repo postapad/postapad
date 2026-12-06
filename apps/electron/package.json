@@ -14,6 +14,7 @@
     "dist:win": "node scripts/dist-win.mjs"
   },
   "dependencies": {
+    "@postapad/core": "*",
     "@postapad/sidecar-client": "*"
   },
   "devDependencies": {

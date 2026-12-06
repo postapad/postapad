@@ -1,0 +1,60 @@
+.desktop-banner {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-2);
+  transform: translateX(-50%);
+  z-index: var(--z-badge);
+  max-width: min(640px, calc(100vw - 2 * var(--space-2)));
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.desktop-banner p {
+  margin: 0;
+}
+.desktop-banner p + p {
+  margin-top: var(--space-1);
+}
+.vault-screen {
+  max-width: 560px;
+  margin: 12vh auto 0;
+  padding: 0 var(--space-4);
+}
+.vault-screen h1 {
+  font-size: var(--fs-lg);
+}
+.vault-warning {
+  color: var(--text);
+  border-left: 3px solid var(--border);
+  padding-left: var(--space-2);
+}
+.vault-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+.vault-recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vault-recent li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+.vault-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-missing {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}

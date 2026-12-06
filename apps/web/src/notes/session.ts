@@ -7,6 +7,7 @@
 import { getBackend, refreshAccess, refreshNotes, setWriteCheck, startNotes } from "./store";
 import { readPending } from "../storage/save-scheduler";
 import { setBackendHooks } from "./backend";
+import { getPlatform } from "../platform";
 import { recoverNotes, type RecoveryResult } from "./recovery";
 
 export const VAULT_LOCK = "postapad:vault";
@@ -134,6 +135,8 @@ function installHooks(): void {
 /** Startup: lock, open storage, recover leftovers (lock holder only). */
 export async function startSession(): Promise<void> {
   installHooks();
+  // The desktop app has one storage engine for all its windows (it orders their writes), so no tab lock applies.
+  if (getPlatform().desktop) return becomeWriter();
   const holder = await acquireVaultLock(becomeWriter);
   if (holder) await becomeWriter();
   else await startNotes();

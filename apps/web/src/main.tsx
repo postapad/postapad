@@ -33,6 +33,8 @@ import { startWindowRegistry } from "./windows/registry";
 import { registerWindowCommands } from "./windows/commands";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
+import { getPlatform } from "./platform";
+import { ensureVault, startDesktopUi } from "./desktop";
 import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "./update";
 import { flushLabels } from "./labels/store";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
@@ -43,7 +45,9 @@ startFrameLock();
 startSettingsEffects();
 // The PWA layer (offline cache, update watcher) starts before the rest, so that a release that fails further down
 // can still be replaced: the "could not start" message reloads onto a newer release when one is waiting.
-startPwa();
+// The desktop app has no service worker, install prompt or web update: its updates are installer updates.
+const platform = getPlatform();
+if (platform.hasPwa) startPwa();
 
 if (isViewerSearch(window.location.search)) {
   // The attachment viewer window: only the viewer starts here, never the note session or the editor.
@@ -57,10 +61,21 @@ if (isViewerSearch(window.location.search)) {
     (m) => m.startNoteWindow(document.getElementById("app")!),
     showStartFailure,
   );
+} else if (platform.desktop) {
+  // Desktop: the app starts once a vault folder is open; until then the vault screen is the whole page.
+  const api = platform.desktop;
+  const root = document.getElementById("app")!;
+  ensureVault(api, root).then((ready) => {
+    if (ready) startMain();
+  }, showStartFailure);
 } else {
+  startMain();
+}
+
+function startMain(): void {
   try {
     registerBuiltinCommands();
-    registerUpdateCommands();
+    if (platform.hasPwa) registerUpdateCommands();
     registerBeforeReload(flushLabels);
     registerNoteCommands();
     registerNoteStyleCommands();
@@ -84,6 +99,7 @@ if (isViewerSearch(window.location.search)) {
     registerLinkCommands();
     registerWindowCommands();
     registerSettingsCommands();
+    if (platform.desktop) startDesktopUi(platform.desktop);
     installShortcutLayer();
     installBackdropClose();
 

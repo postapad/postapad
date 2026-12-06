@@ -1,6 +1,6 @@
 {
   "name": "@postapad/web",
-  "version": "0.75.0",
+  "version": "0.76.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -31,6 +31,7 @@
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
     "@postapad/core": "*",
+    "@postapad/sidecar-client": "*",
     "preact": "^10.24.0",
     "style-mod": "^4.1.5"
   },

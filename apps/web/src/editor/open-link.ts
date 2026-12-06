@@ -1,7 +1,8 @@
-// What a Ctrl/Cmd+clicked link does. A note link opens that note in the app; an outside link opens a new tab with no
-// access back to the app. Neither ever navigates the app window, and nothing is fetched.
+// What a Ctrl/Cmd+clicked link does. A note link opens that note in the app; an outside link opens a new tab (in the
+// desktop app, the default browser) with no access back to the app. Neither ever navigates the app window, and nothing is fetched.
 import { isOpenableUrl } from "@postapad/core";
 import { t } from "../i18n";
+import { getPlatform } from "../platform";
 import {
   canWrite,
   createNoteForTitle,
@@ -16,7 +17,7 @@ import type { LinkHit } from "./full/full-links";
 /** Open `url` (http, https or mailto only) in a new tab. False when it is not an openable address. */
 export function openOutside(url: string): boolean {
   if (!isOpenableUrl(url)) return false;
-  window.open(url, "_blank", "noopener,noreferrer");
+  void getPlatform().openExternal(url);
   return true;
 }
 

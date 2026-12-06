@@ -1,9 +1,12 @@
-// The single place that decides which StorageBackend the app uses: IndexedDB (IdbBackend). MemoryBackend stays
+// The single place that decides which StorageBackend the app uses: the vault folder through the desktop shell when
+// the page is hosted by it, else IndexedDB (IdbBackend). MemoryBackend stays
 // available to tests (startNotes(custom)) and is the last-resort fallback when IndexedDB cannot be opened at all
 // (the session then tells the user nothing will be kept), or when the database belongs to a newer app version
 // (the session then asks for a reload and keeps the tab read-only).
 import { MemoryBackend, type StorageBackend } from "@postapad/core";
 import { IdbBackend, NewerDatabaseError, StorageFullError } from "../storage/idb-backend";
+import { openDesktopBackend } from "../desktop/backend";
+import { getPlatform } from "../platform";
 
 export interface BackendHooks {
   /** IndexedDB could not be opened; notes live in memory only. */
@@ -27,6 +30,17 @@ export function setBackendHooks(next: BackendHooks): void {
 }
 
 export async function createBackend(): Promise<StorageBackend> {
+  const desktop = getPlatform().desktop;
+  if (desktop) {
+    // The desktop app keeps notes in the vault folder, through the storage engine of the shell.
+    try {
+      return await openDesktopBackend(desktop);
+    } catch (err) {
+      console.warn("The vault could not be opened; notes will not be kept", err);
+      hooks.onVolatile?.();
+      return new MemoryBackend();
+    }
+  }
   try {
     const db = await IdbBackend.open({
       onVersionChange: () => hooks.onVersionChange?.(),
