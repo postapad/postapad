@@ -10,7 +10,7 @@ const idOf = (i: number): string => `01JFD${String(i).padStart(21, "0")}`;
 
 test.use({
   seedVault: {
-    fill: (dir) => {
+    fill: (dir: string) => {
       for (let i = 0; i < COUNT; i++) {
         writeFileSync(
           join(dir, `Note ${String(i)}.md`),

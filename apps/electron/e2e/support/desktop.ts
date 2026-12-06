@@ -122,7 +122,6 @@ export const test = base.extend<{
   seedVault: { fill: (dir: string) => void } | null;
 }>({
   seedVault: [null, { option: true }],
-  // eslint-disable-next-line no-empty-pattern
   desktop: async ({ seedVault }, use) => {
     const userData = mkdtempSync(join(tmpdir(), "postapad-e2e-ud-"));
     const vault = mkdtempSync(join(tmpdir(), "postapad-e2e-vault-"));
