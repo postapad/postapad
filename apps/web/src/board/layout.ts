@@ -304,3 +304,18 @@ export function parseLayout(raw: string | null | undefined): Layout {
 export function serializeLayout(l: Layout): string {
   return JSON.stringify({ v: LAYOUT_VERSION, items: l.items, groups: l.groups });
 }
+
+export const SIZE_PRESETS = ["small", "medium", "large"] as const;
+export type SizePreset = (typeof SIZE_PRESETS)[number];
+/** The size of a sticker for a preset; a circle stays square. */
+export function presetSize(p: SizePreset, shape?: string): { w: number; h: number } {
+  const circle = shape === "circle";
+  switch (p) {
+    case "small":
+      return circle ? { w: 128, h: 128 } : { w: 152, h: 120 };
+    case "large":
+      return circle ? { w: 288, h: 288 } : { w: 360, h: 280 };
+    default:
+      return circle ? { w: CIRCLE_SIZE, h: CIRCLE_SIZE } : { w: CARD_W, h: CARD_H };
+  }
+}

@@ -76,11 +76,13 @@ describe("sticker previews", () => {
     expect(inlineRuns("***x***")).toEqual([{ text: "x", bold: true, italic: true }]);
     expect(inlineRuns("`a` \\*b\\*")).toEqual([{ text: "a", code: true }, { text: " *b*" }]);
     expect(inlineRuns(`[[${B}|Beta]] https://x.io/a.`)).toEqual([
-      { text: "Beta", link: "note" },
+      { text: "Beta", link: "note", href: B },
       { text: " " },
-      { text: "https://x.io/a", link: "url" },
+      { text: "https://x.io/a", link: "url", href: "https://x.io/a" },
       { text: "." },
     ]);
-    expect(inlineRuns(`[[${B}]]`, () => "Title")).toEqual([{ text: "Title", link: "note" }]);
+    expect(inlineRuns(`[[${B}]]`, () => "Title")).toEqual([
+      { text: "Title", link: "note", href: B },
+    ]);
   });
 });

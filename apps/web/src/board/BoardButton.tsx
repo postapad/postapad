@@ -23,6 +23,7 @@ export function BoardButton() {
       onClick={toggleBoard}
     >
       <Icon name="board" size="sm" />
+      <span class="board-toggle-label">{t("board.button", "Board")}</span>
     </button>
   );
 }

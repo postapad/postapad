@@ -7,16 +7,26 @@ import {
   addCard,
   bringToFront as front,
   moveSet,
-  parseLayout,
   placeCard,
   removeCard,
   resizeCard,
-  serializeLayout,
   pruneMissing,
   type Area,
   type Layout,
   type Positions,
 } from "./layout";
+import {
+  activeBoard,
+  createBoard as createBoardIn,
+  parseBoards,
+  renameBoard as renameBoardIn,
+  restoreBoard as restoreBoardIn,
+  serializeBoards,
+  switchBoard as switchBoardIn,
+  trashBoard,
+  type Board,
+  type BoardsState,
+} from "./boards";
 import {
   expandSelection,
   groupCards,
@@ -28,8 +38,14 @@ import {
 
 export const LAYOUT_KEY = "postapad:board:layout";
 
+export interface BoardInfo {
+  id: string;
+  /** Empty: show the default name. */
+  name: string;
+}
+
 export interface PositionStore {
-  /** The stickers on the board with their places and sizes; a note not in it is not on the board. */
+  /** The stickers on the active board with their places and sizes; a note not in it is not on that board. */
   get(): Positions;
   groups(): Groups;
   has(id: string): boolean;
@@ -47,41 +63,64 @@ export interface PositionStore {
   /** Groups the cards (and the groups they touch); fewer than two cards do nothing. */
   group(ids: Iterable<string>): void;
   ungroup(ids: Iterable<string>): void;
-  /** Forgets entries of notes that are not in `existing`. */
+  /** Forgets entries of notes that are not in `existing` (on every board). */
   prune(existing: ReadonlySet<string>): void;
+  // ---- several boards ----
+  boards(): BoardInfo[];
+  activeId(): string;
+  /** Boards that were deleted and can be restored. */
+  deletedBoards(): BoardInfo[];
+  /** Makes a new empty board and shows it; returns its id. */
+  createBoard(name: string): string;
+  renameBoard(id: string, name: string): void;
+  switchBoard(id: string): void;
+  /** Moves a board to the trash (the last board stays); false when nothing was done. */
+  deleteBoard(id: string): boolean;
+  restoreBoard(id: string): void;
   subscribe(fn: () => void): () => void;
 }
 
 /** A store over a Storage (localStorage in the app); every failure of the storage is ignored. */
 export function createPositionStore(storage: Storage | undefined): PositionStore {
-  const read = (): Layout => {
+  const read = (): BoardsState => {
     try {
-      return parseLayout(storage?.getItem(LAYOUT_KEY));
+      return parseBoards(storage?.getItem(LAYOUT_KEY));
     } catch {
-      return parseLayout(null);
+      return parseBoards(null);
     }
   };
-  let cur = read();
+  let st = read();
+  let cur: Layout = activeBoard(st);
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((fn) => fn());
-  const set = (next: Layout) => {
-    if (next.items === cur.items && next.groups === cur.groups) return;
-    cur = next;
+  const save = (next: BoardsState) => {
+    if (next === st) return;
+    st = next;
+    cur = activeBoard(st);
     try {
-      storage?.setItem(LAYOUT_KEY, serializeLayout(next));
+      storage?.setItem(LAYOUT_KEY, serializeBoards(st));
     } catch {
-      // The layout is kept in memory for this session.
+      // The boards are kept in memory for this session.
     }
     emit();
   };
+  const set = (next: Layout) => {
+    if (next.items === cur.items && next.groups === cur.groups) return;
+    save({
+      ...st,
+      boards: st.boards.map((b) => (b.id === st.active ? { ...b, ...next } : b)),
+    });
+  };
   const items = (next: Positions): Layout => ({ items: next, groups: cur.groups });
-  // Another window of this device changed the board.
+  // Another window of this device changed the boards.
   if (typeof addEventListener === "function")
     addEventListener("storage", (e) => {
       if (e.key !== LAYOUT_KEY && e.key !== null) return;
-      cur = read();
+      st = read();
+      cur = activeBoard(st);
       emit();
     });
+  const info = (b: Board): BoardInfo => ({ id: b.id, name: b.name });
   return {
     get: () => cur.items,
     groups: () => cur.groups,
@@ -116,10 +155,32 @@ export function createPositionStore(storage: Storage | undefined): PositionStore
       if (groups !== cur.groups) set({ items: cur.items, groups });
     },
     prune: (existing) => {
-      const next = pruneMissing(cur.items, existing);
-      if (next === cur.items) return;
-      set({ items: next, groups: pruneGroups(cur.groups, (m) => m in next) });
+      const clean = (b: Board): Board => {
+        const next = pruneMissing(b.items, existing);
+        if (next === b.items) return b;
+        return { ...b, items: next, groups: pruneGroups(b.groups, (m) => m in next) };
+      };
+      const boards = st.boards.map(clean);
+      const trash = st.trash.map(clean);
+      if (boards.some((b, i) => b !== st.boards[i]) || trash.some((b, i) => b !== st.trash[i]))
+        save({ ...st, boards, trash });
     },
+    boards: () => st.boards.map(info),
+    activeId: () => st.active,
+    deletedBoards: () => st.trash.map(info),
+    createBoard: (name) => {
+      save(createBoardIn(st, name));
+      return st.active;
+    },
+    renameBoard: (id, name) => save(renameBoardIn(st, id, name)),
+    switchBoard: (id) => save(switchBoardIn(st, id)),
+    deleteBoard: (id) => {
+      const next = trashBoard(st, id);
+      const changed = next !== st;
+      save(next);
+      return changed;
+    },
+    restoreBoard: (id) => save(restoreBoardIn(st, id)),
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);

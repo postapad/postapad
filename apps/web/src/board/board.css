@@ -227,18 +227,25 @@
   min-height: 0;
   overflow: hidden;
 }
-.board-card-editor .cm-editor {
+.board-card-editor.editor-host .cm-editor {
   background: transparent;
   color: inherit;
 }
-.board-card-editor .cm-scroller {
-  font: var(--fs-sm) / 1.4 var(--font-ui);
+.board-card-editor.editor-host .cm-editor {
+  height: 100%;
+  outline: none;
 }
-.board-card-editor .cm-content {
-  padding: 2px 0;
+.board-card-editor.editor-host .cm-scroller {
+  overflow: auto;
+  font: inherit;
+  line-height: 1.35;
+}
+.board-card-editor.editor-host .cm-content {
+  padding: 0;
+  font: inherit;
   caret-color: currentColor;
 }
-.board-card-editor .cm-line {
+.board-card-editor.editor-host .cm-line {
   padding: 0;
 }
 .board-edit-note {
@@ -350,4 +357,94 @@
   margin: var(--space-2) 0 0;
   padding-left: var(--space-4);
   overflow-wrap: anywhere;
+}
+
+/* Several boards: the switcher in the board header. */
+.board-head {
+  flex-wrap: wrap;
+}
+.board-switcher {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+.board-select {
+  max-width: 14em;
+}
+
+/* The sticker menu (shape, colour, size). */
+.board-card-menu {
+  display: flex;
+  min-width: 14em;
+  flex-direction: column;
+}
+.board-menu-label {
+  padding: var(--space-1) var(--space-2) 0;
+  font-size: var(--fs-xs, 12px);
+  color: var(--text-muted);
+}
+.board-menu-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: var(--space-1) var(--space-2);
+}
+.board-swatch {
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.board-swatch[aria-checked="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Markdown in a sticker: headings, link chips, tables. */
+.pv-heading[data-level="1"] {
+  font-size: 1.3em;
+}
+.pv-heading[data-level="2"] {
+  font-size: 1.18em;
+}
+.pv-heading[data-level="3"] {
+  font-size: 1.08em;
+}
+.pv-code {
+  padding: 0 0.4em;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.r-link {
+  cursor: pointer;
+}
+.r-link:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.pv-table {
+  width: 100%;
+  margin: 0 0 0.3em;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.pv-table th,
+.pv-table td {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+.pv-table th {
+  font-weight: var(--fw-semibold);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.board-card-editor-wrap {
+  font-size: var(--fs-sm);
+}
+.board-toggle-label {
+  margin-left: 4px;
 }

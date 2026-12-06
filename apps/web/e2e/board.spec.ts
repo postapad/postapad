@@ -292,7 +292,7 @@ test("a note open in the main editor is released before its sticker is edited (o
   await page.keyboard.press("Control+End");
   await page.keyboard.type("one writer");
   // Opening the note writes the sticker's text first and ends the sticker edit.
-  await card(page, "Alpha").locator(".board-card-title").dblclick();
+  await card(page, "Alpha").dblclick({ position: { x: 4, y: 4 } });
   await expect(page.getByTestId("board")).toBeHidden();
   await expect(page.getByTestId("editor").locator(".cm-content")).toContainText("one writer");
   expect(await textOf(page, a!)).toContain("one writer");

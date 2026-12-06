@@ -211,7 +211,7 @@ describe("preview", () => {
       { text: " " },
       { text: "c", strike: true },
       { text: " " },
-      { text: "d", link: "url" },
+      { text: "d", link: "url", href: "http://x" },
       { text: " snake_case_name" },
     ]);
     expect(inline("**a _b_ c**")).toEqual([

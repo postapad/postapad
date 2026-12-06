@@ -10,9 +10,11 @@ export interface Run {
   code?: true;
   /** A link drawn as a chip: "url" (outside page) or "note" (a note link). The target is never kept here. */
   link?: "url" | "note";
+  /** Where a link chip goes: the address of an outside link, or the target text of a note link (id or title). */
+  href?: string;
 }
 export interface Block {
-  kind: "heading" | "text" | "item" | "task" | "quote" | "code";
+  kind: "heading" | "text" | "item" | "task" | "quote" | "code" | "table";
   /** Heading level 1..6, or list nesting depth. */
   level: number;
   /** Bullet or number of a list item ("•", "3."). */
@@ -21,6 +23,9 @@ export interface Block {
   /** Block quote depth (0: not quoted). A quoted line keeps its own kind (heading, item...) inside the bar. */
   quote?: number;
   runs: Run[];
+  /** Table rows (kind "table"): the first row is the header; `align` has one entry per column. */
+  rows?: Run[][][];
+  align?: ("left" | "center" | "right" | null)[];
 }
 
 /** Display text of an id link without text of its own: the note's title, or null when it is not known. */
@@ -41,9 +46,10 @@ export function previewBlocks(body: string, title: string, noteTitle?: NoteTitle
   const out: Block[] = [];
   let fence = false;
   let first = true;
-  for (const raw of body.split(/\r\n|\n|\r/)) {
+  const lines = body.split(/\r\n|\n|\r/);
+  for (let i = 0; i < lines.length; i++) {
     if (out.length >= MAX_BLOCKS) break;
-    const line = raw.replace(CONTROL, " ");
+    const line = lines[i]!.replace(CONTROL, " ");
     if (FENCE.test(line)) {
       fence = !fence;
       continue;
@@ -51,6 +57,27 @@ export function previewBlocks(body: string, title: string, noteTitle?: NoteTitle
     if (fence) {
       if (line.trim() !== "")
         out.push({ kind: "code", level: 0, runs: [{ text: cut(line.trimEnd()) }] });
+      continue;
+    }
+    const next = lines[i + 1]?.replace(CONTROL, " ");
+    if (
+      next !== undefined &&
+      line.includes("|") &&
+      /^[\s|:-]+$/.test(next) &&
+      next.includes("-") &&
+      next.includes("|")
+    ) {
+      const rows: Run[][][] = [cells(line, noteTitle)];
+      const align = alignOf(next);
+      let j = i + 2;
+      for (; j < lines.length && rows.length < 30; j++) {
+        const l = lines[j]!.replace(CONTROL, " ");
+        if (l.trim() === "" || !l.includes("|")) break;
+        rows.push(cells(l, noteTitle));
+      }
+      out.push({ kind: "table", level: 0, runs: [], rows, align });
+      first = false;
+      i = j - 1;
       continue;
     }
     if (line.trim() === "" || RULE.test(line) || TABLE_RULE.test(line)) continue;
@@ -62,6 +89,47 @@ export function previewBlocks(body: string, title: string, noteTitle?: NoteTitle
     out.push(block);
   }
   return out;
+}
+
+/** Cells of a table row: split at `|` that is not escaped or inside a code span. */
+function cells(line: string, noteTitle?: NoteTitle): Run[][] {
+  let t = line.trim();
+  if (t.startsWith("|")) t = t.slice(1);
+  if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);
+  const out: string[] = [];
+  let cur = "";
+  let code = false;
+  for (let k = 0; k < t.length; k++) {
+    const ch = t[k]!;
+    if (ch === "\\" && t[k + 1] === "|") {
+      cur += "|";
+      k++;
+    } else if (ch === "`") {
+      code = !code;
+      cur += ch;
+    } else if (ch === "|" && !code) {
+      out.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out.slice(0, 12).map((c) => inlineRuns(c.trim(), noteTitle));
+}
+function alignOf(rule: string): Block["align"] {
+  return rule
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((c) => {
+      const x = c.trim();
+      return x.startsWith(":") && x.endsWith(":")
+        ? "center"
+        : x.endsWith(":")
+          ? "right"
+          : x.startsWith(":")
+            ? "left"
+            : null;
+    });
 }
 
 const plain = (b: Block): string =>
@@ -114,17 +182,17 @@ function clip(text: string, max: number): string {
 }
 const cut = (text: string): string => clip(text, BLOCK_MAX);
 
-type Style = Pick<Run, "bold" | "italic" | "strike" | "link">;
+type Style = Pick<Run, "bold" | "italic" | "strike" | "link" | "href">;
 // Order matters: the first alternative that matches at the earliest position wins. Groups:
 // 1 escaped character, 2 code span fence, 3 code text, 4 note link inside, 5 image alt, 6 link text,
-// 7 autolink, 8 bare URL, 9 bold (**), 10 bold (__), 11 strike, 12 italic (*), 13 italic (_).
+// 7 link address, 8 autolink, 9 bare URL, 10 bold (**), 11 bold (__), 12 strike, 13 italic (*), 14 italic (_).
 const TOKEN = new RegExp(
   [
     String.raw`\\([!-/:-@\[-` + "`" + String.raw`{-~])`,
     String.raw`(` + "`+)(?!`)([\\s\\S]*?[^`])\\2(?!`)",
     String.raw`\[\[([^\[\]]+?)\]\]`,
     String.raw`!\[([^\]]*)\]\([^)]*\)`,
-    String.raw`\[([^\]]*)\]\([^)]*\)`,
+    String.raw`\[([^\]]*)\]\(([^)]*)\)`,
     String.raw`<((?:https?://|mailto:)[^>\s]+)>`,
     String.raw`(?<![\p{L}\p{N}])(https?://[^\s<>]*[^\s<>.,;:!?'")\]])`,
     String.raw`\*\*(?=\S)(.+?)(?<=\S)\*\*(?!\*)`,
@@ -135,6 +203,19 @@ const TOKEN = new RegExp(
   ].join("|"),
   "gu",
 );
+
+/** The target part of `[[target|text]]` (without a heading part). */
+function noteLinkTarget(inside: string): string {
+  const bar = /(?<!\\)\|/.exec(inside);
+  return (bar ? inside.slice(0, bar.index) : inside).replace(/#.*$/s, "").trim();
+}
+
+/** The address of `[text](address "title")`. */
+function linkAddress(dest: string): string {
+  const d = dest.trim();
+  const angle = /^<([^>]*)>/.exec(d);
+  return angle ? angle[1]! : (d.split(/\s+/)[0] ?? "");
+}
 
 /** The text a note link shows: its own text, else the title of the note, else what it points at. */
 function noteLinkText(inside: string, noteTitle?: NoteTitle): string {
@@ -158,18 +239,23 @@ export function inlineRuns(text: string, noteTitle?: NoteTitle): Run[] {
       if (m[1] !== undefined) runs.push({ text: m[1], ...style });
       else if (m[3] !== undefined) runs.push({ text: m[3].trim() || m[3], ...style, code: true });
       else if (m[4] !== undefined)
-        runs.push({ text: noteLinkText(m[4], noteTitle), ...style, link: "note" });
+        runs.push({
+          text: noteLinkText(m[4], noteTitle),
+          ...style,
+          link: "note",
+          href: noteLinkTarget(m[4]),
+        });
       else if (m[5] !== undefined) runs.push({ text: m[5], ...style });
       else if (m[6] !== undefined) {
         if (m[6] === "") continue;
-        walk(m[6], { ...style, link: "url" });
-      } else if (m[7] !== undefined) runs.push({ text: m[7], ...style, link: "url" });
-      else if (m[8] !== undefined) runs.push({ text: m[8], ...style, link: "url" });
-      else if (m[9] !== undefined || m[10] !== undefined)
-        walk(m[9] ?? m[10]!, { ...style, bold: true });
-      else if (m[11] !== undefined) walk(m[11], { ...style, strike: true });
-      else if (m[12] !== undefined || m[13] !== undefined)
-        walk(m[12] ?? m[13]!, { ...style, italic: true });
+        walk(m[6], { ...style, link: "url", href: linkAddress(m[7]!) });
+      } else if (m[8] !== undefined) runs.push({ text: m[8], ...style, link: "url", href: m[8] });
+      else if (m[9] !== undefined) runs.push({ text: m[9], ...style, link: "url", href: m[9] });
+      else if (m[10] !== undefined || m[11] !== undefined)
+        walk(m[10] ?? m[11]!, { ...style, bold: true });
+      else if (m[12] !== undefined) walk(m[12], { ...style, strike: true });
+      else if (m[13] !== undefined || m[14] !== undefined)
+        walk(m[13] ?? m[14]!, { ...style, italic: true });
     }
     if (at < s.length) runs.push({ text: s.slice(at), ...style });
   };
@@ -193,7 +279,8 @@ function trim(runs: Run[]): Run[] {
       prev.italic === r.italic &&
       prev.strike === r.strike &&
       prev.code === r.code &&
-      prev.link === r.link
+      prev.link === r.link &&
+      prev.href === r.href
     )
       prev.text += text;
     else out.push({ ...r, text });

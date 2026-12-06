@@ -104,6 +104,8 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
           }),
         });
         ed = created;
+        // The sticker shows the note's text only: the frontmatter block never appears (it stays protected).
+        created.setPrefixHidden(true);
         created.setLabelDefs(getLabelDefs());
         const b = new NoteBinding(created, { target: () => id });
         binding = b;

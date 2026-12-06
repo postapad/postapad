@@ -9,7 +9,16 @@
 import { isImeProcessKey } from "../ime-key";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { findNoteLinks, splitNoteSource, type NoteLink } from "@postapad/core";
+import {
+  NOTE_COLORS,
+  NOTE_SHAPES,
+  findNoteLinks,
+  parseNoteLinkInside,
+  splitNoteSource,
+  type NoteLink,
+} from "@postapad/core";
+import { openOutside } from "../editor/open-link";
+import { resolveLink } from "../notes";
 import { t, useLang } from "../i18n";
 import { noteColorVars, noteShapeVar } from "../styles/note-presets";
 import { styleLabel } from "../note-style/names";
@@ -22,11 +31,12 @@ import {
   getText,
   openNote,
   selectedId,
+  setNoteStyle,
   subscribeNotes,
 } from "../notes/store";
 import { getBindingStatus } from "../editor/binding";
 import { showToast } from "../shell/toast";
-import { FormDialog } from "../sidebar/dialogs";
+import { FormDialog, NameField } from "../sidebar/dialogs";
 import { Icon } from "../icons/Icon";
 import { useNotes } from "../notes/useNotes";
 import { NOTE_MIME, hasNoteDrag } from "../sidebar/note-drag";
@@ -42,6 +52,7 @@ import {
   type DisconnectPlan,
 } from "./edge-actions";
 import { StickerEditor } from "./StickerEditor";
+import { colorName, shapeName } from "../note-style/names";
 import { expandSelection, groupOf } from "./groups";
 import {
   CARD_H,
@@ -52,7 +63,10 @@ import {
   clampSize,
   keyMove,
   keyResize,
+  presetSize,
   sizeOf,
+  SIZE_PRESETS,
+  type SizePreset,
   type Area,
   type Positions,
 } from "./layout";
@@ -63,6 +77,7 @@ import {
   isBoardVisible,
   openedFromBoard,
   positionStore,
+  removeFromBoard,
   resetZoom,
   setBoardView,
   setBoardWidth,
@@ -152,7 +167,9 @@ const RUN_CLASS: [keyof Run, string][] = [
   ["link", "r-l"],
 ];
 
-function Runs({ runs }: { runs: Run[] }) {
+type LinkRun = (r: Run) => void;
+
+function Runs({ runs, onLink }: { runs: Run[]; onLink: LinkRun }) {
   return (
     <>
       {runs.map((r, i) => {
@@ -160,6 +177,30 @@ function Runs({ runs }: { runs: Run[] }) {
           .map(([, c]) => c)
           .concat(r.link === "note" ? ["r-ln"] : [])
           .join(" ");
+        if (r.link && r.href)
+          return (
+            <span
+              key={i}
+              class={`${cls} r-link`}
+              role="link"
+              tabIndex={0}
+              data-testid="board-link"
+              data-href={r.href}
+              title={r.link === "url" ? r.href : undefined}
+              onClick={(e) => {
+                e.stopPropagation();
+                onLink(r);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                e.stopPropagation();
+                onLink(r);
+              }}
+            >
+              {r.text}
+            </span>
+          );
         return cls ? (
           <span key={i} class={cls}>
             {r.text}
@@ -172,26 +213,51 @@ function Runs({ runs }: { runs: Run[] }) {
   );
 }
 
-function Preview({ blocks }: { blocks: Block[] }): ComponentChildren {
-  return blocks.map((b, i) => (
-    <div
-      key={i}
-      class={`pv pv-${b.kind}`}
-      data-level={b.kind === "heading" ? String(b.level) : undefined}
-      data-quote={b.quote ? String(Math.min(b.quote, 3)) : undefined}
-      style={
-        b.kind === "item" || b.kind === "task"
-          ? { paddingLeft: `${b.level * 12 + (b.quote ? 10 : 0)}px` }
-          : undefined
-      }
-    >
-      {b.kind === "item" && <span class="pv-mark">{b.marker}</span>}
-      {b.kind === "task" && <span class="pv-mark">{b.checked ? "☑" : "☐"}</span>}
-      <span class="pv-text" data-done={b.kind === "task" && b.checked ? "" : undefined}>
-        <Runs runs={b.runs} />
-      </span>
-    </div>
-  ));
+function Preview({ blocks, onLink }: { blocks: Block[]; onLink: LinkRun }): ComponentChildren {
+  return blocks.map((b, i) =>
+    b.kind === "table" && b.rows ? (
+      <table key={i} class="pv-table" data-testid="board-table">
+        <thead>
+          <tr>
+            {b.rows[0]!.map((c, k) => (
+              <th key={k} style={{ textAlign: b.align?.[k] ?? undefined }}>
+                <Runs runs={c} onLink={onLink} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {b.rows.slice(1).map((r, ri) => (
+            <tr key={ri}>
+              {r.map((c, k) => (
+                <td key={k} style={{ textAlign: b.align?.[k] ?? undefined }}>
+                  <Runs runs={c} onLink={onLink} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : (
+      <div
+        key={i}
+        class={`pv pv-${b.kind}`}
+        data-level={b.kind === "heading" ? String(b.level) : undefined}
+        data-quote={b.quote ? String(Math.min(b.quote, 3)) : undefined}
+        style={
+          b.kind === "item" || b.kind === "task"
+            ? { paddingLeft: `${b.level * 12 + (b.quote ? 10 : 0)}px` }
+            : undefined
+        }
+      >
+        {b.kind === "item" && <span class="pv-mark">{b.marker}</span>}
+        {b.kind === "task" && <span class="pv-mark">{b.checked ? "☑" : "☐"}</span>}
+        <span class="pv-text" data-done={b.kind === "task" && b.checked ? "" : undefined}>
+          <Runs runs={b.runs} onLink={onLink} />
+        </span>
+      </div>
+    ),
+  );
 }
 
 const intersects = (a: Box, b: Box): boolean =>
@@ -215,6 +281,9 @@ export function BoardPane() {
   const [edgeSel, setEdgeSel] = useState<string | null>(null);
   const [edgeMenu, setEdgeMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [confirm, setConfirm] = useState<DisconnectPlan | null>(null);
+  const [cardMenu, setCardMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const cardMenuEl = useRef<HTMLDivElement>(null);
+  const [nameDlg, setNameDlg] = useState<{ mode: "new" | "rename"; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const linkRef = useRef<Linking | null>(null);
   const edgeMenuEl = useRef<HTMLDivElement>(null);
@@ -324,6 +393,33 @@ export function BoardPane() {
     };
   }, [edgeMenu]);
 
+  // The sticker menu closes on a click elsewhere or Escape; focus goes to its first item.
+  useEffect(() => {
+    if (!cardMenu) return;
+    cardMenuEl.current?.querySelector<HTMLElement>("button")?.focus();
+    const away = (e: Event) => {
+      if (!cardMenuEl.current?.contains(e.target as Node)) setCardMenu(null);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCardMenu(null);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [cardMenu]);
+  // Switching the board ends editing and drops the selection and menus.
+  const activeBoardId = store.activeId();
+  useEffect(() => {
+    setEditing(null);
+    setEdgeSel(null);
+    setEdgeMenu(null);
+    setCardMenu(null);
+    setSelection([]);
+  }, [activeBoardId]);
+
   // A sticker whose text does not fit fades out at its bottom edge.
   useLayoutEffect(() => {
     for (const el of canvas.current?.querySelectorAll<HTMLElement>(".board-card-body") ?? [])
@@ -379,6 +475,49 @@ export function BoardPane() {
   const open = (id: string) => {
     void openNote(id);
     openedFromBoard();
+  };
+
+  // A link chip in a sticker: an outside address opens in a new tab, a note link opens that note.
+  const openRun = (r: Run) => {
+    if (!r.href) return;
+    if (r.link === "url") {
+      if (!openOutside(r.href))
+        showToast(t("board.link.notOpenable", "That address cannot be opened."), undefined, 4000);
+      return;
+    }
+    const parts = parseNoteLinkInside(r.href);
+    const found = parts ? resolveLink(parts.target) : null;
+    const key = found?.state === "ok" ? found.keys[0] : undefined;
+    if (key) open(key);
+    else showToast(t("link.missing", "No note matches this link."), undefined, 4000);
+  };
+
+  const boardName = (b: { name: string }, i: number): string =>
+    b.name ||
+    (i === 0 ? t("board.defaultName", "Board") : t("board.newName", "Board {n}", { n: i + 1 }));
+  const activeName = (() => {
+    const list = store.boards();
+    const i = list.findIndex((b) => b.id === store.activeId());
+    const b = list[i];
+    return b ? boardName(b, i) : "";
+  })();
+  const submitName = () => {
+    if (!nameDlg) return;
+    const v = nameDlg.value.trim();
+    if (v === "") return;
+    if (nameDlg.mode === "new") store.createBoard(v);
+    else store.renameBoard(store.activeId(), v);
+    setNameDlg(null);
+  };
+  const doDeleteBoard = () => {
+    const id = store.activeId();
+    const name = activeName;
+    if (!store.deleteBoard(id)) return;
+    showToast(
+      t("board.deleted", 'Board "{name}" was deleted. Its notes are untouched.', { name }),
+      { label: t("board.undo", "Undo"), run: () => store.restoreBoard(id) },
+      8000,
+    );
   };
 
   const titleOf = (id: string): string => {
@@ -548,10 +687,41 @@ export function BoardPane() {
     if (e.type === "pointerup" && l.target) void connect(l.id, l.target);
   };
 
+  // ---- sticker menu ----
+  const menuCard = cardMenu ? cards.find((c) => c.id === cardMenu.id) : undefined;
+  const restyle = (id: string, style: Parameters<typeof setNoteStyle>[1]) => {
+    setCardMenu(null);
+    if (!canWrite()) {
+      showToast(t("board.link.readonly", "That note cannot be changed now."), undefined, 4000);
+      return;
+    }
+    void setNoteStyle(id, style).catch(() =>
+      showToast(t("board.style.failed", "The style could not be changed."), undefined, 4000),
+    );
+  };
+  const setPreset = (id: string, p: SizePreset) => {
+    setCardMenu(null);
+    store.resize(id, presetSize(p, shape.get(id)), boxes.get(id)!);
+  };
+  const presetName = (p: SizePreset): string =>
+    p === "small"
+      ? t("board.size.small", "Small")
+      : p === "large"
+        ? t("board.size.large", "Large")
+        : t("board.size.medium", "Medium");
+  const onCardContext = (e: MouseEvent, id: string) => {
+    if ((e.target as HTMLElement).closest(".board-card-editor-wrap")) return; // the text editor keeps its own menu
+    e.preventDefault();
+    if (!selected.has(id)) setSelection(expandSelection(groups, [id]));
+    setEdgeMenu(null);
+    setCardMenu({ id, x: e.clientX, y: e.clientY });
+  };
+
   // ---- cards ----
   const onPointerDown = (e: PointerEvent, id: string) => {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest(".board-card-editor-wrap, .board-card-actions")) return;
+    if ((e.target as HTMLElement).closest(".board-card-editor-wrap, .board-card-actions, .r-link"))
+      return;
     const group = expandSelection(groups, [id]);
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
       const next = new Set(selected);
@@ -598,8 +768,15 @@ export function BoardPane() {
     else if (!d.moved) setSelection(expandSelection(groups, [d.id])); // a plain click selects only this one
   };
   const onKeyDown = (e: KeyboardEvent, id: string) => {
-    if ((e.target as HTMLElement).closest(".board-card-editor-wrap, .board-card-actions")) return;
+    if ((e.target as HTMLElement).closest(".board-card-editor-wrap, .board-card-actions, .r-link"))
+      return;
     if (e.isComposing || isImeProcessKey(e)) return;
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      e.preventDefault();
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      setCardMenu({ id, x: r.left + 24, y: r.top + 24 });
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
       open(id);
@@ -787,6 +964,69 @@ export function BoardPane() {
           {t(
             "board.hint",
             "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Enter or F2 edits the note in place; double-click or Ctrl+Enter opens it. Drag from the dot on a sticker's edge to another sticker to link the two notes.",
+          )}
+        </span>
+        <span class="board-switcher" data-testid="board-switcher">
+          <select
+            class="field board-select"
+            data-testid="board-select"
+            aria-label={t("board.switch", "Board")}
+            value={store.activeId()}
+            onChange={(e) => store.switchBoard(e.currentTarget.value)}
+          >
+            {store.boards().map((b, i) => (
+              <option key={b.id} value={b.id}>
+                {boardName(b, i)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            class="btn"
+            data-testid="board-new"
+            onClick={() =>
+              setNameDlg({
+                mode: "new",
+                value: t("board.newName", "Board {n}", { n: store.boards().length + 1 }),
+              })
+            }
+          >
+            {t("board.new", "New board")}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-testid="board-rename"
+            onClick={() => setNameDlg({ mode: "rename", value: activeName })}
+          >
+            {t("board.rename", "Rename")}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-testid="board-delete"
+            disabled={store.boards().length < 2}
+            onClick={doDeleteBoard}
+          >
+            {t("board.delete", "Delete board")}
+          </button>
+          {store.deletedBoards().length > 0 && (
+            <select
+              class="field board-select"
+              data-testid="board-restore"
+              aria-label={t("board.restore", "Restore a deleted board")}
+              value=""
+              onChange={(e) => {
+                if (e.currentTarget.value) store.restoreBoard(e.currentTarget.value);
+              }}
+            >
+              <option value="">{t("board.restore.choose", "Restore a deleted board…")}</option>
+              {store.deletedBoards().map((b, i) => (
+                <option key={b.id} value={b.id}>
+                  {b.name || t("board.defaultName", "Board") + ` (${i + 1})`}
+                </option>
+              ))}
+            </select>
           )}
         </span>
         <span class="board-tools">
@@ -1022,16 +1262,17 @@ export function BoardPane() {
                   onDblClick={(e) => {
                     if (
                       (e.target as HTMLElement).closest(
-                        ".board-card-editor-wrap, .board-card-actions",
+                        ".board-card-editor-wrap, .board-card-actions, .r-link",
                       )
                     )
                       return;
                     open(c.id);
                   }}
                   onKeyDown={(e) => onKeyDown(e, c.id)}
+                  onContextMenu={(e) => onCardContext(e, c.id)}
                   onFocus={() => store.raise(c.id, b)}
                 >
-                  <div class="board-card-title">{title}</div>
+                  {editing !== c.id && <div class="board-card-title">{title}</div>}
                   {editing === c.id ? (
                     <StickerEditor
                       key={c.id}
@@ -1041,7 +1282,7 @@ export function BoardPane() {
                     />
                   ) : (
                     <div class="board-card-body" data-testid="board-card-body">
-                      <Preview blocks={blocks} />
+                      <Preview blocks={blocks} onLink={openRun} />
                     </div>
                   )}
                   <span class="board-card-actions">
@@ -1122,6 +1363,141 @@ export function BoardPane() {
           </button>
         </div>
       )}
+      {cardMenu && menuCard && (
+        <div
+          class="board-edge-menu board-card-menu"
+          role="menu"
+          ref={cardMenuEl}
+          data-testid="board-card-menu"
+          style={{
+            left: `${cardMenu.x}px`,
+            top: `${Math.min(cardMenu.y, Math.max(0, window.innerHeight - 420))}px`,
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="board-menu-open"
+            onClick={() => {
+              setCardMenu(null);
+              open(menuCard.id);
+            }}
+          >
+            {t("board.menu.open", "Open in the editor")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="board-menu-edit"
+            onClick={() => {
+              setCardMenu(null);
+              void startEdit(menuCard.id);
+            }}
+          >
+            {t("board.menu.edit", "Edit here")}
+          </button>
+          <div class="board-menu-label" role="presentation">
+            {t("board.menu.color", "Colour")}
+          </div>
+          <div
+            class="board-menu-swatches"
+            role="group"
+            aria-label={t("board.menu.color", "Colour")}
+          >
+            {NOTE_COLORS.map((col) => (
+              <button
+                key={col}
+                type="button"
+                role="menuitemradio"
+                aria-checked={menuCard.color === col}
+                class="board-swatch"
+                data-testid={`board-menu-color-${col}`}
+                data-color={col}
+                title={colorName(col)}
+                aria-label={colorName(col)}
+                style={{
+                  background: `var(${noteColorVars(col).bg})`,
+                  borderColor: `var(${noteColorVars(col).border})`,
+                }}
+                onClick={() => restyle(menuCard.id, { color: col })}
+              />
+            ))}
+          </div>
+          <div class="board-menu-label" role="presentation">
+            {t("board.menu.shape", "Shape")}
+          </div>
+          {NOTE_SHAPES.map((sh) => (
+            <button
+              key={sh}
+              type="button"
+              role="menuitemradio"
+              aria-checked={menuCard.shape === sh}
+              class="menu-item"
+              data-testid={`board-menu-shape-${sh}`}
+              onClick={() => restyle(menuCard.id, { shape: sh })}
+            >
+              <span class="menu-check" aria-hidden="true">
+                {menuCard.shape === sh ? "✓" : ""}
+              </span>
+              {shapeName(sh)}
+            </button>
+          ))}
+          <div class="board-menu-label" role="presentation">
+            {t("board.menu.size", "Size")}
+          </div>
+          {SIZE_PRESETS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="menuitem"
+              class="menu-item"
+              data-testid={`board-menu-size-${p}`}
+              onClick={() => setPreset(menuCard.id, p)}
+            >
+              {presetName(p)}
+            </button>
+          ))}
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="board-menu-remove"
+            onClick={() => {
+              setCardMenu(null);
+              removeFromBoard(menuCard.id);
+            }}
+          >
+            {t("cmd.note.removeFromBoard", "Remove from board")}
+          </button>
+        </div>
+      )}
+      <FormDialog
+        open={nameDlg !== null}
+        testid="board-name-dialog"
+        title={
+          nameDlg?.mode === "rename"
+            ? t("board.rename.title", "Rename board")
+            : t("board.new.title", "New board")
+        }
+        confirm={
+          nameDlg?.mode === "rename"
+            ? t("board.rename", "Rename")
+            : t("board.new.confirm", "Create")
+        }
+        error={null}
+        onCancel={() => setNameDlg(null)}
+        onSubmit={submitName}
+      >
+        {nameDlg && (
+          <NameField
+            label={t("board.name", "Board name")}
+            value={nameDlg.value}
+            onInput={(v) => setNameDlg({ ...nameDlg, value: v })}
+          />
+        )}
+      </FormDialog>
       <FormDialog
         open={confirm !== null}
         testid="board-unlink-dialog"
