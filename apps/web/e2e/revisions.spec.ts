@@ -53,8 +53,11 @@ const waitSaved = (page: Page, id: string, text: string) =>
  * stored, so the stored text read next is final.
  */
 async function settle(page: Page, id: string): Promise<void> {
+  // An explicit save ends the edit session. A scripted blur does not reliably do that in WebKit (the editor may
+  // not see a focus change), which let the `updated` stamp land later, after the test had read the stored text.
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.waitForTimeout(200);
   await expect
     .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
     .toBeNull();
