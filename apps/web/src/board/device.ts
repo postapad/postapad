@@ -1,29 +1,25 @@
 // Whether this device gets the board: a wide window with a fine pointer. Decided by media queries (width and
 // pointer type), never by the user agent. The board is hidden otherwise; nothing is lost (positions stay).
 // One shared store serves every component: a single MediaQueryList plus a window "resize" listener as a fallback
-// (some engines coalesce or drop media-query change events when the window is resized quickly). Each notification
-// re-reads the query, so subscribers only re-render when the answer actually changed.
-import { useEffect, useState } from "preact/hooks";
+// (some engines coalesce or drop media-query change events when the window is resized quickly). The store keeps no
+// answer of its own: every event is passed on, and each subscriber compares the live answer with the one it
+// rendered. A cached answer in the store went stale when a component re-rendered for another reason in between.
+import { useEffect, useRef, useState } from "preact/hooks";
 
 export const BOARD_QUERY = "(min-width: 900px) and (pointer: fine)";
 
 const listeners = new Set<() => void>();
 let list: MediaQueryList | null = null;
-let seen = false;
 
 function read(): boolean {
   return typeof matchMedia === "function" ? matchMedia(BOARD_QUERY).matches : false;
 }
 
 function refresh(): void {
-  const now = read();
-  if (now === seen) return;
-  seen = now;
   for (const fn of [...listeners]) fn();
 }
 
 function attach(): void {
-  seen = read();
   if (typeof matchMedia === "function") {
     list = matchMedia(BOARD_QUERY);
     list.addEventListener("change", refresh);
@@ -53,6 +49,16 @@ export function subscribeBoardAvailable(fn: () => void): () => void {
 
 export function useBoardAvailable(): boolean {
   const [, set] = useState(0);
-  useEffect(() => subscribeBoardAvailable(() => set((n) => n + 1)), []);
-  return boardAvailable();
+  const now = boardAvailable();
+  const rendered = useRef(now);
+  rendered.current = now;
+  useEffect(() => {
+    const check = () => {
+      if (boardAvailable() !== rendered.current) set((n) => n + 1);
+    };
+    const off = subscribeBoardAvailable(check);
+    check(); // a change between the render and this subscription
+    return off;
+  }, []);
+  return now;
 }
