@@ -169,3 +169,31 @@ describe("loading a vault", () => {
     expect(Math.max(...reads)).toBeLessThanOrEqual(500);
   });
 });
+
+describe("notes store: bursts", () => {
+  it("lists every note of a burst even when the backend refuses more than 256 reads in flight", async () => {
+    class Busy extends MemoryBackend {
+      inFlight = 0;
+      override async read(id: string) {
+        if (this.inFlight >= 256) throw new StorageError("unavailable", "too many requests in flight");
+        this.inFlight++;
+        try {
+          await new Promise((r) => setTimeout(r, 1));
+          return await super.read(id);
+        } finally {
+          this.inFlight--;
+        }
+      }
+    }
+    await resetNotesForTests();
+    resetSettingsStoreForTests();
+    const b = new Busy();
+    await startNotes(b);
+    const ids = await Promise.all(
+      Array.from({ length: 600 }, (_, i) =>
+        b.create(createNoteText({ id: ulid(), created: "2026-01-01T00:00:00Z" }, `n${i}`)).then((s) => s.id),
+      ),
+    );
+    await vi.waitFor(() => expect(visibleNotes().length).toBe(ids.length), { timeout: 10_000 });
+  });
+});

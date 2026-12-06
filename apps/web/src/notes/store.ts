@@ -213,11 +213,30 @@ export function setSort(sort: NoteSort): void {
 
 // ---- index maintenance ----
 
+// A burst of changes made by another program reports one event per note. Reading them all at once would exceed what
+// a backend accepts in flight (the desktop sidecar answers "busy" past 256 and those notes would never show), so
+// reads for the index wait for a free slot.
+const MAX_INDEX_READS = 32;
+let activeReads = 0;
+const readWaiters: (() => void)[] = [];
+
+async function withReadSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeReads >= MAX_INDEX_READS) await new Promise<void>((resolve) => readWaiters.push(resolve));
+  else activeReads++;
+  try {
+    return await fn();
+  } finally {
+    const next = readWaiters.shift();
+    if (next) next(); // the slot passes straight on
+    else activeReads--;
+  }
+}
+
 async function loadOne(id: string): Promise<void> {
   const b = backend;
   if (!b) return;
   try {
-    const rec = await b.read(id);
+    const rec = await withReadSlot(() => b.read(id));
     const indexed = indexText(entryFromSummary(rec), rec.text);
     entries.set(rec.id, indexed.entry);
     feedLinks(indexed.entry, indexed.links, indexed.embeds);
@@ -368,6 +387,8 @@ export async function resetNotesForTests(): Promise<void> {
   entries = new Map();
   resetLinks();
   inflight.clear();
+  readWaiters.length = 0;
+  activeReads = 0;
   bulkDepth = 0;
   bulkDirty = false;
   startPromise = null;

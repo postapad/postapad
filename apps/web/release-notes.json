@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.87.0",
+    "date": "2026-12-06",
+    "en": "Desktop app: when another program adds hundreds of notes at once, every one of them now shows up in the list (some used to be missed until a restart).",
+    "ko": "데스크톱 앱: 다른 프로그램이 한꺼번에 수백 개의 노트를 추가해도 모두 목록에 표시됩니다(일부가 재시작 전까지 누락되던 문제를 고쳤습니다)."
+  },
+  {
     "version": "0.86.0",
     "date": "2026-12-06",
     "en": "Desktop app: trashing and restoring a note you just edited no longer creates extra \"Recovered\" copies, and Export note / Export all now use the system save dialog.",
