@@ -6,12 +6,16 @@
 #![allow(clippy::missing_errors_doc)]
 
 pub mod api;
+mod blobs;
 pub mod confine;
 pub mod folder;
 pub mod sha256;
 pub mod watch;
 
+#[cfg(test)]
+mod attachment_tests;
 mod fsops;
+mod revisions;
 mod scan;
 #[cfg(test)]
 mod tests;

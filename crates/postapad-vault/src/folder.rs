@@ -32,6 +32,7 @@ use crate::scan::{
 };
 use crate::watch::watched_path;
 use crate::sha256::sha256;
+use crate::{blobs, revisions};
 
 /// How to open a vault folder.
 #[derive(Debug, Clone, Copy, Default)]
@@ -53,23 +54,23 @@ pub enum OpenError {
 const VAULT_FILE_NAMES: [&str; 1] = ["labels.json"];
 
 pub struct FolderVault {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     info: VaultInfo,
     naming: FilenameStrategy,
     rename_on_title: bool,
-    notes: HashMap<String, Entry>,
+    pub(crate) notes: HashMap<String, Entry>,
     foreign: Vec<ForeignFile>,
     groups: Vec<String>,
     _lock: Option<File>,
 }
 
-struct DirItem {
-    name: String,
-    is_dir: bool,
-    is_link: bool,
+pub(crate) struct DirItem {
+    pub(crate) name: String,
+    pub(crate) is_dir: bool,
+    pub(crate) is_link: bool,
 }
 
-fn list_dir(dir: &Path) -> VResult<Vec<DirItem>> {
+pub(crate) fn list_dir(dir: &Path) -> VResult<Vec<DirItem>> {
     let mut out = Vec::new();
     for item in fs::read_dir(dir).map_err(|e| map_io(&e))?.flatten() {
         let Ok(name) = item.file_name().into_string() else {
@@ -89,7 +90,7 @@ fn names_of(items: &[DirItem]) -> Vec<String> {
     items.iter().map(|i| i.name.clone()).collect()
 }
 
-fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
@@ -120,7 +121,7 @@ fn walk_groups(root: &Path) -> VResult<Vec<String>> {
     Ok(out)
 }
 
-fn summary_of(e: &Entry) -> NoteSummary {
+pub(crate) fn summary_of(e: &Entry) -> NoteSummary {
     NoteSummary {
         id: e.id.clone(),
         rev: e.rev.clone(),
@@ -137,7 +138,7 @@ fn summary_of(e: &Entry) -> NoteSummary {
     }
 }
 
-fn normalize_id(id: &str) -> VResult<String> {
+pub(crate) fn normalize_id(id: &str) -> VResult<String> {
     if is_ulid(id) {
         Ok(id.to_uppercase())
     } else {
@@ -152,7 +153,7 @@ fn is_in_group(group: &str, root: &str) -> bool {
             && group.as_bytes()[root.len()] == b'/')
 }
 
-fn mtime_of(path: &Path) -> i64 {
+pub(crate) fn mtime_of(path: &Path) -> i64 {
     fs::metadata(path)
         .ok()
         .and_then(|m| m.modified().ok())
@@ -229,10 +230,10 @@ impl FolderVault {
                 persistent: true,
                 folders: true,
                 file_names: true,
-                blobs: false,
+                blobs: true,
                 external_changes: true,
                 vault_files: true,
-                revisions: false,
+                revisions: true,
                 text_search: false,
                 foreign_files: true,
             },
@@ -259,7 +260,7 @@ impl FolderVault {
         self.groups = s.groups;
     }
 
-    fn writable(&self) -> VResult<()> {
+    pub(crate) fn writable(&self) -> VResult<()> {
         if self.info.read_only {
             Err(
                 VaultError::new(ErrorCode::ReadOnly, "The vault is read-only.")
@@ -275,18 +276,18 @@ impl FolderVault {
         safe_path(&self.root, &segs)
     }
 
-    fn entry(&self, id: &str) -> VResult<&Entry> {
+    pub(crate) fn entry(&self, id: &str) -> VResult<&Entry> {
         let id = normalize_id(id)?;
         self.notes
             .get(&id)
             .ok_or_else(|| not_found("No such note."))
     }
 
-    fn entry_path(&self, e: &Entry) -> VResult<PathBuf> {
+    pub(crate) fn entry_path(&self, e: &Entry) -> VResult<PathBuf> {
         self.abs(&e.rel_path())
     }
 
-    fn check_expected(e: &Entry, expected: Option<&Rev>) -> VResult<()> {
+    pub(crate) fn check_expected(e: &Entry, expected: Option<&Rev>) -> VResult<()> {
         match expected {
             Some(r) if *r != e.rev => Err(VaultError::conflict(Some(e.rev.clone()))),
             _ => Ok(()),
@@ -294,7 +295,7 @@ impl FolderVault {
     }
 
     /// Re-reads the note's file; when it differs from the cache, reconciles the whole vault.
-    fn sync_note(&mut self, ev: &mut Events, id: &str) -> VResult<()> {
+    pub(crate) fn sync_note(&mut self, ev: &mut Events, id: &str) -> VResult<()> {
         let Some(e) = self.notes.get(id) else {
             return Ok(());
         };
@@ -706,10 +707,6 @@ fn recover_tmp(root: &Path) {
     for f in files {
         let _ = rename_new(&tmp.join(&f.name), &dest.join(&f.name));
     }
-}
-
-fn unsupported() -> VaultError {
-    VaultError::new(ErrorCode::Unsupported, "Not supported by this vault yet.")
 }
 
 fn vault_file_record(name: &str, path: &Path, bytes: &[u8]) -> VaultFileRecord {
@@ -1202,29 +1199,29 @@ impl Vault for FolderVault {
 
     fn put_blob(
         &mut self,
-        _: &mut Events,
-        _: &str,
-        _: &str,
-        _: &[u8],
-        _: &str,
+        ev: &mut Events,
+        note: &str,
+        name: &str,
+        bytes: &[u8],
+        media_type: &str,
     ) -> VResult<BlobInfo> {
-        Err(unsupported())
+        blobs::put_blob(self, ev, note, name, bytes, media_type)
     }
 
-    fn get_blob(&mut self, _: &str, _: &str) -> VResult<Vec<u8>> {
-        Err(unsupported())
+    fn get_blob(&mut self, note: &str, name: &str) -> VResult<Vec<u8>> {
+        blobs::get_blob(self, note, name)
     }
 
-    fn list_blobs(&mut self, _: &str, _: bool) -> VResult<Vec<BlobInfo>> {
-        Err(unsupported())
+    fn list_blobs(&mut self, note: &str, include_trashed: bool) -> VResult<Vec<BlobInfo>> {
+        blobs::list_blobs(self, note, include_trashed)
     }
 
-    fn trash_blob(&mut self, _: &mut Events, _: &str, _: &str) -> VResult<BlobInfo> {
-        Err(unsupported())
+    fn trash_blob(&mut self, ev: &mut Events, note: &str, name: &str) -> VResult<BlobInfo> {
+        blobs::set_trashed(self, ev, note, name, true)
     }
 
-    fn restore_blob(&mut self, _: &mut Events, _: &str, _: &str) -> VResult<BlobInfo> {
-        Err(unsupported())
+    fn restore_blob(&mut self, ev: &mut Events, note: &str, name: &str) -> VResult<BlobInfo> {
+        blobs::set_trashed(self, ev, note, name, false)
     }
 
     fn read_vault_file(&mut self, name: &str) -> VResult<VaultFileRecord> {
@@ -1291,33 +1288,33 @@ impl Vault for FolderVault {
         Ok(rec)
     }
 
-    fn list_revisions(&mut self, _: &str) -> VResult<RevisionHistory> {
-        Err(unsupported())
+    fn list_revisions(&mut self, note: &str) -> VResult<RevisionHistory> {
+        revisions::list_revisions(self, note)
     }
 
-    fn read_revision(&mut self, _: &str, _: &str) -> VResult<RevisionRecord> {
-        Err(unsupported())
+    fn read_revision(&mut self, note: &str, revision: &str) -> VResult<RevisionRecord> {
+        revisions::read_revision(self, note, revision)
     }
 
     fn save_revision(
         &mut self,
-        _: &mut Events,
-        _: &str,
-        _: SaveReason,
-        _: Option<&RetentionPolicy>,
+        ev: &mut Events,
+        note: &str,
+        reason: SaveReason,
+        retention: Option<&RetentionPolicy>,
     ) -> VResult<SaveRevisionResult> {
-        Err(unsupported())
+        revisions::save_revision(self, ev, note, reason, retention)
     }
 
     fn restore_revision(
         &mut self,
-        _: &mut Events,
-        _: &str,
-        _: &str,
-        _: &Rev,
-        _: Option<&RetentionPolicy>,
+        ev: &mut Events,
+        note: &str,
+        revision: &str,
+        expected: &Rev,
+        retention: Option<&RetentionPolicy>,
     ) -> VResult<RestoreRevisionResult> {
-        Err(unsupported())
+        revisions::restore_revision(self, ev, note, revision, expected, retention)
     }
 
     fn list_foreign(&mut self, cancel: &CancelFlag) -> VResult<Vec<ForeignFile>> {

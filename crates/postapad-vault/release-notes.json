@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.2",
+    "date": "2026-12-06",
+    "en": "Folder vault: attachments (with trash and restore) and note revisions with retention pruning. No visible change in the app yet.",
+    "ko": "폴더 보관함: 첨부 파일(휴지통·복원 포함)과 보존 규칙에 따라 정리되는 노트 리비전을 지원합니다. 앱에서 보이는 변화는 아직 없습니다."
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-06",
     "en": "Folder vault: watches the folder for edits made by other programs, reports exactly which files changed, and compares file contents so an edit that keeps the same size and timestamp is still seen. No visible change in the app yet.",
