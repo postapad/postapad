@@ -46,6 +46,7 @@ import { startPwa } from "./pwa";
 import { getPlatform } from "./platform";
 import { ensureVault, showVaultOpenFailure, startDesktopUi } from "./desktop";
 import { startTitleBarSync } from "./desktop/title-bar";
+import { listenForPrepare, reportBooted } from "./desktop/update";
 import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "./update";
 import { flushLabels } from "./labels/store";
 import { setMirrorScope } from "./storage/mirror-scope";
@@ -65,6 +66,8 @@ const platform = getPlatform();
 if (platform.hasPwa) startPwa();
 // Every window of the desktop app (main, note, viewer): caption-button colours and the title-bar overlay layout.
 if (platform.desktop) startTitleBarSync(platform.desktop);
+// Desktop: answer the shell's "save before the web layer switches" request from the first moment.
+if (platform.desktop) listenForPrepare(platform.desktop);
 
 // The desktop app has several vault folders but one localStorage: the unsaved-work mirrors are keyed by vault, and the
 // vault is known before anything reads them.
@@ -151,6 +154,7 @@ function startMain(): void {
     installGlide();
 
     render(<Shell />, document.getElementById("app")!);
+    reportBooted(platform.desktop); // the shell is on screen; vault data is not needed for this
     installTestHooks(started);
   } catch (err) {
     showStartFailure(err);

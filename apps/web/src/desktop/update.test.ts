@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { UpdateState as ShellUpdateState } from "@postapad/core";
+import type { UpdateState as ShellUpdateState, WebLayerState } from "@postapad/core";
 import type { DesktopApi } from "../platform";
-import { fakeDesktop } from "./fake-api";
-import { loadDesktopRelease, START_CHECKED_KEY, startDesktopUpdates } from "./update";
+import { fakeDesktop, IDLE_WEB_STATE } from "./fake-api";
+import { registerBeforeReload } from "../update/check";
+import {
+  listenForPrepare,
+  loadDesktopRelease,
+  reportBootFailed,
+  reportBooted,
+  START_CHECKED_KEY,
+  startDesktopUpdates,
+} from "./update";
 import { getUpdateActions, getUpdateState, setUpdateState } from "../update/state";
 
 function memoryStore(): Storage {
@@ -160,5 +168,70 @@ describe("desktop installer updates", () => {
       current: "0.94.0",
       currentMeta: { commit: "abcdef0123456", built: "2026-12-06T10:00:00Z", size: 4096 },
     });
+  });
+});
+
+describe("desktop web layer", () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("an old shell without webLayer behaves as before", async () => {
+    setUpdateState({ webLayer: null });
+    const f = fakeDesktop({ webLayer: false });
+    reportBooted(f.api);
+    listenForPrepare(f.api)();
+    startDesktopUpdates(f.api, { checkOnStart: false, session: memoryStore() });
+    await tick();
+    expect(f.webCalls).toEqual([]);
+    expect(getUpdateState().webLayer).toBeNull();
+    expect(getUpdateActions()?.web).toBeUndefined();
+  });
+
+  it("shows the shell's state and drives the buttons", async () => {
+    const f = fakeDesktop();
+    setUpdateState({ webLayer: null });
+    startDesktopUpdates(f.api, { checkOnStart: false, session: memoryStore() });
+    await tick();
+    expect(getUpdateState().webLayer?.state).toBe("idle");
+    f.setWebState({ state: "ready", running: IDLE_WEB_STATE.running, version: "1.1.0" });
+    expect(getUpdateState().webLayer?.state).toBe("ready");
+    const web = getUpdateActions()?.web;
+    await web?.download();
+    await web?.reload();
+    await web?.reloadAnyway();
+    await web?.cancel();
+    expect(f.webCalls).toEqual(["download", "apply", "applyAnyway", "cancel"]);
+    f.setWebState({ state: "bogus" } as unknown as WebLayerState);
+    expect(getUpdateState().webLayer?.state).toBe("ready"); // malformed push ignored
+  });
+
+  it("prepare flushes every writer, then answers with the token", async () => {
+    const f = fakeDesktop();
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const off = registerBeforeReload(
+      () =>
+        new Promise<void>((resolve) => {
+          release = () => {
+            order.push("flushed");
+            resolve();
+          };
+        }),
+    );
+    listenForPrepare(f.api);
+    f.prepare("0123456789abcdef");
+    await sleep(5);
+    expect(f.webCalls).toEqual([]); // the slow writer has not finished
+    release();
+    await sleep(5);
+    expect(order).toEqual(["flushed"]);
+    expect(f.webCalls).toEqual(["prepared:0123456789abcdef"]);
+    off();
+  });
+
+  it("booted and bootFailed carry the running layer id", async () => {
+    const f = fakeDesktop();
+    reportBootFailed(f.api);
+    await tick();
+    expect(f.webCalls).toEqual(["bootFailed:null"]);
   });
 });

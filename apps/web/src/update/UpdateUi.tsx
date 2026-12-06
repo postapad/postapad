@@ -3,8 +3,15 @@ import { useEffect, useRef } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
 import { Icon } from "../icons/Icon";
 import { applyUpdate, checkAll, closeUpdateDialog, openUpdateDialog } from "./check";
-import { scheduleText, shellModel, webModel, type Tone } from "./rows";
-import { getUpdateActions, useUpdateState, type UpdatePhase } from "./state";
+import {
+  scheduleText,
+  shellModel,
+  webBadgeText,
+  webModel,
+  type Tone,
+  type WebAction,
+} from "./rows";
+import { dismissRollback, getUpdateActions, useUpdateState, type UpdatePhase } from "./state";
 import "./update.css";
 
 /** "Update available" button in the menubar; absent while there is nothing to apply. */
@@ -12,7 +19,9 @@ export function UpdateBadge() {
   useLang();
   const s = useUpdateState();
   const shellAvailable = s.shell?.phase === "available";
-  if (s.phase !== "available" && s.phase !== "applying" && !shellAvailable) return null;
+  const layerText = webBadgeText(s.webLayer);
+  if (s.phase !== "available" && s.phase !== "applying" && !shellAvailable && !layerText)
+    return null;
   return (
     <button
       type="button"
@@ -20,7 +29,7 @@ export function UpdateBadge() {
       data-testid="update-badge"
       onClick={openUpdateDialog}
     >
-      {t("update.badge", "Update available")}
+      {layerText ?? t("update.badge", "Update available")}
     </button>
   );
 }
@@ -71,10 +80,73 @@ export function UpdateDialog() {
   const web = webModel(s);
   const shell = s.shell;
   const shellView = shell ? shellModel(shell) : null;
-  const available = s.phase === "available" || s.phase === "applying";
-  const busy = s.phase === "checking" || s.phase === "downloading" || s.phase === "applying";
+  const layer = shell ? (s.webLayer ?? null) : null;
+  const layerState = layer?.state;
+  const available = !layer && (s.phase === "available" || s.phase === "applying");
+  const busy = layer
+    ? layerState === "checking" || layerState === "downloading" || layerState === "applying"
+    : s.phase === "checking" || s.phase === "downloading" || s.phase === "applying";
   const shellBusy = shell?.phase === "checking";
   const actions = getUpdateActions();
+  const webButton = (a: WebAction) => {
+    const w = actions?.web;
+    switch (a) {
+      case "download":
+        return (
+          <button
+            type="button"
+            class="btn btn--primary"
+            data-testid="update-web-download"
+            onClick={() => void w?.download()}
+          >
+            {t("update.download", "Download")}
+          </button>
+        );
+      case "cancel":
+        return (
+          <button type="button" data-testid="update-web-cancel" onClick={() => void w?.cancel()}>
+            {t("dialog.cancel", "Cancel")}
+          </button>
+        );
+      case "reload":
+        return (
+          <button
+            type="button"
+            class="btn btn--primary"
+            data-testid="update-web-reload"
+            onClick={() => void w?.reload()}
+          >
+            {t("update.reload", "Reload now")}
+          </button>
+        );
+      case "reloadAnyway":
+        return (
+          <button
+            type="button"
+            data-testid="update-web-reload-anyway"
+            onClick={() => void w?.reloadAnyway()}
+          >
+            {t("update.desktopWeb.reloadAnyway", "Reload anyway")}
+          </button>
+        );
+      case "retry":
+        return (
+          <button
+            type="button"
+            data-testid="update-web-retry"
+            onClick={() => void actions?.check()}
+          >
+            {t("update.desktopWeb.retry", "Retry")}
+          </button>
+        );
+      default:
+        return (
+          <button type="button" data-testid="update-web-rolledback-ok" onClick={dismissRollback}>
+            {t("update.desktopWeb.ok", "OK")}
+          </button>
+        );
+    }
+  };
   return (
     <dialog
       ref={ref}
@@ -96,6 +168,14 @@ export function UpdateDialog() {
               <Icon name="close" />
             </button>
           </div>
+          {layer && (
+            <h3 data-testid="update-web-title">{t("update.desktopWeb.title", "App content")}</h3>
+          )}
+          {web.banner && (
+            <p class="update-line update-line--info" data-testid="update-web-rolledback">
+              {web.banner}
+            </p>
+          )}
           <p class={`update-line update-line--${web.status.tone}`} data-testid="update-status">
             {web.status.tone === "ok" && <Icon name="check" size="sm" />}
             {web.status.text}
@@ -128,6 +208,16 @@ export function UpdateDialog() {
               </div>
             ))}
           </dl>
+          {layer && web.notes && web.notes.length > 0 && (
+            <Notes>
+              {web.notes.map((n) => (
+                <section key={n.version}>
+                  <h4>{n.version}</h4>
+                  <p>{lang === "ko" ? n.ko : n.en}</p>
+                </section>
+              ))}
+            </Notes>
+          )}
           {available && s.notes.length > 0 && (
             <Notes>
               {s.notes.map((n) => (
@@ -232,6 +322,7 @@ export function UpdateDialog() {
               >
                 <Icon name="restore" size="sm" /> {t("cmd.help.checkUpdates", "Check for updates")}
               </button>
+              {web.actions?.map((a) => webButton(a))}
               {available && (
                 <button
                   type="button"

@@ -1,5 +1,6 @@
 // Update state shared by the menubar badge, the dialog and the Help command. The service worker side lives in
 // check.ts; this file is only the store.
+import type { WebLayerState } from "@postapad/core";
 import { useEffect, useState } from "preact/hooks";
 import type { ReleaseNote } from "./notes";
 
@@ -50,6 +51,10 @@ export interface UpdateState {
   dialogOpen: boolean;
   /** Set only in the desktop app. */
   shell: ShellUpdate | null;
+  /** Desktop app whose shell updates its web layer itself: the last state it reported (absent on old shells). */
+  webLayer?: WebLayerState | null;
+  /** `from>to` of the roll-back notice the user already dismissed. */
+  rollbackSeen?: string;
 }
 
 let state: UpdateState = {
@@ -62,6 +67,8 @@ let state: UpdateState = {
   lastChecked: null,
   dialogOpen: false,
   shell: null,
+  webLayer: null,
+  rollbackSeen: "",
 };
 const listeners = new Set<() => void>();
 
@@ -101,6 +108,13 @@ export interface UpdateActions {
   check(): Promise<void>;
   /** "Download installer": opens the Release page. */
   apply(): Promise<void>;
+  /** Web layer of the desktop app (shells with `webLayer` only). */
+  web?: {
+    download(): Promise<void>;
+    cancel(): Promise<void>;
+    reload(): Promise<void>;
+    reloadAnyway(): Promise<void>;
+  };
 }
 
 let actions: UpdateActions | null = null;
@@ -110,3 +124,10 @@ export function setUpdateActions(a: UpdateActions): void {
 }
 
 export const getUpdateActions = (): UpdateActions | null => actions;
+
+/** The user pressed OK on the roll-back notice: it is not shown again for this pair of versions. */
+export function dismissRollback(): void {
+  const w = state.webLayer;
+  if (!w?.rolledBack) return;
+  setUpdateState({ rollbackSeen: `${w.rolledBack.from}>${w.rolledBack.to}` });
+}
