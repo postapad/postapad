@@ -1,0 +1,75 @@
+// Copies the built web app (apps/web/dist) into dist/web and writes files.json, the list of every path the
+// app:// handler may serve. Not copied: sw.js (no service worker in the desktop app), CNAME, source maps.
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const source = join(here, "..", "..", "web", "dist");
+const target = join(here, "..", "dist", "web");
+const SKIP = new Set(["sw.js", "CNAME"]);
+const KNOWN = new Set([
+  "html",
+  "js",
+  "mjs",
+  "css",
+  "json",
+  "webmanifest",
+  "wasm",
+  "png",
+  "jpg",
+  "gif",
+  "webp",
+  "svg",
+  "ico",
+  "woff2",
+  "woff",
+  "ttf",
+  "otf",
+  "txt",
+]);
+
+if (!existsSync(join(source, "index.html"))) {
+  console.error("apps/web/dist is missing: run `npm run build -w @postapad/web` first.");
+  process.exit(1);
+}
+rmSync(target, { recursive: true, force: true });
+mkdirSync(target, { recursive: true });
+
+const files = [];
+function walk(dir) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      walk(full);
+      continue;
+    }
+    const rel = relative(source, full).split(sep).join("/");
+    if (SKIP.has(rel) || rel.endsWith(".map")) continue;
+    const ext = rel.slice(rel.lastIndexOf(".") + 1).toLowerCase();
+    if (!KNOWN.has(ext)) {
+      console.error(`Unknown extension in the web build: ${rel}`);
+      process.exit(1);
+    }
+    mkdirSync(dirname(join(target, rel)), { recursive: true });
+    cpSync(full, join(target, rel));
+    files.push({
+      path: rel,
+      sha256: createHash("sha256").update(readFileSync(full)).digest("hex"),
+    });
+  }
+}
+walk(source);
+files.sort((a, b) => a.path.localeCompare(b.path));
+writeFileSync(join(target, "files.json"), JSON.stringify(files));
+console.log(`web: ${files.length} files`);

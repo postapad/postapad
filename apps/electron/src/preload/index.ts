@@ -1,2 +1,86 @@
-// Preload script entry. The narrow API exposed to the renderer is added by the shell task.
-export {};
+// Preload: exposes the narrow, frozen `window.postapadDesktop`. No ipcRenderer, Node module or Electron
+// object reaches the page; each member calls one fixed channel and copies its arguments into fresh plain values.
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import {
+  CHANNELS,
+  DESKTOP_GLOBAL,
+  type BackendRequest,
+  type DesktopOs,
+  type PostapadDesktop,
+  type SaveKind,
+  type Unsubscribe,
+} from "../shared/desktop-api";
+
+const boot = ipcRenderer.sendSync(CHANNELS.boot) as { shellApi: number; os: DesktopOs } | null;
+
+/** One internal listener per channel, fanned out to page callbacks that receive only the payload. */
+function listener<T>(channel: string): (cb: (payload: T) => void) => Unsubscribe {
+  const callbacks = new Set<(payload: T) => void>();
+  let attached = false;
+  const onEvent = (_e: IpcRendererEvent, payload: T): void => {
+    for (const cb of [...callbacks]) cb(payload);
+  };
+  return (cb) => {
+    if (typeof cb !== "function") throw new TypeError("callback required");
+    callbacks.add(cb);
+    if (!attached) {
+      ipcRenderer.on(channel, onEvent);
+      attached = true;
+    }
+    return () => {
+      callbacks.delete(cb);
+    };
+  };
+}
+
+const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
+  ipcRenderer.invoke(channel, ...args) as Promise<T>;
+
+const api: PostapadDesktop = {
+  shellApi: boot?.shellApi ?? 0,
+  os: boot?.os ?? "linux",
+  info: () => invoke(CHANNELS.info),
+  vault: {
+    current: () => invoke(CHANNELS.vaultCurrent),
+    recent: () => invoke(CHANNELS.vaultRecent),
+    choose: () => invoke(CHANNELS.vaultChoose),
+    openDefault: () => invoke(CHANNELS.vaultDefault),
+    open: (id) => invoke(CHANNELS.vaultOpen, String(id)),
+    forget: (id) => invoke(CHANNELS.vaultForget, String(id)),
+    reveal: (noteId) =>
+      noteId === undefined
+        ? invoke(CHANNELS.vaultReveal)
+        : invoke(CHANNELS.vaultReveal, String(noteId)),
+    onChanged: listener(CHANNELS.vaultChanged),
+  },
+  backend: {
+    open: () => invoke(CHANNELS.scOpen),
+    request: (req: BackendRequest) => {
+      ipcRenderer.send(CHANNELS.scReq, {
+        id: Number(req.id),
+        method: String(req.method),
+        params: req.params,
+      });
+    },
+    onFrame: listener(CHANNELS.scFrame),
+    close: () => invoke(CHANNELS.scClose),
+  },
+  openExternal: (url) => invoke(CHANNELS.openExternal, String(url)),
+  saveFile: (opts) =>
+    invoke(CHANNELS.saveFile, {
+      suggestedName: String(opts.suggestedName),
+      bytes: opts.bytes,
+      kind: String(opts.kind) as SaveKind,
+    }),
+  files: { onOpen: listener(CHANNELS.filesOpen) },
+  update: {
+    check: () => invoke(CHANNELS.updateCheck),
+    download: () => invoke(CHANNELS.updateDownload),
+    install: () => invoke(CHANNELS.updateInstall),
+    onState: listener(CHANNELS.updateState),
+  },
+};
+
+// Freezing the objects here freezes the copies; contextBridge hands the page a frozen proxy.
+for (const o of [api.vault, api.backend, api.files, api.update, api]) Object.freeze(o);
+contextBridge.exposeInMainWorld(DESKTOP_GLOBAL, api);

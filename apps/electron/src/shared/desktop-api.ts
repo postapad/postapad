@@ -1,0 +1,118 @@
+// Types of `window.postapadDesktop` (types only, no DOM/Node/Electron imports). Mirrors the desktop shell spec;
+// it moves to packages/core/src/platform once that package exposes the shared definition.
+
+export const DESKTOP_GLOBAL = "postapadDesktop";
+/** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
+export const SHELL_API = 1;
+
+export type Unsubscribe = () => void;
+export type DesktopOs = "windows" | "macos" | "linux";
+
+export interface DesktopInfo {
+  readonly shell: string;
+  readonly web: string;
+  readonly sidecar: string | null;
+  readonly sidecarApi: number | null;
+  readonly electron: string;
+  readonly os: DesktopOs;
+  readonly arch: string;
+}
+
+/** A vault as the renderer sees it: never a path. */
+export interface VaultRef {
+  readonly id: string;
+  readonly name: string;
+  readonly available: boolean;
+}
+
+export interface BackendSession<Hello = unknown> {
+  readonly conn: number;
+  readonly epoch: number;
+  readonly hello: Hello;
+}
+
+export interface BackendRequest {
+  readonly id: number;
+  readonly method: string;
+  readonly params: unknown;
+}
+
+export type OpenedFile =
+  | { readonly kind: "note"; readonly noteId: string }
+  | { readonly kind: "external"; readonly name: string; readonly text: string }
+  | {
+      readonly kind: "unreadable";
+      readonly name: string;
+      readonly reason: "too-large" | "not-utf8" | "io";
+    };
+
+export type UpdateState =
+  | { readonly state: "idle" | "disabled" | "checking" | "none" }
+  | { readonly state: "available"; readonly version: string; readonly notesUrl: string }
+  | { readonly state: "downloading"; readonly percent: number }
+  | { readonly state: "ready"; readonly version: string }
+  | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
+
+export type SaveKind = "zip" | "md" | "pdf" | "json";
+
+export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
+  readonly shellApi: number;
+  readonly os: DesktopOs;
+  info(): Promise<DesktopInfo>;
+  readonly vault: {
+    current(): Promise<VaultRef | null>;
+    recent(): Promise<VaultRef[]>;
+    choose(): Promise<VaultRef | null>;
+    openDefault(): Promise<VaultRef>;
+    open(vaultId: string): Promise<VaultRef>;
+    forget(vaultId: string): Promise<void>;
+    reveal(noteId?: string): Promise<void>;
+    onChanged(cb: (vault: VaultRef | null) => void): Unsubscribe;
+  };
+  readonly backend: {
+    open(): Promise<BackendSession<Hello>>;
+    request(req: BackendRequest): void;
+    onFrame(cb: (frame: Frame) => void): Unsubscribe;
+    close(): Promise<void>;
+  };
+  openExternal(url: string): Promise<boolean>;
+  saveFile(opts: {
+    suggestedName: string;
+    bytes: Uint8Array;
+    kind: SaveKind;
+  }): Promise<"saved" | "cancelled">;
+  readonly files: {
+    onOpen(cb: (files: OpenedFile[]) => void): Unsubscribe;
+  };
+  readonly update: {
+    check(): Promise<void>;
+    download(): Promise<void>;
+    install(): Promise<void>;
+    onState(cb: (state: UpdateState) => void): Unsubscribe;
+  };
+}
+
+/** Fixed channel names; preload and main both import this table. */
+export const CHANNELS = {
+  boot: "pp:boot",
+  info: "pp:info",
+  vaultCurrent: "pp:vault:current",
+  vaultRecent: "pp:vault:recent",
+  vaultChoose: "pp:vault:choose",
+  vaultDefault: "pp:vault:default",
+  vaultOpen: "pp:vault:open",
+  vaultForget: "pp:vault:forget",
+  vaultReveal: "pp:vault:reveal",
+  vaultChanged: "pp:vault:changed",
+  scOpen: "pp:sc:open",
+  scReq: "pp:sc:req",
+  scFrame: "pp:sc:frame",
+  scClose: "pp:sc:close",
+  openExternal: "pp:open-external",
+  saveFile: "pp:save-file",
+  filesOpen: "pp:files:open",
+  updateCheck: "pp:update:check",
+  updateDownload: "pp:update:download",
+  updateInstall: "pp:update:install",
+  updateState: "pp:update:state",
+} as const;

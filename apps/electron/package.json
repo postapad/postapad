@@ -5,10 +5,12 @@
   "license": "MIT",
   "main": "dist/main/index.cjs",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.e2e.json",
     "build:main": "esbuild src/main/index.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/main/index.cjs",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload/index.cjs",
-    "build": "npm run build:main && npm run build:preload"
+    "build": "npm run build:main && npm run build:preload",
+    "build:web": "node scripts/prepare-web.mjs",
+    "test:e2e:electron": "npm run build && npm run build:web && playwright test"
   },
   "devDependencies": {
     "electron": "45.6.1"

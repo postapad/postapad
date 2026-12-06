@@ -1,0 +1,181 @@
+// Pure decision functions for the shell's guards. No Electron imports: unit-tested on their own.
+import { EMBED_FRAME_ORIGINS } from "../../../web/csp";
+import { isAppOrigin } from "./routing";
+import type { SaveKind } from "../shared/desktop-api";
+
+export type WindowOpenDecision =
+  | { action: "allow-app-window"; kind: "note" | "attachment" }
+  | { action: "external"; url: string }
+  | { action: "deny" };
+
+/** Table of "new windows": app note/attachment windows, http(s)/mailto to the browser, everything else denied. */
+export function decideWindowOpen(url: string): WindowOpenDecision {
+  if (isAppOrigin(url)) {
+    try {
+      const u = new URL(url);
+      const view = u.searchParams.get("view");
+      if (u.pathname === "/" && (view === "note" || view === "attachment")) {
+        return { action: "allow-app-window", kind: view };
+      }
+    } catch {
+      /* fall through to deny */
+    }
+    return { action: "deny" };
+  }
+  const external = validateOpenExternal(url);
+  return external ? { action: "external", url: external } : { action: "deny" };
+}
+
+/** Top-frame navigation: only the app origin. */
+export function isNavigationAllowed(url: string): boolean {
+  return isAppOrigin(url);
+}
+
+/** Subframe navigation: the app origin or an https embed origin. */
+export function isFrameNavigationAllowed(url: string): boolean {
+  if (isAppOrigin(url)) return true;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (EMBED_FRAME_ORIGINS as readonly string[]).includes(u.origin);
+  } catch {
+    return false;
+  }
+}
+
+/** Scheme only, for logging (never the URL). */
+export function schemeOf(url: string): string {
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(url);
+  return m?.[1]?.toLowerCase() ?? "unknown";
+}
+
+const MAX_EXTERNAL_URL = 8 * 1024;
+
+/** Returns the URL when it may be handed to the OS, otherwise null. */
+export function validateOpenExternal(value: unknown): string | null {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_EXTERNAL_URL)
+    return null;
+  let u: URL;
+  try {
+    u = new URL(value);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:" && u.protocol !== "mailto:") return null;
+  if (u.username !== "" || u.password !== "") return null;
+  if (u.protocol !== "mailto:" && u.hostname === "") return null;
+  return value;
+}
+
+const ALLOWED_PERMISSIONS_APP = new Set(["clipboard-sanitized-write", "fullscreen"]);
+
+/** Permission requests: clipboard write and fullscreen for the app, fullscreen for embed origins, else deny. */
+export function isPermissionAllowed(permission: string, requestingUrl: string): boolean {
+  if (!ALLOWED_PERMISSIONS_APP.has(permission)) return false;
+  if (isAppOrigin(requestingUrl)) return true;
+  if (permission !== "fullscreen") return false;
+  try {
+    return (EMBED_FRAME_ORIGINS as readonly string[]).includes(new URL(requestingUrl).origin);
+  } catch {
+    return false;
+  }
+}
+
+const NETWORK_OK_SCHEMES = new Set(["app:", "blob:", "data:", "devtools:", "https:"]);
+
+/** Defence in depth on the default session: true means cancel the request. */
+export function shouldCancelRequest(req: {
+  url: string;
+  resourceType: string;
+  referrer: string;
+}): boolean {
+  let u: URL;
+  try {
+    u = new URL(req.url);
+  } catch {
+    return true;
+  }
+  if (!NETWORK_OK_SCHEMES.has(u.protocol)) return true;
+  if (u.protocol !== "https:") return false;
+  if (req.resourceType === "mainFrame") return true;
+  const embeds = EMBED_FRAME_ORIGINS as readonly string[];
+  if (req.resourceType === "subFrame") return !embeds.includes(u.origin);
+  // Resources of a player inside an embed frame: only while the request comes from an embed origin.
+  try {
+    return !embeds.includes(new URL(req.referrer).origin);
+  } catch {
+    return true;
+  }
+}
+
+/** Downloads: only blob:app://postapad/... or data: URLs. */
+export function isDownloadAllowed(url: string): boolean {
+  if (url.startsWith("data:")) return true;
+  return url.startsWith("blob:") && isAppOrigin(url.slice("blob:".length));
+}
+
+// ---- IPC argument validation -------------------------------------------------------------------------------
+
+const SAVE_KINDS: readonly SaveKind[] = ["zip", "md", "pdf", "json"];
+const MAX_SAVE_BYTES = 512 * 1024 * 1024;
+// eslint-disable-next-line no-control-regex -- rejecting control characters is the point
+const BAD_FILE_NAME = /[/\\:*?"<>|\u0000-\u001f\u007f]/;
+
+export interface SaveFileArgs {
+  suggestedName: string;
+  bytes: Uint8Array;
+  kind: SaveKind;
+}
+
+export function validateSaveFile(value: unknown): SaveFileArgs | null {
+  if (typeof value !== "object" || value === null) return null;
+  const o = value as Record<string, unknown>;
+  const keys = Object.keys(o);
+  if (keys.length !== 3 || !["suggestedName", "bytes", "kind"].every((k) => keys.includes(k)))
+    return null;
+  const { suggestedName, bytes, kind } = o;
+  if (typeof suggestedName !== "string" || suggestedName.length < 1 || suggestedName.length > 200)
+    return null;
+  if (BAD_FILE_NAME.test(suggestedName) || suggestedName === "." || suggestedName === "..")
+    return null;
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_SAVE_BYTES) return null;
+  if (typeof kind !== "string" || !(SAVE_KINDS as readonly string[]).includes(kind)) return null;
+  return { suggestedName, bytes, kind: kind as SaveKind };
+}
+
+export function validateVaultId(value: unknown): string | null {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;
+}
+
+/** ULID: 26 Crockford base32 characters, any case. */
+export function validateUlid(value: unknown): string | null {
+  return typeof value === "string" && /^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$/.test(value)
+    ? value
+    : null;
+}
+
+export interface BackendRequestEnvelope {
+  id: number;
+  method: string;
+  params: unknown;
+}
+
+/** Shape check only (exactly id, method, params; id a safe integer >= 1). Method and params are the sidecar layer's. */
+export function validateRequestEnvelope(value: unknown): BackendRequestEnvelope | null {
+  if (typeof value !== "object" || value === null) return null;
+  const o = value as Record<string, unknown>;
+  const keys = Object.keys(o);
+  if (keys.length !== 3 || !["id", "method", "params"].every((k) => keys.includes(k))) return null;
+  const { id, method, params } = o;
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) return null;
+  if (typeof method !== "string" || method.length === 0 || method.length > 64) return null;
+  return { id, method, params };
+}
+
+/** Sender check for every IPC handler: the top frame of a window main created, on the app origin. */
+export function isTrustedSender(s: {
+  senderUrl: string;
+  isTopFrame: boolean;
+  knownWindow: boolean;
+}): boolean {
+  return s.knownWindow && s.isTopFrame && isAppOrigin(s.senderUrl);
+}
