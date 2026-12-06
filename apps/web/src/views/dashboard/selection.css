@@ -73,3 +73,26 @@
   color: var(--text-muted);
   cursor: default;
 }
+
+/* Phone: coarse pointer and the compact dashboard (data-compact is set by Shell). */
+@media (pointer: coarse) {
+  .dash[data-compact="true"] .dash-col-select {
+    width: 44px;
+    min-height: 44px;
+  }
+  .dash[data-compact="true"] .dash-select-input {
+    width: 24px;
+    height: 24px;
+    padding: 10px;
+    box-sizing: content-box;
+  }
+  .dash[data-compact="true"] .dash-bulk {
+    inset-inline: max(var(--space-3), env(safe-area-inset-left));
+    bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+  .dash[data-compact="true"] .dash-bulk .btn,
+  .dash[data-compact="true"] .dash-bulk-item {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
