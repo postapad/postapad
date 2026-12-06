@@ -16,6 +16,14 @@
 :root[data-style="cubical"] .sidebar {
   background: transparent;
 }
+@media (max-width: 700px) {
+  /* The overlay sidebar needs a surface of its own: the wide-window sidebar is transparent on the chrome. */
+  :root[data-style="cubical"] .sidebar {
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
+  }
+}
 @media (min-width: 768px) {
   :root[data-style="cubical"] .shell-main {
     padding-bottom: 8px;
@@ -240,6 +248,47 @@
   box-shadow: var(--shadow-sm);
 }
 
+:root[data-style="cubical"] .viewbar {
+  border-bottom-color: var(--border);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+:root[data-style="cubical"] .viewbar-tabs {
+  padding: 3px;
+  background: var(--surface-3);
+  border-radius: var(--radius-lg);
+}
+:root[data-style="cubical"] .viewbar .view-tab {
+  min-height: calc(var(--control-h-sm) - 6px);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .viewbar .view-tab:hover {
+  background: transparent;
+  color: var(--text);
+}
+:root[data-style="cubical"] .viewbar .view-tab[aria-selected="true"],
+:root[data-style="cubical"] .viewbar .view-tab[data-active="true"] {
+  font-weight: var(--fw-medium);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+:root[data-style="cubical"] .viewbar-menu {
+  background: var(--menu-bg);
+  color: var(--menu-fg);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+:root[data-style="cubical"] .view-tab:focus:not(:focus-visible) {
+  outline: none;
+}
+:root[data-style="cubical"] .view-tab:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus),
+    0 0 0 4px color-mix(in srgb, var(--focus) 40%, transparent);
+}
+
 /* ---- Sidebar rows ---- */
 :root[data-style="cubical"] .note-row {
   left: 8px;
@@ -247,11 +296,18 @@
   border-left: 0;
   border-radius: var(--radius-md);
 }
-:root[data-style="cubical"] .note-row:hover {
+:root[data-style="cubical"] .note-row:hover,
+:root[data-style="cubical"] .note-row:focus-within {
   background: var(--hover);
 }
 :root[data-style="cubical"] .note-row[data-selected] {
   background: var(--active);
+}
+:root[data-style="cubical"] .note-actions .btn--icon {
+  width: 22px;
+  min-width: 22px;
+  height: 24px;
+  min-height: 24px;
 }
 :root[data-style="cubical"] .group-section {
   padding: 0 8px var(--space-2);

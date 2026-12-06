@@ -199,12 +199,6 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
         )}
       </p>,
     );
-  else if (st.readOnly === "none-selected" && session.writable)
-    out.push(
-      <p key="none" class="editor-banner" role="status" data-testid="banner-none">
-        {t("editor.noNote", "Select a note or create a new one to start writing.")}
-      </p>,
-    );
   if (st.saveFailed)
     out.push(
       <p

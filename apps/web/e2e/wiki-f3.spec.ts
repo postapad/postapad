@@ -262,6 +262,6 @@ test.describe("recent changes view", () => {
     await newNote(page, "# Only note\n");
     await page.getByTestId("open-recent").click();
     await expect(page.getByTestId("recent-view")).toBeVisible();
-    await expect(page.getByTestId("views-tab-recent")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("open-recent")).toHaveAttribute("aria-selected", "true");
   });
 });

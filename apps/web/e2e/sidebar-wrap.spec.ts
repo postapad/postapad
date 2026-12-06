@@ -24,7 +24,7 @@ for (const style of ["classic", "cubical"] as const) {
     const buttons = page.locator(
       ".sidebar-views .view-tab, .views-nav .view-tab, .pinned-filter, .sidebar-head .view-tab",
     );
-    expect(await buttons.count()).toBeGreaterThan(8);
+    expect(await buttons.count()).toBeGreaterThan(4);
     const bad = await buttons.evaluateAll((els) =>
       els
         .map((el) => {

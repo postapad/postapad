@@ -13,6 +13,7 @@ import { OutlinePanel } from "../panels/outline";
 import { PropertiesPanel } from "../properties";
 import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
+import { ViewBar } from "./ViewBar";
 import { CommandPalette } from "./CommandPalette";
 import { LabelsDialog } from "../labels";
 import { ToastHost } from "./toast";
@@ -26,6 +27,8 @@ import { ReopenBar } from "../windows/ReopenBar";
 import "../windows/windows.css";
 
 const STEP = 16;
+/** Keep in sync with the narrow-window breakpoint in shell.css. */
+const narrowWindow = () => window.matchMedia("(max-width: 700px)").matches;
 
 export function Shell() {
   useLang();
@@ -67,6 +70,11 @@ export function Shell() {
     setSettings({ sidebarWidth: clampSidebarWidth(next) });
   };
 
+  // In a narrow window the sidebar is an overlay: opening a note (or pressing Esc inside it) puts it away.
+  const closeOverlay = () => {
+    if (narrowWindow() && getSettings().sidebarVisible) setSettings({ sidebarVisible: false });
+  };
+
   return (
     <div class="shell" style={{ "--sidebar-w": `${width}px` }}>
       <header class="shell-top">
@@ -80,6 +88,12 @@ export function Shell() {
               class="sidebar"
               data-testid="sidebar"
               aria-label={t("shell.sidebar.label", "Notes")}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest(".note-open")) closeOverlay();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !e.defaultPrevented) closeOverlay();
+              }}
             >
               <Sidebar />
             </aside>
@@ -102,9 +116,12 @@ export function Shell() {
           </>
         )}
         <main class="editor-pane" data-testid="editor-pane">
-          <EditorPane />
-          <ViewsPane />
-          <BoardPane />
+          <ViewBar />
+          <div class="editor-stage">
+            <EditorPane />
+            <ViewsPane />
+            <BoardPane />
+          </div>
         </main>
         <PropertiesPanel />
         <OutlinePanel />

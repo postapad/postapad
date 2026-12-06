@@ -26,6 +26,7 @@ body {
 .sidebar {
   flex: none;
   width: var(--sidebar-w, 260px);
+  max-width: 60vw; /* a wide sidebar never takes the whole editor in a mid-size window */
   overflow: auto;
   background: var(--surface-2);
 }
@@ -100,10 +101,16 @@ body {
   background: var(--hover);
 }
 .sidebar-sort {
+  flex: none;
+  max-width: 100%;
+  min-width: 8.5em; /* the current value ("수정한 날짜") never clips, whatever the font */
+  min-height: var(--control-h-sm);
+  box-sizing: border-box;
+  padding: 2px 4px;
   font: inherit;
   font-size: var(--fs-sm);
   color: inherit;
-  background: var(--surface);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
@@ -180,10 +187,38 @@ body {
   color: var(--danger-text);
   font-weight: 600;
 }
+/* Row actions overlay the end of the row, so the title keeps the whole row until the row is hovered, focused
+   (keyboard) or, on touch screens, open. They stay in the tab order while invisible (opacity only). The buttons
+   are compact so that five of them stay clear of the middle of a default-width row. */
 .note-actions {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  transform: translateY(-50%);
   display: flex;
-  flex: none;
-  padding-right: var(--space-1);
+  padding-left: var(--space-1);
+  background: inherit;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+}
+.note-actions .btn {
+  width: 22px;
+  min-width: 22px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+.note-row:hover .note-actions,
+.note-row:focus-within .note-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .note-row[data-selected] .note-actions {
+    opacity: 1;
+  }
+}
+.note-row:focus-within {
+  background: var(--hover);
 }
 .note-pin {
   margin-right: 4px;
@@ -204,7 +239,76 @@ body {
   background: var(--surface);
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* The editor, the open view and the board stack here (each fills it); the view bar sits above. */
+.editor-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
+}
+/* View bar: one tab per cross-note view; tabs that do not fit go to the "more" menu (ViewBar.tsx). */
+.viewbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.viewbar-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.viewbar .view-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  word-break: keep-all;
+  padding: 3px 10px;
+}
+.viewbar .view-tab[aria-selected="true"],
+.viewbar .view-tab[data-active="true"] {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--hover);
+}
+.viewbar .view-tab[data-overflow="true"] {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+.viewbar-more {
+  position: relative;
+  flex: none;
+}
+.viewbar-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: var(--z-menu);
+  min-width: 10em;
+  margin-top: 4px;
+  padding: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+}
+.viewbar-menu .menu-item {
+  white-space: nowrap;
+}
+.viewbar-close {
+  flex: none;
+  margin-left: auto;
 }
 .empty-state {
   padding: 32px 24px;
@@ -238,6 +342,11 @@ body {
 .app-name {
   font-weight: 600;
   padding-right: 4px;
+  white-space: nowrap;
+}
+.sidebar-toggle {
+  display: none;
+  flex: none;
 }
 .menubar {
   display: flex;
@@ -256,6 +365,7 @@ body {
 .menu-top {
   padding: 6px 10px;
   border-radius: 4px;
+  white-space: nowrap;
 }
 .menu-top:hover,
 .menu-top[aria-expanded="true"],
@@ -576,4 +686,65 @@ body {
   ) {
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+/* Narrow windows (keep the breakpoint in sync with narrowWindow() in Shell.tsx). The menubar wraps onto more rows
+   instead of clipping, and its open menu spans the window; the sidebar becomes an overlay that the menubar's
+   sidebar button (and Ctrl+\) opens and closes; the splitter is not needed. */
+@media (max-width: 700px) {
+  .menubar-wrap {
+    position: relative;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .menubar {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .menu-slot {
+    position: static;
+  }
+  .menu-pop {
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+  }
+  .sidebar-toggle {
+    display: inline-flex;
+  }
+  .shell-main {
+    position: relative;
+  }
+  .sidebar {
+    position: absolute;
+    z-index: calc(var(--z-menu) - 1);
+    inset: 0 auto 0 0;
+    width: min(var(--sidebar-w, 260px), 86vw);
+    max-width: none;
+    background: var(--surface-2);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  }
+  .splitter {
+    display: none;
+  }
+  .menu-top {
+    padding: 6px 7px;
+  }
+  /* Side panels (properties, outline, backlinks) float over the editor instead of squeezing it. */
+  .shell-main > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: calc(var(--z-menu) - 2);
+    width: min(280px, 100%);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  }
+}
+@media (max-width: 520px) {
+  .app-name {
+    display: none;
+  }
 }

@@ -30,7 +30,6 @@ import {
 import { getSearchLabelNames } from "./store";
 import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
-import { ViewsNav } from "../views/ViewsNav";
 import { TopicChips } from "../topics/TopicChips";
 import { ImportHost } from "../io";
 import { showNoteInEditor } from "../sidebar/showNote";
@@ -673,7 +672,6 @@ export function Sidebar() {
           ))}
         </select>
       </div>
-      <ViewsNav />
       <TopicChips />
       <GroupList view={st.view} />
       <GroupFilterBar group={st.groupFilter} />

@@ -1,0 +1,224 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { t, useLang } from "../i18n";
+import { runCommand } from "../commands/registry";
+import { IconButton } from "../icons/IconButton";
+import { overdueCount } from "../notes/store";
+import { useNotes } from "../notes/useNotes";
+import { closeViews, getOpenView, subscribeViews, type ViewKind } from "../views/store";
+
+const TABS: readonly { kind: ViewKind; label: () => string }[] = [
+  { kind: "labels", label: () => t("views.labels", "Labels") },
+  { kind: "checkboxes", label: () => t("views.checkboxes", "Checkboxes") },
+  { kind: "calendar", label: () => t("views.calendar", "Calendar") },
+  { kind: "due", label: () => t("views.due", "Due") },
+  { kind: "graph", label: () => t("views.graph", "Graph") },
+  { kind: "split", label: () => t("views.split", "Split") },
+  { kind: "recent", label: () => t("views.recent", "Recent") },
+  { kind: "links", label: () => t("views.links", "Links") },
+  { kind: "attachments", label: () => t("views.attachments", "Attachments") },
+];
+
+const MORE_W = 40; // the "more" button plus its gap
+const GAP = 2;
+
+/**
+ * Sub-navigation at the top of the main pane: one tab per cross-note view (the open one is selected) and, while
+ * a view is open, its close button. Tabs that do not fit move into a "more" menu; nothing is ever clipped.
+ */
+export function ViewBar() {
+  useLang();
+  useNotes();
+  const [open, setOpen] = useState<ViewKind | null>(getOpenView());
+  const [fit, setFit] = useState(TABS.length);
+  const [more, setMore] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [rovingIdx, setRovingIdx] = useState(0);
+  useEffect(() => {
+    const off = subscribeViews(() => setOpen(getOpenView()));
+    setOpen(getOpenView());
+    return off;
+  }, []);
+  const overdue = overdueCount();
+
+  const measure = () => {
+    const bar = barRef.current;
+    const list = listRef.current;
+    if (!bar || !list) return;
+    const closeW = bar.querySelector<HTMLElement>(".viewbar-close")?.offsetWidth ?? 0;
+    const room = bar.clientWidth - closeW - (closeW > 0 ? 8 : 0);
+    const widths = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(
+      (el) => el.offsetWidth,
+    );
+    const total = widths.reduce((a, w) => a + w + GAP, 0);
+    let n = widths.length;
+    if (total > room) {
+      let used = MORE_W;
+      n = 0;
+      for (const w of widths) {
+        if (used + w + GAP > room) break;
+        used += w + GAP;
+        n++;
+      }
+    }
+    setFit((cur) => (cur === n ? cur : n));
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!more) return;
+    const onDown = (e: Event) => {
+      if (!barRef.current?.querySelector(".viewbar-more")?.contains(e.target as Node))
+        setMore(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [more]);
+
+  useEffect(() => {
+    if (more)
+      barRef.current?.querySelector<HTMLElement>('.viewbar-menu [role="menuitem"]')?.focus();
+  }, [more]);
+
+  const go = (kind: ViewKind) => {
+    setMore(false);
+    void runCommand(`view.${kind}`);
+  };
+  const hidden = TABS.slice(fit);
+  const activeHidden = hidden.some((tab) => tab.kind === open);
+  const badge = (kind: ViewKind) =>
+    overdue > 0 && (kind === "calendar" || kind === "due") ? (
+      <span
+        class="view-badge"
+        data-testid={`overdue-badge-${kind}`}
+        title={t("views.overdueN", "{n} overdue", { n: overdue })}
+      >
+        {t("views.overdueN", "{n} overdue", { n: overdue })}
+      </span>
+    ) : null;
+
+  const onTabKey = (e: KeyboardEvent, i: number) => {
+    const last = Math.min(fit, TABS.length) - 1;
+    const to =
+      e.key === "ArrowRight"
+        ? (i + 1) % (last + 1)
+        : e.key === "ArrowLeft"
+          ? (i - 1 + last + 1) % (last + 1)
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? last
+              : null;
+    if (to === null) return;
+    e.preventDefault();
+    setRovingIdx(to);
+    listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+  };
+  const tabbable = open !== null ? TABS.findIndex((x) => x.kind === open) : rovingIdx;
+
+  return (
+    <div class="viewbar" ref={barRef}>
+      <div
+        class="viewbar-tabs"
+        role="tablist"
+        aria-label={t("views.title", "Cross-note views")}
+        ref={listRef}
+      >
+        {TABS.map((tab, i) => (
+          <button
+            key={tab.kind}
+            type="button"
+            role="tab"
+            class="view-tab"
+            data-testid={`open-${tab.kind}`}
+            aria-selected={open === tab.kind}
+            tabIndex={i < fit && i === (tabbable < fit ? tabbable : 0) ? 0 : -1}
+            data-overflow={i >= fit ? "true" : undefined}
+            onFocus={() => i < fit && setRovingIdx(i)}
+            onClick={() => go(tab.kind)}
+            onKeyDown={(e) => onTabKey(e, i)}
+          >
+            <span class="view-label">{tab.label()}</span>
+            {badge(tab.kind)}
+          </button>
+        ))}
+      </div>
+      {hidden.length > 0 && (
+        <div class="viewbar-more">
+          <button
+            type="button"
+            class="view-tab viewbar-more-btn"
+            data-testid="viewbar-more"
+            aria-haspopup="menu"
+            aria-expanded={more}
+            aria-selected={undefined}
+            data-active={activeHidden ? "true" : undefined}
+            aria-label={t("views.more", "More views")}
+            title={t("views.more", "More views")}
+            onClick={() => setMore(!more)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setMore(false);
+            }}
+          >
+            <span aria-hidden="true">…</span>
+          </button>
+          {more && (
+            <div
+              class="viewbar-menu"
+              role="menu"
+              aria-label={t("views.more", "More views")}
+              onKeyDown={(e) => {
+                const items = [
+                  ...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+                ];
+                const at = items.indexOf(document.activeElement as HTMLElement);
+                if (e.key === "ArrowDown") items[(at + 1) % items.length]?.focus();
+                else if (e.key === "ArrowUp")
+                  items[(at - 1 + items.length) % items.length]?.focus();
+                else if (e.key === "Escape") {
+                  setMore(false);
+                  e.currentTarget.parentElement
+                    ?.querySelector<HTMLElement>(".viewbar-more-btn")
+                    ?.focus();
+                } else return;
+                e.preventDefault();
+              }}
+            >
+              {hidden.map((tab) => (
+                <button
+                  key={tab.kind}
+                  type="button"
+                  role="menuitem"
+                  class="menu-item"
+                  data-testid={`more-${tab.kind}`}
+                  onClick={() => go(tab.kind)}
+                >
+                  <span class="menu-check" aria-hidden="true">
+                    {open === tab.kind ? "✓" : ""}
+                  </span>
+                  <span class="menu-label">{tab.label()}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {open !== null && (
+        <IconButton
+          icon="close"
+          class="viewbar-close"
+          label={t("views.close", "Close view")}
+          data-testid="views-close"
+          onClick={closeViews}
+        />
+      )}
+    </div>
+  );
+}
