@@ -5,6 +5,7 @@ import { getSettings, SettingsDialog, setSettings } from "../settings";
 import { ManageProfilesDialog } from "../profiles/ManageProfilesDialog";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
+import { Cat } from "../cat";
 import { ViewsPane } from "../views";
 import { DatePicker } from "../dates";
 import { BoardPane } from "../board";
@@ -96,6 +97,7 @@ export function Shell() {
               }}
             >
               <Sidebar />
+              <Cat />
             </aside>
             <div
               class="splitter"

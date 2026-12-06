@@ -64,6 +64,8 @@ export interface Settings {
   uiScale: number;
   sidebarWidth: number;
   sidebarVisible: boolean;
+  /** Show the cat companion at the bottom of the sidebar. */
+  cat: boolean;
   noteSort: NoteSort;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
@@ -95,6 +97,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   uiScale: 1,
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,
+  cat: true,
   noteSort: "modified",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
@@ -196,6 +199,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
         : d.uiScale,
     sidebarWidth: isNum(raw.sidebarWidth) ? clampSidebarWidth(raw.sidebarWidth) : d.sidebarWidth,
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
+    cat: typeof raw.cat === "boolean" ? raw.cat : d.cat,
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,

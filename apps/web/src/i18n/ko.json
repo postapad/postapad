@@ -962,5 +962,18 @@
   "update.shell.none": "다운로드할 것이 없음",
   "update.shell.title": "데스크톱 앱(설치 프로그램)",
   "update.pill.withApp": "앱과 함께 업데이트",
-  "update.line.withApp": "이 부분은 데스크톱 앱과 함께 업데이트됩니다. 아래 설치 프로그램 구역을 보세요."
+  "update.line.withApp": "이 부분은 데스크톱 앱과 함께 업데이트됩니다. 아래 설치 프로그램 구역을 보세요.",
+  "cmd.view.toggleCat": "고양이 켜기/끄기",
+  "settings.section.fun": "재미",
+  "settings.cat": "사이드바에 고양이 표시",
+  "cat.pet": "고양이 — 쓰다듬기",
+  "cat.purr": "그르릉…",
+  "cat.line.1": "야옹.",
+  "cat.line.2": "천천히 하세요. 저는 낮잠 잘게요.",
+  "cat.line.3": "좋은 글이네요. 맛있어요.",
+  "cat.line.4": "밥 시간인가요?",
+  "cat.line.5": "제가 감독하는 중이에요.",
+  "cat.line.6": "노트가 또? 멋져요.",
+  "cat.line.7": "그르릉 그르릉.",
+  "cat.line.8": "스트레칭도 잊지 마세요."
 }

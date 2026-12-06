@@ -75,6 +75,9 @@ describe("schema", () => {
     expect(normalizeSettings({ uiStyle: "neon" }).uiStyle).toBe("classic");
     expect(normalizeSettings({ highContrast: true }).highContrast).toBe(true);
     expect(normalizeSettings({ highContrast: "yes" }).highContrast).toBe(false);
+    expect(normalizeSettings({}).cat).toBe(true);
+    expect(normalizeSettings({ cat: false }).cat).toBe(false);
+    expect(normalizeSettings({ cat: "no" }).cat).toBe(true);
     expect(normalizeSettings({ fontScale: 1.25 }).fontScale).toBe(1.25);
     expect(normalizeSettings({ fontScale: 0.8 }).fontScale).toBe(0.8);
     expect(normalizeSettings({ fontScale: 2 }).fontScale).toBe(2);

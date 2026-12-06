@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.98.0",
+    "date": "2026-12-06",
+    "en": "New: a small cat now sits at the bottom of the sidebar. It blinks, sways its tail, watches while you type and curls up to sleep after 3 minutes of quiet. Click it (or press Enter or Space on it) to pet it. Turn it off in Settings (Fun) or with the Toggle cat command; it never touches your notes.",
+    "ko": "새 기능: 사이드바 아래쪽에 작은 고양이가 생겼습니다. 눈을 깜빡이고 꼬리를 흔들며, 입력할 때는 지켜보고 3분 동안 조용하면 몸을 말고 잠듭니다. 클릭하거나 Enter, Space 키를 누르면 쓰다듬을 수 있습니다. 설정(재미)이나 '고양이 켜기/끄기' 명령으로 끌 수 있으며, 노트에는 전혀 손대지 않습니다."
+  },
+  {
     "version": "0.97.0",
     "date": "2026-12-06",
     "en": "Cubical style: views open in a resizable side panel that can expand, glass-like menus, dialogs and panels, and fluid motion across lists, the board and the editor (off with reduced motion).",
@@ -28,6 +34,12 @@
     "date": "2026-12-06",
     "en": "New Cubical style in Settings > Appearance: rounder, roomier controls and layered grey surfaces, with a black and white accent. Your current look stays the default.",
     "ko": "설정 > 모양에 새 큐비컬 스타일이 생겼습니다. 더 둥글고 넉넉한 컨트롤과 겹겹의 회색 면, 흑백 강조 색을 쓰며, 지금 모양이 기본으로 유지됩니다."
+  },
+  {
+    "version": "0.94.4",
+    "date": "2026-12-06",
+    "en": "Fixed: on a sticky board much larger than its stickers, the scrollbars no longer flicker on and off at some window sizes, and the board no longer adds a sticker-sized empty margin past the last sticker, so it only scrolls when stickers are actually out of view.",
+    "ko": "수정: 스티커보다 훨씬 넓은 스티커 보드에서 창 크기에 따라 스크롤바가 깜빡이며 나타났다 사라지던 문제를 고쳤습니다. 또 마지막 스티커 뒤에 스티커 하나 크기의 빈 여백을 더 두지 않아, 스티커가 실제로 화면 밖에 있을 때만 스크롤됩니다."
   },
   {
     "version": "0.94.3",
