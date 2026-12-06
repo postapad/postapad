@@ -96,7 +96,14 @@ export interface Settings {
   resolveStamps: boolean;
   /** Desktop app: ask GitHub Releases for a newer installer at start. Off by default (opt-in network request). */
   checkUpdatesOnStart: boolean;
+  /** Open the notes dashboard when the app starts. Device-wide; off by default. */
+  dashboardOnStart: boolean;
+  /** Notes to edit per week (integer 1..MAX_DASHBOARD_GOAL); null = no goal. Per profile. */
+  dashboardWeeklyGoal: number | null;
 }
+
+/** Largest weekly goal accepted. */
+export const MAX_DASHBOARD_GOAL = 10_000;
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   lang: null,
@@ -123,6 +130,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   showFrontmatter: false,
   resolveStamps: true,
   checkUpdatesOnStart: false,
+  dashboardOnStart: false,
+  dashboardWeeklyGoal: null,
 };
 
 /** Most note ids kept in `revisionNotes`; beyond that the vault-wide switch is the better tool. */
@@ -233,6 +242,15 @@ export function normalizeSettings(raw: RawSettings): Settings {
       typeof raw.checkUpdatesOnStart === "boolean"
         ? raw.checkUpdatesOnStart
         : d.checkUpdatesOnStart,
+    dashboardOnStart:
+      typeof raw.dashboardOnStart === "boolean" ? raw.dashboardOnStart : d.dashboardOnStart,
+    dashboardWeeklyGoal:
+      isNum(raw.dashboardWeeklyGoal) &&
+      Number.isInteger(raw.dashboardWeeklyGoal) &&
+      raw.dashboardWeeklyGoal >= 1 &&
+      raw.dashboardWeeklyGoal <= MAX_DASHBOARD_GOAL
+        ? raw.dashboardWeeklyGoal
+        : d.dashboardWeeklyGoal,
   };
 }
 
@@ -266,6 +284,7 @@ export const PROFILE_SETTING_FIELDS = [
   "revisionNotes",
   "resolveStamps",
   "showFrontmatter",
+  "dashboardWeeklyGoal",
 ] as const;
 
 const PROFILE_FIELD_SET: ReadonlySet<string> = new Set(PROFILE_SETTING_FIELDS);

@@ -362,6 +362,18 @@ export function SettingsDialog() {
               onPick={(v) => void setSettings({ filenameMode: v })}
             />
             <div class="settings-row">
+              <label for="settings-dashboard-start">
+                {t("settings.dashboardOnStart", "Open the dashboard on start")}
+              </label>
+              <input
+                id="settings-dashboard-start"
+                data-testid="settings-dashboard-start"
+                type="checkbox"
+                checked={s.dashboardOnStart}
+                onChange={(e) => void setSettings({ dashboardOnStart: e.currentTarget.checked })}
+              />
+            </div>
+            <div class="settings-row">
               <label for="settings-stamps">
                 {t("settings.resolveStamps", "Record resolve time")}
               </label>

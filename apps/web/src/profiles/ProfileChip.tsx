@@ -8,7 +8,8 @@ import { onOpenMenuRequest, setManageOpen } from "./ui";
 import { currentProfile, profileLabel, useRegistry } from "./view";
 import "./profiles.css";
 
-export function ProfileChip() {
+/** `answersShortcut` false: a second chip (the dashboard header) that must not take over the menu request. */
+export function ProfileChip({ answersShortcut = true }: { answersShortcut?: boolean } = {}) {
   useLang();
   const r = useRegistry();
   const [open, setOpen] = useState(false);
@@ -17,12 +18,13 @@ export function ProfileChip() {
   const cur = currentProfile(r);
 
   useEffect(() => {
+    if (!answersShortcut) return;
     onOpenMenuRequest(() => {
       setOpen(true);
       focusItem("active");
     });
     return () => onOpenMenuRequest(null);
-  }, []);
+  }, [answersShortcut]);
 
   useEffect(() => {
     if (!open) return;

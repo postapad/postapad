@@ -27,6 +27,7 @@ import { registerNoteStyleCommands } from "./note-style";
 import { registerRevisionCommands, startRevisions } from "./revisions";
 import { startSession } from "./notes/session";
 import { registerViewCommands } from "./views";
+import { startDashboardOnStart } from "./views/dashboard/start";
 import { registerDateCommands } from "./dates";
 import { registerBacklinksCommands } from "./panels/backlinks";
 import { registerOutlineCommands } from "./panels/outline";
@@ -125,6 +126,10 @@ function startMain(): void {
     startWindowRegistry();
     registerPrintCommands();
     const started = startSession();
+    {
+      const q = new URLSearchParams(location.search);
+      startDashboardOnStart({ secondary: q.has("view"), pending: q.has("note") });
+    }
     void started.then(startRevisions, (err: unknown) => {
       // The desktop vault could not be opened: the vault screen takes the page instead of an unsaved scratch store.
       if (platform.desktop)

@@ -19,6 +19,8 @@ const PATHS = {
   board: "M4.5 4.5h15v10.5l-4.5 4.5h-10.5z M15 19.5v-4.5h4.5 M8 9h8 M8 12.5h5",
   calendar: "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4",
   folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
+  menu: "M4 7h16 M4 12h16 M4 17h16",
+  download: "M12 4v11 M7.5 10.5L12 15l4.5-4.5 M5 19.5h14",
 } as const;
 
 export type IconName = keyof typeof PATHS;

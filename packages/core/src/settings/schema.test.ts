@@ -127,6 +127,30 @@ describe("revision history settings", () => {
   });
 });
 
+describe("dashboard settings", () => {
+  it("defaults to off and no goal", () => {
+    const s = normalizeSettings({});
+    expect(s.dashboardOnStart).toBe(false);
+    expect(s.dashboardWeeklyGoal).toBeNull();
+  });
+  it("normalizes each field on its own and keeps unknown keys on merge", () => {
+    expect(normalizeSettings({ dashboardOnStart: true }).dashboardOnStart).toBe(true);
+    expect(normalizeSettings({ dashboardOnStart: "yes" }).dashboardOnStart).toBe(false);
+    expect(normalizeSettings({ dashboardWeeklyGoal: 5 }).dashboardWeeklyGoal).toBe(5);
+    expect(normalizeSettings({ dashboardWeeklyGoal: 10_000 }).dashboardWeeklyGoal).toBe(10_000);
+    for (const bad of [0, -1, 10_001, 2.5, NaN, Infinity, "5", true, [], {}]) {
+      expect(normalizeSettings({ dashboardWeeklyGoal: bad }).dashboardWeeklyGoal).toBeNull();
+    }
+    expect(
+      normalizeSettings({ dashboardWeeklyGoal: 0, dashboardOnStart: true }).dashboardOnStart,
+    ).toBe(true);
+    const merged: unknown = JSON.parse(
+      mergeIntoRawText('{"x":1,"dashboardWeeklyGoal":3}', { dashboardOnStart: true }),
+    );
+    expect(merged).toEqual({ x: 1, dashboardWeeklyGoal: 3, dashboardOnStart: true });
+  });
+});
+
 describe("settings split", () => {
   it("splits content settings from device settings and joins back to the same object", async () => {
     const { PROFILE_SETTING_FIELDS, splitSettings, joinSettings } = await import("./schema");

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.101.0",
+    "date": "2026-12-06",
+    "en": "New: Dashboard view. See all your notes in one table with tabs, sorting, and label and group filters. Select several notes to pin, archive, move, label or trash them together, with Undo. With revision history on, each row shows a 7-day edits sparkline, and a weekly writing goal card tracks your progress. On phones the table becomes cards, and everything works from the keyboard.",
+    "ko": "새 기능: 대시보드 보기. 모든 노트를 탭, 정렬, 라벨·그룹 필터가 있는 표로 한눈에 볼 수 있습니다. 여러 노트를 선택해 한 번에 고정, 보관, 이동, 라벨 지정, 휴지통 이동을 할 수 있고 실행 취소도 됩니다. 변경 기록이 켜져 있으면 최근 7일 편집 그래프가 보이고, 주간 글쓰기 목표 카드로 진행 상황을 확인할 수 있습니다. 휴대폰에서는 카드 형태로 표시되며 키보드만으로도 사용할 수 있습니다."
+  },
+  {
     "version": "0.100.0",
     "date": "2026-12-06",
     "en": "The cat is easier to handle. It no longer gets cut off at the top when it jumps, and always stays inside the window. Right-click the cat (or press the Menu key or Shift+F10 on it) for a menu with petting, treats, the bowl, toys, size and look, hiding it for an hour and settings. While a toy is out, right-click anywhere to put it away or switch toys. New commands Put away toy and Hide cat for 1 hour are in the palette and View menu.",

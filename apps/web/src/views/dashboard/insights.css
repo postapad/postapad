@@ -1,0 +1,119 @@
+/* Dashboard insights: edits sparkline column, sidebar count badges, weekly goal card. Tokens only. */
+.dash-col-edits {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 120px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.dash-spark {
+  flex: none;
+  color: var(--accent-text);
+}
+:root[data-style="cubical"] .dash-spark {
+  color: var(--text-muted);
+}
+.dash-spark[data-flat="true"] {
+  color: var(--text-subtle);
+}
+.dash-edits-n {
+  color: var(--text-muted);
+}
+.dash-edits-none {
+  color: var(--text-muted);
+}
+
+.dash-count {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.dash-goal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.dash-goal-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.dash-goal-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.dash-goal-bar {
+  height: 6px;
+  border-radius: var(--radius-full, 999px);
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.dash-goal-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.dash-goal-caption {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.dash-goal-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+.dash-goal-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.dash-goal-link:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 2px;
+}
+.dash-goal-set {
+  color: var(--text-muted);
+}
+.dash-goal-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.dash-goal-field:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+
+@container views (max-width: 511px) {
+  .dash-col-edits {
+    display: none;
+  }
+}

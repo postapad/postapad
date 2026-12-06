@@ -1,4 +1,5 @@
 // Cross-note views (labels roll-up, checkbox roll-up). Rendered over the editor pane while a view is open.
+import { isComposingKey } from "../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
@@ -45,6 +46,8 @@ import { DueView } from "./calendar/DueView";
 import { RecentView } from "./recent/RecentView";
 import { LinksView } from "./links/LinksView";
 import { writeBack, type WriteResult } from "./writeback";
+import { DashboardView } from "./dashboard/DashboardView";
+import { clearSelection, getSelectedIds } from "./dashboard/selection";
 import "./views.css";
 
 function useTick(subscribe: (fn: () => void) => () => void): void {
@@ -365,6 +368,7 @@ function CheckboxesView({
 }
 
 const VIEW_TITLES: Record<ViewKind, () => string> = {
+  dashboard: () => t("views.dashboard", "Dashboard"),
   labels: () => t("views.labels", "Labels"),
   checkboxes: () => t("views.checkboxes", "Checkboxes"),
   calendar: () => t("views.calendar", "Calendar"),
@@ -453,11 +457,20 @@ export function ViewsPane() {
         data-expanded={expanded ? "true" : "false"}
         aria-label={VIEW_TITLES[kind]()}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && !e.isComposing) closeViews();
+          if (e.key !== "Escape" || isComposingKey(e)) return;
+          if (kind === "dashboard" && getSelectedIds().length > 0) {
+            clearSelection(); // decided by state, not focus: Escape clears the selection first
+            return;
+          }
+          closeViews();
         }}
       >
         <header class="views-head">
-          <h2 class="views-title" data-testid="views-title">
+          <h2
+            class="views-title"
+            data-testid="views-title"
+            hidden={kind === "dashboard"} // the dashboard header shows the same title
+          >
             {VIEW_TITLES[kind]()}
           </h2>
           <div class="views-actions">
@@ -525,8 +538,10 @@ export function ViewsPane() {
         <div class="views-status" role="status" data-testid="views-status">
           {msg}
         </div>
-        <div class="views-body">
-          {kind === "attachments" ? (
+        <div class="views-body" data-kind={kind}>
+          {kind === "dashboard" ? (
+            <DashboardView />
+          ) : kind === "attachments" ? (
             <AttachmentsView />
           ) : kind === "graph" ? (
             <GraphView />
