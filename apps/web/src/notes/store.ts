@@ -343,6 +343,10 @@ export function startNotes(custom?: StorageBackend): Promise<void> {
           entries.delete(ev.id);
           dropLinks(ev.id);
           publish();
+          // A read that an earlier event started may still land after this delete and bring the note back; the
+          // per-id queue runs this read after it. If the id exists again (purged then created by an editor that
+          // saves via a temp file), this is also what shows it.
+          void refreshOne(ev.id);
         } else void refreshOne(ev.id);
       } else if (ev.kind === "reset") {
         // A backend that was closed under us (version change) resets before it goes: the list stays as it was
