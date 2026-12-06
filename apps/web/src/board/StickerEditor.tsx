@@ -4,7 +4,7 @@
 // main editor let go of that note (see startEdit in BoardPane), and opening the note in the main editor writes what
 // the sticker still holds first (the notes store asks every binding before it changes a note).
 // Esc, a click outside or leaving the board ends the edit; text typed so far is written first. Esc and the
-// outside click wait for an IME composition to finish (I-9).
+// outside click wait for an IME composition to finish.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { NoteBinding, type BindingStatus } from "../editor/binding";
