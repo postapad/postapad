@@ -1,5 +1,9 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2026-12-06",
+    "en": "New: the cat now wanders along the bottom edge of the window instead of sitting in the sidebar. It walks, grooms, stretches and naps, and it can be bigger (Settings, Fun). Pet it, stroke it, or pick it up and put it down somewhere else. There are a few hidden surprises. Turn it off in Settings or with Toggle cat; Summon cat and Feed cat are in the command palette. It never touches your notes.",
+    "ko": "새 기능: 고양이가 사이드바에 앉아 있는 대신 창 아랫부분을 돌아다닙니다. 걷고, 털을 고르고, 기지개를 켜고, 낮잠을 자며, 설정(재미)에서 크기를 키울 수 있습니다. 쓰다듬거나, 문지르거나, 들어 올려 다른 곳에 내려놓을 수 있습니다. 숨겨진 깜짝 요소도 몇 가지 있습니다. 설정이나 '고양이 켜기/끄기'로 끌 수 있고, '고양이 부르기'와 '고양이 밥 주기'는 명령 팔레트에 있습니다. 노트에는 전혀 손대지 않습니다."
     "version": "0.98.2",
     "date": "2026-12-06",
     "en": "Board header controls no longer slip past the edge with wider fonts.",

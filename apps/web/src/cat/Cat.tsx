@@ -1,166 +1,344 @@
-// The cat companion: a small strip at the bottom of the sidebar. Self-contained and cosmetic only.
-// Input is "the user is active" (timestamps); keys and text are never read or stored.
-import { useEffect, useReducer, useRef } from "preact/hooks";
+// The cat companion: wanders along the bottom edge of the window. Self-contained and cosmetic only.
+// Its only input about the user is "the user is active" (timestamps); typed keys are never stored, and the
+// Konami detector only compares arrow keys and B/A, outside editable elements.
+import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
-import { useCatEnabled } from "./enabled";
-import { LINE_COUNT, catReducer, initialCat, type CatPose } from "./state";
+import { onCat, emitCat } from "./bus";
+import { Bowl, Box, CatArt, Heart } from "./CatArt";
+import { CAT_PX, useCatEnabled, useCatSize } from "./enabled";
+import { PARTY_MS, catReducer, initialCat, purrLevel } from "./state";
 import "./cat.css";
 
-const TICK_MS = 1000;
+const KONAMI = [
+  "ArrowUp",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowLeft",
+  "ArrowRight",
+  "b",
+  "a",
+];
+const HOLD_MS = 450; // touch: long-press before the cat is picked up
+const MOVE_PX = 6; // mouse: movement before a press becomes a pick-up
 
-function lines(): string[] {
-  return [
-    t("cat.line.1", "Mrrp."),
-    t("cat.line.2", "Take your time. I'll nap."),
-    t("cat.line.3", "Nice words. Very tasty."),
-    t("cat.line.4", "Is it dinner time?"),
-    t("cat.line.5", "I am supervising."),
-    t("cat.line.6", "Another note? Wonderful."),
-    t("cat.line.7", "Purr purr."),
-    t("cat.line.8", "Don't forget to stretch."),
-  ].slice(0, LINE_COUNT);
-}
-
-function CatArt({ pose }: { pose: CatPose }) {
-  return (
-    <svg
-      class="cat-art"
-      viewBox="0 0 56 48"
-      width="52"
-      height="44"
-      aria-hidden="true"
-      focusable="false"
-    >
-      {pose === "sleeping" ? (
-        <g class="cat-curled">
-          <path
-            class="cat-fill"
-            d="M6 38c0-10 8-16 20-16s24 6 24 16c0 4-4 6-8 6H14c-5 0-8-2-8-6z"
-          />
-          <path class="cat-fill cat-tail-curl" d="M10 40c-4-2-4-8 2-8" fill="none" />
-          <circle class="cat-fill" cx="36" cy="30" r="9" />
-          <path class="cat-fill" d="M29 24l1-8 6 5zM43 24l-1-8-6 5z" />
-          <path class="cat-line" d="M31 31q2 2 4 0M38 31q2 2 4 0" fill="none" />
-          <text class="cat-z cat-z1" x="40" y="14">
-            z
-          </text>
-          <text class="cat-z cat-z2" x="47" y="8">
-            z
-          </text>
-        </g>
-      ) : (
-        <g class="cat-sit">
-          <g class="cat-tail">
-            <path class="cat-fill" d="M40 40c10 0 12-10 7-16" fill="none" stroke-width="4" />
-          </g>
-          <path class="cat-fill" d="M16 44c-2-12 2-22 12-22s14 10 12 22z" />
-          <g class="cat-head">
-            <path class="cat-fill cat-ear" d="M17 16l1-12 8 7z" />
-            <path class="cat-fill cat-ear" d="M39 16l-1-12-8 7z" />
-            <ellipse class="cat-fill" cx="28" cy="20" rx="12" ry="10" />
-            <g class="cat-eyes">
-              <ellipse
-                class="cat-eye"
-                cx="23"
-                cy="19"
-                rx="1.8"
-                ry={pose === "watching" ? 2.8 : 2.2}
-              />
-              <ellipse
-                class="cat-eye"
-                cx="33"
-                cy="19"
-                rx="1.8"
-                ry={pose === "watching" ? 2.8 : 2.2}
-              />
-            </g>
-            <path class="cat-nose" d="M26.5 23h3l-1.5 1.8z" />
-            <path
-              class="cat-line"
-              d="M28 24.8v1.2M25 26.5q3 2 6 0M13 22l6 1M13 26l6-1M43 22l-6 1M43 26l-6-1"
-              fill="none"
-            />
-          </g>
-        </g>
-      )}
-    </svg>
+function editable(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el || typeof el.tagName !== "string") return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+  if (el.tagName !== "INPUT") return false;
+  return !["button", "checkbox", "radio", "range", "submit", "reset", "color", "file"].includes(
+    (el as HTMLInputElement).type,
   );
 }
 
-function CatBody() {
-  const [s, dispatch] = useReducer(catReducer, undefined, () => initialCat(Date.now()));
-  const last = useRef(0);
+const reduced = (): boolean => globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const isNight = (d: Date): boolean => d.getHours() < 5;
 
+function Critter({
+  main,
+  px,
+  floor,
+}: {
+  main: boolean;
+  px: number;
+  floor: { current: HTMLDivElement | null };
+}) {
+  const width = main ? px : Math.round(px * 0.55);
+  const [s, dispatch] = useReducer(catReducer, undefined, () =>
+    initialCat(
+      Date.now(),
+      Math.max(
+        0,
+        Math.random() * (globalThis.innerWidth - width) * (main ? 0.4 : 1) +
+          (main ? globalThis.innerWidth * 0.3 : 0),
+      ),
+    ),
+  );
+  const [lift, setLift] = useState(0);
+  const drag = useRef<{
+    id: number;
+    sx: number;
+    sy: number;
+    grabbed: boolean;
+    touch: boolean;
+    timer: number;
+  } | null>(null);
+  const suppress = useRef(false);
+  const stroke = useRef({ x: 0, dir: 0 });
+  const btn = useRef<HTMLButtonElement>(null);
+  const widthRef = useRef(width);
+  widthRef.current = width;
+
+  // Frame loop: movement only; nothing waits on it.
   useEffect(() => {
+    let raf = 0;
+    let prev = performance.now();
+    const frame = (nowMs: number) => {
+      const dt = Math.min(100, nowMs - prev);
+      prev = nowMs;
+      const f = floor.current;
+      const max = Math.max(0, (f?.clientWidth ?? 0) - widthRef.current);
+      dispatch({
+        type: "tick",
+        now: Date.now(),
+        dt,
+        max,
+        speed: widthRef.current * 0.9,
+        roll: Math.random(),
+        roll2: Math.random(),
+        night: isNight(new Date()),
+        still: reduced(),
+      });
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [floor]);
+
+  // Activity (timestamps only) and, for the main cat, commands and pointer play.
+  useEffect(() => {
+    if (!main) return;
+    let lastKey = 0;
     const onKey = () => {
       const now = Date.now();
-      if (now - last.current < 250) return; // cosmetic: no need to react to every key
-      last.current = now;
-      dispatch({ type: "activity", now, typing: true });
+      if (now - lastKey < 250) return;
+      lastKey = now;
+      dispatch({ type: "activity", now, roll: Math.random() });
     };
-    const onPointer = () => dispatch({ type: "activity", now: Date.now(), typing: false });
+    const onPointer = (e: PointerEvent) => {
+      if ((e.target as Element | null)?.closest(".cat-floor")) return; // touching the cat is not "away" activity
+      dispatch({ type: "activity", now: Date.now(), roll: Math.random() });
+    };
+    const w = { x: 0, dir: 0, revs: [] as number[] };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || e.buttons !== 0) return;
+      const dx = e.clientX - w.x;
+      if (Math.abs(dx) < 6) return;
+      const dir = Math.sign(dx);
+      w.x = e.clientX;
+      const now = Date.now();
+      if (w.dir !== 0 && dir !== w.dir) w.revs.push(now);
+      w.dir = dir;
+      w.revs = w.revs.filter((r) => now - r <= 700);
+      if (w.revs.length < 5) return;
+      w.revs = [];
+      const f = floor.current;
+      if (!f) return;
+      const r = f.getBoundingClientRect();
+      if (e.clientY < r.bottom - 280) return; // only near the floor
+      dispatch({ type: "wiggle", now, px: e.clientX - r.left - widthRef.current / 2 });
+    };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onPointer, true);
-    const timer = setInterval(() => dispatch({ type: "tick", now: Date.now() }), TICK_MS);
+    document.addEventListener("pointermove", onMove, true);
+    const off = onCat((e) => {
+      const now = Date.now();
+      dispatch({ type: e, now });
+    });
     return () => {
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onPointer, true);
-      clearInterval(timer);
+      document.removeEventListener("pointermove", onMove, true);
+      off();
     };
-  }, []);
+  }, [main, floor]);
 
-  const purring = s.purrUntil !== 0;
-  const all = lines();
-  const speech = s.bubble !== null ? (all[s.bubble] ?? "") : purring ? t("cat.purr", "Purr…") : "";
+  useEffect(() => () => window.clearTimeout(drag.current?.timer), []);
 
+  const place = (e: PointerEvent) => {
+    const f = floor.current;
+    if (!f) return;
+    const r = f.getBoundingClientRect();
+    const max = Math.max(0, f.clientWidth - width);
+    dispatch({ type: "drag", x: Math.min(max, Math.max(0, e.clientX - r.left - width / 2)) });
+    setLift(Math.min(width * 0.9, Math.max(width * 0.25, r.bottom - e.clientY - width * 0.2)));
+  };
+  const grab = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.grabbed) return;
+    d.grabbed = true;
+    window.clearTimeout(d.timer);
+    try {
+      btn.current?.setPointerCapture(d.id);
+    } catch {
+      /* capture is only a nicety */
+    }
+    dispatch({ type: "grab", now: Date.now() });
+    place(e);
+  };
+  const release = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    window.clearTimeout(d.timer);
+    if (d.grabbed) {
+      suppress.current = true;
+      setTimeout(() => (suppress.current = false), 0);
+      setLift(0);
+      dispatch({ type: "drop", now: Date.now() });
+    }
+  };
+
+  const now = Date.now();
+  const purr = purrLevel(s, now);
+  const d = new Date(now);
+  const hearts = purr === 2 ? 5 : purr === 1 ? 3 : 0;
+  const hasBox = s.box !== null;
   return (
-    <div
-      class="cat-strip"
-      data-testid="cat"
-      data-pose={s.pose}
-      data-purring={purring ? "true" : "false"}
-    >
-      <button
-        type="button"
-        class="cat-btn"
-        data-testid="cat-button"
-        aria-label={t("cat.pet", "Cat — pet")}
-        onClick={() => {
-          dispatch({
-            type: "pet",
-            now: Date.now(),
-            roll: Math.random(),
-            pick: Math.floor(Math.random() * LINE_COUNT),
-          });
+    <>
+      {s.bowl !== null && (
+        <div class="cat-prop" style={{ transform: `translateX(${s.bowl + width * 0.55}px)` }}>
+          <Bowl />
+        </div>
+      )}
+      <div
+        class="cat-actor"
+        data-testid={main ? "cat" : "kitten"}
+        data-pose={s.pose}
+        data-purr={purr}
+        data-landing={s.landUntil > now}
+        style={{
+          width: `${width}px`,
+          transform: `translate(${s.x}px, ${-lift}px)`,
         }}
       >
-        <CatArt pose={s.pose} />
-        {purring && (
-          <svg
-            class="cat-heart"
-            data-testid="cat-purr"
-            viewBox="0 0 12 12"
-            width="14"
-            height="14"
-            aria-hidden="true"
-          >
-            <path d="M6 10.5C1.5 7.2 1 4.4 2.6 3c1.4-1.1 2.8-.5 3.4.7.6-1.2 2-1.8 3.4-.7C11 4.4 10.5 7.2 6 10.5z" />
-          </svg>
+        <button
+          ref={btn}
+          type="button"
+          class="cat-btn"
+          data-testid={main ? "cat-button" : "kitten-button"}
+          aria-label={t("cat.pet", "Cat — pet")}
+          style={{ transform: `scaleX(${s.dir})` }}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            const touch = e.pointerType !== "mouse";
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId); // keep the moves coming even when the pointer flicks away
+            } catch {
+              /* capture is only a nicety */
+            }
+            const timer = touch ? window.setTimeout(() => grab(e), HOLD_MS) : 0;
+            drag.current = {
+              id: e.pointerId,
+              sx: e.clientX,
+              sy: e.clientY,
+              grabbed: false,
+              touch,
+              timer,
+            };
+          }}
+          onPointerMove={(e) => {
+            const dr = drag.current;
+            if (dr?.grabbed) {
+              place(e);
+              return;
+            }
+            if (dr && !dr.touch && Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) > MOVE_PX) {
+              grab(e);
+              return;
+            }
+            if (dr?.touch && Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) > 10)
+              window.clearTimeout(dr.timer);
+            // Stroking: the pointer going back and forth over the cat.
+            const dx = e.clientX - stroke.current.x;
+            if (Math.abs(dx) < 5) return;
+            const dir = Math.sign(dx);
+            if (stroke.current.dir !== 0 && dir !== stroke.current.dir)
+              dispatch({ type: "stroke", now: Date.now() });
+            stroke.current = { x: e.clientX, dir };
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+          onClick={() => {
+            if (suppress.current) return;
+            dispatch({ type: "click", now: Date.now(), roll: Math.random() });
+          }}
+          onDblClick={() => dispatch({ type: "dblclick", now: Date.now(), roll: Math.random() })}
+        >
+          <CatArt hat={d.getMonth() === 11} />
+        </button>
+        {hearts > 0 && (
+          <div class="cat-hearts" key={s.pets} data-testid={main ? "cat-purr" : undefined}>
+            {Array.from({ length: hearts }, (_, i) => (
+              <span key={i} style={{ "--i": i }}>
+                <Heart />
+              </span>
+            ))}
+          </div>
         )}
-      </button>
-      <div
-        class="cat-bubble"
-        data-testid="cat-bubble"
-        aria-live="polite"
-        data-empty={speech === ""}
-      >
-        {speech}
       </div>
-    </div>
+      {hasBox && (
+        <div
+          class="cat-prop cat-prop-front"
+          style={{
+            transform: `translateX(${(s.box ?? 0) - width * 0.1}px)`,
+            width: `${width * 1.2}px`,
+          }}
+        >
+          <Box />
+        </div>
+      )}
+    </>
   );
 }
 
-/** Entry point: renders nothing (no listeners, no timers) while the cat is turned off. */
+/** Entry point: renders nothing (no listeners, no timers, no frame loop) while the cat is turned off. */
 export function Cat() {
-  return useCatEnabled() ? <CatBody /> : null;
+  return useCatEnabled() ? <Floor /> : null;
+}
+
+function Floor() {
+  const size = useCatSize();
+  const px = CAT_PX[size];
+  const floor = useRef<HTMLDivElement>(null);
+  const [kittens, setKittens] = useState(0);
+  const partyTimer = useRef(0);
+
+  useEffect(() => {
+    let idx = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (editable(e.target)) {
+        idx = 0;
+        return;
+      }
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      idx = k === KONAMI[idx] ? idx + 1 : k === KONAMI[0] ? 1 : 0;
+      if (idx === KONAMI.length) {
+        idx = 0;
+        emitCat("party");
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const off = onCat((e) => {
+      if (e !== "party") return;
+      setKittens(2 + (Math.random() < 0.5 ? 1 : 0));
+      window.clearTimeout(partyTimer.current);
+      partyTimer.current = window.setTimeout(() => setKittens(0), PARTY_MS);
+    });
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      off();
+      window.clearTimeout(partyTimer.current);
+    };
+  }, []);
+
+  return (
+    <div
+      ref={floor}
+      class="cat-floor"
+      data-testid="cat-floor"
+      data-party={kittens > 0}
+      style={{ "--cat-w": `${px}px` }}
+    >
+      <Critter main px={px} floor={floor} />
+      {Array.from({ length: kittens }, (_, i) => (
+        <Critter key={i} main={false} px={px} floor={floor} />
+      ))}
+    </div>
+  );
 }

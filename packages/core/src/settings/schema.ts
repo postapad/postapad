@@ -20,6 +20,7 @@ export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interface size steps
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const NOTE_SORTS = ["modified", "created", "title", "due"] as const; // sidebar order (pinned notes always first)
+export const CAT_SIZES = ["small", "medium", "large"] as const; // cat companion size
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 /**
  * "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is); "full" = WYSIWYG
@@ -46,6 +47,7 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 export type UiStyle = (typeof UI_STYLES)[number];
 export type AccentId = (typeof ACCENT_IDS)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
+export type CatSize = (typeof CAT_SIZES)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 export type EditorModeSetting = (typeof EDITOR_MODES)[number];
 
@@ -66,6 +68,8 @@ export interface Settings {
   sidebarVisible: boolean;
   /** Show the cat companion at the bottom of the sidebar. */
   cat: boolean;
+  /** Size of the cat companion. */
+  catSize: CatSize;
   noteSort: NoteSort;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
@@ -98,6 +102,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,
   cat: true,
+  catSize: "medium",
   noteSort: "modified",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
@@ -200,6 +205,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
     sidebarWidth: isNum(raw.sidebarWidth) ? clampSidebarWidth(raw.sidebarWidth) : d.sidebarWidth,
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
     cat: typeof raw.cat === "boolean" ? raw.cat : d.cat,
+    catSize: oneOf(CAT_SIZES, raw.catSize) ? raw.catSize : d.catSize,
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,

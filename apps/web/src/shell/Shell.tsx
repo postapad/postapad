@@ -97,7 +97,6 @@ export function Shell() {
               }}
             >
               <Sidebar />
-              <Cat />
             </aside>
             <div
               class="splitter"
@@ -139,6 +138,7 @@ export function Shell() {
       <HistoryDialog />
       <CommandPalette />
       <ToastHost />
+      <Cat />
       <NotePicker />
       <PrintDialog />
       <LinkTextsDialog />

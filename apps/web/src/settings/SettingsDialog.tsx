@@ -22,6 +22,7 @@ import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 import { getPlatform } from "../platform";
 import { setCatEnabled, useCatEnabled } from "../cat";
+import { CAT_SIZES, type CatSize } from "@postapad/core";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -118,6 +119,12 @@ function SelectRow<T extends string | number>(p: SelectProps<T>) {
 export function SettingsDialog() {
   const lang = useLang();
   const catOn = useCatEnabled();
+  const catSizeName = (v: CatSize) =>
+    v === "small"
+      ? t("settings.catSize.small", "Small")
+      : v === "large"
+        ? t("settings.catSize.large", "Large")
+        : t("settings.catSize.medium", "Medium");
   const [, setN] = useState(0);
   useEffect(() => {
     const offs = [
@@ -217,7 +224,7 @@ export function SettingsDialog() {
           <section aria-labelledby="settings-fun">
             <h3 id="settings-fun">{t("settings.section.fun", "Fun")}</h3>
             <div class="settings-row">
-              <label for="settings-cat">{t("settings.cat", "Show the cat in the sidebar")}</label>
+              <label for="settings-cat">{t("settings.cat", "Show the cat")}</label>
               <input
                 id="settings-cat"
                 data-testid="settings-cat"
@@ -226,6 +233,15 @@ export function SettingsDialog() {
                 onChange={(e) => setCatEnabled(e.currentTarget.checked)}
               />
             </div>
+            <SelectRow
+              id="settings-cat-size"
+              label={t("settings.catSize", "Cat size")}
+              value={s.catSize}
+              options={CAT_SIZES}
+              name={catSizeName}
+              disabled={!catOn}
+              onPick={(v) => void setSettings({ catSize: v })}
+            />
           </section>
 
           <section aria-labelledby="settings-language">
