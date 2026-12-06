@@ -32,6 +32,7 @@ import { Shell } from "./shell/Shell";
 import { startWindowRegistry } from "./windows/registry";
 import { registerWindowCommands } from "./windows/commands";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
+import { registerCatCommands } from "./cat";
 import { startPwa } from "./pwa";
 import { getPlatform } from "./platform";
 import { ensureVault, showVaultOpenFailure, startDesktopUi } from "./desktop";
@@ -130,6 +131,7 @@ function startMain(): void {
     registerLinkCommands();
     registerWindowCommands();
     registerSettingsCommands();
+    registerCatCommands();
     if (platform.desktop) startDesktopUi(platform.desktop, started);
     installShortcutLayer();
     installBackdropClose();

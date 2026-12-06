@@ -19,6 +19,7 @@ import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
 import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 import { getPlatform } from "../platform";
+import { setCatEnabled, useCatEnabled } from "../cat";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -110,6 +111,7 @@ function SelectRow<T extends string | number>(p: SelectProps<T>) {
  * control, so Tab / arrow keys / Space work without extra code. Changes apply and persist at once. */
 export function SettingsDialog() {
   const lang = useLang();
+  const catOn = useCatEnabled();
   const [, setN] = useState(0);
   useEffect(() => {
     const offs = [
@@ -189,6 +191,20 @@ export function SettingsDialog() {
               disabled={!uiScaleAvailable()}
               onPick={(v) => void setSettings({ uiScale: v })}
             />
+          </section>
+
+          <section aria-labelledby="settings-fun">
+            <h3 id="settings-fun">{t("settings.section.fun", "Fun")}</h3>
+            <div class="settings-row">
+              <label for="settings-cat">{t("settings.cat", "Show the cat in the sidebar")}</label>
+              <input
+                id="settings-cat"
+                data-testid="settings-cat"
+                type="checkbox"
+                checked={catOn}
+                onChange={(e) => setCatEnabled(e.currentTarget.checked)}
+              />
+            </div>
           </section>
 
           <section aria-labelledby="settings-language">

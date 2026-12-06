@@ -10,6 +10,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
 /** Device-wide literals (not per profile), exact value. */
 const DEVICE_WIDE = new Set([
+  "postapad:cat",
   "postapad:command-usage",
   "postapad:hint:new-note-chord",
   "postapad:print",
