@@ -5,7 +5,8 @@ import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { onCat, emitCat } from "./bus";
 import { Bowl, Box, CatArt, Heart } from "./CatArt";
-import { CAT_PX, useCatEnabled, useCatSize } from "./enabled";
+import { CAT_PX, useCatArt, useCatCoat, useCatEnabled, useCatSize } from "./enabled";
+import { RealisticDefs } from "./art-realistic";
 import { PARTY_MS, catReducer, initialCat, purrLevel } from "./state";
 import "./cat.css";
 
@@ -47,6 +48,7 @@ function Critter({
   px: number;
   floor: { current: HTMLDivElement | null };
 }) {
+  const art = useCatArt();
   const width = main ? px : Math.round(px * 0.55);
   const [s, dispatch] = useReducer(catReducer, undefined, () =>
     initialCat(
@@ -260,7 +262,7 @@ function Critter({
           }}
           onDblClick={() => dispatch({ type: "dblclick", now: Date.now(), roll: Math.random() })}
         >
-          <CatArt hat={d.getMonth() === 11} />
+          <CatArt art={art} hat={d.getMonth() === 11} />
         </button>
         {hearts > 0 && (
           <div class="cat-hearts" key={s.pets} data-testid={main ? "cat-purr" : undefined}>
@@ -294,6 +296,8 @@ export function Cat() {
 
 function Floor() {
   const size = useCatSize();
+  const art = useCatArt();
+  const coat = useCatCoat();
   const px = CAT_PX[size];
   const floor = useRef<HTMLDivElement>(null);
   const [kittens, setKittens] = useState(0);
@@ -333,8 +337,11 @@ function Floor() {
       class="cat-floor"
       data-testid="cat-floor"
       data-party={kittens > 0}
+      data-art={art}
+      data-coat={coat}
       style={{ "--cat-w": `${px}px` }}
     >
+      {art === "realistic" && <RealisticDefs />}
       <Critter main px={px} floor={floor} />
       {Array.from({ length: kittens }, (_, i) => (
         <Critter key={i} main={false} px={px} floor={floor} />

@@ -61,6 +61,54 @@ test("the size setting changes the cat's box", async ({ page }) => {
   await expect.poll(width).toBeLessThan(medium);
 });
 
+async function openSettings(page: import("@playwright/test").Page) {
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("combobox").fill("settings");
+  await page.keyboard.press("Enter");
+}
+
+test("the coat setting recolours the realistic cat and stays after a reload", async ({ page }) => {
+  const fill = () =>
+    page
+      .locator("[data-testid='cat'] .r-coat")
+      .first()
+      .evaluate((el) => getComputedStyle(el).fill);
+  await expect(page.locator("[data-testid='cat'] .cat-real")).toBeVisible();
+  await expect(page.getByTestId("cat-floor")).toHaveAttribute("data-coat", "tabby");
+  const tabby = await fill();
+  await openSettings(page);
+  await page.getByTestId("settings-cat-coat").selectOption("black");
+  await expect(page.getByTestId("cat-floor")).toHaveAttribute("data-coat", "black");
+  await expect.poll(fill).not.toBe(tabby);
+  const black = await fill();
+  await page.reload();
+  await expect(page.getByTestId("cat")).toBeVisible();
+  await expect(page.getByTestId("cat-floor")).toHaveAttribute("data-coat", "black");
+  expect(await fill()).toBe(black);
+});
+
+test("the style setting switches between the simple and the realistic drawing and stays after a reload", async ({
+  page,
+}) => {
+  const real = page.locator("[data-testid='cat'] .cat-real");
+  const simple = page.locator("[data-testid='cat'] .cat-art:not(.cat-real)");
+  await expect(real).toHaveCount(1);
+  await expect(simple).toHaveCount(0);
+  await openSettings(page);
+  await page.getByTestId("settings-cat-art").selectOption("simple");
+  await expect(simple).toHaveCount(1); // live, no reload
+  await expect(real).toHaveCount(0);
+  await expect(page.getByTestId("settings-cat-coat")).toBeDisabled();
+  await page.reload();
+  await expect(page.getByTestId("cat")).toBeVisible();
+  await expect(simple).toHaveCount(1);
+  await expect(real).toHaveCount(0);
+  await openSettings(page);
+  await page.getByTestId("settings-cat-art").selectOption("realistic");
+  await expect(real).toHaveCount(1);
+  await expect(simple).toHaveCount(0);
+});
+
 test("the Toggle cat command hides the cat and it stays hidden after a reload", async ({
   page,
 }) => {

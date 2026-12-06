@@ -1,6 +1,6 @@
-// On/off switch and size of the cat: the `cat` and `catSize` fields of the settings store (export/import carry them).
+// On/off switch and size of the cat: the `cat`, `catSize`, `catArt` and `catCoat` fields of the settings store (export/import carry them).
 import { useEffect, useState } from "preact/hooks";
-import type { CatSize } from "@postapad/core";
+import type { CatArt, CatCoat, CatSize } from "@postapad/core";
 import { getSettings, setSettings, subscribeSettings } from "../settings/store";
 
 export const isCatEnabled = (): boolean => getSettings().cat;
@@ -24,3 +24,5 @@ function useSetting<T>(read: () => T): T {
 
 export const useCatEnabled = (): boolean => useSetting(isCatEnabled);
 export const useCatSize = (): CatSize => useSetting(() => getSettings().catSize);
+export const useCatArt = (): CatArt => useSetting(() => getSettings().catArt);
+export const useCatCoat = (): CatCoat => useSetting(() => getSettings().catCoat);

@@ -21,6 +21,8 @@ export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interfac
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const NOTE_SORTS = ["modified", "created", "title", "due"] as const; // sidebar order (pinned notes always first)
 export const CAT_SIZES = ["small", "medium", "large"] as const; // cat companion size
+export const CAT_ARTS = ["simple", "realistic"] as const; // cat drawing style
+export const CAT_COATS = ["tabby", "orange", "black", "white", "gray", "calico"] as const; // cat coat (realistic style)
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 /**
  * "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is); "full" = WYSIWYG
@@ -48,6 +50,8 @@ export type UiStyle = (typeof UI_STYLES)[number];
 export type AccentId = (typeof ACCENT_IDS)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
 export type CatSize = (typeof CAT_SIZES)[number];
+export type CatArt = (typeof CAT_ARTS)[number];
+export type CatCoat = (typeof CAT_COATS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 export type EditorModeSetting = (typeof EDITOR_MODES)[number];
 
@@ -70,6 +74,10 @@ export interface Settings {
   cat: boolean;
   /** Size of the cat companion. */
   catSize: CatSize;
+  /** Drawing style of the cat: a simple icon or a more realistic illustration. */
+  catArt: CatArt;
+  /** Coat of the realistic cat. */
+  catCoat: CatCoat;
   noteSort: NoteSort;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
@@ -103,6 +111,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   sidebarVisible: true,
   cat: true,
   catSize: "medium",
+  catArt: "realistic",
+  catCoat: "tabby",
   noteSort: "modified",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
@@ -206,6 +216,8 @@ export function normalizeSettings(raw: RawSettings): Settings {
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
     cat: typeof raw.cat === "boolean" ? raw.cat : d.cat,
     catSize: oneOf(CAT_SIZES, raw.catSize) ? raw.catSize : d.catSize,
+    catArt: oneOf(CAT_ARTS, raw.catArt) ? raw.catArt : d.catArt,
+    catCoat: oneOf(CAT_COATS, raw.catCoat) ? raw.catCoat : d.catCoat,
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,

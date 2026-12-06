@@ -22,7 +22,14 @@ import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 import { getPlatform } from "../platform";
 import { setCatEnabled, useCatEnabled } from "../cat";
-import { CAT_SIZES, type CatSize } from "@postapad/core";
+import {
+  CAT_ARTS,
+  CAT_COATS,
+  CAT_SIZES,
+  type CatArt,
+  type CatCoat,
+  type CatSize,
+} from "@postapad/core";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -125,6 +132,22 @@ export function SettingsDialog() {
       : v === "large"
         ? t("settings.catSize.large", "Large")
         : t("settings.catSize.medium", "Medium");
+  const catArtName = (v: CatArt) =>
+    v === "simple"
+      ? t("settings.catArt.simple", "Simple")
+      : t("settings.catArt.realistic", "Realistic");
+  const catCoatName = (v: CatCoat) =>
+    v === "orange"
+      ? t("settings.catCoat.orange", "Orange")
+      : v === "black"
+        ? t("settings.catCoat.black", "Black")
+        : v === "white"
+          ? t("settings.catCoat.white", "White")
+          : v === "gray"
+            ? t("settings.catCoat.gray", "Gray")
+            : v === "calico"
+              ? t("settings.catCoat.calico", "Calico")
+              : t("settings.catCoat.tabby", "Tabby");
   const [, setN] = useState(0);
   useEffect(() => {
     const offs = [
@@ -241,6 +264,24 @@ export function SettingsDialog() {
               name={catSizeName}
               disabled={!catOn}
               onPick={(v) => void setSettings({ catSize: v })}
+            />
+            <SelectRow
+              id="settings-cat-art"
+              label={t("settings.catArt", "Cat style")}
+              value={s.catArt}
+              options={CAT_ARTS}
+              name={catArtName}
+              disabled={!catOn}
+              onPick={(v) => void setSettings({ catArt: v })}
+            />
+            <SelectRow
+              id="settings-cat-coat"
+              label={t("settings.catCoat", "Cat coat")}
+              value={s.catCoat}
+              options={CAT_COATS}
+              name={catCoatName}
+              disabled={!catOn || s.catArt !== "realistic"}
+              onPick={(v) => void setSettings({ catCoat: v })}
             />
           </section>
 
