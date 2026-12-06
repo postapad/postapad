@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { LogoMark } from "../brand/LogoMark";
 import { t } from "../i18n";
 import {
   isEnabled,
@@ -132,6 +133,7 @@ export function MenuBar() {
       >
         <span aria-hidden="true">☰</span>
       </button>
+      <LogoMark size={20} class="app-mark" />
       <span class="app-name">{t("app.name", "Postapad")}</span>
       <div role="menubar" aria-label={t("menu.label", "Menu bar")} class="menubar">
         {menus.map((m, index) => (

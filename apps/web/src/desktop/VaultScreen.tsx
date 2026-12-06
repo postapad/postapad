@@ -1,3 +1,4 @@
+import { LogoMark } from "../brand/LogoMark";
 import { t, useLang } from "../i18n";
 import type { DesktopApi } from "../platform";
 import { VaultPicker } from "./VaultPicker";
@@ -15,6 +16,7 @@ export function VaultScreen({
   useLang();
   return (
     <main class="vault-screen" data-testid="vault-screen">
+      <LogoMark size={56} class="vault-logo" />
       <h1>{t("desktop.vault.title", "Where should your notes live?")}</h1>
       <p>
         {t(

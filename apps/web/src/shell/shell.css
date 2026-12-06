@@ -427,6 +427,11 @@ body {
   padding-right: 4px;
   white-space: nowrap;
 }
+.app-mark {
+  flex: none;
+  display: block;
+  margin-right: -2px;
+}
 .sidebar-toggle {
   display: none;
   flex: none;
@@ -732,6 +737,9 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
    tablets (coarse pointer) have no title bar and keep it. */
 @media (display-mode: standalone) and (hover: hover) and (pointer: fine) {
   .app-name {
+    display: none;
+  }
+  .app-mark {
     display: none;
   }
 }

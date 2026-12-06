@@ -1,4 +1,4 @@
-// Generates the app icons from one logo geometry using the Chromium that ships with
+// Generates the app icons from the one logo geometry in src/brand/logo-geometry.ts using the Chromium that ships with
 // @playwright/test. Run manually (`node apps/web/scripts/gen-icons.mjs`) after changing the logo; the PNGs and
 // icon.svg in public/icons are committed, so builds never need a browser.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -9,26 +9,15 @@ import { chromium } from "@playwright/test";
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "icons");
 mkdirSync(out, { recursive: true });
 
-const BG = "#2e333a"; // --gray-800
-const SHEET = "#f7f8fa"; // --gray-50
-const ACCENT = "#2563eb"; // --accent-solid (default blue)
-
-const FOLD = "#b9c1cc"; // --gray-300-ish, the curled corner's underside
-
-// Logo mark on a 512 grid: a pad of notes. A tilted accent note sits behind a sheet with a curled
-// bottom-right corner, and the sheet carries a rounded "P". Shifted so the whole pad is optically centred.
-const mark = `<g transform="translate(-14 10)">
-  <rect x="150" y="98" width="256" height="256" rx="28" fill="${ACCENT}" transform="rotate(9 278 226)"/>
-  <path d="M154 150H358a26 26 0 0 1 26 26V330L308 406H154a26 26 0 0 1-26-26V176a26 26 0 0 1 26-26Z" fill="${SHEET}"/>
-  <path d="M384 330L308 406V352a22 22 0 0 1 22-22Z" fill="${FOLD}"/>
-  <path d="M216 362V218H268a38 38 0 0 1 0 76H216" fill="none" stroke="${BG}" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
-</g>`;
+const { LOGO_COLORS, LOGO_SHAPES, logoMarkSvg } = await import("../src/brand/logo-geometry.ts");
+const BG = LOGO_COLORS.tile;
+const mark = logoMarkSvg();
 
 /** "any" icon: rounded tile. maskable: full-bleed tile with the mark inside the central safe zone (80%). */
 function svg(maskable) {
   const bg = maskable
     ? `<rect width="512" height="512" fill="${BG}"/>`
-    : `<rect width="512" height="512" rx="96" fill="${BG}"/>`;
+    : `<rect width="512" height="512" rx="${LOGO_SHAPES.tileRadius}" fill="${BG}"/>`;
   const body = maskable ? `<g transform="translate(51.2 51.2) scale(0.8)">${mark}</g>` : mark;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">${bg}${body}</svg>`;
 }
@@ -41,16 +30,47 @@ const targets = [
   ["icon-maskable-512.png", 512, true],
   ["apple-touch-icon.png", 180, true],
 ];
+
+/** Windows icon: PNG-in-ICO (Vista+), one image per size. */
+function ico(images) {
+  const head = Buffer.alloc(6 + 16 * images.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(images.length, 4);
+  let offset = head.length;
+  images.forEach(([size, png], i) => {
+    const at = 6 + 16 * i;
+    head[at] = size === 256 ? 0 : size;
+    head[at + 1] = size === 256 ? 0 : size;
+    head.writeUInt16LE(1, at + 4); // planes
+    head.writeUInt16LE(32, at + 6); // bits per pixel
+    head.writeUInt32LE(png.length, at + 8);
+    head.writeUInt32LE(offset, at + 12);
+    offset += png.length;
+  });
+  return Buffer.concat([head, ...images.map(([, png]) => png)]);
+}
+
 const browser = await chromium.launch();
 try {
-  for (const [name, size, maskable] of targets) {
+  const render = async (size, maskable) => {
     const page = await browser.newPage({ viewport: { width: size, height: size } });
     await page.setContent(
       `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg(maskable)}`,
     );
-    writeFileSync(join(out, name), await page.screenshot({ omitBackground: true }));
+    const png = await page.screenshot({ omitBackground: true });
     await page.close();
-  }
+    return png;
+  };
+  for (const [name, size, maskable] of targets)
+    writeFileSync(join(out, name), await render(size, maskable));
+  // The installer/exe icon lives with the desktop shell (not in the web build, so the PWA never ships it).
+  const icoDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "electron", "build");
+  mkdirSync(icoDir, { recursive: true });
+  const sizes = [16, 24, 32, 48, 64, 256];
+  writeFileSync(
+    join(icoDir, "icon.ico"),
+    ico(await Promise.all(sizes.map(async (n) => [n, await render(n, false)]))),
+  );
 } finally {
   await browser.close();
 }

@@ -4,6 +4,7 @@ import {
   BrowserWindow,
   dialog,
   Menu,
+  nativeImage,
   nativeTheme,
   protocol,
   screen,
@@ -83,11 +84,7 @@ function start(): void {
   const log = createLogger(join(userData, "logs"), homedir());
   log.info("start", { version: app.getVersion(), electron: process.versions.electron });
 
-  const webRoot = resolve(
-    !app.isPackaged && process.env.POSTAPAD_WEB_ROOT
-      ? process.env.POSTAPAD_WEB_ROOT
-      : join(__dirname, "..", "web"),
-  );
+  const webRoot = resolveWebRoot();
   const listed = loadListedFiles(webRoot);
   const webVersion = readWebVersion(webRoot);
 
@@ -400,6 +397,31 @@ function readWebVersion(webRoot: string): string {
   }
 }
 
+/** The folder the app:// handler serves: the packaged web layer, or POSTAPAD_WEB_ROOT in a dev run. */
+function resolveWebRoot(): string {
+  return resolve(
+    !app.isPackaged && process.env.POSTAPAD_WEB_ROOT
+      ? process.env.POSTAPAD_WEB_ROOT
+      : join(__dirname, "..", "web"),
+  );
+}
+
+let cachedIcon: Electron.NativeImage | null | undefined;
+/** The app icon for every window and the taskbar: the web build's own icon, so dev and packaged runs agree. */
+function windowIcon(): Electron.NativeImage | undefined {
+  if (cachedIcon === undefined) {
+    try {
+      const img = nativeImage.createFromBuffer(
+        readFileSync(join(resolveWebRoot(), "icons", "icon-512.png")),
+      );
+      cachedIcon = img.isEmpty() ? null : img;
+    } catch {
+      cachedIcon = null;
+    }
+  }
+  return cachedIcon ?? undefined;
+}
+
 /** Section 2: the one place that decides window options. */
 function windowOptions(
   size: { width: number; height: number } | null,
@@ -409,6 +431,7 @@ function windowOptions(
     height: size?.height ?? DEFAULT_SIZE.height,
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
+    icon: windowIcon(),
     ...frameOptions(process.platform, nativeTheme.shouldUseDarkColors),
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1d21" : "#f7f8fa",
