@@ -18,6 +18,7 @@ export function SplitView() {
   const [, tick] = useState(0);
   useEffect(() => {
     const off = subscribeSplit(() => tick((n) => n + 1));
+    tick((n) => n + 1); // the state may have changed between the first render and this subscription
     if (getSplitState().noteId === null) void showSplit(selectedId());
     const stop = followNotes();
     return () => {
