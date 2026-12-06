@@ -8,6 +8,7 @@
       "dependsOn": ["core-rs"]
     },
     "web": { "paths": ["apps/web/**", "package-lock.json"], "dependsOn": ["core-ts"] },
+    "electron": { "paths": ["apps/electron/**"], "dependsOn": [] },
     "diff": {
       "paths": ["scripts/diff-fuzz*", "scripts/debug-parse.mjs"],
       "dependsOn": ["core-ts", "rust"]
