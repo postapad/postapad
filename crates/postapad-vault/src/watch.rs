@@ -429,6 +429,12 @@ fn run<F: FnMut(Batch)>(
     let mut first: Option<Instant> = None;
     let mut last_event = Instant::now();
     let mut check = Check::new(root, &cfg, mode);
+    // The open scan ran before this snapshot, so a change in between is in neither. One rescan
+    // queued after the snapshot closes that gap: it sees everything up to now, and the first
+    // comparison sees everything after.
+    if mode == Mode::Native {
+        emit(Batch::Poll);
+    }
     loop {
         if Instant::now() >= check.at {
             check.run_due(root, &cfg, mode, &mut emit);
@@ -509,6 +515,28 @@ mod unit {
         (tx, out_rx, t)
     }
 
+    /// Consumes the rescan the watcher requests right after its first snapshot.
+    fn start_poll(out_rx: &mpsc::Receiver<Batch>) {
+        assert_eq!(
+            out_rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Batch::Poll
+        );
+    }
+
+    /// A file written after the open scan and before the watcher starts is covered by the
+    /// rescan queued at start, with no other event.
+    #[test]
+    fn the_watcher_requests_a_rescan_when_it_starts() {
+        let r = real_root("start");
+        std::fs::write(r.join("between.md"), "x").unwrap();
+        let (tx, out_rx, t) = spawn_run(&r, WatchConfig::default());
+        start_poll(&out_rx);
+        assert!(out_rx.recv_timeout(Duration::from_millis(300)).is_err());
+        drop(tx);
+        t.join().unwrap();
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
     /// The OS dropped events (nothing was reported for them): the check after the batch finds the
     /// difference on this thread and asks the writer for a full rescan within a bounded time.
     #[test]
@@ -521,6 +549,7 @@ mod unit {
             ..WatchConfig::default()
         };
         let (tx, out_rx, t) = spawn_run(&r, cfg);
+        start_poll(&out_rx);
         tx.send(Raw::Paths(vec![r.join("only-one-reported.md")]))
             .unwrap();
         let wait = Duration::from_secs(10);
@@ -549,6 +578,7 @@ mod unit {
             ..WatchConfig::default()
         };
         let (tx, out_rx, t) = spawn_run(&r, cfg);
+        start_poll(&out_rx);
         tx.send(Raw::Paths(vec![r.join("a.md")])).unwrap();
         assert!(matches!(
             out_rx.recv_timeout(Duration::from_secs(10)).unwrap(),
@@ -593,6 +623,7 @@ mod unit {
             ..WatchConfig::default()
         };
         let (tx, out_rx, t) = spawn_run(&r, cfg);
+        start_poll(&out_rx);
         // Nothing changed: no rescan is requested.
         assert!(out_rx.recv_timeout(Duration::from_millis(500)).is_err());
         std::fs::write(r.join("lost.md"), "x").unwrap();
@@ -617,6 +648,7 @@ mod unit {
             ..WatchConfig::default()
         };
         let (tx, out_rx, t) = spawn_run(&r, cfg);
+        start_poll(&out_rx);
         // Lost: no report ever names it, and it predates every batch.
         std::fs::write(r.join("lost.md"), "x").unwrap();
         let started = Instant::now();

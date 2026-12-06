@@ -56,6 +56,8 @@ fn rig(root: &Path) -> Rig {
         let _ = tx.send(b);
     });
     assert_eq!(watcher.mode(), Mode::Native);
+    // The rescan the watcher requests right after its first snapshot.
+    assert_eq!(batches.recv_timeout(PATIENCE).unwrap(), Batch::Poll);
     Rig {
         vault,
         batches,
