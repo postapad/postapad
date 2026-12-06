@@ -35,7 +35,7 @@ let state: DashState = {
   cursor: 0,
 };
 let version = 0;
-/** Edits per note, filled when the user sorts by edits (complete before the sort applies, I-27). */
+/** Edits per note, filled when the user sorts by edits (complete before the sort applies). */
 let editsMap: ReadonlyMap<string, number> | null = null;
 let counting: { done: number; total: number } | null = null;
 let countRun = 0;

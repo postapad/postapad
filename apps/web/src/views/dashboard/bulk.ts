@@ -1,7 +1,7 @@
 // Bulk actions on the selected notes, with one Undo per action. Notes are changed one after another in the order
-// they were selected (each write is awaited, I-27), the whole run sits under `runBulk`, and the toast appears only
+// they were selected (each write is awaited), the whole run sits under `runBulk`, and the toast appears only
 // after every write is persisted. A note that cannot be changed (read-only, held by another window, a failed
-// write) is skipped and counted; nothing is deleted for good (trash only, I-4).
+// write) is skipped and counted; nothing is deleted for good (trash only).
 import { addNoteLabel } from "@postapad/core";
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../../i18n";
@@ -79,7 +79,7 @@ export function archiveKind(entries: readonly NoteEntry[]): "archive" | "unarchi
   return entries.length > 0 && entries.every((e) => e.archived) ? "unarchive" : "archive";
 }
 
-// Bulk runs form one serial queue: a bar button, a key or a toast Undo waits for the run before it (I-27).
+// Bulk runs form one serial queue: a bar button, a key or a toast Undo waits for the run before it.
 let queue: Promise<unknown> = Promise.resolve();
 let pending = 0;
 const busyListeners = new Set<() => void>();

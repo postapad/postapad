@@ -1,5 +1,5 @@
 // Revision loader for the edits column and the "sort by edits" count. One cache per (note, note rev, day) and a
-// FIFO queue with a small concurrency cap; results never depend on the order requests finish (I-27).
+// FIFO queue with a small concurrency cap; results never depend on the order requests finish.
 import { useEffect, useState } from "preact/hooks";
 import { EDIT_DAYS, dayKey, editsPerDay } from "@postapad/core";
 import { allEntries } from "../../notes/store";
@@ -83,7 +83,7 @@ export function requestEdits(
 
 /**
  * Edits in the last EDIT_DAYS days of every note in `ids`. Reads one note after the other in the given order
- * (explicit order, I-27) and resolves only when all are counted; a note whose history cannot be read counts 0.
+ * (explicit order) and resolves only when all are counted; a note whose history cannot be read counts 0.
  */
 export async function countAllEdits(
   ids: readonly string[],
