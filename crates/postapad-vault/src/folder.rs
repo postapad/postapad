@@ -36,10 +36,13 @@ use crate::watch::watched_path;
 use crate::{blobs, revisions, scan_index};
 
 /// How to open a vault folder.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct OpenOptions {
     /// Create the folder (one level; the parent must exist) when it is missing.
     pub create: bool,
+    /// Per-device directory (outside any synced folder) for the scan index. `None` turns the
+    /// index off.
+    pub cache_dir: Option<PathBuf>,
 }
 
 /// Why a vault could not be opened (the sidecar maps these to exit codes 3 and 4).
@@ -255,9 +258,17 @@ impl FolderVault {
             },
             limits: Limits::standard(),
         };
-        let prev = scan_index::load(&root);
+        let index_file = options.cache_dir.map(|d| scan_index::index_path(&d, &root));
+        if !read_only {
+            // An index kept inside the vault by an earlier version would be synced to other
+            // devices.
+            let _ = fs::remove_file(root.join(POSTAPAD_DIR).join("scan-index.json"));
+        }
+        let prev = index_file
+            .as_deref()
+            .map_or_else(HashMap::new, scan_index::load);
         let mut v = FolderVault {
-            index: scan_index::Saver::new(&root),
+            index: scan_index::Saver::new(index_file),
             index_fp: scan_index::fingerprint(&prev),
             index_saved: None,
             root,
@@ -345,7 +356,7 @@ impl FolderVault {
             Err(_) => true,
         };
         if stale {
-            self.reconcile_full(ev)?;
+            self.reconcile_note(ev, id)?;
         }
         Ok(())
     }
@@ -528,6 +539,7 @@ impl FolderVault {
             x.file_name = name;
             x.rev = note_rev(new_group, x.trashed_at, &bytes);
             x.mtime = mtime;
+            x.seen = mtime;
         }
         Ok(())
     }
@@ -553,6 +565,7 @@ impl FolderVault {
             x.file_name = name;
             x.rev = note_rev(group, None, &bytes);
             x.mtime = mtime;
+            x.seen = mtime;
         }
         if let Some(tdir) = src.parent() {
             let _ = fs::remove_file(tdir.join("trash.json"));
@@ -614,6 +627,16 @@ impl FolderVault {
         if ok && let Some(x) = self.notes.get_mut(id) {
             x.file_name = target;
         }
+    }
+
+    /// Rescan that always re-reads the file of note `id`, so a cache entry that disagrees with
+    /// the disk (same size and timestamp, other content) is replaced instead of kept.
+    fn reconcile_note(&mut self, ev: &mut Events, id: &str) -> VResult<()> {
+        let mut forced = HashSet::new();
+        if let Some(e) = self.notes.get(id) {
+            forced.insert(e.rel_path());
+        }
+        self.reconcile_forced(ev, &forced)
     }
 
     /// Rescans the folder, replaces the cache and reports the differences as external events.
@@ -915,7 +938,7 @@ impl Vault for FolderVault {
         match replace_atomic(&self.root, &path, bytes, Some(e.hash)) {
             Ok(()) => {}
             Err(ReplaceError::Changed) => {
-                self.reconcile_full(ev)?;
+                self.reconcile_note(ev, &id)?;
                 let cur = self.notes.get(&id).map(|x| x.rev.clone());
                 return Err(VaultError::conflict(cur));
             }
@@ -928,6 +951,7 @@ impl Vault for FolderVault {
             x.rev = note_rev(&x.group, None, bytes);
             x.size = bytes.len() as u64;
             x.mtime = mtime;
+            x.seen = mtime;
             x.facts = facts_of(bytes);
         }
         if self

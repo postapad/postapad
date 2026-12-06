@@ -163,6 +163,10 @@ pub(crate) struct Entry {
     pub rev: Rev,
     pub size: u64,
     pub mtime: i64,
+    /// File-system-clock time taken just before the file was read. A modification time within
+    /// two seconds of it cannot be told apart from a later same-size edit, so such an entry is
+    /// never persisted in the scan index.
+    pub seen: i64,
     pub facts: Facts,
 }
 
@@ -196,6 +200,7 @@ impl Entry {
             rev: note_rev(group, trashed_at, bytes),
             size: bytes.len() as u64,
             mtime,
+            seen: mtime,
             facts,
         }
     }
@@ -236,6 +241,7 @@ struct ReadJob {
     name: String,
     size: u64,
     mtime: i64,
+    seen: i64,
     bad_location: bool,
 }
 
@@ -257,15 +263,12 @@ fn read_one(j: &ReadJob) -> Option<ReadOut> {
         None
     };
     match (reason, &facts.text_id) {
-        (None, Some(id)) => Some(ReadOut::Note(Box::new(Entry::from_bytes(
-            id,
-            &j.group,
-            &j.name,
-            None,
-            &bytes,
-            facts.clone(),
-            j.mtime,
-        )))),
+        (None, Some(id)) => {
+            let mut e =
+                Entry::from_bytes(id, &j.group, &j.name, None, &bytes, facts.clone(), j.mtime);
+            e.seen = j.seen;
+            Some(ReadOut::Note(Box::new(e)))
+        }
         (Some(r), _) => Some(ReadOut::Foreign(foreign_file(
             &j.rel, r, &bytes, &facts, j.mtime,
         ))),
@@ -448,6 +451,7 @@ pub(crate) fn scan_with_progress(
                     name,
                     size,
                     mtime,
+                    seen: 0,
                     bad_location,
                 });
             }
@@ -455,6 +459,12 @@ pub(crate) fn scan_with_progress(
     }
     // The reads are the cost of a cold scan (every file is opened and hashed, and the system may
     // inspect each new file), so they run on several threads.
+    if !reads.is_empty() {
+        let seen = crate::fsops::fs_clock_ms(root);
+        for j in &mut reads {
+            j.seen = seen;
+        }
+    }
     let total = (cands.len() + reads.len()) as u64;
     let mut throttle = Throttle {
         last: std::time::Instant::now(),

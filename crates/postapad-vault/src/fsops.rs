@@ -50,6 +50,22 @@ pub(crate) fn system_time_ms(t: SystemTime) -> i64 {
     }
 }
 
+/// The current time as the file system of `root` stamps it: the modification time of a probe
+/// file written in `.postapad` and removed again. Unlike [`now_ms`] it shares the clock (and
+/// the timestamp granularity) of the note files, also on a network share whose server clock
+/// differs from ours. Returns 0 (which makes every entry unreliable) when the probe fails.
+pub(crate) fn fs_clock_ms(root: &Path) -> i64 {
+    let probe = root
+        .join(POSTAPAD_DIR)
+        .join(format!("clock.{}.tmp", token()));
+    let t = fs::write(&probe, b"x")
+        .and_then(|()| fs::metadata(&probe))
+        .and_then(|m| m.modified())
+        .map_or(0, system_time_ms);
+    let _ = fs::remove_file(&probe);
+    t
+}
+
 /// A fresh unpredictable-enough token for temporary names (uniqueness, not secrecy).
 pub(crate) fn token() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);

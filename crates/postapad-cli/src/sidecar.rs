@@ -18,17 +18,43 @@ const OPENING_MIN_READS: u64 = 64;
 
 struct Args {
     vault: PathBuf,
+    cache_dir: Option<PathBuf>,
     create: bool,
     watch: bool,
     level: Level,
 }
 
+/// The per-device cache directory used when `--cache-dir` is not given. It is never inside a
+/// vault, so cloud clients and git do not carry it to other devices.
+fn default_cache_dir() -> Option<PathBuf> {
+    let var = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(windows) {
+        var("LOCALAPPDATA")?
+    } else if cfg!(target_os = "macos") {
+        var("HOME")?.join("Library").join("Caches")
+    } else {
+        var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|h| h.join(".cache")))?
+    };
+    base.is_absolute()
+        .then(|| base.join("Postapad").join("scan-index"))
+}
+
 fn parse(args: &[String]) -> Result<Args, String> {
     let (mut vault, mut create, mut watch, mut level) = (None, false, true, Level::Info);
+    let mut cache_dir = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--vault" => vault = Some(PathBuf::from(it.next().ok_or("--vault needs a folder")?)),
+            "--cache-dir" => {
+                cache_dir = Some(PathBuf::from(
+                    it.next().ok_or("--cache-dir needs a folder")?,
+                ));
+            }
             "--create" => create = true,
             "--no-watch" => watch = false,
             "--log" => {
@@ -42,8 +68,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
     if !vault.is_absolute() {
         return Err("--vault must be an absolute path".into());
     }
+    if cache_dir.as_ref().is_some_and(|c| !c.is_absolute()) {
+        return Err("--cache-dir must be an absolute path".into());
+    }
     Ok(Args {
         vault,
+        cache_dir,
         create,
         watch,
         level,
@@ -71,6 +101,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         &args.vault,
         OpenOptions {
             create: args.create,
+            cache_dir: args.cache_dir.clone().or_else(default_cache_dir),
         },
         &mut report,
     ) {

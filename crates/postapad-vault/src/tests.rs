@@ -14,6 +14,13 @@ use crate::sha256::sha256;
 
 struct Temp(PathBuf);
 
+fn cache_of(root: &Path) -> PathBuf {
+    root.with_file_name(format!(
+        "{}-cache",
+        root.file_name().unwrap().to_string_lossy()
+    ))
+}
+
 impl Temp {
     fn new() -> Temp {
         let p = std::env::temp_dir().join(format!("postapad-vault-test-{}", token()));
@@ -27,6 +34,7 @@ impl Temp {
 
 impl Drop for Temp {
     fn drop(&mut self) {
+        let _ = fs::remove_dir_all(cache_of(&self.0));
         let _ = fs::remove_dir_all(&self.0);
     }
 }
@@ -40,7 +48,14 @@ fn note(n: u32, title: &str, body: &str) -> String {
 }
 
 fn open(t: &Temp) -> FolderVault {
-    FolderVault::open(t.path(), OpenOptions::default()).expect("open")
+    FolderVault::open(
+        t.path(),
+        OpenOptions {
+            cache_dir: Some(cache_of(t.path())),
+            ..OpenOptions::default()
+        },
+    )
+    .expect("open")
 }
 
 fn ev() -> Events {
@@ -346,7 +361,16 @@ fn open_errors() {
         FolderVault::open(&missing, OpenOptions::default()).err(),
         Some(OpenError::NotAvailable)
     );
-    assert!(FolderVault::open(&missing, OpenOptions { create: true }).is_ok());
+    assert!(
+        FolderVault::open(
+            &missing,
+            OpenOptions {
+                create: true,
+                ..OpenOptions::default()
+            }
+        )
+        .is_ok()
+    );
     assert_eq!(
         FolderVault::open(Path::new("relative/dir"), OpenOptions::default()).err(),
         Some(OpenError::NotAvailable)
@@ -1300,7 +1324,7 @@ fn random_operations_never_remove_data() {
 // ---- persisted scan index ----
 
 fn index_path(t: &Temp) -> PathBuf {
-    t.path().join(".postapad").join("scan-index.json")
+    crate::scan_index::index_path(&cache_of(t.path()), t.path())
 }
 
 /// Waits for the background index write.
@@ -1464,4 +1488,117 @@ fn open_reports_progress_with_a_known_total() {
     assert!(calls.iter().all(|c| c.1 == 700), "total is constant");
     assert!(calls.windows(2).all(|w| w[0].0 <= w[1].0));
     assert_eq!(*calls.last().unwrap(), (700, 700));
+}
+
+/// Rewrites `path` with `text` (same length) and puts the old modification time back.
+fn edit_keeping_mtime(path: &Path, text: &str) {
+    let before = fs::metadata(path).unwrap();
+    assert_eq!(before.len(), text.len() as u64);
+    fs::write(path, text).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(before.modified().unwrap())
+        .unwrap();
+}
+
+#[test]
+fn a_stale_index_entry_does_not_block_saving_after_a_reopen() {
+    let t = Temp::new();
+    old_note(&t, 1, "aaaa");
+    let mut v = open(&t);
+    wait_for_index(&t);
+    drop(v);
+    // The documented blind spot: same size, same timestamp, other content.
+    edit_keeping_mtime(&t.path().join("n1.md"), &note(1, "T1", "zzzz"));
+    v = open(&t);
+    let rec = v.read(&id(1)).unwrap();
+    assert_eq!(rec.text, note(1, "T1", "zzzz"));
+    let saved = v
+        .write(&mut ev(), &id(1), &note(1, "T1", "yyyy"), &rec.summary.rev)
+        .expect("a save with the revision that was read must succeed");
+    assert_eq!(
+        fs::read_to_string(t.path().join("n1.md")).unwrap(),
+        note(1, "T1", "yyyy")
+    );
+    v.write(&mut ev(), &id(1), &note(1, "T1", "xxxx"), &saved.rev)
+        .unwrap();
+}
+
+#[test]
+fn a_stale_entry_in_a_running_vault_heals_after_one_conflict() {
+    let t = Temp::new();
+    old_note(&t, 1, "aaaa");
+    let mut v = open(&t);
+    let s = listing(&mut v)[0].clone();
+    edit_keeping_mtime(&t.path().join("n1.md"), &note(1, "T1", "zzzz"));
+    let err = v
+        .write(&mut ev(), &id(1), &note(1, "T1", "yyyy"), &s.1)
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    let rec = v.read(&id(1)).unwrap();
+    assert_eq!(rec.text, note(1, "T1", "zzzz"));
+    v.write(&mut ev(), &id(1), &note(1, "T1", "yyyy"), &rec.summary.rev)
+        .unwrap();
+}
+
+#[test]
+fn the_index_lives_outside_the_vault() {
+    let t = Temp::new();
+    old_note(&t, 1, "a");
+    // A leftover from an earlier version, and a killed index write.
+    fs::create_dir_all(t.path().join(".postapad")).unwrap();
+    fs::write(t.path().join(".postapad").join("scan-index.json"), b"x").unwrap();
+    let v = open(&t);
+    wait_for_index(&t);
+    drop(v);
+    assert!(!t.path().join(".postapad").join("scan-index.json").exists());
+    let target = index_path(&t);
+    let tmp = target.with_file_name(format!(
+        "{}.123.tmp",
+        target.file_name().unwrap().to_string_lossy()
+    ));
+    fs::write(&tmp, b"half").unwrap();
+    let v = open(&t);
+    assert!(!tmp.exists(), "leftover temp files are removed at open");
+    drop(v);
+    assert!(!t.path().join(".postapad").join("recovered").exists());
+    let names: Vec<_> = fs::read_dir(t.path().join(".postapad"))
+        .unwrap()
+        .flatten()
+        .map(|i| i.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(!names.iter().any(|n| n.contains("scan-index")), "{names:?}");
+}
+
+#[test]
+fn an_index_from_another_parser_version_is_discarded() {
+    let t = Temp::new();
+    old_note(&t, 1, "a");
+    let mut v = open(&t);
+    let fresh = listing(&mut v);
+    let good = wait_for_index(&t);
+    drop(v);
+    assert!(crate::scan_index::decode(&good).is_some());
+    let other = String::from_utf8_lossy(&good).replacen("\"facts\":\"1:", "\"facts\":\"0:", 1);
+    assert!(crate::scan_index::decode(other.as_bytes()).is_none());
+    fs::write(index_path(&t), other).unwrap();
+    let mut v = open(&t);
+    assert_eq!(listing(&mut v), fresh);
+}
+
+#[test]
+fn an_entry_read_inside_the_unreliable_window_of_its_own_read_is_not_persisted() {
+    let t = Temp::new();
+    // mtime is "now": the read happened within two seconds of it.
+    fs::write(t.path().join("n1.md"), note(1, "T1", "a")).unwrap();
+    old_note(&t, 2, "b");
+    let v = open(&t);
+    wait_for_index(&t);
+    drop(v);
+    let bytes = fs::read(index_path(&t)).unwrap();
+    let loaded = crate::scan_index::decode(&bytes).unwrap();
+    assert!(loaded.contains_key(&id(2)));
+    assert!(!loaded.contains_key(&id(1)));
 }
