@@ -260,6 +260,8 @@ export type SidecarFrame =
       readonly handled: number;
       readonly total: number;
     }
+  /** Only before the first `$hello` answer: `done` of `total` files of the vault are accounted for. */
+  | { readonly t: "opening"; readonly done: number; readonly total: number }
   | {
       readonly t: "status";
       readonly vault: "ok" | "missing" | "read-only";
@@ -616,6 +618,10 @@ export function decodeSidecarFrame(line: string): SidecarFrame | null {
         Number.isSafeInteger(v.conn) &&
         Number.isSafeInteger(v.handled) &&
         Number.isSafeInteger(v.total)
+        ? (v as unknown as SidecarFrame)
+        : null;
+    case "opening":
+      return Number.isSafeInteger(v.done) && Number.isSafeInteger(v.total)
         ? (v as unknown as SidecarFrame)
         : null;
     case "status":

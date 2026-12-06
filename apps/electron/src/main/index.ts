@@ -143,6 +143,21 @@ function start(): void {
           w.webContents.reload();
         }
       },
+      opening: (done, total) => {
+        for (const w of windows.values()) {
+          if (w.isDestroyed()) continue;
+          w.webContents.send(CHANNELS.vaultOpening, { done, total });
+          // The start-up page is static and has no script of its own: main updates it.
+          if (w.webContents.getURL().startsWith("data:")) {
+            const text = `${app.getLocale().startsWith("ko") ? "저장소 색인 중…" : "Indexing vault…"} ${done} / ${total}`;
+            void w.webContents
+              .executeJavaScript(
+                `{const p=document.getElementById("p"),t=document.getElementById("t");p.hidden=false;p.max=${Number(total)};p.value=${Number(done)};t.textContent=${JSON.stringify(text)}}`,
+              )
+              .catch(() => undefined);
+          }
+        }
+      },
       fatal: (reason) => {
         log.error("sidecar-fatal", { reason });
         void dialog.showMessageBox({
@@ -424,7 +439,8 @@ const STARTING_URL = `data:text/html;charset=utf-8,${encodeURIComponent(
 html{color-scheme:light dark}
 body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;background:#f7f8fa;color:#1b1d21}
 @media (prefers-color-scheme:dark){body{background:#1b1d21;color:#e6e8eb}}
-</style><body><p>Opening your vault…</p>`,
+progress{width:min(360px,70vw);height:8px}
+</style><body><div style="text-align:center"><p>Opening your vault…</p><progress id="p" hidden></progress><p id="t" role="status"></p></div>`,
 )}`;
 
 function createMainWindow(userData: string): BrowserWindow {

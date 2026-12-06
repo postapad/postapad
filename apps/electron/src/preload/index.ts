@@ -55,6 +55,7 @@ const api: PostapadDesktop = {
         ? invoke(CHANNELS.vaultReveal)
         : invoke(CHANNELS.vaultReveal, String(noteId)),
     onChanged: listener(CHANNELS.vaultChanged),
+    onOpening: listener(CHANNELS.vaultOpening),
   },
   backend: {
     open: () => invoke(CHANNELS.scOpen),

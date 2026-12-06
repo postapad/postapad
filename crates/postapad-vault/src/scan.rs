@@ -268,10 +268,12 @@ fn read_one(j: &ReadJob) -> Option<ReadOut> {
 }
 
 /// Files read per round, so progress can be reported between rounds.
-const READ_BATCH: usize = 512;
+const READ_BATCH: usize = 128;
 
 fn read_parallel(jobs: &[ReadJob]) -> Vec<ReadOut> {
-    const THREADS: usize = 32;
+    // A modest number: a large first scan is allowed to be slow, but it must not make the machine
+    // unresponsive.
+    const THREADS: usize = 8;
     if jobs.len() < 64 {
         return jobs.iter().filter_map(read_one).collect();
     }

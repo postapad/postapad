@@ -1,0 +1,100 @@
+import { _electron as electron, expect, test } from "@playwright/test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { generateNotes } from "../../../fixtures/perf/generate";
+import { appDir } from "./support/desktop";
+
+// Switching to a large vault that has never been indexed shows "Indexing vault… n / N" with a progress bar,
+// and then the list. The bar is recorded by an observer in the page because the window reloads when the vault changes.
+const COUNT = 1500;
+
+test("opening a 1500-note vault shows an accessible progress bar, then the list", async () => {
+  test.setTimeout(240_000);
+  const userData = mkdtempSync(join(tmpdir(), "postapad-open-ud-"));
+  const big = mkdtempSync(join(tmpdir(), "postapad-open-big-"));
+  const small = mkdtempSync(join(tmpdir(), "postapad-open-small-"));
+  const launch = (vault: string) =>
+    electron.launch({
+      args: [appDir],
+      env: {
+        ...(process.env as Record<string, string>),
+        POSTAPAD_USER_DATA: userData,
+        POSTAPAD_VAULT: vault,
+      },
+    });
+  try {
+    // Make the big folder known to the app (it becomes a recent vault), then fill it while the app is closed.
+    const first = await launch(big);
+    await expect((await first.firstWindow()).getByTestId("new-note")).toBeVisible({
+      timeout: 60_000,
+    });
+    await first.close();
+    for (const n of generateNotes(COUNT)) writeFileSync(join(big, n.name), n.text);
+
+    const app = await launch(small);
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("new-note")).toBeVisible({ timeout: 60_000 });
+    await page.evaluate(() => {
+      const seen = (): void => {
+        const bar = document.querySelector('[data-testid="opening-bar"] [role="progressbar"]');
+        if (!bar) return;
+        const text = document.querySelector('[data-testid="opening-text"]')?.textContent ?? "";
+        const prev = JSON.parse(sessionStorage.getItem("openingSeen") ?? "null") as {
+          max: number;
+        } | null;
+        sessionStorage.setItem(
+          "openingSeen",
+          JSON.stringify({
+            max: Number(bar.getAttribute("aria-valuemax")),
+            min: bar.getAttribute("aria-valuemin"),
+            hasNow: bar.getAttribute("aria-valuenow") !== null,
+            text,
+            prev: prev?.max ?? 0,
+          }),
+        );
+      };
+      new MutationObserver(seen).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+    });
+    const bigName = basename(big);
+    await page.evaluate(async (name) => {
+      const api = (
+        globalThis as unknown as {
+          postapadDesktop: {
+            vault: {
+              recent(): Promise<{ id: string; name: string }[]>;
+              open(id: string): Promise<unknown>;
+            };
+          };
+        }
+      ).postapadDesktop;
+      const target = (await api.vault.recent()).find((v) => v.name === name);
+      if (!target) throw new Error("big vault is not a recent vault");
+      void api.vault.open(target.id);
+    }, bigName);
+    // The window reloads on the new vault, then the list appears.
+    await expect(page.getByTestId("note-row").first()).toBeVisible({ timeout: 180_000 });
+    const seen = await page.evaluate(
+      () =>
+        JSON.parse(sessionStorage.getItem("openingSeen") ?? "null") as {
+          max: number;
+          min: string;
+          hasNow: boolean;
+          text: string;
+        } | null,
+    );
+    expect(seen).not.toBeNull();
+    expect(seen!.max).toBeGreaterThanOrEqual(COUNT);
+    expect(seen!.min).toBe("0");
+    expect(seen!.hasNow).toBe(true);
+    expect(seen!.text).toMatch(/^Indexing vault… \d+ \/ \d+$/);
+    await app.close();
+  } finally {
+    for (const d of [userData, big, small])
+      rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});

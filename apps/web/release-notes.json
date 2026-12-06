@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.88.0",
+    "date": "2026-12-06",
+    "en": "Desktop app: opening a large vault for the first time (or after many files changed) now shows \"Indexing vault… n / N\" with a progress bar, and uses fewer threads so the computer stays responsive.",
+    "ko": "데스크톱 앱: 큰 저장소를 처음 열거나 많은 파일이 바뀐 뒤 열 때 \"저장소 색인 중… n / N\" 진행 막대가 표시되며, 컴퓨터가 느려지지 않도록 스레드를 줄였습니다."
+  },
+  {
     "version": "0.87.0",
     "date": "2026-12-06",
     "en": "Desktop app: when another program adds hundreds of notes at once, every one of them now shows up in the list (some used to be missed until a restart).",

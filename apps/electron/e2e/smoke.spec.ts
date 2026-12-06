@@ -74,6 +74,7 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       keys: Object.keys(d).sort(),
       windowFrozen: Object.isFrozen(d.window),
       windowKeys: Object.keys(d.window as Record<string, unknown>).sort(),
+      vaultKeys: Object.keys(d.vault as Record<string, unknown>).sort(),
       shellApi: d.shellApi,
     };
   });
@@ -98,8 +99,21 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   // Members of the nested window object, as documented in docs/desktop/ELECTRON-SECURITY.md section 6.
   expect(r.windowFrozen).toBe(true);
   expect(r.windowKeys).toEqual(["isAlwaysOnTop", "setAlwaysOnTop", "setTitleBarColor"]);
-  // SHELL_API = 2 in packages/core, as documented in docs/desktop/ELECTRON-SECURITY.md section 6.
-  expect(r.shellApi).toBe(2);
+  expect(r.vaultKeys).toEqual(
+    [
+      "choose",
+      "current",
+      "forget",
+      "onChanged",
+      "onOpening",
+      "open",
+      "openDefault",
+      "recent",
+      "reveal",
+    ].sort(),
+  );
+  // SHELL_API = 3 in packages/core, as documented in docs/desktop/ELECTRON-SECURITY.md section 6.
+  expect(r.shellApi).toBe(3);
 });
 
 test("navigation away from the app is blocked", async () => {

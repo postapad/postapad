@@ -98,6 +98,7 @@ Every sidecar frame has a string tag `t`.
 | `res` | `{"t":"res","id":17,"conn":1,"ok":false,"error":{"code":"conflict","message":"...","currentRev":"..."}}` | Failure (section 8). `id`/`conn` may be `null` only for `bad-frame`/`too-large`. |
 | `evt` | `{"t":"evt","cause":1,"event":{"kind":"note","change":"updated","id":"...","rev":"..."}}` | A storage event, sent **once** for all connections. `cause` is the connection whose request caused it, or `0` for anything else (watcher, host method). The `event` object is a STORAGE.md event **without** `origin`; each client sets `origin = (cause === myConn) ? "local" : "external"`. |
 | `progress` | `{"t":"progress","id":40,"conn":1,"handled":200,"total":1000}` | Progress of a long request (section 9). |
+| `opening` | `{"t":"opening","done":300,"total":1500}` | Progress of the vault open (section 5.3). Only before the first `$hello` answer; no `id`/`conn`. |
 | `status` | `{"t":"status","vault":"ok","watcher":"ok"}` | Vault-level state change (section 9.3). Sent once to everyone. |
 
 The host forwards `evt` and `status` frames to every connection's window and `res`/`progress` frames to the window of `conn`, keeping stdout order per window.
@@ -134,6 +135,12 @@ Result:
 - `capabilities` holds every `StorageCapabilities` flag plus protocol-only flags (`textSearch`, `foreignFiles`). A flag that is false or missing makes the related methods fail with `unsupported`.
 - If `sidecarApi` is outside `accept`, the sidecar still answers; the **host** decides: it closes stdin and reports "the app and its storage engine do not match" (no data is touched).
 - A second `$hello` fails with `bad-params`.
+
+### 5.3 Opening progress
+
+The vault is opened (lock, recovery, scan) before the sidecar reads its first request, so a large first scan is silent for as long as it lasts. The sidecar therefore writes typed `opening` frames on stdout while it opens: `done` of `total` files are accounted for (the total comes from the stat pass; files reused from the scan index count as done at once; a frame goes out about every 100 ms or 1 %). The last frame has `done == total`. Frames are sent only when at least 64 files have to be read, so a small or already indexed vault stays silent. `opening` frames never follow the `$hello` answer. The alternative, answering `$hello` first and opening afterwards, was rejected: it would put a not-ready state into every method.
+
+Host rules: the first `$hello` must arrive within 60 s of the spawn or of the last `opening` frame, whichever is later, so a vault that keeps making progress never times out and a sidecar that goes quiet is given up on after 60 s (the start fails and the app offers Retry / Choose another folder / Quit). Nothing depends on stderr text. The host forwards the progress to the windows (ELECTRON-SECURITY.md section 6, `vault.onOpening`) and ignores late output of a process it already gave up on.
 
 ### 5.2 `$open` / `$close` (host)
 
@@ -291,7 +298,7 @@ Host (Electron main) duties, in this order:
 2. Send `{"t":"link","state":"down","epoch":n}` to every window (host frame, see ELECTRON-SECURITY.md). Windows show the read-only banner; unsaved text stays in the app's existing pending-save mirror.
 3. Restart with backoff 1, 2, 4, 8, 16, 30, 30 … s. After 5 crashes within 10 minutes stop and show an error dialog with the log folder. Exit codes 2, 3, 4 are not restarted (section 2.1).
 4. After a successful `$hello`, re-open the same connection numbers and send `{"t":"link","state":"up","epoch":n+1}`.
-5. When the host stops for good (step 3, a protocol mismatch), send `{"t":"link","state":"dead","epoch":n}`. Nothing follows: the client fails every request and every wait for a restart with `unavailable`. The first `$hello` of a start must arrive within 20 s of the sidecar reporting on stderr that the vault is open (`sidecar started`; opening scans the folder, so its duration grows with the vault, and only a 10 min cap applies until then); otherwise the host kills the process and the start fails (the app offers Retry / Choose another folder / Quit).
+5. When the host stops for good (step 3, a protocol mismatch), send `{"t":"link","state":"dead","epoch":n}`. Nothing follows: the client fails every request and every wait for a restart with `unavailable`. The first `$hello` of a start must arrive within 60 s of the spawn or of the last `opening` frame (section 5.3); otherwise the host kills the process and the start fails (the app offers Retry / Choose another folder / Quit).
 
 Client duties:
 

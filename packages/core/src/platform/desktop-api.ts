@@ -4,7 +4,7 @@ import type { Unsubscribe } from "../storage/types";
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 2;
+export const SHELL_API = 3;
 
 export type DesktopOs = "windows" | "macos" | "linux";
 
@@ -16,6 +16,12 @@ export interface DesktopInfo {
   readonly electron: string;
   readonly os: DesktopOs;
   readonly arch: string;
+}
+
+/** How far the open of a vault has come. */
+export interface OpeningProgress {
+  readonly done: number;
+  readonly total: number;
 }
 
 /** A vault as the renderer sees it: never a path. */
@@ -75,6 +81,8 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     forget(vaultId: string): Promise<void>;
     reveal(noteId?: string): Promise<void>;
     onChanged(cb: (vault: VaultRef | null) => void): Unsubscribe;
+    /** While a vault is being opened: `done` of `total` files are accounted for. Only large opens report. */
+    onOpening(cb: (progress: OpeningProgress) => void): Unsubscribe;
   };
   readonly backend: {
     open(): Promise<BackendSession<Hello>>;
@@ -125,6 +133,7 @@ export const CHANNELS = {
   vaultForget: "pp:vault:forget",
   vaultReveal: "pp:vault:reveal",
   vaultChanged: "pp:vault:changed",
+  vaultOpening: "pp:vault:opening",
   scOpen: "pp:sc:open",
   scReq: "pp:sc:req",
   scCancel: "pp:sc:cancel",

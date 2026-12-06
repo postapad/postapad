@@ -25,6 +25,8 @@ export interface HostPorts {
   frame(windowId: number, frame: unknown): void;
   /** The sidecar will not be restarted automatically. */
   fatal(reason: FatalReason): void;
+  /** The vault is being opened: `done` of `total` files are accounted for. */
+  opening(done: number, total: number): void;
   log: {
     info(event: string, fields?: LogFields): void;
     error(event: string, fields?: LogFields): void;
@@ -36,7 +38,10 @@ export interface HostOptions {
   cwd?: string;
   env: NodeJS.ProcessEnv;
   now?: () => number;
-  /** How long the first `$hello` may take before the start fails with `timeout`. Default 20 s. */
+  /**
+   * How long the first `$hello` may stay without any sign of progress (the start, or the last `opening`
+   * frame) before the start fails with `timeout`. Default 60 s.
+   */
   handshakeMs?: number;
   /** Starts a one-shot timer and returns its cancel function. Used for restart backoff and the quit grace. */
   setTimer?: (fn: () => void, ms: number) => () => void;
@@ -65,8 +70,7 @@ interface Pending {
 
 const STDERR_MAX = 4096;
 const QUIT_GRACE_MS = 5000;
-const HANDSHAKE_MS = 20_000;
-const OPEN_MS = 600_000;
+const HANDSHAKE_MS = 60_000;
 const SLOW_REQUEST_MS = 250;
 const PING_AFTER_MS = 60_000;
 const DEAD_AFTER_MS = 30_000;
@@ -100,7 +104,7 @@ export function errorFrame(
 
 export class SidecarHost {
   private readonly now: () => number;
-  private onVaultOpen: (() => void) | null = null;
+  private onOpeningFrame: (() => void) | null = null;
   private readonly setTimer: (fn: () => void, ms: number) => () => void;
   private readonly spawnFn: NonNullable<HostOptions["spawnFn"]>;
   private readonly policy = new RestartPolicy();
@@ -340,7 +344,7 @@ export class SidecarHost {
     });
     proc.stderr.on("data", (chunk: Buffer) => {
       try {
-        for (const line of err.push(chunk)) this.onStderr(line);
+        for (const line of err.push(chunk)) this.onStderr(gen, line);
       } catch {
         this.droppedStderr += 1;
       }
@@ -391,13 +395,12 @@ export class SidecarHost {
         reject(new StartError("timeout")); // settles the race before failAll rejects the hello
         this.failAll();
       };
-      // The sidecar opens (scans) the vault before it reads its first request, so the wait for the
-      // hello is counted from the moment it reports that the vault is open; until then only a
-      // generous cap applies, so a large vault cannot make the handshake time out.
+      // The sidecar opens (scans) the vault before it reads its first request. While it reads files it
+      // sends `opening` frames; each one restarts the wait, so a large vault never times out while it
+      // makes progress and a stuck sidecar is given up on after one quiet period.
       const wait = this.opts.handshakeMs ?? HANDSHAKE_MS;
-      cancel = this.setTimer(fire, this.opts.handshakeMs ?? OPEN_MS);
-      this.onVaultOpen = () => {
-        this.onVaultOpen = null;
+      cancel = this.setTimer(fire, wait);
+      this.onOpeningFrame = () => {
         cancel();
         cancel = this.setTimer(fire, wait);
       };
@@ -411,12 +414,13 @@ export class SidecarHost {
         timeout,
       ]);
     } finally {
-      this.onVaultOpen = null;
+      this.onOpeningFrame = null;
       cancel();
     }
   }
 
-  private onStderr(line: string): void {
+  private onStderr(gen: number, line: string): void {
+    if (gen !== this.gen) return;
     if (line.length > STDERR_MAX) {
       this.droppedStderr += 1;
       return;
@@ -425,7 +429,6 @@ export class SidecarHost {
       const v = JSON.parse(line) as { level?: unknown; msg?: unknown };
       if (typeof v.level === "string" && typeof v.msg === "string") {
         const fields = { level: v.level.slice(0, 8), msg: v.msg.slice(0, 200) };
-        if (v.msg === "sidecar started") this.onVaultOpen?.();
         if (v.level === "error" || v.level === "warn") this.ports.log.error("sidecar-log", fields);
         else this.ports.log.info("sidecar-log", fields);
         return;
@@ -480,6 +483,10 @@ export class SidecarHost {
         if (p) this.ports.frame(p.windowId, { ...frame, id: p.id, conn: p.conn });
         return;
       }
+      case "opening":
+        this.onOpeningFrame?.();
+        this.ports.opening(frame.done, frame.total);
+        return;
       case "evt":
       case "status":
         this.broadcast(frame);

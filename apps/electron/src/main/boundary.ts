@@ -61,6 +61,8 @@ export interface BoundaryPorts {
   /** The vault changed: every window reloads and opens its connection again. */
   vaultChanged(ref: VaultRef | null): void;
   fatal(reason: FatalReason): void;
+  /** The vault is being opened (large vaults only): `done` of `total` files are accounted for. */
+  opening(done: number, total: number): void;
 }
 
 export interface BoundaryDeps {
@@ -129,6 +131,7 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
     const hostPorts = {
       frame: ports.frame,
       fatal: ports.fatal,
+      opening: ports.opening,
       log,
     };
     return deps.makeHost ? deps.makeHost(opts, hostPorts) : new SidecarHost(opts, hostPorts);

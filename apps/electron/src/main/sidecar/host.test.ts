@@ -13,7 +13,8 @@ interface Rig {
   fatals: FatalReason[];
   timers: { fn: () => void; ms: number }[];
   /** The handshake timeout timers, kept apart from backoff and quit-grace timers. */
-  handshakes: { fn: () => void; ms: number }[];
+  handshakes: { fn: () => void; ms: number; cancelled: boolean }[];
+  openings: [number, number][];
   waitFor(windowId: number, pred: (f: Record<string, unknown>) => boolean): Promise<void>;
 }
 
@@ -22,13 +23,19 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
   const waiters: (() => void)[] = [];
   const fatals: FatalReason[] = [];
   const timers: { fn: () => void; ms: number }[] = [];
-  const handshakes: { fn: () => void; ms: number }[] = [];
+  const handshakes: { fn: () => void; ms: number; cancelled: boolean }[] = [];
+  const openings: [number, number][] = [];
   const ports: HostPorts = {
     frame: (w, f) => {
       frames.set(w, [...(frames.get(w) ?? []), f as Record<string, unknown>]);
       for (const x of waiters.splice(0)) x();
     },
-    fatal: (r) => fatals.push(r),
+    fatal: (r) => {
+      fatals.push(r);
+    },
+    opening: (d, n) => {
+      openings.push([d, n]);
+    },
     log: { info: () => undefined, error: () => undefined },
   };
   const host = new SidecarHost(
@@ -36,7 +43,14 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
       bin: "unused",
       env: { ...process.env, ...extraEnv },
       setTimer: (fn, ms) => {
-        (ms === 20_000 || ms === 600_000 ? handshakes : timers).push({ fn, ms });
+        if (ms === 60_000) {
+          const h = { fn, ms, cancelled: false };
+          handshakes.push(h);
+          return () => {
+            h.cancelled = true;
+          };
+        }
+        timers.push({ fn, ms });
         return () => undefined;
       },
       spawnFn: (_bin, args, o) =>
@@ -53,7 +67,7 @@ function rig(extraEnv: Record<string, string> = {}): Rig {
       await new Promise<void>((r) => waiters.push(r));
     }
   };
-  return { host, frames, fatals, timers, handshakes, waitFor };
+  return { host, frames, fatals, timers, handshakes, openings, waitFor };
 }
 
 const isRes = (id: number) => (f: Record<string, unknown>) => f.t === "res" && f.id === id;
@@ -172,6 +186,25 @@ describe("sidecar host", () => {
     expect(await err).toMatchObject({ reason: "timeout" });
     expect(r.host.running).toBe(false);
     expect(r.fatals).toEqual([]);
+  });
+
+  it("restarts the handshake wait with every opening frame and forwards the progress", async () => {
+    const r = rig({ FAKE_HANG: "1", FAKE_OPENING: "3" });
+    const started = r.host.start("/v", false);
+    const err = started.catch((e: unknown) => e);
+    await vi.waitFor(() => {
+      expect(r.openings).toEqual([
+        [1, 3],
+        [2, 3],
+        [3, 3],
+      ]);
+    });
+    // One timer from the start plus one per frame; only the last one is still armed.
+    expect(r.handshakes.map((h) => h.ms)).toEqual([60_000, 60_000, 60_000, 60_000]);
+    expect(r.handshakes.map((h) => h.cancelled)).toEqual([true, true, true, false]);
+    // Quiet for a whole period after the last frame: the start fails.
+    r.handshakes[3]!.fn();
+    expect(await err).toMatchObject({ reason: "timeout" });
   });
 
   it("tells the windows the link is dead when it stops for good", async () => {

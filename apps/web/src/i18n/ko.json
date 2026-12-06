@@ -809,6 +809,8 @@
   "desktop.vault.forget": "목록에서 제거",
   "desktop.vault.forgetHint": "이 목록에서만 지웁니다. 폴더는 건드리지 않습니다.",
   "desktop.vault.intro": "Postapad는 모든 노트를 이 컴퓨터의 폴더에 마크다운 파일로 보관합니다. 아무것도 업로드되지 않습니다.",
+  "desktop.opening": "저장소 색인 중… {done} / {total}",
+  "desktop.opening.label": "저장소 색인 중",
   "desktop.vault.missing": "“{name}” 폴더를 찾을 수 없습니다.",
   "desktop.vault.notFound": "폴더를 찾을 수 없음",
   "desktop.vault.open": "열기",

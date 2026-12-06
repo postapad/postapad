@@ -53,6 +53,7 @@ export function fakeDesktop(
       forget: () => Promise.resolve(),
       reveal: () => Promise.resolve(),
       onChanged: () => () => undefined,
+      onOpening: () => () => undefined,
     },
     backend: {
       open: () => Promise.resolve({ conn: 7, epoch: 1, hello }),

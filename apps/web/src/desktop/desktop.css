@@ -68,3 +68,32 @@
 .check-list code {
   overflow-wrap: anywhere;
 }
+
+.opening-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(420px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+}
+.opening-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.opening-fill {
+  height: 100%;
+  background: var(--accent);
+}
+.opening-text {
+  margin: 6px 0 0;
+  font-size: 0.9em;
+}

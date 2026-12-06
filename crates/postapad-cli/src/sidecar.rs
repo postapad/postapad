@@ -1,17 +1,20 @@
 //! `postapad sidecar --vault <absolute dir> [--create] [--log <level>]`: the storage process of the
 //! desktop app. Frames travel as line-delimited JSON on stdin and stdout; stderr is the log.
 
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use postapad_sidecar::log::{Level, Logger};
+use postapad_sidecar::protocol::OutFrame;
 use postapad_sidecar::{ServeConfig, VaultEngine, serve};
 use postapad_vault::{FolderVault, OpenError, OpenOptions};
 use serde_json::json;
 
 const EXIT_VAULT: u8 = 3;
 const EXIT_LOCKED: u8 = 4;
+/// Fewer files than this to read opens quickly enough that no progress is announced.
+const OPENING_MIN_READS: u64 = 64;
 
 struct Args {
     vault: PathBuf,
@@ -50,12 +53,26 @@ fn parse(args: &[String]) -> Result<Args, String> {
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let args = parse(args)?;
     let log = Logger::stderr(args.level);
-    // Opening takes the vault lock, recovers leftover temporary files and scans the folder.
-    let vault = match FolderVault::open(
+    // Opening takes the vault lock, recovers leftover temporary files and scans the folder. While
+    // many files have to be read, `opening` frames tell the host how far it is.
+    let mut announced = false;
+    let mut report = |done: u64, total: u64| {
+        if !announced && total.saturating_sub(done) < OPENING_MIN_READS {
+            return;
+        }
+        announced = true;
+        let mut line = serde_json::to_vec(&OutFrame::Opening { done, total }).unwrap_or_default();
+        line.push(b'\n');
+        let mut out = io::stdout().lock();
+        // A closed stdout is noticed by the serve loop later.
+        let _ = out.write_all(&line).and_then(|()| out.flush());
+    };
+    let vault = match FolderVault::open_with_progress(
         &args.vault,
         OpenOptions {
             create: args.create,
         },
+        &mut report,
     ) {
         Ok(v) => v,
         Err(OpenError::Locked) => {

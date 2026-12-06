@@ -6,6 +6,8 @@ import { DesktopBanner } from "./Banner";
 import { registerDesktopCommands } from "./commands";
 import { listenForOpenedFiles } from "./open-files";
 import { CheckVaultDialog } from "./CheckVaultDialog";
+import { mountOpeningBar } from "./OpeningBar";
+import { listenForOpening } from "./opening";
 import { startDesktopUpdates } from "./update";
 import { getSettings } from "../settings";
 import { VaultDialog } from "./VaultDialog";
@@ -17,6 +19,8 @@ export { openDesktopBackend } from "./backend";
 /** Mounts the status banner and the switch dialog beside the app, and adds the menu entries. */
 export function startDesktopUi(api: DesktopApi, ready: Promise<unknown>): void {
   registerDesktopCommands(api);
+  listenForOpening(api);
+  mountOpeningBar();
   listenForOpenedFiles(api, ready);
   startDesktopUpdates(api, { checkOnStart: getSettings().checkUpdatesOnStart });
   const mount = document.createElement("div");
@@ -47,6 +51,8 @@ export function showVaultOpenFailure(api: DesktopApi, root: HTMLElement, err: un
  * (and `false` is returned); choosing a vault reloads the window.
  */
 export async function ensureVault(api: DesktopApi, root: HTMLElement): Promise<boolean> {
+  listenForOpening(api);
+  mountOpeningBar();
   const current = await api.vault.current();
   if (current?.available) return true;
   render(<VaultScreen api={api} missing={current ? current.name : null} />, root);

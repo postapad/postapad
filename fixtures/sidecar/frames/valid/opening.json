@@ -1,0 +1,8 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "opening",
+    "done": 300,
+    "total": 1500
+  }
+}

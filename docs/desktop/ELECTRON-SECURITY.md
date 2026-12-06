@@ -154,7 +154,7 @@ Preload rules:
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 2;
+export const SHELL_API = 3;
 
 export type Unsubscribe = () => void;
 
@@ -219,6 +219,8 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     /** Shows the vault folder, or a note's file, in Explorer. */
     reveal(noteId?: string): Promise<void>;
     onChanged(cb: (vault: VaultRef | null) => void): Unsubscribe;
+    /** While a vault is being opened: `done` of `total` files are accounted for. Only large opens report. */
+    onOpening(cb: (progress: { done: number; total: number }) => void): Unsubscribe;
   };
 
   readonly backend: {

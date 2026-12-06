@@ -208,6 +208,12 @@ pub enum OutFrame {
         vault: VaultState,
         watcher: WatcherState,
     },
+    /// Progress of the vault open, written before the first request is read: `done` of `total`
+    /// files are accounted for (reused from the scan index or read).
+    Opening {
+        done: u64,
+        total: u64,
+    },
 }
 
 impl OutFrame {

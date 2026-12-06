@@ -42,6 +42,7 @@ function rig(
       openPath: () => Promise.resolve(),
       vaultChanged: (ref) => changed.push(ref),
       fatal: () => undefined,
+      opening: () => undefined,
     },
     log: { setVault: () => undefined, info: () => undefined, error: () => undefined } as never,
     host: { bin: "unused", env: { ...process.env }, handshakeMs },

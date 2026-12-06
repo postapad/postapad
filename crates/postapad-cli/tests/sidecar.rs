@@ -318,3 +318,46 @@ fn an_oversize_frame_is_answered_and_the_process_survives() {
     p.close();
     let _ = fs::remove_dir_all(parent);
 }
+
+#[test]
+fn a_large_cold_open_reports_opening_progress_before_the_hello() {
+    let parent = temp_parent("opening");
+    let vault = parent.join("vault");
+    fs::create_dir_all(&vault).unwrap();
+    let total = 300u64;
+    for n in 0..total {
+        fs::write(
+            vault.join(format!("n{n}.md")),
+            format!("---\nid: 01JFD3Q8ZK7W2N5V9XGMRT{n:04}\ntitle: T{n}\n---\nbody"),
+        )
+        .unwrap();
+    }
+    let mut p = Proc::spawn(&["--vault", vault.to_str().unwrap()]);
+    let mut seen = Vec::new();
+    loop {
+        let f = p.next();
+        assert_eq!(f["t"], "opening", "only opening frames precede the hello");
+        let (d, n) = (f["done"].as_u64().unwrap(), f["total"].as_u64().unwrap());
+        seen.push((d, n));
+        if d == n {
+            break;
+        }
+    }
+    assert!(seen.iter().all(|c| c.1 == total), "total is constant");
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0));
+    assert!(seen.len() >= 2 && seen[0].0 < total);
+    p.send_line(&json!({"id":1,"conn":0,"method":"$hello","params":{"client":"t/1","accept":{"min":1,"max":1}}}).to_string());
+    assert_eq!(p.next()["ok"], true);
+    assert_eq!(p.next()["t"], "status");
+    p.close();
+
+    // A small vault opens silently: the first frame is the hello answer.
+    let small = parent.join("small");
+    fs::create_dir_all(&small).unwrap();
+    let mut q = Proc::spawn(&["--vault", small.to_str().unwrap()]);
+    q.send_line(&json!({"id":1,"conn":0,"method":"$hello","params":{"client":"t/1","accept":{"min":1,"max":1}}}).to_string());
+    assert_eq!(q.next()["t"], "res");
+    assert_eq!(q.next()["t"], "status");
+    q.close();
+    let _ = fs::remove_dir_all(parent);
+}
