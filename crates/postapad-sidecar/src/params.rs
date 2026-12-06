@@ -242,6 +242,9 @@ macro_rules! methods {
         #[derive(Debug, Clone, PartialEq)]
         pub enum Params { $($variant($ty)),* }
 
+        /// Every method name, in table order (renderer methods, then host methods).
+        pub const METHOD_NAMES: &[&str] = &[$($name),*];
+
         impl Params {
             /// Decodes the params of `method`.
             ///

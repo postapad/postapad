@@ -1,0 +1,54 @@
+{"id":1,"conn":1,"method":"list","params":{}}
+{"id":2,"conn":0,"method":"$hello","params":{"client":"postapad-desktop/0.1.0","accept":{"min":1,"max":1}}}
+{"id":3,"conn":0,"method":"$open","params":{"conn":1}}
+{"id":4,"conn":0,"method":"$open","params":{"conn":2}}
+{"id":5,"conn":0,"method":"$open","params":{"conn":1}}
+{"id":6,"conn":1,"method":"create","params":{"text":"---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ncreated: 2026-12-05T09:00:00+09:00\nupdated: 2026-12-05T09:00:00+09:00\npostapad: 1\n---\n# 주간 회의\n\n- [ ] 발표 자료 준비\n","group":"회의/2026"}}
+{"id":7,"conn":1,"method":"create","params":{"text":"---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ncreated: 2026-12-05T09:00:00+09:00\nupdated: 2026-12-05T09:00:00+09:00\npostapad: 1\n---\n# 주간 회의\n\n- [ ] 발표 자료 준비\n","group":"회의/2026"}}
+{"id":8,"conn":1,"method":"write","params":{"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","text":"---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ncreated: 2026-12-05T09:00:00+09:00\nupdated: 2026-12-05T09:00:00+09:00\npostapad: 1\n---\n# 주간 회의 정리\n\n- [x] 발표 자료 준비\n","expectedRev":"bb3db7e24fed47bdabdb710bf824bc96"}}
+{"id":9,"conn":1,"method":"write","params":{"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","text":"---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B6C\ncreated: 2026-12-05T09:00:00+09:00\nupdated: 2026-12-05T09:00:00+09:00\npostapad: 1\n---\n# 주간 회의\n\n- [ ] 발표 자료 준비\n","expectedRev":"bb3db7e24fed47bdabdb710bf824bc96"}}
+{"id":10,"conn":1,"method":"read","params":{"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}}
+{"id":11,"conn":1,"method":"read","params":{"id":"01JFD3QC2D4F6H8K0M2P4R6T8V"}}
+{"id":12,"conn":1,"method":"createMany","params":{"items":[{"text":"---\nid: 01JFD3QA1B2C3D4E5F6G7H8J9K\ntopics: [디자인]\npostapad: 1\n---\n# 시안 검토\r\n\r\n색상 확정\r\n","group":"디자인"},{"text":"---\nid: 01JFD3QB7XKZ4M2N8P5R3S6T9V\npostapad: 1\n---\n# 장보기\n"}],"chunkSize":1}}
+{"id":13,"conn":1,"method":"readMany","params":{"ids":["01JFD3Q8ZK7W2N5V9XGMRT4B6C","01JFD3QC2D4F6H8K0M2P4R6T8V"]}}
+{"id":14,"conn":1,"method":"list","params":{}}
+{"id":15,"conn":1,"method":"move","params":{"id":"01JFD3QB7XKZ4M2N8P5R3S6T9V","group":"생활"}}
+{"id":16,"conn":1,"method":"trash","params":{"id":"01JFD3QB7XKZ4M2N8P5R3S6T9V","expectedRev":"95190e706fc07e41be7efd49f52b4595"}}
+{"id":17,"conn":1,"method":"list","params":{"in":"trash"}}
+{"id":18,"conn":1,"method":"restore","params":{"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}}
+{"id":19,"conn":1,"method":"restore","params":{"id":"01JFD3QB7XKZ4M2N8P5R3S6T9V"}}
+{"id":20,"conn":1,"method":"listGroups","params":{}}
+{"id":21,"conn":1,"method":"createGroup","params":{"path":"보관함/2025"}}
+{"id":22,"conn":1,"method":"renameGroup","params":{"from":"보관함","to":"보관"}}
+{"id":23,"conn":1,"method":"deleteGroup","params":{"path":"회의"}}
+{"id":24,"conn":1,"method":"deleteGroup","params":{"path":"보관/2025"}}
+{"id":26,"conn":1,"method":"putBlob","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","name":"화이트보드 사진.png","bytes":"iVBORw0KGgo=","type":"image/png"}}
+{"id":27,"conn":1,"method":"listBlobs","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}}
+{"id":28,"conn":1,"method":"getBlob","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","name":"화이트보드 사진.png"}}
+{"id":29,"conn":1,"method":"trashBlob","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","name":"화이트보드 사진.png"}}
+{"id":30,"conn":1,"method":"restoreBlob","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","name":"화이트보드 사진.png"}}
+{"id":31,"conn":1,"method":"listBlobs","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","includeTrashed":true}}
+{"id":32,"conn":1,"method":"readVaultFile","params":{"name":"labels.json"}}
+{"id":33,"conn":1,"method":"writeVaultFile","params":{"name":"labels.json","text":"{\"labels\":[{\"name\":\"할 일\"}]}\n","expectedRev":null}}
+{"id":34,"conn":1,"method":"writeVaultFile","params":{"name":"labels.json","text":"{}\n","expectedRev":null}}
+{"id":35,"conn":1,"method":"readVaultFile","params":{"name":"labels.json"}}
+{"id":36,"conn":1,"method":"saveRevision","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","reason":"manual"}}
+{"id":37,"conn":1,"method":"listRevisions","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}}
+{"id":38,"conn":1,"method":"readRevision","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","revisionId":"1"}}
+{"id":39,"conn":1,"method":"read","params":{"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}}
+{"id":40,"conn":1,"method":"saveRevision","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","reason":"auto","retention":{"keepAllDays":7,"dailyDays":30,"cap":200}}}
+{"id":41,"conn":1,"method":"restoreRevision","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","revisionId":"1","expectedRev":"b179eac8638b2c814a772c5061d88c00"}}
+{"id":42,"conn":1,"method":"listForeign","params":{}}
+{"id":43,"conn":1,"method":"readForeign","params":{"path":"그냥 메모.md"}}
+{"id":44,"conn":1,"method":"adoptForeign","params":{"path":"그냥 메모.md","text":"---\nid: 01JFD3QC2D4F6H8K0M2P4R6T8V\npostapad: 1\n---\n머리말 없는 메모\n","expectedRev":"c2ed0c7c744f72a2f46162dbdb98ec0a"}}
+{"id":45,"conn":1,"method":"verify","params":{}}
+{"id":46,"conn":1,"method":"searchCandidates","params":{"text":"회의"}}
+{"id":47,"conn":0,"method":"$locate","params":{"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}}
+{"id":48,"conn":0,"method":"$resolve","params":{"path":"회의/2026/주간 회의 정리.md"}}
+{"id":49,"conn":0,"method":"$cancel","params":{"conn":1,"id":999}}
+{"id":50,"conn":0,"method":"$ping","params":{}}
+{"id":55,"conn":1,"method":"trashGroup","params":{"path":"디자인"}}
+{"id":56,"conn":1,"method":"purge","params":{"id":"01JFD3QA1B2C3D4E5F6G7H8J9K"}}
+{"id":57,"conn":0,"method":"$close","params":{"conn":2}}
+{"id":58,"conn":2,"method":"list","params":{}}
+{"id":59,"conn":0,"method":"$close","params":{"conn":2}}

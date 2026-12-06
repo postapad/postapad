@@ -1,5 +1,5 @@
 // The request/response side of a transport: request ids, matching responses, ordered event delivery,
-// cancellation and the up/down state of the storage engine (docs/desktop/SIDECAR-PROTOCOL.md sections 6, 9, 10).
+// cancellation and the up/down state of the storage engine (docs/SIDECAR.md sections 6, 9, 10).
 // No timers: order comes from the order frames arrive in.
 
 import type { StorageEvent } from "@postapad/core";

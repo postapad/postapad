@@ -1,7 +1,7 @@
 //! The public API of the folder vault: types, errors, events and the `Vault` trait.
 //!
 //! The sidecar calls only this module. Shapes follow `docs/STORAGE.md` and
-//! `docs/desktop/SIDECAR-PROTOCOL.md`; every result type serializes to the JSON the protocol
+//! `docs/SIDECAR.md`; every result type serializes to the JSON the protocol
 //! sends (camelCase, optional fields omitted where the protocol omits them).
 
 use std::fmt;

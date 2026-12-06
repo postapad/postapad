@@ -200,12 +200,148 @@ New flags may be added; a missing flag means "not supported". Planned directions
 
 - **Text encoding.** A backend that stores bytes writes UTF-8 without adding a BOM (a BOM in the text is a U+FEFF character and is stored as such). When it reads a file that is not valid UTF-8, it reports `readOnly: "invalid-utf8"` and fails `write` to that note with `read-only` so the original bytes are never replaced.
 - **Folder vaults.** The group of a note is its folder (FORMAT.md §5.2); the file name follows the vault's naming setting and is not identity. Trash location is backend-defined but must be restorable through `restore`.
-- **Folder vault on disk and the desktop sidecar.** Layout, rev derivation, trash location, external-change mapping and the call protocol of the desktop folder vault are in [desktop/SIDECAR-PROTOCOL.md](desktop/SIDECAR-PROTOCOL.md) (section 11, Folder vault on disk); its TypeScript client is `packages/sidecar-client`.
+- **Folder vault on disk and the desktop sidecar.** The desktop folder vault is described in 7.0–7.9 below; the call protocol between the app and the sidecar is [SIDECAR.md](SIDECAR.md), and its TypeScript client is `packages/sidecar-client`.
 - **Browser storage.** All origin-shared names (databases, keys, channels, locks) start with `postapad`. The group is stored as a field of the note's summary. Vault files are rows of the database's `meta` store under `vault:<name>`; their revs come from the same counter as note revs.
 - **Profiles in the browser.** A profile is one vault on the device. The default profile keeps every name listed here unchanged (database `postapad-notes`, keys `postapad:*`, lock `postapad:vault`). Any other profile `<ID>` (an upper-case ULID) uses the database `postapad-p-<ID>-notes` (its OPFS folder has the same name), and `postapad:p:<ID>:` before the key, lock and channel names (`vault`, `windows`, `note-<note id>`, `pending:<note id>`, `window:<note id>`, `board:layout`, `group-expanded`, `settings` and so on); note windows are named `postapad-note-<ID>-<note id>`. Each database announces changes on its own channel, `postapad:storage:<database name>`. The registry of profiles is the key `postapad:profiles` (written under the Web Lock `postapad:profiles`); a lost registry is rebuilt from the databases that exist. Which profile a page uses: the `profile` address parameter, then the tab's remembered choice, then the registry's last profile. The names come from one core function; apps/web has a test that fails on any other `postapad` store-name literal.
 - **Revisions in the browser (IndexedDB schema version 3).** Revision rows (`noteId`, `seq`, `at`, `noteRev`, `size`, `reason`, `restoredFrom`; the id is `String(seq)`) are in `revisions` and their texts in `revisionTexts`, both keyed by `[note id, seq]`, so listing a history reads no text. A note's pruning records are the `meta` row `revlog:<note id>`. A snapshot, a restore with its note write, and pruning each run in one transaction with the note's rows. Version 3 only adds these two stores; opening a version 2 database adds them in the version-change transaction.
 - **Browser storage layout (IndexedDB schema version 2).** A note's exact text is one row of `texts`; its summary sits in a row of `summaries` that holds every summary of the notes outside (`n…`) or inside (`t…`) the trash whose id ends in the same character. Both are written in the same transaction. `list` therefore never reads a note text, and reads at most 32 rows per trash state however large the vault is (each row read has a fixed cost, so per-note summary rows were the slow part of listing; in exchange a write rewrites one bucket, about 1/32 of the summaries). Version 1 kept summary and text in one `notes` row per note; opening a version 1 database upgrades it in the version-change transaction (texts to `texts`, summaries with their new `title` into buckets, then `notes` is dropped). The upgrade is all or nothing and keeps every text, rev, time, group, trash state, attachment and vault file. A tab still running an older app version is closed by the upgrade (`onversionchange`) and asked to reload. A failed upgrade (e.g. storage full) leaves version 1 as it was; the app then runs on volatile storage and does not recover pending text into it. An app version that finds a newer schema version than it knows (a stale cached build) leaves the database alone, stays read-only and asks for a reload.
 - **Attachment files in the browser.** Where the origin-private file system (OPFS) works, attachment bytes are files in `<database name>/<note id>/` with backend-chosen names, and the `blobs` row names its file; elsewhere the bytes are in the row. The file is written before its row is committed, so a crash can leave a file no row refers to. Once a day, after recovery, the tab that may write moves such files to `<database name>/postapad-trash/` when all of these hold: the name has the generated shape, the note exists (in or out of the trash), no row refers to the file (rows are read after the files are listed) and the file is more than 24 hours old (a missing or future date counts as new). A quarantined file that a row refers to again is moved back, by the sweep or by the next read of the attachment; one that stays unreferenced is deleted 7 days after it was quarantined. Files in the folder of a note the database does not have are never touched (after a database reset they would be the only copy). The sweep never runs on volatile or read-only storage.
+
+### 7.0 Folder vault (desktop)
+
+The desktop app keeps a vault as a real folder of `.md` files, owned by one Rust process (`postapad sidecar`, crates `postapad-vault` and `postapad-sidecar`). How calls reach it is in [SIDECAR.md](SIDECAR.md); this section is what it does on disk. In short:
+
+- **Notes are plain `.md` files** at any depth below the vault folder; a note's group is its folder. A file is a note when its frontmatter has a valid `id` (FORMAT.md §3, §4). Other `.md` files are shown as foreign files and never changed unless the user adopts them (7.4).
+- **`.postapad/`** holds the vault's own data: `vault.json` (identity and naming settings), `labels.json` (a vault file), the trash, attachment metadata, revisions, the lock and temporary files (7.1). Attachments in use are in `attachments/<NOTE-ID>/`.
+- **Rename rules**: the file name follows the vault's naming setting (FORMAT.md §5.3, `title` by default) and is not identity. A write whose title changed renames the file (unless `renameOnTitleChange` is off or the naming is `id`); a failed rename keeps the old name and never fails the write. Moves are renames into the target folder. Name collisions get ` (2)`, ` (3)` …, compared after NFC and case folding. Nothing is ever replaced: creation and renames use no-replace semantics (7.3, 7.5).
+- **Rev = content hash** of the file bytes together with the group and the trash state (7.3), so it is the same across processes and restarts and changes with every edit, wherever it came from.
+- **External edits** (another editor, a sync client, git) are found by the watcher and reported as `external` events; the sidecar's own writes cause no echo. A write based on a rev that an external edit made stale fails with `conflict`, and the external bytes are kept (7.6, 7.8).
+- **Never deleted**: only `purge` of a trashed note removes files, and only that note's files (7.5). Leftovers of interrupted writes go to `.postapad/recovered/`.
+
+### 7.1 Layout
+
+```
+<vault>/
+  Shopping ideas.md                    notes: .md files at any depth (extension compared case-insensitively)
+  work/meetings/2026-12-05 Standup.md  group = folder path ("work/meetings")
+  attachments/<NOTE-ID>/<name>         attachments in use (FORMAT.md §5.1)
+  .postapad/
+    vault.json                         vault identity and settings (7.2)
+    labels.json                        vault file (allowlist, section 3 "Vault files")
+    lock                               empty; held with an OS file lock while a sidecar runs (7.7)
+    tmp/                               temporary files of atomic writes (7.6)
+    blobs/<NOTE-ID>.json               attachment metadata: media type, trash state (7.5)
+    trash/notes/<NOTE-ID>/<file name>  a trashed note's file, original name kept
+    trash/notes/<NOTE-ID>/trash.json   {"v":1,"group":"work","fileName":"Shopping ideas.md","trashedAt":1764900000000}
+    trash/attachments/<NOTE-ID>/<name> trashed attachments
+    revisions/<NOTE-ID>/index.json     revision list and pruning records (7.9)
+    revisions/<NOTE-ID>/<seq>.md       revision texts
+    recovered/<time>/                  leftovers found at open (7.6) and trashed attachment copies that a new
+                                       putBlob of the same name replaced (7.5); never deleted by the app
+```
+
+- Scanning skips `.postapad/`, `attachments/` at the root, every folder whose name starts with `.`, and every symbolic link or junction ([SIDECAR.md](SIDECAR.md) section 12). Files that are not `.md` are ignored and never modified.
+- Everything under `.postapad/` except `labels.json` and `vault.json` is created on demand. `.postapad/` is not a group. Nothing derived (no index, no cache, no device state) is written inside the vault.
+- A trashed note's `NoteSummary.path` is its file in the trash (`.postapad/trash/notes/<ID>/<file name>`); its `group` is the group it will be restored into.
+- **Scan index** (outside the vault): a cache only, and device-local state, so it is never stored in the vault folder (a cloud client or git would carry it to other devices, and its timestamps are what this device observed). The sidecar keeps it at `<cache dir>/scan-index-<24 hex of SHA-256 of the canonical vault path>.json`. The cache dir is `--cache-dir <absolute dir>` or, by default, `%LOCALAPPDATA%\Postapad\scan-index` (Windows), `~/Library/Caches/Postapad/scan-index` (macOS), `$XDG_CACHE_HOME` or `~/.cache` + `/Postapad/scan-index` (other); with no usable cache dir there is no index. A library user that passes no cache dir gets none. A `.postapad/scan-index.json` left by an earlier version is deleted at open. Line 1 is a JSON header `{"version":1,"facts":"<parser version>","writtenAt":<ms>,"count":n,"check":"<fnv1a-64 hex of the body>"}`; the rest is a JSON array with one object per live note (`group`, `name`, `id`, `size`, `mtime`, `seen`, `hash`, `rev`, and the parsed list fields). Notes in the trash, foreign files and duplicates are not stored. At open the sidecar stats every `.md` file and reuses an entry whose relative path, size and modification time all match; every other file is read and hashed as in a scan without an index. `seen` is the file-system clock at the moment just before the file was read, taken as the modification time of a probe file written and removed in `.postapad` (so a network share whose server clock differs from ours cannot fool it). Only a writable vault that keeps an index probes: a read-only vault or one opened without a cache dir writes nothing for it, and a `clock.*.tmp` left by a crash is deleted at open. An entry whose `mtime` is within 2 s of its `seen` (or later) is never persisted or reused, because the timestamp may not have ticked between two edits; notes saved through the sidecar are therefore re-read at the next open. A missing file, a different `version`, a different `facts` value (`parser-<PARSER_VERSION>`, the `postapad-core` parser version, bumped with every parser change, so a changed parser never trusts older facts), a bad `check`, a wrong `count`, a file over 64 MiB, or any entry that does not parse (including an `id` that is not an uppercase ULID) discards the whole index, with the same result as no index. It is written on a background thread to `<name>.<token>.tmp` in the cache dir and renamed over the index, after open and after a reconciliation that changed the notes (at most once every 3 s); a failed write is ignored, leftover `.tmp` files are deleted at open, and closing the vault waits for a pending write. Nothing of it ever reaches `.postapad/tmp` or `recovered/`. Trust has one limit: an external edit that keeps both size and modification time (and is older than 2 s at the read) is invisible to an unforced scan until the file changes again. It is still never lost or blocking: every write, move and trash re-reads the note's own file, and a mismatch with the cache re-reads that file and answers `conflict` once; the retry with the new revision succeeds. The Windows file id is not stored.
+- Device-local state (window layout, board positions, recent vaults) is not stored in the vault; it stays in the app's own storage.
+
+### 7.2 `vault.json`
+
+```json
+{"postapadVault": 1, "id": "01JFD3Q8ZK7W2N5V9XGMRT4B6C", "fileNaming": "title", "renameOnTitleChange": true}
+```
+
+- Created at open when missing (the only write the sidecar does at open, besides moving leftovers, 7.6). If the folder is not writable the vault opens read-only and `vault.id` is a fresh random ULID for this process only: the host must not key long-lived state on it (`readOnly: true` tells it so).
+- `postapadVault` greater than 1: the vault opens read-only (a newer app made it).
+- `fileNaming` is one of FORMAT.md §5.3 (`title`, `title-id`, `date-title`, `id`); unknown or missing values mean `title`. Unknown keys are kept: the sidecar rewrites this file only through an exact-text read-modify-write that preserves other keys (it does not rewrite it in this version at all).
+- A copied vault folder has the same `id` as its original. The id is a hint for device-local state, never a lock or a storage key on disk.
+
+### 7.3 Notes and revs
+
+- **Identity**: at scan, a file is a note when it has valid frontmatter with a valid `id` (FORMAT.md §3, §4) and is not too large (`maxNoteBytes`). The sidecar keeps an in-memory map id → file.
+- **Rev** = 32 lowercase hex characters: the first 16 bytes of SHA-256 over
+  `"postapad-note-rev-1" 0x00 group 0x00 state 0x00 file-bytes`,
+  where `group` is the stored spelling (UTF-8) and `state` is `live` or `trash:<trashedAt>`. A rev therefore changes on every change of text, group or trash state, survives restarts, and is the same on every machine for the same state. Two equal revs of a note mean the same bytes, group and trash state, so a write based on such a rev can never overwrite a change it did not see.
+  - The rev is a content hash, not a counter: it is computed from what is on disk, so another process, a restart or an external edit can never make two different states share a rev, and a restore that returns a note to an earlier state gets that state's rev again (section 4 allows this).
+- **`modifiedAt`** = the file's modification time in ms. `move` and `restore` set it to the current time (best effort; a locked file keeps its time).
+- **Summary fields** (`title`, `frontmatter`, `metadata`, `textId`, `readOnly`, `size`) come from `postapad-core` and must equal the TypeScript summary for the same text (the `fixtures/format/` corpus already guards the parser; the sidecar client conformance run guards the summary).
+- **Text encoding**: bytes are returned exactly. Invalid UTF-8: `text` is the lossy decoding, `readOnly: "invalid-utf8"`, `size` is the byte length, and `write` fails with `read-only`.
+- **`create`**: id must be a valid ULID unused by any note, trash included. Folders of `group` are created. The file name follows `fileNaming` and FORMAT.md §5.3 (sanitizing, collisions with ` (2)`, ` (3)` …, compared after NFC + case folding against the folder's actual entries). Creation uses create-new semantics (fails if the name exists), so it never replaces a file.
+- **`write`**: replaces the bytes of the note's file (7.6). Writing the stored bytes is a no-op. Content is never validated. If the text's display title changed, `renameOnTitleChange` is on and `fileNaming` is not `id`, the file is then renamed to the new name (create-new semantics, collision suffix). A failed rename (locked file, name clash race) keeps the old name and does not fail the write; the next write tries again.
+- **Text without its id**: after a `write` whose text has no valid id or another id, the note keeps its id for the life of the sidecar process (section 2: `textId` shows the difference). After a restart the file is classified from its content again: no valid id → foreign (`no-id`/`invalid-id`/`invalid-frontmatter`), another id → that id. Nothing is lost; the app warns while `textId` differs, as it does today.
+- **`move`**: renames the file into the target folder (created when missing), keeping its name unless it collides (then suffix). The folder of `group` uses the stored spelling of an existing folder that is the same folder (NFC + case folding).
+- **Duplicate ids** (a copied file, a sync conflict copy such as `Note (conflicted copy).md`): one file is the note, the others are foreign with reason `duplicate-id`. The note is the file already mapped in this process; at scan it is the file whose vault-relative path is smallest in UTF-16 code unit order. Duplicates are never rewritten or renamed automatically; the user resolves them through `adoptForeign` with a new id.
+
+### 7.4 Foreign files
+
+Foreign files are `.md` files in note locations that are not notes: no frontmatter, no `id`, an invalid `id`, invalid frontmatter, a duplicate id, a file inside a folder whose name breaks the group rules (`invalid-location`), or larger than `maxNoteBytes` (`too-large`). They are listed by `listForeign`, read by `readForeign`, never written except by `adoptForeign`, never moved, renamed or deleted, and they make their folder non-empty for `deleteGroup` and `trashGroup` (7.5). This is "adopt without rewrite": reading, indexing and displaying never change them (FORMAT.md §4).
+
+### 7.5 Trash, groups, attachments, vault files
+
+- **`trash`**: writes `trash/notes/<ID>/trash.json` (group, file name, `trashedAt`), then renames the file into that folder. A crash between the two leaves a `trash.json` without a note file, which the scan ignores. Attachments stay in `attachments/<ID>/`; revisions stay.
+- **`restore`**: renames the file back into its group's folder (re-created when missing; an existing folder that is the same folder is reused), original name unless it collides (suffix); then removes `trash.json` and the empty `trash/notes/<ID>/`.
+- **`purge`** (trashed notes only): removes exactly `trash/notes/<ID>/`, `attachments/<ID>/`, `trash/attachments/<ID>/`, `blobs/<ID>.json` and `revisions/<ID>/`. Nothing else in the vault is ever removed by any method, except the sidecar's own temporary files and empty folders as listed below.
+- **Groups** are folders below the root, excluding the skipped folders of 7.1. `listGroups` lists every such folder whose path passes the group rules. `createGroup` creates folders one level at a time.
+- **`renameGroup`**: one folder rename (create-new semantics for the target; a case-only rename on a case-insensitive file system goes through a temporary name in the same parent). Notes inside get new revs (group is part of the rev); trashed notes keep their old `group` in `trash.json`. Events as the memory backend.
+- **`deleteGroup`**: `not-empty` when the folder contains anything at all (notes, foreign files, other files, subfolders). Only an empty folder is removed.
+- **`trashGroup`**: trashes the notes one by one (section 3 allows this for folder vaults), then removes folders bottom-up **only when they are empty**. A folder that still holds foreign or other files is kept, is not in the result's `groups`, and gets no `group`/`deleted` event; the result still lists every trashed note. Calling `trashGroup` again finishes an interrupted run.
+- **Attachments**: in use at `attachments/<ID>/<name>`; trashed at `trash/attachments/<ID>/<name>`; metadata `blobs/<ID>.json` = `{"v":1,"files":{"<name>":{"type":"image/png","trashedAt":null}}}`. A file present without a metadata entry (copied in by the user) has `type: ""` and is in use. `size` and `modifiedAt` come from the file. `putBlob` writes atomically (7.6) and replaces a trashed copy of the same name: the new bytes are put in use and the trashed copy is moved to `.postapad/recovered/<time>/attachments/<ID>/`, never deleted (the web backends drop it). Name collisions compare NFC + case folding.
+- **Vault files**: `.postapad/<name>` for allowlisted names. Rev = first 16 bytes of SHA-256 over `"postapad-vault-file-rev-1" 0x00 name 0x00 bytes`, in hex. Invalid UTF-8 → `readOnly: "invalid-utf8"`, writes fail `read-only`. `expectedRev: null` uses create-new semantics.
+
+### 7.6 Atomic writes and recovery
+
+Every replacement of a file's bytes (note, attachment, vault file, revision index, `trash.json`, `blobs/*.json`):
+
+1. Write the new bytes to a new file in `.postapad/tmp/` (create-new, random name, `.tmp` extension) and sync it (`File::sync_all`).
+2. Re-read the target and compare its SHA-256 with the hash in the cache. If it differs, an external program changed it: reconcile that path first (emit its external event), remove the temporary file, and fail the request with `conflict` and the new `currentRev`. The external bytes are kept.
+3. Rename the temporary file over the target (atomic replace on the same volume). On Unix, sync the parent folder.
+4. Update the cache (bytes hash, rev, summary), then emit events, then the response.
+
+- If step 3 fails because the target folder is on another volume (a junction is never followed, but a mounted folder may be), use a temporary file named `.<name>.postapad-tmp` in the target folder instead.
+- **Windows sharing violations** (another program has the file open without sharing): retry steps 2–3 up to 5 times, 50, 100, 200, 400, 800 ms apart (bounded retry of the same step, not ordering), then fail with `unavailable`/`locked`. Nothing has changed.
+- The residual race (another program writing the target between steps 2 and 3, a window of microseconds) is the only case where external bytes can be replaced; it is documented, not hidden. Revisions of the note (if the app saved one) and the external program's own save keep their copies.
+- **At open**: files left in `.postapad/tmp/` (a crash between 1 and 3; the write was never acknowledged) are moved to `.postapad/recovered/<epoch ms>/` and reported by `verify`. The app never deletes `recovered/`.
+- Never used: copy-then-delete for moves (moves are renames), truncate-then-write, or deleting a file to replace it.
+
+### 7.7 Lock
+
+At start the sidecar creates `.postapad/lock` if missing and takes an exclusive OS lock on it (`std::fs::File::try_lock`, stable in the pinned toolchain). Failure → exit code 4. The lock is released when the process ends, including on a crash, so no stale-lock cleanup is needed. The CLI `verify` command does not take the lock (it never writes).
+
+### 7.8 Watcher and external changes
+
+- An OS watcher (recursive, on the vault root) feeds **paths**, not conclusions, to a debouncer that collects changed paths until 100 ms pass without new ones, or at most 2 s after the first one (coalescing only, never ordering). The batch then enters the writer queue as one reconciliation request.
+- **Reconciliation is state-based**: for each path it stats and, when size or time differ from the cache, hashes the file, then compares with the cache and emits the difference as external events (`cause: 0` on the wire, so `origin: external` for every client). Because it compares states, the order in which the OS reports changes does not matter, a missed notification only delays an event until the next scan, and **the sidecar's own writes produce no echo**: the cache already holds their hash when the watcher reports them.
+- **The reported paths are never trusted to be complete.** The OS can lose changes without saying so (on Windows a burst that overflows the change buffer produces no event at all). So the debouncer, on its own thread and never on the writer, keeps a rolling stat snapshot (path, size, modification time; no hashing) of exactly what the vault scan sees: `.md` files, folders, trash notes and `labels.json`, without hidden folders such as `.git` and `.obsidian` (the scan's own ignore rule) and the top-level `attachments` folder. At a **fixed deadline** it walks again and compares the walk with the snapshot, ignoring paths named in batches since the snapshot (and their parent and child paths, which the writer reconciles anyway). Any other difference is a change nobody reported and queues one quiet full rescan. Only after that comparison is the snapshot replaced; it is never replaced unchecked. The deadline is 1 s after the first batch since the last comparison (longer when the walk is slow: four times its duration) and at most 30 s after the last comparison otherwise (scaled by the walk duration as before). File events, batches and our own writes never move the deadline later, so a user who keeps typing cannot postpone it. A batch that is a whole-tree overflow skips the comparison, since the writer rescans anyway. The watcher thread also queues one quiet full rescan right after its first snapshot, so a change made between the open scan and that snapshot is covered by the rescan, and anything later by the comparison. Attachments are not walked because the vault keeps no cache of them: every blob request reads the folder and the metadata from disk, so an external add, change or removal shows on the next request (the `blob` events in the table come from our own requests).
+- Paths the watcher reports are normalized and confined first (vault-relative, `/`-separated; anything outside the vault, containing `..`, or inside a hidden folder such as `.postapad` or the top-level `attachments` folder is dropped). A reconciliation of listed paths always reads and hashes those files (and the files inside listed folders), so an edit that keeps the size and lands in the same timestamp tick is still seen. A full rescan (overflow, polling, first reconcile after `$hello`) trusts equal size and timestamp: a same-size edit within one timestamp tick that the OS watcher missed is picked up only when the file changes again. The watcher never fires before `$hello`; the first reconciliation after `$hello` is a full one.
+
+- Mapping (all `origin: external` for every client):
+
+| Observed | Event |
+| --- | --- |
+| New `.md` with a valid unused id | `note`/`created` (and `group`/`created` for new folders first) |
+| Bytes of a note changed | `note`/`updated` |
+| Note file moved to another folder (same id seen at a new path, old path gone) | `note`/`moved` |
+| Note file renamed within its folder | none (rev unchanged; the summary's `path` changes, seen on the next `list`/`read`) |
+| Note file gone | `note`/`purged` with `rev: null`. Another program removed it; the app did not. An open editor keeps its unsaved text and offers to save it as a new note. |
+| Note file gone and the same id appears elsewhere in the same batch | `note`/`moved` (or `updated` + `moved`) |
+| Folder created / removed | `group`/`created` / `group`/`deleted` |
+| `labels.json` changed | `vault-file`/`written` |
+| Attachment files changed | `blob`/`put`, `trashed`, `restored` as fits |
+| Foreign file set or content changed | `foreign`/`changed` |
+| Watcher overflow, error, or more than 500 changed paths in one batch | full rescan, then one `reset` |
+
+- Editors that save via "write temp, delete original, rename temp" may be observed mid-way as `purged` then `created` of the same id. Clients must handle `created` for an id they believe purged by reloading it. Both sequences end in the correct state.
+- Changes inside `.postapad/` other than `labels.json`, and inside `.postapad/trash` and `revisions`, are not watched as notes; an external change there is picked up by the next full scan (open or `reset`).
+- If the OS watcher cannot start, or fails later, a polling scan every 5 s replaces it and the `status` frame says `watcher: "degraded"` (a failure while running also sends `reset`). Polling uses the same reconciliation. `off` means no detection at all (`--no-watch`).
+
+### 7.9 Revisions
+
+- `revisions/<ID>/index.json`: `{"v":1,"next":<seq>,"revisions":[RevisionInfo...],"pruned":[PruneRecord...]}`, revisions newest first, at most 50 pruning records.
+- Revision id = the decimal sequence number (`"1"`, `"2"` …), unique per note. Revision text: `<seq>.md`, exact bytes of the stored note.
+- `saveRevision`: write `<seq>.md` (atomic), then the new index (atomic). Prune by removing `<seq>.md` files only after the index without them is on disk. A crash leaves at worst a `<seq>.md` the index does not list; it is ignored and its number is never reused (`next` = 1 + max of the index's `next` and every `<seq>.md` present).
+- `restoreRevision`: before-restore snapshot, note write, restore snapshot, index, in that order, each atomic; events as in section 3.
+- Retention follows STORAGE.md and the shared retention fixtures; pruning only inside `saveRevision`/`restoreRevision` with a policy.
 
 ## 8. Conformance suite
 

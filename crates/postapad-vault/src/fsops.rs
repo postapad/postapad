@@ -1,4 +1,4 @@
-//! Atomic file replacement and create-new writes (protocol section 11.6). The writer is single
+//! Atomic file replacement and create-new writes (`docs/STORAGE.md` section 7.6). The writer is single
 //! threaded; these helpers hold no state.
 
 use std::fs::{self, OpenOptions};

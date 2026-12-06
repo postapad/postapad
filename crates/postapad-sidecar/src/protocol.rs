@@ -1,4 +1,4 @@
-//! Wire types of the sidecar protocol (section 4 and 15.2 of `docs/desktop/SIDECAR-PROTOCOL.md`).
+//! Wire types of the sidecar protocol (sections 4 and 15 of `docs/SIDECAR.md`).
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -31,11 +31,49 @@ pub mod code {
     pub const NOT_READY: &str = "not-ready";
     pub const CANCELLED: &str = "cancelled";
     pub const INTERNAL: &str = "internal";
+
+    /// Every code that can appear on the wire: the storage codes, then the protocol codes.
+    pub const ALL: &[&str] = &[
+        NOT_FOUND,
+        ALREADY_EXISTS,
+        CONFLICT,
+        TRASHED,
+        NOT_TRASHED,
+        INVALID_INPUT,
+        NOT_EMPTY,
+        READ_ONLY,
+        UNSUPPORTED,
+        QUOTA_EXCEEDED,
+        UNAVAILABLE,
+        BAD_FRAME,
+        BAD_PARAMS,
+        TOO_LARGE,
+        UNKNOWN_METHOD,
+        NOT_READY,
+        CANCELLED,
+        INTERNAL,
+    ];
 }
 
 /// `detail` strings of an error.
 pub mod detail {
     pub const BUSY: &str = "busy";
+
+    /// Every `detail` value: the vault's (`postapad_vault::api::Detail`), `busy`, and the two the host
+    /// sets when the sidecar stops (`outcome-unknown`, `sidecar-exited`).
+    pub const ALL: &[&str] = &[
+        "locked",
+        "disk-full",
+        "permission",
+        "vault-missing",
+        "name-too-long",
+        "path-too-long",
+        "note-too-large",
+        BUSY,
+        "outcome-unknown",
+        "sidecar-exited",
+        "io",
+    ];
 }
 
 /// Error object of a failed response. `message` never holds note text, names or paths.

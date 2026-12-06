@@ -1,4 +1,4 @@
-//! Revisions of a folder vault (protocol section 11.9, retention as in `docs/STORAGE.md`).
+//! Revisions of a folder vault (`docs/STORAGE.md` section 7.9 and its retention rules).
 //!
 //! `.postapad/revisions/<ID>/index.json` = `{"v":1,"next":<seq>,"revisions":[...],"pruned":[...]}`
 //! (revisions newest first, at most 50 pruning records) and one `<seq>.md` per revision holding the

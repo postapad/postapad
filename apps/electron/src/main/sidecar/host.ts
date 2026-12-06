@@ -1,4 +1,4 @@
-// The sidecar host: spawns `postapad sidecar`, speaks the line protocol (docs/desktop/SIDECAR-PROTOCOL.md),
+// The sidecar host: spawns `postapad sidecar`, speaks the line protocol (docs/SIDECAR.md),
 // routes frames between windows and the process on one ordered stream, and handles crashes and shutdown.
 // No Electron import: the windows are reached through `HostPorts`, so tests can drive it with a fake process.
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptions } from "node:child_process";

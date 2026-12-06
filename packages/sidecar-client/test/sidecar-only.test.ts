@@ -1,4 +1,4 @@
-// Sidecar-only tests against the real binary (docs/desktop/SIDECAR-PROTOCOL.md section 13.2): event order and
+// Sidecar-only tests against the real binary (docs/SIDECAR.md section 13.2): event order and
 // origin across two connections, external edits, a kill during createMany and an oversize frame.
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

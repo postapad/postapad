@@ -1,4 +1,4 @@
-// Wire types of the sidecar protocol (docs/desktop/SIDECAR-PROTOCOL.md). Pure TypeScript: no DOM, Node or
+// Wire types of the sidecar protocol (docs/SIDECAR.md). Pure TypeScript: no DOM, Node or
 // Electron APIs. The same method table types the client and checks requests in Electron main.
 
 import type {
@@ -419,8 +419,9 @@ function hasOnly(obj: Record<string, unknown>, keys: readonly string[]): boolean
   return Object.keys(obj).every((k) => keys.includes(k));
 }
 
-function nonNegative(v: unknown): boolean {
-  return typeof v === "number" && Number.isFinite(v) && v >= 0;
+/** A retention number as the sidecar reads it: an integer from 0 to 2^32 - 1. */
+function retentionNumber(v: unknown): boolean {
+  return Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= 4_294_967_295;
 }
 
 function checkKind(kind: Kind, v: unknown, limits: SidecarLimits): string | null {
@@ -454,9 +455,9 @@ function checkKind(kind: Kind, v: unknown, limits: SidecarLimits): string | null
     case "retention":
       return isRecord(v) &&
         hasOnly(v, ["keepAllDays", "dailyDays", "cap"]) &&
-        nonNegative(v.keepAllDays) &&
-        nonNegative(v.dailyDays) &&
-        nonNegative(v.cap)
+        retentionNumber(v.keepAllDays) &&
+        retentionNumber(v.dailyDays) &&
+        retentionNumber(v.cap)
         ? null
         : "invalid retention";
     case "ids":
@@ -527,6 +528,7 @@ export interface RequestRejection {
 }
 
 const ID_PREFIX = /^\{"id":(\d+),/;
+const MAX_ID = Number.MAX_SAFE_INTEGER;
 
 /**
  * Checks one raw request line the way the sidecar does and returns the frame, or the error code and the
@@ -558,19 +560,61 @@ export function decodeRequestLine(
     (value.conn as number) < 0 ||
     (value.conn as number) > 2_147_483_647 ||
     typeof value.method !== "string" ||
-    !isRecord(value.params)
+    (value.params !== undefined && !isRecord(value.params))
   ) {
     return { ok: false, code: "bad-frame", id };
   }
+  // A missing `params` means `{}`, as in the sidecar.
+  const frame = {
+    id: value.id,
+    conn: value.conn,
+    method: value.method,
+    params: value.params ?? {},
+  };
   const method = value.method;
   if (method.startsWith("$")) {
     if (value.conn !== 0 || !isHostMethod(method)) return { ok: false, code: "unknown-method", id };
-    return { ok: true, frame: value as unknown as RequestFrame };
+    if (!hostParamsValid(method, frame.params)) return { ok: false, code: "bad-params", id };
+    return { ok: true, frame: frame as unknown as RequestFrame };
   }
   if (!Object.hasOwn(SCHEMA, method)) return { ok: false, code: "unknown-method", id };
-  if (validateParams(method, value.params, limits) !== null)
+  if (validateParams(method, frame.params, limits) !== null)
     return { ok: false, code: "bad-params", id };
-  return { ok: true, frame: value as unknown as RequestFrame };
+  return { ok: true, frame: frame as unknown as RequestFrame };
+}
+
+const MAX_CONN = 2_147_483_647;
+const MAX_U32 = 4_294_967_295;
+function intIn(v: unknown, min: number, max: number): boolean {
+  return Number.isSafeInteger(v) && (v as number) >= min && (v as number) <= max;
+}
+
+/** The sidecar's checks of host-method params (exact keys and ranges). */
+function hostParamsValid(method: HostMethodName, p: Record<string, unknown>): boolean {
+  const only = (keys: readonly string[]) =>
+    hasOnly(p, keys) && keys.every((k) => Object.hasOwn(p, k));
+  switch (method) {
+    case "$hello":
+      return (
+        only(["client", "accept"]) &&
+        typeof p.client === "string" &&
+        isRecord(p.accept) &&
+        hasOnly(p.accept, ["min", "max"]) &&
+        intIn(p.accept.min, 0, MAX_U32) &&
+        intIn(p.accept.max, 0, MAX_U32)
+      );
+    case "$open":
+    case "$close":
+      return only(["conn"]) && intIn(p.conn, 1, MAX_CONN);
+    case "$cancel":
+      return only(["conn", "id"]) && intIn(p.conn, 0, MAX_CONN) && intIn(p.id, 1, MAX_ID);
+    case "$ping":
+      return only([]);
+    case "$locate":
+      return only(["id"]) && typeof p.id === "string";
+    case "$resolve":
+      return only(["path"]) && typeof p.path === "string";
+  }
 }
 
 const HOST_METHODS: readonly string[] = [
@@ -610,11 +654,15 @@ export function decodeSidecarFrame(line: string): SidecarFrame | null {
         (v.conn === null || Number.isSafeInteger(v.conn)) &&
         isRecord(v.error) &&
         typeof v.error.code === "string" &&
-        typeof v.error.message === "string"
+        typeof v.error.message === "string" &&
+        (v.error.currentRev === undefined ||
+          v.error.currentRev === null ||
+          typeof v.error.currentRev === "string") &&
+        (v.error.detail === undefined || typeof v.error.detail === "string")
         ? (v as unknown as SidecarFrame)
         : null;
     case "evt":
-      return Number.isSafeInteger(v.cause) && isRecord(v.event) && typeof v.event.kind === "string"
+      return Number.isSafeInteger(v.cause) && isWireEvent(v.event)
         ? (v as unknown as SidecarFrame)
         : null;
     case "progress":
@@ -629,10 +677,47 @@ export function decodeSidecarFrame(line: string): SidecarFrame | null {
         ? (v as unknown as SidecarFrame)
         : null;
     case "status":
-      return typeof v.vault === "string" && typeof v.watcher === "string"
+      return VAULT_STATES.includes(v.vault as string) &&
+        WATCHER_STATES.includes(v.watcher as string)
         ? (v as unknown as SidecarFrame)
         : null;
     default:
       return null;
+  }
+}
+
+const VAULT_STATES: readonly string[] = ["ok", "missing", "read-only"];
+const WATCHER_STATES: readonly string[] = ["ok", "degraded", "off"];
+
+function optionalString(v: unknown): boolean {
+  return v === undefined || v === null || typeof v === "string";
+}
+
+/** The fields the sidecar's typed event has for each kind (extra fields are ignored, as in Rust). */
+function isWireEvent(e: unknown): boolean {
+  if (!isRecord(e)) return false;
+  const str = (k: string) => typeof e[k] === "string";
+  switch (e.kind) {
+    case "note":
+      return str("change") && str("id") && optionalString(e.rev);
+    case "group":
+      return str("change") && str("path") && optionalString(e.from);
+    case "blob":
+      return str("change") && str("noteId") && str("name");
+    case "vault-file":
+      return str("change") && str("name") && str("rev");
+    case "revision":
+      return (
+        str("change") &&
+        str("noteId") &&
+        Array.isArray(e.revisionIds) &&
+        e.revisionIds.every((x) => typeof x === "string")
+      );
+    case "reset":
+      return true;
+    case "foreign":
+      return str("change");
+    default:
+      return false;
   }
 }

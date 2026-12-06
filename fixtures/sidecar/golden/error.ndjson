@@ -1,0 +1,22 @@
+{"t":"res","id":1,"conn":1,"ok":false,"error":{"code":"not-ready","message":"the hello handshake is not done"}}
+{"t":"res","id":5,"conn":0,"ok":false,"error":{"code":"already-exists","message":"the connection number was already used"}}
+{"t":"res","id":7,"conn":1,"ok":false,"error":{"code":"already-exists","message":"A note with this id exists."}}
+{"t":"res","id":9,"conn":1,"ok":false,"error":{"code":"conflict","message":"The stored state differs from the expected revision.","currentRev":"b179eac8638b2c814a772c5061d88c00"}}
+{"t":"res","id":11,"conn":1,"ok":false,"error":{"code":"not-found","message":"No such note."}}
+{"t":"res","id":18,"conn":1,"ok":false,"error":{"code":"not-trashed","message":"The note is not in the trash."}}
+{"t":"res","id":23,"conn":1,"ok":false,"error":{"code":"not-empty","message":"The group is not empty."}}
+{"t":"res","id":25,"conn":1,"ok":false,"error":{"code":"invalid-input","message":"The path has an empty or relative segment."}}
+{"t":"res","id":32,"conn":1,"ok":false,"error":{"code":"not-found","message":"No such file or folder."}}
+{"t":"res","id":34,"conn":1,"ok":false,"error":{"code":"conflict","message":"The stored state differs from the expected revision.","currentRev":"c047bfebddf3bb975071c6382580a936"}}
+{"t":"res","id":51,"conn":2,"ok":false,"error":{"code":"unknown-method","message":"no such method"}}
+{"t":"res","id":52,"conn":1,"ok":false,"error":{"code":"unknown-method","message":"no such method"}}
+{"t":"res","id":53,"conn":1,"ok":false,"error":{"code":"bad-params","message":"the params do not match the method"}}
+{"t":"res","id":54,"conn":null,"ok":false,"error":{"code":"bad-frame","message":"the frame is not a valid request"}}
+{"t":"res","id":58,"conn":2,"ok":false,"error":{"code":"unavailable","message":"the connection is not open"}}
+{"t":"res","id":59,"conn":0,"ok":false,"error":{"code":"not-found","message":"the connection is not open"}}
+{"t":"res","id":60,"conn":1,"ok":false,"error":{"code":"unavailable","message":"too many requests in flight","detail":"busy"}}
+{"t":"res","id":61,"conn":null,"ok":false,"error":{"code":"too-large","message":"the frame is larger than the frame limit"}}
+{"t":"res","id":null,"conn":null,"ok":false,"error":{"code":"bad-frame","message":"the frame is not a valid request"}}
+{"t":"res","id":62,"conn":1,"ok":false,"error":{"code":"cancelled","message":"Cancelled."}}
+{"t":"res","id":63,"conn":1,"ok":false,"error":{"code":"unavailable","message":"The file is in use by another program.","detail":"locked"}}
+{"t":"res","id":64,"conn":1,"ok":false,"error":{"code":"read-only","message":"The file is not valid UTF-8."}}

@@ -1,4 +1,4 @@
-// `StorageBackend` over the sidecar protocol (docs/desktop/SIDECAR-PROTOCOL.md section 7).
+// `StorageBackend` over the sidecar protocol (docs/SIDECAR.md section 7).
 // Pure TypeScript: the transport is injected, so the same class runs in the renderer (preload channel) and in
 // Node tests (stdio).
 

@@ -1,5 +1,5 @@
 // Runs the shared scripted sessions (fixtures/sidecar/sessions) against the real binary, like the Rust test
-// does (docs/desktop/SIDECAR-PROTOCOL.md section 13.1).
+// does (docs/SIDECAR.md section 13.1).
 import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

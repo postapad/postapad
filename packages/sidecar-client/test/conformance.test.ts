@@ -1,4 +1,4 @@
-// Runs the whole storage conformance suite against the real sidecar binary (docs/desktop/SIDECAR-PROTOCOL.md
+// Runs the whole storage conformance suite against the real sidecar binary (docs/SIDECAR.md
 // section 13.2). Build it first: `cargo build -p postapad-cli` (or set POSTAPAD_BIN).
 import { describe, expect, it } from "vitest";
 import { defineStorageConformance } from "@postapad/core/storage/conformance";

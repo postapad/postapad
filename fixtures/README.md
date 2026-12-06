@@ -136,3 +136,7 @@ The TypeScript core and the Rust core (`crates/postapad-core/tests/corpus.rs`) b
 ## Export fixtures (`fixtures/export/`)
 
 Small exported vaults for the command line tests (`postapad verify` and `postapad stats`): `good/` is a clean export (two notes in two groups, one attachment, label definitions); `bad/` has duplicate ids, a note without an id, a broken note link and a missing attachment. The tests also pack these folders into ZIP archives.
+
+## Sidecar protocol fixtures (`fixtures/sidecar/`)
+
+Contract: [`docs/SIDECAR.md`](../docs/SIDECAR.md) section 13. `golden/` holds one NDJSON file per frame kind, cut from a real run of `postapad sidecar` over a vault with Korean folder and file names, plus `vocabulary.json` (every frame tag, state, error code, detail, event change and method name). `frames/` holds one small case per shape and the invalid lines with their expected error; `sessions/` holds scripted exchanges run against the real binary. The Rust tests (`crates/postapad-sidecar/tests/`) and the TypeScript tests (`packages/sidecar-client/test/`) both read every file. Lines are byte-exact: never let an editor reformat them.

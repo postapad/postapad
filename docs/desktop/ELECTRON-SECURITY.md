@@ -3,7 +3,7 @@
 Status: version 1, draft until the first desktop release.
 Audience: implementers of `apps/electron` (main process, preload, routing, packaging) and of the web build's desktop bridge.
 
-The desktop app is a thin Electron shell around **the same web build** as the PWA. The renderer is untrusted by design: it renders user notes and imported files, so every power it gets goes through a narrow, typed preload API that main validates again. Main owns everything with authority: windows, file system paths, native dialogs, the storage sidecar ([SIDECAR-PROTOCOL.md](SIDECAR-PROTOCOL.md)), updates and logs.
+The desktop app is a thin Electron shell around **the same web build** as the PWA. The renderer is untrusted by design: it renders user notes and imported files, so every power it gets goes through a narrow, typed preload API that main validates again. Main owns everything with authority: windows, file system paths, native dialogs, the storage sidecar ([SIDECAR.md](../SIDECAR.md)), updates and logs.
 
 Rules in one paragraph: context isolation, sandbox and no Node in every renderer; one privileged origin `app://postapad` served from files inside the app package; the web CSP sent as a header; no navigation away from the app and no new windows except the app's own; every permission denied except clipboard write and fullscreen; a fixed set of IPC channels whose arguments main re-checks; file system paths never cross into the renderer; no network request unless the user turns a feature on.
 
@@ -290,11 +290,11 @@ Argument rules below are enforced with explicit checks (no `as` casts); a failur
 | `window.focus()` | `pp:window:focus` | none | the sender's own window: restore if minimised, show, focus (a window asked by another window of the app to come forward) |
 | `window.setTitleBarColor(c)` | `pp:window:title-bar` | string `#rrggbb` | Windows only: `setTitleBarOverlay` on the sender's own window; otherwise a no-op |
 
-`validateParams` (from `packages/sidecar-client/src/protocol.ts`, the same table the client is typed by) checks per method: exactly the allowed keys; types; ids are ULIDs; `expectedRev` strings ≤ 64 chars; `text` strings ≤ `maxNoteBytes` UTF-8 bytes; `bytes` base64 strings whose decoded size ≤ `maxBlobBytes`; arrays ≤ `maxReadMany`/`maxBatchItems`; `chunkSize` integer 1–1000; `retention` numbers finite and non-negative; vault file `name` on the allowlist. **Path-like strings** (`group`, `from`, `to`, `path`, attachment `name`) are rejected when they contain `\`, `:`, NUL or a control character, start with `/`, or contain a `.` or `..` segment. The sidecar enforces the full rules again (SIDECAR-PROTOCOL.md section 12); main's check is a cheap first fence so an absolute path never even reaches the sidecar.
+`validateParams` (from `packages/sidecar-client/src/protocol.ts`, the same table the client is typed by) checks per method: exactly the allowed keys; types; ids are ULIDs; `expectedRev` strings ≤ 64 chars; `text` strings ≤ `maxNoteBytes` UTF-8 bytes; `bytes` base64 strings whose decoded size ≤ `maxBlobBytes`; arrays ≤ `maxReadMany`/`maxBatchItems`; `chunkSize` integer 1–1000; `retention` numbers finite and non-negative; vault file `name` on the allowlist. **Path-like strings** (`group`, `from`, `to`, `path`, attachment `name`) are rejected when they contain `\`, `:`, NUL or a control character, start with `/`, or contain a `.` or `..` segment. The sidecar enforces the full rules again (SIDECAR.md section 12); main's check is a cheap first fence so an absolute path never even reaches the sidecar.
 
 ## 8. Main ↔ sidecar
 
-Lifecycle details are in SIDECAR-PROTOCOL.md sections 2, 5, 9 and 10. Main's side:
+Lifecycle details are in SIDECAR.md sections 2, 5, 9 and 10. Main's side:
 
 - **Spawn**: `child_process.spawn(bin, ["sidecar", "--vault", root, "--create"?], { shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], cwd: process.resourcesPath, env: minimalEnv })`. `bin` = `join(process.resourcesPath, "postapad.exe")` when packaged; the cargo `target/` path only when `!app.isPackaged`. `minimalEnv` contains only `SystemRoot`, `TEMP`/`TMP` and `PATH` (Windows) or `PATH`/`TMPDIR` (others); no user-controlled variables.
 - **Handshake**: `$hello` with `accept = {min: 1, max: 1}`; mismatch → close stdin, send `link down` with reason, show "the app's storage engine does not match; reinstall". Then `$open` each window's connection.
@@ -304,7 +304,7 @@ Lifecycle details are in SIDECAR-PROTOCOL.md sections 2, 5, 9 and 10. Main's sid
   - `res`/`progress`: maps the wire id back, restores the renderer's `id` and sends it with `webContents.send("pp:sc:frame", frame)` to that window only;
   - `evt`/`status`: sends the same frame to every window of the vault;
   - in stdout order, synchronously in the read loop, so each window receives its frames in sidecar order. Main never uses `invoke` replies for responses (that would be a second channel with no order relative to events).
-- **Host frames**: `link up/down` (SIDECAR-PROTOCOL.md section 10) on the same channel.
+- **Host frames**: `link up/down` (SIDECAR.md section 10) on the same channel.
 - **stderr**: each line is parsed as the sidecar's JSON log line and appended to the main log (section 12); a line that is not valid JSON or longer than 4 KiB is dropped and counted.
 - **Not forwarded**: `$` host methods (main calls them itself), any absolute path, anything from a sender that failed the sender check.
 - **Quit**: on `before-quit`, ask every window to flush pending saves (the web app's existing flush on `pagehide`), close the sidecar's stdin, wait up to 5 s for exit, then kill. Quitting never waits on the network.

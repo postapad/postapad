@@ -140,7 +140,7 @@ describe("sidecar frames", () => {
   });
 });
 
-// The shared, language-neutral corpus (docs/desktop/SIDECAR-PROTOCOL.md section 13.1). The Rust side runs the
+// The shared, language-neutral corpus (docs/SIDECAR.md section 13.1). The Rust side runs the
 // same files; both must agree.
 const fixtureRoot = join(fileURLToPath(new URL("../../../fixtures/sidecar", import.meta.url)));
 const validDir = join(fixtureRoot, "frames", "valid");

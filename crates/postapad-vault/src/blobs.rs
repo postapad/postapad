@@ -1,4 +1,4 @@
-//! Attachments of a folder vault (protocol section 11.5).
+//! Attachments of a folder vault (`docs/STORAGE.md` section 7.5).
 //!
 //! In use: `attachments/<ID>/<name>`. Trashed: `.postapad/trash/attachments/<ID>/<name>`.
 //! Metadata: `.postapad/blobs/<ID>.json` = `{"v":1,"files":{"<name>":{"type":"...","trashedAt":null}}}`.

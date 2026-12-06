@@ -1,0 +1,31 @@
+{"t":"evt","cause":1,"event":{"kind":"group","change":"created","path":"회의"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"created","path":"회의/2026"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"created","id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","rev":"bb3db7e24fed47bdabdb710bf824bc96"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"updated","id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","rev":"b179eac8638b2c814a772c5061d88c00"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"created","path":"디자인"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"created","id":"01JFD3QA1B2C3D4E5F6G7H8J9K","rev":"e5ac04e5e75c63e1d1bbb1a3ef031c68"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"created","id":"01JFD3QB7XKZ4M2N8P5R3S6T9V","rev":"501dedc490f2225acb709ce4a87fa8f0"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"created","path":"생활"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"moved","id":"01JFD3QB7XKZ4M2N8P5R3S6T9V","rev":"95190e706fc07e41be7efd49f52b4595"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"trashed","id":"01JFD3QB7XKZ4M2N8P5R3S6T9V","rev":"77c2224a8efdc10bc0c00e0e5ae841bb"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"restored","id":"01JFD3QB7XKZ4M2N8P5R3S6T9V","rev":"95190e706fc07e41be7efd49f52b4595"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"created","path":"보관함"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"created","path":"보관함/2025"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"renamed","path":"보관","from":"보관함"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"deleted","path":"보관/2025"}}
+{"t":"evt","cause":1,"event":{"kind":"blob","change":"put","noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","name":"화이트보드 사진.png"}}
+{"t":"evt","cause":1,"event":{"kind":"blob","change":"trashed","noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","name":"화이트보드 사진.png"}}
+{"t":"evt","cause":1,"event":{"kind":"blob","change":"restored","noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","name":"화이트보드 사진.png"}}
+{"t":"evt","cause":1,"event":{"kind":"vault-file","change":"written","name":"labels.json","rev":"c047bfebddf3bb975071c6382580a936"}}
+{"t":"evt","cause":1,"event":{"kind":"revision","change":"saved","noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","revisionIds":["1"]}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"created","id":"01JFD3QC2D4F6H8K0M2P4R6T8V","rev":"be0b90a9abc5216b972d3675807e2c92"}}
+{"t":"evt","cause":1,"event":{"kind":"foreign","change":"changed"}}
+{"t":"evt","cause":0,"event":{"kind":"group","change":"created","path":"외부"}}
+{"t":"evt","cause":0,"event":{"kind":"note","change":"created","id":"01JFD3QD9W8X7Y6Z5A4B3C2D1E","rev":"4804e51a99f479a25674d6ac19a4d86e"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"trashed","id":"01JFD3QA1B2C3D4E5F6G7H8J9K","rev":"29655a18e695919e682ea0149e92bac7"}}
+{"t":"evt","cause":1,"event":{"kind":"group","change":"deleted","path":"디자인"}}
+{"t":"evt","cause":1,"event":{"kind":"note","change":"purged","id":"01JFD3QA1B2C3D4E5F6G7H8J9K","rev":null}}
+{"t":"evt","cause":0,"event":{"kind":"note","change":"updated","id":"01JFD3QD9W8X7Y6Z5A4B3C2D1E","rev":"0f6b1c5e2d7a4b3c9e8f1a2b3c4d5e6f"}}
+{"t":"evt","cause":0,"event":{"kind":"note","change":"purged","id":"01JFD3QD9W8X7Y6Z5A4B3C2D1E","rev":null}}
+{"t":"evt","cause":1,"event":{"kind":"revision","change":"pruned","noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","revisionIds":["1","2"]}}
+{"t":"evt","cause":0,"event":{"kind":"reset"}}

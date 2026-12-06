@@ -1,0 +1,4 @@
+{"t":"res","id":7,"conn":1,"ok":false,"error":{"code":"unavailable","message":"too many requests in flight","detail":"busy"}}
+{"t":"res","id":8,"conn":1,"ok":false,"error":{"code":"bad-frame","message":"request id is already in flight"}}
+{"t":"res","id":9,"conn":1,"ok":false,"error":{"code":"unavailable","message":"storage engine stopped","detail":"outcome-unknown"}}
+{"t":"res","id":10,"conn":1,"ok":false,"error":{"code":"unavailable","message":"storage engine is not running","detail":"sidecar-exited"}}

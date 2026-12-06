@@ -1,0 +1,3 @@
+{"t":"status","vault":"ok","watcher":"ok"}
+{"t":"status","vault":"ok","watcher":"degraded"}
+{"t":"status","vault":"read-only","watcher":"off"}
