@@ -189,6 +189,51 @@ kbd {
   gap: var(--space-2);
 }
 
+/* Plain controls. Zero-specificity bases (:where) so a plain <button>, <select>, <input> or <textarea> never shows the
+   browser's own chrome (grey ButtonFace, outset border, system font) while any component or .btn rule still wins.
+   The --btn-* / --field-* tokens exist only in the cubical style (tokens-cubical.css, depth); classic and high contrast
+   fall back to the flat surface colours. */
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]) {
+  font: inherit;
+  color: var(--text);
+  background-color: var(--btn-bg, var(--surface));
+  border: var(--border-w) solid var(--btn-border, var(--border-strong));
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+:where(button:not([class]), input[type="button"], input[type="submit"], input[type="reset"]) {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  box-shadow: var(
+    --shadow-btn,
+    none
+  ); /* depth only for buttons nothing else styles (a class sets its own) */
+}
+:where(button:hover:not(:disabled), input[type="button"]:hover:not(:disabled)) {
+  background-color: var(--btn-bg-hover, var(--hover));
+}
+:where(button:active:not(:disabled), input[type="button"]:active:not(:disabled)) {
+  background-color: var(--btn-bg-active, var(--active));
+}
+:where(button:disabled, input[type="button"]:disabled, input[type="submit"]:disabled) {
+  cursor: default;
+  opacity: 0.5;
+}
+/* Checkboxes, radios, ranges and colour swatches keep their native behaviour with the app accent. */
+:where(input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"]) {
+  accent-color: var(--accent);
+}
+:where(input[type="color"]) {
+  box-sizing: border-box;
+  height: var(--control-h-sm);
+  min-width: var(--control-h);
+  padding: 2px;
+  background-color: var(--field-bg, var(--surface));
+  border: var(--border-w) solid var(--field-border, var(--border-control));
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
 /* Form fields. Zero-specificity defaults (:where) so any component rule still wins. Selects are one shared shape in
    both styles: native control and keyboard behaviour kept, arrow drawn as two gradients (no image, no CSP entry),
    same height as text fields, width = longest option, the current value is never clipped. */
@@ -202,18 +247,56 @@ kbd {
 }
 :where(
   select,
-  .dialog textarea,
-  .properties-panel textarea,
-  .dialog
-    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
-  .properties-panel input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])
+  textarea,
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="color"],
+    [type="file"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"],
+    [type="image"],
+    [type="hidden"]
+  )
 ) {
   box-sizing: border-box;
   font: inherit;
   color: var(--text);
-  background-color: var(--surface);
-  border: var(--border-w) solid var(--border-control);
+  background-color: var(--field-bg, var(--surface));
+  border: var(--border-w) solid var(--field-border, var(--border-control));
   border-radius: var(--radius-sm);
+  box-shadow: var(--field-shadow, none);
+}
+:where(
+  select:hover:not(:disabled, :focus),
+  textarea:hover:not(:disabled, :focus),
+  input:hover:not(
+      :disabled,
+      :focus,
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"]
+    )
+) {
+  background-color: var(--field-bg-hover, var(--surface));
+}
+:where(
+  select:focus,
+  textarea:focus,
+  input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])
+) {
+  background-color: var(--field-bg-focus, var(--surface));
+}
+:where(input, textarea)::placeholder {
+  color: var(--field-placeholder, var(--text-subtle));
+  opacity: 1;
 }
 :where(select) {
   appearance: none;

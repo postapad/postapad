@@ -51,6 +51,21 @@ const GLASS_TEXT = [
   ["--menu-fg", "--glass-bg"],
   ["--toast-fg", "--glass-toast-bg"],
 ];
+// Cubical control depth (tokens-cubical.css): filled fields and buttons, checked in every non-high-contrast cubical
+// mode (high contrast leaves these tokens undefined and the controls fall back to the flat surface colours).
+// Translucent dark fills are composited over --surface by the resolver below.
+const DEPTH_TEXT = [
+  ["--text", "--field-bg"],
+  ["--text", "--field-bg-hover"],
+  ["--text", "--field-bg-focus"],
+  ["--field-placeholder", "--field-bg"],
+  ["--field-placeholder", "--field-bg-hover"],
+  ["--field-placeholder", "--field-bg-focus"],
+  ["--text", "--btn-bg"],
+  ["--text", "--btn-bg-hover"],
+  ["--text", "--btn-bg-active"],
+];
+const DEPTH_UI = [["--focus", "--field-bg-focus"]];
 // Evaluated inside a .tb element (dark toolbar: --accent-text and --focus are re-pointed there).
 const TB_TEXT = [["--accent-text", "--toolbar-bg"]];
 const TB_UI = [
@@ -139,6 +154,7 @@ try {
           ([k, s]) => localStorage.setItem(k, JSON.stringify(s)),
           [SETTINGS_KEY, { ...m.s, accent: a, uiStyle: st }],
         );
+        const depth = st === "cubical" && !m.name.startsWith("hc");
         const page = await ctx.newPage();
         await page.goto(BASE);
         await page.waitForFunction(() => document.documentElement.dataset.theme !== undefined);
@@ -209,7 +225,13 @@ try {
             out.ui.push(...run(TB_UI).map((r) => [`${r[0]} (in .tb)`, r[1], r[2]]));
             return out;
           },
-          [TEXT, UI, TB_TEXT, TB_UI, st === "cubical" ? GLASS_TEXT : []],
+          [
+            depth ? [...TEXT, ...DEPTH_TEXT] : TEXT,
+            depth ? [...UI, ...DEPTH_UI] : UI,
+            TB_TEXT,
+            TB_UI,
+            st === "cubical" ? GLASS_TEXT : [],
+          ],
         );
         const bad = [
           ...res.text.filter((r) => !(r[2] >= 4.5)),

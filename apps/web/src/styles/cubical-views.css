@@ -274,3 +274,41 @@
 :root[data-style="cubical"] :is(.update-dialog, .profiles-dialog, .history-dialog) .btn {
   min-height: var(--control-h);
 }
+
+/* ---- Depth: the bespoke secondary buttons and the floating menus use the shared control tokens ----
+   (tokens-cubical.css; in high contrast the tokens are undefined and the fallbacks keep the flat strong look). */
+:root[data-style="cubical"]
+  :is(.views-toggle, .links-action, .recent-action, .backlinks-action, .update-badge) {
+  border-color: var(--btn-border, var(--border-strong));
+  background: var(--btn-bg, var(--surface));
+  box-shadow: var(--shadow-btn, var(--shadow-xs));
+}
+:root[data-style="cubical"]
+  :is(.views-toggle, .links-action, .recent-action, .backlinks-action, .update-badge):hover:not(
+    :disabled
+  ) {
+  background: var(--btn-bg-hover, var(--hover));
+}
+:root[data-style="cubical"]
+  :is(.views-toggle, .links-action, .recent-action, .backlinks-action, .update-badge):active:not(
+    :disabled
+  ) {
+  background: var(--btn-bg-active, var(--active));
+  box-shadow: var(--shadow-btn-pressed, none);
+}
+:root[data-style="cubical"]
+  :is(
+    .viewbar-menu,
+    .profile-menu,
+    .att-menu,
+    .board-edge-menu,
+    .group-menu,
+    .board-card-menu,
+    .topic-suggest
+  ) {
+  border-color: var(--menu-border, var(--border));
+  box-shadow: var(--shadow-menu, var(--shadow-md));
+}
+:root[data-style="cubical"] :is(.att-menu-item):hover:not(:disabled) {
+  background: var(--menu-hover-bg);
+}
