@@ -3,9 +3,10 @@
 use std::sync::{Arc, Mutex};
 
 use postapad_vault::api::{
-    self, CreateItem, Events, ListScope, RetentionPolicy, SaveReason, Vault, VaultError,
+    self, CreateItem, Events, ListScope, ReconcileScope, RetentionPolicy, SaveReason, Vault, VaultError,
     VaultSnapshot,
 };
+use postapad_vault::watch::Batch;
 use serde_json::{Value, json};
 
 use crate::base64;
@@ -140,6 +141,24 @@ impl<V: Vault + Send> Engine for VaultEngine<V> {
         let result = self.run(ctx, &mut ev, params);
         flush_events(&mut ev, ctx);
         result
+    }
+
+    fn reconcile(&mut self, ctx: &mut CallCtx, batch: Batch) {
+        let (scope, reset, degraded) = match batch {
+            Batch::Paths(p) => (ReconcileScope::Paths(p), false, false),
+            Batch::Overflow => (ReconcileScope::Full, true, false),
+            Batch::Degraded => (ReconcileScope::Full, true, true),
+            Batch::Poll => (ReconcileScope::Full, false, false),
+        };
+        let mut ev = Events::new(0);
+        let failed = self.vault.reconcile(&mut ev, scope).is_err();
+        flush_events(&mut ev, ctx);
+        if reset || failed {
+            ctx.event_from(0, WireEvent::Reset);
+        }
+        if degraded {
+            ctx.status(self.hello_info().status.0, WatcherState::Degraded);
+        }
     }
 }
 

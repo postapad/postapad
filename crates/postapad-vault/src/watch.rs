@@ -1,0 +1,375 @@
+//! File watching for a folder vault.
+//!
+//! The OS watcher only reports *paths*. A batcher collects them until the folder has been quiet
+//! for a short while and hands one [`Batch`] to the caller, who queues it on the single writer;
+//! the writer then compares the files with its cache (`Vault::reconcile`). The timer decides when
+//! a batch is cut, never in which order things are written (the writer's queue does that), and
+//! the result of a reconciliation does not depend on the order the OS reported the changes in.
+//!
+//! Own writes need no special handling: the cache already holds the new hash when the watcher
+//! reports them, so the comparison finds no difference and no event is emitted.
+
+use std::collections::BTreeSet;
+use std::path::{Component, Path};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
+
+/// What the watcher hands over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Batch {
+    /// Vault-relative, `/`-separated paths that changed. Reconcile exactly these.
+    Paths(Vec<String>),
+    /// The OS watcher overflowed, or too many paths changed: rescan everything, then `reset`.
+    Overflow,
+    /// The OS watcher failed and polling took over: rescan everything, report `degraded`.
+    Degraded,
+    /// A polling tick: rescan everything quietly (only while the OS watcher is not working).
+    Poll,
+}
+
+/// How the changes are detected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// The OS watcher is running.
+    Native,
+    /// The OS watcher could not start; a periodic scan replaces it.
+    Polling,
+}
+
+/// Timing and size limits of the batcher.
+#[derive(Debug, Clone, Copy)]
+pub struct WatchConfig {
+    /// A batch is cut after this long without a new path.
+    pub quiet: Duration,
+    /// A batch is cut at the latest this long after its first path, even in a constant stream.
+    pub max_wait: Duration,
+    /// Polling period while the OS watcher is not working.
+    pub poll: Duration,
+    /// More changed paths than this in one batch become [`Batch::Overflow`].
+    pub max_paths: usize,
+}
+
+impl Default for WatchConfig {
+    fn default() -> Self {
+        Self {
+            quiet: Duration::from_millis(100),
+            max_wait: Duration::from_secs(2),
+            poll: Duration::from_secs(5),
+            max_paths: 500,
+        }
+    }
+}
+
+fn is_md(name: &str) -> bool {
+    name.len() > 3
+        && name.is_char_boundary(name.len() - 3)
+        && name[name.len() - 3..].eq_ignore_ascii_case(".md")
+}
+
+/// Normalizes a vault-relative path the watcher (or a caller) names, or `None` when it is not
+/// something that can hold a note: empty, absolute, containing `..`, `.`, `\`, `:` or a control
+/// character, inside a hidden folder (such as `.postapad`) or the top-level `attachments`
+/// folder, or a hidden file that is not a note.
+#[must_use]
+pub fn watched_path(path: &str) -> Option<String> {
+    let segs: Vec<&str> = path.split('/').collect();
+    let last = segs.len() - 1;
+    for (i, s) in segs.iter().enumerate() {
+        if s.is_empty()
+            || *s == "."
+            || *s == ".."
+            || s.chars().any(|c| c == '\\' || c == ':' || c.is_control())
+        {
+            return None;
+        }
+        if s.starts_with('.') && !(i == last && is_md(s)) {
+            return None;
+        }
+    }
+    if segs[0].eq_ignore_ascii_case("attachments") {
+        return None;
+    }
+    Some(segs.join("/"))
+}
+
+/// Maps an absolute path reported by the OS to a watched vault-relative path; anything outside
+/// the vault root is ignored.
+fn relative(root: &Path, abs: &Path) -> Option<String> {
+    let rel = abs.strip_prefix(root).ok()?;
+    let mut parts: Vec<&str> = Vec::new();
+    for c in rel.components() {
+        match c {
+            Component::Normal(s) => parts.push(s.to_str()?),
+            _ => return None,
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    watched_path(&parts.join("/"))
+}
+
+/// What the OS callback sends to the batcher thread.
+enum Raw {
+    Paths(Vec<std::path::PathBuf>),
+    Overflow,
+    Failed,
+}
+
+/// Collects paths into batches. Pure state: the thread decides when to call [`Batcher::take`].
+#[derive(Default)]
+struct Batcher {
+    paths: BTreeSet<String>,
+    overflow: bool,
+    degraded: bool,
+}
+
+impl Batcher {
+    fn push(&mut self, root: &Path, raw: Raw, max_paths: usize) {
+        match raw {
+            Raw::Paths(list) => {
+                for p in &list {
+                    if let Some(rel) = relative(root, p) {
+                        self.paths.insert(rel);
+                    }
+                }
+                if self.paths.len() > max_paths {
+                    self.overflow = true;
+                    self.paths.clear();
+                }
+            }
+            Raw::Overflow => {
+                self.overflow = true;
+                self.paths.clear();
+            }
+            Raw::Failed => {
+                self.degraded = true;
+                self.paths.clear();
+            }
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.paths.is_empty() && !self.overflow && !self.degraded
+    }
+
+    fn take(&mut self) -> Option<Batch> {
+        let b = if self.degraded {
+            Batch::Degraded
+        } else if self.overflow {
+            Batch::Overflow
+        } else if self.paths.is_empty() {
+            return None;
+        } else {
+            Batch::Paths(std::mem::take(&mut self.paths).into_iter().collect())
+        };
+        *self = Batcher::default();
+        Some(b)
+    }
+}
+
+/// A running watcher. Dropping it stops the OS watcher and the batcher thread.
+pub struct Watcher {
+    mode: Mode,
+    native: Option<RecommendedWatcher>,
+    keep: Option<Sender<Raw>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Watcher {
+    /// Starts watching `root` (an absolute, canonical folder). `emit` is called from the
+    /// batcher thread with each batch; it should only queue the batch for the writer.
+    ///
+    /// When the OS watcher cannot start, the result is in [`Mode::Polling`] and `emit` receives
+    /// [`Batch::Poll`] every `cfg.poll`.
+    pub fn start<F>(root: &Path, cfg: WatchConfig, emit: F) -> Watcher
+    where
+        F: FnMut(Batch) + Send + 'static,
+    {
+        let (tx, rx) = mpsc::channel::<Raw>();
+        let cb_tx = tx.clone();
+        let native = RecommendedWatcher::new(
+            move |res: notify::Result<notify::Event>| {
+                let raw = match res {
+                    Ok(e) if e.need_rescan() => Raw::Overflow,
+                    Ok(e) if matches!(e.kind, EventKind::Access(_)) => return,
+                    Ok(e) => Raw::Paths(e.paths),
+                    Err(_) => Raw::Failed,
+                };
+                let _ = cb_tx.send(raw);
+            },
+            Config::default(),
+        )
+        .ok()
+        .and_then(|mut w| w.watch(root, RecursiveMode::Recursive).ok().map(|()| w));
+        let mode = if native.is_some() {
+            Mode::Native
+        } else {
+            Mode::Polling
+        };
+        let root = root.to_path_buf();
+        let thread = thread::spawn(move || run(&root, cfg, mode, &rx, emit));
+        Watcher {
+            mode,
+            native,
+            keep: Some(tx),
+            thread: Some(thread),
+        }
+    }
+
+    #[must_use]
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        self.native.take();
+        self.keep.take();
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+fn run<F: FnMut(Batch)>(
+    root: &Path,
+    cfg: WatchConfig,
+    mut mode: Mode,
+    rx: &mpsc::Receiver<Raw>,
+    mut emit: F,
+) {
+    let mut b = Batcher::default();
+    let mut first: Option<Instant> = None;
+    loop {
+        let wait = if b.is_empty() {
+            (mode == Mode::Polling).then_some(cfg.poll)
+        } else {
+            let left = cfg
+                .max_wait
+                .saturating_sub(first.map_or(Duration::ZERO, |t| t.elapsed()));
+            Some(cfg.quiet.min(left))
+        };
+        let got = match wait {
+            Some(d) => rx.recv_timeout(d),
+            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        match got {
+            Ok(raw) => {
+                if matches!(raw, Raw::Failed) {
+                    mode = Mode::Polling;
+                }
+                b.push(root, raw, cfg.max_paths);
+                if first.is_none() && !b.is_empty() {
+                    first = Some(Instant::now());
+                }
+                let cut = first.is_some_and(|t| t.elapsed() >= cfg.max_wait);
+                if cut && let Some(batch) = b.take() {
+                    first = None;
+                    emit(batch);
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                first = None;
+                match b.take() {
+                    Some(batch) => emit(batch),
+                    None => emit(Batch::Poll),
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}
+
+#[cfg(test)]
+mod unit {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn root() -> PathBuf {
+        std::env::temp_dir().join("vault-root")
+    }
+
+    #[test]
+    fn watched_paths_are_confined_and_filtered() {
+        assert_eq!(watched_path("a/b.md").as_deref(), Some("a/b.md"));
+        assert_eq!(watched_path("한글/메모.md").as_deref(), Some("한글/메모.md"));
+        assert_eq!(watched_path(".hidden.md").as_deref(), Some(".hidden.md"));
+        for bad in [
+            "",
+            "/abs.md",
+            "../x.md",
+            "a/../x.md",
+            "a//b.md",
+            "./a.md",
+            "a\\b.md",
+            "C:/x.md",
+            ".postapad/labels.json",
+            ".postapad/trash/notes/X/a.md",
+            ".git/config",
+            "a/.cache/b.md",
+            ".hidden",
+            "attachments/img.png",
+            "Attachments/img.png",
+        ] {
+            assert_eq!(watched_path(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn paths_outside_the_vault_are_ignored() {
+        let r = root();
+        let mut b = Batcher::default();
+        b.push(
+            &r,
+            Raw::Paths(vec![
+                r.join("a.md"),
+                r.parent().unwrap().join("other.md"),
+                r.join("..").join("escape.md"),
+                r.clone(),
+                r.join(".postapad").join("tmp").join("x"),
+            ]),
+            500,
+        );
+        assert_eq!(b.take(), Some(Batch::Paths(vec!["a.md".into()])));
+        assert!(b.is_empty());
+    }
+
+    #[test]
+    fn a_burst_becomes_one_sorted_deduplicated_batch() {
+        let r = root();
+        let mut b = Batcher::default();
+        for _ in 0..50 {
+            b.push(&r, Raw::Paths(vec![r.join("b.md"), r.join("a.md")]), 500);
+        }
+        b.push(&r, Raw::Paths(vec![r.join("한글").join("메모.md")]), 500);
+        assert_eq!(
+            b.take(),
+            Some(Batch::Paths(vec![
+                "a.md".into(),
+                "b.md".into(),
+                "한글/메모.md".into()
+            ]))
+        );
+        assert_eq!(b.take(), None);
+    }
+
+    #[test]
+    fn too_many_paths_or_an_overflow_becomes_one_overflow() {
+        let r = root();
+        let mut b = Batcher::default();
+        let many: Vec<PathBuf> = (0..11).map(|i| r.join(format!("n{i}.md"))).collect();
+        b.push(&r, Raw::Paths(many), 10);
+        assert_eq!(b.take(), Some(Batch::Overflow));
+        b.push(&r, Raw::Overflow, 10);
+        b.push(&r, Raw::Paths(vec![r.join("a.md")]), 10);
+        assert_eq!(b.take(), Some(Batch::Overflow));
+        b.push(&r, Raw::Failed, 10);
+        b.push(&r, Raw::Overflow, 10);
+        assert_eq!(b.take(), Some(Batch::Degraded));
+    }
+}

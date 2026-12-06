@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use postapad_vault::watch::Batch;
 use serde_json::{Value, json};
 
 use crate::params::Params;
@@ -138,6 +139,11 @@ pub trait Engine: Send {
     /// # Errors
     /// Any wire error.
     fn call(&mut self, ctx: &mut CallCtx, params: Params) -> Result<Value, WireError>;
+
+    /// Reconciles the vault with the disk after the watcher reported changes. Runs on the writer
+    /// thread between requests; events go through `ctx.event_from(0, ..)`. The default does
+    /// nothing.
+    fn reconcile(&mut self, _ctx: &mut CallCtx, _batch: Batch) {}
 }
 
 /// An engine with no storage: every storage method answers `unsupported`. Used until a vault is

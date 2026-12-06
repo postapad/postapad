@@ -145,6 +145,7 @@ impl Harness {
         let cfg = ServeConfig {
             max_frame,
             log: Logger::new(Level::Debug, Box::new(log.clone())),
+            ..ServeConfig::default()
         };
         let join = thread::spawn(move || serve(BufReader::new(in_r), out_w, Box::new(engine), cfg));
         let (tx, frames) = mpsc::channel();

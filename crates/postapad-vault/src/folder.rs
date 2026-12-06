@@ -1,6 +1,6 @@
 //! `FolderVault`: the folder-backed implementation of the `Vault` trait.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -28,8 +28,9 @@ use crate::fsops::{
     system_time_ms, token, touch_now,
 };
 use crate::scan::{
-    Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan, vault_file_rev,
+    Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan, scan_forced, vault_file_rev,
 };
+use crate::watch::watched_path;
 use crate::sha256::sha256;
 
 /// How to open a vault folder.
@@ -553,7 +554,12 @@ impl FolderVault {
 
     /// Rescans the folder, replaces the cache and reports the differences as external events.
     fn reconcile_full(&mut self, ev: &mut Events) -> VResult<()> {
-        let new = scan(&self.root, &self.notes)?;
+        self.reconcile_forced(ev, &HashSet::new())
+    }
+
+    /// Rescan where the files at `forced` paths are always re-read and compared by content.
+    fn reconcile_forced(&mut self, ev: &mut Events, forced: &HashSet<String>) -> VResult<()> {
+        let new = scan_forced(&self.root, &self.notes, forced)?;
         for g in &new.groups {
             if !self.groups.contains(g) {
                 ev.push_external(WireEvent::Group {
@@ -1418,8 +1424,18 @@ impl Vault for FolderVault {
             .map(|e| e.id.clone()))
     }
 
-    fn reconcile(&mut self, ev: &mut Events, _scope: ReconcileScope) -> VResult<()> {
-        self.reconcile_full(ev)
+    fn reconcile(&mut self, ev: &mut Events, scope: ReconcileScope) -> VResult<()> {
+        match scope {
+            ReconcileScope::Full => self.reconcile_full(ev),
+            ReconcileScope::Paths(list) => {
+                let forced: HashSet<String> =
+                    list.iter().filter_map(|p| watched_path(p)).collect();
+                if forced.is_empty() {
+                    return Ok(());
+                }
+                self.reconcile_forced(ev, &forced)
+            }
+        }
     }
 
     fn snapshot(&self) -> Box<dyn VaultSnapshot> {

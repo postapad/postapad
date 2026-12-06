@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.1",
+    "date": "2026-12-06",
+    "en": "Sidecar: edits made to the vault folder by other programs are reported as events, own writes cause no echo, and the status reports the watcher. No visible change in the app yet.",
+    "ko": "사이드카: 다른 프로그램이 보관함 폴더에 한 편집을 이벤트로 알리고, 자체 저장은 되풀이 알림을 만들지 않으며, 상태에 감시기 상태를 알립니다. 앱에서 보이는 변화는 아직 없습니다."
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-06",
     "en": "Sidecar protocol: line-delimited JSON framing, typed requests, responses and events, the hello handshake, ordered request handling, cancellation and clean shutdown. No visible change in the app yet.",

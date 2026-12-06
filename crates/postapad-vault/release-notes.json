@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.1.1",
+    "date": "2026-12-06",
+    "en": "Folder vault: watches the folder for edits made by other programs, reports exactly which files changed, and compares file contents so an edit that keeps the same size and timestamp is still seen. No visible change in the app yet.",
+    "ko": "폴더 보관함: 다른 프로그램이 한 편집을 감시하고 바뀐 파일만 정확히 알리며, 파일 내용을 비교하므로 크기와 시각이 같은 편집도 놓치지 않습니다. 앱에서 보이는 변화는 아직 없습니다."
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-06",
     "en": "Folder vault: notes stored as .md files with atomic saves. No visible change in the app yet.",

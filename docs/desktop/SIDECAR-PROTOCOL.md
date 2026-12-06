@@ -395,6 +395,8 @@ At start the sidecar creates `.postapad/lock` if missing and takes an exclusive 
 
 - An OS watcher (recursive, on the vault root) feeds **paths**, not conclusions, to a debouncer that collects changed paths until 100 ms pass without new ones (coalescing only, never ordering). The batch then enters the writer queue as one reconciliation request.
 - **Reconciliation is state-based**: for each path it stats and, when size or time differ from the cache, hashes the file, then compares with the cache and emits the difference as external events (`cause: 0`). Because it compares states, the order in which the OS reports changes does not matter, a missed notification only delays an event until the next scan, and **the sidecar's own writes produce no echo**: the cache already holds their hash when the watcher reports them.
+- Paths the watcher reports are normalized and confined first (vault-relative, `/`-separated; anything outside the vault, containing `..`, or inside a hidden folder such as `.postapad` or the top-level `attachments` folder is dropped). A reconciliation of listed paths always reads and hashes those files (and the files inside listed folders), so an edit that keeps the size and lands in the same timestamp tick is still seen. A full rescan (overflow, polling, first reconcile after `$hello`) trusts equal size and timestamp: a same-size edit within one timestamp tick that the OS watcher missed is picked up only when the file changes again. The watcher never fires before `$hello`; the first reconciliation after `$hello` is a full one.
+
 - Mapping (all `origin: external` for every client):
 
 | Observed | Event |

@@ -225,6 +225,29 @@ struct Candidate {
 /// Reads the whole vault. `prev` lets unchanged files (same path, size and modification time) be
 /// reused without reading them again.
 pub(crate) fn scan(root: &Path, prev: &HashMap<String, Entry>) -> VResult<Scan> {
+    scan_forced(root, prev, &HashSet::new())
+}
+
+/// True when `rel` is one of the `forced` paths or lies inside one of them (a folder).
+fn is_forced(forced: &HashSet<String>, rel: &str) -> bool {
+    if forced.is_empty() {
+        return false;
+    }
+    if forced.contains(rel) {
+        return true;
+    }
+    rel.match_indices('/').any(|(i, _)| forced.contains(&rel[..i]))
+}
+
+/// Like [`scan`], but a file at a `forced` path (or inside a forced folder) is always read and
+/// hashed, even when its size and modification time match the cache. A watcher batch forces the
+/// paths it was told about, so an edit that keeps the size and lands in the same timestamp tick
+/// is still seen.
+pub(crate) fn scan_forced(
+    root: &Path,
+    prev: &HashMap<String, Entry>,
+    forced: &HashSet<String>,
+) -> VResult<Scan> {
     let prev_by_path: HashMap<String, &Entry> = prev.values().map(|e| (e.rel_path(), e)).collect();
     let mut notes: HashMap<String, Entry> = HashMap::new();
     let mut foreign: Vec<ForeignFile> = Vec::new();
@@ -301,6 +324,7 @@ pub(crate) fn scan(root: &Path, prev: &HashMap<String, Entry>) -> VResult<Scan> 
                     && p.size == size
                     && p.mtime == mtime
                     && p.file_name == name
+                    && !is_forced(forced, &rel)
                 {
                     cands.push(Candidate {
                         entry: (*p).clone(),

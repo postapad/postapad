@@ -6,11 +6,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, BufWriter, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
+use postapad_vault::watch::{Batch, Mode, WatchConfig, Watcher};
 use serde_json::{Value, json};
 
 use crate::engine::{CallCtx, CancelFlag, Engine, FrameSink, HelloInfo, Snapshot};
@@ -18,7 +20,7 @@ use crate::framing::{Frame, FrameReader};
 use crate::log::{Level, Logger};
 use crate::params::{HelloParams, Params};
 use crate::protocol::{
-    HelloResult, Limits, OutFrame, RequestFrame, ResFrame, SIDECAR_API, WireError, WireEvent, code,
+    HelloResult, Limits, WatcherState, OutFrame, RequestFrame, ResFrame, SIDECAR_API, WireError, WireEvent, code,
     detail, parse_request, recover_id,
 };
 
@@ -26,6 +28,11 @@ pub struct ServeConfig {
     /// Frame limit in bytes; `None` = the limit of the engine's `limits.maxFrameBytes`.
     pub max_frame: Option<usize>,
     pub log: Logger,
+    /// The canonical vault folder to watch for changes made by other programs; `None` = no
+    /// watching (the status stays as the engine reports it).
+    pub watch: Option<PathBuf>,
+    /// Batching limits of the watcher.
+    pub watch_config: WatchConfig,
 }
 
 impl Default for ServeConfig {
@@ -33,6 +40,8 @@ impl Default for ServeConfig {
         Self {
             max_frame: None,
             log: Logger::silent(),
+            watch: None,
+            watch_config: WatchConfig::default(),
         }
     }
 }
@@ -114,6 +123,13 @@ struct Job {
     cancel: CancelFlag,
 }
 
+/// What the writer thread runs, in the order it was queued.
+enum Work {
+    Request(Job),
+    /// A batch of external changes to reconcile (queued by the watcher thread).
+    Watch(Batch),
+}
+
 fn respond(sink: &dyn FrameSink, id: u64, conn: u32, result: Result<Value, WireError>) {
     sink.send(match result {
         Ok(v) => OutFrame::ok(id, conn, v),
@@ -137,14 +153,27 @@ fn complete(
 
 fn writer_loop(
     mut engine: Box<dyn Engine>,
-    jobs: &Receiver<Job>,
+    jobs: &Receiver<Work>,
     shared: &Shared,
     sink: &Arc<dyn FrameSink>,
+    ready: &AtomicBool,
 ) {
-    for job in jobs {
-        let mut ctx = CallCtx::new(job.id, job.conn, job.cancel, Arc::clone(sink));
-        let result = engine.call(&mut ctx, job.params);
-        complete(ctx, shared, sink.as_ref(), job.id, result);
+    for work in jobs {
+        match work {
+            Work::Request(job) => {
+                let mut ctx = CallCtx::new(job.id, job.conn, job.cancel, Arc::clone(sink));
+                let result = engine.call(&mut ctx, job.params);
+                complete(ctx, shared, sink.as_ref(), job.id, result);
+            }
+            // Nothing is reported before the handshake; the first successful `$hello` queues
+            // a full rescan that catches up with whatever changed in between.
+            Work::Watch(batch) if ready.load(Ordering::SeqCst) => {
+                let mut ctx = CallCtx::new(0, 0, CancelFlag::new(), Arc::clone(sink));
+                engine.reconcile(&mut ctx, batch);
+                ctx.flush();
+            }
+            Work::Watch(_) => {}
+        }
     }
 }
 
@@ -206,7 +235,9 @@ fn output_loop<W: Write>(rx: &Receiver<OutFrame>, out: W, max: usize) -> io::Res
 struct Reader {
     sink: Arc<ChannelSink>,
     shared: Arc<Shared>,
-    jobs: Sender<Job>,
+    jobs: Sender<Work>,
+    ready: Arc<AtomicBool>,
+    watching: bool,
     snapshot: Arc<dyn Snapshot>,
     info: HelloInfo,
     limits: Limits,
@@ -276,6 +307,10 @@ impl Reader {
                 if ok {
                     let (vault, watcher) = self.info.status;
                     self.sink.send(OutFrame::Status { vault, watcher });
+                    self.ready.store(true, Ordering::SeqCst);
+                    if self.watching {
+                        let _ = self.jobs.send(Work::Watch(Batch::Poll));
+                    }
                 }
             }
             Params::Open(p) => {
@@ -348,12 +383,12 @@ impl Reader {
             }));
         } else if self
             .jobs
-            .send(Job {
+            .send(Work::Request(Job {
                 id,
                 conn,
                 params,
                 cancel,
-            })
+            }))
             .is_err()
         {
             self.shared.finish(conn, id);
@@ -362,7 +397,7 @@ impl Reader {
     }
 
     /// Ends the reader, dropping its sink handle and returning what must still be joined.
-    fn finish(self) -> (Sender<Job>, Vec<JoinHandle<()>>) {
+    fn finish(self) -> (Sender<Work>, Vec<JoinHandle<()>>) {
         (self.jobs, self.workers)
     }
 
@@ -388,7 +423,12 @@ where
     R: BufRead,
     W: Write + Send + 'static,
 {
-    let ServeConfig { max_frame, log } = cfg;
+    let ServeConfig {
+        max_frame,
+        log,
+        watch,
+        watch_config,
+    } = cfg;
     let mut info = engine.hello_info();
     let max_frame = max_frame.unwrap_or(info.limits.max_frame_bytes);
     let mut limits = info.limits.clone();
@@ -404,17 +444,42 @@ where
     });
     let shared = Arc::new(Shared::default());
 
-    let (job_tx, job_rx) = mpsc::channel::<Job>();
+    let (job_tx, job_rx) = mpsc::channel::<Work>();
+    let ready = Arc::new(AtomicBool::new(false));
     let writer = {
         let shared = Arc::clone(&shared);
         let sink: Arc<dyn FrameSink> = Arc::clone(&sink) as Arc<dyn FrameSink>;
-        thread::spawn(move || writer_loop(engine, &job_rx, &shared, &sink))
+        let ready = Arc::clone(&ready);
+        thread::spawn(move || writer_loop(engine, &job_rx, &shared, &sink, &ready))
     };
+    // The watcher thread only queues batches on the writer's queue, so external changes are
+    // applied between requests, in queue order.
+    let watcher = watch.map(|root| {
+        let tx = job_tx.clone();
+        let w = Watcher::start(&root, watch_config, move |b| {
+            let _ = tx.send(Work::Watch(b));
+        });
+        log.log(
+            Level::Info,
+            "watcher started",
+            &[("native", json!(w.mode() == Mode::Native))],
+        );
+        w
+    });
+    if let Some(w) = &watcher {
+        info.status.1 = if w.mode() == Mode::Native {
+            WatcherState::Ok
+        } else {
+            WatcherState::Degraded
+        };
+    }
 
     let mut reader = Reader {
         sink: Arc::clone(&sink),
         shared: Arc::clone(&shared),
         jobs: job_tx,
+        ready,
+        watching: watcher.is_some(),
         snapshot,
         info,
         limits,
@@ -450,6 +515,8 @@ where
     shared.cancel_all();
     let (jobs, workers) = reader.finish();
     drop(jobs);
+    // Stops the watcher thread, which holds the last other sender of the writer's queue.
+    drop(watcher);
     let mut panicked = writer.join().is_err();
     for w in workers {
         panicked |= w.join().is_err();

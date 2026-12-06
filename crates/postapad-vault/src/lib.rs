@@ -9,6 +9,7 @@ pub mod api;
 pub mod confine;
 pub mod folder;
 pub mod sha256;
+pub mod watch;
 
 mod fsops;
 mod scan;

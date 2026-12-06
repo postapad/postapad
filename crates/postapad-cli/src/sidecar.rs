@@ -83,6 +83,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let cfg = ServeConfig {
         max_frame: None,
         log: log.clone(),
+        ..ServeConfig::default()
     };
     match serve(io::stdin().lock(), io::stdout(), engine, cfg) {
         Ok(()) => Ok(ExitCode::SUCCESS),
