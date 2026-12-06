@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.101.1",
+    "date": "2026-12-06",
+    "en": "Cubical style: the app no longer freezes when the side panels leave the view bar only room for one or two tabs.",
+    "ko": "큐비컬 스타일: 옆 패널을 열어 보기 탭이 한두 개만 들어갈 만큼 좁아지면 앱이 멈추던 문제를 고쳤습니다."
+  },
+  {
     "version": "0.101.0",
     "date": "2026-12-06",
     "en": "New: Dashboard view. See all your notes in one table with tabs, sorting, and label and group filters. Select several notes to pin, archive, move, label or trash them together, with Undo. With revision history on, each row shows a 7-day edits sparkline, and a weekly writing goal card tracks your progress. On phones the table becomes cards, and everything works from the keyboard.",
