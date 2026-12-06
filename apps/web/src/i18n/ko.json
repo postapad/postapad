@@ -713,6 +713,7 @@
   "window.connecting": "주 창에 연결하는 중…",
   "window.keepOnTop": "항상 위에",
   "window.keepOnTop.hint": "이 노트를 다른 창 위에 항상 떠 있는 작은 창으로 표시합니다",
+  "window.keepOnTop.hintDesktop": "이 창을 다른 창 위에 항상 표시합니다",
   "window.missing": "이 노트는 더 이상 없습니다.",
   "window.onTop": "이 노트는 항상 위에 있는 창에 표시되고 있습니다.",
   "window.reopen.button": "창 {n}개 다시 열기",

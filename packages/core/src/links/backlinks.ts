@@ -174,14 +174,14 @@ export const createBacklinkIndex: CreateBacklinkIndex = (sources) => {
       }
       return out.sort(bySourceThenOffset);
     },
-    broken() {
+    broken(includeEmbeds = false) {
       const out: (Backlink & { state: Exclude<LinkState, "ok"> })[] = [];
       for (const space of [ids, titles]) {
         for (const [name, list] of space.incoming) {
           const { state } = resolveIn(space, name);
           if (state === "ok") continue;
           // A note embed is a backlink and a graph edge, not a broken link to report.
-          for (const b of list) if (!b.embed) out.push({ ...b, state });
+          for (const b of list) if (includeEmbeds || !b.embed) out.push({ ...b, state });
         }
       }
       return out.sort(bySourceThenOffset);

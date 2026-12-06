@@ -268,9 +268,6 @@ pub(crate) fn put_blob(
             }
         })?;
     }
-    if files.iter().any(|f| f.name == name && f.trashed) {
-        preserve_trashed(v, &id, name)?;
-    }
     set_meta_entry(&mut meta, name, Some(media_type), None);
     if let Err(e) = save_meta(v, &id, &meta) {
         if in_use.is_none() {
@@ -278,6 +275,10 @@ pub(crate) fn put_blob(
             let _ = fs::remove_file(&target);
         }
         return Err(e);
+    }
+    if files.iter().any(|f| f.name == name && f.trashed) {
+        // Only after the put is complete; a failure here leaves the old trashed copy in the trash.
+        let _ = preserve_trashed(v, &id, name);
     }
     let found = Found {
         name: name.to_string(),

@@ -35,7 +35,7 @@ export function LinksView() {
     setExpanded(next);
   };
   const create = (key: string, title: string): void => {
-    setBusy(new Set(busy).add(key));
+    setBusy((cur) => new Set(cur).add(key));
     void createNoteForTitle(title, { group: groupOfOpenNote(), open: false })
       .catch((err: unknown) => console.warn("creating a wanted note failed", err))
       .finally(() =>

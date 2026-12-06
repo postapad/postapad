@@ -52,6 +52,16 @@ describe("orphanKeys", () => {
     ]);
     expect(orphanKeys(ix, ["a", "b", "c", "d"])).toEqual(["a", "d"]);
   });
+  it("a note embed to an id held by several notes counts as reaching all of them", () => {
+    const scan = findLinks(`![[${A}]]`);
+    const ix = createBacklinkIndex([
+      src("a", A, "Alpha", ""),
+      src("b", A, "Beta", ""),
+      { key: "c", id: C, title: "Gamma", trashed: false, links: [], embeds: scan.noteEmbeds },
+    ]);
+    expect(orphanKeys(ix, ["a", "b"])).toEqual([]);
+    expect(ix.broken()).toEqual([]);
+  });
   it("a link from the trash does not count; a note linked only by itself is an orphan", () => {
     const ix = createBacklinkIndex([
       src("a", A, "Alpha", "[[Alpha]]"),

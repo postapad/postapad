@@ -298,12 +298,22 @@ export async function openOpfsBlobStore(name: string): Promise<FileBlobStore | n
   }
 }
 
-/** Deletes the OPFS directory of a database (used when a database is deleted). */
+/**
+ * Deletes the OPFS directory of a database (used when a database is deleted). Nothing stored, or no OPFS in this
+ * browser, is fine; any other failure is thrown so the caller does not report the files as gone.
+ */
 export async function deleteOpfsBlobStore(name: string): Promise<void> {
+  if (
+    typeof navigator === "undefined" ||
+    typeof navigator.storage !== "object" ||
+    !("getDirectory" in navigator.storage)
+  )
+    return;
   try {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry(name, { recursive: true });
-  } catch {
-    // Nothing stored.
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "NotFoundError") return;
+    throw err;
   }
 }

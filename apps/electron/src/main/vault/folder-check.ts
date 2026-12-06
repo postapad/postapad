@@ -1,4 +1,5 @@
 // Which folders may be chosen as a vault (docs/desktop/ELECTRON-SECURITY.md section 9). Pure.
+import { realpathSync } from "node:fs";
 import { posix, win32 } from "node:path";
 
 export interface ForbiddenContext {
@@ -40,4 +41,23 @@ export function isInside(root: string, child: string, platform: string): boolean
   const fold = (x: string): string => (platform === "win32" ? x.toLowerCase() : x);
   const rel = p.relative(fold(p.resolve(root)), fold(p.resolve(child)));
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + p.sep) && !p.isAbsolute(rel));
+}
+
+/**
+ * `checkChosenFolder` for the path as typed and for where it really points (a link or junction
+ * into a forbidden folder is refused too). A path that cannot be resolved is judged as typed.
+ */
+export function checkChosenFolderResolved(
+  path: string,
+  ctx: ForbiddenContext,
+): FolderProblem | null {
+  const typed = checkChosenFolder(path, ctx);
+  if (typed !== null) return typed;
+  let real: string;
+  try {
+    real = realpathSync.native(path);
+  } catch {
+    return null;
+  }
+  return real === path ? null : checkChosenFolder(real, ctx);
 }

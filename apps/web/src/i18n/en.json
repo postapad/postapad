@@ -897,6 +897,7 @@
   "window.connecting": "Connecting to the main window…",
   "window.keepOnTop": "Keep on top",
   "window.keepOnTop.hint": "Show this note in a small window that stays above other windows",
+  "window.keepOnTop.hintDesktop": "Keep this window above other windows",
   "window.missing": "This note no longer exists.",
   "window.onTop": "This note is shown in the always-on-top window.",
   "window.reopen.button": "Reopen {n} windows",

@@ -7,7 +7,7 @@ import type { BackendRequest, BackendSession, VaultRef } from "@postapad/core";
 import type { Logger } from "./log";
 import { SidecarHost, StartError, type FatalReason, type HostOptions } from "./sidecar/host";
 import {
-  checkChosenFolder,
+  checkChosenFolderResolved,
   isInside,
   type FolderProblem,
   type ForbiddenContext,
@@ -230,7 +230,7 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
       choose: async (windowId) => {
         const path = await ports.chooseFolder(windowId);
         if (path === null) return null;
-        const problem = checkChosenFolder(path, deps.forbidden);
+        const problem = checkChosenFolderResolved(path, deps.forbidden);
         if (problem !== null) {
           ports.showError(windowId, PROBLEM_TEXT[problem]);
           return null;

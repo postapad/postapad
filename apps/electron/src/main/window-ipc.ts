@@ -24,7 +24,10 @@ export function registerWindowIpc(deps: WindowIpcDeps): void {
     w.setAlwaysOnTop(on, "floating");
     return w.isAlwaysOnTop();
   });
-  deps.handle(CHANNELS.windowIsAlwaysOnTop, (e) => own(e)?.isAlwaysOnTop() ?? false);
+  deps.handle(CHANNELS.windowIsAlwaysOnTop, (e, ...args) => {
+    if (args.length > 0) return deps.reject(CHANNELS.windowIsAlwaysOnTop, "no-arguments");
+    return own(e)?.isAlwaysOnTop() ?? false;
+  });
   deps.handle(CHANNELS.windowTitleBar, (e, color) => {
     const c = validateBarColor(color);
     if (c === null) return deps.reject(CHANNELS.windowTitleBar, "color");

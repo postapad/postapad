@@ -36,7 +36,37 @@ export type FetchLike = (
   status: number;
   headers: { get(name: string): string | null };
   text(): Promise<string>;
+  /** When present the body is read from it in chunks and cut off at `MAX_BODY_BYTES`. */
+  body?: {
+    getReader(): {
+      read(): Promise<{ done: boolean; value?: Uint8Array }>;
+      cancel(): Promise<void>;
+    };
+  } | null;
 }>;
+
+/** Reads the body as text; null when it is larger than `MAX_BODY_BYTES` bytes. */
+async function readCapped(res: Awaited<ReturnType<FetchLike>>): Promise<string | null> {
+  if (!res.body) {
+    const text = await res.text();
+    return Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES ? null : text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
 
 export interface UpdaterDeps {
   /** Version of the running app (`app.getVersion()`). */
@@ -110,8 +140,8 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       if (res.status !== 200) return { kind: "fail", code: `http-${res.status}`, retry: false };
       const length = Number(res.headers.get("content-length") ?? "0");
       if (length > MAX_BODY_BYTES) return { kind: "fail", code: "too-large", retry: false };
-      const body = await res.text();
-      if (body.length > MAX_BODY_BYTES) return { kind: "fail", code: "too-large", retry: false };
+      const body = await readCapped(res);
+      if (body === null) return { kind: "fail", code: "too-large", retry: false };
       return { kind: "ok", body };
     } catch {
       return { kind: "fail", code: ctl.signal.aborted ? "timeout" : "network", retry: true };

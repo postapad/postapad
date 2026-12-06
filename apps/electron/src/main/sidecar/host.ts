@@ -212,7 +212,7 @@ export class SidecarHost {
     }
     const check = checkRendererRequest(req, this.hello.limits);
     if (!check.ok) {
-      this.ports.log.error("request-rejected", { rule: check.rule, method: req.method });
+      this.ports.log.error("request-rejected", { rule: check.rule });
       reply(check.code, "the request was rejected");
       return;
     }

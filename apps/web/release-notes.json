@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.85.0",
+    "date": "2026-12-06",
+    "en": "Desktop note windows show whether they are kept on top after a reload, with a matching hint. Attachments of a deleted profile are no longer reported as removed when they could not be deleted, and long profile names are shortened without breaking special characters in export file names.",
+    "ko": "데스크톱 노트 창은 다시 불러온 뒤에도 항상 위에 표시 상태를 올바르게 보여 주고 알맞은 안내를 표시합니다. 삭제하지 못한 프로필의 첨부 파일을 삭제된 것으로 알리지 않으며, 긴 프로필 이름은 특수 문자를 깨뜨리지 않고 내보내기 파일 이름에 맞게 줄입니다."
+  },
+  {
     "version": "0.84.0",
     "date": "2026-12-06",
     "en": "Desktop app: there are no profiles any more (a profile never separated the notes of the vault folder), unsaved typing is kept per vault folder and never moves into another one, attachments open in their own window, the calendar button and other app-bar buttons can be clicked in the title bar, and a vault folder that cannot be opened shows the folder screen instead of a scratch notebook.",

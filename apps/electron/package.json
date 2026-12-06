@@ -13,11 +13,9 @@
     "test:e2e:electron": "npm run build && npm run build:web && playwright test",
     "dist:win": "node scripts/dist-win.mjs"
   },
-  "dependencies": {
-    "@postapad/core": "*",
-    "@postapad/sidecar-client": "*"
-  },
   "devDependencies": {
+    "@postapad/core": "*",
+    "@postapad/sidecar-client": "*",
     "electron": "45.6.1",
     "electron-builder": "26.18.0"
   },

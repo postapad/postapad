@@ -297,6 +297,41 @@ describe("update checker", () => {
     }
   });
 
+  it("counts bytes, not characters, and stops reading a streamed body at the cap", async () => {
+    // 700k three-byte characters are 2.1 MB although they are fewer than 2 MiB characters.
+    const wide = "€".repeat(700_000);
+    const h = harness([{ body: wide }], { attempts: 1 });
+    expect((await h.updater.check()).state).toBe("error");
+
+    let cancelled = false;
+    let reads = 0;
+    const chunk = new Uint8Array(512 * 1024);
+    const h2 = harness([], {
+      attempts: 1,
+      fetch: () =>
+        Promise.resolve({
+          status: 200,
+          headers: { get: () => null },
+          text: () => Promise.reject(new Error("must not buffer")),
+          body: {
+            getReader: () => ({
+              read: () => {
+                reads++;
+                return Promise.resolve({ done: false, value: chunk });
+              },
+              cancel: () => {
+                cancelled = true;
+                return Promise.resolve();
+              },
+            }),
+          },
+        }),
+    });
+    expect((await h2.updater.check()).state).toBe("error");
+    expect(cancelled).toBe(true);
+    expect(reads).toBe(5);
+  });
+
   it("shares one request between overlapping checks", async () => {
     const h = harness([{ body: "[]" }]);
     await Promise.all([h.updater.check(), h.updater.check()]);

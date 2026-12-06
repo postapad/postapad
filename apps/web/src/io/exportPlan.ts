@@ -83,11 +83,14 @@ export function planExport(
 
 /** A profile name as a file-name part: letters and digits kept (any script), everything else becomes "-". */
 export function profileFileSlug(name: string): string {
-  const slug = name
+  const clean = name
     .normalize("NFC")
     .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
+    .replace(/^-+|-+$/g, "");
+  const slug = Array.from(clean)
+    .slice(0, 40) // by code point, so an astral letter is never cut in half
+    .join("")
+    .replace(/-+$/g, "");
   return slug === "" ? "profile" : slug;
 }
 

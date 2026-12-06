@@ -53,12 +53,12 @@ export function wantedTargets(index: BacklinkIndex): WantedTarget[] {
 
 /**
  * The notes among `keys` that nothing links to: no link or embed from another note outside the trash reaches them.
- * A note whose title is shared by several notes counts as linked when a title link to it is ambiguous. Callers pass
+ * A note whose title (or id) is shared by several notes counts as linked when a link or note embed to it is ambiguous. Callers pass
  * the notes outside the trash. Order of `keys` is kept.
  */
 export function orphanKeys(index: BacklinkIndex, keys: Iterable<string>): string[] {
   const reached = new Set<string>();
-  for (const b of index.broken()) {
+  for (const b of index.broken(true)) {
     if (b.state !== "ambiguous") continue;
     for (const k of index.resolve(b.link.target).keys) reached.add(k);
   }

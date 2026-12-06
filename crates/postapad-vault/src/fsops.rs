@@ -236,21 +236,38 @@ pub(crate) fn create_new_atomic(root: &Path, target: &Path, bytes: &[u8]) -> VRe
         }
         Err(_) => {
             let _ = fs::remove_file(&tmp);
-            let result = (|| -> io::Result<()> {
-                let mut f = OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(target)?;
-                f.write_all(bytes)?;
-                f.sync_all()
-            })();
-            result.map_err(|e| map_io(&e))
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(target)
+                .map_err(|e| map_io(&e))?;
+            // The file exists now and is ours: do not leave a half-written one under the final name.
+            let written = f.write_all(bytes).and_then(|()| f.sync_all());
+            if let Err(e) = written {
+                drop(f);
+                let _ = fs::remove_file(target);
+                return Err(map_io(&e));
+            }
+            Ok(())
         }
     }
 }
 
 /// Renames `src` to `dst` only when `dst` does not exist (create-new semantics for moves).
+/// A file is moved by hard-linking it to `dst` (which fails atomically when `dst` exists) and
+/// then removing `src`; where hard links are unavailable or `src` is not a file, a check followed
+/// by a rename is used.
 pub(crate) fn rename_new(src: &Path, dst: &Path) -> VResult<()> {
+    let is_file = fs::symlink_metadata(src)
+        .map(|m| m.file_type().is_file())
+        .unwrap_or(false);
+    if is_file {
+        match fs::hard_link(src, dst) {
+            Ok(()) => return remove_moved_source(src, dst),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(map_io(&e)),
+            Err(_) => {}
+        }
+    }
     match fs::symlink_metadata(dst) {
         Ok(_) => return Err(map_io(&io::Error::from(io::ErrorKind::AlreadyExists))),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -265,6 +282,26 @@ pub(crate) fn rename_new(src: &Path, dst: &Path) -> VResult<()> {
                 attempt += 1;
             }
             Err(e) => return Err(map_io(&e)),
+        }
+    }
+}
+
+/// Second half of a hard-link move: drops the old name; when that fails the new name is removed
+/// again so the move did not happen.
+fn remove_moved_source(src: &Path, dst: &Path) -> VResult<()> {
+    let mut attempt = 0;
+    loop {
+        match fs::remove_file(src) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if is_sharing_violation(&e) && attempt < retry_delays().len() => {
+                std::thread::sleep(std::time::Duration::from_millis(retry_delays()[attempt]));
+                attempt += 1;
+            }
+            Err(e) => {
+                let _ = fs::remove_file(dst);
+                return Err(map_io(&e));
+            }
         }
     }
 }
@@ -301,5 +338,49 @@ pub(crate) mod failpoint {
 
     thread_local! {
         pub static ARMED: Cell<Option<At>> = const { Cell::new(None) };
+    }
+}
+
+#[cfg(test)]
+mod move_tests {
+    use super::*;
+    use crate::api::ErrorCode;
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("postapad-fsops-{tag}-{}", token()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn rename_new_moves_a_file_and_never_replaces() {
+        let dir = scratch("move");
+        let (a, b, c) = (dir.join("a"), dir.join("b"), dir.join("c"));
+        fs::write(&a, b"one").unwrap();
+        fs::write(&b, b"two").unwrap();
+        let err = rename_new(&a, &b).unwrap_err();
+        assert_eq!(err.code, ErrorCode::AlreadyExists);
+        assert_eq!(fs::read(&a).unwrap(), b"one");
+        assert_eq!(fs::read(&b).unwrap(), b"two");
+        rename_new(&a, &c).unwrap();
+        assert!(!a.exists());
+        assert_eq!(fs::read(&c).unwrap(), b"one");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_new_moves_a_folder_and_refuses_an_existing_target() {
+        let dir = scratch("folder");
+        let (a, b) = (dir.join("a"), dir.join("b"));
+        fs::create_dir(&a).unwrap();
+        fs::write(a.join("f"), b"x").unwrap();
+        rename_new(&a, &b).unwrap();
+        assert!(b.join("f").exists());
+        fs::create_dir(&a).unwrap();
+        assert_eq!(
+            rename_new(&a, &b).unwrap_err().code,
+            ErrorCode::AlreadyExists
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -76,6 +76,20 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   // In the desktop app "Keep on top" is the window itself staying above the others: no second window, no hand-over.
   const desktopWindow = getPlatform().desktop?.window ?? null;
   const [onTop, setOnTop] = useState(false);
+  // A reloaded window can already be pinned: show the real state.
+  useEffect(() => {
+    if (!desktopWindow) return;
+    let live = true;
+    void desktopWindow.isAlwaysOnTop().then(
+      (on) => {
+        if (live) setOnTop(on);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [desktopWindow]);
   const toggleOnTop = () => {
     if (!desktopWindow) return;
     void desktopWindow.setAlwaysOnTop(!onTop).then(setOnTop, (err: unknown) => {
@@ -255,10 +269,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
                   class="btn btn--ghost btn--sm"
                   data-testid="win-keep-on-top"
                   aria-pressed={onTop}
-                  title={t(
-                    "window.keepOnTop.hint",
-                    "Show this note in a small window that stays above other windows",
-                  )}
+                  title={t("window.keepOnTop.hintDesktop", "Keep this window above other windows")}
                   onClick={toggleOnTop}
                 >
                   {t("window.keepOnTop", "Keep on top")}
