@@ -56,16 +56,19 @@ for (const style of ["cubical", "classic"]) {
         }),
       )
       .toBe(true);
-    // ...then the set of fitting tabs stays the same frame after frame (it used to flip forever and hang the page).
-    const seen = await bar.evaluate(async (el: HTMLElement) => {
-      const out = new Set<string>();
-      for (let i = 0; i < 20; i++) {
+    // ...then the set of fitting tabs settles and stays the same frame after frame (it used to flip forever and hang
+    // the page). One late re-fit is allowed (a font chunk arriving can change tab widths once); a loop is not.
+    const frames = await bar.evaluate(async (el: HTMLElement) => {
+      const out: string[] = [];
+      for (let i = 0; i < 40; i++) {
         await new Promise((r) => requestAnimationFrame(r));
         const tabs = [...el.querySelectorAll<HTMLElement>('.viewbar-tabs [role="tab"]')];
-        out.add(tabs.map((t) => (t.dataset.overflow ? "-" : "+")).join(""));
+        out.push(tabs.map((t) => (t.dataset.overflow ? "-" : "+")).join(""));
       }
-      return [...out];
+      return out;
     });
-    expect(seen).toHaveLength(1);
+    const changes = frames.filter((f, i) => i > 0 && f !== frames[i - 1]).length;
+    expect(changes, frames.join(" ")).toBeLessThanOrEqual(1);
+    expect(new Set(frames.slice(-20)).size, frames.join(" ")).toBe(1);
   });
 }
