@@ -18,11 +18,19 @@ const set = (v: LicensesView): void => {
 };
 
 export async function openLicenses(
-  load: () => Promise<string> = () =>
-    networkFetch(new URL("rust-licenses.txt", document.baseURI)).then((r) => {
+  load: () => Promise<string> = async () => {
+    const get = async (name: string): Promise<string> => {
+      const r = await networkFetch(new URL(name, document.baseURI));
       if (!r.ok) throw new Error(String(r.status));
       return r.text();
-    }),
+    };
+    const [rust, fonts] = await Promise.all([get("rust-licenses.txt"), get("font-licenses.txt")]);
+    return `${rust}
+
+== Pretendard Variable (bundled UI font) ==
+
+${fonts}`;
+  },
 ): Promise<void> {
   const mine = ++seq;
   set({ phase: "loading" });

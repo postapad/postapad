@@ -113,8 +113,8 @@ describe("appearance module", () => {
       normalizeAppearance({ theme: "neon", accent: "pink", highContrast: "yes", fontScale: 9 }),
     ).toEqual({
       theme: "system",
-      accent: "blue",
-      uiStyle: "classic",
+      accent: "mono",
+      uiStyle: "cubical",
       highContrast: false,
       fontScale: 1,
     });
@@ -123,7 +123,7 @@ describe("appearance module", () => {
     ).toEqual({
       theme: "dark",
       accent: "green",
-      uiStyle: "classic",
+      uiStyle: "cubical",
       highContrast: true,
       fontScale: 1.5,
     });

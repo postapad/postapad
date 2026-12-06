@@ -12,8 +12,8 @@
   }
   var root = document.documentElement;
   root.setAttribute("data-theme", THEMES.indexOf(s.theme) >= 0 ? s.theme : "system");
-  root.setAttribute("data-accent", ACCENTS.indexOf(s.accent) >= 0 ? s.accent : "blue");
-  root.setAttribute("data-style", STYLES.indexOf(s.uiStyle) >= 0 ? s.uiStyle : "classic");
+  root.setAttribute("data-accent", ACCENTS.indexOf(s.accent) >= 0 ? s.accent : "mono");
+  root.setAttribute("data-style", STYLES.indexOf(s.uiStyle) >= 0 ? s.uiStyle : "cubical");
   if (s.highContrast === true) root.setAttribute("data-contrast", "high");
   var f = typeof s.fontScale === "number" ? s.fontScale : 1;
   if (f >= 0.8 && f <= 2) root.style.setProperty("--font-scale", String(f));

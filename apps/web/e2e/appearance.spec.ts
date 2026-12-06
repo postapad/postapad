@@ -42,7 +42,7 @@ test("an invalid stored value falls back to the defaults", async ({ page }) => {
   );
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "system");
-  await expect(page.locator("html")).toHaveAttribute("data-accent", "blue");
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "mono");
   await expect(page.locator("html")).not.toHaveAttribute("data-contrast");
 });
 
@@ -65,7 +65,7 @@ test("theme-color follows the app bar: boot, dark toggle from another window, sy
   });
   await page.goto("/");
   const meta = page.locator('meta[name="theme-color"]');
-  await expect(meta).toHaveAttribute("content", "#f7f8fa");
+  await expect(meta).toHaveAttribute("content", "#f5f5f5");
 
   // Another window changes the setting; the storage event reaches this window (same path as a toggle elsewhere).
   const other = await context.newPage();
@@ -73,7 +73,7 @@ test("theme-color follows the app bar: boot, dark toggle from another window, sy
   const set = (v: string) =>
     other.evaluate((x: string) => localStorage.setItem("postapad:settings", x), v);
   await set('{"theme":"dark"}');
-  await expect(meta).toHaveAttribute("content", "#252a30");
+  await expect(meta).toHaveAttribute("content", "#111111");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await set('{"theme":"dark","highContrast":true}');
@@ -82,8 +82,8 @@ test("theme-color follows the app bar: boot, dark toggle from another window, sy
   // System: the bar follows the OS scheme without any stored change.
   await set('{"theme":"system"}');
   await page.emulateMedia({ colorScheme: "light" });
-  await expect(meta).toHaveAttribute("content", "#f7f8fa");
+  await expect(meta).toHaveAttribute("content", "#f5f5f5");
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(meta).toHaveAttribute("content", "#252a30");
+  await expect(meta).toHaveAttribute("content", "#111111");
   await other.close();
 });

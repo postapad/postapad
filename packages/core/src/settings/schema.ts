@@ -89,8 +89,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   lang: null,
   theme: "system",
-  accent: "blue",
-  uiStyle: "classic",
+  accent: "mono",
+  uiStyle: "cubical",
   highContrast: false,
   fontScale: FONT_SCALE.default,
   filenameMode: "title", // T1 {title}.md, docs/FORMAT.md 5.3

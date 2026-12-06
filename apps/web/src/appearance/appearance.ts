@@ -28,8 +28,8 @@ export interface Appearance {
 
 export const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
-  accent: "blue",
-  uiStyle: "classic",
+  accent: "mono",
+  uiStyle: "cubical",
   highContrast: false,
   fontScale: 1,
 };
