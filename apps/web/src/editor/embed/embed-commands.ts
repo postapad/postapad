@@ -77,7 +77,7 @@ export async function insertTextFile(file: File): Promise<string | null> {
     return null;
   }
   try {
-    const existing = (await b.listBlobs(id)).map((i) => i.name);
+    const existing = (await b.listBlobs(id, { includeTrashed: true })).map((i) => i.name);
     const name = uniqueAttachmentName(attachmentNameFor(file.name), existing);
     if (!stillOpen()) throw new Error("the open note changed");
     await b.putBlob(id, name, bytes, { type: file.type || "text/plain" });

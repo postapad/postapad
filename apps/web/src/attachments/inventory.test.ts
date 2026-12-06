@@ -5,6 +5,7 @@ import {
   filterRows,
   loadInventory,
   sortRows,
+  trashIfUnused,
   totalBytes,
   type AttachmentRow,
 } from "./inventory";
@@ -78,5 +79,33 @@ describe("drag payload", () => {
     expect(decodeAttachmentRef("nope")).toBeNull();
     expect(decodeAttachmentRef('{"noteId":1}')).toBeNull();
     expect(decodeAttachmentRef(undefined)).toBeNull();
+  });
+});
+
+describe("trashIfUnused", () => {
+  const setup = async (id: string): Promise<MemoryBackend> => {
+    const b = new MemoryBackend();
+    await b.create(`---\nid: ${id}\n---\nplain\n`);
+    await b.putBlob(id, "a.txt", new Uint8Array([1]), { type: "text/plain" });
+    return b;
+  };
+  it("flushes first and refuses a file the note now embeds", async () => {
+    const id = "01HZX0000000000000000000AB";
+    const b = await setup(id);
+    const rec = await b.read(id);
+    let flushed = 0;
+    const settle = async (): Promise<void> => {
+      flushed++;
+      await b.write(id, rec.text + "\n![[a.txt]]\n", { expectedRev: rec.rev });
+    };
+    expect(await trashIfUnused(b, id, "a.txt", settle)).toBe(false);
+    expect(flushed).toBe(1);
+    expect((await b.listBlobs(id)).map((i) => i.name)).toEqual(["a.txt"]);
+  });
+  it("trashes an unused file", async () => {
+    const id = "01HZX0000000000000000000AC";
+    const b = await setup(id);
+    expect(await trashIfUnused(b, id, "a.txt", async () => undefined)).toBe(true);
+    expect(await b.listBlobs(id)).toEqual([]);
   });
 });

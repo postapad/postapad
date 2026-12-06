@@ -5,9 +5,17 @@ import type { StorageBackend } from "@postapad/core";
 import { t, useLang } from "../i18n";
 import { setIoState } from "../io/state";
 import { saveAs } from "../viewer/save";
-import { allEntries, canWrite, getBackend, openNote, subscribeNotes } from "../notes/store";
+import {
+  allEntries,
+  canWrite,
+  flushPending,
+  getBackend,
+  openNote,
+  subscribeNotes,
+} from "../notes/store";
 import {
   filterRows,
+  trashIfUnused,
   loadInventory,
   sortRows,
   totalBytes,
@@ -103,8 +111,16 @@ async function setTrashed(r: AttachmentRow, trash: boolean): Promise<void> {
   const b = backendOrNull();
   if (!b) return;
   try {
-    if (trash) await b.trashBlob(r.noteId, r.name);
-    else await b.restoreBlob(r.noteId, r.name);
+    if (trash) {
+      if (!(await trashIfUnused(b, r.noteId, r.name, flushPending))) {
+        setIoState({
+          error: t(
+            "attachments.deleteInUse",
+            "A file shown in a note cannot be deleted. Remove its line from the note first.",
+          ),
+        });
+      }
+    } else await b.restoreBlob(r.noteId, r.name);
   } catch (err) {
     console.warn("attachments: could not change the file", err);
     setIoState({

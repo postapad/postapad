@@ -58,8 +58,7 @@ export async function attachFile(file: File): Promise<string | null> {
     // One read; the backend copies once more. No decoding or other pass over the bytes here.
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!stillOpen()) throw new Error("the open note changed");
-    const existing = (await b.listBlobs(id)).map((i) => i.name);
-    const name = uniqueAttachmentName(attachmentNameFor(file.name), existing);
+    const name = await uniqueNameFor(b, id, file.name);
     if (!stillOpen()) throw new Error("the open note changed");
     await b.putBlob(id, name, bytes, { type: file.type || "application/octet-stream" });
     if (ed.isComposing()) await ed.commitComposition();
@@ -75,6 +74,19 @@ export async function attachFile(file: File): Promise<string | null> {
     setIoState({ error: t("editor.embed.insertFailed", "The file could not be attached.") });
     return null;
   }
+}
+
+/**
+ * A name for a new attachment of note `id` that no stored file has, trashed ones included (a trashed file keeps its
+ * bytes, so reusing its name would overwrite them).
+ */
+export async function uniqueNameFor(
+  b: StorageBackend,
+  id: string,
+  fileName: string,
+): Promise<string> {
+  const existing = (await b.listBlobs(id, { includeTrashed: true })).map((i) => i.name);
+  return uniqueAttachmentName(attachmentNameFor(fileName), existing);
 }
 
 /** Attaches files one after another (each embed goes after the previous one). */
@@ -110,8 +122,7 @@ export async function insertStoredAttachment(
       if (!info) throw new Error("the attachment is gone");
       const bytes = await b.getBlob(ref.noteId, ref.name);
       if (!stillOpen()) throw new Error("the open note changed");
-      const existing = (await b.listBlobs(id)).map((i) => i.name);
-      name = uniqueAttachmentName(attachmentNameFor(ref.name), existing);
+      name = await uniqueNameFor(b, id, ref.name);
       await b.putBlob(id, name, bytes, { type: info.type || "application/octet-stream" });
     } else {
       const stored = (await b.listBlobs(id)).map((i) => i.name);

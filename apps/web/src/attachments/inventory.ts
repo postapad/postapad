@@ -108,3 +108,21 @@ export async function loadInventory(
   }
   return rows;
 }
+
+/**
+ * Moves an attachment to the trash unless its note now embeds it. `settle` writes the note's pending edits first, so
+ * the check reads the text as it is now, not as it was when the list was loaded. Returns false when refused.
+ */
+export async function trashIfUnused(
+  backend: StorageBackend,
+  noteId: string,
+  name: string,
+  settle: (noteId: string) => Promise<void>,
+): Promise<boolean> {
+  await settle(noteId);
+  const text = (await backend.read(noteId)).text;
+  const stored = (await backend.listBlobs(noteId)).map((b) => b.name);
+  if (embeddedNames(text, stored).has(name)) return false;
+  await backend.trashBlob(noteId, name);
+  return true;
+}

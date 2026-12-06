@@ -4,6 +4,7 @@
 import { collisionSuffix } from "../format/constants";
 import { collisionKey, sanitizeTitle } from "../format/filename";
 import { isWhitespace } from "../format/lines";
+import { isUlid } from "../format/ulid";
 import { nameProblem } from "../storage/validate";
 
 /** Longest extension kept apart from the stem when a picked file name is cleaned, `.` included. */
@@ -55,7 +56,8 @@ export function attachmentNameFor(fileName: string): string {
 export function uniqueAttachmentName(name: string, existing: Iterable<string>): string {
   const taken = new Set<string>();
   for (const e of existing) taken.add(collisionKey(e));
-  if (!taken.has(collisionKey(name))) return name;
+  // A bare ULID would read back as a note embed (FORMAT.md §6.5), so it counts as taken.
+  if (!taken.has(collisionKey(name)) && !isUlid(name.trim().toUpperCase())) return name;
   const { stem, ext } = splitExtension(name);
   for (let n = 2; ; n++) {
     const candidate = stem + collisionSuffix(n) + ext;

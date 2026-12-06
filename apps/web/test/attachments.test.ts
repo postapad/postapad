@@ -113,3 +113,19 @@ describe("which attachments are chips without being read", () => {
     expect(shouldShowChip("n.txt", TEXT_MAX_BYTES + 1, "text/plain")).toBe(true);
   });
 });
+
+describe("attachment names and the trash", () => {
+  it("never reuses the name of a trashed attachment", async () => {
+    const { MemoryBackend } = await import("@postapad/core");
+    const { uniqueNameFor } = await import("../src/attachments/attach");
+    const b = new MemoryBackend();
+    await b.create(`---\nid: ${ID}\n---\nx\n`);
+    await b.putBlob(ID, "a.png", new Uint8Array([1]));
+    await b.trashBlob(ID, "a.png");
+    const name = await uniqueNameFor(b, ID, "a.png");
+    expect(name).toBe("a (2).png");
+    await b.putBlob(ID, name, new Uint8Array([2]));
+    expect([...(await b.getBlob(ID, "a.png"))]).toEqual([1]);
+    expect([...(await b.getBlob(ID, "a (2).png"))]).toEqual([2]);
+  });
+});

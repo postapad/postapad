@@ -73,6 +73,12 @@ describe("attachment names", () => {
   it("suffixes a name taken under NFC and case folding before the extension", () => {
     expect(uniqueAttachmentName("a.txt", ["b.txt"])).toBe("a.txt");
     expect(uniqueAttachmentName("a.txt", ["A.TXT", "a (2).txt"])).toBe("a (3).txt");
+    expect(uniqueAttachmentName("01jfd3q8zk7w2n5v9xgmrt4b6c", [])).toBe(
+      "01jfd3q8zk7w2n5v9xgmrt4b6c (2)",
+    );
+    expect(uniqueAttachmentName("01JFD3Q8ZK7W2N5V9XGMRT4B6C.txt", [])).toBe(
+      "01JFD3Q8ZK7W2N5V9XGMRT4B6C.txt",
+    );
     expect(uniqueAttachmentName("readme", ["README"])).toBe("readme (2)");
   });
   it("matches exactly first, then under NFC and case folding; invalid names match nothing", () => {
