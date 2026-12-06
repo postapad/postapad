@@ -3,8 +3,8 @@
 use std::sync::{Arc, Mutex};
 
 use postapad_vault::api::{
-    self, CreateItem, Events, ListScope, ReconcileScope, RetentionPolicy, SaveReason, Vault, VaultError,
-    VaultSnapshot,
+    self, CreateItem, Events, ListScope, ReconcileScope, RetentionPolicy, SaveReason, Vault,
+    VaultError, VaultSnapshot,
 };
 use postapad_vault::watch::Batch;
 use serde_json::{Value, json};

@@ -236,7 +236,8 @@ fn is_forced(forced: &HashSet<String>, rel: &str) -> bool {
     if forced.contains(rel) {
         return true;
     }
-    rel.match_indices('/').any(|(i, _)| forced.contains(&rel[..i]))
+    rel.match_indices('/')
+        .any(|(i, _)| forced.contains(&rel[..i]))
 }
 
 /// Like [`scan`], but a file at a `forced` path (or inside a forced folder) is always read and

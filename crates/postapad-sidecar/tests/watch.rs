@@ -51,7 +51,10 @@ fn start(root: &std::path::Path) -> Live {
     let (tx, frames) = mpsc::channel();
     thread::spawn(move || {
         for l in BufReader::new(out_r).lines() {
-            if tx.send(serde_json::from_str::<Value>(&l.unwrap()).unwrap()).is_err() {
+            if tx
+                .send(serde_json::from_str::<Value>(&l.unwrap()).unwrap())
+                .is_err()
+            {
                 break;
             }
         }
@@ -124,7 +127,9 @@ fn external_changes_become_cause_zero_events_and_own_writes_do_not_echo() {
     fs::write(root.join("메모").join("회의.md"), note(2, "회의")).unwrap();
     let seen = live.until(|f| evt(f, 0, "created", &id(2)));
     assert!(
-        !seen.iter().any(|f| f["event"]["id"] == id(1) && f["cause"] == 0),
+        !seen
+            .iter()
+            .any(|f| f["event"]["id"] == id(1) && f["cause"] == 0),
         "echo of our own write: {seen:?}"
     );
 

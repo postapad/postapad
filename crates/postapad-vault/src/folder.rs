@@ -30,8 +30,8 @@ use crate::fsops::{
 use crate::scan::{
     Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan, scan_forced, vault_file_rev,
 };
-use crate::watch::watched_path;
 use crate::sha256::sha256;
+use crate::watch::watched_path;
 use crate::{blobs, revisions};
 
 /// How to open a vault folder.
@@ -1448,8 +1448,7 @@ impl Vault for FolderVault {
         match scope {
             ReconcileScope::Full => self.reconcile_full(ev),
             ReconcileScope::Paths(list) => {
-                let forced: HashSet<String> =
-                    list.iter().filter_map(|p| watched_path(p)).collect();
+                let forced: HashSet<String> = list.iter().filter_map(|p| watched_path(p)).collect();
                 if forced.is_empty() {
                     return Ok(());
                 }

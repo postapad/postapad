@@ -218,7 +218,9 @@ fn case_and_normalization_variants_clash_with_the_folder() {
     let t = Temp::new();
     let mut v = open(&t);
     v.create(&mut ev(), &note(1, "A", "x"), "Work").unwrap();
-    let e = v.create(&mut ev(), &note(2, "B", "x"), "work/sub").unwrap_err();
+    let e = v
+        .create(&mut ev(), &note(2, "B", "x"), "work/sub")
+        .unwrap_err();
     assert_eq!(e.code.as_str(), "already-exists");
     let nfc = "caf\u{e9}";
     let nfd = "cafe\u{301}";

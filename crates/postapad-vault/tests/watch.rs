@@ -66,7 +66,10 @@ fn rig(root: &Path) -> Rig {
 
 impl Rig {
     /// Reconciles incoming batches (as the writer would) until `done` holds for the events so far.
-    fn until(&mut self, mut done: impl FnMut(&[(Cause, WireEvent)]) -> bool) -> Vec<(Cause, WireEvent)> {
+    fn until(
+        &mut self,
+        mut done: impl FnMut(&[(Cause, WireEvent)]) -> bool,
+    ) -> Vec<(Cause, WireEvent)> {
         let mut all = Vec::new();
         loop {
             let batch = self
@@ -117,7 +120,11 @@ fn external_create_modify_move_and_delete() {
     let evs = r.until(|e| has(e, NoteChange::Purged, &id(1)));
     assert!(evs.iter().any(|(_, e)| matches!(
         e,
-        WireEvent::Note { change: NoteChange::Purged, rev: None, .. }
+        WireEvent::Note {
+            change: NoteChange::Purged,
+            rev: None,
+            ..
+        }
     )));
 }
 
@@ -129,7 +136,10 @@ fn rename_within_a_folder_changes_the_path_without_an_event() {
     fs::rename(t.0.join("old.md"), t.0.join("new.md")).unwrap();
     fs::write(t.0.join("sentinel.md"), note(2, "S", "s")).unwrap();
     let evs = r.until(|e| has(e, NoteChange::Created, &id(2)));
-    assert!(!evs.iter().any(|(_, e)| matches!(e, WireEvent::Note { id: i, .. } if *i == id(1))));
+    assert!(
+        !evs.iter()
+            .any(|(_, e)| matches!(e, WireEvent::Note { id: i, .. } if *i == id(1)))
+    );
     assert_eq!(r.vault.locate(&id(1)).unwrap().0, "new.md");
 }
 
@@ -138,10 +148,18 @@ fn korean_names_work() {
     let t = Temp::new("ko");
     let mut r = rig(&t.0);
     fs::create_dir(t.0.join("할 일")).unwrap();
-    fs::write(t.0.join("할 일").join("회의록.md"), note(1, "회의록", "안건")).unwrap();
+    fs::write(
+        t.0.join("할 일").join("회의록.md"),
+        note(1, "회의록", "안건"),
+    )
+    .unwrap();
     r.until(|e| has(e, NoteChange::Created, &id(1)));
     assert!(r.seen.iter().any(|p| p == "할 일/회의록.md"));
-    fs::write(t.0.join("할 일").join("회의록.md"), note(1, "회의록", "안건 둘")).unwrap();
+    fs::write(
+        t.0.join("할 일").join("회의록.md"),
+        note(1, "회의록", "안건 둘"),
+    )
+    .unwrap();
     r.until(|e| has(e, NoteChange::Updated, &id(1)));
 }
 
@@ -151,14 +169,20 @@ fn own_writes_produce_no_echo() {
     let mut r = rig(&t.0);
     let mut ev = Events::new(1);
     let s = r.vault.create(&mut ev, &note(1, "N", "x"), "").unwrap();
-    r.vault.write(&mut ev, &id(1), &note(1, "N", "y"), &s.rev).unwrap();
+    r.vault
+        .write(&mut ev, &id(1), &note(1, "N", "y"), &s.rev)
+        .unwrap();
     // The watcher reports the files our own writes touched; the writer finds nothing new.
     let mut handled = 0;
     let mut next = r.batches.recv_timeout(PATIENCE);
     while let Ok(batch) = next {
-        let Batch::Paths(p) = batch else { panic!("unexpected {batch:?}") };
+        let Batch::Paths(p) = batch else {
+            panic!("unexpected {batch:?}")
+        };
         let mut ev = Events::new(1);
-        r.vault.reconcile(&mut ev, ReconcileScope::Paths(p)).unwrap();
+        r.vault
+            .reconcile(&mut ev, ReconcileScope::Paths(p))
+            .unwrap();
         assert!(ev.is_empty(), "echo: {:?}", ev.as_slice());
         handled += 1;
         next = r.batches.recv_timeout(Duration::from_millis(500));
@@ -190,14 +214,23 @@ fn a_burst_on_one_file_ends_in_one_update() {
     }
     let mut ups = 0;
     let evs = r.until(|e| has(e, NoteChange::Updated, &id(1)));
-    ups += evs.iter().filter(|(_, e)| is(e, NoteChange::Updated, &id(1))).count();
+    ups += evs
+        .iter()
+        .filter(|(_, e)| is(e, NoteChange::Updated, &id(1)))
+        .count();
     // Whatever the batching, the state ends at the last version and every update is for a
     // distinct rev.
     let last = fs::read_to_string(t.0.join("a.md")).unwrap();
     assert!(last.ends_with("version 99"));
     let mut ev = Events::new(1);
-    r.vault.reconcile(&mut ev, ReconcileScope::Paths(vec!["a.md".into()])).unwrap();
-    ups += ev.as_slice().iter().filter(|(_, e)| is(e, NoteChange::Updated, &id(1))).count();
+    r.vault
+        .reconcile(&mut ev, ReconcileScope::Paths(vec!["a.md".into()]))
+        .unwrap();
+    ups += ev
+        .as_slice()
+        .iter()
+        .filter(|(_, e)| is(e, NoteChange::Updated, &id(1)))
+        .count();
     assert!(ups >= 1);
     assert_eq!(r.vault.read(&id(1)).unwrap().text, last);
 }
@@ -212,7 +245,12 @@ fn a_storm_of_new_files_loses_nothing() {
     let mut created = std::collections::HashSet::new();
     r.until(|e| {
         for (_, ev) in e {
-            if let WireEvent::Note { change: NoteChange::Created, id, .. } = ev {
+            if let WireEvent::Note {
+                change: NoteChange::Created,
+                id,
+                ..
+            } = ev
+            {
                 created.insert(id.clone());
             }
         }
@@ -228,14 +266,20 @@ fn a_same_size_edit_in_the_same_timestamp_is_seen_by_a_path_reconcile() {
     let mtime: SystemTime = fs::metadata(&file).unwrap().modified().unwrap();
     let mut v = FolderVault::open(&t.0, OpenOptions::default()).unwrap();
     fs::write(&file, note(1, "A", "bbbb")).unwrap();
-    File::options().write(true).open(&file).unwrap().set_modified(mtime).unwrap();
+    File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
 
     // A full rescan trusts equal size and time (documented limit) ...
     let mut ev = Events::new(1);
     v.reconcile(&mut ev, ReconcileScope::Full).unwrap();
     assert!(ev.is_empty());
     // ... a reconciliation of the reported path compares content.
-    v.reconcile(&mut ev, ReconcileScope::Paths(vec!["a.md".into()])).unwrap();
+    v.reconcile(&mut ev, ReconcileScope::Paths(vec!["a.md".into()]))
+        .unwrap();
     assert!(has(ev.as_slice(), NoteChange::Updated, &id(1)));
 }
 
@@ -246,8 +290,13 @@ fn path_reconcile_ignores_unconfined_paths() {
     fs::write(t.0.join("a.md"), note(1, "A", "x")).unwrap();
     let mut ev = Events::new(1);
     let bad = ["../a.md", "/a.md", "C:/a.md", ".postapad/x", "a\\b.md"];
-    v.reconcile(&mut ev, ReconcileScope::Paths(bad.iter().map(|s| (*s).into()).collect())).unwrap();
+    v.reconcile(
+        &mut ev,
+        ReconcileScope::Paths(bad.iter().map(|s| (*s).into()).collect()),
+    )
+    .unwrap();
     assert!(ev.is_empty());
-    v.reconcile(&mut ev, ReconcileScope::Paths(vec!["a.md".into()])).unwrap();
+    v.reconcile(&mut ev, ReconcileScope::Paths(vec!["a.md".into()]))
+        .unwrap();
     assert!(has(ev.as_slice(), NoteChange::Created, &id(1)));
 }

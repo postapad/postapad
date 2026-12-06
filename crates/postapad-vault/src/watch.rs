@@ -297,7 +297,10 @@ mod unit {
     #[test]
     fn watched_paths_are_confined_and_filtered() {
         assert_eq!(watched_path("a/b.md").as_deref(), Some("a/b.md"));
-        assert_eq!(watched_path("한글/메모.md").as_deref(), Some("한글/메모.md"));
+        assert_eq!(
+            watched_path("한글/메모.md").as_deref(),
+            Some("한글/메모.md")
+        );
         assert_eq!(watched_path(".hidden.md").as_deref(), Some(".hidden.md"));
         for bad in [
             "",
