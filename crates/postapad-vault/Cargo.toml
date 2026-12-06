@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 notify = "8"
 postapad-core = { path = "../postapad-core" }
+renamore = "0.3.2"
 serde_json = "1"
 
 [lints]

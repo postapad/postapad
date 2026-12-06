@@ -254,54 +254,40 @@ pub(crate) fn create_new_atomic(root: &Path, target: &Path, bytes: &[u8]) -> VRe
 }
 
 /// Renames `src` to `dst` only when `dst` does not exist (create-new semantics for moves).
-/// A file is moved by hard-linking it to `dst` (which fails atomically when `dst` exists) and
-/// then removing `src`; where hard links are unavailable or `src` is not a file, a check followed
-/// by a rename is used.
+/// The OS no-replace rename is used (`MoveFileExW` without replace, `renameat2` with
+/// `RENAME_NOREPLACE`, `renamex_np` with `RENAME_EXCL`), so a move is one atomic step and a sync
+/// client sees a rename, not a new file plus a delete. Where the file system rejects it (FAT,
+/// some network shares) a check followed by a rename is used.
 pub(crate) fn rename_new(src: &Path, dst: &Path) -> VResult<()> {
-    let is_file = fs::symlink_metadata(src)
-        .map(|m| m.file_type().is_file())
-        .unwrap_or(false);
-    if is_file {
-        match fs::hard_link(src, dst) {
-            Ok(()) => return remove_moved_source(src, dst),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Err(map_io(&e)),
-            Err(_) => {}
-        }
-    }
-    match fs::symlink_metadata(dst) {
-        Ok(_) => return Err(map_io(&io::Error::from(io::ErrorKind::AlreadyExists))),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(map_io(&e)),
-    }
+    rename_new_with(src, dst, true)
+}
+
+fn rename_new_with(src: &Path, dst: &Path, atomic: bool) -> VResult<()> {
     let mut attempt = 0;
+    let mut use_atomic = atomic;
     loop {
-        match fs::rename(src, dst) {
+        let result = if use_atomic {
+            match renamore::rename_exclusive(src, dst) {
+                Err(e) if e.kind() == io::ErrorKind::Unsupported => {
+                    use_atomic = false;
+                    continue;
+                }
+                other => other,
+            }
+        } else {
+            match fs::symlink_metadata(dst) {
+                Ok(_) => Err(io::Error::from(io::ErrorKind::AlreadyExists)),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => fs::rename(src, dst),
+                Err(e) => Err(e),
+            }
+        };
+        match result {
             Ok(()) => return Ok(()),
             Err(e) if is_sharing_violation(&e) && attempt < retry_delays().len() => {
                 std::thread::sleep(std::time::Duration::from_millis(retry_delays()[attempt]));
                 attempt += 1;
             }
             Err(e) => return Err(map_io(&e)),
-        }
-    }
-}
-
-/// Second half of a hard-link move: drops the old name; when that fails the new name is removed
-/// again so the move did not happen.
-fn remove_moved_source(src: &Path, dst: &Path) -> VResult<()> {
-    let mut attempt = 0;
-    loop {
-        match fs::remove_file(src) {
-            Ok(()) => return Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(e) if is_sharing_violation(&e) && attempt < retry_delays().len() => {
-                std::thread::sleep(std::time::Duration::from_millis(retry_delays()[attempt]));
-                attempt += 1;
-            }
-            Err(e) => {
-                let _ = fs::remove_file(dst);
-                return Err(map_io(&e));
-            }
         }
     }
 }
@@ -381,6 +367,46 @@ mod move_tests {
             rename_new(&a, &b).unwrap_err().code,
             ErrorCode::AlreadyExists
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fallback_path_moves_files_and_folders_and_never_replaces() {
+        let dir = scratch("fallback");
+        let (a, b, c) = (dir.join("a"), dir.join("b"), dir.join("c"));
+        fs::write(&a, b"one").unwrap();
+        fs::write(&b, b"two").unwrap();
+        let err = rename_new_with(&a, &b, false).unwrap_err();
+        assert_eq!(err.code, ErrorCode::AlreadyExists);
+        assert_eq!(fs::read(&a).unwrap(), b"one");
+        assert_eq!(fs::read(&b).unwrap(), b"two");
+        rename_new_with(&a, &c, false).unwrap();
+        assert!(!a.exists());
+        assert_eq!(fs::read(&c).unwrap(), b"one");
+        let (d, e) = (dir.join("d"), dir.join("e"));
+        fs::create_dir(&d).unwrap();
+        fs::write(d.join("f"), b"x").unwrap();
+        rename_new_with(&d, &e, false).unwrap();
+        assert!(e.join("f").exists());
+        fs::create_dir(&d).unwrap();
+        assert_eq!(
+            rename_new_with(&d, &e, false).unwrap_err().code,
+            ErrorCode::AlreadyExists
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_move_leaves_exactly_one_name() {
+        let dir = scratch("one-name");
+        let (a, b) = (dir.join("a"), dir.join("b"));
+        fs::write(&a, b"one").unwrap();
+        rename_new(&a, &b).unwrap();
+        let names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }

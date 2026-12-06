@@ -7,19 +7,22 @@
 //! the result of a reconciliation does not depend on the order the OS reported the changes in.
 //!
 //! The OS can lose changes without saying so (on Windows a burst that overflows the change
-//! buffer reports nothing at all). So the batcher never trusts the reported paths to be complete:
-//! a short while after every batch it asks for one quiet full rescan, and while the folder is
-//! idle it asks for one now and then. A rescan finds whatever was missed, so the note list
-//! converges to the disk within a bounded time whatever the OS did.
+//! buffer reports nothing at all). So the batcher never trusts the reported paths to be complete.
+//! The full rescan walks the whole tree on the single writer, which is slow on network drives, so
+//! the check after a batch is split: this thread takes a cheap stat snapshot of the tree right
+//! after handing a batch over and another a short while later. Only when the two differ (a change
+//! nobody reported) is the writer asked for a full rescan. While the folder is idle the writer is
+//! asked for one now and then regardless. The note list therefore converges to the disk within a
+//! bounded time (the check delay, or the idle period at the latest) whatever the OS did.
 //!
 //! Own writes need no special handling: the cache already holds the new hash when the watcher
 //! reports them, so the comparison finds no difference and no event is emitted.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use notify::{Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
 
@@ -54,8 +57,9 @@ pub struct WatchConfig {
     pub max_wait: Duration,
     /// Polling period while the OS watcher is not working.
     pub poll: Duration,
-    /// A quiet rescan is requested this long after a batch was handed over, to catch changes the
-    /// OS lost during a burst.
+    /// This long after a batch was handed over (longer when the stat walk is slow), the tree is
+    /// compared with the snapshot taken at hand-over; a difference requests a quiet rescan. This
+    /// catches changes the OS lost during a burst.
     pub verify: Duration,
     /// A quiet rescan is requested after this long without any change while the OS watcher works.
     pub safety: Duration,
@@ -249,6 +253,71 @@ impl Drop for Watcher {
     }
 }
 
+/// Size and modification time of every entry the vault scan can see, by vault-relative path.
+/// Internal bookkeeping under `.postapad` (index, locks, revisions, temp files) is left out: it
+/// changes with our own saves and never decides what the note list shows.
+type Stat = BTreeMap<String, (u64, Option<SystemTime>)>;
+
+fn probe(root: &Path) -> Stat {
+    fn walk(dir: &Path, rel: &str, out: &mut Stat) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for item in rd.flatten() {
+            let Ok(name) = item.file_name().into_string() else {
+                continue;
+            };
+            let path = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
+            let Ok(meta) = item.metadata() else { continue };
+            if rel == ".postapad" {
+                if name == "trash" {
+                    walk(&item.path(), &path, out);
+                } else if name == "labels.json" {
+                    out.insert(path, (meta.len(), meta.modified().ok()));
+                }
+                continue;
+            }
+            if rel == ".postapad/trash" && name != "notes" {
+                continue;
+            }
+            if rel.is_empty() && name == ".postapad" {
+                walk(&item.path(), &path, out);
+            } else if meta.is_dir() {
+                out.insert(path.clone(), (0, meta.modified().ok()));
+                walk(&item.path(), &path, out);
+            } else {
+                out.insert(path, (meta.len(), meta.modified().ok()));
+            }
+        }
+    }
+    let mut out = Stat::new();
+    walk(root, "", &mut out);
+    out
+}
+
+/// After a batch was handed over: snapshot the tree (off the writer) and schedule the check.
+fn arm(
+    root: &Path,
+    mode: Mode,
+    cfg: &WatchConfig,
+    baseline: &mut Option<Stat>,
+    verify_at: &mut Option<Instant>,
+    walk_took: &mut Duration,
+) {
+    if mode == Mode::Native {
+        let now = Instant::now();
+        *baseline = Some(probe(root));
+        *walk_took = now.elapsed();
+    } else {
+        *baseline = None;
+    }
+    *verify_at = Some(Instant::now() + cfg.verify.max(*walk_took * 4));
+}
+
 fn run<F: FnMut(Batch)>(
     root: &Path,
     cfg: WatchConfig,
@@ -258,14 +327,17 @@ fn run<F: FnMut(Batch)>(
 ) {
     let mut b = Batcher::default();
     let mut first: Option<Instant> = None;
-    // When the follow-up rescan after the last batch is due.
+    // When the follow-up check after the last batch is due, and the snapshot it compares with.
     let mut verify_at: Option<Instant> = None;
+    let mut baseline: Option<Stat> = None;
+    // How long the last stat walk took: a slow drive is checked less eagerly.
+    let mut walk_took = Duration::ZERO;
     loop {
         let wait = if b.is_empty() {
             let idle = if mode == Mode::Polling {
                 cfg.poll
             } else {
-                cfg.safety
+                cfg.safety.max(walk_took * 20)
             };
             verify_at.map_or(idle, |t| {
                 t.saturating_duration_since(Instant::now()).min(idle)
@@ -288,17 +360,41 @@ fn run<F: FnMut(Batch)>(
                 let cut = first.is_some_and(|t| t.elapsed() >= cfg.max_wait);
                 if cut && let Some(batch) = b.take() {
                     first = None;
-                    verify_at = Some(Instant::now() + cfg.verify);
                     emit(batch);
+                    arm(
+                        root,
+                        mode,
+                        &cfg,
+                        &mut baseline,
+                        &mut verify_at,
+                        &mut walk_took,
+                    );
                 }
             }
             Err(RecvTimeoutError::Timeout) => {
                 first = None;
                 if let Some(batch) = b.take() {
-                    verify_at = Some(Instant::now() + cfg.verify);
                     emit(batch);
-                } else if verify_at.is_none_or(|t| Instant::now() >= t) {
-                    verify_at = None;
+                    arm(
+                        root,
+                        mode,
+                        &cfg,
+                        &mut baseline,
+                        &mut verify_at,
+                        &mut walk_took,
+                    );
+                } else if let Some(t) = verify_at {
+                    if Instant::now() >= t {
+                        verify_at = None;
+                        let now = Instant::now();
+                        let current = baseline.take().map(|old| probe(root) != old);
+                        walk_took = now.elapsed();
+                        // No snapshot (polling mode) or a difference: ask for the full rescan.
+                        if current.is_none_or(|changed| changed) {
+                            emit(Batch::Poll);
+                        }
+                    }
+                } else {
                     emit(Batch::Poll);
                 }
             }
@@ -316,25 +412,41 @@ mod unit {
         std::env::temp_dir().join("vault-root")
     }
 
-    /// The OS dropped most events (nothing was reported for them): a follow-up rescan still
-    /// arrives within a bounded time, so the reconciler can find what was lost.
-    #[test]
-    fn a_rescan_follows_every_batch_even_when_the_os_lost_events() {
-        let r = root();
-        let cfg = WatchConfig {
-            quiet: Duration::from_millis(20),
-            verify: Duration::from_millis(50),
-            safety: Duration::from_secs(60),
-            ..WatchConfig::default()
-        };
+    fn real_root(tag: &str) -> PathBuf {
+        let p =
+            std::env::temp_dir().join(format!("postapad-watch-unit-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    fn spawn_run(
+        r: &Path,
+        cfg: WatchConfig,
+    ) -> (Sender<Raw>, mpsc::Receiver<Batch>, JoinHandle<()>) {
         let (tx, rx) = mpsc::channel::<Raw>();
         let (out_tx, out_rx) = mpsc::channel::<Batch>();
-        let r2 = r.clone();
+        let r2 = r.to_path_buf();
         let t = thread::spawn(move || {
             run(&r2, cfg, Mode::Native, &rx, move |b| {
                 let _ = out_tx.send(b);
             });
         });
+        (tx, out_rx, t)
+    }
+
+    /// The OS dropped events (nothing was reported for them): the check after the batch finds the
+    /// difference on this thread and asks the writer for a full rescan within a bounded time.
+    #[test]
+    fn a_change_the_os_never_reported_requests_a_rescan() {
+        let r = real_root("lost");
+        let cfg = WatchConfig {
+            quiet: Duration::from_millis(20),
+            verify: Duration::from_millis(600),
+            safety: Duration::from_secs(60),
+            ..WatchConfig::default()
+        };
+        let (tx, out_rx, t) = spawn_run(&r, cfg);
         tx.send(Raw::Paths(vec![r.join("only-one-reported.md")]))
             .unwrap();
         let wait = Duration::from_secs(10);
@@ -342,9 +454,61 @@ mod unit {
             out_rx.recv_timeout(wait).unwrap(),
             Batch::Paths(vec!["only-one-reported.md".into()])
         );
+        // Written after the snapshot, never reported.
+        thread::sleep(Duration::from_millis(150));
+        std::fs::write(r.join("lost.md"), "x").unwrap();
         assert_eq!(out_rx.recv_timeout(wait).unwrap(), Batch::Poll);
         drop(tx);
         t.join().unwrap();
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    /// Nothing changed behind the watcher's back: the writer is not asked to walk the tree.
+    #[test]
+    fn a_batch_with_no_lost_change_costs_the_writer_no_rescan() {
+        let r = real_root("quiet");
+        std::fs::write(r.join("a.md"), "x").unwrap();
+        let cfg = WatchConfig {
+            quiet: Duration::from_millis(20),
+            verify: Duration::from_millis(50),
+            safety: Duration::from_secs(60),
+            ..WatchConfig::default()
+        };
+        let (tx, out_rx, t) = spawn_run(&r, cfg);
+        tx.send(Raw::Paths(vec![r.join("a.md")])).unwrap();
+        assert!(matches!(
+            out_rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Batch::Paths(_)
+        ));
+        assert!(out_rx.recv_timeout(Duration::from_millis(500)).is_err());
+        drop(tx);
+        t.join().unwrap();
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn the_snapshot_skips_internal_bookkeeping() {
+        let r = real_root("probe");
+        std::fs::create_dir_all(r.join(".postapad/revisions")).unwrap();
+        std::fs::create_dir_all(r.join(".postapad/trash/notes/X")).unwrap();
+        std::fs::write(r.join(".postapad/index.json"), "x").unwrap();
+        std::fs::write(r.join(".postapad/labels.json"), "x").unwrap();
+        std::fs::write(r.join(".postapad/trash/notes/X/n.md"), "x").unwrap();
+        std::fs::create_dir(r.join("g")).unwrap();
+        std::fs::write(r.join("g/n.md"), "x").unwrap();
+        let keys: Vec<String> = probe(&r).into_keys().collect();
+        assert_eq!(
+            keys,
+            [
+                ".postapad/labels.json",
+                ".postapad/trash/notes",
+                ".postapad/trash/notes/X",
+                ".postapad/trash/notes/X/n.md",
+                "g",
+                "g/n.md"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&r);
     }
 
     #[test]
