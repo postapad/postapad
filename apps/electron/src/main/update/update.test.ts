@@ -332,6 +332,38 @@ describe("update checker", () => {
     expect(reads).toBe(5);
   });
 
+  it("runs the web-layer check together with every check, and neither before one is asked for", async () => {
+    let webChecks = 0;
+    let release: () => void = () => undefined;
+    const web = {
+      check: () => {
+        webChecks++;
+        return new Promise<void>((r) => {
+          release = r;
+        });
+      },
+    };
+    const h = harness([{ body: "[]" }, { body: "[]" }], { web });
+    expect(webChecks).toBe(0);
+    expect(h.calls).toHaveLength(0);
+    const first = h.updater.check();
+    const overlapping = h.updater.check();
+    expect(webChecks).toBe(1);
+    // The installer check starts at once, not after the web check.
+    await Promise.resolve();
+    expect(h.calls).toHaveLength(1);
+    release();
+    expect((await first).state).toBe("none");
+    await overlapping;
+    // A failing web check never fails the installer check.
+    web.check = () => {
+      webChecks++;
+      return Promise.reject(new Error("x"));
+    };
+    expect((await h.updater.check()).state).toBe("none");
+    expect(webChecks).toBe(2);
+  });
+
   it("shares one request between overlapping checks", async () => {
     const h = harness([{ body: "[]" }]);
     await Promise.all([h.updater.check(), h.updater.check()]);

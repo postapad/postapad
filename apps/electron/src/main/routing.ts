@@ -88,7 +88,7 @@ export function resolveRequest(
   method: string,
   url: string,
   fetchDest: string,
-  listed: ReadonlySet<string>,
+  listed: { has(path: string): boolean },
 ): RouteResult {
   const parts = splitAppUrl(url);
   if (!parts) return fail(404);
@@ -128,4 +128,105 @@ export function resolveRequest(
   const file = navigation ? "index.html" : segments.join("/");
   if (!listed.has(file)) return fail(404);
   return { status: 200, file, navigation, mime: mimeFor(file) };
+}
+
+// ---- Layered serving (signed web-layer updates) -------------------------------------------------------------
+
+/**
+ * Files the shell itself owns, always read from the embedded root whatever layer runs: they describe this shell's
+ * own build (the sidecar's licences), and the PWA host that publishes layers does not have them.
+ */
+export const SHELL_OWNED: ReadonlySet<string> = new Set(["rust-licenses.txt"]);
+
+/** A web layer as routing sees it. */
+export interface ListedLayer {
+  readonly listed: ReadonlySet<string>;
+}
+
+export interface LayeredRoute<L> {
+  route: RouteResult;
+  /** Where the file comes from: the shell's embedded root, a layer, or nowhere (error status). */
+  from: "shell" | L | null;
+}
+
+/**
+ * Routes a request across layers: shell-owned files first, then the running layer `current`. A non-navigation miss
+ * in `current` (a lazy chunk of a window still on the old layer) is looked up in `fallbacks` in order (previous,
+ * embedded); hashed asset names make that safe. `index.html` is never taken from a fallback.
+ */
+export function routeLayered<L extends ListedLayer>(
+  method: string,
+  url: string,
+  fetchDest: string,
+  current: L,
+  fallbacks: readonly L[],
+): LayeredRoute<L> {
+  const route = resolveRequest(method, url, fetchDest, {
+    has: (p) =>
+      SHELL_OWNED.has(p) || current.listed.has(p) || fallbacks.some((f) => f.listed.has(p)),
+  });
+  if (route.status !== 200 || route.file === undefined) return { route, from: null };
+  const file = route.file;
+  if (SHELL_OWNED.has(file)) return { route, from: "shell" };
+  if (current.listed.has(file)) return { route, from: current };
+  const fallback =
+    route.navigation || file === "index.html"
+      ? undefined
+      : fallbacks.find((f) => f.listed.has(file));
+  return fallback ? { route, from: fallback } : { route: fail(404), from: null };
+}
+
+/** A layer that can read its files (`read` rejects with a corrupt-blob error when a stored file fails its hash). */
+export interface ReadableLayer extends ListedLayer {
+  readonly id: string | null;
+  read(path: string): Promise<Uint8Array>;
+}
+
+export interface ServeDeps<L extends ReadableLayer> {
+  current(): L;
+  fallbacks(): readonly L[];
+  /** Reads a shell-owned file from the embedded root. */
+  readShell(path: string): Promise<Uint8Array>;
+  isCorrupt(error: unknown): boolean;
+  /** A file of `layer` failed its hash on read: the caller rolls the layer back. */
+  onCorrupt(layer: L): void;
+  onUnreadable(): void;
+}
+
+export interface ServedResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Uint8Array | string | null;
+}
+
+/** Answers one app:// request from the chosen layer. Every response carries the shell's CSP and MIME type. */
+export async function serveLayered<L extends ReadableLayer>(
+  method: string,
+  url: string,
+  fetchDest: string,
+  deps: ServeDeps<L>,
+): Promise<ServedResponse> {
+  const { route, from } = routeLayered(method, url, fetchDest, deps.current(), deps.fallbacks());
+  const headers = responseHeaders(route.mime);
+  const notFound = (): ServedResponse => ({
+    status: 404,
+    headers: responseHeaders(TEXT),
+    body: "Not found",
+  });
+  if (route.status !== 200 || route.file === undefined || from === null) {
+    return {
+      status: route.status,
+      headers,
+      body: route.status === 404 ? "Not found" : "Bad request",
+    };
+  }
+  let body: Uint8Array;
+  try {
+    body = from === "shell" ? await deps.readShell(route.file) : await from.read(route.file);
+  } catch (e) {
+    if (from !== "shell" && deps.isCorrupt(e)) deps.onCorrupt(from);
+    else deps.onUnreadable();
+    return notFound();
+  }
+  return { status: 200, headers, body: method === "HEAD" ? null : body };
 }

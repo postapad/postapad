@@ -1,6 +1,6 @@
-// Installer update check against the app's GitHub Releases. The only network request main makes on its own
-// behalf, and only when asked: the user clicked "Check for updates" or turned on "Check for updates on start".
-// Nothing is downloaded or installed here; "Download installer" opens the Release page in the default browser.
+// Update check: the installer against the app's GitHub Releases, and (in parallel) the signed web layer. Main makes
+// these requests only when asked: the user clicked "Check for updates" or turned on "Check for updates on start".
+// No installer is downloaded or installed here; "Download installer" opens the Release page in the default browser.
 import type { UpdateState } from "@postapad/core";
 import { parseReleaseList, pickUpdate, RELEASES_PAGE, type ReleaseInfo } from "./release";
 
@@ -82,6 +82,8 @@ export interface UpdaterDeps {
   /** Sends the state to every app window. */
   emit(state: UpdateState): void;
   openExternal(url: string): Promise<void>;
+  /** The web-layer check, run in parallel with every installer check (one setting covers both). */
+  web?: { check(): Promise<unknown> };
   sleep?: (ms: number) => Promise<void>;
   /** Per attempt. */
   timeoutMs?: number;
@@ -204,9 +206,12 @@ export function createUpdater(deps: UpdaterDeps): Updater {
 
   return {
     check() {
-      running ??= run().finally(() => {
-        running = null;
-      });
+      // Both requests start together; the web layer reports its own state on its own channel.
+      running ??= Promise.all([run(), deps.web?.check().catch(() => undefined)])
+        .then(([s]) => s)
+        .finally(() => {
+          running = null;
+        });
       return running;
     },
     async download() {

@@ -71,6 +71,19 @@ function rig() {
     download: spy("update.download", Promise.resolve()),
     state: () => ({ state: "idle" }),
   };
+  const webLayer = {
+    state: spy("web.state", {
+      state: "idle",
+      running: { id: null, version: "1.0.0", source: "embedded" },
+    }),
+    download: spy("web.download", Promise.resolve()),
+    cancel: spy("web.cancel", Promise.resolve()),
+    apply: spy("web.apply", Promise.resolve()),
+    applyAnyway: spy("web.applyAnyway", undefined),
+    prepared: (w: number, token: string) => calls.push(`web.prepared ${w} ${token}`),
+    booted: (w: number, id: string | null) => calls.push(`web.booted ${w} ${id}`),
+    bootFailed: (w: number, id: string | null) => calls.push(`web.bootFailed ${w} ${id}`),
+  };
   const errors: { event: string; rule: unknown }[] = [];
   registerIpc({
     log: {
@@ -80,8 +93,9 @@ function rig() {
     },
     boundary: boundary as never,
     windows: new Map([[KNOWN_WINDOW, {} as never]]),
-    webVersion: "1.0.0",
+    webVersion: () => "1.0.0",
     updater: updater as never,
+    webLayer: webLayer as never,
     filesReady: spy("filesReady", undefined),
   });
   return { calls, errors };
@@ -241,20 +255,18 @@ const VALID: Record<string, unknown[]> = {
   [CHANNELS.filesReady]: [],
   [CHANNELS.updateCheck]: [],
   [CHANNELS.updateDownload]: [],
+  [CHANNELS.webState]: [],
+  [CHANNELS.webDownload]: [],
+  [CHANNELS.webCancel]: [],
+  [CHANNELS.webApply]: [],
+  [CHANNELS.webApplyAnyway]: [],
   [CHANNELS.webPrepared]: ["0123456789abcdef"],
   [CHANNELS.webBooted]: [null],
   [CHANNELS.webBootFailed]: ["1.2.3+0123456789ab"],
 };
 
 /** Channels that are refused as `unsupported` whatever the arguments (no valid call exists yet). */
-const UNSUPPORTED = [
-  CHANNELS.updateInstall,
-  CHANNELS.webState,
-  CHANNELS.webDownload,
-  CHANNELS.webCancel,
-  CHANNELS.webApply,
-  CHANNELS.webApplyAnyway,
-] as string[];
+const UNSUPPORTED = [CHANNELS.updateInstall] as string[];
 
 let r: ReturnType<typeof rig>;
 beforeEach(() => {
@@ -375,6 +387,17 @@ describe("IPC argument validation", () => {
     const res = await call(channel, e, args);
     expect(res.ok, channel).toBe(true);
     if (channel === CHANNELS.boot) expect(e.returnValue).not.toBeNull();
+  });
+
+  it("passes the sender window and the checked value of the web-layer sends", async () => {
+    await call(CHANNELS.webPrepared, event(), ["0123456789abcdef"]);
+    await call(CHANNELS.webBooted, event(), ["1.2.3+0123456789ab"]);
+    await call(CHANNELS.webBootFailed, event(), [null]);
+    expect(r.calls).toEqual([
+      `web.prepared ${KNOWN_WINDOW} 0123456789abcdef`,
+      `web.booted ${KNOWN_WINDOW} 1.2.3+0123456789ab`,
+      `web.bootFailed ${KNOWN_WINDOW} null`,
+    ]);
   });
 
   it.each(UNSUPPORTED)("%s is refused as unsupported", async (channel) => {

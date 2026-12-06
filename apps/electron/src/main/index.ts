@@ -13,6 +13,7 @@ import {
   type BrowserWindowConstructorOptions,
   type WebContents,
 } from "electron";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -33,7 +34,15 @@ import {
   schemeOf,
   shouldCancelRequest,
 } from "./policy";
-import { isAppOrigin, resolveRequest, responseHeaders } from "./routing";
+import { isAppOrigin, serveLayered } from "./routing";
+import { cspHeader } from "../../../web/csp";
+import { createReloadCoordinator, type ReloadCoordinator } from "./web-layer/coordinator";
+import { DEFAULT_WEB_FEED } from "./web-layer/download";
+import { trustedKeys } from "./web-layer/keys";
+import { embeddedSource, type EmbeddedSource } from "./web-layer/source";
+import { createWebStore, CorruptBlobError } from "./web-layer/store";
+import { createWebLayerUpdater } from "./web-layer/updater";
+import { bootTimeoutMs, createWatchdog, type Watchdog } from "./web-layer/watchdog";
 import {
   DEFAULT_SIZE,
   MIN_HEIGHT,
@@ -44,7 +53,7 @@ import {
   writeJsonAtomic,
 } from "./window-state";
 import { frameOptions, noteWindowBounds } from "./window-features";
-import { CHANNELS, type OpenedFile } from "@postapad/core";
+import { CHANNELS, SHELL_API, type OpenedFile } from "@postapad/core";
 import type { ForbiddenContext } from "./vault/folder-check";
 
 // 1. Identity: permanent once released.
@@ -85,8 +94,11 @@ function start(): void {
   log.info("start", { version: app.getVersion(), electron: process.versions.electron });
 
   const webRoot = resolveWebRoot();
-  const listed = loadListedFiles(webRoot);
-  const webVersion = readWebVersion(webRoot);
+  const embeddedVersion = readWebVersion(webRoot);
+  // Web-layer switching (set up when the app is ready): flush handshake and boot watchdog, fed by window events.
+  let coordinator: ReloadCoordinator | null = null;
+  let watchdog: Watchdog | null = null;
+  let layerReady: Promise<void> = Promise.resolve();
 
   let mainWindow: BrowserWindow | null = null;
   const windows = new Map<number, BrowserWindow>();
@@ -183,12 +195,26 @@ function start(): void {
       if (d.isMainFrame && !d.isSameDocument) {
         void boundary.close(id);
         readyWindows.delete(id); // the new page subscribes again
+        // The old page is gone (its pagehide flush ran): it no longer holds a layer switch back.
+        coordinator?.gone(id);
+        if (isAppOrigin(d.url)) void layerReady.then(() => watchdog?.arm(id));
+        else watchdog?.disarm(id);
       }
     });
-    win.webContents.on("render-process-gone", () => void boundary.close(id));
+    win.webContents.on("render-process-gone", () => {
+      void boundary.close(id);
+      coordinator?.gone(id);
+      watchdog?.windowFailed(id, "render-gone");
+    });
+    win.webContents.on("did-fail-load", (_e, code, _desc, url, isMainFrame) => {
+      // -3 (aborted): a newer navigation replaced this one, not a failure of the page.
+      if (isMainFrame && code !== -3 && isAppOrigin(url)) watchdog?.windowFailed(id, "load-failed");
+    });
     win.on("closed", () => {
       void boundary.close(id);
       windows.delete(id);
+      coordinator?.gone(id);
+      watchdog?.disarm(id);
     });
   });
 
@@ -234,23 +260,97 @@ function start(): void {
   });
 
   void app.whenReady().then(async () => {
+    // The web layer to serve: the embedded one, or a verified downloaded one (signed web-layer updates).
+    const embedded = await embeddedSource(webRoot).catch((): EmbeddedSource => {
+      log.error("web-files-unreadable", {});
+      return {
+        id: null,
+        version: "0.0.0",
+        listed: new Set(),
+        hashes: new Map(),
+        read: () => Promise.reject(new Error("not listed")),
+      };
+    });
+    const appWindows = (): BrowserWindow[] =>
+      [...windows.values()].filter((w) => !w.isDestroyed() && isAppOrigin(w.webContents.getURL()));
+    const reload = createReloadCoordinator({
+      appWindows: () =>
+        appWindows().map((w) => ({
+          id: w.webContents.id,
+          prepare: (token) => {
+            w.webContents.send(CHANNELS.webPrepare, token);
+          },
+        })),
+      log,
+    });
+    coordinator = reload;
+    // Test keys, a loopback feed and a shorter boot timeout exist only in an unpackaged app.
+    const webLayer = createWebLayerUpdater({
+      store: createWebStore(join(userData, "web-layer")),
+      embedded,
+      shell: {
+        shellApi: SHELL_API,
+        cspSha256: createHash("sha256").update(cspHeader()).digest("hex"),
+        keys: trustedKeys({
+          packaged: app.isPackaged,
+          env: process.env,
+          testKeyDir: join(__dirname, "..", "..", "test", "fixtures"),
+        }),
+      },
+      feed: app.isPackaged ? DEFAULT_WEB_FEED : (process.env.POSTAPAD_WEB_FEED ?? null),
+      allowLocalFeed: !app.isPackaged,
+      fetch: (url, init) => fetch(url, init),
+      log,
+      emit: (state) => {
+        for (const w of appWindows()) w.webContents.send(CHANNELS.webChanged, state);
+      },
+      flushWindows: (onWaiting) => reload.flush(onWaiting),
+      reloadWindows: () => {
+        for (const w of appWindows()) w.webContents.reload();
+      },
+    });
+    layerReady = webLayer.init().then(
+      () => undefined,
+      () => {
+        log.error("web-layer-init-failed", {});
+      },
+    );
+    const dog = createWatchdog({
+      timeoutMs: bootTimeoutMs(app.isPackaged, process.env),
+      // Only a downloaded layer that is served and has not booted yet is watched.
+      probation: () => {
+        const id = webLayer.probation();
+        return id !== null && webLayer.current().id === id ? id : null;
+      },
+      onFail: (id, reason) => {
+        log.error("web-layer-boot-failed", { id, reason });
+        void webLayer.bootFailed(id);
+      },
+    });
+    watchdog = dog;
+
     protocol.handle("app", async (request) => {
-      const dest = request.headers.get("sec-fetch-dest") ?? "";
-      const r = resolveRequest(request.method, request.url, dest, listed);
-      const headers = responseHeaders(r.mime);
-      if (r.status !== 200 || !r.file) {
-        return new Response(r.status === 404 ? "Not found" : "Bad request", {
-          status: r.status,
-          headers,
-        });
-      }
-      try {
-        const body = await readFile(join(webRoot, r.file));
-        return new Response(request.method === "HEAD" ? null : body, { status: 200, headers });
-      } catch {
-        log.error("web-file-unreadable", {});
-        return new Response("Not found", { status: 404, headers });
-      }
+      await layerReady;
+      const r = await serveLayered(
+        request.method,
+        request.url,
+        request.headers.get("sec-fetch-dest") ?? "",
+        {
+          current: () => webLayer.current(),
+          fallbacks: () => webLayer.fallbacks(),
+          // CSP, MIME types and shell-owned files stay with the shell whatever layer runs.
+          readShell: (path) => readFile(join(webRoot, path)),
+          isCorrupt: (e) => e instanceof CorruptBlobError,
+          onCorrupt: (layer) => {
+            log.error("web-layer-corrupt", { id: layer.id });
+            if (layer.id !== null) void webLayer.corrupt(layer.id);
+          },
+          onUnreadable: () => {
+            log.error("web-file-unreadable", {});
+          },
+        },
+      );
+      return new Response(r.body, { status: r.status, headers: r.headers });
     });
 
     installSession(session.defaultSession, log);
@@ -259,7 +359,10 @@ function start(): void {
       log,
       boundary,
       windows,
-      webVersion,
+      webVersion: () => {
+        const served = webLayer.current();
+        return served.id === null ? embeddedVersion : served.version;
+      },
       updater: createUpdater({
         currentVersion: app.getVersion(),
         // An unpacked app checks only against a test feed; without one its update check is off.
@@ -274,7 +377,30 @@ function start(): void {
           }
         },
         openExternal: (url) => shell.openExternal(url),
+        // One setting and one button cover both checks; nothing is requested at start unless asked.
+        web: webLayer,
       }),
+      webLayer: {
+        state: () => webLayer.state(),
+        download: () => webLayer.download(),
+        cancel: () => webLayer.cancel(),
+        apply: () => webLayer.apply(),
+        applyAnyway: () => {
+          reload.applyAnyway();
+        },
+        prepared: (windowId, token) => {
+          reload.prepared(windowId, token);
+        },
+        booted: (windowId, id) => {
+          // The page has flushers from now on, also when its report comes too late for the watchdog.
+          reload.booted(windowId);
+          if (dog.booted(windowId, id)) void webLayer.booted(id);
+          else log.info("web-layer-late-boot", { id });
+        },
+        bootFailed: (_windowId, id) => {
+          dog.failed(id, "page");
+        },
+      },
       filesReady: (id) => {
         readyWindows.add(id);
         flushFiles();
@@ -369,23 +495,6 @@ function forbiddenContext(userData: string): ForbiddenContext {
     appInstall: dirname(app.getPath("exe")),
     systemDirs: systemDirs.filter((d): d is string => typeof d === "string" && d !== ""),
   };
-}
-
-/** Paths listed in web/files.json; the handler serves nothing else. */
-function loadListedFiles(webRoot: string): ReadonlySet<string> {
-  try {
-    const raw = JSON.parse(readFileSync(join(webRoot, "files.json"), "utf8")) as unknown;
-    if (!Array.isArray(raw)) return new Set();
-    return new Set(
-      raw.flatMap((e: unknown) =>
-        typeof e === "object" && e !== null && typeof (e as { path?: unknown }).path === "string"
-          ? [(e as { path: string }).path]
-          : [],
-      ),
-    );
-  } catch {
-    return new Set();
-  }
 }
 
 function readWebVersion(webRoot: string): string {

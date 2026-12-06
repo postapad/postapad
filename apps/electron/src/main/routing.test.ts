@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { cspHeader } from "../../../web/csp";
-import { isAppOrigin, mimeFor, resolveRequest, responseHeaders } from "./routing";
+import {
+  isAppOrigin,
+  mimeFor,
+  resolveRequest,
+  responseHeaders,
+  routeLayered,
+  serveLayered,
+  SHELL_OWNED,
+  type ReadableLayer,
+} from "./routing";
 
 const listed = new Set([
   "index.html",
@@ -120,5 +129,121 @@ describe("isAppOrigin", () => {
     ]) {
       expect(isAppOrigin(u), u).toBe(false);
     }
+  });
+});
+
+describe("layered routing", () => {
+  const layer = (name: string, files: string[]) => ({ name, listed: new Set(files) });
+  const current = layer("new", ["index.html", "assets/app-new.js", "rust-licenses.txt"]);
+  const previous = layer("old", ["index.html", "assets/app-old.js", "assets/shared.js"]);
+  const embedded = layer("embedded", ["index.html", "assets/app-emb.js", "assets/shared.js"]);
+  const route = (url: string, dest = "") =>
+    routeLayered("GET", url, dest, current, [previous, embedded]);
+  const from = (url: string, dest = "") => {
+    const f = route(url, dest).from;
+    return f === null || f === "shell" ? f : f.name;
+  };
+
+  it("serves the running layer first, shell-owned files from the shell", () => {
+    expect(SHELL_OWNED.has("rust-licenses.txt")).toBe(true);
+    expect(from("app://postapad/", "document")).toBe("new");
+    expect(from("app://postapad/assets/app-new.js")).toBe("new");
+    expect(from("app://postapad/rust-licenses.txt")).toBe("shell");
+    expect(
+      routeLayered("GET", "app://postapad/rust-licenses.txt", "", layer("x", []), []).from,
+    ).toBe("shell");
+  });
+
+  it("falls back in order for a non-navigation miss (a window still on the old layer)", () => {
+    expect(from("app://postapad/assets/app-old.js")).toBe("old");
+    expect(from("app://postapad/assets/shared.js")).toBe("old");
+    expect(from("app://postapad/assets/app-emb.js")).toBe("embedded");
+    expect(route("app://postapad/assets/none.js")).toMatchObject({
+      from: null,
+      route: { status: 404 },
+    });
+  });
+
+  it("never takes index.html from a fallback", () => {
+    const bare = layer("bare", ["assets/a.js"]);
+    for (const [url, dest] of [
+      ["app://postapad/", "document"],
+      ["app://postapad/index.html", ""],
+      ["app://postapad/settings", ""],
+    ] as const) {
+      const r = routeLayered("GET", url, dest, bare, [previous, embedded]);
+      expect(r.from, url).toBeNull();
+      expect(r.route.status, url).toBe(404);
+    }
+  });
+
+  it("keeps every check of resolveRequest", () => {
+    expect(route("app://postapad/../x").route.status).toBe(400);
+    expect(route("app://evil/assets/app-old.js").route.status).toBe(404);
+    expect(routeLayered("POST", "app://postapad/", "document", current, []).route.status).toBe(405);
+  });
+});
+
+describe("serveLayered", () => {
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  const corruptError = new Error("corrupt");
+  const mk = (id: string | null, files: Record<string, string | Error>): ReadableLayer => ({
+    id,
+    listed: new Set(Object.keys(files)),
+    read: (p) => {
+      const v = files[p];
+      return v instanceof Error ? Promise.reject(v) : Promise.resolve(bytes(v ?? ""));
+    },
+  });
+
+  function deps(current: ReadableLayer, fallbacks: ReadableLayer[] = []) {
+    const events: string[] = [];
+    return {
+      events,
+      deps: {
+        current: () => current,
+        fallbacks: () => fallbacks,
+        readShell: (p: string) =>
+          p === "rust-licenses.txt" ? Promise.resolve(bytes("shell")) : Promise.reject(new Error()),
+        isCorrupt: (e: unknown) => e === corruptError,
+        onCorrupt: (l: ReadableLayer) => events.push(`corrupt ${l.id}`),
+        onUnreadable: () => events.push("unreadable"),
+      },
+    };
+  }
+  const text = (b: unknown) => new TextDecoder().decode(b as Uint8Array);
+
+  it("answers with the layer's bytes and the shell's headers; HEAD has no body", async () => {
+    const d = deps(mk("1.1.0+0123456789ab", { "index.html": "page", "a.js": "js" }));
+    const r = await serveLayered("GET", "app://postapad/", "document", d.deps);
+    expect(r.status).toBe(200);
+    expect(text(r.body)).toBe("page");
+    expect(r.headers).toEqual(responseHeaders("text/html; charset=utf-8"));
+    const h = await serveLayered("HEAD", "app://postapad/a.js", "", d.deps);
+    expect(h).toMatchObject({ status: 200, body: null });
+    expect(
+      text((await serveLayered("GET", "app://postapad/rust-licenses.txt", "", d.deps)).body),
+    ).toBe("shell");
+  });
+
+  it("reports a corrupt file of the layer and answers 404", async () => {
+    const d = deps(mk("1.1.0+0123456789ab", { "index.html": "page", "a.js": corruptError }));
+    const r = await serveLayered("GET", "app://postapad/a.js", "", d.deps);
+    expect(r.status).toBe(404);
+    expect(r.headers["Content-Security-Policy"]).toBe(cspHeader());
+    expect(d.events).toEqual(["corrupt 1.1.0+0123456789ab"]);
+  });
+
+  it("logs other read errors without blaming the layer", async () => {
+    const d = deps(mk(null, { "index.html": new Error("EIO") }));
+    expect((await serveLayered("GET", "app://postapad/", "document", d.deps)).status).toBe(404);
+    expect(d.events).toEqual(["unreadable"]);
+  });
+
+  it("answers route errors with their status", async () => {
+    const d = deps(mk(null, { "index.html": "page" }));
+    expect((await serveLayered("GET", "app://postapad/%2e%2e/x", "", d.deps)).status).toBe(400);
+    expect((await serveLayered("GET", "app://postapad/x.js", "", d.deps)).status).toBe(404);
+    expect(d.events).toEqual([]);
   });
 });

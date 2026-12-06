@@ -18,11 +18,14 @@ import {
   type DesktopInfo,
   type DesktopOs,
   type SaveFileResult,
+  type WebLayerState,
 } from "@postapad/core";
 import type { BackendBoundary } from "./boundary";
 import type { Logger } from "./log";
 import { registerWindowIpc } from "./window-ipc";
 import type { Updater } from "./update/checker";
+import { TOKEN_RE } from "./web-layer/coordinator";
+import { isReleaseId } from "./web-layer/manifest";
 import {
   isTrustedSender,
   validateOpenExternal,
@@ -43,10 +46,24 @@ export interface IpcDeps {
   boundary: BackendBoundary;
   /** Windows main created, by webContents id. */
   windows: ReadonlyMap<number, BrowserWindow>;
-  webVersion: string;
+  /** Version of the web layer served now. */
+  webVersion(): string;
   updater: Updater;
+  webLayer: WebLayerIpc;
   /** A page subscribed to opened files (window id). */
   filesReady(windowId: number): void;
+}
+
+/** What the web-layer channels reach in main (the updater, the reload coordinator and the boot watchdog). */
+export interface WebLayerIpc {
+  state(): WebLayerState;
+  download(): Promise<void>;
+  cancel(): Promise<void>;
+  apply(): Promise<void>;
+  applyAnyway(): void;
+  prepared(windowId: number, token: string): void;
+  booted(windowId: number, id: string | null): void;
+  bootFailed(windowId: number, id: string | null): void;
 }
 
 const SAVE_FILTERS: Record<string, { name: string; extensions: string[] }> = {
@@ -109,7 +126,7 @@ export function registerIpc(deps: IpcDeps): void {
     noArgs(CHANNELS.info, args);
     return {
       shell: app.getVersion(),
-      web: deps.webVersion,
+      web: deps.webVersion(),
       sidecar: boundary.sidecarInfo()?.version ?? null,
       sidecarApi: boundary.sidecarInfo()?.api ?? null,
       electron: process.versions.electron,
@@ -229,7 +246,7 @@ export function registerIpc(deps: IpcDeps): void {
     return "saved";
   });
 
-  // Installer updates: a check only on request, "download" opens the Release page, no in-app install.
+  // Installer (and, inside `check`, web-layer) updates: a check only on request, "download" opens the Release page, no in-app install.
   handle(CHANNELS.updateCheck, async (_e, ...a) => {
     noArgs(CHANNELS.updateCheck, a);
     await deps.updater.check();
@@ -244,23 +261,64 @@ export function registerIpc(deps: IpcDeps): void {
     throw new Error("unsupported");
   });
 
-  // Web-layer updates: the contract is in place, the shell side is not yet. Every call is refused with no effect.
-  for (const channel of [
-    CHANNELS.webState,
-    CHANNELS.webDownload,
-    CHANNELS.webCancel,
-    CHANNELS.webApply,
-    CHANNELS.webApplyAnyway,
-  ]) {
-    handle(channel, (_e, ...a) => {
-      noArgs(channel, a);
-      log.info("web-layer-unsupported", { channel });
-      throw new Error("unsupported");
+  // Web-layer updates. The page reports its flush and boot through one-way sends: a malformed one is logged and dropped.
+  handle(CHANNELS.webState, (_e, ...a) => {
+    noArgs(CHANNELS.webState, a);
+    return deps.webLayer.state();
+  });
+  handle(CHANNELS.webDownload, (_e, ...a) => {
+    noArgs(CHANNELS.webDownload, a);
+    return deps.webLayer.download();
+  });
+  handle(CHANNELS.webCancel, (_e, ...a) => {
+    noArgs(CHANNELS.webCancel, a);
+    return deps.webLayer.cancel();
+  });
+  handle(CHANNELS.webApply, (_e, ...a) => {
+    noArgs(CHANNELS.webApply, a);
+    return deps.webLayer.apply();
+  });
+  handle(CHANNELS.webApplyAnyway, (_e, ...a) => {
+    noArgs(CHANNELS.webApplyAnyway, a);
+    deps.webLayer.applyAnyway();
+  });
+  const send = <T>(
+    channel: string,
+    validate: (args: unknown[]) => { ok: true; value: T } | { ok: false; rule: string },
+    fn: (windowId: number, value: T) => void,
+  ): void => {
+    ipcMain.on(channel, (e, ...args: unknown[]) => {
+      if (!trusted(e, channel)) return;
+      const v = validate(args);
+      if (!v.ok) {
+        log.error("ipc-invalid", { channel, rule: v.rule });
+        return;
+      }
+      fn(e.sender.id, v.value);
     });
-  }
-  for (const channel of [CHANNELS.webPrepared, CHANNELS.webBooted, CHANNELS.webBootFailed]) {
-    ipcMain.on(channel, (e) => {
-      if (trusted(e, channel)) log.info("web-layer-unsupported", { channel });
-    });
-  }
+  };
+  const layerIdArg = (args: unknown[]) => {
+    const id = args[0];
+    return args.length === 1 && (id === null || isReleaseId(id))
+      ? { ok: true as const, value: id }
+      : { ok: false as const, rule: "layer-id" };
+  };
+  send(
+    CHANNELS.webPrepared,
+    (args) => {
+      const token = args[0];
+      return args.length === 1 && typeof token === "string" && TOKEN_RE.test(token)
+        ? { ok: true, value: token }
+        : { ok: false, rule: "token" };
+    },
+    (windowId, token) => {
+      deps.webLayer.prepared(windowId, token);
+    },
+  );
+  send(CHANNELS.webBooted, layerIdArg, (windowId, id) => {
+    deps.webLayer.booted(windowId, id);
+  });
+  send(CHANNELS.webBootFailed, layerIdArg, (windowId, id) => {
+    deps.webLayer.bootFailed(windowId, id);
+  });
 }
