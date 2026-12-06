@@ -41,6 +41,8 @@ export function Shell({ children }: { children: ComponentChildren }) {
   const opener = useRef<HTMLElement | null>(null);
   const [width, setWidth] = useState(1000);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Set synchronously with the open/close call, so Escape never depends on render or focus timing.
+  const drawerWanted = useRef(false);
   useEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -56,6 +58,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
   const docked = width >= DOCK_MIN;
   const open = drawerOpen && !docked;
   const closeDrawer = () => {
+    drawerWanted.current = false;
     setDrawerOpen(false);
     opener.current?.focus();
   };
@@ -68,6 +71,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
     drawerOpen: open,
     openDrawer: () => {
       opener.current = document.activeElement as HTMLElement | null;
+      drawerWanted.current = true;
       setDrawerOpen(true);
     },
     closeDrawer,
@@ -99,6 +103,12 @@ export function Shell({ children }: { children: ComponentChildren }) {
         data-testid="dashboard"
         data-docked={docked ? "true" : "false"}
         data-compact={size.compact ? "true" : "false"}
+        onKeyDown={(e) => {
+          // Escape with the drawer open closes only the drawer, wherever focus is.
+          if (e.key !== "Escape" || e.isComposing || !drawerWanted.current || docked) return;
+          e.stopPropagation();
+          closeDrawer();
+        }}
       >
         {!docked && open && <div class="dash-scrim" onClick={closeDrawer} aria-hidden="true" />}
         <aside

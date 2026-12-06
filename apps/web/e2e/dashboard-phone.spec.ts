@@ -69,9 +69,14 @@ for (const size of [
       const sb = (await side.boundingBox())!;
       expect(sb.x).toBeGreaterThanOrEqual(0);
       expect(sb.x + sb.width).toBeLessThanOrEqual(size.width);
-      await expect(side.locator(":focus")).toHaveCount(1); // Escape reaches the drawer only once focus is inside
       await page.keyboard.press("Escape");
       await expect(side).toHaveAttribute("data-open", "false");
+
+      // Escape right after opening, without waiting for focus: closes the drawer only, the pane stays.
+      await page.getByTestId("dash-menu").click();
+      await page.keyboard.press("Escape");
+      await expect(side).toHaveAttribute("data-open", "false");
+      await expect(page.getByTestId("dashboard")).toBeVisible();
 
       // Sort / label / group popups stay inside the viewport.
       const toolbar = page.locator(".dash-toolbar");
