@@ -17,6 +17,7 @@ import { isMac } from "../commands/platform";
 import { getLabelDefs } from "../labels/store";
 import { resolveLink } from "../notes";
 import { registerBeforeReload } from "../update";
+import { addBeforeChange } from "../notes/store";
 import { openLink } from "../editor/open-link";
 
 export interface StickerEditorProps {
@@ -59,6 +60,8 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
   const open = useRef(onOpenNote);
   open.current = onOpenNote;
   const [status, setStatus] = useState<BindingStatus | null>(null);
+  // Set once the note is being handed to another writer: nothing more is typed into this editor.
+  const ended = useRef(false);
 
   const finish = async (): Promise<void> => {
     const l = live.current;
@@ -98,6 +101,7 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
           onKeyDown: createTypingKeyHandler({
             mac: isMac,
             readOnly: () => {
+              if (ended.current) return true;
               const b = live.current?.binding;
               return b?.getStatus().readOnly !== null;
             },
@@ -111,6 +115,20 @@ export function StickerEditor({ id, onClose, onOpenNote }: StickerEditorProps) {
         binding = b;
         live.current = { ed: created, binding: b };
         offs.push(registerBeforeReload(() => b.flush()));
+        // The note is about to be read or changed by someone else (opened in the main editor, trashed...): in
+        // order, finish any composition, lock this editor, write its text, lock again (writing may re-enable it)
+        // and end the edit. Nothing typed after the lock is accepted, so nothing can land after the read.
+        offs.push(
+          addBeforeChange(async (noteId) => {
+            if (noteId.toUpperCase() !== id.toUpperCase()) return;
+            if (created.isComposing()) await created.commitComposition();
+            ended.current = true;
+            created.setReadOnly(true);
+            await b.flush();
+            created.setReadOnly(true);
+            close.current();
+          }),
+        );
         let focused = false;
         const sync = () => {
           setStatus(b.getStatus());

@@ -198,3 +198,24 @@ test("resizing a sticker grows its editor area; connect, group and move work", a
   await expect(ed.locator(".cm-content")).toBeFocused();
   expect((await ed.boundingBox())!.height).toBeGreaterThan(h0);
 });
+
+test("typing into a sticker and opening the note at once keeps the text, exactly once", async ({
+  page,
+}) => {
+  const [a] = await seed(page);
+  await openBoard(page);
+  const c = card(page, "Alpha");
+  await c.focus();
+  await page.keyboard.press("F2");
+  await expect(c.getByTestId("board-editor").locator(".cm-content")).toBeFocused();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("zqxjk");
+  await c.dblclick({ position: { x: 4, y: 4 } });
+  await expect(page.getByTestId("board")).toBeHidden();
+  await expect(page.getByTestId("editor").locator(".cm-content")).toContainText("zqxjk");
+  const stored = await textOf(page, a!);
+  expect(stored.split("zqxjk")).toHaveLength(2);
+  // The ended sticker editor does not write again later.
+  await page.keyboard.type("!");
+  await expect.poll(async () => (await textOf(page, a!)).split("zqxjk").length).toBe(2);
+});

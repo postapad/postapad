@@ -131,7 +131,7 @@ test("dragging with the pointer moves a card and a double-click opens it", async
   await expect(page.getByTestId("board")).toBeHidden();
 });
 
-test("a pinned note is not on the board; an unpinned one can be; pinned notes lead the list", async ({
+test("a pinned note can be on the board too; pinned notes lead the list and unpinning is separate", async ({
   page,
 }) => {
   const [, , c] = await seed(page, ["Gamma"]);
