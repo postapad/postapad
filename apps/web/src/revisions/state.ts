@@ -10,6 +10,7 @@ import {
 import { getActiveEditor } from "../editor/commands";
 import { getSession } from "../notes/session";
 import { canWrite, flushPending, getBackend, getEntry, refreshNote } from "../notes/store";
+import { editLocks } from "../windows/edit-lock-page";
 import { getSettings, setSettings, subscribeSettings } from "../settings";
 import { AutoSnapshots, DEFAULT_IDLE_MS } from "./auto";
 
@@ -126,7 +127,7 @@ export type RestoreOutcome =
   | { readonly ok: true; readonly changed: boolean }
   | {
       readonly ok: false;
-      readonly reason: "full" | "read-only" | "trashed" | "changed" | "failed";
+      readonly reason: "full" | "read-only" | "elsewhere" | "trashed" | "changed" | "failed";
     };
 
 /**
@@ -136,6 +137,16 @@ export type RestoreOutcome =
 export async function restoreRevision(noteId: string, revisionId: string): Promise<RestoreOutcome> {
   const b = revisionBackend();
   if (!b || !canWrite()) return { ok: false, reason: "read-only" };
+  // Never under the editor of another window: that window edits the note (it is asked to come to the front).
+  const r = await editLocks().whileEditable(noteId, () => restoreNow(b, noteId, revisionId));
+  return r.ok ? r.value : { ok: false, reason: "elsewhere" };
+}
+
+async function restoreNow(
+  b: NonNullable<ReturnType<typeof revisionBackend>>,
+  noteId: string,
+  revisionId: string,
+): Promise<RestoreOutcome> {
   await settleEditor(noteId);
   try {
     const current = await b.read(noteId);

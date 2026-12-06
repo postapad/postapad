@@ -176,6 +176,8 @@ export type WindowsMessage =
   | { type: "flushed"; noteId: string; to: string }
   /** A window asks the window that edits a note to hand the note over (see edit-lock.ts). */
   | { type: "release"; noteId: string; from: string }
+  /** The window that asked for a note no longer takes it (it gave up, or closed): the holder edits on. */
+  | { type: "release-cancel"; noteId: string; from: string }
   /** The window that took a note over says so (the former holder then waits for the end of that window's turn). */
   | { type: "taken"; noteId: string; from: string }
   /** The holder's answer: it is still saving ("busy"), gave the note up ("released") or could not ("failed"). */
@@ -213,10 +215,11 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
         ? { type: "release", noteId, from: o.from }
         : null;
     }
-    case "taken": {
+    case "taken":
+    case "release-cancel": {
       const noteId = id("noteId");
       return noteId !== null && typeof o.from === "string"
-        ? { type: "taken", noteId, from: o.from }
+        ? { type: o.type, noteId, from: o.from }
         : null;
     }
     case "release-reply": {

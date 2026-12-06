@@ -11,6 +11,7 @@ import {
   getLabelDefs,
   getLabelsState,
   PENDING_LABELS_KEY,
+  ownPendingLabelsKey,
   UNMERGED_LABELS_KEY,
   flushLabels,
   labelsFileForExport,
@@ -35,6 +36,12 @@ class FakeStorage {
   }
   removeItem(k: string) {
     this.map.delete(k);
+  }
+  key(i: number) {
+    return [...this.map.keys()][i] ?? null;
+  }
+  get length() {
+    return this.map.size;
   }
 }
 
@@ -217,11 +224,14 @@ describe("labels store: pending copy", () => {
   it("mirrors an edit synchronously and removes the copy once it is stored", async () => {
     await start();
     const done = setLabelDefs(renameLabel(getLabelDefs(), 0, "핵심"));
-    const m = JSON.parse(ls.getItem(PENDING_LABELS_KEY)!) as { text: string; base: string | null };
+    const m = JSON.parse(ls.getItem(ownPendingLabelsKey())!) as {
+      text: string;
+      base: string | null;
+    };
     expect(m.text).toContain("핵심"); // before anything was awaited
     expect(m.base).toBeNull(); // no file existed yet
     await done;
-    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+    expect(ls.getItem(ownPendingLabelsKey())).toBeNull();
     expect(await fileText()).toBe(m.text);
   });
 
@@ -234,11 +244,11 @@ describe("labels store: pending copy", () => {
     );
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await setLabelDefs(renameLabel(getLabelDefs(), 0, "핵심"))).toBe(false);
-    expect(ls.getItem(PENDING_LABELS_KEY)).not.toBeNull();
+    expect(ls.getItem(ownPendingLabelsKey())).not.toBeNull();
     fail = false;
     await flushLabels();
     expect(await fileText()).toContain("핵심");
-    expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+    expect(ls.getItem(ownPendingLabelsKey())).toBeNull();
   });
 
   it("restores a copy left by a closed page when the stored rev is still its base", async () => {
@@ -250,6 +260,20 @@ describe("labels store: pending copy", () => {
     expect(await fileText()).toBe(text);
     expect(names()).toEqual(["b"]);
     expect(ls.getItem(PENDING_LABELS_KEY)).toBeNull();
+  });
+
+  it("each page has its own copy: a gone page's copy is restored, this page's own is left to it", async () => {
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const rec = await backend.readVaultFile(LABELS);
+    const theirs = createLabelsFile([{ name: "gone page", color: "blue", slot: null }]);
+    const goneKey = `${PENDING_LABELS_KEY}:w-0f8a2c1e-gone-page`;
+    ls.setItem(goneKey, JSON.stringify({ text: theirs, base: rec.rev, at: 1 }));
+    const mine = JSON.stringify({ text: "own", base: rec.rev, at: 2 });
+    ls.setItem(ownPendingLabelsKey(), mine);
+    await start();
+    expect(await fileText()).toBe(theirs);
+    expect(ls.getItem(goneKey)).toBeNull();
+    expect(ls.getItem(ownPendingLabelsKey())).toBe(mine);
   });
 
   it("keeps a copy whose base is gone (the file changed since) instead of overwriting", async () => {

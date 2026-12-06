@@ -1717,3 +1717,118 @@ fn a_fast_open_sends_no_liveness_frames() {
         "no count-less frame: {calls:?}"
     );
 }
+
+/// The facts the scan index caches for the `fixtures/format` corpus, pinned to the parser version that
+/// produced them. A change of the parser or of `facts_of` that changes any of them must bump
+/// `postapad_core::format::PARSER_VERSION` (so existing indexes are discarded) and then update this pin.
+const FACTS_GOLDEN: (u32, &str) = (
+    1,
+    "13c07391233977647febf7def5d96020e5fbbe36e4898ed844165f0dd304e438",
+);
+/// The corpus of the pin (a fixed list: adding a fixture does not move it).
+const FACTS_CORPUS: &[&str] = &[
+    "basic.md",
+    "bom.md",
+    "code-mode-conventions.md",
+    "code-mode-empty.md",
+    "code-mode.md",
+    "crlf.md",
+    "dashes-in-body.md",
+    "duplicate-keys.md",
+    "empty-frontmatter.md",
+    "empty.md",
+    "frontmatter-only.md",
+    "future-version.md",
+    "invalid-calendar.md",
+    "invalid-frontmatter.md",
+    "invalid-values.md",
+    "korean.md",
+    "labels.md",
+    "mixed-line-endings.md",
+    "nesting-limit.md",
+    "nesting-too-deep.md",
+    "nfd.md",
+    "no-frontmatter.md",
+    "no-trailing-newline.md",
+    "note-links.md",
+    "surrogate-escape-lone.md",
+    "surrogate-escape.md",
+    "table-indented-delimiter.md",
+    "thematic-break-start.md",
+    "title-embed.md",
+    "title-empty-blocks.md",
+    "title-link-code.md",
+    "title-link-target.md",
+    "title-link-text.md",
+    "unclosed-fence.md",
+    "unknown-keys.md",
+];
+
+fn corpus_facts_hash() -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/format");
+    let mut all = Vec::new();
+    for name in FACTS_CORPUS {
+        let bytes = fs::read(dir.join(name)).unwrap();
+        let f = crate::scan::facts_of(&bytes);
+        all.push(serde_json::json!({
+            "name": name,
+            "frontmatter": f.frontmatter,
+            "metadata": f.metadata,
+            "textId": f.text_id,
+            "readOnly": f.read_only,
+            "title": f.title,
+            "displayTitle": f.display_title,
+            "created": f.created,
+            "class": format!("{:?}", f.class),
+        }));
+    }
+    crate::sha256::hex(&sha256(
+        serde_json::Value::Array(all).to_string().as_bytes(),
+    ))
+}
+
+#[test]
+fn cached_facts_are_tied_to_the_parser_version() {
+    let (version, pinned) = FACTS_GOLDEN;
+    let now = corpus_facts_hash();
+    assert_eq!(
+        postapad_core::format::PARSER_VERSION,
+        version,
+        "PARSER_VERSION changed: pin the facts of the new parser in FACTS_GOLDEN ({now})"
+    );
+    assert_eq!(
+        now, pinned,
+        "the facts of the fixtures corpus changed: bump PARSER_VERSION (so cached scan indexes are \
+         discarded), then pin the new value in FACTS_GOLDEN"
+    );
+}
+
+#[test]
+fn an_index_of_the_previous_or_next_parser_version_is_discarded() {
+    let t = Temp::new();
+    old_note(&t, 1, "a");
+    let mut v = open(&t);
+    let fresh = listing(&mut v);
+    let good = wait_for_index(&t);
+    drop(v);
+    let header = String::from_utf8_lossy(&good).into_owned();
+    let mine = format!(
+        "\"facts\":\"parser-{}\"",
+        postapad_core::format::PARSER_VERSION
+    );
+    assert!(header.contains(&mine));
+    for other in [
+        postapad_core::format::PARSER_VERSION + 1,
+        postapad_core::format::PARSER_VERSION.saturating_sub(1),
+    ] {
+        let bumped = header.replacen(&mine, &format!("\"facts\":\"parser-{other}\""), 1);
+        assert!(
+            crate::scan_index::decode(bumped.as_bytes()).is_none(),
+            "an index from parser {other} must not be trusted"
+        );
+        fs::write(index_path(&t), &bumped).unwrap();
+        let mut v = open(&t);
+        assert_eq!(listing(&mut v), fresh, "the files are read again");
+        drop(v);
+    }
+}

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.93.2",
+    "date": "2026-12-06",
+    "en": "Taking over editing is safer. A window hands a note over only once its text is stored: if it cannot save (storage error, conflict), it keeps the note and you get the notice with Retry. If the other window is still saving after the wait, it keeps editing and comes to the front. A Korean (IME) syllable being typed is finished before the hand-over. Switching notes quickly or closing a window while taking over no longer leaves a note stuck as \"being edited in another window\". Unsaved text of every window is kept separately and recovered only after that window is gone, so two windows never overwrite each other's safety copy. Restoring a version from History and adding or removing links on the board are refused, with a notice, while another window edits that note.",
+    "ko": "편집 넘겨받기가 더 안전해졌습니다. 창은 텍스트가 저장된 뒤에만 노트를 넘깁니다. 저장하지 못하면(저장소 오류, 충돌) 노트를 계속 편집하고, 요청한 창에는 '다시 시도'가 있는 안내가 나옵니다. 기다린 뒤에도 다른 창이 아직 저장 중이면 그 창이 계속 편집하며 앞으로 나옵니다. 입력 중인 한글(IME) 글자는 넘기기 전에 완성됩니다. 노트를 빠르게 바꾸거나 넘겨받는 중에 창을 닫아도 노트가 '다른 창에서 편집 중' 상태로 남지 않습니다. 저장하지 않은 텍스트는 창마다 따로 보관되고 그 창이 닫힌 뒤에만 복구되므로, 두 창이 서로의 안전 사본을 덮어쓰지 않습니다. 다른 창에서 편집 중인 노트는 기록에서 버전 복원하기와 보드에서 연결 추가·삭제를 안내와 함께 거부합니다."
+  },
+  {
     "version": "0.93.1",
     "date": "2026-12-06",
     "en": "Update dialog fixes: while a new version downloads, the dialog keeps saying so until it is ready, instead of briefly claiming you are on the latest version. A check that cannot reach the server now says so and keeps the previous Last checked time. When up to date, Size after update and Download size show the real values. In the desktop app the web section shows the running version, commit, commit time and size and says it is updated together with the app; Check for updates checks the installer.",

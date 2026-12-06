@@ -6,6 +6,20 @@ import { readFile } from "node:fs/promises";
 import { readZip } from "../src/io/zip";
 import { expect, test } from "./fixtures";
 
+/** The pending mirror entry of note `id` (a page's own entry is keyed by its writer id), or null. */
+const pendingOf = (page: Page, id: string): Promise<string | null> =>
+  page.evaluate((i) => {
+    for (let n = 0; n < localStorage.length; n++) {
+      const k = localStorage.key(n)!;
+      if (
+        k === `postapad:pending:${i}` ||
+        (k.startsWith("postapad:pending:") && k.endsWith(`:${i}`))
+      )
+        return localStorage.getItem(k);
+    }
+    return null;
+  }, id);
+
 interface Store {
   ids(): string[];
   text(id: string): Promise<string>;
@@ -54,9 +68,7 @@ async function writeNote(page: Page, text: string): Promise<string> {
 async function settle(page: Page, id: string): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.waitForTimeout(200);
-  await expect
-    .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
-    .toBeNull();
+  await expect.poll(() => pendingOf(page, id)).toBeNull();
   // The write that sets `updated` may still be running (slow WebKit): wait until the stored text holds still.
   let last = "";
   await expect
@@ -190,7 +202,10 @@ test("trash a note, then restore it with its text intact", async ({ page }) => {
   expect(body(await stored(page, id))).toBe(body(full));
 });
 
-test("a second tab cannot write the note the first tab holds, but can write others", async ({ page, context }) => {
+test("a second tab cannot write the note the first tab holds, but can write others", async ({
+  page,
+  context,
+}) => {
   await open(page);
   const id = await writeNote(page, "mine");
   const second = await context.newPage();

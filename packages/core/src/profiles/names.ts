@@ -20,6 +20,8 @@ export interface ProfileStoreNames {
   /** Web Lock held by the window editing one note. */
   noteLockPrefix: string;
   noteLock: (noteId: string) => string;
+  /** Web Lock each page holds while it lives (its id names its entries in the localStorage mirrors). */
+  writerLockPrefix: string;
   /** `window.open` target name of one note window. */
   noteWindowName: (noteId: string) => string;
   /** localStorage keys. */
@@ -54,6 +56,7 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
     windowsChannel: `${ls}windows`,
     noteLockPrefix: `${ls}note-`,
     noteLock: (n) => `${ls}note-${n.toUpperCase()}`,
+    writerLockPrefix: `${ls}writer-`,
     noteWindowName: (n) =>
       isDefault ? `postapad-note-${n.toUpperCase()}` : `postapad-note-${id}-${n.toUpperCase()}`,
     pendingPrefix: `${ls}pending:`,

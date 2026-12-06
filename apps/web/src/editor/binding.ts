@@ -38,6 +38,7 @@ import {
 import { SaveScheduler } from "../storage/save-scheduler";
 import { setSaveNow } from "./save-now";
 import { editLocks } from "../windows/edit-lock-page";
+import { WRITER_ID } from "../storage/writer-liveness";
 import type { Claim, LockState, TakeoverFailure } from "../windows/edit-lock";
 import type { EditorAdapter } from "./adapter";
 import { editorPrefix, joinNote, splitForEditor } from "./note-split";
@@ -198,6 +199,7 @@ export class NoteBinding {
       write: (id, text) => this.persist(id, text),
       onError: (id, err) => this.onSaveError(id, err),
       baseOf: (id) => this.known.get(id)?.rev,
+      writer: WRITER_ID, // this page's own mirror entries (another window editing the note has its own)
     });
     this.wasWritable = isVaultWritable();
     this.offs.push(this.bindPageEvents());
@@ -211,8 +213,20 @@ export class NoteBinding {
     this.offs.push(
       locks.addYieldHook((id) => {
         if (id !== this.id || this.disposed) return null;
-        this.markStamp(id);
-        return { busy: this.writing > 0, done: this.flushNow(id) };
+        return {
+          busy: this.writing > 0 || this.scheduler.hasPending(id) || this.editor.isComposing(),
+          // A composition in progress is committed (or ends) before the editor turns read-only: never cut off.
+          settle: () => this.editor.commitComposition(),
+          write: async () => {
+            this.clearIdle();
+            this.markStamp(id);
+            await this.flushNow(id);
+            // The scheduler keeps text it could not store (storage error, conflict, note gone) and resolves anyway:
+            // such text must not be handed over as if it were stored. The holder keeps the note.
+            if (this.scheduler.hasPending(id) || this.conflicts.has(id) || this.missing.has(id))
+              throw new Error("the note could not be stored");
+          },
+        };
       }),
     );
     if (this.primary) this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));

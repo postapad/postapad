@@ -2,6 +2,20 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
+/** The pending mirror entry of note `id` (a page's own entry is keyed by its writer id), or null. */
+const pendingOf = (page: Page, id: string): Promise<string | null> =>
+  page.evaluate((i) => {
+    for (let n = 0; n < localStorage.length; n++) {
+      const k = localStorage.key(n)!;
+      if (
+        k === `postapad:pending:${i}` ||
+        (k.startsWith("postapad:pending:") && k.endsWith(`:${i}`))
+      )
+        return localStorage.getItem(k);
+    }
+    return null;
+  }, id);
+
 interface Store {
   ids(): string[];
   text(id: string): Promise<string>;
@@ -64,9 +78,7 @@ const waitSaved = (page: Page, id: string, text: string) =>
 async function settle(page: Page, id: string): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.waitForTimeout(200);
-  await expect
-    .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
-    .toBeNull();
+  await expect.poll(() => pendingOf(page, id)).toBeNull();
 }
 
 test("typed text (Korean included) survives a reload byte-exact", async ({ page }) => {
@@ -193,9 +205,7 @@ for (const [name, at, expected] of [
     await waitSaved(page, id, "base");
     // The page clears its own mirror only after the write returns, which can be after the text is readable:
     // wait for that, or it would remove the entry written below.
-    await expect
-      .poll(() => page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id))
-      .toBeNull();
+    await expect.poll(() => pendingOf(page, id)).toBeNull();
     await settle(page, id); // the reload must not end the edit session after the entry below is written
     const full = await stored(page, id);
     const text = full.slice(0, full.length - "base".length) + expected;
@@ -224,9 +234,7 @@ for (const [name, at, expected] of [
     }
     await expect(page.getByTestId("banner-recovery")).toBeVisible(recovery);
     expect(await page.evaluate(() => localStorage.length)).toBeLessThan(99);
-    expect(
-      await page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id),
-    ).toBeNull();
+    expect(await pendingOf(page, id)).toBeNull();
   });
 }
 
@@ -372,8 +380,7 @@ test("a note purged while open stops saving, keeps its text and offers a new not
   // The old behaviour retried every 5 s and showed "could not be saved": wait past one retry period.
   await page.waitForTimeout(6000);
   await expect(page.getByTestId("banner-save-failed")).toHaveCount(0);
-  const pendingKey = `postapad:pending:${id}`;
-  expect(await page.evaluate((k) => localStorage.getItem(k), pendingKey)).toContain("baseX");
+  expect(await pendingOf(page, id)).toContain("baseX");
   await page.getByTestId("missing-save-as-note").dblclick(); // a double click makes one note
   await expect(page.getByTestId("banner-missing-saved")).toBeVisible();
   await expect.poll(async () => (await ids(page)).length).toBe(1);
@@ -382,7 +389,7 @@ test("a note purged while open stops saving, keeps its text and offers a new not
   const copy = (await ids(page))[0]!;
   expect(copy).not.toBe(id);
   expect(body(await stored(page, copy))).toBe("baseX");
-  expect(await page.evaluate((k) => localStorage.getItem(k), pendingKey)).toBeNull();
+  expect(await pendingOf(page, id)).toBeNull();
 });
 
 test("text of a note purged while open, not saved before the page closed, becomes a new note at the next start", async ({
@@ -413,5 +420,5 @@ test("text of a note purged while open, not saved before the page closed, become
   const copy = (await ids(page))[0]!;
   expect(copy).not.toBe(id); // the purged id is not brought back
   expect(body(await stored(page, copy))).toBe("baseY");
-  expect(await page.evaluate((i) => localStorage.getItem(`postapad:pending:${i}`), id)).toBeNull();
+  expect(await pendingOf(page, id)).toBeNull();
 });

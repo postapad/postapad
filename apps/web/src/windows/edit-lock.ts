@@ -4,14 +4,21 @@
 //
 // Take over (the editing right of a note moves to the asking window):
 //   1. The requester sends "release" on the windows channel and the TakeoverPolicy decides how to go on.
-//   2. The holder makes its editor read-only, writes what it still holds, answers "released" and gives the lock up.
-//      A write still in flight is answered with "busy" first; the requester then waits (bounded) for the end.
-//   3. The requester takes the lock (the caller then reads the latest saved text before it allows edits).
+//   2. The holder answers "busy" at once when it has anything to finish (a write, unsaved text, an IME composition),
+//      lets an open composition end, makes its editor read-only and writes what it still holds. Only when that
+//      write is stored does it answer "released"; a write that failed (storage error, conflict, note gone) is
+//      answered with "failed" and the holder keeps the note.
+//   3. After "released" the holder still holds the lock (read-only) until the requester takes it with a steal. If the
+//      requester gives up ("release-cancel") or its page goes away (its writer lock frees), the holder edits again:
+//      the note is never left without an editor.
 //   If the holder stays silent (frozen, throttled in the background) the local policy steals the lock; the old
-//   holder's request then rejects with AbortError, it turns read-only and its unsaved text stays in the pending
-//   mirror, so a later write is judged by the rev checks of storage and can never replace the newer text.
-//   If the holder is busy and does not finish in time, or the take over cannot be done safely, nothing is forced:
-//   the result names the reason and the other window is asked to come to the front.
+//   holder's request then rejects with AbortError, it turns read-only and its unsaved text stays in its own entry of
+//   the pending mirror, so a later write is judged by the rev checks of storage and can never replace the newer text.
+//   If the holder is busy and does not finish in time, or cannot write, nothing is forced: the result names the
+//   reason and the holder is asked to come to the front.
+//
+// When the holder lets a note go, the lock is taken by a window in the front: a window that waits for the note claims
+// it when the lock frees only if it has the focus, else the next time it comes to the front.
 import type { ReleaseStatus, WindowsMessage } from "./route";
 
 export type LockState =
@@ -42,8 +49,8 @@ export type TakeoverOutcome =
 
 /**
  * How a take over is negotiated with the holder.
- *   local (this device): forced. The holder gets a very short window to write its text; whether or not it answers,
- *     the lock is taken. Only a holder that says it is busy saving is waited for, up to a bound.
+ *   local (this device): forced. The holder gets a very short window to answer; whether or not it answers, the lock
+ *     is taken. Only a holder that says it is busy saving is waited for, up to a bound.
  *   remote (another person's device, the sharing feature, not built): the holder is asked to accept or decline and
  *     editing moves only after it accepts; a decline leaves the requester read-only with a short notice
  *     (`{ go: false, reason: "declined" }`). Only a policy of that kind has to be added; nothing else changes.
@@ -52,8 +59,19 @@ export interface TakeoverPolicy {
   negotiate(io: TakeoverIo): Promise<TakeoverOutcome>;
 }
 
-export const LOCAL_SILENT_MS = 300;
-export const LOCAL_BUSY_MS = 1500;
+/**
+ * The timings of a local take over, all in one place. They decide only how long the requester waits, never the order
+ * of writes (that is the lock and the rev checks): a holder that does not answer at all within the silent window is
+ * overruled, one that answers "busy" is waited for up to the busy bound and then left alone.
+ */
+export const HANDOVER_TIMING = {
+  /** A holder that does not answer within this is taken from (frozen or throttled page). */
+  silentMs: 300,
+  /** How long a holder that answered "busy" may take to finish its write. */
+  busyMs: 1500,
+} as const;
+export const LOCAL_SILENT_MS = HANDOVER_TIMING.silentMs;
+export const LOCAL_BUSY_MS = HANDOVER_TIMING.busyMs;
 
 export function localPolicy(silentMs = LOCAL_SILENT_MS, busyMs = LOCAL_BUSY_MS): TakeoverPolicy {
   return {
@@ -71,28 +89,59 @@ export function localPolicy(silentMs = LOCAL_SILENT_MS, busyMs = LOCAL_BUSY_MS):
   };
 }
 
-/** What a window registers so it can hand a note over: write now; `busy` when a write is in flight. */
-export type YieldHook = (noteId: string) => { busy: boolean; done: Promise<void> } | null;
+/** How a window hands a note over (one per editor that shows the note). */
+export interface YieldJob {
+  /** Something must still be finished (a write running, unsaved text, an IME composition): the requester waits. */
+  busy: boolean;
+  /** Settles once the text is final (an IME composition is committed, never cut off). Nothing is written yet. */
+  settle(): Promise<void>;
+  /** Writes what is held (the editor is read-only by then); rejects when it could not be stored. */
+  write(): Promise<void>;
+}
+/** What a window registers so it can hand a note over; null when it does not show that note. */
+export type YieldHook = (noteId: string) => YieldJob | null;
 
 export interface EditLockDeps {
   locks: LockManager | undefined;
   lockName(noteId: string): string;
   /** Unique per page load. */
   ownId: string;
+  /** The Web Lock a page with id `ownId` holds while it lives (see storage/writer-liveness.ts). */
+  writerLockName?(ownId: string): string;
   send(msg: WindowsMessage): void;
   listen(fn: (m: WindowsMessage) => void): () => void;
   policy: TakeoverPolicy;
   /** Brings this window to the front (focus request from another window). */
   focusSelf(): void;
+  /** This window is in the front (default: always). */
+  hasFocus?(): boolean;
+  /** Calls `fn` whenever this window comes to the front. Returns the unsubscribe function. */
+  onFront?(fn: () => void): () => void;
+}
+
+/** This window answered a release request and is handing the note to `to`. */
+interface Yielding {
+  to: string;
+  /** "released" was sent: a steal by `to` is the agreed handover, not a loss. */
+  replied: boolean;
+  /** The requester gave up (or its page went away) while this window was still writing. */
+  cancelled: boolean;
+  /** Ends the wait for the requester's page to go away. */
+  stop: AbortController;
 }
 
 interface Entry {
   id: string;
   refs: number;
   state: LockState;
+  /** Every claim of it was released: a grant that arrives now is given back at once. */
+  dead: boolean;
   /** Resolves the promise the lock callback returned: gives the lock up. */
   drop: (() => void) | null;
   watch: AbortController | null;
+  /** The lock freed while this window was in the background: it claims the note when it comes to the front. */
+  idle: boolean;
+  yielding: Yielding | null;
   taking: Promise<TakeoverResult> | null;
   ready: Promise<LockState>;
 }
@@ -106,6 +155,7 @@ export interface Claim {
 }
 
 const isAbort = (e: unknown): boolean => (e as { name?: string } | null)?.name === "AbortError";
+const NOT_FREE = Symbol("not free");
 
 export class EditLocks {
   private readonly entries = new Map<string, Entry>();
@@ -121,13 +171,14 @@ export class EditLocks {
 
   constructor(private readonly deps: EditLockDeps) {
     deps.listen((m) => this.onMessage(m));
+    deps.onFront?.(() => this.onFront());
   }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => void this.listeners.delete(fn);
   }
-  /** Called when this window lost a note's lock without answering a request (it was stolen). */
+  /** Called when this window lost a note's lock without handing it over (it was stolen). */
   onLost(fn: (id: string) => void): () => void {
     this.lostListeners.add(fn);
     return () => void this.lostListeners.delete(fn);
@@ -142,11 +193,25 @@ export class EditLocks {
   }
   /** This window holds the note's lock. */
   holds = (noteId: string): boolean => this.state(noteId) === "held";
+  /** This window holds the note and none of its editors has unsaved text, a write or a composition for it. */
+  holdsUnchanged(noteId: string): boolean {
+    const id = noteId.toUpperCase();
+    return this.holds(id) && ![...this.hooks].some((h) => h(id)?.busy === true);
+  }
 
   private setState(e: Entry, s: LockState): void {
     if (e.state === s) return;
     e.state = s;
     this.listeners.forEach((fn) => fn());
+  }
+
+  /** Read through a call: the field changes across awaits. */
+  private watching(e: Entry): boolean {
+    return e.watch !== null;
+  }
+
+  private live(e: Entry): boolean {
+    return !e.dead && this.entries.get(e.id) === e;
   }
 
   claim(noteId: string): Claim {
@@ -166,7 +231,11 @@ export class EditLocks {
         if (done) return;
         done = true;
         if (--entry.refs > 0) return;
+        // Dead first: a request still queued for it gives the lock back as soon as it is granted.
+        entry.dead = true;
         entry.watch?.abort();
+        entry.watch = null;
+        entry.yielding?.stop.abort();
         entry.drop?.();
         if (this.entries.get(id) === entry) this.entries.delete(id);
         entry.state = "none";
@@ -180,8 +249,11 @@ export class EditLocks {
       id,
       refs: 0,
       state: "trying",
+      dead: false,
       drop: null,
       watch: null,
+      idle: false,
+      yielding: null,
       taking: null,
       ready: Promise.resolve("trying"),
     };
@@ -191,7 +263,7 @@ export class EditLocks {
       return e;
     }
     e.ready = this.tryFree(e).then((got) => {
-      if (!got) this.watchFree(e);
+      if (!got && this.live(e)) this.watchFree(e);
       return e.state;
     });
     return e;
@@ -218,6 +290,11 @@ export class EditLocks {
           first(false);
           return undefined;
         }
+        // Granted after every claim was released (fast note switching, a closed window): give it back at once.
+        if (!this.live(e)) {
+          first(false);
+          return undefined;
+        }
         mine = true;
         return new Promise<void>((release) => {
           e.drop = () => {
@@ -229,36 +306,61 @@ export class EditLocks {
         });
       })
       .catch((err: unknown) => {
-        if (mine && isAbort(err) && this.entries.get(e.id) === e && e.state === "held") {
-          // Stolen by another window: read-only now, unsaved text stays with the page (pending mirror).
-          e.drop = null;
-          this.setState(e, "moved");
-          this.lostListeners.forEach((fn) => fn(e.id));
-          this.watchFree(e); // waits behind the window that took the lock; read-only until then
-        } else if (!mine) first(false);
+        if (mine && isAbort(err) && this.live(e) && e.drop) this.onStolen(e);
+        else if (!mine) first(false);
       });
   }
 
-  /** Waits (in the background) for the lock to be free, then takes it. */
+  /** The lock was taken from this window (a steal). */
+  private onStolen(e: Entry): void {
+    e.drop = null;
+    const y = e.yielding;
+    e.yielding = null;
+    y?.stop.abort();
+    this.setState(e, "moved");
+    // After "released" this is the agreed handover; otherwise the note was taken without one: unsaved text stays
+    // with this page (its own mirror entry), and the editors are told.
+    if (!y?.replied) this.lostListeners.forEach((fn) => fn(e.id));
+    this.watchFree(e); // waits behind the window that took the lock; read-only until then
+  }
+
+  /** Waits (in the background) for the lock to be free, then takes it if this window is in the front. */
   private watchFree(e: Entry): void {
+    if (!this.live(e)) return;
     if (e.state !== "moved") this.setState(e, "elsewhere");
     const locks = this.deps.locks;
     if (!locks) return;
     e.watch?.abort();
+    e.idle = false;
     const ac = new AbortController();
     e.watch = ac;
     locks
       .request(this.deps.lockName(e.id), { mode: "shared", signal: ac.signal }, () => undefined)
       .then(async () => {
-        if (ac.signal.aborted || this.entries.get(e.id) !== e || e.state === "held") return;
+        if (ac.signal.aborted || !this.live(e) || e.state === "held") return;
         e.watch = null;
-        if (!(await this.tryFree(e)) && this.entries.get(e.id) === e) this.watchFree(e);
+        // Only a window in the front takes the note: several windows waiting for it never race for it.
+        if (this.deps.hasFocus && !this.deps.hasFocus()) {
+          e.idle = true;
+          return;
+        }
+        if (!(await this.tryFree(e)) && this.live(e) && !this.watching(e)) this.watchFree(e);
       })
       .catch(() => {
         // Our own abort ends the wait; a take over (steal) breaks it too, and then the note is still held: wait again.
-        if (!ac.signal.aborted && this.entries.get(e.id) === e && e.state !== "held")
-          this.watchFree(e);
+        if (!ac.signal.aborted && this.live(e) && e.state !== "held") this.watchFree(e);
       });
+  }
+
+  /** This window came to the front: notes whose lock freed meanwhile are taken now. */
+  private onFront(): void {
+    for (const e of this.entries.values()) {
+      if (!e.idle || e.dead) continue;
+      e.idle = false;
+      void this.tryFree(e).then((got) => {
+        if (!got && this.live(e) && !e.watch) this.watchFree(e);
+      });
+    }
   }
 
   /** Gives the lock up without a request (the caller could not make the note safe to edit). */
@@ -267,6 +369,27 @@ export class EditLocks {
     if (e?.state !== "held") return;
     e.drop?.();
     this.setState(e, "moved");
+  }
+
+  /**
+   * Runs `fn` while no other window edits the note: at once when this window holds it, else while holding a free lock
+   * for the moment. A note another window edits is not touched (that window is asked to come to the front).
+   */
+  async whileEditable<T>(
+    noteId: string,
+    fn: () => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false }> {
+    const id = noteId.toUpperCase();
+    const locks = this.deps.locks;
+    if (!locks || this.state(id) === "held") return { ok: true, value: await fn() };
+    const r = await locks.request(this.deps.lockName(id), { ifAvailable: true }, async (lock) =>
+      lock ? { value: await fn() } : NOT_FREE,
+    );
+    if (r === NOT_FREE) {
+      this.deps.send({ type: "focus", noteId: id });
+      return { ok: false };
+    }
+    return { ok: true, value: (r as { value: T }).value };
   }
 
   // ---- the requesting side ----
@@ -284,11 +407,14 @@ export class EditLocks {
 
   private async doTakeOver(e: Entry): Promise<TakeoverResult> {
     await e.ready;
+    if (!this.live(e)) return { ok: false, reason: "unavailable" };
     if (e.state === "held") return { ok: true };
     // A lock that is free right now needs no negotiation.
     e.watch?.abort();
     e.watch = null;
+    e.idle = false;
     if (await this.tryFree(e)) return { ok: true };
+    if (!this.live(e)) return { ok: false, reason: "unavailable" };
     const set = this.replies.get(e.id) ?? new Set();
     this.replies.set(e.id, set);
     const mine: { fn: ((s: ReleaseStatus) => void) | null } = { fn: null };
@@ -315,20 +441,35 @@ export class EditLocks {
     } finally {
       if (mine.fn) set.delete(mine.fn);
     }
-    if (!outcome.go) return this.fail(e, outcome.reason);
+    const cancel = (): void =>
+      this.deps.send({ type: "release-cancel", noteId: e.id, from: this.deps.ownId });
+    if (!outcome.go) {
+      // The holder may still be writing for us: it keeps the note (and edits again) instead of letting it go.
+      cancel();
+      return this.fail(e, outcome.reason);
+    }
+    if (!this.live(e)) {
+      // Closed or switched away meanwhile: nothing is taken; the holder edits again.
+      cancel();
+      return { ok: false, reason: "unavailable" };
+    }
     const got = await new Promise<boolean>((resolve) => {
       // Also after a "released" answer: a window that waited for the lock in the background must not win it.
       this.requestHold(e, { steal: true }, resolve);
     });
-    if (!got) return this.fail(e, "race");
+    if (!got) {
+      // Released while the steal was granted: the lock was given back at once; the former holder takes it again.
+      cancel();
+      return this.live(e) ? this.fail(e, "race") : { ok: false, reason: "unavailable" };
+    }
     this.deps.send({ type: "taken", noteId: e.id, from: this.deps.ownId });
     return { ok: true };
   }
 
   private fail(e: Entry, reason: TakeoverFailure): TakeoverResult {
     this.deps.send({ type: "focus", noteId: e.id });
-    // A holder that was merely busy frees the lock later; the user retries (nothing is taken behind their back).
-    if (e.state === "elsewhere" && !e.watch && reason !== "busy") this.watchFree(e);
+    // The holder keeps the note: this window waits for it to be free (the user can also retry).
+    if ((e.state === "elsewhere" || e.state === "moved") && !e.watch) this.watchFree(e);
     return { ok: false, reason };
   }
 
@@ -336,38 +477,90 @@ export class EditLocks {
 
   private onMessage(m: WindowsMessage): void {
     if (m.type === "release") {
-      if (!this.deaf) void this.onRelease(m.noteId, m.from);
+      if (!this.deaf) void this.onRelease(m.noteId.toUpperCase(), m.from);
+    } else if (m.type === "release-cancel") {
+      const e = this.entries.get(m.noteId.toUpperCase());
+      if (e?.yielding?.to === m.from) this.cancelYield(e, e.yielding);
     } else if (m.type === "release-reply") {
-      if (m.to === this.deps.ownId) this.replies.get(m.noteId)?.forEach((fn) => fn(m.status));
+      if (m.to === this.deps.ownId)
+        this.replies.get(m.noteId.toUpperCase())?.forEach((fn) => fn(m.status));
     } else if (m.type === "taken") {
       // This window gave the note up (or lost it): once the new holder is done it takes the note back.
-      const e = this.entries.get(m.noteId);
-      if (e?.state === "moved" && !e.watch && m.from !== this.deps.ownId) this.watchFree(e);
+      const e = this.entries.get(m.noteId.toUpperCase());
+      if (e?.state === "moved" && !e.watch && !e.idle && m.from !== this.deps.ownId)
+        this.watchFree(e);
     } else if (m.type === "focus") {
-      if (this.state(m.noteId) === "held") this.deps.focusSelf();
+      // Also while handing over: a requester that gave up asks the window that keeps the note to come forward.
+      const e = this.entries.get(m.noteId.toUpperCase());
+      if (e && (e.state === "held" || e.yielding)) this.deps.focusSelf();
     }
+  }
+
+  /** The requester no longer takes the note: a holder that has not let it go edits again. */
+  private cancelYield(e: Entry, y: Yielding): void {
+    y.cancelled = true;
+    if (!y.replied) return; // still writing: onRelease ends it and keeps the note
+    if (e.yielding !== y) return;
+    e.yielding = null;
+    y.stop.abort();
+    if (this.live(e) && e.drop) this.setState(e, "held");
+  }
+
+  /** Ends the handover when the requester's page goes away before it took the note. */
+  private watchRequester(e: Entry, y: Yielding): void {
+    const locks = this.deps.locks;
+    const name = this.deps.writerLockName?.(y.to);
+    if (!locks || name === undefined) return;
+    locks
+      .request(name, { signal: y.stop.signal }, () => {
+        if (e.yielding === y) this.cancelYield(e, y);
+        return undefined;
+      })
+      .catch(() => undefined);
   }
 
   private async onRelease(noteId: string, from: string): Promise<void> {
     const e = this.entries.get(noteId);
-    if (e?.state !== "held" || from === this.deps.ownId) return;
+    if (from === this.deps.ownId || !e) return;
     const reply = (status: ReleaseStatus): void =>
       this.deps.send({ type: "release-reply", noteId, to: from, status });
-    // Read-only first: nothing more can be typed while the text is written.
-    this.setState(e, "moved");
-    const jobs = [...this.hooks].map((h) => h(noteId)).filter((j) => j !== null);
-    if (jobs.some((j) => j.busy)) reply("busy");
-    try {
-      await Promise.all(jobs.map((j) => j.done));
-    } catch (err) {
-      console.warn("could not write the note before handing it over", err);
-      if (this.entries.get(noteId) === e && (e.state as LockState) === "moved" && e.drop)
-        this.setState(e, "held");
-      reply("failed");
+    if (e.yielding) {
+      if (e.yielding.to !== from) reply("busy"); // handing over to another window already
       return;
     }
-    if (this.entries.get(noteId) !== e || !e.drop) return; // stolen meanwhile: nothing left to give up
-    e.drop();
+    if (e.state !== "held") return;
+    const y: Yielding = { to: from, replied: false, cancelled: false, stop: new AbortController() };
+    e.yielding = y;
+    this.watchRequester(e, y);
+    const jobs = [...this.hooks].map((h) => h(noteId)).filter((j) => j !== null);
+    if (jobs.some((j) => j.busy)) reply("busy");
+    let failed = false;
+    try {
+      // A composition in progress ends first (its text is never cut off), then nothing more can be typed.
+      await Promise.all(jobs.map((j) => j.settle()));
+      if (e.yielding === y && e.drop) this.setState(e, "moved");
+      await Promise.all(jobs.map((j) => j.write()));
+    } catch (err) {
+      console.warn("could not write the note before handing it over", err);
+      failed = true;
+    }
+    if (e.yielding !== y) return; // stolen or released meanwhile: nothing left to hand over
+    if (!this.live(e) || !e.drop) {
+      e.yielding = null;
+      y.stop.abort();
+      reply(failed ? "failed" : "released"); // the lock is free already (this window let the note go)
+      return;
+    }
+    if (failed || y.cancelled) {
+      // The text could not be stored, or the requester gave up: this window keeps the note and edits on.
+      e.yielding = null;
+      y.stop.abort();
+      this.setState(e, "held");
+      if (failed) reply("failed");
+      return;
+    }
+    // Stored. The lock stays here (read-only) until the requester takes it, gives up, or goes away.
+    y.replied = true;
     reply("released");
   }
 }

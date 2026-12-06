@@ -3,10 +3,23 @@
 //
 // Every tab may write once its notes are loaded. Which window edits which note is decided per note (see
 // windows/edit-lock.ts), never for the whole vault. The Web Lock `postapad:vault` only picks the one tab that does the
-// once-per-vault work: recovering what an earlier session left in the mirror (a live tab's mirror must not be
-// "recovered" by another tab) and the attachment sweep. When that tab goes away the next one takes the lock and recovers.
+// once-per-vault work: recovering what pages that are gone left in the pending mirror, and the attachment sweep.
+// Every page has its own mirror entries and a writer lock it holds while it lives (storage/writer-liveness.ts), so
+// recovery touches only entries of pages that are gone, takes the gone page's lock while it does (no other tab
+// recovers the same entries), and writes in place only while no window edits the note (else it saves a copy). That
+// makes recovery safe while other tabs edit, so they need not wait for it. The keeper also recovers the entries of a
+// page as soon as that page goes away. When the keeper goes away the next tab takes the lock and recovers.
 import { getBackend, refreshAccess, refreshNotes, setWriteCheck, startNotes } from "./store";
-import { readPending } from "../storage/save-scheduler";
+import { parsePendingKey, readPending, type WriterClaim } from "../storage/save-scheduler";
+import {
+  claimGoneWriter,
+  heldOnlyHere,
+  whenWriterGone,
+  WRITER_ID,
+} from "../storage/writer-liveness";
+import { editLocks } from "../windows/edit-lock-page";
+import { noteLockName } from "../windows/route";
+import { optionalGlobal } from "../optional-env";
 import { setBackendHooks } from "./backend";
 import { getPlatform } from "../platform";
 import { recoverNotes, type RecoveryResult } from "./recovery";
@@ -86,7 +99,42 @@ function acquireVaultLock(onLater: () => Promise<void>): Promise<boolean> {
   });
 }
 
-async function recover(): Promise<void> {
+/**
+ * Runs `write` while no window edits the note, else returns false (the text then becomes a copy, never written under
+ * another window's editor). In place when the note's edit lock is free (held for the write), or when this page holds
+ * it with nothing of its own for the note yet: at startup its editor is read-only until recovery is done; later it
+ * has typed nothing since it took the note (or is just taking it back), and it reads the recovered text when
+ * recovery refreshes the note. Each attempt is decided by the lock manager's state, never by a timer.
+ */
+async function whileFree(noteId: string, write: () => Promise<void>): Promise<boolean> {
+  const locks = (optionalGlobal.navigator as { locks?: LockManager } | undefined)?.locks;
+  const unchangedHere = (): boolean =>
+    !editLocks().holds(noteId) || !state.writable || editLocks().holdsUnchanged(noteId);
+  if (!locks || (editLocks().holds(noteId) && unchangedHere())) {
+    await write();
+    return true;
+  }
+  const name = noteLockName(noteId);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const done = await locks.request(name, { ifAvailable: true }, async (lock) => {
+      if (!lock) return false;
+      await write();
+      return true;
+    });
+    if (done) return true;
+    if (await heldOnlyHere(name)) {
+      // This page holds it or is taking it back (a page that went away left it free a moment ago).
+      if (!unchangedHere()) return false;
+      await write();
+      return true;
+    }
+    if ((await locks.query()).held?.some((h) => h.name === name)) return false; // another window edits it
+    // Freed between the two looks: ask again.
+  }
+  return false;
+}
+
+async function recover(claim: WriterClaim = claimGoneWriter): Promise<void> {
   // Only into storage that keeps what it is given: recovering into the in-memory fallback would take the text out
   // of the mirror and lose it when the tab closes. The entries wait for a start with working storage.
   const b = getBackend();
@@ -95,13 +143,37 @@ async function recover(): Promise<void> {
   // (no change event reaches this tab for it), so every such note is read again once recovery is done.
   const ids = readPending().map((e) => e.id);
   try {
-    const r = await recoverNotes(b);
+    const r = await recoverNotes(b, undefined, { claim, whileFree });
     if (r.restored + r.copies + r.failed > 0) set({ recovery: r });
+    r.live.forEach(watchWriter);
   } catch (err) {
     console.warn("recovery failed", err);
   } finally {
     if (ids.length > 0) await refreshNotes(ids).catch(() => undefined);
   }
+}
+
+/** Pages whose end the keeper waits for, to recover their entries then. */
+const watched = new Set<string>();
+function watchWriter(writer: string): void {
+  if (watched.has(writer) || writer === WRITER_ID) return;
+  watched.add(writer);
+  // Holding the gone page's lock while recovering: only its entries, and no other tab does the same.
+  void whenWriterGone(writer, () =>
+    recover(async (w, run) => {
+      if (w !== writer) return false;
+      await run();
+      return true;
+    }),
+  ).finally(() => watched.delete(writer));
+}
+
+/** The keeper follows new mirror entries of other pages (written after its own recovery). */
+function followMirror(): void {
+  optionalGlobal.addEventListener?.("storage", (ev: StorageEvent) => {
+    const k = ev.key === null ? null : parsePendingKey(ev.key);
+    if (k?.writer !== undefined && ev.newValue !== null) watchWriter(k.writer);
+  });
 }
 
 /** Lock holder: load, recover, then allow writes (nothing can write while recovery decides). */
@@ -111,6 +183,7 @@ async function becomeWriter(): Promise<void> {
   if (newerDatabase) return;
   await recover();
   set({ writable: true, keeper: true });
+  followMirror();
 }
 
 /** A tab that waited for the vault lock got it: it does the recovery and the other once-per-vault work now. */
@@ -118,6 +191,7 @@ async function becomeKeeper(): Promise<void> {
   if (newerDatabase) return;
   await recover();
   set({ writable: true, keeper: true });
+  followMirror();
 }
 
 function installHooks(): void {

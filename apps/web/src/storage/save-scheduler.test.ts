@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setMirrorScope } from "./mirror-scope";
 import {
   PENDING_PREFIX,
+  pendingKey,
   pendingPrefix,
   SaveScheduler,
   readPending,
@@ -311,5 +312,72 @@ describe("pending mirror per vault (desktop)", () => {
 
     setMirrorScope("vault-a");
     expect(readPending(storage).map((e) => e.text)).toEqual(["typed in A"]);
+  });
+});
+
+describe("pending mirror per writer (several windows edit)", () => {
+  const A = "0a0a0a0a-page-a";
+  const B = "0b0b0b0b-page-b";
+  it("each page writes and removes only its own entry of a note", async () => {
+    {
+      const storage = new FakeStorage();
+      let finishA: () => void = () => undefined;
+      const a = new SaveScheduler({
+        write: () => new Promise<void>((r) => (finishA = r)),
+        storage,
+        writer: A,
+      });
+      const b = new SaveScheduler({
+        write: () => new Promise(() => undefined),
+        storage,
+        writer: B,
+      });
+      a.schedule(ID, "typed in A");
+      const flushing = a.flush(ID); // A's write is slow (frozen page)
+      b.schedule(ID, "typed in B after the take over");
+      expect(storage.getItem(pendingKey(ID, A))).toContain("typed in A");
+      expect(storage.getItem(pendingKey(ID, B))).toContain("typed in B");
+      for (let i = 0; i < 5; i++) await Promise.resolve(); // A's write has started
+      finishA(); // A's late write lands: only its own entry goes
+      await flushing;
+      expect(storage.getItem(pendingKey(ID, A))).toBeNull();
+      expect(storage.getItem(pendingKey(ID, B))).toContain("typed in B");
+      a.dispose();
+      b.dispose();
+    }
+  });
+
+  it("recovery takes only entries of pages that are gone, each once, and leaves live pages alone", async () => {
+    const storage = new FakeStorage();
+    storage.setItem(pendingKey(ID, A), JSON.stringify({ text: "of the gone page", at: 1 }));
+    storage.setItem(pendingKey(ID, B), JSON.stringify({ text: "of the live page", at: 2 }));
+    const gone = new Set([A]);
+    const busy = new Set<string>();
+    // Like the writer lock: only one tab can hold a gone page's lock at a time.
+    const claim = async (w: string, run: () => Promise<void>) => {
+      if (!gone.has(w) || busy.has(w)) return false;
+      busy.add(w);
+      try {
+        await run();
+      } finally {
+        busy.delete(w);
+      }
+      return true;
+    };
+    const seen: string[] = [];
+    const write = async (e: { text: string }) => {
+      await Promise.resolve();
+      seen.push(e.text);
+    };
+    // Two tabs recover at the same time: the gone page's text is written once.
+    const [r1, r2] = await Promise.all([
+      recoverPending(write, storage, claim),
+      recoverPending(write, storage, claim),
+    ]);
+    expect(seen).toEqual(["of the gone page"]);
+    expect(storage.getItem(pendingKey(ID, A))).toBeNull();
+    expect(storage.getItem(pendingKey(ID, B))).toContain("of the live page");
+    expect(r1.live).toContain(B);
+    expect([...r1.live, ...r2.live].filter((w) => w === A).length).toBe(1);
   });
 });

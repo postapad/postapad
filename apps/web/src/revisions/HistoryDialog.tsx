@@ -221,6 +221,14 @@ export function HistoryDialog() {
           ),
           warn: true,
         };
+      case "elsewhere":
+        return {
+          text: t(
+            "history.error.elsewhere",
+            "This note is being edited in another window. Take over editing first, then restore.",
+          ),
+          warn: true,
+        };
       case "read-only":
         return {
           text: t("history.error.readOnly", "History cannot be changed in this tab right now."),

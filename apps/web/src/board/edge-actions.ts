@@ -8,6 +8,7 @@ import { splitForEditor } from "../editor/note-split";
 import { resolveLink } from "../notes/backlinks";
 import { canWrite, flushPending, getEntry, readNote, saveText } from "../notes/store";
 import { appendNoteLink, connectionLink, linksTo, removeNoteLinks, type Edge } from "./edges";
+import { editLocks } from "../windows/edit-lock-page";
 
 /** The note a link points at: an id link names it, a title link must match exactly one note outside the Trash. */
 export function resolveEdgeTarget(target: NoteLinkTarget): string | null {
@@ -16,7 +17,16 @@ export function resolveEdgeTarget(target: NoteLinkTarget): string | null {
   return found.state === "ok" ? (found.keys[0] ?? null) : null;
 }
 
-export type EdgeFailure = "readonly" | "unsupported" | "changed" | "failed";
+export type EdgeFailure = "readonly" | "elsewhere" | "unsupported" | "changed" | "failed";
+
+/** Runs a change of note `id` only while no other window edits it (see edit-lock.ts). */
+async function unlessElsewhere<T>(
+  id: string,
+  fn: () => Promise<T>,
+): Promise<T | { status: "elsewhere" }> {
+  const r = await editLocks().whileEditable(id, fn);
+  return r.ok ? r.value : { status: "elsewhere" };
+}
 export type ConnectOutcome =
   | { status: "linked"; undo: () => Promise<boolean> }
   | { status: "exists" }
@@ -32,6 +42,11 @@ const stamp = (text: string, now: () => Date): string => {
 
 /** Puts the note back as it was, if nobody changed it since the write that produced `rev`. */
 async function undoWrite(id: string, before: string, rev: string): Promise<boolean> {
+  const r = await unlessElsewhere(id, () => undoNow(id, before, rev));
+  return r === true;
+}
+
+async function undoNow(id: string, before: string, rev: string): Promise<boolean> {
   try {
     await flushPending(id);
     const rec = await readNote(id);
@@ -56,6 +71,14 @@ export async function connectNotes(
   sourceId: string,
   targetId: string,
   now: () => Date = () => new Date(),
+): Promise<ConnectOutcome> {
+  return unlessElsewhere(sourceId, () => connectNow(sourceId, targetId, now));
+}
+
+async function connectNow(
+  sourceId: string,
+  targetId: string,
+  now: () => Date,
 ): Promise<ConnectOutcome> {
   try {
     const rec = await writable(sourceId);
@@ -111,6 +134,10 @@ export async function applyDisconnect(
   plan: DisconnectPlan,
   now: () => Date = () => new Date(),
 ): Promise<DisconnectOutcome> {
+  return unlessElsewhere(plan.source, () => disconnectNow(plan, now));
+}
+
+async function disconnectNow(plan: DisconnectPlan, now: () => Date): Promise<DisconnectOutcome> {
   try {
     const rec = await writable(plan.source);
     if (!rec) return { status: "readonly" };

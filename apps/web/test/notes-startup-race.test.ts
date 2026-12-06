@@ -123,7 +123,7 @@ describe("startup recovery and a write that lands late", () => {
     );
     await b.write(n.id, first, { expectedRev: n.rev });
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 1, copies: 0, failed: 0 });
+    expect(r).toEqual({ restored: 1, copies: 0, failed: 0, live: [] });
     expect(await b.list()).toHaveLength(1);
     expect((await b.read(n.id)).text).toBe(longer);
     expect(s.length).toBe(0);
@@ -143,7 +143,7 @@ describe("startup recovery and a write that lands late", () => {
       await b.write(n.id, first, { expectedRev: n.rev }); // lands between recovery's read and its write
     };
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 1, copies: 0, failed: 0 });
+    expect(r).toEqual({ restored: 1, copies: 0, failed: 0, live: [] });
     expect(await b.list()).toHaveLength(1);
     expect((await b.read(n.id)).text).toBe(longer);
   });
@@ -163,7 +163,7 @@ describe("startup recovery and a write that lands late", () => {
       // "first", but in the trash: never written in place either.
       if (stored === "first") await b.trash(n.id, { expectedRev: w.rev });
       const r = await recoverNotes(b, s);
-      expect(r).toEqual({ restored: 0, copies: 1, failed: 0 });
+      expect(r).toEqual({ restored: 0, copies: 1, failed: 0, live: [] });
       expect((await b.read(n.id)).text).toBe(n.text.replace("old", stored));
       // The original keeps the stored text; the pending text is a new note next to it.
       expect(await b.list()).toHaveLength(stored === "first" ? 1 : 2);
@@ -202,7 +202,7 @@ describe("startup recovery and a write that lands late", () => {
     expect(written).toEqual([first]);
     expect((await b.read(n.id)).rev).not.toBe(n.rev);
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 1, copies: 0, failed: 0 });
+    expect(r).toEqual({ restored: 1, copies: 0, failed: 0, live: [] });
     expect(await b.list()).toHaveLength(1);
     expect((await b.read(n.id)).text).toBe(longer);
     expect(s.length).toBe(0);

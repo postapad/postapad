@@ -33,6 +33,7 @@ import {
 } from "@postapad/core";
 import { copyLabels, parseUnmergedList, previewMerge, type UnmergedCopy } from "./unmerged";
 import { scopedKey } from "../storage/mirror-scope";
+import { claimGoneWriter, WRITER_ID, WRITER_ID_PATTERN } from "../storage/writer-liveness";
 
 /** A label definition as the app shows it. `slot` is the resolved hotkey slot (1..9) or null. */
 export interface LabelView extends LabelDef {
@@ -149,6 +150,33 @@ function enqueue<T>(job: () => Promise<T>): Promise<T> {
 /** Unscoped key (the browser); the desktop app adds the vault id, see `pendingLabelsKey()`. */
 export const PENDING_LABELS_KEY = names().pendingLabels;
 export const pendingLabelsKey = (): string => scopedKey(PENDING_LABELS_KEY);
+/** The copy of page `writer` (every page has its own, so two windows editing labels never touch each other's). */
+const writerLabelsKey = (writer: string): string => scopedKey(`${PENDING_LABELS_KEY}:w-${writer}`);
+/** This page's own copy. */
+export const ownPendingLabelsKey = (): string => writerLabelsKey(WRITER_ID);
+
+/** Every copy of the current vault: the key of a page (with its writer id) or a key without one. */
+function labelMirrorKeys(): { key: string; writer?: string }[] {
+  const out: { key: string; writer?: string }[] = [];
+  try {
+    const ls = optionalGlobal.localStorage;
+    if (!ls) return out;
+    const head = `${PENDING_LABELS_KEY}:w-`;
+    for (let i = 0; i < ls.length; i++) {
+      const key = ls.key(i);
+      if (key === null) continue;
+      if (key === pendingLabelsKey()) out.push({ key });
+      else if (key.startsWith(head)) {
+        const writer = key.slice(head.length).split(":")[0] ?? "";
+        if (WRITER_ID_PATTERN.test(writer) && writerLabelsKey(writer) === key)
+          out.push({ key, writer });
+      }
+    }
+  } catch {
+    // Blocked storage: nothing to recover.
+  }
+  return out;
+}
 /**
  * Copies that could not be written in place (the stored file changed since), as a JSON list, oldest first. Kept,
  * never dropped: a later one is added, never written over an earlier one.
@@ -194,7 +222,7 @@ function lsRemove(key: string): void {
 function mirror(items: readonly Item[]): void {
   const text = writeLabelsFile(file.text, fileLabels(items).labels);
   const value: PendingLabels = { text, base: file.rev, at: Date.now() };
-  lsSet(pendingLabelsKey(), JSON.stringify(value));
+  lsSet(ownPendingLabelsKey(), JSON.stringify(value));
 }
 
 function asPending(v: unknown): PendingLabels | null {
@@ -204,8 +232,8 @@ function asPending(v: unknown): PendingLabels | null {
   return { text: o.text, base: o.base, at: typeof o.at === "number" ? o.at : 0 };
 }
 
-function readMirror(): PendingLabels | null {
-  const raw = lsGet(pendingLabelsKey());
+function readMirror(key = ownPendingLabelsKey()): PendingLabels | null {
+  const raw = lsGet(key);
   if (raw === null) return null;
   try {
     return asPending(JSON.parse(raw));
@@ -304,7 +332,7 @@ export async function saveUnmergedAsNote(text: string): Promise<boolean> {
 /** Moves the pending copy into the unmerged list (it stays where it is if that fails). */
 function moveMirrorToUnmerged(): void {
   const m = readMirror();
-  if (m !== null && keepUnmerged(m)) lsRemove(pendingLabelsKey());
+  if (m !== null && keepUnmerged(m)) lsRemove(ownPendingLabelsKey());
 }
 
 /**
@@ -315,7 +343,12 @@ function moveMirrorToUnmerged(): void {
  */
 async function recoverPendingLabels(b: StorageBackend): Promise<void> {
   if (pending !== null || !mayWrite()) return; // this session's own edit is on its way / not the writer
-  await restoreMirror(b);
+  for (const { key, writer } of labelMirrorKeys()) {
+    if (writer === WRITER_ID) continue; // this page's own copy: its own write settles it
+    // Only the copy of a page that is gone, while holding its lock (no other tab restores the same copy).
+    if (writer === undefined) await restoreMirror(b, key);
+    else await claimGoneWriter(writer, () => restoreMirror(b, key));
+  }
 }
 
 /** Shows `rec` (the stored file, null: none) unless it is what this tab already has. */
@@ -325,15 +358,15 @@ function showStored(rec: VaultFileRecord | null): void {
   applyFile(rec?.text ?? null, rec?.rev ?? null);
 }
 
-async function restoreMirror(b: StorageBackend): Promise<void> {
-  const m = readMirror();
+async function restoreMirror(b: StorageBackend, key = ownPendingLabelsKey()): Promise<void> {
+  const m = readMirror(key);
   if (m === null) return;
   try {
     let rec = await readFile(b);
     if (rec?.text !== m.text && (rec?.rev ?? null) === m.base) {
       try {
         const w = await b.writeVaultFile(LABELS_FILE_NAME, m.text, { expectedRev: m.base });
-        lsRemove(pendingLabelsKey());
+        lsRemove(key);
         showStored(w);
         return;
       } catch (err) {
@@ -345,10 +378,10 @@ async function restoreMirror(b: StorageBackend): Promise<void> {
     // this tab loaded, and no change event reaches this tab for it.
     showStored(rec);
     if (rec?.text === m.text) {
-      lsRemove(pendingLabelsKey());
+      lsRemove(key);
       return;
     }
-    if (keepUnmerged(m)) lsRemove(pendingLabelsKey());
+    if (keepUnmerged(m)) lsRemove(key);
     console.warn(
       "label definitions saved before the page closed were not restored: the file changed",
     );
@@ -573,7 +606,7 @@ async function commit(b: StorageBackend, items: readonly Item[], gen: number): P
   const ok = await writeVault(b, items, gen);
   if (pending?.items === items) {
     pending = null;
-    if (ok) lsRemove(pendingLabelsKey());
+    if (ok) lsRemove(ownPendingLabelsKey());
     else moveMirrorToUnmerged();
   } else if (ok && pending) {
     mirror(pending.items); // newer text waits: based on the rev just written

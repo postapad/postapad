@@ -710,11 +710,16 @@ export function BoardPane() {
       showToast(t("board.alreadyLinked", "These notes are already linked."), undefined, 3000);
     } else {
       showToast(
-        r.status === "readonly"
-          ? t("board.link.readonly", "That note cannot be changed now.")
-          : r.status === "unsupported"
-            ? t("board.link.unsupported", "A link cannot be added at the end of that note.")
-            : t("board.link.failed", "The link could not be added. Nothing was changed."),
+        r.status === "elsewhere"
+          ? t(
+              "board.link.elsewhere",
+              "That note is being edited in another window. Take over editing there first.",
+            )
+          : r.status === "readonly"
+            ? t("board.link.readonly", "That note cannot be changed now.")
+            : r.status === "unsupported"
+              ? t("board.link.unsupported", "A link cannot be added at the end of that note.")
+              : t("board.link.failed", "The link could not be added. Nothing was changed."),
         undefined,
         5000,
       );
@@ -760,7 +765,12 @@ export function BoardPane() {
       showToast(
         r.status === "changed"
           ? t("board.unlink.changed", "The note changed, so nothing was removed. Try again.")
-          : t("board.link.readonly", "That note cannot be changed now."),
+          : r.status === "elsewhere"
+            ? t(
+                "board.link.elsewhere",
+                "That note is being edited in another window. Take over editing there first.",
+              )
+            : t("board.link.readonly", "That note cannot be changed now."),
         undefined,
         5000,
       );

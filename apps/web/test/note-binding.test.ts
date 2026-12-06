@@ -85,7 +85,7 @@ describe("recoverNotes", () => {
     // An "older" timestamp does not matter: the rev says nothing was stored since.
     pend(s, n.id, n.text.replace("old", "새 text\r\n"), n.modifiedAt - 1000, n.rev);
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 1, copies: 0, failed: 0 });
+    expect(r).toEqual({ restored: 1, copies: 0, failed: 0, live: [] });
     expect((await b.read(n.id)).text).toBe(n.text.replace("old", "새 text\r\n"));
     expect(s.length).toBe(0);
   });
@@ -99,7 +99,7 @@ describe("recoverNotes", () => {
     // A "newer" timestamp (clock skew, another device) must not let it overwrite.
     pend(s, n.id, n.text.replace("old", "mine"), Date.now() + 3_600_000, n.rev);
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 0, copies: 1, failed: 0 });
+    expect(r).toEqual({ restored: 0, copies: 1, failed: 0, live: [] });
     expect((await b.read(n.id)).text).toBe(n.text.replace("old", "newer stored")); // untouched
     const all = await b.list();
     expect(all).toHaveLength(2);
@@ -117,7 +117,7 @@ describe("recoverNotes", () => {
     expect(w.rev).not.toBe(n.rev);
     pend(s, n.id, n.text, Date.now(), n.rev);
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 0, copies: 0, failed: 0 });
+    expect(r).toEqual({ restored: 0, copies: 0, failed: 0, live: [] });
     expect(await b.list()).toHaveLength(1);
     expect((await b.read(n.id)).text).toBe(stamped);
     expect(s.length).toBe(0);
@@ -145,7 +145,7 @@ describe("recoverNotes", () => {
     await b.purge(n.id);
     pend(s, n.id, n.text.replace("base", "lost edit"), Date.now(), n.rev);
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 0, copies: 1, failed: 0 });
+    expect(r).toEqual({ restored: 0, copies: 1, failed: 0, live: [] });
     await expect(b.read(n.id)).rejects.toMatchObject({ code: "not-found" });
     const all = await b.list();
     expect(all).toHaveLength(1);
@@ -176,7 +176,7 @@ describe("recoverNotes without a base rev", () => {
     const n = await seed(b, "old");
     pend(s, n.id, n.text.replace("old", "mine"), Date.now() + 1000);
     const r = await recoverNotes(b, s);
-    expect(r).toEqual({ restored: 0, copies: 1, failed: 0 });
+    expect(r).toEqual({ restored: 0, copies: 1, failed: 0, live: [] });
     expect((await b.read(n.id)).text).toBe(n.text);
   });
 });

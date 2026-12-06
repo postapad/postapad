@@ -1,11 +1,13 @@
 // Debounced note saving with a synchronous safety net.
 //
 // `schedule(id, text)` remembers the latest text, mirrors it into localStorage
-// (`postapad:pending:<id>`) in the same synchronous step, and writes it to storage
+// (`postapad:pending:<writer>:<id>`, one entry per page and note, see writer-liveness.ts) in the same synchronous
+// step, and writes it to storage
 // 500 ms after the last change. A flush (visibility hidden, pagehide, or called by the
 // app) writes immediately. The mirror is removed only after the write succeeded, so a
 // tab that dies between keystroke and write leaves the text behind; `recoverPending`
-// writes it on the next start. Pending text is never silently dropped.
+// writes it once that page is gone. Pending text is never silently dropped. A page only ever writes and removes
+// its own entries, so two windows that edit the same note one after the other never touch each other's text.
 //
 // Pure of DOM types: storage, timers and page events are injected (and default to the
 // browser globals).
@@ -46,6 +48,21 @@ export interface PendingEntry {
    * write `text` over it in place (revs are opaque, so the rev that write produces cannot be recorded ahead).
    */
   readonly writing?: string;
+  /** The page that wrote the entry (absent: a key without a writer, whose page cannot be told). */
+  readonly writer?: string;
+}
+
+/** The mirror key of note `id` written by page `writer`. */
+export const pendingKey = (id: string, writer?: string): string =>
+  pendingPrefix() + (writer === undefined ? id : `${writer}:${id}`);
+
+/** Note id and writer of a key of the current vault's mirror, or null for any other key. */
+export function parsePendingKey(key: string): { id: string; writer?: string } | null {
+  if (!key.startsWith(pendingPrefix())) return null;
+  const rest = key.slice(pendingPrefix().length);
+  const m = /^([A-Za-z0-9-]{8,64}):([^:]+)$/.exec(rest);
+  if (m) return { writer: m[1]!, id: m[2]! };
+  return rest.length > 0 && !rest.includes(":") ? { id: rest } : null;
 }
 
 export interface SaveSchedulerOptions {
@@ -60,6 +77,8 @@ export interface SaveSchedulerOptions {
    */
   baseOf?(id: string): string | null | undefined;
   delayMs?: number;
+  /** The page's writer id, part of every mirror key (default: none, the key is `<prefix><id>`). */
+  writer?: string;
   /** Default: `globalThis.localStorage` when usable, else no mirror. */
   storage?: PendingStorage | null;
   now?: () => number;
@@ -85,7 +104,7 @@ function encode(
   return JSON.stringify(entry);
 }
 
-function decode(id: string, raw: string | null): PendingEntry | null {
+function decode(id: string, raw: string | null, writer?: string): PendingEntry | null {
   if (raw === null) return null;
   try {
     const value = JSON.parse(raw) as {
@@ -102,6 +121,7 @@ function decode(id: string, raw: string | null): PendingEntry | null {
       at,
       ...(typeof value.base === "string" ? { base: value.base } : {}),
       ...(typeof value.writing === "string" ? { writing: value.writing } : {}),
+      ...(writer !== undefined ? { writer } : {}),
     };
   } catch {
     return null;
@@ -114,9 +134,9 @@ export function readPending(storage: PendingStorage | null = defaultStorage()): 
   const out: PendingEntry[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (!key?.startsWith(pendingPrefix())) continue;
-    const id = key.slice(pendingPrefix().length);
-    const entry = decode(id, storage.getItem(key));
+    const k = key === null ? null : parsePendingKey(key);
+    if (key === null || k === null) continue;
+    const entry = decode(k.id, storage.getItem(key), k.writer);
     if (entry) out.push(entry);
   }
   return out;
@@ -127,33 +147,60 @@ export interface RecoverResult {
   readonly recovered: string[];
   /** Ids whose write failed; their text stays in the mirror for the next start. */
   readonly failed: { id: string; error: unknown }[];
+  /** Writers whose entries were left alone: their page still lives (or another tab recovers them now). */
+  readonly live: string[];
 }
 
 /**
- * Writes every leftover pending text with `write` and clears each mirror on success.
- * `write` decides what a recovery means for the note (for example comparing with the
- * stored text, or saving a copy on conflict). A failing entry is kept, never dropped.
+ * Runs `run` only while the page `writer` is gone and this tab alone handles its entries (see writer-liveness.ts);
+ * false when that page still lives.
+ */
+export type WriterClaim = (writer: string, run: () => Promise<void>) => Promise<boolean>;
+
+/** Without a claim every writer counts as gone (tests, and a browser without Web Locks). */
+const claimAny: WriterClaim = async (_writer, run) => {
+  await run();
+  return true;
+};
+
+/**
+ * Writes every leftover pending text of pages that are gone with `write` and clears each mirror on success.
+ * Entries of a page that still lives are left to it. `write` decides what a recovery means for the note (for
+ * example comparing with the stored text, or saving a copy on conflict). A failing entry is kept, never dropped.
  */
 export async function recoverPending(
   write: (entry: PendingEntry) => Promise<void>,
   storage: PendingStorage | null = defaultStorage(),
+  claim: WriterClaim = claimAny,
 ): Promise<RecoverResult> {
   const recovered: string[] = [];
   const failed: { id: string; error: unknown }[] = [];
-  for (const entry of readPending(storage)) {
-    try {
-      await write(entry);
-      // Keep it if the app scheduled newer text for this note meanwhile.
-      const current = decode(entry.id, storage?.getItem(pendingPrefix() + entry.id) ?? null);
-      if (current?.at === entry.at && current.text === entry.text) {
-        storage?.removeItem(pendingPrefix() + entry.id);
+  const live: string[] = [];
+  const handle = async (entries: PendingEntry[]): Promise<void> => {
+    for (const entry of entries) {
+      const key = pendingKey(entry.id, entry.writer);
+      try {
+        await write(entry);
+        // Keep it if newer text was recorded for this note meanwhile.
+        const current = decode(entry.id, storage?.getItem(key) ?? null);
+        if (current?.at === entry.at && current.text === entry.text) storage?.removeItem(key);
+        recovered.push(entry.id);
+      } catch (error) {
+        failed.push({ id: entry.id, error });
       }
-      recovered.push(entry.id);
-    } catch (error) {
-      failed.push({ id: entry.id, error });
     }
+  };
+  const all = readPending(storage);
+  await handle(all.filter((e) => e.writer === undefined));
+  const writers = [...new Set(all.flatMap((e) => (e.writer === undefined ? [] : [e.writer])))];
+  for (const writer of writers) {
+    // Read again under the claim: another tab may have recovered some of them meanwhile.
+    const got = await claim(writer, () =>
+      handle(readPending(storage).filter((e) => e.writer === writer)),
+    );
+    if (!got) live.push(writer);
   }
-  return { recovered, failed };
+  return { recovered, failed, live };
 }
 
 interface Slot {
@@ -184,12 +231,18 @@ export class SaveScheduler {
   private readonly delay: number;
   private readonly storage: PendingStorage | null;
   private readonly now: () => number;
+  private readonly writer: string | undefined;
   private unbind: (() => void) | null = null;
 
   constructor(private readonly options: SaveSchedulerOptions) {
     this.delay = options.delayMs ?? DEFAULT_DELAY_MS;
     this.storage = options.storage === undefined ? defaultStorage() : options.storage;
     this.now = options.now ?? Date.now;
+    this.writer = options.writer;
+  }
+
+  private key(id: string): string {
+    return pendingKey(id, this.writer);
   }
 
   /** Remembers `text` for `id` and saves it after the debounce delay. */
@@ -205,13 +258,12 @@ export class SaveScheduler {
     // Synchronous safety net first: this runs before the page could be gone.
     const base = this.options.baseOf?.(id);
     try {
-      this.storage?.setItem(pendingPrefix() + id, encode(text, at, base, slot.writing));
+      this.storage?.setItem(this.key(id), encode(text, at, base, slot.writing));
     } catch {
       // Full or blocked. The newest text matters more than the in-flight one (recovery then saves a copy at
       // worst); the debounced write below still runs.
       try {
-        if (slot.writing !== null)
-          this.storage?.setItem(pendingPrefix() + id, encode(text, at, base));
+        if (slot.writing !== null) this.storage?.setItem(this.key(id), encode(text, at, base));
       } catch {
         // The mirror is only a safety net.
       }
@@ -262,7 +314,7 @@ export class SaveScheduler {
     if (slot?.timer != null) clearTimeout(slot.timer);
     this.slots.delete(id);
     try {
-      this.storage?.removeItem(pendingPrefix() + id);
+      this.storage?.removeItem(this.key(id));
     } catch {
       // The mirror is only a safety net.
     }
@@ -301,7 +353,7 @@ export class SaveScheduler {
         if (this.slots.get(id) !== slot) return; // replaced meanwhile: the new slot keeps its own mirror
         try {
           this.storage?.setItem(
-            pendingPrefix() + id,
+            this.key(id),
             encode(slot.text, slot.at, this.options.baseOf?.(id)),
           );
         } catch {
@@ -313,7 +365,7 @@ export class SaveScheduler {
       if (this.slots.get(id) !== slot) return;
       this.slots.delete(id);
       try {
-        this.storage?.removeItem(pendingPrefix() + id);
+        this.storage?.removeItem(this.key(id));
       } catch {
         // The mirror is only a safety net.
       }
