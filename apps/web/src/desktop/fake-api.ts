@@ -1,6 +1,6 @@
 // A scripted stand-in for `window.postapadDesktop`, for unit tests.
 import type { HelloResult, HostFrame, SidecarFrame } from "@postapad/sidecar-client";
-import { SHELL_API, type BackendRequest } from "@postapad/core";
+import { SHELL_API, type BackendRequest, type VaultRef } from "@postapad/core";
 import type { DesktopApi } from "../platform";
 
 type Frame = SidecarFrame | HostFrame;
@@ -16,9 +16,7 @@ export interface FakeDesktop {
   autoReply(reply: (req: BackendRequest) => unknown): void;
 }
 
-export function fakeDesktop(
-  opts: { current?: { id: string; name: string; available: boolean } | null } = {},
-): FakeDesktop {
+export function fakeDesktop(opts: { current?: VaultRef | null } = {}): FakeDesktop {
   const listeners = new Set<(f: Frame) => void>();
   const fake: FakeDesktop = {
     requests: [],

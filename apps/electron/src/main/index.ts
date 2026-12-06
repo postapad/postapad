@@ -508,6 +508,11 @@ function installGuards(
   contents.on("will-attach-webview", (event) => {
     event.preventDefault();
   });
+  // Without a handler Electron picks the first Bluetooth device it finds: cancel every chooser.
+  contents.on("select-bluetooth-device", (event, _devices, callback) => {
+    event.preventDefault();
+    callback("");
+  });
   contents.setWindowOpenHandler(({ url, features }) => {
     const d = decideWindowOpen(url);
     if (d.action === "allow-app-window") {

@@ -5,14 +5,15 @@ import {
   CHANNELS,
   DESKTOP_GLOBAL,
   type BackendRequest,
-  type DesktopOs,
+  type DesktopBoot,
   type OpenedFile,
   type PostapadDesktop,
+  type SaveFileRequest,
   type SaveKind,
   type Unsubscribe,
 } from "@postapad/core";
 
-const boot = ipcRenderer.sendSync(CHANNELS.boot) as { shellApi: number; os: DesktopOs } | null;
+const boot = ipcRenderer.sendSync(CHANNELS.boot) as DesktopBoot | null;
 
 /** One internal listener per channel, fanned out to page callbacks that receive only the payload. */
 function listener<T>(channel: string): (cb: (payload: T) => void) => Unsubscribe {
@@ -79,12 +80,14 @@ const api: PostapadDesktop = {
     setTitleBarColor: (color) => invoke(CHANNELS.windowTitleBar, String(color)),
   },
   openExternal: (url) => invoke(CHANNELS.openExternal, String(url)),
-  saveFile: (opts) =>
-    invoke(CHANNELS.saveFile, {
+  saveFile: (opts) => {
+    const copy: SaveFileRequest = {
       suggestedName: String(opts.suggestedName),
       bytes: opts.bytes,
       kind: String(opts.kind) as SaveKind,
-    }),
+    };
+    return invoke(CHANNELS.saveFile, copy);
+  },
   files: {
     onOpen: (cb) => {
       const off = onFilesOpen(cb);

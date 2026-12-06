@@ -11,7 +11,14 @@ import {
 import { randomBytes } from "node:crypto";
 import { renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CHANNELS, SHELL_API, type DesktopInfo, type DesktopOs } from "@postapad/core";
+import {
+  CHANNELS,
+  SHELL_API,
+  type DesktopBoot,
+  type DesktopInfo,
+  type DesktopOs,
+  type SaveFileResult,
+} from "@postapad/core";
 import type { BackendBoundary } from "./boundary";
 import type { Logger } from "./log";
 import { registerWindowIpc } from "./window-ipc";
@@ -86,11 +93,16 @@ export function registerIpc(deps: IpcDeps): void {
   const noArgs = (channel: string, args: unknown[]): void => {
     if (args.length > 0) reject(channel, "no-arguments");
   };
+  /** Exactly one argument (a page cannot smuggle extra values past a check of the first). */
+  const oneArg = (channel: string, args: unknown[]): unknown =>
+    args.length === 1 ? args[0] : reject(channel, "one-argument");
 
-  ipcMain.on(CHANNELS.boot, (e) => {
-    e.returnValue = trusted(e, CHANNELS.boot, true)
-      ? { shellApi: SHELL_API, os: currentOs() }
-      : null;
+  ipcMain.on(CHANNELS.boot, (e, ...args: unknown[]) => {
+    const reply: DesktopBoot | null =
+      trusted(e, CHANNELS.boot, true) && args.length === 0
+        ? { shellApi: SHELL_API, os: currentOs() }
+        : null;
+    e.returnValue = reply;
   });
 
   handle(CHANNELS.info, (_e, ...args): DesktopInfo => {
@@ -122,21 +134,21 @@ export function registerIpc(deps: IpcDeps): void {
     noArgs(CHANNELS.vaultDefault, a);
     return boundary.vault.openDefault();
   });
-  handle(CHANNELS.vaultOpen, (_e, id) => {
-    const v = validateVaultId(id);
+  handle(CHANNELS.vaultOpen, (_e, ...a) => {
+    const v = validateVaultId(oneArg(CHANNELS.vaultOpen, a));
     return v === null ? reject(CHANNELS.vaultOpen, "vault-id") : boundary.vault.open(v);
   });
-  handle(CHANNELS.vaultForget, (_e, id) => {
-    const v = validateVaultId(id);
+  handle(CHANNELS.vaultForget, (_e, ...a) => {
+    const v = validateVaultId(oneArg(CHANNELS.vaultForget, a));
     return v === null ? reject(CHANNELS.vaultForget, "vault-id") : boundary.vault.forget(v);
   });
-  handle(CHANNELS.vaultReveal, (_e, id) => {
-    if (id === undefined) return boundary.vault.reveal(undefined);
-    const v = validateUlid(id);
+  handle(CHANNELS.vaultReveal, (_e, ...a) => {
+    if (a.length === 0) return boundary.vault.reveal(undefined);
+    const v = validateUlid(oneArg(CHANNELS.vaultReveal, a));
     return v === null ? reject(CHANNELS.vaultReveal, "note-id") : boundary.vault.reveal(v);
   });
 
-  registerWindowIpc({ platform: process.platform, handle, reject });
+  registerWindowIpc({ platform: process.platform, handle, reject, oneArg });
 
   handle(CHANNELS.scOpen, (e, ...a) => {
     noArgs(CHANNELS.scOpen, a);
@@ -146,9 +158,10 @@ export function registerIpc(deps: IpcDeps): void {
     noArgs(CHANNELS.scClose, a);
     return boundary.close(e.sender.id);
   });
-  ipcMain.on(CHANNELS.scReq, (e, req: unknown) => {
+  ipcMain.on(CHANNELS.scReq, (e, ...args: unknown[]) => {
     if (!trusted(e, CHANNELS.scReq)) return;
-    const env = validateRequestEnvelope(req);
+    const req = args[0];
+    const env = args.length === 1 ? validateRequestEnvelope(req) : null;
     if (env === null) {
       log.error("ipc-invalid", { channel: CHANNELS.scReq, rule: "envelope" });
       const id =
@@ -164,21 +177,27 @@ export function registerIpc(deps: IpcDeps): void {
     boundary.request(e.sender.id, env);
   });
 
-  ipcMain.on(CHANNELS.scCancel, (e, id: unknown) => {
+  ipcMain.on(CHANNELS.scCancel, (e, ...args: unknown[]) => {
     if (!trusted(e, CHANNELS.scCancel)) return;
-    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+    const id = args[0];
+    if (args.length !== 1 || typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
       log.error("ipc-invalid", { channel: CHANNELS.scCancel, rule: "id" });
       return;
     }
     boundary.cancel(e.sender.id, id);
   });
 
-  ipcMain.on(CHANNELS.filesReady, (e) => {
-    if (trusted(e, CHANNELS.filesReady)) deps.filesReady(e.sender.id);
+  ipcMain.on(CHANNELS.filesReady, (e, ...args: unknown[]) => {
+    if (!trusted(e, CHANNELS.filesReady)) return;
+    if (args.length > 0) {
+      log.error("ipc-invalid", { channel: CHANNELS.filesReady, rule: "no-arguments" });
+      return;
+    }
+    deps.filesReady(e.sender.id);
   });
 
-  handle(CHANNELS.openExternal, async (_e, url) => {
-    const ok = validateOpenExternal(url);
+  handle(CHANNELS.openExternal, async (_e, ...a) => {
+    const ok = validateOpenExternal(oneArg(CHANNELS.openExternal, a));
     if (ok === null) {
       log.error("open-external-refused", {});
       return false;
@@ -191,8 +210,8 @@ export function registerIpc(deps: IpcDeps): void {
     }
   });
 
-  handle(CHANNELS.saveFile, async (e, opts) => {
-    const v = validateSaveFile(opts);
+  handle(CHANNELS.saveFile, async (e, ...a): Promise<SaveFileResult> => {
+    const v = validateSaveFile(oneArg(CHANNELS.saveFile, a));
     if (v === null) return reject(CHANNELS.saveFile, "save-args");
     const win = BrowserWindow.fromWebContents(e.sender);
     const options = {

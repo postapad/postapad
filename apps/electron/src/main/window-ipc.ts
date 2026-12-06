@@ -8,6 +8,8 @@ export interface WindowIpcDeps {
   /** Registers a handler that has already checked its sender. */
   handle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown): void;
   reject(channel: string, rule: string): never;
+  /** The only argument, or a rejection when there is not exactly one. */
+  oneArg(channel: string, args: unknown[]): unknown;
 }
 
 /** Handlers that act on the window the request came from. */
@@ -16,7 +18,8 @@ export function registerWindowIpc(deps: WindowIpcDeps): void {
     const w = BrowserWindow.fromWebContents(e.sender);
     return w && !w.isDestroyed() ? w : null;
   };
-  deps.handle(CHANNELS.windowAlwaysOnTop, (e, on) => {
+  deps.handle(CHANNELS.windowAlwaysOnTop, (e, ...args) => {
+    const on = deps.oneArg(CHANNELS.windowAlwaysOnTop, args);
     if (typeof on !== "boolean") return deps.reject(CHANNELS.windowAlwaysOnTop, "boolean");
     const w = own(e);
     if (!w) return false;
@@ -36,8 +39,8 @@ export function registerWindowIpc(deps: WindowIpcDeps): void {
     w.show();
     w.focus();
   });
-  deps.handle(CHANNELS.windowTitleBar, (e, color) => {
-    const c = validateBarColor(color);
+  deps.handle(CHANNELS.windowTitleBar, (e, ...args) => {
+    const c = validateBarColor(deps.oneArg(CHANNELS.windowTitleBar, args));
     if (c === null) return deps.reject(CHANNELS.windowTitleBar, "color");
     const w = own(e);
     if (w && deps.platform === "win32") {

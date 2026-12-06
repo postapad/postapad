@@ -1,4 +1,4 @@
-// Which folders may be chosen as a vault (docs/desktop/ELECTRON-SECURITY.md section 9). Pure.
+// Which folders may be chosen as a vault (docs/DESKTOP.md section 9). Pure.
 import { realpathSync } from "node:fs";
 import { posix, win32 } from "node:path";
 

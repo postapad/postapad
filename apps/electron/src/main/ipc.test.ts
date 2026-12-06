@@ -1,0 +1,365 @@
+// Pins the IPC validation table of docs/DESKTOP.md to the code: the registered channels are exactly the
+// documented ones, and every handler refuses a foreign sender and malformed arguments before doing anything.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CHANNEL_KINDS, CHANNELS } from "@postapad/core";
+import { registerIpc } from "./ipc";
+
+type Handler = (e: unknown, ...args: unknown[]) => unknown;
+
+const h = vi.hoisted(() => ({
+  invoke: new Map<string, Handler>(),
+  on: new Map<string, Handler>(),
+  openExternal: vi.fn(() => Promise.resolve()),
+  showSaveDialog: vi.fn(() => Promise.resolve({ canceled: true, filePath: "" })),
+  win: {
+    isDestroyed: () => false,
+    isMinimized: () => false,
+    restore: vi.fn(),
+    show: vi.fn(),
+    focus: vi.fn(),
+    setAlwaysOnTop: vi.fn(),
+    isAlwaysOnTop: () => false,
+    setTitleBarOverlay: vi.fn(),
+  },
+}));
+
+vi.mock("electron", () => ({
+  ipcMain: {
+    handle: (channel: string, fn: Handler) => h.invoke.set(channel, fn),
+    on: (channel: string, fn: Handler) => h.on.set(channel, fn),
+  },
+  app: { getVersion: () => "0.0.0", getPath: () => "documents" },
+  BrowserWindow: { fromWebContents: () => h.win },
+  dialog: { showSaveDialog: h.showSaveDialog },
+  shell: { openExternal: h.openExternal },
+}));
+
+const KNOWN_WINDOW = 7;
+const NOTE_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
+/** Every effect a handler can have; a refused call must leave all of them untouched. */
+function rig() {
+  const calls: string[] = [];
+  const spy =
+    <T>(name: string, value: T) =>
+    (): T => {
+      calls.push(name);
+      return value;
+    };
+  const vault = { id: "v1", name: "Notes", available: true };
+  const boundary = {
+    open: spy("open", Promise.resolve({ conn: 1, epoch: 1, hello: {} })),
+    request: spy("request", undefined),
+    cancel: spy("cancel", undefined),
+    close: spy("close", Promise.resolve()),
+    sidecarInfo: () => null,
+    vault: {
+      current: spy("vault.current", Promise.resolve(vault)),
+      recent: spy("vault.recent", Promise.resolve([vault])),
+      choose: spy("vault.choose", Promise.resolve(vault)),
+      openDefault: spy("vault.openDefault", Promise.resolve(vault)),
+      open: spy("vault.open", Promise.resolve(vault)),
+      forget: spy("vault.forget", Promise.resolve()),
+      reveal: spy("vault.reveal", Promise.resolve()),
+    },
+  };
+  const updater = {
+    check: spy("update.check", Promise.resolve({ state: "none" })),
+    download: spy("update.download", Promise.resolve()),
+    state: () => ({ state: "idle" }),
+  };
+  const errors: { event: string; rule: unknown }[] = [];
+  registerIpc({
+    log: {
+      info: () => undefined,
+      error: (event, fields) => errors.push({ event, rule: fields?.rule }),
+      setVault: () => undefined,
+    },
+    boundary: boundary as never,
+    windows: new Map([[KNOWN_WINDOW, {} as never]]),
+    webVersion: "1.0.0",
+    updater: updater as never,
+    filesReady: spy("filesReady", undefined),
+  });
+  return { calls, errors };
+}
+
+interface FakeEvent {
+  senderFrame: { url: string } | null;
+  sender: { id: number; mainFrame: unknown; send: (channel: string, payload: unknown) => void };
+  returnValue?: unknown;
+  sent: { channel: string; payload: unknown }[];
+}
+
+function event(
+  opts: { url?: string; subframe?: boolean; windowId?: number; noFrame?: boolean } = {},
+): FakeEvent {
+  const top = { url: opts.url ?? "app://postapad/" };
+  const sent: FakeEvent["sent"] = [];
+  return {
+    senderFrame: opts.noFrame ? null : opts.subframe ? { url: top.url } : top,
+    sender: {
+      id: opts.windowId ?? KNOWN_WINDOW,
+      mainFrame: top,
+      send: (channel, payload) => sent.push({ channel, payload }),
+    },
+    sent,
+  };
+}
+
+/** Calls a channel the way Electron would; invoke handlers may throw or return a promise. */
+async function call(
+  channel: string,
+  e: FakeEvent,
+  args: unknown[],
+): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
+  const fn = h.invoke.get(channel) ?? h.on.get(channel);
+  if (!fn) throw new Error(`no handler for ${channel}`);
+  try {
+    return { ok: true, value: await fn(e, ...args) };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+// ---- the documented table ----------------------------------------------------------------------------------
+
+const DOC = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "docs", "DESKTOP.md"),
+  "utf8",
+);
+
+/** Rows `| \`pp:…\` | kind | …` between `<!-- name:start -->` and `<!-- name:end -->`. */
+function documented(name: string): Map<string, string> {
+  const start = DOC.indexOf(`<!-- ${name}:start -->`);
+  const end = DOC.indexOf(`<!-- ${name}:end -->`);
+  if (start < 0 || end < start) throw new Error(`docs/DESKTOP.md has no ${name} table`);
+  const rows = new Map<string, string>();
+  for (const line of DOC.slice(start, end).split("\n")) {
+    const m = /^\|\s*`(pp:[a-z:-]+)`\s*\|\s*([a-z]+)\s*\|/.exec(line);
+    if (m?.[1] && m[2]) rows.set(m[1], m[2]);
+  }
+  return rows;
+}
+
+const kindOf = new Map<string, string>(
+  (Object.keys(CHANNELS) as (keyof typeof CHANNELS)[]).map((k) => [CHANNELS[k], CHANNEL_KINDS[k]]),
+);
+
+/** Bad argument lists per registered channel. Every registered channel must have at least one. */
+const MALFORMED: Record<string, unknown[][]> = {
+  [CHANNELS.boot]: [["x"]],
+  [CHANNELS.info]: [[1]],
+  [CHANNELS.vaultCurrent]: [[1]],
+  [CHANNELS.vaultRecent]: [["x"]],
+  [CHANNELS.vaultChoose]: [["C:\\Users"]],
+  [CHANNELS.vaultDefault]: [[{}]],
+  [CHANNELS.vaultOpen]: [[], [1], [""], ["../x"], ["a".repeat(65)], ["C:\\vault"], ["v1", "extra"]],
+  [CHANNELS.vaultForget]: [[], [null], ["a/b"], ["v1", "v2"]],
+  [CHANNELS.vaultReveal]: [[""], ["C:\\x.md"], ["not-a-ulid"], [123], [NOTE_ID, "extra"]],
+  [CHANNELS.scOpen]: [[1]],
+  [CHANNELS.scClose]: [["x"]],
+  [CHANNELS.scReq]: [
+    [],
+    [null],
+    ["frame"],
+    [{ id: 1, method: "get" }],
+    [{ id: 0, method: "get", params: {} }],
+    [{ id: 1.5, method: "get", params: {} }],
+    [{ id: "1", method: "get", params: {} }],
+    [{ id: 1, method: "", params: {} }],
+    [{ id: 1, method: "m".repeat(65), params: {} }],
+    [{ id: 1, method: "get", params: {}, conn: 3 }],
+    [{ id: 1, method: "get", params: {} }, "extra"],
+  ],
+  [CHANNELS.scCancel]: [[], ["1"], [0], [-1], [1.5], [Number.MAX_SAFE_INTEGER + 1], [1, 2]],
+  [CHANNELS.windowAlwaysOnTop]: [[], ["true"], [1], [null], [true, false]],
+  [CHANNELS.windowIsAlwaysOnTop]: [[true]],
+  [CHANNELS.windowFocus]: [[1]],
+  [CHANNELS.windowTitleBar]: [[], ["red"], ["#fff"], ["#12345g"], [0x123456], ["#123456", "x"]],
+  [CHANNELS.openExternal]: [
+    [],
+    [42],
+    ["file:///C:/Windows"],
+    ["javascript:alert(1)"],
+    ["ms-settings:"],
+    ["https://user:pw@example.com/"],
+    ["https://example.com/" + "a".repeat(8 * 1024)],
+    ["https://example.com/", "extra"],
+  ],
+  [CHANNELS.saveFile]: [
+    [],
+    [null],
+    [{ suggestedName: "a.md", bytes: new Uint8Array(1) }],
+    [{ suggestedName: "a.md", bytes: new Uint8Array(1), kind: "exe" }],
+    [{ suggestedName: "../a.md", bytes: new Uint8Array(1), kind: "md" }],
+    [{ suggestedName: "C:\\a.md", bytes: new Uint8Array(1), kind: "md" }],
+    [{ suggestedName: "a\u0000.md", bytes: new Uint8Array(1), kind: "md" }],
+    [{ suggestedName: "a".repeat(201), bytes: new Uint8Array(1), kind: "md" }],
+    [{ suggestedName: "a.md", bytes: "text", kind: "md" }],
+    [{ suggestedName: "a.md", bytes: new Uint8Array(1), kind: "md", path: "C:\\" }],
+    [{ suggestedName: "a.md", bytes: new Uint8Array(1), kind: "md" }, "extra"],
+  ],
+  [CHANNELS.filesReady]: [[1]],
+  [CHANNELS.updateCheck]: [[1]],
+  [CHANNELS.updateDownload]: [["https://example.com/"]],
+  [CHANNELS.updateInstall]: [[1]],
+};
+
+/** One well-formed call per channel, to show the refusals above are about the arguments. */
+const VALID: Record<string, unknown[]> = {
+  [CHANNELS.boot]: [],
+  [CHANNELS.info]: [],
+  [CHANNELS.vaultCurrent]: [],
+  [CHANNELS.vaultRecent]: [],
+  [CHANNELS.vaultChoose]: [],
+  [CHANNELS.vaultDefault]: [],
+  [CHANNELS.vaultOpen]: ["v1"],
+  [CHANNELS.vaultForget]: ["v1"],
+  [CHANNELS.vaultReveal]: [NOTE_ID],
+  [CHANNELS.scOpen]: [],
+  [CHANNELS.scClose]: [],
+  [CHANNELS.scReq]: [{ id: 1, method: "get", params: { id: NOTE_ID } }],
+  [CHANNELS.scCancel]: [1],
+  [CHANNELS.windowAlwaysOnTop]: [true],
+  [CHANNELS.windowIsAlwaysOnTop]: [],
+  [CHANNELS.windowFocus]: [],
+  [CHANNELS.windowTitleBar]: ["#1b1d21"],
+  [CHANNELS.openExternal]: ["https://example.com/"],
+  [CHANNELS.saveFile]: [{ suggestedName: "a.md", bytes: new Uint8Array(1), kind: "md" }],
+  [CHANNELS.filesReady]: [],
+  [CHANNELS.updateCheck]: [],
+  [CHANNELS.updateDownload]: [],
+};
+
+let r: ReturnType<typeof rig>;
+beforeEach(() => {
+  h.invoke.clear();
+  h.on.clear();
+  vi.clearAllMocks();
+  r = rig();
+});
+
+const registered = (): string[] => [...h.invoke.keys(), ...h.on.keys()].sort();
+
+/** True when the call had an effect beyond logging (a dependency, a native call or a reply). */
+function hadEffect(e: FakeEvent): boolean {
+  return (
+    r.calls.length > 0 ||
+    h.openExternal.mock.calls.length > 0 ||
+    h.showSaveDialog.mock.calls.length > 0 ||
+    h.win.setAlwaysOnTop.mock.calls.length > 0 ||
+    h.win.focus.mock.calls.length > 0 ||
+    h.win.setTitleBarOverlay.mock.calls.length > 0 ||
+    (e.returnValue !== undefined && e.returnValue !== null)
+  );
+}
+
+describe("IPC table in docs/DESKTOP.md", () => {
+  it("documents exactly the channels main registers, with their kind", () => {
+    const doc = documented("ipc-requests");
+    expect([...doc.keys()].sort()).toEqual(registered());
+    for (const [channel, kind] of doc) {
+      expect(kindOf.get(channel), channel).toBe(kind);
+      expect(h.invoke.has(channel), channel).toBe(kind === "invoke");
+    }
+  });
+
+  it("documents exactly the push channels, and main registers none of them", () => {
+    const doc = documented("ipc-push");
+    const push = [...kindOf].filter(([, k]) => k === "push").map(([c]) => c);
+    expect([...doc.keys()].sort()).toEqual(push.sort());
+    for (const c of push) expect(registered()).not.toContain(c);
+  });
+
+  it("registers every non-push channel of the shared table", () => {
+    const expected = [...kindOf].filter(([, k]) => k !== "push").map(([c]) => c);
+    expect(registered()).toEqual(expected.sort());
+  });
+});
+
+describe("IPC sender check", () => {
+  const strangers: [string, Parameters<typeof event>[0]][] = [
+    ["another origin", { url: "https://example.com/" }],
+    ["another app host", { url: "app://evil/" }],
+    ["a data: page", { url: "data:text/html,x" }],
+    ["a subframe", { subframe: true }],
+    ["an unknown window", { windowId: 99 }],
+    ["no frame", { noFrame: true }],
+  ];
+
+  it.each(strangers)("every channel refuses %s, even with valid arguments", async (_name, opts) => {
+    for (const channel of registered()) {
+      const e = event(opts);
+      const res = await call(channel, e, VALID[channel] ?? []);
+      if (h.invoke.has(channel)) expect(res, channel).toEqual({ ok: false, error: "rejected" });
+      expect(hadEffect(e), channel).toBe(false);
+      expect(e.sent, channel).toEqual([]);
+    }
+    expect(r.errors.length).toBe(registered().length);
+    expect(r.errors.every((x) => x.event === "ipc-rejected")).toBe(true);
+  });
+
+  it("boot accepts the empty URL of a frame that has not committed yet, and only boot does", async () => {
+    const e = event({ url: "" });
+    await call(CHANNELS.boot, e, []);
+    expect(e.returnValue).toMatchObject({ shellApi: expect.any(Number) as number });
+    const res = await call(CHANNELS.info, event({ url: "" }), []);
+    expect(res).toEqual({ ok: false, error: "rejected" });
+  });
+});
+
+describe("IPC argument validation", () => {
+  it("has malformed and valid cases for every registered channel", () => {
+    expect(Object.keys(MALFORMED).sort()).toEqual(registered());
+    const withValid = registered().filter((c) => c !== CHANNELS.updateInstall);
+    expect(Object.keys(VALID).sort()).toEqual(withValid);
+  });
+
+  it.each(Object.entries(MALFORMED))("%s refuses malformed arguments", async (channel, cases) => {
+    for (const args of cases) {
+      vi.clearAllMocks();
+      r.calls.length = 0;
+      const e = event();
+      const res = await call(channel, e, args);
+      const label = `${channel} ${JSON.stringify(args)}`;
+      expect(hadEffect(e), label).toBe(false);
+      if (channel === CHANNELS.openExternal) {
+        // Refusals resolve `false` (the page shows "could not open"), never reach the OS.
+        expect(res.ok ? res.value : res.error, label).toSatisfy(
+          (v: unknown) =>
+            v === false || (typeof v === "string" && v.startsWith("invalid-argument")),
+        );
+      } else if (h.invoke.has(channel)) {
+        expect(res.ok, label).toBe(false);
+        if (!res.ok) expect(res.error, label).toMatch(/^invalid-argument:/);
+      } else if (channel === CHANNELS.scReq) {
+        // A bad envelope is answered on the frame channel with a bad-request error, never forwarded.
+        expect(e.sent, label).toHaveLength(1);
+        expect(e.sent[0]?.payload, label).toMatchObject({
+          ok: false,
+          error: { code: "bad-request" },
+        });
+      } else {
+        expect(e.sent, label).toEqual([]);
+      }
+    }
+  });
+
+  it.each(Object.entries(VALID))("%s accepts well-formed arguments", async (channel, args) => {
+    const e = event();
+    const res = await call(channel, e, args);
+    expect(res.ok, channel).toBe(true);
+    if (channel === CHANNELS.boot) expect(e.returnValue).not.toBeNull();
+  });
+
+  it("update.install is refused as unsupported", async () => {
+    expect(await call(CHANNELS.updateInstall, event(), [])).toEqual({
+      ok: false,
+      error: "unsupported",
+    });
+  });
+});

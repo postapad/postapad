@@ -3,7 +3,7 @@
 Status: version 1 (`sidecarApi = 1`), as built. Draft until the first desktop release: it may still change, but every change lands here, in the fixtures and in both implementations together.
 Audience: implementers of the Rust sidecar (`crates/postapad-vault`, `crates/postapad-sidecar`, `postapad sidecar`), the TypeScript client (`packages/sidecar-client`) and the Electron main process.
 
-The desktop app keeps notes in a **folder vault**: a real folder of `.md` files ([STORAGE.md](STORAGE.md) section 7). A Rust process, the **sidecar**, owns that folder. Electron main spawns it and talks to it over stdin/stdout. The renderer (the same web build as the PWA) sees a normal `StorageBackend` (`docs/STORAGE.md`) whose calls travel as frames through main to the sidecar. The renderer never sees a file system path: it names notes by id, groups and attachments by vault-relative names, and main picks and remembers the vault folder (section 12, [desktop/ELECTRON-SECURITY.md](desktop/ELECTRON-SECURITY.md)).
+The desktop app keeps notes in a **folder vault**: a real folder of `.md` files ([STORAGE.md](STORAGE.md) section 7). A Rust process, the **sidecar**, owns that folder. Electron main spawns it and talks to it over stdin/stdout. The renderer (the same web build as the PWA) sees a normal `StorageBackend` (`docs/STORAGE.md`) whose calls travel as frames through main to the sidecar. The renderer never sees a file system path: it names notes by id, groups and attachments by vault-relative names, and main picks and remembers the vault folder (section 12, [DESKTOP.md](DESKTOP.md)).
 
 Sources of truth, in order:
 
@@ -87,7 +87,7 @@ One JSON object per line: `{"at":<epoch ms>,"level":"info","msg":"...","fields":
 
 | Field | Rule |
 | --- | --- |
-| `id` | Integer 1 … 2^53 − 1. The host makes ids unique among its own in-flight requests (main renumbers renderer ids, see ELECTRON-SECURITY.md). |
+| `id` | Integer 1 … 2^53 − 1. The host makes ids unique among its own in-flight requests (main renumbers renderer ids, see [DESKTOP.md](DESKTOP.md)). |
 | `conn` | Integer 0 … 2^31 − 1. Must be an open connection (section 5) or 0. |
 | `method` | A name from section 7. `$` methods only with `conn: 0`. |
 | `params` | Object; `{}` when the method has none. A missing `params` is read as `{}` (the TypeScript encoder always writes it). |
@@ -152,7 +152,7 @@ Frames on the wire: `{"t":"opening","done":300,"total":1500}` (counted) and `{"t
 
 The vault is opened (lock, recovery, scan) before the sidecar reads its first request, so a large first scan is silent for as long as it lasts. The sidecar therefore writes typed `opening` frames on stdout while it opens: `done` of `total` files are accounted for (the total comes from the stat pass; files reused from the scan index count as done at once; a frame goes out about every 100 ms or 1 %). The last frame has `done == total`. Counted frames are sent only when at least 64 files have to be read, so a small or already indexed vault shows no progress bar. A read phase with fewer files still sends count-less liveness frames, at most one per second, so the host timer keeps running (the host does not show them). Liveness frames are independent of that: every phase whose cost grows with the vault (index load, trash pass, stat walk) also sends `{"t":"opening","done":0,"total":0}` at most once per second while it runs, so a slow volume keeps the host's timer alive even when nothing has to be read. A frame with `total` 0 carries no count: the host re-arms its timer and neither forwards nor shows it, and a fast open sends none. The sidecar sends nothing while a single file-system call blocks, so one call stalled for longer than the host's quiet period still times out. `opening` frames never follow the `$hello` answer. The alternative, answering `$hello` first and opening afterwards, was rejected: it would put a not-ready state into every method.
 
-Host rules: the first `$hello` must arrive within 60 s of the spawn or of the last `opening` frame (counted or not), whichever is later, so a vault that keeps making progress never times out and a sidecar that goes quiet is given up on after 60 s (the start fails and the app offers Retry / Choose another folder / Quit). Nothing depends on stderr text. The host forwards the progress to the windows (desktop/ELECTRON-SECURITY.md section 6, `vault.onOpening`) and ignores late output of a process it already gave up on.
+Host rules: the first `$hello` must arrive within 60 s of the spawn or of the last `opening` frame (counted or not), whichever is later, so a vault that keeps making progress never times out and a sidecar that goes quiet is given up on after 60 s (the start fails and the app offers Retry / Choose another folder / Quit). Nothing depends on stderr text. The host forwards the progress to the windows ([DESKTOP.md](DESKTOP.md) section 6, `vault.onOpening`) and ignores late output of a process it already gave up on.
 
 ### 5.2 `$open` / `$close` (host)
 
@@ -171,7 +171,7 @@ STORAGE.md requires that a local mutation's events are delivered before its prom
 2. **Exceptions** handled off the writer thread: `$hello` (before the writer starts), `$ping`, `$cancel`, `$open`, `$close` (on the reader thread), and the read-only long calls `verify` and `searchCandidates` (on a worker thread, over a snapshot or the live folder; they may observe a concurrent change and say so in their result).
 3. **One stdout writer**. A request's frames are emitted in this order: its `evt` frames, then its `res` frame. `progress` frames of a request come before its `res`. Events of different mutations appear in mutation order. Watcher-caused events appear between requests, never inside one.
 4. Responses of writer-thread requests are therefore in request order; responses of the exceptions in (2) can overtake. Clients match responses by `id`, never by position.
-5. The host forwards each window's frames on **one** channel in stdout order (desktop/ELECTRON-SECURITY.md, "one ordered channel"). The client handles frames in arrival order: it calls event listeners synchronously for each `evt` frame and resolves a request's promise when its `res` frame arrives. Since all earlier `evt` frames were already dispatched, listeners have seen the events before the promise settles.
+5. The host forwards each window's frames on **one** channel in stdout order ([DESKTOP.md](DESKTOP.md) section 8, "one ordered channel"). The client handles frames in arrival order: it calls event listeners synchronously for each `evt` frame and resolves a request's promise when its `res` frame arrives. Since all earlier `evt` frames were already dispatched, listeners have seen the events before the promise settles.
 6. A request's own events are never delayed: they are written before its response even when other connections are slow.
 
 ## 7. Methods
@@ -283,7 +283,7 @@ Error object: `{"code": string, "message": string, "currentRev"?: string | null,
 
 OS error mapping in the vault: disk full → `quota-exceeded`/`disk-full`; note text over `maxNoteBytes` → `quota-exceeded`/`note-too-large`; permission denied on a file → `read-only`/`permission`; a sharing violation still present after retries → `unavailable`/`locked`; other I/O → `unavailable`/`io`. A vault root that disappeared surfaces as one of these (usually `not-found` or `unavailable`/`io`); a dedicated `vault-missing` state is not built yet.
 
-Errors the host writes itself (same `res` shape, on the window's channel): `unavailable`/`busy` ("too many requests in flight") when the connection is at `maxInFlightPerConn` in main, before anything is sent; `bad-frame` ("request id is already in flight") for a renderer id that is still pending; `unavailable`/`outcome-unknown` ("storage engine stopped") for every request in flight when the sidecar stops; `unavailable`/`sidecar-exited` ("storage engine is not running") for a request while it is down. Main's own parameter fence (desktop/ELECTRON-SECURITY.md) answers `bad-params` for shapes the sidecar would answer otherwise: for example text over `maxNoteBytes` (sidecar: `quota-exceeded`/`note-too-large`) or a path with a `..` segment (sidecar: `invalid-input`). Both reach the app as a `StorageError`.
+Errors the host writes itself (same `res` shape, on the window's channel): `unavailable`/`busy` ("too many requests in flight") when the connection is at `maxInFlightPerConn` in main, before anything is sent; `bad-frame` ("request id is already in flight") for a renderer id that is still pending; `unavailable`/`outcome-unknown` ("storage engine stopped") for every request in flight when the sidecar stops; `unavailable`/`sidecar-exited` ("storage engine is not running") for a request while it is down. Main's own parameter fence ([DESKTOP.md](DESKTOP.md) section 7) answers `bad-params` for shapes the sidecar would answer otherwise: for example text over `maxNoteBytes` (sidecar: `quota-exceeded`/`note-too-large`) or a path with a `..` segment (sidecar: `invalid-input`). Both reach the app as a `StorageError`.
 
 `message` is plain English for logs and developer tools. It never contains note text, titles, file or folder names, or absolute paths.
 
@@ -333,7 +333,7 @@ The sidecar is crashed when its stdout ends, the process exits unexpectedly, or 
 Host (Electron main) duties, in this order:
 
 1. For every in-flight request, synthesize `{"t":"res","id":…,"conn":…,"ok":false,"error":{"code":"unavailable","detail":"outcome-unknown","message":"storage engine stopped"}}` to its window. A mutation in flight may or may not have reached the disk.
-2. Send `{"t":"link","state":"down","epoch":n}` to every window (host frame, see desktop/ELECTRON-SECURITY.md). Windows show the read-only banner; unsaved text stays in the app's existing pending-save mirror.
+2. Send `{"t":"link","state":"down","epoch":n}` to every window (host frame, see [DESKTOP.md](DESKTOP.md)). Windows show the read-only banner; unsaved text stays in the app's existing pending-save mirror.
 3. Restart with backoff 1, 2, 4, 8, 16, 30, 30 … s. After 5 crashes within 10 minutes stop and show an error dialog with the log folder. Exit codes 2, 3, 4 are not restarted (section 2.1).
 4. After a successful `$hello`, re-open the same connection numbers and send `{"t":"link","state":"up","epoch":n+1}`.
 5. When the host stops for good (step 3, a protocol mismatch), send `{"t":"link","state":"dead","epoch":n}`. Nothing follows: the client fails every request and every wait for a restart with `unavailable`. The first `$hello` of a start must arrive within 60 s of the spawn or of the last `opening` frame (section 5.3); otherwise the host kills the process and the start fails (the app offers Retry / Choose another folder / Quit).

@@ -96,7 +96,7 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       "window",
     ].sort(),
   );
-  // Members of the nested window object, as documented in docs/desktop/ELECTRON-SECURITY.md section 6.
+  // Members of the nested window object, as documented in docs/DESKTOP.md section 6.
   expect(r.windowFrozen).toBe(true);
   expect(r.windowKeys).toEqual(["focus", "isAlwaysOnTop", "setAlwaysOnTop", "setTitleBarColor"]);
   expect(r.vaultKeys).toEqual(
@@ -112,7 +112,7 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       "reveal",
     ].sort(),
   );
-  // SHELL_API = 3 in packages/core, as documented in docs/desktop/ELECTRON-SECURITY.md section 6.
+  // SHELL_API = 3 in packages/core, as documented in docs/DESKTOP.md section 6.
   expect(r.shellApi).toBe(3);
 });
 

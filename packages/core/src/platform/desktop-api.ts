@@ -8,6 +8,12 @@ export const SHELL_API = 3;
 
 export type DesktopOs = "windows" | "macos" | "linux";
 
+/** The constants the preload reads once, synchronously, before the page's first script (`null` when refused). */
+export interface DesktopBoot {
+  readonly shellApi: number;
+  readonly os: DesktopOs;
+}
+
 export interface DesktopInfo {
   readonly shell: string;
   readonly web: string;
@@ -68,6 +74,15 @@ export type UpdateState =
 
 export type SaveKind = "zip" | "md" | "pdf" | "json";
 
+/** What `saveFile` sends: a bare file name (never a path), the bytes and the kind that picks the dialog filter. */
+export interface SaveFileRequest {
+  readonly suggestedName: string;
+  readonly bytes: Uint8Array;
+  readonly kind: SaveKind;
+}
+
+export type SaveFileResult = "saved" | "cancelled";
+
 export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly shellApi: number;
   readonly os: DesktopOs;
@@ -103,11 +118,7 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     setTitleBarColor(color: string): Promise<void>;
   };
   openExternal(url: string): Promise<boolean>;
-  saveFile(opts: {
-    suggestedName: string;
-    bytes: Uint8Array;
-    kind: SaveKind;
-  }): Promise<"saved" | "cancelled">;
+  saveFile(opts: SaveFileRequest): Promise<SaveFileResult>;
   readonly files: {
     onOpen(cb: (files: OpenedFile[]) => void): Unsubscribe;
   };
@@ -155,3 +166,43 @@ export const CHANNELS = {
   updateInstall: "pp:update:install",
   updateState: "pp:update:state",
 } as const;
+
+export type DesktopChannel = (typeof CHANNELS)[keyof typeof CHANNELS];
+
+/**
+ * How each channel is used: `sync` (renderer `sendSync`, main `ipcMain.on` with a return value), `invoke`
+ * (renderer `invoke`, main `ipcMain.handle`), `send` (renderer `send`, main `ipcMain.on`, no reply) or `push`
+ * (main `webContents.send` to the page; main registers no handler). Main registers exactly the non-push channels.
+ */
+export const CHANNEL_KINDS: {
+  readonly [K in keyof typeof CHANNELS]: "sync" | "invoke" | "send" | "push";
+} = {
+  boot: "sync",
+  info: "invoke",
+  vaultCurrent: "invoke",
+  vaultRecent: "invoke",
+  vaultChoose: "invoke",
+  vaultDefault: "invoke",
+  vaultOpen: "invoke",
+  vaultForget: "invoke",
+  vaultReveal: "invoke",
+  vaultChanged: "push",
+  vaultOpening: "push",
+  scOpen: "invoke",
+  scReq: "send",
+  scCancel: "send",
+  scFrame: "push",
+  scClose: "invoke",
+  windowAlwaysOnTop: "invoke",
+  windowIsAlwaysOnTop: "invoke",
+  windowFocus: "invoke",
+  windowTitleBar: "invoke",
+  openExternal: "invoke",
+  saveFile: "invoke",
+  filesOpen: "push",
+  filesReady: "send",
+  updateCheck: "invoke",
+  updateDownload: "invoke",
+  updateInstall: "invoke",
+  updateState: "push",
+};

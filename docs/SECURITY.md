@@ -37,7 +37,7 @@ The service worker only handles same-origin GET requests under its scope, only c
 
 ## Desktop update check (opt-in network request)
 
-The desktop app's main process asks GitHub Releases (`https://api.github.com`, nothing else) for a newer installer only when the user chooses Help > Check for updates, or at start when Settings > Updates > "Check for updates on start" is on (off by default). The renderer's CSP is unchanged (`connect-src 'self'`). Nothing is downloaded or installed in the app; "Download installer" opens the Release page in the browser. Details: [desktop/ELECTRON-SECURITY.md](desktop/ELECTRON-SECURITY.md) sections 13 and 15.
+The desktop app's main process asks GitHub Releases (`https://api.github.com`, nothing else) for a newer installer only when the user chooses Help > Check for updates, or at start when Settings > Updates > "Check for updates on start" is on (off by default). The renderer's CSP is unchanged (`connect-src 'self'`). Nothing is downloaded or installed in the app; "Download installer" opens the Release page in the browser. Details: [DESKTOP.md](DESKTOP.md) sections 13 and 15.
 
 ## Links in notes
 

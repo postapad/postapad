@@ -1,7 +1,7 @@
 // Pure decision functions for the shell's guards. No Electron imports: unit-tested on their own.
 import { EMBED_FRAME_ORIGINS } from "../../../web/csp";
 import { isAppOrigin } from "./routing";
-import type { SaveKind } from "@postapad/core";
+import type { BackendRequest, SaveFileRequest, SaveKind } from "@postapad/core";
 
 export type WindowOpenDecision =
   | { action: "allow-app-window"; kind: "note" | "attachment" }
@@ -120,13 +120,7 @@ const MAX_SAVE_BYTES = 512 * 1024 * 1024;
 // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
 const BAD_FILE_NAME = /[/\\:*?"<>|\u0000-\u001f\u007f]/;
 
-export interface SaveFileArgs {
-  suggestedName: string;
-  bytes: Uint8Array;
-  kind: SaveKind;
-}
-
-export function validateSaveFile(value: unknown): SaveFileArgs | null {
+export function validateSaveFile(value: unknown): SaveFileRequest | null {
   if (typeof value !== "object" || value === null) return null;
   const o = value as Record<string, unknown>;
   const keys = Object.keys(o);
@@ -153,14 +147,8 @@ export function validateUlid(value: unknown): string | null {
     : null;
 }
 
-export interface BackendRequestEnvelope {
-  id: number;
-  method: string;
-  params: unknown;
-}
-
 /** Shape check only (exactly id, method, params; id a safe integer >= 1). Method and params are the sidecar layer's. */
-export function validateRequestEnvelope(value: unknown): BackendRequestEnvelope | null {
+export function validateRequestEnvelope(value: unknown): BackendRequest | null {
   if (typeof value !== "object" || value === null) return null;
   const o = value as Record<string, unknown>;
   const keys = Object.keys(o);

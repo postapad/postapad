@@ -1,11 +1,13 @@
-# Postapad desktop shell security
+# Postapad desktop shell (security specification)
 
-Status: version 1, draft until the first desktop release.
+Status: version 1, draft until the first desktop release. This is the one canonical text for the desktop shell's security rules; user-facing install notes are in [desktop/README.md](desktop/README.md) and the storage protocol in [SIDECAR.md](SIDECAR.md).
 Audience: implementers of `apps/electron` (main process, preload, routing, packaging) and of the web build's desktop bridge.
 
-The desktop app is a thin Electron shell around **the same web build** as the PWA. The renderer is untrusted by design: it renders user notes and imported files, so every power it gets goes through a narrow, typed preload API that main validates again. Main owns everything with authority: windows, file system paths, native dialogs, the storage sidecar ([SIDECAR.md](../SIDECAR.md)), updates and logs.
+Pinned by tests: the IPC table of section 7 (`apps/electron/src/main/ipc.test.ts`: documented channels = registered channels, every handler refuses a foreign sender and malformed arguments), routing (`routing.test.ts`), the window, navigation, permission and network policies (`policy.test.ts`), the sidecar binary path and environment (`sidecar/binary.test.ts`, `sidecar/host.test.ts`) and the CSP allowlist (`apps/web/test/csp-allowlist.test.ts`).
 
-Rules in one paragraph: context isolation, sandbox and no Node in every renderer; one privileged origin `app://postapad` served from files inside the app package; the web CSP sent as a header; no navigation away from the app and no new windows except the app's own; every permission denied except clipboard write and fullscreen; a fixed set of IPC channels whose arguments main re-checks; file system paths never cross into the renderer; no network request unless the user turns a feature on.
+The desktop app is a thin Electron shell around **the same web build** as the PWA. The renderer is untrusted by design: it renders user notes and imported files, so every power it gets goes through a narrow, typed preload API that main validates again. Main owns everything with authority: windows, file system paths, native dialogs, the storage sidecar ([SIDECAR.md](SIDECAR.md)), updates and logs.
+
+Rules in one paragraph: context isolation, sandbox and no Node in every renderer; one privileged origin `app://postapad` served from files inside the app package; the web CSP sent as a header; no navigation away from the app and no new windows except the app's own; every permission and device chooser denied except clipboard write and fullscreen; a fixed set of IPC channels whose arguments main re-checks; file system paths never cross into the renderer; no network request unless the user turns a feature on.
 
 Contents: 1 Startup · 2 Windows · 3 `app://` origin and routing · 4 CSP · 5 Navigation, windows, permissions, downloads · 6 Preload API · 7 IPC validation · 8 Main ↔ sidecar · 9 Vaults · 10 Single instance and file associations · 11 Window state · 12 Logs · 13 Network · 14 Packaging and fuses · 15 Updates · 16 Security test checklist
 
@@ -16,7 +18,7 @@ Order matters; everything in this list runs before `app.whenReady()` unless mark
 1. **Identity** (permanent once released; changing any of them loses user data or breaks in-place upgrades): app id `dev.isaack.postapad` (electron-builder `appId`, Windows `setAppUserModelId`), product name `Postapad`, userData folder pinned with `app.setPath("userData", join(app.getPath("appData"), "Postapad"))`. Tests override userData only when `!app.isPackaged`.
 2. **Single-instance lock** (section 10). If not acquired, quit immediately.
 3. `app.enableSandbox()` (every renderer sandboxed, including any created by a library).
-4. `protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }])`. Not granted: `allowServiceWorkers`, `bypassCSP`, `corsEnabled` (not needed for same-origin loads; add only with a test that needs it).
+4. `protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }])`. Why each: `standard` gives a real origin (`app://postapad`) with relative URLs and per-origin storage; `secure` makes it a secure context (`crypto.subtle`, IndexedDB persistence rules as on https); `supportFetchAPI` lets the page `fetch` its own files; `stream` serves large files without buffering; `codeCache` keeps V8's code cache for the embedded scripts. Not granted: `allowServiceWorkers` (no service worker in the desktop app; the handler maps paths itself), `bypassCSP` (the header of section 4 always applies), `corsEnabled` (not needed for same-origin loads; add only with a test that needs it). Never `file://`: it has no stable origin and would need `GrantFileProtocolExtraPrivileges` (section 14).
 5. Start the main log (section 12).
 6. Global `web-contents-created` handler installing the guards of section 5 on every web contents.
 7. At `ready`: `protocol.handle("app", handler)` (section 3); session handlers (permissions, downloads, network filter); then open the vault (section 9) and the main window.
@@ -100,7 +102,23 @@ Every response carries the CSP header.
 ## 4. CSP
 
 - Single source: `apps/web/csp.ts`. The Electron main bundle imports `cspHeader()` from it at build time (the bundler inlines it), so the header and the web build's `<meta>` can never drift. Nothing in `apps/electron` writes a CSP by hand.
-- `cspHeader()` = the meta policy plus header-only directives (`frame-ancestors 'none'`). The `index.html` `<meta>` policy also applies; the browser enforces both (the intersection).
+- `cspHeader()` = the meta policy plus header-only directives (`frame-ancestors 'none'`). The `index.html` `<meta>` policy also applies; the browser enforces both (the intersection). Today's header, directive by directive (the source and its reasons are in `apps/web/csp.ts`; `apps/web/test/csp-allowlist.test.ts` pins it):
+
+  | Directive | Value | Why |
+  | --- | --- | --- |
+  | `default-src` | `'self'` | Nothing from elsewhere unless a directive below says so. |
+  | `script-src` | `'self'` | Only the bundled module scripts; no inline script, no `eval`. |
+  | `style-src` | `'self'` | Only the bundled CSS; no inline style. |
+  | `img-src` | `'self' data: blob:` | Attachments and pasted images are shown from `blob:`/`data:` URLs; no remote images. |
+  | `font-src` | `'self'` | Bundled fonts only. |
+  | `connect-src` | `'self'` | The renderer cannot reach the network; the update check runs in main (section 13). |
+  | `worker-src` | `'self'` | The app's own workers. |
+  | `frame-src` | `'self' https://www.youtube-nocookie.com https://player.vimeo.com` | Opt-in video embeds; a second `frame-src 'none'` policy locks them while embeds are off. |
+  | `manifest-src` | `'self'` | |
+  | `object-src` | `'none'` | No plugins. |
+  | `base-uri` | `'self'` | A `<base>` cannot redirect relative URLs. |
+  | `form-action` | `'self'` | No form can post elsewhere. |
+  | `frame-ancestors` | `'none'` | Header only: no page may frame the app. |
 - The opt-in video embeds keep their mechanics: `frame-src` lists the embed origins, and while embeds are off the web app adds a second `frame-src 'none'` policy at start. Turning embeds on takes effect after a reload, as on the web.
 - `connect-src 'self'` means the renderer cannot reach the network; desktop features that need network (update check) run in main.
 - Electron e2e reuses the web fixture that fails a test on any CSP violation or console error.
@@ -129,8 +147,8 @@ Requests from a subframe (an embed player) follow the same table, so a "Watch on
 ### 5.3 Permissions
 
 - `session.setPermissionRequestHandler` and `setPermissionCheckHandler`: allow `clipboard-sanitized-write` for `app://postapad`; allow `fullscreen` for `app://postapad` and the embed origins; deny everything else (media, geolocation, notifications, midi, pointerLock, openExternal, idle-detection, storage-access, window-management, display-capture, `clipboard-read`, …).
-- `setDevicePermissionHandler` → `false`; `select-hid-device`, `select-serial-port`, `select-usb-device`, `select-bluetooth-device` → cancel; `setDisplayMediaRequestHandler` not set (denied).
-- `login` (HTTP auth) → cancel. `certificate-error` keeps Electron's default (reject).
+- `setDevicePermissionHandler` → `false`; the session's `select-hid-device`, `select-serial-port`, `select-usb-device` and every web contents' `select-bluetooth-device` → cancel (without a handler Electron would pick the first Bluetooth device); `setDisplayMediaRequestHandler` not set (denied).
+- `login` (HTTP auth): no handler, so Electron's default (cancel) applies. `certificate-error`: no handler, Electron's default (reject).
 
 ### 5.4 Downloads
 
@@ -147,156 +165,71 @@ Preload rules:
 - Listener members (`onFrame`, `onChanged`, …) register one internal `ipcRenderer.on` per channel and fan out to page callbacks; the callback receives only the payload (never the IPC event). They return an unsubscribe function.
 - The exposed object is frozen.
 
-```ts
-// packages/core/src/platform/desktop-api.ts — types only.
-// core must not depend on packages/sidecar-client, so the wire types are type parameters here. The web app's
-// electron platform uses PostapadDesktop<SidecarFrame | HostFrame, HelloResult> from the sidecar client's protocol.ts.
+The interface is not repeated here: [`packages/core/src/platform/desktop-api.ts`](../packages/core/src/platform/desktop-api.ts) is its only definition (types plus the constant tables `DESKTOP_GLOBAL`, `SHELL_API`, `CHANNELS`, `CHANNEL_KINDS`; no DOM, Node or Electron import). The preload (`apps/electron/src/preload/index.ts`) implements `PostapadDesktop`, main (`apps/electron/src/main/ipc.ts`, `policy.ts`) types its replies and argument checks with the same types (`DesktopBoot`, `DesktopInfo`, `VaultRef`, `BackendRequest`, `SaveFileRequest`, `SaveFileResult`, `UpdateState`, `OpenedFile`, `OpeningProgress`), and the web app uses `PostapadDesktop<SidecarFrame | HostFrame, HelloResult>` (`apps/web/src/platform/types.ts`): core must not depend on `packages/sidecar-client`, so the wire types are type parameters. Neither side keeps a local copy.
 
-export const DESKTOP_GLOBAL = "postapadDesktop";
-/** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 3;
-
-export type Unsubscribe = () => void;
-
-export interface DesktopInfo {
-  readonly shell: string;        // shell version
-  readonly web: string;          // embedded web build version (from its index.html meta)
-  readonly sidecar: string | null;
-  readonly sidecarApi: number | null;
-  readonly electron: string;
-  readonly os: "windows" | "macos" | "linux";
-  readonly arch: string;
-}
-
-/** A vault as the renderer sees it: never a path. */
-export interface VaultRef {
-  readonly id: string;           // main's recent-list entry id (opaque)
-  readonly name: string;         // folder name only
-  readonly available: boolean;   // the folder exists right now
-}
-
-export interface BackendSession<Hello = unknown> {
-  readonly conn: number;         // this window's connection; events with cause === conn are "local"
-  readonly epoch: number;        // sidecar process generation
-  readonly hello: Hello;
-}
-
-/** What the renderer sends; main assigns `conn` and its own wire id. */
-export interface BackendRequest {
-  readonly id: number;           // renderer-chosen, unique among this window's in-flight requests
-  readonly method: string;
-  readonly params: unknown;
-}
-
-export type OpenedFile =
-  | { readonly kind: "note"; readonly noteId: string }                       // a file of the open vault
-  | { readonly kind: "external"; readonly name: string; readonly text: string } // outside the vault: offer import
-  | { readonly kind: "unreadable"; readonly name: string; readonly reason: "too-large" | "not-utf8" | "io" };
-
-export type UpdateState =
-  | { readonly state: "idle" | "disabled" | "checking" | "none" }
-  | { readonly state: "available"; readonly version: string; readonly notes: string; readonly notesUrl: string }
-  | { readonly state: "downloading"; readonly percent: number }
-  | { readonly state: "ready"; readonly version: string }
-  | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
-
-export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
-  readonly shellApi: number;
-  readonly os: "windows" | "macos" | "linux";
-  info(): Promise<DesktopInfo>;
-
-  readonly vault: {
-    current(): Promise<VaultRef | null>;
-    recent(): Promise<VaultRef[]>;
-    /** Native folder dialog. `null` when cancelled. Switches every window to the chosen vault. */
-    choose(): Promise<VaultRef | null>;
-    /** Creates (if needed) and opens Documents\Postapad. */
-    openDefault(): Promise<VaultRef>;
-    /** Switches to a recent vault. */
-    open(vaultId: string): Promise<VaultRef>;
-    /** Removes a vault from the recent list; never touches its files. */
-    forget(vaultId: string): Promise<void>;
-    /** Shows the vault folder, or a note's file, in Explorer. */
-    reveal(noteId?: string): Promise<void>;
-    onChanged(cb: (vault: VaultRef | null) => void): Unsubscribe;
-    /** While a vault is being opened: `done` of `total` files are accounted for. Only large opens report. */
-    onOpening(cb: (progress: { done: number; total: number }) => void): Unsubscribe;
-  };
-
-  readonly backend: {
-    /** Opens (or re-opens) this window's connection to the current vault's sidecar. */
-    open(): Promise<BackendSession<Hello>>;
-    /** Fire-and-forget; the response arrives through onFrame on the same ordered channel as events. */
-    request(req: BackendRequest): void;
-    onFrame(cb: (frame: Frame) => void): Unsubscribe;
-    close(): Promise<void>;
-  };
-
-  /** The window the page is in. */
-  readonly window: {
-    setAlwaysOnTop(on: boolean): Promise<boolean>;  // pp:window:always-on-top, boolean only; level "floating"
-    isAlwaysOnTop(): Promise<boolean>;
-    focus(): Promise<void>;                          // pp:window:focus, no arguments; restores and focuses the sender's own window
-    setTitleBarColor(color: string): Promise<void>; // `#rrggbb` only; a no-op without the Windows overlay
-  };
-
-  /** Opens http(s)/mailto URLs in the default app. Resolves false when refused. */
-  openExternal(url: string): Promise<boolean>;
-
-  /** Native save dialog, then writes the bytes. */
-  saveFile(opts: { suggestedName: string; bytes: Uint8Array; kind: "zip" | "md" | "pdf" | "json" }): Promise<"saved" | "cancelled">;
-
-  readonly files: {
-    /** Files the OS asked the app to open (.md open-with). Also delivers files queued before the page was ready. */
-    onOpen(cb: (files: OpenedFile[]) => void): Unsubscribe;
-  };
-
-  readonly update: {
-    check(): Promise<void>;
-    download(): Promise<void>;
-    install(): Promise<void>;
-    onState(cb: (state: UpdateState) => void): Unsubscribe;
-  };
-}
-```
+Members, in short: `shellApi`, `os`; `info()`; `vault.{current, recent, choose, openDefault, open, forget, reveal, onChanged, onOpening}`; `backend.{open, request, cancel, onFrame, close}`; `window.{setAlwaysOnTop, isAlwaysOnTop, focus, setTitleBarColor}`; `openExternal(url)`; `saveFile(opts)`; `files.onOpen(cb)`; `update.{check, download, install, onState}`. `SHELL_API` (now 3) increases whenever a member is added or changed; the web app feature-detects by it.
 
 `shellApi`, `os` are constants read once by the preload with a single synchronous call at load (`sendSync("pp:boot")`), so the page can pick its platform before the first render.
 
 ## 7. IPC validation in main
 
-Every handler first checks the **sender**: `event.senderFrame` must be the top frame of a `BrowserWindow` main created (`senderFrame === event.sender.mainFrame`, window in main's registry), and its URL must parse to origin `app://postapad`. Otherwise: drop, log `ipc-rejected` with the channel name.
+**Sender check** (every channel, before anything else, `trusted()` in `ipc.ts` over `isTrustedSender` in `policy.ts`): `event.senderFrame` exists, is the top frame of its page (`senderFrame === event.sender.mainFrame`), belongs to a window main created (the `webContents` id is in main's window registry), and its URL has origin `app://postapad`. A foreign sender is refused: `invoke` channels reject with `rejected`, `send` channels are dropped, `pp:boot` returns `null`; main logs `ipc-rejected` with the channel name only. The one exception: `pp:boot` runs while the preload loads, before the first commit, when the frame URL is still empty; only that channel treats the empty URL as `app://postapad/`. The static start-up page (`data:` URL) gets nothing.
 
-Argument rules below are enforced with explicit checks (no `as` casts); a failure rejects the promise (`invoke` channels) or answers with an error frame (`pp:sc:req`), and logs the channel and rule name only.
+**Argument checks** are explicit (no casts) and count the arguments too: "none" means a call with any argument is refused, "one" means exactly one. A failure rejects the `invoke` promise with `invalid-argument:<rule>` (`pp:open-external` resolves `false` instead), answers `pp:sc:req` with a `bad-request` error frame, or drops a `send`; main logs `ipc-invalid` with the channel and rule name, never the value. Nothing else happens on a refused call (no dialog, no OS call, no sidecar write).
 
-| Member | Channel (type) | Argument checks | Main does |
-| --- | --- | --- | --- |
-| `shellApi`, `os` | `pp:boot` (sync, once) | none | constants |
-| `info()` | `pp:info` (invoke) | none | versions; sidecar fields from the last `$hello` |
-| `vault.current/recent()` | `pp:vault:current`, `pp:vault:recent` | none | from userData `vaults.json` |
-| `vault.choose()` | `pp:vault:choose` | none | native folder dialog (parent: sender's window); validate the chosen folder (section 9) |
-| `vault.openDefault()` | `pp:vault:default` | none | `Documents\Postapad` |
-| `vault.open(id)` / `forget(id)` | `pp:vault:open`, `pp:vault:forget` | string, 1–64 chars, `[A-Za-z0-9_-]`, present in the recent list | switch / remove entry |
-| `vault.reveal(noteId?)` | `pp:vault:reveal` | absent, or ULID (26 chars Crockford base32, any case) | `$locate` → join with the root main holds → confinement check → `shell.showItemInFolder`; without id: `shell.openPath(root)` |
-| `backend.open()` | `pp:sc:open` | none | close this window's previous connection, `$open` a new conn, return `{conn, epoch, hello}` |
-| `backend.request(req)` | `pp:sc:req` (send) | plain object with exactly `id`, `method`, `params`; `id` safe integer ≥ 1, not in flight for this window; `method` in `RENDERER_METHODS` (never `$…`); `params` passes `validateParams` (below); serialized frame ≤ `maxFrameBytes`; in-flight count < `maxInFlightPerConn` (`busy`) | renumber to a main-unique wire id, set `conn`, write to sidecar stdin |
-| `backend.onFrame(cb)` | `pp:sc:frame` (main → renderer) | — | section 8 |
-| `backend.close()` | `pp:sc:close` | none | `$close` this window's conn |
-| `openExternal(url)` | `pp:open-external` | string ≤ 8 KiB; `new URL` parses; protocol `http:`, `https:` or `mailto:`; no username/password; for http(s) a non-empty host | `shell.openExternal(url)`; returns `true`/`false` |
-| `saveFile(opts)` | `pp:save-file` | `suggestedName`: string 1–200 chars, no `/ \ : * ? " < > |`, no control characters, not `.`/`..`; `bytes`: `Uint8Array` ≤ 512 MiB; `kind` in the list | native save dialog (filters by `kind`); write to a temp file next to the target, then rename; never writes without the dialog |
-| `files.onOpen(cb)` | `pp:files:open` (main → renderer) | — | section 10 |
-| `update.*` | `pp:update:check|download|install`, `pp:update:state` | none | section 15 |
-| `window.setAlwaysOnTop(on)` | `pp:window:always-on-top` | exactly one `boolean` | the sender's own window, level `floating`; returns the resulting state |
-| `window.isAlwaysOnTop()` | `pp:window:is-always-on-top` | none | the sender's own window state |
-| `window.focus()` | `pp:window:focus` | none | the sender's own window: restore if minimised, show, focus (a window asked by another window of the app to come forward) |
-| `window.setTitleBarColor(c)` | `pp:window:title-bar` | string `#rrggbb` | Windows only: `setTitleBarOverlay` on the sender's own window; otherwise a no-op |
+Kinds: `sync` = renderer `sendSync`, main `ipcMain.on` returning `event.returnValue`; `invoke` = renderer `invoke`, main `ipcMain.handle`; `send` = renderer `send`, main `ipcMain.on`, no reply. The kinds are `CHANNEL_KINDS` in core.
+
+<!-- ipc-requests:start -->
+| Channel | Kind | Member | Arguments (schema, limits) | Returns / does |
+| --- | --- | --- | --- | --- |
+| `pp:boot` | sync | `shellApi`, `os` | none | `DesktopBoot {shellApi, os}`; `null` when refused |
+| `pp:info` | invoke | `info()` | none | `DesktopInfo` (versions; sidecar fields from the last `$hello`, else `null`) |
+| `pp:vault:current` | invoke | `vault.current()` | none | `VaultRef \| null` from userData `vaults.json` |
+| `pp:vault:recent` | invoke | `vault.recent()` | none | `VaultRef[]` |
+| `pp:vault:choose` | invoke | `vault.choose()` | none | native folder dialog (parent: the sender's window), folder rules of section 9; `VaultRef \| null` (cancelled) |
+| `pp:vault:default` | invoke | `vault.openDefault()` | none | creates and opens `Documents\Postapad`; `VaultRef` |
+| `pp:vault:open` | invoke | `vault.open(id)` | one: string 1–64 chars of `[A-Za-z0-9_-]`; must be in the recent list (else rejects) | switches every window; `VaultRef` |
+| `pp:vault:forget` | invoke | `vault.forget(id)` | one: as `pp:vault:open` | removes the recent entry, never touches files; `void` |
+| `pp:vault:reveal` | invoke | `vault.reveal(noteId?)` | none, or one ULID (26 Crockford base32 chars, any case) | with id: `$locate` → join with the root main holds → confinement check → `shell.showItemInFolder`; without: `shell.openPath(root)`; `void` |
+| `pp:sc:open` | invoke | `backend.open()` | none | closes this window's previous connection, `$open`s a new one; `BackendSession {conn, epoch, hello}` |
+| `pp:sc:req` | send | `backend.request(req)` | one plain object with exactly `id`, `method`, `params`; `id` safe integer ≥ 1 and not in flight for this window; `method` 1–64 chars and in `RENDERER_METHODS` (never `$…`); `params` passes `validateParams` (below); serialized frame ≤ `maxFrameBytes`; in-flight count < `maxInFlightPerConn` | renumbers to a main-unique wire id, sets `conn`, writes one line to the sidecar; the answer comes on `pp:sc:frame`. A bad envelope is answered with `{t:"res", ok:false, error:{code:"bad-request"}}`; a bad method, params or size with `unknown-method`, `bad-params` or `too-large`; `busy`/`unavailable` when over the limit or down |
+| `pp:sc:cancel` | send | `backend.cancel(id)` | one safe integer ≥ 1 | cancels this window's request if it is cancellable (`verify`, `searchCandidates`, `listForeign`); no reply |
+| `pp:sc:close` | invoke | `backend.close()` | none | `$close` this window's connection; `void` |
+| `pp:window:always-on-top` | invoke | `window.setAlwaysOnTop(on)` | one `boolean` | the sender's own window, level `floating`; returns the resulting state |
+| `pp:window:is-always-on-top` | invoke | `window.isAlwaysOnTop()` | none | the sender's own window state; `boolean` |
+| `pp:window:focus` | invoke | `window.focus()` | none | the sender's own window: restore if minimised, show, focus; `void` |
+| `pp:window:title-bar` | invoke | `window.setTitleBarColor(c)` | one string `#rrggbb` | Windows: `setTitleBarOverlay` on the sender's own window (glyph colour chosen for contrast); elsewhere a no-op; `void` |
+| `pp:open-external` | invoke | `openExternal(url)` | one string ≤ 8 KiB that `new URL` parses; protocol `http:`, `https:` or `mailto:`; no username or password; for http(s) a non-empty host | `shell.openExternal(url)`; `true`, or `false` when refused or failed |
+| `pp:save-file` | invoke | `saveFile(opts)` | one `SaveFileRequest` with exactly `suggestedName`, `bytes`, `kind`: `suggestedName` 1–200 chars, none of `/ \ : * ? " < > \|`, no control characters, not `.`/`..`; `bytes` a `Uint8Array` ≤ 512 MiB; `kind` one of `zip`, `md`, `pdf`, `json` | native save dialog (default folder Documents, filter by `kind`); writes a temp file next to the target, then renames; never writes without the dialog; `"saved" \| "cancelled"` |
+| `pp:files:ready` | send | (inside `files.onOpen`) | none | marks the window as subscribed and delivers queued `OpenedFile`s on `pp:files:open` |
+| `pp:update:check` | invoke | `update.check()` | none | one update check (section 15); the state arrives on `pp:update:state`; `void` |
+| `pp:update:download` | invoke | `update.download()` | none | opens the Release page of the offered version in the default browser; `void` |
+| `pp:update:install` | invoke | `update.install()` | none | always rejects `unsupported` (no in-app install in this version) |
+<!-- ipc-requests:end -->
+
+Main → renderer events (main sends them with `webContents.send` to app-origin windows only; it registers no handler for them, and the preload hands the page only the payload, never the IPC event):
+
+<!-- ipc-push:start -->
+| Channel | Kind | Member | Payload | Sent to |
+| --- | --- | --- | --- | --- |
+| `pp:vault:changed` | push | `vault.onChanged` | `VaultRef \| null` | every app window, which then reloads |
+| `pp:vault:opening` | push | `vault.onOpening` | `OpeningProgress {done, total}` | every window while a large vault opens |
+| `pp:sc:frame` | push | `backend.onFrame` | sidecar `res`/`progress` (to the requesting window), `evt`/`status` and host `link` frames (to every window of the vault), in sidecar order | section 8 |
+| `pp:files:open` | push | `files.onOpen` | `OpenedFile[]` (base names only, never a path) | the main window, after `pp:files:ready` |
+| `pp:update:state` | push | `update.onState` | `UpdateState` (notes as plain text) | every app window |
+<!-- ipc-push:end -->
 
 `validateParams` (from `packages/sidecar-client/src/protocol.ts`, the same table the client is typed by) checks per method: exactly the allowed keys; types; ids are ULIDs; `expectedRev` strings ≤ 64 chars; `text` strings ≤ `maxNoteBytes` UTF-8 bytes; `bytes` base64 strings whose decoded size ≤ `maxBlobBytes`; arrays ≤ `maxReadMany`/`maxBatchItems`; `chunkSize` integer 1–1000; `retention` numbers finite and non-negative; vault file `name` on the allowlist. **Path-like strings** (`group`, `from`, `to`, `path`, attachment `name`) are rejected when they contain `\`, `:`, NUL or a control character, start with `/`, or contain a `.` or `..` segment. The sidecar enforces the full rules again (SIDECAR.md section 12); main's check is a cheap first fence so an absolute path never even reaches the sidecar.
+
+Adding a channel: add it to `CHANNELS` and `CHANNEL_KINDS` in core, register it in `ipc.ts` through `handle()` (or `ipcMain.on` with `trusted()` first), add a row above and malformed/valid cases in `ipc.test.ts`, and bump `SHELL_API`. The test fails until all of them agree.
 
 ## 8. Main ↔ sidecar
 
 Lifecycle details are in SIDECAR.md sections 2, 5, 9 and 10. Main's side:
 
-- **Spawn**: `child_process.spawn(bin, ["sidecar", "--vault", root, "--create"?], { shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], cwd: process.resourcesPath, env: minimalEnv })`. `bin` = `join(process.resourcesPath, "postapad.exe")` when packaged; the cargo `target/` path only when `!app.isPackaged`. `minimalEnv` contains only `SystemRoot`, `TEMP`/`TMP` and `PATH` (Windows) or `PATH`/`TMPDIR` (others); no user-controlled variables.
+- **Spawn** (`sidecar/host.ts`): `child_process.spawn(bin, ["sidecar", "--vault", root, "--create"?, "--cache-dir", <userData>/vault-cache], { shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], cwd, env: minimalEnv })`. Arguments are an array (no shell, so no quoting or injection through a folder name); `root` is the folder main holds for the chosen vault, never a string from the renderer.
+- **Binary path** (`sidecar/binary.ts`, pure and unit-tested): packaged → `join(process.resourcesPath, "bin", "postapad.exe")` (`postapad` elsewhere), shipped by electron-builder `extraResources` inside the install folder (per-user, not writable by other users); `cwd` = `process.resourcesPath`. Unpackaged only: `POSTAPAD_BIN` if set, else the cargo `target/debug` build; `cwd` = the binary's folder. A packaged app never reads `POSTAPAD_BIN` (nor `POSTAPAD_USER_DATA`, `POSTAPAD_WEB_ROOT`, `POSTAPAD_VAULT`, `POSTAPAD_UPDATE_FEED`), so an environment variable cannot swap the binary, profile, web files, vault or update feed of an installed app.
+- **Environment**: `minimalEnv` keeps only `SystemRoot`, `TEMP`, `TMP` and `PATH` (Windows) or `PATH` and `TMPDIR` (others); no `NODE_OPTIONS`, no user-controlled variables.
 - **Handshake**: `$hello` with `accept = {min: 1, max: 1}`; mismatch → close stdin, send `link down` with reason, show "the app's storage engine does not match; reinstall". Then `$open` each window's connection.
 - **Connections**: one per window (`webContents`). Opened by `backend.open()`; closed on `backend.close()`, on main-frame navigation or reload of that window (`did-start-navigation` with `isMainFrame`), on `render-process-gone`, and on window close.
 - **Request path**: renderer `pp:sc:req` → validation (section 7) → main renumbers `id` to a wire id unique across all windows and remembers `(wire id) → (window, renderer id)` → one line on stdin. Back-pressure: Node queues the stdin writes in memory; main never drops a request (the per-connection in-flight limit bounds the queue).
@@ -356,7 +289,18 @@ Lifecycle details are in SIDECAR.md sections 2, 5, 9 and 10. Main's side:
 
 - electron-builder, NSIS x64, per-user install (no admin), `--publish never` in every build job.
 - `extraResources`: `postapad.exe` (the Rust binary, release build, `--locked`). Embedded web files live inside the app archive (`web/`).
-- Fuses (`@electron/fuses`, applied after packing): `RunAsNode` off, `EnableNodeOptionsEnvironmentVariable` off, `EnableNodeCliInspectArguments` off, `EnableCookieEncryption` on, `OnlyLoadAppFromAsar` on, `EnableEmbeddedAsarIntegrityValidation` on (Windows support to verify on the target Electron version), `GrantFileProtocolExtraPrivileges` off, `LoadBrowserProcessSpecificV8Snapshot` off.
+- Fuses: `electronFuses` in `apps/electron/electron-builder.yml`, flipped by electron-builder (through `@electron/fuses`) right after packing. Every fuse of the V1 wire is set explicitly:
+
+  | Fuse | Value | Reason |
+  | --- | --- | --- |
+  | `runAsNode` | off | `ELECTRON_RUN_AS_NODE=1 Postapad.exe` would otherwise be a signed-looking Node interpreter. Main never forks Node (the sidecar is a Rust binary). |
+  | `enableNodeOptionsEnvironmentVariable` | off | `NODE_OPTIONS` / `NODE_EXTRA_CA_CERTS` could inject code (`--require`) or trust another CA. |
+  | `enableNodeCliInspectArguments` | off | `--inspect` and `SIGUSR1` would open a debugger on main. |
+  | `enableCookieEncryption` | on | Cookies on disk encrypted with the OS key (the app sets none; on for defence in depth, one-way). |
+  | `onlyLoadAppFromAsar` | on | Main code is loaded only from `app.asar`, not from a planted `app/` folder next to it. |
+  | `enableEmbeddedAsarIntegrityValidation` | on | `app.asar` is checked against the hash in the executable (Windows and macOS; verify with `npx @electron/fuses read` per release). |
+  | `grantFileProtocolExtraPrivileges` | off | `file://` gets no extra powers; the app is served from `app://` only. |
+  | `loadBrowserProcessSpecificV8Snapshot` | off | No separate browser-process snapshot is shipped; the default is kept. |
 - Unsigned builds are allowed for development and CI; release notes say so and describe SmartScreen's "Run anyway".
 - The installer and uninstaller never touch the vault folder or userData.
 
@@ -376,7 +320,8 @@ Unit (vitest, no Electron):
 - [ ] CSP header equals `cspHeader()` from `apps/web/csp.ts` (imported, not copied) and contains `frame-ancestors 'none'`.
 - [ ] Window-open policy table (section 5.2) as a pure function: app note/attachment URLs allowed; `http/https/mailto` → external; `file:`, `javascript:`, `data:`, `blob:`, `app://postapad/other`, `app://evil/` denied.
 - [ ] `openExternal` validator: accepts `https://example.com`, `mailto:a@b`; rejects `file:///C:/`, `javascript:alert(1)`, `https://user:pw@host/`, `ms-settings:`, an 8 KiB+1 string, non-strings.
-- [ ] Sender check: wrong URL, subframe sender, unknown window → rejected.
+- [ ] Sender check: wrong URL, subframe sender, unknown window → rejected, on every channel (`ipc.test.ts`).
+- [ ] IPC table of section 7 equals the registered channels and `CHANNEL_KINDS`; every channel refuses malformed arguments and extra arguments with no effect (`ipc.test.ts`).
 - [ ] `backend.request` validation: unknown method, `$hello`/`$locate` from a renderer, extra keys, non-integer id, duplicate in-flight id, oversize text, `group: "C:\\x"`, `group: "/etc"`, `group: "a/../b"`, `name: "..\\x"`, `name` with NUL → error frame, nothing written to stdin.
 - [ ] `saveFile` name rules; `files.onOpen` argument filter (switch arguments, non-`.md`, directories, links, missing files, > 16 MiB).
 - [ ] Window-state sanitizer (off-screen, absurd sizes, corrupt JSON).

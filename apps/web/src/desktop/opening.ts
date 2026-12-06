@@ -1,6 +1,7 @@
 // Progress of a vault open, as reported by the desktop shell: a small external store plus the rule that
 // decides when it is worth showing. A quick open (few files to read) never flashes a bar.
 import { useEffect, useState } from "preact/hooks";
+import type { OpeningProgress } from "@postapad/core";
 import type { DesktopApi } from "../platform";
 
 /** Show the bar at once when at least this many files still had to be read at the first report. */
@@ -8,10 +9,7 @@ export const OPENING_BIG_READS = 500;
 /** Otherwise show it once the open has lasted this long (milliseconds). */
 export const OPENING_SLOW_MS = 300;
 
-export interface OpeningState {
-  readonly done: number;
-  readonly total: number;
-}
+export type OpeningState = OpeningProgress;
 
 /** Pure rule: `first` is the first report of this open, `startedAt` when it came. */
 export function shouldShowOpening(first: OpeningState, startedAt: number, now: number): boolean {
