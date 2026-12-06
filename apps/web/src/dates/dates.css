@@ -1,0 +1,17 @@
+.date-picker {
+  min-width: 300px;
+}
+.date-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.date-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.date-actions {
+  gap: 8px;
+}

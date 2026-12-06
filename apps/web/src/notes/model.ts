@@ -1,6 +1,7 @@
 // Pure, DOM-free model of the note list: index entries, views, sort and search.
 // Built from stored notes; the UI and the store only call these functions.
 import {
+  extractSearchDates,
   extractSearchFields,
   findLinks,
   matchesSearchFilters,
@@ -14,6 +15,7 @@ import {
   ulidTime,
   type NoteColor,
   type NoteEmbed,
+  type SearchDateFact,
   type NoteLink,
   type NoteShape,
   type NoteSort,
@@ -57,6 +59,8 @@ export interface NoteEntry {
   /** Folded `[label]` names in the body and whether it links an attachment; `null` until indexed. */
   labels: readonly string[] | null;
   hasAttachment: boolean | null;
+  /** Its own and its open lines' due and start dates for the `due:` / `start:` operators; `null` until indexed. */
+  dates: readonly SearchDateFact[] | null;
   /** The note may not be rewritten (cannot be pinned/archived). */
   readOnly: boolean;
 }
@@ -103,6 +107,7 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
     topicLabels: noteTopics(known),
     labels: null,
     hasAttachment: null,
+    dates: null,
     readOnly: sum.readOnly !== null,
   };
 }
@@ -131,6 +136,7 @@ export function indexText(
       haystack: entry.titleKey + "\n" + normalizeForSearch(body),
       labels: fields.labels,
       hasAttachment: fields.hasAttachment,
+      dates: extractSearchDates(text),
     },
     links: found.notes,
     embeds: found.noteEmbeds,

@@ -1,0 +1,30 @@
+/* Date chips: a due or start mark drawn as a short date. The mark's own spaces are hidden with it. */
+.cm-md-date {
+  display: inline-block;
+  margin-inline-start: 0.4em;
+  padding: 0 0.45em;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 0.85em;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cm-md-date:hover {
+  border-color: var(--accent-solid);
+}
+.cm-md-date-overdue {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-weight: 600;
+}
+.cm-md-date-past {
+  opacity: 0.75;
+}
+.cm-md-date-done {
+  text-decoration: line-through;
+  opacity: 0.6;
+}

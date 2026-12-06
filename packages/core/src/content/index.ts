@@ -17,3 +17,15 @@ export {
   type DatedItemKind,
   type DatedLine,
 } from "./dates";
+export {
+  addDays,
+  dayKey,
+  dayOfTime,
+  daysInMonth,
+  instantOf,
+  isPastDue,
+  moveToDay,
+  todayOf,
+  weekdayOf,
+  type DayContext,
+} from "./day";

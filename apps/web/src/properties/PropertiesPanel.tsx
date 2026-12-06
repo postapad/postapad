@@ -80,6 +80,10 @@ const keyLabel = (k: string): string => {
       return t("properties.key.title", "Title");
     case "topics":
       return t("properties.key.topics", "Topics");
+    case "start":
+      return t("properties.key.start", "Start");
+    case "due":
+      return t("properties.key.due", "Due");
     case "color":
       return t("properties.key.color", "Color");
     case "shape":
@@ -201,6 +205,23 @@ export function PropertiesPanel() {
           )}
         </select>
       );
+    } else if (key === "start" || key === "due") {
+      // A date is picked here; a date with a time of day is shown as written and changed with "Set due date�".
+      const raw = String(v);
+      const plain = raw === "" || raw.length === 10;
+      control = plain ? (
+        <input
+          key={k}
+          id={fid}
+          type="date"
+          data-testid={fid}
+          defaultValue={raw}
+          disabled={off}
+          onChange={(e) => save(key, e.currentTarget.value)}
+        />
+      ) : (
+        <input key={k} id={fid} type="text" data-testid={fid} value={raw} readOnly disabled={off} />
+      );
     } else if (key === "color" || key === "shape") {
       const options: readonly string[] = key === "color" ? NOTE_COLORS : NOTE_SHAPES;
       control = (
@@ -308,6 +329,8 @@ export function PropertiesPanel() {
                 [
                   "title",
                   "topics",
+                  "start",
+                  "due",
                   "color",
                   "shape",
                   "pinned",

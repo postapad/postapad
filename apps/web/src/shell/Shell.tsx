@@ -5,6 +5,7 @@ import { getSettings, SettingsDialog, setSettings } from "../settings";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
 import { ViewsPane } from "../views";
+import { DatePicker } from "../dates";
 import { BoardPane } from "../board";
 import { BacklinksPanel } from "../panels/backlinks";
 import { PropertiesPanel } from "../properties";
@@ -116,6 +117,7 @@ export function Shell() {
       <NotePicker />
       <PrintDialog />
       <LinkTextsDialog />
+      <DatePicker />
     </div>
   );
 }

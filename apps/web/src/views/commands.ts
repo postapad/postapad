@@ -19,6 +19,16 @@ export function registerViewCommands(): void {
     run: () => openView("checkboxes"),
   });
   registerCommand({
+    id: "view.calendar",
+    title: () => t("cmd.view.calendar", "Show the calendar"),
+    run: () => openView("calendar"),
+  });
+  registerCommand({
+    id: "view.due",
+    title: () => t("cmd.view.due", "Show what is due"),
+    run: () => openView("due"),
+  });
+  registerCommand({
     id: "view.graph",
     title: () => t("cmd.view.graph", "Show the network graph of notes"),
     run: () => openView("graph"),
@@ -36,11 +46,13 @@ export function registerViewCommands(): void {
     title: () => t("cmd.view.attachments", "Show attached files"),
     run: () => openView("attachments"),
   });
-  registerMenuItems(MENU.view, ["-", "view.attachments"]);
+  registerMenuItems(MENU.view, ["-", "view.attachments", "view.calendar", "view.due"]);
   registerMenuItems(NOTES_MENU, [
     "-",
     "view.labels",
     "view.checkboxes",
+    "view.calendar",
+    "view.due",
     "view.graph",
     "view.split",
   ]);

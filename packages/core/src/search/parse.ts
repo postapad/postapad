@@ -1,8 +1,17 @@
 // Search query parser: plain terms plus operators (`label:` `topic:` `color:` `after:` `before:` `is:` `has:`).
 // Pure TypeScript: no DOM, Node or Electron APIs. A query is a UI concern, not part of the file format.
 import { topicKey } from "../format/parse";
+import {
+  addDays,
+  dayOfTime,
+  daysInMonth,
+  isPastDue,
+  todayOf,
+  type DayContext,
+} from "../content/day";
 
-export type SearchOperator = "label" | "topic" | "color" | "after" | "before" | "is" | "has";
+export type SearchOperator =
+  "label" | "topic" | "color" | "after" | "before" | "is" | "has" | "due" | "start";
 
 export const SEARCH_OPERATORS: readonly SearchOperator[] = [
   "label",
@@ -12,18 +21,33 @@ export const SEARCH_OPERATORS: readonly SearchOperator[] = [
   "before",
   "is",
   "has",
+  "due",
+  "start",
 ];
 
 /** Values of `is:`. */
 export const IS_VALUES = ["archived", "pinned"] as const;
 /** Values of `has:`. */
-export const HAS_VALUES = ["attachment"] as const;
+export const HAS_VALUES = ["attachment", "due", "start"] as const;
+/** Relative values of `due:` and `start:`; a date or period (`2026-12`, `2026-12-10`) with an optional `<`, `<=`, `>`, `>=` also works. */
+export const DATE_WORDS = ["today", "tomorrow", "overdue", "week", "month", "none"] as const;
+
+/** What a `due:` / `start:` filter asks: a relative word, or a comparison with a period given as inclusive days. */
+export type DateTest =
+  | { readonly word: (typeof DATE_WORDS)[number] }
+  | {
+      readonly cmp: "eq" | "lt" | "le" | "gt" | "ge";
+      /** First and last day of the period, `YYYY-MM-DD`. */
+      readonly from: string;
+      readonly to: string;
+    };
 
 export type SearchFilter = { readonly negated: boolean } & (
   | { readonly kind: "label" | "topic" | "color"; readonly value: string }
   | { readonly kind: "after" | "before"; readonly time: number }
   | { readonly kind: "is"; readonly value: (typeof IS_VALUES)[number] }
   | { readonly kind: "has"; readonly value: (typeof HAS_VALUES)[number] }
+  | { readonly kind: "due" | "start"; readonly test: DateTest }
 );
 
 export interface ParsedSearch {
@@ -85,6 +109,32 @@ export function parseSearchDate(input: string): number | null {
   return Number.isFinite(time) ? time : null;
 }
 
+/** A period `YYYY`, `YYYY-MM` or `YYYY-MM-DD` as its first and last day, or null. */
+function periodDays(value: string): { from: string; to: string } | null {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/u.exec(value);
+  if (!m || parseSearchDate(value) === null) return null;
+  const y = m[1]!;
+  if (m[3]) return { from: value, to: value };
+  if (m[2]) {
+    const first = `${y}-${m[2]}-01`;
+    return { from: first, to: `${y}-${m[2]}-${String(daysInMonth(first)).padStart(2, "0")}` };
+  }
+  return { from: `${y}-01-01`, to: `${y}-12-31` };
+}
+
+function buildDateTest(raw: string): DateTest | null {
+  const v = foldSearch(raw);
+  if ((DATE_WORDS as readonly string[]).includes(v))
+    return { word: v as (typeof DATE_WORDS)[number] };
+  const m = /^(<=|>=|<|>)?(.+)$/u.exec(v);
+  const p = m ? periodDays(m[2]!.trim()) : null;
+  if (!m || !p) return null;
+  const cmp = ({ "<": "lt", "<=": "le", ">": "gt", ">=": "ge" } as const)[
+    m[1] as "<" | "<=" | ">" | ">="
+  ];
+  return { cmp: cmp ?? "eq", ...p };
+}
+
 function buildFilter(op: string, raw: string, negated: boolean): SearchFilter | null {
   const value = raw.trim();
   if (value === "") return null;
@@ -113,6 +163,11 @@ function buildFilter(op: string, raw: string, negated: boolean): SearchFilter | 
       return (HAS_VALUES as readonly string[]).includes(v)
         ? { negated, kind: "has", value: v as (typeof HAS_VALUES)[number] }
         : null;
+    }
+    case "due":
+    case "start": {
+      const test = buildDateTest(value);
+      return test === null ? null : { negated, kind: op, test };
     }
     default:
       return null;
@@ -175,9 +230,64 @@ export interface SearchDoc {
   readonly archived: boolean;
   readonly pinned: boolean;
   readonly hasAttachment: boolean | null;
+  /** The dated facts of the note (`extractSearchDates`); null or absent until the text is indexed. */
+  readonly dates?: readonly SearchDateFact[] | null;
 }
 
-function matchesOne(f: SearchFilter, d: SearchDoc): boolean {
+/**
+ * A due or start of a note, ready for matching (FORMAT.md 6.7): the note's own (`note`), a dated line that is
+ * not done (`open`: a task or labelled line still open) or a plain dated line or heading (`plain`, no status).
+ * Done lines are left out.
+ */
+export interface SearchDateFact {
+  readonly kind: "due" | "start";
+  /** The date or date-time as written. */
+  readonly time: string;
+  readonly state: "note" | "open" | "plain";
+}
+
+function matchesDate(
+  kind: "due" | "start",
+  test: DateTest,
+  d: SearchDoc,
+  ctx: DayContext,
+): boolean {
+  const facts = (d.dates ?? []).filter((f) => f.kind === kind);
+  if ("word" in test && test.word === "none") return d.dates != null && facts.length === 0;
+  const today = todayOf(ctx);
+  return facts.some((f) => {
+    if ("word" in test) {
+      if (test.word === "overdue")
+        return (
+          kind === "due" &&
+          (f.state === "open" || (f.state === "note" && !d.archived)) &&
+          isPastDue(f.time, ctx)
+        );
+      const day = dayOfTime(f.time, ctx.zone);
+      if (day === null) return false;
+      if (test.word === "today") return day === today;
+      if (test.word === "tomorrow") return day === addDays(today, 1);
+      if (test.word === "week") return day >= today && day <= addDays(today, 6);
+      return day.slice(0, 7) === today.slice(0, 7);
+    }
+    const day = dayOfTime(f.time, ctx.zone);
+    if (day === null) return false;
+    switch (test.cmp) {
+      case "eq":
+        return day >= test.from && day <= test.to;
+      case "lt":
+        return day < test.from;
+      case "le":
+        return day <= test.to;
+      case "gt":
+        return day > test.to;
+      case "ge":
+        return day >= test.from;
+    }
+  });
+}
+
+function matchesOne(f: SearchFilter, d: SearchDoc, ctx: DayContext): boolean {
   switch (f.kind) {
     case "label":
       return d.labels?.includes(f.value) === true;
@@ -192,13 +302,21 @@ function matchesOne(f: SearchFilter, d: SearchDoc): boolean {
     case "is":
       return f.value === "archived" ? d.archived : d.pinned;
     case "has":
-      return d.hasAttachment === true;
+      if (f.value === "attachment") return d.hasAttachment === true;
+      return (d.dates ?? []).some((x) => x.kind === f.value);
+    case "due":
+    case "start":
+      return matchesDate(f.kind, f.test, d, ctx);
   }
 }
 
 /** Every filter must hold (a negated filter must not). */
-export function matchesSearchFilters(filters: readonly SearchFilter[], doc: SearchDoc): boolean {
-  for (const f of filters) if (matchesOne(f, doc) === f.negated) return false;
+export function matchesSearchFilters(
+  filters: readonly SearchFilter[],
+  doc: SearchDoc,
+  ctx: DayContext = { now: Date.now() },
+): boolean {
+  for (const f of filters) if (matchesOne(f, doc, ctx) === f.negated) return false;
   return true;
 }
 

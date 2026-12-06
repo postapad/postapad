@@ -8,10 +8,12 @@ import { allEntries, getText, saveText, subscribeNotes } from "../notes/store";
 import { sortEntries } from "../notes/model";
 import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
 
-export type ViewKind = "labels" | "checkboxes" | "graph" | "split" | "attachments";
+export type ViewKind =
+  "labels" | "checkboxes" | "graph" | "split" | "attachments" | "calendar" | "due";
 
-/** The views that read labels and checkboxes from every note. */
-const usesRollup = (k: ViewKind | null): boolean => k === "labels" || k === "checkboxes";
+/** The views that read labels, checkboxes and dates from every note. */
+const usesRollup = (k: ViewKind | null): boolean =>
+  k === "labels" || k === "checkboxes" || k === "calendar" || k === "due";
 
 let open: ViewKind | null = null;
 const viewListeners = new Set<() => void>();
@@ -104,7 +106,8 @@ function rebuild(): void {
   const notes: ScannedNote[] = [];
   for (const e of entries) {
     const c = cache.get(e.id);
-    if (c?.key === key) notes.push({ ...c.note, title: e.title, untitled: e.untitled });
+    if (c?.key === key)
+      notes.push({ ...c.note, title: e.title, untitled: e.untitled, archived: e.archived });
   }
   snapshot = { notes, pending: pendingIds.size > 0 };
   listeners.forEach((fn) => fn());

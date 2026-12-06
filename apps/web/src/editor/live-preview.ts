@@ -14,6 +14,7 @@ import { markdownParser } from "./markdown";
 import { labelExtentOf } from "./chip-model";
 import { pushNoteLinks } from "./links/link-chips";
 import { pushStamps } from "./stamp-chips";
+import { pushDateChips } from "./date-chips";
 import type { LinkResolver } from "./links/link-resolver";
 
 export interface SelRange {
@@ -225,6 +226,12 @@ export function computeLivePreview(
   if (labels.length) pushLabels(out, text, selections, labels);
   pushNoteLinks(out, text, selections, links);
   pushStamps(
+    out,
+    text,
+    selections,
+    labels.map((l) => l.name),
+  );
+  pushDateChips(
     out,
     text,
     selections,

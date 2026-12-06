@@ -34,6 +34,8 @@ import {
 import { AttachmentsView } from "../attachments/AttachmentsView";
 import { GraphView } from "./graph/GraphView";
 import { SplitView } from "./split/SplitView";
+import { CalendarView } from "./calendar/CalendarView";
+import { DueView } from "./calendar/DueView";
 import { showSplit } from "./split/store";
 import { selectedId } from "../notes/store";
 import { writeBack, type WriteResult } from "./writeback";
@@ -403,6 +405,24 @@ export function ViewsPane() {
           <button
             type="button"
             class="view-tab"
+            data-testid="views-tab-calendar"
+            aria-pressed={kind === "calendar"}
+            onClick={() => openView("calendar")}
+          >
+            {t("views.calendar", "Calendar")}
+          </button>
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="views-tab-due"
+            aria-pressed={kind === "due"}
+            onClick={() => openView("due")}
+          >
+            {t("views.due", "Due")}
+          </button>
+          <button
+            type="button"
+            class="view-tab"
             data-testid="views-tab-graph"
             aria-pressed={kind === "graph"}
             onClick={() => openView("graph")}
@@ -449,6 +469,10 @@ export function ViewsPane() {
           <GraphView />
         ) : kind === "split" ? (
           <SplitView />
+        ) : kind === "calendar" ? (
+          <CalendarView run={run} />
+        ) : kind === "due" ? (
+          <DueView run={run} />
         ) : pending && notes.length === 0 ? (
           <p class="views-empty">{t("views.loading", "Reading notes...")}</p>
         ) : kind === "labels" ? (

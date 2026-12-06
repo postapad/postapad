@@ -2,6 +2,8 @@
 // group them, and plan byte-exact write-backs. Hits carry the index core's edit functions expect.
 import {
   findCheckboxes,
+  findDatedItems,
+  type DatedItem,
   findLabelMatches,
   markdownBody,
   parseNote,
@@ -41,6 +43,11 @@ export interface CheckHit {
 export interface NoteScan {
   labels: LabelHit[];
   checks: CheckHit[];
+  /** The dated lines of the body (a due or start mark at the end of a line, docs/FORMAT.md 6.7). */
+  dated: DatedItem[];
+  /** The note's own `start` and `due` (frontmatter), as written; null when absent. */
+  start: string | null;
+  due: string | null;
 }
 
 const MAX_SNIPPET = 140;
@@ -93,7 +100,8 @@ function snippetOf(line: string): string {
 }
 
 export function scanNote(noteId: string, text: string, labelNames: readonly string[]): NoteScan {
-  const body = markdownBody(parseNote(text)); // empty for a code note: no labels or checkboxes
+  const parsed = parseNote(text);
+  const body = markdownBody(parsed); // empty for a code note: no labels or checkboxes
   let lineNo = 0;
   let lineAt = 0;
   const lineOf = (pos: number): number => {
@@ -130,13 +138,22 @@ export function scanNote(noteId: string, text: string, labelNames: readonly stri
       labels: [...new Set(here)],
     };
   });
-  return { labels, checks };
+  const known = parsed.metadata.known;
+  return {
+    labels,
+    checks,
+    dated: findDatedItems(body, labelNames),
+    start: known.start ?? null,
+    due: known.due ?? null,
+  };
 }
 
 export interface ScannedNote {
   id: string;
   title: string;
   untitled: boolean;
+  /** Archived notes are never overdue. */
+  archived?: boolean;
   scan: NoteScan;
 }
 

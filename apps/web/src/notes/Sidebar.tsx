@@ -552,6 +552,15 @@ function SearchHelp() {
     ["before:2026-02", t("sidebar.search.help.before", "Modified before a date")],
     ["is:archived", t("sidebar.search.help.is", "Archived notes (or is:pinned for pinned ones)")],
     ["has:attachment", t("sidebar.search.help.has", "Notes linking an attachment")],
+    [
+      "due:overdue",
+      t(
+        "sidebar.search.help.due",
+        "Notes or open lines due: today, tomorrow, week, month, overdue, none, 2026-12, <2026-12-10",
+      ),
+    ],
+    ["start:today", t("sidebar.search.help.start", "Same words for the start date")],
+    ["has:due", t("sidebar.search.help.hasDue", "Notes with a due date (or has:start)")],
   ];
   return (
     <div class="search-help" data-testid="search-help">

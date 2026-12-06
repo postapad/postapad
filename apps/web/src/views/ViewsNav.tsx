@@ -25,6 +25,22 @@ export function ViewsNav() {
       <button
         type="button"
         class="view-tab"
+        data-testid="open-calendar"
+        onClick={() => void runCommand("view.calendar")}
+      >
+        {t("views.calendar", "Calendar")}
+      </button>
+      <button
+        type="button"
+        class="view-tab"
+        data-testid="open-due"
+        onClick={() => void runCommand("view.due")}
+      >
+        {t("views.due", "Due")}
+      </button>
+      <button
+        type="button"
+        class="view-tab"
         data-testid="open-graph"
         onClick={() => void runCommand("view.graph")}
       >

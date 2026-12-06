@@ -24,6 +24,7 @@ function entry(id: string, over: Partial<NoteEntry> = {}): NoteEntry {
     topicLabels: [],
     labels: null,
     hasAttachment: null,
+    dates: null,
     readOnly: false,
     ...over,
   };

@@ -19,6 +19,7 @@ import { registerNoteStyleCommands } from "./note-style";
 import { registerRevisionCommands, startRevisions } from "./revisions";
 import { startSession } from "./notes/session";
 import { registerViewCommands } from "./views";
+import { registerDateCommands } from "./dates";
 import { registerBacklinksCommands } from "./panels/backlinks";
 import { registerPropertiesCommands } from "./properties";
 import { registerBoardCommands } from "./board";
@@ -74,6 +75,7 @@ if (isViewerSearch(window.location.search)) {
     void started.then(startRevisions, () => undefined);
     scheduleOrphanSweep();
     registerEditorCommands();
+    registerDateCommands();
     registerEmbedCommands();
     registerAttachmentCommands();
     registerLabelCommands();

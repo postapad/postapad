@@ -7,6 +7,7 @@
 // only by the user's edit and new lines take the line ending of the region they are typed in.
 // IME: decorations are mapped (not rebuilt) while composing (one composition flag per instance, shared by the
 // Formatted and Full fields); commands and mode switches wait for commitComposition() first.
+import { dateChipExtension } from "./date-chip-extension";
 import { maybe } from "../optional-env";
 import "./cm-styles"; // before any EditorView exists: CodeMirror CSS via constructable stylesheets (CSP)
 import { Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
@@ -229,6 +230,7 @@ export class CmEditor implements EditorAdapter {
         codeNoteExtension({ code: this.codeMode, language: this.codeLanguage }),
         codeHighlight(this.ctx, () => this.lockTo),
         labelsExtension(this.labelDefs),
+        dateChipExtension(),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
         this.modeComp.of(this.modeExtensions(this.mode)),

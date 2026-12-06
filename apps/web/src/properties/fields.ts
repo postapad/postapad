@@ -13,6 +13,8 @@ import {
 export const EDITABLE_KEYS = [
   "title",
   "topics",
+  "start",
+  "due",
   "color",
   "shape",
   "pinned",
@@ -67,6 +69,8 @@ export function buildModel(prefix: string): PropertiesModel {
   const values: Record<EditableKey, string | boolean> = {
     title: known.title ?? "",
     topics: (known.topics ?? []).join(", "),
+    start: known.start ?? "",
+    due: known.due ?? "",
     color: noteColor(known),
     shape: noteShape(known),
     pinned: known.pinned === true,

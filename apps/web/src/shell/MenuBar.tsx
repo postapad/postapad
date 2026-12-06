@@ -12,6 +12,7 @@ import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
 import { UpdateBadge } from "../update";
 import { BoardButton } from "../board";
+import { CalendarButton } from "../views/calendar/CalendarButton";
 
 /** WAI-ARIA menubar over the command registry. Click or Enter/Down opens, Left/Right switch, Esc closes. */
 export function MenuBar() {
@@ -176,6 +177,7 @@ export function MenuBar() {
         ))}
       </div>
       <UpdateBadge />
+      <CalendarButton />
       <BoardButton />
     </div>
   );
