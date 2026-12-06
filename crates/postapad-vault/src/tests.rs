@@ -1,0 +1,1253 @@
+//! Vault tests on real temporary folders.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::api::{
+    CancelFlag, CreateItem, ErrorCode, Events, ForeignReason, GroupChange, ListScope, NoteChange,
+    ReconcileScope, Vault, WireEvent,
+};
+use crate::folder::{FolderVault, OpenError, OpenOptions};
+use crate::fsops::{ReplaceError, failpoint, replace_atomic, token};
+use crate::sha256::sha256;
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new() -> Temp {
+        let p = std::env::temp_dir().join(format!("postapad-vault-test-{}", token()));
+        fs::create_dir_all(&p).unwrap();
+        Temp(fs::canonicalize(&p).unwrap())
+    }
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn id(n: u32) -> String {
+    format!("01JFD3Q8ZK7W2N5V9XGMRT{n:04}")
+}
+
+fn note(n: u32, title: &str, body: &str) -> String {
+    format!("---\nid: {}\ntitle: {title}\n---\n{body}", id(n))
+}
+
+fn open(t: &Temp) -> FolderVault {
+    FolderVault::open(t.path(), OpenOptions::default()).expect("open")
+}
+
+fn ev() -> Events {
+    Events::new(1)
+}
+
+fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(dir: &Path, rel: &str, out: &mut BTreeMap<String, Vec<u8>>) {
+        for item in fs::read_dir(dir).unwrap().flatten() {
+            let name = item.file_name().to_string_lossy().into_owned();
+            let r = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
+            let ft = item.file_type().unwrap();
+            if ft.is_dir() {
+                out.insert(format!("{r}/"), Vec::new());
+                walk(&item.path(), &r, out);
+            } else if ft.is_file() && r != ".postapad/lock" {
+                out.insert(r, fs::read(item.path()).unwrap());
+            } else if !ft.is_file() {
+                out.insert(format!("{r}@link"), Vec::new());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(root, "", &mut out);
+    out
+}
+
+fn code<T>(r: crate::api::VResult<T>) -> ErrorCode {
+    match r {
+        Ok(_) => panic!("expected an error"),
+        Err(e) => e.code,
+    }
+}
+
+#[test]
+fn crate_name_is_set() {
+    assert_eq!(crate::CRATE_NAME, "postapad-vault");
+}
+
+// ---- path confinement ----
+
+const BAD_GROUPS: &[&str] = &[
+    "../x",
+    "a/../../x",
+    "a/./b",
+    "/etc",
+    "\\\\server\\share\\x",
+    "\\\\?\\C:\\x",
+    "C:\\x",
+    "C:x",
+    "c:/x",
+    "a\\b",
+    "a:b",
+    "a/b:stream",
+    "a\0b",
+    "a\u{1}b",
+    "con",
+    "CON.txt",
+    "nul.md",
+    "LPT9",
+    "a.",
+    "a ",
+    " a",
+    ".hidden",
+    "attachments",
+    "ATTACHMENTS/x",
+    "a//b",
+    "a/",
+];
+
+#[test]
+fn confinement_rejects_every_listed_group_and_leaves_the_vault_unchanged() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    v.create(&mut ev(), &note(1, "Seed", "x"), "keep").unwrap();
+    let before = tree(t.path());
+    let long_segment = "a".repeat(256);
+    let long_path = vec!["abcdefghij"; 103].join("/");
+    let mut bad: Vec<String> = BAD_GROUPS.iter().map(|s| (*s).to_string()).collect();
+    bad.push(long_segment);
+    bad.push(long_path);
+    for g in &bad {
+        let mut e = ev();
+        assert_eq!(
+            code(v.create(&mut e, &note(2, "N", "y"), g)),
+            ErrorCode::InvalidInput,
+            "create {g:?}"
+        );
+        assert_eq!(
+            code(v.move_note(&mut e, &id(1), g, None)),
+            ErrorCode::InvalidInput,
+            "move {g:?}"
+        );
+        assert_eq!(
+            code(v.create_group(&mut e, g)),
+            ErrorCode::InvalidInput,
+            "createGroup {g:?}"
+        );
+        assert_eq!(
+            code(v.rename_group(&mut e, "keep", g)),
+            ErrorCode::InvalidInput,
+            "rename {g:?}"
+        );
+        assert_eq!(
+            code(v.delete_group(&mut e, g)),
+            ErrorCode::InvalidInput,
+            "delete {g:?}"
+        );
+        assert_eq!(
+            code(v.trash_group(&mut e, g)),
+            ErrorCode::InvalidInput,
+            "trashGroup {g:?}"
+        );
+        assert!(e.is_empty(), "events for {g:?}");
+    }
+    assert_eq!(code(v.create_group(&mut ev(), "")), ErrorCode::InvalidInput);
+    assert_eq!(tree(t.path()), before);
+}
+
+#[test]
+fn confinement_rejects_bad_paths_and_names() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    for p in [
+        "../x.md",
+        "a/../b.md",
+        "/x.md",
+        "C:\\x.md",
+        "a\\b.md",
+        "",
+        "a//b.md",
+    ] {
+        assert_eq!(
+            code(v.read_foreign(p)),
+            ErrorCode::InvalidInput,
+            "readForeign {p:?}"
+        );
+        assert_eq!(code(v.resolve(p)), ErrorCode::InvalidInput, "resolve {p:?}");
+    }
+    for n in [
+        "../labels.json",
+        "Labels.json",
+        ".postapad/labels.json",
+        "other.json",
+        "",
+    ] {
+        assert_eq!(
+            code(v.read_vault_file(n)),
+            ErrorCode::InvalidInput,
+            "vault file {n:?}"
+        );
+        assert_eq!(
+            code(v.write_vault_file(&mut ev(), n, "{}", None)),
+            ErrorCode::InvalidInput
+        );
+    }
+}
+
+#[test]
+fn percent_encoded_names_are_literal_and_stay_inside() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v.create(&mut ev(), &note(1, "N", "x"), "%2e%2e").unwrap();
+    assert_eq!(s.group, "%2e%2e");
+    assert!(t.path().join("%2e%2e").is_dir());
+    assert!(!t.path().parent().unwrap().join("N.md").exists());
+}
+
+#[test]
+fn case_and_normalization_variants_reuse_the_folder() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    v.create(&mut ev(), &note(1, "A", "x"), "Work").unwrap();
+    let s = v.create(&mut ev(), &note(2, "B", "x"), "work").unwrap();
+    assert_eq!(s.group, "Work");
+    let nfc = "caf\u{e9}";
+    let nfd = "cafe\u{301}";
+    v.create(&mut ev(), &note(3, "C", "x"), nfc).unwrap();
+    let s = v.create(&mut ev(), &note(4, "D", "x"), nfd).unwrap();
+    assert_eq!(s.group, nfc);
+    let dirs: Vec<String> = fs::read_dir(t.path())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_type().unwrap().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    assert_eq!(dirs.len(), 2, "{dirs:?}");
+}
+
+#[cfg(unix)]
+fn make_dir_link(target: &Path, link: &Path) -> bool {
+    std::os::unix::fs::symlink(target, link).is_ok()
+}
+
+#[cfg(windows)]
+fn make_dir_link(target: &Path, link: &Path) -> bool {
+    // A junction needs no privilege; try it first, then a symbolic link.
+    let out = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output();
+    if out.is_ok_and(|o| o.status.success()) {
+        return true;
+    }
+    std::os::windows::fs::symlink_dir(target, link).is_ok()
+}
+
+#[test]
+fn a_link_inside_the_vault_is_never_followed() {
+    let t = Temp::new();
+    let outside = Temp::new();
+    fs::write(outside.path().join("secret.md"), note(9, "Secret", "s")).unwrap();
+    let mut v = open(&t);
+    v.create(&mut ev(), &note(1, "N", "x"), "").unwrap();
+    if !make_dir_link(outside.path(), &t.path().join("linked")) {
+        eprintln!("skipped: cannot create a directory link here");
+        return;
+    }
+    v.reconcile(&mut ev(), ReconcileScope::Full).unwrap();
+    assert!(
+        v.list(ListScope::Notes)
+            .unwrap()
+            .iter()
+            .all(|n| n.id != id(9)),
+        "scan followed the link"
+    );
+    let before_outside = tree(outside.path());
+    let mut e = ev();
+    assert_eq!(
+        code(v.create(&mut e, &note(2, "Into link", "x"), "linked")),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(v.create(&mut e, &note(3, "Deep", "x"), "linked/sub")),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(v.move_note(&mut e, &id(1), "linked", None)),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(v.create_group(&mut e, "linked/x")),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(v.read_foreign("linked/secret.md")),
+        ErrorCode::NotFound
+    );
+    assert_eq!(tree(outside.path()), before_outside);
+}
+
+#[test]
+fn a_linked_postapad_folder_is_refused_at_open() {
+    let t = Temp::new();
+    let outside = Temp::new();
+    if !make_dir_link(outside.path(), &t.path().join(".postapad")) {
+        eprintln!("skipped: cannot create a directory link here");
+        return;
+    }
+    assert_eq!(
+        FolderVault::open(t.path(), OpenOptions::default()).err(),
+        Some(OpenError::NotAvailable)
+    );
+    assert!(fs::read_dir(outside.path()).unwrap().next().is_none());
+}
+
+// ---- open, lock ----
+
+#[test]
+fn open_creates_vault_json_and_locks() {
+    let t = Temp::new();
+    let v = open(&t);
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(t.path().join(".postapad/vault.json")).unwrap()).unwrap();
+    assert_eq!(json["postapadVault"], 1);
+    assert_eq!(json["fileNaming"], "title");
+    assert_eq!(v.info().id, json["id"].as_str().unwrap());
+    assert_eq!(
+        FolderVault::open(t.path(), OpenOptions::default()).err(),
+        Some(OpenError::Locked)
+    );
+    drop(v);
+    let v2 = open(&t);
+    assert_eq!(v2.info().id, json["id"].as_str().unwrap());
+}
+
+#[test]
+fn open_errors() {
+    let t = Temp::new();
+    let missing = t.path().join("nope");
+    assert_eq!(
+        FolderVault::open(&missing, OpenOptions::default()).err(),
+        Some(OpenError::NotAvailable)
+    );
+    assert!(FolderVault::open(&missing, OpenOptions { create: true }).is_ok());
+    assert_eq!(
+        FolderVault::open(Path::new("relative/dir"), OpenOptions::default()).err(),
+        Some(OpenError::NotAvailable)
+    );
+}
+
+#[test]
+fn a_newer_vault_opens_read_only() {
+    let t = Temp::new();
+    fs::create_dir_all(t.path().join(".postapad")).unwrap();
+    fs::write(
+        t.path().join(".postapad/vault.json"),
+        r#"{"postapadVault":2,"id":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}"#,
+    )
+    .unwrap();
+    let mut v = open(&t);
+    assert!(v.info().read_only);
+    assert_eq!(
+        code(v.create(&mut ev(), &note(1, "N", "x"), "")),
+        ErrorCode::ReadOnly
+    );
+}
+
+// ---- notes: create, read, write ----
+
+#[test]
+fn create_read_and_events() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let mut e = Events::new(7);
+    let s = v
+        .create(&mut e, &note(1, "Shopping ideas", "milk"), "home/kitchen")
+        .unwrap();
+    assert_eq!(s.id, id(1));
+    assert_eq!(s.path, "home/kitchen/Shopping ideas.md");
+    assert_eq!(s.title.as_deref(), Some("Shopping ideas"));
+    assert_eq!(s.frontmatter, "valid");
+    assert_eq!(s.rev.len(), 32);
+    let events = e.drain();
+    assert_eq!(events.len(), 3);
+    assert!(events.iter().all(|(c, _)| *c == 7));
+    assert!(
+        matches!(&events[0].1, WireEvent::Group { change: GroupChange::Created, path, .. } if path == "home")
+    );
+    assert!(matches!(&events[1].1, WireEvent::Group { path, .. } if path == "home/kitchen"));
+    assert!(matches!(
+        &events[2].1,
+        WireEvent::Note {
+            change: NoteChange::Created,
+            ..
+        }
+    ));
+    let r = v.read(&id(1).to_lowercase()).unwrap();
+    assert_eq!(r.text, note(1, "Shopping ideas", "milk"));
+    assert_eq!(r.summary, s);
+    assert_eq!(
+        code(v.create(&mut ev(), &note(1, "Again", "x"), "")),
+        ErrorCode::AlreadyExists
+    );
+    assert_eq!(
+        code(v.create(&mut ev(), "no frontmatter", "")),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(code(v.read(&id(99))), ErrorCode::NotFound);
+    assert_eq!(code(v.read("nonsense")), ErrorCode::InvalidInput);
+}
+
+#[test]
+fn korean_names_and_collisions() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let a = v
+        .create(&mut ev(), &note(1, "회의록 정리", "내용"), "업무/회의")
+        .unwrap();
+    assert_eq!(a.path, "업무/회의/회의록 정리.md");
+    assert!(t.path().join("업무/회의/회의록 정리.md").is_file());
+    let b = v
+        .create(&mut ev(), &note(2, "회의록 정리", "다른 내용"), "업무/회의")
+        .unwrap();
+    assert_eq!(b.path, "업무/회의/회의록 정리 (2).md");
+    let c = v
+        .create(&mut ev(), &note(3, "회의록 정리", "x"), "업무/회의")
+        .unwrap();
+    assert_eq!(c.path, "업무/회의/회의록 정리 (3).md");
+    let r = v.create(&mut ev(), &note(4, "con", "x"), "").unwrap();
+    assert_eq!(r.path, "con_.md");
+}
+
+#[test]
+fn bytes_are_preserved_exactly() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let text = format!(
+        "\u{feff}---\r\nid: {}\r\ntitle: CRLF 노트\r\n---\r\n본문\r\n줄\u{0}널 😀\r\n마지막 줄 없음",
+        id(1)
+    );
+    let s = v.create(&mut ev(), &text, "").unwrap();
+    let path = t.path().join(&s.path);
+    assert_eq!(fs::read(&path).unwrap(), text.as_bytes());
+    assert_eq!(v.read(&id(1)).unwrap().text, text);
+    let text2 = text.replace("마지막", "끝");
+    let s2 = v.write(&mut ev(), &id(1), &text2, &s.rev).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), text2.as_bytes());
+    assert_ne!(s2.rev, s.rev);
+    let big = format!("{}{}", note(2, "Big", ""), "한글 😀 line\n".repeat(80_000));
+    assert!(big.len() > 1024 * 1024);
+    let b = v.create(&mut ev(), &big, "").unwrap();
+    assert_eq!(v.read(&id(2)).unwrap().text, big);
+    assert_eq!(b.size as usize, big.len());
+}
+
+#[test]
+fn format_corpus_files_round_trip_through_the_vault() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/format");
+    let t = Temp::new();
+    let mut expected = BTreeMap::new();
+    for item in fs::read_dir(&dir).unwrap().flatten() {
+        let p = item.path();
+        if p.extension().is_some_and(|e| e == "md") {
+            let bytes = fs::read(&p).unwrap();
+            fs::write(t.path().join(p.file_name().unwrap()), &bytes).unwrap();
+            expected.insert(p.file_name().unwrap().to_string_lossy().into_owned(), bytes);
+        }
+    }
+    let mut v = open(&t);
+    let notes = v.list(ListScope::Notes).unwrap();
+    assert!(!notes.is_empty());
+    for n in notes {
+        let rec = v.read(&n.id).unwrap();
+        let on_disk = &expected[n.path.as_str()];
+        if n.read_only == Some("invalid-utf8") {
+            continue;
+        }
+        assert_eq!(rec.text.as_bytes(), on_disk.as_slice(), "{}", n.path);
+        let again = v.write(&mut ev(), &n.id, &rec.text, &n.rev).unwrap();
+        assert_eq!(again.rev, n.rev, "{}", n.path);
+        assert_eq!(
+            &fs::read(t.path().join(&n.path)).unwrap(),
+            on_disk,
+            "{}",
+            n.path
+        );
+    }
+    // Nothing was renamed or removed; foreign files are untouched.
+    for (name, bytes) in &expected {
+        assert_eq!(&fs::read(t.path().join(name)).unwrap(), bytes, "{name}");
+    }
+}
+
+#[test]
+fn write_conflicts_noop_and_title_rename() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v
+        .create(&mut ev(), &note(1, "First title", "a"), "")
+        .unwrap();
+    let mut e = ev();
+    let same = v
+        .write(&mut e, &id(1), &note(1, "First title", "a"), &s.rev)
+        .unwrap();
+    assert_eq!(same.rev, s.rev);
+    assert!(e.is_empty(), "no event for a no-op write");
+    let s2 = v
+        .write(&mut e, &id(1), &note(1, "First title", "b"), &s.rev)
+        .unwrap();
+    assert_eq!(e.as_slice().len(), 1);
+    let err = v
+        .write(&mut ev(), &id(1), &note(1, "First title", "c"), &s.rev)
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    assert_eq!(err.current_rev, Some(Some(s2.rev.clone())));
+    // A changed title renames the file; the rev does not depend on the name.
+    let s3 = v
+        .write(&mut ev(), &id(1), &note(1, "Second title", "b"), &s2.rev)
+        .unwrap();
+    assert!(t.path().join("Second title.md").is_file());
+    assert!(!t.path().join("First title.md").exists());
+    assert_eq!(v.read(&id(1)).unwrap().summary.path, "Second title.md");
+    assert_eq!(s3.title.as_deref(), Some("Second title"));
+    // Content is never validated: the id may vanish and the note keeps its id for this run.
+    let s4 = v.write(&mut ev(), &id(1), "just text", &s3.rev).unwrap();
+    assert_eq!(s4.id, id(1));
+    assert_eq!(s4.text_id, None);
+}
+
+#[test]
+fn invalid_utf8_notes_are_read_only() {
+    let t = Temp::new();
+    let mut bytes = format!("---\nid: {}\n---\nbad ", id(1)).into_bytes();
+    bytes.extend([0xff, 0xfe, b'\n']);
+    fs::write(t.path().join("bad.md"), &bytes).unwrap();
+    let mut v = open(&t);
+    let r = v.read(&id(1)).unwrap();
+    assert_eq!(r.summary.read_only, Some("invalid-utf8"));
+    assert_eq!(r.summary.size as usize, bytes.len());
+    assert_eq!(
+        code(v.write(&mut ev(), &id(1), "x", &r.summary.rev)),
+        ErrorCode::ReadOnly
+    );
+    assert_eq!(fs::read(t.path().join("bad.md")).unwrap(), bytes);
+}
+
+// ---- atomic save, external change, crash leftovers ----
+
+#[test]
+fn atomic_save_leaves_no_temp_files() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v.create(&mut ev(), &note(1, "N", "a"), "").unwrap();
+    for i in 0..5 {
+        let cur = v.read(&id(1)).unwrap().summary.rev;
+        v.write(&mut ev(), &id(1), &note(1, "N", &format!("v{i}")), &cur)
+            .unwrap();
+    }
+    let _ = s;
+    let tmp = t.path().join(".postapad/tmp");
+    assert!(!tmp.exists() || fs::read_dir(tmp).unwrap().next().is_none());
+}
+
+#[test]
+fn external_change_is_detected_and_kept() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v.create(&mut ev(), &note(1, "N", "mine"), "").unwrap();
+    let external = note(1, "N", "theirs, edited elsewhere");
+    fs::write(t.path().join("N.md"), &external).unwrap();
+    let mut e = ev();
+    let err = v
+        .write(&mut e, &id(1), &note(1, "N", "my edit"), &s.rev)
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Conflict);
+    let current = err.current_rev.clone().unwrap().unwrap();
+    assert_ne!(current, s.rev);
+    assert_eq!(
+        fs::read(t.path().join("N.md")).unwrap(),
+        external.as_bytes(),
+        "external bytes kept"
+    );
+    let events = e.drain();
+    assert!(events.iter().any(|(c, ev)| *c == 0
+        && matches!(ev, WireEvent::Note { change: NoteChange::Updated, rev: Some(r), .. } if *r == current)));
+    // Writing on top of the new rev works.
+    v.write(&mut ev(), &id(1), &note(1, "N", "merged"), &current)
+        .unwrap();
+}
+
+#[test]
+fn replace_atomic_refuses_when_the_target_changed() {
+    let t = Temp::new();
+    let target = t.path().join("f.md");
+    fs::write(&target, b"old").unwrap();
+    let r = replace_atomic(t.path(), &target, b"new", Some(sha256(b"something else")));
+    assert!(matches!(r, Err(ReplaceError::Changed)));
+    assert_eq!(fs::read(&target).unwrap(), b"old");
+    let leftovers = fs::read_dir(t.path().join(".postapad/tmp"))
+        .unwrap()
+        .count();
+    assert_eq!(leftovers, 0);
+    assert!(replace_atomic(t.path(), &target, b"new", Some(sha256(b"old"))).is_ok());
+    assert_eq!(fs::read(&target).unwrap(), b"new");
+}
+
+#[test]
+fn a_crash_between_the_steps_leaves_old_bytes_and_recovers_the_leftover() {
+    for point in [failpoint::At::AfterTemp, failpoint::At::BeforeRename] {
+        let t = Temp::new();
+        let old = note(1, "N", "old");
+        let mut v = open(&t);
+        let s = v.create(&mut ev(), &old, "").unwrap();
+        failpoint::ARMED.with(|c| c.set(Some(point)));
+        let r = v.write(&mut ev(), &id(1), &note(1, "N", "new"), &s.rev);
+        assert!(r.is_err());
+        assert_eq!(
+            fs::read(t.path().join("N.md")).unwrap(),
+            old.as_bytes(),
+            "{point:?}"
+        );
+        let left: Vec<_> = fs::read_dir(t.path().join(".postapad/tmp"))
+            .unwrap()
+            .flatten()
+            .collect();
+        assert_eq!(left.len(), 1, "{point:?}");
+        let left_bytes = fs::read(left[0].path()).unwrap();
+        assert_eq!(left_bytes, note(1, "N", "new").as_bytes());
+        drop(v);
+        // Restart: the leftover is moved, never deleted.
+        let mut v2 = open(&t);
+        assert_eq!(
+            fs::read_dir(t.path().join(".postapad/tmp"))
+                .unwrap()
+                .count(),
+            0
+        );
+        let recovered: Vec<PathBuf> = fs::read_dir(t.path().join(".postapad/recovered"))
+            .unwrap()
+            .flatten()
+            .flat_map(|d| {
+                fs::read_dir(d.path())
+                    .unwrap()
+                    .flatten()
+                    .map(|f| f.path())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(fs::read(&recovered[0]).unwrap(), left_bytes);
+        let rep = v2
+            .snapshot()
+            .verify(&CancelFlag::new(), &mut |_, _| {})
+            .unwrap();
+        assert!(rep.problems.iter().any(|p| p.kind == "recovered-file"));
+        // The note is still writable.
+        let cur = v2.read(&id(1)).unwrap().summary.rev;
+        v2.write(&mut ev(), &id(1), &note(1, "N", "new"), &cur)
+            .unwrap();
+        assert_eq!(
+            fs::read(t.path().join("N.md")).unwrap(),
+            note(1, "N", "new").as_bytes()
+        );
+    }
+}
+
+#[test]
+fn a_crash_while_creating_leaves_no_partial_note() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    failpoint::ARMED.with(|c| c.set(Some(failpoint::At::AfterTemp)));
+    assert!(v.create(&mut ev(), &note(1, "N", "x"), "").is_err());
+    assert!(!t.path().join("N.md").exists());
+    assert!(v.list(ListScope::Notes).unwrap().is_empty());
+}
+
+// ---- trash, restore, purge ----
+
+#[test]
+fn trash_restore_purge() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v
+        .create(&mut ev(), &note(1, "Gone soon", "x"), "work/a")
+        .unwrap();
+    let other = v.create(&mut ev(), &note(2, "Other", "x"), "").unwrap();
+    fs::create_dir_all(t.path().join("attachments").join(id(1))).unwrap();
+    fs::write(
+        t.path().join("attachments").join(id(1)).join("a.png"),
+        b"png1",
+    )
+    .unwrap();
+    fs::create_dir_all(t.path().join("attachments").join(id(2))).unwrap();
+    fs::write(
+        t.path().join("attachments").join(id(2)).join("b.png"),
+        b"png2",
+    )
+    .unwrap();
+    assert_eq!(
+        code(v.purge(&mut ev(), &id(1), None)),
+        ErrorCode::NotTrashed
+    );
+    assert_eq!(
+        code(v.restore(&mut ev(), &id(1), None)),
+        ErrorCode::NotTrashed
+    );
+
+    let mut e = ev();
+    let tr = v.trash(&mut e, &id(1), Some(&s.rev)).unwrap();
+    assert_ne!(tr.rev, s.rev);
+    assert!(tr.trashed_at.is_some());
+    assert!(!t.path().join("work/a/Gone soon.md").exists());
+    assert!(
+        t.path()
+            .join(format!(".postapad/trash/notes/{}/Gone soon.md", id(1)))
+            .is_file()
+    );
+    let meta: serde_json::Value = serde_json::from_slice(
+        &fs::read(
+            t.path()
+                .join(format!(".postapad/trash/notes/{}/trash.json", id(1))),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(meta["group"], "work/a");
+    assert_eq!(meta["fileName"], "Gone soon.md");
+    assert_eq!(v.list(ListScope::Trash).unwrap().len(), 1);
+    assert_eq!(v.list(ListScope::Notes).unwrap().len(), 1);
+    assert_eq!(v.read(&id(1)).unwrap().text, note(1, "Gone soon", "x"));
+    assert_eq!(
+        code(v.write(&mut ev(), &id(1), "x", &tr.rev)),
+        ErrorCode::Trashed
+    );
+    assert_eq!(code(v.trash(&mut ev(), &id(1), None)), ErrorCode::Trashed);
+
+    // Survives a restart.
+    drop(v);
+    let mut v = open(&t);
+    assert_eq!(v.list(ListScope::Trash).unwrap()[0].rev, tr.rev);
+
+    // Restore re-creates the deleted group.
+    fs::remove_dir_all(t.path().join("work")).unwrap();
+    let mut e = ev();
+    let back = v.restore(&mut e, &id(1), None).unwrap();
+    assert_eq!(back.group, "work/a");
+    assert_eq!(back.rev, s.rev, "same state as before the trash");
+    assert!(t.path().join("work/a/Gone soon.md").is_file());
+    assert!(
+        !t.path()
+            .join(format!(".postapad/trash/notes/{}", id(1)))
+            .exists()
+    );
+    assert!(e.as_slice().iter().any(|(_, ev)| matches!(
+        ev,
+        WireEvent::Group {
+            change: GroupChange::Created,
+            ..
+        }
+    )));
+
+    // Purge removes exactly that note's data.
+    v.trash(&mut ev(), &id(1), None).unwrap();
+    v.purge(&mut ev(), &id(1), None).unwrap();
+    assert!(!t.path().join("attachments").join(id(1)).exists());
+    assert!(
+        t.path()
+            .join("attachments")
+            .join(id(2))
+            .join("b.png")
+            .is_file()
+    );
+    assert!(t.path().join("Other.md").is_file());
+    assert_eq!(code(v.read(&id(1))), ErrorCode::NotFound);
+    assert_eq!(v.read(&id(2)).unwrap().summary.rev, other.rev);
+}
+
+#[test]
+fn move_changes_group_and_rev_and_keeps_the_text() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v.create(&mut ev(), &note(1, "N", "x"), "a").unwrap();
+    let m = v.move_note(&mut ev(), &id(1), "b/c", Some(&s.rev)).unwrap();
+    assert_eq!(m.group, "b/c");
+    assert_ne!(m.rev, s.rev);
+    assert!(t.path().join("b/c/N.md").is_file());
+    assert!(t.path().join("a").is_dir(), "the old folder stays");
+    assert_eq!(v.read(&id(1)).unwrap().text, note(1, "N", "x"));
+    let mut e = ev();
+    let same = v.move_note(&mut e, &id(1), "B/C", None).unwrap();
+    assert_eq!(same.rev, m.rev);
+    assert!(e.is_empty());
+    assert_eq!(
+        v.move_note(&mut ev(), &id(1), "", Some(&s.rev))
+            .unwrap_err()
+            .code,
+        ErrorCode::Conflict
+    );
+}
+
+// ---- groups ----
+
+#[test]
+fn groups_create_rename_delete() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let n = v.create(&mut ev(), &note(1, "N", "x"), "a/b").unwrap();
+    v.create_group(&mut ev(), "empty/deep").unwrap();
+    assert_eq!(
+        v.list_groups().unwrap(),
+        vec!["a", "a/b", "empty", "empty/deep"]
+    );
+    assert_eq!(code(v.delete_group(&mut ev(), "a")), ErrorCode::NotEmpty);
+    assert_eq!(
+        code(v.delete_group(&mut ev(), "missing")),
+        ErrorCode::NotFound
+    );
+    let mut e = ev();
+    v.rename_group(&mut e, "a", "x/a2").unwrap();
+    let events: Vec<WireEvent> = e.drain().into_iter().map(|(_, e)| e).collect();
+    assert!(
+        matches!(&events[0], WireEvent::Group { change: GroupChange::Created, path, .. } if path == "x")
+    );
+    assert!(events.iter().any(
+        |e| matches!(e, WireEvent::Group { change: GroupChange::Renamed, path, from }
+        if path == "x/a2" && from.as_deref() == Some("a"))
+    ));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        WireEvent::Note {
+            change: NoteChange::Moved,
+            ..
+        }
+    )));
+    let moved = v.read(&id(1)).unwrap().summary;
+    assert_eq!(moved.group, "x/a2/b");
+    assert_ne!(moved.rev, n.rev);
+    assert!(t.path().join("x/a2/b/N.md").is_file());
+    assert_eq!(
+        code(v.rename_group(&mut ev(), "x", "x/a2/inside")),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        code(v.rename_group(&mut ev(), "x", "empty")),
+        ErrorCode::AlreadyExists
+    );
+    assert_eq!(
+        code(v.rename_group(&mut ev(), "nope", "y")),
+        ErrorCode::NotFound
+    );
+    v.rename_group(&mut ev(), "empty", "Empty").unwrap();
+    assert!(v.list_groups().unwrap().contains(&"Empty".to_string()));
+    v.delete_group(&mut ev(), "Empty/deep").unwrap();
+    v.delete_group(&mut ev(), "Empty").unwrap();
+    assert!(!t.path().join("Empty").exists());
+}
+
+#[test]
+fn trash_group_keeps_folders_that_hold_other_files() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    v.create(&mut ev(), &note(1, "One", "x"), "g/keep").unwrap();
+    v.create(&mut ev(), &note(2, "Two", "x"), "g/gone").unwrap();
+    v.create(&mut ev(), &note(3, "Top", "x"), "g").unwrap();
+    v.create(&mut ev(), &note(4, "Outside", "x"), "h").unwrap();
+    fs::write(t.path().join("g/keep/readme.txt"), b"keep me").unwrap();
+    fs::write(t.path().join("g/loose.md"), b"no frontmatter, foreign").unwrap();
+    v.reconcile(&mut ev(), ReconcileScope::Full).unwrap();
+    let mut e = ev();
+    let r = v.trash_group(&mut e, "g").unwrap();
+    assert_eq!(r.notes.len(), 3);
+    assert!(r.trashed_at.is_some());
+    assert_eq!(r.groups, vec!["g/gone"]);
+    assert!(t.path().join("g/keep/readme.txt").is_file());
+    assert!(t.path().join("g/loose.md").is_file());
+    assert!(!t.path().join("g/gone").exists());
+    assert!(t.path().join("h/Outside.md").is_file());
+    let evs: Vec<WireEvent> = e.drain().into_iter().map(|(_, e)| e).collect();
+    let deleted: Vec<&WireEvent> = evs
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                WireEvent::Group {
+                    change: GroupChange::Deleted,
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(v.list(ListScope::Trash).unwrap().len(), 3);
+    // Calling again finishes (nothing left to trash).
+    let again = v.trash_group(&mut ev(), "g").unwrap();
+    assert!(again.notes.is_empty());
+    assert_eq!(again.trashed_at, None);
+    // Restore brings a note back into its re-created folder.
+    let back = v.restore(&mut ev(), &id(2), None).unwrap();
+    assert_eq!(back.group, "g/gone");
+    assert!(t.path().join("g/gone/Two.md").is_file());
+}
+
+#[test]
+fn trash_group_removes_empty_folders_and_empty_group() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    v.create_group(&mut ev(), "p/q/r").unwrap();
+    let r = v.trash_group(&mut ev(), "p").unwrap();
+    assert_eq!(r.groups, vec!["p/q/r", "p/q", "p"]);
+    assert_eq!(r.trashed_at, None);
+    assert!(!t.path().join("p").exists());
+}
+
+// ---- foreign files, duplicates ----
+
+#[test]
+fn foreign_files_are_listed_read_and_adopted_without_being_touched() {
+    let t = Temp::new();
+    let files: Vec<(&str, Vec<u8>)> = vec![
+        ("plain.md", b"# Just a file\r\nno frontmatter\r\n".to_vec()),
+        ("noid.md", b"---\ntitle: x\n---\nbody\n".to_vec()),
+        ("badid.md", b"---\nid: nope\n---\nbody\n".to_vec()),
+        ("badfm.md", b"---\nid: [unclosed\n---\n".to_vec()),
+        ("sub/한글.md", "한글 파일".as_bytes().to_vec()),
+    ];
+    fs::create_dir_all(t.path().join("sub")).unwrap();
+    for (n, b) in &files {
+        fs::write(t.path().join(n), b).unwrap();
+    }
+    let big = vec![b'a'; 17 * 1024 * 1024];
+    fs::write(t.path().join("big.md"), &big).unwrap();
+    fs::write(t.path().join("not-markdown.txt"), b"x").unwrap();
+    let mut v = open(&t);
+    let f = v.list_foreign(&CancelFlag::new()).unwrap();
+    let reason = |p: &str| f.iter().find(|x| x.path == p).map(|x| x.reason);
+    assert_eq!(reason("plain.md"), Some(ForeignReason::NoFrontmatter));
+    assert_eq!(reason("noid.md"), Some(ForeignReason::NoId));
+    assert_eq!(reason("badid.md"), Some(ForeignReason::InvalidId));
+    assert_eq!(reason("badfm.md"), Some(ForeignReason::InvalidFrontmatter));
+    assert_eq!(reason("sub/한글.md"), Some(ForeignReason::NoFrontmatter));
+    assert_eq!(reason("big.md"), Some(ForeignReason::TooLarge));
+    assert!(reason("not-markdown.txt").is_none());
+    assert!(v.list(ListScope::Notes).unwrap().is_empty());
+    let rec = v.read_foreign("plain.md").unwrap();
+    assert_eq!(rec.text.as_bytes(), files[0].1.as_slice());
+    assert_eq!(code(v.read_foreign("missing.md")), ErrorCode::NotFound);
+    let cancelled = CancelFlag::new();
+    cancelled.cancel();
+    assert_eq!(code(v.list_foreign(&cancelled)), ErrorCode::Cancelled);
+
+    // Adopt: new text with a fresh id, expectedRev checked, the file keeps its name and folder.
+    let adopted_text = format!(
+        "---\nid: {}\n---\n# Just a file\r\nno frontmatter\r\n",
+        id(5)
+    );
+    assert_eq!(
+        code(v.adopt_foreign(&mut ev(), "plain.md", &adopted_text, &"0".repeat(32))),
+        ErrorCode::Conflict
+    );
+    assert_eq!(
+        code(v.adopt_foreign(&mut ev(), "plain.md", "no id", &rec.rev)),
+        ErrorCode::InvalidInput
+    );
+    let mut e = ev();
+    let s = v
+        .adopt_foreign(&mut e, "plain.md", &adopted_text, &rec.rev)
+        .unwrap();
+    assert_eq!(s.path, "plain.md");
+    assert_eq!(
+        fs::read(t.path().join("plain.md")).unwrap(),
+        adopted_text.as_bytes()
+    );
+    assert!(
+        e.as_slice()
+            .iter()
+            .any(|(_, ev)| matches!(ev, WireEvent::Foreign { .. }))
+    );
+    assert!(
+        v.list_foreign(&CancelFlag::new())
+            .unwrap()
+            .iter()
+            .all(|x| x.path != "plain.md")
+    );
+    // Everything else is byte-identical.
+    for (n, b) in files.iter().skip(1) {
+        assert_eq!(&fs::read(t.path().join(n)).unwrap(), b, "{n}");
+    }
+}
+
+#[test]
+fn duplicate_ids_keep_one_note_and_never_rewrite_the_others() {
+    let t = Temp::new();
+    let text = note(1, "Dup", "x");
+    fs::create_dir_all(t.path().join("b")).unwrap();
+    fs::write(t.path().join("a.md"), &text).unwrap();
+    fs::write(t.path().join("b/a (conflicted copy).md"), &text).unwrap();
+    let mut v = open(&t);
+    let notes = v.list(ListScope::Notes).unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].path, "a.md");
+    let f = v.list_foreign(&CancelFlag::new()).unwrap();
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].reason, ForeignReason::DuplicateId);
+    assert_eq!(f[0].path, "b/a (conflicted copy).md");
+    assert_eq!(f[0].text_id.as_deref(), Some(id(1).as_str()));
+    // Adopt the copy with a new id.
+    let rec = v.read_foreign(&f[0].path).unwrap();
+    let new_text = text.replace(&id(1), &id(2));
+    let s = v
+        .adopt_foreign(&mut ev(), &f[0].path, &new_text, &rec.rev)
+        .unwrap();
+    assert_eq!(s.id, id(2));
+    assert_eq!(v.list(ListScope::Notes).unwrap().len(), 2);
+}
+
+// ---- external events, vault files ----
+
+#[test]
+fn reconcile_reports_external_changes_and_no_echo_for_own_writes() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let s = v.create(&mut ev(), &note(1, "N", "x"), "g").unwrap();
+    v.write(&mut ev(), &id(1), &note(1, "N", "y"), &s.rev)
+        .unwrap();
+    v.move_note(&mut ev(), &id(1), "h", None).unwrap();
+    let mut e = ev();
+    v.reconcile(&mut e, ReconcileScope::Full).unwrap();
+    assert!(
+        e.is_empty(),
+        "own writes produce no echo: {:?}",
+        e.as_slice()
+    );
+
+    fs::write(t.path().join("h/N.md"), note(1, "N", "edited")).unwrap();
+    fs::write(t.path().join("new.md"), note(2, "New", "z")).unwrap();
+    fs::create_dir(t.path().join("fresh")).unwrap();
+    let mut e = ev();
+    v.reconcile(&mut e, ReconcileScope::Full).unwrap();
+    let evs = e.drain();
+    assert!(evs.iter().all(|(c, _)| *c == 0));
+    assert!(evs.iter().any(|(_, e)| matches!(e, WireEvent::Note { change: NoteChange::Updated, id: i, .. } if *i == id(1))));
+    assert!(evs.iter().any(|(_, e)| matches!(e, WireEvent::Note { change: NoteChange::Created, id: i, .. } if *i == id(2))));
+    assert!(evs.iter().any(|(_, e)| matches!(e, WireEvent::Group { change: GroupChange::Created, path, .. } if path == "fresh")));
+
+    fs::remove_file(t.path().join("new.md")).unwrap();
+    let mut e = ev();
+    v.reconcile(&mut e, ReconcileScope::Full).unwrap();
+    assert!(e.as_slice().iter().any(|(_, e)| matches!(
+        e,
+        WireEvent::Note {
+            change: NoteChange::Purged,
+            rev: None,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn vault_files_use_expected_rev_semantics() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    assert_eq!(code(v.read_vault_file("labels.json")), ErrorCode::NotFound);
+    assert_eq!(
+        code(v.write_vault_file(&mut ev(), "labels.json", "{}", Some(&"0".repeat(32)))),
+        ErrorCode::Conflict
+    );
+    let mut e = ev();
+    let r = v
+        .write_vault_file(&mut e, "labels.json", "{\"v\":1}", None)
+        .unwrap();
+    assert_eq!(e.as_slice().len(), 1);
+    assert_eq!(
+        fs::read(t.path().join(".postapad/labels.json")).unwrap(),
+        b"{\"v\":1}"
+    );
+    let c = v
+        .write_vault_file(&mut ev(), "labels.json", "x", None)
+        .unwrap_err();
+    assert_eq!(c.code, ErrorCode::Conflict);
+    assert_eq!(c.current_rev, Some(Some(r.rev.clone())));
+    let mut e = ev();
+    let same = v
+        .write_vault_file(&mut e, "labels.json", "{\"v\":1}", Some(&r.rev))
+        .unwrap();
+    assert_eq!(same.rev, r.rev);
+    assert!(e.is_empty());
+    let r2 = v
+        .write_vault_file(&mut ev(), "labels.json", "not json at all", Some(&r.rev))
+        .unwrap();
+    assert_ne!(r2.rev, r.rev);
+    assert_eq!(
+        v.read_vault_file("labels.json").unwrap().text,
+        "not json at all"
+    );
+}
+
+#[test]
+fn create_many_commits_each_item_and_reports_progress() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    let items = vec![
+        CreateItem {
+            text: note(1, "A", "x"),
+            group: String::new(),
+        },
+        CreateItem {
+            text: "no id".to_string(),
+            group: String::new(),
+        },
+        CreateItem {
+            text: note(1, "Repeat", "x"),
+            group: String::new(),
+        },
+        CreateItem {
+            text: note(2, "B", "x"),
+            group: "g".to_string(),
+        },
+    ];
+    let mut marks = Vec::new();
+    let mut e = ev();
+    let out = v
+        .create_many(&mut e, &items, 2, &mut |h, total, _| marks.push((h, total)))
+        .unwrap();
+    assert!(out[0].is_ok());
+    assert_eq!(out[1].as_ref().unwrap_err().code, ErrorCode::InvalidInput);
+    assert_eq!(out[2].as_ref().unwrap_err().code, ErrorCode::AlreadyExists);
+    assert!(out[3].is_ok());
+    assert_eq!(marks, vec![(2, 4), (4, 4)]);
+}
+
+#[test]
+fn locate_and_resolve() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    v.create(&mut ev(), &note(1, "N", "x"), "g").unwrap();
+    assert_eq!(v.locate(&id(1)).unwrap(), ("g/N.md".to_string(), false));
+    assert_eq!(v.resolve("g/N.md").unwrap(), Some(id(1)));
+    assert_eq!(v.resolve("G/n.md").unwrap(), Some(id(1)));
+    assert_eq!(v.resolve("g/other.md").unwrap(), None);
+    v.trash(&mut ev(), &id(1), None).unwrap();
+    assert!(v.locate(&id(1)).unwrap().1);
+}
+
+// ---- property test: nothing is removed implicitly ----
+
+struct Lcg(u64);
+impl Lcg {
+    fn next(&mut self, n: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) as usize) % n
+    }
+}
+
+#[test]
+fn random_operations_never_remove_data() {
+    for seed in 1..=6u64 {
+        let t = Temp::new();
+        let mut v = open(&t);
+        let mut rng = Lcg(seed);
+        let groups = ["", "a", "a/b", "c", "한글/하위", "A"];
+        // Files the vault must never touch.
+        fs::create_dir_all(t.path().join("a/b")).unwrap();
+        fs::write(t.path().join("a/b/other.txt"), b"other").unwrap();
+        fs::write(t.path().join("a/loose.md"), b"loose foreign").unwrap();
+        fs::write(t.path().join("c.bin"), [0u8, 1, 2]).unwrap();
+        v.reconcile(&mut ev(), ReconcileScope::Full).unwrap();
+        let mut ids: Vec<u32> = Vec::new();
+        let mut texts: BTreeMap<u32, String> = BTreeMap::new();
+        let mut purged: Vec<u32> = Vec::new();
+        let mut next_id = 1u32;
+        for _step in 0..120 {
+            let mut e = ev();
+            let g = groups[rng.next(groups.len())];
+            match rng.next(9) {
+                0 | 1 => {
+                    let text = note(next_id, &format!("Title {}", rng.next(4)), "body");
+                    if v.create(&mut e, &text, g).is_ok() {
+                        ids.push(next_id);
+                        texts.insert(next_id, text);
+                        next_id += 1;
+                    }
+                }
+                2 if !ids.is_empty() => {
+                    let n = ids[rng.next(ids.len())];
+                    if let Ok(cur) = v.read(&id(n)) {
+                        let text = note(
+                            n,
+                            &format!("Renamed {}", rng.next(3)),
+                            &format!("b{}", rng.next(100)),
+                        );
+                        if v.write(&mut e, &id(n), &text, &cur.summary.rev).is_ok() {
+                            texts.insert(n, text);
+                        }
+                    }
+                }
+                3 if !ids.is_empty() => {
+                    let _ = v.move_note(&mut e, &id(ids[rng.next(ids.len())]), g, None);
+                }
+                4 if !ids.is_empty() => {
+                    let _ = v.trash(&mut e, &id(ids[rng.next(ids.len())]), None);
+                }
+                5 if !ids.is_empty() => {
+                    let _ = v.restore(&mut e, &id(ids[rng.next(ids.len())]), None);
+                }
+                6 if !ids.is_empty() => {
+                    let n = ids[rng.next(ids.len())];
+                    if v.purge(&mut e, &id(n), None).is_ok() {
+                        purged.push(n);
+                        ids.retain(|x| *x != n);
+                    }
+                }
+                7 if !g.is_empty() => {
+                    let _ = v.trash_group(&mut e, g);
+                }
+                8 if !g.is_empty() => match rng.next(3) {
+                    0 => {
+                        let _ = v.create_group(&mut e, g);
+                    }
+                    1 => {
+                        let _ = v.delete_group(&mut e, g);
+                    }
+                    _ => {
+                        let _ = v.rename_group(&mut e, g, groups[rng.next(groups.len())]);
+                    }
+                },
+                _ => {}
+            }
+            // Invariants after every step.
+            // Folders may be renamed with their other files inside; the files themselves stay.
+            let files = tree(t.path());
+            for (what, bytes) in [
+                ("other", b"other".as_slice()),
+                ("loose", b"loose foreign"),
+                ("bin", &[0u8, 1, 2]),
+            ] {
+                assert!(
+                    files.values().any(|b| b.as_slice() == bytes),
+                    "seed {seed}: {what} file lost"
+                );
+            }
+            for (n, text) in &texts {
+                if purged.contains(n) {
+                    continue;
+                }
+                let found = files.values().any(|b| b.as_slice() == text.as_bytes());
+                assert!(found, "seed {seed}: note {n} lost its file");
+            }
+        }
+    }
+}

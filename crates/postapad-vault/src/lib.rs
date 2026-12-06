@@ -6,16 +6,16 @@
 #![allow(clippy::missing_errors_doc)]
 
 pub mod api;
+pub mod confine;
+pub mod folder;
+pub mod sha256;
+
+mod fsops;
+mod scan;
+#[cfg(test)]
+mod tests;
+
+pub use folder::{FolderSnapshot, FolderVault, OpenError, OpenOptions};
 
 /// Name of this crate, reported by the scaffold smoke test.
 pub const CRATE_NAME: &str = "postapad-vault";
-
-#[cfg(test)]
-mod tests {
-    use super::CRATE_NAME;
-
-    #[test]
-    fn crate_name_is_set() {
-        assert_eq!(CRATE_NAME, "postapad-vault");
-    }
-}

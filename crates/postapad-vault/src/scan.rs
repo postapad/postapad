@@ -1,0 +1,439 @@
+//! Reading a vault folder into the in-memory cache: note facts, revs, foreign files, groups.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+use postapad_core::content::display_title;
+use postapad_core::format::{
+    CodeMode, FrontmatterState, KnownMetadata, ReadOnlyReason, UNTITLED, is_ulid, parse_note,
+};
+use serde_json::{Map, Value, json};
+
+use crate::api::{ForeignFile, ForeignReason, MAX_NOTE_BYTES, Rev, VResult};
+use crate::confine::{group_is_valid, map_io};
+use crate::fsops::{POSTAPAD_DIR, system_time_ms};
+use crate::sha256::{Sha256, hex, sha256};
+
+/// What a note file's bytes say, read-only.
+#[derive(Debug, Clone)]
+pub(crate) struct Facts {
+    pub frontmatter: &'static str,
+    pub metadata: Value,
+    pub text_id: Option<String>,
+    pub read_only: Option<&'static str>,
+    pub title: Option<String>,
+    pub display_title: String,
+    pub created: Option<String>,
+    pub class: Class,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Class {
+    Note,
+    Foreign(ForeignReason),
+}
+
+fn metadata_json(k: &KnownMetadata) -> Value {
+    let mut m = Map::new();
+    let mut put = |key: &str, v: Option<Value>| {
+        if let Some(v) = v {
+            m.insert(key.to_string(), v);
+        }
+    };
+    put("id", k.id.clone().map(Value::from));
+    put("created", k.created.clone().map(Value::from));
+    put("updated", k.updated.clone().map(Value::from));
+    put("title", k.title.clone().map(Value::from));
+    put("topics", k.topics.as_ref().map(|t| json!(t)));
+    put("start", k.start.clone().map(Value::from));
+    put("due", k.due.clone().map(Value::from));
+    put("color", k.color.clone().map(Value::from));
+    put("shape", k.shape.clone().map(Value::from));
+    put(
+        "code",
+        k.code.as_ref().map(|c| match c {
+            CodeMode::Bool(b) => Value::from(*b),
+            CodeMode::Language(s) => Value::from(s.clone()),
+        }),
+    );
+    put("pinned", k.pinned.map(Value::from));
+    put("archived", k.archived.map(Value::from));
+    put("source", k.source.clone().map(Value::from));
+    put("postapad", k.postapad.map(Value::from));
+    Value::Object(m)
+}
+
+/// Parses file bytes (invalid UTF-8 is decoded lossily and made read-only).
+pub(crate) fn facts_of(bytes: &[u8]) -> Facts {
+    let (text, invalid_utf8) = match std::str::from_utf8(bytes) {
+        Ok(t) => (std::borrow::Cow::Borrowed(t), false),
+        Err(_) => (String::from_utf8_lossy(bytes), true),
+    };
+    let parsed = parse_note(&text);
+    let state = parsed.metadata.state;
+    let (text_id, class) = match (&parsed.id, state) {
+        (Some(id), _) => (Some(id.to_uppercase()), Class::Note),
+        (None, FrontmatterState::None) => (None, Class::Foreign(ForeignReason::NoFrontmatter)),
+        (None, FrontmatterState::Invalid) => {
+            (None, Class::Foreign(ForeignReason::InvalidFrontmatter))
+        }
+        (None, FrontmatterState::Valid) => {
+            let has_key = parsed.entries.iter().any(|e| e.key == "id");
+            (
+                None,
+                Class::Foreign(if has_key {
+                    ForeignReason::InvalidId
+                } else {
+                    ForeignReason::NoId
+                }),
+            )
+        }
+    };
+    let shown = display_title(&parsed);
+    let own = parsed
+        .metadata
+        .known
+        .title
+        .as_deref()
+        .is_some_and(|t| !t.trim().is_empty());
+    let title = if own || shown != UNTITLED {
+        Some(shown.clone())
+    } else {
+        None
+    };
+    let read_only = if invalid_utf8 {
+        Some("invalid-utf8")
+    } else {
+        parsed.read_only.map(ReadOnlyReason::as_str)
+    };
+    Facts {
+        frontmatter: state.as_str(),
+        metadata: metadata_json(&parsed.metadata.known),
+        text_id,
+        read_only,
+        title,
+        display_title: shown,
+        created: parsed.metadata.known.created.clone(),
+        class,
+    }
+}
+
+/// Rev of a note: first 16 bytes of SHA-256 over the labelled group, state and file bytes.
+pub(crate) fn note_rev(group: &str, trashed_at: Option<i64>, bytes: &[u8]) -> Rev {
+    let mut h = Sha256::new();
+    h.update(b"postapad-note-rev-1\0");
+    h.update(group.as_bytes());
+    h.update(b"\0");
+    match trashed_at {
+        Some(t) => h.update(format!("trash:{t}").as_bytes()),
+        None => h.update(b"live"),
+    }
+    h.update(b"\0");
+    h.update(bytes);
+    hex(&h.finish()[..16])
+}
+
+/// Rev of a foreign file: same idea over its bytes only.
+pub(crate) fn foreign_rev(bytes: &[u8]) -> Rev {
+    let mut h = Sha256::new();
+    h.update(b"postapad-foreign-rev-1\0");
+    h.update(bytes);
+    hex(&h.finish()[..16])
+}
+
+/// Rev of a vault file.
+pub(crate) fn vault_file_rev(name: &str, bytes: &[u8]) -> Rev {
+    let mut h = Sha256::new();
+    h.update(b"postapad-vault-file-rev-1\0");
+    h.update(name.as_bytes());
+    h.update(b"\0");
+    h.update(bytes);
+    hex(&h.finish()[..16])
+}
+
+/// One note known to the cache.
+#[derive(Debug, Clone)]
+pub(crate) struct Entry {
+    pub id: String,
+    pub group: String,
+    pub file_name: String,
+    pub trashed_at: Option<i64>,
+    pub hash: [u8; 32],
+    pub rev: Rev,
+    pub size: u64,
+    pub mtime: i64,
+    pub facts: Facts,
+}
+
+impl Entry {
+    /// Vault-relative path of the file.
+    pub fn rel_path(&self) -> String {
+        if self.trashed_at.is_some() {
+            format!("{POSTAPAD_DIR}/trash/notes/{}/{}", self.id, self.file_name)
+        } else if self.group.is_empty() {
+            self.file_name.clone()
+        } else {
+            format!("{}/{}", self.group, self.file_name)
+        }
+    }
+
+    pub fn from_bytes(
+        id: &str,
+        group: &str,
+        file_name: &str,
+        trashed_at: Option<i64>,
+        bytes: &[u8],
+        facts: Facts,
+        mtime: i64,
+    ) -> Entry {
+        Entry {
+            id: id.to_string(),
+            group: group.to_string(),
+            file_name: file_name.to_string(),
+            trashed_at,
+            hash: sha256(bytes),
+            rev: note_rev(group, trashed_at, bytes),
+            size: bytes.len() as u64,
+            mtime,
+            facts,
+        }
+    }
+}
+
+pub(crate) struct Scan {
+    pub notes: HashMap<String, Entry>,
+    pub foreign: Vec<ForeignFile>,
+    pub groups: Vec<String>,
+    pub checked: u64,
+}
+
+fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
+fn is_md(name: &str) -> bool {
+    name.len() > 3
+        && name.is_char_boundary(name.len() - 3)
+        && name[name.len() - 3..].eq_ignore_ascii_case(".md")
+}
+
+struct Candidate {
+    entry: Entry,
+}
+
+/// Reads the whole vault. `prev` lets unchanged files (same path, size and modification time) be
+/// reused without reading them again.
+pub(crate) fn scan(root: &Path, prev: &HashMap<String, Entry>) -> VResult<Scan> {
+    let prev_by_path: HashMap<String, &Entry> = prev.values().map(|e| (e.rel_path(), e)).collect();
+    let mut notes: HashMap<String, Entry> = HashMap::new();
+    let mut foreign: Vec<ForeignFile> = Vec::new();
+    let mut groups: Vec<String> = Vec::new();
+    let mut checked = 0u64;
+
+    // Trashed notes first: they own their ids.
+    let trash_root = root.join(POSTAPAD_DIR).join("trash").join("notes");
+    if let Ok(rd) = fs::read_dir(&trash_root) {
+        for item in rd.flatten() {
+            let Ok(ft) = item.file_type() else { continue };
+            if ft.is_symlink() || !ft.is_dir() {
+                continue;
+            }
+            let Ok(dir_name) = item.file_name().into_string() else {
+                continue;
+            };
+            if !is_ulid(&dir_name) {
+                continue;
+            }
+            let id = dir_name.to_uppercase();
+            if let Some(e) = read_trashed(&item.path(), &id) {
+                notes.insert(id, e);
+                checked += 1;
+            }
+        }
+    }
+    let mut cands: Vec<Candidate> = Vec::new();
+    let mut invalid_location: HashSet<String> = HashSet::new();
+    let mut stack: Vec<(std::path::PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
+    while let Some((dir, group)) = stack.pop() {
+        let rd = fs::read_dir(&dir).map_err(|e| map_io(&e))?;
+        for item in rd.flatten() {
+            let Ok(name) = item.file_name().into_string() else {
+                continue;
+            };
+            let Ok(ft) = item.file_type() else { continue };
+            if ft.is_symlink() {
+                continue;
+            }
+            if ft.is_dir() {
+                if name.starts_with('.')
+                    || (group.is_empty() && name.eq_ignore_ascii_case("attachments"))
+                {
+                    continue;
+                }
+                let g = if group.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{group}/{name}")
+                };
+                if group_is_valid(&g) {
+                    groups.push(g.clone());
+                } else {
+                    invalid_location.insert(g.clone());
+                }
+                stack.push((item.path(), g));
+            } else if ft.is_file() && is_md(&name) {
+                let Ok(md) = item.metadata() else { continue };
+                let size = md.len();
+                let mtime = md.modified().map_or(0, system_time_ms);
+                let rel = if group.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{group}/{name}")
+                };
+                checked += 1;
+                let bad_location = invalid_location.contains(&group)
+                    || (!group.is_empty() && !group_is_valid(&group));
+                if !bad_location
+                    && size <= MAX_NOTE_BYTES as u64
+                    && let Some(p) = prev_by_path.get(&rel)
+                    && p.trashed_at.is_none()
+                    && p.size == size
+                    && p.mtime == mtime
+                    && p.file_name == name
+                {
+                    cands.push(Candidate {
+                        entry: (*p).clone(),
+                    });
+                    continue;
+                }
+                let Ok(bytes) = fs::read(item.path()) else {
+                    continue;
+                };
+                let facts = facts_of(&bytes);
+                let reason = if size > MAX_NOTE_BYTES as u64 {
+                    Some(ForeignReason::TooLarge)
+                } else if bad_location {
+                    Some(ForeignReason::InvalidLocation)
+                } else if let Class::Foreign(r) = facts.class {
+                    Some(r)
+                } else {
+                    None
+                };
+                match (reason, &facts.text_id) {
+                    (None, Some(id)) => {
+                        let e = Entry::from_bytes(
+                            id,
+                            &group,
+                            &name,
+                            None,
+                            &bytes,
+                            facts.clone(),
+                            mtime,
+                        );
+                        cands.push(Candidate { entry: e });
+                    }
+                    (Some(r), _) => foreign.push(foreign_file(&rel, r, &bytes, &facts, mtime)),
+                    (None, None) => {}
+                }
+            }
+        }
+    }
+
+    // Duplicate ids: the file already mapped wins, else the smallest path in UTF-16 order.
+    cands.sort_by(|a, b| utf16_cmp(&a.entry.rel_path(), &b.entry.rel_path()));
+    let prev_path_of: HashMap<&str, String> = prev
+        .values()
+        .map(|e| (e.id.as_str(), e.rel_path()))
+        .collect();
+    let mut by_id: HashMap<String, Vec<Entry>> = HashMap::new();
+    for c in cands {
+        by_id.entry(c.entry.id.clone()).or_default().push(c.entry);
+    }
+    for (id, mut list) in by_id {
+        if notes.contains_key(&id) {
+            for e in list {
+                foreign.push(duplicate_foreign(root, &e));
+            }
+            continue;
+        }
+        let pick = prev_path_of
+            .get(id.as_str())
+            .and_then(|p| list.iter().position(|e| &e.rel_path() == p))
+            .unwrap_or(0);
+        let winner = list.remove(pick);
+        for e in list {
+            foreign.push(duplicate_foreign(root, &e));
+        }
+        notes.insert(id, winner);
+    }
+    foreign.sort_by(|a, b| utf16_cmp(&a.path, &b.path));
+    groups.sort_by(|a, b| utf16_cmp(a, b));
+    Ok(Scan {
+        notes,
+        foreign,
+        groups,
+        checked,
+    })
+}
+
+fn duplicate_foreign(root: &Path, e: &Entry) -> ForeignFile {
+    let path = e.rel_path();
+    let bytes = fs::read(root.join(&path)).unwrap_or_default();
+    let mut f = foreign_file(&path, ForeignReason::DuplicateId, &bytes, &e.facts, e.mtime);
+    f.text_id = Some(e.id.clone());
+    f
+}
+
+pub(crate) fn foreign_file(
+    rel: &str,
+    reason: ForeignReason,
+    bytes: &[u8],
+    facts: &Facts,
+    mtime: i64,
+) -> ForeignFile {
+    ForeignFile {
+        path: rel.to_string(),
+        reason,
+        text_id: facts.text_id.clone(),
+        size: bytes.len() as u64,
+        modified_at: mtime,
+        title: facts.title.clone(),
+        rev: foreign_rev(bytes),
+    }
+}
+
+/// Reads `trash.json` and the note file of one trashed note.
+fn read_trashed(dir: &Path, id: &str) -> Option<Entry> {
+    let meta: Value = serde_json::from_slice(&fs::read(dir.join("trash.json")).ok()?).ok()?;
+    let file_name = meta.get("fileName")?.as_str()?.to_string();
+    let trashed_at = meta.get("trashedAt")?.as_i64()?;
+    let group = meta
+        .get("group")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    if file_name.contains('/')
+        || file_name.contains('\\')
+        || file_name.starts_with('.') && file_name.len() < 2
+    {
+        return None;
+    }
+    let path = dir.join(&file_name);
+    let md = fs::symlink_metadata(&path).ok()?;
+    if !md.is_file() {
+        return None;
+    }
+    let bytes = fs::read(&path).ok()?;
+    let facts = facts_of(&bytes);
+    let mtime = md.modified().map_or(0, system_time_ms);
+    Some(Entry::from_bytes(
+        id,
+        &group,
+        &file_name,
+        Some(trashed_at),
+        &bytes,
+        facts,
+        mtime,
+    ))
+}

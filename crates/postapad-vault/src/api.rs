@@ -790,6 +790,9 @@ impl RevisionChange {
 // ---- the trait ----
 
 /// Called only from the single writer thread (`&mut self`), so every method sees all earlier changes.
+///
+/// The dispatcher must flush `Events` after every call, also after a failed one: a call that
+/// noticed an external change before failing (for example a `conflict`) has pushed those events.
 pub trait Vault {
     fn info(&self) -> &VaultInfo;
 
