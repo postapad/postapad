@@ -186,7 +186,16 @@ describe("[[ autocomplete state", () => {
     }).state;
 
   it("finds the query after [[ and ignores code, escapes and closed links", () => {
-    expect(findTrigger(setup("see [[gar").state)).toEqual({ from: 4, query: "gar" });
+    expect(findTrigger(setup("see [[gar").state)).toEqual({
+      from: 4,
+      query: "gar",
+      embed: false,
+    });
+    expect(findTrigger(setup("see ![[gar").state)).toEqual({
+      from: 4,
+      query: "gar",
+      embed: true,
+    });
     expect(findTrigger(setup("see \\[[gar").state)).toBeNull();
     expect(findTrigger(setup("see [[gar]]x").state)).toBeNull();
     expect(findTrigger(setup("`[[gar` x", undefined, 6).state)).toBeNull();

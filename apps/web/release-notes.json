@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.71.0",
+    "date": "2026-12-06",
+    "en": "Note embeds: checking a box or resolving a label inside an embedded note's box now changes that note (a read-only note or tab refuses), typing ![[ opens the same note list as [[ and writes an embed, Backspace next to a drawn embed shows its text first instead of deleting it, Ctrl/Cmd+P and a Print button work in note windows, the broken links list shows embeds whose note is missing, and a sticker shows an embedded note as a small box.",
+    "ko": "노트 임베드: 임베드 상자 안에서 체크박스를 체크하거나 라벨을 해결 처리하면 해당 노트가 바뀝니다(읽기 전용 노트나 탭에서는 거부됩니다). ![[ 를 입력하면 [[ 와 같은 노트 목록이 열리고 임베드가 입력됩니다. 그려진 임베드 옆에서 Backspace를 누르면 지우지 않고 먼저 원문을 보여 줍니다. 노트 창에서도 Ctrl/Cmd+P와 인쇄 버튼을 쓸 수 있고, 깨진 링크 목록에 노트가 없는 임베드가 표시되며, 스티커에는 임베드된 노트가 작은 상자로 보입니다."
+  },
+  {
     "version": "0.70.0",
     "date": "2026-12-06",
     "en": "Deadlines and the calendar are more complete. Notes with a due date (their own, or an open task on a line) show a due badge in the sidebar, red when overdue, and the sort menu has Due date. The Calendar and Due entries show how many items are overdue. The calendar has a Week view, arrow keys move between days (Page Up/Down change month, Enter opens the day), and you can drag an item to another day to reschedule it (Undo in the toast). The due: and start: search operators now use your label set, so a line with a resolved label no longer counts as open.",
