@@ -75,6 +75,8 @@ test("split view shows a note by heading, merged equals the text, and the file i
   const id = await newNote(page, body);
   const before = await hook(page, (h, a) => h.text(a[0]!), [id]);
   await page.locator(".note-open").last().click();
+  // Opening a note is asynchronous; the split view shows the open note, so wait until it is open.
+  await expect(page.locator(".note-open[aria-current=true]")).toHaveCount(1);
   await page.getByTestId("open-split").click();
   const parts = page.getByTestId("split-part");
   await expect(parts).toHaveCount(3);
