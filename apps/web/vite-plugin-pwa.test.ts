@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { cspHeader } from "./csp";
 import { parseReleaseInfo } from "./src/update/notes";
-import { MIN_SHELL, pwaPlugin } from "./vite-plugin-pwa";
+import { MIN_SHELL } from "../../packages/core/src/platform/desktop-api.ts";
+import { pwaPlugin } from "./vite-plugin-pwa";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sha = (b: string | Uint8Array) => createHash("sha256").update(b).digest("hex");

@@ -3,7 +3,7 @@
 // timeout, retry with backoff, file-level resume, cancellable). Every byte is checked against the signed manifest.
 import { fileEntry, servedPaths, type ReleaseManifestV2 } from "./manifest";
 import { BlobWriteError, type WebStore } from "./store";
-import type { WebLayerError } from "./contract";
+import type { WebLayerError } from "@postapad/core";
 
 export const DEFAULT_WEB_FEED = "https://postapad.isaack.dev/";
 const ALLOWED_HOSTS = new Set(["postapad.isaack.dev"]);

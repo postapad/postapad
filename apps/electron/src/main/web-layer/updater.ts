@@ -1,7 +1,7 @@
 // Web-layer updater (main process): check, download, apply, boot confirmation and rollback of signed web layers.
 // Every store mutation runs in one serial queue (a promise chain), so the order of writes is explicit (I-27); no
 // timer orders anything here. Fail closed: a check that is not fully verified never writes a blob or switches a layer.
-import type { WebLayerError, WebLayerState } from "./contract";
+import type { WebLayerError, WebLayerState } from "@postapad/core";
 import {
   downloadMissing,
   getCapped,

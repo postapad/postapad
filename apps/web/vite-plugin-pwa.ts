@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 // Direct file import: the Vite config runs in plain Node, which cannot load the core index (extensionless imports).
-import { SHELL_API } from "../../packages/core/src/platform/desktop-api.ts";
+import { MIN_SHELL, SHELL_API } from "../../packages/core/src/platform/desktop-api.ts";
 import type { Plugin } from "vite";
 import { cspHeader } from "./csp.ts";
 
@@ -27,9 +27,6 @@ function listFiles(dir: string): string[] {
   }
   return out.sort();
 }
-
-/** Lowest shell contract this web layer runs on. Moves to core (platform/desktop-api.ts) with the contract change. */
-export const MIN_SHELL = 4;
 
 const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
 

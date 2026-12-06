@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { WebLayerState } from "./contract";
+import type { WebLayerState } from "@postapad/core";
 import type { WebKey } from "./keys";
 import { embeddedSource } from "./source";
 import { BlobWriteError, CorruptBlobError, createWebStore } from "./store";
