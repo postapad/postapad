@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.98.3",
+    "date": "2026-12-06",
+    "en": "The sticky board reliably comes back when a narrow window is widened again.",
+    "ko": "창을 좁혔다가 다시 넓히면 스티커 보드가 항상 다시 나타납니다."
+  },
+  {
     "version": "0.98.2",
     "date": "2026-12-06",
     "en": "Board header controls no longer slip past the edge with wider fonts.",
