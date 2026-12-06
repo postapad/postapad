@@ -7,6 +7,7 @@ interface Hook {
   getValue(): string;
   setValue(text: string): void;
   setSelection(from: number, to?: number): void;
+  getSelection(): { from: number; to: number };
 }
 const ed = <T>(page: Page, fn: (h: Hook, a: unknown) => T, arg?: unknown) =>
   page.evaluate(
@@ -20,6 +21,11 @@ const ed = <T>(page: Page, fn: (h: Hook, a: unknown) => T, arg?: unknown) =>
 const value = (page: Page) => ed(page, (h) => h.getValue());
 const setValue = (page: Page, text: string) => ed(page, (h, a) => h.setValue(a as string), text);
 const select = (page: Page, from: number) => ed(page, (h, a) => h.setSelection(a as number), from);
+/** Puts the caret at an offset and waits until the editor reports it there. */
+const place = async (page: Page, at: number) => {
+  await select(page, at);
+  await expect.poll(() => ed(page, (h) => h.getSelection())).toEqual({ from: at, to: at });
+};
 const content = (page: Page) => page.locator(".editor-host .cm-content");
 
 /** The note text with every written date-time replaced by <T>, so the exact bytes around it can be compared. */
@@ -59,8 +65,10 @@ test("clicking a checkbox writes the time at the line end; unchecking removes it
 test("the check chord and the label chord write and remove stamps", async ({ page }) => {
   const text = `${HEAD}- [ ] 할 일\n앞 [긴급] 뒤\n`;
   await setValue(page, text);
-  await select(page, text.indexOf("할 일"));
+  // Focus first, then place the caret: in WebKit a native focus() after a programmatic selection moves the caret
+  // (to the end of the note), so the chord would act on the wrong line.
   await content(page).focus();
+  await place(page, text.indexOf("할 일"));
   await page.keyboard.press("Control+Shift+Enter");
   await expect.poll(() => masked(page)).toBe(`${HEAD}- [x] 할 일 ✅ <T>\n앞 [긴급] 뒤\n`);
   await page.keyboard.press("Control+Shift+Enter");
