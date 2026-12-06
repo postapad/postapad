@@ -21,6 +21,8 @@ export interface Hook {
   ids(): string[];
   text(id: string): Promise<string>;
   indexed(): boolean;
+  /** Stored rev of a note (empty until the note has been saved once). */
+  rev(id: string): Promise<string>;
   createInGroup(group: string, title: string): Promise<string>;
   blob(id: string, name: string): Promise<number[] | null>;
   blobNames(id: string): Promise<string[]>;
@@ -160,6 +162,12 @@ export async function newNote(d: Desktop, body: string): Promise<string> {
     [id, body],
   );
   return id;
+}
+
+/** Waits until the note's text is saved, the stored rev is known and the background read has finished. */
+export async function settled(d: Desktop, id: string): Promise<void> {
+  await expect.poll(() => d.hook((h) => h.indexed())).toBe(true);
+  await expect.poll(() => d.hook((h, i) => h.rev(i), id)).not.toBe("");
 }
 
 /** Kills the sidecar process the app spawned. */

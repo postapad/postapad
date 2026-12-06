@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   edSelect,
@@ -7,6 +7,7 @@ import {
   editor,
   expect,
   mdFiles,
+  readAll,
   test,
   type Desktop,
 } from "./support/desktop";
@@ -87,6 +88,13 @@ test("a file that is only read, never edited, is not rewritten", async ({ deskto
   await expect(d.page.getByTestId("note-title")).toHaveText(["그대로"]);
   await d.page.getByTestId("note-row").first().click();
   await expect(editor(d.page)).toContainText("본문");
-  await d.page.waitForTimeout(2500);
+  // Make the app flush anything pending, then wait for a later write (a second note) to reach the disk: the save
+  // queue has then run past the opened note, so a rewrite of it would already have happened.
+  const mtime = statSync(file).mtimeMs;
+  await d.page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await newNote(d, "# Probe\nlater write");
+  await expect.poll(() => mdFiles(d.vault).includes("Probe.md")).toBe(true);
+  await expect.poll(() => readAll(d.vault).some((t) => t.includes("later write"))).toBe(true);
   expect(readFileSync(file).equals(Buffer.from(original, "utf8"))).toBe(true);
+  expect(statSync(file).mtimeMs).toBe(mtime);
 });

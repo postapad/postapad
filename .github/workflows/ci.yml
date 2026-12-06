@@ -11,10 +11,13 @@ on:
 permissions:
   contents: read
 
-# The event is part of the group so a nightly or manual run on main never cancels a queued push run
-# (and with it that push's deploy).
+# Pull requests: a newer push cancels the older run. Pushes to main: every push gets its own group (run id),
+# so a later push never waits behind an earlier run's slow desktop or rust job, and its web deploy starts at
+# once. Two deploys still never overlap: the deploy job has its own `pages` group (see _deploy-pwa.yml), and
+# its head-of-main guard skips a deploy of a commit that is no longer the head. Nightly and manual runs
+# queue per ref and never cancel.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -280,12 +280,21 @@ describe("orchestrator graph", () => {
     expect(ci).toMatch(/^ {2}workflow_dispatch:/m);
   });
 
-  it("cancels superseded runs on pull requests only", () => {
+  it("cancels superseded pull request runs and never queues push runs behind each other", () => {
     // Nightly and manual runs share github.ref with main pushes; they must not share the group.
     expect(ci).toMatch(
-      /group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}/,
+      /group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name \}\}-\$\{\{ github\.event_name == 'push' && github\.run_id \|\| github\.ref \}\}/,
     );
     expect(ci).toMatch(/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  });
+
+  it("keeps the deploy in its own never-cancelled group, independent of the workflow group", () => {
+    // A push run's group is unique, so it cannot wait for an older run's desktop or rust job.
+    // Deploys serialize only through the job-level group, so two deploys never overlap.
+    const deploy = read("_deploy-pwa.yml");
+    expect(deploy).toMatch(/group: pages\n\s+cancel-in-progress: false/);
+    expect(deploy).toMatch(/needs\.guard\.outputs\.current == 'true'/);
+    expect(ci).not.toMatch(/group: pages/);
   });
 
   // The two branches of checks. Only the pwa-critical one gates the web deploy.

@@ -8,6 +8,7 @@ import {
   mdFiles,
   newNote,
   readAll,
+  settled,
   test,
 } from "./support/desktop";
 
@@ -16,11 +17,11 @@ import {
 test("an outside edit that clashes with unsaved text gives the conflict choice and loses no text", async ({
   desktop: d,
 }) => {
-  await newNote(d, "# Clash\nbase");
+  const id1 = await newNote(d, "# Clash\nbase");
   await expect.poll(() => mdFiles(d.vault)).toEqual(["Clash.md"]);
   await expect.poll(() => readAll(d.vault)[0]).toContain("base");
   const file = join(d.vault, "Clash.md");
-  await d.page.waitForTimeout(1500);
+  await settled(d, id1);
   await editor(d.page).click();
   await d.page.keyboard.press("Control+End");
   // Typed but not yet saved (the save waits a moment) when the other program writes the file.
@@ -45,11 +46,11 @@ test("an outside edit that clashes with unsaved text gives the conflict choice a
 test("an outside edit that clashes: load the other version keeps my text as a new note", async ({
   desktop: d,
 }) => {
-  await newNote(d, "# Clash2\nbase");
+  const id2 = await newNote(d, "# Clash2\nbase");
   await expect.poll(() => mdFiles(d.vault)).toEqual(["Clash2.md"]);
   await expect.poll(() => readAll(d.vault)[0]).toContain("base");
   const file = join(d.vault, "Clash2.md");
-  await d.page.waitForTimeout(1500);
+  await settled(d, id2);
   await editor(d.page).click();
   await d.page.keyboard.press("Control+End");
   await d.page.keyboard.type(" mine", { delay: 5 });
@@ -97,6 +98,9 @@ test("killing the storage engine shows a notice, then recovers and keeps the uns
     .toContain("before unsaved more");
   await expect(d.page.getByTestId("desktop-banner")).toHaveCount(0, { timeout: 30_000 });
   expect(await edValue(d.page)).toContain("before unsaved more");
+  // The unsaved text was restored into the same note, not saved as an extra copy.
+  expect(readAll(d.vault)).toHaveLength(1);
+  expect(mdFiles(d.vault)).toHaveLength(1);
 });
 
 test("two windows: the second takes over editing and the first window's unsaved text is kept", async ({
