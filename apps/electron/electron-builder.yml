@@ -31,7 +31,7 @@ win:
   target:
     - target: nsis
       arch: x64
-  icon: ../web/public/icons/icon-512.png
+  icon: build/icon.ico
   fileAssociations:
     - ext: md
       name: Markdown document

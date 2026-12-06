@@ -23,6 +23,9 @@
   margin: 12vh auto 0;
   padding: 0 var(--space-4);
 }
+.vault-logo {
+  display: block;
+}
 .vault-screen h1 {
   font-size: var(--fs-lg);
 }
