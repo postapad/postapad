@@ -16,6 +16,7 @@ export interface PetState {
   treats: number[]; // times of the treats given in the last hour
   pets: number[]; // times of the pets that counted in the last hour
   bowl: Bowl | null;
+  hiddenUntil: number; // 0, or the time until which the cat is hidden ("Hide cat for 1 hour")
 }
 
 export const HOUR_MS = 3600_000;
@@ -48,7 +49,17 @@ const num = (v: unknown, fb: number): number =>
   typeof v === "number" && Number.isFinite(v) ? v : fb;
 
 export function defaultPet(now: number): PetState {
-  return { v: 1, hunger: 30, energy: 80, affection: 50, at: now, treats: [], pets: [], bowl: null };
+  return {
+    v: 1,
+    hunger: 30,
+    energy: 80,
+    affection: 50,
+    at: now,
+    treats: [],
+    pets: [],
+    bowl: null,
+    hiddenUntil: 0,
+  };
 }
 
 function times(v: unknown, now: number): number[] {
@@ -57,6 +68,12 @@ function times(v: unknown, now: number): number[] {
     .filter((t): t is number => typeof t === "number" && Number.isFinite(t))
     .filter((t) => t <= now + 60_000 && now - t < HOUR_MS)
     .slice(-20);
+}
+
+/** A stored hide-until time: only a finite time still in the future (at most a day ahead) counts; anything else is 0. */
+export function normalizeHiddenUntil(v: unknown, now: number): number {
+  const t = num(v, 0);
+  return t > now ? Math.min(t, now + DAY_MS) : 0;
 }
 
 /** Reads whatever was stored: unknown or mismatched data gives the defaults, numbers are clamped, bad fields default. */
@@ -79,6 +96,7 @@ export function normalizePet(raw: unknown, now: number): PetState {
     treats: times(o.treats, now),
     pets: times(o.pets, now),
     bowl,
+    hiddenUntil: normalizeHiddenUntil(o.hiddenUntil, now),
   };
 }
 
@@ -224,3 +242,12 @@ export function withNeeds(
     affection: clamp(n.affection ?? p.affection),
   };
 }
+
+/** Hides the cat for an hour from `now`. */
+export const hideCat = (p: PetState, now: number): PetState => ({
+  ...p,
+  hiddenUntil: now + HOUR_MS,
+});
+export const showCat = (p: PetState): PetState =>
+  p.hiddenUntil === 0 ? p : { ...p, hiddenUntil: 0 };
+export const isHidden = (p: PetState, now: number): boolean => p.hiddenUntil > now;

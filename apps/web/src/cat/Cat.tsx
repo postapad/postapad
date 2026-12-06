@@ -5,12 +5,14 @@ import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { onCat, emitCat } from "./bus";
 import { Box, CatArt, Heart } from "./CatArt";
+import { CatMenuHost, closeCatMenu, onCatContext, onCatMenuKey, openCatMenu } from "./CatMenu";
 import { BowlProp, PawTray, StatusCard, ToyLayer, Yarn } from "./floor-ui";
 import {
   canPlay,
   catchFeather,
   eatBowl,
   giveTreat,
+  isHidden,
   isHungry,
   isStuffed,
   isTired,
@@ -18,8 +20,9 @@ import {
   petCat,
 } from "./pet";
 import { advance } from "./pet";
-import { flushPet, getPet, updatePet } from "./pet-store";
+import { flushPet, getPet, updatePet, usePet } from "./pet-store";
 import { endSession, getUi, setUi, showStatus, toys, useUi } from "./toys";
+import { hasToyOut } from "./actions";
 import { CAT_PX, useCatArt, useCatCoat, useCatEnabled, useCatSize } from "./enabled";
 import { RealisticDefs } from "./art-realistic";
 import { PARTY_MS, catReducer, initialCat, purrLevel, type TickNeeds, type ToyIn } from "./state";
@@ -158,6 +161,7 @@ function Critter({
       prev = nowMs;
       const f = floor.current;
       const max = Math.max(0, (f?.clientWidth ?? 0) - widthRef.current);
+      if (sRef.current.x > max) dispatch({ type: "fit", max });
       dispatch({
         type: "tick",
         now: Date.now(),
@@ -288,6 +292,9 @@ function Critter({
           max,
         );
         dispatch({ type: "treat", now, x, accept: r.accepted });
+      } else if (e === "pet") {
+        updatePet((p) => petCat(p, now));
+        dispatch({ type: "click", now, roll: Math.random() });
       } else dispatch({ type: e, now });
     });
     return () => {
@@ -306,13 +313,24 @@ function Critter({
     [],
   );
 
+  const actor = useRef<HTMLDivElement>(null);
+  /** How far the cat can rise before its top would leave the window. */
+  const room = (): number => {
+    const a = actor.current;
+    const f = floor.current;
+    if (!a || !f) return width;
+    const rest = f.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(a).bottom) || 0);
+    return Math.max(0, rest - a.offsetHeight - 4);
+  };
   const place = (e: PointerEvent) => {
     const f = floor.current;
     if (!f) return;
     const r = f.getBoundingClientRect();
     const max = Math.max(0, f.clientWidth - width);
     dispatch({ type: "drag", x: Math.min(max, Math.max(0, e.clientX - r.left - width / 2)) });
-    setLift(Math.min(width * 0.9, Math.max(width * 0.25, r.bottom - e.clientY - width * 0.2)));
+    setLift(
+      Math.min(room(), width * 0.9, Math.max(width * 0.25, r.bottom - e.clientY - width * 0.2)),
+    );
   };
   const grab = (e: PointerEvent) => {
     const d = drag.current;
@@ -348,7 +366,8 @@ function Critter({
   const hasBox = s.box !== null;
   const jump =
     s.pose === "jump"
-      ? Math.sin(Math.PI * clampN(1 - (s.poseUntil - now) / 800, 0, 1)) * width * 1.1
+      ? Math.sin(Math.PI * clampN(1 - (s.poseUntil - now) / 800, 0, 1)) *
+        Math.min(width * 1.1, room())
       : 0;
   return (
     <>
@@ -359,6 +378,7 @@ function Critter({
         />
       )}
       <div
+        ref={actor}
         class="cat-actor"
         data-testid={main ? "cat" : "kitten"}
         data-pose={s.pose}
@@ -396,6 +416,8 @@ function Critter({
               far: 0,
             };
           }}
+          onContextMenu={main ? (e) => onCatContext(e, "cat") : (e) => e.preventDefault()}
+          onKeyDown={main ? (e) => onCatMenuKey(e, "cat") : undefined}
           onPointerEnter={(e) => {
             if (!main || e.pointerType !== "mouse") return;
             window.clearTimeout(hover.current);
@@ -472,6 +494,10 @@ function Floor() {
   const px = CAT_PX[size];
   const floor = useRef<HTMLDivElement>(null);
   const [kittens, setKittens] = useState(0);
+  const pet = usePet();
+  const [clock, setClock] = useState(() => Date.now());
+  const hidden = isHidden(pet, clock);
+  const [hint, setHint] = useState(false);
   const partyTimer = useRef(0);
 
   useEffect(() => {
@@ -526,6 +552,49 @@ function Floor() {
       document.removeEventListener("pointerdown", onDown, true);
     };
   }, [ui.statusReq]);
+  // "Hide cat for 1 hour": the cat is gone until the stored time; it comes back by itself.
+  useEffect(() => {
+    setClock(Date.now());
+    if (pet.hiddenUntil === 0) return;
+    const wait = Math.max(0, pet.hiddenUntil - Date.now());
+    const id = window.setTimeout(
+      () => {
+        setClock(Date.now());
+        updatePet((p) => (p.hiddenUntil > Date.now() ? p : { ...p, hiddenUntil: 0 }));
+      },
+      Math.min(wait + 20, 2 ** 31 - 1),
+    );
+    return () => window.clearTimeout(id);
+  }, [pet.hiddenUntil]);
+  useEffect(() => {
+    if (hidden) closeCatMenu(false);
+  }, [hidden]);
+
+  // While a toy is out, a right-click anywhere opens the toy menu (and only then is the browser menu suppressed).
+  const toyOut = ui.mode !== "off" || ui.yarn;
+  useEffect(() => {
+    if (!toyOut) {
+      setHint(false);
+      return;
+    }
+    setHint(true);
+    const timer = window.setTimeout(() => setHint(false), 4000);
+    const onCtx = (e: MouseEvent) => {
+      setHint(false);
+      if (!hasToyOut()) return;
+      const t = e.target as Element | null;
+      if (t?.closest(".cat-menu, .cat-btn, .cat-bowl-btn, .cat-yarn")) return;
+      e.preventDefault();
+      if (e.clientX === 0 && e.clientY === 0)
+        openCatMenu("tool", globalThis.innerWidth / 2, globalThis.innerHeight / 2);
+      else openCatMenu("tool", e.clientX, e.clientY);
+    };
+    document.addEventListener("contextmenu", onCtx, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("contextmenu", onCtx, true);
+    };
+  }, [toyOut]);
   useEffect(() => {
     toys.px = globalThis.innerWidth / 2;
     toys.py = globalThis.innerHeight / 2;
@@ -535,6 +604,7 @@ function Floor() {
     if (import.meta.env.VITE_E2E) void import("./test-hook").then((m) => m.installCatTestHook());
   }, []);
 
+  if (hidden) return null;
   return (
     <>
       <div
@@ -556,6 +626,14 @@ function Floor() {
         ))}
         <PawTray />
       </div>
+      <CatMenuHost />
+      {hint && (
+        <div class="cat-hint-wrap" style={{ "--cat-w": `${px}px` }}>
+          <div class="cat-hint" role="status" data-testid="cat-hint">
+            {t("cat.hint.putAway", "Right-click or Esc to put away")}
+          </div>
+        </div>
+      )}
       {ui.mode !== "off" && <ToyLayer mode={ui.mode} px={px} />}
       {statusLeft !== null && (
         <div class="cat-status-wrap" style={{ "--cat-w": `${px}px` }}>

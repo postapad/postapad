@@ -16,7 +16,10 @@ import {
   isStuffed,
   isTired,
   isVeryHungry,
+  hideCat,
+  isHidden,
   normalizePet,
+  showCat,
   petCat,
   placeBowl,
   wantsBowl,
@@ -171,6 +174,24 @@ describe("normalizing stored data", () => {
     expect(p.treats).toEqual([T0 - 10]);
     expect(p.bowl).toEqual({ x: 1, food: true });
     expect(normalizePet({ v: 1, bowl: { x: 0.2 } }, T0).bowl).toBeNull();
+  });
+
+  it("normalizes the hide-until time", () => {
+    const hid = (v: unknown) => normalizePet({ v: 1, hiddenUntil: v }, T0).hiddenUntil;
+    expect(hid(T0 + HOUR_MS)).toBe(T0 + HOUR_MS);
+    expect(hid(T0 - 5)).toBe(0);
+    expect(hid("soon")).toBe(0);
+    expect(hid(NaN)).toBe(0);
+    expect(hid(T0 + 99 * HOUR_MS)).toBe(T0 + 24 * HOUR_MS);
+    expect(normalizePet({ v: 1 }, T0).hiddenUntil).toBe(0);
+  });
+
+  it("hides the cat for an hour and shows it again", () => {
+    const h = hideCat(base(), T0);
+    expect(h.hiddenUntil).toBe(T0 + HOUR_MS);
+    expect(isHidden(h, T0 + HOUR_MS - 1)).toBe(true);
+    expect(isHidden(h, T0 + HOUR_MS)).toBe(false);
+    expect(showCat(h).hiddenUntil).toBe(0);
   });
 
   it("withNeeds sets numbers inside the range", () => {

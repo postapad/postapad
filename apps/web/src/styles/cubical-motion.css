@@ -157,7 +157,15 @@
 
   /* Menus, popovers, context menus, dropdown lists: grow from the trigger side with a small overshoot. */
   :root[data-style="cubical"]
-    :is(.menu-pop, .att-menu, .board-edge-menu, .group-menu, .board-card-menu, .topic-suggest) {
+    :is(
+      .menu-pop,
+      .att-menu,
+      .board-edge-menu,
+      .cat-menu,
+      .group-menu,
+      .board-card-menu,
+      .topic-suggest
+    ) {
     animation:
       cubical-fade 140ms ease-out,
       cubical-pop 260ms var(--ease-spring);

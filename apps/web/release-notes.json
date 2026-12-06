@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.100.0",
+    "date": "2026-12-06",
+    "en": "The cat is easier to handle. It no longer gets cut off at the top when it jumps, and always stays inside the window. Right-click the cat (or press the Menu key or Shift+F10 on it) for a menu with petting, treats, the bowl, toys, size and look, hiding it for an hour and settings. While a toy is out, right-click anywhere to put it away or switch toys. New commands Put away toy and Hide cat for 1 hour are in the palette and View menu.",
+    "ko": "고양이를 더 편하게 다룰 수 있습니다. 점프할 때 위쪽이 잘리지 않고 항상 창 안에 머뭅니다. 고양이를 오른쪽 클릭하거나 메뉴 키 또는 Shift+F10을 누르면 쓰다듬기, 간식, 밥그릇, 장난감, 크기와 스타일, 1시간 숨기기, 설정이 담긴 메뉴가 열립니다. 장난감을 꺼내 둔 동안에는 어디서든 오른쪽 클릭으로 치우거나 다른 장난감으로 바꿀 수 있습니다. 명령 팔레트와 보기 메뉴에 장난감 치우기, 고양이 1시간 숨기기 명령이 추가되었습니다."
+  },
+  {
     "version": "0.99.0",
     "date": "2026-12-06",
     "en": "New: the cat now wanders along the bottom edge of the window. Pet it, or pick it up and put it down somewhere else. In Settings, Fun, choose its size, a simple or realistic look, and a coat. Put out a bowl and give treats to feed it, check its fullness, energy and affection on the status card, and play with it using a teaser wand, a laser dot or a yarn ball. It also has a few hidden surprises.",

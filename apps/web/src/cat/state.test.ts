@@ -35,6 +35,12 @@ const run = (s: CatState, from: number, to: number, o = {}) => {
 };
 
 describe("cat state machine", () => {
+  it("fit pulls a cat that is past the right edge back inside", () => {
+    expect(catReducer(initialCat(0, 500), { type: "fit", max: 300 }).x).toBe(300);
+    const s = initialCat(0, 100);
+    expect(catReducer(s, { type: "fit", max: 300 })).toBe(s);
+  });
+
   it("starts sitting and wanders with a low roll", () => {
     let s = initialCat(0, 100);
     expect(s.pose).toBe("sit");
