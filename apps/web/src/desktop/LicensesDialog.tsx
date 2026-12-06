@@ -28,7 +28,7 @@ export function LicensesDialog() {
           <p>
             {t(
               "desktop.licenses.intro",
-              "The program parts of the desktop app (the Rust crates inside the sidecar) and their licences.",
+              "The program parts of the desktop app (the Rust crates inside the sidecar), the bundled Pretendard font, and their licences.",
             )}
           </p>
           {v.phase === "loading" && (

@@ -278,7 +278,7 @@
   "desktop.file.tooLarge": "{name} is too large to open.",
   "desktop.licenses.close": "Close",
   "desktop.licenses.failed": "The licence notices could not be loaded.",
-  "desktop.licenses.intro": "The program parts of the desktop app (the Rust crates inside the sidecar) and their licences.",
+  "desktop.licenses.intro": "The program parts of the desktop app (the Rust crates inside the sidecar), the bundled Pretendard font, and their licences.",
   "desktop.licenses.loading": "Loading…",
   "desktop.licenses.title": "Open-source licences",
   "desktop.opening": "Indexing vault… {done} / {total}",

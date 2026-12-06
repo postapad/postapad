@@ -4,6 +4,13 @@ test("switching Style to Cubical sets data-style, shapes the editor sheet and ke
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
+  // Cubical is the default; start from a stored Classic choice so the switch is what is tested.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("seeded")) {
+      localStorage.setItem("postapad:settings", '{"uiStyle":"classic"}');
+      sessionStorage.setItem("seeded", "1");
+    }
+  });
   await page.goto("/");
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-style", "classic");

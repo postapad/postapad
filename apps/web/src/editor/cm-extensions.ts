@@ -9,7 +9,14 @@ import {
   type Extension,
   type Range,
 } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  keymap,
+  type DecorationSet,
+} from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, insertNewline, redo } from "@codemirror/commands";
 import {
   Language,
@@ -207,6 +214,33 @@ export function previewField(ctx: PreviewCtx): StateField<DecorationSet> {
   });
 }
 
+// ---- fonts ----------------------------------------------------------------------------------------------------
+
+/**
+ * The bundled UI font loads per unicode-range chunk, so glyphs can swap in after the first layout and change line
+ * heights. CodeMirror caches measured heights; re-measure them whenever a font finishes loading so clicks, drops
+ * and the cursor map to the right line.
+ */
+const remeasureOnFontLoad = ViewPlugin.fromClass(
+  class {
+    private readonly onDone: () => void;
+    constructor(private readonly view: EditorView) {
+      this.onDone = () => {
+        // requestMeasure() alone keeps cached line heights while the content height looks unchanged; CodeMirror
+        // itself sets this flag after the first fonts.ready, so a later font load needs the same refresh.
+        (
+          this.view as unknown as { viewState: { mustMeasureContent: unknown } }
+        ).viewState.mustMeasureContent = "refresh";
+        this.view.requestMeasure();
+      };
+      document.fonts.addEventListener("loadingdone", this.onDone);
+    }
+    destroy(): void {
+      document.fonts.removeEventListener("loadingdone", this.onDone);
+    }
+  },
+);
+
 // ---- base -----------------------------------------------------------------------------------------------------
 
 /** Extensions every editable instance shares (history, keymaps, language, input filters, focus tracking). */
@@ -221,6 +255,7 @@ export function baseExtensions(): Extension[] {
     focusField,
     EditorView.focusChangeEffect.of((_s, focusing) => focusEffect.of(focusing)),
     EditorView.lineWrapping,
+    remeasureOnFontLoad,
     EditorView.contentAttributes.of({
       "aria-multiline": "true",
       spellcheck: "false",

@@ -45,7 +45,9 @@ test("editing a sticker shows only the note text, in the sticker's own font and 
     const s = getComputedStyle(el);
     return { font: s.fontSize, family: s.fontFamily, color: s.color };
   });
-  const box0 = (await c.boundingBox())!;
+  // Layout size, not the bounding box: cubical motion scales a sticker while it enters or is picked up.
+  const size = () => c.evaluate((el: HTMLElement) => ({ w: el.offsetWidth, h: el.offsetHeight }));
+  const box0 = await size();
   await c.focus();
   await page.keyboard.press("F2");
   const editor = c.getByTestId("board-editor");
@@ -62,9 +64,7 @@ test("editing a sticker shows only the note text, in the sticker's own font and 
   expect(after.font).toBe(before.font);
   expect(after.family).toBe(before.family);
   expect(after.color).toBe(before.color);
-  const box1 = (await c.boundingBox())!;
-  expect(box1.width).toBe(box0.width);
-  expect(box1.height).toBe(box0.height);
+  expect(await size()).toEqual(box0);
 });
 
 test("the board button sits at the right end of the app bar and opens the board", async ({

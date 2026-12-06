@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2026-12-06",
+    "en": "The Cubical style is now the default look, with the black-and-white accent, and Pretendard is the default font (bundled with the app, works offline). Classic stays available in Settings, and your saved choices are kept.",
+    "ko": "이제 큐비컬 스타일이 기본 디자인이며 기본 강조색은 흑백입니다. 기본 글꼴은 Pretendard로, 앱에 포함되어 오프라인에서도 쓸 수 있습니다. 클래식은 설정에서 그대로 고를 수 있고, 이미 저장한 선택은 그대로 유지됩니다."
+  },
+  {
     "version": "0.98.2",
     "date": "2026-12-06",
     "en": "Board header controls no longer slip past the edge with wider fonts.",

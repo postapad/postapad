@@ -65,14 +65,15 @@ describe("schema", () => {
   });
   it("accent, high contrast and text size are validated per field", () => {
     const d = DEFAULT_SETTINGS;
-    expect([d.accent, d.highContrast, d.fontScale]).toEqual(["blue", false, 1]);
+    expect([d.accent, d.highContrast, d.fontScale]).toEqual(["mono", false, 1]);
     expect(normalizeSettings({ accent: "rose" }).accent).toBe("rose");
-    expect(normalizeSettings({ accent: "pink" }).accent).toBe("blue");
-    expect(normalizeSettings({ accent: 3 }).accent).toBe("blue");
+    expect(normalizeSettings({ accent: "pink" }).accent).toBe("mono");
+    expect(normalizeSettings({ accent: 3 }).accent).toBe("mono");
     expect(normalizeSettings({ accent: "mono" }).accent).toBe("mono");
-    expect(normalizeSettings({}).uiStyle).toBe("classic");
+    expect(normalizeSettings({ accent: "blue" }).accent).toBe("blue");
+    expect(normalizeSettings({}).uiStyle).toBe("cubical");
     expect(normalizeSettings({ uiStyle: "cubical" }).uiStyle).toBe("cubical");
-    expect(normalizeSettings({ uiStyle: "neon" }).uiStyle).toBe("classic");
+    expect(normalizeSettings({ uiStyle: "neon" }).uiStyle).toBe("cubical");
     expect(normalizeSettings({ highContrast: true }).highContrast).toBe(true);
     expect(normalizeSettings({ highContrast: "yes" }).highContrast).toBe(false);
     expect(normalizeSettings({}).cat).toBe(true);

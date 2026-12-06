@@ -15,3 +15,6 @@ docs/
 # Rust workspace (formatted by rustfmt).
 crates/
 target/
+
+# Vendored third-party font (unmodified, see its README.txt).
+apps/web/src/styles/fonts/
