@@ -38,6 +38,7 @@ import {
 import { getSettings, setSettings } from "../settings";
 import { todayOf, type NoteSort } from "@postapad/core";
 import { createBackend } from "./backend";
+import { HandoverRefused, withNotesHandedOver } from "./handover";
 import { dropLinks, feedLinks, resetLinks, syncEntries } from "./backlinks";
 import {
   countOverdue,
@@ -485,12 +486,24 @@ export interface CreateNoteOptions {
   open?: boolean;
 }
 
-export async function trashNote(id: string): Promise<void> {
+/**
+ * Moves a note to the Trash. A window that edits the note is asked to hand it over first (its unsaved text is written
+ * into the note, so it ends up in the trashed note and not in a copy). False when that window did not: nothing
+ * changed, and a notice with Retry was shown.
+ */
+export async function trashNote(id: string): Promise<boolean> {
   writableBackend();
-  await settle(id); // text typed just before is saved into the note, not left to become a copy
-  const sum = await writableBackend().trash(id);
-  await refreshOne(sum.id);
-  if (state.selectedId === id.toUpperCase()) publish({ selectedId: null });
+  const r = await withNotesHandedOver(
+    [id],
+    async () => {
+      await settle(id); // text typed just before is saved into the note, not left to become a copy
+      const sum = await writableBackend().trash(id);
+      await refreshOne(sum.id);
+      if (state.selectedId === id.toUpperCase()) publish({ selectedId: null });
+    },
+    () => void trashNote(id).catch((err: unknown) => console.warn("trash failed", err)),
+  );
+  return r.ok;
 }
 export async function restoreNote(id: string): Promise<void> {
   const sum = await writableBackend().restore(id);
@@ -504,6 +517,19 @@ export async function restoreNote(id: string): Promise<void> {
  */
 export async function trashGroup(path: GroupPath): Promise<GroupTrashResult> {
   const members = (await writableBackend().list()).filter((sum) => isInGroup(sum.group, path));
+  const r = await withNotesHandedOver(
+    members.map((m) => m.id),
+    () => trashGroupNow(path, members),
+    () => void trashGroup(path).catch((err: unknown) => console.warn("group trash failed", err)),
+  );
+  if (!r.ok) throw new HandoverRefused();
+  return r.value;
+}
+
+async function trashGroupNow(
+  path: GroupPath,
+  members: readonly { id: string }[],
+): Promise<GroupTrashResult> {
   for (const sum of members) await settle(sum.id);
   // A large group changes many notes: the list is rebuilt once at the end instead of once per note.
   const run = <T>(fn: () => Promise<T>): Promise<T> =>

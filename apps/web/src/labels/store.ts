@@ -33,7 +33,12 @@ import {
 } from "@postapad/core";
 import { copyLabels, parseUnmergedList, previewMerge, type UnmergedCopy } from "./unmerged";
 import { scopedKey } from "../storage/mirror-scope";
-import { claimGoneWriter, WRITER_ID, WRITER_ID_PATTERN } from "../storage/writer-liveness";
+import {
+  claimGoneWriter,
+  whenWriterGone,
+  WRITER_ID,
+  WRITER_ID_PATTERN,
+} from "../storage/writer-liveness";
 
 /** A label definition as the app shows it. `slot` is the resolved hotkey slot (1..9) or null. */
 export interface LabelView extends LabelDef {
@@ -347,8 +352,48 @@ async function recoverPendingLabels(b: StorageBackend): Promise<void> {
     if (writer === WRITER_ID) continue; // this page's own copy: its own write settles it
     // Only the copy of a page that is gone, while holding its lock (no other tab restores the same copy).
     if (writer === undefined) await restoreMirror(b, key);
-    else await claimGoneWriter(writer, () => restoreMirror(b, key));
+    else if (!(await claimGoneWriter(writer, () => restoreMirror(b, key))))
+      watchLabelsWriter(b, writer);
   }
+}
+
+/** Pages whose end this tab waits for, to restore their label copy then. */
+const watchedWriters = new Set<string>();
+let watchStop: AbortController | null = null;
+
+/**
+ * Waits in the background until page `writer` is gone, then restores its label copy while holding that page's lock
+ * (so no other tab restores the same copy; a tab that gets the lock later finds the copy removed). A page that closes
+ * with unsaved label edits is therefore recovered when it closes, not only at the next start.
+ */
+function watchLabelsWriter(b: StorageBackend, writer: string): void {
+  if (watchedWriters.has(writer) || writer === WRITER_ID) return;
+  watchedWriters.add(writer);
+  watchStop ??= new AbortController();
+  void whenWriterGone(
+    writer,
+    async () => {
+      const key = labelMirrorKeys().find((k) => k.writer === writer)?.key;
+      if (key === undefined || backend !== b || !mayWrite()) return;
+      await enqueue(async () => {
+        if (pending === null && backend === b) await restoreMirror(b, key);
+      });
+      refreshUnmerged();
+    },
+    watchStop.signal,
+  ).finally(() => watchedWriters.delete(writer));
+}
+
+/** A page that starts to keep a label copy while this tab lives is followed too. */
+function bindMirrorEvents(b: StorageBackend): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.newValue === null) return;
+    const k = labelMirrorKeys().find((m) => m.key === e.key);
+    if (k?.writer !== undefined) watchLabelsWriter(b, k.writer);
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
 }
 
 /** Shows `rec` (the stored file, null: none) unless it is what this tab already has. */
@@ -713,6 +758,7 @@ export function startLabelsWith(
   backend = b;
   publish({ source: "vault" });
   stops.push(bindPageEvents());
+  stops.push(bindMirrorEvents(b));
   stops.push(
     b.watch((ev) => {
       // Own writes are already applied; another tab's (or app's) change is read again.
@@ -760,6 +806,9 @@ export function startLabels(): void {
 }
 
 function stopLabels(): void {
+  watchStop?.abort();
+  watchStop = null;
+  watchedWriters.clear();
   stops.forEach((s) => s());
   stops = [];
   backend = null;

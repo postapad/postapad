@@ -67,7 +67,7 @@ function focusEditorWhenReady(id: string): void {
 
 /** Trash with a way back: the toast offers Undo (the note is restored, nothing is ever deleted for good). */
 export async function trashWithUndo(id: string): Promise<void> {
-  await trashNote(id);
+  if (!(await trashNote(id))) return; // another window kept the note: a notice was shown
   showToast(
     t("toast.trashed", "Moved to trash"),
     {

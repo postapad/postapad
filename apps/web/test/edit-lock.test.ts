@@ -95,6 +95,13 @@ class FakeLocks {
         (e: unknown) => finish(() => req.reject(e)),
       );
   }
+  /** The lock manager's view of the held locks (names only). */
+  query(): Promise<{ held: { name: string; clientId: string }[]; pending: never[] }> {
+    return Promise.resolve({
+      held: this.heldNames().map((name) => ({ name, clientId: "x" })),
+      pending: [],
+    });
+  }
   /** The names held now (tests). */
   heldNames(): string[] {
     return [...this.held].filter(([, h]) => h.length > 0).map(([n]) => n);
@@ -371,5 +378,176 @@ describe("stale writes after a take over", () => {
     ).rejects.toSatisfy((e: unknown) => e instanceof StorageError && e.code === "conflict");
     const now = await store.read(first.id);
     expect(now.text).toContain("two from the new holder");
+  });
+});
+
+describe("work of a window on a note (recovery, restore, trash)", () => {
+  it("a take over during a write of the holder waits for it and then succeeds; nothing is stolen", async () => {
+    const { a, b, sent } = setup({ silentMs: 30, busyMs: 300 });
+    await a.claim(ID).ready;
+    await b.claim(ID).ready;
+    const lost: string[] = [];
+    a.onLost((id) => lost.push(id));
+    const order: string[] = [];
+    const work = a.busyWhile(ID, async () => {
+      await new Promise((r) => setTimeout(r, 90)); // longer than the silent window
+      order.push("work done");
+    });
+    const res = await b.takeOver(ID);
+    order.push(`b holds: ${b.state(ID)}`);
+    await work;
+    expect(res).toEqual({ ok: true });
+    expect(order).toEqual(["work done", "b holds: held"]);
+    expect(lost).toEqual([]); // an agreed handover, not a steal
+    const replies = sent.flatMap((m) => (m.type === "release-reply" ? [m.status] : []));
+    expect(replies).toEqual(["busy", "released"]);
+  });
+
+  it("a note held only for the work (no claim of its own) is handed over when the work ends", async () => {
+    const { a, b } = setup({ silentMs: 30, busyMs: 300 });
+    let done = false;
+    const run = a.whileEditable(ID, async () => {
+      await new Promise((r) => setTimeout(r, 90));
+      done = true;
+    });
+    await settle(2);
+    expect(await b.claim(ID).ready).toBe("elsewhere");
+    const res = await b.takeOver(ID);
+    expect(done).toBe(true); // not stolen under the write
+    expect(res).toEqual({ ok: true });
+    expect((await run).ok).toBe(true);
+  });
+
+  it("work that outlasts the bound: the requester gets the busy notice and the work is not stolen from", async () => {
+    const { A, a, b, sent } = setup({ silentMs: 20, busyMs: 40 });
+    await a.claim(ID).ready;
+    await b.claim(ID).ready;
+    let finish: () => void = () => undefined;
+    const work = a.busyWhile(ID, () => new Promise<void>((r) => (finish = r)));
+    expect(await b.takeOver(ID)).toEqual({ ok: false, reason: "busy" });
+    expect(A.focusCalls).toBeGreaterThan(0);
+    expect(a.state(ID)).toBe("held");
+    finish();
+    await work;
+    await settle(20);
+    // The requester gave up, so the holder keeps the note and does not let it go.
+    expect(a.state(ID)).toBe("held");
+    expect(b.state(ID)).toBe("elsewhere");
+    expect(sent.some((m) => m.type === "release-cancel")).toBe(true);
+    expect(sent.filter((m) => m.type === "release-reply" && m.status === "released")).toEqual([]);
+  });
+});
+
+describe("acquiring notes for an action (trash)", () => {
+  it("asks the editing window to hand the note over, holds it for the action, then lets it go", async () => {
+    const { a, b } = setup();
+    await a.claim(ID).ready;
+    const order: string[] = [];
+    a.addYieldHook(() =>
+      job({
+        busy: true,
+        write: async () => {
+          order.push("holder writes its text");
+        },
+      }),
+    );
+    const got = await b.acquire([ID]);
+    expect(got.ok).toBe(true);
+    order.push(`b holds: ${b.state(ID)}`);
+    if (got.ok) got.release();
+    await settle(20);
+    expect(order).toEqual(["holder writes its text", "b holds: held"]);
+    expect(b.state(ID)).toBe("none"); // the note is not kept
+    expect(a.state(ID)).toBe("held"); // the former holder takes it back (it is in the front)
+  });
+
+  it("a holder that cannot hand over: nothing is acquired, the notice reason is returned and the holder comes forward", async () => {
+    const { A, a, b } = setup();
+    await a.claim(ID).ready;
+    a.addYieldHook(() => job({ busy: true, write: () => Promise.reject(new Error("conflict")) }));
+    const got = await b.acquire([ID]);
+    expect(got).toEqual({ ok: false, reason: "failed", noteId: ID });
+    await settle();
+    expect(A.focusCalls).toBeGreaterThan(0);
+    expect(a.state(ID)).toBe("held");
+    expect(b.state(ID)).toBe("none");
+  });
+
+  it("a note that is free is simply held while the action runs", async () => {
+    const { a, b, sent, fake } = setup();
+    const got = await a.acquire([ID]);
+    expect(got.ok).toBe(true);
+    expect(fake.heldNames().filter((n) => n.startsWith("postapad:"))).toEqual([
+      `postapad:note-${ID}`,
+    ]);
+    expect(await b.claim(ID).ready).toBe("elsewhere");
+    if (got.ok) got.release();
+    expect(sent.filter((m) => m.type === "release")).toEqual([]);
+  });
+
+  it("several notes: only the ones some window holds are asked; the free ones are left alone", async () => {
+    const { a, b, sent, fake } = setup();
+    await a.claim(ID).ready;
+    a.addYieldHook(() => job());
+    const got = await b.acquire([ID, OTHER]);
+    expect(got.ok).toBe(true);
+    expect(fake.heldNames().filter((n) => n.startsWith("postapad:"))).toEqual([
+      `postapad:note-${ID}`,
+    ]);
+    expect(sent.filter((m) => m.type === "release").map((m) => m.noteId)).toEqual([ID]);
+    if (got.ok) got.release();
+  });
+
+  it("a take over during the action waits until it is done", async () => {
+    const { A, a, b } = setup({ silentMs: 30, busyMs: 300 });
+    const got = await b.acquire([ID]);
+    expect(got.ok).toBe(true);
+    await a.claim(ID).ready; // elsewhere
+    const taking = a.takeOver(ID);
+    await settle(3);
+    expect(b.state(ID)).toBe("held");
+    expect(A.focusCalls).toBe(0);
+    if (got.ok) got.release();
+    expect(await taking).toEqual({ ok: true });
+  });
+});
+
+describe("asking whether the editing window typed anything", () => {
+  it("answers idle when nothing is unsaved, busy otherwise, and false without an answer", async () => {
+    const { a, b } = setup();
+    await a.claim(ID).ready;
+    await b.claim(ID).ready;
+    expect(await b.askIdle(ID, 50)).toBe(true);
+    const off = a.addYieldHook(() => job({ busy: true }));
+    expect(await b.askIdle(ID, 50)).toBe(false);
+    off();
+    const end = a.busyWhile(ID, () => new Promise<void>((r) => setTimeout(r, 80)));
+    expect(await b.askIdle(ID, 50)).toBe(false);
+    await end;
+    expect(await b.askIdle(ID, 50)).toBe(true);
+    a.setDeaf(true);
+    expect(await b.askIdle(ID, 50)).toBe(false);
+  });
+
+  it("is false when no window edits the note, and never stops the editing window", async () => {
+    const { a, b } = setup();
+    expect(await b.askIdle(ID, 30)).toBe(false);
+    await a.claim(ID).ready;
+    expect(await b.askIdle(ID, 50)).toBe(true);
+    expect(a.state(ID)).toBe("held");
+  });
+
+  it("the messages are parsed", () => {
+    expect(parseWindowsMessage({ type: "idle-ask", noteId: ID, from: "x" })).toEqual({
+      type: "idle-ask",
+      noteId: ID,
+      from: "x",
+    });
+    expect(
+      parseWindowsMessage({ type: "idle-reply", noteId: ID, to: "x", status: "idle" }),
+    ).toEqual({ type: "idle-reply", noteId: ID, to: "x", status: "idle" });
+    expect(parseWindowsMessage({ type: "idle-reply", noteId: ID, to: "x", status: "other" })).toBe(
+      null,
+    );
   });
 });

@@ -22,6 +22,7 @@ import {
   startLabelsWith,
 } from "../src/labels/store";
 import { SETTINGS_KEY } from "@postapad/core";
+import { names as profileNames } from "../src/profiles/active";
 import { resetSettingsStoreForTests } from "../src/settings/store";
 
 const LABELS = "labels.json" as const;
@@ -416,6 +417,124 @@ describe("labels store: pending copy", () => {
     await startLabelsWith(backend, { allowVolatile: true, canWrite: () => false });
     expect(await fileText()).toBeNull();
     expect(ls.getItem(PENDING_LABELS_KEY)).toBe(copy);
+  });
+});
+
+/** Exclusive Web Locks in a FIFO queue, enough for the writer locks of pages (abortable waits included). */
+class PageLocks {
+  private held = new Set<string>();
+  private queue = new Map<string, (() => void)[]>();
+  request(name: string, a: unknown, b?: unknown): Promise<unknown> {
+    const opts = (typeof a === "function" ? {} : a) as {
+      ifAvailable?: boolean;
+      signal?: AbortSignal;
+    };
+    const cb = (typeof a === "function" ? a : b) as (l: unknown) => unknown;
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        this.held.add(name);
+        Promise.resolve(cb({ name }))
+          .then(resolve, reject)
+          .finally(() => {
+            this.held.delete(name);
+            this.queue.get(name)?.shift()?.();
+          });
+      };
+      if (!this.held.has(name)) {
+        run();
+        return;
+      }
+      if (opts.ifAvailable) {
+        Promise.resolve(cb(null)).then(resolve, reject);
+        return;
+      }
+      const q = this.queue.get(name) ?? [];
+      this.queue.set(name, q);
+      q.push(run);
+      opts.signal?.addEventListener("abort", () => {
+        const i = q.indexOf(run);
+        if (i >= 0) q.splice(i, 1);
+        reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      });
+    });
+  }
+  /** A page that lives: holds its writer lock until the returned function is called (the page closes). */
+  page(writer: string): () => void {
+    let end: () => void = () => undefined;
+    void this.request(
+      profileNames().writerLockPrefix + writer,
+      () => new Promise<void>((r) => (end = r)),
+    );
+    return () => end();
+  }
+}
+const ticks = async (n = 20) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+describe("labels store: copy of a page that closes while this tab lives", () => {
+  const live = "0f8a2c1e-live-page";
+  const liveKey = `${PENDING_LABELS_KEY}:w-${live}`;
+  let storage: ((e: { key: string | null; newValue: string | null }) => void)[] = [];
+  beforeEach(() => {
+    storage = [];
+    vi.stubGlobal("navigator", { locks: new PageLocks() });
+    vi.stubGlobal("window", {
+      addEventListener: (t: string, fn: (e: never) => void) => {
+        if (t === "storage") storage.push(fn as never);
+      },
+      removeEventListener: () => undefined,
+    });
+  });
+
+  it("is restored when that page's lock is released, not only at the next start", async () => {
+    const pages = (globalThis.navigator as unknown as { locks: PageLocks }).locks;
+    const close = pages.page(live);
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const rec = await backend.readVaultFile(LABELS);
+    const text = createLabelsFile([{ name: "typed before closing", color: "blue", slot: null }]);
+    ls.setItem(liveKey, JSON.stringify({ text, base: rec.rev, at: 1 }));
+    await start();
+    await ticks();
+    expect(names()).toEqual(["a"]); // the page lives: its copy is left alone
+    expect(ls.getItem(liveKey)).not.toBeNull();
+    close();
+    await ticks();
+    expect(await fileText()).toBe(text);
+    expect(names()).toEqual(["typed before closing"]);
+    expect(ls.getItem(liveKey)).toBeNull();
+  });
+
+  it("follows a page that starts keeping a copy after this tab started", async () => {
+    const pages = (globalThis.navigator as unknown as { locks: PageLocks }).locks;
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const rec = await backend.readVaultFile(LABELS);
+    await start();
+    const close = pages.page(live);
+    const text = createLabelsFile([{ name: "late edit", color: "blue", slot: null }]);
+    const value = JSON.stringify({ text, base: rec.rev, at: 1 });
+    ls.setItem(liveKey, value);
+    storage.forEach((fn) => fn({ key: liveKey, newValue: value }));
+    await ticks();
+    expect(ls.getItem(liveKey)).not.toBeNull();
+    close();
+    await ticks();
+    expect(names()).toEqual(["late edit"]);
+    expect(ls.getItem(liveKey)).toBeNull();
+  });
+
+  it("a copy that cannot be written in place (the file changed) moves to the unmerged list when the page is gone", async () => {
+    const pages = (globalThis.navigator as unknown as { locks: PageLocks }).locks;
+    const close = pages.page(live);
+    await put(createLabelsFile([{ name: "a", color: "red", slot: null }]));
+    const text = createLabelsFile([{ name: "mine", color: "blue", slot: null }]);
+    ls.setItem(liveKey, JSON.stringify({ text, base: "some-older-rev", at: 1 }));
+    await start();
+    close();
+    await ticks();
+    expect(ls.getItem(liveKey)).toBeNull();
+    expect(JSON.parse(ls.getItem(UNMERGED_LABELS_KEY) ?? "[]") as unknown[]).toHaveLength(1);
+    expect(names()).toEqual(["a"]);
   });
 });
 

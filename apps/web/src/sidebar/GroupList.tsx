@@ -26,6 +26,7 @@ import { requestNoteMenu } from "./noteMenuRequest";
 import { showNoteInEditor } from "./showNote";
 import { revealOffset, visibleRange } from "../notes/virtual";
 import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
+import { HandoverRefused } from "../notes/handover";
 import {
   EXPANDED_KEY,
   canMoveGroup,
@@ -303,6 +304,7 @@ function Tree({
     try {
       await fn();
     } catch (err) {
+      if (err instanceof HandoverRefused) return; // the notice with Retry was shown
       console.warn("group action failed", err);
       setError(groupErrorText(err));
     }

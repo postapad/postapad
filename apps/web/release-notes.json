@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.94.1",
+    "date": "2026-12-06",
+    "en": "Editing rights are now respected in more places. Moving a note or a group to the Trash asks the window that edits it to hand it over first (the same way as Take over editing), so its unsaved text ends up in the trashed note; if that window cannot hand over, nothing is changed, a notice with Retry appears and that window comes to the front. A restore or recovery write in progress makes a take-over request wait instead of being overruled. After a restart, a note that is open but untouched in another tab gets its recovered text in place instead of a \"Recovered:\" copy. Label edits left unsaved by a tab that closed are recovered as soon as it closes.",
+    "ko": "편집 권한이 더 많은 곳에서 지켜집니다. 노트나 그룹을 휴지통으로 옮길 때 그 노트를 편집 중인 창에 먼저 넘겨 달라고 요청하며(편집 넘겨받기와 같은 방식), 저장하지 않은 글은 휴지통의 노트에 그대로 남습니다. 그 창이 넘겨주지 못하면 아무것도 바꾸지 않고, 다시 시도 버튼이 있는 알림을 보여 주며 그 창을 앞으로 가져옵니다. 복원이나 복구 쓰기가 진행 중이면 넘겨받기 요청은 가로채지 않고 기다립니다. 재시작 후 다른 탭에서 열려 있지만 아직 입력하지 않은 노트는 \"Recovered:\" 사본 대신 제자리에 복구됩니다. 닫힌 탭이 저장하지 못한 라벨 편집은 그 탭이 닫히는 즉시 복구됩니다."
+  },
+  {
     "version": "0.94.0",
     "date": "2026-12-06",
     "en": "Reveal in Explorer is also in a note's right-click menu (desktop app), and an exported archive is checked against the command line verifier in the test suite.",

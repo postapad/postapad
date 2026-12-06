@@ -143,6 +143,8 @@
   "group.title": "그룹",
   "group.topLevel": "최상위(그룹 없음)",
   "group.trash.title": "삭제된 그룹",
+  "handover.refused": "다른 창에서 이 노트를 편집 중이며 넘겨주지 않아 아무것도 바꾸지 않았습니다. 그 창을 앞으로 가져왔습니다.",
+  "handover.retry": "다시 시도",
   "history.compare": "표시",
   "history.compare.current": "이 스냅숏에서 현재 노트까지 바뀐 내용",
   "history.compare.previous": "바로 앞 스냅숏에서 바뀐 내용",

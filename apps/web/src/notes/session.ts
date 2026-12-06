@@ -101,12 +101,15 @@ function acquireVaultLock(onLater: () => Promise<void>): Promise<boolean> {
 
 /**
  * Runs `write` while no window edits the note, else returns false (the text then becomes a copy, never written under
- * another window's editor). In place when the note's edit lock is free (held for the write), or when this page holds
- * it with nothing of its own for the note yet: at startup its editor is read-only until recovery is done; later it
- * has typed nothing since it took the note (or is just taking it back), and it reads the recovered text when
- * recovery refreshes the note. Each attempt is decided by the lock manager's state, never by a timer.
+ * another window's editor). In place when the note's edit lock is free (held for the write), when this page holds
+ * it with nothing of its own for the note yet (at startup its editor is read-only until recovery is done; later it
+ * has typed nothing since it took the note, or is just taking it back, and it reads the recovered text when
+ * recovery refreshes the note), or when the window that edits the note says it has typed nothing yet (it reloads the
+ * recovered text when the change reaches it; a key it types before that gets a conflict, never an overwrite). Each attempt is decided by the lock manager's state, never by a timer.
  */
-async function whileFree(noteId: string, write: () => Promise<void>): Promise<boolean> {
+export async function whileFree(noteId: string, writeNow: () => Promise<void>): Promise<boolean> {
+  // A take over that asks for the note meanwhile is answered "busy" and waits for the write (it never steals under it).
+  const write = (): Promise<void> => editLocks().busyWhile(noteId, writeNow);
   const locks = (optionalGlobal.navigator as { locks?: LockManager } | undefined)?.locks;
   const unchangedHere = (): boolean =>
     !editLocks().holds(noteId) || !state.writable || editLocks().holdsUnchanged(noteId);
@@ -128,7 +131,15 @@ async function whileFree(noteId: string, write: () => Promise<void>): Promise<bo
       await write();
       return true;
     }
-    if ((await locks.query()).held?.some((h) => h.name === name)) return false; // another window edits it
+    if ((await locks.query()).held?.some((h) => h.name === name)) {
+      // Another window holds the note. If it has typed nothing and writes nothing, its text is the stored text and
+      // the leftover text goes in place (its editor then reads it); the rev guard still decides every write.
+      if (await editLocks().askIdle(noteId)) {
+        await write();
+        return true;
+      }
+      return false;
+    }
     // Freed between the two looks: ask again.
   }
   return false;

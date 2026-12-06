@@ -429,6 +429,8 @@
   "group.title": "Groups",
   "group.topLevel": "Top level (no group)",
   "group.trash.title": "Deleted groups",
+  "handover.refused": "Another window is editing this note and did not hand it over, so nothing was changed. That window was brought to the front.",
+  "handover.retry": "Retry",
   "history.compare": "Show",
   "history.compare.current": "Changes from this snapshot to the current note",
   "history.compare.previous": "Changes from the snapshot before it",

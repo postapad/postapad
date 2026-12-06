@@ -168,6 +168,8 @@ export function gatherLayout(
 // ---- messages on the windows channel ----
 
 export type ReleaseStatus = "busy" | "released" | "failed";
+/** The answer to "has the note's editor typed anything": "idle" (nothing typed, nothing being written) or "busy". */
+export type IdleStatus = "idle" | "busy";
 
 export type WindowsMessage =
   /** A note window holds its note and asks the main window to write what it still holds for it. */
@@ -182,6 +184,10 @@ export type WindowsMessage =
   | { type: "taken"; noteId: string; from: string }
   /** The holder's answer: it is still saving ("busy"), gave the note up ("released") or could not ("failed"). */
   | { type: "release-reply"; noteId: string; to: string; status: ReleaseStatus }
+  /** A window that wants to write into a note another window edits asks that window whether it typed nothing yet. */
+  | { type: "idle-ask"; noteId: string; from: string }
+  /** The editing window's answer to "idle-ask". */
+  | { type: "idle-reply"; noteId: string; to: string; status: IdleStatus }
   /** Every note window moves next to the main window, to the given bounds. */
   | { type: "gather"; slots: Readonly<Record<string, WindowBounds>> }
   /** Bring the window of a note to the front. */
@@ -213,6 +219,19 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
       const noteId = id("noteId");
       return noteId !== null && typeof o.from === "string"
         ? { type: "release", noteId, from: o.from }
+        : null;
+    }
+    case "idle-ask": {
+      const noteId = id("noteId");
+      return noteId !== null && typeof o.from === "string"
+        ? { type: "idle-ask", noteId, from: o.from }
+        : null;
+    }
+    case "idle-reply": {
+      const noteId = id("noteId");
+      const st = o.status;
+      return noteId !== null && typeof o.to === "string" && (st === "idle" || st === "busy")
+        ? { type: "idle-reply", noteId, to: o.to, status: st }
         : null;
     }
     case "taken":

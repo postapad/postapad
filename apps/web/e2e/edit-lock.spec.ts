@@ -135,3 +135,21 @@ test("a save in flight is waited for; when it does not end, nothing is forced an
   await expect(content(second)).toHaveAttribute("contenteditable", "true");
   await expect.poll(() => editorValue(second)).toContain("alpha slow");
 });
+
+test("moving a note to the Trash asks the window that edits it first; its unsaved text ends up in the trashed note", async ({
+  page,
+  context,
+}) => {
+  const { id, second } = await twoPages(page, context);
+  await second.getByTestId("note-row").first().click();
+  await expect(second.getByTestId("banner-other-window")).toBeVisible();
+  await content(page).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" unsaved", { delay: 10 }); // not saved yet when the request arrives
+  await second.getByRole("button", { name: "Move note to trash" }).click();
+  await expect.poll(async () => body(await text(second, id))).toBe("alpha unsaved");
+  await expect(second.getByText("Moved to trash")).toBeVisible();
+  // The first window did not lose its text to a copy: the note it showed is the trashed note.
+  await expect(page.getByTestId("banner-trashed")).toBeVisible();
+  expect((await ids(second)).length).toBe(1);
+});
