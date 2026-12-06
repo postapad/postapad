@@ -8,6 +8,9 @@
 //   runs the previous release, and a lazy chunk it loads later must still be found (the server may not have it).
 // - Never call the global caches.match(); always open our own cache and match inside it.
 // - Only same-origin GET requests under the registration scope are handled.
+// - An update downloads nothing but its release.json until the user presses Download in the page (message
+//   "download"). A release that starts before its files are all downloaded (all windows were closed, or the page
+//   already runs it) keeps the previous release's cache as its offline fallback until its own cache is complete.
 const CACHE_NAME = "__CACHE_NAME__";
 const PRECACHE = /** @type {string[]} */ ("__PRECACHE__");
 const OWN_CACHE = /^postapad-[0-9a-f]{16}$/; // matches the names vite-plugin-pwa.ts generates
@@ -18,16 +21,34 @@ const STATE_CACHE = "postapad-sw-state";
 const scopeUrl = new URL(self.registration.scope);
 const ROOT = scopeUrl.pathname; // "/" in production
 
+// Written into a release cache once every file of the release is in it. Never requested by a page.
+const COMPLETE_KEY = ROOT + "postapad-sw-complete";
+
 let done = 0;
-let phase = "idle"; // idle | preparing | ready
+let phase = "idle"; // idle | preparing | ready | failed
+/** The running download (one at a time; a second request joins it). */
+let job = null;
+/**
+ * Whether the progress belongs to a waiting update (the update dialog) or to the running release (offline badge).
+ * Taken from the request: the page sends "download" only to the waiting worker and "status" only to the active one
+ * (a worker cannot compare itself with registration.active: `self` is its global scope, not its ServiceWorker).
+ */
+let forUpdate = false;
 
 async function broadcast() {
   const percent = PRECACHE.length ? Math.round((done / PRECACHE.length) * 100) : 100;
-  const msg = { type: MSG, state: phase, percent };
+  const msg = { type: MSG, state: phase, percent, update: forUpdate };
   const all = await self.clients.matchAll({ includeUncontrolled: true, type: "window" });
   for (const c of all) c.postMessage(msg);
 }
 
+async function fetchInto(cache, url) {
+  const res = await fetch(new Request(url, { cache: "reload" }));
+  if (!res.ok) throw new Error("precache failed: " + url + " " + res.status);
+  await cache.put(url, res);
+}
+
+// Downloads every file of this release that its cache does not have yet (so a stopped download resumes).
 async function precache() {
   const cache = await caches.open(CACHE_NAME);
   phase = "preparing";
@@ -36,46 +57,78 @@ async function precache() {
   const queue = PRECACHE.slice();
   async function worker() {
     for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
-      if (!(await cache.match(url))) {
-        const res = await fetch(new Request(url, { cache: "reload" }));
-        if (!res.ok) throw new Error("precache failed: " + url + " " + res.status);
-        await cache.put(url, res);
-      }
+      if (!(await cache.match(url))) await fetchInto(cache, url);
       done++;
       await broadcast();
     }
   }
   await Promise.all([worker(), worker(), worker(), worker()]);
+  await cache.put(COMPLETE_KEY, new Response("1"));
   phase = "ready";
   await broadcast();
 }
 
-async function isComplete() {
-  if (!(await caches.has(CACHE_NAME))) return false;
-  const cache = await caches.open(CACHE_NAME);
-  const keys = await cache.keys();
-  return keys.length >= PRECACHE.length;
+/**
+ * Starts the download, or joins the one that runs. A failed download is reported and can be started again.
+ * `update`: this worker waits (the user pressed Download); false: it is the active worker finishing its own files.
+ */
+function download(update) {
+  if (!job) {
+    forUpdate = update;
+    job = precache()
+      .then(async () => {
+        // The running release is now complete offline: older caches can go (kept for windows still using them).
+        // `forUpdate`, not `update`: a status request turns a download that outlived its waiting phase into this.
+        if (!forUpdate) await retireOldCaches();
+      })
+      .catch(async () => {
+        phase = "failed";
+        await broadcast();
+      })
+      .finally(() => {
+        job = null;
+      });
+  }
+  return job;
+}
+
+async function isComplete(name = CACHE_NAME) {
+  if (!(await caches.has(name))) return false;
+  return !!(await (await caches.open(name)).match(COMPLETE_KEY));
 }
 
 self.addEventListener("install", (event) => {
-  // The very first install has nothing to replace and activates at once. An update waits until the user accepts it
-  // in the page (message "skip-waiting"), so a running session is never swapped under the user.
+  // The very first install has nothing to replace: it downloads everything and activates at once. An update fetches
+  // only its release.json (version, notes, size for the dialog) and waits: its files are downloaded when the user
+  // presses Download, and it takes over only when the user presses Reload now ("skip-waiting"), so a running session
+  // is never swapped under the user.
   event.waitUntil(
-    precache().then(() => {
-      if (!self.registration.active) return self.skipWaiting();
-    }),
+    (async () => {
+      if (self.registration.active) {
+        const cache = await caches.open(CACHE_NAME);
+        if (!(await cache.match(ROOT + "release.json")))
+          await fetchInto(cache, ROOT + "release.json");
+        return;
+      }
+      forUpdate = false;
+      await precache();
+      await self.skipWaiting();
+    })(),
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      await retireOldCaches();
-      await self.clients.claim();
+      // A release that is not fully downloaded keeps the previous caches as its offline fallback; they are retired
+      // when its own download completes (the page asks for it with "status").
+      forUpdate = false;
       if (await isComplete()) {
+        await retireOldCaches();
         phase = "ready";
         done = PRECACHE.length;
       }
+      await self.clients.claim();
       await broadcast();
     })(),
   );
@@ -124,11 +177,18 @@ async function pruneRetired() {
   await caches.delete(STATE_CACHE);
 }
 
-async function matchRetired(request) {
-  const st = await readRetired();
-  if (!st) return undefined;
-  for (const name of st.caches) {
-    if (!OWN_CACHE.test(name) || !(await caches.has(name))) continue;
+// Other release caches that still exist: kept for windows from before a switch, or as the offline fallback of a
+// release that is not fully downloaded. Complete ones first.
+async function otherCaches() {
+  const names = (await caches.keys()).filter((n) => OWN_CACHE.test(n) && n !== CACHE_NAME);
+  const complete = [];
+  const partial = [];
+  for (const name of names) ((await isComplete(name)) ? complete : partial).push(name);
+  return complete.concat(partial);
+}
+
+async function matchOther(request) {
+  for (const name of await otherCaches()) {
     const hit = await (await caches.open(name)).match(request, { ignoreVary: true });
     if (hit) return hit;
   }
@@ -143,8 +203,10 @@ async function replyRelease(port, page) {
     const cache = await caches.open(CACHE_NAME);
     const res = await cache.match(ROOT + "release.json", { ignoreVary: true });
     const info = res ? await res.json() : null;
-    if (info && typeof info === "object")
+    if (info && typeof info === "object") {
       info.includesPage = typeof page === "string" && PRECACHE.includes(page);
+      info.downloaded = await isComplete();
+    }
     port.postMessage(info);
   } catch {
     port.postMessage(null);
@@ -154,22 +216,45 @@ async function replyRelease(port, page) {
 self.addEventListener("message", (event) => {
   const d = event.data;
   if (d && d.type === MSG && d.request === "skip-waiting") {
-    event.waitUntil(self.skipWaiting());
+    // A release that takes over has all its files first (the page asks to skip waiting only when the user pressed
+    // Reload now after Download, or when the page already runs this release). Activating one that has only its
+    // release.json left Chromium unable to activate it at all at times, so finish its download before switching.
+    event.waitUntil(
+      (async () => {
+        if (!(await isComplete())) await download(true);
+        await self.skipWaiting();
+      })(),
+    );
     return;
   }
   if (d && d.type === MSG && d.request === "release" && event.ports[0]) {
     event.waitUntil(replyRelease(event.ports[0], d.page));
     return;
   }
+  if (d && d.type === MSG && d.request === "download") {
+    // The user pressed Download in the update dialog: fetch this waiting release's files.
+    event.waitUntil(download(true));
+    return;
+  }
   if (!event.data || event.data.type !== MSG || event.data.request !== "status") return;
   event.waitUntil(
     (async () => {
-      if (phase === "idle" && (await isComplete())) {
+      // Only the active worker is asked for its status.
+      forUpdate = false;
+      if (job) {
+        await broadcast();
+        return;
+      }
+      if (await isComplete()) {
         phase = "ready";
         done = PRECACHE.length;
+        await broadcast();
+        await pruneRetired(); // every page start asks for the status: a good moment to drop unused old caches
+      } else {
+        // The running release is not fully downloaded (it started before the user downloaded it): finish it, so it
+        // works offline. The page already runs it, so this is no update the user has not accepted.
+        await download(false);
       }
-      await broadcast();
-      await pruneRetired(); // every page start asks for the status: a good moment to drop unused old caches
     })(),
   );
 });
@@ -178,8 +263,12 @@ async function networkFirstNavigation(request) {
   try {
     return await fetch(request);
   } catch (err) {
-    const cache = await caches.open(CACHE_NAME);
-    const shell = await cache.match(ROOT, { ignoreVary: true });
+    // Offline: this release's page, or, while it is not fully downloaded, the previous release's page (whose files
+    // are in its cache, see cacheFirst).
+    const own = await (await caches.open(CACHE_NAME)).match(ROOT, { ignoreVary: true });
+    if (own && (await isComplete())) return own;
+    const other = await matchOther(new Request(ROOT));
+    const shell = other || own;
     if (shell) return shell;
     throw err;
   }
@@ -187,7 +276,7 @@ async function networkFirstNavigation(request) {
 
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE_NAME);
-  const hit = (await cache.match(request, { ignoreVary: true })) || (await matchRetired(request));
+  const hit = (await cache.match(request, { ignoreVary: true })) || (await matchOther(request));
   return hit || fetch(request);
 }
 

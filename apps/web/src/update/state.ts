@@ -9,8 +9,9 @@ export const CHECK_EVERY_MS = 60 * 60 * 1000;
 export type UpdatePhase =
   | "idle" // nothing known yet
   | "checking"
-  | "downloading" // the new release is being fetched by the worker
-  | "available" // a new release is installed and waiting
+  | "available" // a new release was found; nothing of it is downloaded until the user presses Download
+  | "downloading" // the user pressed Download: the waiting worker fetches the new release's files
+  | "ready" // the new release is downloaded and waits for "Reload now"
   | "current" // checked, nothing newer
   | "applying" // flushing, then switching workers and reloading
   | "unsupported" // no service worker (dev server, private mode); desktop: updates off in this build
@@ -45,6 +46,10 @@ export interface UpdateState {
   notes: ReleaseNote[];
   currentMeta: ReleaseMeta;
   nextMeta: ReleaseMeta;
+  /** Download progress in percent while downloading, null while it is not known yet. */
+  progress: number | null;
+  /** The last download stopped (offline, a file failed); Download starts it again where it stopped. */
+  downloadFailed: boolean;
   /** Time of the last completed check (ms since epoch), null before the first one. */
   lastChecked: number | null;
   dialogOpen: boolean;
@@ -59,6 +64,8 @@ let state: UpdateState = {
   notes: [],
   currentMeta: NO_META,
   nextMeta: NO_META,
+  progress: null,
+  downloadFailed: false,
   lastChecked: null,
   dialogOpen: false,
   shell: null,
@@ -66,6 +73,13 @@ let state: UpdateState = {
 const listeners = new Set<() => void>();
 
 export const getUpdateState = (): UpdateState => state;
+
+/** A newer web release is known (found, downloading, downloaded or being applied): the menubar shows the button. */
+export function hasWebUpdate(phase: UpdatePhase): boolean {
+  return (
+    phase === "available" || phase === "downloading" || phase === "ready" || phase === "applying"
+  );
+}
 
 export function setUpdateState(patch: Partial<UpdateState>): void {
   state = { ...state, ...patch };

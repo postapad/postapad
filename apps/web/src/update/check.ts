@@ -1,6 +1,6 @@
-// Page side of user-controlled updates. The service worker installs a new release and then waits; nothing is
-// swapped until the user accepts in the dialog. Release info comes from the waiting worker's own cache (same
-// origin, no network request). Version/commit never live in bundled JS: the running version is read from the
+// Page side of user-controlled updates. A new service worker fetches only its release info and then waits: its
+// files are downloaded when the user presses Download, and nothing is swapped until the user presses Reload now.
+// Release info comes from the waiting worker's own cache (same origin, no network request from the page). Version/commit never live in bundled JS: the running version is read from the
 // index.html meta tag.
 import { maybe } from "../optional-env";
 import { compareVersions, notesBetween, parseReleaseInfo, parseVersion } from "./notes";
@@ -8,6 +8,7 @@ import {
   CHECK_EVERY_MS,
   getUpdateActions,
   getUpdateState,
+  hasWebUpdate,
   setUpdateState,
   type ReleaseMeta,
 } from "./state";
@@ -15,6 +16,11 @@ import {
 const MSG = "postapad:sw";
 const RELOAD_WAIT_MS = 4000;
 const INSTALL_WAIT_MS = 60_000;
+/**
+ * A download that sends no progress for this long has stopped (the browser ended the worker, say): the dialog offers
+ * Download again, which resumes. Progress that arrives later still moves the dialog back to "Downloading".
+ */
+const STALL_MS = 60_000;
 /** A flush that hangs must not block the update: unwritten text is also in the synchronous pending copy. */
 const FLUSH_WAIT_MS = 10_000;
 
@@ -74,12 +80,22 @@ function runsRelease(raw: unknown, current: string): boolean {
   return !!info && includesPage && current !== "" && info.version === current;
 }
 
-function offer(raw: unknown, current: string): void {
+/**
+ * Whether the worker's files are all in its cache. Workers from before downloads waited for the user always had
+ * them, so only an explicit `false` means "not downloaded".
+ */
+const isDownloaded = (raw: unknown): boolean =>
+  (raw as { downloaded?: unknown } | null)?.downloaded !== false;
+
+function offer(raw: unknown, current: string, downloaded = isDownloaded(raw)): void {
   const info = parseReleaseInfo(raw);
   // A worker release older than the running page (a deploy landed in between) is not offered.
   if (info && current && compareVersions(info.version, current) < 0) return;
+  const phase = getUpdateState().phase;
   setUpdateState({
-    phase: getUpdateState().phase === "applying" ? "applying" : "available",
+    phase: phase === "applying" ? "applying" : downloaded ? "ready" : "available",
+    progress: downloaded ? 100 : null,
+    downloadFailed: false,
     current,
     next: info?.version ?? "",
     notes: info ? notesBetween(info.notes, current, info.version) : [],
@@ -107,25 +123,28 @@ async function onWaiting(worker: ServiceWorker): Promise<void> {
 async function onControllerChange(): Promise<void> {
   const ctl = navigator.serviceWorker.controller;
   const phase = getUpdateState().phase;
-  if (!ctl || phase === "applying" || phase === "available") return;
+  // "Available" or "Downloading" here means the offered worker took over in another window: offer the reload.
+  if (!ctl || phase === "applying" || phase === "ready") return;
   const current = readCurrentVersion();
   const raw = await askRelease(ctl);
   if (raw === null || runsRelease(raw, current)) return;
-  offer(raw, current);
+  // The page only needs a reload: the worker already runs, and finishes its own download if it has not.
+  offer(raw, current, true);
 }
 
 /** One watch per installing worker, so a check and the `updatefound` listener share it (one offer, one order). */
 const installs = new WeakMap<ServiceWorker, Promise<void>>();
 
-/** Ends a user check that is still showing "Downloading" once the worker's install has ended. */
-function endDownloading(phase: "current" | "error"): void {
-  if (getUpdateState().phase === "downloading") setUpdateState({ phase });
+/** Ends a user check that is still showing "Checking" once the worker's install has ended. */
+function endChecking(phase: "current" | "error"): void {
+  if (getUpdateState().phase === "checking") setUpdateState({ phase });
 }
 
 /**
- * Resolves when the worker's install has ended: for an update, only after onWaiting has read its release and
- * offered it, so "Downloading" goes straight to "A new version is ready" and never shows "up to date" in between.
- * A worker that turns redundant failed to install; a running check then reports an error.
+ * Resolves when the worker's install (it fetches only the release info) has ended: for an update, only after
+ * onWaiting has read its release and offered it, so "Checking" goes straight to "A new version is available" and
+ * never shows "up to date" in between. A worker that turns redundant failed to install; a running check then reports
+ * an error.
  */
 function installEnded(worker: ServiceWorker): Promise<void> {
   let ended = installs.get(worker);
@@ -139,12 +158,12 @@ function installEnded(worker: ServiceWorker): Promise<void> {
         void offered
           .catch(() => undefined)
           .then(() => {
-            endDownloading("current"); // nothing was offered: the page already runs it, or it is older
+            endChecking("current"); // nothing was offered: the page already runs it, or it is older
             resolve();
           });
       } else if (worker.state === "redundant") {
         worker.removeEventListener("statechange", done);
-        endDownloading("error");
+        endChecking("error");
         resolve();
       }
     };
@@ -157,7 +176,7 @@ function installEnded(worker: ServiceWorker): Promise<void> {
 
 /**
  * Waits for the install of `worker` to end (see installEnded), at most INSTALL_WAIT_MS. On a slow link the wait can
- * run out first: the watch goes on and ends the "Downloading" phase itself when the install ends.
+ * run out first: the watch goes on and ends the "Checking" phase itself when the install ends.
  */
 function watchInstalling(worker: ServiceWorker | null): Promise<void> {
   if (!worker) return Promise.resolve();
@@ -168,9 +187,58 @@ function watchInstalling(worker: ServiceWorker | null): Promise<void> {
   return Promise.race([installEnded(worker), waited]).finally(() => clearTimeout(timer));
 }
 
+let stall: ReturnType<typeof setTimeout> | undefined;
+
+/** (Re)starts the stall watch of a running download; see STALL_MS. */
+function watchStall(): void {
+  clearTimeout(stall);
+  stall = setTimeout(() => {
+    if (getUpdateState().phase === "downloading")
+      setUpdateState({ phase: "available", progress: null, downloadFailed: true });
+  }, STALL_MS);
+}
+
+/**
+ * Download progress of the waiting worker. Every window gets it, so all of them show the same progress and turn
+ * Download into Reload now together.
+ */
+function onWorkerMessage(e: MessageEvent): void {
+  const d = e.data as {
+    type?: unknown;
+    state?: unknown;
+    percent?: unknown;
+    update?: unknown;
+  } | null;
+  if (d?.type !== MSG || d.update !== true) return;
+  const waiting = registration?.waiting;
+  if (!waiting || e.source !== waiting) return; // a worker that is no longer the one offered
+  const phase = getUpdateState().phase;
+  if (phase !== "available" && phase !== "downloading" && phase !== "ready") return;
+  if (d.state === "preparing") {
+    watchStall();
+    setUpdateState({
+      phase: "downloading",
+      progress: typeof d.percent === "number" ? d.percent : null,
+      downloadFailed: false,
+    });
+  } else if (d.state === "ready") {
+    clearTimeout(stall);
+    setUpdateState({ phase: "ready", progress: 100, downloadFailed: false });
+  } else if (d.state === "failed") {
+    clearTimeout(stall);
+    setUpdateState({ phase: "available", progress: null, downloadFailed: true });
+  }
+}
+
+/** The worker a check or `updatefound` found: still installing, or (a fast install) already waiting. */
+function newWorker(reg: ServiceWorkerRegistration): ServiceWorker | null {
+  return reg.installing ?? reg.waiting;
+}
+
 /** Starts watching the registration made by the offline layer: waiting worker, new installs, periodic checks. */
 export function watchUpdates(reg: ServiceWorkerRegistration): void {
   registration = reg;
+  navigator.serviceWorker.addEventListener("message", onWorkerMessage);
   setUpdateState({
     current: readCurrentVersion(),
     currentMeta: readCurrentMeta(),
@@ -178,7 +246,9 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
   });
   if (reg.waiting && navigator.serviceWorker.controller) void onWaiting(reg.waiting);
   if (reg.installing) void watchInstalling(reg.installing);
-  reg.addEventListener("updatefound", () => void watchInstalling(reg.installing));
+  // An update's install fetches only its release info, so it can be over before this runs: then the new worker
+  // already waits (installEnded handles both, once per worker).
+  reg.addEventListener("updatefound", () => void watchInstalling(newWorker(reg)));
   navigator.serviceWorker.addEventListener("controllerchange", () => void onControllerChange());
   let last = Date.now();
   const again = () => {
@@ -226,8 +296,7 @@ export async function checkAll(): Promise<void> {
 
 /** Asks the server now and opens the dialog with the answer. */
 export async function checkForUpdates(): Promise<void> {
-  const s = getUpdateState();
-  if (s.phase === "available" || s.phase === "applying" || s.phase === "downloading") {
+  if (hasWebUpdate(getUpdateState().phase)) {
     setUpdateState({ dialogOpen: true });
     return;
   }
@@ -247,21 +316,31 @@ export async function checkForUpdates(): Promise<void> {
     return;
   }
   setUpdateState({ lastChecked: Date.now() });
-  const worker = reg.installing;
-  if (worker && getUpdateState().phase === "checking") setUpdateState({ phase: "downloading" });
+  const worker = newWorker(reg);
+  // Only a check that found nothing new ends here as "up to date"; otherwise the end of the install does (after its
+  // offer). A worker whose install had already ended and been handled ends the check once that is done.
+  if (!worker) endChecking("current");
   await watchInstalling(worker);
-  // Only a check that found nothing to install ends here as "up to date"; "Downloading" is ended by the install.
-  if (getUpdateState().phase === "checking") setUpdateState({ phase: "current" });
+  if (worker && worker.state !== "installing") endChecking("current");
+}
+
+/** "Download": the waiting worker fetches the new release's files; its progress arrives as messages. */
+export function downloadUpdate(): void {
+  const waiting = registration?.waiting;
+  if (!waiting || getUpdateState().phase !== "available") return;
+  setUpdateState({ phase: "downloading", progress: null, downloadFailed: false });
+  watchStall();
+  waiting.postMessage({ type: MSG, request: "download" });
 }
 
 /**
- * "Reload now": flush pending saves, activate the waiting worker, reload once the new worker controls the page.
- * When another window already switched workers, there is nothing waiting: flush and reload onto the new release.
+ * "Reload now" (shown once the download is done): flush pending saves, activate the waiting worker, reload once the
+ * new worker controls the page. When another window already switched workers, there is nothing waiting: flush and
+ * reload onto the new release.
  */
 export async function applyUpdate(): Promise<void> {
-  const s = getUpdateState();
   const waiting = registration?.waiting ?? null;
-  if (s.phase === "applying" || (!waiting && s.phase !== "available")) return;
+  if (getUpdateState().phase !== "ready") return;
   setUpdateState({ phase: "applying" });
   await flushAll();
   if (waiting) {

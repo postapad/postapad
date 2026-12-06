@@ -5,6 +5,7 @@ import {
   CHECK_EVERY_MS,
   type ReleaseMeta,
   type ShellUpdate,
+  hasWebUpdate,
   type UpdatePhase,
   type UpdateState,
 } from "./state";
@@ -65,6 +66,7 @@ export function describeRelease(version: string, meta: ReleaseMeta): string {
 const PILL_TONE: Record<UpdatePhase, Tone> = {
   current: "ok",
   available: "info",
+  ready: "info",
   applying: "info",
   checking: "info",
   downloading: "info",
@@ -79,6 +81,8 @@ function pillText(phase: UpdatePhase): string {
       return t("update.pill.current", "Up to date");
     case "available":
       return t("update.pill.available", "Update available");
+    case "ready":
+      return t("update.pill.ready", "Downloaded");
     case "applying":
       return t("update.pill.applying", "Applying");
     case "checking":
@@ -105,6 +109,21 @@ function statusLine(s: UpdateState): { tone: Tone; text: string } {
         }),
       };
     case "available":
+      return s.downloadFailed
+        ? {
+            tone: "error",
+            text: t(
+              "update.line.downloadFailed",
+              "The download stopped. Check your connection and press Download again; it continues where it stopped.",
+            ),
+          }
+        : {
+            tone: "info",
+            text: t("update.line.found", "A new version is available: {release}", {
+              release: describeRelease(s.next, s.nextMeta),
+            }),
+          };
+    case "ready":
     case "applying":
       return {
         tone: "info",
@@ -166,21 +185,26 @@ function desktopWebModel(s: UpdateState): WebModel {
 /** Every row of the web-layer card for the given state. */
 export function webModel(s: UpdateState): WebModel {
   if (s.shell) return desktopWebModel(s);
-  const available = s.phase === "available" || s.phase === "applying";
+  const available = hasWebUpdate(s.phase);
   let percent: number | null = 0;
   let progress = DASH;
   if (s.phase === "current") {
     percent = 100;
     progress = t("update.progress.none", "Nothing to download");
-  } else if (available) {
+  } else if (s.phase === "ready" || s.phase === "applying") {
     percent = 100;
     progress = t("update.progress.ready", "Downloaded, ready to reload");
-  } else if (s.phase === "downloading" || s.phase === "checking") {
+  } else if (s.phase === "available") {
+    percent = 0;
+    progress = s.downloadFailed
+      ? t("update.progress.stopped", "Stopped; press Download to continue")
+      : t("update.progress.notYet", "Not downloaded yet");
+  } else if (s.phase === "downloading") {
+    percent = s.progress;
+    progress = t("update.line.downloading", "Downloading the new version…");
+  } else if (s.phase === "checking") {
     percent = null;
-    progress =
-      s.phase === "checking"
-        ? t("update.checking", "Checking for updates…")
-        : t("update.line.downloading", "Downloading the new version…");
+    progress = t("update.checking", "Checking for updates…");
   }
   const pill = { tone: PILL_TONE[s.phase], text: pillText(s.phase) };
   return {

@@ -9,6 +9,8 @@ const base: UpdateState = {
   notes: [],
   currentMeta: { commit: "2a599329999999999999999999999999999999ab", built: "", size: 14_800_000 },
   nextMeta: NO_META,
+  progress: null,
+  downloadFailed: false,
   lastChecked: null,
   dialogOpen: true,
   shell: null,
@@ -34,20 +36,40 @@ describe("update dialog rows", () => {
     expect(m.percent).toBe(100);
   });
 
-  it("update available: same rows, with the new release, sizes and a full bar", () => {
-    const s: UpdateState = {
-      ...base,
-      phase: "available",
-      next: "0.27.0",
-      nextMeta: { commit: "abcdef0123", built: "", size: 15_000_000 },
-    };
-    const m = webModel(s);
-    expect(ids(s)).toEqual(ALL);
+  const found: UpdateState = {
+    ...base,
+    phase: "available",
+    next: "0.27.0",
+    nextMeta: { commit: "abcdef0123", built: "", size: 15_000_000 },
+  };
+
+  it("update found: same rows, with the new release and its sizes, nothing downloaded yet", () => {
+    const m = webModel(found);
+    expect(ids(found)).toEqual(ALL);
     expect(m.pill).toEqual({ tone: "info", text: "Update available" });
-    expect(val(s, "latest")).toBe("0.27.0 · abcdef0");
-    expect(val(s, "after")).toBe("14.3 MB");
-    expect(val(s, "download")).toBe("14.3 MB");
+    expect(m.status.text).toBe("A new version is available: 0.27.0 · abcdef0");
+    expect(val(found, "latest")).toBe("0.27.0 · abcdef0");
+    expect(val(found, "after")).toBe("14.3 MB");
+    expect(val(found, "download")).toBe("14.3 MB");
+    expect(val(found, "progress")).toBe("0% Not downloaded yet");
+    expect(m.percent).toBe(0);
+  });
+
+  it("a stopped download says so and offers to continue", () => {
+    const s: UpdateState = { ...found, downloadFailed: true };
+    const m = webModel(s);
+    expect(m.status.tone).toBe("error");
+    expect(m.status.text).toContain("press Download again");
+    expect(val(s, "progress")).toBe("0% Stopped; press Download to continue");
+  });
+
+  it("downloaded: a full bar, ready to reload", () => {
+    const s: UpdateState = { ...found, phase: "ready", progress: 100 };
+    const m = webModel(s);
+    expect(m.pill).toEqual({ tone: "info", text: "Downloaded" });
+    expect(m.status.text).toBe("A new version is ready: 0.27.0 · abcdef0");
     expect(val(s, "progress")).toBe("100% Downloaded, ready to reload");
+    expect(m.percent).toBe(100);
   });
 
   it("error: same rows, error pill and a red line, nothing to download", () => {
@@ -61,10 +83,14 @@ describe("update dialog rows", () => {
     expect(val(s, "progress")).toBe("—");
   });
 
-  it("downloading has an indeterminate bar", () => {
-    const m = webModel({ ...base, phase: "downloading", next: "0.27.0" });
+  it("downloading shows the worker's progress; indeterminate until the first report", () => {
+    const m = webModel({ ...found, phase: "downloading" });
     expect(m.pill.text).toBe("Downloading");
     expect(m.percent).toBeNull();
+    const s: UpdateState = { ...found, phase: "downloading", progress: 42 };
+    expect(webModel(s).percent).toBe(42);
+    expect(val(s, "progress")).toBe("42% Downloading the new version…");
+    expect(val(s, "latest")).toBe("0.27.0 · abcdef0");
   });
 
   it("desktop app: the web card shows what runs and that it comes with the installer", () => {
