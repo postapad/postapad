@@ -44,3 +44,27 @@ test("the Toggle cat command hides the cat and it stays hidden after a reload", 
   await page.getByTestId("settings-cat").check();
   await expect(page.getByTestId("cat")).toBeVisible();
 });
+
+test("at phone width the cat stays inside the sidebar and overlaps no other button", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect(page.getByTestId("sidebar")).toBeVisible();
+  const sidebar = page.getByTestId("sidebar");
+  const catBox = (await page.getByTestId("cat").boundingBox())!;
+  const sideBox = (await sidebar.boundingBox())!;
+  expect(catBox.x).toBeGreaterThanOrEqual(sideBox.x - 1);
+  expect(catBox.x + catBox.width).toBeLessThanOrEqual(sideBox.x + sideBox.width + 1);
+  expect(catBox.y + catBox.height).toBeLessThanOrEqual(sideBox.y + sideBox.height + 1);
+  const buttons = sidebar.locator("button:not([data-testid='cat-button'])");
+  for (let i = 0; i < (await buttons.count()); i++) {
+    const b = await buttons.nth(i).boundingBox();
+    if (!b || b.width === 0 || b.height === 0) continue;
+    const apart =
+      b.y + b.height <= catBox.y + 0.5 ||
+      b.y >= catBox.y + catBox.height - 0.5 ||
+      b.x + b.width <= catBox.x + 0.5 ||
+      b.x >= catBox.x + catBox.width - 0.5;
+    expect(apart, `button ${i} overlaps the cat strip`).toBe(true);
+  }
+});
