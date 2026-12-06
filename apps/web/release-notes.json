@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.66.1",
+    "date": "2026-12-06",
+    "en": "Sticky board: when a note is opened from a sticker you were editing, the sticker editor now stops accepting text first and its text is saved exactly once before the note opens.",
+    "ko": "스티커 보드: 편집 중이던 스티커의 노트를 열 때 스티커 편집기가 먼저 입력을 멈추고 입력한 글이 정확히 한 번 저장된 뒤 노트가 열립니다."
+  },
+  {
     "version": "0.66.0",
     "date": "2026-12-06",
     "en": "Sticky board: editing a sticker (F2 or the Edit button) now shows only the note text, in the sticker's own size, colour and font, never the YAML frontmatter. The board has its own labelled button at the right end of the app bar. You can keep several boards: create, rename, switch and delete them (a deleted board goes to a trash and can be restored); a note can be on any number of boards. Right-click a sticker to change its colour, shape and size, open it or remove it from the board. Stickers now draw tables, and link chips are clickable (outside links open in a new tab, note links open the note).",
