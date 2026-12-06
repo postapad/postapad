@@ -26,12 +26,13 @@ test("profiles never show each other's notes and the default profile keeps exist
   await newNote(page, "Alpha default note");
   await expect(rows(page).filter({ hasText: "Alpha default note" })).toHaveCount(1);
 
-  // Create a profile through the Profile menu; the page reloads into it.
-  page.once("dialog", (d) => void d.accept("Work"));
-  await page.getByTestId("menu-profile").click();
-  await page.getByTestId("cmd-profile.new").click();
+  // Create a profile in the Manage profiles dialog; the page reloads into it.
+  await page.getByTestId("profile-chip").click();
+  await page.getByTestId("cmd-profile.manage").click();
+  await page.getByTestId("profile-new-name").fill("Work");
+  await page.getByTestId("profile-new-create").click();
   await expect(page).toHaveURL(/profile=[0-9A-Z]{26}/);
-  await expect(page.getByTestId("menu-profile")).toContainText("Work");
+  await expect(page.getByTestId("profile-chip")).toContainText("Work");
   await expect(rows(page)).toHaveCount(0);
 
   await newNote(page, "Beta work note");
@@ -40,13 +41,13 @@ test("profiles never show each other's notes and the default profile keeps exist
 
   // A reload stays in the profile.
   await page.reload();
-  await expect(page.getByTestId("menu-profile")).toContainText("Work");
+  await expect(page.getByTestId("profile-chip")).toContainText("Work");
   await expect(rows(page).filter({ hasText: "Beta work note" })).toHaveCount(1);
 
   // Back to the default profile: its existing note is there, the other profile's is not.
-  await page.getByTestId("menu-profile").click();
-  await page.getByTestId("cmd-profile.switch.default").click();
-  await expect(page.getByTestId("menu-profile")).toContainText("Default");
+  await page.getByTestId("profile-chip").click();
+  await page.getByTestId("profile-item-default").click();
+  await expect(page.getByTestId("profile-chip")).toContainText("Default");
   await expect(rows(page).filter({ hasText: "Alpha default note" })).toHaveCount(1);
   await expect(rows(page).filter({ hasText: "Beta" })).toHaveCount(0);
 });

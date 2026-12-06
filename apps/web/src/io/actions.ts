@@ -22,6 +22,8 @@ import {
 } from "./exportPlan";
 import { planImport, withNewId, type ImportFile, type ImportItem } from "./importPlan";
 import { writeZip } from "./zip";
+import { isDefaultProfile } from "../profiles/active";
+import { currentProfile, profileLabel } from "../profiles/view";
 
 /** Exports the selected note as the exact stored text in a `.md` file. */
 export async function exportCurrentNote(): Promise<boolean> {
@@ -89,7 +91,9 @@ export async function exportAllNotes(): Promise<number> {
   const labels = { name: LABELS_FILE_NAME, text: await labelsFileForExport() };
   const now = new Date();
   const zip = writeZip(planExport(notes, getSettings().filenameMode, blobs, [labels]), now);
-  downloadBytes(exportArchiveName(now), zip, "application/zip");
+  const cur = currentProfile();
+  const profileName = isDefaultProfile() ? null : profileLabel(cur);
+  downloadBytes(exportArchiveName(now, profileName), zip, "application/zip");
   return notes.length;
 }
 

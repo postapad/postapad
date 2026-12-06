@@ -1,0 +1,100 @@
+/* Profile chip (ProfileChip.tsx) and the Manage profiles dialog (ManageProfilesDialog.tsx). */
+.profile-chip-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 14em;
+}
+.profile-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.profile-dot {
+  display: inline-block;
+  flex: none;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: #2563eb;
+}
+.profile-chip .profile-dot {
+  margin-right: 0;
+}
+.profile-dot[data-pcolor="green"] {
+  background: #15803d;
+}
+.profile-dot[data-pcolor="purple"] {
+  background: #7c3aed;
+}
+.profile-dot[data-pcolor="orange"] {
+  background: #c2410c;
+}
+.profile-dot[data-pcolor="rose"] {
+  background: #be123c;
+}
+.profile-dot[data-pcolor="gray"] {
+  background: #4b5563;
+}
+.profile-menu {
+  right: 0;
+  left: auto;
+  min-width: 14em;
+}
+.profiles-dialog {
+  width: min(36em, 94vw);
+}
+.profiles-section {
+  margin: var(--space-3) 0;
+}
+.profiles-section h3 {
+  margin-bottom: var(--space-1);
+}
+.profile-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+.profile-row-name {
+  flex: 1 1 8em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-row-tag {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.profile-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  flex: 1 1 100%;
+}
+.profile-form .field {
+  flex: 1 1 10em;
+}
+.profile-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1 1 100%;
+}
+.profiles-error {
+  color: var(--danger-text);
+  margin: var(--space-1) 0;
+}
+.profile-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

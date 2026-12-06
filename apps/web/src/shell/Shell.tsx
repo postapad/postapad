@@ -2,6 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { SIDEBAR_WIDTH, clampSidebarWidth } from "@postapad/core";
 import { getSettings, SettingsDialog, setSettings } from "../settings";
+import { ManageProfilesDialog } from "../profiles/ManageProfilesDialog";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
 import { ViewsPane } from "../views";
@@ -113,6 +114,7 @@ export function Shell() {
       <UpdateDialog />
       <LabelsDialog />
       <SettingsDialog />
+      <ManageProfilesDialog />
       <HistoryDialog />
       <CommandPalette />
       <ToastHost />

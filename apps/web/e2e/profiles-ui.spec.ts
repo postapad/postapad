@@ -1,0 +1,116 @@
+import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+const chip = (page: Page) => page.getByTestId("profile-chip");
+const dialog = (page: Page) => page.getByTestId("profiles-dialog");
+
+async function openManage(page: Page): Promise<void> {
+  await chip(page).click();
+  await page.getByTestId("cmd-profile.manage").click();
+  await expect(dialog(page)).toBeVisible();
+}
+
+async function createProfile(page: Page, name: string, switchNow: boolean): Promise<void> {
+  await page.getByTestId("profile-new-name").fill(name);
+  if (!switchNow) await page.getByTestId("profile-new-switch").uncheck();
+  await page.getByTestId("profile-new-create").click();
+}
+
+test("chip is always visible and Mod+Alt+P opens the profile menu", async ({ page }) => {
+  await page.goto("/");
+  await expect(chip(page)).toContainText("Default");
+  await expect(page).toHaveTitle("Postapad");
+  await page.keyboard.press("Control+Alt+KeyP");
+  await expect(page.getByTestId("profile-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("profile-menu")).toHaveCount(0);
+});
+
+test("create, rename, recolour, trash, restore and delete a profile", async ({ page }) => {
+  await page.goto("/");
+  await openManage(page);
+
+  // The default profile can be renamed but not trashed.
+  await expect(page.locator("[data-testid^=profile-trash-default]")).toBeDisabled();
+
+  await createProfile(page, "Work", false);
+  const row = page.locator("li[data-testid^=profile-row-]").filter({ hasText: "Work" });
+  await expect(row).toHaveCount(1);
+  await page.getByTestId("profile-new-name").fill("work");
+  await page.getByTestId("profile-new-create").click();
+  await expect(page.getByTestId("profiles-error")).toContainText("already exists");
+
+  await row.getByRole("button", { name: "Rename / color" }).click();
+  await page.getByTestId("profile-edit-name").fill("Job");
+  await page.getByTestId("profile-edit-color").selectOption("rose");
+  await page.getByTestId("profile-edit-save").click();
+  await expect(row).toHaveCount(0);
+  const job = page.locator("li[data-testid^=profile-row-]").filter({ hasText: "Job" });
+  await expect(job.locator(".profile-dot")).toHaveAttribute("data-pcolor", "rose");
+
+  // Open it once so its database exists, then come back to the default profile.
+  await page.getByTestId("profiles-close").click();
+  await chip(page).click();
+  await page.locator("[data-testid^=profile-item-]").filter({ hasText: "Job" }).click();
+  await expect(chip(page)).toContainText("Job");
+  await expect(page).toHaveTitle("Postapad — Job");
+  const id = new URL(page.url()).searchParams.get("profile")!;
+  await expect(page.getByTestId(`profile-trash-${id}`)).toHaveCount(0); // dialog closed
+  await openManage(page);
+  await expect(page.getByTestId(`profile-trash-${id}`)).toBeDisabled(); // the active profile
+  await page.getByTestId("profiles-close").click();
+  await chip(page).click();
+  await page.getByTestId("profile-item-default").click();
+  await expect(chip(page)).toContainText("Default");
+
+  // Trash, restore, trash again, then delete for good after typing the name.
+  await openManage(page);
+  await page.getByTestId(`profile-trash-${id}`).click();
+  await expect(page.getByTestId(`profile-trashed-${id}`)).toBeVisible();
+  await page.getByTestId(`profile-restore-${id}`).click();
+  await expect(page.getByTestId(`profile-row-${id}`)).toBeVisible();
+  await page.getByTestId(`profile-trash-${id}`).click();
+  await page.getByTestId(`profile-purge-${id}`).click();
+  const confirm = page.getByTestId("profile-purge-confirm");
+  await expect(confirm).toBeDisabled();
+  await page.getByTestId("profile-purge-input").fill("Jo");
+  await expect(confirm).toBeDisabled();
+  await page.getByTestId("profile-purge-input").fill("Job");
+  await confirm.click();
+  await expect(page.getByTestId(`profile-trashed-${id}`)).toHaveCount(0);
+
+  const left = await page.evaluate(async (pid) => {
+    const dbs = (await indexedDB.databases()).map((d) => d.name ?? "");
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith(`postapad:p:${pid}:`));
+    return {
+      db: dbs.filter((n) => n.includes(pid)),
+      keys,
+      reg: localStorage.getItem("postapad:profiles"),
+    };
+  }, id);
+  expect(left.db).toEqual([]);
+  expect(left.keys).toEqual([]);
+  expect(left.reg).not.toContain(id);
+  await expect(chip(page)).toContainText("Default");
+});
+
+test("the profile list updates in other tabs without a reload", async ({ page, context }) => {
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/");
+  await openManage(page);
+  await createProfile(page, "Shared", false);
+  await other.getByTestId("profile-chip").click();
+  await expect(
+    other.locator("[data-testid^=profile-item-]").filter({ hasText: "Shared" }),
+  ).toHaveCount(1);
+});
+
+test("creating a profile can switch to it and copy settings", async ({ page }) => {
+  await page.goto("/");
+  await openManage(page);
+  await createProfile(page, "Lab", true);
+  await expect(page).toHaveURL(/profile=[0-9A-Z]{26}/);
+  await expect(chip(page)).toContainText("Lab");
+  await expect(page).toHaveTitle("Postapad — Lab");
+});

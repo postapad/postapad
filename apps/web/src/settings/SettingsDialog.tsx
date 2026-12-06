@@ -28,7 +28,7 @@ const themeName = (m: ThemeMode): string =>
     : m === "light"
       ? t("settings.theme.light", "Light")
       : t("settings.theme.dark", "Dark");
-const accentName = (a: AccentId): string => {
+export const accentName = (a: AccentId): string => {
   switch (a) {
     case "blue":
       return t("settings.accent.blue", "Blue");

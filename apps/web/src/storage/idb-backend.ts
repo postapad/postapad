@@ -632,6 +632,8 @@ export class IdbBackend implements StorageBackend {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.deleteDatabase(name);
       request.onsuccess = () => resolve();
+      request.onblocked = () =>
+        reject(new StorageError("unavailable", "The database is still open in another window."));
       request.onerror = () =>
         reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
     });

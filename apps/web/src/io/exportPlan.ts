@@ -81,8 +81,22 @@ export function planExport(
   return entries;
 }
 
-/** `postapad-export-YYYY-MM-DD.zip` in local time. */
-export function exportArchiveName(now: Date): string {
+/** A profile name as a file-name part: letters and digits kept (any script), everything else becomes "-". */
+export function profileFileSlug(name: string): string {
+  const slug = name
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return slug === "" ? "profile" : slug;
+}
+
+/**
+ * `postapad-export-YYYY-MM-DD.zip` in local time; `postapad-<profile>-export-YYYY-MM-DD.zip` for a profile that is
+ * not the default one (pass its name).
+ */
+export function exportArchiveName(now: Date, profileName?: string | null): string {
   const p = (n: number, w = 2): string => String(n).padStart(w, "0");
-  return `postapad-export-${p(now.getFullYear(), 4)}-${p(now.getMonth() + 1)}-${p(now.getDate())}.zip`;
+  const who = profileName == null ? "" : `${profileFileSlug(profileName)}-`;
+  return `postapad-${who}export-${p(now.getFullYear(), 4)}-${p(now.getMonth() + 1)}-${p(now.getDate())}.zip`;
 }

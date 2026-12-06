@@ -31,6 +31,30 @@ export function readRegistry(): ProfileRegistry {
   return parseRegistry(readRegistryText()).registry;
 }
 
+const listeners = new Set<() => void>();
+let watching = false;
+const notify = (): void => listeners.forEach((fn) => fn());
+
+/**
+ * Calls `fn` whenever the profile list changes: a write in this tab, or another tab's write (the `storage` event).
+ * Returns the unsubscribe function.
+ */
+export function subscribeRegistry(fn: () => void): () => void {
+  if (!watching) {
+    watching = true;
+    try {
+      optionalGlobal.addEventListener?.("storage", (e: Event) => {
+        const key = (e as StorageEvent).key;
+        if (key === null || key === PROFILES_KEY) notify();
+      });
+    } catch {
+      /* no window */
+    }
+  }
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
 function writeRegistry(r: ProfileRegistry): void {
   const store = ls();
   if (!store) return;
@@ -44,6 +68,7 @@ function writeRegistry(r: ProfileRegistry): void {
   }
   try {
     store.setItem(PROFILES_KEY, serializeRegistry(r));
+    notify();
   } catch {
     /* keep the old registry */
   }

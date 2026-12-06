@@ -8,6 +8,7 @@ import {
   parseRegistry,
   profileStoreNames,
   rediscoverProfiles,
+  removeProfile,
   renameProfile,
   restoreProfile,
   serializeRegistry,
@@ -135,6 +136,14 @@ describe("profile registry", () => {
     expect(() => trashProfile(r, "default", 1)).toThrow();
     r = restoreProfile(r, P);
     expect(r.profiles[1]!.trashedAt).toBeNull();
+  });
+  it("removes only a trashed non-default profile", () => {
+    let r = addProfile(emptyRegistry(), P, "Work", "green", 1);
+    expect(() => removeProfile(r, P)).toThrow();
+    expect(() => removeProfile(r, "default")).toThrow();
+    r = trashProfile(r, P, 2);
+    expect(removeProfile(r, P).profiles.map((p) => p.id)).toEqual(["default"]);
+    expect(removeProfile(r, "01ARZ3NDEKTSV4RRFFQ69G5FAV")).toBe(r);
   });
   it("trash blockers", () => {
     const r = addProfile(emptyRegistry(), P, "Work", "green", 1);

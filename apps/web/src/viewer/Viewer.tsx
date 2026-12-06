@@ -11,6 +11,7 @@ import { IdbBackend, NewerDatabaseError } from "../storage/idb-backend";
 import { badgeLabel, formatSize, kindOf, looksLikePdf, viewerTypeOf } from "../attachments/kinds";
 import { parseViewerSearch, type ViewerTarget } from "./route";
 import { saveAs } from "./save";
+import { windowTitle } from "../profiles/view";
 import "./viewer.css";
 
 type State =
@@ -51,7 +52,7 @@ export function Viewer() {
       });
       return;
     }
-    document.title = target.name;
+    document.title = windowTitle(target.name);
     let cancelled = false;
     load(target).then(
       (bytes) => {

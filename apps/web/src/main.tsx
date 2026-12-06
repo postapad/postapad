@@ -42,6 +42,7 @@ import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 import { startFrameLock } from "./embeds/frame-lock";
 import { registerProfileCommands } from "./profiles/commands";
 import { rediscoverProfileEntries } from "./profiles/registry-store";
+import { watchMainWindowTitle } from "./profiles/view";
 
 // First: while embeds are off, a second CSP blocks every frame before anything could create one.
 startFrameLock();
@@ -93,6 +94,7 @@ function startMain(): void {
     registerPropertiesCommands();
     registerBoardCommands();
     registerProfileCommands();
+    watchMainWindowTitle();
     registerIoCommands();
     startWindowRegistry();
     registerPrintCommands();

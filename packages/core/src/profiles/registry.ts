@@ -249,3 +249,16 @@ export function rediscoverProfiles(
   }
   return added.length === 0 ? r : { ...r, profiles: [...r.profiles, ...added] };
 }
+
+/** Drops a trashed profile's entry (the last step of a permanent delete). Never removes the default profile. */
+export function removeProfile(r: ProfileRegistry, id: string): ProfileRegistry {
+  if (id === DEFAULT_PROFILE_ID) throw new Error("The default profile cannot be removed");
+  const p = findProfile(r, id);
+  if (!p) return r;
+  if (p.trashedAt === null) throw new Error("Only a trashed profile can be removed");
+  return {
+    ...r,
+    last: r.last === id ? DEFAULT_PROFILE_ID : r.last,
+    profiles: r.profiles.filter((e) => e.id !== id),
+  };
+}

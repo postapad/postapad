@@ -20,6 +20,7 @@ import { forgetWindow, saveWindowBounds } from "./registry";
 import { getPlatform } from "../platform";
 import { keepOnTopSupported, openKeepOnTop } from "./pip";
 import { noteLockName, noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
+import { windowTitle } from "../profiles/view";
 import "./windows.css";
 
 type Phase = "waiting" | "syncing" | "ready" | "missing" | "pip";
@@ -167,7 +168,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   const entry = getEntry(noteId);
   const title = entry && !entry.untitled ? entry.title : t("window.untitled", "Untitled note");
   useEffect(() => {
-    document.title = title;
+    document.title = windowTitle(title);
   }, [title]);
 
   const close = async () => {
