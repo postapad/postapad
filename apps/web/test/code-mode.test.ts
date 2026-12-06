@@ -143,7 +143,13 @@ describe("a code note has no labels, checkboxes or links", () => {
     expect(m.links).toHaveLength(1);
   });
   it("the cross-note views see no labels or checkboxes in it", () => {
-    expect(scanNote("a", code, ["중요"])).toEqual({ labels: [], checks: [] });
+    expect(scanNote("a", code, ["중요"])).toEqual({
+      labels: [],
+      checks: [],
+      dated: [],
+      start: null,
+      due: null,
+    });
     const m = scanNote("a", md, ["중요"]);
     expect(m.labels).toHaveLength(1);
     expect(m.checks).toHaveLength(1);

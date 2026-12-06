@@ -172,6 +172,7 @@ describe("entries from summaries", () => {
       ...quick,
       haystack: full.haystack,
       labels: full.labels,
+      dates: full.dates,
       hasAttachment: full.hasAttachment,
     }).toEqual(full);
     expect(quick.haystack).toBeNull();

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.68.0",
+    "date": "2026-12-06",
+    "en": "Deadlines and a calendar. A due or start date can now be set on a line (Format > Set due date… / Set start date…) or on a whole note (Notes > Set due date of this note…, or the Start and Due fields in Properties). A date is written at the end of the line as 📅 2026-12-10 or 🛫 2026-12-07 and drawn as a small chip; click a chip to change it. A due date that has passed on an open task is shown in red. The new Calendar view (app-bar button, View menu, Notes menu) shows a month grid of every note's and line's dates, the overdue items and the items of the day you pick; click an item to open the note at that line, or tick a task in place. The new Due view lists overdue, today and upcoming work, and has a Hide done switch. Search understands due:, start: and has:due (due:overdue, due:today, due:week, due:2026-12, due:<2026-12-10, due:none).",
+    "ko": "마감일과 달력. 줄(서식 > 마감일 설정… / 시작일 설정…)이나 노트 전체(노트 > 이 노트의 마감일 설정…, 또는 속성의 시작/마감 항목)에 마감일과 시작일을 정할 수 있습니다. 날짜는 줄 끝에 📅 2026-12-10 또는 🛫 2026-12-07 로 저장되고 작은 칩으로 표시되며, 칩을 누르면 바꿀 수 있습니다. 미완료 작업의 마감일이 지나면 빨간색으로 표시됩니다. 새 달력 보기(앱 막대 버튼, 보기 메뉴, 노트 메뉴)는 모든 노트와 줄의 날짜를 월 달력으로 보여 주고, 기한이 지난 항목과 고른 날의 항목을 함께 보여 줍니다. 항목을 누르면 그 줄로 노트가 열리고, 작업은 그 자리에서 체크할 수 있습니다. 새 마감 보기는 기한 지남, 오늘, 다가오는 일정을 나열하며 완료 항목 숨기기 스위치가 있습니다. 검색은 due:, start:, has:due 를 지원합니다 (due:overdue, due:today, due:week, due:2026-12, due:<2026-12-10, due:none)."
+  },
+  {
     "version": "0.67.0",
     "date": "2026-12-06",
     "en": "Embedded notes and printing. A note link can be written as an embed (![[ID|text]]) that shows the other note inside the editor as read-only content: pick \"Show the note inline\" in the Link to note picker, use Insert > Embed note, or switch a link and an embed with Insert > Toggle link / embed. The box opens the note on click, shows a reason when the note is missing, in the Trash or would loop, and Show as link turns it back. Backlinks and the graph now count notes that embed a note. File > Print… (Ctrl/Cmd+P) prints the note alone, with the notes it links to after it, or as one document with embedded notes written out in place; File > Export with embedded notes writes the same flattened text to a .md file (frontmatter unchanged).",

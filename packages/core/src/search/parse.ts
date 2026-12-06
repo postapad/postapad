@@ -129,10 +129,14 @@ function buildDateTest(raw: string): DateTest | null {
   const m = /^(<=|>=|<|>)?(.+)$/u.exec(v);
   const p = m ? periodDays(m[2]!.trim()) : null;
   if (!m || !p) return null;
-  const cmp = ({ "<": "lt", "<=": "le", ">": "gt", ">=": "ge" } as const)[
-    m[1] as "<" | "<=" | ">" | ">="
-  ];
-  return { cmp: cmp ?? "eq", ...p };
+  const ops: Record<string, "lt" | "le" | "gt" | "ge"> = {
+    "<": "lt",
+    "<=": "le",
+    ">": "gt",
+    ">=": "ge",
+  };
+  const sign = m[1];
+  return { cmp: sign === undefined ? "eq" : ops[sign]!, ...p };
 }
 
 function buildFilter(op: string, raw: string, negated: boolean): SearchFilter | null {
