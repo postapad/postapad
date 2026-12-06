@@ -77,9 +77,30 @@
   --glass-edge-top: rgb(255 255 255 / 0.9);
   --glass-edge-bottom: rgb(0 0 0 / 0.14);
   --glass-highlight: rgb(255 255 255 / 0.5);
-  --glass-shadow: 0 14px 36px -6px rgb(0 0 0 / 0.2), 0 2px 8px rgb(0 0 0 / 0.08);
+  --glass-footer-filter: blur(12px) brightness(0.84);
+  --glass-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.28), 0 4px 8px -4px rgb(0 0 0 / 0.1);
+  --field-bg: #f4f4f5;
+  --field-bg-hover: #eeeef0;
+  --field-bg-focus: #ffffff;
+  --field-bg-chrome: #ebebed;
+  --field-bg-chrome-hover: #e5e5e8;
+  --field-border: rgb(0 0 0 / 0.1);
+  --field-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06);
+  --field-placeholder: #666666;
+  --btn-bg: #f4f4f5;
+  --btn-bg-hover: #e9e9eb;
+  --btn-bg-active: #e1e1e4;
+  --btn-border: rgb(0 0 0 / 0.1);
+  --shadow-btn: 0 1px 2px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --shadow-btn-pressed: inset 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-btn-primary: 0 1px 2px rgb(0 0 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --menu-border: rgb(0 0 0 / 0.1);
+  --shadow-menu: 0 10px 30px -10px rgb(0 0 0 / 0.25), 0 4px 8px -4px rgb(0 0 0 / 0.08);
 }
 
+/* Control depth tokens (--field-*, --btn-*, --shadow-btn*, --menu-border, --shadow-menu): filled fields and buttons
+   instead of pure white; used by ui.css bases and cubical*.css. --field-bg-chrome is the darker field fill for the
+   grey chrome (sidebar), where #f4f4f5 would vanish. */
 /* ---- Dark (explicit): near-black, borders carry the depth ---- */
 :root[data-style="cubical"][data-theme="dark"]:not([data-contrast="high"]) {
   --bg: #111111;
@@ -119,7 +140,25 @@
   --glass-edge-top: rgb(255 255 255 / 0.16);
   --glass-edge-bottom: rgb(255 255 255 / 0.04);
   --glass-highlight: rgb(255 255 255 / 0.08);
+  --glass-footer-filter: blur(12px);
   --glass-shadow: 0 16px 40px -6px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+  --field-bg: rgb(255 255 255 / 0.06);
+  --field-bg-hover: rgb(255 255 255 / 0.09);
+  --field-bg-focus: rgb(255 255 255 / 0.12);
+  --field-bg-chrome: var(--field-bg);
+  --field-bg-chrome-hover: var(--field-bg-hover);
+  --field-border: rgb(255 255 255 / 0.1);
+  --field-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4);
+  --field-placeholder: #a3a3a3;
+  --btn-bg: rgb(255 255 255 / 0.07);
+  --btn-bg-hover: rgb(255 255 255 / 0.11);
+  --btn-bg-active: rgb(255 255 255 / 0.15);
+  --btn-border: rgb(255 255 255 / 0.1);
+  --shadow-btn: 0 1px 2px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --shadow-btn-pressed: inset 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-btn-primary: 0 1px 2px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --menu-border: rgb(255 255 255 / 0.12);
+  --shadow-menu: 0 12px 32px -8px rgb(0 0 0 / 0.7), 0 4px 8px -4px rgb(0 0 0 / 0.5);
 }
 /* ---- Dark (system): KEEP IDENTICAL to the block above (tested) ---- */
 @media (prefers-color-scheme: dark) {
@@ -161,6 +200,24 @@
     --glass-edge-top: rgb(255 255 255 / 0.16);
     --glass-edge-bottom: rgb(255 255 255 / 0.04);
     --glass-highlight: rgb(255 255 255 / 0.08);
+    --glass-footer-filter: blur(12px);
     --glass-shadow: 0 16px 40px -6px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+    --field-bg: rgb(255 255 255 / 0.06);
+    --field-bg-hover: rgb(255 255 255 / 0.09);
+    --field-bg-focus: rgb(255 255 255 / 0.12);
+    --field-bg-chrome: var(--field-bg);
+    --field-bg-chrome-hover: var(--field-bg-hover);
+    --field-border: rgb(255 255 255 / 0.1);
+    --field-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4);
+    --field-placeholder: #a3a3a3;
+    --btn-bg: rgb(255 255 255 / 0.07);
+    --btn-bg-hover: rgb(255 255 255 / 0.11);
+    --btn-bg-active: rgb(255 255 255 / 0.15);
+    --btn-border: rgb(255 255 255 / 0.1);
+    --shadow-btn: 0 1px 2px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.06);
+    --shadow-btn-pressed: inset 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-btn-primary: 0 1px 2px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.18);
+    --menu-border: rgb(255 255 255 / 0.12);
+    --shadow-menu: 0 12px 32px -8px rgb(0 0 0 / 0.7), 0 4px 8px -4px rgb(0 0 0 / 0.5);
   }
 }

@@ -376,7 +376,7 @@
     box-shadow: none;
   }
 
-  /* Buttons: press feedback, a shadow step on hover for filled and outline buttons, soft icon-button fades. */
+  /* Buttons: press feedback (the shadow flattens in cubical.css, the button sinks half a pixel here), soft icon-button fades. */
   :root[data-style="cubical"] :is(.btn, .dialog-actions > button) {
     transition:
       background-color 150ms ease-out,
@@ -386,11 +386,7 @@
       transform 160ms var(--ease-spring);
   }
   :root[data-style="cubical"] :is(.btn, .dialog-actions > button):active:not(:disabled) {
-    transform: scale(0.98);
-  }
-  :root[data-style="cubical"] .btn:hover:not(:disabled, .btn--ghost, .btn--icon),
-  :root[data-style="cubical"] .dialog-actions > button:hover:not(:disabled) {
-    box-shadow: var(--shadow-sm);
+    transform: translateY(0.5px);
   }
 
   /* Focus ring eases in on keyboard focus; checkboxes and radios pop when switched on. */
