@@ -19,6 +19,7 @@ import { showToast } from "../shell/toast";
 import { flushAll } from "../update/check";
 import { IdbBackend } from "../storage/idb-backend";
 import { getBackend } from "../notes/store";
+import { closeNoteWindows } from "../windows/registry";
 import { copyLabelsFile } from "./copy-labels";
 import { SESSION_PROFILE_KEY, activeProfileId, activeProfileNotice } from "./active";
 import { readRegistry, subscribeRegistry, updateRegistry } from "./registry-store";
@@ -37,6 +38,8 @@ export const switchId = (id: string): string => `profile.switch.${id}`;
 export async function switchProfile(id: string): Promise<void> {
   if (id === activeProfileId()) return;
   await flushAll();
+  // Note windows of this profile save and close first, so none stays on the old profile's database.
+  await closeNoteWindows();
   await updateRegistry((r) => setLastProfile(r, id));
   try {
     sessionStorage.setItem(SESSION_PROFILE_KEY, id);

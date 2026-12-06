@@ -74,19 +74,23 @@ function writeRegistry(r: ProfileRegistry): void {
   }
 }
 
+/** Runs `run` while holding the registry lock (no lock API = just runs it). */
+export async function withRegistryLock<T>(run: () => T | Promise<T>): Promise<T> {
+  const locks = optionalGlobal.navigator?.locks;
+  if (!locks) return run();
+  return locks.request(PROFILES_LOCK, run);
+}
+
 /** Read-modify-write under the registry lock. `fn` returns the new registry (the same object = no write). */
 export async function updateRegistry(
   fn: (r: ProfileRegistry) => ProfileRegistry,
 ): Promise<ProfileRegistry> {
-  const run = (): ProfileRegistry => {
+  return withRegistryLock(() => {
     const cur = readRegistry();
     const next = fn(cur);
     if (next !== cur) writeRegistry(next);
     return next;
-  };
-  const locks = optionalGlobal.navigator?.locks;
-  if (!locks) return run();
-  return locks.request(PROFILES_LOCK, run);
+  });
 }
 
 /**
@@ -96,9 +100,15 @@ export async function updateRegistry(
 export async function rediscoverProfileEntries(now = Date.now()): Promise<void> {
   try {
     if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return;
-    const dbs = await indexedDB.databases();
-    const names = dbs.map((d) => d.name).filter((n): n is string => typeof n === "string");
-    await updateRegistry((r) => rediscoverProfiles(r, names, now));
+    // The database list is read inside the registry lock, so a purge finishing in another tab cannot be undone by a
+    // stale list (the purged id is also refused by the registry itself).
+    await withRegistryLock(async () => {
+      const dbs = await indexedDB.databases();
+      const names = dbs.map((d) => d.name).filter((n): n is string => typeof n === "string");
+      const cur = readRegistry();
+      const next = rediscoverProfiles(cur, names, now);
+      if (next !== cur) writeRegistry(next);
+    });
   } catch {
     /* best effort */
   }

@@ -71,6 +71,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   // The editor is locked while the note is handed to the always-on-top window.
   const [leaving, setLeaving] = useState(false);
   const lock = useRef<ReturnType<typeof takeLock> | null>(null);
+  const closeRef = useRef<(remote?: boolean) => Promise<void>>(() => Promise.resolve());
   const pipSize = useRef({ w: 420, h: 520 });
   // In the desktop app "Keep on top" is the window itself staying above the others: no second window, no hand-over.
   const desktopWindow = getPlatform().desktop?.window ?? null;
@@ -115,7 +116,8 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   useEffect(
     () =>
       onWindowsMessage((m) => {
-        if (m.type === "focus" && m.noteId === noteId) window.focus();
+        if (m.type === "close") void closeRef.current(true);
+        else if (m.type === "focus" && m.noteId === noteId) window.focus();
         else if (m.type === "gather") {
           const b = m.slots[noteId];
           if (!b) return;
@@ -171,13 +173,15 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
     document.title = windowTitle(title);
   }, [title]);
 
-  const close = async () => {
+  // `remote`: closed by the main window (a profile switch); the position stays remembered for "reopen".
+  const close = async (remote = false) => {
     await saveNow().catch(() => undefined);
-    if (!target.pip) forgetWindow(noteId);
+    if (!target.pip && !remote) forgetWindow(noteId);
     // A closed window is not asked about again; this also ends a Picture-in-Picture frame (its own window).
     if (target.pip) window.parent.close();
     else window.close();
   };
+  closeRef.current = close;
 
   // Hand the note to the always-on-top window, in this order: ask for that window (only a click may), lock this editor,
   // write everything it holds, and only then give the note's lock up (the phase change below).

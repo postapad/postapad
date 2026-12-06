@@ -3,6 +3,11 @@ import {
   DEFAULT_PROFILE_ID,
   PROFILE_DB_PATTERN,
   addProfile,
+  beginPurge,
+  cancelPurge,
+  isPurging,
+  purgedIds,
+  type ProfileRegistry,
   checkProfileName,
   emptyRegistry,
   parseRegistry,
@@ -162,5 +167,24 @@ describe("profile registry", () => {
     expect(out.profiles.map((p) => p.id)).toEqual(["default", P]);
     expect(out.profiles[1]!.name).toBe("Recovered profile 1");
     expect(rediscoverProfiles(out, [`postapad-p-${P}-notes`], 4)).toBe(out);
+  });
+});
+
+describe("purging", () => {
+  const trashed = (): ProfileRegistry =>
+    trashProfile(addProfile(emptyRegistry(), P, "Work", "green", 1), P, 2);
+  it("marks only a trashed profile, blocks restore, and can be cancelled", () => {
+    expect(() => beginPurge(addProfile(emptyRegistry(), P, "Work", "green", 1), P)).toThrow();
+    const r = beginPurge(trashed(), P);
+    expect(isPurging(r.profiles[1]!)).toBe(true);
+    expect(beginPurge(r, P)).toBe(r);
+    expect(() => restoreProfile(r, P)).toThrow(/being deleted/);
+    expect(isPurging(cancelPurge(r, P).profiles[1]!)).toBe(false);
+  });
+  it("remembers a removed id so rediscovery skips it", () => {
+    const r = removeProfile(beginPurge(trashed(), P), P);
+    expect(purgedIds(r)).toEqual([P]);
+    expect(rediscoverProfiles(r, [`postapad-p-${P}-notes`], 5)).toBe(r);
+    expect(purgedIds(parseRegistry(serializeRegistry(r)).registry)).toEqual([P]);
   });
 });

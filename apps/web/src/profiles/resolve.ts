@@ -1,6 +1,12 @@
 // Which profile a page belongs to. Pure and DOM-free: the caller hands in the address, the tab's remembered profile and
 // the registry text. A profile is one vault; every store name comes from it (see `names()` in active.ts).
-import { DEFAULT_PROFILE_ID, normalizeProfileId, parseRegistry } from "@postapad/core";
+import {
+  DEFAULT_PROFILE_ID,
+  isPurging,
+  normalizeProfileId,
+  parseRegistry,
+  purgedIds,
+} from "@postapad/core";
 
 export type ProfileNotice = "not-found" | "trashed";
 export interface ResolvedProfile {
@@ -37,6 +43,9 @@ export function resolveProfileId(input: ResolveInput): ResolvedProfile {
   const id = normalizeProfileId(candidate);
   if (id === null) return { id: DEFAULT_PROFILE_ID, notice: asked ? "not-found" : null };
   if (id === DEFAULT_PROFILE_ID) return { id, notice: null };
+  // A deleted profile never comes back through an old address.
+  if (purgedIds(registry).includes(id))
+    return { id: DEFAULT_PROFILE_ID, notice: asked ? "not-found" : null };
   const entry = registry.profiles.find((p) => p.id === id);
   // A profile whose entry was lost can still be opened when the user asked for it by address (its data may exist).
   if (!entry) {
@@ -44,6 +53,7 @@ export function resolveProfileId(input: ResolveInput): ResolvedProfile {
       ? { id, notice: null }
       : { id: DEFAULT_PROFILE_ID, notice: null };
   }
-  if (entry.trashedAt !== null) return { id: DEFAULT_PROFILE_ID, notice: "trashed" };
+  if (entry.trashedAt !== null || isPurging(entry))
+    return { id: DEFAULT_PROFILE_ID, notice: "trashed" };
   return { id, notice: null };
 }

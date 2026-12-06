@@ -96,6 +96,26 @@ export function startWindowRegistry(): void {
     }
   });
 }
+/**
+ * Asks every note window of this profile to save and close and resolves when their note locks are gone (the lock
+ * release is the acknowledgement). The cap only keeps a window that never answers from blocking the caller.
+ */
+export async function closeNoteWindows(capMs = 8000): Promise<void> {
+  await ready;
+  if (open.size === 0) return;
+  await new Promise<void>((resolve) => {
+    const done = (): void => {
+      off();
+      clearTimeout(timer);
+      resolve();
+    };
+    const off = subscribeOpenWindows(() => {
+      if (open.size === 0) done();
+    });
+    const timer = setTimeout(done, capMs);
+    postWindows({ type: "close" });
+  });
+}
 export const windowRegistryReady = (): Promise<void> => ready;
 
 // ---- remembered windows ----

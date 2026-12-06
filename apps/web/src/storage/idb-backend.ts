@@ -550,6 +550,13 @@ class Tx {
   }
 }
 
+/** `IdbBackend.destroy` waited for other windows to close the database and gave up waiting (the delete stays queued). */
+export class DestroyBlockedError extends StorageError {
+  constructor() {
+    super("unavailable", "The database is still open in another window.");
+  }
+}
+
 export class IdbBackend implements StorageBackend {
   readonly capabilities: StorageCapabilities;
   readonly name: string;
@@ -624,18 +631,36 @@ export class IdbBackend implements StorageBackend {
     return new IdbBackend(name, db, await opfs, options);
   }
 
-  /** Deletes a database and its OPFS files. Close every backend on it first. */
-  static async destroy(name: string): Promise<void> {
+  /**
+   * Deletes a database and its OPFS files. Close every backend on it first. A request that another connection blocks
+   * cannot be cancelled: it stays queued and deletes the database as soon as that connection closes. So `blocked`
+   * is a wait, not a failure: `onBlocked` is told, and only after `blockedTimeoutMs` (0 = never) does the call
+   * reject with `DestroyBlockedError` (the deletion may still complete later).
+   */
+  static async destroy(
+    name: string,
+    opts: { onBlocked?: () => void; blockedTimeoutMs?: number } = {},
+  ): Promise<void> {
     if (!name.startsWith(DB_PREFIX)) {
       throw new StorageError("invalid-input", `Database names start with "${DB_PREFIX}".`);
     }
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.deleteDatabase(name);
-      request.onsuccess = () => resolve();
-      request.onblocked = () =>
-        reject(new StorageError("unavailable", "The database is still open in another window."));
-      request.onerror = () =>
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      request.onsuccess = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      request.onblocked = () => {
+        opts.onBlocked?.();
+        const ms = opts.blockedTimeoutMs ?? 0;
+        if (ms > 0 && timer === undefined)
+          timer = setTimeout(() => reject(new DestroyBlockedError()), ms);
+      };
+      request.onerror = () => {
+        clearTimeout(timer);
         reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
+      };
     });
     await deleteOpfsBlobStore(name);
   }

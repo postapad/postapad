@@ -212,6 +212,7 @@ export function trashProfile(r: ProfileRegistry, id: string, now: number): Profi
 /** Restoring fails when the name now clashes with a non-trashed profile. */
 export function restoreProfile(r: ProfileRegistry, id: string): ProfileRegistry {
   const p = findProfile(r, id);
+  if (p && isPurging(p)) throw new Error("The profile is being deleted");
   if (p?.name != null) {
     const err = checkProfileName(r, p.name, id);
     if (err !== null) throw new Error(`Invalid profile name: ${err}`);
@@ -233,7 +234,7 @@ export function rediscoverProfiles(
   dbNames: readonly string[],
   now: number,
 ): ProfileRegistry {
-  const known = new Set(r.profiles.map((p) => p.id));
+  const known = new Set([...r.profiles.map((p) => p.id), ...purgedIds(r)]);
   const names = new Set(r.profiles.map((p) => p.name));
   const added: ProfileEntry[] = [];
   let n = 0;
@@ -250,7 +251,41 @@ export function rediscoverProfiles(
   return added.length === 0 ? r : { ...r, profiles: [...r.profiles, ...added] };
 }
 
-/** Drops a trashed profile's entry (the last step of a permanent delete). Never removes the default profile. */
+/** Most purged ids the registry remembers (a stale address of a deleted profile must not bring it back). */
+export const PURGED_MAX = 500;
+
+/** Ids of profiles that were deleted for good (rediscovery and address lookup refuse them). */
+export function purgedIds(r: ProfileRegistry): string[] {
+  const v = r.purged;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** A permanent delete started for this entry: it can neither be restored nor opened until it finishes. */
+export const isPurging = (p: ProfileEntry): boolean => p.purging === true;
+
+/**
+ * Marks a trashed profile as being deleted (the first step of a permanent delete, written under the registry lock).
+ * Throws when the profile is the default one, unknown, or not in the trash.
+ */
+export function beginPurge(r: ProfileRegistry, id: string): ProfileRegistry {
+  if (id === DEFAULT_PROFILE_ID) throw new Error("The default profile cannot be removed");
+  const p = findProfile(r, id);
+  if (p?.trashedAt == null) throw new Error("Only a trashed profile can be removed");
+  return isPurging(p) ? r : mapEntry(r, id, (e) => ({ ...e, purging: true }));
+}
+
+/** Clears the deleting mark (nothing was deleted yet). */
+export function cancelPurge(r: ProfileRegistry, id: string): ProfileRegistry {
+  const p = findProfile(r, id);
+  if (p === undefined || !isPurging(p)) return r;
+  return mapEntry(r, id, (e) => {
+    const rest = { ...e };
+    delete rest.purging;
+    return rest;
+  });
+}
+
+/** Drops a trashed profile's entry (the last step of a permanent delete) and remembers the id as purged. */
 export function removeProfile(r: ProfileRegistry, id: string): ProfileRegistry {
   if (id === DEFAULT_PROFILE_ID) throw new Error("The default profile cannot be removed");
   const p = findProfile(r, id);
@@ -259,6 +294,7 @@ export function removeProfile(r: ProfileRegistry, id: string): ProfileRegistry {
   return {
     ...r,
     last: r.last === id ? DEFAULT_PROFILE_ID : r.last,
+    purged: [...purgedIds(r).filter((x) => x !== id), id].slice(-PURGED_MAX),
     profiles: r.profiles.filter((e) => e.id !== id),
   };
 }

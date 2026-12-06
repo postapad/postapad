@@ -1,38 +1,79 @@
-// Permanent delete of a profile (explicit, only from the profile trash). Order is fixed so a crash half-way leaves a
-// trashed entry that a second run finishes: database and attachment files first, then every localStorage key of the
-// profile, and the registry entry last. Never touches the default profile or the active one.
+// Permanent delete of a profile (explicit, only from the profile trash). Order is fixed so a crash half-way leaves an
+// entry marked "purging" that a second run finishes: mark (under the registry lock; Restore and open refuse it), then
+// database and attachment files, then every localStorage key of the profile, and the registry entry last. Never
+// touches the default profile or the active one.
 import {
   DEFAULT_PROFILE_ID,
+  beginPurge,
+  cancelPurge,
   findProfile,
+  isPurging,
   normalizeProfileId,
   profileStoreNames,
   removeProfile,
 } from "@postapad/core";
 import { optionalGlobal } from "../optional-env";
-import { IdbBackend } from "../storage/idb-backend";
+import { DestroyBlockedError, IdbBackend } from "../storage/idb-backend";
 import { activeProfileId } from "./active";
 import { readRegistry, updateRegistry } from "./registry-store";
 
-export type PurgeResult = "done" | "refused" | "locked" | "failed";
+/**
+ * done: deleted. refused: not a trashed, inactive, non-default profile. locked: another window uses it (nothing
+ * changed). waiting: other windows still hold the database; the delete is queued and finishes when they close (the
+ * profile stays marked, run it again to finish the rest). failed: stopped half-way (the mark stays; run it again).
+ */
+export type PurgeResult = "done" | "refused" | "locked" | "waiting" | "failed";
 
-/** True when some window holds the vault lock of profile `id` (it is open for writing there). */
+export interface PurgeOptions {
+  /** Called when the database is held open by another window and the delete has to wait. */
+  onWaiting?: () => void;
+  /** How long to wait for those windows (ms). Default 15000. */
+  blockedTimeoutMs?: number;
+}
+
+/**
+ * True when some window holds or waits for any Web Lock of profile `id` (vault lock, note-window locks, ...). Only for
+ * a non-default profile: the default profile's lock names share their prefix with device-wide ones.
+ */
 export async function profileInUse(id: string): Promise<boolean> {
   const locks = optionalGlobal.navigator?.locks;
   if (!locks?.query) return false;
+  const prefix = profileStoreNames(id).lsPrefix;
   const state = await locks.query();
-  const name = profileStoreNames(id).vaultLock;
-  return (state.held ?? []).some((l) => l.name === name);
+  return [...(state.held ?? []), ...(state.pending ?? [])].some(
+    (l) => l.name?.startsWith(prefix) === true,
+  );
 }
 
-export async function purgeProfile(rawId: string): Promise<PurgeResult> {
+export async function purgeProfile(rawId: string, opts: PurgeOptions = {}): Promise<PurgeResult> {
   const id = normalizeProfileId(rawId);
   if (id === null || id === DEFAULT_PROFILE_ID || id === activeProfileId()) return "refused";
-  const entry = findProfile(readRegistry(), id);
-  if (typeof entry?.trashedAt !== "number") return "refused";
   try {
-    if (await profileInUse(id)) return "locked";
+    // Mark first, inside the registry lock, so a Restore from another tab can no longer win.
+    const st = { marked: false, fresh: false };
+    await updateRegistry((r) => {
+      const e = findProfile(r, id);
+      if (e?.trashedAt == null) return r;
+      st.marked = true;
+      st.fresh = !isPurging(e);
+      return beginPurge(r, id);
+    });
+    if (!st.marked) return "refused";
+    if (await profileInUse(id)) {
+      // A first attempt deleted nothing: back to a plain trashed profile. An earlier attempt may have, so keep the mark.
+      if (st.fresh) await updateRegistry((r) => cancelPurge(r, id));
+      return "locked";
+    }
     const n = profileStoreNames(id);
-    await IdbBackend.destroy(n.db);
+    try {
+      await IdbBackend.destroy(n.db, {
+        onBlocked: opts.onWaiting,
+        blockedTimeoutMs: opts.blockedTimeoutMs ?? 15000,
+      });
+    } catch (err) {
+      if (err instanceof DestroyBlockedError) return "waiting";
+      throw err;
+    }
     const ls = optionalGlobal.localStorage;
     if (!ls) throw new Error("No local storage");
     const keys: string[] = [];
@@ -48,3 +89,9 @@ export async function purgeProfile(rawId: string): Promise<PurgeResult> {
     return "failed";
   }
 }
+
+/** True when the entry of `id` is marked as being deleted. */
+export const isBeingPurged = (id: string): boolean => {
+  const e = findProfile(readRegistry(), id);
+  return e !== undefined && isPurging(e);
+};

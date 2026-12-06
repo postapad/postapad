@@ -3,6 +3,7 @@
 import {
   ACCENT_IDS,
   DEFAULT_PROFILE_ID,
+  isPurging,
   activeProfiles,
   checkProfileName,
   renameProfile,
@@ -182,26 +183,44 @@ function TrashRow({ p, onError }: { p: ProfileEntry; onError: (m: string | null)
     onError(null);
     try {
       await updateRegistry((r) => restoreProfile(r, p.id));
-    } catch {
+    } catch (err) {
       onError(
-        t(
-          "profile.err.restoreTaken",
-          "Another profile uses this name now. Rename it first, then restore.",
-        ),
+        err instanceof Error && err.message.includes("being deleted")
+          ? t(
+              "profile.err.purging",
+              "This profile is being deleted and cannot be restored. Finish the deletion with Delete permanently.",
+            )
+          : t(
+              "profile.err.restoreTaken",
+              "Another profile uses this name now. Rename it first, then restore.",
+            ),
       );
     }
   };
   const purge = async () => {
     setBusy(true);
     onError(null);
-    const res = await purgeProfile(p.id);
+    const res = await purgeProfile(p.id, {
+      onWaiting: () =>
+        onError(t("profile.waiting", "Waiting for other windows that use this profile to close…")),
+    });
     setBusy(false);
-    if (res === "done") showToast(t("profile.toast.deleted", "Profile deleted for good."));
-    else
+    if (res === "done") {
+      onError(null);
+      showToast(t("profile.toast.deleted", "Profile deleted for good."));
+    } else
       onError(
         res === "locked"
           ? t("profile.err.locked", "Close the windows using this profile first, then try again.")
-          : t("profile.err.purge", "The profile could not be deleted. Nothing else was changed."),
+          : res === "waiting"
+            ? t(
+                "profile.err.waiting",
+                "Other windows still use this profile. The deletion finishes when they close; the profile cannot be restored meanwhile. Choose Delete permanently again afterwards.",
+              )
+            : t(
+                "profile.err.purge",
+                "The deletion did not finish and the profile may be partly deleted. It cannot be restored; choose Delete permanently again to finish.",
+              ),
       );
   };
 
@@ -209,6 +228,11 @@ function TrashRow({ p, onError }: { p: ProfileEntry; onError: (m: string | null)
     <li class="profile-row" data-testid={`profile-trashed-${p.id}`}>
       <span class="profile-dot" data-pcolor={p.color} aria-hidden="true" />
       <span class="profile-row-name">{name}</span>
+      {isPurging(p) && (
+        <span class="profile-row-tag" data-testid={`profile-purging-${p.id}`}>
+          {t("profile.purging", "Being deleted")}
+        </span>
+      )}
       {confirming ? (
         <form
           class="profile-form"
@@ -254,6 +278,7 @@ function TrashRow({ p, onError }: { p: ProfileEntry; onError: (m: string | null)
             type="button"
             class="btn btn--sm"
             data-testid={`profile-restore-${p.id}`}
+            disabled={isPurging(p)}
             onClick={() => void restore()}
           >
             {t("profile.restore", "Restore")}

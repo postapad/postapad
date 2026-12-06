@@ -90,8 +90,49 @@ test("create, rename, recolour, trash, restore and delete a profile", async ({ p
   }, id);
   expect(left.db).toEqual([]);
   expect(left.keys).toEqual([]);
-  expect(left.reg).not.toContain(id);
+  expect(left.reg).toContain(id); // only as a purged id, never as an entry
+  expect(JSON.parse(left.reg ?? "{}").profiles.map((x: { id: string }) => x.id)).not.toContain(id);
   await expect(chip(page)).toContainText("Default");
+
+  // An old link of the deleted profile opens the default profile with a notice and does not bring it back.
+  await page.goto(`/?profile=${id}`);
+  await expect(chip(page)).toContainText("Default");
+  await expect(page.getByText("Profile not found")).toBeVisible();
+  const back = await page.evaluate(async (pid) => {
+    const dbs = (await indexedDB.databases()).map((d) => d.name ?? "");
+    return {
+      db: dbs.filter((n) => n.includes(pid)),
+      reg: localStorage.getItem("postapad:profiles"),
+    };
+  }, id);
+  expect(back.db).toEqual([]);
+  expect(JSON.parse(back.reg ?? "{}").profiles.map((x: { id: string }) => x.id)).not.toContain(id);
+});
+
+test("a profile that another window still uses cannot be deleted, and nothing is lost", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await openManage(page);
+  await createProfile(page, "Busy", true);
+  await expect(chip(page)).toContainText("Busy");
+  const id = new URL(page.url()).searchParams.get("profile")!;
+  // Another tab keeps the profile open while this one moves on and trashes it.
+  const other = await context.newPage();
+  await other.goto(`/?profile=${id}`);
+  await expect(other.getByTestId("profile-chip")).toContainText("Busy");
+  await chip(page).click();
+  await page.getByTestId("profile-item-default").click();
+  await expect(chip(page)).toContainText("Default");
+  await openManage(page);
+  await page
+    .getByTestId(`profile-trash-${id}`)
+    .click()
+    .catch(() => undefined);
+  // The other tab holds the vault lock, so trashing is refused; the profile stays active in the list.
+  await expect(page.getByTestId(`profile-row-${id}`)).toBeVisible();
+  await other.close();
 });
 
 test("the profile list updates in other tabs without a reload", async ({ page, context }) => {

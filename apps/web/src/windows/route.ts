@@ -177,7 +177,9 @@ export type WindowsMessage =
   /** Bring the window of a note to the front. */
   | { type: "focus"; noteId: string }
   /** A note window asks the main window to show a note (a link clicked inside it). */
-  | { type: "show"; noteId: string };
+  | { type: "show"; noteId: string }
+  /** The main window asks every note window of this profile to save and close (a profile switch). */
+  | { type: "close" };
 
 export function parseWindowsMessage(v: unknown): WindowsMessage | null {
   if (typeof v !== "object" || v === null) return null;
@@ -202,6 +204,8 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
       const noteId = id("noteId");
       return noteId !== null ? { type: o.type, noteId } : null;
     }
+    case "close":
+      return { type: "close" };
     case "gather": {
       if (typeof o.slots !== "object" || o.slots === null) return null;
       const slots: Record<string, WindowBounds> = {};
