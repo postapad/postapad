@@ -4,6 +4,7 @@ import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { feedAction, hasBowl, removeBowlAction, toggleBowlAction, treatAction } from "./actions";
+import type { CatArt as CatArtStyle } from "@postapad/core";
 import { Bowl } from "./CatArt";
 import { fillBowl, fullness, moveBowl } from "./pet";
 import { getPet, updatePet, usePet } from "./pet-store";
@@ -173,7 +174,7 @@ export function ToyLayer({ mode, px }: { mode: "wand" | "laser"; px: number }) {
           </g>
         </>
       ) : (
-        <circle ref={dot} class="cat-laser" r={Math.max(3, px * 0.05)} />
+        <circle ref={dot} class="cat-laser" r={Math.max(4, px * 0.05)} />
       )}
     </svg>
   );
@@ -275,19 +276,31 @@ export function Yarn({ floor, px }: { floor: RefObject<HTMLDivElement>; px: numb
       }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <circle class="cat-yarn-ball" cx="12" cy="12" r="10.5" />
+        <circle class="cat-yarn-ball" cx="11" cy="11" r="9.5" />
         <path
           class="cat-yarn-line"
-          d="M4 8c5 3 11 3 16 0M3 13c6 3 12 3 18 0M6 18c4 1.6 8 1.6 12 0M9 3c-2 6-2 12 0 18M15 3c2 6 2 12 0 18"
+          d="M3.200 7.500c5 3.500 11 3.500 15.600 0M2 12c6 3.600 12 3.600 18 0M4.500 16.500c4 2.200 8.500 2.200 12.500 0M7.500 2.600c-2.600 5.500-2.600 11.500 0 16.800M14 2.200c3 5.500 3 11.800 0 17"
         />
-        <path class="cat-yarn-tail" d="M20 17c3 1 3 4 0 4" />
+        <path class="cat-yarn-shine" d="M6 6.500q2-3 5-3.200" />
+        <path
+          class="cat-yarn-thread"
+          d="M17.500 17.500c2.500 1.500 3.500 2 4.200 4.200c.4 1.400-1.600 1.800-2.200.4"
+        />
       </svg>
     </div>
   );
 }
 
 /** The bowl: click to fill, drag along the floor to move, drag off the floor to take it away. */
-export function BowlProp({ floor, px }: { floor: RefObject<HTMLDivElement>; px: number }) {
+export function BowlProp({
+  floor,
+  px,
+  art,
+}: {
+  floor: RefObject<HTMLDivElement>;
+  px: number;
+  art: CatArtStyle;
+}) {
   const pet = usePet();
   const bowl = pet.bowl;
   const [shake, setShake] = useState(0);
@@ -357,7 +370,7 @@ export function BowlProp({ floor, px }: { floor: RefObject<HTMLDivElement>; px: 
           else setShake((n) => n + 1);
         }}
       >
-        <Bowl food={bowl.food} />
+        <Bowl food={bowl.food} art={art} />
       </button>
     </div>
   );

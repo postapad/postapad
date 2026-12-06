@@ -548,7 +548,7 @@ function Floor() {
         style={{ "--cat-w": `${px}px` }}
       >
         {art === "realistic" && <RealisticDefs />}
-        <BowlProp floor={floor} px={px} />
+        <BowlProp floor={floor} px={px} art={art} />
         {ui.yarn && <Yarn floor={floor} px={px} />}
         <Critter main px={px} floor={floor} />
         {Array.from({ length: kittens }, (_, i) => (

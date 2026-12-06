@@ -418,6 +418,24 @@
 [data-pose="flop"] .r-neckpos {
   transform: translate(-10px, 30px) rotate(-14deg);
 }
+/* flop: the legs are light, rimmed, tapered and rounded at the paw; the tail lies along the floor */
+.r-up use {
+  fill: color-mix(in srgb, var(--k-base) 40%, var(--k-light));
+  stroke: var(--k-rim);
+  stroke-width: var(--k-rim-w, 0.6);
+  stroke-linejoin: round;
+}
+.r-up.r-far use {
+  fill: color-mix(in srgb, var(--k-base) 55%, var(--k-light));
+  filter: brightness(0.82);
+}
+.r-pad {
+  fill: var(--k-inner);
+  stroke: none;
+}
+[data-pose="flop"] .r-tailpos {
+  transform: translate(-3px, 30px) rotate(-64deg) scale(0.85);
+}
 /* paw: sitting, head down toward the bowl, one front paw reaching out */
 [data-pose="paw"] .r-headpos,
 [data-pose="paw"] .r-neckpos {

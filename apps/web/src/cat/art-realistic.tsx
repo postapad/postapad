@@ -70,6 +70,11 @@ export function RealisticDefs() {
           id="r-hindleg-p"
           d="M-6.4 38C-8 44 -8.4 49 -6.2 52.4C-4.6 55 -3.4 57.6 -3.2 60.4C-4 62.4 -3.8 64 -2 64.5L4.8 64.5C6.4 63.2 5.6 61 3.2 60.2C3 57.4 3.6 55 4 52.2C5.6 47.6 6.8 43 6.4 38C6.4 33.5 -6.4 33.5 -6.4 38Z"
         />
+        <g id="r-uplimb">
+          <path d="M-4.800 0C-4.600 -6 -3.200 -11 -2.600 -15C-4.800 -17 -5.600 -20.600 -3.900 -23.400C-2 -26.200 2.300 -26.400 4 -23.700C5.400 -21 4.400 -18 2.700 -16C3.100 -11 4.400 -6 5 0Z" />
+          <ellipse class="r-pad" cx="0" cy="-21.800" rx="2.100" ry="1.600" />
+          <path class="r-toes" d="M-2 -25.500v1.700M0 -26v1.700M2 -25.500v1.700" />
+        </g>
         <g id="r-hindleg">
           <use href="#r-hindleg-p" />
           <path class="r-toes" d="M0 62.6v1.8M2.4 62.8v1.7M4.6 62.4v1.6" />
@@ -265,29 +270,26 @@ export function RealisticCat({ hat }: { hat: boolean }) {
             <ellipse class="r-coat r-sh" cx="82" cy="62" rx="7" ry="3.6" />
             <path class="r-toes" d="M80 63.4v1.2M82.4 63.6v1.2M84.8 63.4v1.2" />
             <g class="r-flopx">
+              <g class="r-up r-far">
+                <use href="#r-uplimb" transform="translate(24 44) rotate(-12)" />
+                <use href="#r-uplimb" transform="translate(56 44) rotate(-4) scale(.86)" />
+              </g>
               <ellipse
                 class="r-belly r-bellyup"
                 cx="46"
-                cy="44"
-                rx="28"
-                ry="5.600"
+                cy="49"
+                rx="31"
+                ry="8.400"
                 fill="url(#r-light)"
               />
               <path
                 class="r-fur"
-                d="M30 44l-1.600 1.800M38 45.600l-1 2M48 46l0 2.200M58 45.400l1.200 2M66 43.600l1.600 1.600"
+                d="M28 48l-1.600 1.800M36 51l-1 2M46 52.600l0 2.200M57 51.400l1.200 2M65 48.600l1.600 1.600"
               />
-              <g transform="translate(26 44) rotate(172) translate(0 -38)">
-                <use href="#r-hindleg" class="r-coat r-far r-sh" />
-              </g>
-              <g transform="translate(35 44) rotate(190) translate(0 -38)">
-                <use href="#r-hindleg" class="r-coat r-sh" />
-              </g>
-              <g transform="translate(58 44) rotate(166) scale(.9) translate(0 -38)">
-                <use href="#r-foreleg" class="r-coat r-far r-sh" />
-              </g>
-              <g transform="translate(66 43) rotate(200) scale(.9) translate(0 -38)">
-                <use href="#r-foreleg" class="r-coat r-sh" />
+              <path class="r-contour" d="M24 44C34 41 58 41 68 44" />
+              <g class="r-up">
+                <use href="#r-uplimb" transform="translate(34 44) rotate(14)" />
+                <use href="#r-uplimb" transform="translate(66 44) rotate(18) scale(.86)" />
               </g>
             </g>
           </g>
