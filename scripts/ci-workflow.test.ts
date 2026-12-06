@@ -60,6 +60,7 @@ describe("workflow files", () => {
       "_web.yml",
       "_rust.yml",
       "_diff.yml",
+      "_desktop.yml",
       "_deploy-pwa.yml",
     ]) {
       expect(files).toContain(f);
@@ -154,7 +155,7 @@ describe("step order", () => {
   it("installs Playwright browsers before any step that launches one", () => {
     let launching = 0;
     for (const { f, n, b } of allJobs()) {
-      const use = order(b, /run: .*(playwright test|test:e2e|check-contrast)/);
+      const use = order(b, /run: .*(playwright test|test:e2e(?!:electron)|check-contrast)/);
       if (use < 0) continue;
       launching++;
       const install = order(b, /playwright install/);
@@ -177,12 +178,37 @@ describe("step order", () => {
     expect(b).not.toMatch(/npm run build|vite build|contrast:check/);
   });
 
-  it("builds the web app once per run and the rust CLI only in the rust job", () => {
+  it("builds the web app once per run, plus the desktop job's own build, and the CLI only in rust", () => {
     const builds = allJobs().filter(({ b }) => /run: npm run build\b/.test(b));
-    expect(builds.map((x) => `${x.f}:${x.n}`)).toEqual(["_web.yml:build"]);
+    expect(builds.map((x) => `${x.f}:${x.n}`)).toEqual(["_desktop.yml:desktop", "_web.yml:build"]);
     const cli = allJobs().filter(({ b }) => /cargo build -p postapad-cli/.test(b));
     expect(cli.map((x) => `${x.f}:${x.n}`)).toEqual(["_rust.yml:rust"]);
     expect(jobs(all["_diff.yml"]!)["diff"]).toMatch(/download-artifact[\s\S]*--bin bin\/postapad/);
+  });
+
+  it("keeps the Electron binary download out of every job but the desktop one", () => {
+    for (const f of files.filter((x) => /npm ci/.test(all[x]!))) {
+      if (f === "_desktop.yml") {
+        expect(all[f], f).not.toMatch(/ELECTRON_SKIP_BINARY_DOWNLOAD/);
+      } else {
+        expect(all[f], f).toMatch(/^env:\n {2}ELECTRON_SKIP_BINARY_DOWNLOAD: "1"$/m);
+      }
+    }
+  });
+
+  it("builds the unsigned installer as an artifact only, after unit tests and the e2e smoke", () => {
+    const b = jobs(all["_desktop.yml"]!)["desktop"]!;
+    expect(b).toMatch(/runs-on: windows-latest/);
+    const unit = order(b, /vitest\.mjs run apps\/electron/);
+    const e2e = order(b, /test:e2e:electron/);
+    const dist = order(b, /dist:win/);
+    const upload = order(b, /upload-artifact/);
+    expect(unit).toBeGreaterThan(order(b, /npm ci/));
+    expect(e2e).toBeGreaterThan(unit);
+    expect(dist).toBeGreaterThan(e2e);
+    expect(upload).toBeGreaterThan(dist);
+    expect(b).not.toMatch(/gh release|action-gh-release|--publish always|secrets\./);
+    expect(all["_desktop.yml"]).not.toMatch(/contents: write|tags:/);
   });
 
   it("limits the rust cache to main", () => {
@@ -210,8 +236,10 @@ describe("orchestrator graph", () => {
   });
 
   it("makes every component job depend on changes and gates it on its output", () => {
-    for (const n of ["static", "web", "rust", "diff"]) expect(needsOf(j[n]!)).toContain("changes");
-    for (const n of ["web", "rust", "diff"]) {
+    for (const n of ["static", "web", "rust", "diff", "desktop"]) {
+      expect(needsOf(j[n]!)).toContain("changes");
+    }
+    for (const n of ["web", "rust", "diff", "desktop"]) {
       expect(j[n]).toMatch(new RegExp(`if: needs\\.changes\\.outputs\\.${n} == 'true'`));
     }
     expect(needsOf(j["diff"]!)).toContain("rust");
@@ -291,17 +319,31 @@ describe("change graph", () => {
 
   it("a crates-only change skips web", () => {
     const r = run("crates/postapad-cli/src/main.rs");
-    expect(r.jobs).toEqual({ web: false, rust: true, diff: true });
+    expect(r.jobs).toEqual({ web: false, rust: true, diff: true, desktop: true });
     expect(run("deny.toml").jobs.web).toBe(false);
   });
 
-  it("a web-only change skips rust and diff", () => {
-    expect(run("apps/web/src/main.tsx").jobs).toEqual({ web: true, rust: false, diff: false });
+  it("a web-only change skips rust and diff but rebuilds the desktop app", () => {
+    expect(run("apps/web/src/main.tsx").jobs).toEqual({
+      web: true,
+      rust: false,
+      diff: false,
+      desktop: true,
+    });
+  });
+
+  it("an electron-only change runs only the desktop job", () => {
+    expect(run("apps/electron/src/main/index.ts").jobs).toEqual({
+      web: false,
+      rust: false,
+      diff: false,
+      desktop: true,
+    });
   });
 
   it("a core or fixtures change runs web, rust and diff", () => {
     for (const f of ["packages/core/src/index.ts", "fixtures/format/a.md"]) {
-      expect(run(f).jobs, f).toEqual({ web: true, rust: true, diff: true });
+      expect(run(f).jobs, f).toEqual({ web: true, rust: true, diff: true, desktop: true });
     }
   });
 
@@ -314,9 +356,14 @@ describe("change graph", () => {
       "package.json",
     ]) {
       expect(run(f).all, f).toBe(true);
-      expect(Object.values(run(f).jobs), f).toEqual([true, true, true]);
+      expect(Object.values(run(f).jobs), f).toEqual([true, true, true, true]);
     }
-    expect(run("scripts/diff-fuzz.mjs").jobs).toEqual({ web: false, rust: true, diff: true });
+    expect(run("scripts/diff-fuzz.mjs").jobs).toEqual({
+      web: false,
+      rust: true,
+      diff: true,
+      desktop: false,
+    });
     expect(run("Cargo.lock").jobs.web).toBe(false);
   });
 
@@ -325,6 +372,7 @@ describe("change graph", () => {
       web: false,
       rust: false,
       diff: false,
+      desktop: false,
     });
   });
 
@@ -403,7 +451,7 @@ describe("change graph", () => {
     expect(globToRegExp("*.md").test("README.md")).toBe(true);
     expect(globToRegExp("scripts/diff-fuzz*").test("scripts/diff-fuzz.test.ts")).toBe(true);
     expect([...affectedComponents(["fixtures/x"], graph)].sort()).toEqual(
-      ["core-rs", "core-ts", "diff", "fixtures", "rust", "web"].sort(),
+      ["core-rs", "core-ts", "diff", "electron", "fixtures", "rust", "web"].sort(),
     );
   });
 });

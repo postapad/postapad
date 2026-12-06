@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+# Only the desktop job needs the Electron binary; skip the download everywhere else.
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
 jobs:
   unit:
     runs-on: ubuntu-latest

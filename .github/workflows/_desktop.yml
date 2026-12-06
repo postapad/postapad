@@ -1,0 +1,43 @@
+name: Desktop
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    # Windows shell: unit tests, the Electron smoke e2e and the unsigned NSIS installer as an artifact.
+    # Nothing is released or tagged here.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust-desktop
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      - run: cargo build --release --locked -p postapad-cli
+      - run: npm run build -w @postapad/web
+      - run: node scripts/vitest.mjs run apps/electron
+      - run: npm run test:e2e:electron -w @postapad/electron
+      - run: npm run dist:win -w @postapad/electron
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postapad-windows-installer
+          path: apps/electron/release/Postapad-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14

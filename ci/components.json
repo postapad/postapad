@@ -11,7 +11,7 @@
       "dependsOn": ["core-rs"]
     },
     "web": { "paths": ["apps/web/**", "package-lock.json"], "dependsOn": ["core-ts"] },
-    "electron": { "paths": ["apps/electron/**"], "dependsOn": [] },
+    "electron": { "paths": ["apps/electron/**"], "dependsOn": ["web", "rust"] },
     "diff": {
       "paths": ["scripts/diff-fuzz*", "scripts/debug-parse.mjs"],
       "dependsOn": ["core-ts", "rust"]
@@ -24,7 +24,8 @@
   "jobs": {
     "web": ["web"],
     "rust": ["rust", "diff"],
-    "diff": ["diff"]
+    "diff": ["diff"],
+    "desktop": ["electron"]
   },
   "runEverything": {
     "paths": [

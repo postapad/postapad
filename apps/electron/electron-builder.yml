@@ -1,0 +1,42 @@
+# Windows installer: NSIS, per-user, unsigned. Never publishes; releases are made by hand.
+appId: dev.isaack.postapad
+productName: Postapad
+copyright: Postapad contributors
+artifactName: Postapad-Setup-${version}.${ext}
+directories:
+  output: release
+asar: true
+files:
+  - package.json
+  - dist/main/**
+  - dist/preload/**
+  - dist/web/**
+# The Rust binary the main process spawns from process.resourcesPath/bin/postapad.exe.
+extraResources:
+  - from: ../../target/release/postapad.exe
+    to: bin/postapad.exe
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: ../web/public/icons/icon-512.png
+  fileAssociations:
+    - ext: md
+      name: Markdown document
+      description: Markdown document
+      role: Editor
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: false
+  createStartMenuShortcut: true

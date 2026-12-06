@@ -2,6 +2,7 @@
 package-lock.json
 # Build output and private/sample material (never formatted; samples/ is git-ignored).
 dist/
+release/
 coverage/
 node_modules/
 samples/

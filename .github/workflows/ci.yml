@@ -29,6 +29,7 @@ jobs:
       web: ${{ steps.map.outputs.web }}
       rust: ${{ steps.map.outputs.rust }}
       diff: ${{ steps.map.outputs.diff }}
+      desktop: ${{ steps.map.outputs.desktop }}
     steps:
       - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -67,9 +68,16 @@ jobs:
     permissions:
       contents: read
 
+  desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    uses: ./.github/workflows/_desktop.yml
+    permissions:
+      contents: read
+
   # The single aggregate gate: skipped jobs count as passed, failed or cancelled ones do not.
   ci-ok:
-    needs: [changes, static, web, rust, diff]
+    needs: [changes, static, web, rust, diff, desktop]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
