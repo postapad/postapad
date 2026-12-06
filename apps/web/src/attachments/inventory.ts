@@ -1,6 +1,13 @@
 // The list behind the Attachments view: every stored attachment of every note, with the facts the view shows. The
 // pure parts (which attachments a note's text embeds, filtering, totals) are unit-tested; `loadInventory` only reads.
-import { findEmbeds, matchAttachment, splitNoteSource, type StorageBackend } from "@postapad/core";
+import {
+  findEmbeds,
+  matchAttachment,
+  splitNoteSource,
+  StorageError,
+  type BlobInfo,
+  type StorageBackend,
+} from "@postapad/core";
 
 export interface AttachmentRow {
   readonly noteId: string;
@@ -74,6 +81,14 @@ export interface NoteRef {
   readonly trashed: boolean;
 }
 
+/** A note that is gone has nothing to show; any other failure must not look like "no attachments". */
+const goneOr =
+  <T>(empty: T) =>
+  (err: unknown): T => {
+    if (err instanceof StorageError && err.code === "not-found") return empty;
+    throw err;
+  };
+
 /** Reads every attachment (also deleted ones) of `notes`. Notes are read one after another: no burst of reads. */
 export async function loadInventory(
   backend: StorageBackend,
@@ -82,12 +97,14 @@ export async function loadInventory(
   const rows: AttachmentRow[] = [];
   if (!backend.capabilities.blobs) return rows;
   for (const n of notes) {
-    const blobs = await backend.listBlobs(n.id, { includeTrashed: true }).catch(() => []);
+    const blobs = await backend
+      .listBlobs(n.id, { includeTrashed: true })
+      .catch(goneOr<BlobInfo[]>([]));
     if (blobs.length === 0) continue;
     const text = await backend
       .read(n.id)
       .then((r) => r.text)
-      .catch(() => "");
+      .catch(goneOr(""));
     const used = embeddedNames(
       text,
       blobs.map((b) => b.name),

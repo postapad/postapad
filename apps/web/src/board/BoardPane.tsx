@@ -6,6 +6,7 @@
 // or Ctrl/Cmd+Enter opens the note in the editor, which offers the way back. Dragging from a sticker's connector
 // handle to another sticker links the two notes: the link is written into the source note, and the lines on the
 // board are derived from the links the notes hold (edges.ts). Everything about places is per device.
+import { StorageError } from "@postapad/core";
 import { isImeProcessKey } from "../ime-key";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
@@ -97,6 +98,11 @@ import {
   ZOOMS,
 } from "./store";
 import "./board.css";
+
+/** Failed preview reads per note, so a note that stays unreadable is retried a few times, not forever. */
+const previewFails = new Map<string, number>();
+const PREVIEW_RETRY_MS = 1500;
+const PREVIEW_MAX_RETRIES = 5;
 
 const previews = new Map<
   string,
@@ -283,6 +289,7 @@ export function BoardPane() {
   const store = positionStore();
   useTick((fn) => store.subscribe(fn));
   const [, bumpText] = useState(0);
+  const [retryTick, bumpRetry] = useState(0);
   const [area, setArea] = useState<Area | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [resize, setResize] = useState<Resize | null>(null);
@@ -323,6 +330,7 @@ export function BoardPane() {
   useEffect(() => {
     if (!shown) return;
     let alive = true;
+    const retryTimers: ReturnType<typeof setTimeout>[] = [];
     for (const c of cards) {
       const have = previews.get(c.id);
       if (have?.rev === c.rev && have.title === c.title) continue;
@@ -336,15 +344,27 @@ export function BoardPane() {
             body,
             links: findNoteLinks(body),
           });
+          previewFails.delete(c.id);
           if (alive) bumpText((n) => n + 1);
         },
-        () => undefined, // gone meanwhile: the list follows the store
+        (err: unknown) => {
+          // Gone meanwhile: the list follows the store. Any other failure (for example a busy storage
+          // engine) keeps the card without a preview for now and reads it again soon.
+          if (err instanceof StorageError && err.code === "not-found") return;
+          const n = (previewFails.get(c.id) ?? 0) + 1;
+          previewFails.set(c.id, n);
+          if (n <= PREVIEW_MAX_RETRIES)
+            retryTimers.push(
+              setTimeout(() => alive && bumpRetry((x) => x + 1), PREVIEW_RETRY_MS * n),
+            );
+        },
       );
     }
     return () => {
       alive = false;
+      retryTimers.forEach(clearTimeout);
     };
-  }, [shown, key]);
+  }, [shown, key, retryTick]);
 
   useEffect(() => {
     const el = canvas.current;

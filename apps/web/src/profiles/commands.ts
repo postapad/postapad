@@ -88,18 +88,22 @@ export async function createProfile(p: NewProfile): Promise<string> {
   return id;
 }
 
-/** The address that opens profile `id` in a page of this app. */
-export function profileUrl(id: string, base: string = location.href): string {
+/**
+ * The address that opens profile `id` in a page of this app. The default profile has no `?profile=` unless
+ * `explicit` is set: a new window copies the opener's session storage, so without the parameter it would open
+ * the opener's profile instead of the default one.
+ */
+export function profileUrl(id: string, base: string = location.href, explicit = false): string {
   const u = new URL(base);
   u.search = "";
   u.hash = "";
-  if (id !== DEFAULT_PROFILE_ID) u.searchParams.set("profile", id);
+  if (explicit || id !== DEFAULT_PROFILE_ID) u.searchParams.set("profile", id);
   return u.toString();
 }
 
 /** Opens a profile in a new window (call synchronously from a click so the popup is allowed). */
 export function openProfileInNewWindow(id: string): void {
-  window.open(profileUrl(id), "_blank");
+  window.open(profileUrl(id, location.href, true), "_blank");
 }
 
 let unregister: (() => void)[] = [];

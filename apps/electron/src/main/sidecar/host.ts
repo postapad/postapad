@@ -225,7 +225,7 @@ export class SidecarHost {
       return;
     }
     if (mine.size >= this.hello.limits.maxInFlightPerConn) {
-      reply("busy", "too many requests in flight");
+      reply("unavailable", "too many requests in flight", "busy");
       return;
     }
     const wire = this.nextWire++;

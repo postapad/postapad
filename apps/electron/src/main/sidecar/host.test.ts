@@ -132,7 +132,9 @@ describe("sidecar host", () => {
     const err = r.frames
       .get(1)!
       .map((f) => [f.id, (f.error as { code: string } | undefined)?.code]);
-    expect(err).toContainEqual([4, "busy"]);
+    expect(err).toContainEqual([4, "unavailable"]);
+    const busy = r.frames.get(1)!.find((f) => f.id === 4);
+    expect((busy?.error as { detail?: string }).detail).toBe("busy");
     expect(err).toContainEqual([1, "bad-frame"]);
     await r.host.stop();
   });

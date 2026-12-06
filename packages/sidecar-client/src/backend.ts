@@ -36,6 +36,7 @@ import {
 } from "@postapad/core";
 import { decodeBase64, encodeBase64 } from "./base64";
 import { SidecarStorageError, isOutcomeUnknown, localError, toStorageError } from "./errors";
+import { CallGate, type GateOptions } from "./gate";
 import type { CancelSignal, SidecarLink } from "./link";
 import type {
   ConnId,
@@ -54,6 +55,8 @@ import { allStringsWellFormed } from "./protocol";
 export interface SidecarBackendOptions {
   /** Called once by `close()`, e.g. to ask the host to `$close` this connection. */
   readonly onClose?: () => void | Promise<void>;
+  /** Tuning of the in-flight limiter and the retry of `busy` answers (tests use a fast sleep). */
+  readonly gate?: GateOptions;
 }
 
 export interface CancellableOptions {
@@ -74,6 +77,7 @@ export class SidecarBackend implements StorageBackend {
   private readonly listeners = new Set<StorageListener>();
   private readonly unsubscribe: () => void;
   private closed = false;
+  private readonly gate: CallGate;
 
   constructor(
     private readonly link: SidecarLink,
@@ -84,6 +88,7 @@ export class SidecarBackend implements StorageBackend {
     this.capabilities = hello.capabilities;
     this.limits = hello.limits;
     this.vault = hello.vault;
+    this.gate = new CallGate(hello.limits, options.gate);
     this.unsubscribe = link.subscribe(conn, (event) => {
       this.emit(event);
     });
@@ -105,7 +110,12 @@ export class SidecarBackend implements StorageBackend {
     options?: CancellableOptions,
   ): Promise<Methods[M][1]> {
     if (this.closed) return Promise.reject(localError("unavailable", "storage is closed"));
-    return this.link.request(this.conn, method, params as ParamsOf<M>, options);
+    return this.gate.run(method, () => {
+      if (options?.signal?.aborted) {
+        return Promise.reject(new SidecarStorageError("unavailable", "cancelled", "cancelled"));
+      }
+      return this.link.request(this.conn, method, params as ParamsOf<M>, options);
+    });
   }
 
   // ---- notes ----

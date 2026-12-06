@@ -19,6 +19,11 @@ describe("profileUrl", () => {
   it("leaves the default profile without a parameter", () => {
     expect(profileUrl("default", "https://x.test/app/?profile=OTHER")).toBe("https://x.test/app/");
   });
+  it("names the default profile when asked, so a new window does not inherit the opener's profile", () => {
+    expect(profileUrl("default", "https://x.test/app/?profile=OTHER", true)).toBe(
+      "https://x.test/app/?profile=default",
+    );
+  });
 });
 
 describe("registerProfileCommands", () => {

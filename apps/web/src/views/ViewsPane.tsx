@@ -372,7 +372,7 @@ export function ViewsPane() {
   const run = (plan: (text: string) => string | null, id: string): void => {
     void writeBack(noteWriteDeps, id, plan).then((r) => setMsg(messageFor(r)));
   };
-  const { notes, pending } = getRollup();
+  const { notes, pending, failed } = getRollup();
 
   return (
     <section
@@ -478,6 +478,13 @@ export function ViewsPane() {
           onClick={closeViews}
         />
       </header>
+      {failed > 0 && (
+        <p class="views-warn" role="status" data-testid="views-unreadable">
+          {t("views.unreadable", "Some notes could not be read ({count}). Trying again.", {
+            count: failed,
+          })}
+        </p>
+      )}
       <div class="views-status" role="status" data-testid="views-status">
         {msg}
       </div>

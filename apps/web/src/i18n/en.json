@@ -881,6 +881,7 @@
   "views.labels.unused": "Not used in any note.",
   "views.links": "Links",
   "views.loading": "Reading notes...",
+  "views.unreadable": "Some notes could not be read ({count}). Trying again.",
   "views.msg.conflict": "The note was changed elsewhere and could not be updated. Nothing was overwritten; try again.",
   "views.msg.failed": "The note could not be saved. Nothing was changed.",
   "views.msg.readOnly": "That note is read-only and was not changed.",

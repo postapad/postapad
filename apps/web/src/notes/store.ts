@@ -221,30 +221,45 @@ let activeReads = 0;
 const readWaiters: (() => void)[] = [];
 
 async function withReadSlot<T>(fn: () => Promise<T>): Promise<T> {
-  if (activeReads >= MAX_INDEX_READS) await new Promise<void>((resolve) => readWaiters.push(resolve));
+  if (activeReads >= MAX_INDEX_READS)
+    await new Promise<void>((resolve) => readWaiters.push(resolve));
   else activeReads++;
   try {
     return await fn();
   } finally {
     const next = readWaiters.shift();
-    if (next) next(); // the slot passes straight on
+    if (next)
+      next(); // the slot passes straight on
     else activeReads--;
   }
 }
 
+/** Waits before another read of a note that failed for a reason other than "gone" (tests shorten it). */
+export const indexRetry = { delays: [500, 1500, 4000] as number[] };
+
 async function loadOne(id: string): Promise<void> {
   const b = backend;
   if (!b) return;
-  try {
-    const rec = await withReadSlot(() => b.read(id));
-    const indexed = indexText(entryFromSummary(rec), rec.text);
-    entries.set(rec.id, indexed.entry);
-    feedLinks(indexed.entry, indexed.links, indexed.embeds);
-  } catch (err) {
-    if (err instanceof StorageError && err.code === "not-found") {
-      entries.delete(id.toUpperCase());
-      dropLinks(id.toUpperCase());
-    } else console.warn("could not index note", err);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const rec = await withReadSlot(() => b.read(id));
+      const indexed = indexText(entryFromSummary(rec), rec.text);
+      entries.set(rec.id, indexed.entry);
+      feedLinks(indexed.entry, indexed.links, indexed.embeds);
+      return;
+    } catch (err) {
+      if (err instanceof StorageError && err.code === "not-found") {
+        entries.delete(id.toUpperCase());
+        dropLinks(id.toUpperCase());
+        return;
+      }
+      const delay = indexRetry.delays[attempt];
+      if (delay === undefined || backend !== b) {
+        console.warn("could not index note", err);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, delay));
+    }
   }
 }
 

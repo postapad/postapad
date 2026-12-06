@@ -96,7 +96,18 @@ const cache = new Map<string, Cached>();
 const pendingIds = new Set<string>();
 const listeners = new Set<() => void>();
 let stops: (() => void)[] = [];
-let snapshot: { notes: ScannedNote[]; pending: boolean } = { notes: [], pending: false };
+/** Notes that still could not be read after every retry; the next sync tries them again. */
+const failedIds = new Set<string>();
+let snapshot: { notes: ScannedNote[]; pending: boolean; failed: number } = {
+  notes: [],
+  pending: false,
+  failed: 0,
+};
+
+/** Waits before the next read attempt of a note that failed for a reason other than "gone". */
+export const scanRetry = { delays: [400, 1000, 2500, 6000, 12000] as number[], recheckMs: 20000 };
+const isOpen = (): boolean => open !== null;
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export const getRollup = () => snapshot;
 export function subscribeRollup(fn: () => void): () => void {
@@ -118,31 +129,61 @@ function rebuild(): void {
     if (c?.key === key)
       notes.push({ ...c.note, title: e.title, untitled: e.untitled, archived: e.archived });
   }
-  snapshot = { notes, pending: pendingIds.size > 0 };
+  snapshot = { notes, pending: pendingIds.size > 0, failed: failedIds.size };
   listeners.forEach((fn) => fn());
 }
 
+/**
+ * Reads and scans one note. A note that cannot be read is never dropped silently: it stays pending while it is
+ * retried with a growing delay, and only when every retry failed does it count as failed (shown to the user,
+ * and tried again on the next sync). Only a note that is gone ("not-found") leaves the index at once.
+ */
 async function scanOne(id: string, key: string, names: string[]): Promise<void> {
+  failedIds.delete(id);
   try {
-    const { text, rev: realRev } = await getText(id);
-    const e = allEntries().find((x) => x.id === id);
-    cache.set(id, {
-      rev: realRev,
-      key,
-      note: {
-        id,
-        title: e?.title ?? "",
-        untitled: e?.untitled ?? false,
-        scan: scanNote(id, text, names),
-      },
-    });
-  } catch (err) {
-    if (!(err instanceof StorageError)) console.warn("could not scan note", err);
-    cache.delete(id);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const { text, rev: realRev } = await getText(id);
+        const e = allEntries().find((x) => x.id === id);
+        cache.set(id, {
+          rev: realRev,
+          key,
+          note: {
+            id,
+            title: e?.title ?? "",
+            untitled: e?.untitled ?? false,
+            scan: scanNote(id, text, names),
+          },
+        });
+        return;
+      } catch (err) {
+        cache.delete(id);
+        if (err instanceof StorageError && err.code === "not-found") return;
+        if (!(err instanceof StorageError)) console.warn("could not scan note", err);
+        const delay = scanRetry.delays[attempt];
+        const still = allEntries().some((x) => x.id === id && x.trashedAt === null);
+        if (delay === undefined || !isOpen() || !still) {
+          if (isOpen() && still) failedIds.add(id);
+          return;
+        }
+        await sleep(delay);
+        if (!isOpen()) return;
+      }
+    }
   } finally {
     pendingIds.delete(id);
     rebuild();
+    armFailedRetry();
   }
+}
+
+let failedTimer: ReturnType<typeof setTimeout> | null = null;
+function armFailedRetry(): void {
+  if (failedTimer !== null || failedIds.size === 0 || !open) return;
+  failedTimer = setTimeout(() => {
+    failedTimer = null;
+    if (open && usesRollup(open)) sync();
+  }, scanRetry.recheckMs);
 }
 
 function sync(): void {
@@ -163,6 +204,7 @@ function sync(): void {
     });
   }
   for (const id of [...cache.keys()]) if (!live.has(id)) cache.delete(id);
+  for (const id of [...failedIds]) if (!live.has(id)) failedIds.delete(id);
   rebuild();
 }
 
@@ -183,8 +225,11 @@ export const noteWriteDeps = { getText, saveText, flush: flushPending };
 /** Test hook: forget everything. */
 export function resetViewsForTests(): void {
   stopRollup();
+  if (failedTimer !== null) clearTimeout(failedTimer);
+  failedTimer = null;
   open = null;
   cache.clear();
   pendingIds.clear();
-  snapshot = { notes: [], pending: false };
+  failedIds.clear();
+  snapshot = { notes: [], pending: false, failed: 0 };
 }

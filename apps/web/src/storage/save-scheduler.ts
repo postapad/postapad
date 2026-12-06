@@ -298,6 +298,7 @@ export class SaveScheduler {
       }
       if (slot.at !== at || slot.text !== text) {
         // Newer text arrived while writing: it is now based on the rev just written.
+        if (this.slots.get(id) !== slot) return; // replaced meanwhile: the new slot keeps its own mirror
         try {
           this.storage?.setItem(
             pendingPrefix() + id,
@@ -308,6 +309,8 @@ export class SaveScheduler {
         }
         return;
       }
+      // The slot may have been replaced while writing (discard, then schedule): only the written one goes.
+      if (this.slots.get(id) !== slot) return;
       this.slots.delete(id);
       try {
         this.storage?.removeItem(pendingPrefix() + id);

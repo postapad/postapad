@@ -116,12 +116,18 @@ async function reloadOnce(page: Page): Promise<void> {
   }
 }
 
-export const test = base.extend<{ desktop: Desktop }>({
+export const test = base.extend<{
+  desktop: Desktop;
+  /** Fills the vault folder before the app starts (for a scenario that opens an existing vault). */
+  seedVault: { fill: (dir: string) => void } | null;
+}>({
+  seedVault: [null, { option: true }],
   // eslint-disable-next-line no-empty-pattern
-  desktop: async ({}, use) => {
+  desktop: async ({ seedVault }, use) => {
     const userData = mkdtempSync(join(tmpdir(), "postapad-e2e-ud-"));
     const vault = mkdtempSync(join(tmpdir(), "postapad-e2e-vault-"));
     const problems: string[] = [];
+    seedVault?.fill(vault);
     const d = { userData, vault, problems } as Desktop;
     Object.assign(d, await start(userData, vault, problems));
     d.hook = (fn, arg) =>

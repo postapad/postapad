@@ -49,7 +49,7 @@ const dateOf = (ms: number): string =>
 function useInventory(): { rows: AttachmentRow[]; loading: boolean; reload: () => void } {
   const [rows, setRows] = useState<AttachmentRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const gen = useRef({ running: false, again: false, dead: false });
+  const gen = useRef({ running: false, again: false, dead: false, fails: 0 });
 
   const reload = (): void => {
     const g = gen.current;
@@ -73,8 +73,11 @@ function useInventory(): { rows: AttachmentRow[]; loading: boolean; reload: () =
           const next = await loadInventory(b, notes);
           if (!g.dead) setRows(next);
         } while (queued() && !g.dead);
+        g.fails = 0;
       } catch (err) {
         console.warn("attachments: could not list the files", err);
+        // Keep the rows shown so far (never a half-read list) and try again a few times.
+        if (!g.dead && g.fails++ < 5) setTimeout(() => !g.dead && reload(), 3000);
       } finally {
         g.running = false;
         if (!g.dead) setLoading(false);

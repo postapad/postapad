@@ -139,6 +139,37 @@ describe("SaveScheduler", () => {
     expect(storage.map.size).toBe(0);
   });
 
+  it("keeps text scheduled after a discard while the old write is in flight", async () => {
+    const storage = new FakeStorage();
+    const release: (() => void)[] = [];
+    const written: string[] = [];
+    const write = vi.fn(
+      (_id: string, text: string) =>
+        new Promise<void>((resolve) => {
+          release.push(() => {
+            written.push(text);
+            resolve();
+          });
+        }),
+    );
+    const s = new SaveScheduler({ write, storage });
+    s.schedule(ID, "old");
+    const first = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    s.discard(ID);
+    s.schedule(ID, "newer");
+    release[0]!();
+    await first;
+    expect(s.hasPending(ID)).toBe(true);
+    expect(storage.getItem(PENDING_PREFIX + ID)).toContain('"newer"');
+    const second = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    release[1]!();
+    await second;
+    expect(written).toEqual(["old", "newer"]);
+    expect(s.hasPending(ID)).toBe(false);
+  });
+
   it("records the text being written next to newer text, and drops it once that write is done", async () => {
     const storage = new FakeStorage();
     let release: () => void = () => undefined;
