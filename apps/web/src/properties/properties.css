@@ -36,13 +36,22 @@
   gap: var(--space-2);
   padding: var(--space-3);
 }
+.properties-body {
+  gap: var(--space-3);
+}
+/* One grid: label above its field, every field the full panel width (same height and radius as other fields). */
 .properties-row {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+}
+.properties-row > :is(input, select, textarea):not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
 }
 .properties-row--check {
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
 }
@@ -50,6 +59,11 @@
 .properties-key {
   color: var(--text-muted);
   font-size: var(--fs-sm);
+  font-weight: var(--fw-medium, 500);
+  word-break: keep-all;
+}
+.properties-row input[type="date"] {
+  font-variant-numeric: tabular-nums;
 }
 .properties-hint {
   margin: 0;

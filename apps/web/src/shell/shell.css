@@ -368,22 +368,55 @@ body {
   color: var(--text-muted);
 }
 .settings-dialog {
-  width: min(480px, 92vw);
+  width: min(620px, 94vw);
+  max-width: 94vw;
 }
+/* Settings form grid: label column + one shared field column, so every select ends at the same edge. */
 .settings-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  column-gap: 16px;
+  row-gap: 4px;
   padding: 4px 0;
 }
-.settings-row select {
-  min-width: 11em;
-  font: inherit;
+.settings-row > label {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.settings-row > select {
+  width: 100%;
+  min-width: 0;
+}
+/* A checkbox row: label left, the box at the start of the field column's edge (right), never stretched. */
+.settings-row:has(> input[type="checkbox"]) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.settings-note {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.dialog h3 {
+  word-break: keep-all;
+}
+html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
+  word-break: keep-all;
+}
+@media (max-width: 560px) {
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-row:has(> input[type="checkbox"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 12px;
 }
 
@@ -392,6 +425,9 @@ body {
   max-width: 92vw;
   margin-top: 12vh;
   margin-bottom: auto;
+}
+.palette-input:focus-visible {
+  outline-offset: -2px;
 }
 .palette-input {
   box-sizing: border-box;
@@ -576,4 +612,13 @@ body {
   ) {
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+/* The Close button of a long settings form stays in view, so opening the dialog never scrolls the title away. */
+.settings-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: 0;
+  padding-top: 12px;
+  background: var(--surface-raised);
 }
