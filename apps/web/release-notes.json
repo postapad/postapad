@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.94.4",
+    "date": "2026-12-06",
+    "en": "Fixed: on a sticky board much larger than its stickers, the scrollbars no longer flicker on and off at some window sizes, and the board no longer adds a sticker-sized empty margin past the last sticker, so it only scrolls when stickers are actually out of view.",
+    "ko": "수정: 스티커보다 훨씬 넓은 스티커 보드에서 창 크기에 따라 스크롤바가 깜빡이며 나타났다 사라지던 문제를 고쳤습니다. 또 마지막 스티커 뒤에 스티커 하나 크기의 빈 여백을 더 두지 않아, 스티커가 실제로 화면 밖에 있을 때만 스크롤됩니다."
+  },
+  {
     "version": "0.94.3",
     "date": "2026-12-06",
     "en": "Fixed: moving a note (or a group) to the Trash from a window whose note had been taken over by another window no longer trashes it under that window's editor; the other window hands the note over first, so its unsaved text is not turned into a duplicate note. A window that only writes into a note it does not edit no longer answers take-over requests for it, and a take over that has to wait twice no longer reports a failure.",

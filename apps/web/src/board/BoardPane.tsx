@@ -62,8 +62,6 @@ import { isMac } from "../commands/platform";
 import { GROUP_SHORTCUT, UNGROUP_SHORTCUT } from "./commands";
 import { expandSelection, groupOf } from "./groups";
 import {
-  CARD_H,
-  CARD_W,
   DRAG_THRESHOLD,
   GAP,
   clampDelta,
@@ -557,8 +555,10 @@ export function BoardPane() {
     right = Math.max(right, b.x + b.w);
     bottom = Math.max(bottom, b.y + b.h);
   }
-  const planeW = Math.max((area?.width ?? 0) / zoom, right + CARD_W + GAP);
-  const planeH = Math.max((area?.height ?? 0) / zoom, bottom + CARD_H + GAP);
+  // The stickers' extent plus a small margin. Filling the visible area is left to CSS (min 100%): sizing the plane
+  // from the measured client size fed back into the scrollbars and made them flicker.
+  const planeW = right + GAP;
+  const planeH = bottom + GAP;
 
   const frames = Object.entries(groups).flatMap(([g, ids]) => {
     const bs = ids.filter((id) => boxes.has(id)).map((id) => boxes.get(id)!);
@@ -1226,7 +1226,11 @@ export function BoardPane() {
             class="board-plane"
             ref={plane}
             data-testid="board-plane"
-            style={{ width: `${planeW}px`, height: `${planeH}px`, transform: `scale(${zoom})` }}
+            style={{
+              width: `calc(100% / ${zoom})`,
+              height: `calc(100% / ${zoom})`,
+              transform: `scale(${zoom})`,
+            }}
             onPointerDown={onPlaneDown}
             onPointerMove={onPlaneMove}
             onPointerUp={onPlaneUp}
@@ -1253,8 +1257,8 @@ export function BoardPane() {
             ))}
             <svg
               class="board-edges"
-              width={planeW}
-              height={planeH}
+              width="100%"
+              height="100%"
               aria-hidden={edges.length === 0 && !linking ? "true" : undefined}
             >
               <defs>
