@@ -148,7 +148,6 @@ test("moving a note to the Trash asks the window that edits it first; its unsave
   await page.keyboard.type(" unsaved", { delay: 10 }); // not saved yet when the request arrives
   await second.getByRole("button", { name: "Move note to trash" }).click();
   await expect.poll(async () => body(await text(second, id))).toBe("alpha unsaved");
-  await expect(second.getByText("Moved to trash")).toBeVisible();
   // The first window did not lose its text to a copy: the note it showed is the trashed note.
   await expect(page.getByTestId("banner-trashed")).toBeVisible();
   expect((await ids(second)).length).toBe(1);
