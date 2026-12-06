@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.86.0",
+    "date": "2026-12-06",
+    "en": "Desktop app: trashing and restoring a note you just edited no longer creates extra \"Recovered\" copies, and Export note / Export all now use the system save dialog.",
+    "ko": "데스크톱 앱: 방금 편집한 노트를 휴지통에 넣었다가 복원해도 \"Recovered\" 사본이 더 생기지 않으며, 노트 내보내기와 전체 내보내기는 시스템 저장 대화상자를 사용합니다."
+  },
+  {
     "version": "0.85.0",
     "date": "2026-12-06",
     "en": "Desktop note windows show whether they are kept on top after a reload, with a matching hint. Attachments of a deleted profile are no longer reported as removed when they could not be deleted, and long profile names are shortened without breaking special characters in export file names.",
