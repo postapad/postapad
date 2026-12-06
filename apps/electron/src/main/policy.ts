@@ -107,9 +107,9 @@ export function shouldCancelRequest(req: {
   }
 }
 
-/** Downloads: only blob:app://postapad/... or data: URLs. */
-export function isDownloadAllowed(url: string): boolean {
-  if (url.startsWith("data:")) return true;
+/** Downloads: blob:app://postapad/... URLs, or data: URLs started by a page of the app origin. */
+export function isDownloadAllowed(url: string, initiatorUrl = ""): boolean {
+  if (url.startsWith("data:")) return isAppOrigin(initiatorUrl);
   return url.startsWith("blob:") && isAppOrigin(url.slice("blob:".length));
 }
 

@@ -31,6 +31,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: cargo build --release --locked -p postapad-cli
+      # The Windows Rust tests (vault paths, sidecar) and the sidecar client tests against the release binary.
+      - run: cargo test --release --locked -p postapad-vault -p postapad-sidecar -p postapad-cli
+      - run: node scripts/vitest.mjs run packages/sidecar-client/test
+        env:
+          POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad.exe
       # Every Rust crate in the sidecar binary must have a licence notice (shipped with the installer).
       - run: node scripts/rust-notices.mjs --check
       # The end-to-end build has the test hook compiled in (inert unless a test switches it on); the installer step rebuilds the web app without it.
@@ -43,6 +48,8 @@ jobs:
         env:
           POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad.exe
       - run: npm run dist:win -w @postapad/electron
+      # Read the fuses back from the packaged executable.
+      - run: node scripts/check-fuses.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: postapad-windows-installer

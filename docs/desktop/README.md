@@ -12,7 +12,8 @@ below). The installer is per-user: it needs no administrator rights.
    from the newest release.
 2. Run it. Windows SmartScreen may say "Windows protected your PC" because the file is unsigned. Choose
    **More info**, then **Run anyway**.
-3. Pick an install folder if you want another one and finish the wizard. Postapad appears in the Start menu.
+3. Finish the wizard. Postapad installs for your user account only (no administrator rights needed, and the install
+   folder is fixed) and appears in the Start menu.
 
 If you would rather not run an unsigned installer, use the web app at <https://postapad.isaack.dev> instead; it works
 in the same way, with notes stored in the browser.

@@ -1,6 +1,6 @@
 # Releasing
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
 Postapad has independent version numbers per component. Today those are
 `apps/web` (the web app) and `packages/core` (the shared core library).
@@ -52,9 +52,30 @@ the same rules as a vitest suite (`scripts/check-release-notes.test.ts`).
   release (project rule). Agents never create or push release tags or GitHub
   Releases on their own.
 - Web app tag: `web-v<version>`, which must equal `apps/web/package.json`.
-- Electron shell tag (when the shell exists): `v<version>`, without a prefix.
-  Only this tag creates a GitHub Release.
+- Electron shell tag: `v<version>`, without a prefix, equal to
+  `apps/electron/package.json`. Only this tag creates a GitHub Release (see below).
 - Package tags: `<name>-v<version>`.
+
+## Desktop release (Windows installer)
+
+1. Bump `apps/electron/package.json` (and the lockfile entry) and add the user-facing
+   entry to `apps/electron/release-notes.json`; `npm run check:release-notes` must pass.
+2. Land the change on `main` and wait until CI is green on that commit.
+3. The maintainer tags that commit `v<version>` and pushes the tag.
+4. The `Release shell` workflow checks that the tag equals the shell version and that the
+   tagged commit is on `main`, runs the desktop checks (unit tests, Electron e2e), builds
+   the unsigned installer, waits for approval of the `shell-release` environment, and
+   creates a **draft** GitHub Release with `Postapad-Setup-<version>.exe`,
+   `SHA256SUMS.txt` and English and Korean notes (including the SmartScreen hint).
+5. The maintainer downloads the installer from the draft, checks it, and publishes the
+   Release by hand. The in-app update check ignores drafts.
+
+Dry run: start `Release shell` from the Actions tab (workflow_dispatch). It builds and
+tests everything and keeps the installer as a workflow artifact (14 days), but creates
+no Release.
+
+One-time setup by the maintainer: in the repository settings create the environment
+`shell-release` with the maintainer as a required reviewer (limit it to `v*` tags).
 
 ## Build rule
 
