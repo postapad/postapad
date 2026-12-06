@@ -532,3 +532,48 @@ body {
   color: var(--text-muted, inherit);
   font-size: var(--fs-xs);
 }
+
+/* Sidebar buttons and tabs never wrap their label; a row that is too narrow wraps to the next line instead of
+   squeezing its buttons. Korean breaks between any two syllables, so app chrome (not note content) keeps words whole. */
+.view-tab,
+.views-nav .view-tab {
+  flex: none;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.sidebar-views,
+.views-nav {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.sidebar-views .view-tab {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.view-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.view-count {
+  flex: none;
+  margin-left: 0.3em;
+}
+:lang(ko)
+  :is(
+    .sidebar,
+    .menubar-wrap,
+    .menu-pop,
+    .dialog,
+    .btn,
+    .view-tab,
+    .empty-state,
+    .toast,
+    .palette
+  ) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

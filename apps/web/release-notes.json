@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.95.2",
+    "date": "2026-12-06",
+    "en": "Sidebar buttons no longer break Korean labels into single syllables when the sidebar is narrow; they stay on one line and the row wraps instead.",
+    "ko": "사이드바가 좁아져도 버튼의 한글 라벨이 한 글자씩 끊어지지 않습니다. 버튼은 한 줄을 유지하고, 공간이 부족하면 줄이 바뀝니다."
+  },
+  {
     "version": "0.95.1",
     "date": "2026-12-06",
     "en": "The Cubical style now has its own look: the note area is a raised sheet on a grey frame, with rounded menus, buttons, inputs, dialogs and tabs and soft shadows. Classic is unchanged.",

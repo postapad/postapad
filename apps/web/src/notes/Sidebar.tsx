@@ -645,7 +645,8 @@ export function Sidebar() {
               aria-pressed={st.view === v}
               onClick={() => setView(v)}
             >
-              {viewLabel(v)} <span class="view-count">{counts[v]}</span>
+              <span class="view-label">{viewLabel(v)}</span>{" "}
+              <span class="view-count">{counts[v]}</span>
             </button>
           ))}
         </div>
