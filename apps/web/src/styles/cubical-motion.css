@@ -97,6 +97,53 @@
       transform: none;
     }
   }
+  @keyframes cubical-panel-in {
+    from {
+      opacity: 0.4;
+      transform: translateX(28px);
+      box-shadow:
+        inset 2px 0 0 var(--glass-edge-top),
+        -14px 0 28px -14px rgb(0 0 0 / 0.25);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes cubical-expand {
+    from {
+      clip-path: inset(0 0 0 52%);
+      opacity: 0.6;
+    }
+    to {
+      clip-path: inset(0);
+      opacity: 1;
+    }
+  }
+  @keyframes cubical-spin-a {
+    from {
+      transform: rotate(-90deg) scale(0.7);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes cubical-spin-b {
+    from {
+      transform: rotate(90deg) scale(0.7);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes cubical-pulse {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-text) 55%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 10px transparent;
+    }
+  }
   @keyframes cubical-stagger {
     from {
       opacity: 0;
@@ -165,7 +212,7 @@
   }
 
   /* Content switches: a view or the board replaces the note with a short rise; the editor rises when it returns. */
-  :root[data-style="cubical"] .views-pane:not(.views-pane--side),
+  :root[data-style="cubical"] .views-pane--side,
   :root[data-style="cubical"] .board-pane,
   :root[data-style="cubical"] .editor-wrap {
     animation: cubical-rise 220ms var(--ease-soft);
@@ -371,5 +418,58 @@
       color 150ms ease-out,
       border-color 150ms ease-out,
       box-shadow 150ms ease-out;
+  }
+
+  /* Views side panel: slides in from the right with a bright glass edge; Expand reveals leftwards over the main
+     pane (clip only, content is never scaled); Collapse slides the panel back in. State changes are immediate. */
+  :root[data-style="cubical"] .views-pane.views-pane--panel {
+    animation: cubical-panel-in 300ms var(--ease-spring);
+    box-shadow: inset 1px 0 0 var(--glass-highlight);
+  }
+  :root[data-style="cubical"] .views-pane.views-pane--full {
+    animation: cubical-expand 280ms var(--ease-soft);
+  }
+  :root[data-style="cubical"] .views-splitter {
+    transition:
+      background-color 150ms ease-out,
+      box-shadow 200ms ease-out;
+  }
+  :root[data-style="cubical"] .views-splitter:is(:hover, :focus-visible, :active) {
+    box-shadow: 0 0 10px 2px color-mix(in srgb, var(--focus) 45%, transparent);
+  }
+  :root[data-style="cubical"] .views-btn[data-testid="views-collapse"] > span[aria-hidden="true"] {
+    display: inline-block;
+    animation: cubical-spin-a 300ms var(--ease-spring);
+  }
+  :root[data-style="cubical"] .views-btn[data-testid="views-expand"] > span[aria-hidden="true"] {
+    display: inline-block;
+    animation: cubical-spin-b 300ms var(--ease-spring);
+  }
+
+  /* Settings: sections settle in one after another. */
+  :root[data-style="cubical"] .settings-dialog section {
+    animation: cubical-stagger 220ms var(--ease-soft) backwards;
+  }
+  :root[data-style="cubical"] .settings-dialog section:nth-of-type(2) {
+    animation-delay: 40ms;
+  }
+  :root[data-style="cubical"] .settings-dialog section:nth-of-type(3) {
+    animation-delay: 80ms;
+  }
+  :root[data-style="cubical"] .settings-dialog section:nth-of-type(4) {
+    animation-delay: 120ms;
+  }
+
+  /* A new update badge pulses once; the profile chip eases on hover. */
+  :root[data-style="cubical"] .update-badge {
+    animation: cubical-pulse 900ms ease-out 1 backwards;
+  }
+  :root[data-style="cubical"] .profile-chip {
+    transition:
+      background-color 150ms ease-out,
+      transform 160ms var(--ease-spring);
+  }
+  :root[data-style="cubical"] .profile-chip:active {
+    transform: scale(0.97);
   }
 }
