@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.94.0",
+    "date": "2026-12-06",
+    "en": "Reveal in Explorer is also in a note's right-click menu (desktop app), and an exported archive is checked against the command line verifier in the test suite.",
+    "ko": "탐색기에서 보기가 노트의 오른쪽 클릭 메뉴에도 추가되었습니다(데스크톱 앱). 내보낸 압축 파일이 명령줄 검증 도구를 통과하는지 테스트로 확인합니다."
+  },
+  {
     "version": "0.93.2",
     "date": "2026-12-06",
     "en": "Taking over editing is safer. A window hands a note over only once its text is stored: if it cannot save (storage error, conflict), it keeps the note and you get the notice with Retry. If the other window is still saving after the wait, it keeps editing and comes to the front. A Korean (IME) syllable being typed is finished before the hand-over. Switching notes quickly or closing a window while taking over no longer leaves a note stuck as \"being edited in another window\". Unsaved text of every window is kept separately and recovered only after that window is gone, so two windows never overwrite each other's safety copy. Restoring a version from History and adding or removing links on the board are refused, with a notice, while another window edits that note.",

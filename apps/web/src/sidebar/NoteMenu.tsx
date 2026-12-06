@@ -6,6 +6,8 @@ import { t, useLang } from "../i18n";
 import { boardAvailable } from "../board/device";
 import { addToBoard, positionStore, removeFromBoard } from "../board/store";
 import { canWrite, moveNote } from "../notes/store";
+import { getPlatform } from "../platform";
+import { revealNote, revealTitle } from "../desktop/reveal";
 import { openNoteInWindow } from "../windows/commands";
 import { windowsAvailable } from "../windows/registry";
 import { requestMoveNote } from "./moveNote";
@@ -13,7 +15,7 @@ import { onNoteMenuRequest, type NoteMenuRequest } from "./noteMenuRequest";
 import "./sidebar.css";
 
 const MENU_WIDTH = 220;
-const MENU_HEIGHT = 170;
+const MENU_HEIGHT = 210;
 
 export function NoteMenu() {
   useLang();
@@ -41,6 +43,7 @@ export function NoteMenu() {
     req.opener?.focus();
   };
   // [test id, label, action, shown, needs a writable note]
+  const desktop = getPlatform().desktop;
   const onBoard = positionStore().has(req.id);
   const items: [string, string, () => void, boolean, boolean][] = [
     [
@@ -81,6 +84,18 @@ export function NoteMenu() {
       windowsAvailable() && !req.readOnly,
       false,
     ],
+    // Desktop only: the page sends the note id, the shell resolves the file.
+    ...(desktop
+      ? ([
+          [
+            "note-menu-reveal",
+            revealTitle(desktop),
+            () => void revealNote(desktop, req.id),
+            true,
+            false,
+          ],
+        ] as [string, string, () => void, boolean, boolean][])
+      : []),
   ];
   return (
     <div

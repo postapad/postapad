@@ -28,9 +28,13 @@ function rig(
   boundary: BackendBoundary;
   changed: (VaultRef | null)[];
   errors: string[];
+  shown: string[];
+  opened: string[];
 } {
   const changed: (VaultRef | null)[] = [];
   const errors: string[] = [];
+  const shown: string[] = [];
+  const opened: string[] = [];
   let n = 0;
   const base = tmp();
   const boundary = createBoundary({
@@ -38,8 +42,13 @@ function rig(
       frame: () => undefined,
       chooseFolder: () => Promise.resolve(null),
       showError: (_w, m) => errors.push(m),
-      showItemInFolder: () => undefined,
-      openPath: () => Promise.resolve(),
+      showItemInFolder: (p) => {
+        shown.push(p);
+      },
+      openPath: (p) => {
+        opened.push(p);
+        return Promise.resolve();
+      },
       vaultChanged: (ref) => changed.push(ref),
       fatal: () => undefined,
       opening: () => undefined,
@@ -74,7 +83,7 @@ function rig(
       );
     },
   });
-  return { boundary, changed, errors };
+  return { boundary, changed, errors, shown, opened };
 }
 
 describe("boundary start-up and vault switches", () => {
@@ -110,5 +119,54 @@ describe("boundary start-up and vault switches", () => {
     expect(Date.now() - t0).toBeLessThan(2000);
     expect((await starting).state).toBe("failed");
     expect(r.errors).toEqual([]);
+  });
+});
+
+describe("revealing a note or the vault in the file manager", () => {
+  const ULID = "01JFD3R0000000000000000002";
+
+  it("resolves the note through the sidecar and shows its file inside the vault", async () => {
+    const r = rig([{}]);
+    const folder = tmp();
+    await r.boundary.startup(folder);
+    await r.boundary.vault.reveal(ULID);
+    expect(r.shown).toEqual([join(folder, "a", "b.md")]);
+    expect(r.opened).toEqual([]);
+    await r.boundary.shutdown();
+  });
+
+  it("opens the vault folder itself when no note is named", async () => {
+    const r = rig([{}]);
+    const folder = tmp();
+    await r.boundary.startup(folder);
+    await r.boundary.vault.reveal(undefined);
+    expect(r.opened).toEqual([folder]);
+    expect(r.shown).toEqual([]);
+    await r.boundary.shutdown();
+  });
+
+  it("refuses a note id the vault does not know", async () => {
+    const r = rig([{}]);
+    await r.boundary.startup(tmp());
+    await expect(r.boundary.vault.reveal("00000000000000000000000000")).rejects.toThrow();
+    expect(r.shown).toEqual([]);
+    await r.boundary.shutdown();
+  });
+
+  it("refuses a path that would leave the vault", async () => {
+    for (const path of ["../outside.md", "a/../../outside.md"]) {
+      const r = rig([{ FAKE_LOCATE_PATH: path }]);
+      await r.boundary.startup(tmp());
+      await expect(r.boundary.vault.reveal(ULID)).rejects.toThrow("outside-vault");
+      expect(r.shown).toEqual([]);
+      await r.boundary.shutdown();
+    }
+  });
+
+  it("does nothing while no vault is open", async () => {
+    const r = rig([]);
+    await r.boundary.vault.reveal(ULID);
+    expect(r.shown).toEqual([]);
+    expect(r.opened).toEqual([]);
   });
 });

@@ -30,7 +30,7 @@ alone.
 
 Folders that are unsafe to use as a vault (a whole drive, your home folder itself, Windows or Program Files folders)
 are refused. File menu > **Open vault folder…** and **Switch vault** change the vault; **Reveal in Explorer** shows
-the open note's file; **Check vault…** reads every note file and lists anything that looks wrong (it never changes
+the open note's file (also in a note's right-click menu); **Check vault…** reads every note file and lists anything that looks wrong (it never changes
 your files).
 
 ## What is stored where

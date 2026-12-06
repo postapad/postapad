@@ -16,6 +16,7 @@ export default {
             "packages/sidecar-client/test/conformance.test.ts",
             "packages/sidecar-client/test/sessions.test.ts",
             "packages/sidecar-client/test/sidecar-only.test.ts",
+            "apps/web/test/export-verify.test.ts",
           ]
         : []),
     ],

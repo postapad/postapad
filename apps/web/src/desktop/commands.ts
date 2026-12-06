@@ -2,10 +2,10 @@ import { registerCommand, registerMenuItems } from "../commands/registry";
 import { MENU } from "../commands/builtin";
 import { t } from "../i18n";
 import { selectedId } from "../notes";
-import { showToast } from "../shell/toast";
 import type { DesktopApi } from "../platform";
 import { setVaultDialogOpen } from "./dialog-state";
 import { WINDOW_MENU } from "../windows/commands";
+import { revealNote, revealTitle } from "./reveal";
 import { runVaultCheck } from "./check-vault";
 import { changeVault } from "./vaults";
 import { openLicenses } from "./licenses-state";
@@ -21,27 +21,8 @@ export function registerDesktopCommands(api: DesktopApi): void {
   });
   registerCommand({
     id: "file.reveal",
-    title: () =>
-      api.os === "windows"
-        ? t("cmd.file.revealExplorer", "Reveal in Explorer")
-        : t("cmd.file.revealFiles", "Reveal in file manager"),
-    run: async () => {
-      const id = selectedId();
-      try {
-        await api.vault.reveal(id ?? undefined);
-      } catch (err) {
-        console.warn("could not reveal the file", err);
-        if (id !== null) {
-          try {
-            await api.vault.reveal();
-            return;
-          } catch {
-            /* reported below */
-          }
-        }
-        showToast(t("desktop.revealFailed", "The folder could not be shown."), undefined, 4000);
-      }
-    },
+    title: () => revealTitle(api),
+    run: () => revealNote(api, selectedId()),
   });
   registerCommand({
     id: "file.switchVault",

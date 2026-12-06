@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readZip } from "../../web/src/io/zip";
 import {
+  allMd,
   edSet,
   edValue,
   editor,
@@ -175,4 +176,83 @@ test("saved edit, trash and restore leaves exactly one note", async ({ desktop: 
   await d.page.getByRole("button", { name: "Restore note from trash" }).click();
   await d.page.getByTestId("view-notes").click();
   await expect(d.page.getByTestId("note-row")).toHaveCount(1);
+});
+
+test("Reveal in Explorer: the page sends a note id and the shell shows the real file, only inside the vault", async ({
+  desktop: d,
+}) => {
+  // Stand-ins for the two shell calls; the paths they receive are what the user's file manager would get.
+  await d.app.evaluate(({ shell }) => {
+    const g = globalThis as unknown as { __shown: string[]; __openedPaths: string[] };
+    g.__shown = [];
+    g.__openedPaths = [];
+    (shell as unknown as { showItemInFolder: unknown }).showItemInFolder = (p: string) => {
+      g.__shown.push(p);
+    };
+    (shell as unknown as { openPath: unknown }).openPath = (p: string) => {
+      g.__openedPaths.push(p);
+      return Promise.resolve("");
+    };
+  });
+  const shown = () =>
+    d.app.evaluate(() => (globalThis as unknown as { __shown: string[] }).__shown);
+  const openedPaths = () =>
+    d.app.evaluate(() => (globalThis as unknown as { __openedPaths: string[] }).__openedPaths);
+  const same = (a: string | undefined, b: string) =>
+    (a ?? "").replaceAll("\\", "/").toLowerCase() === b.replaceAll("\\", "/").toLowerCase();
+
+  const id = await newNote(d, "# Reveal me\n");
+  await expect.poll(() => allMd(d.vault)).toHaveLength(1);
+  const file = join(d.vault, allMd(d.vault)[0]!);
+
+  // Note context menu.
+  await d.page.getByTestId("note-row").first().click({ button: "right" });
+  await d.page.getByTestId("note-menu-reveal").click();
+  await expect.poll(async () => (await shown()).length).toBe(1);
+  expect(same((await shown())[0], file)).toBe(true);
+
+  // File menu, with that note selected.
+  await d.page.getByTestId("note-row").first().locator(".note-open").click();
+  await menu(d.page, /Reveal in/);
+  await expect.poll(async () => (await shown()).length).toBe(2);
+  expect(same((await shown())[1], file)).toBe(true);
+
+  // The vault folder itself.
+  await d.page.evaluate(() =>
+    (
+      globalThis as unknown as { postapadDesktop: { vault: { reveal(): Promise<void> } } }
+    ).postapadDesktop.vault.reveal(),
+  );
+  expect(same((await openedPaths())[0], d.vault)).toBe(true);
+
+  // Anything that is not a note id of this vault is refused; nothing is shown.
+  const refused = await d.page.evaluate(async (known) => {
+    const api = (
+      globalThis as unknown as {
+        postapadDesktop: { vault: { reveal(id?: string): Promise<void> } };
+      }
+    ).postapadDesktop;
+    const out: boolean[] = [];
+    for (const bad of [
+      "../../Windows/win.ini",
+      "C:\\Windows\\win.ini",
+      "00000000000000000000000000",
+    ]) {
+      out.push(
+        await api.vault.reveal(bad).then(
+          () => false,
+          () => true,
+        ),
+      );
+    }
+    out.push(
+      await api.vault.reveal(known).then(
+        () => true,
+        () => false,
+      ),
+    );
+    return out;
+  }, id);
+  expect(refused).toEqual([true, true, true, true]);
+  expect(await shown()).toHaveLength(3); // only the last, valid request reached the shell
 });
