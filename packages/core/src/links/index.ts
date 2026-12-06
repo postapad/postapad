@@ -29,3 +29,4 @@ export {
   type FlattenVault,
   type SkippedEmbed,
 } from "./flatten";
+export { noteOutline, type OutlineItem } from "./outline";

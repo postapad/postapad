@@ -774,5 +774,13 @@
   "link.noNote": "“{title}” 노트가 아직 없습니다.",
   "link.createNote": "노트 만들기",
   "link.createFailed": "노트를 만들 수 없습니다.",
-  "link.complete.create": "노트 “{title}” 만들기"
+  "link.complete.create": "노트 “{title}” 만들기",
+  "cmd.view.outline": "개요 보기",
+  "outline.title": "개요",
+  "outline.noNote": "노트를 열면 제목 목록이 보입니다.",
+  "outline.code": "코드 노트에는 제목이 없습니다.",
+  "outline.empty": "이 노트에는 제목이 없습니다.",
+  "outline.copyLink": "제목 링크 복사",
+  "outline.copied": "제목 링크를 복사했습니다.",
+  "outline.copyFailed": "링크를 복사할 수 없습니다."
 }

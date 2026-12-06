@@ -8,6 +8,7 @@ import { ViewsPane } from "../views";
 import { DatePicker } from "../dates";
 import { BoardPane } from "../board";
 import { BacklinksPanel } from "../panels/backlinks";
+import { OutlinePanel } from "../panels/outline";
 import { PropertiesPanel } from "../properties";
 import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
@@ -105,6 +106,7 @@ export function Shell() {
           <BoardPane />
         </main>
         <PropertiesPanel />
+        <OutlinePanel />
         <BacklinksPanel />
       </div>
       <ShortcutDialog />

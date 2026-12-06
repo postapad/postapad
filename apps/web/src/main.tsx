@@ -21,6 +21,7 @@ import { startSession } from "./notes/session";
 import { registerViewCommands } from "./views";
 import { registerDateCommands } from "./dates";
 import { registerBacklinksCommands } from "./panels/backlinks";
+import { registerOutlineCommands } from "./panels/outline";
 import { registerPropertiesCommands } from "./properties";
 import { registerBoardCommands } from "./board";
 import { registerLabelCommands } from "./labels";
@@ -66,6 +67,7 @@ if (isViewerSearch(window.location.search)) {
     registerRevisionCommands();
     registerViewCommands();
     registerBacklinksCommands();
+    registerOutlineCommands();
     registerPropertiesCommands();
     registerBoardCommands();
     registerIoCommands();

@@ -104,3 +104,90 @@ test.describe("red links", () => {
     await expect(current(page)).toContainText("Dee");
   });
 });
+
+const selection = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __postapadEditor: Editor }).__postapadEditor.getSelection(),
+  );
+
+test.describe("outline panel", () => {
+  const body = [
+    "# 회의록",
+    "",
+    "intro",
+    "",
+    "## Agenda",
+    "",
+    "```",
+    "# not a heading",
+    "```",
+    "",
+    "Setext title",
+    "------------",
+    "",
+    "### Deep *one*",
+    "",
+  ].join("\n");
+
+  async function showOutline(page: Page) {
+    await page.getByRole("menuitem", { name: "View", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Show outline" }).click();
+    await expect(page.getByTestId("outline-panel")).toBeVisible();
+  }
+
+  for (const mode of ["markdown", "formatted", "full"] as const) {
+    test(`lists the headings and a click lands on the heading in ${mode} mode`, async ({
+      page,
+    }) => {
+      await newNote(page, body);
+      await page.getByTestId(`mode-${mode}`).click();
+      await showOutline(page);
+      const items = page.getByTestId("outline-item");
+      await expect(items).toHaveText(["회의록", "Agenda", "Setext title", "Deep one"]);
+      await expect(page.getByTestId("outline-count")).toHaveText("4");
+      // The caret is above every heading but the first one it is on: the first heading is the current one.
+      for (const [i, offset] of [
+        [1, body.indexOf("## Agenda")],
+        [2, body.indexOf("Setext title")],
+        [3, body.indexOf("### Deep")],
+        [0, 0],
+      ] as const) {
+        await items.nth(i).click();
+        await expect.poll(async () => (await selection(page)).from).toBe(offset);
+        await expect(items.nth(i)).toHaveAttribute("aria-current", "location");
+      }
+    });
+  }
+
+  test("follows the caret and the text, and hides for a note without headings", async ({
+    page,
+  }) => {
+    await newNote(page, "# One\n\ntext\n\n## Two\n");
+    await showOutline(page);
+    const items = page.getByTestId("outline-item");
+    await expect(items).toHaveCount(2);
+    await content(page).click();
+    await page.keyboard.press("Control+End");
+    await expect(items.nth(1)).toHaveAttribute("aria-current", "location");
+    await page.keyboard.press("Control+Home");
+    await expect(items.nth(0)).toHaveAttribute("aria-current", "location");
+    // Typing a new heading adds a row without the editor losing focus.
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type("\n### Three");
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(2)).toHaveText("Three");
+    await expect(content(page)).toBeFocused();
+    await newNote(page, "plain text only\n");
+    await expect(page.getByTestId("outline-empty")).toBeVisible();
+  });
+
+  test("copies a link to the heading", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const id = await newNote(page, "# Alpha & Omega\n");
+    await showOutline(page);
+    await page.getByTestId("outline-copy").click();
+    await expect(page.getByTestId("toast")).toContainText("Link to the heading copied.");
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    expect(clip).toBe(`[[${id}#Alpha & Omega|Alpha & Omega]]`);
+  });
+});

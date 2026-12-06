@@ -1,0 +1,113 @@
+/* Outline panel: a column at the right of the editor. Colours from design tokens. */
+.outline-panel {
+  flex: none;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.outline-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.outline-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.outline-count {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.outline-empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+}
+.outline-list {
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+}
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.outline-row[data-indent="1"] {
+  padding-left: 12px;
+}
+.outline-row[data-indent="2"] {
+  padding-left: 24px;
+}
+.outline-row[data-indent="3"] {
+  padding-left: 36px;
+}
+.outline-row[data-indent="4"] {
+  padding-left: 48px;
+}
+.outline-row[data-indent="5"] {
+  padding-left: 60px;
+}
+.outline-item {
+  flex: 1;
+  min-width: 0;
+  padding: 3px var(--space-2);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.outline-item[data-level="1"] {
+  font-weight: 600;
+}
+.outline-item:hover,
+.outline-item:focus-visible {
+  background: var(--hover);
+}
+.outline-item[aria-current="location"] {
+  background: var(--accent-soft, var(--hover));
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.outline-copy {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  opacity: 0;
+}
+.outline-row:hover .outline-copy,
+.outline-row:focus-within .outline-copy {
+  opacity: 1;
+}
+.outline-copy:hover,
+.outline-copy:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+@media (hover: none) {
+  .outline-copy {
+    opacity: 1;
+  }
+}

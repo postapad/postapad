@@ -17,6 +17,13 @@ let active: EditorAdapter | null = null;
 export function setActiveEditor(ed: EditorAdapter | null): void {
   active = ed;
   ed?.setLabelDefs(getLabelDefs());
+  activeListeners.forEach((fn) => fn());
+}
+const activeListeners = new Set<() => void>();
+/** Called after the active editor changed (created or destroyed). Returns an unsubscribe function. */
+export function subscribeActiveEditor(fn: () => void): () => void {
+  activeListeners.add(fn);
+  return () => void activeListeners.delete(fn);
 }
 export const getActiveEditor = (): EditorAdapter | null => active;
 

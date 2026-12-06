@@ -4,11 +4,10 @@
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import { scanBody } from "../content/scan";
-import { lineTitleText } from "../content/title";
 import { firstLineEnding, splitLines, trimWhitespace } from "../format/lines";
 import { topicKey } from "../format/parse";
 import type { Ulid } from "../format/types";
-import { topLevelBlocks } from "./blocks";
+import { headingTitleText, topLevelBlocks } from "./blocks";
 import { findLinks } from "./find";
 
 /** Deepest level of embeds that is expanded: an embed in the note itself has depth 1. */
@@ -96,18 +95,9 @@ export function noteSection(body: string, anchor: string): string | null {
   const lines = scanBody(body);
   const { headings } = topLevelBlocks(lines);
   const want = topicKey(anchor);
-  const titleOf = (h: (typeof headings)[number]): string => {
-    const parts: string[] = [];
-    const last = h.setext ? h.last - 1 : h.last;
-    for (let i = h.line; i <= last; i++) {
-      const t = lineTitleText(lines[i]!);
-      if (t !== "") parts.push(t);
-    }
-    return parts.join(" ");
-  };
   for (let i = 0; i < headings.length; i++) {
     const h = headings[i]!;
-    if (topicKey(titleOf(h)) !== want) continue;
+    if (topicKey(headingTitleText(lines, h)) !== want) continue;
     let end = body.length;
     for (let j = i + 1; j < headings.length; j++) {
       if (headings[j]!.level <= h.level) {

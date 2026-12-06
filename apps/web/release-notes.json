@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.73.0",
+    "date": "2026-12-06",
+    "en": "Outline panel: View > Show outline lists the headings of the open note as a table of contents. Clicking a heading puts the caret there and scrolls to it in every editor mode, the heading the caret is under is marked, and the small [[ ]] button copies a link to that heading ([[note#heading|heading]]).",
+    "ko": "개요 패널: 보기 > 개요 보기는 열려 있는 노트의 제목을 목차로 보여 줍니다. 제목을 누르면 모든 편집 모드에서 그 위치로 이동하고, 커서가 있는 제목이 표시되며, 작은 [[ ]] 단추는 그 제목으로 가는 링크([[노트#제목|제목]])를 복사합니다."
+  },
+  {
     "version": "0.72.0",
     "date": "2026-12-06",
     "en": "Red links: a link to a note that does not exist yet is drawn as a red link. Clicking it (Ctrl/Cmd+click) offers \"Create note\", the [[ list ends with \"Create note “…”\" when no note has the typed title, and the Broken links list has a Create note button. The new note gets that title and starts in the group of the linking note; the linking note is not changed.",

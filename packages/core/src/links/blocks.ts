@@ -4,6 +4,7 @@
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import type { ScannedLine } from "../content/scan";
+import { lineTitleText } from "../content/title";
 
 const QUOTE_LINE = /^ {0,3}>/;
 const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/;
@@ -114,4 +115,18 @@ export function topLevelBlocks(lines: readonly ScannedLine[]): {
     }
   }
   return { paragraph, headings };
+}
+
+/**
+ * The text of a heading as links and the outline name it: the inline markup removed, a setext heading's lines
+ * joined by one space. This is the one rule for matching a heading anchor (FORMAT.md §6.3.4, §6.6).
+ */
+export function headingTitleText(lines: readonly ScannedLine[], h: TopHeading): string {
+  const parts: string[] = [];
+  const last = h.setext ? h.last - 1 : h.last;
+  for (let i = h.line; i <= last; i++) {
+    const t = lineTitleText(lines[i]!);
+    if (t !== "") parts.push(t);
+  }
+  return parts.join(" ");
 }
