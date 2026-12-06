@@ -17,6 +17,7 @@ mod attachment_tests;
 mod fsops;
 mod revisions;
 mod scan;
+mod scan_index;
 #[cfg(test)]
 mod tests;
 

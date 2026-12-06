@@ -323,11 +323,13 @@ Sidecar durability guarantee: a crash at any instant leaves every note file with
     trash/attachments/<NOTE-ID>/<name> trashed attachments
     revisions/<NOTE-ID>/index.json     revision list and pruning records (11.9)
     revisions/<NOTE-ID>/<seq>.md       revision texts
+    scan-index.json                    cache of the last scan (below); safe to delete
     recovered/<time>/                  leftovers found at open (11.6); never deleted by the app
 ```
 
 - Scanning skips `.postapad/`, `attachments/` at the root, every folder whose name starts with `.`, and every symbolic link or junction (section 12). Files that are not `.md` are ignored and never modified.
 - Everything under `.postapad/` except `labels.json` and `vault.json` is created on demand. `.postapad/` is not a group.
+- **Scan index** (`.postapad/scan-index.json`): a cache only. Line 1 is a JSON header `{"version":1,"writtenAt":<ms>,"count":n,"check":"<fnv1a-64 hex of the body>"}`; the rest is a JSON array with one object per live note (`group`, `name`, `id`, `size`, `mtime`, `hash`, `rev`, and the parsed list fields). Notes in the trash, foreign files and duplicates are not stored. At open the sidecar stats every `.md` file and reuses an entry whose relative path, size and modification time all match; every other file is read and hashed as in a scan without an index. Entries whose `mtime` is within 2 s of `writtenAt` (or later) are never reused, because the timestamp may not have ticked between two edits. A missing file, a different `version`, a bad `check`, a wrong `count`, or any entry that does not parse discards the whole index, with the same result as no index. It is written on a background thread with the temp-file-then-rename recipe of 11.6, after open and after a reconciliation that changed the notes (at most once every 3 s); a failed write is ignored. It is not compared with the file bytes: an external edit that keeps both size and modification time (and is older than 2 s) is invisible until the file changes again, the same trust the in-memory reconciliation already places in size and timestamp. The Windows file id is not stored.
 - Device-local state (window layout, board positions, recent vaults) is not stored in the vault; it stays in the app's own storage.
 
 ### 11.2 `vault.json`

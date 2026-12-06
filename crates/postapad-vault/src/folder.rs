@@ -28,11 +28,12 @@ use crate::fsops::{
     system_time_ms, token, touch_now,
 };
 use crate::scan::{
-    Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan, scan_forced, vault_file_rev,
+    Class, Entry, Facts, Scan, facts_of, foreign_rev, note_rev, scan, scan_forced,
+    scan_with_progress, vault_file_rev,
 };
 use crate::sha256::sha256;
 use crate::watch::watched_path;
-use crate::{blobs, revisions};
+use crate::{blobs, revisions, scan_index};
 
 /// How to open a vault folder.
 #[derive(Debug, Clone, Copy, Default)]
@@ -62,6 +63,9 @@ pub struct FolderVault {
     foreign: Vec<ForeignFile>,
     groups: Vec<String>,
     _lock: Option<File>,
+    index: scan_index::Saver,
+    index_fp: u64,
+    index_saved: Option<std::time::Instant>,
 }
 
 pub(crate) struct DirItem {
@@ -173,6 +177,16 @@ impl FolderVault {
     /// Opens (and with `create`, creates) the vault folder, takes the lock, recovers leftover
     /// temporary files and scans the folder.
     pub fn open(path: &Path, options: OpenOptions) -> Result<FolderVault, OpenError> {
+        Self::open_with_progress(path, options, &mut |_, _| {})
+    }
+
+    /// Like [`FolderVault::open`], calling `progress(files_done, files_total)` while the scan
+    /// reads files (rate-limited: about every 100 ms or 1 %; the total is known from the first call).
+    pub fn open_with_progress(
+        path: &Path,
+        options: OpenOptions,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<FolderVault, OpenError> {
         if !path.is_absolute() {
             return Err(OpenError::NotAvailable);
         }
@@ -239,7 +253,11 @@ impl FolderVault {
             },
             limits: Limits::standard(),
         };
+        let prev = scan_index::load(&root);
         let mut v = FolderVault {
+            index: scan_index::Saver::new(&root),
+            index_fp: scan_index::fingerprint(&prev),
+            index_saved: None,
             root,
             info,
             naming,
@@ -249,9 +267,30 @@ impl FolderVault {
             groups: Vec::new(),
             _lock: lock,
         };
-        let s = scan(&v.root, &HashMap::new()).map_err(|_| OpenError::Io)?;
+        let s = scan_with_progress(&v.root, &prev, &HashSet::new(), progress)
+            .map_err(|_| OpenError::Io)?;
         v.adopt_scan(s);
+        v.save_index_if_changed();
         Ok(v)
+    }
+
+    /// Writes the scan index in the background when the notes differ from what was last written,
+    /// at most once every few seconds.
+    fn save_index_if_changed(&mut self) {
+        const MIN_GAP: std::time::Duration = std::time::Duration::from_secs(3);
+        if self.info.read_only {
+            return;
+        }
+        let fp = scan_index::fingerprint(&self.notes);
+        if fp == self.index_fp {
+            return;
+        }
+        if self.index_saved.is_some_and(|t| t.elapsed() < MIN_GAP) {
+            return;
+        }
+        self.index.save(&self.notes);
+        self.index_fp = fp;
+        self.index_saved = Some(std::time::Instant::now());
     }
 
     fn adopt_scan(&mut self, s: Scan) {
@@ -1445,6 +1484,20 @@ impl Vault for FolderVault {
     }
 
     fn reconcile(&mut self, ev: &mut Events, scope: ReconcileScope) -> VResult<()> {
+        let result = self.reconcile_scope(ev, scope);
+        self.save_index_if_changed();
+        result
+    }
+
+    fn snapshot(&self) -> Box<dyn VaultSnapshot> {
+        Box::new(FolderSnapshot {
+            root: self.root.clone(),
+        })
+    }
+}
+
+impl FolderVault {
+    fn reconcile_scope(&mut self, ev: &mut Events, scope: ReconcileScope) -> VResult<()> {
         match scope {
             ReconcileScope::Full => self.reconcile_full(ev),
             ReconcileScope::Paths(list) => {
@@ -1455,12 +1508,6 @@ impl Vault for FolderVault {
                 self.reconcile_forced(ev, &forced)
             }
         }
-    }
-
-    fn snapshot(&self) -> Box<dyn VaultSnapshot> {
-        Box::new(FolderSnapshot {
-            root: self.root.clone(),
-        })
     }
 }
 

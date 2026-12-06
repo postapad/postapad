@@ -267,6 +267,9 @@ fn read_one(j: &ReadJob) -> Option<ReadOut> {
     }
 }
 
+/// Files read per round, so progress can be reported between rounds.
+const READ_BATCH: usize = 512;
+
 fn read_parallel(jobs: &[ReadJob]) -> Vec<ReadOut> {
     const THREADS: usize = 32;
     if jobs.len() < 64 {
@@ -311,6 +314,42 @@ pub(crate) fn scan_forced(
     root: &Path,
     prev: &HashMap<String, Entry>,
     forced: &HashSet<String>,
+) -> VResult<Scan> {
+    scan_with_progress(root, prev, forced, &mut |_, _| {})
+}
+
+/// Reports `(files_done, files_total)` while a scan reads files. The total is the number of note
+/// files found by the stat pass and is known before the first read; files reused from the cache
+/// count as done at once. Calls are rate-limited (about every 100 ms or every 1 %), the first call
+/// carries the total with the reused count, and the last call has `done == total`.
+pub type ScanProgress<'a> = &'a mut dyn FnMut(u64, u64);
+
+struct Throttle {
+    last: std::time::Instant,
+    last_done: u64,
+    total: u64,
+}
+
+impl Throttle {
+    fn report(&mut self, done: u64, force: bool, progress: &mut dyn FnMut(u64, u64)) {
+        let step = (self.total / 100).max(1);
+        if force
+            || self.last.elapsed() >= std::time::Duration::from_millis(100)
+            || done >= self.last_done + step
+        {
+            self.last = std::time::Instant::now();
+            self.last_done = done;
+            progress(done, self.total);
+        }
+    }
+}
+
+/// Like [`scan_forced`], reporting progress through `progress`.
+pub(crate) fn scan_with_progress(
+    root: &Path,
+    prev: &HashMap<String, Entry>,
+    forced: &HashSet<String>,
+    progress: ScanProgress<'_>,
 ) -> VResult<Scan> {
     let prev_by_path: HashMap<String, &Entry> = prev.values().map(|e| (e.rel_path(), e)).collect();
     let mut notes: HashMap<String, Entry> = HashMap::new();
@@ -410,11 +449,26 @@ pub(crate) fn scan_forced(
     }
     // The reads are the cost of a cold scan (every file is opened and hashed, and the system may
     // inspect each new file), so they run on several threads.
-    for out in read_parallel(&reads) {
-        match out {
-            ReadOut::Note(e) => cands.push(Candidate { entry: *e }),
-            ReadOut::Foreign(f) => foreign.push(f),
+    let total = (cands.len() + reads.len()) as u64;
+    let mut throttle = Throttle {
+        last: std::time::Instant::now(),
+        last_done: 0,
+        total,
+    };
+    let mut done = cands.len() as u64;
+    throttle.report(done, true, progress);
+    for batch in reads.chunks(READ_BATCH) {
+        for out in read_parallel(batch) {
+            match out {
+                ReadOut::Note(e) => cands.push(Candidate { entry: *e }),
+                ReadOut::Foreign(f) => foreign.push(f),
+            }
         }
+        done += batch.len() as u64;
+        throttle.report(done, done >= total, progress);
+    }
+    if reads.is_empty() {
+        throttle.report(done, true, progress);
     }
 
     // Duplicate ids: the file already mapped wins, else the smallest path in UTF-16 order.

@@ -1296,3 +1296,171 @@ fn random_operations_never_remove_data() {
         }
     }
 }
+
+// ---- persisted scan index ----
+
+fn index_path(t: &Temp) -> PathBuf {
+    t.path().join(".postapad").join("scan-index.json")
+}
+
+/// Waits for the background index write.
+fn wait_for_index(t: &Temp) -> Vec<u8> {
+    for _ in 0..200 {
+        if let Ok(b) = fs::read(index_path(t)) {
+            return b;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    panic!("the scan index was not written");
+}
+
+fn set_mtime(path: &Path, age_secs: u64) {
+    let f = fs::OpenOptions::new().write(true).open(path).unwrap();
+    f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age_secs))
+        .unwrap();
+}
+
+fn old_note(t: &Temp, n: u32, body: &str) {
+    let p = t.path().join(format!("n{n}.md"));
+    fs::write(&p, note(n, &format!("T{n}"), body)).unwrap();
+    set_mtime(&p, 3600);
+}
+
+fn listing(v: &mut FolderVault) -> Vec<(String, String, String)> {
+    let mut l: Vec<_> = v
+        .list(ListScope::Notes)
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.id, s.rev, s.title.unwrap_or_default()))
+        .collect();
+    l.sort();
+    l
+}
+
+#[test]
+fn scan_index_is_written_and_gives_the_same_listing() {
+    let t = Temp::new();
+    for n in 1..=5 {
+        old_note(&t, n, "body");
+    }
+    let mut v = open(&t);
+    let fresh = listing(&mut v);
+    let bytes = wait_for_index(&t);
+    drop(v);
+    assert!(bytes.starts_with(b"{\"check\""), "header line first");
+    let mut v = open(&t);
+    assert_eq!(listing(&mut v), fresh);
+    // The reused entries came from the index: they decode with the same facts.
+    let loaded = crate::scan_index::decode(&bytes).unwrap();
+    assert_eq!(loaded.len(), 5);
+}
+
+#[test]
+fn a_missing_or_broken_scan_index_changes_nothing() {
+    let t = Temp::new();
+    for n in 1..=4 {
+        old_note(&t, n, "body");
+    }
+    let mut v = open(&t);
+    let fresh = listing(&mut v);
+    let good = wait_for_index(&t);
+    drop(v);
+    let broken: Vec<Vec<u8>> = vec![
+        Vec::new(),
+        b"not json".to_vec(),
+        good[..good.len() / 2].to_vec(),
+        {
+            let mut b = good.clone();
+            let i = b.len() - 20;
+            b[i] ^= 0x01;
+            b
+        },
+        String::from_utf8_lossy(&good)
+            .replacen("\"version\":1", "\"version\":99", 1)
+            .into_bytes(),
+    ];
+    for b in broken {
+        fs::write(index_path(&t), &b).unwrap();
+        let mut v = open(&t);
+        assert_eq!(listing(&mut v), fresh);
+        drop(v);
+    }
+    fs::remove_file(index_path(&t)).unwrap();
+    let mut v = open(&t);
+    assert_eq!(listing(&mut v), fresh);
+}
+
+#[test]
+fn a_stale_scan_index_never_hides_an_external_edit() {
+    let t = Temp::new();
+    old_note(&t, 1, "aaaa");
+    old_note(&t, 2, "bbbb");
+    let mut v = open(&t);
+    let before = listing(&mut v);
+    wait_for_index(&t);
+    drop(v);
+    // Same size, newer modification time.
+    let p = t.path().join("n1.md");
+    fs::write(&p, note(1, "T1", "zzzz")).unwrap();
+    set_mtime(&p, 1800);
+    let mut v = open(&t);
+    let after = listing(&mut v);
+    assert_ne!(after, before);
+    assert_eq!(v.read(&id(1)).unwrap().text, note(1, "T1", "zzzz"));
+    assert_eq!(v.read(&id(2)).unwrap().text, note(2, "T2", "bbbb"));
+}
+
+#[test]
+fn an_edit_within_two_seconds_of_the_index_write_is_not_trusted() {
+    let t = Temp::new();
+    // A note whose timestamp is "now" is inside the unreliable window when the index is written.
+    fs::write(t.path().join("n1.md"), note(1, "T1", "aaaa")).unwrap();
+    let p = t.path().join("n1.md");
+    let mtime = fs::metadata(&p).unwrap().modified().unwrap();
+    let mut v = open(&t);
+    wait_for_index(&t);
+    drop(v);
+    // Same size and the very same timestamp: only the window rule can catch this.
+    fs::write(&p, note(1, "T1", "zzzz")).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&p)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    v = open(&t);
+    assert_eq!(v.read(&id(1)).unwrap().text, note(1, "T1", "zzzz"));
+}
+
+#[test]
+fn files_added_and_removed_while_closed_are_seen_with_an_index() {
+    let t = Temp::new();
+    old_note(&t, 1, "a");
+    old_note(&t, 2, "b");
+    let mut v = open(&t);
+    wait_for_index(&t);
+    drop(v);
+    fs::remove_file(t.path().join("n2.md")).unwrap();
+    old_note(&t, 3, "c");
+    v = open(&t);
+    let ids: Vec<String> = listing(&mut v).into_iter().map(|x| x.0).collect();
+    assert_eq!(ids, vec![id(1), id(3)]);
+}
+
+#[test]
+fn open_reports_progress_with_a_known_total() {
+    let t = Temp::new();
+    for n in 1..=700 {
+        old_note(&t, n, "body");
+    }
+    let mut calls: Vec<(u64, u64)> = Vec::new();
+    let v = FolderVault::open_with_progress(t.path(), OpenOptions::default(), &mut |d, n| {
+        calls.push((d, n));
+    })
+    .unwrap();
+    drop(v);
+    assert!(calls.len() >= 2);
+    assert!(calls.iter().all(|c| c.1 == 700), "total is constant");
+    assert!(calls.windows(2).all(|w| w[0].0 <= w[1].0));
+    assert_eq!(*calls.last().unwrap(), (700, 700));
+}

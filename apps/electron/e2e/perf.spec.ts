@@ -26,13 +26,13 @@ test("10k notes in a folder vault: open, search, open note, save, external burst
   const notes = generateNotes(COUNT);
   for (const n of notes) writeFileSync(join(vault, n.name), n.text);
 
-  const launch = async (withHook: boolean) => {
+  const launch = async (withHook: boolean, dataDir = userData) => {
     const t0 = Date.now();
     const app = await electron.launch({
       args: [appDir],
       env: {
         ...(process.env as Record<string, string>),
-        POSTAPAD_USER_DATA: userData,
+        POSTAPAD_USER_DATA: dataDir,
         POSTAPAD_VAULT: vault,
       },
     });
@@ -68,6 +68,17 @@ test("10k notes in a folder vault: open, search, open note, save, external burst
     }
 
     step("3 opens done");
+    // A fresh profile on a vault the sidecar already scanned once: the app has no cache of its own, so the
+    // time is the cold open that the persisted scan index (if any) speeds up.
+    const coldWithIndex: number[] = [];
+    for (let r = 0; r < 2; r++) {
+      const fresh = mkdtempSync(join(tmpdir(), "postapad-perf-ud-"));
+      const s = await launch(false, fresh);
+      coldWithIndex.push(s.openMs);
+      await s.app.close();
+      rmSync(fresh, { recursive: true, force: true });
+    }
+    console.log(`PERF-OPENS ${JSON.stringify({ opens, coldWithIndex })}`);
     const { app, page, openMs } = await launch(true);
     cleanup.push(() => app.close());
     const t0 = Date.now();
