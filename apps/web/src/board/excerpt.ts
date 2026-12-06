@@ -14,7 +14,7 @@ export interface Run {
   href?: string;
 }
 export interface Block {
-  kind: "heading" | "text" | "item" | "task" | "quote" | "code" | "table";
+  kind: "heading" | "text" | "item" | "task" | "quote" | "code" | "table" | "embed";
   /** Heading level 1..6, or list nesting depth. */
   level: number;
   /** Bullet or number of a list item ("•", "3."). */
@@ -23,6 +23,8 @@ export interface Block {
   /** Block quote depth (0: not quoted). A quoted line keeps its own kind (heading, item...) inside the bar. */
   quote?: number;
   runs: Run[];
+  /** Kind "embed": the note embed as written (`![[ID|text]]`); `runs` holds its caption. */
+  embed?: string;
   /** Table rows (kind "table"): the first row is the header; `align` has one entry per column. */
   rows?: Run[][][];
   align?: ("left" | "center" | "right" | null)[];
@@ -40,6 +42,9 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
 const FENCE = /^\s*(```|~~~)/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+/** A note embed alone on its line (a block note embed; the editor and print draw its content). */
+const NOTE_EMBED_LINE = /^ {0,3}!\[\[\s*([0-9A-Za-z]{26})\s*(?:#[^|\]]*)?(?:\|([^\]]*))?\]\]\s*$/;
 
 /** Blocks of `body`, skipping a first heading that only repeats the title. */
 export function previewBlocks(body: string, title: string, noteTitle?: NoteTitle): Block[] {
@@ -81,6 +86,17 @@ export function previewBlocks(body: string, title: string, noteTitle?: NoteTitle
       continue;
     }
     if (line.trim() === "" || RULE.test(line) || TABLE_RULE.test(line)) continue;
+    const em = NOTE_EMBED_LINE.exec(line);
+    if (em) {
+      first = false;
+      out.push({
+        kind: "embed",
+        level: 0,
+        runs: [{ text: cut(em[2]?.trim() || em[1]!) }],
+        embed: line.trim(),
+      });
+      continue;
+    }
     const block = lineBlock(line, noteTitle);
     if (first) {
       first = false;

@@ -60,7 +60,7 @@ const blockEmbedIds = (body: string): string[] =>
 export async function loadVault(root: FlattenNote, rootBody: string): Promise<LoadedVault> {
   const notes = new Map<string, FlattenNote>();
   const deps = new Map<string, string>();
-  if (root.id !== null) notes.set(root.id.toUpperCase(), root);
+  notes.set(root.id === null ? root.key : root.id.toUpperCase(), root);
   let level: string[] = [rootBody];
   for (let depth = 0; depth < MAX_LEVELS && level.length > 0; depth++) {
     const next: string[] = [];

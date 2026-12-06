@@ -26,8 +26,18 @@ export interface NoteEmbedHost {
   rootId(): string | null;
   /** Opens a note (with the reason shown when it cannot be). */
   open(id: string, anchor: string | null): void;
-  /** Options for the shared renderer (defined labels, link states and titles). */
-  renderOptions(): RenderOptions;
+  /** Options for the shared renderer (defined labels, link states and titles); `interactive` makes items clickable. */
+  renderOptions(interactive?: boolean): RenderOptions;
+  /**
+   * Writes a checkbox or label toggle made inside a box back to the note it came from. `ordinal` is the position of
+   * the item among the items of its kind drawn in the box. Resolves to the message to show, or null on success.
+   */
+  toggle(
+    kind: "task" | "label",
+    ordinal: number,
+    content: { markdown: string; deps: ReadonlyMap<string, string> },
+    source: string,
+  ): Promise<string | null>;
   /** A click inside the drawn content (note link, outside link). */
   onAction(action: RenderAction, event: Event): void;
 }

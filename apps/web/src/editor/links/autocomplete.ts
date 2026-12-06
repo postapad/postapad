@@ -1,4 +1,4 @@
-// `[[` autocomplete: typing `[[` opens a list of note titles under the caret; the query is what follows `[[`. Enter or
+// `[[` autocomplete (also `![[` for a note embed): typing `[[` opens a list of note titles under the caret; the query is what follows `[[`. Enter or
 // Tab inserts `[[ID|title]]` (docs/FORMAT.md 6.3.3) in place of `[[query`, Esc closes the list, a click picks.
 //
 // IME rule (as everywhere in the editor): nothing opens, closes or re-ranks while a composition is active. The list
@@ -23,8 +23,10 @@ export interface NoteLinkCompleteOptions {
 }
 
 interface Popup {
-  /** Position of the opening `[[`. */
+  /** Position of the opening `[[` (of the `!` before it for a note embed). */
   from: number;
+  /** The trigger was `![[`: the pick is written as a note embed `![[ID|title]]`. */
+  embed: boolean;
   query: string;
   items: readonly LinkChoice[];
   active: number;
@@ -37,7 +39,9 @@ const NOT_LINK = new Set(["InlineCode", "FencedCode", "CodeBlock", "HTMLBlock", 
 const LIST_ID = "postapad-link-complete";
 
 /** The `[[query` that ends at the caret, or null (escaped, inside code, a `]`, `|` or `#` already typed). */
-export function findTrigger(state: EditorState): { from: number; query: string } | null {
+export function findTrigger(
+  state: EditorState,
+): { from: number; query: string; embed: boolean } | null {
   const head = state.selection.main.head;
   const line = state.doc.lineAt(head);
   const before = line.text.slice(0, head - line.from);
@@ -53,7 +57,8 @@ export function findTrigger(state: EditorState): { from: number; query: string }
     if (!n.parent) break;
     n = n.parent;
   }
-  return { from: line.from + open, query };
+  const embed = slashes === 0 && open > 0 && before.charAt(open - 1) === "!";
+  return { from: line.from + (embed ? open - 1 : open), query, embed };
 }
 
 export interface NoteLinkComplete {
@@ -88,6 +93,7 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
       const base = same ? v.active : 0;
       return {
         from: trigger.from,
+        embed: trigger.embed,
         query: trigger.query,
         items,
         active: n === 0 ? 0 : (((base + move) % n) + n) % n,
@@ -121,6 +127,11 @@ export function noteLinkComplete(ctx: PreviewCtx, opts: NoteLinkCompleteOptions)
       choice,
       { from: v.from - line.from, to: caret + closing - line.from },
     );
+    if (v.embed) {
+      // `![[query` becomes `![[ID|title]]` (the `!` is part of the replaced range).
+      edit.insert = `!${edit.insert}`;
+      edit.selFrom = edit.selTo = edit.selFrom + 1;
+    }
     view.dispatch({
       changes: { from: line.from + edit.from, to: line.from + edit.to, insert: edit.insert },
       selection: { anchor: line.from + edit.selFrom },

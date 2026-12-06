@@ -34,6 +34,8 @@ class Box {
   private readonly body: HTMLElement;
   private generation = 0;
   private deps: ReadonlyMap<string, string> | null = null;
+  private markdown = "";
+  private busy = false;
   private off: (() => void) | null = null;
   private destroyed = false;
 
@@ -73,9 +75,14 @@ class Box {
 
     this.dom.addEventListener("click", () => this.open());
     this.dom.addEventListener("keydown", (e) => {
-      if (e.target === this.dom && (e.key === "Enter" || e.key === " ")) {
+      if (e.target !== this.dom) return;
+      if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         this.open();
+      } else if (e.key === "Backspace" || e.key === "Delete") {
+        // Never delete the embed from the box: show its source first, then it is edited as text.
+        e.preventDefault();
+        this.editLine();
       }
     });
     const host = getNoteEmbedHost();
@@ -135,6 +142,32 @@ class Box {
     this.view.focus();
   }
 
+  /** A checkbox or label clicked inside the box: written to the note it came from, the box redraws on the change. */
+  private async toggle(kind: "task" | "label", target: EventTarget | null): Promise<void> {
+    const host = getNoteEmbedHost();
+    if (!host || !this.deps || this.busy || !(target instanceof Element)) return;
+    const cls = kind === "task" ? ".pr-check" : ".pr-label";
+    const item = target.closest(cls);
+    if (!item) return;
+    const ordinal = [...this.body.querySelectorAll(cls)].indexOf(item);
+    if (ordinal < 0) return;
+    this.busy = true;
+    try {
+      const message = await host.toggle(
+        kind,
+        ordinal,
+        { markdown: this.markdown, deps: this.deps },
+        this.source,
+      );
+      if (message !== null && !this.destroyed) {
+        this.dom.dataset.toggleError = "1";
+        this.status.textContent = message;
+      } else delete this.dom.dataset.toggleError;
+    } finally {
+      this.busy = false;
+    }
+  }
+
   /** Loads and draws the content; the newest call wins. */
   async load(): Promise<void> {
     const host = getNoteEmbedHost();
@@ -151,6 +184,7 @@ class Box {
     }
     if (mine !== this.generation || this.destroyed) return;
     this.deps = content.deps;
+    this.markdown = content.markdown;
     this.title.textContent = content.title ?? this.caption ?? this.id;
     this.body.replaceChildren();
     if (content.reason !== null) {
@@ -161,8 +195,11 @@ class Box {
       this.status.textContent = "";
       const doc = this.view.dom.ownerDocument;
       this.body.appendChild(
-        buildDom(doc, markdownToTree(content.markdown, host.renderOptions()), {
-          onAction: (a, ev) => host.onAction(a, ev),
+        buildDom(doc, markdownToTree(content.markdown, host.renderOptions(true)), {
+          onAction: (a, ev) => {
+            if (a.kind === "task" || a.kind === "label") void this.toggle(a.kind, ev.target);
+            else host.onAction(a, ev);
+          },
         }),
       );
       if (content.markdown.trim() === "") {

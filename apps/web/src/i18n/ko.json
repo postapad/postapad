@@ -766,5 +766,9 @@
   "cmd.notes.random": "무작위 노트",
   "crumb.label": "노트 그룹",
   "crumb.open": "사이드바에서 {group} 보기",
-  "toast.randomNone": "열 수 있는 다른 노트가 없습니다."
+  "toast.randomNone": "열 수 있는 다른 노트가 없습니다.",
+  "noteEmbed.toggle.conflict": "다른 곳에서 노트가 바뀌었습니다. 아무것도 덮어쓰지 않았으니 다시 시도하세요.",
+  "noteEmbed.toggle.failed": "노트를 업데이트하지 못했습니다.",
+  "noteEmbed.toggle.readOnly": "읽기 전용 노트라서 아무것도 바꾸지 않았습니다.",
+  "noteEmbed.toggle.stale": "노트가 바뀌어서 아무것도 쓰지 않았습니다."
 }

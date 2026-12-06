@@ -102,3 +102,6 @@
 .pr-doc .pr-check {
   font-family: sans-serif;
 }
+.pr-doc .pr-clickable {
+  cursor: pointer;
+}

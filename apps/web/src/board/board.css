@@ -448,3 +448,26 @@
 .board-toggle-label {
   margin-left: 4px;
 }
+
+/* A note embed line in a preview: a compact box (EmbedPreview.tsx). */
+.pv-embed {
+  border-left: 3px solid var(--border-strong, currentColor);
+  background: var(--surface-2, rgb(127 127 127 / 0.1));
+  border-radius: var(--radius-sm, 3px);
+  padding: 2px 6px;
+  margin: 2px 0;
+  overflow: hidden;
+}
+.pv-embed-title {
+  font-weight: 600;
+  font-size: 0.85em;
+}
+.pv-embed-body {
+  max-height: 4.5em;
+  overflow: hidden;
+  font-size: 0.85em;
+}
+.pv-embed[data-state="missing"],
+.pv-embed[data-state="trashed"] {
+  opacity: 0.65;
+}

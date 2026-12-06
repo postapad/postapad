@@ -61,6 +61,7 @@ export function buildDom(
         host.onAction?.(action, ev);
       });
       if (action.kind !== "task") e.setAttribute("tabindex", "0");
+      if (action.kind === "task" || action.kind === "label") e.classList.add("pr-clickable");
       if (action.kind === "note") e.setAttribute("role", "link");
     }
     parent.appendChild(e);

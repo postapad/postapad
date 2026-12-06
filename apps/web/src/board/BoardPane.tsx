@@ -44,6 +44,7 @@ import { useNotes } from "../notes/useNotes";
 import { NOTE_MIME, hasNoteDrag } from "../sidebar/note-drag";
 import { useBoardAvailable } from "./device";
 import { boardEntries } from "./entries";
+import { EmbedPreview } from "./EmbedPreview";
 import { previewBlocks, type Block, type Run } from "./excerpt";
 import { borderToward, deriveEdges, edgeSegment, type Edge, type LinkedNote } from "./edges";
 import {
@@ -223,7 +224,9 @@ function Runs({ runs, onLink }: { runs: Run[]; onLink: LinkRun }) {
 
 function Preview({ blocks, onLink }: { blocks: Block[]; onLink: LinkRun }): ComponentChildren {
   return blocks.map((b, i) =>
-    b.kind === "table" && b.rows ? (
+    b.kind === "embed" && b.embed ? (
+      <EmbedPreview key={i} source={b.embed} caption={b.runs[0]?.text ?? ""} />
+    ) : b.kind === "table" && b.rows ? (
       <table key={i} class="pv-table" data-testid="board-table">
         <thead>
           <tr>

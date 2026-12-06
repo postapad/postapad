@@ -5,7 +5,7 @@
 // IME rule (as in the other fields): while a composition is active the decorations are only mapped, never rebuilt;
 // compositionend refreshes. Rebuilds also skip when nothing the field draws changed.
 import { Prec, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
 import { focusEffect, focusField, refreshEffect, type PreviewCtx } from "../cm-extensions";
 import { viewText } from "../doc-text";
 import { getNoteEmbedHost } from "./host";
@@ -43,6 +43,29 @@ function build(state: EditorState): Value {
   return { deco: Decoration.set(out, true), key };
 }
 
+/**
+ * Backspace at the start of a non-empty line right after a drawn embed, or Delete at the end of a non-empty line right
+ * before one, would join that text with the `![[...]]` line and silently turn the box back into text. They reveal the
+ * embed's source instead (the caret moves onto the embed line); a second key press then edits it as text. An empty
+ * line is deleted as usual. Nothing is ever deleted here.
+ */
+export function revealInsteadOfJoin(key: "Backspace" | "Delete") {
+  return (view: EditorView): boolean => {
+    const sel = view.state.selection.main;
+    if (!sel.empty || view.composing || view.state.readOnly || !getNoteEmbedHost()) return false;
+    const line = view.state.doc.lineAt(sel.head);
+    if (line.length === 0) return false;
+    const blocks = noteEmbedBlocks(viewText(view.state));
+    const hit =
+      key === "Backspace"
+        ? sel.head === line.from && blocks.find((b) => b.lineTo + 1 === line.from)
+        : sel.head === line.to && blocks.find((b) => b.lineFrom === line.to + 1);
+    if (!hit) return false;
+    view.dispatch({ selection: { anchor: hit.lineTo }, scrollIntoView: true });
+    return true;
+  };
+}
+
 /** The note-embed field for one editor (pass the editor's own composition context). */
 export function noteEmbedExtensions(ctx: PreviewCtx): Extension {
   const field: StateField<Value> = StateField.define<Value>({
@@ -60,5 +83,13 @@ export function noteEmbedExtensions(ctx: PreviewCtx): Extension {
     },
     provide: (f) => Prec.high(EditorView.decorations.from(f, (v) => v.deco)),
   });
-  return [field];
+  return [
+    field,
+    Prec.high(
+      keymap.of([
+        { key: "Backspace", run: revealInsteadOfJoin("Backspace") },
+        { key: "Delete", run: revealInsteadOfJoin("Delete") },
+      ]),
+    ),
+  ];
 }

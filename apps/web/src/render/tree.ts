@@ -21,7 +21,8 @@ import { markdownParser } from "../editor/markdown";
 export type RenderAction =
   | { kind: "note"; target: NoteLinkTarget; anchor: string | null }
   | { kind: "url"; url: string }
-  | { kind: "task"; offset: number; checked: boolean };
+  | { kind: "task"; offset: number; checked: boolean }
+  | { kind: "label"; name: string };
 
 export type RenderNode =
   | { t: "text"; v: string }
@@ -42,7 +43,7 @@ export interface RenderOptions {
   linkState?: (target: NoteLinkTarget) => string;
   /** The current title of the note an id link without text points at. */
   linkTitle?: (target: NoteLinkTarget) => string | null;
-  /** Task checkboxes get a click action (the host writes the change back). Default: plain glyphs. */
+  /** Task checkboxes and label chips get a click action (the host writes the change back). Default: plain. */
   tasksClickable?: boolean;
 }
 
@@ -130,7 +131,10 @@ function collectSpans(src: string, opts: RenderOptions): Span[] {
       spans.push({
         from: m.from,
         to: m.to,
-        make: () => el("span", [text(src.slice(m.from + 1, m.to - 1))], "pr-label"),
+        make: () =>
+          el("span", [text(src.slice(m.from + 1, m.to - 1))], "pr-label", {
+            ...(opts.tasksClickable ? { action: { kind: "label" as const, name: m.name } } : {}),
+          }),
       });
     }
   }

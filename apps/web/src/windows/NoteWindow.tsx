@@ -12,6 +12,8 @@ import { getEntry, openNote, selectedId, subscribeNotes } from "../notes/store";
 import { EditorPane } from "../editor/EditorPane";
 import { saveNow } from "../editor/save-now";
 import { NotePicker } from "../editor/links/NotePicker";
+import { PrintDialog } from "../print/PrintDialog";
+import { setPrintOpen } from "../print/state";
 import { ToastHost } from "../shell/toast";
 import { onWindowsMessage, postWindows } from "./channel";
 import { forgetWindow, saveWindowBounds } from "./registry";
@@ -250,6 +252,17 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
                 <button
                   type="button"
                   class="btn btn--ghost btn--sm"
+                  data-testid="win-print"
+                  title={t("cmd.file.print", "Print…")}
+                  onClick={() => setPrintOpen(true)}
+                >
+                  {t("cmd.file.print", "Print…")}
+                </button>
+              )}
+              {phase === "ready" && (
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
                   data-testid="win-show-main"
                   onClick={() => postWindows({ type: "show", noteId })}
                 >
@@ -279,6 +292,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
         </main>
       )}
       <NotePicker />
+      <PrintDialog />
       <ToastHost />
     </div>
   );

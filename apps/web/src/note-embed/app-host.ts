@@ -5,10 +5,28 @@ import type { EmbedContent, NoteEmbedHost } from "../editor/note-embed/host";
 import { openLink, openOutside } from "../editor/open-link";
 import { t } from "../i18n";
 import { getLabelDefs } from "../labels/store";
-import { getEntry, openNote, selectedId, subscribeNotes } from "../notes";
+import { canWrite, getEntry, openNote, selectedId, subscribeNotes } from "../notes";
 import { resolveLink } from "../notes";
 import { showToast } from "../shell/toast";
+import { stampNow } from "../labels/stamp";
+import type { WriteResult } from "../views/writeback";
+import { toggleEmbedItem } from "./toggle";
 import { flattenWithNotes, signatureOf } from "./vault";
+
+/** The text to show when a toggle did not reach the note (null for success). */
+function embedWriteMessage(r: WriteResult): string | null {
+  if (r === "ok") return null;
+  if (r === "read-only")
+    return t("noteEmbed.toggle.readOnly", "That note is read-only, so nothing was changed.");
+  if (r === "stale")
+    return t("noteEmbed.toggle.stale", "That note changed, so nothing was written.");
+  if (r === "conflict")
+    return t(
+      "noteEmbed.toggle.conflict",
+      "The note was changed elsewhere. Nothing was overwritten; try again.",
+    );
+  return t("noteEmbed.toggle.failed", "The note could not be updated.");
+}
 
 const idOf = (source: string): { id: string; anchor: string | null } | null => {
   const m = /^!\[\[\s*([0-9A-Za-z]{26})\s*(?:#([^|\]]*))?/.exec(source);
@@ -48,8 +66,27 @@ export const appNoteEmbedHost: NoteEmbedHost = {
       if (!rec) showToast(t("link.missing", "No note matches this link."), undefined, 4000);
     });
   },
-  renderOptions() {
+  async toggle(kind, ordinal, content, source) {
+    const target = idOf(source);
+    // A tab that may not write (another tab holds the notes) and a read-only target refuse before anything is read.
+    if (!canWrite() || (target && getEntry(target.id)?.readOnly === true))
+      return embedWriteMessage("read-only");
+    const ids = [...content.deps.keys()].filter(
+      (id) => id !== target?.id && getEntry(id)?.trashedAt === null,
+    );
+    const result = await toggleEmbedItem({
+      kind,
+      ordinal,
+      flatText: content.markdown,
+      candidates: target ? [target.id, ...ids] : ids,
+      labelNames: getLabelDefs().map((l) => l.name),
+      at: stampNow(),
+    });
+    return embedWriteMessage(result);
+  },
+  renderOptions(interactive = false) {
     return {
+      ...(interactive ? { tasksClickable: true } : {}),
       labels: getLabelDefs().map((l) => l.name),
       linkState: (target: NoteLinkTarget) => resolveLink(target).state,
       linkTitle: (target: NoteLinkTarget) => {

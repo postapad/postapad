@@ -7,6 +7,7 @@ import { installShortcutLayer } from "../commands/listener";
 import { registerEditorCommands } from "../editor/commands";
 import { registerAttachmentCommands } from "../attachments";
 import { registerLinkCommands } from "../shell/commands-links";
+import { registerPrintCommands } from "../print/commands";
 import { startNoteWindowSession } from "../notes/session";
 import { startSettingsEffects } from "../settings";
 import { startFrameLock } from "../embeds/frame-lock";
@@ -43,6 +44,7 @@ export function startNoteWindow(root: HTMLElement): void {
   registerEditorCommands();
   registerAttachmentCommands();
   registerLinkCommands();
+  registerPrintCommands();
   installShortcutLayer();
   installBackdropClose();
   void startNoteWindowSession().then(

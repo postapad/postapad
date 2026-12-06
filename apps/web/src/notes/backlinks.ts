@@ -23,7 +23,12 @@ const NO_EMBEDS: readonly NoteEmbed[] = [];
 /** Keys the index holds. */
 let liveKeys = new Set<string>();
 
+/** Notes in the trash: their links are not reported. */
+const trashedIds = new Set<string>();
+
 function toSource(e: NoteEntry): LinkSource {
+  if (e.trashedAt === null) trashedIds.delete(e.id);
+  else trashedIds.add(e.id);
   return {
     key: e.id,
     id: e.id as Ulid,
@@ -87,9 +92,33 @@ export function backlinksOf(id: string): Backlink[] {
   return index.backlinks(id);
 }
 
-/** Links of the note with this id that are missing, in the trash or ambiguous, in body order. */
+/**
+ * Links of the note with this id that are missing, in the trash or ambiguous, in body order. A note embed whose
+ * note cannot be found (missing, in the trash, ambiguous) is listed like the id link it stands for; the index itself
+ * does not report embeds as broken.
+ */
 export function brokenLinksOf(id: string): OutgoingProblem[] {
-  return index.brokenFrom(id);
+  const own = index.brokenFrom(id);
+  const embeds = embedsOf.get(id);
+  if (!embeds || embeds.length === 0 || trashedIds.has(id)) return own;
+  const extra: OutgoingProblem[] = [];
+  for (const e of embeds) {
+    const r = index.resolve({ kind: "id", id: e.id });
+    if (r.state === "ok") continue;
+    extra.push({
+      link: {
+        from: e.from,
+        to: e.to,
+        target: { kind: "id", id: e.id },
+        anchor: e.anchor,
+        text: e.text,
+        quote: false,
+      },
+      state: r.state,
+      keys: r.keys,
+    });
+  }
+  return extra.length === 0 ? own : [...own, ...extra].sort((a, b) => a.link.from - b.link.from);
 }
 
 /** What a note link points at, as the index knows the notes now (`keys` are note ids). */
@@ -103,4 +132,5 @@ export function resetLinks(): void {
   links.clear();
   embedsOf.clear();
   liveKeys = new Set();
+  trashedIds.clear();
 }
