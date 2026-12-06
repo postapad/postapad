@@ -43,22 +43,16 @@
     :root[data-style="cubical"]:not([data-contrast="high"]) .dialog {
       border-radius: var(--radius-xl);
     }
-    /* The sticky settings footer is the dialog glass itself (blurred content scrolls under it), not an opaque band.
-       Without glass (no backdrop-filter, reduced transparency, high contrast) shell.css keeps its opaque
-       --surface-raised footer, the exact colour of the opaque dialog. */
+    /* The sticky settings footer is part of the glass dialog: full-bleed to the dialog edges, no surface of its own.
+       Content scrolling under it is blurred and fades in over the top 28px (mask), so there is no edge. Without glass
+       (no backdrop-filter, reduced transparency, high contrast) it keeps an opaque --surface-raised footer, the exact
+       colour of the opaque dialog (see cubical.css). */
     :root[data-style="cubical"]:not([data-contrast="high"]) .settings-dialog .dialog-actions {
       background: transparent;
-      -webkit-backdrop-filter: blur(10px);
-      backdrop-filter: blur(10px);
-    }
-    :root[data-style="cubical"]:not([data-contrast="high"]) .toast {
-      background: var(--glass-toast-bg);
-      -webkit-backdrop-filter: var(--glass-filter);
-      backdrop-filter: var(--glass-filter);
-      border-radius: var(--radius-lg);
-      box-shadow:
-        inset 0 1px 0 var(--glass-highlight),
-        var(--glass-shadow);
+      -webkit-backdrop-filter: var(--glass-footer-filter);
+      backdrop-filter: var(--glass-footer-filter);
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px);
+      mask-image: linear-gradient(to bottom, transparent, #000 28px);
     }
     /* Selection pills sit on the grey track: a lighter glass. */
     :root[data-style="cubical"]:not([data-contrast="high"]) .viewbar-tabs > .viewbar-indicator {

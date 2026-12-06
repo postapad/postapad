@@ -540,3 +540,10 @@
   --field-bg: var(--field-bg-chrome);
   --field-bg-hover: var(--field-bg-chrome-hover);
 }
+/* Settings footer: full-bleed to the dialog edges and bottom (the body padding is 24px), so no gap below or beside it.
+   cubical-glass.css makes it transparent over glass; here it stays opaque and matches the opaque dialog. */
+:root[data-style="cubical"] .settings-dialog .dialog-actions {
+  margin: 0 -24px -24px;
+  padding: 28px 24px 24px;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
