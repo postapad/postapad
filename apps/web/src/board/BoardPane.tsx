@@ -2,8 +2,8 @@
 // colour and shape, its title and as much of the note as fits (rendered as text nodes, never innerHTML). Drag with
 // the pointer or move with the arrow keys (Shift = bigger steps); Alt+arrows or the corner handle resize it.
 // Select with a click (Shift/Ctrl/Cmd adds) or a rubber band, group the selection, and a group moves together.
-// Enter, F2 or the Edit button turns a sticker's body into an editor for its note (StickerEditor); a double-click
-// or Ctrl/Cmd+Enter opens the note in the editor, which offers the way back. Dragging from a sticker's connector
+// Enter, F2, a double-click or the Edit button turns a sticker's body into an editor for its note (StickerEditor);
+// Ctrl/Cmd+Enter or the Open button opens the note in the editor, which offers the way back. Dragging from a sticker's connector
 // handle to another sticker links the two notes: the link is written into the source note, and the lines on the
 // board are derived from the links the notes hold (edges.ts). Everything about places is per device.
 import { StorageError } from "@postapad/core";
@@ -96,7 +96,7 @@ import {
   ZOOMS,
 } from "./store";
 import "./board.css";
-import { contentMotion, easeZoom, useBoardEnter } from "../motion-content/motion";
+import { boardExit, contentMotion, easeZoom, useBoardEnter } from "../motion-content/motion";
 
 /** Identity of a sticker, link or group frame on the board, for the enter motion. */
 const boardItemId = (el: Element): string => {
@@ -107,6 +107,9 @@ const boardItemId = (el: Element): string => {
 
 /** Failed preview reads per note, so a note that stays unreadable is retried a few times, not forever. */
 const previewFails = new Map<string, number>();
+// How long a still press on an edge opens its menu, and how far it may drift before it counts as a move.
+const EDGE_HOLD_MS = 500;
+const EDGE_HOLD_SLOP = 10;
 const PREVIEW_RETRY_MS = 1500;
 const PREVIEW_MAX_RETRIES = 5;
 
@@ -314,11 +317,21 @@ export function BoardPane() {
   const zoomAnchor = useRef<{ cx: number; cy: number; bx: number; by: number } | null>(null);
   const linkRef = useRef<Linking | null>(null);
   const edgeMenuEl = useRef<HTMLDivElement>(null);
+  const paneEl = useRef<HTMLElement>(null);
+  /** Window coordinates as left/top inside the pane: the menus are absolute in the pane, so a transform on the pane
+   *  (the Cubical rise) moves them with it instead of re-basing a fixed position onto the pane. */
+  const inPane = (x: number, y: number) => {
+    const r = paneEl.current?.getBoundingClientRect();
+    return { left: `${x - (r?.left ?? 0)}px`, top: `${y - (r?.top ?? 0)}px` };
+  };
+  // A press held still on an edge opens its menu (touch has no right click). Cleared when the press ends or moves.
+  const edgeHold = useRef<{ timer: number; x: number; y: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const resizeRef = useRef<Resize | null>(null);
   const bandRef = useRef<Band | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const plane = useRef<HTMLDivElement>(null);
+  const exitLayer = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
 
   const stored: Positions = store.get();
@@ -415,6 +428,21 @@ export function BoardPane() {
       if (selectedId() === editing) setEditing(null);
     });
   }, [editing]);
+  const endEdgeHold = () => {
+    if (edgeHold.current) window.clearTimeout(edgeHold.current.timer);
+    edgeHold.current = null;
+  };
+  useEffect(() => endEdgeHold, []);
+  /** Opens the edge menu beside the point where the edge was pressed, kept inside the window. */
+  const openEdgeMenu = (id: string, x: number, y: number) => {
+    endEdgeHold();
+    setEdgeSel(id);
+    setEdgeMenu({
+      id,
+      x: Math.max(8, Math.min(x + 12, window.innerWidth - 220)),
+      y: Math.max(8, Math.min(y + 12, window.innerHeight - 56)),
+    });
+  };
   // The edge menu closes on a click elsewhere or Escape.
   useEffect(() => {
     if (!edgeMenu) return;
@@ -541,6 +569,30 @@ export function BoardPane() {
   // ---- cubical motion (decoration only; see motion-content/motion.ts) ----
   // Stickers, links and group frames arrive with an enter motion (all of them when a board opens).
   useBoardEnter(plane, [shown, activeBoardId, key, groups], boardItemId);
+  // Those that leave when another board opens fade out. The store tells its listeners at once, before the board
+  // re-renders, so the plane still shows the board being left; what the next board also has stays in place.
+  useEffect(() => {
+    let last = store.activeId();
+    return store.subscribe(() => {
+      const now = store.activeId();
+      if (now === last) return;
+      last = now;
+      const pl = plane.current;
+      const layer = exitLayer.current;
+      if (!pl || !layer) return;
+      const next = store.get();
+      const nextGroups = store.groups();
+      boardExit(pl, layer, (el) => {
+        if (el.classList.contains("board-card")) return (el.getAttribute("data-id") ?? "") in next;
+        if (el.classList.contains("board-group"))
+          return (el.getAttribute("data-group") ?? "") in nextGroups;
+        return (
+          (el.getAttribute("data-source") ?? "") in next &&
+          (el.getAttribute("data-target") ?? "") in next
+        );
+      });
+    });
+  }, []);
   // Step zooms (the zoom buttons, keyboard, reset) ease between the two sizes; wheel and pinch zoom stay direct.
   const lastZoom = useRef(zoom);
   useLayoutEffect(() => {
@@ -726,7 +778,7 @@ export function BoardPane() {
         showToast(
           t(
             "board.edit.openFirst",
-            "Resolve this note in the editor first: open it with a double-click.",
+            "Resolve this note in the editor first: open it with Ctrl+Enter.",
           ),
           undefined,
           5000,
@@ -1143,12 +1195,13 @@ export function BoardPane() {
 
   const boardHint = t(
     "board.hint",
-    "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Enter or F2 edits the note in place; double-click or Ctrl+Enter opens it. Drag from the dot on a sticker's edge to another sticker to link the two notes.",
+    "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Enter, F2 or a double-click edits the note in place; Ctrl+Enter opens it. Drag from the dot on a sticker's edge to another sticker to link the two notes.",
   );
 
   return (
     <section
       class="board-pane"
+      ref={paneEl}
       data-testid="board"
       aria-label={t("board.label", "Sticky board")}
       onKeyDown={onBoardKeyDown}
@@ -1304,6 +1357,8 @@ export function BoardPane() {
             onDragOver={onDragOver}
             onDrop={onDrop}
           >
+            {/* Copies of what leaves when another board opens, fading out (motion only; never rendered into). */}
+            <div class="board-exit" ref={exitLayer} aria-hidden="true" />
             {cards.length === 0 && state.ready && (
               <p class="board-empty" data-testid="board-empty">
                 {t(
@@ -1376,12 +1431,32 @@ export function BoardPane() {
                       el.focus();
                       // Some engines do not focus an SVG element; the canvas then takes the Delete key.
                       if (document.activeElement !== el) canvas.current?.focus();
+                      endEdgeHold();
+                      const { clientX: x, clientY: y } = e;
+                      edgeHold.current = {
+                        x,
+                        y,
+                        timer: window.setTimeout(() => {
+                          openEdgeMenu(edge.id, x, y);
+                        }, EDGE_HOLD_MS),
+                      };
+                    }}
+                    onPointerMove={(e: PointerEvent) => {
+                      const h = edgeHold.current;
+                      if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > EDGE_HOLD_SLOP)
+                        endEdgeHold();
+                    }}
+                    onPointerUp={endEdgeHold}
+                    onPointerCancel={endEdgeHold}
+                    onPointerLeave={endEdgeHold}
+                    onDblClick={(e: MouseEvent) => {
+                      e.stopPropagation();
+                      openEdgeMenu(edge.id, e.clientX, e.clientY);
                     }}
                     onFocus={() => setEdgeSel(edge.id)}
                     onContextMenu={(e: MouseEvent) => {
                       e.preventDefault();
-                      setEdgeSel(edge.id);
-                      setEdgeMenu({ id: edge.id, x: e.clientX, y: e.clientY });
+                      openEdgeMenu(edge.id, e.clientX, e.clientY);
                     }}
                   >
                     <line class="board-edge-hit" x1={seg.x1} y1={seg.y1} x2={seg.x2} y2={seg.y2} />
@@ -1462,7 +1537,7 @@ export function BoardPane() {
                       )
                     )
                       return;
-                    open(c.id);
+                    void startEdit(c.id);
                   }}
                   onKeyDown={(e) => onKeyDown(e, c.id)}
                   onContextMenu={(e) => onCardContext(e, c.id)}
@@ -1487,7 +1562,7 @@ export function BoardPane() {
                       class="board-act"
                       data-testid="board-edit"
                       aria-label={t("board.edit", "Edit {title}", { title })}
-                      title={t("board.edit.title", "Edit the note here (Enter)")}
+                      title={t("board.edit.title", "Edit the note here (Enter or double-click)")}
                       onClick={() => void startEdit(c.id)}
                     >
                       <Icon name="pencil" size="sm" />
@@ -1497,7 +1572,7 @@ export function BoardPane() {
                       class="board-act"
                       data-testid="board-open"
                       aria-label={t("board.open", "Open {title} in the editor", { title })}
-                      title={t("board.open.title", "Open in the editor (double-click)")}
+                      title={t("board.open.title", "Open in the editor (Ctrl+Enter)")}
                       onClick={() => open(c.id)}
                     >
                       <Icon name="chevron" size="sm" />
@@ -1546,15 +1621,16 @@ export function BoardPane() {
           role="menu"
           ref={edgeMenuEl}
           data-testid="board-edge-menu"
-          style={{ left: `${edgeMenu.x}px`, top: `${edgeMenu.y}px` }}
+          style={inPane(edgeMenu.x, edgeMenu.y)}
         >
           <button
             type="button"
             role="menuitem"
-            class="menu-item"
+            class="menu-item board-edge-remove"
             data-testid="board-edge-remove"
             onClick={() => void askDisconnect(edgeOf(edgeMenu.id)!)}
           >
+            <Icon name="trash" size="sm" />
             {t("board.edge.remove", "Remove the link…")}
           </button>
         </div>
@@ -1565,10 +1641,7 @@ export function BoardPane() {
           role="menu"
           ref={cardMenuEl}
           data-testid="board-card-menu"
-          style={{
-            left: `${cardMenu.x}px`,
-            top: `${Math.min(cardMenu.y, Math.max(0, window.innerHeight - 420))}px`,
-          }}
+          style={inPane(cardMenu.x, Math.min(cardMenu.y, Math.max(0, window.innerHeight - 420)))}
         >
           <button
             type="button"

@@ -294,6 +294,88 @@ export function useBoardEnter(
 }
 
 /**
+ * Stickers, links and group frames that leave the board (another board was opened) fade out while the next
+ * board's arrive. Call it synchronously when the switch is known and before the board re-renders: the plane still
+ * shows the old board. `stays(el)` is true for an item the next board shows too (it stays where it is).
+ * The leaving items are copied into `layer` (an empty, inert box over the plane that the UI never renders into):
+ * plain copies without ids, test ids or focus stops, so nothing can find, focus or click them. A copy is
+ * removed when its motion ends or is cancelled, and every copy is dropped when the next switch starts.
+ */
+export function boardExit(
+  plane: HTMLElement,
+  layer: HTMLElement,
+  stays: (el: Element) => boolean,
+): void {
+  layer.replaceChildren();
+  if (!contentMotion()) return;
+  layer.inert = true;
+  const e = ease();
+  const out = (copy: Element, frames: Keyframe[], duration: number, delay: number) => {
+    layer.append(copy);
+    const a = copy.animate(frames, { duration, delay, easing: e.out, fill: "both" });
+    const drop = () => {
+      copy.remove();
+    };
+    a.onfinish = drop;
+    a.oncancel = drop;
+  };
+  const strip = (copy: Element) => {
+    for (const el of [copy, ...Array.from(copy.querySelectorAll("*"))]) {
+      el.removeAttribute("id");
+      el.removeAttribute("data-testid");
+      el.removeAttribute("tabindex");
+      el.removeAttribute("tabIndex"); // attribute names on SVG elements are case-sensitive
+      el.removeAttribute("role");
+      el.removeAttribute("contenteditable");
+    }
+    // Embedded frames and media would load again in a copy: they are left out.
+    for (const el of Array.from(copy.querySelectorAll("iframe, video, audio, object, embed")))
+      el.remove();
+  };
+
+  let card = 0;
+  for (const el of Array.from(plane.querySelectorAll(".board-card, .board-group"))) {
+    if (stays(el)) continue;
+    const copy = el.cloneNode(true) as HTMLElement;
+    strip(copy);
+    copy.removeAttribute("data-selected");
+    if (el.classList.contains("board-card")) {
+      out(
+        copy,
+        [
+          { opacity: 1, transform: "none" },
+          { opacity: 0, transform: "translateY(-6px) scale(0.94)" },
+        ],
+        220,
+        Math.min(card++ * 12, 120),
+      );
+    } else {
+      out(
+        copy,
+        [
+          { opacity: 1, transform: "none" },
+          { opacity: 0, transform: "scale(0.97)" },
+        ],
+        200,
+        0,
+      );
+    }
+  }
+  // Links: one copy of the link layer that holds only the leaving links (its arrowhead marker is the live one).
+  const svg = plane.querySelector("svg.board-edges");
+  if (svg) {
+    const leaving = Array.from(svg.querySelectorAll(".board-edge")).filter((el) => !stays(el));
+    if (leaving.length > 0) {
+      const copy = svg.cloneNode(false) as SVGSVGElement;
+      for (const el of leaving) copy.append(el.cloneNode(true));
+      strip(copy);
+      copy.setAttribute("aria-hidden", "true");
+      out(copy, [{ opacity: 1 }, { opacity: 0 }], 180, 0);
+    }
+  }
+}
+
+/**
  * The element slides in from the side the content came from when `value` changes (the calendar's month or
  * week): `order(prev, next)` > 0 means "forward" (the new content comes in from the right).
  */

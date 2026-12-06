@@ -216,7 +216,8 @@ test("typing into a sticker and opening the note at once keeps the text, exactly
   await expect(c.getByTestId("board-editor").locator(".cm-content")).toBeFocused();
   await page.keyboard.press("Control+End");
   await page.keyboard.type("zqxjk");
-  await c.dblclick({ position: { x: 4, y: 4 } });
+  await c.click({ button: "right", position: { x: 4, y: 4 } });
+  await page.getByTestId("board-menu-open").click();
   await expect(page.getByTestId("board")).toBeHidden();
   await expect(page.getByTestId("editor").locator(".cm-content")).toContainText("zqxjk");
   const stored = await textOf(page, a!);

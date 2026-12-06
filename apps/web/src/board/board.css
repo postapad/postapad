@@ -46,6 +46,14 @@
   transform-origin: 0 0;
   touch-action: none;
 }
+/* Copies of the stickers, links and frames that leave when another board opens; they fade out (cubical motion).
+   Clipped to the plane so they never add scroll area; nothing in it can be clicked or focused. */
+.board-exit {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 .board-empty {
   margin: var(--space-4);
   color: var(--text-muted);
@@ -331,6 +339,10 @@
 }
 .board-edge {
   outline: none;
+  /* A long press opens the edge menu; no text selection or system callout on touch. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .board-edge-hit {
   stroke: transparent;
@@ -353,13 +365,18 @@
   stroke-width: 3;
 }
 .board-edge-menu {
-  position: fixed;
+  position: absolute;
   z-index: 100002;
   padding: var(--space-1);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md, 8px);
   box-shadow: var(--shadow-md);
+}
+.board-edge-remove {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 .board-unlink-list {
   margin: var(--space-2) 0 0;

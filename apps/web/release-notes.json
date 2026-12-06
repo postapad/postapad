@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.106.0",
+    "date": "2026-12-07",
+    "en": "Board: double-click a sticker to edit it in place (Ctrl+Enter or the Open button opens the note). Double-click a link arrow, or press and hold it, to show a Remove button beside it. In the Cubical style, stickers of the board you leave now fade out when you switch boards.",
+    "ko": "보드: 스티커를 더블클릭하면 그 자리에서 편집합니다(노트 열기는 Ctrl+Enter나 열기 버튼). 링크 화살표를 더블클릭하거나 길게 누르면 옆에 제거 버튼이 나타납니다. 큐비컬 스타일에서는 보드를 바꿀 때 떠나는 보드의 스티커도 사라지는 애니메이션이 나옵니다."
+  },
+  {
     "version": "0.105.0",
     "date": "2026-12-07",
     "en": "Note links: double-click a link chip to open the linked note, or click it once and press the Open button that appears beside it. A trail above the editor shows the notes you came through; its back button or any earlier note takes you back. A label chip's double click still edits its name.",
