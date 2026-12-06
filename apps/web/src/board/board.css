@@ -27,6 +27,7 @@
   gap: var(--space-1);
 }
 .board-canvas {
+  outline: none;
   position: relative;
   flex: 1;
   min-height: 0;

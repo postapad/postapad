@@ -151,7 +151,11 @@ test("a pinned note is not on the board; an unpinned one can be; pinned notes le
   await expect(page.getByTestId("board-card")).toHaveCount(0);
 });
 
-test("a note is put on the board by dragging it from the sidebar", async ({ page }) => {
+test("a note is put on the board by dragging it from the sidebar", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
   await seed(page, []);
   await openBoard(page);
   await expect(page.getByTestId("board-card")).toHaveCount(0);
@@ -322,6 +326,7 @@ test("dragging from the connector handle links the notes, shows an edge and Undo
 
 test("an edge follows the links in the notes; removing it lists the link and asks first", async ({
   page,
+  browserName,
 }) => {
   const [a, b] = await seed(page);
   await page.evaluate(
@@ -334,7 +339,9 @@ test("an edge follows the links in the notes; removing it lists the link and ask
   await openBoard(page);
   const edge = page.getByTestId("board-edge");
   await expect(edge).toHaveCount(1);
-  await edge.focus();
+  // WebKit does not focus an SVG element programmatically; a click selects the edge there.
+  if (browserName === "webkit") await edge.locator(".board-edge-hit").click({ force: true });
+  else await edge.focus();
   await page.keyboard.press("Delete");
   const dialog = page.getByTestId("board-unlink-dialog");
   await expect(dialog).toBeVisible();

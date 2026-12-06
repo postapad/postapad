@@ -748,7 +748,8 @@ export function BoardPane() {
     if ((e.target as HTMLElement).closest(".board-card-editor-wrap")) return;
     if ((e.key === "Delete" || e.key === "Backspace") && edgeSel !== null) {
       const edge = edgeOf(edgeSel);
-      if (edge && (e.target as HTMLElement).closest(".board-edges")) {
+      const target = e.target as HTMLElement;
+      if (edge && (target.closest(".board-edges") || target === canvas.current)) {
         e.preventDefault();
         void askDisconnect(edge);
         return;
@@ -843,6 +844,7 @@ export function BoardPane() {
       <div
         class="board-canvas"
         ref={canvas}
+        tabIndex={-1}
         data-testid="board-canvas"
         onScroll={(e) =>
           setBoardView({
@@ -934,7 +936,10 @@ export function BoardPane() {
                       e.stopPropagation();
                       setEdgeSel(edge.id);
                       setSelection([]);
-                      (e.currentTarget as unknown as SVGElement).focus();
+                      const el = e.currentTarget as unknown as SVGElement;
+                      el.focus();
+                      // Some engines do not focus an SVG element; the canvas then takes the Delete key.
+                      if (document.activeElement !== el) canvas.current?.focus();
                     }}
                     onFocus={() => setEdgeSel(edge.id)}
                     onContextMenu={(e: MouseEvent) => {
