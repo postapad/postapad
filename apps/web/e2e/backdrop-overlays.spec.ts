@@ -47,6 +47,7 @@ test("a click outside closes the palette, settings and shortcut dialogs", async 
 
 test("a drag that starts inside the dialog and ends outside keeps it open", async ({ page }) => {
   await page.keyboard.press("Control+k");
+  await expect(page.getByTestId("command-palette")).toBeVisible();
   const box = (await page.getByTestId("command-palette").boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + 20);
   await page.mouse.down();
