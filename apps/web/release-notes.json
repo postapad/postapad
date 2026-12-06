@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.96.0",
+    "date": "2026-12-06",
+    "en": "Cubical style polish: view tabs moved to a bar above the editor, narrow-window layout, consistent dropdowns, settings and property fields, and subtle motion in the cubical style.",
+    "ko": "큐비컬 스타일 다듬기: 보기 탭을 편집기 위 막대로 옮기고, 좁은 창 배치, 드롭다운·설정·속성 입력칸을 통일하고, 큐비컬에 부드러운 움직임을 넣었습니다."
+  },
+  {
     "version": "0.95.2",
     "date": "2026-12-06",
     "en": "Sidebar buttons no longer break Korean labels into single syllables when the sidebar is narrow; they stay on one line and the row wraps instead.",
