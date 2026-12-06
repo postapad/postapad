@@ -29,6 +29,8 @@ async function detach(page: Page, title: string): Promise<Page> {
   await page.getByTestId("note-menu-window").click();
   const w = await popup;
   await expect(w.getByTestId("note-window")).toHaveAttribute("data-state", "ready");
+  // The editor reads the note after the window is ready and ignores typing until it shows the text.
+  await expect(w.locator(".cm-content")).toContainText(title);
   return w;
 }
 
@@ -83,7 +85,10 @@ test("the Window menu and the command open the selected note in a window", async
 test("every state of a note window has a drag bar with no-drag controls", async ({
   page,
   context,
+  browserName,
 }) => {
+  // WebKit has no app-region CSS property (it exists for installed Chromium apps only), so there is nothing to read.
+  test.skip(browserName === "webkit", "WebKit does not implement the app-region CSS property");
   await newNote(page, "Gamma\nbody");
   const w = await detach(page, "Gamma");
   expect(await appRegion(w, "win-bar")).toBe("drag");
@@ -113,7 +118,7 @@ test("the window follows the theme colour of the app", async ({ page }) => {
   expect(await meta(w)).toBe(await meta(page));
 });
 
-test("gather moves every note window next to the main window", async ({ page }) => {
+test("gather moves every note window next to the main window", async ({ page, browserName }) => {
   const a = await newNote(page, "Eins\nbody");
   const b = await newNote(page, "Zwei\nbody");
   const wa = await detach(page, "Eins");
@@ -140,7 +145,10 @@ test("gather moves every note window next to the main window", async ({ page }) 
   expect(typeof main.x).toBe("number");
   // The window itself was resized to its slot and moved (headless Chromium clamps positions, so only the size is exact).
   await expect.poll(() => wa.evaluate(() => window.outerWidth)).toBe((await saved(a))!.w);
-  await expect.poll(() => wa.evaluate(() => window.screenX)).not.toBe(before);
+  // Playwright's WebKit popups ignore window.moveTo, so the position is checked in Chromium only.
+  if (browserName !== "webkit") {
+    await expect.poll(() => wa.evaluate(() => window.screenX)).not.toBe(before);
+  }
 });
 
 async function closeAll(context: BrowserContext, main: Page): Promise<void> {

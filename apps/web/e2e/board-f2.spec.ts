@@ -83,7 +83,10 @@ test("the board button sits at the right end of the app bar and opens the board"
 
 test("boards: create, rename, switch, delete to trash and restore; a note can be on several boards", async ({
   page,
+  browserName,
 }) => {
+  // Playwright's WebKit does not run the native drag-and-drop sequence with custom drag data.
+  test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
   await seed(page);
   await openBoard(page);
   await expect(page.getByTestId("board-card")).toHaveCount(2);
@@ -141,6 +144,8 @@ test("right-click a sticker: colour, shape and size, open and remove", async ({ 
   await expect(c).toHaveAttribute("data-w", "288");
   await c.click({ button: "right" });
   await page.getByTestId("board-menu-shape-square").click();
+  // The small preset depends on the shape: wait until the shape is saved before choosing it.
+  await expect(c).toHaveAttribute("data-shape", "square");
   await c.click({ button: "right" });
   await page.getByTestId("board-menu-size-small").click();
   await expect(c).toHaveAttribute("data-w", "152");
@@ -173,9 +178,10 @@ test("stickers render tables and clickable link chips", async ({ page }) => {
   await expect(table.locator("th")).toHaveText(["Name", "Qty"]);
   await expect(table.locator("td").nth(1).locator(".r-b")).toHaveText("3");
   // The outside chip opens a new tab; the note chip opens the note.
+  await page.context().route("https://example.com/**", (r) => r.fulfill({ body: "ok" }));
   const popup = page.waitForEvent("popup");
   await card(page, "Alpha").getByText("site").click();
-  expect((await popup).url()).toContain("example.com");
+  await (await popup).waitForURL(/example\.com/, { waitUntil: "commit" });
   await card(page, "Alpha").getByText("Beta", { exact: true }).click();
   await expect(page.getByTestId("board")).toBeHidden();
   await expect(page.getByTestId("board-back-button")).toBeVisible();

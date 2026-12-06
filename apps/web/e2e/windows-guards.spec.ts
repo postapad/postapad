@@ -49,6 +49,8 @@ async function detach(page: Page, title: string): Promise<Page> {
   await page.getByTestId("note-menu-window").click();
   const w = await popup;
   await expect(w.getByTestId("note-window")).toHaveAttribute("data-state", "ready");
+  // The editor reads the note after the window is ready and ignores typing until it shows the text.
+  await expect(w.locator(".cm-content")).toContainText(title);
   return w;
 }
 
