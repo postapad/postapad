@@ -156,7 +156,17 @@ fn korean_names_work() {
     )
     .unwrap();
     r.until(|e| has(e, NoteChange::Created, &id(1)));
-    assert!(r.seen.iter().any(|p| p == "할 일/회의록.md"));
+    // The file inside a just-created folder may be found by a path batch or by the rescan the
+    // watcher requests when the OS missed it (Linux adds the folder watch after the file lands),
+    // so the path is checked where it always ends up: the vault's own record of the note.
+    assert_eq!(r.vault.locate(&id(1)).unwrap().0, "할 일/회의록.md");
+    assert!(
+        r.seen
+            .iter()
+            .all(|p| p == "할 일" || p == "할 일/회의록.md"),
+        "unexpected paths: {:?}",
+        r.seen
+    );
     fs::write(
         t.0.join("할 일").join("회의록.md"),
         note(1, "회의록", "안건 둘"),

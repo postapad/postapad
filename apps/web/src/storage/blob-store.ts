@@ -299,7 +299,7 @@ export async function openOpfsBlobStore(name: string): Promise<FileBlobStore | n
 }
 
 /**
- * Deletes the OPFS directory of a database (used when a database is deleted). Nothing stored, or no OPFS in this
+ * Deletes the OPFS directory of a database (used when a database is deleted). Nothing stored, or no usable OPFS in this
  * browser, is fine; any other failure is thrown so the caller does not report the files as gone.
  */
 export async function deleteOpfsBlobStore(name: string): Promise<void> {
@@ -309,8 +309,15 @@ export async function deleteOpfsBlobStore(name: string): Promise<void> {
     !("getDirectory" in navigator.storage)
   )
     return;
+  let root: FileSystemDirectoryHandle;
   try {
-    const root = await navigator.storage.getDirectory();
+    root = await navigator.storage.getDirectory();
+  } catch {
+    // The origin-private file system cannot be opened here (WebKit under automation, private modes): nothing
+    // could have been stored in it, and openOpfsBlobStore treats the same failure as "no OPFS".
+    return;
+  }
+  try {
     await root.removeEntry(name, { recursive: true });
   } catch (err) {
     if (err instanceof DOMException && err.name === "NotFoundError") return;
