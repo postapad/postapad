@@ -1,9 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { runCommand } from "../commands/registry";
-import { Icon } from "../icons/Icon";
-import { backToBoard } from "../board/store";
-import { useBoardAvailable } from "../board/device";
 import { overdueCount } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
 import { closeViews, getOpenView, subscribeViews, type ViewKind } from "../views/store";
@@ -24,8 +21,7 @@ const MORE_W = 40; // the "more" button plus its gap
 const GAP = 2;
 
 /**
- * Sub-navigation at the top of the main pane: one tab per cross-note view (the open one is selected) and, while
- * a view is open, its close button. Tabs that do not fit move into a "more" menu; nothing is ever clipped.
+ * Sub-navigation at the top of the main pane: one tab per cross-note view (the open one is selected) (the open one is selected; clicking it again closes the panel). Tabs that do not fit move into a "more" menu; nothing is ever clipped.
  */
 export function ViewBar() {
   useLang();
@@ -41,15 +37,13 @@ export function ViewBar() {
     setOpen(getOpenView());
     return off;
   }, []);
-  const boardAvailable = useBoardAvailable();
   const overdue = overdueCount();
 
   const measure = () => {
     const bar = barRef.current;
     const list = listRef.current;
     if (!bar || !list) return;
-    const closeW = bar.querySelector<HTMLElement>(".viewbar-back")?.offsetWidth ?? 0;
-    const room = bar.clientWidth - closeW - (closeW > 0 ? 8 : 0);
+    const room = bar.clientWidth;
     const widths = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(
       (el) => el.offsetWidth,
     );
@@ -92,7 +86,9 @@ export function ViewBar() {
 
   const go = (kind: ViewKind) => {
     setMore(false);
-    void runCommand(`view.${kind}`);
+    if (getOpenView() === kind)
+      closeViews(); // the active tab again closes the panel
+    else void runCommand(`view.${kind}`);
   };
   const hidden = TABS.slice(fit);
   const activeHidden = hidden.some((tab) => tab.kind === open);
@@ -210,34 +206,6 @@ export function ViewBar() {
                 </button>
               ))}
             </div>
-          )}
-        </div>
-      )}
-      {open !== null && (
-        <div class="viewbar-back">
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm viewbar-back-btn"
-            data-testid="views-close"
-            aria-label={t("views.backToNote", "Back to note")}
-            title={t("views.backToNote", "Back to note")}
-            onClick={closeViews}
-          >
-            <Icon name="pencil" size="sm" />
-            <span class="viewbar-back-label">{t("views.backToNote", "Back to note")}</span>
-          </button>
-          {boardAvailable && (
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm viewbar-back-btn"
-              data-testid="views-back-board"
-              aria-label={t("cmd.view.backToBoard", "Back to board")}
-              title={t("cmd.view.backToBoard", "Back to board")}
-              onClick={backToBoard}
-            >
-              <Icon name="board" size="sm" />
-              <span class="viewbar-back-label">{t("cmd.view.backToBoard", "Back to board")}</span>
-            </button>
           )}
         </div>
       )}

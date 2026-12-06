@@ -52,7 +52,7 @@ for (const style of ["classic", "cubical"] as const) {
         .locator('.viewbar [role=tab][aria-selected="true"], .viewbar-more-btn[data-active="true"]')
         .first(),
     ).toBeAttached();
-    await page.getByTestId("views-close").click();
+    await page.getByTestId("views-x").click();
     await expect(page.getByTestId("views-pane")).toBeHidden();
     await context.close();
   });

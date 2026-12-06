@@ -8,7 +8,21 @@ import { allEntries, flushPending, getText, saveText, subscribeNotes } from "../
 import { sortEntries } from "../notes/model";
 import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
 import { names } from "../profiles/active";
-import { setBoardVisible } from "../board/store";
+import {
+  isPropertiesVisible,
+  setPropertiesVisible,
+  subscribeProperties,
+} from "../properties/store";
+import {
+  isOutlineVisible,
+  setOutlineVisible,
+  subscribeOutlinePanel,
+} from "../panels/outline/store";
+import {
+  isBacklinksVisible,
+  setBacklinksVisible,
+  subscribeBacklinksPanel,
+} from "../panels/backlinks/store";
 
 export type ViewKind =
   | "labels"
@@ -35,12 +49,45 @@ export function subscribeViews(fn: () => void): () => void {
 export function openView(kind: ViewKind | null): void {
   if (open === kind) return;
   open = kind;
-  if (kind !== null) setBoardVisible(false); // the board would cover the view; its toggle returns to it
+  expanded = false; // a view opens in the side panel; expanding is per open view
+  if (kind !== null) {
+    // One right-hand slot: the view replaces whichever other right panel is open.
+    setPropertiesVisible(false);
+    setOutlineVisible(false);
+    setBacklinksVisible(false);
+  }
   if (usesRollup(kind)) startRollup();
   else stopRollup();
   viewListeners.forEach((fn) => fn());
 }
 export const closeViews = (): void => openView(null);
+
+// Expanded (fills the main pane) and the side panel's width: this session only, not persisted.
+let expanded = false;
+export const isViewExpanded = (): boolean => expanded;
+export function setViewExpanded(v: boolean): void {
+  if (v === expanded || open === null) return;
+  expanded = v;
+  viewListeners.forEach((fn) => fn());
+}
+export const VIEWS_WIDTH = { min: 280, default: 360 } as const;
+let panelWidth: number = VIEWS_WIDTH.default;
+export const getViewsWidth = (): number => panelWidth;
+export function setViewsWidth(w: number): void {
+  const next = Math.max(VIEWS_WIDTH.min, Math.round(w));
+  if (next === panelWidth) return;
+  panelWidth = next;
+  viewListeners.forEach((fn) => fn());
+}
+// Opening another right panel (properties, outline, backlinks) puts the view away.
+for (const [visible, subscribe] of [
+  [isPropertiesVisible, subscribeProperties],
+  [isOutlineVisible, subscribeOutlinePanel],
+  [isBacklinksVisible, subscribeBacklinksPanel],
+] as const)
+  subscribe(() => {
+    if (visible() && open !== null) closeViews();
+  });
 
 // "Hide resolved" is remembered on this device (prefixed localStorage key), not in the settings file.
 const HIDE_KEY = names().viewsHideResolved;

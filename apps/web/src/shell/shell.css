@@ -306,25 +306,93 @@ body {
 .viewbar-menu .menu-item {
   white-space: nowrap;
 }
-.viewbar-back {
+/* Open view: beside the editor or board (resizable), or expanded over the whole main pane (ViewsPane.tsx). */
+.editor-split {
+  position: relative;
+  flex: 1;
+  min-height: 0;
   display: flex;
-  flex: none;
-  gap: var(--space-1);
-  margin-left: auto;
 }
-.viewbar-back-btn {
-  display: inline-flex;
+.editor-split > .editor-stage {
+  flex: 1;
+  min-width: 0;
+}
+.views-pane {
+  background: var(--surface);
+}
+.views-pane.views-pane--panel {
+  position: relative;
+  flex: none;
+  width: var(--views-w, 360px);
+  max-width: 60%;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+}
+.views-pane.views-pane--full {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+.views-splitter {
+  flex: none;
+  width: 5px;
+  margin-right: -5px; /* overlaps the panel border: no extra gap */
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.views-splitter:hover,
+.views-splitter:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+.views-head {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+.views-title {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
   white-space: nowrap;
   word-break: keep-all;
 }
-/* Narrow: the two buttons shrink to their icons (the label stays as aria-label and tooltip). */
+.views-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.views-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+/* Narrow: the panel floats over the content; header buttons shrink to icons (label stays as aria-label/tooltip). */
 @media (max-width: 700px) {
-  .viewbar-back-label {
+  .views-pane.views-pane--panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 5;
+    width: min(var(--views-w, 360px), 100%);
+    max-width: 100%;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  }
+  .views-splitter {
+    display: none;
+  }
+  .views-btn-label {
     display: none;
   }
 }
+
 .empty-state {
   padding: 32px 24px;
   text-align: center;

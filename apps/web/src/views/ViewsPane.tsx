@@ -1,8 +1,11 @@
 // Cross-note views (labels roll-up, checkbox roll-up). Rendered over the editor pane while a view is open.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { Icon } from "../icons/Icon";
+import { IconButton } from "../icons/IconButton";
+import { setBoardVisible } from "../board/store";
+import { useBoardAvailable } from "../board/device";
 import { openNote } from "../notes/store";
 import { formatStamp, stampNow } from "../labels/stamp";
 import { requestReveal } from "../editor/reveal";
@@ -17,6 +20,12 @@ import {
 } from "./aggregate";
 import {
   closeViews,
+  getViewsWidth,
+  isViewExpanded,
+  setViewExpanded,
+  setViewsWidth,
+  VIEWS_WIDTH,
+  type ViewKind,
   getOpenView,
   getHideResolved,
   getResolvedOrder,
@@ -355,6 +364,21 @@ function CheckboxesView({
   );
 }
 
+const VIEW_TITLES: Record<ViewKind, () => string> = {
+  labels: () => t("views.labels", "Labels"),
+  checkboxes: () => t("views.checkboxes", "Checkboxes"),
+  calendar: () => t("views.calendar", "Calendar"),
+  due: () => t("views.due", "Due"),
+  graph: () => t("views.graph", "Graph"),
+  split: () => t("views.split", "Split"),
+  recent: () => t("views.recent", "Recent"),
+  links: () => t("views.links", "Links"),
+  attachments: () => t("views.attachments", "Attachments"),
+};
+
+const SPLITTER_STEP = 16;
+
+/** Open view: a panel beside the editor or board (resizable), or expanded over the whole main pane. */
 export function ViewsPane() {
   useLang();
   useTick(subscribeViews);
@@ -362,56 +386,169 @@ export function ViewsPane() {
   useTick(subscribeHideResolved);
   useTick(subscribeLabels);
   const [msg, setMsg] = useState<string | null>(null);
+  const boardAvailable = useBoardAvailable();
+  const paneRef = useRef<HTMLElement>(null);
+  const dragRef = useRef<{ x: number; w: number } | null>(null);
   const kind = getOpenView();
   if (kind === null) return null;
+  const expanded = isViewExpanded();
+  const maxWidth = (): number =>
+    Math.max(VIEWS_WIDTH.min, (paneRef.current?.parentElement?.clientWidth ?? 1000) * 0.6);
+  const resize = (w: number): void => setViewsWidth(Math.min(maxWidth(), w));
 
   const run = (plan: (text: string) => string | null, id: string): void => {
     void writeBack(noteWriteDeps, id, plan).then((r) => setMsg(messageFor(r)));
   };
   const { notes, pending, failed } = getRollup();
+  const backNote = t("views.backToNote", "Back to note");
+  const backBoard = t("cmd.view.backToBoard", "Back to board");
+  const iconLabel = (text: string) => <span class="views-btn-label">{text}</span>;
 
   return (
-    <section
-      class={kind === "attachments" ? "views-pane views-pane--side" : "views-pane"}
-      data-testid="views-pane"
-      aria-label={t("views.title", "Cross-note views")}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.isComposing) closeViews();
-      }}
-    >
-      {failed > 0 && (
-        <p class="views-warn" role="status" data-testid="views-unreadable">
-          {t("views.unreadable", "Some notes could not be read ({count}). Trying again.", {
-            count: failed,
-          })}
-        </p>
+    <>
+      {!expanded && (
+        <div
+          class="views-splitter"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t("views.resize", "Resize view panel")}
+          aria-valuemin={VIEWS_WIDTH.min}
+          aria-valuenow={getViewsWidth()}
+          tabIndex={0}
+          data-testid="views-splitter"
+          onPointerDown={(e) => {
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            dragRef.current = { x: e.clientX, w: getViewsWidth() };
+            e.preventDefault();
+          }}
+          onPointerMove={(e) => {
+            const d = dragRef.current;
+            if (d) resize(d.w - (e.clientX - d.x));
+          }}
+          onPointerUp={() => (dragRef.current = null)}
+          onPointerCancel={() => (dragRef.current = null)}
+          onKeyDown={(e) => {
+            const w = getViewsWidth();
+            const next =
+              e.key === "ArrowLeft"
+                ? w + SPLITTER_STEP
+                : e.key === "ArrowRight"
+                  ? w - SPLITTER_STEP
+                  : e.key === "Home"
+                    ? VIEWS_WIDTH.min
+                    : e.key === "End"
+                      ? maxWidth()
+                      : null;
+            if (next === null) return;
+            e.preventDefault();
+            resize(next);
+          }}
+        />
       )}
-      <div class="views-status" role="status" data-testid="views-status">
-        {msg}
-      </div>
-      <div class="views-body">
-        {kind === "attachments" ? (
-          <AttachmentsView />
-        ) : kind === "graph" ? (
-          <GraphView />
-        ) : kind === "split" ? (
-          <SplitView />
-        ) : kind === "calendar" ? (
-          <CalendarView run={run} report={(r) => setMsg(messageFor(r))} />
-        ) : kind === "due" ? (
-          <DueView run={run} />
-        ) : kind === "recent" ? (
-          <RecentView />
-        ) : kind === "links" ? (
-          <LinksView />
-        ) : pending && notes.length === 0 ? (
-          <p class="views-empty">{t("views.loading", "Reading notes...")}</p>
-        ) : kind === "labels" ? (
-          <LabelsView run={run} />
-        ) : (
-          <CheckboxesView run={run} />
+      <section
+        ref={paneRef}
+        class={expanded ? "views-pane views-pane--full" : "views-pane views-pane--panel"}
+        style={expanded ? undefined : { "--views-w": `${getViewsWidth()}px` }}
+        data-testid="views-pane"
+        data-expanded={expanded ? "true" : "false"}
+        aria-label={VIEW_TITLES[kind]()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !e.isComposing) closeViews();
+        }}
+      >
+        <header class="views-head">
+          <h2 class="views-title" data-testid="views-title">
+            {VIEW_TITLES[kind]()}
+          </h2>
+          <div class="views-actions">
+            {expanded && (
+              <>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm views-btn"
+                  data-testid="views-close"
+                  aria-label={backNote}
+                  title={backNote}
+                  onClick={() => {
+                    closeViews();
+                    setBoardVisible(false);
+                  }}
+                >
+                  <Icon name="pencil" size="sm" />
+                  {iconLabel(backNote)}
+                </button>
+                {boardAvailable && (
+                  <button
+                    type="button"
+                    class="btn btn--ghost btn--sm views-btn"
+                    data-testid="views-back-board"
+                    aria-label={backBoard}
+                    title={backBoard}
+                    onClick={() => {
+                      closeViews();
+                      setBoardVisible(true);
+                    }}
+                  >
+                    <Icon name="board" size="sm" />
+                    {iconLabel(backBoard)}
+                  </button>
+                )}
+              </>
+            )}
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm views-btn"
+              data-testid={expanded ? "views-collapse" : "views-expand"}
+              aria-label={expanded ? t("views.collapse", "Collapse") : t("views.expand", "Expand")}
+              title={expanded ? t("views.collapse", "Collapse") : t("views.expand", "Expand")}
+              onClick={() => setViewExpanded(!expanded)}
+            >
+              <span aria-hidden="true">{expanded ? "⤡" : "⤢"}</span>
+              {iconLabel(expanded ? t("views.collapse", "Collapse") : t("views.expand", "Expand"))}
+            </button>
+            <IconButton
+              icon="close"
+              size="sm"
+              label={t("views.close", "Close view")}
+              data-testid="views-x"
+              onClick={closeViews}
+            />
+          </div>
+        </header>
+        {failed > 0 && (
+          <p class="views-warn" role="status" data-testid="views-unreadable">
+            {t("views.unreadable", "Some notes could not be read ({count}). Trying again.", {
+              count: failed,
+            })}
+          </p>
         )}
-      </div>
-    </section>
+        <div class="views-status" role="status" data-testid="views-status">
+          {msg}
+        </div>
+        <div class="views-body">
+          {kind === "attachments" ? (
+            <AttachmentsView />
+          ) : kind === "graph" ? (
+            <GraphView />
+          ) : kind === "split" ? (
+            <SplitView />
+          ) : kind === "calendar" ? (
+            <CalendarView run={run} report={(r) => setMsg(messageFor(r))} />
+          ) : kind === "due" ? (
+            <DueView run={run} />
+          ) : kind === "recent" ? (
+            <RecentView />
+          ) : kind === "links" ? (
+            <LinksView />
+          ) : pending && notes.length === 0 ? (
+            <p class="views-empty">{t("views.loading", "Reading notes...")}</p>
+          ) : kind === "labels" ? (
+            <LabelsView run={run} />
+          ) : (
+            <CheckboxesView run={run} />
+          )}
+        </div>
+      </section>
+    </>
   );
 }
