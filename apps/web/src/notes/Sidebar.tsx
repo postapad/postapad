@@ -30,6 +30,7 @@ import {
 import { getSearchLabelNames } from "./store";
 import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
+import { useListMotion } from "../motion-content/motion";
 import { TopicChips } from "../topics/TopicChips";
 import { ImportHost } from "../io";
 import { showNoteInEditor } from "../sidebar/showNote";
@@ -286,6 +287,8 @@ const OVERSCAN = 8;
 /** Row height used until the first row is measured. */
 const DEFAULT_ROW_HEIGHT = 48;
 
+const entryId = (e: NoteEntry): string => e.id;
+
 /** Natural height of a row: its tallest child (the row box itself has a fixed height). */
 function measureRow(li: HTMLElement): number {
   let h = 0;
@@ -303,12 +306,16 @@ function NoteList({
   list,
   selectedId,
   view,
+  scope,
 }: {
   list: readonly NoteEntry[];
   selectedId: string | null;
   view: NoteView;
+  /** Changes when another list is shown (view, search, filters) rather than this one edited (motion only). */
+  scope: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const items = useRef<HTMLUListElement>(null);
   const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(() =>
@@ -441,6 +448,10 @@ function NoteList({
     scrollTo(to);
   };
 
+  // Cubical motion: rows glide to new places and new rows fade in; the selection pill slides between rows.
+  useListMotion(items, list, entryId, rowHeight, scope);
+  const selIndex = selectedId === null ? -1 : list.findIndex((e) => e.id === selectedId);
+
   const keep = focused !== null && focused < count ? [focused] : [];
   const rows = visibleRange({
     count,
@@ -456,7 +467,13 @@ function NoteList({
       <ul
         class="note-list-items"
         data-testid="note-list"
-        style={{ height: `${count * rowHeight}px` }}
+        ref={items}
+        data-motion-sel={selIndex >= 0 ? "" : undefined}
+        style={{
+          height: `${count * rowHeight}px`,
+          "--motion-sel-top": `${Math.max(0, selIndex) * rowHeight}px`,
+          "--motion-sel-h": `${rowHeight}px`,
+        }}
         onKeyDown={onKeyDown}
         onFocusIn={(e) => setFocused(indexOf(e.target))}
         onFocusOut={(e) => {
@@ -688,7 +705,12 @@ export function Sidebar() {
           grouped={st.groupFilter !== null}
         />
       ) : (
-        <NoteList list={list} selectedId={st.selectedId} view={st.view} />
+        <NoteList
+          list={list}
+          selectedId={st.selectedId}
+          view={st.view}
+          scope={`${st.view}\n${st.query}\n${st.groupFilter ?? ""}\n${String(st.pinnedOnly)}`}
+        />
       )}
       <MoveNoteDialog />
       <NoteMenu />
