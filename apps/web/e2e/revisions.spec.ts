@@ -3,20 +3,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-/** The pending mirror entry of note `id` (a page's own entry is keyed by its writer id), or null. */
-const pendingOf = (page: Page, id: string): Promise<string | null> =>
-  page.evaluate((i) => {
-    for (let n = 0; n < localStorage.length; n++) {
-      const k = localStorage.key(n)!;
-      if (
-        k === `postapad:pending:${i}` ||
-        (k.startsWith("postapad:pending:") && k.endsWith(`:${i}`))
-      )
-        return localStorage.getItem(k);
-    }
-    return null;
-  }, id);
-
 interface Store {
   ids(): string[];
   text(id: string): Promise<string>;
