@@ -114,3 +114,21 @@ test("creating a profile can switch to it and copy settings", async ({ page }) =
   await expect(chip(page)).toContainText("Lab");
   await expect(page).toHaveTitle("Postapad — Lab");
 });
+
+test("a profile opens in a new window without changing this window", async ({ page, context }) => {
+  await page.goto("/");
+  await openManage(page);
+  await createProfile(page, "Side", false);
+  await page.getByTestId("profiles-close").click();
+  await chip(page).click();
+  // The active profile has no "new window" button.
+  await expect(page.getByTestId("profile-window-default")).toHaveCount(0);
+  const item = page.locator("[data-testid^=profile-window-]");
+  await expect(item).toHaveCount(1);
+  const [popup] = await Promise.all([context.waitForEvent("page"), item.click()]);
+  await popup.waitForLoadState();
+  await expect(popup).toHaveURL(/profile=[0-9A-Z]{26}/);
+  await expect(popup.getByTestId("profile-chip")).toContainText("Side");
+  await expect(chip(page)).toContainText("Default");
+  expect(new URL(page.url()).searchParams.has("profile")).toBe(false);
+});

@@ -17,6 +17,9 @@ import { optionalGlobal } from "../optional-env";
 import { getSettings } from "../settings";
 import { showToast } from "../shell/toast";
 import { flushAll } from "../update/check";
+import { IdbBackend } from "../storage/idb-backend";
+import { getBackend } from "../notes/store";
+import { copyLabelsFile } from "./copy-labels";
 import { SESSION_PROFILE_KEY, activeProfileId, activeProfileNotice } from "./active";
 import { readRegistry, subscribeRegistry, updateRegistry } from "./registry-store";
 import { requestOpenMenu, setManageOpen } from "./ui";
@@ -27,6 +30,7 @@ export const PROFILE_NEW = "profile.new";
 export const PROFILE_MANAGE = "profile.manage";
 /** Opens the profile menu in the app bar. Matched by key position, so a Korean layout works too. */
 export const PROFILE_SHORTCUT = "Mod+Alt+P";
+export const openWindowId = (id: string): string => `profile.openWindow.${id}`;
 export const switchId = (id: string): string => `profile.switch.${id}`;
 
 /** Opens the page in profile `id` after saving; the registry remembers it for fresh tabs. */
@@ -39,11 +43,7 @@ export async function switchProfile(id: string): Promise<void> {
   } catch {
     /* the address below carries the profile anyway */
   }
-  const u = new URL(location.href);
-  u.search = "";
-  u.hash = "";
-  if (id !== DEFAULT_PROFILE_ID) u.searchParams.set("profile", id);
-  location.assign(u.toString());
+  location.assign(profileUrl(id));
 }
 
 export interface NewProfile {
@@ -51,6 +51,21 @@ export interface NewProfile {
   color: AccentId;
   /** Start with this profile's notes naming, order, labels and revision settings. */
   copySettings: boolean;
+}
+
+/** Copies the label definitions of this profile's vault into the new profile's vault (best effort). */
+async function copyLabelDefinitions(id: string): Promise<void> {
+  let target: IdbBackend | null = null;
+  try {
+    const source = getBackend();
+    if (!source.capabilities.vaultFiles) return;
+    target = await IdbBackend.open({ name: profileStoreNames(id).db, blobs: "idb" });
+    await copyLabelsFile(source, target);
+  } catch {
+    /* the new profile starts with the default labels */
+  } finally {
+    await target?.close().catch(() => undefined);
+  }
 }
 
 /** Adds a profile entry (the database is created the first time it is opened). Throws when the name is not valid. */
@@ -64,31 +79,44 @@ export async function createProfile(p: NewProfile): Promise<string> {
     } catch {
       /* the new profile starts with defaults */
     }
+    await copyLabelDefinitions(id);
   }
   return id;
 }
 
-/** Opens a profile in a new window (call synchronously from a click so the popup is allowed). */
-export function openProfileInNewWindow(id: string): void {
-  const u = new URL(location.href);
+/** The address that opens profile `id` in a page of this app. */
+export function profileUrl(id: string, base: string = location.href): string {
+  const u = new URL(base);
   u.search = "";
   u.hash = "";
   if (id !== DEFAULT_PROFILE_ID) u.searchParams.set("profile", id);
-  window.open(u.toString(), "_blank");
+  return u.toString();
+}
+
+/** Opens a profile in a new window (call synchronously from a click so the popup is allowed). */
+export function openProfileInNewWindow(id: string): void {
+  window.open(profileUrl(id), "_blank");
 }
 
 let unregister: (() => void)[] = [];
 
 function registerSwitchCommands(): void {
   unregister.forEach((fn) => fn());
-  unregister = activeProfiles(readRegistry()).map((p) =>
+  unregister = activeProfiles(readRegistry()).flatMap((p) => [
     registerCommand({
       id: switchId(p.id),
       title: () => t("profile.switchTo", "Switch to {name}", { name: profileLabel(p) }),
       checked: () => p.id === activeProfileId(),
       run: () => switchProfile(p.id),
     }),
-  );
+    registerCommand({
+      id: openWindowId(p.id),
+      title: () =>
+        t("profile.openWindowNamed", "Open {name} in new window", { name: profileLabel(p) }),
+      enabled: () => p.id !== activeProfileId(),
+      run: () => openProfileInNewWindow(p.id),
+    }),
+  ]);
 }
 
 export function registerProfileCommands(): void {

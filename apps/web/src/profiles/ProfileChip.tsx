@@ -3,7 +3,7 @@ import { activeProfiles } from "@postapad/core";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { activeProfileId } from "./active";
-import { PROFILE_MANAGE, PROFILE_NEW, switchProfile } from "./commands";
+import { PROFILE_MANAGE, PROFILE_NEW, openProfileInNewWindow, switchProfile } from "./commands";
 import { onOpenMenuRequest, setManageOpen } from "./ui";
 import { currentProfile, profileLabel, useRegistry } from "./view";
 import "./profiles.css";
@@ -112,24 +112,43 @@ export function ProfileChip() {
           onKeyDown={onKeyDown}
         >
           {activeProfiles(r).map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              role="menuitemradio"
-              aria-checked={p.id === activeProfileId()}
-              class="menu-item"
-              data-testid={`profile-item-${p.id}`}
-              tabIndex={-1}
-              onClick={() => choose(() => void switchProfile(p.id))}
-            >
-              <span class="menu-check" aria-hidden="true">
-                {p.id === activeProfileId() ? "✓" : ""}
-              </span>
-              <span class="menu-label">
-                <span class="profile-dot" data-pcolor={p.color} aria-hidden="true" />
-                {profileLabel(p)}
-              </span>
-            </button>
+            <div class="profile-row" key={p.id}>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={p.id === activeProfileId()}
+                class="menu-item profile-row-main"
+                data-testid={`profile-item-${p.id}`}
+                tabIndex={-1}
+                onClick={() => choose(() => void switchProfile(p.id))}
+              >
+                <span class="menu-check" aria-hidden="true">
+                  {p.id === activeProfileId() ? "✓" : ""}
+                </span>
+                <span class="menu-label">
+                  <span class="profile-dot" data-pcolor={p.color} aria-hidden="true" />
+                  {profileLabel(p)}
+                </span>
+              </button>
+              {p.id !== activeProfileId() && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="menu-item profile-row-window"
+                  data-testid={`profile-window-${p.id}`}
+                  tabIndex={-1}
+                  title={t("profile.openWindowNamed", "Open {name} in new window", {
+                    name: profileLabel(p),
+                  })}
+                  aria-label={t("profile.openWindowNamed", "Open {name} in new window", {
+                    name: profileLabel(p),
+                  })}
+                  onClick={() => choose(() => openProfileInNewWindow(p.id))}
+                >
+                  {t("profile.openWindow", "New window")}
+                </button>
+              )}
+            </div>
           ))}
           <div role="separator" class="menu-sep" />
           <button

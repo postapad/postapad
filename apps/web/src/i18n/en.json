@@ -643,6 +643,8 @@
   "profile.new": "New profile…",
   "profile.notFound": "Profile not found. Opened the default profile.",
   "profile.note": "Profiles keep notes apart on this device; they do not lock them.",
+  "profile.openWindow": "New window",
+  "profile.openWindowNamed": "Open {name} in new window",
   "profile.purge": "Delete permanently…",
   "profile.purge.confirm": "Delete permanently",
   "profile.purge.field": "Type the profile name",

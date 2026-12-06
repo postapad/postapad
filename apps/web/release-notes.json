@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.82.0",
+    "date": "2026-12-06",
+    "en": "Profiles: each profile other than the open one has a \"New window\" button in the profile menu that opens it in a new window without changing this window. Creating a profile with \"copy note settings\" now also copies the label definitions.",
+    "ko": "프로필: 프로필 메뉴에서 현재 프로필이 아닌 항목마다 '새 창' 버튼으로 이 창은 그대로 두고 새 창에서 해당 프로필을 열 수 있습니다. '노트 설정 복사'로 프로필을 만들면 레이블 정의도 함께 복사됩니다."
+  },
+  {
     "version": "0.81.0",
     "date": "2026-12-06",
     "en": "Profiles: a profile chip (name and color) is always shown in the app bar and opens the profile menu, also with Ctrl+Alt+P. Manage profiles lets you create (with an option to copy note settings), rename, recolor and move profiles to a profile trash, restore them, or delete one permanently after typing its name. The default and the open profile cannot be trashed. The profile list updates in other tabs at once, exports are named after the profile, and window titles show it.",

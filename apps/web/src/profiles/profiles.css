@@ -98,3 +98,17 @@
   padding: 0;
   list-style: none;
 }
+.profile-row {
+  display: flex;
+  align-items: stretch;
+}
+.profile-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.profile-row-window {
+  flex: none;
+  padding: 0 10px;
+  font-size: 0.85em;
+  color: var(--text-muted, inherit);
+}

@@ -825,6 +825,8 @@
   "desktop.banner.dead": "저장 엔진이 멈췄고 다시 시작할 수 없습니다. 디스크의 노트는 안전하니 앱을 다시 실행하세요.",
   "profile.default": "기본",
   "profile.switchTo": "{name}(으)로 전환",
+  "profile.openWindow": "새 창",
+  "profile.openWindowNamed": "{name}을(를) 새 창에서 열기",
   "profile.new": "새 프로필…",
   "profile.err.taken": "같은 이름의 프로필이 이미 있습니다.",
   "profile.err.long": "이름이 너무 깁니다(최대 40자).",
