@@ -71,6 +71,11 @@ const api: PostapadDesktop = {
     onFrame: listener(CHANNELS.scFrame),
     close: () => invoke(CHANNELS.scClose),
   },
+  window: {
+    setAlwaysOnTop: (on) => invoke(CHANNELS.windowAlwaysOnTop, on === true),
+    isAlwaysOnTop: () => invoke(CHANNELS.windowIsAlwaysOnTop),
+    setTitleBarColor: (color) => invoke(CHANNELS.windowTitleBar, String(color)),
+  },
   openExternal: (url) => invoke(CHANNELS.openExternal, String(url)),
   saveFile: (opts) =>
     invoke(CHANNELS.saveFile, {
@@ -94,5 +99,5 @@ const api: PostapadDesktop = {
 };
 
 // Freezing the objects here freezes the copies; contextBridge hands the page a frozen proxy.
-for (const o of [api.vault, api.backend, api.files, api.update, api]) Object.freeze(o);
+for (const o of [api.vault, api.window, api.backend, api.files, api.update, api]) Object.freeze(o);
 contextBridge.exposeInMainWorld(DESKTOP_GLOBAL, api);

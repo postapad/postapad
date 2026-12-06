@@ -832,5 +832,17 @@
   "profile.err.long": "이름이 너무 깁니다(최대 40자).",
   "profile.err.empty": "프로필 이름을 입력하세요.",
   "profile.trashed": "그 프로필은 휴지통에 있습니다. 기본 프로필을 열었습니다.",
-  "profile.notFound": "프로필을 찾을 수 없습니다. 기본 프로필을 열었습니다."
+  "profile.notFound": "프로필을 찾을 수 없습니다. 기본 프로필을 열었습니다.",
+  "cmd.file.checkVault": "저장소 검사…",
+  "cmd.file.checkVault.hint": "모든 노트 파일을 읽어 이상한 점을 알려 줍니다",
+  "cmd.window.keepOnTop": "창을 항상 위에 두기",
+  "desktop.check.cancel": "취소",
+  "desktop.check.changed": "검사하는 동안 저장소가 바뀌었습니다. 정확한 결과를 보려면 다시 검사하세요.",
+  "desktop.check.clean": "파일 {n}개를 검사했습니다. 문제가 없습니다.",
+  "desktop.check.close": "닫기",
+  "desktop.check.failed": "검사를 실행할 수 없습니다. 디스크의 노트는 바뀌지 않았습니다.",
+  "desktop.check.problems": "파일 {n}개를 검사했습니다. 문제 {p}건이 있습니다.",
+  "desktop.check.running": "파일 검사 중… {done}/{total}",
+  "desktop.check.starting": "파일 검사 중…",
+  "desktop.check.title": "저장소 검사"
 }

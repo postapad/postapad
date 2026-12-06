@@ -41,6 +41,7 @@ import {
   sanitizeWindowState,
   writeJsonAtomic,
 } from "./window-state";
+import { frameOptions, noteWindowBounds } from "./window-features";
 import { CHANNELS, type OpenedFile } from "@postapad/core";
 import type { ForbiddenContext } from "./vault/folder-check";
 
@@ -373,6 +374,7 @@ function windowOptions(
     height: size?.height ?? DEFAULT_SIZE.height,
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
+    ...frameOptions(process.platform, nativeTheme.shouldUseDarkColors),
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1d21" : "#f7f8fa",
     webPreferences: {
@@ -470,13 +472,19 @@ function installGuards(
   contents.on("will-attach-webview", (event) => {
     event.preventDefault();
   });
-  contents.setWindowOpenHandler(({ url }) => {
+  contents.setWindowOpenHandler(({ url, features }) => {
     const d = decideWindowOpen(url);
     if (d.action === "allow-app-window") {
-      const size = noteWindowSize(app.getPath("userData"));
+      // Same window options (and so the same security settings) as the main window; the place is the one the
+      // page asked for, kept on a screen.
+      const bounds = noteWindowBounds(
+        features,
+        noteWindowSize(app.getPath("userData")),
+        screen.getAllDisplays().map((x) => x.workArea),
+      );
       return {
         action: "allow",
-        overrideBrowserWindowOptions: { ...optionsFor(), ...(size ?? {}) },
+        overrideBrowserWindowOptions: { ...optionsFor(), ...bounds, show: true },
       };
     }
     if (d.action === "external") {

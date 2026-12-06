@@ -1,0 +1,32 @@
+/* The desktop app on Windows has a title-bar overlay: the caption buttons float over the top-right of the page.
+   Electron does not report `display-mode: window-controls-overlay`, so the shell sets `data-overlay` on <html>
+   (title-bar.ts) and these rules repeat the ones the installed web app gets from that media query (shell.css,
+   viewer/viewer.css, windows/windows.css). Every window kind that has a bar is listed: the main menubar, the
+   attachment viewer and the note window. */
+html[data-overlay] .menubar-wrap {
+  min-height: max(32px, env(titlebar-area-height, 0px));
+  padding-left: calc(env(titlebar-area-x, 0px) + 8px);
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+html[data-overlay] .menubar,
+html[data-overlay] .update-badge,
+html[data-overlay] .board-toggle,
+html[data-overlay] .menu-pop,
+html[data-overlay] .dialog,
+html[data-overlay] dialog,
+html[data-overlay] [aria-modal="true"] {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+html[data-overlay] .viewer-bar {
+  min-height: max(32px, env(titlebar-area-height, 0px));
+  padding-left: calc(env(titlebar-area-x, 0px) + 8px);
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+}
+html[data-overlay] .win-bar {
+  min-height: max(36px, env(titlebar-area-height, 0px));
+  padding-left: calc(env(titlebar-area-x, 0px) + 8px);
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
+}

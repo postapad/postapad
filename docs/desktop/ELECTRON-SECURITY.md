@@ -46,7 +46,7 @@ Every `BrowserWindow` (main window, note windows, attachment viewer) is created 
 | `partition` / `session` | default session | One origin, one profile. |
 | `additionalArguments` | none | |
 
-Other window options: `show: false` until `ready-to-show`; `backgroundColor` from the theme boot colour to avoid a white flash; native frame kept (no frameless window); `title` set by the page; `autoHideMenuBar` irrelevant (no menu).
+Other window options: `show: false` until `ready-to-show`; `backgroundColor` from the theme boot colour to avoid a white flash; native frame kept on macOS and Linux; on Windows `titleBarStyle: "hidden"` with a `titleBarOverlay` (32 px, colours from the app bar, updated through `window.setTitleBarColor`) so the web menubar is the title bar; `title` set by the page; `autoHideMenuBar` irrelevant (no menu).
 
 Window kinds are recognized by URL only, never by renderer claims:
 
@@ -120,7 +120,7 @@ Installed for every web contents in the global `web-contents-created` handler.
 
 | Requested URL | Action |
 | --- | --- |
-| `app://postapad/` with `view=note` or `view=attachment` | `{ action: "allow", overrideBrowserWindowOptions }` with the section 2 options and size from window state (section 11). The opener relation is kept (the web app's detached windows talk to their opener). |
+| `app://postapad/` with `view=note` or `view=attachment` | `{ action: "allow", overrideBrowserWindowOptions }` with the section 2 options (the same security settings, no relaxation) and the place and size the page asked for in the `window.open` features, kept on a screen and above the minimum size (section 11); the window is shown immediately. The opener relation is kept (the web app's detached windows talk to their opener). |
 | `http:`, `https:`, `mailto:` | `shell.openExternal(url)` after the checks of `openExternal` (section 7), then `{ action: "deny" }` |
 | anything else (`file:`, `javascript:`, `data:`, `blob:`, other `app://` URLs, custom schemes) | `{ action: "deny" }`, log `window-open-blocked` |
 
@@ -154,7 +154,7 @@ Preload rules:
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 1;
+export const SHELL_API = 2;
 
 export type Unsubscribe = () => void;
 
@@ -228,6 +228,13 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     request(req: BackendRequest): void;
     onFrame(cb: (frame: Frame) => void): Unsubscribe;
     close(): Promise<void>;
+  };
+
+  /** The window the page is in. */
+  readonly window: {
+    setAlwaysOnTop(on: boolean): Promise<boolean>;  // pp:window:always-on-top, boolean only; level "floating"
+    isAlwaysOnTop(): Promise<boolean>;
+    setTitleBarColor(color: string): Promise<void>; // `#rrggbb` only; a no-op without the Windows overlay
   };
 
   /** Opens http(s)/mailto URLs in the default app. Resolves false when refused. */
@@ -318,7 +325,7 @@ Lifecycle details are in SIDECAR-PROTOCOL.md sections 2, 5, 9 and 10. Main's sid
 
 ## 11. Window state
 
-- `userData/window-state.json`: for the main window `{x, y, width, height, maximized}`; for note windows only `{width, height}` (they cascade from the opener).
+- `userData/window-state.json`: for the main window `{x, y, width, height, maximized}`; for note windows only `{width, height}` (the fallback size). A note window opens where the web app remembered it (the `left`/`top`/`width`/`height` features of `window.open`), if that is on a screen.
 - On restore, the rectangle must intersect a current display's work area by at least 100 × 100 px; otherwise the window is centred on the primary display. Minimum size 480 × 360. Values are integers within ±32 768; anything else is ignored.
 - Saved on `close` and on move/resize (coalesced; saving is not ordering-sensitive). Written atomically (temp file, rename). A corrupt file is ignored and replaced.
 

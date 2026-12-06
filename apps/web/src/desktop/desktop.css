@@ -58,3 +58,13 @@
   color: var(--text-muted);
   font-size: var(--fs-sm);
 }
+.check-list {
+  max-height: 40vh;
+  overflow: auto;
+  margin: var(--space-2) 0;
+  padding-left: var(--space-4);
+  font-size: var(--fs-sm);
+}
+.check-list code {
+  overflow-wrap: anywhere;
+}

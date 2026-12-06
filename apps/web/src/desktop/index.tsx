@@ -5,6 +5,7 @@ import type { DesktopApi } from "../platform";
 import { DesktopBanner } from "./Banner";
 import { registerDesktopCommands } from "./commands";
 import { listenForOpenedFiles } from "./open-files";
+import { CheckVaultDialog } from "./CheckVaultDialog";
 import { VaultDialog } from "./VaultDialog";
 import { VaultScreen } from "./VaultScreen";
 import "./desktop.css";
@@ -22,6 +23,7 @@ export function startDesktopUi(api: DesktopApi, ready: Promise<unknown>): void {
     <>
       <DesktopBanner />
       <VaultDialog api={api} />
+      <CheckVaultDialog />
     </>,
     mount,
   );

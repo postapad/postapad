@@ -1,6 +1,6 @@
 // A scripted stand-in for `window.postapadDesktop`, for unit tests.
 import type { HelloResult, HostFrame, SidecarFrame } from "@postapad/sidecar-client";
-import type { BackendRequest } from "@postapad/core";
+import { SHELL_API, type BackendRequest } from "@postapad/core";
 import type { DesktopApi } from "../platform";
 
 type Frame = SidecarFrame | HostFrame;
@@ -41,7 +41,7 @@ export function fakeDesktop(
     limits: { maxReadMany: 100 },
   } as unknown as HelloResult;
   fake.api = {
-    shellApi: 1,
+    shellApi: SHELL_API,
     os: "windows",
     info: () => Promise.reject(new Error("unused")),
     vault: {
@@ -74,6 +74,11 @@ export function fakeDesktop(
         fake.closed++;
         return Promise.resolve();
       },
+    },
+    window: {
+      setAlwaysOnTop: (on) => Promise.resolve(on),
+      isAlwaysOnTop: () => Promise.resolve(false),
+      setTitleBarColor: () => Promise.resolve(),
     },
     openExternal: () => Promise.resolve(true),
     saveFile: () => Promise.resolve("cancelled"),

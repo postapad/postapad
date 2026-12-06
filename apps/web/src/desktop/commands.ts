@@ -5,6 +5,8 @@ import { selectedId } from "../notes";
 import { showToast } from "../shell/toast";
 import type { DesktopApi } from "../platform";
 import { setVaultDialogOpen } from "./dialog-state";
+import { WINDOW_MENU } from "../windows/commands";
+import { runVaultCheck } from "./check-vault";
 import { changeVault } from "./vaults";
 
 /** File-menu entries of the desktop app: open a vault folder, show it in the file manager, switch vault. */
@@ -45,5 +47,32 @@ export function registerDesktopCommands(api: DesktopApi): void {
     title: () => t("cmd.file.switchVault", "Switch vault"),
     run: () => setVaultDialogOpen(true),
   });
-  registerMenuItems(MENU.file, ["-", "file.openVault", "file.switchVault", "file.reveal"]);
+  registerCommand({
+    id: "file.checkVault",
+    title: () => t("cmd.file.checkVault", "Check vault…"),
+    description: () =>
+      t("cmd.file.checkVault.hint", "Read every note file and list anything that looks wrong"),
+    run: () => runVaultCheck(),
+  });
+  let onTop = false;
+  api.window.isAlwaysOnTop().then(
+    (v) => (onTop = v),
+    () => undefined,
+  );
+  registerCommand({
+    id: "window.keepOnTop",
+    title: () => t("cmd.window.keepOnTop", "Keep window on top"),
+    checked: () => onTop,
+    run: async () => {
+      onTop = await api.window.setAlwaysOnTop(!onTop);
+    },
+  });
+  registerMenuItems(MENU.file, [
+    "-",
+    "file.openVault",
+    "file.switchVault",
+    "file.reveal",
+    "file.checkVault",
+  ]);
+  registerMenuItems(WINDOW_MENU, ["window.keepOnTop"]);
 }

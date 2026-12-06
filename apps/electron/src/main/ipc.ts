@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { CHANNELS, SHELL_API, type DesktopInfo, type DesktopOs } from "@postapad/core";
 import type { BackendBoundary } from "./boundary";
 import type { Logger } from "./log";
+import { registerWindowIpc } from "./window-ipc";
 import {
   isTrustedSender,
   validateOpenExternal,
@@ -132,6 +133,8 @@ export function registerIpc(deps: IpcDeps): void {
     const v = validateUlid(id);
     return v === null ? reject(CHANNELS.vaultReveal, "note-id") : boundary.vault.reveal(v);
   });
+
+  registerWindowIpc({ platform: process.platform, handle, reject });
 
   handle(CHANNELS.scOpen, (e, ...a) => {
     noArgs(CHANNELS.scOpen, a);

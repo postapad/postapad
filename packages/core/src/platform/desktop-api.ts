@@ -4,7 +4,7 @@ import type { Unsubscribe } from "../storage/types";
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 1;
+export const SHELL_API = 2;
 
 export type DesktopOs = "windows" | "macos" | "linux";
 
@@ -77,6 +77,14 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     onFrame(cb: (frame: Frame) => void): Unsubscribe;
     close(): Promise<void>;
   };
+  /** The window this page is in. */
+  readonly window: {
+    /** Keeps this window above all others (or stops doing so); resolves to the state now in effect. */
+    setAlwaysOnTop(on: boolean): Promise<boolean>;
+    isAlwaysOnTop(): Promise<boolean>;
+    /** Colours the window's title-bar buttons to match the app bar (`#rrggbb`). A no-op without a title-bar overlay. */
+    setTitleBarColor(color: string): Promise<void>;
+  };
   openExternal(url: string): Promise<boolean>;
   saveFile(opts: {
     suggestedName: string;
@@ -111,6 +119,9 @@ export const CHANNELS = {
   scCancel: "pp:sc:cancel",
   scFrame: "pp:sc:frame",
   scClose: "pp:sc:close",
+  windowAlwaysOnTop: "pp:window:always-on-top",
+  windowIsAlwaysOnTop: "pp:window:is-always-on-top",
+  windowTitleBar: "pp:window:title-bar",
   openExternal: "pp:open-external",
   saveFile: "pp:save-file",
   filesOpen: "pp:files:open",

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.78.0",
+    "date": "2026-12-06",
+    "en": "Desktop app: Open note in new window opens a second app window, Keep on top keeps a window above all others (File and Window menus, and in each note window), Check vault… in the File menu reads every note file and lists problems, and on Windows the menubar is the title bar.",
+    "ko": "데스크톱 앱: 새 창에서 노트 열기가 두 번째 앱 창을 열고, 항상 위에 두기로 창을 다른 창 위에 고정할 수 있으며(창 메뉴와 각 노트 창), 파일 메뉴의 저장소 검사…가 모든 노트 파일을 읽어 문제를 알려 줍니다. Windows에서는 메뉴 막대가 제목 표시줄을 겸합니다."
+  },
+  {
     "version": "0.77.0",
     "date": "2026-12-06",
     "en": "Profiles: keep several separate sets of notes on this device. The new Profile menu switches between profiles and creates one; a profile never shows another profile's notes, search, board or windows. Your existing notes are the Default profile and stay exactly where they were.",

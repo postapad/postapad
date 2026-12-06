@@ -17,6 +17,7 @@ import { setPrintOpen } from "../print/state";
 import { ToastHost } from "../shell/toast";
 import { onWindowsMessage, postWindows } from "./channel";
 import { forgetWindow, saveWindowBounds } from "./registry";
+import { getPlatform } from "../platform";
 import { keepOnTopSupported, openKeepOnTop } from "./pip";
 import { noteLockName, noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
 import "./windows.css";
@@ -70,6 +71,15 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   const [leaving, setLeaving] = useState(false);
   const lock = useRef<ReturnType<typeof takeLock> | null>(null);
   const pipSize = useRef({ w: 420, h: 520 });
+  // In the desktop app "Keep on top" is the window itself staying above the others: no second window, no hand-over.
+  const desktopWindow = getPlatform().desktop?.window ?? null;
+  const [onTop, setOnTop] = useState(false);
+  const toggleOnTop = () => {
+    if (!desktopWindow) return;
+    void desktopWindow.setAlwaysOnTop(!onTop).then(setOnTop, (err: unknown) => {
+      console.warn("could not change the always-on-top state", err);
+    });
+  };
   // Which time the window takes its lock: bumped to take it again after Picture-in-Picture ends.
   const [round, setRound] = useState(0);
 
@@ -234,7 +244,22 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
             </button>
           ) : (
             <>
-              {keepOnTopSupported() && phase === "ready" && (
+              {desktopWindow !== null && phase === "ready" && (
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  data-testid="win-keep-on-top"
+                  aria-pressed={onTop}
+                  title={t(
+                    "window.keepOnTop.hint",
+                    "Show this note in a small window that stays above other windows",
+                  )}
+                  onClick={toggleOnTop}
+                >
+                  {t("window.keepOnTop", "Keep on top")}
+                </button>
+              )}
+              {desktopWindow === null && keepOnTopSupported() && phase === "ready" && (
                 <button
                   type="button"
                   class="btn btn--ghost btn--sm"

@@ -35,6 +35,7 @@ import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { startPwa } from "./pwa";
 import { getPlatform } from "./platform";
 import { ensureVault, startDesktopUi } from "./desktop";
+import { startTitleBarSync } from "./desktop/title-bar";
 import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "./update";
 import { flushLabels } from "./labels/store";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
@@ -50,6 +51,8 @@ startSettingsEffects();
 // The desktop app has no service worker, install prompt or web update: its updates are installer updates.
 const platform = getPlatform();
 if (platform.hasPwa) startPwa();
+// Every window of the desktop app (main, note, viewer): caption-button colours and the title-bar overlay layout.
+if (platform.desktop) startTitleBarSync(platform.desktop);
 
 if (isViewerSearch(window.location.search)) {
   // The attachment viewer window: only the viewer starts here, never the note session or the editor.
