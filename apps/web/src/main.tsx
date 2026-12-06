@@ -7,6 +7,7 @@ import "./styles/ui.css";
 import "./styles/cubical.css";
 import "./styles/cubical-views.css";
 import "./styles/cubical-motion.css";
+import "./styles/cubical-motion-content.css";
 import "./appearance/appearance";
 import { render } from "preact";
 import "./shell/shell.css";

@@ -1,0 +1,462 @@
+/* Cubical UI style: motion inside the content. The shell, menus, dialogs and glass layers have their own
+   file (cubical-motion.css); this one moves what the user works with: the note list, the group tree, the editor's
+   checkboxes and chips, board stickers, the calendar, the views and the side panels.
+   - One @media (prefers-reduced-motion: no-preference) block, every rule scoped :root[data-style="cubical"]:
+     classic and reduced-motion users see none of it (test/motion-content.test.ts checks both).
+   - Transitions and enter animations only. Nothing waits for an animation: no exit animation delays a
+     removal, and no script listens for animationend / transitionend. The Web Animations started by
+     src/motion-content/motion.ts (list FLIP, enter motion, month slide, zoom ease) follow the same rule.
+   - transform, opacity and colours; no blur, no layout properties on lists, the editor or the board.
+   - Editor: CSS on existing classes only, no decorations; nothing changes during an IME composition.
+   Springs: --mc-soft (about 2 % overshoot) and --mc-pop (about 16 %) are damped springs sampled into linear() by
+   src/motion-content/spring.ts (keep the literals below in sync; the test compares them). Older engines get
+   close cubic-bezier curves. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-style="cubical"] {
+    --mc-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --mc-soft: cubic-bezier(0.2, 0.9, 0.3, 1.02);
+    --mc-pop: cubic-bezier(0.3, 1.5, 0.6, 1);
+    /* A bump for a value that ends where it started (+0.2 %): peaks at 70x the change, then settles. Used to
+       pop a native checkbox on every toggle, never on creation (a transition only runs on a change). */
+    --mc-bump: ease-out;
+  }
+  @supports (transition-timing-function: linear(0, 1)) {
+    :root[data-style="cubical"] {
+      --mc-soft: linear(
+        0,
+        0.041,
+        0.14,
+        0.267,
+        0.401,
+        0.529,
+        0.644,
+        0.742,
+        0.822,
+        0.884,
+        0.932,
+        0.966,
+        0.99,
+        1.005,
+        1.014,
+        1.019,
+        1.02,
+        1.019,
+        1.017,
+        1.015,
+        1.012,
+        1.01,
+        1.007,
+        1.005,
+        1
+      );
+      --mc-pop: linear(
+        0,
+        0.089,
+        0.296,
+        0.544,
+        0.776,
+        0.96,
+        1.083,
+        1.147,
+        1.163,
+        1.146,
+        1.111,
+        1.071,
+        1.034,
+        1.004,
+        0.985,
+        0.976,
+        0.973,
+        0.977,
+        0.982,
+        0.989,
+        0.995,
+        1,
+        1.003,
+        1.004,
+        1
+      );
+      --mc-bump: linear(0, 45 10%, 70 22%, 52 40%, 22 60%, 6 80%, 1);
+    }
+  }
+
+  @keyframes mc-rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes mc-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* ---- Note list: a selection pill slides between rows (FLIP of the rows: motion.ts useListMotion) ---- */
+  :root[data-style="cubical"] .note-list-items[data-motion-sel]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 8px;
+    right: 8px;
+    height: var(--motion-sel-h);
+    border-radius: var(--radius-md);
+    background: var(--active);
+    transform: translateY(var(--motion-sel-top));
+    transition:
+      transform 420ms var(--mc-soft),
+      height 200ms var(--mc-out);
+    pointer-events: none;
+  }
+  /* Another list (view, search, filter): the pill jumps with it. */
+  :root[data-style="cubical"] .note-list-items[data-motion-snap]::before {
+    transition: none;
+  }
+  :root[data-style="cubical"] .note-list-items[data-motion-sel] > .note-row[data-selected] {
+    background: transparent;
+  }
+  /* The row actions cover the end of the title with the row's own colour: here, the pill over the sidebar. */
+  :root[data-style="cubical"]
+    .note-list-items[data-motion-sel]
+    > .note-row[data-selected]
+    .note-actions {
+    background: linear-gradient(var(--active), var(--active)), var(--bg);
+  }
+  /* Press: the row content gives a little under the pointer and springs back. */
+  :root[data-style="cubical"] .note-open {
+    transition: transform 380ms var(--mc-pop);
+  }
+  :root[data-style="cubical"] .note-open:active {
+    transform: scale(0.985);
+    transition: transform 90ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .note-actions {
+    transition: opacity 150ms var(--mc-out);
+  }
+
+  /* ---- Group tree: the twisty turns; opening slides the children in (motion.ts useListMotion) ---- */
+  :root[data-style="cubical"] .group-twisty .icon {
+    transition: transform 300ms var(--mc-soft);
+  }
+
+  /* ---- Editor: the caret line tint fades between lines ---- */
+  :root[data-style="cubical"] .editor-host .cm-line {
+    transition: box-shadow 180ms var(--mc-out);
+  }
+
+  /* ---- Editor: task checkbox. The box fills, the tick draws itself and pops (on a toggle only: the widget
+     keeps its DOM when only its state changes, editor/task-widget.ts). Native box in high contrast. ---- */
+  @supports selector(:has(*)) {
+    :root[data-style="cubical"]:not([data-contrast="high"]) .cm-formatted .cm-md-task {
+      position: relative;
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"]) .cm-formatted .cm-md-task input {
+      appearance: none;
+      box-sizing: border-box;
+      border: 1px solid var(--border-control);
+      border-radius: 0.25em;
+      background-color: var(--surface);
+      box-shadow: var(--shadow-xs);
+      transition:
+        background-color 180ms var(--mc-out),
+        border-color 180ms var(--mc-out),
+        transform 420ms var(--mc-pop);
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"])
+      .cm-formatted
+      .cm-md-task
+      input:checked {
+      border-color: var(--accent);
+      background-color: var(--accent);
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"])
+      .cm-formatted
+      .cm-md-task
+      input:hover:not(:disabled, :checked) {
+      border-color: var(--text-muted);
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"])
+      .cm-formatted
+      .cm-md-task
+      input:active:not(:disabled) {
+      transform: scale(0.86);
+      transition-duration: 180ms, 180ms, 90ms;
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"]) .cm-formatted .cm-md-task::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      box-sizing: border-box;
+      width: 0.28em;
+      height: 0.52em;
+      margin: -0.33em 0 0 -0.14em;
+      border: solid var(--accent-fg);
+      border-width: 0 0.12em 0.12em 0;
+      rotate: 45deg;
+      /* Hidden from the bottom up: revealing it draws the short stroke, then the long one. */
+      clip-path: inset(100% 0 0 0);
+      opacity: 0;
+      scale: 0.4;
+      pointer-events: none;
+      transition:
+        clip-path 120ms ease-in,
+        opacity 120ms linear,
+        scale 160ms ease-in;
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"])
+      .cm-formatted
+      .cm-md-task:has(> input:checked)::after {
+      clip-path: inset(0 0 0 0);
+      opacity: 1;
+      scale: 1;
+      transition:
+        clip-path 280ms var(--mc-out) 50ms,
+        opacity 60ms linear,
+        scale 520ms var(--mc-pop);
+    }
+  }
+
+  /* ---- Editor: chips answer the pointer (no motion when they are created: that cannot be told apart from a
+     redraw or a scroll, so they simply appear) ---- */
+  :root[data-style="cubical"]
+    .cm-formatted
+    :is(.cm-md-label:not(.cm-md-label-raw), .cm-md-notelink:not(.cm-md-notelink-raw)) {
+    transition:
+      box-shadow 220ms var(--mc-out),
+      border-color 160ms var(--mc-out);
+  }
+  :root[data-style="cubical"]
+    .cm-formatted
+    :is(.cm-md-label:not(.cm-md-label-raw), .cm-md-notelink:not(.cm-md-notelink-raw)):hover {
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--chip) 20%, transparent),
+      0 2px 8px -2px color-mix(in srgb, var(--chip) 45%, transparent);
+  }
+  :root[data-style="cubical"] .cm-md-date {
+    transition:
+      transform 300ms var(--mc-soft),
+      box-shadow 220ms var(--mc-out),
+      border-color 160ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .cm-md-date:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* ---- Board: stickers lift under the pointer, rise when picked up and settle with a small spring when
+     dropped; a soft light follows the mouse (--motion-mx / --motion-my from BoardPane). Enter motion and the
+     step-zoom ease: motion.ts. ---- */
+  :root[data-style="cubical"] .board-card {
+    transition:
+      transform 520ms var(--mc-pop),
+      box-shadow 240ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .board-card:hover:not([data-editing], [data-dragging]) {
+    transform: translateY(-2px);
+  }
+  :root[data-style="cubical"]
+    .board-card:hover:not([data-editing], [data-dragging], [data-selected]) {
+    box-shadow: var(--shadow-md);
+  }
+  :root[data-style="cubical"] .board-card[data-dragging] {
+    transform: scale(1.03);
+    transition:
+      transform 220ms var(--mc-out),
+      box-shadow 220ms var(--mc-out);
+  }
+  :root[data-style="cubical"]:not([data-contrast="high"]) .board-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1; /* above the sticker's own background, below its text (the sticker is a stacking context) */
+    border-radius: inherit;
+    background: radial-gradient(
+      circle at var(--motion-mx, 50%) var(--motion-my, 0%),
+      rgb(255 255 255 / 0.42),
+      rgb(255 255 255 / 0) 62%
+    );
+    opacity: 0;
+    transition: opacity 280ms var(--mc-out);
+    pointer-events: none;
+  }
+  :root[data-style="cubical"][data-theme="dark"]:not([data-contrast="high"]) .board-card::before {
+    background: radial-gradient(
+      circle at var(--motion-mx, 50%) var(--motion-my, 0%),
+      rgb(255 255 255 / 0.13),
+      rgb(255 255 255 / 0) 62%
+    );
+  }
+  @media (prefers-color-scheme: dark) {
+    :root[data-style="cubical"]:not([data-theme="light"], [data-contrast="high"])
+      .board-card::before {
+      background: radial-gradient(
+        circle at var(--motion-mx, 50%) var(--motion-my, 0%),
+        rgb(255 255 255 / 0.13),
+        rgb(255 255 255 / 0) 62%
+      );
+    }
+  }
+  :root[data-style="cubical"]:not([data-contrast="high"])
+    .board-card:hover:not([data-editing])::before {
+    opacity: 1;
+  }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    :root[data-style="cubical"] .board-card::before {
+      display: none;
+    }
+  }
+  :root[data-style="cubical"] .board-connect {
+    transition:
+      opacity 160ms var(--mc-out),
+      transform 300ms var(--mc-pop);
+  }
+  :root[data-style="cubical"] .board-connect:hover {
+    transform: scale(1.15);
+  }
+  :root[data-style="cubical"] .board-edge-line {
+    transition:
+      stroke-width 180ms var(--mc-out),
+      stroke 180ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .board-edge:hover .board-edge-line:not(.board-edge-draft) {
+    stroke-width: 3;
+  }
+  :root[data-style="cubical"] .board-group {
+    transition: border-color 200ms var(--mc-out);
+  }
+
+  /* ---- Calendar: day cells glow under the pointer; items lift; a done item's strike fades in. The month
+     slide is motion.ts useSlideOnChange. ---- */
+  :root[data-style="cubical"] .cal-cell {
+    transition:
+      box-shadow 240ms var(--mc-out),
+      background-color 160ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .cal-cell:not([data-picked="true"]):hover {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--focus) 30%, transparent),
+      inset 0 0 24px -10px color-mix(in srgb, var(--focus) 50%, transparent);
+  }
+  :root[data-style="cubical"] .cal-daynum {
+    transition:
+      background-color 150ms var(--mc-out),
+      color 150ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .cal-item {
+    text-decoration: line-through transparent;
+    transition:
+      transform 300ms var(--mc-soft),
+      box-shadow 200ms var(--mc-out),
+      opacity 320ms var(--mc-out),
+      text-decoration-color 320ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .cal-item[data-done="true"] {
+    text-decoration: line-through;
+  }
+  :root[data-style="cubical"] .cal-item:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-xs);
+  }
+
+  /* ---- Views: sections rise in one after another; rows answer the pointer; a checked line's strike fades in;
+     a checkbox pops on every toggle (--mc-bump around a +0.2 % scale: invisible at rest) ---- */
+  :root[data-style="cubical"] .views-group {
+    animation: mc-rise 420ms var(--mc-soft) backwards;
+  }
+  :root[data-style="cubical"] .views-group:nth-of-type(2) {
+    animation-delay: 50ms;
+  }
+  :root[data-style="cubical"] .views-group:nth-of-type(3) {
+    animation-delay: 100ms;
+  }
+  :root[data-style="cubical"] .views-group:nth-of-type(n + 4) {
+    animation-delay: 150ms;
+  }
+  :root[data-style="cubical"] .views-check {
+    transition: scale 460ms var(--mc-bump);
+  }
+  :root[data-style="cubical"] .views-check:checked {
+    scale: 1.002;
+  }
+  :root[data-style="cubical"] .views-row .views-snippet {
+    text-decoration: line-through transparent;
+    transition: text-decoration-color 320ms var(--mc-out);
+  }
+  :root[data-style="cubical"]
+    :is(.views-row[data-resolved], .views-row[data-checked])
+    .views-snippet {
+    text-decoration: line-through;
+  }
+  :root[data-style="cubical"] .cal-entry .cal-open {
+    transition: opacity 320ms var(--mc-out);
+  }
+  :root[data-style="cubical"]
+    :is(
+      .views-row,
+      .views-sort,
+      .views-toggle,
+      .graph-item,
+      .outline-item,
+      .backlinks-open,
+      .links-open,
+      .recent-open,
+      .history-item,
+      .cal-modes button,
+      .att-menu-item
+    ) {
+    transition:
+      background-color 150ms var(--mc-out),
+      color 150ms var(--mc-out),
+      box-shadow 150ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .attv-row {
+    transition:
+      transform 300ms var(--mc-soft),
+      box-shadow 200ms var(--mc-out),
+      background-color 150ms var(--mc-out);
+  }
+  :root[data-style="cubical"] .attv-row:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+  :root[data-style="cubical"] :is(.split, .graph-canvas) {
+    animation: mc-fade 320ms var(--mc-out) backwards;
+  }
+
+  /* ---- Outline: a pill slides to the current heading (positions from motion.ts useSlidingMarker); the
+     headings fade in when the panel opens (useStaggerIn) ---- */
+  :root[data-style="cubical"] .outline-list {
+    position: relative;
+    isolation: isolate;
+  }
+  :root[data-style="cubical"] .outline-list[data-motion-sel]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    width: var(--motion-sel-w);
+    height: var(--motion-sel-h);
+    border-radius: var(--radius-md);
+    background: var(--active);
+    transform: translate(var(--motion-sel-left), var(--motion-sel-top));
+    transition:
+      transform 420ms var(--mc-soft),
+      width 260ms var(--mc-out),
+      height 260ms var(--mc-out);
+    pointer-events: none;
+  }
+  :root[data-style="cubical"]
+    .outline-list[data-motion-sel]
+    .outline-item[aria-current="location"] {
+    background: transparent;
+  }
+}
