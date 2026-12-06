@@ -64,6 +64,28 @@ test.describe("windows", () => {
     }
   });
 
+  // Before the note window test: right after a window closes, Windows may refuse to pin the main window for a moment.
+  test("Keep window on top in the Window menu pins the main window", async () => {
+    await main.getByRole("menuitem", { name: "Window", exact: true }).click();
+    await main.getByRole("menuitemcheckbox", { name: "Keep window on top" }).click();
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().some((w) => w.isAlwaysOnTop()),
+        ),
+      )
+      .toBe(true);
+    await main.getByRole("menuitem", { name: "Window", exact: true }).click();
+    await main.getByRole("menuitemcheckbox", { name: "Keep window on top" }).click();
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().some((w) => w.isAlwaysOnTop()),
+        ),
+      )
+      .toBe(false);
+  });
+
   test("Open note in new window opens a second window that holds the note's lock", async () => {
     const opened = app.waitForEvent("window");
     await main.getByRole("menuitem", { name: "Window", exact: true }).click();
@@ -109,38 +131,24 @@ test.describe("windows", () => {
     await second.getByTestId("win-keep-on-top").click();
     await expect(second.getByTestId("win-keep-on-top")).toHaveAttribute("aria-pressed", "false");
 
-    // Closing the window gives the lock back.
+    // Closing the window gives the lock back to the main window, which still shows the note: it takes the note
+    // when it is in the front (a window in the background waits until it gets the focus).
     await second.getByTestId("win-close").click();
     await expect
-      .poll(() =>
-        main.evaluate(async () =>
-          ((await navigator.locks.query()).held ?? []).some((l) =>
-            (l.name ?? "").startsWith("postapad:note-"),
-          ),
-        ),
-      )
-      .toBe(false);
-  });
-
-  test("Keep window on top in the Window menu pins the main window", async () => {
-    await main.getByRole("menuitem", { name: "Window", exact: true }).click();
-    await main.getByRole("menuitemcheckbox", { name: "Keep window on top" }).click();
-    await expect
-      .poll(() =>
-        app.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows().some((w) => w.isAlwaysOnTop()),
-        ),
-      )
-      .toBe(true);
-    await main.getByRole("menuitem", { name: "Window", exact: true }).click();
-    await main.getByRole("menuitemcheckbox", { name: "Keep window on top" }).click();
-    await expect
-      .poll(() =>
-        app.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows().some((w) => w.isAlwaysOnTop()),
-        ),
-      )
-      .toBe(false);
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
+      .toBe(1);
+    if (!(await main.evaluate(() => document.hasFocus())))
+      await app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]?.focus();
+      });
+    await expect(editor(main)).toContainText("Window note");
+    await expect(editor(main)).toHaveAttribute("contenteditable", "true");
+    const heldAfter = await main.evaluate(async () =>
+      ((await navigator.locks.query()).held ?? []).filter((l) =>
+        (l.name ?? "").startsWith("postapad:note-"),
+      ),
+    );
+    expect(heldAfter).toHaveLength(1);
   });
 
   test("Check vault reports a clean vault", async () => {
