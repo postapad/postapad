@@ -11,9 +11,27 @@ export interface Problems {
  * uncaught page error. A test that deliberately provokes one calls
  * `allowProblems()` and asserts on the returned collection itself.
  */
-export const test = base.extend<{ problems: Problems; allowProblems: () => Problems }>({
+export const test = base.extend<{
+  problems: Problems;
+  allowProblems: () => Problems;
+  catOn: boolean;
+}>({
+  // Off by default so the roaming cat never gets in the way of other specs; cat.spec.ts turns it on.
+  catOn: [false, { option: true }],
   problems: [
-    async ({ page }, use, testInfo) => {
+    async ({ page, catOn }, use, testInfo) => {
+      if (!catOn) {
+        await page.addInitScript(() => {
+          // Runs in every frame of the page; sandboxed or opaque-origin frames have no localStorage.
+          try {
+            const k = "postapad:settings";
+            const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
+            localStorage.setItem(k, JSON.stringify({ ...cur, cat: false }));
+          } catch {
+            /* no storage in this frame */
+          }
+        });
+      }
       const problems: Problems = { csp: [], console: [], pageErrors: [] };
       await page.exposeFunction("__reportCsp", (msg: string) => problems.csp.push(msg));
       await page.addInitScript(() => {

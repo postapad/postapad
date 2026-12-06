@@ -79,6 +79,17 @@ describe("schema", () => {
     expect(normalizeSettings({}).cat).toBe(true);
     expect(normalizeSettings({ cat: false }).cat).toBe(false);
     expect(normalizeSettings({ cat: "no" }).cat).toBe(true);
+    expect(normalizeSettings({}).catSize).toBe("medium");
+    expect(normalizeSettings({ catSize: "large" }).catSize).toBe("large");
+    expect(normalizeSettings({ catSize: "huge" }).catSize).toBe("medium");
+    expect(normalizeSettings({ catSize: 3 }).catSize).toBe("medium");
+    expect(normalizeSettings({}).catArt).toBe("realistic");
+    expect(normalizeSettings({ catArt: "simple" }).catArt).toBe("simple");
+    expect(normalizeSettings({ catArt: "cartoon" }).catArt).toBe("realistic");
+    expect(normalizeSettings({}).catCoat).toBe("tabby");
+    expect(normalizeSettings({ catCoat: "calico" }).catCoat).toBe("calico");
+    expect(normalizeSettings({ catCoat: "purple" }).catCoat).toBe("tabby");
+    expect(normalizeSettings({ catCoat: 1 }).catCoat).toBe("tabby");
     expect(normalizeSettings({ fontScale: 1.25 }).fontScale).toBe(1.25);
     expect(normalizeSettings({ fontScale: 0.8 }).fontScale).toBe(0.8);
     expect(normalizeSettings({ fontScale: 2 }).fontScale).toBe(2);
