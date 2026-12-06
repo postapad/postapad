@@ -13,6 +13,7 @@ import { findLabelMatches, parseNote } from "@postapad/core";
 import { markdownParser } from "./markdown";
 import { labelExtentOf } from "./chip-model";
 import { pushNoteLinks } from "./links/link-chips";
+import { pushStamps } from "./stamp-chips";
 import type { LinkResolver } from "./links/link-resolver";
 
 export interface SelRange {
@@ -36,7 +37,7 @@ export type InlineSpec =
    * Replace [from, to) (a note link with no text) by `text`, the target's current title, in a chip of class `cls`.
    * Display only: the stored text is the link as written.
    */
-  | { type: "chiptext"; from: number; to: number; text: string; cls: string }
+  | { type: "chiptext"; from: number; to: number; text: string; cls: string; title?: string }
   /** Line decoration (class) for the line starting at `at`. */
   | { type: "line"; at: number; cls: string };
 
@@ -223,6 +224,12 @@ export function computeLivePreview(
   });
   if (labels.length) pushLabels(out, text, selections, labels);
   pushNoteLinks(out, text, selections, links);
+  pushStamps(
+    out,
+    text,
+    selections,
+    labels.map((l) => l.name),
+  );
   return out;
 }
 

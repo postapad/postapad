@@ -617,6 +617,9 @@
   "views.msg.failed": "The note could not be saved. Nothing was changed.",
   "views.msg.readOnly": "That note is read-only and was not changed.",
   "views.msg.stale": "That note changed, so nothing was written. The list has been refreshed.",
+  "views.sort.newest": "Resolved date, newest first",
+  "views.sort.oldest": "Resolved date, oldest first",
+  "views.sort.resolved": "Resolved",
   "views.split": "Split",
   "views.title": "Cross-note views"
 }

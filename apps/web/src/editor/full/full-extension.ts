@@ -136,7 +136,10 @@ function build(
     else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
     else if (s.type === "chiptext")
       out.push(
-        Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls) }).range(s.from, s.to),
+        Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls, s.title) }).range(
+          s.from,
+          s.to,
+        ),
       );
     else if (s.type === "task")
       out.push(

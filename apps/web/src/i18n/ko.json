@@ -618,5 +618,8 @@
   "attachments.typeUnknown": "알 수 없는 형식",
   "attachments.unused": "어떤 노트에도 표시되지 않음",
   "cmd.view.attachments": "첨부 파일 보기",
-  "views.attachments": "첨부 파일"
+  "views.attachments": "첨부 파일",
+  "views.sort.newest": "해결 날짜, 최신순",
+  "views.sort.oldest": "해결 날짜, 오래된 순",
+  "views.sort.resolved": "해결됨"
 }

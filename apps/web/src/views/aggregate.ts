@@ -55,8 +55,15 @@ export function stampMillis(at: string): number {
   return Date.parse(at);
 }
 
-/** Newest first; items without a (readable) time last, in their given order. */
-function byResolveTime<T>(rows: T[], at: (r: T) => string | null): T[] {
+/** Order of the resolved lists: newest first (default) or oldest first. Items without a time are always last. */
+export type ResolveOrder = "newest" | "oldest";
+
+/** Sorted by resolve time; items without a (readable) time last, in their given order. */
+function byResolveTime<T>(
+  rows: T[],
+  at: (r: T) => string | null,
+  order: ResolveOrder = "newest",
+): T[] {
   const ms = (r: T): number => {
     const v = at(r);
     return v === null ? NaN : stampMillis(v);
@@ -67,7 +74,7 @@ function byResolveTime<T>(rows: T[], at: (r: T) => string | null): T[] {
       const an = Number.isNaN(a.m);
       const bn = Number.isNaN(b.m);
       if (an || bn) return an === bn ? a.i - b.i : an ? 1 : -1;
-      return b.m - a.m || a.i - b.i;
+      return (order === "newest" ? b.m - a.m : a.m - b.m) || a.i - b.i;
     })
     .map((x) => x.r);
 }
@@ -143,6 +150,7 @@ export interface LabelGroup {
 export function groupLabels(
   notes: readonly ScannedNote[],
   labelNames: readonly string[],
+  order: ResolveOrder = "newest",
 ): LabelGroup[] {
   const groups = new Map<string, LabelGroup>();
   for (const name of labelNames) groups.set(name, { name, open: [], resolved: [] });
@@ -151,7 +159,8 @@ export function groupLabels(
       const g = groups.get(hit.name);
       if (g) (hit.resolved ? g.resolved : g.open).push({ note, hit });
     }
-  for (const g of groups.values()) g.resolved = byResolveTime(g.resolved, (r) => r.hit.resolvedAt);
+  for (const g of groups.values())
+    g.resolved = byResolveTime(g.resolved, (r) => r.hit.resolvedAt, order);
   return [...groups.values()];
 }
 
@@ -168,6 +177,7 @@ export interface CheckRow {
 export function filterChecks(
   notes: readonly ScannedNote[],
   f: CheckFilter,
+  order: ResolveOrder = "newest",
 ): { open: CheckRow[]; done: CheckRow[] } {
   const open: CheckRow[] = [];
   const done: CheckRow[] = [];
@@ -178,7 +188,7 @@ export function filterChecks(
       (hit.checked ? done : open).push({ note, hit });
     }
   }
-  return { open, done: byResolveTime(done, (r) => r.hit.resolvedAt) };
+  return { open, done: byResolveTime(done, (r) => r.hit.resolvedAt, order) };
 }
 
 /** Write-back planning. Returns the new note text, or `null` when the note no longer matches what was shown. */

@@ -6,7 +6,7 @@ import { StorageError } from "@postapad/core";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { allEntries, getText, saveText, subscribeNotes } from "../notes/store";
 import { sortEntries } from "../notes/model";
-import { scanNote, type ScannedNote } from "./aggregate";
+import { scanNote, type ResolveOrder, type ScannedNote } from "./aggregate";
 
 export type ViewKind = "labels" | "checkboxes" | "graph" | "split" | "attachments";
 
@@ -49,6 +49,27 @@ export function setHideResolved(on: boolean): void {
   hideResolved = on;
   try {
     optionalGlobal.localStorage?.setItem(HIDE_KEY, on ? "1" : "0");
+  } catch {
+    // storage unavailable: the choice lasts until reload
+  }
+  hideListeners.forEach((fn) => fn());
+}
+
+// The order of the resolved lists (newest first by default) is remembered on this device too.
+const ORDER_KEY = "postapad:views-resolved-order";
+let resolvedOrder: ResolveOrder = ((): ResolveOrder => {
+  try {
+    return optionalGlobal.localStorage?.getItem(ORDER_KEY) === "oldest" ? "oldest" : "newest";
+  } catch {
+    return "newest";
+  }
+})();
+export const getResolvedOrder = (): ResolveOrder => resolvedOrder;
+export function setResolvedOrder(order: ResolveOrder): void {
+  if (order === resolvedOrder) return;
+  resolvedOrder = order;
+  try {
+    optionalGlobal.localStorage?.setItem(ORDER_KEY, order);
   } catch {
     // storage unavailable: the choice lasts until reload
   }

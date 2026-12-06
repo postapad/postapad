@@ -137,7 +137,10 @@ export function buildDecorations(state: EditorState, sels: readonly SelRange[]):
     else if (s.type === "task") out.push(taskDeco(s.checked, interactive).range(s.from, s.to));
     else if (s.type === "chiptext")
       out.push(
-        Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls) }).range(s.from, s.to),
+        Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls, s.title) }).range(
+          s.from,
+          s.to,
+        ),
       );
     else out.push(markDeco(s.cls).range(s.from, s.to));
   }

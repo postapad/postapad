@@ -19,3 +19,19 @@
 .cm-formatted .cm-md-notelink:not(.cm-md-notelink-raw) {
   cursor: pointer;
 }
+
+/* Resolve stamp chip: small and quiet, next to the item it dates. */
+.cm-md-stamp {
+  margin-inline-start: 0.1em;
+  padding: 0 0.45em;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-2, rgba(128, 128, 128, 0.15));
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  display: inline-block; /* a struck-through done line does not strike the chip */
+}
+.cm-md-stamp-raw {
+  color: var(--text-muted);
+}

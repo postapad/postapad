@@ -20,6 +20,8 @@ import {
   closeViews,
   getOpenView,
   getHideResolved,
+  getResolvedOrder,
+  setResolvedOrder,
   getRollup,
   getText,
   openView,
@@ -100,6 +102,27 @@ function HideResolved({ label }: { label: string }) {
 }
 
 /** The resolve time of a done item, in the UI language and the device's time zone (nothing when unknown). */
+/** The "Resolved" column header: toggles newest first / oldest first (items without a time stay last). */
+function ResolvedSort() {
+  const newest = getResolvedOrder() === "newest";
+  return (
+    <button
+      type="button"
+      class="views-sort"
+      data-testid="sort-resolved"
+      data-order={newest ? "newest" : "oldest"}
+      aria-label={
+        newest
+          ? t("views.sort.newest", "Resolved date, newest first")
+          : t("views.sort.oldest", "Resolved date, oldest first")
+      }
+      onClick={() => setResolvedOrder(newest ? "oldest" : "newest")}
+    >
+      {t("views.sort.resolved", "Resolved")} {newest ? "▼" : "▲"}
+    </button>
+  );
+}
+
 function ResolvedAt({ at }: { at: string | null }) {
   const lang = useLang();
   if (at === null) return null;
@@ -148,9 +171,9 @@ function LabelRow({
         <span class="views-snippet" data-testid="label-snippet">
           {hit.snippet}
         </span>
-        <ResolvedAt at={hit.resolvedAt} />
         <NoteLink note={note} line={hit.line} />
       </span>
+      <ResolvedAt at={hit.resolvedAt} />
     </li>
   );
 }
@@ -159,7 +182,7 @@ function LabelsView({ run }: { run: (p: (text: string) => string | null, id: str
   const { notes } = getRollup();
   const defs = getLabelDefs();
   const names = defs.map((l) => l.name);
-  const groups = groupLabels(notes, names);
+  const groups = groupLabels(notes, names, getResolvedOrder());
   const hide = getHideResolved();
   if (defs.length === 0)
     return <p class="views-empty">{t("views.labels.none", "No labels are defined.")}</p>;
@@ -167,6 +190,7 @@ function LabelsView({ run }: { run: (p: (text: string) => string | null, id: str
     <div data-testid="labels-view">
       <div class="views-filters">
         <HideResolved label={t("views.hideResolved", "Hide resolved")} />
+        <ResolvedSort />
       </div>
       {groups.map((g) => (
         <section class="views-group" key={g.name} data-testid="label-group" data-label={g.name}>
@@ -235,9 +259,9 @@ function CheckRowView({
         <span class="views-snippet" data-testid="check-text">
           {hit.text}
         </span>
-        <ResolvedAt at={hit.resolvedAt} />
         <NoteLink note={note} line={hit.line} />
       </span>
+      <ResolvedAt at={hit.resolvedAt} />
     </li>
   );
 }
@@ -251,13 +275,18 @@ function CheckboxesView({
   const [noteId, setNoteId] = useState<string>("");
   const [label, setLabel] = useState<string>("");
   const defs = getLabelDefs();
-  const { open, done } = filterChecks(notes, { noteId: noteId || null, label: label || null });
+  const { open, done } = filterChecks(
+    notes,
+    { noteId: noteId || null, label: label || null },
+    getResolvedOrder(),
+  );
   const hide = getHideResolved();
   const withChecks = notes.filter((n) => n.scan.checks.length > 0);
   return (
     <div data-testid="checkboxes-view">
       <div class="views-filters">
         <HideResolved label={t("views.hideResolved", "Hide resolved")} />
+        <ResolvedSort />
         <label>
           {t("views.filter.note", "Note")}{" "}
           <select
