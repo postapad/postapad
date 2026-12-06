@@ -6,6 +6,12 @@
 //! a batch is cut, never in which order things are written (the writer's queue does that), and
 //! the result of a reconciliation does not depend on the order the OS reported the changes in.
 //!
+//! The OS can lose changes without saying so (on Windows a burst that overflows the change
+//! buffer reports nothing at all). So the batcher never trusts the reported paths to be complete:
+//! a short while after every batch it asks for one quiet full rescan, and while the folder is
+//! idle it asks for one now and then. A rescan finds whatever was missed, so the note list
+//! converges to the disk within a bounded time whatever the OS did.
+//!
 //! Own writes need no special handling: the cache already holds the new hash when the watcher
 //! reports them, so the comparison finds no difference and no event is emitted.
 
@@ -48,6 +54,11 @@ pub struct WatchConfig {
     pub max_wait: Duration,
     /// Polling period while the OS watcher is not working.
     pub poll: Duration,
+    /// A quiet rescan is requested this long after a batch was handed over, to catch changes the
+    /// OS lost during a burst.
+    pub verify: Duration,
+    /// A quiet rescan is requested after this long without any change while the OS watcher works.
+    pub safety: Duration,
     /// More changed paths than this in one batch become [`Batch::Overflow`].
     pub max_paths: usize,
 }
@@ -58,6 +69,8 @@ impl Default for WatchConfig {
             quiet: Duration::from_millis(100),
             max_wait: Duration::from_secs(2),
             poll: Duration::from_secs(5),
+            verify: Duration::from_secs(1),
+            safety: Duration::from_secs(30),
             max_paths: 500,
         }
     }
@@ -245,20 +258,25 @@ fn run<F: FnMut(Batch)>(
 ) {
     let mut b = Batcher::default();
     let mut first: Option<Instant> = None;
+    // When the follow-up rescan after the last batch is due.
+    let mut verify_at: Option<Instant> = None;
     loop {
         let wait = if b.is_empty() {
-            (mode == Mode::Polling).then_some(cfg.poll)
+            let idle = if mode == Mode::Polling {
+                cfg.poll
+            } else {
+                cfg.safety
+            };
+            verify_at.map_or(idle, |t| {
+                t.saturating_duration_since(Instant::now()).min(idle)
+            })
         } else {
             let left = cfg
                 .max_wait
                 .saturating_sub(first.map_or(Duration::ZERO, |t| t.elapsed()));
-            Some(cfg.quiet.min(left))
+            cfg.quiet.min(left)
         };
-        let got = match wait {
-            Some(d) => rx.recv_timeout(d),
-            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        match got {
+        match rx.recv_timeout(wait) {
             Ok(raw) => {
                 if matches!(raw, Raw::Failed) {
                     mode = Mode::Polling;
@@ -270,14 +288,18 @@ fn run<F: FnMut(Batch)>(
                 let cut = first.is_some_and(|t| t.elapsed() >= cfg.max_wait);
                 if cut && let Some(batch) = b.take() {
                     first = None;
+                    verify_at = Some(Instant::now() + cfg.verify);
                     emit(batch);
                 }
             }
             Err(RecvTimeoutError::Timeout) => {
                 first = None;
-                match b.take() {
-                    Some(batch) => emit(batch),
-                    None => emit(Batch::Poll),
+                if let Some(batch) = b.take() {
+                    verify_at = Some(Instant::now() + cfg.verify);
+                    emit(batch);
+                } else if verify_at.is_none_or(|t| Instant::now() >= t) {
+                    verify_at = None;
+                    emit(Batch::Poll);
                 }
             }
             Err(RecvTimeoutError::Disconnected) => break,
@@ -292,6 +314,59 @@ mod unit {
 
     fn root() -> PathBuf {
         std::env::temp_dir().join("vault-root")
+    }
+
+    /// The OS dropped most events (nothing was reported for them): a follow-up rescan still
+    /// arrives within a bounded time, so the reconciler can find what was lost.
+    #[test]
+    fn a_rescan_follows_every_batch_even_when_the_os_lost_events() {
+        let r = root();
+        let cfg = WatchConfig {
+            quiet: Duration::from_millis(20),
+            verify: Duration::from_millis(50),
+            safety: Duration::from_secs(60),
+            ..WatchConfig::default()
+        };
+        let (tx, rx) = mpsc::channel::<Raw>();
+        let (out_tx, out_rx) = mpsc::channel::<Batch>();
+        let r2 = r.clone();
+        let t = thread::spawn(move || {
+            run(&r2, cfg, Mode::Native, &rx, move |b| {
+                let _ = out_tx.send(b);
+            });
+        });
+        tx.send(Raw::Paths(vec![r.join("only-one-reported.md")]))
+            .unwrap();
+        let wait = Duration::from_secs(10);
+        assert_eq!(
+            out_rx.recv_timeout(wait).unwrap(),
+            Batch::Paths(vec!["only-one-reported.md".into()])
+        );
+        assert_eq!(out_rx.recv_timeout(wait).unwrap(), Batch::Poll);
+        drop(tx);
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn an_idle_native_watcher_rescans_now_and_then() {
+        let cfg = WatchConfig {
+            safety: Duration::from_millis(30),
+            ..WatchConfig::default()
+        };
+        let (tx, rx) = mpsc::channel::<Raw>();
+        let (out_tx, out_rx) = mpsc::channel::<Batch>();
+        let r = root();
+        let t = thread::spawn(move || {
+            run(&r, cfg, Mode::Native, &rx, move |b| {
+                let _ = out_tx.send(b);
+            });
+        });
+        assert_eq!(
+            out_rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+            Batch::Poll
+        );
+        drop(tx);
+        t.join().unwrap();
     }
 
     #[test]

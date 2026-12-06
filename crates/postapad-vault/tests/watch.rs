@@ -300,3 +300,57 @@ fn path_reconcile_ignores_unconfined_paths() {
         .unwrap();
     assert!(has(ev.as_slice(), NoteChange::Created, &id(1)));
 }
+
+/// A burst far larger than the OS change buffer: whatever the OS reports or loses, the
+/// reconciled note list must converge to the files on disk.
+#[test]
+fn a_large_burst_converges_to_the_disk_contents() {
+    const N: u32 = 6000;
+    let t = Temp::new("bigburst");
+    for i in 0..200 {
+        fs::write(t.0.join(format!("old{i}.md")), note(10_000 + i, "Old", "x")).unwrap();
+    }
+    let mut r = rig(&t.0);
+    let root = t.0.clone();
+    let writers: Vec<_> = (0..4)
+        .map(|k| {
+            let root = root.clone();
+            std::thread::spawn(move || {
+                for i in (1..=N).filter(|i| i % 4 == k) {
+                    fs::write(root.join(format!("burst-{i}.md")), note(i, "B", "y")).unwrap();
+                }
+            })
+        })
+        .collect();
+    let mut created = std::collections::HashSet::new();
+    let start = std::time::Instant::now();
+    while created.len() < N as usize {
+        assert!(
+            start.elapsed() < PATIENCE,
+            "the list stalled at {} of {N}",
+            created.len()
+        );
+        let Ok(batch) = r.batches.recv_timeout(Duration::from_millis(500)) else {
+            continue;
+        };
+        let scope = match batch {
+            Batch::Paths(p) => ReconcileScope::Paths(p),
+            _ => ReconcileScope::Full,
+        };
+        let mut ev = Events::new(1);
+        r.vault.reconcile(&mut ev, scope).unwrap();
+        for (_, e) in ev.drain() {
+            if let WireEvent::Note {
+                change: NoteChange::Created,
+                id,
+                ..
+            } = e
+            {
+                created.insert(id);
+            }
+        }
+    }
+    for w in writers {
+        w.join().unwrap();
+    }
+}
