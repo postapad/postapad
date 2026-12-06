@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.65.0",
+    "date": "2026-12-06",
+    "en": "Open a note in its own window: right-click a note in the list and choose Open note in new window, or use the Window menu or the command palette. The window edits that note while the main window leaves it alone (a banner there offers to bring the window forward), and every state of the window, including waiting and missing notes, has a title bar you can drag to move it, also in the installed app. Keep on top (in browsers that support it) shows the note in a small window above other windows. Window > Gather windows moves all note windows next to the main window. After a restart, Reopen N windows brings the windows back at their last positions.",
+    "ko": "노트를 별도의 창에서 열 수 있습니다. 목록에서 노트를 오른쪽 클릭해 '노트를 새 창에서 열기'를 고르거나 창 메뉴, 명령 팔레트를 쓰세요. 그 창이 노트를 편집하는 동안 주 창은 그 노트를 건드리지 않으며(주 창에 창을 앞으로 가져오는 안내가 표시됩니다), 기다림이나 없는 노트 같은 모든 상태에서도 제목 표시줄을 끌어 창을 옮길 수 있습니다(설치한 앱 포함). 지원하는 브라우저에서는 '항상 위에'로 노트를 다른 창 위에 떠 있는 작은 창에 표시합니다. 창 > 창 모으기는 모든 노트 창을 주 창 옆으로 옮깁니다. 다시 시작한 뒤에는 '창 N개 다시 열기'로 창을 마지막 위치에 되살립니다."
+  },
+  {
     "version": "0.64.0",
     "date": "2026-12-06",
     "en": "Adding a file with the same name as a file in the trash no longer overwrites the trashed one: the new file gets a name like \"a (2).png\". A file named like a note id is renamed the same way so it cannot be mistaken for a note embed. In the Attachments view, Move to trash saves the note first and refuses if the note now shows the file.",
