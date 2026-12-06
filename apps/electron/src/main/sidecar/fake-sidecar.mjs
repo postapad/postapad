@@ -1,0 +1,46 @@
+// A stand-in for `postapad sidecar` used by the host tests: speaks the line protocol with canned behaviour.
+// FAKE_EXIT_AT_START=<code> exits at once; FAKE_API=<n> changes the reported protocol version.
+import { createInterface } from "node:readline";
+
+if (process.env.FAKE_EXIT_AT_START) process.exit(Number(process.env.FAKE_EXIT_AT_START));
+
+const out = (frame) => process.stdout.write(JSON.stringify(frame) + "\n");
+const limits = {
+  maxFrameBytes: 67108864,
+  maxNoteBytes: 16777216,
+  maxBlobBytes: 33554432,
+  maxBatchItems: 1000,
+  maxReadMany: 1000,
+  maxInFlightPerConn: 3,
+};
+const ok = (id, conn, result) => out({ t: "res", id, conn, ok: true, result });
+
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, conn, method, params } = JSON.parse(line);
+  if (method === "$hello") {
+    ok(id, 0, {
+      sidecarApi: Number(process.env.FAKE_API ?? 1),
+      version: "9.9.9",
+      vault: { id: "V", name: "Fake", readOnly: false },
+      capabilities: {},
+      limits,
+    });
+    out({ t: "status", vault: "ok", watcher: "ok" });
+  } else if (method === "$locate") ok(id, 0, { path: "a/b.md", trashed: false });
+  else if (method.startsWith("$")) ok(id, 0, null);
+  else if (method === "verify") {
+    // never answers: lets tests cancel it or crash while it is in flight
+  } else if (method === "create" && params.text === "CRASH") process.exit(101);
+  else if (method === "write") {
+    out({
+      t: "evt",
+      cause: conn,
+      event: { kind: "note", change: "updated", id: params.id, rev: "r" },
+    });
+    ok(id, conn, { id: params.id });
+  } else if (method === "createMany") {
+    out({ t: "progress", id, conn, handled: 1, total: 2 });
+    ok(id, conn, []);
+  } else ok(id, conn, []);
+});
+process.stdin.on("end", () => process.exit(0));

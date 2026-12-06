@@ -427,9 +427,9 @@ function checkKind(kind: Kind, v: unknown, limits: SidecarLimits): string | null
       return utf8Bytes(v) <= limits.maxNoteBytes ? null : "text too large";
     case "path":
       if (typeof v !== "string") return "expected a string";
-      return v.includes("\\") || v.includes(":") || hasControl(v)
-        ? "invalid characters in path"
-        : null;
+      if (v.includes("\\") || v.includes(":") || hasControl(v)) return "invalid characters in path";
+      if (v.startsWith("/")) return "absolute path";
+      return v.split("/").some((seg) => seg === "." || seg === "..") ? "dot segment in path" : null;
     case "rev":
       return typeof v === "string" && v.length <= 64 ? null : "expected a rev";
     case "revOrNull":

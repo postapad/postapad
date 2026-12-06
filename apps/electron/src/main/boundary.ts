@@ -1,13 +1,29 @@
-// The boundary between the IPC layer and the storage sidecar and vault code. The shell ships a stub that
-// reports "unavailable"; the sidecar lifecycle replaces it without touching the IPC or preload code.
+// The boundary between the IPC layer and the storage sidecar: vault choice and the recent list live here (paths
+// never leave main), and one `SidecarHost` per open vault serves the windows. No Electron import: the native
+// parts (dialogs, Explorer, window reload) come in through `BoundaryPorts`, which keeps this unit-testable.
+import { existsSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { BackendRequest, BackendSession, VaultRef } from "../shared/desktop-api";
+import type { Logger } from "./log";
+import { SidecarHost, StartError, type FatalReason, type HostOptions } from "./sidecar/host";
+import {
+  checkChosenFolder,
+  isInside,
+  type FolderProblem,
+  type ForbiddenContext,
+} from "./vault/folder-check";
+import { VaultStore, forgetEntry, newVaultId, touchEntry, type VaultEntry } from "./vault/store";
 
 export interface BackendBoundary {
   /** Opens (or re-opens) a window's connection. */
   open(windowId: number): Promise<BackendSession>;
-  /** Forwards an already shape-validated request; frames come back through `emitFrame`. */
+  /** Forwards an already shape-validated request; frames come back through the ports. */
   request(windowId: number, req: BackendRequest): void;
+  /** Cancels a cancellable request on the window's behalf. */
+  cancel(windowId: number, id: number): void;
   close(windowId: number): Promise<void>;
+  /** Sidecar version and protocol, from the last handshake. */
+  sidecarInfo(): { version: string; api: number } | null;
   vault: {
     current(): Promise<VaultRef | null>;
     recent(): Promise<VaultRef[]>;
@@ -17,28 +33,238 @@ export interface BackendBoundary {
     forget(vaultId: string): Promise<void>;
     reveal(noteId: string | undefined): Promise<void>;
   };
+  /** Opens `folder` (created when missing) or else the last vault, once at start-up. */
+  startup(folder: string | null): Promise<void>;
+  /** The vault the folder belongs to, when it is the open one: used by file opening. */
+  currentRoot(): string | null;
+  resolveInCurrent(path: string): Promise<string | null>;
+  liveness(): void;
+  shutdown(): Promise<void>;
 }
 
-const unavailable = (): Promise<never> => Promise.reject(new Error("backend-unavailable"));
+export interface BoundaryPorts {
+  /** One frame to one window. */
+  frame(windowId: number, frame: unknown): void;
+  chooseFolder(windowId: number): Promise<string | null>;
+  showError(windowId: number | null, message: string): void;
+  showItemInFolder(path: string): void;
+  openPath(path: string): Promise<void>;
+  /** The vault changed: every window reloads and opens its connection again. */
+  vaultChanged(ref: VaultRef | null): void;
+  fatal(reason: FatalReason): void;
+}
 
-export function createStubBoundary(
-  emitFrame: (windowId: number, frame: unknown) => void,
-): BackendBoundary {
+export interface BoundaryDeps {
+  ports: BoundaryPorts;
+  log: Logger;
+  host: Omit<HostOptions, "env"> & { env: NodeJS.ProcessEnv };
+  vaultsFile: string;
+  documentsDir: string;
+  forbidden: ForbiddenContext;
+  now?: () => number;
+  makeHost?: (
+    opts: HostOptions,
+    ports: ConstructorParameters<typeof SidecarHost>[1],
+  ) => SidecarHost;
+}
+
+const PROBLEM_TEXT: Record<FolderProblem, string> = {
+  "not-absolute": "Choose a folder.",
+  "drive-root": "A whole drive cannot be a vault. Choose or create a folder.",
+  home: "Your home folder itself cannot be a vault. Choose a folder inside it.",
+  system: "System folders cannot be a vault.",
+  app: "This folder belongs to the app and cannot be a vault.",
+  "inside-vault-data": "A vault's internal folder cannot be a vault.",
+};
+
+const START_TEXT: Record<FatalReason | "failed", string> = {
+  mismatch: "The app and its storage engine do not match. Reinstall the app.",
+  usage: "The storage engine could not start. Reinstall the app.",
+  "vault-unavailable": "The vault folder is not available.",
+  "vault-locked": "This vault is open in another window or program.",
+  "too-many-crashes": "The storage engine keeps stopping.",
+  failed: "The storage engine could not start.",
+};
+
+export function createBoundary(deps: BoundaryDeps): BackendBoundary {
+  const { ports, log } = deps;
+  const now = deps.now ?? Date.now;
+  const win = deps.forbidden.platform === "win32";
+  const store = new VaultStore(deps.vaultsFile);
+  let host: SidecarHost | null = null;
+  let current: VaultEntry | null = null;
+  // Vault switches run one after another (one writer, no timing).
+  let chain: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chain.then(fn, fn);
+    chain = next.catch(() => undefined);
+    return next;
+  };
+
+  const refOf = (e: VaultEntry): VaultRef => ({
+    id: e.id,
+    name: e.name,
+    available: existsSync(e.path),
+  });
+
+  const makeHost = (): SidecarHost => {
+    const opts: HostOptions = deps.host;
+    const hostPorts = {
+      frame: ports.frame,
+      fatal: ports.fatal,
+      log,
+    };
+    return deps.makeHost ? deps.makeHost(opts, hostPorts) : new SidecarHost(opts, hostPorts);
+  };
+
+  /** Stops the running sidecar and starts one on `path`. Throws a `StartError` (and leaves no vault open). */
+  const startOn = async (path: string, create: boolean): Promise<void> => {
+    if (host) await host.stop();
+    host = null;
+    current = null;
+    log.setVault(path);
+    const h = makeHost();
+    await h.start(path, create);
+    host = h;
+  };
+
+  const switchTo = (path: string, create: boolean, windowId: number | null): Promise<VaultRef> =>
+    serial(async () => {
+      const previous = current;
+      if (current && host?.running && samePath(current.path, path)) return refOf(current);
+      try {
+        await startOn(path, create);
+      } catch (e) {
+        const reason = e instanceof StartError ? e.reason : "failed";
+        log.error("vault-open-failed", { reason });
+        ports.showError(windowId, START_TEXT[reason]);
+        if (previous) {
+          // Put the previous vault back so the windows keep working.
+          try {
+            await startOn(previous.path, false);
+            current = previous;
+          } catch {
+            current = null;
+            ports.vaultChanged(null);
+          }
+        }
+        throw new Error("vault-open-failed");
+      }
+      const name = basename(path) || path;
+      const t = touchEntry(store.all(), path, name, now(), newVaultId, win);
+      store.set(t.list);
+      current = t.entry;
+      log.info("vault-opened", {});
+      const ref = refOf(t.entry);
+      ports.vaultChanged(ref);
+      return ref;
+    });
+
+  const samePath = (a: string, b: string): boolean =>
+    win ? a.toLowerCase() === b.toLowerCase() : a === b;
+
   return {
-    open: unavailable,
-    request: (windowId, req) => {
-      // Answer with an error frame so the caller's in-flight request settles.
-      emitFrame(windowId, { t: "res", id: req.id, ok: false, error: { code: "unavailable" } });
+    open: async (windowId) => {
+      if (!host) throw new Error("backend-unavailable");
+      const s = await host.open(windowId);
+      return { conn: s.conn, epoch: s.epoch, hello: s.hello };
     },
-    close: () => Promise.resolve(),
+    request: (windowId, req) => {
+      if (!host) {
+        ports.frame(windowId, {
+          t: "res",
+          id: req.id,
+          conn: 0,
+          ok: false,
+          error: { code: "unavailable", message: "no vault is open" },
+        });
+        return;
+      }
+      host.request(windowId, req);
+    },
+    cancel: (windowId, id) => {
+      host?.cancel(windowId, id);
+    },
+    close: (windowId) => {
+      host?.closeConn(windowId);
+      return Promise.resolve();
+    },
+    sidecarInfo: () => host?.info() ?? null,
     vault: {
-      current: () => Promise.resolve(null),
-      recent: () => Promise.resolve([]),
-      choose: unavailable,
-      openDefault: unavailable,
-      open: unavailable,
-      forget: unavailable,
-      reveal: unavailable,
+      current: () => Promise.resolve(current ? refOf(current) : null),
+      recent: () =>
+        Promise.resolve(
+          [...store.all()].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).map(refOf),
+        ),
+      choose: async (windowId) => {
+        const path = await ports.chooseFolder(windowId);
+        if (path === null) return null;
+        const problem = checkChosenFolder(path, deps.forbidden);
+        if (problem !== null) {
+          ports.showError(windowId, PROBLEM_TEXT[problem]);
+          return null;
+        }
+        try {
+          readdirSync(path);
+        } catch {
+          ports.showError(windowId, "This folder cannot be read.");
+          return null;
+        }
+        return switchTo(path, false, windowId);
+      },
+      openDefault: () => switchTo(join(deps.documentsDir, "Postapad"), true, null),
+      open: (vaultId) => {
+        const e = store.get(vaultId);
+        if (!e) return Promise.reject(new Error("unknown-vault"));
+        return switchTo(e.path, false, null);
+      },
+      forget: (vaultId) => {
+        store.set(forgetEntry(store.all(), vaultId));
+        return Promise.resolve();
+      },
+      reveal: async (noteId) => {
+        if (!current || !host) return;
+        if (noteId === undefined) {
+          await ports.openPath(current.path);
+          return;
+        }
+        const loc = await host.locate(noteId);
+        const abs = join(current.path, ...loc.path.split("/"));
+        if (!isInside(current.path, abs, deps.forbidden.platform)) {
+          log.error("reveal-refused", {});
+          throw new Error("outside-vault");
+        }
+        ports.showItemInFolder(abs);
+      },
+    },
+    startup: async (folder) => {
+      try {
+        if (folder !== null) {
+          await switchTo(folder, true, null);
+          return;
+        }
+        const last = [...store.all()].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0];
+        if (last && existsSync(last.path)) await switchTo(last.path, false, null);
+      } catch {
+        /* switchTo already reported it */
+      }
+    },
+    currentRoot: () => current?.path ?? null,
+    resolveInCurrent: async (path) => {
+      if (!host?.running) return null;
+      try {
+        return (await host.resolve(path)).id;
+      } catch {
+        return null;
+      }
+    },
+    liveness: () => {
+      host?.checkLiveness();
+    },
+    shutdown: async () => {
+      await chain;
+      if (host) await host.stop();
+      host = null;
     },
   };
 }

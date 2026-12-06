@@ -5,7 +5,8 @@ import {
   type ElectronApplication,
   type Page,
 } from "@playwright/test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -13,6 +14,7 @@ import { join, resolve } from "node:path";
 const appDir = resolve(__dirname, "..");
 
 let userData = "";
+let vaultDir = "";
 let app: ElectronApplication;
 let page: Page;
 const consoleErrors: string[] = [];
@@ -20,9 +22,10 @@ let loadErrors: string[] = [];
 
 test.beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), "postapad-e2e-"));
+  vaultDir = mkdtempSync(join(tmpdir(), "postapad-e2e-vault-"));
   app = await electron.launch({
     args: [appDir],
-    env: { ...process.env, POSTAPAD_USER_DATA: userData },
+    env: { ...process.env, POSTAPAD_USER_DATA: userData, POSTAPAD_VAULT: vaultDir },
   });
   page = await app.firstWindow();
   page.on("console", (m) => {
@@ -36,6 +39,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await app.close();
   rmSync(userData, { recursive: true, force: true });
+  rmSync(vaultDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test("shows the web app on app://postapad with the CSP header", async () => {
@@ -116,4 +120,97 @@ test("renderer is sandboxed and boot logged no console errors", async () => {
   });
   expect(prefs).toEqual({ ci: true, sb: true, ni: false });
   expect(loadErrors).toEqual([]);
+});
+
+interface Desktop {
+  vault: { current(): Promise<unknown> };
+  backend: {
+    open(): Promise<{ hello: { sidecarApi: number } }>;
+    request(req: { id: number; method: string; params: unknown }): void;
+    onFrame(cb: (f: Record<string, unknown>) => void): () => void;
+  };
+}
+
+/** Runs one request through the desktop bridge and resolves with its response frame. */
+async function call(id: number, method: string, params: unknown): Promise<Record<string, unknown>> {
+  return page.evaluate(
+    ({ id, method, params }) =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        const d = (globalThis as unknown as { postapadDesktop: Desktop }).postapadDesktop;
+        const off = d.backend.onFrame((f: Record<string, unknown>) => {
+          if (f.t === "res" && f.id === id) {
+            off();
+            resolve(f);
+          }
+        });
+        d.backend.request({ id, method, params });
+      }),
+    { id, method, params },
+  );
+}
+
+test("opens the vault, creates and reads a note through the bridge, paths stay in main", async () => {
+  const state = await page.evaluate(async () => {
+    const d = (globalThis as unknown as { postapadDesktop: Desktop }).postapadDesktop;
+    const vault = await d.vault.current();
+    const session = await d.backend.open();
+    return { vault, session };
+  });
+  expect(state.vault).toMatchObject({ available: true });
+  expect(JSON.stringify(state)).not.toContain(vaultDir);
+  expect(state.session.hello.sidecarApi).toBe(1);
+
+  const id = "01JFD0000000000000000000A1";
+  const text = `---
+id: ${id}
+created: 2026-12-05T10:00:00+09:00
+updated: 2026-12-05T10:00:00+09:00
+postapad: 1
+---
+한글 본문
+`;
+  const created = await call(1, "create", { text });
+  expect(created).toMatchObject({ ok: true });
+  const read = await call(2, "read", { id });
+  expect(read).toMatchObject({ ok: true, result: { text } });
+  expect(readdirSync(vaultDir).some((f) => f.endsWith(".md"))).toBe(true);
+
+  const bad = await call(3, "readForeign", { path: "C:/Windows/win.ini" });
+  expect(bad).toMatchObject({ ok: false, error: { code: "bad-params" } });
+  const host = await call(4, "$hello", {});
+  expect(host).toMatchObject({ ok: false, error: { code: "unknown-method" } });
+});
+
+test("killing the sidecar fails nothing silently, announces the link and recovers", async () => {
+  await page.evaluate(() => {
+    const d = (globalThis as unknown as { postapadDesktop: Desktop }).postapadDesktop;
+    (globalThis as unknown as { __links: unknown[] }).__links = [];
+    d.backend.onFrame((f) => {
+      if (f.t === "link") (globalThis as unknown as { __links: unknown[] }).__links.push(f);
+    });
+  });
+  const pid = await app.evaluate(() => process.pid);
+  if (process.platform === "win32") {
+    execFileSync("powershell.exe", [
+      "-NoProfile",
+      "-Command",
+      `Get-CimInstance Win32_Process -Filter "ParentProcessId=${String(pid)} AND Name='postapad.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
+    ]);
+  } else {
+    execFileSync("pkill", ["-9", "-P", String(pid), "-f", "postapad"]);
+  }
+  await page.waitForFunction(
+    () => ((globalThis as unknown as { __links: { state: string }[] }).__links ?? []).length >= 2,
+    undefined,
+    { timeout: 30_000 },
+  );
+  const links = await page.evaluate(
+    () => (globalThis as unknown as { __links: unknown[] }).__links,
+  );
+  expect(links).toEqual([
+    { t: "link", state: "down", epoch: 1 },
+    { t: "link", state: "up", epoch: 2 },
+  ]);
+  const again = await call(10, "list", { in: "notes" });
+  expect(again).toMatchObject({ ok: true });
 });

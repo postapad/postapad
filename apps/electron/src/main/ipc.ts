@@ -93,8 +93,8 @@ export function registerIpc(deps: IpcDeps): void {
     return {
       shell: app.getVersion(),
       web: deps.webVersion,
-      sidecar: null,
-      sidecarApi: null,
+      sidecar: boundary.sidecarInfo()?.version ?? null,
+      sidecarApi: boundary.sidecarInfo()?.api ?? null,
       electron: process.versions.electron,
       os: currentOs(),
       arch: process.arch,
@@ -155,6 +155,15 @@ export function registerIpc(deps: IpcDeps): void {
       return;
     }
     boundary.request(e.sender.id, env);
+  });
+
+  ipcMain.on(CHANNELS.scCancel, (e, id: unknown) => {
+    if (!trusted(e, CHANNELS.scCancel)) return;
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) {
+      log.error("ipc-invalid", { channel: CHANNELS.scCancel, rule: "id" });
+      return;
+    }
+    boundary.cancel(e.sender.id, id);
   });
 
   handle(CHANNELS.openExternal, async (_e, url) => {

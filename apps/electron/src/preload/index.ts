@@ -62,6 +62,9 @@ const api: PostapadDesktop = {
         params: req.params,
       });
     },
+    cancel: (id: number) => {
+      ipcRenderer.send(CHANNELS.scCancel, Number(id));
+    },
     onFrame: listener(CHANNELS.scFrame),
     close: () => invoke(CHANNELS.scClose),
   },

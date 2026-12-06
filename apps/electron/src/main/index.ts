@@ -2,6 +2,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   Menu,
   nativeTheme,
   protocol,
@@ -14,8 +15,9 @@ import {
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
-import { createStubBoundary } from "./boundary";
+import { dirname, join, resolve } from "node:path";
+import { createBoundary } from "./boundary";
+import { minimalEnv } from "./sidecar/host";
 import { registerIpc } from "./ipc";
 import { createLogger } from "./log";
 import {
@@ -38,6 +40,7 @@ import {
   writeJsonAtomic,
 } from "./window-state";
 import { CHANNELS } from "../shared/desktop-api";
+import type { ForbiddenContext } from "./vault/folder-check";
 
 // 1. Identity: permanent once released.
 app.setName("Postapad");
@@ -86,8 +89,67 @@ function start(): void {
 
   let mainWindow: BrowserWindow | null = null;
   const windows = new Map<number, BrowserWindow>();
-  const boundary = createStubBoundary((windowId, frame) => {
-    windows.get(windowId)?.webContents.send(CHANNELS.scFrame, frame);
+  const parentOf = (windowId: number | null): BrowserWindow | undefined => {
+    const w = windowId === null ? mainWindow : windows.get(windowId);
+    return w && !w.isDestroyed() ? w : undefined;
+  };
+  const binary = sidecarBinary();
+  const boundary = createBoundary({
+    log,
+    vaultsFile: join(userData, "vaults.json"),
+    documentsDir: app.getPath("documents"),
+    forbidden: forbiddenContext(userData),
+    host: {
+      bin: binary,
+      cwd: app.isPackaged ? process.resourcesPath : dirname(binary),
+      env: minimalEnv(process.env, process.platform),
+    },
+    ports: {
+      frame: (windowId, frame) => {
+        const w = windows.get(windowId);
+        if (w && !w.isDestroyed()) w.webContents.send(CHANNELS.scFrame, frame);
+      },
+      chooseFolder: async (windowId) => {
+        const parent = parentOf(windowId);
+        const options = {
+          properties: ["openDirectory" as const, "createDirectory" as const],
+          defaultPath: app.getPath("documents"),
+        };
+        const res = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options);
+        return res.canceled ? null : (res.filePaths[0] ?? null);
+      },
+      showError: (windowId, message) => {
+        const parent = parentOf(windowId);
+        const options = { type: "error" as const, message, buttons: ["OK"] };
+        void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
+      },
+      showItemInFolder: (path) => {
+        shell.showItemInFolder(path);
+      },
+      openPath: async (path) => {
+        await shell.openPath(path);
+      },
+      vaultChanged: (ref) => {
+        for (const w of windows.values()) {
+          if (w.isDestroyed()) continue;
+          w.webContents.send(CHANNELS.vaultChanged, ref);
+          w.webContents.reload();
+        }
+      },
+      fatal: (reason) => {
+        log.error("sidecar-fatal", { reason });
+        void dialog.showMessageBox({
+          type: "error",
+          message:
+            reason === "too-many-crashes"
+              ? `The storage engine keeps stopping. Your notes on disk are safe. Log folder: ${join(userData, "logs")}`
+              : "The storage engine is not available. Your notes on disk are safe.",
+          buttons: ["OK"],
+        });
+      },
+    },
   });
 
   // 6. Guards on every web contents.
@@ -97,7 +159,15 @@ function start(): void {
   app.on("browser-window-created", (_e, win) => {
     const id = win.webContents.id;
     windows.set(id, win);
-    win.on("closed", () => windows.delete(id));
+    // A window's connection ends with its page: reload, navigation, renderer crash or close.
+    win.webContents.on("did-start-navigation", (d) => {
+      if (d.isMainFrame && !d.isSameDocument) void boundary.close(id);
+    });
+    win.webContents.on("render-process-gone", () => void boundary.close(id));
+    win.on("closed", () => {
+      void boundary.close(id);
+      windows.delete(id);
+    });
   });
 
   // Second launch: focus the first window.
@@ -111,7 +181,7 @@ function start(): void {
     app.quit();
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     protocol.handle("app", async (request) => {
       const dest = request.headers.get("sec-fetch-dest") ?? "";
       const r = resolveRequest(request.method, request.url, dest, listed);
@@ -135,6 +205,11 @@ function start(): void {
     if (process.platform !== "darwin") Menu.setApplicationMenu(null);
     registerIpc({ log, boundary, windows, webVersion });
 
+    // A test or developer vault (never honoured in a packaged app), else the last one used.
+    await boundary.startup(!app.isPackaged ? (process.env.POSTAPAD_VAULT ?? null) : null);
+    setInterval(() => {
+      boundary.liveness();
+    }, 10_000).unref();
     mainWindow = createMainWindow(userData);
     log.info("window-opened", {});
   });
@@ -142,6 +217,39 @@ function start(): void {
   app.on("before-quit", () => {
     log.info("quit", {});
   });
+  // Every window is closed by now (its pending saves were sent): end the sidecar cleanly before exiting.
+  let sidecarStopped = false;
+  app.on("will-quit", (e) => {
+    if (sidecarStopped) return;
+    e.preventDefault();
+    void boundary.shutdown().finally(() => {
+      sidecarStopped = true;
+      app.quit();
+    });
+  });
+}
+
+/** The storage binary: next to the app when packaged, the cargo build output otherwise. */
+function sidecarBinary(): string {
+  const exe = process.platform === "win32" ? "postapad.exe" : "postapad";
+  if (app.isPackaged) return join(process.resourcesPath, exe);
+  if (process.env.POSTAPAD_BIN) return resolve(process.env.POSTAPAD_BIN);
+  return resolve(__dirname, "..", "..", "..", "..", "target", "debug", exe);
+}
+
+function forbiddenContext(userData: string): ForbiddenContext {
+  const e = process.env;
+  const systemDirs =
+    process.platform === "win32"
+      ? [e.WINDIR, e.SystemRoot, e.ProgramFiles, e["ProgramFiles(x86)"], e.ProgramData]
+      : ["/usr", "/etc", "/bin", "/sbin", "/var", "/System", "/Library", "/proc", "/sys"];
+  return {
+    platform: process.platform,
+    home: homedir(),
+    userData,
+    appInstall: dirname(app.getPath("exe")),
+    systemDirs: systemDirs.filter((d): d is string => typeof d === "string" && d !== ""),
+  };
 }
 
 /** Paths listed in web/files.json; the handler serves nothing else. */

@@ -72,6 +72,8 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly backend: {
     open(): Promise<BackendSession<Hello>>;
     request(req: BackendRequest): void;
+    /** Asks main to cancel a cancellable request (`verify`, `searchCandidates`, `listForeign`). */
+    cancel(id: number): void;
     onFrame(cb: (frame: Frame) => void): Unsubscribe;
     close(): Promise<void>;
   };
@@ -106,6 +108,7 @@ export const CHANNELS = {
   vaultChanged: "pp:vault:changed",
   scOpen: "pp:sc:open",
   scReq: "pp:sc:req",
+  scCancel: "pp:sc:cancel",
   scFrame: "pp:sc:frame",
   scClose: "pp:sc:close",
   openExternal: "pp:open-external",

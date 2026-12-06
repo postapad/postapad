@@ -212,7 +212,7 @@ export class SidecarBackend implements StorageBackend {
     let next = 0;
     return slots.map(
       (slot) =>
-        slot ?? sent[next++] ?? { ok: false, error: localError("internal", "missing result") },
+        slot ?? sent[next++] ?? { ok: false, error: localError("unavailable", "missing result") },
     );
   }
 
