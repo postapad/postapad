@@ -96,7 +96,7 @@ for (const mode of ["formatted", "full"] as const) {
   });
 }
 
-test("a read-only second tab refuses a toggle and leaves the embedded note alone", async ({
+test("a toggle in a host note held by another tab still writes the embedded note, which no other window holds", async ({
   page,
   context,
 }) => {
@@ -107,16 +107,14 @@ test("a read-only second tab refuses a toggle and leaves the embedded note alone
     (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
   });
   await second.goto("/");
-  await expect(second.getByTestId("banner-other-tab")).toBeVisible();
   await second.getByTestId("note-row").filter({ hasText: "Beta" }).click();
+  await expect(second.getByTestId("banner-other-window")).toBeVisible();
   await second.getByTestId("mode-formatted").click();
   const box = second.getByTestId("note-embed");
   await expect(box).toHaveAttribute("data-state", "ready");
   const before = await stored(page, alpha);
   await box.locator(".pr-check").first().click();
-  await expect(box).toHaveAttribute("data-toggle-error", "1");
-  await expect(box).toContainText("read-only");
-  expect(await stored(page, alpha)).toBe(before);
+  await expect.poll(async () => stored(page, alpha)).not.toBe(before);
 });
 
 for (const mode of ["markdown", "formatted", "full"] as const) {

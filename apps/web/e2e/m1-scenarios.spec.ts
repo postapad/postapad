@@ -190,15 +190,16 @@ test("trash a note, then restore it with its text intact", async ({ page }) => {
   expect(body(await stored(page, id))).toBe(body(full));
 });
 
-test("a second tab is read-only and cannot write", async ({ page, context }) => {
+test("a second tab cannot write the note the first tab holds, but can write others", async ({ page, context }) => {
   await open(page);
   const id = await writeNote(page, "mine");
   const second = await context.newPage();
   await open(second);
-  await expect(second.getByTestId("banner-other-tab")).toBeVisible();
+  await expect(second.getByTestId("banner-other-tab")).toHaveCount(0);
   await second.getByTestId("note-row").first().click();
+  await expect(second.getByTestId("banner-other-window")).toBeVisible();
   await expect(content(second)).toHaveAttribute("contenteditable", "false");
-  await expect(second.getByTestId("new-note")).toHaveAttribute("aria-disabled", "true");
+  await expect(second.getByTestId("new-note")).not.toHaveAttribute("aria-disabled", "true");
   await second.waitForTimeout(300);
   expect(await ids(second)).toEqual([id]);
   expect(body(await stored(second, id))).toBe("mine");

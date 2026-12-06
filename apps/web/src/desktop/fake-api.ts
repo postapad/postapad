@@ -79,6 +79,7 @@ export function fakeDesktop(
     window: {
       setAlwaysOnTop: (on) => Promise.resolve(on),
       isAlwaysOnTop: () => Promise.resolve(false),
+      focus: () => Promise.resolve(),
       setTitleBarColor: () => Promise.resolve(),
     },
     openExternal: () => Promise.resolve(true),

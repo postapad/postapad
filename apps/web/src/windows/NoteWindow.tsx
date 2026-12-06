@@ -7,7 +7,7 @@
 // window read the note and allow edits, so two editors never hold different texts of one note.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import { allowNoteWindowWrites, VAULT_LOCK } from "../notes/session";
+import { allowNoteWindowWrites } from "../notes/session";
 import { getEntry, openNote, selectedId, subscribeNotes } from "../notes/store";
 import { EditorPane } from "../editor/EditorPane";
 import { saveNow } from "../editor/save-now";
@@ -17,13 +17,16 @@ import { setPrintOpen } from "../print/state";
 import { ToastHost } from "../shell/toast";
 import { onWindowsMessage, postWindows } from "./channel";
 import { forgetWindow, saveWindowBounds } from "./registry";
+import { editLocks } from "./edit-lock-page";
+import type { Claim, TakeoverFailure } from "./edit-lock";
+import { takeoverMessage } from "../editor/EditorBanners";
 import { getPlatform } from "../platform";
 import { keepOnTopSupported, openKeepOnTop } from "./pip";
 import { noteLockName, noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
 import { windowTitle } from "../profiles/view";
 import "./windows.css";
 
-type Phase = "waiting" | "syncing" | "ready" | "missing" | "pip";
+type Phase = "waiting" | "syncing" | "ready" | "missing" | "pip" | "blocked";
 
 const ownId = crypto.randomUUID();
 
@@ -34,35 +37,6 @@ const boundsNow = (): WindowBounds => ({
   h: window.outerHeight,
 });
 
-/** Takes the note's lock (waits while another window holds it). `release()` gives it up. */
-function takeLock(noteId: string): { granted: Promise<void>; release: () => void } {
-  let release: () => void = () => undefined;
-  const hold = new Promise<void>((resolve) => (release = resolve));
-  const granted = new Promise<void>((resolve) => {
-    void navigator.locks.request(noteLockName(noteId), () => {
-      resolve();
-      return hold;
-    });
-  });
-  return { granted, release };
-}
-
-/** The main window (the holder of the vault lock) writes what it holds for the note; resolves when it says so. */
-async function syncWithMain(noteId: string): Promise<void> {
-  const held = await navigator.locks.query();
-  const mainThere = (held.held ?? []).some((l) => l.name === VAULT_LOCK);
-  if (!mainThere) return; // no main window: nothing is held elsewhere
-  await new Promise<void>((resolve) => {
-    const off = onWindowsMessage((m) => {
-      if (m.type === "flushed" && m.noteId === noteId && m.to === ownId) {
-        off();
-        resolve();
-      }
-    });
-    postWindows({ type: "open", noteId, from: ownId });
-  });
-}
-
 export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   useLang();
   const { noteId } = target;
@@ -70,7 +44,8 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   const [, bump] = useState(0);
   // The editor is locked while the note is handed to the always-on-top window.
   const [leaving, setLeaving] = useState(false);
-  const lock = useRef<ReturnType<typeof takeLock> | null>(null);
+  const lock = useRef<Claim | null>(null);
+  const [blockedBy, setBlockedBy] = useState<TakeoverFailure | null>(null);
   const closeRef = useRef<(remote?: boolean) => Promise<void>>(() => Promise.resolve());
   const pipSize = useRef({ w: 420, h: 520 });
   // In the desktop app "Keep on top" is the window itself staying above the others: no second window, no hand-over.
@@ -103,15 +78,25 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   useEffect(() => {
     const run = { cancelled: false };
     const stopped = (): boolean => run.cancelled;
-    const l = takeLock(noteId);
+    const l = editLocks().claim(noteId);
     lock.current = l;
     setPhase("waiting");
+    setBlockedBy(null);
     void (async () => {
-      await l.granted;
+      await l.ready;
       if (stopped()) return;
-      setPhase("syncing");
-      await syncWithMain(noteId);
-      if (stopped()) return;
+      if (l.state() !== "held") {
+        // Another window edits this note: it hands it over (what it holds is written first).
+        setPhase("syncing");
+        const res = await editLocks().takeOver(noteId);
+        if (stopped()) return;
+        if (!res.ok) {
+          setBlockedBy(res.reason);
+          setPhase("blocked");
+          return;
+        }
+      }
+      postWindows({ type: "open", noteId, from: ownId });
       allowNoteWindowWrites();
       const rec = await openNote(noteId);
       if (stopped()) return;
@@ -236,9 +221,11 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
 
   const status =
     phase === "waiting"
-      ? t("window.waiting", "This note is open in another window. Waiting for it…")
+      ? t("window.waiting", "Opening the note…")
+      : phase === "blocked"
+        ? takeoverMessage(blockedBy ?? "unavailable")
       : phase === "syncing"
-        ? t("window.connecting", "Connecting to the main window…")
+        ? t("window.connecting", "Taking over editing from the other window…")
         : phase === "missing"
           ? t("window.missing", "This note no longer exists.")
           : phase === "pip"
@@ -324,7 +311,17 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
       </header>
       {status !== null && (
         <p class="win-status" role="status" data-testid="win-status">
-          {status}
+          {status}{" "}
+          {phase === "blocked" && (
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              data-testid="win-retry"
+              onClick={() => setRound((n) => n + 1)}
+            >
+              {t("editor.takeOver.retry", "Retry")}
+            </button>
+          )}
         </p>
       )}
       {phase === "ready" && (

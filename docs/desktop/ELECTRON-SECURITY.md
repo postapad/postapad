@@ -236,6 +236,7 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly window: {
     setAlwaysOnTop(on: boolean): Promise<boolean>;  // pp:window:always-on-top, boolean only; level "floating"
     isAlwaysOnTop(): Promise<boolean>;
+    focus(): Promise<void>;                          // pp:window:focus, no arguments; restores and focuses the sender's own window
     setTitleBarColor(color: string): Promise<void>; // `#rrggbb` only; a no-op without the Windows overlay
   };
 
@@ -286,6 +287,7 @@ Argument rules below are enforced with explicit checks (no `as` casts); a failur
 | `update.*` | `pp:update:check|download|install`, `pp:update:state` | none | section 15 |
 | `window.setAlwaysOnTop(on)` | `pp:window:always-on-top` | exactly one `boolean` | the sender's own window, level `floating`; returns the resulting state |
 | `window.isAlwaysOnTop()` | `pp:window:is-always-on-top` | none | the sender's own window state |
+| `window.focus()` | `pp:window:focus` | none | the sender's own window: restore if minimised, show, focus (a window asked by another window of the app to come forward) |
 | `window.setTitleBarColor(c)` | `pp:window:title-bar` | string `#rrggbb` | Windows only: `setTitleBarOverlay` on the sender's own window; otherwise a no-op |
 
 `validateParams` (from `packages/sidecar-client/src/protocol.ts`, the same table the client is typed by) checks per method: exactly the allowed keys; types; ids are ULIDs; `expectedRev` strings ≤ 64 chars; `text` strings ≤ `maxNoteBytes` UTF-8 bytes; `bytes` base64 strings whose decoded size ≤ `maxBlobBytes`; arrays ≤ `maxReadMany`/`maxBatchItems`; `chunkSize` integer 1–1000; `retention` numbers finite and non-negative; vault file `name` on the allowlist. **Path-like strings** (`group`, `from`, `to`, `path`, attachment `name`) are rejected when they contain `\`, `:`, NUL or a control character, start with `/`, or contain a `.` or `..` segment. The sidecar enforces the full rules again (SIDECAR-PROTOCOL.md section 12); main's check is a cheap first fence so an absolute path never even reaches the sidecar.

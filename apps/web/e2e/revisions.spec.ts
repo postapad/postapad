@@ -174,7 +174,7 @@ test("automatic snapshots follow the per-note switch and the settings switch", a
   expect(JSON.parse(raw!)).toMatchObject({ revisionHistory: true, revisionNotes: [id] });
 });
 
-test("a read-only second tab can look at the history but not change it", async ({ page }) => {
+test("a tab whose note is held elsewhere can look at the history", async ({ page }) => {
   await open(page);
   const id = await newNote(page);
   await content(page).click();
@@ -187,14 +187,12 @@ test("a read-only second tab can look at the history but not change it", async (
 
   const other = await page.context().newPage();
   await open(other);
-  await expect(other.getByTestId("banner-other-tab")).toBeVisible();
+  await expect(other.getByTestId("banner-other-tab")).toHaveCount(0);
   const open2 = other.getByTestId("note-row").first().locator(".note-open");
   await open2.click();
   await expect(open2).toHaveAttribute("aria-current", "true");
   const dialog = await openHistory(other);
-  await expect(dialog.getByTestId("history-readonly")).toBeVisible();
+  await expect(other.getByTestId("banner-other-window")).toBeVisible();
   await expect(dialog.getByTestId("history-rev-0")).toBeVisible();
-  await expect(dialog.getByTestId("history-snapshot")).toBeDisabled();
-  await expect(dialog.getByTestId("history-restore")).toBeDisabled();
   await other.close();
 });

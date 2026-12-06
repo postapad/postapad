@@ -75,6 +75,7 @@ const api: PostapadDesktop = {
   window: {
     setAlwaysOnTop: (on) => invoke(CHANNELS.windowAlwaysOnTop, on === true),
     isAlwaysOnTop: () => invoke(CHANNELS.windowIsAlwaysOnTop),
+    focus: () => invoke(CHANNELS.windowFocus),
     setTitleBarColor: (color) => invoke(CHANNELS.windowTitleBar, String(color)),
   },
   openExternal: (url) => invoke(CHANNELS.openExternal, String(url)),

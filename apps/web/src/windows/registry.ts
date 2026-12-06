@@ -4,7 +4,7 @@
 // A note window holds the Web Lock `postapad:note-<id>` for as long as it lives, so the lock itself is the truth about
 // "open": the main window learns of a new window from a message and then waits for that lock; the wait ends exactly
 // when the window is gone (closed, crashed or the browser quit). Nothing is polled and no timer orders anything.
-import { flushPending, openNote } from "../notes/store";
+import { openNote } from "../notes/store";
 import { onWindowsMessage, postWindows } from "./channel";
 import {
   DEFAULT_WINDOW,
@@ -21,7 +21,6 @@ import {
   type SavedWindow,
   type WindowBounds,
 } from "./route";
-import { isVaultWritable } from "../notes/session";
 
 const open = new Set<string>();
 const listeners = new Set<() => void>();
@@ -55,25 +54,26 @@ function follow(id: string): void {
   if (open.has(id) || !locks) return;
   open.add(id);
   notify();
-  void locks
-    .request(noteLockName(id), { mode: "shared" }, () => undefined)
-    .then(() => {
-      open.delete(id);
-      handles.delete(id);
-      notify();
-    });
+  // A take over (steal) breaks the request too: the note is still held, so ask again.
+  const wait = (): void => {
+    void locks.request(noteLockName(id), { mode: "shared" }, () => undefined).then(
+      () => {
+        open.delete(id);
+        handles.delete(id);
+        notify();
+      },
+      wait,
+    );
+  };
+  wait();
 }
 
-/** The vault holder answers a note window that opened: the note is followed and what the editor holds is written. */
-async function onOpen(id: string, from: string): Promise<void> {
-  if (!isVaultWritable()) return; // only the window that may write has anything to write
+/**
+ * A note window took the note's edit lock (the handoff already wrote what this window held): follow it, so the end of
+ * that window is noticed.
+ */
+function onOpen(id: string): void {
   follow(id);
-  try {
-    await flushPending(id);
-  } catch (err) {
-    console.warn("could not write the note before it moved to its window", err);
-  }
-  postWindows({ type: "flushed", noteId: id, to: from });
 }
 
 /** Main window start: follow windows that already exist (a reload) and answer note windows. */
@@ -81,7 +81,7 @@ export function startWindowRegistry(): void {
   if (started) return;
   started = true;
   onWindowsMessage((m) => {
-    if (m.type === "open") void onOpen(m.noteId, m.from);
+    if (m.type === "open") onOpen(m.noteId);
     else if (m.type === "show") {
       void openNote(m.noteId);
       window.focus();

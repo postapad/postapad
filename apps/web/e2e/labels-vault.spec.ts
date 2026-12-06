@@ -88,7 +88,7 @@ test("labels saved in the device settings are copied into the vault once, and th
   expect(await vaultFile(page)).toEqual(first); // not copied again
 });
 
-test("a read-only second tab never writes the label file; it copies them once it takes over", async ({
+test("a second tab is not read-only; the legacy labels are copied once, whichever tab does it", async ({
   page,
   context,
 }) => {
@@ -96,21 +96,12 @@ test("a read-only second tab never writes the label file; it copies them once it
   const second = await context.newPage();
   await second.goto("/");
   await second.waitForFunction(() => "__postapadTest" in globalThis);
-  await expect(second.getByTestId("banner-other-tab")).toBeVisible();
-  const dialog = await openDialog(second);
-  await expect(dialog.getByTestId("label-name").first()).toHaveValue("예전"); // shown, read-only
-  // (The first tab may copy them meanwhile: it owns the vault. The second one only reads.)
-  await second.waitForTimeout(500);
-  const before = await vaultFile(second);
-  await dialog.getByTestId("label-new-name").fill("새것");
-  await dialog.getByTestId("label-add").click();
-  await second.keyboard.press("Escape");
-  await second.waitForTimeout(500);
-  expect(await vaultFile(second)).toEqual(before);
-  await page.close();
   await expect(second.getByTestId("banner-other-tab")).toHaveCount(0);
+  const dialog = await openDialog(second);
+  await expect(dialog.getByTestId("label-name").first()).toHaveValue("예전");
   await expect.poll(async () => (await vaultFile(second))?.text ?? "").toContain("예전");
-  expect((await vaultFile(second))!.text).not.toContain("새것");
+  await page.close();
+  await expect.poll(async () => (await vaultFile(second))?.text ?? "").toContain("예전");
 });
 
 test("a label edit survives a reload made right after it", async ({ page }) => {

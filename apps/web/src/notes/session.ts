@@ -1,9 +1,10 @@
-// Vault session state shared by the shell: which tab may write (Web Lock `postapad:vault`), whether storage is
-// volatile, version-change notice, and the result of the startup recovery. Not persisted.
+// Vault session state shared by the shell: whether storage is volatile, version-change notice, and the result of the
+// startup recovery. Not persisted.
 //
-// A tab may write only after it holds the lock, the notes are loaded and the leftovers of an unfinished session
-// were recovered. A second tab stays read-only; when the first one goes away it takes the lock, recovers what that
-// tab left in the mirror, and only then becomes writable (the editor re-reads the open note before editing).
+// Every tab may write once its notes are loaded. Which window edits which note is decided per note (see
+// windows/edit-lock.ts), never for the whole vault. The Web Lock `postapad:vault` only picks the one tab that does the
+// once-per-vault work: recovering what an earlier session left in the mirror (a live tab's mirror must not be
+// "recovered" by another tab) and the attachment sweep. When that tab goes away the next one takes the lock and recovers.
 import { getBackend, refreshAccess, refreshNotes, setWriteCheck, startNotes } from "./store";
 import { readPending } from "../storage/save-scheduler";
 import { setBackendHooks } from "./backend";
@@ -14,10 +15,10 @@ import { names } from "../profiles/active";
 export const VAULT_LOCK = names().vaultLock;
 
 export interface SessionState {
-  /** This tab owns the vault lock, its notes are loaded and recovered: it may write. */
+  /** The notes are loaded: this tab may write (the note it edits is decided by its edit lock). */
   writable: boolean;
-  /** Another tab holds the lock: this one is read-only until that tab goes away. */
-  otherTab: boolean;
+  /** This tab holds the vault lock and has done the startup recovery. */
+  keeper: boolean;
   /** IndexedDB could not be opened: notes exist in memory only. */
   volatile: boolean;
   /** The database was closed for an upgrade elsewhere: reload. */
@@ -31,7 +32,7 @@ export interface SessionState {
 
 let state: SessionState = {
   writable: false,
-  otherTab: false,
+  keeper: false,
   volatile: false,
   needsReload: false,
   storageFull: false,
@@ -76,7 +77,6 @@ function acquireVaultLock(onLater: () => Promise<void>): Promise<boolean> {
     });
   }).then((got) => {
     if (!got) {
-      set({ otherTab: true });
       void locks.request(VAULT_LOCK, async () => {
         await onLater();
         return never();
@@ -108,12 +108,16 @@ async function recover(): Promise<void> {
 async function becomeWriter(): Promise<void> {
   await startNotes();
   // A database of a newer app version: this build must neither recover nor write; the tab waits for a reload.
-  if (newerDatabase) {
-    set({ otherTab: false });
-    return;
-  }
+  if (newerDatabase) return;
   await recover();
-  set({ writable: true, otherTab: false });
+  set({ writable: true, keeper: true });
+}
+
+/** A tab that waited for the vault lock got it: it does the recovery and the other once-per-vault work now. */
+async function becomeKeeper(): Promise<void> {
+  if (newerDatabase) return;
+  await recover();
+  set({ writable: true, keeper: true });
 }
 
 function installHooks(): void {
@@ -138,9 +142,11 @@ export async function startSession(): Promise<void> {
   installHooks();
   // The desktop app has one storage engine for all its windows (it orders their writes), so no tab lock applies.
   if (getPlatform().desktop) return becomeWriter();
-  const holder = await acquireVaultLock(becomeWriter);
-  if (holder) await becomeWriter();
-  else await startNotes();
+  const holder = await acquireVaultLock(becomeKeeper);
+  if (holder) return becomeWriter();
+  // Not the keeper: still editable (per note); recovery waits until this tab gets the vault lock.
+  await startNotes();
+  if (!newerDatabase) set({ writable: true });
 }
 
 /**
@@ -154,5 +160,5 @@ export async function startNoteWindowSession(): Promise<void> {
 
 /** The note window holds its note's lock and the main window wrote what it held: editing may begin. */
 export function allowNoteWindowWrites(): void {
-  if (!newerDatabase) set({ writable: true, otherTab: false });
+  if (!newerDatabase) set({ writable: true });
 }

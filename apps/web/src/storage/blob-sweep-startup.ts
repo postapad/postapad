@@ -50,7 +50,7 @@ export async function sweepIfDue(
 export function scheduleOrphanSweep(): void {
   let started = false;
   const check = (): void => {
-    if (started || !getSession().writable) return;
+    if (started || !getSession().keeper) return;
     started = true;
     unsubscribe();
     const b = getBackend();

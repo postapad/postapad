@@ -23,7 +23,7 @@
 import { StorageError, type NoteRecord } from "@postapad/core";
 import { requestPersistentStorage } from "../pwa/offline";
 import { copyTitle, createCopy } from "../notes/recovery";
-import { getSession, isVaultWritable, subscribeSession } from "../notes/session";
+import { isVaultWritable, subscribeSession } from "../notes/session";
 import {
   addBeforeChange,
   getBackend,
@@ -37,7 +37,8 @@ import {
 } from "../notes/store";
 import { SaveScheduler } from "../storage/save-scheduler";
 import { setSaveNow } from "./save-now";
-import { isOpenInWindow, subscribeOpenWindows } from "../windows/registry";
+import { editLocks } from "../windows/edit-lock-page";
+import type { Claim, LockState, TakeoverFailure } from "../windows/edit-lock";
 import type { EditorAdapter } from "./adapter";
 import { editorPrefix, joinNote, splitForEditor } from "./note-split";
 import { codeLanguageOf, isCodeText } from "./code-mode";
@@ -49,8 +50,8 @@ export type ReadOnlyReason =
   | "loading"
   | "trashed"
   | "format"
-  | "other-tab"
   | "other-window"
+  | "moved"
   | "conflict"
   | "missing";
 
@@ -82,6 +83,8 @@ export interface BindingStatus {
    * and in the pending mirror. "notice" offers saving it as a new note; "saved" confirms that it was.
    */
   missing: "notice" | "saved" | null;
+  /** The last "take over editing" could not be done; the reason (the note stays read-only here). */
+  takeoverFailed: TakeoverFailure | "load" | null;
 }
 
 const initial: BindingStatus = {
@@ -92,11 +95,15 @@ const initial: BindingStatus = {
   copiedAs: null,
   resolveFailed: false,
   missing: null,
+  takeoverFailed: null,
 };
 /** What the app-wide editor (the main pane's binding) reports; sticker bindings report to their own owner. */
 let status: BindingStatus = initial;
 const listeners = new Set<() => void>();
 export const getBindingStatus = (): BindingStatus => status;
+/** The binding of the main editor pane (the "Take over editing" command and banner act on it). */
+let primaryBinding: NoteBinding | null = null;
+export const takeOverShown = (): Promise<void> => primaryBinding?.takeOver() ?? Promise.resolve();
 export function subscribeBinding(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -155,10 +162,9 @@ export class NoteBinding {
   private readonly conflicts = new Map<string, ConflictInfo>();
   /** Notes found gone from storage: no save is attempted for them (no retry loop); the text stays pending. */
   private readonly missing = new Set<string>();
-  /** Notes seen open in their own window (so the end of that window is noticed). */
-  private readonly windowHeld = new Set<string>();
-  /** Notes whose window just closed: read-only until the stored text the window left is shown. */
-  private readonly rereading = new Set<string>();
+  /** The edit lock of the shown note (one Web Lock per note decides which window edits it). */
+  private claim: Claim | null = null;
+  private lastLock: LockState = "none";
   /** "Save as a new note" is running (a second click must not make a second copy). */
   private savingMissing = false;
   /** Notes whose absence from the index is being checked with a direct read. */
@@ -199,7 +205,16 @@ export class NoteBinding {
     this.offs.push(editor.onFocusChange((focused) => this.onFocus(focused)));
     this.offs.push(subscribeNotes(() => this.onStore()));
     this.offs.push(subscribeSession(() => this.onSession()));
-    this.offs.push(subscribeOpenWindows(() => void this.onWindows()));
+    const locks = editLocks();
+    this.offs.push(locks.subscribe(() => this.onLock()));
+    this.offs.push(locks.onLost((id) => this.onLockLost(id)));
+    this.offs.push(
+      locks.addYieldHook((id) => {
+        if (id !== this.id || this.disposed) return null;
+        this.markStamp(id);
+        return { busy: this.writing > 0, done: this.flushNow(id) };
+      }),
+    );
     if (this.primary) this.offs.push(subscribeReveal(() => !this.seqBusy && this.applyReveal()));
     // Store actions on a note (trash, metadata) first write what is pending for it.
     this.offs.push(
@@ -211,6 +226,10 @@ export class NoteBinding {
       }),
     );
     if (this.primary) {
+      primaryBinding = this;
+      this.offs.push(() => {
+        if (primaryBinding === this) primaryBinding = null;
+      });
       setSaveNow(() => this.flush()); // an explicit save also ends the edit session
       this.offs.push(() => setSaveNow(null));
     }
@@ -252,6 +271,8 @@ export class NoteBinding {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.later.forEach((t) => clearTimeout(t));
     this.offs.forEach((f) => f());
+    this.claim?.release();
+    this.claim = null;
     this.setStatus({ ...initial });
   }
 
@@ -398,7 +419,10 @@ export class NoteBinding {
     try {
       await this.reload(id);
     } catch (err) {
+      // Never edit on a text that may be older than storage: hand the lock back and say so.
       console.warn("could not re-read the note", err);
+      editLocks().giveUp(id);
+      this.setStatus({ takeoverFailed: "load" });
     } finally {
       this.syncing = false;
       this.refreshReadOnly();
@@ -427,17 +451,25 @@ export class NoteBinding {
         if (seq !== this.seq) return;
       }
       if (id === null) {
+        this.claim?.release();
+        this.claim = null;
+        this.lastLock = "none";
         this.show(null, "", "", "none-selected");
         return;
       }
+      const previous = this.claim;
+      this.claim = editLocks().claim(id); // before the old one is let go: the same note keeps its lock
+      previous?.release();
       this.setStatus({
         readOnly: "loading",
+        takeoverFailed: null,
         id,
         conflict: null,
         copiedAs: null,
         resolveFailed: false,
         missing: this.missing.has(id) ? "notice" : null,
       });
+      this.lastLock = await this.claim.ready;
       const rec = await readNote(id);
       if (seq !== this.seq) return;
       if (!rec) {
@@ -508,41 +540,51 @@ export class NoteBinding {
     this.editor.focus();
   }
 
-  /** A note window opened or closed. After one closes, the stored text is read again before editing resumes. */
-  private async onWindows(): Promise<void> {
+  /** The edit lock of the shown note changed hands. */
+  private onLock(): void {
+    if (this.disposed) return;
+    const now: LockState = this.claim?.state() ?? "none";
+    const before = this.lastLock;
+    this.lastLock = now;
     const id = this.id;
-    if (id === null) return;
-    if (isOpenInWindow(id)) {
-      this.windowHeld.add(id);
+    if (id === null || this.seqBusy) {
       this.refreshReadOnly();
       return;
     }
-    if (!this.windowHeld.delete(id)) {
-      this.refreshReadOnly();
-      return;
-    }
-    this.rereading.add(id);
-    this.refreshReadOnly();
-    try {
-      await refreshNote(id); // the index, as the window left the note
-      if (!this.disposed && this.id === id) await this.reload(id);
-    } catch (err) {
-      console.warn("could not read the note after its window closed", err);
-    } finally {
-      this.rereading.delete(id);
+    if (now === "held" && before !== "held" && before !== "trying") void this.resync(id);
+    else {
+      if (now === "moved" && before === "held") void this.flushNow(id);
       this.refreshReadOnly();
     }
+  }
+
+  /** The lock was taken from this window without a handoff: what it holds unsaved stays pending (rev checks decide). */
+  private onLockLost(id: string): void {
+    if (this.disposed || id !== this.id) return;
+    this.markStamp(id);
+    void this.flushNow(id).catch(() => undefined);
+  }
+
+  /** Take over editing of the shown note from the window that holds it. */
+  async takeOver(): Promise<void> {
+    const id = this.id;
+    if (id === null || this.disposed) return;
+    this.setStatus({ takeoverFailed: null });
+    const res = await editLocks().takeOver(id);
+    if (!res.ok) this.setStatus({ takeoverFailed: res.reason });
   }
 
   private computeReadOnly(rec?: NoteRecord): ReadOnlyReason | null {
     const id = this.id;
     if (id === null) return "none-selected";
-    if (!isVaultWritable()) return getSession().otherTab ? "other-tab" : "loading";
+    if (!isVaultWritable()) return "loading";
     if (this.syncing) return "loading";
     if (this.missing.has(id)) return "missing";
     if (this.conflicts.has(id)) return "conflict";
-    if (this.rereading.has(id)) return "loading"; // its window closed: read what it left before editing
-    if (isOpenInWindow(id)) return "other-window"; // the note is edited in its own window (no second writer)
+    const lock = this.claim?.state() ?? "none";
+    if (lock === "trying") return "loading";
+    if (lock === "elsewhere") return "other-window"; // another window edits this note (no second writer)
+    if (lock === "moved") return "moved";
     const entry = getEntry(id);
     const trashed = rec ? rec.trashedAt !== null : entry ? entry.trashedAt !== null : false;
     if (trashed) return "trashed";

@@ -28,6 +28,14 @@ export function registerWindowIpc(deps: WindowIpcDeps): void {
     if (args.length > 0) return deps.reject(CHANNELS.windowIsAlwaysOnTop, "no-arguments");
     return own(e)?.isAlwaysOnTop() ?? false;
   });
+  deps.handle(CHANNELS.windowFocus, (e, ...args) => {
+    if (args.length > 0) return deps.reject(CHANNELS.windowFocus, "no-arguments");
+    const w = own(e);
+    if (!w) return;
+    if (w.isMinimized()) w.restore();
+    w.show();
+    w.focus();
+  });
   deps.handle(CHANNELS.windowTitleBar, (e, color) => {
     const c = validateBarColor(color);
     if (c === null) return deps.reject(CHANNELS.windowTitleBar, "color");

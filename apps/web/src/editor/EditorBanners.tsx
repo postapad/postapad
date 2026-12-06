@@ -3,7 +3,43 @@ import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { dismissRecovery, getSession, subscribeSession } from "../notes/session";
 import { postWindows } from "../windows/channel";
-import { getBindingStatus, subscribeBinding, type NoteBinding } from "./binding";
+import {
+  getBindingStatus,
+  subscribeBinding,
+  takeOverShown,
+  type BindingStatus,
+  type NoteBinding,
+} from "./binding";
+
+/** Why the last take over did not happen, in words (never a half-done take over). */
+export function takeoverMessage(reason: NonNullable<BindingStatus["takeoverFailed"]>): string {
+  switch (reason) {
+    case "busy":
+      return t(
+        "editor.takeover.busy",
+        "Couldn't take over editing right now: the other window is saving. Try again in a moment.",
+      );
+    case "failed":
+      return t(
+        "editor.takeover.failed",
+        "Couldn't take over editing right now: the other window could not save its text. Try again in a moment.",
+      );
+    case "race":
+      return t(
+        "editor.takeover.race",
+        "Couldn't take over editing: another window got there first. Try again.",
+      );
+    case "declined":
+      return t("editor.takeover.declined", "The other window declined to hand over editing.");
+    case "load":
+      return t(
+        "editor.takeover.load",
+        "Couldn't load the latest saved text, so editing was not taken over. Try again.",
+      );
+    default:
+      return t("editor.takeover.unavailable", "Couldn't take over editing right now. Try again in a moment.");
+  }
+}
 
 function useExternal<T>(get: () => T, subscribe: (fn: () => void) => () => void): T {
   const [, bump] = useState(0);
@@ -97,32 +133,50 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
       </p>,
     );
   }
-  if (session.otherTab)
-    out.push(
-      <p
-        key="other"
-        class="editor-banner editor-banner--warn"
-        role="status"
-        data-testid="banner-other-tab"
-      >
-        {t(
-          "editor.otherTab",
-          "Postapad is open in another tab, so this one is read-only. Close the other tab to edit here.",
-        )}
-      </p>,
-    );
-  if (st.readOnly === "other-window" && st.id !== null) {
+  if ((st.readOnly === "other-window" || st.readOnly === "moved") && st.id !== null) {
     const noteId = st.id;
     out.push(
       <p key="window" class="editor-banner" role="status" data-testid="banner-other-window">
-        {t("editor.otherWindow", "This note is open in its own window.")}{" "}
+        {st.readOnly === "moved"
+          ? t("editor.moved", "Editing moved to another window.")
+          : t("editor.otherWindow", "This note is being edited in another window.")}{" "}
         <button
           type="button"
           class="btn btn--ghost btn--sm"
-          data-testid="banner-show-window"
-          onClick={() => postWindows({ type: "focus", noteId })}
+          data-testid="banner-take-over"
+          onClick={() => void takeOverShown()}
         >
-          {t("editor.showWindow", "Show that window")}
+          {t("editor.takeOver", "Take over editing")}
+        </button>{" "}
+        {st.readOnly === "other-window" && (
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            data-testid="banner-show-window"
+            onClick={() => postWindows({ type: "focus", noteId })}
+          >
+            {t("editor.showWindow", "Show that window")}
+          </button>
+        )}
+      </p>,
+    );
+  }
+  if (st.takeoverFailed !== null && st.readOnly !== null) {
+    out.push(
+      <p
+        key="takeover-failed"
+        class="editor-banner editor-banner--warn"
+        role="alert"
+        data-testid="banner-takeover-failed"
+      >
+        {takeoverMessage(st.takeoverFailed)}{" "}
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          data-testid="banner-takeover-retry"
+          onClick={() => void takeOverShown()}
+        >
+          {t("editor.takeOver.retry", "Retry")}
         </button>
       </p>,
     );

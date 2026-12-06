@@ -291,7 +291,7 @@ test("a metadata change written elsewhere is never reverted by later typing", as
   await expect.poll(async () => stored(page, id)).toContain("pinned: true");
 });
 
-test("a second tab is read-only until the first one closes", async ({ page, context }) => {
+test("a second tab is read-only only for the note the first tab holds, until the first one closes", async ({ page, context }) => {
   await open(page);
   const id = await newNote(page);
   await content(page).click();
@@ -299,19 +299,21 @@ test("a second tab is read-only until the first one closes", async ({ page, cont
   await waitSaved(page, id, "mine");
   const second = await context.newPage();
   await open(second);
-  await expect(second.getByTestId("banner-other-tab")).toBeVisible();
+  await expect(second.getByTestId("banner-other-tab")).toHaveCount(0);
   await second.getByTestId("note-row").first().click();
+  await expect(second.getByTestId("banner-other-window")).toBeVisible();
   await expect(content(second)).toHaveAttribute("contenteditable", "false");
   await expect.poll(() => editorValue(second)).toBe("mine");
-  // Mutating actions are off in the read-only tab.
-  await expect(second.getByTestId("new-note")).toHaveAttribute("aria-disabled", "true");
-  await second.getByTestId("new-note").click({ force: true });
-  await second.waitForTimeout(300);
-  expect(await ids(second)).toHaveLength(1);
+  // The vault itself is not read-only there: other notes can still be made.
+  await expect(second.getByTestId("new-note")).not.toHaveAttribute("aria-disabled", "true");
+  await second.getByTestId("new-note").click();
+  await expect.poll(async () => (await ids(second)).length).toBe(2);
+  await second.getByTestId("note-row").filter({ hasText: "mine" }).first().click();
+  await expect(content(second)).toHaveAttribute("contenteditable", "false");
   // The first tab's last words reach storage; the second re-reads before it allows editing.
   await type(page, " more");
   await page.close();
-  await expect(second.getByTestId("banner-other-tab")).toHaveCount(0);
+  await expect(second.getByTestId("banner-other-window")).toHaveCount(0);
   await expect(content(second)).toHaveAttribute("contenteditable", "true");
   await expect.poll(() => editorValue(second)).toBe("mine more");
   await content(second).click();
@@ -319,7 +321,7 @@ test("a second tab is read-only until the first one closes", async ({ page, cont
   await type(second, "!");
   await waitSaved(second, id, "mine more!");
   await expect(second.getByTestId("banner-conflict")).toHaveCount(0);
-  expect(await ids(second)).toHaveLength(1);
+  expect(await ids(second)).toHaveLength(2);
 });
 
 test("autosave waits for an IME composition to end", async ({ page }) => {

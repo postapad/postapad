@@ -10,6 +10,7 @@ import {
   type VaultFileName,
 } from "@postapad/core";
 import { addUnmergedForTests } from "../labels/store";
+import { editLocks } from "../windows/edit-lock-page";
 import {
   allEntries,
   canWrite,
@@ -64,10 +65,18 @@ export interface PostapadTestHook {
   recordBlobReads(): Promise<void>;
   /** The attachment names read in full since `recordBlobReads`. */
   blobReads(): string[];
+  /** Holds every storage write of this page open until `holdWrites(false)` (a save in flight). */
+  holdWrites(on: boolean): void;
+  /** This page stops answering requests to hand a note over (a frozen window). */
+  ignoreHandoff(on: boolean): void;
+  /** Lock state of a note in this page: none, trying, held, elsewhere or moved. */
+  lockState(id: string): string;
 }
 
+let writeGate: { promise: Promise<void>; open: () => void } | null = null
+
 export function installTestHook(): void {
-  const hook: PostapadTestHook = {
+  const hook: Omit<PostapadTestHook, "holdWrites" | "ignoreHandoff" | "lockState"> = {
     async setBody(id, body) {
       await startNotes();
       const { text, rev } = await getText(id);
@@ -158,5 +167,27 @@ export function installTestHook(): void {
       await setPinned(id, pinned);
     },
   };
-  (globalThis as unknown as { __postapadTest: PostapadTestHook }).__postapadTest = hook;
+  const full = hook as PostapadTestHook;
+  full.holdWrites = (on) => {
+    const b = getBackend() as { write: (...a: unknown[]) => Promise<unknown>; __orig?: unknown };
+    if (on) {
+      if (writeGate) return;
+      let open!: () => void;
+      writeGate = { promise: new Promise<void>((r) => (open = r)), open };
+      const gate = writeGate;
+      const orig = b.write.bind(b);
+      b.__orig = orig;
+      b.write = async (...a: unknown[]) => {
+        await gate.promise;
+        return orig(...a);
+      };
+    } else if (writeGate) {
+      writeGate.open();
+      writeGate = null;
+      if (b.__orig) b.write = b.__orig as typeof b.write;
+    }
+  };
+  full.ignoreHandoff = (on) => editLocks().setDeaf(on);
+  full.lockState = (id) => editLocks().state(id);
+  (globalThis as unknown as { __postapadTest: PostapadTestHook }).__postapadTest = full;
 }

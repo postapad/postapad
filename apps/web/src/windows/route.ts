@@ -167,11 +167,19 @@ export function gatherLayout(
 
 // ---- messages on the windows channel ----
 
+export type ReleaseStatus = "busy" | "released" | "failed";
+
 export type WindowsMessage =
   /** A note window holds its note and asks the main window to write what it still holds for it. */
   | { type: "open"; noteId: string; from: string }
   /** The main window wrote everything it held for the note. */
   | { type: "flushed"; noteId: string; to: string }
+  /** A window asks the window that edits a note to hand the note over (see edit-lock.ts). */
+  | { type: "release"; noteId: string; from: string }
+  /** The window that took a note over says so (the former holder then waits for the end of that window's turn). */
+  | { type: "taken"; noteId: string; from: string }
+  /** The holder's answer: it is still saving ("busy"), gave the note up ("released") or could not ("failed"). */
+  | { type: "release-reply"; noteId: string; to: string; status: ReleaseStatus }
   /** Every note window moves next to the main window, to the given bounds. */
   | { type: "gather"; slots: Readonly<Record<string, WindowBounds>> }
   /** Bring the window of a note to the front. */
@@ -197,6 +205,27 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
       const noteId = id("noteId");
       return noteId !== null && typeof o.to === "string"
         ? { type: "flushed", noteId, to: o.to }
+        : null;
+    }
+    case "release": {
+      const noteId = id("noteId");
+      return noteId !== null && typeof o.from === "string"
+        ? { type: "release", noteId, from: o.from }
+        : null;
+    }
+    case "taken": {
+      const noteId = id("noteId");
+      return noteId !== null && typeof o.from === "string"
+        ? { type: "taken", noteId, from: o.from }
+        : null;
+    }
+    case "release-reply": {
+      const noteId = id("noteId");
+      const st = o.status;
+      return noteId !== null &&
+        typeof o.to === "string" &&
+        (st === "busy" || st === "released" || st === "failed")
+        ? { type: "release-reply", noteId, to: o.to, status: st }
         : null;
     }
     case "focus":

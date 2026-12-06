@@ -3,6 +3,7 @@
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { selectedEntry } from "../notes/store";
+import { getBindingStatus, takeOverShown } from "../editor/binding";
 import { showToast } from "../shell/toast";
 import {
   gatherWindows,
@@ -47,6 +48,17 @@ export function registerWindowCommands(): void {
     enabled: () => {
       const e = selectedEntry();
       return windowsAvailable() && e?.trashedAt === null && !e.readOnly;
+    },
+  });
+  registerCommand({
+    id: "window.takeOver",
+    title: () => t("cmd.window.takeOver", "Take over editing"),
+    description: () =>
+      t("cmd.window.takeOver.hint", "Edit this note here when another window is editing it"),
+    run: () => void takeOverShown(),
+    enabled: () => {
+      const r = getBindingStatus().readOnly;
+      return r === "other-window" || r === "moved";
     },
   });
   registerCommand({

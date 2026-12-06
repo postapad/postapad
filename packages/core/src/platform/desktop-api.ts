@@ -97,6 +97,8 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     /** Keeps this window above all others (or stops doing so); resolves to the state now in effect. */
     setAlwaysOnTop(on: boolean): Promise<boolean>;
     isAlwaysOnTop(): Promise<boolean>;
+    /** Brings the window the page is in to the front (another window of the app asked for it). */
+    focus(): Promise<void>;
     /** Colours the window's title-bar buttons to match the app bar (`#rrggbb`). A no-op without a title-bar overlay. */
     setTitleBarColor(color: string): Promise<void>;
   };
@@ -141,6 +143,7 @@ export const CHANNELS = {
   scClose: "pp:sc:close",
   windowAlwaysOnTop: "pp:window:always-on-top",
   windowIsAlwaysOnTop: "pp:window:is-always-on-top",
+  windowFocus: "pp:window:focus",
   windowTitleBar: "pp:window:title-bar",
   openExternal: "pp:open-external",
   saveFile: "pp:save-file",

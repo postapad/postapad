@@ -98,7 +98,7 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   );
   // Members of the nested window object, as documented in docs/desktop/ELECTRON-SECURITY.md section 6.
   expect(r.windowFrozen).toBe(true);
-  expect(r.windowKeys).toEqual(["isAlwaysOnTop", "setAlwaysOnTop", "setTitleBarColor"]);
+  expect(r.windowKeys).toEqual(["focus", "isAlwaysOnTop", "setAlwaysOnTop", "setTitleBarColor"]);
   expect(r.vaultKeys).toEqual(
     [
       "choose",

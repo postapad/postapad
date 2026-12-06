@@ -45,9 +45,9 @@ const reasonText = (st: BindingStatus): string | null => {
     case "format":
       return t("board.edit.format", "This note is read-only: it is from a newer format.");
     case "other-window":
-      return t("board.edit.otherWindow", "This note is open in its own window.");
-    case "other-tab":
-      return t("board.edit.otherTab", "Another tab is editing your notes; this one is read-only.");
+      return t("board.edit.otherWindow", "This note is being edited in another window.");
+    case "moved":
+      return t("board.edit.moved", "Editing of this note moved to another window.");
     default:
       return null;
   }
