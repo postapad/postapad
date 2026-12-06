@@ -9,11 +9,13 @@
 //! The OS can lose changes without saying so (on Windows a burst that overflows the change
 //! buffer reports nothing at all). So the batcher never trusts the reported paths to be complete.
 //! The full rescan walks the whole tree on the single writer, which is slow on network drives, so
-//! the check after a batch is split: this thread takes a cheap stat snapshot of the tree right
-//! after handing a batch over and another a short while later. Only when the two differ (a change
-//! nobody reported) is the writer asked for a full rescan. While the folder is idle the writer is
-//! asked for one now and then regardless. The note list therefore converges to the disk within a
-//! bounded time (the check delay, or the idle period at the latest) whatever the OS did.
+//! the check is split: this thread keeps a rolling stat snapshot of the tree and, at a fixed
+//! deadline, compares it with a fresh walk. Paths named in batches since the snapshot are ignored
+//! in the comparison (the writer reconciles those); any other difference is a change nobody
+//! reported, and the writer is asked for a full rescan. Only then is the snapshot replaced. The
+//! deadline is at most `safety` after the last comparison (`verify` after a batch) and events
+//! never move it later, so a change the OS lost is found in bounded time however busy the folder
+//! is, whatever the OS did.
 //!
 //! Own writes need no special handling: the cache already holds the new hash when the watcher
 //! reports them, so the comparison finds no difference and no event is emitted.
@@ -57,11 +59,11 @@ pub struct WatchConfig {
     pub max_wait: Duration,
     /// Polling period while the OS watcher is not working.
     pub poll: Duration,
-    /// This long after a batch was handed over (longer when the stat walk is slow), the tree is
-    /// compared with the snapshot taken at hand-over; a difference requests a quiet rescan. This
-    /// catches changes the OS lost during a burst.
+    /// This long after the first batch since the last comparison (longer when the stat walk is
+    /// slow), the tree is compared with the rolling snapshot; a difference no batch accounted for
+    /// requests a quiet rescan. This catches changes the OS lost during a burst.
     pub verify: Duration,
-    /// A quiet rescan is requested after this long without any change while the OS watcher works.
+    /// The longest time between two comparisons while the OS watcher works, whatever happens.
     pub safety: Duration,
     /// More changed paths than this in one batch become [`Batch::Overflow`].
     pub max_paths: usize,
@@ -253,9 +255,11 @@ impl Drop for Watcher {
     }
 }
 
-/// Size and modification time of every entry the vault scan can see, by vault-relative path.
-/// Internal bookkeeping under `.postapad` (index, locks, revisions, temp files) is left out: it
-/// changes with our own saves and never decides what the note list shows.
+/// Size and modification time of every entry the vault scan can see (folders, `.md` files, trash
+/// notes, `labels.json`), by vault-relative path. Hidden folders such as `.git` and `.obsidian`
+/// and the top-level `attachments` folder are not entered, exactly like the scan. Internal
+/// bookkeeping under `.postapad` (index, locks, revisions, temp files) is left out: it changes
+/// with our own saves and never decides what the note list shows.
 type Stat = BTreeMap<String, (u64, Option<SystemTime>)>;
 
 fn probe(root: &Path) -> Stat {
@@ -287,9 +291,12 @@ fn probe(root: &Path) -> Stat {
             if rel.is_empty() && name == ".postapad" {
                 walk(&item.path(), &path, out);
             } else if meta.is_dir() {
+                if rel != ".postapad/trash" && crate::scan::is_skipped_dir(rel.is_empty(), &name) {
+                    continue;
+                }
                 out.insert(path.clone(), (0, meta.modified().ok()));
                 walk(&item.path(), &path, out);
-            } else {
+            } else if is_md(&name) {
                 out.insert(path, (meta.len(), meta.modified().ok()));
             }
         }
@@ -299,23 +306,116 @@ fn probe(root: &Path) -> Stat {
     out
 }
 
-/// After a batch was handed over: snapshot the tree (off the writer) and schedule the check.
-fn arm(
-    root: &Path,
-    mode: Mode,
-    cfg: &WatchConfig,
-    baseline: &mut Option<Stat>,
-    verify_at: &mut Option<Instant>,
-    walk_took: &mut Duration,
-) {
-    if mode == Mode::Native {
-        let now = Instant::now();
-        *baseline = Some(probe(root));
-        *walk_took = now.elapsed();
-    } else {
-        *baseline = None;
+/// True when `k` is one of the `reported` paths, below one, or a folder holding one (its time
+/// changes with the reported change).
+fn covered(k: &str, reported: &BTreeSet<String>) -> bool {
+    reported.iter().any(|r| {
+        r == k
+            || (k.starts_with(r.as_str()) && k.as_bytes().get(r.len()) == Some(&b'/'))
+            || (r.starts_with(k) && r.as_bytes().get(k.len()) == Some(&b'/'))
+    })
+}
+
+/// Whether `fresh` differs from `known` anywhere the batches since `known` did not account for.
+fn unreported_difference(known: &Stat, fresh: &Stat, reported: &BTreeSet<String>) -> bool {
+    known
+        .keys()
+        .chain(fresh.keys())
+        .any(|k| known.get(k) != fresh.get(k) && !covered(k, reported))
+}
+
+/// The rolling stat snapshot and the single deadline of the next check (a walk on this thread,
+/// never on the writer).
+struct Check {
+    /// The tree as of the last completed comparison (`None` while polling).
+    known: Option<Stat>,
+    /// Paths reported in batches since `known` was taken.
+    reported: BTreeSet<String>,
+    /// A whole-tree batch was handed over since: the writer rescans everything anyway.
+    all: bool,
+    /// When the next comparison is due. Events never move it later.
+    at: Instant,
+    /// `at` was already pulled in by a batch since the last comparison.
+    quick: bool,
+    /// How long the last stat walk took: a slow drive is checked less eagerly.
+    walk_took: Duration,
+}
+
+impl Check {
+    fn new(root: &Path, cfg: &WatchConfig, mode: Mode) -> Check {
+        let started = Instant::now();
+        let known = (mode == Mode::Native).then(|| probe(root));
+        let walk_took = started.elapsed();
+        let mut c = Check {
+            known,
+            reported: BTreeSet::new(),
+            all: false,
+            at: Instant::now(),
+            quick: false,
+            walk_took,
+        };
+        c.schedule_idle(cfg, mode);
+        c
     }
-    *verify_at = Some(Instant::now() + cfg.verify.max(*walk_took * 4));
+
+    fn schedule_idle(&mut self, cfg: &WatchConfig, mode: Mode) {
+        let after = if mode == Mode::Polling {
+            cfg.poll
+        } else {
+            cfg.safety.max(self.walk_took * 20)
+        };
+        self.at = Instant::now() + after;
+        self.quick = false;
+    }
+
+    /// A batch was handed over: remember what it named and make sure a check is due soon.
+    fn batch_emitted(&mut self, batch: &Batch, cfg: &WatchConfig, mode: Mode) {
+        if mode == Mode::Polling {
+            return;
+        }
+        match batch {
+            Batch::Paths(p) => self.reported.extend(p.iter().cloned()),
+            Batch::Overflow | Batch::Degraded => self.all = true,
+            Batch::Poll => {}
+        }
+        if !self.quick {
+            self.quick = true;
+            let soon = Instant::now() + cfg.verify.max(self.walk_took * 4);
+            self.at = self.at.min(soon);
+        }
+    }
+
+    /// The deadline passed: compare a fresh walk with the snapshot, then replace the snapshot.
+    /// A difference nobody reported asks the writer for a full rescan.
+    fn run_due<F: FnMut(Batch)>(
+        &mut self,
+        root: &Path,
+        cfg: &WatchConfig,
+        mode: Mode,
+        emit: &mut F,
+    ) {
+        if mode == Mode::Polling {
+            self.known = None;
+            emit(Batch::Poll);
+            self.schedule_idle(cfg, mode);
+            return;
+        }
+        let started = Instant::now();
+        let fresh = probe(root);
+        self.walk_took = started.elapsed();
+        let differs = match &self.known {
+            Some(known) if !self.all => unreported_difference(known, &fresh, &self.reported),
+            // No snapshot yet: nothing to compare with.
+            _ => false,
+        };
+        self.known = Some(fresh);
+        self.reported.clear();
+        self.all = false;
+        self.schedule_idle(cfg, mode);
+        if differs {
+            emit(Batch::Poll);
+        }
+    }
 }
 
 fn run<F: FnMut(Batch)>(
@@ -327,75 +427,49 @@ fn run<F: FnMut(Batch)>(
 ) {
     let mut b = Batcher::default();
     let mut first: Option<Instant> = None;
-    // When the follow-up check after the last batch is due, and the snapshot it compares with.
-    let mut verify_at: Option<Instant> = None;
-    let mut baseline: Option<Stat> = None;
-    // How long the last stat walk took: a slow drive is checked less eagerly.
-    let mut walk_took = Duration::ZERO;
+    let mut last_event = Instant::now();
+    let mut check = Check::new(root, &cfg, mode);
     loop {
+        if Instant::now() >= check.at {
+            check.run_due(root, &cfg, mode, &mut emit);
+        }
+        let until_check = check.at.saturating_duration_since(Instant::now());
         let wait = if b.is_empty() {
-            let idle = if mode == Mode::Polling {
-                cfg.poll
-            } else {
-                cfg.safety.max(walk_took * 20)
-            };
-            verify_at.map_or(idle, |t| {
-                t.saturating_duration_since(Instant::now()).min(idle)
-            })
+            until_check
         } else {
             let left = cfg
                 .max_wait
                 .saturating_sub(first.map_or(Duration::ZERO, |t| t.elapsed()));
-            cfg.quiet.min(left)
+            cfg.quiet.min(left).min(until_check)
         };
         match rx.recv_timeout(wait) {
             Ok(raw) => {
                 if matches!(raw, Raw::Failed) {
                     mode = Mode::Polling;
+                    check.known = None;
+                    check.schedule_idle(&cfg, mode);
                 }
                 b.push(root, raw, cfg.max_paths);
+                last_event = Instant::now();
                 if first.is_none() && !b.is_empty() {
                     first = Some(Instant::now());
                 }
                 let cut = first.is_some_and(|t| t.elapsed() >= cfg.max_wait);
                 if cut && let Some(batch) = b.take() {
                     first = None;
+                    check.batch_emitted(&batch, &cfg, mode);
                     emit(batch);
-                    arm(
-                        root,
-                        mode,
-                        &cfg,
-                        &mut baseline,
-                        &mut verify_at,
-                        &mut walk_took,
-                    );
                 }
             }
             Err(RecvTimeoutError::Timeout) => {
-                first = None;
-                if let Some(batch) = b.take() {
+                // A batch is cut only after a quiet spell; a due check is handled at the top.
+                if !b.is_empty()
+                    && last_event.elapsed() >= cfg.quiet
+                    && let Some(batch) = b.take()
+                {
+                    first = None;
+                    check.batch_emitted(&batch, &cfg, mode);
                     emit(batch);
-                    arm(
-                        root,
-                        mode,
-                        &cfg,
-                        &mut baseline,
-                        &mut verify_at,
-                        &mut walk_took,
-                    );
-                } else if let Some(t) = verify_at {
-                    if Instant::now() >= t {
-                        verify_at = None;
-                        let now = Instant::now();
-                        let current = baseline.take().map(|old| probe(root) != old);
-                        walk_took = now.elapsed();
-                        // No snapshot (polling mode) or a difference: ask for the full rescan.
-                        if current.is_none_or(|changed| changed) {
-                            emit(Batch::Poll);
-                        }
-                    }
-                } else {
-                    emit(Batch::Poll);
                 }
             }
             Err(RecvTimeoutError::Disconnected) => break,
@@ -513,24 +587,95 @@ mod unit {
 
     #[test]
     fn an_idle_native_watcher_rescans_now_and_then() {
+        let r = real_root("idle");
         let cfg = WatchConfig {
-            safety: Duration::from_millis(30),
+            safety: Duration::from_millis(100),
             ..WatchConfig::default()
         };
-        let (tx, rx) = mpsc::channel::<Raw>();
-        let (out_tx, out_rx) = mpsc::channel::<Batch>();
-        let r = root();
-        let t = thread::spawn(move || {
-            run(&r, cfg, Mode::Native, &rx, move |b| {
-                let _ = out_tx.send(b);
-            });
-        });
+        let (tx, out_rx, t) = spawn_run(&r, cfg);
+        // Nothing changed: no rescan is requested.
+        assert!(out_rx.recv_timeout(Duration::from_millis(500)).is_err());
+        std::fs::write(r.join("lost.md"), "x").unwrap();
         assert_eq!(
             out_rx.recv_timeout(Duration::from_secs(10)).unwrap(),
             Batch::Poll
         );
         drop(tx);
         t.join().unwrap();
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    /// A change lost before the first batch is found even though batches keep arriving every
+    /// 200 ms: events neither hide it nor postpone the check.
+    #[test]
+    fn a_lost_change_is_found_while_events_keep_arriving() {
+        let r = real_root("busy");
+        let cfg = WatchConfig {
+            quiet: Duration::from_millis(20),
+            verify: Duration::from_millis(500),
+            safety: Duration::from_secs(60),
+            ..WatchConfig::default()
+        };
+        let (tx, out_rx, t) = spawn_run(&r, cfg);
+        // Lost: no report ever names it, and it predates every batch.
+        std::fs::write(r.join("lost.md"), "x").unwrap();
+        let started = Instant::now();
+        let mut found = false;
+        while started.elapsed() < Duration::from_secs(10) && !found {
+            tx.send(Raw::Paths(vec![r.join("typing.md")])).unwrap();
+            thread::sleep(Duration::from_millis(200));
+            while let Ok(b) = out_rx.try_recv() {
+                found |= b == Batch::Poll;
+            }
+        }
+        assert!(found, "the lost change was not found");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        drop(tx);
+        t.join().unwrap();
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    /// The snapshot is replaced only after a comparison: a change that was reported (and so is
+    /// ignored in the comparison) does not hide a second one that was not.
+    #[test]
+    fn the_snapshot_is_compared_before_it_is_replaced() {
+        let r = real_root("rolling");
+        let reported: BTreeSet<String> = ["a.md".to_string()].into();
+        let known = probe(&r);
+        std::fs::write(r.join("a.md"), "x").unwrap();
+        let after_a = probe(&r);
+        assert!(!unreported_difference(&known, &after_a, &reported));
+        std::fs::write(r.join("b.md"), "x").unwrap();
+        let after_b = probe(&r);
+        // Compared against the old snapshot, the unreported file shows.
+        assert!(unreported_difference(&known, &after_b, &reported));
+        // Replacing the snapshot without comparing would have hidden it.
+        assert!(!unreported_difference(&after_b, &after_b, &reported));
+        let _ = std::fs::remove_dir_all(&r);
+    }
+
+    #[test]
+    fn reported_folders_cover_their_children_and_parents() {
+        let reported: BTreeSet<String> = ["g".to_string(), "h/n.md".to_string()].into();
+        assert!(covered("g", &reported));
+        assert!(covered("g/x.md", &reported));
+        assert!(covered("h", &reported));
+        assert!(!covered("gg/x.md", &reported));
+        assert!(!covered("h/m.md", &reported));
+    }
+
+    #[test]
+    fn the_snapshot_does_not_walk_ignored_folders() {
+        let r = real_root("ignored");
+        for d in [".git", ".obsidian", "attachments", "g/.hidden"] {
+            std::fs::create_dir_all(r.join(d)).unwrap();
+            std::fs::write(r.join(d).join("n.md"), "x").unwrap();
+        }
+        std::fs::write(r.join("g/n.md"), "x").unwrap();
+        std::fs::write(r.join("g/pic.png"), "x").unwrap();
+        let keys: Vec<String> = probe(&r).into_keys().collect();
+        assert_eq!(keys, ["g", "g/n.md"]);
+        let _ = std::fs::remove_dir_all(&r);
     }
 
     #[test]

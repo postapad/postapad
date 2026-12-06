@@ -212,6 +212,12 @@ fn utf16_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
+/// Folders the vault scan never enters: hidden ones (`.git`, `.obsidian`, `.postapad`) and the
+/// top-level `attachments` folder. The file watcher's stat walk uses the same rule.
+pub(crate) fn is_skipped_dir(top_level: bool, name: &str) -> bool {
+    name.starts_with('.') || (top_level && name.eq_ignore_ascii_case("attachments"))
+}
+
 fn is_md(name: &str) -> bool {
     name.len() > 3
         && name.is_char_boundary(name.len() - 3)
@@ -395,9 +401,7 @@ pub(crate) fn scan_with_progress(
                 continue;
             }
             if ft.is_dir() {
-                if name.starts_with('.')
-                    || (group.is_empty() && name.eq_ignore_ascii_case("attachments"))
-                {
+                if is_skipped_dir(group.is_empty(), &name) {
                     continue;
                 }
                 let g = if group.is_empty() {
