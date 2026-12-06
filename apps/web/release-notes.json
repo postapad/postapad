@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.67.0",
+    "date": "2026-12-06",
+    "en": "Embedded notes and printing. A note link can be written as an embed (![[ID|text]]) that shows the other note inside the editor as read-only content: pick \"Show the note inline\" in the Link to note picker, use Insert > Embed note, or switch a link and an embed with Insert > Toggle link / embed. The box opens the note on click, shows a reason when the note is missing, in the Trash or would loop, and Show as link turns it back. Backlinks and the graph now count notes that embed a note. File > Print… (Ctrl/Cmd+P) prints the note alone, with the notes it links to after it, or as one document with embedded notes written out in place; File > Export with embedded notes writes the same flattened text to a .md file (frontmatter unchanged).",
+    "ko": "노트 삽입과 인쇄. 노트 링크를 삽입(![[ID|텍스트]])으로 쓰면 다른 노트가 편집기 안에 읽기 전용 내용으로 펼쳐 보입니다. 노트 링크 선택창의 \"노트를 본문에 펼쳐 보기\", 삽입 > 노트 삽입, 삽입 > 링크 / 삽입 전환으로 사용합니다. 상자를 누르면 노트가 열리고, 노트가 없거나 휴지통에 있거나 순환할 때는 이유가 표시되며, \"링크로 보기\"로 되돌릴 수 있습니다. 백링크와 그래프에도 노트를 삽입한 노트가 나타납니다. 파일 > 인쇄...(Ctrl/Cmd+P)는 이 노트만, 연결된 노트를 뒤에 붙여, 또는 삽입된 노트를 제자리에 펼친 하나의 문서로 인쇄합니다. 파일 > 삽입된 노트를 펼쳐서 내보내기는 같은 텍스트를 .md 파일로 저장합니다(머리말은 그대로)."
+  },
+  {
     "version": "0.66.1",
     "date": "2026-12-06",
     "en": "Sticky board: when a note is opened from a sticker you were editing, the sticker editor now stops accepting text first and its text is saved exactly once before the note opens.",
