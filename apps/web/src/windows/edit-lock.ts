@@ -357,8 +357,8 @@ export class EditLocks {
         if (!(await this.tryFree(e)) && this.live(e) && !this.watching(e)) this.watchFree(e);
       })
       .catch(() => {
-        // Our own abort ends the wait; a take over (steal) breaks it too, and then the note is still held: wait again.
-        if (!ac.signal.aborted && this.live(e) && e.state !== "held") this.watchFree(e);
+        // Our own abort ends the wait. A steal never rejects a waiting request (only a held one), so any other
+        // rejection means this page is going away: asking again would loop without end and block the unload.
       });
   }
 

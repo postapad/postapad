@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.94.2",
+    "date": "2026-12-06",
+    "en": "Fixed: in Safari, reloading the page could hang forever after a note had been opened for editing. A window waiting for a note no longer keeps asking for it while the page is being closed.",
+    "ko": "수정: Safari에서 노트를 편집용으로 연 뒤 페이지를 새로 고치면 끝없이 멈출 수 있던 문제를 고쳤습니다. 노트를 기다리는 창이 페이지가 닫히는 동안 그 노트를 계속 다시 요청하지 않습니다."
+  },
+  {
     "version": "0.94.1",
     "date": "2026-12-06",
     "en": "Editing rights are now respected in more places. Moving a note or a group to the Trash asks the window that edits it to hand it over first (the same way as Take over editing), so its unsaved text ends up in the trashed note; if that window cannot hand over, nothing is changed, a notice with Retry appears and that window comes to the front. A restore or recovery write in progress makes a take-over request wait instead of being overruled. After a restart, a note that is open but untouched in another tab gets its recovered text in place instead of a \"Recovered:\" copy. Label edits left unsaved by a tab that closed are recovered as soon as it closes.",

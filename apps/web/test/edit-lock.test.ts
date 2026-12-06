@@ -29,10 +29,17 @@ interface Holder {
  */
 class FakeLocks {
   private held = new Map<string, Holder[]>();
+  /** Requests made so far (tests). */
+  requests = 0;
+  /** The page goes away: every waiting request rejects, as the browser does when the document is destroyed. */
+  tearDown(): void {
+    for (const q of this.queue.values()) q.splice(0).forEach((r) => r.reject(abortError("gone")));
+  }
   private queue = new Map<string, Req[]>();
   request(name: string, a: any, b?: any): Promise<unknown> {
     const opts = typeof a === "function" ? {} : a;
     const cb = typeof a === "function" ? a : b;
+    this.requests++;
     return new Promise((resolve, reject) => {
       const req: Req = { mode: opts.mode ?? "exclusive", cb, resolve, reject };
       const signal: AbortSignal | undefined = opts.signal;
@@ -337,6 +344,19 @@ describe("claims released before the grant", () => {
     expect(a.state(ID)).toBe("held");
     expect(b.state(ID)).toBe("none");
     expect(fake.heldNames()).toContain(`postapad:note-${ID}`);
+  });
+});
+
+describe("a page that goes away", () => {
+  it("a window waiting for a note does not ask again when its page is torn down (no endless loop on reload)", async () => {
+    const { a, b, fake } = setup();
+    await a.claim(ID).ready;
+    expect(await b.claim(ID).ready).toBe("elsewhere"); // B waits for the note
+    await settle();
+    const before = fake.requests;
+    fake.tearDown();
+    await settle(20);
+    expect(fake.requests).toBe(before);
   });
 });
 

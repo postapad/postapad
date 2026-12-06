@@ -54,17 +54,18 @@ function follow(id: string): void {
   if (open.has(id) || !locks) return;
   open.add(id);
   notify();
-  // A take over (steal) breaks the request too: the note is still held, so ask again.
-  const wait = (): void => {
-    void locks
-      .request(noteLockName(id), { mode: "shared" }, () => undefined)
-      .then(() => {
+  // A steal never rejects a request that is still waiting (only a held one), so the only rejection is this page
+  // going away. Asking again then would loop without end and keep the page from unloading (seen in WebKit).
+  locks
+    .request(noteLockName(id), { mode: "shared" }, () => undefined)
+    .then(
+      () => {
         open.delete(id);
         handles.delete(id);
         notify();
-      }, wait);
-  };
-  wait();
+      },
+      () => undefined,
+    );
 }
 
 /**
