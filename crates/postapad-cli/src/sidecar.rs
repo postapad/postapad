@@ -16,16 +16,18 @@ const EXIT_LOCKED: u8 = 4;
 struct Args {
     vault: PathBuf,
     create: bool,
+    watch: bool,
     level: Level,
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
-    let (mut vault, mut create, mut level) = (None, false, Level::Info);
+    let (mut vault, mut create, mut watch, mut level) = (None, false, true, Level::Info);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--vault" => vault = Some(PathBuf::from(it.next().ok_or("--vault needs a folder")?)),
             "--create" => create = true,
+            "--no-watch" => watch = false,
             "--log" => {
                 level = Level::parse(it.next().ok_or("--log needs a level")?)
                     .ok_or("--log must be one of error, warn, info, debug")?;
@@ -40,6 +42,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     Ok(Args {
         vault,
         create,
+        watch,
         level,
     })
 }
@@ -84,6 +87,12 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let cfg = ServeConfig {
         max_frame: None,
         log: log.clone(),
+        // The canonical folder: the vault canonicalizes the path it was given when it opens.
+        watch: if args.watch {
+            std::fs::canonicalize(&args.vault).ok()
+        } else {
+            None
+        },
         ..ServeConfig::default()
     };
     match serve(io::stdin().lock(), io::stdout(), engine, cfg) {

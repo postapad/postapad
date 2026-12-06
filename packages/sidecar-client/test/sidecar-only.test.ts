@@ -57,19 +57,24 @@ suite(`sidecar-only behaviour${bin === null ? ` (skipped: no binary at ${tried})
     }
   });
 
-  // Needs the folder watcher: the vault does not notice outside edits on its own yet.
-  it.skip("reports an edit made by another program as external, and not the app's own writes", async () => {
+  it("reports an edit made by another program as external, and not the app's own writes", async () => {
     const dir = await tempVault();
     const proc = await startSidecar(binary, dir, true);
     try {
       const a = await openConnection(proc);
       const seen: StorageEvent[] = [];
-      a.watch((e) => seen.push(e));
+      const other = newId();
+      const arrived = new Promise<void>((resolve) => {
+        a.watch((e) => {
+          seen.push(e);
+          if (e.kind === "note" && e.id === other) resolve();
+        });
+      });
       const own = newId();
       await a.create(noteText(own, "mine\n"));
-      const other = newId();
       await writeFile(join(dir, "Other.md"), noteText(other, "theirs\n"), "utf8");
-      // Without a watcher the vault notices on the next call.
+      // The watcher reports it; the test waits for the event itself, not for a time.
+      await arrived;
       const list = await a.list();
       const notes = seen.flatMap((e) =>
         e.kind === "note" ? [`${e.change}:${e.id}:${e.origin}`] : [],

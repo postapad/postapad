@@ -314,8 +314,10 @@ export class SidecarBackend implements StorageBackend {
 
   // ---- revisions ----
 
-  listRevisions(noteId: string): Promise<RevisionHistory> {
-    return this.call("listRevisions", { noteId });
+  async listRevisions(noteId: string): Promise<RevisionHistory> {
+    const h = await this.call("listRevisions", { noteId });
+    // Fixed key order: the wire object's order is not part of the protocol.
+    return { revisions: h.revisions, pruned: h.pruned };
   }
   readRevision(noteId: string, revisionId: string): Promise<RevisionRecord> {
     return this.call("readRevision", { noteId, revisionId });

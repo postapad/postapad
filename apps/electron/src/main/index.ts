@@ -17,6 +17,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createBoundary } from "./boundary";
+import { sidecarBinaryPath } from "./sidecar/binary";
 import { minimalEnv } from "./sidecar/host";
 import { registerIpc } from "./ipc";
 import { createLogger } from "./log";
@@ -229,12 +230,15 @@ function start(): void {
   });
 }
 
-/** The storage binary: next to the app when packaged, the cargo build output otherwise. */
+/** The storage binary: resources/bin when packaged, the cargo build output otherwise. */
 function sidecarBinary(): string {
-  const exe = process.platform === "win32" ? "postapad.exe" : "postapad";
-  if (app.isPackaged) return join(process.resourcesPath, exe);
-  if (process.env.POSTAPAD_BIN) return resolve(process.env.POSTAPAD_BIN);
-  return resolve(__dirname, "..", "..", "..", "..", "target", "debug", exe);
+  return sidecarBinaryPath({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    platform: process.platform,
+    mainDir: __dirname,
+    override: process.env.POSTAPAD_BIN,
+  });
 }
 
 function forbiddenContext(userData: string): ForbiddenContext {
