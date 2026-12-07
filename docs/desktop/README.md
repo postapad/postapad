@@ -61,9 +61,25 @@ vault; the original file is never changed.
 
 ## Updates
 
-Updates are installers. When a new version is out, download the new `Postapad-Setup-<version>.exe` from the Releases
+The installer updates the app itself. When a new version is out, download the new `Postapad-Setup-<version>.exe` from the Releases
 page and run it; it replaces the old version and keeps your notes and settings. The app only looks for updates when you
 ask it to (Help menu) or when you turn that on in Settings.
+
+## App content updates
+
+Besides the installer, Postapad can update the app content (the part you see and use) without a new installer. This also happens only when you ask: **Help > Check for updates**, or at start if you turned on "Check for updates on start" in Settings. A check contacts GitHub (for a new installer) and `postapad.isaack.dev` (for new app content); nothing else is ever contacted.
+
+If new app content is available, the update window shows its size and release notes in an **App content** section. Nothing downloads until you press **Download**. Postapad only accepts content that is signed by the Postapad project and checks every file; otherwise nothing is installed. When the download is done, press **Reload**: Postapad saves your notes in all windows, then reloads. Your notes and settings are not touched.
+
+If the new content does not start, Postapad goes back to the previous version by itself and tells you once. If the new content needs a newer desktop app, the window says so; install the new installer first.
+
+### 앱 콘텐츠 업데이트
+
+설치 파일을 새로 받지 않고도 앱 콘텐츠(화면과 기능)를 업데이트할 수 있습니다. 이 확인도 직접 요청할 때만 실행됩니다. **도움말 > 업데이트 확인**을 누르거나, 설정에서 "시작할 때 업데이트 확인"을 켠 경우에만 시작할 때 확인합니다. 확인할 때는 GitHub(새 설치 파일)와 `postapad.isaack.dev`(새 앱 콘텐츠) 두 곳에만 접속하며, 그 밖의 곳에는 접속하지 않습니다.
+
+새 앱 콘텐츠가 있으면 업데이트 창의 **앱 콘텐츠** 영역에 크기와 변경 내용이 표시됩니다. **다운로드**를 누르기 전에는 아무것도 내려받지 않습니다. Postapad 프로젝트가 서명한 콘텐츠만 받아들이며 모든 파일을 검증합니다. 검증에 실패하면 아무것도 설치되지 않습니다. 다운로드가 끝나면 **다시 불러오기**를 누르세요. 모든 창의 노트를 먼저 저장한 뒤 다시 불러옵니다. 노트와 설정은 바뀌지 않습니다.
+
+새 콘텐츠가 시작되지 않으면 Postapad가 스스로 이전 버전으로 되돌리고 한 번 알려 줍니다. 새 콘텐츠를 쓰려면 더 새로운 데스크톱 앱이 필요하다는 안내가 나오면 먼저 새 설치 파일을 설치하세요.
 
 ## Uninstall
 
