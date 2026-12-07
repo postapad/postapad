@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FinishedTransaction, WritePlan, type WriteTarget } from "./idb-writes";
+import {
+  FinishedTransaction,
+  InactiveTransaction,
+  WritePlan,
+  type WriteTarget,
+} from "./idb-writes";
 
 interface Issued {
   readonly op: string;
@@ -53,15 +58,35 @@ describe("WritePlan", () => {
   });
 
   it("reports a transaction that ended before the first write, having written nothing", () => {
-    for (const name of ["InvalidStateError", "TransactionInactiveError"]) {
-      const plan = new WritePlan();
-      plan.put("texts", { id: "A" });
-      plan.put("summaries", { b: "nA" });
-      const tx = fakeTransaction({ refuse: () => new DOMException("finished", name) });
-      expect(() => plan.issue(tx)).toThrow(FinishedTransaction);
-      expect(tx.issued).toEqual([]);
-      expect(plan.started).toBe(false);
-    }
+    const plan = new WritePlan();
+    plan.put("texts", { id: "A" });
+    plan.put("summaries", { b: "nA" });
+    const tx = fakeTransaction({
+      refuse: () => new DOMException("finished", "InvalidStateError"),
+    });
+    expect(() => plan.issue(tx)).toThrow(FinishedTransaction);
+    expect(tx.issued).toEqual([]);
+    expect(plan.started).toBe(false);
+  });
+
+  it("an inactive transaction takes nothing now and every write on the next try", () => {
+    const plan = new WritePlan();
+    plan.put("texts", { id: "A" });
+    plan.put("summaries", { b: "nA" });
+    const inactive = fakeTransaction({
+      refuse: () => new DOMException("inactive", "TransactionInactiveError"),
+    });
+    expect(() => plan.issue(inactive)).toThrow(InactiveTransaction);
+    expect(inactive.issued).toEqual([]);
+    expect(plan.started).toBe(false);
+    expect(() => plan.put("texts", { id: "B" })).toThrow(/after the writes were issued/);
+    const active = fakeTransaction();
+    plan.issue(active);
+    expect(active.issued.map((w) => w.op)).toEqual([
+      'put texts {"id":"A"}',
+      'put summaries {"b":"nA"}',
+    ]);
+    expect(active.issued.every((w) => !w.afterYield)).toBe(true);
   });
 
   it("passes any other failure on, also one after the first write (the caller aborts: never a rerun)", () => {

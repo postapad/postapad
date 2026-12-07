@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.7",
+    "date": "2026-12-07",
+    "en": "Opening a note in its own window in Safari no longer sometimes shows a \"storage cannot be reached\" error. The app now keeps its storage step open until it is really finished, however long the new window takes to appear.",
+    "ko": "Safari에서 노트를 새 창으로 열 때 가끔 '저장소에 접근할 수 없어요' 오류가 나던 문제를 고쳤어요. 이제 새 창이 뜨는 데 시간이 걸려도, 저장소 작업을 끝까지 마친 뒤에 닫아요."
+  },
+  {
     "version": "0.112.6",
     "date": "2026-12-07",
     "en": "On Safari, iPhone and iPad, a save can no longer end up half-written. If Safari cuts a save short, for example while a note window is opening, it now starts over cleanly, so you won't find a history entry without its text or a new folder without its note.",

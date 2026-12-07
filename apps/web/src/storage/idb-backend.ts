@@ -82,7 +82,13 @@ import {
   type SweepReferences,
   type SweepResult,
 } from "./blob-sweep";
-import { FinishedTransaction, isFinishedTransaction, WritePlan } from "./idb-writes";
+import {
+  FinishedTransaction,
+  InactiveTransaction,
+  isFinishedTransaction,
+  isInactiveTransaction,
+  WritePlan,
+} from "./idb-writes";
 
 /** Prefix of every database this module creates (origin-shared names start with `postapad`). */
 export const DB_PREFIX = "postapad-";
@@ -191,6 +197,13 @@ interface PruneLogRow {
 
 const pruneLogKey = (noteId: string): string => `revlog:${noteId}`;
 
+/** A thrown value as an Error (IndexedDB throws DOMExceptions, which are Errors: passed on unchanged). */
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
+
+/** Key counted by `Tx`'s keep-alive request (no store has it; any valid key would do). */
+const KEEP_ALIVE_KEY = "\u0000keep-alive";
+
 /** Every revision key of a note. */
 const revisionsOf = (noteId: string): IDBKeyRange =>
   IDBKeyRange.bound([noteId, -Infinity], [noteId, Infinity]);
@@ -262,14 +275,6 @@ export interface IdbBackendOptions {
    * per wait; the open then continues by itself, so a successful open ends the wait.
    */
   readonly onBlocked?: () => void;
-}
-
-function promisify<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
-      reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
-  });
 }
 
 /** Notes per transaction at most; a chunk is also one set of events and one rewrite of each summary bucket. */
@@ -419,13 +424,24 @@ function moveVersion1(
 
 /**
  * The open transaction handed to a body. Reads are requests (await them); writes are only staged (`put`, `delete`,
- * `putNote`, `deleteNote`, `nextRev`) and reach IndexedDB together in `issueWrites` after the body returned, so the
+ * `putNote`, `deleteNote`, `nextRev`) and reach IndexedDB together in `finish` after the body returned, so the
  * transaction can never end between two of them (idb-writes.ts). A body therefore never reads what it wrote:
  * summaries, groups (the caller's map) and the rev counter are kept here in memory, and reading a store after a
  * write to it was staged is refused as a programming error.
+ *
+ * The transaction is kept alive while the body runs. A body's code runs in promise continuations, which a browser
+ * normally runs right after the request's event handler, while the transaction is still active. WebKit can hold
+ * them back until later (while `window.open` runs, for example); with nothing pending, the transaction would end in
+ * between. So after each event (and after the continuations that did run) `afterEvent` checks: when the body is
+ * not done and has no request pending, its continuation was held back, and one cheap request (`count` of a key no
+ * store uses) keeps the transaction alive, re-issued from its own event until the body moves on. Code that runs
+ * while the transaction is alive but not active cannot issue a request; that request (or the writes) waits and is
+ * issued from the next event, where the transaction is active. So no body depends on when its continuations run:
+ * nothing is retried, nothing ends early. Await only these requests in a body (anything else would keep the
+ * transaction open while it waits).
  */
 class Tx {
-  /** Buckets read in this transaction; changes are made to these objects and written by `issueWrites`. */
+  /** Buckets read in this transaction; changes are made to these objects and written by `finish`. */
   private readonly buckets = new Map<string, Promise<BucketRow>>();
   /** Buckets changed by `putNote` / `deleteNote`. */
   private readonly dirty = new Map<string, BucketRow>();
@@ -433,8 +449,77 @@ class Tx {
   /** The stored rev counter (read once per transaction) and the highest rev this body handed out. */
   private revBase: Promise<number> | undefined;
   private revTop: number | undefined;
+  /** Requests (or the writes) that found the transaction inactive; issued from the next event. */
+  private readonly waiting: (() => void)[] = [];
+  /** Requests issued for the body that may still be pending (a cursor is pending again after `continue`). */
+  private readonly issued = new Set<IDBRequest>();
+  private bodyDone = false;
 
   constructor(private readonly tx: IDBTransaction) {}
+
+  /**
+   * Runs during a request's event, after the listener that settled the body's promise and the continuations the
+   * browser ran right after it: the transaction is active here.
+   */
+  private afterEvent(): void {
+    for (const issue of this.waiting.splice(0)) issue();
+    if (this.bodyDone) return;
+    for (const request of this.issued)
+      if (request.readyState === "done") this.issued.delete(request);
+    if (this.issued.size > 0) return; // the body waits for a request: the transaction stays alive anyway
+    try {
+      const keep = this.tx.objectStore(this.tx.objectStoreNames[0]!).count(KEEP_ALIVE_KEY);
+      keep.onsuccess = () => this.afterEvent();
+      keep.onerror = () => undefined; // only after an abort, which the runner reports
+    } catch {
+      // The transaction is aborting; the runner reports that.
+    }
+  }
+
+  /**
+   * Issues a request now, or (when the transaction is alive but not active) from the next event. `wire` attaches
+   * the handlers that settle the returned promise.
+   */
+  private request<R>(
+    make: () => IDBRequest,
+    wire: (
+      request: IDBRequest,
+      resolve: (value: R) => void,
+      reject: (error: unknown) => void,
+    ) => void,
+  ): Promise<R> {
+    return new Promise<R>((resolve, reject) => {
+      const start = (): void => {
+        const request = make();
+        wire(request, resolve, reject);
+        // Added after `wire`'s handler, so it runs after that handler and the continuations it released.
+        request.addEventListener("success", () => this.afterEvent());
+        this.issued.add(request);
+      };
+      try {
+        start();
+      } catch (error) {
+        if (isInactiveTransaction(error) && !this.bodyDone) {
+          this.waiting.push(() => {
+            try {
+              start();
+            } catch (e) {
+              reject(asError(e));
+            }
+          });
+        } else reject(asError(error));
+      }
+    });
+  }
+
+  /** A request whose promise settles with its result. */
+  private ask<T>(make: () => IDBRequest): Promise<T> {
+    return this.request<T>(make, (request, resolve, reject) => {
+      request.onsuccess = () => resolve(request.result as T);
+      request.onerror = () =>
+        reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
+    });
+  }
 
   /** True once a write reached IndexedDB (the body must not run again). */
   get writesStarted(): boolean {
@@ -443,17 +528,17 @@ class Tx {
 
   get<T>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
     this.assertUnwritten(store);
-    return promisify(this.tx.objectStore(store).get(key)) as Promise<T | undefined>;
+    return this.ask<T | undefined>(() => this.tx.objectStore(store).get(key));
   }
   all<T>(store: StoreName, range?: IDBKeyRange): Promise<T[]> {
     this.assertUnwritten(store);
-    return promisify(this.tx.objectStore(store).getAll(range)) as Promise<T[]>;
+    return this.ask<T[]>(() => this.tx.objectStore(store).getAll(range));
   }
   blobsOf(noteId: string): Promise<BlobRow[]> {
     this.assertUnwritten("blobs");
-    return promisify(
+    return this.ask<BlobRow[]>(() =>
       this.tx.objectStore("blobs").index("noteId").getAll(IDBKeyRange.only(noteId)),
-    ) as Promise<BlobRow[]>;
+    );
   }
   /**
    * `<note id>/<file>` of every attachment kept in OPFS (read row by row: rows in IndexedDB can be large) and the
@@ -462,24 +547,27 @@ class Tx {
   async sweepReferences(): Promise<SweepReferences> {
     this.assertUnwritten("texts");
     this.assertUnwritten("blobs");
-    const notes = new Set((await promisify(this.tx.objectStore("texts").getAllKeys())).map(String));
-    const files = await new Promise<Set<string>>((resolve, reject) => {
-      const refs = new Set<string>();
-      const request = this.tx.objectStore("blobs").openCursor();
-      request.onerror = () =>
-        reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) {
-          resolve(refs);
-          return;
-        }
-        const row = cursor.value as BlobRow;
-        if (row.file !== null) refs.add(`${row.noteId}/${row.file}`);
-        cursor.continue();
-      };
-    });
-    return { files, notes };
+    const keys = this.ask<IDBValidKey[]>(() => this.tx.objectStore("texts").getAllKeys());
+    const files = this.request<Set<string>>(
+      () => this.tx.objectStore("blobs").openCursor(),
+      (request, resolve, reject) => {
+        const refs = new Set<string>();
+        request.onerror = () =>
+          reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
+        request.onsuccess = () => {
+          const cursor = (request as IDBRequest<IDBCursorWithValue | null>).result;
+          if (!cursor) {
+            resolve(refs);
+            return;
+          }
+          const row = cursor.value as BlobRow;
+          if (row.file !== null) refs.add(`${row.noteId}/${row.file}`);
+          cursor.continue(); // inside the request's event: the transaction is active
+        };
+      },
+    );
+    const [notes, refs] = await Promise.all([keys, files]);
+    return { files: refs, notes: new Set(notes.map(String)) };
   }
   /** Stages a row write. Summary rows go through `putNote` / `deleteNote`, the rev counter through `nextRev`. */
   put(store: Exclude<StoreName, "summaries">, value: unknown): void {
@@ -492,12 +580,9 @@ class Tx {
   /** The newest revision row of a note and its text, if any. */
   async latestRevision(noteId: string): Promise<{ row: RevisionRow; text: string } | undefined> {
     this.assertUnwritten("revisions");
-    const row = await new Promise<RevisionRow | undefined>((resolve, reject) => {
-      const request = this.tx.objectStore("revisions").openCursor(revisionsOf(noteId), "prev");
-      request.onerror = () =>
-        reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
-      request.onsuccess = () => resolve(request.result?.value as RevisionRow | undefined);
-    });
+    const row = await this.ask<IDBCursorWithValue | null>(() =>
+      this.tx.objectStore("revisions").openCursor(revisionsOf(noteId), "prev"),
+    ).then((cursor) => cursor?.value as RevisionRow | undefined);
     if (!row) return undefined;
     const text = await this.get<RevisionTextRow>("revisionTexts", [noteId, row.seq]);
     if (!text)
@@ -554,7 +639,7 @@ class Tx {
     Reflect.deleteProperty(bucket.notes, row.id);
     this.dirty.set(bucket.b, bucket);
   }
-  /** `count` consecutive revs; the counter is read once per transaction and written by `issueWrites`. */
+  /** `count` consecutive revs; the counter is read once per transaction and written by `finish`. */
   async nextRevs(count: number): Promise<Rev[]> {
     this.revBase ??= this.get<MetaRow>("meta", "rev").then((row) => row?.n ?? 0);
     const base = await this.revBase;
@@ -568,17 +653,37 @@ class Tx {
   }
 
   /**
-   * Issues every staged write in one synchronous run (see idb-writes.ts): the changed buckets (an emptied bucket
-   * row is deleted: never stored empty) and the rev counter after the body's own writes.
+   * Ends the body: issues every staged write in one synchronous run (see idb-writes.ts), the changed buckets (an
+   * emptied bucket row is deleted: never stored empty) and the rev counter after the body's own writes. When the
+   * transaction is not active at this moment, they are issued from the next keep-alive event. Resolves once issued.
    */
-  issueWrites(): void {
+  finish(): Promise<void> {
     for (const [b, bucket] of this.dirty) {
       if (Object.keys(bucket.notes).length === 0) this.plan.delete("summaries", b);
       else this.plan.put("summaries", bucket);
     }
     if (this.revTop !== undefined)
       this.plan.put("meta", { k: "rev", n: this.revTop } satisfies MetaRow);
-    this.plan.issue(this.tx);
+    return new Promise<void>((resolve, reject) => {
+      const issue = (): void => {
+        try {
+          this.plan.issue(this.tx);
+          resolve();
+        } catch (error) {
+          reject(asError(error));
+        }
+      };
+      try {
+        this.plan.issue(this.tx);
+        resolve();
+      } catch (error) {
+        if (error instanceof InactiveTransaction) this.waiting.push(issue);
+        else reject(asError(error));
+      } finally {
+        // From here a pending keep-alive only issues what waits (the writes, if any), then stops.
+        this.bodyDone = true;
+      }
+    });
   }
 
   private assertUnwritten(store: StoreName): void {
@@ -1497,14 +1602,13 @@ export class IdbBackend implements StorageBackend {
 
   /**
    * Runs `body` in one transaction; any throw aborts it and rejects with the mapped error. In a read-write
-   * transaction the body only stages its writes; they are issued together after it returned (`Tx.issueWrites`), so
-   * the transaction commits all of them or none.
+   * transaction the body only stages its writes; they are issued together after it returned (`Tx.finish`), so the
+   * transaction commits all of them or none.
    *
-   * A transaction can finish underneath its body: WebKit delivers a request's event and the awaiting code's
-   * continuation separately while a window is being opened (`window.open`), so the transaction has already
-   * committed when the body asks for its next row, or when its writes are issued ("The transaction finished").
-   * Nothing was written then (writes are issued in one synchronous run, and the first one was refused), so the
-   * body simply runs again, once, in a fresh transaction (the retry runs after that window.open call returned).
+   * WebKit delivers a request's event and the awaiting code's continuation separately while a window is being
+   * opened (`window.open`); `Tx` keeps the transaction alive across that gap, so a body never finds it finished.
+   * Should one still find it finished before anything was written (a browser that ends transactions some other
+   * way), the body runs again, once, in a fresh transaction: safe, since nothing of it was written.
    */
   private async run<T>(
     stores: StoreName[],
@@ -1545,7 +1649,7 @@ export class IdbBackend implements StorageBackend {
     let result: T;
     try {
       result = await body(t);
-      if (mode === "readwrite") t.issueWrites();
+      await t.finish(); // a read-only body has nothing staged: this only ends the keep-alive
     } catch (error) {
       try {
         tx.abort();

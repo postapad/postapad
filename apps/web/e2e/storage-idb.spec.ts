@@ -109,10 +109,20 @@ ${label}
   expect(other.stored).toEqual([odd[0], odd[2], odd[3]]);
 });
 
-// WebKit can let a transaction end between two requests of one body (a continuation delivered after the
-// transaction finished, seen while `window.open` runs). A read-write body must then either have written nothing
-// (and run again in a fresh transaction) or have issued all its writes already: never half of them.
-const MUTATIONS = [
+// WebKit can deliver the continuation of an awaited request after the request's event (seen while `window.open`
+// runs): without a pending request the transaction would end between two steps of a body. The backend keeps it
+// alive, so a body never finds it ended: the call runs once, in one transaction, with the same result; and a
+// read-write body never has half of its writes committed.
+const OPERATIONS = [
+  "read",
+  "readMany",
+  "list",
+  "listGroups",
+  "getBlob",
+  "listBlobs",
+  "listRevisions",
+  "readRevision",
+  "readVaultFile",
   "create",
   "createMany",
   "write",
@@ -131,16 +141,16 @@ const MUTATIONS = [
   "writeVaultFile",
 ];
 
-test("the finished-early scenarios cover every mutation the page knows", async () => {
-  expect(await page.evaluate(() => window.__conformance.mutations())).toEqual(MUTATIONS);
+test("the late-continuation scenarios cover every storage call the page knows", async () => {
+  expect(await page.evaluate(() => window.__conformance.operations())).toEqual(OPERATIONS);
 });
 
-for (const op of MUTATIONS) {
-  test(`${op}: a transaction that ends before its writes runs again, once, with the same result`, async ({
+for (const op of OPERATIONS) {
+  test(`${op}: a continuation that arrives late changes nothing (one transaction, same result)`, async ({
     browserName,
   }) => {
     test.slow(browserName === "webkit", "about 100 ms per IndexedDB transaction");
-    const outcome = await page.evaluate((name) => window.__conformance.finishEarly(name), op);
+    const outcome = await page.evaluate((name) => window.__conformance.lateContinuation(name), op);
     expect(outcome.mismatches).toEqual([]);
     expect(outcome.runs).toBeGreaterThan(0);
   });

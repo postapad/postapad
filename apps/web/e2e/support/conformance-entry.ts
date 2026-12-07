@@ -37,13 +37,14 @@ interface Api {
   /** Writes issued after their read-write transaction yielded (must be none), and how many were checked. */
   writeOrder(): { late: string[]; transactions: number };
   /**
-   * Runs mutation `op` on a prepared database once undisturbed, then once for each n with the op's n-th read
-   * delayed until its transaction ended (see `delayRead`). Every disturbed run must end in exactly the same state,
-   * results and events as the undisturbed one. Returns how many disturbed runs happened and every difference.
+   * Runs storage call `op` on a prepared database once undisturbed, then once for each n with the continuation of
+   * the op's n-th read delayed past the request's event (see `delayRead`). Every disturbed run must end with exactly
+   * the same results, events, state and number of transactions (nothing retried) as the undisturbed one. Returns
+   * how many disturbed runs happened and every difference.
    */
-  finishEarly(op: string): Promise<{ runs: number; mismatches: string[] }>;
-  /** The mutation names `finishEarly` knows. */
-  mutations(): string[];
+  lateContinuation(op: string): Promise<{ runs: number; mismatches: string[] }>;
+  /** The storage calls `lateContinuation` knows. */
+  operations(): string[];
 }
 declare global {
   interface Window {
@@ -66,6 +67,7 @@ for (const name of ["put", "add", "delete", "clear"] as const) {
     ...args: unknown[]
   ) {
     const tx = this.transaction;
+    const request = real.apply(this, args); // a refused write (it throws) was not issued: not counted
     if (tx.mode === "readwrite") {
       const turn = writeTurns.get(tx);
       if (!turn) {
@@ -77,17 +79,17 @@ for (const name of ["put", "add", "delete", "clear"] as const) {
         lateWrites.push(`${name} ${this.name} (stores ${[...tx.objectStoreNames].join(",")})`);
       }
     }
-    return real.apply(this, args);
+    return request;
   };
 }
 
-// ---- finished-early simulation ----
-// Delays the continuation of the n-th read request of the next read-write transaction to a later task, after its
-// success event was dispatched: the transaction then has nothing pending and ends underneath the body (what
-// WebKit does while `window.open` runs). Requests of later transactions (the retry) are not touched.
+// ---- late continuations ----
+// Delays the continuation of the n-th read request of the next transaction to a later task, after its success event
+// was dispatched, as WebKit does while `window.open` runs. Unless the backend keeps the transaction alive, it ends
+// underneath the body (nothing else pending). Requests of later transactions are not touched.
 const early = { n: 0, seen: 0, target: null as IDBTransaction | null, triggered: false };
 function delayRead(request: IDBRequest, tx: IDBTransaction): void {
-  if (early.n === 0 || tx.mode !== "readwrite") return;
+  if (early.n === 0) return;
   if (early.target === null) early.target = tx;
   if (early.target !== tx || ++early.seen !== early.n) return;
   early.triggered = true;
@@ -119,6 +121,16 @@ for (const name of ["get", "getAll", "getAllKeys", "openCursor"] as const) {
     delayRead(request, this.objectStore.transaction);
     return request;
   } as typeof IDBIndex.prototype.getAll;
+}
+
+/** Transactions opened so far (a retried body opens one more). */
+let transactionsOpened = 0;
+{
+  const real = IDBDatabase.prototype.transaction as (...args: unknown[]) => IDBTransaction;
+  IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...args: unknown[]) {
+    transactionsOpened++;
+    return real.apply(this, args);
+  } as typeof IDBDatabase.prototype.transaction;
 }
 
 const dbNames = new WeakMap<StorageBackend, string>();
@@ -161,7 +173,7 @@ for (const mode of ["auto", "idb"] as const) {
   });
 }
 
-// ---- finished-early scenarios ----
+// ---- late-continuation scenarios ----
 const A = "01J0000000000000000000000A";
 const B = "01J0000000000000000000000B";
 const C = "01J0000000000000000000000C";
@@ -186,8 +198,21 @@ async function prepare(b: IdbBackend): Promise<void> {
   await b.writeVaultFile("labels.json", "{}", { expectedRev: null });
 }
 
-/** Each calls `arm` right before the mutation under test (preparatory reads and writes stay undisturbed). */
-const mutations: Record<string, (b: IdbBackend, arm: () => void) => Promise<unknown>> = {
+/** Each calls `arm` right before the call under test (preparatory reads and writes stay undisturbed). */
+const operations: Record<string, (b: IdbBackend, arm: () => void) => Promise<unknown>> = {
+  read: (b, arm) => (arm(), b.read(A)),
+  readMany: (b, arm) => (arm(), b.readMany([A, B, C])),
+  list: (b, arm) => (arm(), b.list()),
+  listGroups: (b, arm) => (arm(), b.listGroups()),
+  getBlob: async (b, arm) => (arm(), Array.from(await b.getBlob(A, "x.bin"))),
+  listBlobs: (b, arm) => (arm(), b.listBlobs(A)),
+  listRevisions: (b, arm) => (arm(), b.listRevisions(A)),
+  readRevision: async (b, arm) => {
+    const newest = (await b.listRevisions(A)).revisions[0]!;
+    arm();
+    return b.readRevision(A, newest.id);
+  },
+  readVaultFile: (b, arm) => (arm(), b.readVaultFile("labels.json")),
   create: (b, arm) => (arm(), b.create(noteText(C, "gamma"), { group: "k/l" })),
   createMany: (b, arm) => (
     arm(),
@@ -260,16 +285,18 @@ async function scenario(op: string, n: number): Promise<{ out: string; triggered
     const events: unknown[] = [];
     const stop = b.watch((e) => events.push(e));
     Object.assign(early, { n: 0, seen: 0, target: null, triggered: false });
+    const opened = transactionsOpened;
     let result: unknown;
     try {
-      result = await mutations[op]!(b, () => (early.n = n));
+      result = await operations[op]!(b, () => (early.n = n));
     } catch (error) {
       result = { threw: String(error) };
     } finally {
       early.n = 0;
     }
+    const transactions = transactionsOpened - opened;
     stop();
-    const out = JSON.stringify({ result, events, state: await snapshot(b) });
+    const out = JSON.stringify({ result, events, transactions, state: await snapshot(b) });
     return { out, triggered: early.triggered };
   } finally {
     await b.close();
@@ -284,7 +311,7 @@ function differences(got: string, want: string): string {
   const w = JSON.parse(want) as Out;
   const short = (v: unknown): string => JSON.stringify(v).slice(0, 240);
   const out: string[] = [];
-  for (const key of ["result", "events"]) {
+  for (const key of ["result", "events", "transactions"]) {
     if (JSON.stringify(g[key]) !== JSON.stringify(w[key]))
       out.push(`${key}: ${short(g[key])} (expected ${short(w[key])})`);
   }
@@ -297,9 +324,9 @@ function differences(got: string, want: string): string {
 
 window.__conformance = {
   writeOrder: () => ({ late: [...lateWrites], transactions: guardedTransactions }),
-  mutations: () => Object.keys(mutations),
-  async finishEarly(op) {
-    if (!(op in mutations)) throw new Error(`Unknown mutation: ${op}`);
+  operations: () => Object.keys(operations),
+  async lateContinuation(op) {
+    if (!(op in operations)) throw new Error(`Unknown operation: ${op}`);
     const base = await scenario(op, 0);
     const mismatches: string[] = [];
     let runs = 0;

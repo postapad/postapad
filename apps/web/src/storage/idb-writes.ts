@@ -5,8 +5,9 @@
 // the transaction already committed. A body that awaited between two writes would then have its first writes
 // committed and the rest refused: a revision row without its text, a group without its note. So a body only reads
 // (and may await its reads); every write it asks for is collected here and handed to IndexedDB in one synchronous
-// run once the body returned. Either the transaction is still alive then and takes every write (and commits or
-// aborts them together), or it already ended and takes none (the body runs again in a fresh transaction).
+// run once the body returned, at a moment the transaction is active. Either it takes every write (and commits or
+// aborts them together), or it takes none: when it is alive but not active right now, the writes are issued from its
+// next event (IdbBackend's Tx keeps one request pending for that); when it already ended, the body runs again.
 
 /** A staged write. `store` is an object store of the transaction. */
 export type StagedWrite =
@@ -29,6 +30,19 @@ export class FinishedTransaction extends Error {
   }
 }
 
+/** The transaction refused the first write because it is not active right now (it is still alive): issue later. */
+export class InactiveTransaction extends Error {
+  constructor() {
+    super("The transaction is not active right now.");
+    this.name = "InactiveTransaction";
+  }
+}
+
+/** A request refused because its transaction is not active at this moment (it may still be alive). */
+export function isInactiveTransaction(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "TransactionInactiveError";
+}
+
 /** A request refused because its transaction already finished or is not active. */
 export function isFinishedTransaction(error: unknown): boolean {
   return (
@@ -44,6 +58,7 @@ export class WritePlan {
   private readonly stores = new Set<string>();
   /** Writes handed to IndexedDB; -1 while still staging. */
   private issuedCount = -1;
+  private sealed = false;
 
   put(store: string, value: unknown): void {
     this.stage({ kind: "put", store, value });
@@ -69,11 +84,13 @@ export class WritePlan {
 
   /**
    * Issues every staged write, in order, in this one synchronous call (no await, so the transaction cannot end in
-   * between). Throws `FinishedTransaction` when the transaction refused the first write because it had already
-   * ended (nothing was written); any other failure is thrown as is, and the caller aborts the transaction.
+   * between). When the transaction refused the first write, nothing was written: `InactiveTransaction` when it is
+   * only not active right now (call `issue` again from one of its events), `FinishedTransaction` when it already
+   * ended. Any other failure is thrown as is, and the caller aborts the transaction.
    */
   issue(tx: WriteTarget): void {
-    if (this.issuedCount >= 0) throw new Error("The writes were already issued.");
+    if (this.issuedCount > 0) throw new Error("The writes were already issued.");
+    this.sealed = true;
     this.issuedCount = 0;
     for (const write of this.writes) {
       let request: unknown;
@@ -81,6 +98,7 @@ export class WritePlan {
         const store = tx.objectStore(write.store);
         request = write.kind === "put" ? store.put(write.value) : store.delete(write.key);
       } catch (error) {
+        if (this.issuedCount === 0 && isInactiveTransaction(error)) throw new InactiveTransaction();
         if (this.issuedCount === 0 && isFinishedTransaction(error)) throw new FinishedTransaction();
         throw error;
       }
@@ -93,7 +111,7 @@ export class WritePlan {
   }
 
   private stage(write: StagedWrite): void {
-    if (this.issuedCount >= 0) throw new Error("A write was staged after the writes were issued.");
+    if (this.sealed) throw new Error("A write was staged after the writes were issued.");
     this.writes.push(write);
     this.stores.add(write.store);
   }
