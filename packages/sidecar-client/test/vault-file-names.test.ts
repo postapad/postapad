@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { checkVaultFileName, isReservedFileStem, newSkillId } from "@postapad/core";
 import { DEFAULT_LIMITS, validateParams } from "../src/protocol";
 
-// The same fixture the Rust vault tests read (I-26).
+// The same fixture the Rust vault tests read: TS and Rust must agree on valid names.
 const fixture = JSON.parse(
   readFileSync(
     join(fileURLToPath(new URL(".", import.meta.url)), "../../../fixtures/vault-file-names.json"),

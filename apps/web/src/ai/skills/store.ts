@@ -6,7 +6,7 @@
 // the vault write succeeded.
 import { StorageError, type StorageBackend } from "@postapad/core";
 import { t } from "../../i18n";
-import { getBackend, getNotesState, subscribeNotes } from "../../notes/store";
+import { getBackend, getNotesState, notesStarting, subscribeNotes } from "../../notes/store";
 import {
   createSkillRegistry,
   newSkillId,
@@ -83,8 +83,10 @@ function vaultBackend(): StorageBackend | null {
  * The backend that keeps skill files, or null when this device keeps them. While the notes store is still opening
  * its vault the answer is not known, so callers wait for it (an edit never lands in the device store by accident).
  */
-async function resolveBackend(): Promise<StorageBackend | null> {
+async function resolveBackend(): Promise<StorageBackend | null | "unavailable"> {
   if (!getNotesState().ready) {
+    // A window that never opens the vault (the AI panel window) has no skill files to read or write.
+    if (!notesStarting()) return "unavailable";
     await new Promise<void>((resolve) => {
       const off = subscribeNotes(() => {
         if (!getNotesState().ready) return;
@@ -99,6 +101,13 @@ async function resolveBackend(): Promise<StorageBackend | null> {
   }
   return vaultBackend();
 }
+
+const unavailable = (): Error =>
+  new Error("Skill files are not available in this window; use the main window.");
+
+/** Newest listing or write wins: an older listing that finishes late must not restore a stale rev. */
+let generation = 0;
+const warned = new Set<string>();
 
 /** The rev of each skill file as last listed or written: a write passes it, so a change made elsewhere is a conflict. */
 const revs = new Map<string, string>();
@@ -125,16 +134,29 @@ async function migrateDeviceFiles(
         await b.writeVaultFile(skillName(id), text, { expectedRev: null });
       } else if (there !== text) {
         const parsed = parseSkillFile(text);
-        if (!parsed.ok) continue; // kept on the device untouched
-        const newId = newSkillId(`${id} device`, taken);
-        taken.add(newId);
-        await b.writeVaultFile(
-          skillName(newId),
-          serializeSkillFile({ ...parsed.skill, id: newId }),
-          {
-            expectedRev: null,
-          },
+        if (!parsed.ok) {
+          // Kept on the device untouched; said once, not on every listing.
+          if (!warned.has(id)) {
+            warned.add(id);
+            console.warn(`Device skill "${id}" is not a valid skill file and was not moved.`);
+          }
+          continue;
+        }
+        // A copy made by an earlier, interrupted run (or another window) is reused, never written twice.
+        const copy = new RegExp(`^${id}-device(-[0-9]+)?$`);
+        const same = [...inVault].find(
+          ([other, otherText]) =>
+            copy.test(other) && otherText === serializeSkillFile({ ...parsed.skill, id: other }),
         );
+        if (!same) {
+          const newId = newSkillId(`${id} device`, taken);
+          taken.add(newId);
+          await b.writeVaultFile(
+            skillName(newId),
+            serializeSkillFile({ ...parsed.skill, id: newId }),
+            { expectedRev: null },
+          );
+        }
       }
       await deviceSkillStore.trash(id);
     } catch {
@@ -146,24 +168,30 @@ async function migrateDeviceFiles(
 /** The vault's skill files, falling back to the device store when the vault cannot keep them. */
 export const skillStore: SkillStore = {
   async list() {
+    const mine = ++generation;
     const b = await resolveBackend();
+    if (b === "unavailable") return [];
     if (!b) return deviceSkillStore.list();
     let files = await b.listVaultFiles("skills");
     if (Object.keys(read().files).length > 0) {
       await migrateDeviceFiles(b, new Map(files.map((f) => [idOf(f.name), f.text])));
       files = await b.listVaultFiles("skills");
     }
-    revs.clear();
-    for (const f of files) revs.set(idOf(f.name), f.rev);
+    if (mine === generation) {
+      revs.clear();
+      for (const f of files) revs.set(idOf(f.name), f.rev);
+    }
     return files.map(entry);
   },
   async write(id, text) {
     const b = await resolveBackend();
+    if (b === "unavailable") throw unavailable();
     if (!b) return deviceSkillStore.write(id, text);
     try {
       const rec = await b.writeVaultFile(skillName(id), text, {
         expectedRev: revs.get(id) ?? null,
       });
+      generation++;
       revs.set(id, rec.rev);
     } catch (e) {
       if (e instanceof StorageError && e.code === "conflict") throw conflictError();
@@ -172,11 +200,14 @@ export const skillStore: SkillStore = {
   },
   async trash(id) {
     const b = await resolveBackend();
+    if (b === "unavailable") throw unavailable();
     if (!b) return deviceSkillStore.trash(id);
     const rev = revs.get(id);
-    if (rev === undefined) return; // not a vault file we know
+    if (rev === undefined)
+      throw new Error(`Skill "${id}" is not in the vault; reload and try again.`);
     try {
       await b.trashVaultFile(skillName(id), { expectedRev: rev });
+      generation++;
       revs.delete(id);
     } catch (e) {
       if (e instanceof StorageError && e.code === "not-found") return;
