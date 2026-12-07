@@ -74,6 +74,7 @@ const DELETABLE = new Set([
   "trash-attachment",
   "blob-meta",
   "vault-file",
+  "skill-file",
 ]);
 
 async function textFile(path: string, text: string, hasher: GitHasher): Promise<LocalFile> {

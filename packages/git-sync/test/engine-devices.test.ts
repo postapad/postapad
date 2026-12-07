@@ -645,3 +645,69 @@ describe("a remote that no longer matches the last sync", () => {
     expect(await a.storage.list({ in: "trash" })).toHaveLength(0);
   });
 });
+
+describe("skill files between two devices", () => {
+  const NAME = "skills/proofread.md" as const;
+  const skillTexts = async (s: StorageBackend): Promise<string[]> =>
+    (await s.listVaultFiles("skills")).map((f) => `${f.name}|${f.text}`);
+
+  it("carries an added skill, a one-sided edit and a deletion", async () => {
+    const { a, b } = pair();
+    await a.storage.writeVaultFile(NAME, "v1\n", { expectedRev: null });
+    expect((await a.engine.sync()).outcome).toBe("synced");
+    expect((await b.engine.sync()).error).toBeUndefined();
+    expect(await skillTexts(b.storage)).toEqual([`${NAME}|v1\n`]);
+
+    const rb = await b.storage.readVaultFile(NAME);
+    await b.storage.writeVaultFile(NAME, "v2\n", { expectedRev: rb.rev });
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await skillTexts(a.storage)).toEqual([`${NAME}|v2\n`]);
+
+    const ra = await a.storage.readVaultFile(NAME);
+    await a.storage.trashVaultFile(NAME, { expectedRev: ra.rev });
+    expect((await a.engine.sync()).outcome).toBe("synced");
+    await b.engine.sync();
+    expect(await skillTexts(b.storage)).toEqual([]);
+    expect((await b.engine.sync()).outcome).toBe("up-to-date");
+  });
+
+  it("an edit on one device wins over a deletion on the other", async () => {
+    const { a, b } = pair();
+    await a.storage.writeVaultFile(NAME, "v1\n", { expectedRev: null });
+    await a.engine.sync();
+    await b.engine.sync();
+    const ra = await a.storage.readVaultFile(NAME);
+    await a.storage.trashVaultFile(NAME, { expectedRev: ra.rev });
+    await a.engine.sync();
+    const rb = await b.storage.readVaultFile(NAME);
+    await b.storage.writeVaultFile(NAME, "v2\n", { expectedRev: rb.rev });
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await skillTexts(a.storage)).toEqual([`${NAME}|v2\n`]);
+    expect(await skillTexts(b.storage)).toEqual([`${NAME}|v2\n`]);
+  });
+
+  it("keeps both texts of a conflicting skill and does not repeat the copy", async () => {
+    const { a, b } = pair();
+    await a.storage.writeVaultFile(NAME, "one\n", { expectedRev: null });
+    await a.engine.sync();
+    await b.engine.sync();
+    const ra = await a.storage.readVaultFile(NAME);
+    const rb = await b.storage.readVaultFile(NAME);
+    await a.storage.writeVaultFile(NAME, "from a\n", { expectedRev: ra.rev });
+    await b.storage.writeVaultFile(NAME, "from b\n", { expectedRev: rb.rev });
+    await a.engine.sync();
+    const r = await b.engine.sync();
+    expect(r.items.map((i) => i.kind)).toEqual(["conflict-copy"]);
+    const mine = await skillTexts(b.storage);
+    expect(mine).toHaveLength(2);
+    expect(mine).toContain(`${NAME}|from a\n`);
+    expect(
+      mine.some((t) => t.startsWith("skills/proofread-conflict-") && t.endsWith("|from b\n")),
+    ).toBe(true);
+    await a.engine.sync();
+    expect(await skillTexts(a.storage)).toEqual(mine);
+    expect((await b.engine.sync()).outcome).toBe("up-to-date");
+  });
+});

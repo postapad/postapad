@@ -93,6 +93,12 @@ id: ${id}
   const labels = tree[".postapad/labels.json"]?.text;
   if (labels !== undefined)
     await storage.writeVaultFile("labels.json", labels, { expectedRev: null });
+  for (const [path, e] of Object.entries(tree)) {
+    const m = /^\.postapad\/(skills\/[^/]+\.md)$/.exec(path);
+    if (m && e.text !== undefined) {
+      await storage.writeVaultFile(m[1] as `skills/${string}.md`, e.text, { expectedRev: null });
+    }
+  }
   for (const [id, at] of trashed) {
     nowRef.v = at;
     await storage.trash(id);
@@ -119,6 +125,7 @@ async function describeLocal(storage: StorageBackend): Promise<string[]> {
   } catch {
     // none
   }
+  for (const f of await storage.listVaultFiles("skills")) out.push(`skill|${f.name}|${f.text}`);
   return out.sort();
 }
 
@@ -146,6 +153,8 @@ function describeTree(tree: Tree): string[] {
         `att|${m[2]}|${m[3]}|${m[1] ? "trash" : "live"}|${type}|${bytes.length}|${bytesToBase64(bytes.slice(0, 64))}`,
       );
     } else if (path === ".postapad/labels.json") out.push(`labels|${e.text}`);
+    else if ((m = /^\.postapad\/(skills\/[^/]+\.md)$/.exec(path)))
+      out.push(`skill|${m[1]}|${e.text}`);
   }
   return out.sort();
 }
@@ -154,7 +163,7 @@ describe("fixture scenarios through the engine", () => {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
     .sort();
-  it("has all 26 scenarios", () => expect(files).toHaveLength(26));
+  it("has all 34 scenarios", () => expect(files).toHaveLength(34));
   for (const file of files) {
     const sc = JSON.parse(readFileSync(dir + file, "utf8")) as Scenario;
     it(

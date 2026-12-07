@@ -3,6 +3,7 @@
 import {
   NOTE_EXTENSION,
   VAULT_FILE_NAMES,
+  type SkillVaultFileName,
   fileNameFor,
   resolveCollision,
   type FileNameSource,
@@ -18,6 +19,22 @@ export const GITIGNORE_PATH = ".gitignore";
 const TRASH_NOTES = ".postapad/trash/notes/";
 const TRASH_ATTACHMENTS = ".postapad/trash/attachments/";
 const BLOBS = ".postapad/blobs/";
+const SKILLS = ".postapad/skills/";
+const SKILL_FILE = /^[a-z0-9][a-z0-9-]{0,39}\.md$/;
+
+/** `skills/<id>.md` for a repo path `.postapad/skills/<id>.md`; `null` for any other path. */
+export function skillNameOfPath(path: string): SkillVaultFileName | null {
+  if (!path.startsWith(SKILLS)) return null;
+  const f = path.slice(SKILLS.length);
+  return SKILL_FILE.test(f) ? (`skills/${f}` as SkillVaultFileName) : null;
+}
+
+/** Repo path of a skill vault file name. */
+export const skillRepoPath = (name: SkillVaultFileName): string => `${POSTAPAD_DIR}/${name}`;
+
+/** True for a vault file name in the skills folder. */
+export const isSkillVaultName = (name: string): name is SkillVaultFileName =>
+  name.startsWith("skills/") && SKILL_FILE.test(name.slice("skills/".length));
 
 /** True when the engine never commits, pulls or deletes the path (`NEVER_COMMITTED`). */
 export function isNeverCommitted(path: string): boolean {
@@ -65,6 +82,7 @@ export function classifyRepoPath(path: string): RepoPathKind {
       ? "blob-meta"
       : "other";
   }
+  if (path.startsWith(SKILLS)) return skillNameOfPath(path) ? "skill-file" : "other";
   if (path.startsWith(POSTAPAD_DIR + "/")) {
     const name = path.slice(POSTAPAD_DIR.length + 1);
     return (VAULT_FILE_NAMES as readonly string[]).includes(name) ? "vault-file" : "other";
