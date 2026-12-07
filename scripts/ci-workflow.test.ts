@@ -52,6 +52,9 @@ const needsOf = (block: string): string[] => {
     .filter(Boolean);
 };
 const steps = (block: string) => block.split(/^ {6}- /m).slice(1);
+/** Playwright's image in a job's `container:`, pinned by digest; group 1 is the version. */
+const PW_IMAGE =
+  /^ {6}image: mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-[a-z]+@sha256:[0-9a-f]{64}$/m;
 const SHARED =
   /^uses: postapad\/\.github\/actions\/checkout-sha256@[0-9a-f]{40}( #.*)?(\n\s+with:[\s\S]*)?$/;
 
@@ -165,11 +168,29 @@ describe("step order", () => {
       const use = order(b, /run: .*(playwright test|test:e2e(?!:electron)|check-contrast)/);
       if (use < 0) continue;
       launching++;
+      // A job in Playwright's own image has the browsers already.
+      if (PW_IMAGE.test(b)) continue;
       const install = order(b, /playwright install/);
       expect(install, `${f}:${n}`).toBeGreaterThanOrEqual(0);
       expect(install, `${f}:${n}`).toBeLessThan(use);
     }
     expect(launching).toBeGreaterThanOrEqual(2);
+  });
+
+  it("runs the web e2e in the Playwright image of the locked version, pinned by digest", () => {
+    const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
+      packages: Record<string, { version?: string }>;
+    };
+    const locked = lock.packages["node_modules/@playwright/test"]?.version;
+    expect(locked).toMatch(/^\d+\.\d+\.\d+$/);
+    const e2e = jobs(all["_web.yml"]!).e2e!;
+    const m = PW_IMAGE.exec(e2e);
+    expect(m, "e2e job container image").not.toBeNull();
+    expect(m![1], "image tag = @playwright/test in package-lock.json").toBe(locked);
+    for (const { f, n, b } of allJobs()) {
+      const img = PW_IMAGE.exec(b);
+      if (img) expect(img[1], `${f}:${n}`).toBe(locked);
+    }
   });
 
   it("downloads and verifies web-dist before smoke and contrast", () => {

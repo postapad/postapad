@@ -62,7 +62,8 @@ async function startProxy(upstream: string): Promise<{
         res.end();
         return;
       }
-      const r = await fetch(upstream + (req.url ?? "/"), {
+      // The preview server listens on 127.0.0.1 (playwright.config.ts); "localhost" may resolve to ::1 first.
+      const r = await fetch(upstream.replace("//localhost:", "//127.0.0.1:") + (req.url ?? "/"), {
         headers: { "cache-control": "no-cache" },
       });
       let body: Buffer | string = Buffer.from(await r.arrayBuffer());
@@ -101,7 +102,8 @@ async function startProxy(upstream: string): Promise<{
       }
       res.writeHead(r.status, headers);
       res.end(body);
-    })().catch(() => {
+    })().catch((err: unknown) => {
+      console.error(`update.spec proxy: ${req.url ?? "/"} failed:`, err);
       res.writeHead(502);
       res.end();
     });

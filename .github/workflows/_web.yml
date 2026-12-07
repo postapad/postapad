@@ -65,17 +65,32 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # Playwright's own image already has the browsers and their system libraries. Installing them on
+    # the runner (`playwright install --with-deps`) pulls ~130 apt packages and took 20 s to 10 min
+    # depending on the mirror, so the slowest shard set the length of the whole run. The tag must be
+    # the @playwright/test version in package-lock.json (scripts/ci-workflow.test.ts checks it);
+    # update tag and digest together when Playwright is upgraded. User 1001 is the runner's user, so
+    # git accepts the checked-out workspace.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-resolute@sha256:c424a656aef80684464f8cf7d7b44317454ebe9899aeb231fc887767fcb28fab
+      options: --user 1001
     strategy:
       fail-fast: false
-      # Spec files are split across parallel jobs (WebKit is the slowest, so it gets more shards).
+      # Spec files are split across parallel jobs by measured time (scripts/ci/e2e-shard.mjs,
+      # apps/web/e2e/shard-times.json), 3-5 minutes of tests each. WebKit takes over twice as long,
+      # so it gets twice the shards. When a shard grows well past the others, refresh the times.
+      # More shards cost little (setup is ~30 s) but count against the account's concurrent job limit.
       matrix:
         include:
-          - { browser: chromium, shard: 1, of: 2 }
-          - { browser: chromium, shard: 2, of: 2 }
-          - { browser: webkit, shard: 1, of: 4 }
-          - { browser: webkit, shard: 2, of: 4 }
-          - { browser: webkit, shard: 3, of: 4 }
-          - { browser: webkit, shard: 4, of: 4 }
+          - { browser: chromium, shard: 1, of: 3 }
+          - { browser: chromium, shard: 2, of: 3 }
+          - { browser: chromium, shard: 3, of: 3 }
+          - { browser: webkit, shard: 1, of: 6 }
+          - { browser: webkit, shard: 2, of: 6 }
+          - { browser: webkit, shard: 3, of: 6 }
+          - { browser: webkit, shard: 4, of: 6 }
+          - { browser: webkit, shard: 5, of: 6 }
+          - { browser: webkit, shard: 6, of: 6 }
     steps:
       - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -83,16 +98,8 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - id: pw
-        run: |
-          echo "version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
-        working-directory: apps/web
-      - run: npm run test:e2e -w @postapad/web -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/${{ matrix.of }}
+      - run: node scripts/ci/e2e-shard.mjs --project ${{ matrix.browser }} --shard ${{ matrix.shard }}/${{ matrix.of }} --out "$RUNNER_TEMP/e2e-shard.txt"
+      - run: npm run test:e2e -w @postapad/web -- --project=${{ matrix.browser }} --test-list="$RUNNER_TEMP/e2e-shard.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

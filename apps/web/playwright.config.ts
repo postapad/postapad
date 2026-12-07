@@ -17,8 +17,10 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
-    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}`,
+    // Pages use http://localhost; the server listens on IPv4 loopback explicitly, because in a container
+    // "localhost" also names ::1 and Node code (update.spec's proxy) must reach it at a known address.
+    command: `npm run build && npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort`,
+    url: `http://127.0.0.1:${PORT}`,
     env: { VITE_E2E: "1" }, // build exposes window.__postapadTest (see src/notes/testHook.ts)
     reuseExistingServer: false,
     timeout: 120_000,
