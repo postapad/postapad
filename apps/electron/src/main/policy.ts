@@ -4,17 +4,23 @@ import { isAppOrigin } from "./routing";
 import type { BackendRequest, SaveFileRequest, SaveKind } from "@postapad/core";
 
 export type WindowOpenDecision =
-  | { action: "allow-app-window"; kind: "note" | "attachment" }
+  | { action: "allow-app-window"; kind: AppWindowKind }
   | { action: "external"; url: string }
   | { action: "deny" };
 
-/** Table of "new windows": app note/attachment windows, http(s)/mailto to the browser, everything else denied. */
+/** The app's own secondary windows (`?view=`): a note, an attachment, the AI panel. */
+const APP_WINDOW_KINDS = ["note", "attachment", "ai"] as const;
+export type AppWindowKind = (typeof APP_WINDOW_KINDS)[number];
+const isAppWindowKind = (v: string | null): v is AppWindowKind =>
+  v !== null && (APP_WINDOW_KINDS as readonly string[]).includes(v);
+
+/** Table of "new windows": the app's note/attachment/AI panel windows, http(s)/mailto to the browser, else denied. */
 export function decideWindowOpen(url: string): WindowOpenDecision {
   if (isAppOrigin(url)) {
     try {
       const u = new URL(url);
       const view = u.searchParams.get("view");
-      if (u.pathname === "/" && (view === "note" || view === "attachment")) {
+      if (u.pathname === "/" && isAppWindowKind(view)) {
         return { action: "allow-app-window", kind: view };
       }
     } catch {
@@ -115,7 +121,7 @@ export function isDownloadAllowed(url: string, initiatorUrl = ""): boolean {
 
 // ---- IPC argument validation -------------------------------------------------------------------------------
 
-const SAVE_KINDS: readonly SaveKind[] = ["zip", "md", "pdf", "json"];
+const SAVE_KINDS: readonly SaveKind[] = ["zip", "md", "pdf", "json", "tex"];
 const MAX_SAVE_BYTES = 512 * 1024 * 1024;
 // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
 const BAD_FILE_NAME = /[/\\:*?"<>|\u0000-\u001f\u007f]/;

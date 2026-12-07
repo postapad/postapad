@@ -67,6 +67,7 @@ Errors (the edit is refused, nothing is written):
 | `unsupported-version` | The file is read-only because its `postapad` version is not supported (FORMAT.md 7). |
 | `invalid-frontmatter` | A frontmatter key would be added or changed while the frontmatter is invalid (3.2). Body edits still apply. |
 | `invalid-id` | A frontmatter key would be added or changed while `id` is invalid (4). Body edits still apply. |
+| `invalid-value` | A `set` or `create` value has the wrong type or format for its key, for example an `ai-chat` value that is not a ULID (3.3). |
 
 ### Adding a case
 
@@ -140,3 +141,7 @@ Small exported vaults for the command line tests (`postapad verify` and `postapa
 ## Sidecar protocol fixtures (`fixtures/sidecar/`)
 
 Contract: [`docs/SIDECAR.md`](../docs/SIDECAR.md) section 13. `golden/` holds one NDJSON file per frame kind, cut from a real run of `postapad sidecar` over a vault with Korean folder and file names, plus `vocabulary.json` (every frame tag, state, error code, detail, event change and method name). `frames/` holds one small case per shape and the invalid lines with their expected error; `sessions/` holds scripted exchanges run against the real binary. The Rust tests (`crates/postapad-sidecar/tests/`) and the TypeScript tests (`packages/sidecar-client/test/`) both read every file. Lines are byte-exact: never let an editor reformat them.
+
+## Git sync scenarios (`fixtures/git-sync/`)
+
+Contract: [`docs/GIT-SYNC.md`](../docs/GIT-SYNC.md) section 10. One JSON scenario per merge rule (base, local and remote trees before a sync; trees, commit and report after it). `packages/git-sync/test/fixtures.test.ts` checks their shape; see [`git-sync/README.md`](git-sync/README.md).

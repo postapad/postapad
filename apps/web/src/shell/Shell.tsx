@@ -18,15 +18,21 @@ import { MenuBar } from "./MenuBar";
 import { ViewBar } from "./ViewBar";
 import { CommandPalette } from "./CommandPalette";
 import { LabelsDialog } from "../labels";
+import { SkillsDialog } from "../ai/skills";
 import { ToastHost } from "./toast";
 import { AboutDialog } from "../about/AboutDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { HistoryDialog } from "../revisions";
+import { RepoHistoryDialog } from "../git/history";
+import { ConflictDialog, SyncReportDialog } from "../git/conflicts";
 import { UpdateDialog } from "../update";
 import { NotePicker } from "../editor/links/NotePicker";
 import { PrintDialog } from "../print/PrintDialog";
 import { LinkTextsDialog } from "../notes/link-texts-ui";
+import { AiDialog, AiPanel } from "../ai/panel";
+import { AiParamsDialog } from "../ai/params/ParamsDialog";
 import { ReopenBar } from "../windows/ReopenBar";
+import { PublicRepoBar } from "../git/PublicRepoBar";
 import { growingWide, isDetached, subscribeDetached } from "../windows/detach";
 import "../windows/windows.css";
 
@@ -105,6 +111,7 @@ export function Shell() {
       <header class="shell-top">
         <MenuBar />
       </header>
+      <PublicRepoBar />
       <ReopenBar />
       <div class="shell-main">
         {showSidebar && (
@@ -152,26 +159,34 @@ export function Shell() {
             </div>
             <ViewsPane />
           </div>
+          <AiPanel at="bottom" />
         </main>
         <div class="right-dock" data-testid="right-dock">
           <PropertiesPanel />
           <OutlinePanel />
           <BacklinksPanel />
+          <AiPanel at="right" />
         </div>
       </div>
       <ShortcutDialog />
       <AboutDialog />
       <UpdateDialog />
       <LabelsDialog />
+      <SkillsDialog />
       <SettingsDialog />
       <ManageProfilesDialog />
       <HistoryDialog />
+      <RepoHistoryDialog />
+      <ConflictDialog />
+      <SyncReportDialog />
       <CommandPalette />
       <ToastHost />
       <Cat />
       <NotePicker />
       <PrintDialog />
       <LinkTextsDialog />
+      <AiDialog />
+      <AiParamsDialog />
       <DatePicker />
     </div>
   );

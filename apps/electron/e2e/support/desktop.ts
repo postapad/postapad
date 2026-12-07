@@ -66,9 +66,15 @@ export const readAll = (dir: string): string[] =>
   allMd(dir).map((f) => readFileSync(join(dir, f), "utf8"));
 export const editor = (page: Page) => page.locator(".editor-host .cm-content");
 
-async function start(userData: string, vault: string, problems: string[]): Promise<Session> {
+async function start(
+  userData: string,
+  vault: string,
+  problems: string[],
+  extraEnv: Record<string, string>,
+): Promise<Session> {
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),
+    ...extraEnv,
     POSTAPAD_USER_DATA: userData,
     POSTAPAD_VAULT: vault,
   };
@@ -122,22 +128,25 @@ export const test = base.extend<{
   desktop: Desktop;
   /** Fills the vault folder before the app starts (for a scenario that opens an existing vault). */
   seedVault: { fill: (dir: string) => void } | null;
+  /** Extra environment of the app (for example the loopback GitHub origin). */
+  extraEnv: Record<string, string>;
 }>({
   seedVault: [null, { option: true }],
-  desktop: async ({ seedVault }, use) => {
+  extraEnv: [{}, { option: true }],
+  desktop: async ({ seedVault, extraEnv }, use) => {
     const userData = mkdtempSync(join(tmpdir(), "postapad-e2e-ud-"));
     const vault = mkdtempSync(join(tmpdir(), "postapad-e2e-vault-"));
     const problems: string[] = [];
     seedVault?.fill(vault);
     const d = { userData, vault, problems } as Desktop;
-    Object.assign(d, await start(userData, vault, problems));
+    Object.assign(d, await start(userData, vault, problems, extraEnv));
     d.hook = (fn, arg) =>
       d.page.evaluate(
         `(${fn.toString()})(globalThis.__postapadTest, ${JSON.stringify(arg ?? null)})`,
       ) as Promise<never>;
     d.relaunch = async () => {
       await d.app.close();
-      Object.assign(d, await start(userData, vault, problems));
+      Object.assign(d, await start(userData, vault, problems, extraEnv));
       return d;
     };
     await use(d);

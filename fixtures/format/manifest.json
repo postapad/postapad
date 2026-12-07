@@ -795,6 +795,95 @@
       "input": "edit/crlf-korean-tasks.md",
       "ops": [{ "op": "toggleCheckbox", "index": 2 }],
       "output": "edit/crlf-korean-toggle-done.out.md"
+    },
+    {
+      "id": "basic-set-ai-chat",
+      "purpose": "`ai-chat` is inserted after `source`, before `postapad`, written plain.",
+      "spec": "3.4",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "ai-chat",
+          "value": "01JFE3A4B5C6D7E8F9G0H1J2K4"
+        }
+      ],
+      "output": "edit/basic-set-ai-chat.out.md"
+    },
+    {
+      "id": "basic-set-ai-chat-not-ulid",
+      "purpose": "Only a ULID is written as `ai-chat`.",
+      "spec": "3.3",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "ai-chat",
+          "value": "chat-42"
+        }
+      ],
+      "error": "invalid-value"
+    },
+    {
+      "id": "ai-chat-set",
+      "purpose": "Changing `ai-chat` replaces only the value; spacing and the trailing comment are kept, the look-alike unknown key is untouched.",
+      "spec": "3.4",
+      "input": "ai-chat.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "ai-chat",
+          "value": "01JFE3A4B5C6D7E8F9G0H1J2K7"
+        }
+      ],
+      "output": "edit/ai-chat-set.out.md"
+    },
+    {
+      "id": "ai-chat-remove",
+      "purpose": "Removing `ai-chat` removes its line only; `ai-chat-model` stays.",
+      "spec": "3.4",
+      "input": "ai-chat.md",
+      "ops": [
+        {
+          "op": "remove",
+          "key": "ai-chat"
+        }
+      ],
+      "output": "edit/ai-chat-remove.out.md"
+    },
+    {
+      "id": "ai-chat-invalid-set",
+      "purpose": "Setting `ai-chat` replaces an invalid value in place.",
+      "spec": "3.3",
+      "input": "ai-chat-invalid.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "ai-chat",
+          "value": "01JFE3A4B5C6D7E8F9G0H1J2K4"
+        }
+      ],
+      "output": "edit/ai-chat-invalid-set.out.md"
+    },
+    {
+      "id": "create-ai-chat",
+      "purpose": "New note saved from an AI chat: `ai-chat` in canonical order before `postapad`; an all-digit ULID is written plain.",
+      "spec": "3.4",
+      "input": null,
+      "ops": [
+        {
+          "op": "create",
+          "meta": {
+            "id": "01JFE3A4B5C6D7E8F9G0H1J2K8",
+            "created": "2026-12-07T11:00:00+01:00",
+            "updated": "2026-12-07T11:00:00+01:00",
+            "title": "Chat: spring trip",
+            "ai-chat": "01234567890123456789012345"
+          },
+          "body": "# Spring trip\n"
+        }
+      ],
+      "output": "edit/create-ai-chat.out.md"
     }
   ],
   "yamlScalars": [

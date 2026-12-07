@@ -1,0 +1,47 @@
+/* Inline AI suggestions: what would go is struck through, what would come is shown beside it (not in the text). */
+.cm-ai-del {
+  text-decoration: line-through;
+  text-decoration-color: var(--danger);
+  background: var(--danger-soft);
+}
+.cm-ai-del--stale {
+  text-decoration-color: var(--text-muted);
+  background: var(--surface-3);
+}
+.cm-ai-ins {
+  white-space: pre-wrap;
+  background: var(--accent-soft);
+  color: var(--text);
+  border-bottom: 1px dashed var(--accent-solid);
+}
+.cm-ai-bar {
+  display: inline-flex;
+  gap: 0.3em;
+  align-items: center;
+  margin-inline-start: 0.4em;
+  padding: 0 0.3em;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  font-size: 0.8em;
+  line-height: 1.6;
+  vertical-align: middle;
+  user-select: none;
+}
+.cm-ai-btn {
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  padding: 0 0.5em;
+  cursor: pointer;
+}
+.cm-ai-accept {
+  background: var(--accent-soft);
+  border-color: var(--accent-solid);
+  color: var(--accent-text);
+}
+.cm-ai-stale {
+  color: var(--text-muted);
+}

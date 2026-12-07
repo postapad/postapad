@@ -1,0 +1,53 @@
+.git-repo {
+  margin: 0 0 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.git-visibility {
+  margin-inline-start: var(--space-2, 8px);
+  padding: 0 var(--space-2, 8px);
+  border: var(--border-w, 1px) solid var(--border, currentColor);
+  border-radius: var(--radius-md, 4px);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+.git-visibility--public {
+  color: var(--warn-text);
+  background: var(--warn-soft);
+}
+.git-error {
+  margin: 0 0 8px;
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
+}
+.git-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  margin-top: var(--space-2, 8px);
+}
+/* A secret field without type="password": password managers leave it alone. */
+.git-secret {
+  -webkit-text-security: disc;
+  font-family: var(--font-mono);
+}
+.public-repo-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+  padding: var(--space-1, 4px) var(--space-3, 12px);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  border-bottom: var(--border-w, 1px) solid var(--warn);
+  font-size: var(--fs-sm);
+}
+.git-subhead {
+  margin: var(--space-3, 12px) 0 var(--space-1, 4px);
+  font-size: var(--fs-sm);
+}
+/* The line is empty until the pending count arrives; keeping its height stops the Sync button from moving under a click. */
+.git-pending {
+  min-height: 1lh;
+}

@@ -1,0 +1,85 @@
+/* Settings > AI. Rows reuse the settings grid; provider cards stack their own rows. */
+.ai-provider {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+}
+.ai-provider > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-provider h4 {
+  margin: 0;
+  font-size: var(--fs-md, 1em);
+}
+.ai-host {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+/* A key is typed in a plain text field (password managers offer to fill type=password) and masked here. */
+.ai-key-input {
+  -webkit-text-security: disc;
+  text-security: disc;
+  font-family: var(--font-mono, monospace);
+}
+/* The hint text is plain words, not a secret: it keeps the UI font and normal spacing. */
+.ai-key-input::placeholder {
+  -webkit-text-security: none;
+  text-security: none;
+  font-family: var(--font-ui, inherit);
+  letter-spacing: normal;
+}
+.settings-row > input[type="text"],
+.settings-row > .ai-inline {
+  min-width: 0;
+  width: 100%;
+}
+.ai-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.ai-inline > input {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.ai-result[data-ok="true"] {
+  color: var(--ok, inherit);
+}
+.ai-result[data-ok="false"],
+.ai-error {
+  color: var(--danger, inherit);
+}
+/* "Reload now": a callout at the top of the provider card, not a field hint. */
+.ai-reload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent-solid);
+  border-radius: var(--radius, 6px);
+}
+.ai-reload > p {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.ai-reload > .ai-reload-actions {
+  display: flex;
+  gap: 8px;
+}
+.ai-reload > .ai-error {
+  flex-basis: 100%;
+}

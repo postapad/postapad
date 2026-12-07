@@ -7,16 +7,25 @@ import { DEFAULT_PROFILE_ID, normalizeProfileId } from "./ids";
 /** BroadcastChannel that announces changes of the database `dbName` (one channel per database, never shared). */
 export const storageChannelName = (dbName: string): string => `postapad:storage:${dbName}`;
 
+/** Device-wide IndexedDB database of the remembered AI keys (shared by every profile, like `settings.ai`). */
+export const DEVICE_SECRETS_DB = "postapad-secrets";
+
 export interface ProfileStoreNames {
   profileId: string;
   /** IndexedDB database (OPFS attachment folder name follows it). */
   db: string;
+  /** IndexedDB database holding the wrapped git-sync token and its non-extractable key (never exported). */
+  gitSecretsDb: string;
+  /** BroadcastChannel telling the profile's windows that the git token was saved or removed in one of them. */
+  gitTokenChannel: string;
   /** BroadcastChannel announcing storage changes of that database. */
   storageChannel: string;
   /** Web Lock held by the one tab that may write the vault. */
   vaultLock: string;
   /** BroadcastChannel shared by the main window and note windows. */
   windowsChannel: string;
+  /** Session key: Settings reopens after the next load (a reload started from Settings). */
+  reopenSettings: string;
   /** Web Lock held by the window editing one note. */
   noteLockPrefix: string;
   noteLock: (noteId: string) => string;
@@ -24,6 +33,16 @@ export interface ProfileStoreNames {
   writerLockPrefix: string;
   /** `window.open` target name of one note window. */
   noteWindowName: (noteId: string) => string;
+  /** Web Lock held by the AI panel's own window while it lives. */
+  aiPanelLock: string;
+  /** `window.open` target name of the AI panel's own window. */
+  aiPanelWindowName: string;
+  /** IndexedDB database holding the AI chats of this profile (device only, never exported or synced). */
+  aiChatsDb: string;
+  /** BroadcastChannel announcing changes of the chats database. */
+  aiChatsChannel: string;
+  /** Web Lock held by the tab that runs one chat's request. */
+  aiChatLock: (chatId: string) => string;
   /** localStorage keys. */
   pendingPrefix: string;
   pendingLabels: string;
@@ -35,8 +54,12 @@ export interface ProfileStoreNames {
   groupExpanded: string;
   windowKeyPrefix: string;
   blobSweep: string;
+  /** Which notes the automatic title mode already asked about (device memory: note ids and numbers only). */
+  aiTitleAsked: string;
   /** Content settings of this profile (the default profile keeps them inside the shared settings key). */
   settings: string;
+  /** localStorage flag: this profile has a git backup, so the page may contact the GitHub API (read once at startup). */
+  gitBackupFlag: string;
   /** Every localStorage key of the profile starts with this (default: "postapad:", which is NOT exclusive). */
   lsPrefix: string;
 }
@@ -48,17 +71,26 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
   const isDefault = id === DEFAULT_PROFILE_ID;
   const ls = isDefault ? "postapad:" : `postapad:p:${id}:`;
   const dbName = isDefault ? "postapad-notes" : `postapad-p-${id}-notes`;
+  const chatsDb = isDefault ? "postapad-ai-chats" : `postapad-p-${id}-ai-chats`;
   return {
     profileId: id,
     db: dbName,
+    gitSecretsDb: isDefault ? "postapad-git-secrets" : `postapad-p-${id}-git-secrets`,
+    gitTokenChannel: `${ls}git-token`,
     storageChannel: storageChannelName(dbName),
     vaultLock: `${ls}vault`,
     windowsChannel: `${ls}windows`,
+    reopenSettings: `${ls}reopen-settings`,
     noteLockPrefix: `${ls}note-`,
     noteLock: (n) => `${ls}note-${n.toUpperCase()}`,
     writerLockPrefix: `${ls}writer-`,
     noteWindowName: (n) =>
       isDefault ? `postapad-note-${n.toUpperCase()}` : `postapad-note-${id}-${n.toUpperCase()}`,
+    aiPanelLock: `${ls}ai-panel`,
+    aiPanelWindowName: isDefault ? "postapad-ai-panel" : `postapad-ai-panel-${id}`,
+    aiChatsDb: chatsDb,
+    aiChatsChannel: storageChannelName(chatsDb),
+    aiChatLock: (c) => `${ls}ai-chat:${c.toUpperCase()}`,
     pendingPrefix: `${ls}pending:`,
     pendingLabels: `${ls}pending-labels`,
     pendingLabelsUnmerged: `${ls}pending-labels-unmerged`,
@@ -69,7 +101,9 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
     groupExpanded: `${ls}group-expanded`,
     windowKeyPrefix: `${ls}window:`,
     blobSweep: `${ls}blobSweep`,
+    aiTitleAsked: `${ls}ai-title-asked`,
     settings: isDefault ? "postapad:settings" : `${ls}settings`,
+    gitBackupFlag: `${ls}git-backup`,
     lsPrefix: ls,
   };
 }

@@ -9,6 +9,7 @@ pub mod api;
 mod blobs;
 pub mod confine;
 pub mod folder;
+pub mod read_only;
 pub mod sha256;
 pub mod watch;
 
@@ -22,6 +23,7 @@ mod scan_index;
 mod tests;
 
 pub use folder::{FolderSnapshot, FolderVault, OpenError, OpenOptions};
+pub use read_only::{ListedNote, ReadOnlyVault};
 
 /// Name of this crate, reported by the scaffold smoke test.
 pub const CRATE_NAME: &str = "postapad-vault";

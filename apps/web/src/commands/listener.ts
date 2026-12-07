@@ -1,6 +1,6 @@
 // DOM wiring of the keymap: composition tracking and the global keydown handlers.
 import { createCompositionTracker, resolveBinding, resolveDeferredBinding } from "./keymap";
-import { keyBindings, runCommand } from "./registry";
+import { activeKeyBindings, runCommand } from "./registry";
 import { isMac } from "./platform";
 
 export function isEditableTarget(t: EventTarget | null): boolean {
@@ -58,7 +58,7 @@ export function installShortcutLayer(win: Window = window): () => void {
   const handler = (phase: "capture" | "bubble") => (ev: Event) => {
     const e = ev as KeyboardEvent;
     if (phase === "bubble" && e.defaultPrevented) return;
-    const bindings = keyBindings();
+    const bindings = activeKeyBindings();
     const ctx = {
       mac: isMac(),
       phase,

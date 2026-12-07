@@ -22,6 +22,7 @@ import {
   findLabelMatches,
   findLabels,
   markdownBody,
+  noteAiChatId,
   parseNote,
   removeMetadataKey,
   renameNoteLabel,
@@ -64,6 +65,7 @@ interface ParseExpectation {
   invalidKeys: string[];
   readOnly: string | null;
   topics?: string[];
+  aiChat?: string | null;
   displayTitle: string;
   labels?: { name: string; resolved: boolean }[];
   checkboxes?: { checked: boolean }[];
@@ -187,6 +189,7 @@ describe("parse", () => {
         expect(note.metadata.invalidKeys).toEqual(fx.invalidKeys);
         expect(note.readOnly).toBe(fx.readOnly);
         if (fx.topics) expect(note.metadata.known.topics).toEqual(fx.topics);
+        if (fx.aiChat !== undefined) expect(noteAiChatId(note.metadata.known)).toBe(fx.aiChat);
         expect(displayTitle(note)).toBe(fx.displayTitle);
         if (fx.labels) {
           const labels = findLabels(markdownBody(note), labelSet).map((l) => ({
@@ -414,6 +417,7 @@ describe("set then remove of an absent key gives the parse fixture back", () => 
     pinned: true,
     archived: true,
     source: "x.txt",
+    "ai-chat": "01JFE3A4B5C6D7E8F9G0H1J2K4",
   };
   for (const fx of fixtures) {
     it(`setremove/${fx.file.replace(/\.md$/, "")}`, () => {

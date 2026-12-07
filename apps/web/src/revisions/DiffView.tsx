@@ -19,7 +19,7 @@ function endingMark(line: DiffLine): string | null {
   }
 }
 
-function Line({ line }: { line: DiffLine }) {
+export function Line({ line }: { line: DiffLine }) {
   const text = line.text.slice(0, line.text.length - lineEnding(line.text).length);
   const mark = endingMark(line);
   const body = (

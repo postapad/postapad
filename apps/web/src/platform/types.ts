@@ -5,6 +5,8 @@ import type { HelloResult, HostFrame, SidecarFrame } from "@postapad/sidecar-cli
 
 /** `window.postapadDesktop` with the wire types of the sidecar protocol filled in. */
 export type DesktopApi = PostapadDesktop<SidecarFrame | HostFrame, HelloResult>;
+/** The AI part of the desktop API; shells below API 6 have none (`DesktopApi["ai"]` is then undefined). */
+export type DesktopAi = NonNullable<DesktopApi["ai"]>;
 
 export type PlatformKind = "web" | "desktop";
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CSP_DIRECTIVES, CSP_FRAMES_OFF, CSP_HEADER_ONLY, cspHeader, cspMeta } from "../csp";
+import {
+  CSP_DIRECTIVES,
+  CSP_FRAMES_OFF,
+  CSP_HEADER_ONLY,
+  CSP_HEADER_OVERRIDES,
+  cspHeader,
+  cspMeta,
+} from "../csp";
 
 // The policy is checked in as an explicit allowlist. Widening the CSP (a new directive, a new source, an
 // unsafe keyword) fails this test until the entry below is added together with the reason for it.
@@ -19,7 +26,11 @@ const ALLOWED: Record<string, Allowed> = {
     reason: "data: for tiny inline icons; blob: for locally created object URLs. No remote images.",
   },
   "font-src": { sources: ["'self'"] },
-  "connect-src": { sources: ["'self'"] },
+  "connect-src": {
+    sources: ["'self'", "https:", "http://localhost:*", "http://127.0.0.1:*"],
+    reason:
+      "opt-in AI endpoints chosen by the user and the opt-in git backup (GitHub API) (any https host, loopback http for local servers); a second policy added at startup narrows it to the providers configured then and, while a git repository is connected, the GitHub API, so with AI and git backup off only 'self' is reachable",
+  },
   "worker-src": {
     sources: ["'self'"],
     reason: "the offline service worker is served from the app origin",
@@ -53,6 +64,8 @@ const FORBIDDEN = [
   "ws:",
   "wss:",
 ];
+/** Bare scheme allowed only in connect-src (AI endpoints; see the reason there). */
+const CONNECT_ONLY = ["https:"];
 
 describe("CSP allowlist", () => {
   it("matches the allowlist exactly (every difference needs a listed reason)", () => {
@@ -74,16 +87,28 @@ describe("CSP allowlist", () => {
 
   it("never allows unsafe keywords, wildcards or bare schemes (only data: and blob: for images)", () => {
     for (const [name, sources] of Object.entries({ ...CSP_DIRECTIVES, ...CSP_HEADER_ONLY })) {
-      for (const s of sources) expect(FORBIDDEN, `${name} ${s}`).not.toContain(s);
+      for (const s of sources) {
+        if (name === "connect-src" && CONNECT_ONLY.includes(s)) continue;
+        expect(FORBIDDEN, `${name} ${s}`).not.toContain(s);
+      }
     }
   });
 
-  it("allows network origins only in frame-src, and only https", () => {
+  it("allows network origins only in frame-src (https) and connect-src (loopback http)", () => {
     for (const [name, sources] of Object.entries(CSP_DIRECTIVES)) {
       const origins = sources.filter((s) => /^[a-z]+:\/\//.test(s));
       if (name === "frame-src") for (const o of origins) expect(o).toMatch(/^https:\/\//);
+      else if (name === "connect-src")
+        for (const o of origins) expect(o).toMatch(/^http:\/\/(localhost|127\.0\.0\.1):\*$/);
       else expect(origins, name).toEqual([]);
     }
+  });
+
+  it("keeps the desktop response header at connect-src 'self' (main makes the AI and GitHub requests)", () => {
+    expect(cspHeader()).toContain("connect-src 'self';");
+    expect(cspHeader()).not.toContain("connect-src 'self' https:");
+    expect(cspMeta()).toContain("connect-src 'self' https: http://localhost:*");
+    expect(CSP_HEADER_OVERRIDES).toEqual({ "connect-src": ["'self'"] });
   });
 
   it("serializes the checked-in policy into the meta tag and the header", () => {

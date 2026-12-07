@@ -28,10 +28,16 @@ describe("profile store names", () => {
   it("the default profile keeps every name the app used before profiles", () => {
     const n = profileStoreNames(DEFAULT_PROFILE_ID);
     expect(n.db).toBe("postapad-notes");
+    expect(n.gitSecretsDb).toBe("postapad-git-secrets");
     expect(n.vaultLock).toBe("postapad:vault");
     expect(n.windowsChannel).toBe("postapad:windows");
     expect(n.noteLock("01abc")).toBe("postapad:note-01ABC");
     expect(n.noteWindowName("01abc")).toBe("postapad-note-01ABC");
+    expect(n.aiPanelLock).toBe("postapad:ai-panel");
+    expect(n.aiChatsDb).toBe("postapad-ai-chats");
+    expect(n.aiChatsChannel).toBe("postapad:storage:postapad-ai-chats");
+    expect(n.aiChatLock("abc")).toBe("postapad:ai-chat:ABC");
+    expect(n.aiPanelWindowName).toBe("postapad-ai-panel");
     expect(n.pendingPrefix).toBe("postapad:pending:");
     expect(n.pendingLabels).toBe("postapad:pending-labels");
     expect(n.pendingLabelsUnmerged).toBe("postapad:pending-labels-unmerged");
@@ -53,6 +59,11 @@ describe("profile store names", () => {
     expect(PROFILE_DB_PATTERN.exec(n.db)?.[1]).toBe(P);
     expect(n.vaultLock).toBe(`postapad:p:${P}:vault`);
     expect(n.noteWindowName("x")).toBe(`postapad-note-${P}-X`);
+    expect(n.aiPanelLock).toBe(`postapad:p:${P}:ai-panel`);
+    expect(n.aiChatsDb).toBe(`postapad-p-${P}-ai-chats`);
+    expect(n.aiChatsChannel).toBe(`postapad:storage:postapad-p-${P}-ai-chats`);
+    expect(n.aiChatLock("abc")).toBe(`postapad:p:${P}:ai-chat:ABC`);
+    expect(n.aiPanelWindowName).toBe(`postapad-ai-panel-${P}`);
     const mine = Object.entries(n).filter(([, v]) => typeof v === "string") as [string, string][];
     for (const [k, v] of mine) {
       if (k === "profileId") continue;

@@ -1,0 +1,82 @@
+// Keeps the network blocked by the browser itself except for the origins the user opted into. The static CSP
+// (csp.ts) must allow https: in connect-src because a static host cannot know which AI endpoint a user picks.
+// At startup, before any feature runs, a second policy `connect-src 'self' <admitted origins>` is added; a
+// document enforces every policy it has, so only origins named in both can be reached. With AI and git backup off
+// nothing but the own origin is admitted. A policy cannot be removed or widened: an endpoint added later needs a reload
+// (needsReloadFor tells the settings UI). Every opt-in feature adds its origins through one registry, so there
+// is never a second, competing lock.
+import { aiConnectOrigins, type AiPlatform } from "@postapad/core";
+import { detectDesktop } from "../platform";
+import { getSettings, subscribeSettings } from "../settings/store";
+import { gitOriginWanted } from "../git/origin-flag";
+import { GITHUB_API_ORIGIN } from "./github";
+
+type Origins = () => string[];
+
+const features = new Map<string, Origins>();
+const listeners = new Set<() => void>();
+let admitted: ReadonlySet<string> | null = null;
+
+/** Adds (or replaces) the origins an opt-in feature may contact, as a function of its current settings. */
+export function registerConnectOrigins(feature: string, origins: Origins): void {
+  features.set(feature, origins);
+  if (admitted) listeners.forEach((fn) => fn());
+}
+
+/** Origins all registered features want right now (sorted, unique). */
+export function connectOrigins(): string[] {
+  const all = new Set<string>();
+  for (const fn of features.values()) for (const o of fn()) all.add(o);
+  return [...all].sort();
+}
+
+/** Policy text for a set of origins. */
+export function connectLockPolicy(origins: readonly string[]): string {
+  return `connect-src 'self'${origins.map((o) => ` ${o}`).join("")}`;
+}
+
+/** Adds the lock to this document, once, admitting what the registry lists at this moment. */
+export function lockConnect(): void {
+  if (admitted || typeof document === "undefined") return;
+  const origins = connectOrigins();
+  const meta = document.createElement("meta");
+  meta.httpEquiv = "Content-Security-Policy";
+  meta.content = connectLockPolicy(origins);
+  meta.dataset.postapad = "connect-lock";
+  document.head.append(meta);
+  admitted = new Set(origins);
+  listeners.forEach((fn) => fn());
+}
+
+/** The lock is active. */
+export const connectLocked = (): boolean => admitted !== null;
+
+/** True when the lock is active and this origin was not admitted at startup: the page must reload first. */
+export function needsReloadFor(origin: string): boolean {
+  return admitted !== null && !admitted.has(origin);
+}
+
+export function subscribeConnectLock(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** Call at startup, before anything can make a request. */
+export function startConnectLock(platform?: AiPlatform): void {
+  const kind: AiPlatform = platform ?? (detectDesktop(globalThis) ? "desktop" : "web");
+  registerConnectOrigins("ai", () => aiConnectOrigins(getSettings().ai, kind));
+  // The git backup calls the GitHub API from the page on the web only; on the desktop main makes those calls. The
+  // origin is admitted only while a repository is connected (a startup flag, like AI's configured servers), so script
+  // that gets into the page cannot post note text to GitHub with its own token. Connecting needs a reload first.
+  if (kind === "web")
+    registerConnectOrigins("git", () => (gitOriginWanted() ? [GITHUB_API_ORIGIN] : []));
+  lockConnect();
+  subscribeSettings(() => listeners.forEach((fn) => fn()));
+}
+
+/** Test hook: forget the lock state and every registered feature. */
+export function resetConnectLockForTests(): void {
+  features.clear();
+  listeners.clear();
+  admitted = null;
+}

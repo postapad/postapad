@@ -11,7 +11,7 @@ use postapad_core::format::{
 use serde_json::{Map, Value, json};
 
 use crate::api::{ForeignFile, ForeignReason, MAX_NOTE_BYTES, Rev, VResult};
-use crate::confine::{group_is_valid, map_io};
+use crate::confine::{group_is_valid, map_io, safe_path, validate_file_name};
 use crate::fsops::{POSTAPAD_DIR, system_time_ms};
 use crate::sha256::{Sha256, hex, sha256};
 
@@ -60,6 +60,7 @@ fn metadata_json(k: &KnownMetadata) -> Value {
     put("pinned", k.pinned.map(Value::from));
     put("archived", k.archived.map(Value::from));
     put("source", k.source.clone().map(Value::from));
+    put("ai-chat", k.ai_chat.clone().map(Value::from));
     put("postapad", k.postapad.map(Value::from));
     Value::Object(m)
 }
@@ -250,10 +251,30 @@ enum ReadOut {
     Foreign(ForeignFile),
 }
 
+/// How much of an oversized file is read to describe it (title, id): never the whole file.
+const OVERSIZED_PREFIX_BYTES: u64 = 64 * 1024;
+
+/// Reads at most `max` bytes of a file.
+fn read_prefix(path: &Path, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(max)
+        .read_to_end(&mut out)
+        .ok()?;
+    Some(out)
+}
+
 fn read_one(j: &ReadJob) -> Option<ReadOut> {
-    let bytes = fs::read(&j.path).ok()?;
+    let oversized = j.size > MAX_NOTE_BYTES as u64;
+    let bytes = if oversized {
+        read_prefix(&j.path, OVERSIZED_PREFIX_BYTES)?
+    } else {
+        fs::read(&j.path).ok()?
+    };
     let facts = facts_of(&bytes);
-    let reason = if j.size > MAX_NOTE_BYTES as u64 {
+    let reason = if oversized {
         Some(ForeignReason::TooLarge)
     } else if j.bad_location {
         Some(ForeignReason::InvalidLocation)
@@ -269,9 +290,17 @@ fn read_one(j: &ReadJob) -> Option<ReadOut> {
             e.seen = j.seen;
             Some(ReadOut::Note(Box::new(e)))
         }
-        (Some(r), _) => Some(ReadOut::Foreign(foreign_file(
-            &j.rel, r, &bytes, &facts, j.mtime,
-        ))),
+        (Some(r), _) => {
+            let mut f = foreign_file(&j.rel, r, &bytes, &facts, j.mtime);
+            if oversized {
+                // Describe the real file: its size, and a rev that changes with the size.
+                f.size = j.size;
+                let mut tagged = bytes.clone();
+                tagged.extend_from_slice(&j.size.to_le_bytes());
+                f.rev = foreign_rev(&tagged);
+            }
+            Some(ReadOut::Foreign(f))
+        }
         (None, None) => None,
     }
 }
@@ -434,7 +463,7 @@ pub(crate) fn scan_with_progress_beat(
             }
             let id = dir_name.to_uppercase();
             beat.tick(progress);
-            if let Some(e) = read_trashed(&item.path(), &id) {
+            if let Some(e) = read_trashed(&item.path(), &id, prev.get(&id)) {
                 notes.insert(id, e);
                 checked += 1;
             }
@@ -608,9 +637,12 @@ pub(crate) fn foreign_file(
     }
 }
 
-/// Reads `trash.json` and the note file of one trashed note.
-fn read_trashed(dir: &Path, id: &str) -> Option<Entry> {
-    let meta: Value = serde_json::from_slice(&fs::read(dir.join("trash.json")).ok()?).ok()?;
+/// Reads `trash.json` and the note file of one trashed note. The file name is validated and the
+/// file is reached through `safe_path`. An oversized file is skipped; a file whose size and
+/// modification time match the cached entry is not read again.
+fn read_trashed(dir: &Path, id: &str, cached: Option<&Entry>) -> Option<Entry> {
+    let meta_bytes = read_prefix(&dir.join("trash.json"), 1024 * 1024)?;
+    let meta: Value = serde_json::from_slice(&meta_bytes).ok()?;
     let file_name = meta.get("fileName")?.as_str()?.to_string();
     let trashed_at = meta.get("trashedAt")?.as_i64()?;
     let group = meta
@@ -618,20 +650,24 @@ fn read_trashed(dir: &Path, id: &str) -> Option<Entry> {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    if file_name.contains('/')
-        || file_name.contains('\\')
-        || file_name.starts_with('.') && file_name.len() < 2
-    {
+    validate_file_name(&file_name).ok()?;
+    let path = safe_path(dir, &[&file_name]).ok()?;
+    let md = fs::symlink_metadata(&path).ok()?;
+    if !md.is_file() || md.len() > MAX_NOTE_BYTES as u64 {
         return None;
     }
-    let path = dir.join(&file_name);
-    let md = fs::symlink_metadata(&path).ok()?;
-    if !md.is_file() {
-        return None;
+    let mtime = md.modified().map_or(0, system_time_ms);
+    if let Some(c) = cached
+        && c.trashed_at == Some(trashed_at)
+        && c.file_name == file_name
+        && c.group == group
+        && c.size == md.len()
+        && c.mtime == mtime
+    {
+        return Some(c.clone());
     }
     let bytes = fs::read(&path).ok()?;
     let facts = facts_of(&bytes);
-    let mtime = md.modified().map_or(0, system_time_ms);
     Some(Entry::from_bytes(
         id,
         &group,

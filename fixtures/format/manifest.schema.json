@@ -140,7 +140,7 @@
         },
         "error": {
           "description": "The edit is refused and nothing is written.",
-          "enum": ["unsupported-version", "invalid-frontmatter", "invalid-id", "unsafe-edit"]
+          "enum": ["unsupported-version", "invalid-frontmatter", "invalid-id", "invalid-value", "unsafe-edit"]
         }
       },
       "oneOf": [{ "required": ["output"] }, { "required": ["error"] }]
@@ -164,7 +164,7 @@
       "additionalProperties": false,
       "properties": {
         "op": { "const": "set" },
-        "key": { "enum": ["created", "updated", "title", "color", "shape", "source"] },
+        "key": { "enum": ["created", "updated", "title", "color", "shape", "source", "ai-chat"] },
         "value": { "type": "string" }
       }
     },
@@ -205,7 +205,19 @@
       "properties": {
         "op": { "const": "remove" },
         "key": {
-          "enum": ["created", "updated", "title", "topics", "color", "shape", "code", "pinned", "archived", "source"]
+          "enum": [
+            "created",
+            "updated",
+            "title",
+            "topics",
+            "color",
+            "shape",
+            "code",
+            "pinned",
+            "archived",
+            "source",
+            "ai-chat"
+          ]
         }
       }
     },
@@ -241,7 +253,8 @@
             "code": { "type": ["boolean", "string"] },
             "pinned": { "type": "boolean" },
             "archived": { "type": "boolean" },
-            "source": { "type": "string" }
+            "source": { "type": "string" },
+            "ai-chat": { "type": "string" }
           }
         },
         "body": { "type": "string" }

@@ -74,6 +74,7 @@ export async function parseReport(text, labels = []) {
     "pinned",
     "archived",
     "source",
+    "ai-chat",
     "postapad",
   ]) {
     if (k[key] !== undefined) known[key] = k[key];

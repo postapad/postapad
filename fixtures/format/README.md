@@ -22,6 +22,7 @@ What a v1 reader must get from each fixture:
 | `readOnly` | `null` or the reason the file must not be rewritten |
 | `displayTitle` | Title per §3.5 |
 | `topics` | Parsed topics, when the fixture has them |
+| `aiChat` | The `ai-chat` value upper-cased, or `null` when absent or invalid (§3.3), when the fixture lists it |
 | `labels` | Labels in body order, using the top-level `labelSet` (§6.2) |
 
 ## Fixtures
@@ -63,6 +64,9 @@ What a v1 reader must get from each fixture:
 | `surrogate-escape.md` | A surrogate pair written as two `\u` escapes in a double-quoted title is one character (FORMAT.md 3.4). |
 | `surrogate-escape-lone.md` | Surrogate escapes that are not a high + low pair read as U+FFFD; a pair of `\U` escapes is one character. |
 | `invalid-calendar.md` | `created` on February 30 and `updated` at hour 24: date-time syntax, but invalid values (FORMAT.md 3.3). |
+| `ai-chat.md` | `ai-chat` (FORMAT.md 3.3) in lower case with a trailing comment: valid, read upper-cased; the look-alike key `ai-chat-model` is unknown and kept. |
+| `ai-chat-digits.md` | A plain all-digit `ai-chat` ULID: read from the scalar text like `id`, so it is valid although YAML would resolve it to a number. |
+| `ai-chat-invalid.md` | `ai-chat: chat-42` is not a ULID: an invalid value, kept byte-exact, behaves as absent. |
 
 ## Resolve stamps (`stamps/`)
 

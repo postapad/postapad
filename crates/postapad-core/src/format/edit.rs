@@ -163,7 +163,7 @@ pub fn format_metadata_value(
         return Ok(None);
     };
     match key {
-        NoteKey::Id => match v {
+        NoteKey::Id | NoteKey::AiChat => match v {
             MetaValue::Str(s) if is_ulid(s) => Ok(Some(s.clone())),
             _ => bad(key, "not a ULID"),
         },
@@ -407,6 +407,7 @@ fn known_value(note: &ParsedNote, key: NoteKey) -> Option<MetaValue> {
         NoteKey::Pinned => k.pinned.map(MetaValue::Bool),
         NoteKey::Archived => k.archived.map(MetaValue::Bool),
         NoteKey::Source => k.source.clone().map(MetaValue::Str),
+        NoteKey::AiChat => k.ai_chat.clone().map(MetaValue::Str),
         NoteKey::Postapad => k.postapad.map(MetaValue::Int),
     }
 }

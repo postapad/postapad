@@ -1,0 +1,65 @@
+.ai-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ai-title--bar {
+  flex: none;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  background: var(--accent-soft);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.ai-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ai-title-label {
+  flex: none;
+}
+.ai-title-text {
+  min-width: 0;
+  flex: 1 1 8rem;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ai-title-input {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+.ai-title-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+.ai-title-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-title-idea {
+  max-width: 100%;
+  padding: 0.1rem var(--space-2);
+  color: var(--text);
+  background: transparent;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font: inherit;
+}
+.ai-title-idea[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--bg);
+}

@@ -1,12 +1,15 @@
 // Export and import actions on top of the notes store. The pure parts live in exportPlan/importPlan/zip.
 import {
   LABELS_FILE_NAME,
+  displayTitle,
+  markdownToBeamer,
+  parseNote,
   splitNoteSource,
   ulid,
   type StorageBackend,
   type Ulid,
 } from "@postapad/core";
-import { labelsFileForExport } from "../labels/store";
+import { getLabelDefs, labelsFileForExport } from "../labels/store";
 import { codeModeOf } from "../editor/code-mode";
 import { flattenWithNotes } from "../note-embed/vault";
 import { getSettings } from "../settings";
@@ -61,6 +64,24 @@ export async function exportCurrentNoteInline(): Promise<boolean> {
     getSettings().filenameMode,
   );
   await saveBytes(name, textBytes(out), "text/markdown;charset=utf-8");
+  return true;
+}
+
+/** Exports the selected note as a LaTeX Beamer file (.tex); the text is converted by core and never depends on the UI language. */
+export async function exportCurrentNoteBeamer(): Promise<boolean> {
+  const e = selectedEntry();
+  if (!e) return false;
+  await flushPending(e.id);
+  const { text } = await getText(e.id);
+  const tex = markdownToBeamer(text, {
+    title: displayTitle(parseNote(text)),
+    labelSet: getLabelDefs().map((l) => l.name),
+  });
+  const name = exportFileName(
+    { id: e.id, text, group: "", modifiedAt: e.modified },
+    getSettings().filenameMode,
+  ).replace(/.md$/i, ".tex");
+  await saveBytes(name, textBytes(tex), "application/x-tex;charset=utf-8");
   return true;
 }
 

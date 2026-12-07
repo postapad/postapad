@@ -18,6 +18,7 @@ const DEVICE_WIDE = new Set([
   "postapad:update-rollback-dismissed:", // sessionStorage: the notice is about the installed layer, not a profile
   "postapad:sw",
   "postapad-trash", // OPFS quarantine folder inside a profile's own database folder
+  "postapad-secrets", // remembered-secrets database (device-wide wrapping key)
   "postapad-print-root",
   "postapad-link-complete",
   "postapad-export-", // export file name
@@ -25,6 +26,7 @@ const DEVICE_WIDE = new Set([
   "postapad-commit", // <meta name>
   "postapad-built", // <meta name>
   "postapad-", // generic database-name prefix check
+  "postapad:git-token:v1:", // AES-GCM additional data of the wrapped git token (not a store name)
   "postapad", // message namespace tag
 ]);
 

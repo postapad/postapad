@@ -187,6 +187,7 @@ describe("vault files in exports and imports", () => {
         file(".postapad/labels.json", '{"version":1,"labels":[]}'),
         file("vault/.postapad/notes.md", "# not a note\n"),
         file(".git/HEAD.md", "x"),
+        file(".postapad/skills/restyle.md", "# a skill file\n"),
         file("labels.json", "{}"),
         file("./ok.md", "# ok\n"),
       ],
@@ -197,6 +198,7 @@ describe("vault files in exports and imports", () => {
       ["labels.json", "reserved"],
       ["notes.md", "reserved"],
       ["HEAD.md", "reserved"],
+      ["restyle.md", "reserved"],
       ["labels.json", "unsupported-type"],
       ["ok.md", "ready"],
     ]);

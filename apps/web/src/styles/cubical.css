@@ -327,7 +327,7 @@
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
-:root[data-style="cubical"] .settings-dialog .dialog-actions {
+:root[data-style="cubical"] .settings-dialog .dialog-body > .dialog-actions {
   padding-top: 16px;
 }
 :root[data-style="cubical"] .settings-dialog h3 {

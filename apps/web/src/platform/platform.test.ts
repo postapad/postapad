@@ -31,7 +31,7 @@ describe("platform selection", () => {
     expect(MIN_SHELL).toBe(4);
     expect(MIN_SHELL).toBeLessThanOrEqual(SHELL_API);
     expect(detectDesktop({ postapadDesktop: { ...f.api, shellApi: 3 } })).toBeNull();
-    for (const shellApi of [4, 5]) {
+    for (const shellApi of [4, 5, 6, 7]) {
       const api = { ...f.api, shellApi };
       expect(detectDesktop({ postapadDesktop: api }), String(shellApi)).toBe(api);
     }

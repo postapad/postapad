@@ -1768,7 +1768,7 @@ fn a_fast_open_sends_no_liveness_frames() {
 /// produced them. A change of the parser or of `facts_of` that changes any of them must bump
 /// `postapad_core::format::PARSER_VERSION` (so existing indexes are discarded) and then update this pin.
 const FACTS_GOLDEN: (u32, &str) = (
-    1,
+    2,
     "13c07391233977647febf7def5d96020e5fbbe36e4898ed844165f0dd304e438",
 );
 /// The corpus of the pin (a fixed list: adding a fixture does not move it).

@@ -1,6 +1,7 @@
 // Notices above the editor: why it is read-only, save problems, conflicts, startup recovery.
 import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
+import { ChatLinkChip } from "../ai/chat/ChatLinkChip";
 import { dismissRecovery, getSession, subscribeSession } from "../notes/session";
 import { postWindows } from "../windows/channel";
 import {
@@ -305,5 +306,10 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
         )}
       </div>,
     );
-  return out.length ? <div class="editor-banners">{out}</div> : null;
+  return (
+    <>
+      {out.length ? <div class="editor-banners">{out}</div> : null}
+      <ChatLinkChip />
+    </>
+  );
 }

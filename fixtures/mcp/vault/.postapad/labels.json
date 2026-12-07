@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "labels": [
+    { "name": "todo", "color": "red" },
+    { "name": "idea", "color": "blue" },
+    { "name": "중요", "color": "orange" }
+  ]
+}

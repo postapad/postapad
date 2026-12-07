@@ -4,6 +4,7 @@ export * from "./lines";
 export * from "./parse";
 export * from "./edit";
 export * from "./datetime";
+export * from "./copy-title";
 export * from "./accessors";
 export * from "./ulid";
 export * from "./filename";

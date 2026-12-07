@@ -242,6 +242,14 @@ function moveByWord(opts: ChipObjectsOptions, dir: "left" | "right") {
   };
 }
 
+/** The caret or selection is inside a chip's text (editing it, the chip not selected as a whole). */
+export function isEditingChip(view: EditorView): boolean {
+  const sel = view.state.selection.main;
+  return chipsOf(view).chips.some(
+    (c) => inChipText(c, sel.from, sel.to) && !(sel.from === c.from && sel.to === c.to),
+  );
+}
+
 /** Esc in a chip's text leaves editing: the chip becomes selected. */
 function leaveEditing(opts: ChipObjectsOptions) {
   return (view: EditorView): boolean => {

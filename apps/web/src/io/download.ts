@@ -1,3 +1,4 @@
+import type { SaveKind } from "@postapad/core";
 import { getPlatform } from "../platform";
 
 // Saves bytes through a Blob and an anchor (the browser build). No network request is made (blob: URL, same document).
@@ -14,11 +15,12 @@ export function downloadBytes(name: string, bytes: Uint8Array, type: string): vo
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-const SAVE_KINDS: Record<string, "md" | "zip" | "json" | "pdf"> = {
+const SAVE_KINDS: Record<string, SaveKind> = {
   md: "md",
   zip: "zip",
   json: "json",
   pdf: "pdf",
+  tex: "tex",
 };
 
 /**
@@ -28,7 +30,8 @@ const SAVE_KINDS: Record<string, "md" | "zip" | "json" | "pdf"> = {
 export async function saveBytes(name: string, bytes: Uint8Array, type: string): Promise<boolean> {
   const desktop = getPlatform().desktop;
   const kind = SAVE_KINDS[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
-  if (desktop && kind) {
+  // `tex` joined the shell's save dialog in shell API 5; an older shell would refuse it, so it downloads instead.
+  if (desktop && kind && (kind !== "tex" || desktop.shellApi >= 5)) {
     return (await desktop.saveFile({ suggestedName: name, bytes, kind })) === "saved";
   }
   downloadBytes(name, bytes, type);

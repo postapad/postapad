@@ -9,7 +9,7 @@ describe("saveBytes", () => {
     const saveFile = vi.fn(async () => "saved" as const);
     vi.spyOn(platform, "getPlatform").mockReturnValue({
       kind: "desktop",
-      desktop: { saveFile },
+      desktop: { saveFile, shellApi: 5 },
     } as unknown as ReturnType<typeof platform.getPlatform>);
     const bytes = new Uint8Array([1, 2]);
     expect(await saveBytes("postapad-export-2026-12-06.zip", bytes, "application/zip")).toBe(true);
@@ -26,5 +26,33 @@ describe("saveBytes", () => {
       desktop: { saveFile: async () => "cancelled" },
     } as unknown as ReturnType<typeof platform.getPlatform>);
     expect(await saveBytes("a.md", new Uint8Array(), "text/markdown")).toBe(false);
+  });
+});
+
+describe("saveBytes (.tex)", () => {
+  it("uses the desktop dialog with the tex kind", async () => {
+    const saveFile = vi.fn(async () => "saved" as const);
+    vi.spyOn(platform, "getPlatform").mockReturnValue({
+      kind: "desktop",
+      desktop: { saveFile, shellApi: 5 },
+    } as unknown as ReturnType<typeof platform.getPlatform>);
+    const bytes = new Uint8Array([1]);
+    expect(await saveBytes("deck.tex", bytes, "application/x-tex")).toBe(true);
+    expect(saveFile).toHaveBeenCalledWith({ suggestedName: "deck.tex", bytes, kind: "tex" });
+  });
+
+  it("keeps the browser download on the web", async () => {
+    vi.spyOn(platform, "getPlatform").mockReturnValue({
+      kind: "web",
+      desktop: null,
+    } as unknown as ReturnType<typeof platform.getPlatform>);
+    const a = { click: vi.fn(), remove: vi.fn(), style: {} as Record<string, string> };
+    vi.stubGlobal("document", { createElement: () => a, body: { append: vi.fn() } });
+    const create = vi.fn(() => "blob:x");
+    vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: vi.fn() });
+    expect(await saveBytes("deck.tex", new Uint8Array([1]), "application/x-tex")).toBe(true);
+    expect(create).toHaveBeenCalled();
+    expect(a.click).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

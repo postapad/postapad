@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "id": "remote-purge-of-live-note",
+  "row": "remote-purge-of-live-note",
+  "description": "Gone from the remote while live and unchanged here: the note is kept and pushed again.",
+  "env": {
+    "now": "2026-12-06T14:03:22+09:00",
+    "newIds": [
+      "01JG3A0B1C2D3E4F5G6H7J8K9M",
+      "01JG3A0B1C2D3E4F5G6H7J8K9N"
+    ],
+    "deviceLabel": "laptop",
+    "fileNaming": "title"
+  },
+  "base": {
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n"
+    },
+    "work/Standup.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0B\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Standup\n\nYesterday: review\nToday: tests\n"
+    }
+  },
+  "local": {
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n"
+    },
+    "work/Standup.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0B\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Standup\n\nYesterday: review\nToday: tests\n"
+    }
+  },
+  "remote": {
+    "work/Standup.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0B\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Standup\n\nYesterday: review\nToday: tests\n"
+    }
+  },
+  "expected": {
+    "local": {
+      "Shopping.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n"
+      },
+      "work/Standup.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0B\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Standup\n\nYesterday: review\nToday: tests\n"
+      }
+    },
+    "remote": {
+      "Shopping.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n"
+      },
+      "work/Standup.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0B\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Standup\n\nYesterday: review\nToday: tests\n"
+      }
+    },
+    "commit": {
+      "message": "2026-12-06T14:03:22+09:00"
+    },
+    "report": [
+      {
+        "kind": "purge-skipped-live",
+        "noteId": "01JG2K5M8N0P3Q6R9S1T4V7W0A",
+        "path": "Shopping.md"
+      }
+    ]
+  }
+}

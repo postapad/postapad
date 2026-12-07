@@ -13,6 +13,7 @@ import {
   type KeyLike,
 } from "../src/commands/keymap";
 import {
+  activeKeyBindings,
   keyBindings,
   menuEntries,
   registerCommand,
@@ -23,6 +24,9 @@ import {
 } from "../src/commands/registry";
 import { registerBuiltinCommands } from "../src/commands/builtin";
 import { listCommands } from "../src/commands/registry";
+import { registerAiCommands } from "../src/ai/panel/commands";
+import { registerSkillCommands } from "../src/ai/skills/commands";
+import type { GateSource } from "../src/ai/gate";
 
 const ev = (o: Partial<KeyLike> & { key: string }): KeyLike => ({
   code: "",
@@ -213,6 +217,43 @@ describe("registry and built-in commands", () => {
         expect(isReservedChord(s, true), `${c.id} ${s} (mac)`).toBe(false);
       }
   });
+  it("with the AI gate open, AI and skills shortcuts neither collide nor use reserved chords", () => {
+    const open: GateSource = { isAvailable: () => true, subscribe: () => () => undefined };
+    registerBuiltinCommands();
+    const base = listCommands().length;
+    const offAi = registerAiCommands(open);
+    const offSkills = registerSkillCommands(open);
+    const aiCommands = listCommands().filter((c) => c.id.startsWith("ai."));
+    expect(listCommands().length).toBeGreaterThan(base);
+    expect(aiCommands.some((c) => shortcutSpecs(c).length > 0)).toBe(true);
+    expect(aiCommands.some((c) => c.id === "ai.skills")).toBe(true);
+    const chord = (id: string) => aiCommands.find((c) => c.id === id)?.shortcut;
+    expect(chord("ai.acceptSuggestion")).toBe("Alt+Enter");
+    expect(chord("ai.rejectSuggestion")).toBe("Escape");
+    const seen = new Map<string, string>();
+    for (const c of listCommands())
+      for (const s of shortcutSpecs(c)) {
+        if (c.id === "view.commandPalette") continue;
+        expect(isReservedChord(s, false), `${c.id} ${s}`).toBe(false);
+        expect(isReservedChord(s, true), `${c.id} ${s} (mac)`).toBe(false);
+        const k = JSON.stringify(parseShortcut(s));
+        expect(seen.get(k), `${c.id} duplicates ${seen.get(k)}`).toBeUndefined();
+        seen.set(k, c.id);
+      }
+    offAi();
+    offSkills();
+  });
+  it("unregistering menu items removes only that call's entries; a second call does nothing", () => {
+    registerCommand({ id: "a", title: () => "A", run: () => undefined });
+    registerCommand({ id: "b", title: () => "B", run: () => undefined });
+    const off1 = registerMenuItems("m", ["a", "-", "b"]);
+    const off2 = registerMenuItems("m", ["a", "-", "b"]);
+    off2();
+    off2();
+    expect(menuEntries("m").map((e) => e.command?.id ?? "-")).toEqual(["a", "-", "b"]);
+    off1();
+    expect(menuEntries("m")).toEqual([]);
+  });
   it("reserved chord detection", () => {
     expect(isReservedChord("Ctrl+PageDown", false)).toBe(true);
     expect(isReservedChord("Mod+3", true)).toBe(true);
@@ -257,6 +298,49 @@ describe("registry and built-in commands", () => {
     expect(await runCommand("x")).toBe(false);
     expect(n).toBe(0);
     expect(keyBindings().map((b) => b.id)).toEqual(["x"]);
+  });
+  it("a disabled command's key is not taken: it falls through to the page", () => {
+    let shown = false;
+    registerCommand({
+      id: "ai.accept",
+      title: () => "Accept",
+      run: () => undefined,
+      shortcut: "Alt+Enter",
+      enabled: () => shown,
+      fallThroughWhenDisabled: true,
+    });
+    const press = () => {
+      const b = activeKeyBindings();
+      return resolveBinding(ev({ key: "Enter", code: "Enter", altKey: true }), b, {
+        mac: false,
+        phase: "bubble",
+        editable: true,
+        dialogOpen: false,
+        composition: createCompositionTracker(),
+      });
+    };
+    expect(press()).toBeNull();
+    shown = true;
+    expect(press()?.id).toBe("ai.accept");
+  });
+  it("a disabled command that did not opt in still swallows its key", () => {
+    registerCommand({
+      id: "file.print",
+      title: () => "Print",
+      run: () => undefined,
+      shortcut: "Mod+P",
+      capture: true,
+      enabled: () => false,
+    });
+    const b = activeKeyBindings();
+    const hit = resolveBinding(ev({ key: "p", code: "KeyP", ctrlKey: true }), b, {
+      mac: false,
+      phase: "capture",
+      editable: true,
+      dialogOpen: false,
+      composition: createCompositionTracker(),
+    });
+    expect(hit?.id).toBe("file.print");
   });
   it("a failing command does not throw", async () => {
     registerCommand({

@@ -4,8 +4,8 @@ import { CHANNEL_KINDS, CHANNELS, MIN_SHELL, SHELL_API } from "./desktop-api";
 type Key = keyof typeof CHANNELS;
 
 describe("desktop API contract", () => {
-  it("is at SHELL_API 5 (optional dialogs group), and the web build needs at least MIN_SHELL 4", () => {
-    expect(SHELL_API).toBe(5);
+  it("is at SHELL_API 6 (optional dialogs, ai and github groups), and the web build needs at least MIN_SHELL 4", () => {
+    expect(SHELL_API).toBe(6);
     expect(MIN_SHELL).toBe(4);
     expect(MIN_SHELL).toBeLessThanOrEqual(SHELL_API);
   });

@@ -21,12 +21,15 @@ import { registerEmbedCommands } from "./editor/embed/embed-commands";
 import { registerAttachmentCommands } from "./attachments";
 import { isViewerSearch } from "./viewer/route";
 import { isNoteWindowSearch } from "./windows/route";
+import { isAiPanelWindowSearch } from "./ai/panel/detach-protocol";
 import { installBackdropClose } from "./commands/backdrop";
 import { installGlide } from "./shell/glide";
 import { installShortcutLayer } from "./commands/listener";
 import { registerNoteCommands } from "./notes";
 import { registerNoteStyleCommands } from "./note-style";
+import { registerRepoHistoryCommands } from "./git/history";
 import { registerRevisionCommands, startRevisions } from "./revisions";
+import { registerConflictCommands } from "./git/conflicts";
 import { startSession } from "./notes/session";
 import { registerViewCommands } from "./views";
 import { startDashboardOnStart } from "./views/dashboard/start";
@@ -36,6 +39,8 @@ import { registerOutlineCommands } from "./panels/outline";
 import { registerPropertiesCommands } from "./properties";
 import { registerBoardCommands } from "./board";
 import { registerLabelCommands } from "./labels";
+import { registerSkillCommands } from "./ai/skills";
+import { startAutoTitles } from "./ai/title/auto";
 import { registerLinkCommands } from "./shell/commands-links";
 import { registerIoCommands } from "./io";
 import { registerPrintCommands } from "./print/commands";
@@ -44,6 +49,7 @@ import { startWindowRegistry } from "./windows/registry";
 import { registerWindowCommands } from "./windows/commands";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { registerCatCommands } from "./cat";
+import { registerAiCommands, startAiPanelDetach } from "./ai/panel";
 import { startPwa } from "./pwa";
 import { getPlatform } from "./platform";
 import { ensureVault, showVaultOpenFailure, startDesktopUi } from "./desktop";
@@ -55,17 +61,27 @@ import { flushLabels } from "./labels/store";
 import { setMirrorScope } from "./storage/mirror-scope";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
 import { startFrameLock } from "./embeds/frame-lock";
+import { startConnectLock } from "./net/connect-lock";
+import { loadAgyEnabled } from "./ai/agy-state";
+import { declareDesktopAiOrigins } from "./ai/desktop-transport";
+import { getSettings } from "./settings/store";
 import { registerProfileCommands } from "./profiles/commands";
 import { rediscoverProfileEntries } from "./profiles/registry-store";
 import { watchMainWindowTitle } from "./profiles/view";
 
 // First: while embeds are off, a second CSP blocks every frame before anything could create one.
 startFrameLock();
+// Likewise the network: a second CSP admits only the own origin and the opted-in endpoints before any request.
+startConnectLock();
 startSettingsEffects();
 // The PWA layer (offline cache, update watcher) starts before the rest, so that a release that fails further down
 // can still be replaced: the "could not start" message reloads onto a newer release when one is waiting.
 // The desktop app has no service worker, install prompt or web update: its updates are installer updates.
 const platform = getPlatform();
+// The desktop counterpart of the connect lock: main reaches only the AI origins this page declares now (none while AI
+// is off) until the page loads again. Declared here, before anything can make a request.
+if (platform.desktop?.ai) void declareDesktopAiOrigins(platform.desktop.ai, getSettings().ai);
+void loadAgyEnabled();
 if (platform.hasPwa) startPwa();
 // Every window of the desktop app (main, note, viewer): caption-button colours and the title-bar overlay layout.
 if (platform.desktop) startTitleBarSync(platform.desktop);
@@ -87,6 +103,12 @@ function boot(): void {
     // A note in its own window: the editor for one note, no sidebar and no vault lock.
     import("./windows/start").then(
       (m) => m.startNoteWindow(document.getElementById("app")!),
+      showStartFailure,
+    );
+  } else if (isAiPanelWindowSearch(window.location.search)) {
+    // The AI panel in its own window: a view of the main window's jobs; the main window keeps running them.
+    import("./ai/panel/window").then(
+      (m) => m.startAiPanelWindow(document.getElementById("app")!),
       showStartFailure,
     );
   } else if (platform.desktop) {
@@ -123,6 +145,8 @@ function startMain(): void {
     registerNoteCommands();
     registerNoteStyleCommands();
     registerRevisionCommands();
+    registerRepoHistoryCommands();
+    registerConflictCommands();
     registerViewCommands();
     registerBacklinksCommands();
     registerOutlineCommands();
@@ -149,10 +173,14 @@ function startMain(): void {
     registerEmbedCommands();
     registerAttachmentCommands();
     registerLabelCommands();
+    registerSkillCommands();
+    startAutoTitles();
     registerLinkCommands();
     registerWindowCommands();
     registerSettingsCommands();
     registerCatCommands();
+    registerAiCommands();
+    startAiPanelDetach();
     if (platform.desktop) startDesktopUi(platform.desktop, started);
     registerAboutCommands(); // last: About closes the Help menu, after every other Help entry
     installShortcutLayer();
@@ -177,8 +205,20 @@ function installTestHooks(started: Promise<unknown>): void {
     );
 
   if (import.meta.env.VITE_E2E)
+    void import("./ai/panel/test-hook").then(
+      (m) => m.installAiTestHook(),
+      () => undefined,
+    );
+
+  if (import.meta.env.VITE_E2E)
     Promise.all([import("./revisions/test-hook"), started]).then(
       ([m]) => m.installRevisionTestHook(),
+      () => undefined,
+    );
+
+  if (import.meta.env.VITE_E2E)
+    Promise.all([import("./git/conflicts/test-hook"), started]).then(
+      ([m]) => m.installConflictTestHook(),
       () => undefined,
     );
 

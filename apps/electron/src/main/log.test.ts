@@ -33,4 +33,9 @@ describe("log redaction", () => {
     expect(rec.n).toBe(3);
     expect(rec.ok).toBe(true);
   });
+  it("masks bearer tokens and x-api-key values", () => {
+    expect(redactString("auth Bearer abcdefgh12345 sent", ctx)).toBe("auth Bearer <secret> sent");
+    expect(redactString("x-api-key: AbCdEfGh12345678", ctx)).toBe("x-api-key: <secret>");
+    expect(redactString('{"x-api-key":"AbCdEfGh12345678"}', ctx)).toBe('{"x-api-key":"<secret>"}');
+  });
 });

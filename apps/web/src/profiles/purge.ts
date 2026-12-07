@@ -13,6 +13,8 @@ import {
   removeProfile,
 } from "@postapad/core";
 import { optionalGlobal } from "../optional-env";
+import { deleteGitSecrets } from "../git/secret-store";
+import { deleteChatsDb } from "../ai/chat/db";
 import { DestroyBlockedError, IdbBackend } from "../storage/idb-backend";
 import { activeProfileId } from "./active";
 import { readRegistry, updateRegistry } from "./registry-store";
@@ -74,6 +76,10 @@ export async function purgeProfile(rawId: string, opts: PurgeOptions = {}): Prom
       if (err instanceof DestroyBlockedError) return "waiting";
       throw err;
     }
+    // The git token store goes too; not awaited, a blocked delete finishes when its last connection closes.
+    void deleteGitSecrets(n.gitSecretsDb);
+    // The profile's AI chats (device-only data) go with it: this is the explicit delete. Not awaited either.
+    void deleteChatsDb(n.aiChatsDb);
     const ls = optionalGlobal.localStorage;
     if (!ls) throw new Error("No local storage");
     const keys: string[] = [];

@@ -801,6 +801,73 @@
           "resolved": false
         }
       ]
+    },
+    {
+      "file": "ai-chat.md",
+      "purpose": "`ai-chat` links a note saved from an AI chat to that chat (FORMAT.md 3.3). Lower-case ULID with a trailing comment: valid, read upper-cased. A look-alike key `ai-chat-model` stays unknown.",
+      "frontmatter": "valid",
+      "id": "01JFE3A4B5C6D7E8F9G0H1J2K3",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 227,
+        "close": 4,
+        "body": 39
+      },
+      "unknownKeys": [
+        "ai-chat-model"
+      ],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Trip ideas",
+      "aiChat": "01JFE3A4B5C6D7E8F9G0H1J2K4"
+    },
+    {
+      "file": "ai-chat-digits.md",
+      "purpose": "A plain all-digit `ai-chat` ULID would resolve to a YAML integer; like `id`, it is read from the scalar text and is valid.",
+      "frontmatter": "valid",
+      "id": "01JFE3A4B5C6D7E8F9G0H1J2K5",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 79,
+        "close": 4,
+        "body": 12
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Saved chat.",
+      "aiChat": "01234567890123456789012345"
+    },
+    {
+      "file": "ai-chat-invalid.md",
+      "purpose": "An `ai-chat` value that is not a ULID is an invalid value: kept byte-exact, behaves as absent.",
+      "frontmatter": "valid",
+      "id": "01JFE3A4B5C6D7E8F9G0H1J2K6",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 81,
+        "close": 4,
+        "body": 6
+      },
+      "unknownKeys": [],
+      "invalidKeys": [
+        "ai-chat"
+      ],
+      "readOnly": null,
+      "displayTitle": "Not a chat id",
+      "aiChat": null
     }
   ]
 }

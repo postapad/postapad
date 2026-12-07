@@ -28,6 +28,7 @@ export const NOTE_KEYS = [
   "pinned",
   "archived",
   "source",
+  "ai-chat",
   "postapad",
 ] as const;
 

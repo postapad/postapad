@@ -16,6 +16,7 @@ import { PrintDialog } from "../print/PrintDialog";
 import { setPrintOpen } from "../print/state";
 import { ToastHost } from "../shell/toast";
 import { onWindowsMessage, postWindows } from "./channel";
+import { answerSaveAll } from "./save-all";
 import { forgetWindow, saveWindowBounds } from "./registry";
 import { editLocks } from "./edit-lock-page";
 import type { Claim, TakeoverFailure } from "./edit-lock";
@@ -116,6 +117,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
     () =>
       onWindowsMessage((m) => {
         if (m.type === "close") void closeRef.current(true);
+        else if (m.type === "save-all") answerSaveAll(m.token, noteId);
         else if (m.type === "focus" && m.noteId === noteId) window.focus();
         else if (m.type === "gather") {
           const b = m.slots[noteId];

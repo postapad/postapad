@@ -142,7 +142,8 @@ function str(node: YamlNode): string | null {
 
 function validateKnown(key: NoteKey, node: YamlNode): Validated {
   switch (key) {
-    case "id": {
+    case "id":
+    case "ai-chat": {
       // Any scalar whose text is a ULID: a plain all-digit ULID would resolve to a number.
       return node.kind === "scalar" && isUlid(node.text) ? { ok: true, value: node.text } : INVALID;
     }

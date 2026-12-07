@@ -68,6 +68,30 @@ describe("store", () => {
     expect(getSettings().theme).toBe("dark");
     expect(fn).toHaveBeenCalledTimes(1);
   });
+  it("persists an AI provider without key-shaped extras, and keeps unknown non-AI keys", () => {
+    const ls = memoryStorage({ [SETTINGS_KEY]: '{"future":true}' });
+    vi.stubGlobal("localStorage", ls);
+    const provider = {
+      id: "p1",
+      name: "P",
+      kind: "openai-compatible",
+      preset: null,
+      baseUrl: "https://llm.example.test/v1",
+      model: null,
+      rememberKey: false,
+      apiKey: "sk-secret",
+      token: "t",
+      authorization: "Bearer x",
+    };
+    setSettings({ ai: { enabled: true, providers: [provider], apiKey: "sk-top" } });
+    const text = ls.getItem(SETTINGS_KEY)!;
+    expect(text).not.toContain("sk-secret");
+    expect(text).not.toContain("sk-top");
+    expect(text).not.toContain("authorization");
+    const stored = JSON.parse(text) as { future: boolean; ai: { providers: { id: string }[] } };
+    expect(stored.future).toBe(true);
+    expect(stored.ai.providers[0]!.id).toBe("p1");
+  });
   it("corrupt JSON is backed up, not lost", () => {
     const ls = memoryStorage({ [SETTINGS_KEY]: "{broken" });
     vi.stubGlobal("localStorage", ls);

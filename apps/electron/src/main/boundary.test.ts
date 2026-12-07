@@ -32,6 +32,7 @@ function rig(
   errors: string[];
   shown: string[];
   opened: string[];
+  forgotten: string[];
   /** Every "open this folder?" question, in order. */
   asked: FolderPrompt[];
   /** Answers for the next questions (true = the ok button); an empty queue answers true. */
@@ -48,6 +49,7 @@ function rig(
   const errors: string[] = [];
   const shown: string[] = [];
   const opened: string[] = [];
+  const forgotten: string[] = [];
   let n = 0;
   const base = tmp();
   const boundary = createBoundary({
@@ -74,6 +76,7 @@ function rig(
     host: { bin: "unused", env: { ...process.env }, handshakeMs },
     vaultsFile: vaultsFile ?? join(base, "vaults.json"),
     documentsDir: base,
+    onVaultForgotten: (id) => forgotten.push(id),
     forbidden: {
       platform: process.platform,
       home: base,
@@ -100,7 +103,18 @@ function rig(
       );
     },
   });
-  return { boundary, changed, errors, shown, opened, asked, answers, pick, documents: base };
+  return {
+    boundary,
+    changed,
+    errors,
+    shown,
+    opened,
+    forgotten,
+    asked,
+    answers,
+    pick,
+    documents: base,
+  };
 }
 
 describe("boundary start-up and vault switches", () => {
@@ -136,6 +150,14 @@ describe("boundary start-up and vault switches", () => {
     expect(Date.now() - t0).toBeLessThan(2000);
     expect((await starting).state).toBe("failed");
     expect(r.errors).toEqual([]);
+  });
+});
+
+describe("forgetting a vault", () => {
+  it("tells the owner of per-vault secrets so the GitHub token is dropped", async () => {
+    const r = rig([{}]);
+    await r.boundary.vault.forget("v-1");
+    expect(r.forgotten).toEqual(["v-1"]);
   });
 });
 

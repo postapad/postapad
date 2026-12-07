@@ -145,6 +145,7 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `pinned` | boolean | Pinned note. | When `true`; removed when `false` |
 | `archived` | boolean | Archived (hidden from the normal list, not deleted). | When `true`; removed when `false` |
 | `source` | string | Original file name when the note was created from a dropped or imported file. Base name only, no folder. | On import |
+| `ai-chat` | ULID string | The AI chat the note was saved from. Chats are kept on the device that had them and are not part of the vault, so the chat may be missing; the note is complete without it. A ULID as for `id` (§4), compared case-insensitively. | When a chat is saved as a note |
 | `postapad` | positive integer | Format version of this file (§7). | On creation or first edit |
 
 **Date-time strings** follow RFC 3339 with seconds and an explicit offset: `2026-12-05T13:20:00+09:00` or `2026-12-05T04:20:00Z`. Postapad writes whole seconds (a fraction is dropped, not rounded) and the device's local offset at that instant, as `+HH:MM` or `-HH:MM`, so a zero offset is written `+00:00`, not `Z`. A reader accepts `Z`, any offset and fractional seconds. A value is a valid date-time only when it has this syntax (`YYYY-MM-DDTHH:MM:SS`, an optional `.` plus digits, then `Z` or `+HH:MM` / `-HH:MM`, ASCII digits, upper-case `T` and `Z`) **and** names a real time: the date exists in the Gregorian calendar (leap years every 4 years, except centuries not divisible by 400), the hour is 00–23, the minute 00–59, the second 00–60 (60 is a leap second, as in RFC 3339) and the offset at most 23:59. So `2026-02-30T10:00:00+09:00`, `2027-02-29T00:00:00Z` and `2026-12-05T24:00:00Z` are invalid values of `created` and `updated`.
@@ -158,7 +159,7 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
 ### 3.4 Writing rules
 
 - **New frontmatter** (new note, or first edit of a note without one) is written in this canonical key order, with only the keys that have a value:
-  `id`, `created`, `updated`, `title`, `topics`, `start`, `due`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `postapad`.
+  `id`, `created`, `updated`, `title`, `topics`, `start`, `due`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `ai-chat`, `postapad`.
   A new note gets at least `id`, `created`, `updated`, `postapad`. The body follows the closing `---` line directly (no blank line is added) and is written verbatim (§2.2).
 - **Existing frontmatter is edited in place**, never regenerated:
   - changing a value replaces only that key's line(s);
@@ -168,7 +169,7 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
   - a replaced line keeps its own line ending; an inserted line uses the file's first line ending (§2.2).
   - A key's lines are its top-level `key:` line plus the directly following lines that are indented, blank, comment lines (also in column 1), or block list items written in column 1 (`-` alone or followed by a space or tab; `-key:` is not a list item), up to and including the last **value line**: a line that is neither blank nor a comment. A line inside a block scalar (`|`, `>`) is a value line even if it starts with `#`. So a comment line between two value lines belongs to the key; blank and comment lines after the last value line belong to no key and are kept when the key is changed or removed.
 - **Unknown keys**, comments, blank lines, quoting style and key order are kept byte-exact.
-- `id`, `created`, `updated`, `start`, `due`, booleans and `postapad` are always written plain (`created: 2026-12-05T13:20:00+09:00`, `due: 2026-12-10`, `pinned: true`).
+- `id`, `created`, `updated`, `start`, `due`, `ai-chat`, booleans and `postapad` are always written plain (`created: 2026-12-05T13:20:00+09:00`, `due: 2026-12-10`, `pinned: true`).
 - Strings (`title`, `source`, a `code` language, each topic) are written as YAML plain scalars unless one of the rules below applies; then they are written double-quoted. The result is always valid YAML 1.2 and YAML 1.1 and reads back as the same string. A string is quoted if:
   1. it is empty;
   2. its first or last character is whitespace (any of the 25, for example a leading U+00A0);

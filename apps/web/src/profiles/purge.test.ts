@@ -40,6 +40,7 @@ interface FakeRequest {
   onblocked: (() => void) | null;
   onerror: (() => void) | null;
   error: null;
+  name?: string;
 }
 
 let ls: FakeStorage;
@@ -60,8 +61,14 @@ function install(): void {
     },
   });
   vi.stubGlobal("indexedDB", {
-    deleteDatabase: (): FakeRequest => {
-      const req: FakeRequest = { onsuccess: null, onblocked: null, onerror: null, error: null };
+    deleteDatabase: (name: string): FakeRequest => {
+      const req: FakeRequest = {
+        onsuccess: null,
+        onblocked: null,
+        onerror: null,
+        error: null,
+        name,
+      };
       deletes.push(req);
       return req;
     },
@@ -96,6 +103,16 @@ describe("purgeProfile", () => {
     expect(ls.getItem(names.settings)).toBeNull();
     expect(ls.getItem("postapad:settings")).toBe("{}");
     expect(readRegistry().profiles.map((p) => p.id)).toEqual(["default"]);
+  });
+
+  it("deletes the profile's git database (token, sync state) together with its notes database", async () => {
+    seed();
+    const done = purgeProfile(P);
+    await flush();
+    deletes[0]!.onsuccess?.();
+    expect(await done).toBe("done");
+    expect(deletes.map((d) => d.name)).toEqual([names.db, names.gitSecretsDb, names.aiChatsDb]);
+    expect(names.gitSecretsDb.startsWith("postapad-")).toBe(true);
   });
 
   it("refuses when any lock of the profile is held or pending, and changes nothing", async () => {

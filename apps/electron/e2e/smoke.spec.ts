@@ -75,6 +75,8 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       windowFrozen: Object.isFrozen(d.window),
       windowKeys: Object.keys(d.window as Record<string, unknown>).sort(),
       vaultKeys: Object.keys(d.vault as Record<string, unknown>).sort(),
+      githubFrozen: Object.isFrozen(d.github),
+      githubKeys: Object.keys(d.github as Record<string, unknown>).sort(),
       webLayerFrozen: Object.isFrozen(d.webLayer),
       webLayerKeys: Object.keys(d.webLayer as Record<string, unknown>).sort(),
       dialogsFrozen: Object.isFrozen(d.dialogs),
@@ -88,9 +90,11 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   expect(r.frozen).toBe(true);
   expect(r.keys).toEqual(
     [
+      "ai",
       "backend",
       "dialogs",
       "files",
+      "github",
       "info",
       "openExternal",
       "os",
@@ -118,6 +122,9 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       "reveal",
     ].sort(),
   );
+  // No member hands the page a token: the GitHub token stays in main (docs/DESKTOP.md section 13.1).
+  expect(r.githubFrozen).toBe(true);
+  expect(r.githubKeys).toEqual(["connect", "disconnect", "request", "status", "syncState"]);
   expect(r.webLayerFrozen).toBe(true);
   expect(r.webLayerKeys).toEqual(
     [
@@ -135,8 +142,8 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   );
   expect(r.dialogsFrozen).toBe(true);
   expect(r.dialogsKeys).toEqual(["answer", "onAsk"]);
-  // SHELL_API = 5 in packages/core, as documented in docs/DESKTOP.md section 6.
-  expect(r.shellApi).toBe(5);
+  // SHELL_API = 6 in packages/core, as documented in docs/DESKTOP.md section 6.
+  expect(r.shellApi).toBe(6);
 });
 
 test("navigation away from the app is blocked", async () => {

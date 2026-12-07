@@ -17,10 +17,13 @@ import {
   type UiStyle,
 } from "@postapad/core";
 import { getSettings, setSettings, subscribeSettings } from "./store";
+import { takeReopenSettings } from "./reopen";
+import { openAiParams } from "../ai/params/state";
 import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
 import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 import { getPlatform } from "../platform";
+import { AiSettingsSection } from "../ai/AiSettingsSection";
 import { resetCat, setCatEnabled, useCatEnabled } from "../cat";
 import {
   CAT_ARTS,
@@ -31,6 +34,7 @@ import {
   type CatSize,
 } from "@postapad/core";
 import "../shell/dialogs-cubical.css";
+import { GitBackupSection } from "../git/BackupSection";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -163,6 +167,18 @@ export function SettingsDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const s = getSettings();
 
+  const scrollTo = useRef<string | null>(null);
+  useEffect(() => {
+    const target = takeReopenSettings();
+    if (target === null) return;
+    if (target.startsWith("ai-provider-")) {
+      // The reload was asked for by a provider in the AI settings window.
+      openAiParams(target.slice("ai-provider-".length), undefined, undefined, true);
+      return;
+    }
+    scrollTo.current = target;
+    setSettingsDialogOpen(true);
+  }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -171,6 +187,13 @@ export function SettingsDialog() {
       el.scrollTop = 0;
     }
     if (!open && el.open) el.close();
+    const target = scrollTo.current;
+    if (open && target !== null) {
+      scrollTo.current = null;
+      requestAnimationFrame(() =>
+        el.querySelector(`[data-testid="${target}"]`)?.scrollIntoView({ block: "start" }),
+      );
+    }
   }, [open]);
 
   return (
@@ -471,6 +494,10 @@ export function SettingsDialog() {
                 </p>
               )}
             </section>
+
+            <AiSettingsSection />
+
+            <GitBackupSection />
 
             {getPlatform().desktop && (
               <section aria-labelledby="settings-updates">

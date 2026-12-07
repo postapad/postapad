@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
 import { getEntry, subscribeNotes } from "../notes/store";
 import { subscribeSettings } from "../settings";
+import { requestRepoHistory } from "../git/history/request";
 import { DiffView } from "./DiffView";
 import { onHistoryRequest, type HistoryRequest } from "./request";
 import {
@@ -379,6 +380,20 @@ export function HistoryDialog() {
                     onClick={() => void onRestore()}
                   >
                     {t("history.restore", "Restore this version")}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--sm"
+                    data-testid="history-repo"
+                    disabled={id === null}
+                    onClick={(e) => {
+                      if (id === null) return;
+                      const opener = e.currentTarget;
+                      close();
+                      requestRepoHistory({ kind: "note", id, opener });
+                    }}
+                  >
+                    {t("history.repo", "Repository history...")}
                   </button>
                 </div>
                 {message && (

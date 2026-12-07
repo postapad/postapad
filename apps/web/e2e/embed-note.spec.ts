@@ -108,6 +108,10 @@ test("Show as link removes the ! in one undo step", async ({ page }) => {
 test("a note that embeds itself, and a missing note, show their reason", async ({ page }) => {
   await page.getByTestId("mode-formatted").click();
   await setBody(page, beta, `# Beta\n\n![[${beta}]]\n\n![[01JFD3Q8ZK7W2N5V9XGMRT4B6C]]\n`);
+  await expect.poll(() => value(page)).toContain("01JFD3Q8ZK7W2N5V9XGMRT4B6C");
+  // Where the caret lands after the outside write differs per engine; a box hides while the caret is on its line (by
+  // design), so park the caret on the heading before counting boxes.
+  await select(page, 1);
   await expect(boxes(page)).toHaveCount(2);
   await expect(boxes(page).nth(0)).toHaveAttribute("data-state", "loop");
   await expect(boxes(page).nth(1)).toHaveAttribute("data-state", "missing");

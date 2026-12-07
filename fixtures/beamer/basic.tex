@@ -1,0 +1,69 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage{kotex}
+\usepackage{graphicx}
+\usepackage[normalem]{ulem}
+\usepackage{amssymb}
+\definecolor{pplabel}{RGB}{90,90,160}
+\title{Quarterly review}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\section{Quarterly review}
+
+\begin{frame}{Quarterly review}
+Intro text with \textbf{bold}, \emph{italic}, \sout{gone} and \texttt{code\_here} plus 50\% of $x^2$ costs \#1 \& more\_things.
+\end{frame}
+
+\begin{frame}{Goals}
+\begin{itemize}
+\item First goal
+\begin{itemize}
+\item nested \textbf{point}
+\item[$\boxtimes$] done item
+\end{itemize}
+\item[$\square$] open item
+\end{itemize}
+\begin{enumerate}
+\item one
+\item two
+\end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Code}
+\begin{verbatim}
+def f(x):
+    return x % 2  # \end{ verbatim}
+\end{verbatim}
+\end{frame}
+
+\begin{frame}{Data}
+\begin{tabular}{lr}
+\hline
+Name & Qty \\
+\hline
+apple & 3 \\
+pear\_x & 12 \\
+\hline
+\end{tabular}
+
+\begin{quote}
+A quote with \href{https://example.com/a_b?x=1\&y=2\#frag}{a link}
+\end{quote}
+
+\includegraphics[width=\linewidth,height=0.6\textheight,keepaspectratio]{attachments/diagram.png}
+
+\textbf{Detail}
+
+$$E = mc^2$$
+\end{frame}
+
+\begin{frame}{한국어}
+안녕하세요, \textbf{세계}! {\small\textcolor{pplabel}{{[}todo{]}}}
+\end{frame}
+
+\end{document}

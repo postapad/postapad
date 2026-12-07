@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@postapad/core": "*",
+    "@postapad/git-sync": "*",
     "@postapad/sidecar-client": "*",
     "electron": "45.6.1",
     "electron-builder": "26.18.0"

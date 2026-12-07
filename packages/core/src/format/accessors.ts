@@ -1,12 +1,12 @@
 // Read accessors for the note style and organization keys (FORMAT.md §3.3, §3.6): what the
-// app shows for `topics`, `color`, `shape`, `code`, `pinned` and `archived`. They read a
-// `KnownMetadata` (from `parseNote` or a storage summary) and never change text; writes go
-// through `updateMetadata`, which keeps every other byte. Pure TypeScript: no DOM, Node or
-// Electron APIs.
+// app shows for `topics`, `color`, `shape`, `code`, `pinned` and `archived`, and the AI chat a
+// note was saved from (`ai-chat`). They read a `KnownMetadata` (from `parseNote` or a storage
+// summary) and never change text; writes go through `updateMetadata`, which keeps every other
+// byte. Pure TypeScript: no DOM, Node or Electron APIs.
 
 import { DEFAULT_NOTE_COLOR, DEFAULT_NOTE_SHAPE, NOTE_COLORS, NOTE_SHAPES } from "./constants";
 import { normalizeTopics, topicKey } from "./parse";
-import type { CodeMode, KnownMetadata, NoteColor, NoteShape } from "./types";
+import type { CodeMode, KnownMetadata, NoteColor, NoteShape, Ulid } from "./types";
 
 const COLORS = new Set<string>(NOTE_COLORS);
 const SHAPES = new Set<string>(NOTE_SHAPES);
@@ -74,4 +74,14 @@ export function withTopic(topics: readonly string[], topic: string): string[] {
 export function withoutTopic(topics: readonly string[], topic: string): string[] {
   const k = topicKey(topic);
   return normalizeTopics(topics.filter((t) => topicKey(t) !== k));
+}
+
+/**
+ * The id of the AI chat the note was saved from (`ai-chat`, §3.3), upper-cased, or `null` when the
+ * key is absent or its value is not a ULID. Written with `updateMetadata({ "ai-chat": id })` or
+ * `createNoteText({ ..., "ai-chat": id })`; `null` in a patch removes the key.
+ */
+export function noteAiChatId(metadata: KnownMetadata): Ulid | null {
+  const id = metadata["ai-chat"];
+  return id === undefined ? null : (id.toUpperCase() as Ulid);
 }

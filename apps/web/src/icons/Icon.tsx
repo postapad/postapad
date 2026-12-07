@@ -22,6 +22,8 @@ const PATHS = {
   folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
   menu: "M4 7h16 M4 12h16 M4 17h16",
   download: "M12 4v11 M7.5 10.5L12 15l4.5-4.5 M5 19.5h14",
+  panelBottom: "M4.5 5.5h15v13h-15z M4.5 14h15",
+  panelRight: "M4.5 5.5h15v13h-15z M14 5.5v13",
   bold: "M7 5h6a3.5 3.5 0 0 1 0 7H7z M7 12h7a3.5 3.5 0 0 1 0 7H7z",
   italic: "M10 5h7 M7 19h7 M14.5 5L9.5 19",
   strike:

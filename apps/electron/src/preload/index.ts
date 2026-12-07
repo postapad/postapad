@@ -4,7 +4,11 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import {
   CHANNELS,
   DESKTOP_GLOBAL,
+  type AgyEvent,
+  type AiProxyEvent,
+  type AiProxyRequest,
   type BackendRequest,
+  type DesktopGitConnectRequest,
   type DesktopBoot,
   type DesktopDialogs,
   type DesktopWebLayer,
@@ -38,6 +42,8 @@ function listener<T>(channel: string): (cb: (payload: T) => void) => Unsubscribe
   };
 }
 
+const onAiEvent = listener<AiProxyEvent>(CHANNELS.aiEvent);
+const onAgyEvent = listener<AgyEvent>(CHANNELS.aiAgyEvent);
 const onFilesOpen = listener<OpenedFile[]>(CHANNELS.filesOpen);
 
 // Main's notices: listened for from the start, and kept until the page subscribes, so one that arrives
@@ -128,6 +134,45 @@ const api: PostapadDesktop = {
     focus: () => invoke(CHANNELS.windowFocus),
     setTitleBarColor: (color) => invoke(CHANNELS.windowTitleBar, String(color)),
   },
+  ai: {
+    keys: {
+      has: (id) => invoke(CHANNELS.aiKeysHas, String(id)),
+      set: (id, key) => invoke(CHANNELS.aiKeysSet, String(id), String(key)),
+      remove: (id) => invoke(CHANNELS.aiKeysRemove, String(id)),
+    },
+    // A fresh array of strings: nothing of the page's objects crosses into main.
+    declare: (origins) => invoke(CHANNELS.aiDeclare, Array.from(origins, String)),
+    configure: (id, baseUrl) => invoke(CHANNELS.aiConfigure, String(id), String(baseUrl)),
+    request: (req: AiProxyRequest) => {
+      // Fresh plain values only: nothing of the page's objects (getters, proxies) crosses into main.
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(req.headers)) headers[String(k)] = String(v);
+      ipcRenderer.send(CHANNELS.aiRequest, {
+        id: Number(req.id),
+        providerId: String(req.providerId),
+        method: String(req.method),
+        url: String(req.url),
+        headers,
+        body: req.body === null ? null : String(req.body),
+      });
+    },
+    abort: (id: number) => {
+      ipcRenderer.send(CHANNELS.aiAbort, Number(id));
+    },
+    onEvent: onAiEvent,
+    agy: {
+      status: () => invoke(CHANNELS.aiAgyStatus),
+      choose: () => invoke(CHANNELS.aiAgyChoose),
+      // Only an id and the prompt text cross into main; the executable and its arguments are main's.
+      run: (req) => {
+        ipcRenderer.send(CHANNELS.aiAgyRun, { id: Number(req.id), prompt: String(req.prompt) });
+      },
+      abort: (id: number) => {
+        ipcRenderer.send(CHANNELS.aiAgyAbort, Number(id));
+      },
+      onEvent: onAgyEvent,
+    },
+  },
   openExternal: (url) => invoke(CHANNELS.openExternal, String(url)),
   saveFile: (opts) => {
     const copy: SaveFileRequest = {
@@ -150,6 +195,24 @@ const api: PostapadDesktop = {
     install: () => invoke(CHANNELS.updateInstall),
     onState: listener(CHANNELS.updateState),
   },
+  // The token goes to main once, inside `connect`; no member ever returns it.
+  github: {
+    status: () => invoke(CHANNELS.githubStatus),
+    connect: (req) => {
+      const copy: DesktopGitConnectRequest = {
+        owner: String(req.owner),
+        name: String(req.name),
+        branch: req.branch === null ? null : String(req.branch),
+        token: String(req.token),
+        remember: req.remember === true,
+      };
+      return invoke(CHANNELS.githubConnect, copy);
+    },
+    disconnect: () => invoke(CHANNELS.githubDisconnect),
+    request: (op, args) =>
+      invoke(CHANNELS.githubRequest, { op: String(op), args: Array.from(args) }),
+    syncState: (op, arg) => invoke(CHANNELS.githubSyncState, { op: String(op), arg }),
+  },
   webLayer,
   dialogs,
 };
@@ -161,8 +224,12 @@ for (const o of [
   api.backend,
   api.files,
   api.update,
+  api.github,
   webLayer,
   dialogs,
+  api.ai?.keys,
+  api.ai?.agy,
+  api.ai,
   api,
 ]) {
   Object.freeze(o);

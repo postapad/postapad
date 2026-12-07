@@ -4,6 +4,9 @@ import { getSettings, setSettings, uiScaleAvailable } from "../settings";
 import { resetZoomIfBoardFocused } from "../board/store";
 import { stepScale } from "./keymap";
 import { registerCommand, registerMenu, registerMenuItems } from "./registry";
+import { showToast } from "../shell/toast";
+import { reloadApp } from "../windows/save-all";
+import { isSettingsDialogOpen } from "../settings/ui";
 import { setPaletteOpen, setShortcutsOpen } from "./ui";
 import { expandMain, isDetached } from "../windows/detach";
 
@@ -90,6 +93,15 @@ export function registerBuiltinCommands(): void {
     run: () => setShortcutsOpen(true),
   });
 
+  registerCommand({
+    id: "app.reload",
+    title: () => t("cmd.app.reload", "Reload app"),
+    run: () =>
+      void reloadApp(isSettingsDialogOpen() ? "settings-ai" : undefined).catch(() =>
+        showToast(t("app.reload.failed", "A save failed, so the app was not reloaded.")),
+      ),
+  });
+
   registerMenuItems(MENU.edit, ["edit.undo", "edit.redo"]);
   registerMenuItems(MENU.view, [
     "view.commandPalette",
@@ -99,6 +111,8 @@ export function registerBuiltinCommands(): void {
     "view.zoomIn",
     "view.zoomOut",
     "view.zoomReset",
+    "-",
+    "app.reload",
   ]);
   registerMenuItems(MENU.help, ["help.shortcuts"]);
 }

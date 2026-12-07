@@ -3,6 +3,7 @@
 // Also the pure parts of remembering window positions and of gathering windows next to the main window.
 
 import { isDefaultProfile, activeProfileId, names } from "../profiles/active";
+import { parseAiPanelMessage, type AiPanelMessage } from "../ai/panel/detach-protocol";
 
 const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;
 
@@ -194,8 +195,14 @@ export type WindowsMessage =
   | { type: "focus"; noteId: string }
   /** A note window asks the main window to show a note (a link clicked inside it). */
   | { type: "show"; noteId: string }
+  /** The main window asks every note window of this profile to save everything it holds (before an app reload). */
+  | { type: "save-all"; token: string }
+  /** A note window's answer to "save-all": `ok` is false when a save failed. */
+  | { type: "save-all-reply"; token: string; noteId: string; ok: boolean }
   /** The main window asks every note window of this profile to save and close (a profile switch). */
-  | { type: "close" };
+  | { type: "close" }
+  /** Between the main window and the AI panel's own window (ai/panel/detach-protocol.ts). */
+  | { type: "ai-panel"; msg: AiPanelMessage };
 
 export function parseWindowsMessage(v: unknown): WindowsMessage | null {
   if (typeof v !== "object" || v === null) return null;
@@ -255,8 +262,20 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
       const noteId = id("noteId");
       return noteId !== null ? { type: o.type, noteId } : null;
     }
+    case "save-all":
+      return typeof o.token === "string" ? { type: "save-all", token: o.token } : null;
+    case "save-all-reply": {
+      const noteId = id("noteId");
+      return noteId !== null && typeof o.token === "string" && typeof o.ok === "boolean"
+        ? { type: "save-all-reply", token: o.token, noteId, ok: o.ok }
+        : null;
+    }
     case "close":
       return { type: "close" };
+    case "ai-panel": {
+      const msg = parseAiPanelMessage(o.msg);
+      return msg ? { type: "ai-panel", msg } : null;
+    }
     case "gather": {
       if (typeof o.slots !== "object" || o.slots === null) return null;
       const slots: Record<string, WindowBounds> = {};

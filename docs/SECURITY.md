@@ -13,7 +13,7 @@ Defined once in `apps/web/csp.ts`, injected as a `<meta>` tag at build time (and
 | style-src | 'self' | No inline styles |
 | img-src | 'self' data: blob: | data: for small inline icons, blob: for local object URLs |
 | font-src | 'self' | Bundled fonts only |
-| connect-src | 'self' | No network beyond the app origin |
+| connect-src | 'self' https://api.github.com | **Exception** (web build only): the opt-in git backup (Settings > Git backup) calls the GitHub REST API from the page. Only that origin; the page refuses any other URL, and the startup connect lock admits it only while a repository is connected (the first connect needs one reload). The desktop header keeps `'self'` because Electron main makes the call |
 | worker-src | 'self' | The offline service worker (`/sw.js`, registered at the app scope only); same-origin only |
 | frame-src | 'self' https://www.youtube-nocookie.com https://player.vimeo.com | **Exception**: opt-in video embeds (Settings > Links and embeds, off by default). Blocked at startup while off, see below |
 | manifest-src | 'self' | Web app manifest (`/manifest.webmanifest`) |
@@ -21,7 +21,7 @@ Defined once in `apps/web/csp.ts`, injected as a `<meta>` tag at build time (and
 | base-uri, form-action | 'self' | Prevent base/form hijacking |
 | frame-ancestors (header only) | 'none' | Not supported in meta tags; applied by the desktop shell |
 
-The only exception is `frame-src` for opt-in video embeds (`worker-src` and `manifest-src` only restate the same-origin default for the installable app).
+The exceptions are `frame-src` for opt-in video embeds and `connect-src` for the opt-in git backup (`worker-src` and `manifest-src` only restate the same-origin default for the installable app).
 
 ### Video embeds (frame-src)
 
@@ -29,7 +29,7 @@ A static host (GitHub Pages) can only ship one fixed `<meta>` policy, so the two
 
 With embeds on, a YouTube or Vimeo link in a note gets a placeholder; the player loads only after a click on that placeholder, from `www.youtube-nocookie.com` (privacy-enhanced mode) or `player.vimeo.com` (`dnt=1`), in an iframe with `sandbox="allow-scripts allow-same-origin"` (cross-origin, so it cannot reach the app; no popups or top navigation), `allow="fullscreen; picture-in-picture"` and `referrerpolicy="strict-origin"`. Loading a player contacts that site; the setting says so. The note keeps the plain link; nothing is written to it.
 
-The link preview (also off by default) needs no exception: it shows the link text written in the note and the URL's host, and fetches nothing. `connect-src` stays `'self'`.
+The link preview (also off by default) needs no exception: it shows the link text written in the note and the URL's host, and fetches nothing.
 
 ## Offline cache
 
@@ -59,6 +59,13 @@ Since the same check also asks `https://postapad.isaack.dev` for `release.json` 
 ## Links in notes
 
 Rules in [FORMAT.md §6.3](FORMAT.md). Only `http://`, `https://` and `mailto:` URLs can be opened (`isOpenableUrl` in `packages/core/src/links/`); they open outside the app (a new tab with `noopener`/`noreferrer`, or the system browser on desktop) and never navigate the app window. Note links open the note inside the app. Postapad fetches nothing a note points to (no page titles, icons or remote images; `img-src` above already blocks remote images). The optional link preview cards use only the note's own text; links on them open outside the app like any other.
+
+## AI (optional)
+
+- Off by default. Until you turn AI on and add a provider, the app makes no AI requests and shows no AI controls.
+- Keys stay on this device. On the desktop app a key is stored in the OS keychain and only the main process uses it; on the web app a key lives in memory for the session, and is kept (sealed in IndexedDB) only if you tick "remember key". Keys are never written to settings, logs, exports, debug information or URLs.
+- Requests go only to the providers you configure: the desktop app reaches only the origins of your providers, and the web app's content security policy only allows connections to them.
+- The Antigravity CLI provider (a local program the desktop app would start) is disabled in every packaged app. Its command-line contract is unconfirmed: no flag is known that makes it read-only, tool-free or sandboxed, and the user's own CLI configuration applies, so text injected through a note could make it edit files or run commands. Until a no-tools mode is confirmed, only an unpackaged development build started with `POSTAPAD_AI_AGY=1` offers it. Even then each run starts in an empty temporary folder with a minimal environment, at most 2 run per window and 4 in total, and its error text is redacted before it reaches the page.
 
 ## Testing
 

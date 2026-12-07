@@ -79,6 +79,7 @@ export default tseslint.config(
     files: [
       "packages/core/{src,test}/**/*.ts",
       "packages/sidecar-client/{src,test}/**/*.ts",
+      "packages/git-sync/{src,test}/**/*.ts",
       "apps/web/{src,test}/**/*.{ts,tsx}",
       "apps/web/csp.ts",
     ],
@@ -90,6 +91,8 @@ export default tseslint.config(
           "packages/core/tsconfig.test.json",
           "packages/sidecar-client/tsconfig.json",
           "packages/sidecar-client/tsconfig.test.json",
+          "packages/git-sync/tsconfig.json",
+          "packages/git-sync/tsconfig.test.json",
           "apps/web/tsconfig.json",
           "apps/web/tsconfig.test.json",
         ],
@@ -101,6 +104,7 @@ export default tseslint.config(
     files: [
       "packages/core/{src,test}/**/*.ts",
       "packages/sidecar-client/{src,test}/**/*.ts",
+      "packages/git-sync/{src,test}/**/*.ts",
       "apps/web/{src,test}/**/*.{ts,tsx}",
       "apps/web/csp.ts",
     ],
@@ -140,6 +144,7 @@ export default tseslint.config(
     ignores: [
       "packages/core/{src,test}/**",
       "packages/sidecar-client/{src,test}/**",
+      "packages/git-sync/{src,test}/**",
       "apps/web/{src,test}/**",
       "apps/web/csp.ts",
     ],
@@ -149,6 +154,7 @@ export default tseslint.config(
     files: [
       "packages/core/src/**/*.ts",
       "packages/sidecar-client/src/**/*.ts",
+      "packages/git-sync/src/**/*.ts",
       "apps/web/src/**/*.{ts,tsx}",
       "apps/web/sw/**/*.js",
     ],
@@ -243,6 +249,63 @@ export default tseslint.config(
         ].map((name) => ({
           name,
           message: "the client must stay platform-free (no DOM or Node globals).",
+        })),
+      ],
+    },
+  },
+  // The git sync engine is shared by web and desktop: pure TypeScript; transports, auth, hashing and locks are injected.
+  {
+    files: ["packages/git-sync/src/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["node:*", "electron", "electron/*"],
+              message: "git-sync must stay platform-free.",
+            },
+            {
+              group: [
+                "@postapad/web",
+                "@postapad/web/*",
+                "@postapad/electron",
+                "@postapad/electron/*",
+                "@postapad/sidecar-client",
+                "@postapad/sidecar-client/*",
+              ],
+              message: "git-sync depends on core only; platform code is injected.",
+            },
+          ],
+          paths: [
+            "fs",
+            "path",
+            "os",
+            "child_process",
+            "crypto",
+            "buffer",
+            "url",
+            "util",
+            "stream",
+          ].map((name) => ({ name, message: "git-sync must stay platform-free." })),
+        },
+      ],
+      "no-restricted-globals": [
+        "error",
+        ...NETWORK_GLOBALS,
+        ...[
+          "window",
+          "document",
+          "navigator",
+          "localStorage",
+          "sessionStorage",
+          "indexedDB",
+          "process",
+          "Buffer",
+          "require",
+        ].map((name) => ({
+          name,
+          message: "git-sync must stay platform-free (no DOM or Node globals).",
         })),
       ],
     },

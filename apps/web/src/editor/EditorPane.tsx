@@ -12,6 +12,7 @@ import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
 import { LinkStrip } from "../embeds/LinkStrip";
 import { RevisionNotices } from "../revisions";
+import { ConflictBar } from "../git/conflicts";
 import { BackToBoard } from "../board";
 import { Breadcrumb } from "./Breadcrumb";
 import { LinkTrail } from "./LinkTrail";
@@ -35,6 +36,8 @@ import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import { findCodeLanguage } from "./code-languages";
 import { codeModeAvailable, toggleCodeMode } from "./code-mode-commands";
 import { DetachButton } from "../windows/DetachButton";
+import { EditorAiMenu } from "../ai/skills/EditorAiMenu";
+import { TitleBar } from "../ai/title/TitleBar";
 import "./editor.css";
 
 /** Toolbar buttons: kind and its icon (the accessible name is the command title). */
@@ -300,6 +303,8 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
       <LinkTrail />
       <EditorBanners binding={binding} />
       <RevisionNotices />
+      <TitleBar />
+      <ConflictBar />
       <div
         class="editor-toolbar"
         role="toolbar"
@@ -363,6 +368,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
         </div>
         <div class="editor-toolbar-end" role="presentation">
           <Breadcrumb />
+          <EditorAiMenu />
           <button
             type="button"
             class="btn btn--ghost btn--sm"

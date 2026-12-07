@@ -3,7 +3,9 @@
 // Every formatting command is a pure function (formatting.ts / indent.ts) applied through applyEdit(), so any
 // implementation produces byte-identical text for the same command.
 import { EDITOR_MODES as MODES, type EditorModeSetting } from "@postapad/core";
+import type { AiTextEdit } from "@postapad/core";
 import type { FormatEdit } from "./formatting";
+import type { InlineSuggestion, SuggestionHost } from "./suggestion-extension";
 
 /**
  * "markdown" = plain Markdown source (syntax colouring only); "formatted" = live preview (semi-WYSIWYG: markers
@@ -80,6 +82,21 @@ export interface EditorAdapter {
    * continuation or indent.
    */
   isLinkListOpen(): boolean;
+  /**
+   * Inline suggestions (not-yet-applied AI edits drawn as decorations; the text is unchanged until an accept). The
+   * host decides what to show for the current text; null shows nothing.
+   */
+  setSuggestionHost(host: SuggestionHost | null): void;
+  /** Ask the host again (its suggestions changed). Waits for the end of an IME composition. */
+  refreshSuggestion(): void;
+  /** The suggestion drawn now, or null. */
+  shownSuggestion(): InlineSuggestion | null;
+  /**
+   * Apply edits whose offsets are into the stored text from `bodyStart` on, as ONE undo step through a normal
+   * transaction, only when the stored text afterwards is exactly `expected`. False (nothing changed) otherwise, or
+   * when the editor is read-only or an edit touches the locked prefix.
+   */
+  applyBodyEdits(bodyStart: number, edits: readonly AiTextEdit[], expected: string): boolean;
   /** Rebuild the decorations now (what a link points at changed), unless a composition is active. */
   refresh(): void;
   focus(): void;

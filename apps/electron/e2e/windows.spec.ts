@@ -35,9 +35,12 @@ test.describe("windows", () => {
     main.on("pageerror", (e) => errors.push(String(e)));
     await expect(main.getByTestId("new-note")).toBeVisible({ timeout: 30_000 });
     await main.getByTestId("new-note").click();
+    // Type only once the editor of the new note is mounted and has the focus: keys sent earlier are dropped (the
+    // title once came out as "dow note"). No sleep; the focus is the ready condition.
     await editor(main).click();
+    await expect(editor(main)).toBeFocused();
     await main.keyboard.type("# Window note", { delay: 20 });
-    await expect(main.getByTestId("saved-indicator").or(editor(main))).toBeVisible();
+    await expect(editor(main)).toContainText("# Window note");
   });
 
   test.afterAll(async () => {
@@ -160,6 +163,57 @@ test.describe("windows", () => {
     });
     await main.getByTestId("check-close").click();
     await expect(main.getByTestId("check-dialog")).toBeHidden();
+  });
+
+  test("the AI panel opens in its own window and docks back when that window closes", async () => {
+    // Turn AI on (a provider is enough for the panel; nothing is sent) and load the page again.
+    await main.evaluate(() => {
+      const k = "postapad:settings";
+      const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
+      const provider = {
+        id: "p1",
+        name: "Fake",
+        kind: "openai-compatible",
+        baseUrl: "https://llm.example.test/v1",
+        model: "m",
+      };
+      localStorage.setItem(
+        k,
+        JSON.stringify({
+          ...cur,
+          ai: { enabled: true, providers: [provider], defaultProvider: "p1" },
+        }),
+      );
+    });
+    await main.reload();
+    await expect(main.getByTestId("new-note")).toBeVisible({ timeout: 30_000 });
+    await expect(main.getByTestId("menu-ai")).toBeVisible();
+
+    const opened = app.waitForEvent("window");
+    await main.getByTestId("menu-ai").click();
+    await main.getByRole("menuitemcheckbox", { name: "AI panel in a separate window" }).click();
+    const panel = await opened;
+    panel.on("pageerror", (e) => errors.push(String(e)));
+    await expect(panel.getByTestId("ai-window")).toHaveAttribute("data-state", "live", {
+      timeout: 30_000,
+    });
+    await expect(main.getByTestId("ai-panel")).toHaveCount(0);
+    // Same security rules as every window, and a title bar that drags the window.
+    expect(await panel.evaluate(() => ({ node: typeof process, url: location.origin }))).toEqual({
+      node: "undefined",
+      url: "app://postapad",
+    });
+    expect(
+      await panel
+        .getByTestId("win-bar")
+        .evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-app-region")),
+    ).toBe("drag");
+
+    await panel.getByTestId("ai-attach").click();
+    await expect
+      .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
+      .toBe(1);
+    await expect(main.getByTestId("ai-panel")).toHaveAttribute("data-place", "bottom");
   });
 
   test("no page errors", () => {

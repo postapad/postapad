@@ -2,6 +2,8 @@
 // Storage I/O, the reactive store and apply-effects live in each app.
 // One prefixed localStorage JSON object (shared-origin naming rule); unknown keys are always preserved (never delete user data).
 
+import { newAiSettings, normalizeAiSettings } from "../ai/config";
+import type { AiSettings } from "../ai/types";
 import { isUlid } from "../format/ulid";
 
 export const SETTINGS_KEY = "postapad:settings";
@@ -19,6 +21,13 @@ export const FONT_SCALE = { min: 0.8, max: 2, default: 1 } as const;
 export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interface size steps
 export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
+/** Where the AI panel lives: under the editor, in a column at the right, or in a window of its own. */
+export const AI_PANEL_POSITIONS = ["bottom", "right", "window"] as const;
+/** The two places in the main window the AI panel can dock to (where it returns when its window closes). */
+export const AI_PANEL_DOCKS = ["bottom", "right"] as const;
+export const AI_PANEL_TABS = ["tasks", "chat"] as const;
+/** Width of the AI panel in the right column (layout px). */
+export const AI_PANEL_WIDTH = { min: 280, max: 720, default: 380 } as const;
 export const NOTE_SORTS = ["modified", "created", "title", "due"] as const; // sidebar order (pinned notes always first)
 export const CAT_SIZES = ["small", "medium", "large"] as const; // cat companion size
 export const CAT_ARTS = ["simple", "realistic"] as const; // cat drawing style
@@ -54,6 +63,9 @@ export type CatArt = (typeof CAT_ARTS)[number];
 export type CatCoat = (typeof CAT_COATS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 export type EditorModeSetting = (typeof EDITOR_MODES)[number];
+export type AiPanelPosition = (typeof AI_PANEL_POSITIONS)[number];
+export type AiPanelDock = (typeof AI_PANEL_DOCKS)[number];
+export type AiPanelTab = (typeof AI_PANEL_TABS)[number];
 
 export interface Settings {
   /** null = follow the browser language. */
@@ -70,6 +82,14 @@ export interface Settings {
   uiScale: number;
   sidebarWidth: number;
   sidebarVisible: boolean;
+  /** Where the AI panel is shown on this device. */
+  aiPanelPosition: AiPanelPosition;
+  /** The docked place the AI panel goes back to when its own window closes. */
+  aiPanelDock: AiPanelDock;
+  /** Which tab of the AI panel is shown on this device. */
+  aiPanelTab: AiPanelTab;
+  /** Width of the AI panel in the right column, AI_PANEL_WIDTH.min..max. */
+  aiPanelWidth: number;
   /** Show the cat companion (off by default). */
   cat: boolean;
   /** Size of the cat companion. */
@@ -96,6 +116,11 @@ export interface Settings {
   resolveStamps: boolean;
   /** Desktop app: ask GitHub Releases for a newer installer at start. Off by default (opt-in network request). */
   checkUpdatesOnStart: boolean;
+  /**
+   * AI providers and choices (device-wide). Default: off with no provider, so no AI UI is shown and nothing is sent.
+   * Never holds a key: keys live in the platform key store.
+   */
+  ai: AiSettings;
   /** Open the notes dashboard when the app starts. Device-wide; off by default. */
   dashboardOnStart: boolean;
   /** Notes to edit per week (integer 1..MAX_DASHBOARD_GOAL); null = no goal. Per profile. */
@@ -116,6 +141,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   uiScale: 1,
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,
+  aiPanelPosition: "bottom",
+  aiPanelDock: "bottom",
+  aiPanelTab: "tasks",
+  aiPanelWidth: AI_PANEL_WIDTH.default,
   cat: false,
   catSize: "medium",
   catArt: "realistic",
@@ -130,6 +159,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   showFrontmatter: false,
   resolveStamps: true,
   checkUpdatesOnStart: false,
+  ai: newAiSettings(),
   dashboardOnStart: false,
   dashboardWeeklyGoal: null,
 };
@@ -156,6 +186,9 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
 
 export const clampSidebarWidth = (w: number): number =>
   Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, Math.round(w)));
+
+export const clampAiPanelWidth = (w: number): number =>
+  Math.min(AI_PANEL_WIDTH.max, Math.max(AI_PANEL_WIDTH.min, Math.round(w)));
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -223,6 +256,12 @@ export function normalizeSettings(raw: RawSettings): Settings {
         : d.uiScale,
     sidebarWidth: isNum(raw.sidebarWidth) ? clampSidebarWidth(raw.sidebarWidth) : d.sidebarWidth,
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
+    aiPanelPosition: oneOf(AI_PANEL_POSITIONS, raw.aiPanelPosition)
+      ? raw.aiPanelPosition
+      : d.aiPanelPosition,
+    aiPanelDock: oneOf(AI_PANEL_DOCKS, raw.aiPanelDock) ? raw.aiPanelDock : d.aiPanelDock,
+    aiPanelTab: oneOf(AI_PANEL_TABS, raw.aiPanelTab) ? raw.aiPanelTab : d.aiPanelTab,
+    aiPanelWidth: isNum(raw.aiPanelWidth) ? clampAiPanelWidth(raw.aiPanelWidth) : d.aiPanelWidth,
     cat: typeof raw.cat === "boolean" ? raw.cat : d.cat,
     catSize: oneOf(CAT_SIZES, raw.catSize) ? raw.catSize : d.catSize,
     catArt: oneOf(CAT_ARTS, raw.catArt) ? raw.catArt : d.catArt,
@@ -242,6 +281,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
       typeof raw.checkUpdatesOnStart === "boolean"
         ? raw.checkUpdatesOnStart
         : d.checkUpdatesOnStart,
+    ai: normalizeAiSettings(raw.ai),
     dashboardOnStart:
       typeof raw.dashboardOnStart === "boolean" ? raw.dashboardOnStart : d.dashboardOnStart,
     dashboardWeeklyGoal:

@@ -3,7 +3,7 @@ import { createDesktopPlatform } from "./desktop";
 import type { DesktopApi, PlatformBridge } from "./types";
 import { webPlatform } from "./web";
 
-export type { DesktopApi, PlatformBridge, PlatformKind } from "./types";
+export type { DesktopAi, DesktopApi, PlatformBridge, PlatformKind } from "./types";
 
 /**
  * The desktop shell's API when `scope` carries one this build understands; otherwise null. Any shell at or above

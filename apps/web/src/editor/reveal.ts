@@ -4,6 +4,8 @@ export interface RevealRequest {
   id: string;
   /** 0-based line of the note body (the part after the frontmatter). */
   line: number;
+  /** A passage to select instead of a line: offsets into the body as the editor shows it (a line break is one character). */
+  range?: { from: number; to: number };
 }
 
 let pending: RevealRequest | null = null;

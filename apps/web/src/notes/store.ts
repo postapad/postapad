@@ -19,6 +19,7 @@ import {
   DEFAULT_NOTE_SHAPE,
   StorageError,
   createNoteText,
+  type Ulid,
   formatDateTime,
   findLabelMatches,
   markdownBody,
@@ -467,7 +468,13 @@ export async function createNote(body = "", opts: CreateNoteOptions = {}): Promi
   const now = formatDateTime();
   const id = ulid();
   const text = createNoteText(
-    { id, created: now, updated: now, ...(opts.title !== undefined ? { title: opts.title } : {}) },
+    {
+      id,
+      created: now,
+      updated: now,
+      ...(opts.title !== undefined ? { title: opts.title } : {}),
+      ...(opts.aiChat !== undefined ? { "ai-chat": opts.aiChat as Ulid } : {}),
+    },
     body,
   );
   const sum = await writableBackend().create(text, opts.group ? { group: opts.group } : {});
@@ -480,6 +487,8 @@ export async function createNote(body = "", opts: CreateNoteOptions = {}): Promi
 export interface CreateNoteOptions {
   /** Written as the `title` key (the note's displayed title). */
   title?: string;
+  /** The AI chat the note was saved from (the `ai-chat` key). */
+  aiChat?: string;
   /** The group the note starts in. */
   group?: GroupPath;
   /** Show the new note (default). False keeps the current note open. */

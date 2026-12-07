@@ -21,8 +21,14 @@ import {
   type WebLayerState,
 } from "@postapad/core";
 import type { BackendBoundary } from "./boundary";
+import type { GithubGateway } from "./github/gateway";
+import { validateSyncStateCall, type GitSyncStateService } from "./github/state-store";
+import { validateConnectRequest, validateRequestCall } from "./github/ops";
 import type { Logger } from "./log";
 import type { PageDialogs } from "./page-dialogs";
+import { registerAiIpc, type AgyService } from "./ai/ipc";
+import type { AiFetch } from "./ai/proxy";
+import type { KeyRegistry } from "./ai/keys";
 import { registerWindowIpc } from "./window-ipc";
 import type { Updater } from "./update/checker";
 import { TOKEN_RE } from "./web-layer/coordinator";
@@ -50,6 +56,15 @@ export interface IpcDeps {
   /** Version of the web layer served now. */
   webVersion(): string;
   updater: Updater;
+  /** AI provider keys (OS keychain) and the fetch the AI proxy uses. */
+  aiKeys: KeyRegistry;
+  aiFetch: AiFetch;
+  /** The Antigravity CLI runner and executable choice. */
+  aiAgy: AgyService;
+  /** GitHub connection of the current vault; holds the token, which never crosses IPC. */
+  github: GithubGateway;
+  /** Sync state of the current vault (a JSON file in user data). */
+  syncState: GitSyncStateService;
   webLayer: WebLayerIpc;
   /** A page subscribed to opened files (window id). */
   filesReady(windowId: number): void;
@@ -74,6 +89,7 @@ const SAVE_FILTERS: Record<string, { name: string; extensions: string[] }> = {
   md: { name: "Markdown", extensions: ["md"] },
   pdf: { name: "PDF", extensions: ["pdf"] },
   json: { name: "JSON", extensions: ["json"] },
+  tex: { name: "LaTeX", extensions: ["tex"] },
 };
 
 export function registerIpc(deps: IpcDeps): void {
@@ -170,6 +186,21 @@ export function registerIpc(deps: IpcDeps): void {
     return v === null ? reject(CHANNELS.vaultReveal, "note-id") : boundary.vault.reveal(v);
   });
 
+  const listen = (channel: string, fn: (e: IpcMainEvent, ...args: unknown[]) => void): void => {
+    ipcMain.on(channel, (e, ...args: unknown[]) => {
+      if (trusted(e, channel)) fn(e, ...args);
+    });
+  };
+  registerAiIpc({
+    handle,
+    listen,
+    reject,
+    oneArg,
+    keys: deps.aiKeys,
+    fetch: deps.aiFetch,
+    agy: deps.aiAgy,
+    log,
+  });
   registerWindowIpc({ platform: process.platform, handle, reject, oneArg });
 
   handle(CHANNELS.scOpen, (e, ...a) => {
@@ -249,6 +280,33 @@ export function registerIpc(deps: IpcDeps): void {
     renameSync(tmp, res.filePath);
     log.info("file-saved", { kind: v.kind, bytes: v.bytes.byteLength });
     return "saved";
+  });
+
+  // Git backup through GitHub: main holds the token and makes the call; the page names an allowlisted operation.
+  handle(CHANNELS.githubStatus, (_e, ...a) => {
+    noArgs(CHANNELS.githubStatus, a);
+    return deps.github.status();
+  });
+  handle(CHANNELS.githubConnect, (_e, ...a) => {
+    const v = validateConnectRequest(oneArg(CHANNELS.githubConnect, a));
+    return v === null ? reject(CHANNELS.githubConnect, "connect-args") : deps.github.connect(v);
+  });
+  handle(CHANNELS.githubDisconnect, (_e, ...a) => {
+    noArgs(CHANNELS.githubDisconnect, a);
+    return deps.github.disconnect();
+  });
+  handle(CHANNELS.githubRequest, (_e, ...a) => {
+    const v = validateRequestCall(oneArg(CHANNELS.githubRequest, a));
+    return v === null
+      ? reject(CHANNELS.githubRequest, "request-call")
+      : deps.github.request(v.op, v.args);
+  });
+
+  handle(CHANNELS.githubSyncState, (_e, ...a) => {
+    const v = validateSyncStateCall(oneArg(CHANNELS.githubSyncState, a));
+    return v === null
+      ? reject(CHANNELS.githubSyncState, "sync-state-call")
+      : deps.syncState.call(v.op, v.arg);
   });
 
   // Installer (and, inside `check`, web-layer) updates: a check only on request, "download" opens the Release page, no in-app install.

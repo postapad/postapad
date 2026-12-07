@@ -28,7 +28,10 @@ export function redactString(value: string, ctx: RedactContext): string {
     }
   }
   out = out.replace(/\b([a-z][a-z0-9+.-]*):\/\/[^\s"']*/gi, "$1:");
-  out = out.replace(/\b(?:sk|pk|key|token|ghp|gho|xox[a-z])[-_][A-Za-z0-9_-]{16,}/gi, "<secret>");
+  out = out.replace(/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, "Bearer <secret>");
+  out = out.replace(/(\bx-api-key["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/-]{8,}/gi, "$1<secret>");
+  out = out.replace(/\b(?:sk|pk|key|token|gh[pousr]|xox[a-z])[-_][A-Za-z0-9_-]{16,}/gi, "<secret>");
+  out = out.replace(/\bgithub_pat_[A-Za-z0-9_]+/gi, "<secret>");
   out = out.replace(/\b[A-Za-z0-9_-]{40,}\b/g, "<secret>");
   return out;
 }

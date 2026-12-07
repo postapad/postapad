@@ -271,7 +271,7 @@ describe("step order", () => {
       /check:release-notes/,
       /privacy:check/,
       /corpus:check/,
-      /typecheck -w @postapad\/core -w @postapad\/sidecar-client -w @postapad\/web$/m,
+      /typecheck -w @postapad\/core -w @postapad\/sidecar-client -w @postapad\/git-sync -w @postapad\/web$/m,
     ];
     const nonCritical = [
       /format:check/,
@@ -558,8 +558,11 @@ describe("orchestrator graph", () => {
 describe("change graph", () => {
   const graph = loadGraph();
   const run = (...f: string[]) => computeJobs(f, graph);
-  const tracked = execFileSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" })
-    .split("\n")
+  const tracked = execFileSync("git", ["-c", "core.quotepath=off", "ls-files", "-z"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  })
+    .split("\0")
     .filter(Boolean);
 
   it("maps every tracked file to a component or a run-everything path", () => {

@@ -24,6 +24,14 @@ describe("decideWindowOpen", () => {
       "allow-app-window",
     );
   });
+  it("allows the AI panel's own window", () => {
+    expect(decideWindowOpen("app://postapad/?view=ai")).toEqual({
+      action: "allow-app-window",
+      kind: "ai",
+    });
+    expect(decideWindowOpen("app://evil/?view=ai").action).toBe("deny");
+    expect(decideWindowOpen("app://postapad/x?view=ai").action).toBe("deny");
+  });
   it("sends http, https and mailto to the browser", () => {
     expect(decideWindowOpen("https://example.com/x")).toEqual({
       action: "external",
@@ -167,6 +175,7 @@ describe("argument validation", () => {
       expect(validateSaveFile({ ...ok, suggestedName: name }), JSON.stringify(name)).toBeNull();
     }
     expect(validateSaveFile({ ...ok, kind: "exe" })).toBeNull();
+    expect(validateSaveFile({ ...ok, suggestedName: "deck.tex", kind: "tex" })).not.toBeNull();
     expect(validateSaveFile({ ...ok, bytes: [1, 2] })).toBeNull();
     expect(validateSaveFile({ ...ok, extra: 1 })).toBeNull();
     expect(validateSaveFile(null)).toBeNull();

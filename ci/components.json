@@ -2,7 +2,7 @@
   "components": {
     "fixtures": { "paths": ["fixtures/**"], "dependsOn": [] },
     "core-ts": {
-      "paths": ["packages/core/**", "packages/sidecar-client/**"],
+      "paths": ["packages/core/**", "packages/sidecar-client/**", "packages/git-sync/**"],
       "dependsOn": ["fixtures"]
     },
     "core-rs": { "paths": ["crates/postapad-core/**"], "dependsOn": ["fixtures"] },

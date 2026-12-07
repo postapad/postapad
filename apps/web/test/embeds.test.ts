@@ -70,9 +70,9 @@ describe("embed allowlist", () => {
       expect(EMBED_FRAME_ORIGINS).toContain(new URL(embedFor(url)!.src).origin);
     expect(cspMeta()).toContain(`frame-src 'self' ${EMBED_FRAME_ORIGINS.join(" ")}`);
     expect(cspHeader()).toContain("frame-src 'self'");
-    // The startup lock blocks every frame; connect-src stays own-origin (previews fetch nothing).
+    // The startup lock blocks every frame; connect-src is own-origin plus the opt-in AI endpoints (see the CSP test).
     expect(CSP_FRAMES_OFF).toBe("frame-src 'none'");
-    expect(CSP_DIRECTIVES["connect-src"]).toEqual(["'self'"]);
+    expect(CSP_DIRECTIVES["connect-src"]?.[0]).toBe("'self'");
   });
 });
 

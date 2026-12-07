@@ -112,3 +112,8 @@
 .topic-suggest-row--new .topic-suggest-label {
   font-style: italic;
 }
+
+.properties-ai {
+  margin-top: var(--space-1);
+  align-self: flex-start;
+}

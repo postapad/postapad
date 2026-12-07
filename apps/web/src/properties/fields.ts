@@ -30,6 +30,7 @@ export const INFO_KEYS = [
   "created",
   "updated",
   "postapad",
+  "ai-chat",
 ] as const satisfies readonly NoteKey[];
 
 export interface RawRow {

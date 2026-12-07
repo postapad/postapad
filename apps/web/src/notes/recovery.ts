@@ -5,27 +5,23 @@
 import {
   StorageError,
   createNoteText,
-  displayTitle,
+  copyTitle,
   formatDateTime,
-  parseNote,
   splitNoteSource,
   ulid,
   type NoteRecord,
   type StorageBackend,
   type Ulid,
 } from "@postapad/core";
+
+/** Moved to core; re-exported so editor code keeps one import path. */
+export { copyTitle } from "@postapad/core";
 import {
   recoverPending,
   type PendingEntry,
   type PendingStorage,
   type WriterClaim,
 } from "../storage/save-scheduler";
-
-/** Title of a recovered copy: the original title, marked. Stored data, so not translated. */
-export function copyTitle(sourceText: string): string {
-  const title = displayTitle(parseNote(sourceText)).normalize("NFC");
-  return `Recovered: ${Array.from(title).slice(0, 80).join("")}`;
-}
 
 /**
  * The text of a new note holding `body`. The frontmatter uses the body's own line ending (the first one in it),

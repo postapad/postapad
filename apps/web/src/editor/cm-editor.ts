@@ -50,7 +50,7 @@ import {
   viewText,
 } from "./doc-text";
 import { fullModeExtensions, fullModeField } from "./full/full-extension";
-import { chipObjects } from "./chip-objects";
+import { chipObjects, isEditingChip } from "./chip-objects";
 import { linkClicks, type OpenLink } from "./links/link-clicks";
 import {
   noteLinkComplete,
@@ -63,6 +63,16 @@ import { embedExtensions } from "./embed/embed-extension";
 import { appEmbedHost } from "./embed/embed-host";
 import { noteEmbedExtensions } from "./note-embed/note-embed-extension";
 import { EMBED_CLASS } from "./embed/embed-widget";
+import {
+  refreshSuggestionEffect,
+  shownSuggestion,
+  storedToPos,
+  suggestionExtension,
+  suggestionTransaction,
+  type InlineSuggestion,
+  type SuggestionHost,
+} from "./suggestion-extension";
+import type { AiTextEdit } from "@postapad/core";
 
 export interface CmEditorOptions {
   label: string;
@@ -136,6 +146,7 @@ export class CmEditor implements EditorAdapter {
   private readOnly = false;
   private labelDefs: readonly LabelStyle[] = [];
   private destroyed = false;
+  private suggestionHost: SuggestionHost | null = null;
   private readonly changeCbs = new Set<(v: string) => void>();
   private readonly selCbs = new Set<() => void>();
   private readonly focusCbs = new Set<(f: boolean) => void>();
@@ -254,6 +265,11 @@ export class CmEditor implements EditorAdapter {
         codeHighlight(this.ctx, () => this.lockTo),
         labelsExtension(this.labelDefs),
         dateChipExtension(() => this),
+        suggestionExtension(
+          this.ctx,
+          () => this.suggestionHost,
+          (view) => this.isLinkListOpen() || isEditingChip(view),
+        ),
         this.labelComp.of(this.labelExtensions()),
         this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
         this.modeComp.of(this.modeExtensions(this.mode)),
@@ -304,6 +320,38 @@ export class CmEditor implements EditorAdapter {
     if (this.destroyed || this.ctx.composing) return;
     this.syncHidden();
     this.view.dispatch({ effects: refreshEffect.of(null) });
+  }
+
+  // ---- inline suggestions ----
+
+  setSuggestionHost(host: SuggestionHost | null): void {
+    this.suggestionHost = host;
+    this.refreshSuggestion();
+  }
+
+  refreshSuggestion(): void {
+    if (!this.destroyed) this.view.dispatch({ effects: refreshSuggestionEffect.of(null) });
+  }
+
+  shownSuggestion(): InlineSuggestion | null {
+    return this.destroyed ? null : shownSuggestion(this.view.state);
+  }
+
+  applyBodyEdits(bodyStart: number, edits: readonly AiTextEdit[], expected: string): boolean {
+    if (this.destroyed || this.readOnly) return false;
+    const state = this.view.state;
+    const text = docText(state);
+    const changes = [];
+    for (const e of edits) {
+      const from = storedToPos(text, bodyStart + e.from);
+      const to = storedToPos(text, bodyStart + e.to);
+      if (from === null || to === null || from < this.lockTo) return false;
+      changes.push({ from, to, insert: e.insert });
+    }
+    const spec = suggestionTransaction(state, changes, expected);
+    if (!spec) return false;
+    this.view.dispatch(spec);
+    return true;
   }
 
   // ---- EditorAdapter ----

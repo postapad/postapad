@@ -18,6 +18,8 @@ export interface Command {
   capture?: boolean;
   /** Shortcut is shown but handled elsewhere (e.g. by the editor), so no global binding is made. */
   displayOnly?: boolean;
+  /** While disabled, the key is not taken and falls through to the page (e.g. Alt+Enter with no suggestion). Others keep swallowing it. */
+  fallThroughWhenDisabled?: boolean;
 }
 
 export interface MenuDef {
@@ -28,7 +30,8 @@ export interface MenuDef {
 
 const commands = new Map<string, Command>();
 const menus = new Map<string, MenuDef>();
-const menuItems = new Map<string, string[]>(); // "-" is a separator
+// "-" is a separator. Each entry carries the object of the registration that added it, so unregistering removes exactly those.
+const menuItems = new Map<string, { id: string; owner: object }[]>();
 const listeners = new Set<() => void>();
 let revision = 0;
 
@@ -52,14 +55,30 @@ export function registerCommand(c: Command): () => void {
   };
 }
 
-export function registerMenu(m: MenuDef): void {
+/** Returns an unregister function (for menus that exist only while a feature is available). */
+export function registerMenu(m: MenuDef): () => void {
   menus.set(m.id, m);
   bump();
+  return () => {
+    if (menus.get(m.id) === m) menus.delete(m.id);
+    bump();
+  };
 }
 
-export function registerMenuItems(menuId: string, ids: readonly string[]): void {
-  menuItems.set(menuId, [...(menuItems.get(menuId) ?? []), ...ids]);
+/** Returns an unregister function that removes exactly the entries this call added (a second call does nothing). */
+export function registerMenuItems(menuId: string, ids: readonly string[]): () => void {
+  const owner = {};
+  menuItems.set(menuId, [...(menuItems.get(menuId) ?? []), ...ids.map((id) => ({ id, owner }))]);
   bump();
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    const rest = (menuItems.get(menuId) ?? []).filter((e) => e.owner !== owner);
+    if (rest.length) menuItems.set(menuId, rest);
+    else menuItems.delete(menuId);
+    bump();
+  };
 }
 
 export const getCommand = (id: string): Command | undefined => commands.get(id);
@@ -78,7 +97,7 @@ export interface MenuEntry {
 /** Menu content: unknown ids skipped, separators never leading, trailing or doubled. */
 export function menuEntries(menuId: string): MenuEntry[] {
   const out: MenuEntry[] = [];
-  for (const id of menuItems.get(menuId) ?? []) {
+  for (const { id } of menuItems.get(menuId) ?? []) {
     if (id === "-") {
       if (out.length && out[out.length - 1]!.command) out.push({ command: null });
       continue;
@@ -98,6 +117,14 @@ export function keyBindings(): KeyBinding[] {
     out.push({ id: c.id, specs, capture: c.capture });
   }
   return out;
+}
+
+/** The bindings to match now: a command that opted in with fallThroughWhenDisabled drops out while disabled; all others stay bound. */
+export function activeKeyBindings(): KeyBinding[] {
+  return keyBindings().filter((b) => {
+    const c = commands.get(b.id);
+    return c !== undefined && (!c.fallThroughWhenDisabled || isEnabled(c));
+  });
 }
 
 /** Run a command by id if it exists and is enabled. A failing command is logged, never thrown. */

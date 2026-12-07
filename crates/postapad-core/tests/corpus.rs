@@ -177,6 +177,13 @@ fn check_parse(r: &Runner, rel: &str, fx: &Value, label_set: &[String]) -> Check
             strings(&fx["topics"]),
         )?;
     }
+    if let Some(want) = fx.get("aiChat") {
+        eq(
+            "aiChat",
+            note.metadata.known.ai_chat_id(),
+            want.as_str().map(str::to_string),
+        )?;
+    }
     eq(
         "displayTitle",
         display_title(&note),
@@ -394,6 +401,10 @@ fn check_setremove(r: &Runner, file: &str) -> Check {
         (NoteKey::Pinned, MetaValue::Bool(true)),
         (NoteKey::Archived, MetaValue::Bool(true)),
         (NoteKey::Source, MetaValue::str("x.txt")),
+        (
+            NoteKey::AiChat,
+            MetaValue::str("01JFE3A4B5C6D7E8F9G0H1J2K4"),
+        ),
     ];
     for (key, value) in values {
         if note.entries.iter().any(|e| e.key == key.as_str()) {
@@ -423,6 +434,7 @@ fn check_setremove(r: &Runner, file: &str) -> Check {
             NoteKey::Pinned => re.metadata.known.pinned.map(MetaValue::Bool),
             NoteKey::Archived => re.metadata.known.archived.map(MetaValue::Bool),
             NoteKey::Source => re.metadata.known.source.clone().map(MetaValue::Str),
+            NoteKey::AiChat => re.metadata.known.ai_chat.clone().map(MetaValue::Str),
             _ => None,
         };
         eq("read back", got, Some(value))?;

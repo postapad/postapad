@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "id": "unrepresentable-remote",
+  "row": "unrepresentable-remote",
+  "description": "Remote files the app does not manage (non-note files, a foreign .md, unknown .postapad files, a never-committed path) stay in the tree untouched while a local edit is pushed; none is pulled.",
+  "env": {
+    "now": "2026-12-06T14:03:22+09:00",
+    "newIds": [
+      "01JG3A0B1C2D3E4F5G6H7J8K9M",
+      "01JG3A0B1C2D3E4F5G6H7J8K9N"
+    ],
+    "deviceLabel": "laptop",
+    "fileNaming": "title"
+  },
+  "base": {
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n"
+    }
+  },
+  "local": {
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n- Coffee\n"
+    }
+  },
+  "remote": {
+    ".postapad/plugins.json": {
+      "text": "{\"enabled\":[]}"
+    },
+    ".postapad/revisions/01JG2K5M8N0P3Q6R9S1T4V7W0A/index.json": {
+      "text": "{\"v\":1}"
+    },
+    "Readme.md": {
+      "text": "# Readme\n\nNo frontmatter here.\n"
+    },
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n"
+    },
+    "notes.txt": {
+      "text": "plain text, not a note\n"
+    }
+  },
+  "expected": {
+    "local": {
+      "Shopping.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n- Coffee\n"
+      }
+    },
+    "remote": {
+      ".postapad/plugins.json": {
+        "text": "{\"enabled\":[]}"
+      },
+      ".postapad/revisions/01JG2K5M8N0P3Q6R9S1T4V7W0A/index.json": {
+        "text": "{\"v\":1}"
+      },
+      "Readme.md": {
+        "text": "# Readme\n\nNo frontmatter here.\n"
+      },
+      "Shopping.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n- Apples\n- Coffee\n"
+      },
+      "notes.txt": {
+        "text": "plain text, not a note\n"
+      }
+    },
+    "commit": {
+      "message": "2026-12-06T14:03:22+09:00"
+    },
+    "report": [
+      {
+        "kind": "untouched-remote",
+        "path": ".postapad/plugins.json"
+      },
+      {
+        "kind": "untouched-remote",
+        "path": ".postapad/revisions/01JG2K5M8N0P3Q6R9S1T4V7W0A/index.json"
+      },
+      {
+        "kind": "untouched-remote",
+        "path": "Readme.md"
+      },
+      {
+        "kind": "untouched-remote",
+        "path": "notes.txt"
+      }
+    ]
+  }
+}

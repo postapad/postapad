@@ -4,7 +4,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useStaggerIn } from "../motion-content/motion";
 import type { RefObject } from "preact";
-import { NOTE_COLORS, NOTE_SHAPES, type NoteColor, type NoteShape } from "@postapad/core";
+import {
+  NOTE_COLORS,
+  NOTE_SHAPES,
+  noteAiChatId,
+  parseNote,
+  type NoteColor,
+  type NoteShape,
+} from "@postapad/core";
 import { t, useLang } from "../i18n";
 import { canWrite, getEntry, getText, patchMetadata } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
@@ -12,7 +19,10 @@ import { splitForEditor } from "../editor/note-split";
 import { CODE_LANGUAGES, findCodeLanguage } from "../editor/code-languages";
 import { colorName, shapeName } from "../note-style/names";
 import { TopicSuggest } from "../topics/TopicSuggest";
+import { useAiAvailable } from "../ai/gate";
+import { runCommand } from "../commands/registry";
 import { buildModel, lockedKeys, patchFor, type EditableKey, type PropertiesModel } from "./fields";
+import { openChatFromNote } from "../ai/chat/host";
 import { isPropertiesVisible, setPropertiesVisible, subscribeProperties } from "./store";
 import "./properties.css";
 
@@ -108,6 +118,47 @@ interface Loaded {
   prefix: string;
   model: PropertiesModel;
   locked: ReadonlySet<string>;
+}
+
+/** "AI chat · Open": only while AI is available and the key holds a valid chat id (the parsed one is opened). */
+function AiChatRow({ value }: { value: string }) {
+  const available = useAiAvailable();
+  const line = value.split(/\s+/).join(" ");
+  const id = noteAiChatId(
+    parseNote(["---", `ai-chat: ${line}`, "---", ""].join("\n")).metadata.known,
+  );
+  if (!available || id === null) return null;
+  return (
+    <div class="properties-row properties-row--raw" data-testid="properties-ai-chat">
+      <span class="properties-key">{t("properties.aiChat", "AI chat")}</span>
+      <span class="properties-value">
+        <button
+          type="button"
+          class="btn btn--sm"
+          data-testid="properties-open-chat"
+          onClick={() => void openChatFromNote(id)}
+        >
+          {t("ai.chat.openChat", "Open")}
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** "Suggest a title with AI" next to the Title field; there only while AI is available. */
+function TitleSuggestButton() {
+  const available = useAiAvailable();
+  if (!available) return null;
+  return (
+    <button
+      type="button"
+      class="btn btn--sm properties-ai"
+      data-testid="prop-title-ai"
+      onClick={() => void runCommand("ai.title")}
+    >
+      {t("properties.title.ai", "Make a fitting title")}
+    </button>
+  );
 }
 
 export function PropertiesPanel() {
@@ -266,6 +317,7 @@ export function PropertiesPanel() {
       >
         <label for={fid}>{keyLabel(key)}</label>
         {control}
+        {key === "title" && !off && <TitleSuggestButton />}
         {key === "code" && (
           <p class="properties-hint" id="prop-code-desc">
             {t(
@@ -281,16 +333,19 @@ export function PropertiesPanel() {
     );
   };
 
-  const readOnlyRow = (key: string, value: string, n: number) => (
-    <div
-      class="properties-row properties-row--raw"
-      key={`${n}:${key}`}
-      data-testid="properties-raw"
-    >
-      <span class="properties-key">{key}</span>
-      <pre class="properties-value">{value}</pre>
-    </div>
-  );
+  const readOnlyRow = (key: string, value: string, n: number) =>
+    key === "ai-chat" ? (
+      <AiChatRow key={`${n}:${key}`} value={value} />
+    ) : (
+      <div
+        class="properties-row properties-row--raw"
+        key={`${n}:${key}`}
+        data-testid="properties-raw"
+      >
+        <span class="properties-key">{key}</span>
+        <pre class="properties-value">{value}</pre>
+      </div>
+    );
 
   return (
     <aside

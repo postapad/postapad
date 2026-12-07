@@ -96,6 +96,8 @@ pub struct KnownMetadata {
     pub pinned: Option<bool>,
     pub archived: Option<bool>,
     pub source: Option<String>,
+    /// The AI chat the note was saved from (3.3), as written; see `ai_chat_id`.
+    pub ai_chat: Option<String>,
     pub postapad: Option<i64>,
 }
 
@@ -110,6 +112,13 @@ impl KnownMetadata {
             Some(CodeMode::Language(s)) => !s.is_empty(),
             None => false,
         }
+    }
+
+    /// The id of the AI chat the note was saved from (`ai-chat`, 3.3), upper-cased, or `None`
+    /// when the key is absent or its value is not a ULID.
+    #[must_use]
+    pub fn ai_chat_id(&self) -> Option<String> {
+        self.ai_chat.as_ref().map(|s| s.to_uppercase())
     }
 }
 
@@ -270,10 +279,14 @@ enum Validated {
 fn validate_known(key: NoteKey, node: &YamlNode, known: &mut KnownMetadata) -> Validated {
     use Validated::{Invalid, Ok};
     match key {
-        NoteKey::Id => match node {
+        NoteKey::Id | NoteKey::AiChat => match node {
             // Any scalar whose text is a ULID: a plain all-digit ULID would resolve to a number.
             YamlNode::Scalar { text, .. } if is_ulid(text) => {
-                known.id = Some(text.clone());
+                if key == NoteKey::Id {
+                    known.id = Some(text.clone());
+                } else {
+                    known.ai_chat = Some(text.clone());
+                }
                 Ok
             }
             _ => Invalid,

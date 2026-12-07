@@ -81,6 +81,8 @@ export interface BoundaryDeps {
   vaultsFile: string;
   documentsDir: string;
   forbidden: ForbiddenContext;
+  /** Called after a vault entry is forgotten (its GitHub token is dropped there). */
+  onVaultForgotten?: (vaultId: string) => void;
   /** Language of the native "open this folder?" questions, read each time one is shown. */
   lang?: () => PromptLang;
   now?: () => number;
@@ -301,6 +303,7 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
       },
       forget: (vaultId) => {
         store.set(forgetEntry(store.all(), vaultId));
+        deps.onVaultForgotten?.(vaultId);
         return Promise.resolve();
       },
       reveal: async (noteId) => {

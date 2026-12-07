@@ -1,10 +1,11 @@
 // Types of `window.postapadDesktop` plus the fixed channel names (no DOM, Node or Electron imports). The shell
 // (preload and main) and the web app's platform bridge share this one definition.
 import type { Unsubscribe } from "../storage/types";
+import type { AiErrorKind } from "../ai/errors";
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 5;
+export const SHELL_API = 6;
 /**
  * Lowest SHELL_API the web build needs; written to release.json `minShell`. A shell below it gets the plain web
  * bridge. Bump only when web code stops feature-detecting a member (a downloaded web layer may run on an older
@@ -78,6 +79,7 @@ export type UpdateState =
   | { readonly state: "ready"; readonly version: string }
   | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
 
+export type SaveKind = "zip" | "md" | "pdf" | "json" | "tex";
 /** Why a web-layer check or download failed. */
 export type WebLayerError =
   | "offline"
@@ -186,8 +188,6 @@ export interface DesktopDialogs {
   answer(id: number, index: number): void;
 }
 
-export type SaveKind = "zip" | "md" | "pdf" | "json";
-
 /** What `saveFile` sends: a bare file name (never a path), the bytes and the kind that picks the dialog filter. */
 export interface SaveFileRequest {
   readonly suggestedName: string;
@@ -196,6 +196,111 @@ export interface SaveFileRequest {
 }
 
 export type SaveFileResult = "saved" | "cancelled";
+
+/** One AI request for the main-process proxy. `id` is chosen by the page, unique among its in-flight requests. */
+export interface AiProxyRequest {
+  readonly id: number;
+  readonly providerId: string;
+  readonly method: "GET" | "POST";
+  readonly url: string;
+  /** May carry `AI_KEY_PLACEHOLDER`; main swaps in the stored key, only for URLs inside the provider's base URL. */
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string | null;
+}
+
+/** What the proxy pushes back for a request id: one `head`, any number of `chunk`s, then `end`; or `error`. */
+export type AiProxyEvent =
+  | {
+      readonly id: number;
+      readonly t: "head";
+      readonly status: number;
+      readonly headers: Readonly<Record<string, string>>;
+    }
+  | { readonly id: number; readonly t: "chunk"; readonly text: string }
+  | { readonly id: number; readonly t: "end" }
+  | {
+      readonly id: number;
+      readonly t: "error";
+      readonly kind: AiErrorKind;
+      /** Already stripped of keys. */
+      readonly message: string;
+    };
+
+/** The Antigravity CLI as main knows it: only whether it can run and the file name (never the folder). */
+export interface AgyStatus {
+  /** False in every packaged app: the CLI provider is then neither offered nor run. */
+  readonly enabled: boolean;
+  readonly available: boolean;
+  readonly name: string | null;
+}
+
+/** What main pushes for one CLI run: text chunks, then `end`; or `error`. */
+export type AgyEvent =
+  | { readonly id: number; readonly t: "chunk"; readonly text: string }
+  | { readonly id: number; readonly t: "end" }
+  | {
+      readonly id: number;
+      readonly t: "error";
+      readonly kind: AiErrorKind;
+      readonly message: string;
+    };
+/** The repository a vault's git backup is connected to. */
+export interface DesktopGitTarget {
+  readonly owner: string;
+  readonly name: string;
+  readonly branch: string;
+}
+
+/** GitHub connection of the current vault as the renderer sees it: never the token. */
+export interface DesktopGitStatus {
+  readonly target: DesktopGitTarget | null;
+  readonly state: "signed-out" | "signed-in" | "expired";
+  readonly login: string | null;
+  readonly expiresAt: number | null;
+  /** The token is kept in main's memory for this session only. */
+  readonly sessionOnly: boolean;
+  /** OS encryption is available, so "remember on this device" survives a restart. */
+  readonly canRemember: boolean;
+}
+
+/** `github.connect`: a pasted fine-grained token for one repository. */
+export interface DesktopGitConnectRequest {
+  readonly owner: string;
+  readonly name: string;
+  /** `null` = the repository's default branch. */
+  readonly branch: string | null;
+  readonly token: string;
+  readonly remember: boolean;
+}
+
+/** Same shape as git-sync's `RepoInfo` (core does not depend on git-sync). */
+export interface DesktopRepoInfo {
+  readonly owner: string;
+  readonly name: string;
+  readonly visibility: "public" | "private" | "internal";
+  readonly defaultBranch: string;
+  readonly canPush: boolean;
+}
+
+/** Same shape as git-sync's `GitSyncErrorInfo`; messages never contain a token. */
+export interface DesktopGitError {
+  readonly code: string;
+  readonly message: string;
+  readonly status?: number;
+  readonly retryAfterMs?: number;
+}
+
+/** GitHub calls answer with a value or a typed error (IPC would flatten a thrown error to a string). */
+export type DesktopGitReply<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: DesktopGitError };
+
+/**
+ * The operations of `github.syncState`: the sync state, base index and blob id cache of the current vault, which main
+ * keeps in one JSON file in the user data folder (one file per vault). Arguments and results are plain JSON.
+ */
+export type DesktopSyncStateOp =
+  "load" | "save" | "loadBaseIndex" | "saveBaseIndex" | "getBlobIds" | "putBlobIds" | "clear";
 
 export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly shellApi: number;
@@ -232,6 +337,41 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     /** Colours the window's title-bar buttons to match the app bar (`#rrggbb`). A no-op without a title-bar overlay. */
     setTitleBarColor(color: string): Promise<void>;
   };
+  /** From shell API 6; absent on older shells (check before use). AI: keys live in main (OS keychain); requests to the provider are made by main. There is no key getter. */
+  readonly ai?: {
+    readonly keys: {
+      has(providerId: string): Promise<boolean>;
+      set(providerId: string, key: string): Promise<void>;
+      remove(providerId: string): Promise<void>;
+    };
+    /**
+     * Once per page load, before any other AI call: the origins this page may reach through main (the AI providers
+     * configured at startup; none while AI is off). Main refuses every other origin until the page loads again, and
+     * refuses a second declaration.
+     */
+    declare(origins: readonly string[]): Promise<void>;
+    /**
+     * Tells main the provider's base URL (the only place its key may be sent). Rejects an endpoint the rules refuse
+     * (`invalid-argument:endpoint`) or one whose origin this page did not declare at load (`not-admitted`).
+     */
+    configure(providerId: string, baseUrl: string): Promise<void>;
+    request(req: AiProxyRequest): void;
+    /** Aborts one of this window's own requests; another window's id is ignored. */
+    abort(id: number): void;
+    onEvent(cb: (event: AiProxyEvent) => void): Unsubscribe;
+    /**
+     * The Antigravity CLI (`agy -p`). Main picks and stores the executable; the page only names the prompt. There is
+     * no path or argument from the page, and no key.
+     */
+    readonly agy: {
+      status(): Promise<AgyStatus>;
+      /** Main opens a file picker and remembers the choice if it can be run. */
+      choose(): Promise<AgyStatus>;
+      run(req: { readonly id: number; readonly prompt: string }): void;
+      abort(id: number): void;
+      onEvent(cb: (event: AgyEvent) => void): Unsubscribe;
+    };
+  };
   openExternal(url: string): Promise<boolean>;
   saveFile(opts: SaveFileRequest): Promise<SaveFileResult>;
   readonly files: {
@@ -246,6 +386,23 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
     download(): Promise<void>;
     install(): Promise<void>;
     onState(cb: (state: UpdateState) => void): Unsubscribe;
+  };
+  /**
+   * From shell API 6; absent on older shells (check before use, the git backup UI is hidden without it). Git backup
+   * of the current vault through GitHub. Main keeps the token (safeStorage) and makes every HTTP call; `request`
+   * takes a `RepoTransport` method name and its arguments, pinned to the connected repository and branch.
+   */
+  readonly github?: {
+    status(): Promise<DesktopGitStatus>;
+    /** Checks the token with one request (`GET /repos/{owner}/{repo}`) and keeps it only when it may push. */
+    connect(
+      req: DesktopGitConnectRequest,
+    ): Promise<DesktopGitReply<{ status: DesktopGitStatus; repo: DesktopRepoInfo }>>;
+    /** Forgets the token of the current vault. */
+    disconnect(): Promise<void>;
+    request(op: string, args: readonly unknown[]): Promise<DesktopGitReply<unknown>>;
+    /** Sync state of the current vault, kept by main (never in the page's storage, never in the vault). */
+    syncState(op: DesktopSyncStateOp, arg?: unknown): Promise<unknown>;
   };
   /** Signed web-layer updates. Optional: older shells lack it, so the web app feature-detects it. */
   readonly webLayer?: DesktopWebLayer;
@@ -284,6 +441,24 @@ export const CHANNELS = {
   updateDownload: "pp:update:download",
   updateInstall: "pp:update:install",
   updateState: "pp:update:state",
+  aiKeysHas: "pp:ai:keys:has",
+  aiKeysSet: "pp:ai:keys:set",
+  aiKeysRemove: "pp:ai:keys:remove",
+  aiDeclare: "pp:ai:declare",
+  aiConfigure: "pp:ai:configure",
+  aiRequest: "pp:ai:request",
+  aiAbort: "pp:ai:abort",
+  aiEvent: "pp:ai:event",
+  aiAgyStatus: "pp:ai:agy:status",
+  aiAgyChoose: "pp:ai:agy:choose",
+  aiAgyRun: "pp:ai:agy:run",
+  aiAgyAbort: "pp:ai:agy:abort",
+  aiAgyEvent: "pp:ai:agy:event",
+  githubStatus: "pp:github:status",
+  githubConnect: "pp:github:connect",
+  githubDisconnect: "pp:github:disconnect",
+  githubRequest: "pp:github:request",
+  githubSyncState: "pp:github:sync-state",
   webState: "pp:web:state",
   webDownload: "pp:web:download",
   webCancel: "pp:web:cancel",
@@ -338,6 +513,24 @@ export const CHANNEL_KINDS: {
   updateDownload: "invoke",
   updateInstall: "invoke",
   updateState: "push",
+  aiKeysHas: "invoke",
+  aiKeysSet: "invoke",
+  aiKeysRemove: "invoke",
+  aiDeclare: "invoke",
+  aiConfigure: "invoke",
+  aiRequest: "send",
+  aiAbort: "send",
+  aiEvent: "push",
+  aiAgyStatus: "invoke",
+  aiAgyChoose: "invoke",
+  aiAgyRun: "send",
+  aiAgyAbort: "send",
+  aiAgyEvent: "push",
+  githubStatus: "invoke",
+  githubConnect: "invoke",
+  githubDisconnect: "invoke",
+  githubRequest: "invoke",
+  githubSyncState: "invoke",
   webState: "invoke",
   webDownload: "invoke",
   webCancel: "invoke",

@@ -39,6 +39,13 @@ vi.mock("electron", () => ({
 
 const KNOWN_WINDOW = 7;
 const NOTE_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const CONNECT = {
+  owner: "octo",
+  name: "notes",
+  branch: null,
+  token: "github_pat_" + "A".repeat(40),
+  remember: true,
+};
 
 /** Every effect a handler can have; a refused call must leave all of them untouched. */
 function rig() {
@@ -71,6 +78,12 @@ function rig() {
     download: spy("update.download", Promise.resolve()),
     state: () => ({ state: "idle" }),
   };
+  const github = {
+    status: spy("github.status", Promise.resolve({ target: null })),
+    connect: spy("github.connect", Promise.resolve({ ok: false, error: {} })),
+    disconnect: spy("github.disconnect", Promise.resolve()),
+    request: spy("github.request", Promise.resolve({ ok: true, value: null })),
+  };
   const webLayer = {
     state: spy("web.state", {
       state: "idle",
@@ -95,8 +108,27 @@ function rig() {
     windows: new Map([[KNOWN_WINDOW, {} as never]]),
     webVersion: () => "1.0.0",
     updater: updater as never,
+    aiKeys: {
+      has: spy("ai.has", false),
+      set: spy("ai.set", undefined),
+      remove: spy("ai.remove", undefined),
+      read: spy("ai.read", null),
+    },
+    aiFetch: () => Promise.reject(new Error("no network in tests")),
+    aiAgy: {
+      attach: () => ({
+        run: () => undefined,
+        abort: () => undefined,
+        closeOwner: () => undefined,
+        active: () => 0,
+      }),
+      status: () => ({ enabled: false, available: false, name: null }),
+      choose: () => Promise.resolve({ enabled: false, available: false, name: null }),
+    },
     webLayer: webLayer as never,
     filesReady: spy("filesReady", undefined),
+    github: github as never,
+    syncState: { call: spy("syncState.call", Promise.resolve(null)) } as never,
     dialogs: {
       ready: (w: number) => calls.push(`dialogs.ready ${w}`),
       answer: (w: number, id: number, index: number) => {
@@ -110,7 +142,13 @@ function rig() {
 
 interface FakeEvent {
   senderFrame: { url: string } | null;
-  sender: { id: number; mainFrame: unknown; send: (channel: string, payload: unknown) => void };
+  sender: {
+    id: number;
+    mainFrame: unknown;
+    send: (channel: string, payload: unknown) => void;
+    once: () => void;
+    on: () => void;
+  };
   returnValue?: unknown;
   sent: { channel: string; payload: unknown }[];
 }
@@ -126,6 +164,8 @@ function event(
       id: opts.windowId ?? KNOWN_WINDOW,
       mainFrame: top,
       send: (channel, payload) => sent.push({ channel, payload }),
+      once: () => undefined,
+      on: () => undefined,
     },
     sent,
   };
@@ -169,6 +209,15 @@ function documented(name: string): Map<string, string> {
 const kindOf = new Map<string, string>(
   (Object.keys(CHANNELS) as (keyof typeof CHANNELS)[]).map((k) => [CHANNELS[k], CHANNEL_KINDS[k]]),
 );
+
+const AI_REQ = {
+  id: 1,
+  providerId: "p",
+  method: "POST",
+  url: "https://api.example.com/v1/x",
+  headers: {},
+  body: null,
+};
 
 /** Bad argument lists per registered channel. Every registered channel must have at least one. */
 const MALFORMED: Record<string, unknown[][]> = {
@@ -228,6 +277,95 @@ const MALFORMED: Record<string, unknown[][]> = {
   [CHANNELS.updateCheck]: [[1]],
   [CHANNELS.updateDownload]: [["https://example.com/"]],
   [CHANNELS.updateInstall]: [[1]],
+  [CHANNELS.aiKeysHas]: [[], [1], ["Bad Id"], ["a", "b"]],
+  [CHANNELS.aiKeysSet]: [[], ["a"], ["a", ""], ["a", "has space"], [1, "k"], ["a", "k", "x"]],
+  [CHANNELS.aiKeysRemove]: [[], ["../x"], ["a", "b"]],
+  [CHANNELS.aiDeclare]: [
+    [],
+    ["https://api.example.com"],
+    [[1]],
+    [["https://api.example.com/v1"]],
+    [["http://example.com"]],
+    [["https://api.example.com"], "extra"],
+  ],
+  [CHANNELS.aiConfigure]: [
+    [],
+    ["a"],
+    ["a", "ftp://x"],
+    ["a", "http://example.com"],
+    ["a", "https://u:p@x.com"],
+  ],
+  [CHANNELS.aiRequest]: [
+    [],
+    [null],
+    [{ id: 1 }],
+    [{ ...AI_REQ, method: "PUT" }],
+    [{ ...AI_REQ, id: 0 }],
+    [AI_REQ, "extra"],
+  ],
+  [CHANNELS.aiAbort]: [[], ["1"], [0], [1.5], [1, 2]],
+  [CHANNELS.aiAgyStatus]: [[1]],
+  [CHANNELS.aiAgyChoose]: [["C:/agy.exe"]],
+  [CHANNELS.aiAgyRun]: [
+    [],
+    [null],
+    [{ id: 1 }],
+    [{ id: 0, prompt: "x" }],
+    [{ id: 1, prompt: "" }],
+    [{ id: 1, prompt: 5 }],
+    [{ id: 1, prompt: "x", path: "C:/evil.exe" }],
+    [{ id: 1, prompt: "x", args: ["--x"] }],
+    [{ id: 1, prompt: "x" }, "extra"],
+  ],
+  [CHANNELS.aiAgyAbort]: [[], ["1"], [0], [1, 2]],
+  [CHANNELS.githubStatus]: [[1]],
+  [CHANNELS.githubDisconnect]: [["vault"]],
+  [CHANNELS.githubConnect]: [
+    [],
+    [null],
+    [{ ...CONNECT, extra: 1 }],
+    [{ ...CONNECT, owner: "a/b" }],
+    [{ ...CONNECT, owner: "-bad" }],
+    [{ ...CONNECT, name: ".." }],
+    [{ ...CONNECT, name: "a/b" }],
+    [{ ...CONNECT, branch: "../main" }],
+    [{ ...CONNECT, branch: "a..b" }],
+    [{ ...CONNECT, token: "" }],
+    [{ ...CONNECT, token: 42 }],
+    [{ ...CONNECT, token: "x".repeat(513) }],
+    [{ ...CONNECT, remember: "yes" }],
+    [CONNECT, "extra"],
+  ],
+  [CHANNELS.githubRequest]: [
+    [],
+    [null],
+    ["getRepo"],
+    [{ op: "fetch", args: [] }],
+    [{ op: "getRepo", args: [], url: "https://api.github.com/user" }],
+    [{ op: "getRepo", args: [], headers: { Authorization: "x" } }],
+    [{ op: "constructor", args: [] }],
+    [{ op: "toString", args: [] }],
+    [{ op: "getRepo", args: {} }],
+    [{ op: "getRepo" }],
+    [{ op: "getRepo", args: [] }, "extra"],
+  ],
+  [CHANNELS.githubSyncState]: [
+    [],
+    [null],
+    ["load"],
+    [{ op: "load", arg: 1 }],
+    [{ op: "nope" }],
+    [{ op: "constructor" }],
+    [{ op: "save", arg: { v: 2 } }],
+    [{ op: "save", arg: "x" }],
+    [{ op: "loadBaseIndex", arg: "../../x" }],
+    [{ op: "saveBaseIndex", arg: { commit: "abc", entries: [] } }],
+    [{ op: "saveBaseIndex", arg: { commit: "a".repeat(40), entries: ["x"] } }],
+    [{ op: "getBlobIds", arg: "k" }],
+    [{ op: "putBlobIds", arg: [{ key: "k", sha: "zz" }] }],
+    [{ op: "load", path: "x" }],
+    [{ op: "load" }, "extra"],
+  ],
   [CHANNELS.webState]: [[1]],
   [CHANNELS.webDownload]: [["https://example.com/"]],
   [CHANNELS.webCancel]: [[1]],
@@ -264,6 +402,22 @@ const VALID: Record<string, unknown[]> = {
   [CHANNELS.filesReady]: [],
   [CHANNELS.updateCheck]: [],
   [CHANNELS.updateDownload]: [],
+  [CHANNELS.aiKeysHas]: ["p"],
+  [CHANNELS.aiKeysSet]: ["p", "sk-test-1234567890"],
+  [CHANNELS.aiKeysRemove]: ["p"],
+  [CHANNELS.aiDeclare]: [["https://api.example.com"]],
+  [CHANNELS.aiConfigure]: ["p", "https://api.example.com"],
+  [CHANNELS.aiRequest]: [AI_REQ],
+  [CHANNELS.aiAbort]: [1],
+  [CHANNELS.aiAgyStatus]: [],
+  [CHANNELS.aiAgyChoose]: [],
+  [CHANNELS.aiAgyRun]: [{ id: 1, prompt: "hello" }],
+  [CHANNELS.aiAgyAbort]: [1],
+  [CHANNELS.githubStatus]: [],
+  [CHANNELS.githubDisconnect]: [],
+  [CHANNELS.githubConnect]: [CONNECT],
+  [CHANNELS.githubRequest]: [{ op: "getHead", args: ["main"] }],
+  [CHANNELS.githubSyncState]: [{ op: "load" }],
   [CHANNELS.webState]: [],
   [CHANNELS.webDownload]: [],
   [CHANNELS.webCancel]: [],
@@ -380,6 +534,9 @@ describe("IPC argument validation", () => {
       } else if (h.invoke.has(channel)) {
         expect(res.ok, label).toBe(false);
         if (!res.ok) expect(res.error, label).toMatch(/^invalid-argument:/);
+      } else if (channel === CHANNELS.aiRequest || channel === CHANNELS.aiAgyRun) {
+        // A bad envelope is dropped, or answered with an error event for its id; never forwarded.
+        for (const m of e.sent) expect(m.payload, label).toMatchObject({ t: "error" });
       } else if (channel === CHANNELS.scReq) {
         // A bad envelope is answered on the frame channel with a bad-request error, never forwarded.
         expect(e.sent, label).toHaveLength(1);
@@ -394,6 +551,11 @@ describe("IPC argument validation", () => {
   });
 
   it.each(Object.entries(VALID))("%s accepts well-formed arguments", async (channel, args) => {
+    // The page declares its origins at startup; a key is bound to the base origin known when it is set.
+    if (channel === CHANNELS.aiConfigure || channel === CHANNELS.aiKeysSet)
+      await call(CHANNELS.aiDeclare, event(), [["https://api.example.com"]]);
+    if (channel === CHANNELS.aiKeysSet)
+      await call(CHANNELS.aiConfigure, event(), ["p", "https://api.example.com/v1"]);
     const e = event();
     const res = await call(channel, e, args);
     expect(res.ok, channel).toBe(true);

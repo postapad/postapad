@@ -7,6 +7,7 @@ import {
   nativeImage,
   nativeTheme,
   protocol,
+  safeStorage,
   screen,
   session,
   shell,
@@ -24,8 +25,15 @@ import { sidecarBinaryPath } from "./sidecar/binary";
 import { minimalEnv } from "./sidecar/host";
 import { registerIpc } from "./ipc";
 import { createPageDialogs, type Question } from "./page-dialogs";
+import { createKeyRegistry } from "./ai/keys";
+import { agyProviderEnabled, createAgyService } from "./ai/agy-service";
 import { createUpdater, DEFAULT_FEED_URL } from "./update/checker";
 import { createLogger } from "./log";
+import { createGithubGateway, githubRestTransport } from "./github/gateway";
+import { loopbackApiOrigin, withDevOrigin } from "./github/dev-origin";
+import { createGitTokenStore } from "./github/token-store";
+import { readJsonFile, removeFiles, writeJsonDurable } from "./github/atomic-write";
+import { createGitSyncStateService } from "./github/state-store";
 import {
   decideWindowOpen,
   isDownloadAllowed,
@@ -151,8 +159,30 @@ function start(): void {
     return res.response;
   };
   const binary = sidecarBinary();
+  const gitTokens = createGitTokenStore({
+    safe: safeStorage,
+    read: () => readJson(join(userData, "git-auth.json")),
+    write: (value) => writeJsonAtomic(join(userData, "git-auth.json"), value),
+  });
+  const gitStateFile = (id: string, part: "state" | "base"): string =>
+    join(userData, "git-state", part === "base" ? `${id}.base.json` : `${id}.json`);
+  const gitState = createGitSyncStateService({
+    files: {
+      read: (id, part) => readJsonFile(gitStateFile(id, part)),
+      write: (id, part, value) => writeJsonDurable(gitStateFile(id, part), value),
+      remove: async (id) => {
+        await removeFiles(gitStateFile(id, "state"), gitStateFile(id, "base"));
+      },
+    },
+    currentVaultId: async () => (await boundary.vault.current())?.id ?? null,
+  });
   const boundary = createBoundary({
     log,
+    // Forgetting a vault also drops the GitHub token and the sync state stored for it.
+    onVaultForgotten: (vaultId) => {
+      gitTokens.forget(vaultId);
+      void gitState.forget(vaultId).catch(() => undefined);
+    },
     vaultsFile: join(userData, "vaults.json"),
     documentsDir: app.getPath("documents"),
     forbidden: forbiddenContext(userData),
@@ -445,6 +475,28 @@ function start(): void {
       log,
       boundary,
       windows,
+      aiKeys: createKeyRegistry({
+        file: join(userData, "ai-keys.json"),
+        crypto: {
+          available: () => safeStorage.isEncryptionAvailable(),
+          encrypt: (plain) => safeStorage.encryptString(plain),
+          decrypt: (data) => safeStorage.decryptString(data),
+        },
+      }),
+      aiFetch: (url, init) => fetch(url, init),
+      aiAgy: createAgyService({
+        enabled: agyProviderEnabled(app.isPackaged, process.env),
+        file: join(userData, "ai-agy.json"),
+        log,
+        pick: async (windowId) => {
+          const parent = parentOf(windowId);
+          const options = { properties: ["openFile" as const] };
+          const res = parent
+            ? await dialog.showOpenDialog(parent, options)
+            : await dialog.showOpenDialog(options);
+          return res.canceled ? null : (res.filePaths[0] ?? null);
+        },
+      }),
       // The embedded version comes from its release.json, like every stored layer's.
       webVersion: () => webLayer.current().version,
       updater: createUpdater({
@@ -493,6 +545,21 @@ function start(): void {
         readyWindows.add(id);
         flushFiles();
       },
+      syncState: gitState,
+      github: createGithubGateway({
+        store: gitTokens,
+        currentVaultId: async () => (await boundary.vault.current())?.id ?? null,
+        // Main's own fetch (not the page session): only `https://api.github.com`, through the pinned fetch. An
+        // unpackaged app may send those requests to a loopback test server (POSTAPAD_GITHUB_API).
+        fetch: withDevOrigin(
+          (url, init) => fetch(url, init),
+          app.isPackaged ? null : loopbackApiOrigin(process.env.POSTAPAD_GITHUB_API),
+        ),
+        canRemember: () => safeStorage.isEncryptionAvailable(),
+        transportFor: githubRestTransport,
+        log,
+        now: () => Date.now(),
+      }),
       dialogs: pageDialogs,
     });
 

@@ -9,6 +9,7 @@ import {
   SETTINGS_KEY,
   joinSettings,
   mergeRaw,
+  normalizeAiSettings,
   normalizeSettings,
   parseRaw,
   splitSettings,
@@ -70,10 +71,19 @@ function publish(next: Settings): void {
   if (changed) listeners.forEach((fn) => fn(current));
 }
 
+/** A stored AI block with fields outside the schema (key-shaped extras of an older build) is rewritten once, on load. */
+function scrubStoredAi(): void {
+  const raw = readRawAll(storage());
+  if (!Object.hasOwn(raw, "ai")) return;
+  if (JSON.stringify(normalizeAiSettings(raw.ai)) === JSON.stringify(raw.ai)) return;
+  setSettings({ ai: raw.ai }); // setSettings rebuilds the block from its known fields before writing
+}
+
 function ensureLoaded(): void {
   if (loaded) return;
   loaded = true;
   current = read();
+  scrubStoredAi();
   try {
     optionalGlobal.addEventListener?.("storage", (e: Event) => {
       const key = (e as StorageEvent).key;
@@ -103,8 +113,12 @@ export function subscribeSettings(fn: Listener): () => void {
 }
 
 /** Merge a patch into the stored object (unknown keys kept; null deletes a key). Memory-only if storage throws. */
-export function setSettings(patch: Partial<Record<string, unknown>>): Settings {
+export function setSettings(input: Partial<Record<string, unknown>>): Settings {
   ensureLoaded();
+  // The AI block is rebuilt from its known fields, so a key-shaped extra on a provider is never written to storage.
+  const patch = Object.hasOwn(input, "ai")
+    ? { ...input, ai: normalizeAiSettings(input.ai) }
+    : input;
   const ls = storage();
   const before = readRawAll(ls);
   const write = (key: string, p: Partial<Record<string, unknown>>): void => {

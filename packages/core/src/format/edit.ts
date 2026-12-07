@@ -75,6 +75,7 @@ export function formatMetadataValue<K extends NoteKey>(
   const v: unknown = value;
   switch (key) {
     case "id":
+    case "ai-chat":
       if (!isUlid(v)) bad(key, "not a ULID");
       return v;
     case "created":

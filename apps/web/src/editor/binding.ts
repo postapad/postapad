@@ -102,6 +102,10 @@ const initial: BindingStatus = {
 let status: BindingStatus = initial;
 const listeners = new Set<() => void>();
 export const getBindingStatus = (): BindingStatus => status;
+/** Notes the user typed into in this window since `clearUserEdited` (a pull from git or a save in another window does not count). */
+const userEdited = new Set<string>();
+export const hasUserEdited = (id: string): boolean => userEdited.has(id.toUpperCase());
+export const clearUserEdited = (id: string): void => void userEdited.delete(id.toUpperCase());
 /** The binding of the main editor pane (the "Take over editing" command and banner act on it). */
 let primaryTakeOver: (() => Promise<void>) | null = null;
 export const takeOverShown = (): Promise<void> => primaryTakeOver?.() ?? Promise.resolve();
@@ -551,7 +555,9 @@ export class NoteBinding {
     const req = takeReveal(id);
     if (!req) return;
     const view = this.editor.getLineView();
-    this.editor.setSelection(lineOffset(view, splitForEditor(view).prefix.length, req.line));
+    const prefix = splitForEditor(view).prefix.length;
+    if (req.range) this.editor.setSelection(prefix + req.range.from, prefix + req.range.to);
+    else this.editor.setSelection(lineOffset(view, prefix, req.line));
     this.editor.focus();
   }
 
@@ -701,6 +707,7 @@ export class NoteBinding {
     if (this.applying || id === null || this.disposed) return;
     const k = this.known.get(id);
     if (!k) return;
+    userEdited.add(id.toUpperCase());
     // What will be written: the stored metadata of the base version + the editor body.
     const body = this.editorBody(value);
     this.parts.set(id, { prefix: k.prefix, body });

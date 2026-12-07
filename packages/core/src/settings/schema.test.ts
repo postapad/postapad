@@ -53,6 +53,20 @@ describe("schema", () => {
     expect(normalizeSettings({ sidebarVisible: false }).sidebarVisible).toBe(false);
     expect(normalizeSettings({ sidebarVisible: "no" }).sidebarVisible).toBe(true);
   });
+  it("AI panel position, dock and width are validated per field", () => {
+    expect(DEFAULT_SETTINGS.aiPanelPosition).toBe("bottom");
+    expect(normalizeSettings({ aiPanelPosition: "right" }).aiPanelPosition).toBe("right");
+    expect(normalizeSettings({ aiPanelPosition: "window" }).aiPanelPosition).toBe("window");
+    expect(normalizeSettings({ aiPanelPosition: "left" }).aiPanelPosition).toBe("bottom");
+    expect(normalizeSettings({ aiPanelDock: "right" }).aiPanelDock).toBe("right");
+    expect(normalizeSettings({ aiPanelDock: "window" }).aiPanelDock).toBe("bottom");
+    expect(DEFAULT_SETTINGS.aiPanelTab).toBe("tasks");
+    expect(normalizeSettings({ aiPanelTab: "chat" }).aiPanelTab).toBe("chat");
+    expect(normalizeSettings({ aiPanelTab: "other" }).aiPanelTab).toBe("tasks");
+    expect(normalizeSettings({ aiPanelWidth: 9999 }).aiPanelWidth).toBe(720);
+    expect(normalizeSettings({ aiPanelWidth: 10 }).aiPanelWidth).toBe(280);
+    expect(normalizeSettings({ aiPanelWidth: "400" }).aiPanelWidth).toBe(380);
+  });
   it("resolveStamps defaults to on and is validated", () => {
     expect(DEFAULT_SETTINGS.resolveStamps).toBe(true);
     expect(normalizeSettings({ resolveStamps: false }).resolveStamps).toBe(false);

@@ -66,10 +66,16 @@ for (const mode of ["formatted", "full"] as const) {
     await page.getByTestId(`mode-${mode}`).click();
     await setValue(page, "# Beta\nfirst line\nsecond line\n");
     const line = content(page).locator(".cm-line").filter({ hasText: "first line" });
-    const box = (await line.boundingBox())!;
-    await row(page, "Alpha").dragTo(line, {
-      targetPosition: { x: box.width - 4, y: box.height / 2 },
+    // Just right of the line's last character, measured from the text itself (not from the far edge of the line box,
+    // which is padding or a scroll gutter in some layouts).
+    const at = await line.evaluate((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const text = r.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { x: Math.min(text.right - box.left + 8, box.width - 2), y: box.height / 2 };
     });
+    await row(page, "Alpha").dragTo(line, { targetPosition: at });
     await expect
       .poll(() => value(page))
       .toBe(`# Beta\nfirst line[[${alpha}|Alpha]]\nsecond line\n`);

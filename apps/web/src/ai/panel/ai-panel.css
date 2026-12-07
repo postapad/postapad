@@ -1,0 +1,312 @@
+/* AI panel: under the editor, in the right column or in its own window. Colours and spacing from design tokens only.
+   The header stays put; only the job list scrolls. */
+.ai-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+.ai-panel--bottom {
+  max-height: 40%;
+  border-top: 1px solid var(--border);
+  /* Phones: keep the last card clear of the home indicator. */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.ai-panel--right,
+.ai-panel--window {
+  flex: 1 1 auto;
+}
+.ai-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.ai-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.ai-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.ai-count {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.ai-spacer {
+  flex: 1;
+}
+.ai-disclosure,
+.ai-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.ai-list {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ai-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.ai-card[data-unseen="true"] {
+  border-color: var(--accent);
+}
+.ai-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ai-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
+.ai-status {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.ai-status[data-state="running"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.ai-status[data-state="error"] {
+  color: var(--danger-text);
+  border-color: var(--danger-text);
+}
+.ai-new {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--accent);
+}
+.ai-card-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.ai-error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
+}
+.ai-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-md);
+  line-height: var(--lh-normal);
+  user-select: text;
+}
+.ai-text--muted {
+  color: var(--text-muted);
+}
+.ai-details > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.ai-sent {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2);
+  max-height: 200px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.ai-card-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.ai-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: min(420px, 90vw);
+}
+.ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--fs-md);
+}
+.ai-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-md);
+}
+
+/* Suggestion part of a job card (accept / reject). */
+.ai-sugg {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.ai-sugg-line,
+.ai-sugg-decision {
+  margin: 0 0 4px;
+}
+.ai-sugg-decision {
+  color: var(--text-muted);
+}
+.ai-sugg-items {
+  margin: 0 0 4px;
+  padding-inline-start: 1.2em;
+}
+
+/* Card buttons sit in a fieldset so the panel window can turn them all off while the main window is away. */
+.ai-card-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* "Move to" menu: fixed to the window so the panel's own scrolling never cuts it off (placed by MovePanelMenu). */
+.ai-move {
+  flex: none;
+}
+.ai-move-menu {
+  position: fixed;
+  top: auto;
+  left: auto;
+  min-width: 200px;
+}
+.ai-move-menu .menu-item {
+  white-space: nowrap;
+}
+
+/* Right column: the panel is the last block of the right dock (it stacks under Properties, Outline and Backlinks).
+   While it is there the dock takes the panel's remembered width (--dock-w, set by AiSideColumn); the splitter is
+   a thin strip on the dock's left edge. */
+.right-dock:has(> .ai-side) {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--dock-w, 380px);
+}
+.ai-splitter {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.ai-splitter:hover,
+.ai-splitter:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+.ai-side {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+.right-dock > :not(.ai-splitter):not(.ai-side) ~ .ai-side {
+  border-top: 1px solid var(--border);
+}
+:root[data-style="cubical"] .ai-splitter:hover,
+:root[data-style="cubical"] .ai-splitter:focus-visible {
+  background: var(--border-strong);
+}
+
+/* The panel's own window: the title bar (windows.css .win-bar, a drag region) above the job list. */
+.ai-window {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, Canvas);
+  color: var(--text, CanvasText);
+}
+.ai-window .win-bar .ai-count {
+  flex: none;
+}
+.ai-window .win-title {
+  flex: 0 1 auto;
+}
+.ai-window .win-actions {
+  margin-left: auto;
+}
+.ai-window .win-status {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--border);
+}
+/* Korean breaks between any two syllables: app chrome keeps words whole (job text is left alone). */
+:lang(ko)
+  :is(
+    .ai-head,
+    .ai-window .win-bar,
+    .ai-move-menu,
+    .ai-card-actions,
+    .ai-disclosure,
+    .ai-empty,
+    .win-status
+  ) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* The offline badge belongs to the main window; in the panel window it would sit over the job list. */
+body:has(.ai-window) .offline-badge {
+  display: none;
+}
+
+/* Notices about the input or the answer (part sent, cut at the length limit), with their actions. */
+.ai-notice,
+.ai-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--fs-sm);
+}
+.ai-notice {
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--text);
+}
+.ai-notice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

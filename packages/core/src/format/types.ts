@@ -75,6 +75,8 @@ export interface KnownMetadata {
   readonly pinned?: boolean;
   readonly archived?: boolean;
   readonly source?: string;
+  /** The AI chat this note was saved from (§3.3); compare with `sameUlid`. */
+  readonly "ai-chat"?: Ulid;
   readonly postapad?: number;
 }
 

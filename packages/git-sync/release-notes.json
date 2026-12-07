@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-06",
+    "en": "New package for keeping a vault in a GitHub repository: the interfaces of the sync engine (repository transport, sign-in provider, sync state, push plan, merge result and sync report). No sync yet.",
+    "ko": "보관함을 GitHub 저장소에 보관하기 위한 새 패키지입니다. 동기화 엔진의 인터페이스(저장소 전송, 로그인 제공자, 동기화 상태, 푸시 계획, 병합 결과, 동기화 보고서)를 정의합니다. 아직 동기화 기능은 없습니다."
+  }
+]

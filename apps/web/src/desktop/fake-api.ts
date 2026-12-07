@@ -8,12 +8,12 @@ import {
   type VaultRef,
   type WebLayerState,
 } from "@postapad/core";
-import type { DesktopApi } from "../platform";
+import type { DesktopAi, DesktopApi } from "../platform";
 
 type Frame = SidecarFrame | HostFrame;
 
 export interface FakeDesktop {
-  api: DesktopApi;
+  api: DesktopApi & { readonly ai: DesktopAi };
   requests: BackendRequest[];
   cancelled: number[];
   closed: number;
@@ -40,10 +40,35 @@ export const IDLE_WEB_STATE: WebLayerState = {
   running: { id: null, version: "1.0.0", source: "embedded" },
 };
 
-/** `webLayer: false` stands in for a shell older than the web-layer group. */
+/** A shell of API 4 or 5: the bridge has no `ai` and no `github`. */
+export interface FakeDesktopV4 extends Omit<FakeDesktop, "api"> {
+  api: Omit<DesktopApi, "ai" | "github">;
+}
+
+/**
+ * `webLayer: false` stands in for a shell older than the web-layer group; `shellApi: 4 | 5` for one older than the AI
+ * bridge (no `ai` or `github` member).
+ */
+export function fakeDesktop(opts: {
+  current?: VaultRef | null;
+  webLayer?: boolean;
+  dialogs?: boolean;
+  shellApi: 4 | 5;
+}): FakeDesktopV4;
+export function fakeDesktop(opts?: {
+  current?: VaultRef | null;
+  webLayer?: boolean;
+  dialogs?: boolean;
+  shellApi?: number;
+}): FakeDesktop;
 export function fakeDesktop(
-  opts: { current?: VaultRef | null; webLayer?: boolean; dialogs?: boolean } = {},
-): FakeDesktop {
+  opts: {
+    current?: VaultRef | null;
+    webLayer?: boolean;
+    dialogs?: boolean;
+    shellApi?: number;
+  } = {},
+): FakeDesktop | FakeDesktopV4 {
   const askListeners = new Set<(q: ShellQuestion) => void>();
   const listeners = new Set<(f: Frame) => void>();
   const stateListeners = new Set<(s: WebLayerState) => void>();
@@ -72,7 +97,7 @@ export function fakeDesktop(
     autoReply: (reply) => {
       auto = reply;
     },
-    api: undefined as unknown as DesktopApi,
+    api: undefined as unknown as FakeDesktop["api"],
   };
   let auto: ((req: BackendRequest) => unknown) | null = null;
   const hello = {
@@ -146,6 +171,25 @@ export function fakeDesktop(
       focus: () => Promise.resolve(),
       setTitleBarColor: () => Promise.resolve(),
     },
+    ai: {
+      keys: {
+        has: () => Promise.resolve(false),
+        set: () => Promise.resolve(),
+        remove: () => Promise.resolve(),
+      },
+      declare: () => Promise.resolve(),
+      configure: () => Promise.resolve(),
+      request: () => undefined,
+      abort: () => undefined,
+      onEvent: () => () => undefined,
+      agy: {
+        status: () => Promise.resolve({ enabled: false, available: false, name: null }),
+        choose: () => Promise.resolve({ enabled: false, available: false, name: null }),
+        run: () => undefined,
+        abort: () => undefined,
+        onEvent: () => () => undefined,
+      },
+    },
     openExternal: () => Promise.resolve(true),
     saveFile: () => Promise.resolve("cancelled"),
     files: { onOpen: () => () => undefined },
@@ -154,6 +198,23 @@ export function fakeDesktop(
       download: () => Promise.resolve(),
       install: () => Promise.resolve(),
       onState: () => () => undefined,
+    },
+    github: {
+      status: () =>
+        Promise.resolve({
+          target: null,
+          state: "signed-out",
+          login: null,
+          expiresAt: null,
+          sessionOnly: false,
+          canRemember: true,
+        }),
+      connect: () =>
+        Promise.resolve({ ok: false, error: { code: "network", message: "Not available" } }),
+      disconnect: () => Promise.resolve(),
+      request: () =>
+        Promise.resolve({ ok: false, error: { code: "signed-out", message: "Not connected" } }),
+      syncState: (op) => Promise.resolve(op === "getBlobIds" ? {} : null),
     },
     ...(opts.webLayer === false ? {} : { webLayer }),
     ...(opts.dialogs === false
@@ -171,5 +232,11 @@ export function fakeDesktop(
           },
         }),
   };
+  if (opts.shellApi !== undefined && opts.shellApi < 6) {
+    const older: Record<string, unknown> = { ...fake.api, shellApi: opts.shellApi };
+    delete older.ai;
+    delete older.github;
+    fake.api = older as unknown as FakeDesktop["api"];
+  }
   return fake;
 }

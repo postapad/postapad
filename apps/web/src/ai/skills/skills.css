@@ -1,0 +1,49 @@
+.skills-dialog {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr;
+  gap: 0.75rem 1rem;
+  min-width: min(52rem, 90vw);
+}
+.skills-dialog > h2,
+.skills-dialog > .dialog-actions,
+.skills-dialog > .dialog-note {
+  grid-column: 1 / -1;
+}
+.skills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow: auto;
+  max-height: 60vh;
+}
+.skills-list button {
+  text-align: start;
+}
+.skills-list button[aria-current="true"] {
+  font-weight: 600;
+}
+.skills-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.skills-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.skills-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.skills-field textarea {
+  min-height: 14rem;
+  font-family: var(--font-mono, monospace);
+}
+.skills-tag {
+  font-size: 0.85em;
+  opacity: 0.7;
+}

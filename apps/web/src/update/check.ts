@@ -359,6 +359,14 @@ export async function applyUpdate(): Promise<void> {
   location.reload();
 }
 
+/**
+ * Runs every registered flush and waits for each to finish, with no time limit: for work that must not start
+ * before every pending save is stored (a sync). A flush that fails rejects.
+ */
+export async function flushAllCompletely(): Promise<void> {
+  await Promise.all([...flushers].map((f) => f()));
+}
+
 /** Runs every registered flush; one that fails or hangs does not hold up the others or the reload. */
 export function flushAll(): Promise<void> {
   const capped = [...flushers].map((f) =>

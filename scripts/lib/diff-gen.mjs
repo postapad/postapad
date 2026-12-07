@@ -283,6 +283,21 @@ function keyLines(r, key) {
       return [
         `source:${sp}${r.pick(["x.txt", "한글.md", '"a b.md"', "a: b", "", "~", "http://x/y#z"])}${eol}`,
       ];
+    case "ai-chat":
+      return [
+        `ai-chat:${sp}${r.weighted([
+          [ulid(r), 6],
+          [ulid(r).toLowerCase(), 2],
+          ["01234567890123456789012345", 1],
+          [`"${ulid(r)}"`, 1],
+          [`'${ulid(r)}'`, 1],
+          [ulid(r).slice(1), 1],
+          ["8" + ulid(r).slice(1), 1],
+          ["chat-42", 1],
+          [`[${ulid(r)}]`, 1],
+          ["", 1],
+        ])}${eol}`,
+      ];
     case "postapad":
       return [
         `postapad:${sp}${r.weighted([
@@ -317,6 +332,7 @@ const KNOWN_KEYS = [
   "pinned",
   "archived",
   "source",
+  "ai-chat",
   "postapad",
 ];
 
@@ -860,6 +876,10 @@ function opValue(r, key) {
       return r.pick([true, false, null, "yes", 1]);
     case "source":
       return r.pick(["x.txt", "한글: 1", "", null, "a\nb"]);
+    case "ai-chat":
+      return r.chance(0.7)
+        ? r.pick([ulid(r), ulid(r).toLowerCase(), "01234567890123456789012345"])
+        : r.pick(["chat-42", "", null, 3]);
     case "postapad":
       return r.pick([1, 2, 0, -1, null, "1"]);
     default:
