@@ -143,6 +143,8 @@ jobs:
       contents: read
     environment:
       name: web-release
+    outputs:
+      signed: ${{ steps.signed.outputs.signed }}
     steps:
       - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -163,6 +165,12 @@ jobs:
         env:
           WEB_SIGNING_KEY: ${{ secrets.WEB_SIGNING_KEY }}
         run: node scripts/sign-web.mjs site --out web-sig
+      # Job outputs of a successful job survive a re-run of only the deploy job: the deploy
+      # reads this to refuse an unsigned deploy when a signature was produced.
+      - id: signed
+        run: |
+          if [ -f web-sig/release.json.sig ]; then s=true; else s=false; fi
+          echo "signed=$s" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-sig-${{ github.run_attempt }}
@@ -180,6 +188,7 @@ jobs:
     uses: ./.github/workflows/_deploy-pwa.yml
     with:
       dist-digest: ${{ needs.web.outputs.dist-digest }}
+      signed: ${{ needs.sign-web.outputs.signed }}
     permissions:
       contents: read
       pages: write

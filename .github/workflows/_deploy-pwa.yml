@@ -7,6 +7,10 @@ on:
         description: Digest of the tested web-dist files.
         required: true
         type: string
+      signed:
+        description: "'true' when the sign-web job produced a signature (the deploy must then carry it)."
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -60,20 +64,28 @@ jobs:
         run: |
           actual=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
           test -n "$EXPECTED" && test "$actual" = "$EXPECTED"
-      # Present only when the sign-web job of this same attempt had a key; without it the site is deployed
-      # unsigned (a signature from an earlier attempt is never reused).
+      # The signature artifact is named per attempt of the sign-web job; artifacts belong to the run, so
+      # this finds the one from any attempt (a re-run of only this job still sees the earlier one).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: web-sig-${{ github.run_attempt }}
+          pattern: web-sig-*
           path: sig
       - name: Add the signature next to release.json
+        env:
+          SIGNED: ${{ inputs.signed }}
         run: |
-          if [ -f sig/release.json.sig ]; then
-            cp sig/release.json.sig site/release.json.sig
-          elif [ -f sig/web-sig-${{ github.run_attempt }}/release.json.sig ]; then
-            cp sig/web-sig-${{ github.run_attempt }}/release.json.sig site/release.json.sig
+          # The newest attempt wins (numeric sort on the directory suffix).
+          f=$(ls -d sig/web-sig-*/release.json.sig 2>/dev/null | sort -t- -k3 -n | tail -n 1 || true)
+          if [ -n "$f" ]; then
+            cp "$f" site/release.json.sig
+          elif [ "$SIGNED" = "true" ]; then
+            echo "::error::sign-web produced a signature but none was found; refusing to deploy unsigned."
+            exit 1
+          elif [ "$SIGNED" = "false" ]; then
+            echo "::notice::No web signing key configured: deploying unsigned."
           else
-            echo "::notice::No web signature: deploying unsigned."
+            echo "::error::Unknown signed state '$SIGNED'; refusing to deploy."
+            exit 1
           fi
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # Per-attempt artifact name: a re-run of only this job must not add a second

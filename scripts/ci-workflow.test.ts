@@ -503,12 +503,29 @@ describe("orchestrator graph", () => {
   it("copies the signature into the deployed site after the digest check", () => {
     const d = jobs(all["_deploy-pwa.yml"]!)["deploy"]!;
     const verify = d.search(/inputs\.dist-digest/);
-    const sig = d.search(/pattern: web-sig-\$\{\{ github\.run_attempt \}\}/);
-    const copy = d.search(/release\.json\.sig site\/release\.json\.sig/);
+    const sig = d.search(/pattern: web-sig-\*\n/);
+    const copy = d.search(/cp "\$f" site\/release\.json\.sig/);
     const upload = d.search(/upload-pages-artifact/);
     expect(sig).toBeGreaterThan(verify);
     expect(copy).toBeGreaterThan(sig);
     expect(upload).toBeGreaterThan(copy);
+  });
+
+  it("never deploys unsigned when sign-web signed, even in a later attempt", () => {
+    const ci = all["ci.yml"]!;
+    const sign = j["sign-web"]!;
+    const d = jobs(all["_deploy-pwa.yml"]!)["deploy"]!;
+    expect(sign).toMatch(/outputs:\n\s+signed: \$\{\{ steps\.signed\.outputs\.signed \}\}/);
+    expect(sign).toMatch(/\[ -f web-sig\/release\.json\.sig \]/);
+    expect(ci).toMatch(/signed: \$\{\{ needs\.sign-web\.outputs\.signed \}\}/);
+    // The signature is found from any attempt, not only the current one.
+    expect(d).not.toMatch(/pattern: web-sig-\$\{\{/);
+    expect(d).toMatch(/SIGNED: \$\{\{ inputs\.signed \}\}/);
+    // Signed but no file: fail. Unsigned is allowed only for an explicit "false".
+    expect(d).toMatch(/elif \[ "\$SIGNED" = "true" \]; then\n\s+echo "::error::[^\n]*\n\s+exit 1/);
+    expect(d).toMatch(/elif \[ "\$SIGNED" = "false" \]; then\n\s+echo "::notice::/);
+    expect(d).toMatch(/else\n\s+echo "::error::[^\n]*\n\s+exit 1/);
+    expect(d).toMatch(/name: github-pages-\$\{\{ github\.run_attempt \}\}/);
   });
 
   it("deploys exactly the tested web-dist, only if still the head of main", () => {
