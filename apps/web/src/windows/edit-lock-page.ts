@@ -24,7 +24,9 @@ export function editLocks(): EditLocks {
         .desktop?.window.focus()
         .catch(() => undefined);
     },
-    hasFocus: () => typeof document === "undefined" || document.hasFocus(),
+    // The demo has no other window to race: its locks are the page's own, so a frame that was never clicked still edits.
+    hasFocus: () =>
+      typeof document === "undefined" || import.meta.env.VITE_DEMO === "1" || document.hasFocus(),
     onFront: (fn) => {
       if (typeof window === "undefined" || typeof document === "undefined") return () => undefined;
       const onVisible = () => {

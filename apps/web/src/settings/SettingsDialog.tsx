@@ -508,9 +508,9 @@ export function SettingsDialog() {
               )}
             </section>
 
-            <AiSettingsSection />
+            {import.meta.env.VITE_DEMO !== "1" && <AiSettingsSection />}
 
-            <GitBackupSection />
+            {import.meta.env.VITE_DEMO !== "1" && <GitBackupSection />}
 
             {getPlatform().desktop && (
               <section aria-labelledby="settings-updates">

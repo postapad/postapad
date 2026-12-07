@@ -58,6 +58,7 @@ export default tseslint.config(
   {
     ignores: [
       "**/dist/**",
+      "**/dist-demo/**",
       "**/release/**",
       "**/coverage/**",
       "**/node_modules/**",

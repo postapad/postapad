@@ -30,6 +30,9 @@ export function setBackendHooks(next: BackendHooks): void {
 }
 
 export async function createBackend(): Promise<StorageBackend> {
+  // The demo build keeps its notes in memory, filled with sample notes (dropped from a normal build).
+  if (import.meta.env.VITE_DEMO === "1")
+    return (await import("../demo/backend")).createDemoBackend();
   const desktop = getPlatform().desktop;
   if (desktop) {
     // The desktop app keeps notes in the vault folder, through the storage engine of the shell. When the vault cannot

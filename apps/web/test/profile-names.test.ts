@@ -28,6 +28,7 @@ const DEVICE_WIDE = new Set([
   "postapad-", // generic database-name prefix check
   "postapad:git-token:v1:", // AES-GCM additional data of the wrapped git token (not a store name)
   "postapad", // message namespace tag
+  "postapad-demo", // message type of the demo build's bridge to the page around it
 ]);
 
 function sources(dir: string, out: string[] = []): string[] {
@@ -51,7 +52,9 @@ describe("profile store names", () => {
     const stray: string[] = [];
     for (const file of sources(SRC)) {
       const rel = relative(SRC, file).split(String.fromCharCode(92)).join("/");
-      if (rel.startsWith("profiles/") || rel.startsWith("desktop/")) continue;
+      // The demo seeds the default profile's own names before the app loads (seed.test.ts checks them against core).
+      if (rel.startsWith("profiles/") || rel.startsWith("desktop/") || rel === "demo/seed.ts")
+        continue;
       const text = stripComments(readFileSync(file, "utf8"));
       for (const m of text.matchAll(/(["'`])(postapad[^"'`\n]*)\1/g)) {
         const value = m[2]!.replace(/\$\{[^}]*\}.*$/, "");

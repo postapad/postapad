@@ -1,13 +1,15 @@
 {
   "name": "@postapad/web",
-  "version": "0.115.0",
+  "version": "0.116.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.json",
     "build": "vite build",
+    "build:demo": "node scripts/build-demo.mjs",
     "test:e2e": "playwright test",
+    "test:e2e:demo": "playwright test -c playwright.demo.config.ts",
     "i18n:check": "node scripts/i18n-extract.mjs --check"
   },
   "dependencies": {

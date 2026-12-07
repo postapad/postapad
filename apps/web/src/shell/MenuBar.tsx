@@ -271,7 +271,7 @@ export function MenuBar() {
       <UpdateBadge />
       <CalendarButton />
       <BoardButton />
-      {!getPlatform().desktop && <ProfileChip />}
+      {!getPlatform().desktop && import.meta.env.VITE_DEMO !== "1" && <ProfileChip />}
     </div>
   );
 }

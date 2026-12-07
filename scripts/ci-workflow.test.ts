@@ -203,6 +203,12 @@ describe("step order", () => {
     expect(verify).toBeGreaterThan(dl);
     expect(smoke).toBeGreaterThan(verify);
     expect(contrast).toBeGreaterThan(smoke);
+    // The demo build is made and tested right after the smoke run, from its own script (never `npm run build`).
+    const demoBuild = order(b, /scripts\/build-demo\.mjs/);
+    const demoE2e = order(b, /playwright\.demo\.config/);
+    expect(demoBuild).toBeGreaterThan(smoke);
+    expect(demoE2e).toBeGreaterThan(demoBuild);
+    expect(contrast).toBeGreaterThan(demoE2e);
     expect(b).not.toMatch(/npm run build|vite build|contrast:check/);
   });
 

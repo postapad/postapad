@@ -111,9 +111,10 @@ export function buildTime(cwd: string, commit = "HEAD"): string {
 
 /**
  * Build-time PWA assets: manifest.webmanifest, the <link> tags, and /sw.js with the precache list and a cache name
- * derived from the content hash of everything it precaches ("postapad-<hash>"). Production builds only.
+ * derived from the content hash of everything it precaches ("postapad-<hash>"). Production builds only. The demo build
+ * (`demo`) emits none of it: no manifest, no service worker, no release files; only the build meta and the icons.
  */
-export function pwaPlugin(base: string): Plugin {
+export function pwaPlugin(base: string, demo = false): Plugin {
   const publicDir = join(here, "public");
   const version = (
     JSON.parse(readFileSync(join(here, "package.json"), "utf8")) as { version: string }
@@ -136,11 +137,15 @@ export function pwaPlugin(base: string): Plugin {
         { tag: "meta", attrs: { name: "postapad-version", content: version }, injectTo: "head" },
         { tag: "meta", attrs: { name: "postapad-commit", content: commit }, injectTo: "head" },
         { tag: "meta", attrs: { name: "postapad-built", content: built }, injectTo: "head" },
-        {
-          tag: "link",
-          attrs: { rel: "manifest", href: `${base}manifest.webmanifest` },
-          injectTo: "head",
-        },
+        ...(demo
+          ? []
+          : [
+              {
+                tag: "link",
+                attrs: { rel: "manifest", href: `${base}manifest.webmanifest` },
+                injectTo: "head" as const,
+              },
+            ]),
         {
           tag: "link",
           attrs: { rel: "icon", type: "image/svg+xml", href: `${base}icons/icon.svg` },
@@ -156,6 +161,7 @@ export function pwaPlugin(base: string): Plugin {
     generateBundle: {
       order: "post",
       handler(_options, bundle) {
+        if (demo) return;
         const entries = new Map<string, string>(); // url -> content hash (service worker precache + cache name)
         const files: Record<string, { sha256: string; size: number }> = {}; // release.json `files`, final bytes
         const bytes = (body: string | Uint8Array) =>

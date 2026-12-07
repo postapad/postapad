@@ -8,5 +8,5 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "vite-plugin-csp.ts", "csp.ts", "e2e"]
+  "include": ["src", "vite-plugin-csp.ts", "csp.ts", "csp-demo.ts", "e2e", "e2e-demo"]
 }

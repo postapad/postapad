@@ -1,5 +1,7 @@
 // Import order matters: tokens and base styles first, then the appearance module (sets <html data-*> before the
 // first render), then the app. theme-boot.js has already set the attributes before the bundle runs (no flash).
+// The demo build first replaces the browser stores of the page (no-op in a normal build).
+import "./demo/boot";
 import "./styles/fonts/pretendard.css";
 import "./styles/tokens.css";
 import "./styles/tokens-note.css";
@@ -87,8 +89,8 @@ const platform = getPlatform();
 // is off) until the page loads again. Declared here, before anything can make a request.
 if (platform.desktop?.ai)
   void declareDesktopAiOrigins(platform.desktop.ai, getSettings().ai, platform.desktop.shellApi);
-void loadAgyEnabled();
-if (platform.hasPwa) startPwa();
+if (import.meta.env.VITE_DEMO !== "1") void loadAgyEnabled();
+if (platform.hasPwa && import.meta.env.VITE_DEMO !== "1") startPwa();
 // Every window of the desktop app (main, note, viewer): caption-button colours and the title-bar overlay layout.
 if (platform.desktop) startTitleBarSync(platform.desktop);
 // Desktop: answer the shell's "save before the web layer switches" request from the first moment.
@@ -155,10 +157,10 @@ if (platform.desktop) {
 
 function startMain(): void {
   // A lost profile list must never hide a profile's notes: re-add profiles that have data but no entry (web only).
-  if (!platform.desktop) void rediscoverProfileEntries();
+  if (!platform.desktop && import.meta.env.VITE_DEMO !== "1") void rediscoverProfileEntries();
   try {
     registerBuiltinCommands();
-    registerUpdateCommands(); // the desktop app checks its installer instead (desktop/update.ts)
+    if (import.meta.env.VITE_DEMO !== "1") registerUpdateCommands(); // the desktop app checks its installer instead (desktop/update.ts)
     registerBeforeReload(flushLabels);
     registerNoteCommands();
     registerNoteStyleCommands();
@@ -185,7 +187,7 @@ function startMain(): void {
       if (platform.desktop)
         showVaultOpenFailure(platform.desktop, document.getElementById("app")!, err);
     });
-    scheduleOrphanSweep();
+    if (import.meta.env.VITE_DEMO !== "1") scheduleOrphanSweep();
     registerEditorCommands();
     registerDateCommands();
     registerEmbedCommands();
@@ -213,6 +215,8 @@ function startMain(): void {
 
     render(<Shell />, document.getElementById("app")!);
     reportBooted(platform.desktop); // the shell is on screen; vault data is not needed for this
+    // The demo build opens its scene and tells the page around it (dropped from a normal build).
+    if (import.meta.env.VITE_DEMO === "1") void import("./demo").then((m) => m.runDemo(started));
     installTestHooks(started);
   } catch (err) {
     showStartFailure(err);

@@ -2,6 +2,7 @@
 // Titles are functions so t() is evaluated at render time and follows the UI language.
 import type { KeyBinding } from "./keymap";
 import { noteCommandUse } from "./usage";
+import { isHiddenInDemo, isHiddenMenuInDemo } from "../demo/flags";
 
 export interface Command {
   id: string;
@@ -47,6 +48,8 @@ export const subscribeRegistry = (fn: () => void): (() => void) => {
 export const registryRevision = (): number => revision;
 
 export function registerCommand(c: Command): () => void {
+  // The demo build leaves out what needs a network, another window or a download (dropped from a normal build).
+  if (import.meta.env.VITE_DEMO === "1" && isHiddenInDemo(c.id)) return () => undefined;
   commands.set(c.id, c);
   bump();
   return () => {
@@ -57,6 +60,7 @@ export function registerCommand(c: Command): () => void {
 
 /** Returns an unregister function (for menus that exist only while a feature is available). */
 export function registerMenu(m: MenuDef): () => void {
+  if (import.meta.env.VITE_DEMO === "1" && isHiddenMenuInDemo(m.id)) return () => undefined;
   menus.set(m.id, m);
   bump();
   return () => {

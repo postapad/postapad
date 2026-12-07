@@ -7,12 +7,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 export const BOARD_QUERY = "(min-width: 900px) and (pointer: fine)";
+// The demo is framed in a narrow column of a web page: the board is offered there too (a fine pointer is enough).
+const QUERY = import.meta.env.VITE_DEMO === "1" ? "(pointer: fine)" : BOARD_QUERY;
 
 const listeners = new Set<() => void>();
 let list: MediaQueryList | null = null;
 
 function read(): boolean {
-  return typeof matchMedia === "function" ? matchMedia(BOARD_QUERY).matches : false;
+  return typeof matchMedia === "function" ? matchMedia(QUERY).matches : false;
 }
 
 function refresh(): void {
@@ -21,7 +23,7 @@ function refresh(): void {
 
 function attach(): void {
   if (typeof matchMedia === "function") {
-    list = matchMedia(BOARD_QUERY);
+    list = matchMedia(QUERY);
     list.addEventListener("change", refresh);
   }
   if (typeof window !== "undefined") window.addEventListener("resize", refresh);

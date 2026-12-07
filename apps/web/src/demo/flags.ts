@@ -1,0 +1,86 @@
+// The demo build (VITE_DEMO=1): a copy of the app that keeps nothing and makes no network request, made for the
+// interactive figures on the project's website. Everything demo-only sits behind this flag, so normal builds drop it.
+
+/** True in the demo build only. The check is static, so a normal build removes every branch behind it. */
+export const isDemo = (): boolean => import.meta.env.VITE_DEMO === "1";
+
+export const SCENES = [
+  "empty",
+  "editor",
+  "palette",
+  "panels",
+  "board",
+  "dates",
+  "labels",
+  "search",
+  "settings",
+  "dashboard",
+] as const;
+export type SceneName = (typeof SCENES)[number];
+export type DemoLang = "en" | "ko";
+export type DemoTheme = "light" | "dark";
+export type DemoStyle = "cubical" | "classic";
+
+export interface DemoParams {
+  scene: SceneName;
+  lang: DemoLang;
+  theme: DemoTheme;
+  style: DemoStyle;
+}
+
+const pick = <T extends string>(value: string | null, allowed: readonly T[]): T | null =>
+  allowed.find((a) => a === value) ?? null;
+
+/**
+ * `?scene=<name>&lang=en|ko&theme=light|dark[&style=cubical|classic]`. Anything else falls back to the default
+ * (the `classic` style for the settings scene); values are validated and never echoed into the page.
+ */
+export function parseParams(search: string, prefersDark: boolean): DemoParams {
+  const q = new URLSearchParams(search);
+  const scene = pick(q.get("scene"), SCENES) ?? "editor";
+  return {
+    scene,
+    lang: pick(q.get("lang"), ["en", "ko"] as const) ?? "en",
+    theme: pick(q.get("theme"), ["light", "dark"] as const) ?? (prefersDark ? "dark" : "light"),
+    style:
+      pick(q.get("style"), ["cubical", "classic"] as const) ??
+      (scene === "settings" ? "classic" : "cubical"),
+  };
+}
+
+let params: DemoParams | null = null;
+/** The parameters of this page, read once. */
+export function demoParams(): DemoParams {
+  params ??= parseParams(
+    window.location.search,
+    typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  return params;
+}
+
+/** Commands that end in a network call, a new window, a download or a dead end in a page that keeps nothing. */
+const HIDDEN_PREFIXES = ["ai.", "git.", "profile.", "window."] as const;
+const HIDDEN_IDS: ReadonlySet<string> = new Set([
+  "help.checkUpdates",
+  "app.reload",
+  "file.exportNote",
+  "file.exportNoteInline",
+  "file.exportNoteBeamer",
+  "file.exportAll",
+  "file.save",
+  "file.print",
+  "insert.attachFile",
+  "view.attachments",
+]);
+
+/** Whether a command is left out of the demo (never registered, so no menu, palette or shortcut reaches it). */
+export function isHiddenInDemo(id: string): boolean {
+  return HIDDEN_IDS.has(id) || HIDDEN_PREFIXES.some((p) => id.startsWith(p));
+}
+
+/** Menus that would hold only hidden commands. */
+const HIDDEN_MENUS: ReadonlySet<string> = new Set(["window"]);
+
+/** Whether a menu is left out of the demo. */
+export const isHiddenMenuInDemo = (id: string): boolean => HIDDEN_MENUS.has(id);

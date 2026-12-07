@@ -1,0 +1,30 @@
+/* The strip shown when the demo is the whole page. The app below moves down by its height. */
+body.demo-top {
+  --demo-bar-h: 36px;
+}
+body.demo-top .shell {
+  top: var(--demo-bar-h);
+}
+.demo-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 1000;
+  height: var(--demo-bar-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background: var(--surface-2);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.demo-bar a {
+  color: inherit;
+  text-decoration: underline;
+}
+.demo-bar-back {
+  flex: none;
+}

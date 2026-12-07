@@ -143,6 +143,15 @@ jobs:
         working-directory: apps/web
       - run: npx playwright test -c playwright.smoke.config.ts
         working-directory: apps/web
+      # The demo build of the app (used by the website's interactive figures): built here on purpose, it is not part of
+      # the deployed dist this job verifies.  Nothing from it is deployed by this job.
+      - name: The deployed build holds no demo code
+        run: "! grep -rl 'postapad-demo' dist"
+        working-directory: apps/web
+      - run: node scripts/build-demo.mjs
+        working-directory: apps/web
+      - run: npx playwright test -c playwright.demo.config.ts
+        working-directory: apps/web
       - run: node scripts/check-contrast.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
