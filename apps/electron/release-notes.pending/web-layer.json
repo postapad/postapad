@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "en": "The desktop app can now download signed app-content updates without a new installer. It checks only when you ask (or if you turn on checking at start), verifies every file, and goes back to the previous version automatically if a new one fails to start. Your notes are never touched.",
+  "ko": "새 설치 파일 없이도 서명된 앱 콘텐츠 업데이트를 내려받을 수 있습니다. 직접 확인을 누르거나 시작 시 확인을 켠 경우에만 확인하며, 모든 파일을 검증하고, 새 버전이 시작되지 않으면 자동으로 이전 버전으로 되돌립니다. 노트에는 영향이 없습니다."
+}

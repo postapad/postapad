@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "en": "The update dialog in the desktop app now shows app-content updates: what is available, how much it downloads, progress, and a Reload now button that saves your notes first.",
+  "ko": "데스크톱 앱의 업데이트 창에 앱 콘텐츠 업데이트가 표시됩니다. 받을 수 있는 버전, 내려받을 크기, 진행 상황을 보여 주고, '지금 다시 불러오기'를 누르면 노트를 먼저 저장합니다."
+}
