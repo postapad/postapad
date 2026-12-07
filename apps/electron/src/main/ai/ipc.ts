@@ -4,6 +4,7 @@
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import {
   CHANNELS,
+  checkEndpoint,
   isAiId,
   type AgyEvent,
   type AgyStatus,
@@ -38,6 +39,8 @@ export interface AiIpcDeps {
   keys: KeyRegistry;
   fetch: AiFetch;
   log: { error(event: string, fields?: Record<string, unknown>): void };
+  /** The window that opened `owner`, or null for a window main created (see `AiProxyDeps.openerOf`). */
+  openerOf?(owner: number): number | null;
 }
 
 const MAX_HEADERS = 64;
@@ -91,7 +94,15 @@ export interface AiIpc {
    * it marks the page load in the same ordered stream as the page's declaration (see `AiProxy.pageStarted`). `trusted`
    * is the sender check of that message; an untrusted boot only drops the old page's state.
    */
-  pageStarted(sender: unknown, trusted: boolean): void;
+  pageStarted(e: { sender: unknown; senderFrame: unknown }, trusted: boolean): void;
+}
+
+/** The identity of a frame (render process and frame routing id): a document after a process swap has another. */
+function frameKey(frame: unknown): string | null {
+  const f = frame as { processId?: unknown; routingId?: unknown } | null;
+  return f !== null && typeof f.processId === "number" && typeof f.routingId === "number"
+    ? `${String(f.processId)}:${String(f.routingId)}`
+    : null;
 }
 
 export function registerAiIpc(deps: AiIpcDeps): AiIpc {
@@ -107,7 +118,18 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
     }
   });
 
+  /**
+   * The frame each window's current page booted in. The declaration, scopes and requests belong to that page: a message
+   * from another frame of the window (an old document still unloading in its process after a swap) is refused.
+   */
+  const bootFrames = new Map<number, string>();
+  const fromBootFrame = (e: { sender: { id: number }; senderFrame: unknown }): boolean => {
+    const key = frameKey(e.senderFrame);
+    return key !== null && bootFrames.get(e.sender.id) === key;
+  };
+
   const proxy = createAiProxy({
+    ...(deps.openerOf ? { openerOf: deps.openerOf } : {}),
     fetch: deps.fetch,
     keys,
     log: deps.log,
@@ -133,6 +155,7 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
     senders.set(sender.id, sender);
     const id = sender.id;
     sender.once("destroyed", () => {
+      bootFrames.delete(id);
       proxy.forgetOwner(id);
       agy.closeOwner(id);
       senders.delete(id);
@@ -144,6 +167,7 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
       }
     });
     sender.on("render-process-gone", () => {
+      bootFrames.delete(id);
       proxy.forgetOwner(id);
       agy.closeOwner(id);
     });
@@ -172,7 +196,7 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
     const key = a[1];
     if (!isValidKey(key)) return reject(CHANNELS.aiKeysSet, "key");
     // The key is bound to the base origin this window configured; without one there is nothing to bind it to.
-    const origin = proxy.originOf(e.sender.id, id);
+    const origin = fromBootFrame(e) ? proxy.originOf(e.sender.id, id) : null;
     if (origin === null) throw new Error("not-configured");
     storeCall(() => {
       keys.set(id, key, origin);
@@ -187,6 +211,7 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
   handle(CHANNELS.aiDeclare, (e, ...a) => {
     const origins = oneArg(CHANNELS.aiDeclare, a);
     watch(e.sender as unknown as Sender);
+    if (!fromBootFrame(e)) return reject(CHANNELS.aiDeclare, "not-started");
     const res = proxy.declare(e.sender.id, origins);
     if (res !== "ok") return reject(CHANNELS.aiDeclare, res === "invalid" ? "origins" : res);
   });
@@ -194,7 +219,12 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
     if (a.length !== 2) return reject(CHANNELS.aiConfigure, "two-arguments");
     const id = providerArg(CHANNELS.aiConfigure, a[0]);
     if (typeof a[1] !== "string") return reject(CHANNELS.aiConfigure, "endpoint");
-    const res = proxy.configure(e.sender.id, id, a[1]);
+    // A malformed endpoint is refused as such; a good one from a frame other than the page's own is not admitted.
+    const res = fromBootFrame(e)
+      ? proxy.configure(e.sender.id, id, a[1])
+      : checkEndpoint(a[1], "desktop").ok
+        ? "not-admitted"
+        : "endpoint";
     if (res === "endpoint") return reject(CHANNELS.aiConfigure, "endpoint");
     if (res === "not-admitted") {
       // Not a malformed call: the page added this endpoint after it loaded (or AI was off then). It needs a reload.
@@ -220,6 +250,15 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
       return;
     }
     watch(e.sender as unknown as Sender);
+    if (!fromBootFrame(e)) {
+      e.sender.send(CHANNELS.aiEvent, {
+        id: req.id,
+        t: "error",
+        kind: "config",
+        message: "The provider is not configured.",
+      } satisfies AiProxyEvent);
+      return;
+    }
     proxy.request(e.sender.id, req);
   });
   handle(CHANNELS.aiAgyStatus, (_e, ...a) => {
@@ -281,15 +320,18 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
   });
 
   return {
-    pageStarted(raw, trusted) {
-      const sender = raw as Sender;
-      if (!trusted) {
+    pageStarted(e, trusted) {
+      const sender = e.sender as Sender;
+      const key = frameKey(e.senderFrame);
+      agy.closeOwner(sender.id);
+      if (!trusted || key === null) {
+        bootFrames.delete(sender.id);
         proxy.forgetOwner(sender.id);
         return;
       }
       watch(sender);
+      bootFrames.set(sender.id, key);
       proxy.pageStarted(sender.id);
-      agy.closeOwner(sender.id);
     },
   };
 }

@@ -173,11 +173,22 @@ describe("checkEndpoint", () => {
   });
 
   it("on the web, plain http is limited to localhost and 127.0.0.1 (the hosts the CSP admits)", () => {
-    for (const u of ["http://[::1]:8080", "http://foo.localhost:1234", "http://127.0.0.2:1234"]) {
+    for (const u of ["http://[::1]:8080", "http://foo.localhost:1234", "http://127.0.0.2:1234"])
       expect(checkEndpoint(u, "web")).toEqual({ ok: false, reason: "insecure-loopback-web" });
+    for (const u of ["http://[::1]:8080", "http://localhost:1234", "http://127.0.0.2:1234"])
       expect(checkEndpoint(u, "desktop")).toMatchObject({ ok: true, scope: "loopback" });
-    }
     expect(checkEndpoint("https://foo.localhost", "web")).toMatchObject({ ok: true });
+  });
+
+  it("on the desktop, a *.localhost name is an internet name: https only (Node may resolve it through DNS)", () => {
+    expect(checkEndpoint("http://foo.localhost:1234", "desktop")).toEqual({
+      ok: false,
+      reason: "insecure-public",
+    });
+    expect(checkEndpoint("https://foo.localhost", "desktop")).toMatchObject({
+      ok: true,
+      scope: "public",
+    });
   });
 
   it("refuses numeric host spellings the URL parser would turn into another address", () => {

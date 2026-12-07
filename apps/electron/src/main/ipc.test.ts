@@ -108,6 +108,7 @@ function rig() {
   };
   const errors: { event: string; rule: unknown }[] = [];
   registerIpc({
+    openerOf: () => null,
     log: {
       info: () => undefined,
       error: (event, fields) => errors.push({ event, rule: fields?.rule }),
@@ -152,7 +153,7 @@ function rig() {
 }
 
 interface FakeEvent {
-  senderFrame: { url: string } | null;
+  senderFrame: { url: string; processId: number; routingId: number } | null;
   sender: {
     id: number;
     mainFrame: unknown;
@@ -167,10 +168,14 @@ interface FakeEvent {
 function event(
   opts: { url?: string; subframe?: boolean; windowId?: number; noFrame?: boolean } = {},
 ): FakeEvent {
-  const top = { url: opts.url ?? "app://postapad/" };
+  const top = { url: opts.url ?? "app://postapad/", processId: 1, routingId: 1 };
   const sent: FakeEvent["sent"] = [];
   return {
-    senderFrame: opts.noFrame ? null : opts.subframe ? { url: top.url } : top,
+    senderFrame: opts.noFrame
+      ? null
+      : opts.subframe
+        ? { url: top.url, processId: 1, routingId: 2 }
+        : top,
     sender: {
       id: opts.windowId ?? KNOWN_WINDOW,
       mainFrame: top,

@@ -32,9 +32,18 @@ export function decideWindowOpen(url: string): WindowOpenDecision {
   return external ? { action: "external", url: external } : { action: "deny" };
 }
 
-/** Top-frame navigation: only the app origin. */
+/**
+ * Top-frame navigation: only the app page itself (`app://postapad/`, any query or hash). A page could otherwise send a
+ * window it opened (same origin, so scriptable) to an app file without the app's code, such as a licence text: that
+ * document still gets the desktop API, and the opener could drive it before any start-up code of the app ran.
+ */
 export function isNavigationAllowed(url: string): boolean {
-  return isAppOrigin(url);
+  if (!isAppOrigin(url)) return false;
+  try {
+    return new URL(url).pathname === "/";
+  } catch {
+    return false;
+  }
 }
 
 /** Subframe navigation: the app origin or an https embed origin. */

@@ -296,8 +296,16 @@ function start(): void {
   });
 
   // 6. Guards on every web contents.
+  /** Popup window id -> the window that opened it (AI: a popup reaches at most its opener's declared origins). */
+  const openers = new Map<number, number>();
   app.on("web-contents-created", (_e, contents) => {
     installGuards(contents, log, () => windowOptions(null));
+    // Emitted while the popup is created, before its page can send anything.
+    contents.on("did-create-window", (child) => {
+      const childId = child.webContents.id;
+      openers.set(childId, contents.id);
+      child.once("closed", () => openers.delete(childId));
+    });
   });
   app.on("browser-window-created", (_e, win) => {
     const id = win.webContents.id;
@@ -478,6 +486,8 @@ function start(): void {
       log,
       boundary,
       windows,
+      // A window that is neither a recorded popup nor the main window gets an opener no window has: nothing.
+      openerOf: (id) => openers.get(id) ?? (id === mainWindow?.webContents.id ? null : -1),
       aiKeys: createKeyRegistry({
         file: join(userData, "ai-keys.json"),
         crypto: {

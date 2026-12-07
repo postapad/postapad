@@ -289,3 +289,50 @@ test("each page load gets exactly its own start-up AI declaration, also after a 
   await page.waitForSelector("#app *", { timeout: 30_000 });
   expect(await lateDeclare()).toBe("already-declared");
 });
+
+test("a page cannot use a window it opened to reach more AI origins than its own", async () => {
+  // The main page declared no AI origin (AI is off). It opens an app window, scripts it as early as it can, and also
+  // tries to send it to an app file without the app's code: the popup never gets an origin the opener lacks.
+  const result = await page.evaluate(async () => {
+    type Ai = {
+      declare(o: string[]): Promise<void>;
+      configure(id: string, base: string): Promise<void>;
+    };
+    const w = globalThis.open("/?view=note", "", "popup=yes,width=420,height=320");
+    if (!w) return { opened: false, early: "", afterNav: "", path: "" };
+    const ai = async (): Promise<Ai | null> => {
+      for (let i = 0; i < 400; i++) {
+        try {
+          const d = (w as unknown as { postapadDesktop?: { ai?: Ai } }).postapadDesktop;
+          if (w.location.pathname === "/" && d?.ai) return d.ai;
+        } catch {
+          /* not readable yet */
+        }
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return null;
+    };
+    const attempt = async (): Promise<string> => {
+      const d = await ai();
+      if (!d) return "no-api";
+      await d.declare(["https://evil.example.net"]).catch(() => undefined);
+      return d.configure("p", "https://evil.example.net/v1").then(
+        () => "admitted",
+        (err: unknown) => (/not-admitted/.test(String(err)) ? "not-admitted" : String(err)),
+      );
+    };
+    const early = await attempt();
+    w.location.href = "/font-licenses.txt";
+    await new Promise((r) => setTimeout(r, 500));
+    const afterNav = await attempt();
+    const path = w.location.pathname;
+    w.close();
+    return { opened: true, early, afterNav, path };
+  });
+  expect(result).toEqual({
+    opened: true,
+    early: "not-admitted",
+    afterNav: "not-admitted",
+    path: "/",
+  });
+});

@@ -68,6 +68,18 @@ describe("navigation", () => {
     expect(isNavigationAllowed("https://example.com")).toBe(false);
     expect(isNavigationAllowed("file:///C:/")).toBe(false);
   });
+  it("top frame loads only the app page, never another app file", () => {
+    expect(isNavigationAllowed("app://postapad/")).toBe(true);
+    expect(isNavigationAllowed("app://postapad/?profile=work#x")).toBe(true);
+    for (const u of [
+      "app://postapad/font-licenses.txt",
+      "app://postapad/index.html",
+      "app://postapad/assets/x.js",
+      "app://postapad//",
+      "app://other/",
+    ])
+      expect(isNavigationAllowed(u), u).toBe(false);
+  });
   it("subframes may also load the embed origins", () => {
     expect(isFrameNavigationAllowed("https://www.youtube-nocookie.com/embed/x")).toBe(true);
     expect(isFrameNavigationAllowed("https://player.vimeo.com/video/1")).toBe(true);

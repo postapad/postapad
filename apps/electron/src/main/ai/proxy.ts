@@ -115,6 +115,12 @@ export interface AiProxyDeps {
   keys: Pick<KeyRegistry, "read">;
   emit(owner: number, event: AiProxyEvent): void;
   log?: { error(event: string, fields?: Record<string, unknown>): void };
+  /**
+   * The window that opened `owner` (a popup), or null for a window main created itself. A popup's declaration is cut
+   * down to the origins its opener has declared: the opener can script its same-origin popup, so a popup must never
+   * reach more than the opener. Unknown windows get a number no window has (so nothing).
+   */
+  openerOf?(owner: number): number | null;
   /** Test hook: the hard time bound of one request (default `HARD_TIMEOUT_MS`). */
   hardTimeoutMs?: number;
 }
@@ -316,7 +322,12 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
     declare(owner, origins) {
       if (owners.has(owner)) return "already-declared";
       if (!started.delete(owner)) return "not-started";
-      const list = validOrigins(origins);
+      let list = validOrigins(origins);
+      const opener = deps.openerOf?.(owner) ?? null;
+      if (list !== null && opener !== null) {
+        const allowed = owners.get(opener)?.origins ?? new Set<string>();
+        list = list.filter((o) => allowed.has(o));
+      }
       owners.set(owner, { origins: new Set(list ?? []), scopes: new Map() });
       return list === null ? "invalid" : "ok";
     },

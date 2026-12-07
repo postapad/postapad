@@ -182,8 +182,11 @@ const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const IPV6_RE = /^\[[0-9a-f:.]+\]$/;
 const PATH_RE = /^(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%-]*)*$/;
 
-function scopeOf(host: string): EndpointScope {
-  if (host === "localhost" || host.endsWith(".localhost") || host === "[::1]") return "loopback";
+function scopeOf(host: string, platform: AiPlatform): EndpointScope {
+  if (host === "localhost" || host === "[::1]") return "loopback";
+  // Browsers always resolve `*.localhost` to this computer; the desktop main process (Node) may ask DNS instead, so
+  // there it is an ordinary internet name (https only), never plain http with a key to wherever DNS points.
+  if (host.endsWith(".localhost")) return platform === "web" ? "loopback" : "public";
   const v4 = IPV4_RE.exec(host);
   if (v4) {
     const [a, b] = [Number(v4[1]), Number(v4[2])];
@@ -235,7 +238,7 @@ export function checkEndpoint(input: string, platform: AiPlatform): EndpointChec
     return { ok: false, reason: "syntax" };
   const path = m[3]!.replace(/\/+$/, "");
   if (!PATH_RE.test(path)) return { ok: false, reason: "syntax" };
-  const scope = scopeOf(host);
+  const scope = scopeOf(host, platform);
   const secure = scheme === "https";
   if (!secure && scope === "public") return { ok: false, reason: "insecure-public" };
   if (!secure && scope === "private" && platform === "web")

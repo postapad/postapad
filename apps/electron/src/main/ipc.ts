@@ -59,6 +59,8 @@ export interface IpcDeps {
   /** AI provider keys (OS keychain) and the fetch the AI proxy uses. */
   aiKeys: KeyRegistry;
   aiFetch: AiFetch;
+  /** The window that opened window `id` (a popup), or null for a window main created itself. */
+  openerOf(id: number): number | null;
   /** The Antigravity CLI runner and executable choice. */
   aiAgy: AgyService;
   /** GitHub connection of the current vault; holds the token, which never crosses IPC. */
@@ -137,8 +139,7 @@ export function registerIpc(deps: IpcDeps): void {
     const ok = trusted(e, CHANNELS.boot, true) && args.length === 0;
     // The preload sends this once per document, before any page script: it marks the page load for the AI origin
     // declaration (in the page's own ordered message stream, unlike the navigation events). Top frame only.
-    if (e.senderFrame !== null && e.senderFrame === e.sender.mainFrame)
-      ai.pageStarted(e.sender, ok);
+    if (e.senderFrame !== null && e.senderFrame === e.sender.mainFrame) ai.pageStarted(e, ok);
     const reply: DesktopBoot | null = ok ? { shellApi: SHELL_API, os: currentOs() } : null;
     e.returnValue = reply;
   });
@@ -202,6 +203,7 @@ export function registerIpc(deps: IpcDeps): void {
     fetch: deps.aiFetch,
     agy: deps.aiAgy,
     log,
+    openerOf: deps.openerOf,
   });
   registerWindowIpc({ platform: process.platform, handle, reject, oneArg });
 
