@@ -124,6 +124,12 @@ function strategyOf(vaultJsonText: string | null): FilenameStrategy {
 }
 
 type ReadBlob = (sha: GitSha) => Promise<Uint8Array>;
+/** A blob reader that can also load many blobs ahead in few requests (transport `getBlobs`). */
+type BlobReader = ReadBlob & {
+  prefetch(shas: readonly GitSha[], check?: () => void): Promise<void>;
+};
+/** Blob ids handed to one `getBlobs` call; what it returns stays in memory for this sync only. */
+const PREFETCH_CHUNK = 1000;
 
 interface LocalBuild {
   readonly files: LocalFile[];
@@ -139,6 +145,8 @@ interface PlanInput {
   readRemote: ReadBlob;
   items: SyncReportItem[];
   protect: Set<string>;
+  /** Notes another window edits: no op is planned for them. */
+  held: ReadonlySet<string>;
   /** The remote branch head being merged (`null` only on an empty remote). */
   head: GitSha | null;
 }
@@ -161,11 +169,24 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     known: ReadonlyMap<string, BaseIndexEntry>,
     prefer: ReadonlyMap<string, string>,
     read: ReadBlob,
+    check?: () => void,
   ): Promise<TreeView> {
     const t = await transport.getTree(tree);
     const files: ViewFile[] = t.entries
       .filter((e) => e.type === "blob")
       .map((e) => ({ path: e.path, sha: e.sha, mode: e.mode, size: e.size ?? 0 }));
+    // The notes the view parses (not in the base index) are read next, one after the other: load them in batches.
+    if ("prefetch" in read) {
+      await (read as BlobReader).prefetch(
+        files
+          .filter((f) => {
+            const kind = classifyRepoPath(f.path);
+            return (kind === "note" || kind === "trash-note") && known.get(f.path)?.sha !== f.sha;
+          })
+          .map((f) => f.sha),
+        check,
+      );
+    }
     return buildView(files, known, prefer, read);
   }
 
@@ -173,12 +194,29 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     if (st.base === null) return emptyView();
     const idx = await store.loadBaseIndex(vaultId, st.base.commit);
     if (idx !== null) return viewOfIndex(idx);
-    return fetchView(st.base.tree, new Map(), new Map(), blobReader());
+    const view = await fetchView(st.base.tree, new Map(), new Map(), blobReader());
+    // The index is gone: notes the base only kept old entries for (`held`) are not in the tree as the base had them.
+    // Leaving them out means "no base": a change on both sides then becomes a conflict copy, never a silent revert.
+    const held = new Set(st.base.held ?? []);
+    if (held.size === 0) return view;
+    const isHeldPath = (path: string): boolean => {
+      const n = [...view.notes.values()].find((x) => x.path === path);
+      return (n !== undefined && held.has(n.id)) || held.has(noteIdOfPath(path) ?? "");
+    };
+    for (const id of held) view.notes.delete(id);
+    for (const [path] of [...view.files]) if (isHeldPath(path)) view.files.delete(path);
+    for (const [k, a] of [...view.attachments]) if (held.has(a.noteId)) view.attachments.delete(k);
+    return {
+      ...view,
+      entries: view.entries.filter(
+        (e) => !(e.noteId !== null && held.has(e.noteId)) && !held.has(noteIdOfPath(e.path) ?? ""),
+      ),
+    };
   }
 
-  function blobReader(): ReadBlob {
+  function blobReader(): BlobReader {
     const cache = new Map<GitSha, Promise<Uint8Array>>();
-    return (sha) => {
+    const read = ((sha: GitSha) => {
       let p = cache.get(sha);
       if (p === undefined) {
         p = transport.getBlob(sha);
@@ -186,7 +224,23 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         p.catch(() => cache.delete(sha));
       }
       return p;
+    }) as BlobReader;
+    read.prefetch = async (shas, check) => {
+      if (!transport.getBlobs) return;
+      // The batched read uses the SHA-1 blob ids of GitHub; ids of another length are read one by one.
+      const todo = [...new Set(shas)].filter((s) => s.length === 40 && !cache.has(s));
+      for (let i = 0; i < todo.length; i += PREFETCH_CHUNK) {
+        check?.();
+        const got = await transport.getBlobs(todo.slice(i, i + PREFETCH_CHUNK), check);
+        for (const [sha, bytes] of got) {
+          // A blob counts only when it hashes to its id; anything else is read again one by one.
+          if (!cache.has(sha) && (await hasher.blobSha(bytes)) === sha) {
+            cache.set(sha, Promise.resolve(bytes));
+          }
+        }
+      }
     };
+    return read;
   }
 
   function pathRefs(remote: TreeView, base: TreeView): Map<string, PathRef> {
@@ -346,6 +400,8 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     let rounds = 0;
     let head: GitSha | null = null;
     let retry = false;
+    // One snapshot per sync, so the result never depends on timing: a lock taken or freed meanwhile never splits the apply of one note.
+    const held: ReadonlySet<string> = deps.heldNoteIds ? await deps.heldNoteIds() : new Set();
     let finished = false;
     let didWork = false;
     const baseView = await loadBaseView(st);
@@ -370,13 +426,14 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
       let remote: TreeView = emptyView();
       let remoteTree: GitSha | null = null;
       if (head !== null) {
-        if (head === baseHead) {
+        // (A base that kept old entries for held notes lags the tree: read the tree then.)
+        if (head === baseHead && !st.base?.held?.length) {
           remote = baseView;
           remoteTree = st.base!.tree;
         } else {
           const c = await transport.getCommit(head);
           remoteTree = c.tree;
-          remote = await fetchView(c.tree, known, prefer, readRemote);
+          remote = await fetchView(c.tree, known, prefer, readRemote, check);
         }
       }
       check();
@@ -399,6 +456,7 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         readRemote,
         items: planItems,
         protect,
+        held,
         head,
       });
       check();
@@ -526,9 +584,42 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
           },
         };
       let advancedBase: SyncBase | null = null;
-      if (!retry && newHead !== null && newTree !== null && newHead !== baseHead) {
-        await store.saveBaseIndex(vaultId, { commit: newHead, entries: entries ?? remote.entries });
-        advancedBase = { commit: newHead, tree: newTree, syncedAt: clock.now() };
+      // (A base that still lists held notes is rewritten from the full tree even when the head did not move.)
+      if (
+        !retry &&
+        newHead !== null &&
+        newTree !== null &&
+        (newHead !== baseHead || (st.base?.held?.length ?? 0) > 0)
+      ) {
+        // Held notes keep their entries from the old base, so only they are planned again (the rest of the vault
+        // moves on and later merges use a current base).
+        const heldIds = [
+          ...new Set(items.filter((i) => i.kind === "apply-held").map((i) => i.noteId!)),
+        ];
+        let advanced = entries ?? remote.entries;
+        if (heldIds.length > 0) {
+          const isHeld = (e: BaseIndexEntry): boolean => {
+            const id = e.noteId ?? noteIdOfPath(e.path);
+            return id !== null && heldIds.includes(id);
+          };
+          const current = advanced.filter((e) => !isHeld(e));
+          const taken = new Set(current.map((e) => e.path));
+          // The old entries of held notes; one that shares a path with a current entry (another note took the path
+          // after the held note moved away) is dropped, so that note keeps its own base.
+          const kept = (baseIndex?.entries ?? baseView.entries).filter(
+            (e) => isHeld(e) && !taken.has(e.path),
+          );
+          advanced = [...current, ...kept].sort((x, y) =>
+            x.path < y.path ? -1 : x.path > y.path ? 1 : 0,
+          );
+        }
+        await store.saveBaseIndex(vaultId, { commit: newHead, entries: advanced });
+        advancedBase = {
+          commit: newHead,
+          tree: newTree,
+          syncedAt: clock.now(),
+          ...(heldIds.length > 0 ? { held: heldIds } : {}),
+        };
         next = { ...next, base: advancedBase };
       }
       const conflicted = retry || items.some((i) => CONFLICT_KINDS.has(i.kind));
@@ -792,6 +883,13 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
       if ((L === undefined && R === undefined) || (L && R && sameSide(L, R))) continue;
       const lc = !sameSide(L, B);
       const rc = !sameSide(R, B);
+      // A note another window edits: nothing is planned or pushed for it (no write, no conflict copy, no report
+      // item but `apply-held`), so both sides stay as they are until a sync that finds the lock free.
+      if (p.held.has(id)) {
+        protect.add(id);
+        if (rc) items.push({ kind: "apply-held", noteId: id, path: (R ?? L)!.path });
+        continue;
+      }
       if (!rc) continue;
       if (pushOnly) {
         if (!lc) protect.add(id);
@@ -904,6 +1002,13 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
       const R: St | undefined = rA;
       if (rA === undefined || R === undefined || same(L, R) || same(R, B)) continue;
       if (!snap.notes.has(rA.noteId) && !remote.notes.has(rA.noteId)) continue;
+      if (p.held.has(rA.noteId)) {
+        // A held note plans nothing, attachments included; its base entries stay old so this is planned again.
+        if (!items.some((i) => i.kind === "apply-held" && i.noteId === rA.noteId)) {
+          items.push({ kind: "apply-held", noteId: rA.noteId, path: rA.path });
+        }
+        continue;
+      }
       const { noteId, name } = rA;
       const type = await typeOf(noteId, name);
       let takeBytes = L?.sha !== R.sha;

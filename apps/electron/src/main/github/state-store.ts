@@ -28,7 +28,8 @@ export type GitStatePart = "state" | "base";
 
 interface Loaded {
   state: unknown;
-  blobs: Record<string, string>;
+  /** key to blob id; a Map because a 10k-note vault fills and prunes it often (a big plain object is slow to grow). */
+  blobs: Map<string, string>;
   base: { commit: string; entries: unknown[] } | null;
 }
 
@@ -58,6 +59,30 @@ const jsonSize = (v: unknown): number => {
   }
 };
 
+/** Most fields a base index entry has (path, sha, mode, size, noteId, title) with room to spare. */
+const MAX_ENTRY_FIELDS = 8;
+
+/**
+ * An upper bound of the JSON size of base index entries, or `Infinity` when an entry is not flat: every field must be a
+ * string, number, boolean or null (a nested array or object from the page is refused), and a string counts 6 bytes
+ * per character (the worst case of JSON escaping). The exact `JSON.stringify(arg).length` would serialize the whole
+ * index once more on main just to check a limit.
+ */
+const entriesSizeBound = (entries: readonly unknown[]): number => {
+  let n = 0;
+  for (const e of entries) {
+    const values = Object.entries(e as Record<string, unknown>);
+    if (values.length > MAX_ENTRY_FIELDS) return Infinity;
+    for (const [k, v] of values) {
+      n += 16 + k.length * 6;
+      if (typeof v === "string") n += v.length * 6;
+      else if (typeof v === "number" || typeof v === "boolean" || v === null) n += 24;
+      else return Infinity;
+    }
+  }
+  return n;
+};
+
 /** The page's call: a known op and an argument that fits it. `null` when refused. */
 export function validateSyncStateCall(v: unknown): { op: DesktopSyncStateOp; arg: unknown } | null {
   if (!isObject(v)) return null;
@@ -82,7 +107,7 @@ export function validateSyncStateCall(v: unknown): { op: DesktopSyncStateOp; arg
         Array.isArray(arg.entries) &&
         arg.entries.length <= MAX_BASE_ENTRIES &&
         arg.entries.every(isObject) &&
-        jsonSize(arg) <= MAX_BASE_JSON
+        entriesSizeBound(arg.entries) <= MAX_BASE_JSON
         ? { op: "saveBaseIndex", arg }
         : null;
     case "getBlobIds":
@@ -108,12 +133,20 @@ export function validateSyncStateCall(v: unknown): { op: DesktopSyncStateOp; arg
 }
 
 function sanitizeMain(raw: unknown): Pick<Loaded, "state" | "blobs"> {
-  const out: Pick<Loaded, "state" | "blobs"> = { state: null, blobs: {} };
+  const out: Pick<Loaded, "state" | "blobs"> = { state: null, blobs: new Map() };
   if (!isObject(raw) || raw.version !== 1) return out;
   if (isObject(raw.state) && raw.state.v === 1) out.state = raw.state;
-  if (isObject(raw.blobs)) {
-    for (const [k, sha] of Object.entries(raw.blobs)) {
-      if (typeof sha === "string" && SHA.test(sha)) out.blobs[k] = sha;
+  // On disk the cache is a list of [key, blob id] pairs, so the writer can serialize it in slices.
+  if (Array.isArray(raw.blobs)) {
+    for (const p of raw.blobs as unknown[]) {
+      if (
+        Array.isArray(p) &&
+        typeof p[0] === "string" &&
+        typeof p[1] === "string" &&
+        SHA.test(p[1])
+      ) {
+        out.blobs.set(p[0], p[1]);
+      }
     }
   }
   return out;
@@ -128,16 +161,16 @@ function sanitizeBase(raw: unknown): Loaded["base"] {
 
 /** The blob id cache entries whose blob id the base index still lists (a changed file is hashed again anyway). */
 export function pruneBlobIds(
-  blobs: Record<string, string>,
+  blobs: ReadonlyMap<string, string>,
   entries: readonly unknown[],
-): Record<string, string> {
+): Map<string, string> {
   const live = new Set<string>();
   for (const e of entries) {
     const sha = (e as { sha?: unknown }).sha;
     if (typeof sha === "string") live.add(sha);
   }
-  const out: Record<string, string> = {};
-  for (const [k, sha] of Object.entries(blobs)) if (live.has(sha)) out[k] = sha;
+  const out = new Map<string, string>();
+  for (const [k, sha] of blobs) if (live.has(sha)) out.set(k, sha);
   return out;
 }
 
@@ -166,7 +199,7 @@ export function createGitSyncStateService(deps: {
     return f;
   };
   const writeMain = (vaultId: string, f: Loaded): Promise<void> =>
-    files.write(vaultId, "state", { version: 1, state: f.state, blobs: f.blobs });
+    files.write(vaultId, "state", { version: 1, state: f.state, blobs: [...f.blobs] });
 
   const run = async (op: DesktopSyncStateOp, arg: unknown): Promise<unknown> => {
     const vaultId = await deps.currentVaultId();
@@ -198,12 +231,13 @@ export function createGitSyncStateService(deps: {
         case "getBlobIds": {
           const out: Record<string, string> = {};
           for (const k of arg as string[]) {
-            if (Object.prototype.hasOwnProperty.call(f.blobs, k)) out[k] = f.blobs[k]!;
+            const sha = f.blobs.get(k);
+            if (sha !== undefined) out[k] = sha;
           }
           return out;
         }
         case "putBlobIds":
-          for (const e of arg as { key: string; sha: string }[]) f.blobs[e.key] = e.sha;
+          for (const e of arg as { key: string; sha: string }[]) f.blobs.set(e.key, e.sha);
           await writeMain(vaultId, f);
           return undefined;
         case "clear":

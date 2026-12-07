@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-07",
+    "en": "You can now use the Antigravity CLI (agy) as an AI provider in the desktop app, if it is installed. Postapad runs it for text answers only: it can't edit files, run commands or browse the web. Git sync of very large vaults also keeps the app more responsive while it saves its sync bookkeeping.",
+    "ko": "Antigravity CLI(agy)가 설치되어 있으면 데스크톱 앱에서 AI 제공자로 쓸 수 있어요. Postapad는 글로 된 답만 받도록 실행하므로, 파일을 고치거나 명령을 실행하거나 웹을 검색하지 않아요. 노트가 매우 많은 보관함을 Git으로 동기화할 때, 동기화 기록을 저장하는 동안에도 앱이 더 부드럽게 반응해요."
+  },
+  {
     "version": "0.3.0",
     "date": "2026-12-07",
     "en": "There is now a Fedora package too. Download the .rpm and install it with sudo dnf install. It should work on other Fedora and Red Hat family systems as well.",

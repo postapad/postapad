@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "id": "vault-json-device-local",
+  "row": "one-side",
+  "description": "vault.json is the vault's own identity file: an edit of it on either side is not synced (remote edit not pulled, local edit not pushed).",
+  "env": {
+    "now": "2026-12-06T14:03:22+09:00",
+    "newIds": [],
+    "deviceLabel": "laptop",
+    "fileNaming": "title"
+  },
+  "base": {
+    ".postapad/vault.json": {
+      "text": "{\"fileNaming\":\"title\",\"id\":\"01JFD3Q8ZK7W2N5V9XGMRT4B6C\",\"postapadVault\":1,\"renameOnTitleChange\":true}"
+    },
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n"
+    }
+  },
+  "local": {
+    ".postapad/vault.json": {
+      "text": "{\"fileNaming\":\"id\",\"id\":\"01JFD3Q8ZK7W2N5V9XGMRT4B6C\",\"postapadVault\":1,\"renameOnTitleChange\":true}"
+    },
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n"
+    }
+  },
+  "remote": {
+    ".postapad/vault.json": {
+      "text": "{\"fileNaming\":\"title-id\",\"id\":\"01JFD3Q8ZK7W2N5V9XGMRT4B6C\",\"postapadVault\":1,\"renameOnTitleChange\":true}"
+    },
+    "Shopping.md": {
+      "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n"
+    }
+  },
+  "expected": {
+    "local": {
+      ".postapad/vault.json": {
+        "text": "{\"fileNaming\":\"id\",\"id\":\"01JFD3Q8ZK7W2N5V9XGMRT4B6C\",\"postapadVault\":1,\"renameOnTitleChange\":true}"
+      },
+      "Shopping.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n"
+      }
+    },
+    "remote": {
+      ".postapad/vault.json": {
+        "text": "{\"fileNaming\":\"title-id\",\"id\":\"01JFD3Q8ZK7W2N5V9XGMRT4B6C\",\"postapadVault\":1,\"renameOnTitleChange\":true}"
+      },
+      "Shopping.md": {
+        "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n"
+      }
+    },
+    "commit": null,
+    "report": []
+  }
+}

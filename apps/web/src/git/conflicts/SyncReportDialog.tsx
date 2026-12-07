@@ -64,6 +64,11 @@ function heading(kind: SyncReportKind): string {
       return t("gitreport.kind.largeWarning", "Large files (committed, but close to the limit)");
     case "apply-retry":
       return t("gitreport.kind.retry", "Changed while syncing: will be handled by the next Sync");
+    case "apply-held":
+      return t(
+        "gitreport.kind.held",
+        "Being edited in another window: the remote change was held back and is applied by the next Sync",
+      );
   }
 }
 

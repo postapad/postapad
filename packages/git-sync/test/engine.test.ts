@@ -154,7 +154,7 @@ describe("fixture scenarios through the engine", () => {
   const files = readdirSync(dir)
     .filter((f) => f.endsWith(".json"))
     .sort();
-  it("has all 25 scenarios", () => expect(files).toHaveLength(25));
+  it("has all 26 scenarios", () => expect(files).toHaveLength(26));
   for (const file of files) {
     const sc = JSON.parse(readFileSync(dir + file, "utf8")) as Scenario;
     it(

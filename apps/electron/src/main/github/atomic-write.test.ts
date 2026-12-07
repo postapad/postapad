@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readJsonFile, writeJsonDurable } from "./atomic-write";
+import { jsonSlices, readJsonFile, writeJsonDurable } from "./atomic-write";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -34,5 +34,38 @@ describe("writeJsonDurable", () => {
     writeFileSync(file, "");
     expect(await readJsonFile(file)).toBeNull();
     expect(await readJsonFile(join(d, "missing.json"))).toBeNull();
+  });
+});
+
+describe("jsonSlices", () => {
+  it("joins to exactly what JSON.stringify gives, for small and sliced shapes", () => {
+    const big = Array.from({ length: 1234 }, (_, i) => ({
+      path: `n${i}.md`,
+      title: i % 3 ? null : "한글",
+    }));
+    const blobs = Object.fromEntries(
+      Array.from({ length: 1100 }, (_, i) => [`k${i}`, "a".repeat(40)]),
+    );
+    const values: unknown[] = [
+      {},
+      { n: 1 },
+      { a: undefined, b: [1, undefined, () => 1], c: "x", d: () => 1 },
+      { version: 1, commit: "c", entries: big },
+      { version: 1, state: { v: 1 }, blobs },
+      { entries: Array.from({ length: 501 }, (_, i) => i), tail: [] },
+      { entries: new Array(1200), tail: 1 },
+      { entries: Object.assign(new Array(600), { 7: { a: 1 } }) },
+      [1, 2],
+      "text",
+      null,
+    ];
+    for (const v of values) expect([...jsonSlices(v)].join("")).toBe(JSON.stringify(v));
+  });
+
+  it("writes a big file that reads back whole", async () => {
+    const file = join(tmp(), "big.json");
+    const entries = Array.from({ length: 20_000 }, (_, i) => ({ path: `note-${i}.md`, size: i }));
+    await writeJsonDurable(file, { version: 1, entries });
+    expect(await readJsonFile(file)).toEqual({ version: 1, entries });
   });
 });

@@ -69,6 +69,8 @@ export interface FakeGitHubOptions {
   readonly gitBlobIds?: boolean;
   /** Entries per tree listing before `truncated: true`. */
   readonly treeLimit?: number;
+  /** `false`: `POST /graphql` is not answered (404), as on a host without GraphQL. Default on. */
+  readonly graphql?: boolean;
 }
 
 /** The blob id the fake gives these bytes (a `GitHasher` for tests: the fake does not use real git ids). */
@@ -184,6 +186,9 @@ export class FakeGitHub {
     if (init.headers.Authorization !== `Bearer ${this.token}`)
       return reply(401, { message: "Bad credentials" });
     const prefix = `/repos/${this.owner}/${this.name}`;
+    if (u.pathname === "/graphql" && init.method === "POST" && this.options.graphql !== false) {
+      return this.graphql(JSON.parse(init.body ?? "{}") as { query?: string });
+    }
     if (!u.pathname.startsWith(prefix)) return reply(404, { message: "Not Found" });
     const path = decodeURIComponent(u.pathname.slice(prefix.length));
     const body = init.body === undefined ? {} : (JSON.parse(init.body) as Body);
@@ -194,6 +199,23 @@ export class FakeGitHub {
       return reply(403, { message: "Resource not accessible" });
     }
     return this.route(init.method, path, u.searchParams, body);
+  }
+
+  /** The batched blob read of the GraphQL transport: `bN:object(oid:"<sha>"){...on Blob{...}}` per blob. */
+  private graphql(body: { query?: string }): FetchResponseLike {
+    const query = body.query ?? "";
+    const repo: Record<string, Json> = {};
+    for (const m of query.matchAll(/(b\d+):object\(oid:"([0-9a-f]+)"\)/g)) {
+      const bytes = this.blobs.get(m[2]!);
+      repo[m[1]!] = bytes
+        ? {
+            isBinary: bytes.includes(0),
+            isTruncated: false,
+            text: bytes.includes(0) ? null : new TextDecoder().decode(bytes),
+          }
+        : null;
+    }
+    return reply(200, { data: { repository: repo } });
   }
 
   private route(method: string, path: string, q: URLSearchParams, body: Body): FetchResponseLike {
@@ -296,7 +318,11 @@ export class FakeGitHub {
       const per = Number(q.get("per_page") ?? 30);
       const page = Number(q.get("page") ?? 1);
       const touching: FakeCommit[] = [];
-      for (let sha = this.refs.get(branch); sha; sha = this.commits.get(sha)!.parents[0]) {
+      for (
+        let sha = this.refs.get(branch) ?? (this.commits.has(branch) ? branch : undefined);
+        sha;
+        sha = this.commits.get(sha)!.parents[0]
+      ) {
         const c = this.commits.get(sha)!;
         const here = this.trees.get(c.tree)!.get(file)?.sha;
         const prev = c.parents[0]

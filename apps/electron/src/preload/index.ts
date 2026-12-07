@@ -163,6 +163,8 @@ const api: PostapadDesktop = {
     agy: {
       status: () => invoke(CHANNELS.aiAgyStatus),
       choose: () => invoke(CHANNELS.aiAgyChoose),
+      check: () => invoke(CHANNELS.aiAgyCheck),
+      confirm: () => invoke(CHANNELS.aiAgyConfirm),
       // Only an id and the prompt text cross into main; the executable and its arguments are main's.
       run: (req) => {
         ipcRenderer.send(CHANNELS.aiAgyRun, { id: Number(req.id), prompt: String(req.prompt) });

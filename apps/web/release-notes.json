@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.114.0",
+    "date": "2026-12-07",
+    "en": "Git sync is steadier. A note's repository history now follows it when you rename or move it, the list of notes deleted from the repository has a \"Show older commits\" button, and closing the repository history returns you to where you were. Sync no longer overwrites a note you are editing in another window: the change is held back, shown in the sync report, and applied by the next Sync. Git backup can now push to a brand-new, empty GitHub repository. The right-click menu in a note keeps Cut, Copy, Paste and Select all when AI is on, and it follows the \"Show AI in the note context menu\" setting.",
+    "ko": "Git 동기화가 더 안정적이에요. 노트 이름을 바꾸거나 옮겨도 저장소 기록이 이어서 보이고, 저장소에서 삭제된 노트 목록에 \"이전 커밋 보기\" 버튼이 생겼으며, 저장소 기록을 닫으면 원래 있던 곳으로 돌아와요. 다른 창에서 편집 중인 노트는 동기화가 덮어쓰지 않고, 변경을 보류해 동기화 보고서에 보여 준 뒤 다음 동기화에서 적용해요. 비어 있는 새 GitHub 저장소에도 Git 백업이 바로 올라가요. AI를 켜도 노트의 오른쪽 클릭 메뉴에 잘라내기, 복사, 붙여넣기, 모두 선택이 그대로 있고, \"노트 컨텍스트 메뉴에 AI 표시\" 설정을 따라요."
+  },
+  {
     "version": "0.113.2",
     "date": "2026-12-07",
     "en": "When you save a chat as a note with an AI summary, what you type into the summary is now kept. Before, if you started typing the moment the box unlocked, the summary could land on top of your words. The box now unlocks only once the summary is in it.",

@@ -246,6 +246,146 @@ describe("resumable apply", () => {
   });
 });
 
+describe("notes edited in another window", () => {
+  /** Devices a and b share notes One (idA) and Two (idB); b can hold notes through `held`. */
+  async function setup() {
+    const fake = new FakeGitHub();
+    const a = makeDevice({ fake, label: "a", idStart: 100 });
+    await a.storage.create(note(idA, "# One\n\nl1\nl2\nl3\n"));
+    await a.storage.create(note(idB, "# Two\n\nm1\nm2\nm3\n"));
+    await a.engine.sync();
+    const held = new Set<string>();
+    const inner = new MemoryBackend();
+    const b = makeDevice({
+      fake,
+      storage: inner,
+      label: "b",
+      idStart: 200,
+      heldNoteIds: () => Promise.resolve(new Set(held)),
+    });
+    await b.engine.sync();
+    const edit = async (d: Device, id: string, body: string): Promise<void> => {
+      const r = (await d.storage.list()).find((x) => x.id === id)!;
+      await d.storage.write(id, note(id, body), { expectedRev: r.rev });
+    };
+    const body = async (d: Device, id: string): Promise<string> => (await d.storage.read(id)).text;
+    const titles = async (d: Device): Promise<string[]> =>
+      (await d.storage.list()).map((x) => x.title ?? "").sort();
+    return { fake, a, b, held, edit, body, titles };
+  }
+
+  it("holds a remote change back, applies the other notes, and applies it once the lock is free", async () => {
+    const { a, b, held, edit, body, titles } = await setup();
+    await edit(a, idA, "# One\n\nremote\nl2\nl3\n");
+    await edit(a, idB, "# Two\n\nm1\nm2\nremote\n");
+    await a.engine.sync();
+    held.add(idA);
+    const r = await b.engine.sync();
+    expect(r.items.map((i) => i.kind)).toEqual(["apply-held"]);
+    expect(await body(b, idA)).not.toContain("remote");
+    expect(await body(b, idB)).toContain("remote");
+    // The base moved on for the rest of the vault.
+    expect(b.store.current!.base!.commit).toBe(r.head);
+    expect(b.store.current!.base!.held).toEqual([idA]);
+    expect(b.store.current!.lastSync!.outcome).toBe("ok");
+    // Still held: reported again, no copy, other notes keep merging against the current base.
+    await edit(a, idB, "# Two\n\nm1\nm2\nremote2\n");
+    await a.engine.sync();
+    const again = await b.engine.sync();
+    expect(again.items.map((i) => i.kind)).toEqual(["apply-held"]);
+    expect(await body(b, idB)).toContain("remote2");
+    held.clear();
+    const ok = await b.engine.sync();
+    expect(ok.items).toEqual([]);
+    expect(await body(b, idA)).toContain("remote");
+    expect(b.store.current!.base!.held).toBeUndefined();
+    expect(await titles(b)).toEqual(["One", "Two"]);
+    expect(await texts(a.storage)).toEqual(await texts(b.storage));
+  });
+
+  it("makes no conflict copy while a note changed on both sides is held, and exactly one after", async () => {
+    const { a, b, held, edit, body, titles } = await setup();
+    await edit(a, idA, "# One\n\nREMOTE\nl2\nl3\n");
+    await a.engine.sync();
+    await edit(b, idA, "# One\n\nLOCAL\nl2\nl3\n");
+    held.add(idA);
+    for (let i = 0; i < 2; i++) {
+      const r = await b.engine.sync();
+      expect(r.items.map((x) => x.kind)).toEqual(["apply-held"]);
+      expect(await titles(b)).toEqual(["One", "Two"]);
+      expect(await body(b, idA)).toContain("LOCAL");
+    }
+    held.clear();
+    const ok = await b.engine.sync();
+    expect(ok.items.filter((i) => i.kind === "conflict-copy")).toHaveLength(1);
+    expect(await titles(b)).toEqual(["Conflict: One", "One", "Two"]);
+    expect(await body(b, idA)).toContain("REMOTE");
+    const more = await b.engine.sync();
+    expect(more.items.filter((i) => i.kind === "conflict-copy")).toHaveLength(0);
+    expect(await titles(b)).toEqual(["Conflict: One", "One", "Two"]);
+  });
+
+  it("does not push a held note's local edit until the lock is free", async () => {
+    const { fake, b, held, edit } = await setup();
+    await edit(b, idA, "# One\n\nlocal only\nl2\nl3\n");
+    held.add(idA);
+    const r = await b.engine.sync();
+    expect(r.items).toEqual([]);
+    expect(Object.values(fake.files()).join()).not.toContain("local only");
+    held.clear();
+    await b.engine.sync();
+    expect(Object.values(fake.files()).join()).toContain("local only");
+  });
+
+  it("keeps a held note's base apart from a note that takes its old path", async () => {
+    const { a, b, held, titles } = await setup();
+    const ra = (await a.storage.list()).find((x) => x.id === idA)!;
+    await a.storage.write(idA, note(idA, "# Uno\n\nl1\n"), { expectedRev: ra.rev });
+    await a.storage.create(note(idC, "# One\n\nnew note\n"));
+    await a.engine.sync();
+    held.add(idA);
+    const r = await b.engine.sync();
+    expect(r.items.map((i) => i.kind)).toEqual(["apply-held"]);
+    held.clear();
+    const ok = await b.engine.sync();
+    expect(ok.items).toEqual([]);
+    expect(await titles(b)).toEqual(await titles(a));
+    expect(await texts(a.storage)).toEqual(await texts(b.storage));
+  });
+
+  it("applies a remote trash of a note that was held, once it is free", async () => {
+    const { a, b, held, titles } = await setup();
+    await a.storage.trash(idA);
+    await a.engine.sync();
+    held.add(idA);
+    const r = await b.engine.sync();
+    expect(r.items.map((i) => i.kind)).toEqual(["apply-held"]);
+    expect(await titles(b)).toEqual(["One", "Two"]);
+    held.clear();
+    await b.engine.sync();
+    expect(await titles(b)).toEqual(["Two"]);
+    expect(await texts(a.storage)).toEqual(await texts(b.storage));
+  });
+
+  it("never reverts a remote edit when the base index is lost while a note is held", async () => {
+    const { fake, a, b, held, edit } = await setup();
+    await edit(a, idA, "# One\n\nREMOTE\nl2\nl3\n");
+    await a.engine.sync();
+    held.add(idA);
+    await b.engine.sync();
+    held.clear();
+    // A device with the same state and storage but no base index.
+    const b2 = makeDevice({ fake, storage: b.storage, label: "b", idStart: 300 });
+    await b2.store.save(b.store.current!);
+    expect(b2.store.current!.base!.held).toEqual([idA]);
+    await b2.engine.sync();
+    expect(Object.values(fake.files()).join()).toContain("REMOTE");
+    await a.engine.sync();
+    expect((await texts(a.storage)).join()).toContain("REMOTE");
+    expect((await texts(b2.storage)).join()).toContain("REMOTE");
+  });
+});
+
 describe("misc", () => {
   it("pendingChanges counts local changes without any request", async () => {
     const { fake, a } = pair();

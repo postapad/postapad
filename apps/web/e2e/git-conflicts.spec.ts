@@ -7,6 +7,11 @@ import { expect, test } from "./fixtures";
 import { E2E_TOKEN, makeFake, routeGithub } from "./support/github-route";
 
 test.use({ serviceWorkers: "block" });
+// Every test here runs two or three browser contexts and several syncs: under a loaded run (WebKit, many workers) that
+// legitimately takes longer than the default, and it is the whole test that times out, never one wait.
+test.beforeEach(() => {
+  test.slow();
+});
 
 type Hook = {
   setBody(id: string, body: string): Promise<void>;
@@ -27,9 +32,22 @@ async function device(browser: Browser, baseURL: string, fake: FakeGitHub): Prom
   return page;
 }
 
+/**
+ * Opens the command palette (the one place that knows its key). The page is brought to the front first: after another
+ * window of the same context closed, WebKit leaves the key events with no focused page. Opening is idempotent, so a
+ * press that was swallowed is simply repeated until the palette is there.
+ */
+async function openPalette(page: Page): Promise<void> {
+  await page.bringToFront();
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("dialog").getByRole("combobox")).toBeVisible({ timeout: 2000 });
+  }).toPass();
+}
+
 /** Presses the app's own Sync button (connecting first when the page is not connected yet). */
 async function sync(page: Page): Promise<Report> {
-  await page.keyboard.press("Control+k");
+  await openPalette(page);
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
@@ -106,7 +124,7 @@ async function openFrom(b: Page, how: "note" | "status", copy: string) {
     await b.getByTestId("note-row").filter({ hasText: "Conflict: Plan" }).click();
     await b.getByTestId("conflict-bar-open").click();
   } else {
-    await b.keyboard.press("Control+k");
+    await openPalette(b);
     await b.getByRole("dialog").getByRole("combobox").fill("sync report");
     await b.keyboard.press("Enter");
     await expect(b.getByTestId("report-dialog")).toBeVisible();
@@ -213,4 +231,54 @@ test("the report lists skipped large files with the relay message, and conflicts
   await expect(b.getByTestId("report-group-large-file-skipped")).toContainText("video.mp4");
   await expect(b.getByTestId("report-size")).toContainText("60.0 MB");
   await expect(b.getByTestId("report-large-note")).toContainText("relay server");
+});
+
+test("a note another window edits is held back by the sync and applied once that window is closed", async ({
+  browser,
+  baseURL,
+}) => {
+  const fake = makeFake();
+  const a = await device(browser, baseURL!, fake);
+  await a.getByTestId("new-note").click();
+  await expect(a.getByTestId("note-row")).toHaveCount(1);
+  const [id] = await ids(a);
+  await setBody(a, id!, BASE);
+  expect((await sync(a)).outcome).toBe("synced");
+  const b = await device(browser, baseURL!, fake);
+  expect((await sync(b)).outcome).toBe("synced");
+  await expect(b.getByTestId("note-row")).toHaveCount(1);
+
+  // A second window of device B takes the note's edit lock.
+  const other = await b.context().newPage();
+  await other.goto(`/?view=note&note=${id}`);
+  await expect(other.locator(".editor-host .cm-content")).toHaveAttribute(
+    "contenteditable",
+    "true",
+  );
+
+  await setBody(a, id!, "Plan\nalpha\nbeta-remote\ngamma\n");
+  expect((await sync(a)).outcome).toBe("synced");
+  const held = await sync(b);
+  expect(held.items.map((i) => i.kind)).toContain("apply-held");
+  expect(await text(b, id!)).not.toContain("beta-remote");
+  await openPalette(b);
+  await b.getByRole("dialog").getByRole("combobox").fill("sync report");
+  await b.keyboard.press("Enter");
+  await expect(b.getByTestId("report-group-apply-held")).toBeVisible();
+  await b.keyboard.press("Escape");
+
+  await other.close();
+  // The closed window's lock is freed by the browser a moment later: wait for that, then sync.
+  await b.waitForFunction(
+    async (name) => !(await navigator.locks.query()).held?.some((l) => l.name === name),
+    `postapad:note-${id}`,
+  );
+  // The browser frees a closed window's lock on its own schedule, so a sync can still find the note held a moment
+  // after the lock list looked free: the held-back note is simply applied by the next sync that finds it free.
+  await expect
+    .poll(async () => (await sync(b)).items.some((i) => i.kind === "apply-held"), {
+      timeout: 40_000,
+    })
+    .toBe(false);
+  expect(await text(b, id!)).toContain("beta-remote");
 });

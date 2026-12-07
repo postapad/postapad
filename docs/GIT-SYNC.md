@@ -54,7 +54,7 @@ On the first push (no base yet) Postapad writes this `.gitignore` at the reposit
 
 The engine applies the same list itself (`NEVER_COMMITTED`): a path on it is never committed, pulled or deleted, whatever the `.gitignore` says. A path on the list that is already in the repository stays there untouched.
 
-Object format: repositories created on GitHub use SHA-1 object ids. The engine treats ids as opaque lower-case hex strings.
+Object format: repositories created on GitHub use SHA-1 object ids. The engine treats ids as opaque lower-case hex strings. The blob id hasher is SHA-1 only: GitHub remotes are SHA-1, and a 64-character (SHA-256) id is never taken from the batched GraphQL read but read one by one.
 
 ## 3. Path mapping
 
@@ -103,7 +103,7 @@ Trash records and attachment metadata are files on the desktop but not on the we
 Two stability rules prevent changes from bouncing between devices:
 
 - A `trash.json` is pushed only when the note enters the trash on this device (the remote has no `trash.json` for it) or the remote one names another group. Otherwise the remote bytes stay; a different `trashedAt` or a collision-suffixed `fileName` alone is never a change. (`StorageBackend.trash` sets its own time, so a pulled trash would otherwise differ.)
-- A remote `vault.json` is never rewritten by the engine.
+- A remote `vault.json` is never rewritten by the engine, and a local edit of it is never pushed after the first push: `vault.json` is device-local after that. It carries the vault's identity (`id`) and the naming settings of the folder it sits in, so pulling another device's copy could change this vault's identity and file names, and pushing an edit would need a vault-file write beyond `labels.json`. A user who wants a changed setting on every device edits it on each one (fixture `vault-json-device-local`).
 
 ## 4. Sync state
 
@@ -174,6 +174,7 @@ All local changes go through `StorageBackend`, in plan order, each awaited befor
 | `labels.json` | `writeVaultFile("labels.json", text, {expectedRev})`, `null` when it does not exist yet |
 
 - `expectedRev` is the rev the plan read. A `conflict` (an editor save, or an external edit on the desktop, landed meanwhile) leaves that note alone for this sync: it is reported (`apply-retry`), left out of the push, and the base is not advanced past it. The next sync plans it again. On the desktop the sidecar's atomic write re-checks the file, so an external write during a pull is never overwritten.
+- **Held back**: the engine reads the ids of notes another window holds the edit lock of once per sync (web, `GitSyncDeps.heldNoteIds`). Before planning, a held note is treated like a push-only one: no operation is planned for it (no write, no `Conflict:` copy, no merge, purge or edit-kept report item) and it is left out of the push, local edits included. If the remote changed it, the report says `apply-held` and nothing else. The base still advances for the rest of the vault, but the held notes keep their entries from the older base (`SyncBase.held`), so only they are planned again; while that list is set the remote view is read from the tree. When the lock is free, the next sync plans the note normally (a note changed on both sides gets the usual single conflict copy).
 - **Resumable**: the base moves only after every apply and the push succeeded. A crash, a lost connection or an unknown outcome just means the next sync runs again; files already applied now equal the remote and are no-ops.
 
 ### 5.5 Push
@@ -194,6 +195,7 @@ One method per allowlisted operation: `getRepo`, `getHead`, `getCommit`, `compar
 
 - Bound to one repository at construction (the connected owner/name). No method accepts a URL, a header or another repository.
 - Owns timeouts, retries with backoff for transient failures (network, 5xx, secondary rate limits) and resumable chunked uploads. A write that timed out is reported as `timeout`; the engine re-reads before it retries.
+- Empty repositories: GitHub answers 409 `Git Repository is empty.` to blob and tree creation (and to reading a ref) until the repository has one commit. The transport then creates an empty `.gitkeep` through the contents API once and repeats the call; the engine leaves that file untouched. When the synced branch is the default branch, the first ref creation then answers 422 and the engine's next round merges on top of the `.gitkeep` commit.
 - Desktop: the page calls a preload function with an operation name and arguments; main checks the name against the allowlist, the arguments' shapes and sizes, pins the repository stored with the vault's git settings, adds the token and calls only `https://api.github.com`.
 
 ### 6.2 `AuthProvider`
@@ -288,12 +290,31 @@ Three-way per note id (notes) or per path (other files), base = the base commit.
 - `expected.local`: the local vault after the sync, in committed form. `expected.remote`: the tree at the branch head after the sync. `expected.commit`: `null` when nothing is pushed (then `expected.remote` equals `remote`), else the commit message. `expected.report`: the report items in order (`kind` from `SYNC_REPORT_KINDS`; other fields only when set).
 - Runs pass when the trees and report match exactly, and a second sync right after is `up-to-date` with no commit.
 
+**Live smoke test.** The fake GitHub encodes assumptions about real GitHub; `packages/git-sync/test/live-github.test.ts` checks them against a real private scratch repository (first push into an empty repo, second-device pull, the 422 ref-moved retry, a conflict copy, trash, a binary attachment, path history). It is skipped unless both `POSTAPAD_GIT_LIVE_REPO` (`owner/name`) and `POSTAPAD_GIT_LIVE_TOKEN` (a token with Contents: write on that repo) are set, so CI never runs it. Set the token from the environment without typing it into a command line (for example in PowerShell `$env:POSTAPAD_GIT_LIVE_TOKEN = (gh auth token)`, then `node scripts/vitest.mjs run packages/git-sync/test/live-github.test.ts`). Each run syncs its own `smoke-<timestamp>` branch (set `POSTAPAD_GIT_LIVE_BRANCH` to choose one, e.g. the default branch of a still-empty repo); it takes about a minute. Use a throwaway repository: the test only writes generated notes.
+
 ## 11. Repository history of a note
 
 Opened from the local history dialog ("Repository history...") or the Notes menu; a second command lists notes deleted from the repository.
 
-- **Commits**: `listPathHistory(branch, path)` for the note's path at the base commit (found by note id in the base index), newest first, paged. A note never synced has no path and says so. Renames are not followed: history before a rename stays under the old path.
+- **Commits**: `listPathHistory(branch, path)` for the note's path at the base commit (found by note id in the base index), newest first, paged. A note never synced has no path and says so. Renames and moves are followed: when a path's history ends, the commit that created the path is compared with its parent; the file that disappeared there with the same blob (or, reading at most 5 candidates, the same note `id`) is the previous path, and the next page continues from that parent commit with it (`listPathHistory` accepts a commit sha as well as the branch). The deleted-notes list pages the same way, 20 commits at a time ("Show older commits"). Closing the dialog returns focus to its opener.
 - **Text at a commit**: the commit's tree gives the blob, shown with the same line diff as the local history, against the current note.
 - **Restore**: a normal write through `StorageBackend` with `expectedRev`. The replaced text is first kept as a local snapshot, so nothing is lost; the next Sync pushes the result.
 - **Deleted notes**: the last 20 commits (first parents) are scanned for note files that disappeared. One restores as a new note: new id, title `Recovered: <title>` (core `copyTitle`), same folder.
 - **Earlier history**: when the vault was connected more than one day after the note's `created`, the view says that earlier history is on this device (local revisions) or from before git was connected, not in the repository. Otherwise no line.
+
+## 12. Limits (10,000-note vault)
+
+Measured with the fake transport (`packages/git-sync/test/engine-scale.perf.test.ts`, opt-in: `POSTAPAD_PERF=1 node scripts/vitest.mjs run packages/git-sync/test/engine-scale.perf`; never part of the normal run). One device pushes 10,000 small notes, then a second device pulls them. Times are CPU time of the engine plus the fake, not network time.
+
+| | Requests | Fake-transport time |
+| --- | --- | --- |
+| First push | 25: 21 `POST /git/trees` (chunks of 500 files, file content inline), 1 commit, 1 ref update, 2 reads | about 10 s |
+| First pull | 105: 100 `POST /graphql` (100 blobs each), 1 `GET /git/blobs/<sha>`, plus repo, ref, commit and tree reads (before batching: 10,005, one blob read per note) | about 0.5 s |
+
+Against GitHub's limits:
+
+- Primary REST limit, 5,000 requests per hour per authenticated user: a first push uses 25 and a first pull about 5. Notes are read in batches through the GraphQL API (`POST /graphql`, `github-graphql.ts`): one request reads up to 100 blobs with `repository { object(oid) { ...on Blob { isBinary isTruncated text } } }` aliases. This has no connections, so a request costs 1 point of the separate GraphQL allowance (5,000 points per hour) and is far below the 500,000 node limit; a 10,000-note first pull costs about 100 points. Binary, truncated, missing and not-UTF-8 blobs, and every blob when GraphQL is refused, are read one by one with the REST blob read, and the engine accepts a batched blob only when it hashes to its blob id. At most 3 GraphQL requests run at once. A batch that fails with a server error or timeout is halved down to 10 blobs and then read through REST; a GraphQL rate limit (403 or 429, or a `RATE_LIMITED` error) or refusal switches the rest of the read to REST, whose own rate-limit answers (`Retry-After`, `x-ratelimit-reset`) are waited for up to one minute and otherwise end the sync with `rate-limited` and the wait time. The first failure stops the other workers, and a cancelled sync stops between requests. Fetched blobs live only for the sync, so a rate-limited first pull starts its reads again next time (about 100 points); nothing is applied before the reads finish, so nothing is lost. Later syncs fetch only changed notes.
+- Secondary limits (content creation, roughly 80 content-creating requests per minute and 500 per hour): the push sends content inside tree requests, so 21 creating requests stay well below them.
+- On the desktop, main's pinned fetch lets `POST https://api.github.com/graphql` through only for exactly this blob query on the connected repository (no other query, field or repository).
+
+State store on the desktop (main process), 10,000 entries in the base index: saving the index and the blob id cache and loading them again block the main event loop for at most about 6 ms at a time (before: a single block of about 8 ms for the save, growing linearly; at 50,000 notes 86 ms before, 29 ms now). Measured by `apps/electron/src/main/github/state-store.perf.test.ts` (opt-in with `POSTAPAD_PERF=1`).

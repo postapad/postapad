@@ -61,6 +61,9 @@ function checkChanges(v: unknown): boolean {
   return true;
 }
 
+/** Most blob ids one `getBlobs` call may name (the engine sends 1000 at a time). */
+const MAX_BLOB_BATCH = 1000;
+
 type Check = (args: readonly unknown[], target: RepoTarget) => boolean;
 
 const branchIs = (v: unknown, target: RepoTarget): boolean => v === target.branch;
@@ -73,6 +76,8 @@ export const OP_CHECKS: Readonly<Record<GithubOp, Check>> = {
   compareCommits: (a) => a.length === 2 && isSha(a[0]) && isSha(a[1]),
   getTree: (a) => a.length === 1 && isSha(a[0]),
   getBlob: (a) => a.length === 1 && isSha(a[0]),
+  getBlobs: (a) =>
+    a.length === 1 && Array.isArray(a[0]) && a[0].length <= MAX_BLOB_BATCH && a[0].every(isSha),
   createBlob: (a) =>
     a.length === 1 && a[0] instanceof Uint8Array && a[0].byteLength <= MAX_BLOB_BYTES,
   createTree: (a) =>
@@ -97,7 +102,7 @@ export const OP_CHECKS: Readonly<Record<GithubOp, Check>> = {
     (a[0].expected === null || isSha(a[0].expected)),
   listPathHistory: (a, t) =>
     (a.length === 2 || a.length === 3) &&
-    branchIs(a[0], t) &&
+    (branchIs(a[0], t) || isSha(a[0])) &&
     isRepoPath(a[1]) &&
     (a[2] === undefined ||
       a[2] === null ||

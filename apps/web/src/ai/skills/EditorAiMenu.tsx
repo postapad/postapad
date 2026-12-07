@@ -4,17 +4,71 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { isImeProcessKey } from "../../ime-key";
 import { t, useLang } from "../../i18n";
 import { getCommand, isEnabled, runCommand } from "../../commands/registry";
+import type { Selection } from "../../editor/adapter";
+import { getActiveEditor } from "../../editor/commands";
+import { getSettings } from "../../settings/store";
+import { showToast } from "../../shell/toast";
 import { useAiAvailable } from "../gate";
 import { SKILL_COMMANDS } from "./commands";
 
 const MENU_WIDTH = 280;
-const MENU_HEIGHT = 205;
+const MENU_HEIGHT = 330;
+
+type EditAction = "cut" | "copy" | "paste" | "selectAll";
+const EDIT_ACTIONS: readonly { id: EditAction; label: () => string }[] = [
+  { id: "cut", label: () => t("ai.menu.cut", "Cut") },
+  { id: "copy", label: () => t("ai.menu.copy", "Copy") },
+  { id: "paste", label: () => t("ai.menu.paste", "Paste") },
+  { id: "selectAll", label: () => t("ai.menu.selectAll", "Select all") },
+];
+
+/** Cut / Copy / Paste / Select all on the active editor. Each edit is one undo step (applyEdit). */
+async function runEditAction(action: EditAction, saved: Selection | null): Promise<void> {
+  const ed = getActiveEditor();
+  if (!ed) return;
+  const view = ed.getLineView();
+  // The selection from when the menu opened: moving focus to the menu must not change what Cut and Copy act on.
+  const clamp = (n: number) => Math.max(0, Math.min(n, view.length));
+  const { from, to } = saved ? { from: clamp(saved.from), to: clamp(saved.to) } : ed.getSelection();
+  if (action === "selectAll") {
+    ed.setSelection(0, view.length);
+    return;
+  }
+  if (action === "copy" || action === "cut") {
+    if (from === to) return;
+    if (action === "cut" && ed.isReadOnly()) return;
+    try {
+      await navigator.clipboard.writeText(view.slice(from, to));
+    } catch {
+      showToast(
+        t("ai.menu.copyBlocked", "The browser did not allow copying. Press Ctrl+C instead."),
+      );
+      return;
+    }
+    if (action === "cut") ed.applyEdit({ from, to, insert: "", selFrom: from, selTo: from });
+    return;
+  }
+  if (ed.isReadOnly()) return;
+  let text: string;
+  try {
+    text = (await navigator.clipboard.readText()).replace(/\r\n?/g, "\n");
+  } catch {
+    showToast(
+      t("ai.menu.pasteBlocked", "The browser did not allow pasting. Press Ctrl+V instead."),
+    );
+    return;
+  }
+  if (!text || ed.isComposing()) return;
+  const at = from + text.length;
+  ed.applyEdit({ from, to, insert: text, selFrom: at, selTo: at });
+}
 
 export function EditorAiMenu() {
   useLang();
   const available = useAiAvailable();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const el = useRef<HTMLDivElement>(null);
+  const sel = useRef<Selection | null>(null);
 
   useEffect(() => {
     if (!available) {
@@ -23,8 +77,10 @@ export function EditorAiMenu() {
     }
     const onCtx = (e: MouseEvent): void => {
       const inEditor = (e.target as HTMLElement | null)?.closest(".editor-host .cm-content");
-      if (!inEditor || e.shiftKey) return;
+      // The "Show AI in the note context menu" setting off: leave the browser's own menu alone.
+      if (!inEditor || e.shiftKey || !getSettings().ai.quickAccess.contextMenu) return;
       e.preventDefault();
+      sel.current = getActiveEditor()?.getSelection() ?? null;
       setAt({ x: e.clientX, y: e.clientY });
     };
     document.addEventListener("contextmenu", onCtx);
@@ -73,6 +129,23 @@ export function EditorAiMenu() {
         }
       }}
     >
+      {EDIT_ACTIONS.map((a) => (
+        <button
+          key={a.id}
+          type="button"
+          role="menuitem"
+          class="menu-item"
+          data-testid={`editor-menu-${a.id}`}
+          onClick={() => {
+            setAt(null);
+            if (getActiveEditor()?.isComposing()) return; // never edit mid-composition
+            void runEditAction(a.id, sel.current).then(() => getActiveEditor()?.focus());
+          }}
+        >
+          <span class="menu-label">{a.label()}</span>
+        </button>
+      ))}
+      <div role="separator" class="menu-sep" />
       {items.map((c) => (
         <button
           key={c.id}

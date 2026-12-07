@@ -3,7 +3,6 @@
 // the replaced text as a local snapshot. A second mode lists notes deleted from the repository so that one can come
 // back as a new note titled `Recovered: …`. Nothing here syncs.
 import { StorageError, formatDateTime, ulid } from "@postapad/core";
-import type { CommitInfo } from "@postapad/git-sync";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../../i18n";
 import { getBackend, getEntry, refreshNote, saveText, flushPending } from "../../notes/store";
@@ -17,12 +16,13 @@ import {
   earlierHistoryNotInRepo,
   findDeletedNotes,
   groupOfPath,
-  listHistory,
+  listNoteHistory,
   notePathAtBase,
   readBlobText,
   recoveredNoteText,
   textAt,
   type DeletedNote,
+  type NoteCommit,
 } from "./repo-history";
 import { onRepoHistoryRequest, type RepoHistoryRequest } from "./request";
 
@@ -35,7 +35,7 @@ const when = (iso: string): string => {
 
 interface Loaded {
   path: string | null;
-  commits: CommitInfo[];
+  commits: NoteCommit[];
   next: string | null;
   connectedAt: number;
   branch: string;
@@ -46,6 +46,7 @@ export function RepoHistoryDialog() {
   const [req, setReq] = useState<RepoHistoryRequest | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
   const [deleted, setDeleted] = useState<DeletedNote[] | null>(null);
+  const [deletedNext, setDeletedNext] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [texts, setTexts] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [current, setCurrent] = useState<string | null>(null);
@@ -53,6 +54,7 @@ export function RepoHistoryDialog() {
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const branchRef = useRef("");
   const id = req?.kind === "note" ? req.id : null;
 
   const fail = (err: unknown) => {
@@ -71,6 +73,7 @@ export function RepoHistoryDialog() {
       opener.current = r.opener;
       setData(null);
       setDeleted(null);
+      setDeletedNext(null);
       setSelected(null);
       setTexts(new Map());
       setCurrent(null);
@@ -102,28 +105,32 @@ export function RepoHistoryDialog() {
           if (live.on) setData({ path: null, commits: [], next: null, connectedAt: 0, branch: "" });
           return;
         }
+        branchRef.current = st.repo.branch;
         const transport = await connection.transport();
         if (req.kind === "recover") {
-          const list = await findDeletedNotes(transport, st.repo.branch);
-          if (live.on) setDeleted(list);
+          const page = await findDeletedNotes(transport, st.repo.branch);
+          if (live.on) {
+            setDeleted(page.notes);
+            setDeletedNext(page.next);
+          }
           return;
         }
         const path = await notePathAtBase(state, vaultId, st, req.id);
         const page =
           path === null
-            ? { commits: [], next: null }
-            : await listHistory(transport, st.repo.branch, path);
+            ? { items: [], next: null }
+            : await listNoteHistory(transport, st.repo.branch, path, req.id);
         const rec = await getBackend().read(req.id);
         if (!live.on) return;
         setCurrent(rec.text);
         setData({
           path,
-          commits: [...page.commits],
+          commits: [...page.items],
           next: page.next,
           connectedAt: st.connectedAt,
           branch: st.repo.branch,
         });
-        setSelected(page.commits[0]?.sha ?? null);
+        setSelected(page.items[0]?.commit.sha ?? null);
       } catch (err) {
         if (live.on) fail(err);
       }
@@ -133,7 +140,7 @@ export function RepoHistoryDialog() {
     };
   }, [req]);
 
-  const commit = data?.commits.find((c) => c.sha === selected) ?? null;
+  const commit = data?.commits.find((c) => c.commit.sha === selected) ?? null;
   const del = deleted?.find((d) => d.sha === selected) ?? null;
 
   // The text of the chosen commit (or deleted file).
@@ -144,7 +151,7 @@ export function RepoHistoryDialog() {
       try {
         const transport = await getGitAccess().connection.transport();
         let text: string | null = null;
-        if (commit && data?.path) text = await textAt(transport, commit, data.path);
+        if (commit) text = await textAt(transport, commit.commit, commit.path);
         else if (del) text = await readBlobText(transport, del.sha);
         if (live.on) setTexts((m) => new Map(m).set(selected, text));
       } catch (err) {
@@ -158,16 +165,24 @@ export function RepoHistoryDialog() {
 
   const close = () => setReq(null);
   const more = async () => {
-    if (!data?.next || !data.path) return;
     setBusy(true);
     try {
       const transport = await getGitAccess().connection.transport();
-      const page = await listHistory(transport, data.branch, data.path, data.next);
-      setData({ ...data, commits: [...data.commits, ...page.commits], next: page.next });
+      if (req?.kind === "recover") {
+        if (deletedNext === null) return;
+        const page = await findDeletedNotes(transport, branchRef.current, deletedNext);
+        const have = new Set((deleted ?? []).map((d) => d.path));
+        setDeleted([...(deleted ?? []), ...page.notes.filter((n) => !have.has(n.path))]);
+        setDeletedNext(page.next);
+      } else if (data?.next && data.path && id !== null) {
+        const page = await listNoteHistory(transport, data.branch, data.path, id, data.next);
+        setData({ ...data, commits: [...data.commits, ...page.items], next: page.next });
+      }
     } catch (err) {
       fail(err);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const onRestore = async () => {
@@ -234,9 +249,12 @@ export function RepoHistoryDialog() {
     req?.kind === "recover"
       ? (deleted ?? []).map((d) => ({ sha: d.sha, label: d.path, sub: when(d.commit.authorDate) }))
       : (data?.commits ?? []).map((c) => ({
-          sha: c.sha,
-          label: when(c.authorDate),
-          sub: c.sha.slice(0, 7),
+          sha: c.commit.sha,
+          label: when(c.commit.authorDate),
+          sub:
+            c.path === data?.path
+              ? c.commit.sha.slice(0, 7)
+              : `${c.path} · ${c.commit.sha.slice(0, 7)}`,
         }));
 
   return (
@@ -318,7 +336,7 @@ export function RepoHistoryDialog() {
                     <span class="history-size">{c.sub}</span>
                   </label>
                 ))}
-                {data?.next && (
+                {(req.kind === "recover" ? deletedNext : data?.next) && (
                   <button
                     type="button"
                     class="btn btn--ghost btn--sm"

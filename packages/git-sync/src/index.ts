@@ -15,6 +15,7 @@ export * from "./derived";
 export * from "./paths";
 export * from "./diff";
 export * from "./push";
+export * from "./github-graphql";
 export * from "./github-transport";
 export * from "./base64";
 export * from "./pat";

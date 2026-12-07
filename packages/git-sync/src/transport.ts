@@ -124,11 +124,16 @@ export interface RepoTransport {
   getTree(sha: GitSha): Promise<RemoteTree>;
   /** Raw bytes of a blob. Blobs are immutable, so callers may cache by sha. */
   getBlob(sha: GitSha): Promise<Uint8Array>;
+  /**
+   * Optional batch read of many blobs (fewer requests than one `getBlob` each). Returns the blobs it could read;
+   * ids missing from the result are read with `getBlob`. The engine checks each result against its blob id.
+   */
+  getBlobs?(shas: readonly GitSha[], check?: () => void): Promise<ReadonlyMap<GitSha, Uint8Array>>;
   /** Uploads bytes that cannot go inline (binary attachments); returns the blob sha. */
   createBlob(bytes: Uint8Array): Promise<GitSha>;
   createTree(request: CreateTreeRequest): Promise<GitSha>;
   createCommit(request: CreateCommitRequest): Promise<GitSha>;
   updateRef(request: UpdateRefRequest): Promise<UpdateRefResult>;
-  /** Commits that touched `path` on `branch`, newest first. `cursor` from the previous page. */
+  /** Commits that touched `path` reachable from `branch` (a branch name, or a commit sha), newest first. `cursor` from the previous page. */
   listPathHistory(branch: string, path: string, cursor?: string | null): Promise<PathHistoryPage>;
 }

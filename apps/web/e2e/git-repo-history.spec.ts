@@ -72,6 +72,7 @@ test("restore a version from a 10-commit history", async ({ page }) => {
   await expect(dialog).toBeHidden();
 
   await page.getByTestId("note-row").first().click();
+  await page.locator(".sidebar-toggle").focus(); // whatever has focus when the history opens gets it back
   await palette(page, "note history");
   await page.getByTestId("history-repo").click();
   await expect(page.getByTestId("repohistory-dialog")).toBeVisible();
@@ -90,7 +91,7 @@ test("restore a version from a 10-commit history", async ({ page }) => {
   ).toContain("version 3");
   // The replaced text is kept as a local snapshot.
   await page.getByTestId("repohistory-close").click();
-  await page.getByTestId("note-row").first().click(); // the opener is gone; give the page focus
+  await expect(page.locator(".sidebar-toggle")).toBeFocused();
   await palette(page, "note history");
   await expect(page.getByTestId("history-rev-0")).toBeVisible();
 });

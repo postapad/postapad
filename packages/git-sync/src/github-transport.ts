@@ -5,6 +5,7 @@
 import type { AuthProvider } from "./auth";
 import { base64ToBytes, bytesToBase64, hash53, utf8Length } from "./base64";
 import { GitSyncError } from "./errors";
+import { GRAPHQL_PATH, readBlobsGraphql } from "./github-graphql";
 import type {
   CommitInfo,
   CommitRelation,
@@ -244,12 +245,23 @@ export class GitHubTransport implements RepoTransport {
     return bytes;
   }
 
+  /** Batched read through GraphQL (`github-graphql.ts`); a blob GraphQL cannot give exactly comes from REST. */
+  getBlobs(shas: readonly GitSha[], check?: () => void): Promise<ReadonlyMap<GitSha, Uint8Array>> {
+    return readBlobsGraphql(
+      shas,
+      {
+        owner: this.deps.repo.owner,
+        name: this.deps.repo.name,
+        post: (body) => this.json("read", "POST", GRAPHQL_PATH, body),
+        getBlob: (sha) => this.getBlob(sha),
+      },
+      check,
+    );
+  }
+
   async createBlob(bytes: Uint8Array): Promise<GitSha> {
     const o = asObj(
-      await this.json("idempotent", "POST", "/git/blobs", {
-        content: bytesToBase64(bytes),
-        encoding: "base64",
-      }),
+      await this.postGit("/git/blobs", { content: bytesToBase64(bytes), encoding: "base64" }),
       "blob",
     );
     return asSha(o.sha);
@@ -335,10 +347,31 @@ export class GitHubTransport implements RepoTransport {
         sha: c.sha,
       };
     });
-    return this.json("idempotent", "POST", "/git/trees", {
+    return this.postGit("/git/trees", {
       ...(baseTree === null ? {} : { base_tree: baseTree }),
       tree,
     }).then((o) => asSha(asObj(o, "tree").sha));
+  }
+
+  /**
+   * POST to a git-data endpoint. A repository without any commit answers 409 "Git Repository is empty" to blob and
+   * tree creation (verified against github.com); one commit made through the contents API makes the git-data API
+   * usable, so that is made once and the call repeated. The marker file is an empty `.gitkeep`, which the engine
+   * leaves untouched.
+   */
+  private async postGit(path: string, body: object): Promise<Json> {
+    const raw = await this.request("idempotent", "POST", path, body, [409]);
+    if (raw.status !== 409) return parse(raw);
+    if (!/repository is empty/i.test(raw.text)) throw this.mapStatus(raw);
+    await this.request(
+      "none",
+      "PUT",
+      "/contents/.gitkeep",
+      { message: "Initialize repository", content: "" },
+      [409, 422],
+    );
+    // 409/422: someone created the file (and so the first commit) in the meantime; either way the repo is no longer empty.
+    return this.json("idempotent", "POST", path, body);
   }
 
   private chunk(changes: readonly TreeChange[]): TreeChange[][] {
@@ -419,17 +452,20 @@ export class GitHubTransport implements RepoTransport {
     const timeout = this.deps.startTimeout(this.limits.timeoutMs);
     const expired = timeout.expired.then((): typeof EXPIRED => EXPIRED);
     try {
-      const call = this.deps.fetch(`${this.base}${this.repoPath}${path}`, {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      const call = this.deps.fetch(
+        path === GRAPHQL_PATH ? `${this.base}${path}` : `${this.base}${this.repoPath}${path}`,
+        {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(timeout.signal === undefined ? {} : { signal: timeout.signal }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        ...(timeout.signal === undefined ? {} : { signal: timeout.signal }),
-      });
+      );
       call.catch(() => undefined); // a late failure after the timeout must not surface
       const res = await Promise.race([call, expired]).catch((e: unknown) => {
         // A request the main-process fence refused never reached the network: repeating it cannot help.

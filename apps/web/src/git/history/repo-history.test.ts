@@ -7,6 +7,7 @@ import {
   findDeletedNotes,
   groupOfPath,
   listHistory,
+  listNoteHistory,
   notePathAtBase,
   recoveredNoteText,
   textAt,
@@ -41,12 +42,83 @@ describe("repository history", () => {
     fake.seed({ "a.md": "a\n", "Work/b.md": "b2\n" });
     fake.seed({ "a.md": "a\n" });
     fake.seed({ "a.md": "a2\n" });
-    const gone = await findDeletedNotes(transport, "main");
+    const gone = (await findDeletedNotes(transport, "main")).notes;
     expect(gone.map((g) => g.path)).toEqual(["Work/b.md"]);
     expect(await transport.getBlob(gone[0]!.sha).then((b) => new TextDecoder().decode(b))).toBe(
       "b2\n",
     );
     expect(groupOfPath("Work/b.md")).toBe("Work");
+  });
+
+  it("pages through deleted notes from a cursor", async () => {
+    const { fake, transport } = setup();
+    fake.seed({ "a.md": "a\n", "b.md": "b\n", "c.md": "c\n" });
+    fake.seed({ "a.md": "a\n", "b.md": "b\n" });
+    fake.seed({ "a.md": "a\n" });
+    fake.seed({ "a.md": "a2\n" });
+    const first = await findDeletedNotes(transport, "main", null, 2);
+    expect(first.notes.map((n) => n.path)).toEqual(["b.md"]);
+    expect(first.next).not.toBeNull();
+    const second = await findDeletedNotes(transport, "main", first.next, 2);
+    expect(second.notes.map((n) => n.path)).toEqual(["c.md"]);
+    expect(second.next).toBeNull();
+  });
+
+  it("follows a note across a move and a rename with an edit", async () => {
+    const { fake, transport } = setup();
+    const other = "01JH0000000000000000000002";
+    const otherText = `---\nid: ${other}\ncreated: 2026-01-01T00:00:00+00:00\nupdated: 2026-01-01T00:00:00+00:00\ntitle: "Other"\n---\no\n`;
+    fake.seed({ "Old.md": note("v1\n"), "Other.md": otherText });
+    fake.seed({ "Old.md": note("v2\n"), "Other.md": otherText });
+    fake.seed({ "Work/Old.md": note("v2\n"), "Other.md": otherText }); // moved unchanged
+    fake.seed({ "Work/Plan.md": note("v3\n"), "Other.md": otherText }); // renamed and edited
+    fake.seed({ "Work/Plan.md": note("v4\n"), "Other.md": otherText });
+    fake.seed({ "Old.md": "someone else's file\n", "Work/Plan.md": note("v4\n") }); // old name reused
+
+    const page1 = await listNoteHistory(transport, "main", "Work/Plan.md", ID);
+    expect(page1.items.map((i) => i.path)).toEqual(["Work/Plan.md", "Work/Plan.md"]);
+    expect(page1.next).not.toBeNull();
+    const page2 = await listNoteHistory(transport, "main", "Work/Plan.md", ID, page1.next);
+    expect(page2.items.map((i) => i.path)).toEqual(["Work/Old.md"]);
+    const page3 = await listNoteHistory(transport, "main", "Work/Plan.md", ID, page2.next);
+    expect(page3.items.map((i) => i.path)).toEqual(["Old.md", "Old.md"]);
+    expect(await textAt(transport, page3.items[1]!.commit, "Old.md")).toContain("v1");
+    expect(page3.next).toBeNull();
+  });
+
+  it("does not show another note that once lived at the same path", async () => {
+    const { fake, transport } = setup();
+    const a = "01JH0000000000000000000003";
+    const aText = `---\nid: ${a}\ncreated: 2026-01-01T00:00:00+00:00\nupdated: 2026-01-01T00:00:00+00:00\ntitle: "A"\n---\na\n`;
+    fake.seed({ "P.md": aText, "k.md": "k\n" });
+    fake.seed({ "P.md": aText + "more\n", "k.md": "k\n" });
+    fake.seed({ "k.md": "k\n" }); // A deleted
+    fake.seed({ "P.md": note("b1\n"), "k.md": "k\n" }); // B created at the same path
+    fake.seed({ "P.md": note("b2\n"), "k.md": "k\n" });
+    const page = await listNoteHistory(transport, "main", "P.md", ID);
+    expect(page.items).toHaveLength(2);
+    expect(page.next).toBeNull();
+  });
+
+  it("finds a renamed note even when the commit deleted many other notes", async () => {
+    const { fake, transport } = setup();
+    const many: Record<string, string> = {};
+    for (let i = 0; i < 8; i++) many[`a${String(i)}.md`] = `x${String(i)}\n`;
+    fake.seed({ ...many, "zz/Old.md": note("v1\n") });
+    fake.seed({ "zz/New.md": note("v2\n") }); // eight notes deleted, this one renamed and edited
+    const page = await listNoteHistory(transport, "main", "zz/New.md", ID);
+    expect(page.next).not.toBeNull();
+    const older = await listNoteHistory(transport, "main", "zz/New.md", ID, page.next);
+    expect(older.items.map((i) => i.path)).toEqual(["zz/Old.md"]);
+  });
+
+  it("stops at a note's creation when no other file carried its id", async () => {
+    const { fake, transport } = setup();
+    fake.seed({ "x.md": "x\n" });
+    fake.seed({ "x.md": "x\n", "Plan.md": note("v1\n") });
+    const page = await listNoteHistory(transport, "main", "Plan.md", ID);
+    expect(page.items).toHaveLength(1);
+    expect(page.next).toBeNull();
   });
 
   it("applies the one-day margin to the earlier-history line", () => {

@@ -222,7 +222,11 @@ export function createGithubGateway(deps: GithubGatewayDeps): GithubGateway {
           return { ok: true, value: r.repo };
         }
         const transport = transportFor(vaultId, target, provider);
-        const method = transport[op as GithubOp] as (...a: unknown[]) => Promise<unknown>;
+        const method = transport[op as GithubOp] as
+          ((...a: unknown[]) => Promise<unknown>) | undefined;
+        // `getBlobs` is optional: a transport without it answers nothing, and the engine reads each blob itself.
+        if (method === undefined && op === "getBlobs") return { ok: true, value: new Map() };
+        if (method === undefined) throw new Error("No such operation");
         const value = await method.apply(transport, args as unknown[]);
         return { ok: true, value };
       } catch (e) {

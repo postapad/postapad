@@ -189,6 +189,7 @@ export function createDesktopRepoTransport(github: DesktopGithub): RepoTransport
     compareCommits: (base, head) => call("compareCommits", [base, head]),
     getTree: (sha) => call("getTree", [sha]),
     getBlob: (sha) => call("getBlob", [sha]),
+    getBlobs: (shas) => call("getBlobs", [shas]),
     createBlob: (bytes) => call("createBlob", [bytes]),
     createTree: (req) => call("createTree", [{ baseTree: req.baseTree, changes: req.changes }]),
     createCommit: (req) =>

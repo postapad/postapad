@@ -354,3 +354,73 @@ describe("status mapping and token hygiene", () => {
     expect((await fails(transport.getRepo())).code).toBe("signed-out");
   });
 });
+
+describe("GitHubTransport on a repository without commits (real GitHub answers)", () => {
+  it("answers 409 to blob and tree creation until a first commit exists; the transport makes it and repeats", async () => {
+    let initialized = false;
+    const calls: string[] = [];
+    const json = (status: number, body: object) =>
+      Promise.resolve({
+        status,
+        headers: { get: () => null },
+        text: () => Promise.resolve(JSON.stringify(body)),
+      });
+    const sha = "a".repeat(40);
+    const { transport } = setup(new FakeGitHub(), {
+      fetch: (url, init) => {
+        const path = url.replace(/^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+/, "");
+        calls.push(`${init.method} ${path}`);
+        if (init.method === "PUT" && path === "/contents/.gitkeep") {
+          initialized = true;
+          return json(201, { content: {} });
+        }
+        if (!initialized) return json(409, { message: "Git Repository is empty.", status: "409" });
+        return json(201, { sha });
+      },
+    });
+    expect(await transport.createBlob(new Uint8Array([1]))).toBe(sha);
+    expect(calls).toEqual(["POST /git/blobs", "PUT /contents/.gitkeep", "POST /git/blobs"]);
+    expect(
+      await transport.createTree({
+        baseTree: null,
+        changes: [{ path: "a.md", mode: "100644", text: "x" }],
+      }),
+    ).toBe(sha);
+    expect(calls.at(-1)).toBe("POST /git/trees");
+  });
+
+  it("continues when the bootstrap loses a race (409 or 422 from the contents API)", async () => {
+    for (const lost of [409, 422]) {
+      let created = false;
+      const json = (status: number, body: object) =>
+        Promise.resolve({
+          status,
+          headers: { get: () => null },
+          text: () => Promise.resolve(JSON.stringify(body)),
+        });
+      const { transport } = setup(new FakeGitHub(), {
+        fetch: (url, init) => {
+          if (init.method === "PUT") return json(lost, { message: "reference conflict" });
+          if (!created) {
+            created = true; // the other device's commit lands after the first refusal
+            return json(409, { message: "Git Repository is empty." });
+          }
+          return json(201, { sha: "b".repeat(40) });
+        },
+      });
+      expect(await transport.createBlob(new Uint8Array([1]))).toBe("b".repeat(40));
+    }
+  });
+
+  it("keeps other 409 answers as errors", async () => {
+    const { transport } = setup(new FakeGitHub(), {
+      fetch: () =>
+        Promise.resolve({
+          status: 409,
+          headers: { get: () => null },
+          text: () => Promise.resolve('{"message":"Conflict"}'),
+        }),
+    });
+    expect((await fails(transport.createBlob(new Uint8Array([1])))).code).toBe("invalid-response");
+  });
+});

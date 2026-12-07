@@ -16,6 +16,8 @@ import { desktopVaultJsonText } from "../desktop/git-sync";
 import { canWrite, getBackend } from "../notes/store";
 import type { SyncBlock } from "./backup";
 import { flushAllCompletely } from "../update/check";
+import { editLocks } from "../windows/edit-lock-page";
+import { noteIdOfLock } from "../windows/route";
 
 const webLock: SyncLock = {
   async runExclusive(name, fn) {
@@ -59,6 +61,23 @@ function guardedBackend(backend: StorageBackend): StorageBackend {
   });
 }
 
+/**
+ * The notes another window edits, read once per sync: their per-note Web Lock is held and this window does not hold it
+ * for editing. A note this window gave up ("moved") counts as held elsewhere: waiting for the next sync is always safe.
+ */
+async function heldNoteIds(): Promise<ReadonlySet<string>> {
+  const out = new Set<string>();
+  const locks = optionalGlobal.navigator?.locks;
+  if (!locks?.query) return out;
+  const snap = await locks.query();
+  for (const l of snap.held ?? []) {
+    const id = l.name === undefined ? null : noteIdOfLock(l.name);
+    // This window's own text was flushed before the sync.
+    if (id !== null && editLocks().state(id) !== "held") out.add(id);
+  }
+  return out;
+}
+
 const clock: Clock = {
   now: () => Date.now(),
   isoNow: () => formatDateTime(Date.now()),
@@ -84,6 +103,7 @@ export function createWebSyncEngine(p: {
     clock,
     newId: () => ulid(),
     flushSaves: flushAllCompletely,
+    heldNoteIds,
     ...(vaultJsonText ? { vaultJsonText } : {}),
   });
 }

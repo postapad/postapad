@@ -86,7 +86,15 @@ describe("desktop sync state service", () => {
     ]);
     await r.svc.call("saveBaseIndex", { commit: C, entries: [{ sha: A }] });
     expect(await r.make().call("getBlobIds", ["note:1:1", "note:2:1"])).toEqual({ "note:1:1": A });
-    expect(pruneBlobIds({ k: A, j: B }, [{ sha: B }, { path: "x" }])).toEqual({ j: B });
+    expect(
+      pruneBlobIds(
+        new Map([
+          ["k", A],
+          ["j", B],
+        ]),
+        [{ sha: B }, { path: "x" }],
+      ),
+    ).toEqual(new Map([["j", B]]));
   });
 
   it("orders overlapping calls and survives a failed write", async () => {
@@ -121,6 +129,16 @@ describe("desktop sync state service", () => {
     expect(await r.svc.call("getBlobIds", ["k"])).toEqual({});
     expect(await r.svc.call("loadBaseIndex", A)).toBeNull();
     await expect(rig(null).svc.call("load", undefined)).rejects.toThrow();
+  });
+
+  it("refuses base index entries that are not flat or are too big", () => {
+    const call = (entries: unknown[]) =>
+      validateSyncStateCall({ op: "saveBaseIndex", arg: { commit: A, entries } });
+    expect(call([{ path: "a.md", sha: B, size: 1, noteId: null, title: "t" }])).not.toBeNull();
+    expect(call([{ path: "a.md", nested: { deep: ["x"] } }])).toBeNull();
+    expect(call([{ path: "a.md", list: ["x"] }])).toBeNull();
+    expect(call([{ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9 }])).toBeNull();
+    expect(call([{ title: "x".repeat(50_000_000) }])).toBeNull();
   });
 
   it("validates calls", () => {

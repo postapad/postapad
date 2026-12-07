@@ -53,7 +53,39 @@ const ROUTES: readonly { method: string; rest: RegExp; branch?: boolean }[] = [
   { method: "GET", rest: new RegExp(`^/git/blobs/${SHA}$`) },
   { method: "POST", rest: /^\/git\/blobs$/ },
   { method: "GET", rest: /^\/commits$/ },
+  // Only the transport's first-commit bootstrap of an empty repository (empty `.gitkeep`); no other contents path.
+  { method: "PUT", rest: /^\/contents\/\.gitkeep$/ },
 ];
+
+const GRAPHQL_PATH = "/graphql";
+/** At most this many blobs per GraphQL request (the transport sends 100). */
+const GRAPHQL_MAX_BLOBS = 200;
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A GraphQL body is allowed only when it is exactly `{"query": "<text>"}` and the text is the transport's batched
+ * blob read of the pinned repository: `query{repository(owner:"O",name:"N"){bK:object(oid:"<sha>"){...on Blob{isBinary
+ * isTruncated text}} ...}}`. Nothing else (no mutation, no other repository, no other field) passes.
+ */
+export function checkGraphqlBody(target: PinnedTarget, body: unknown): void {
+  let parsed: unknown = null;
+  try {
+    if (typeof body === "string") parsed = JSON.parse(body);
+  } catch {
+    parsed = null;
+  }
+  const keys = typeof parsed === "object" && parsed !== null ? Object.keys(parsed) : [];
+  const query = (parsed as { query?: unknown } | null)?.query;
+  if (keys.length !== 1 || keys[0] !== "query" || typeof query !== "string")
+    throw new GithubFenceError("graphql");
+  const one = `b\\d{1,3}:object\\(oid:"${SHA}"\\)\\{\\.\\.\\.on Blob\\{isBinary isTruncated text\\}\\}`;
+  const re = new RegExp(
+    `^query\\{repository\\(owner:"${escapeRe(target.owner)}",name:"${escapeRe(target.name)}"\\)\\{(?:${one})(?: ${one})*\\}\\}$`,
+  );
+  if (!re.test(query) || query.split("object(").length - 1 > GRAPHQL_MAX_BLOBS)
+    throw new GithubFenceError("graphql");
+}
 
 /** Query keys per route kind; any other key is refused. */
 const QUERY_KEYS: Readonly<Record<string, readonly string[]>> = {
@@ -94,6 +126,11 @@ export function checkGithubRequest(
     throw new GithubFenceError("origin");
   if (url.username !== "" || url.password !== "" || url.hash !== "")
     throw new GithubFenceError("url");
+  if (url.pathname === GRAPHQL_PATH) {
+    // The one non-repository route: the batched blob read of the transport (its body is checked by `checkGraphqlBody`).
+    if (method.toUpperCase() !== "POST" || url.search !== "") throw new GithubFenceError("route");
+    return { method: "POST", url: url.toString() };
+  }
   const segments = url.pathname.split("/");
   // ["", "repos", owner, name, ...rest]
   if (segments[1] !== "repos" || segments.length < 4) throw new GithubFenceError("path");
@@ -148,6 +185,7 @@ export function createPinnedFetch(deps: PinnedFetchDeps): PinnedFetch {
   return async (rawUrl, init = {}) => {
     const { method, url } = checkGithubRequest(deps.target, rawUrl, init.method ?? "GET");
     const body = init.body;
+    if (new URL(url).pathname === GRAPHQL_PATH) checkGraphqlBody(deps.target, body);
     if (body !== undefined) {
       if (method === "GET") throw new GithubFenceError("body");
       const size = typeof body === "string" ? Buffer.byteLength(body, "utf8") : body.byteLength;

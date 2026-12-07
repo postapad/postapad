@@ -5,6 +5,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHANNEL_KINDS, CHANNELS } from "@postapad/core";
+
+const OFF_AGY = {
+  enabled: false,
+  available: false,
+  name: null,
+  version: null,
+  checkedVersion: "",
+  confirmed: false,
+};
 import { registerIpc } from "./ipc";
 
 type Handler = (e: unknown, ...args: unknown[]) => unknown;
@@ -122,8 +131,10 @@ function rig() {
         closeOwner: () => undefined,
         active: () => 0,
       }),
-      status: () => ({ enabled: false, available: false, name: null }),
-      choose: () => Promise.resolve({ enabled: false, available: false, name: null }),
+      status: () => Promise.resolve(OFF_AGY),
+      choose: () => Promise.resolve(OFF_AGY),
+      check: () => Promise.resolve(OFF_AGY),
+      confirm: () => Promise.resolve(OFF_AGY),
     },
     webLayer: webLayer as never,
     filesReady: spy("filesReady", undefined),
@@ -306,6 +317,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   [CHANNELS.aiAbort]: [[], ["1"], [0], [1.5], [1, 2]],
   [CHANNELS.aiAgyStatus]: [[1]],
   [CHANNELS.aiAgyChoose]: [["C:/agy.exe"]],
+  [CHANNELS.aiAgyCheck]: [["C:/agy.exe"]],
+  [CHANNELS.aiAgyConfirm]: [["1.6.0"]],
   [CHANNELS.aiAgyRun]: [
     [],
     [null],
@@ -411,6 +424,8 @@ const VALID: Record<string, unknown[]> = {
   [CHANNELS.aiAbort]: [1],
   [CHANNELS.aiAgyStatus]: [],
   [CHANNELS.aiAgyChoose]: [],
+  [CHANNELS.aiAgyCheck]: [],
+  [CHANNELS.aiAgyConfirm]: [],
   [CHANNELS.aiAgyRun]: [{ id: 1, prompt: "hello" }],
   [CHANNELS.aiAgyAbort]: [1],
   [CHANNELS.githubStatus]: [],

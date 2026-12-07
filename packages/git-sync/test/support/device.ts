@@ -80,6 +80,8 @@ export interface DeviceOptions {
   readonly mode?: "two-way" | "push-only";
   /** Desktop: the vault's own `.postapad/vault.json` text for the first push. */
   readonly vaultJsonText?: () => Promise<string | null>;
+  /** Web: whether another window edits the note (the engine then holds the remote change back). */
+  readonly heldNoteIds?: () => Promise<ReadonlySet<string>>;
 }
 
 export function makeDevice(o: DeviceOptions): Device {
@@ -133,6 +135,7 @@ export function makeDevice(o: DeviceOptions): Device {
     newId: () => queue.shift() ?? ulidOf(counter++),
     flushSaves: () => Promise.resolve(),
     ...(o.vaultJsonText ? { vaultJsonText: o.vaultJsonText } : {}),
+    ...(o.heldNoteIds ? { heldNoteIds: o.heldNoteIds } : {}),
   });
   return { storage, store, engine, fake, transport };
 }

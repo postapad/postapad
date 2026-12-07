@@ -11,6 +11,11 @@ export interface SyncBase {
   readonly tree: GitSha;
   /** When the sync that reached this commit finished. */
   readonly syncedAt: EpochMs;
+  /**
+   * Notes whose base-index entries were kept from an older base because another window was editing them (`apply-held`).
+   * While set, the remote view is read from the tree, not taken from the index (which lags for these notes).
+   */
+  readonly held?: readonly string[];
 }
 
 /** How the last sync ended, for the status line. */

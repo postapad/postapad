@@ -17,7 +17,7 @@ import {
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createBoundary } from "./boundary";
 import { openedFiles } from "./open-files";
@@ -27,6 +27,7 @@ import { registerIpc } from "./ipc";
 import { createPageDialogs, type Question } from "./page-dialogs";
 import { createKeyRegistry } from "./ai/keys";
 import { agyProviderEnabled, createAgyService } from "./ai/agy-service";
+import { AGY_CHECKED_VERSION, sweepRunDirs } from "./ai/agy";
 import { createUpdater, DEFAULT_FEED_URL } from "./update/checker";
 import { createLogger } from "./log";
 import { createGithubGateway, githubRestTransport } from "./github/gateway";
@@ -469,6 +470,8 @@ function start(): void {
       return new Response(r.body, { status: r.status, headers: r.headers });
     });
 
+    // Run folders an earlier session could not remove (it quit during a CLI run).
+    sweepRunDirs(tmpdir());
     installSession(session.defaultSession, log);
     if (process.platform !== "darwin") Menu.setApplicationMenu(null);
     registerIpc({
@@ -485,9 +488,19 @@ function start(): void {
       }),
       aiFetch: (url, init) => fetch(url, init),
       aiAgy: createAgyService({
-        enabled: agyProviderEnabled(app.isPackaged, process.env),
+        enabled: agyProviderEnabled(process.env),
         file: join(userData, "ai-agy.json"),
         log,
+        // A grant, so an OS dialog the page cannot answer (in an automated run: always "no").
+        confirm: async (windowId, version) =>
+          (await nativeBox(windowId, {
+            type: "warning",
+            message: `Allow Antigravity CLI ${version}?`,
+            detail: `Postapad limits the CLI to text answers. These limits were checked with version ${AGY_CHECKED_VERSION}, not with ${version}, so this version may behave differently, for example edit files or run commands.`,
+            buttons: ["Allow this version", "Cancel"],
+            defaultId: 1,
+            cancelId: 1,
+          })) === 0,
         pick: async (windowId) => {
           const parent = parentOf(windowId);
           const options = { properties: ["openFile" as const] };

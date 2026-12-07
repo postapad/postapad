@@ -34,6 +34,15 @@ export interface FakeDesktop {
   answers: string[];
 }
 
+const FAKE_AGY_STATUS = {
+  enabled: false,
+  available: false,
+  name: null,
+  version: null,
+  checkedVersion: "",
+  confirmed: false,
+} as const;
+
 /** The state of a shell that serves its embedded layer and has not checked. */
 export const IDLE_WEB_STATE: WebLayerState = {
   state: "idle",
@@ -183,8 +192,10 @@ export function fakeDesktop(
       abort: () => undefined,
       onEvent: () => () => undefined,
       agy: {
-        status: () => Promise.resolve({ enabled: false, available: false, name: null }),
-        choose: () => Promise.resolve({ enabled: false, available: false, name: null }),
+        status: () => Promise.resolve(FAKE_AGY_STATUS),
+        choose: () => Promise.resolve(FAKE_AGY_STATUS),
+        check: () => Promise.resolve(FAKE_AGY_STATUS),
+        confirm: () => Promise.resolve(FAKE_AGY_STATUS),
         run: () => undefined,
         abort: () => undefined,
         onEvent: () => () => undefined,

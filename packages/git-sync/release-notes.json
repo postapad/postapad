@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-07",
+    "en": "The sync engine now follows a note across renames in history, holds back changes to notes another window is editing, reads large repositories in fewer requests, and can push to an empty repository.",
+    "ko": "동기화 엔진이 이름이 바뀐 노트의 기록을 따라가고, 다른 창에서 편집 중인 노트의 변경을 보류하며, 큰 저장소를 더 적은 요청으로 읽고, 빈 저장소에도 올릴 수 있어요."
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-06",
     "en": "New package for keeping a vault in a GitHub repository: the interfaces of the sync engine (repository transport, sign-in provider, sync state, push plan, merge result and sync report). No sync yet.",

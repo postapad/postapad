@@ -3,6 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import { AI_KEY_PLACEHOLDER, CHANNELS } from "@postapad/core";
 import { createKeyRegistry } from "./keys";
 import { registerAiIpc } from "./ipc";
+
+const OFF_AGY = {
+  enabled: false,
+  available: false,
+  name: null,
+  version: null,
+  checkedVersion: "",
+  confirmed: false,
+};
 import type { AiFetch } from "./proxy";
 
 vi.mock("electron", () => ({}));
@@ -67,8 +76,10 @@ function setup() {
         closeOwner: () => undefined,
         active: () => 0,
       }),
-      status: () => ({ enabled: false, available: false, name: null }),
-      choose: () => Promise.resolve({ enabled: false, available: false, name: null }),
+      status: () => Promise.resolve(OFF_AGY),
+      choose: () => Promise.resolve(OFF_AGY),
+      check: () => Promise.resolve(OFF_AGY),
+      confirm: () => Promise.resolve(OFF_AGY),
     },
     log: { error: () => undefined },
   });
@@ -137,6 +148,8 @@ describe("AI IPC", () => {
         CHANNELS.aiAbort,
         CHANNELS.aiAgyStatus,
         CHANNELS.aiAgyChoose,
+        CHANNELS.aiAgyCheck,
+        CHANNELS.aiAgyConfirm,
         CHANNELS.aiAgyRun,
         CHANNELS.aiAgyAbort,
       ].sort(),

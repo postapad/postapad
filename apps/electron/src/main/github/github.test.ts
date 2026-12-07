@@ -2,11 +2,20 @@
 // safeStorage token store, and the guarantee that no IPC reply or log line carries the token.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHANNELS } from "@postapad/core";
-import type { RepoTransport } from "@postapad/git-sync";
+import { blobsQuery, type RepoTransport } from "@postapad/git-sync";
 import { registerIpc } from "../ipc";
 import { createGithubGateway, githubRestTransport, type TransportFactory } from "./gateway";
 import { checkOp } from "./ops";
 import { checkGithubRequest, createPinnedFetch, GithubFenceError } from "./pinned-fetch";
+
+const OFF_AGY = {
+  enabled: false,
+  available: false,
+  name: null,
+  version: null,
+  checkedVersion: "",
+  confirmed: false,
+};
 import { createGitTokenStore, type SafeStorageLike } from "./token-store";
 
 type Handler = (e: unknown, ...args: unknown[]) => unknown;
@@ -35,6 +44,7 @@ describe("checkGithubRequest (pinned repository and routes)", () => {
     ["GET", `${API}/git/trees/${SHA}?recursive=1`],
     ["POST", `${API}/git/trees`],
     ["POST", `${API}/git/blobs`],
+    ["PUT", `${API}/contents/.gitkeep`],
     ["GET", `${API}/git/blobs/${SHA}`],
     ["POST", `${API}/git/commits`],
     ["GET", `${API}/compare/${SHA}...${"b".repeat(40)}?per_page=1`],
@@ -58,6 +68,11 @@ describe("checkGithubRequest (pinned repository and routes)", () => {
     ["GET", "https://api.github.com/repos/octo%2Fnotes/x", "repo"],
     ["DELETE", API, "route"],
     ["GET", `${API}/contents/a.md`, "route"],
+    ["PUT", `${API}/contents/a.md`, "route"],
+    ["PUT", `${API}/contents/.postapad/.gitkeep`, "route"],
+    ["PUT", `${API}/contents/.gitkeep?ref=other`, "query"],
+    ["GET", `${API}/contents/.gitkeep`, "route"],
+    ["DELETE", `${API}/contents/.gitkeep`, "route"],
     ["GET", `${API}/collaborators`, "route"],
     ["POST", `${API}/git/refs/heads/main`, "route"],
     ["PATCH", `${API}/git/refs/heads/other`, "branch"],
@@ -147,6 +162,7 @@ describe("operation allowlist", () => {
     ["updateRef", [{ branch: "main", sha: SHA, expected: null }]],
     ["compareCommits", [SHA, "b".repeat(40)]],
     ["listPathHistory", ["main", "a.md", null]],
+    ["listPathHistory", ["a".repeat(40), "a.md", "2"]],
   ])("allows %s", (op, args) => {
     expect(checkOp(op, args, TARGET)).toBeNull();
   });
@@ -434,8 +450,10 @@ describe("the renderer cannot read the desktop token", () => {
           closeOwner: () => undefined,
           active: () => 0,
         }),
-        status: () => ({ enabled: false, available: false, name: null }),
-        choose: () => Promise.resolve({ enabled: false, available: false, name: null }),
+        status: () => Promise.resolve(OFF_AGY),
+        choose: () => Promise.resolve(OFF_AGY),
+        check: () => Promise.resolve(OFF_AGY),
+        confirm: () => Promise.resolve(OFF_AGY),
       },
       dialogs: { ready: () => undefined, answer: () => false },
       filesReady: () => undefined,
@@ -472,5 +490,41 @@ describe("the renderer cannot read the desktop token", () => {
     expect(Object.keys(replies[1] as object).sort()).toEqual(
       ["canRemember", "expiresAt", "login", "sessionOnly", "state", "target"].sort(),
     );
+  });
+});
+
+describe("GraphQL batched blob read (pinned)", () => {
+  const url = "https://api.github.com/graphql";
+  const send = async (query: unknown, target = TARGET): Promise<void> => {
+    const f = createPinnedFetch({
+      fetch: () => Promise.resolve(new Response("{}")),
+      target,
+      token: () => Promise.resolve(TOKEN),
+    });
+    await f(url, { method: "POST", body: JSON.stringify({ query }) });
+  };
+
+  it("allows exactly the transport's blob query for the pinned repository", async () => {
+    await expect(send(blobsQuery("octo", "notes", [SHA, "b".repeat(40)]))).resolves.toBeUndefined();
+    expect(() => checkGithubRequest(TARGET, url, "POST")).not.toThrow();
+    expect(() => checkGithubRequest(TARGET, url, "GET")).toThrow(new GithubFenceError("route"));
+  });
+
+  it("refuses another repository, another selection, a mutation and extra fields", async () => {
+    const q = blobsQuery("octo", "notes", [SHA]);
+    await expect(send(blobsQuery("evil", "notes", [SHA]))).rejects.toThrow(GithubFenceError);
+    await expect(send(q.replace("text}", "text} viewer{login}"))).rejects.toThrow(GithubFenceError);
+    await expect(send(q.replace("isBinary", "oid"))).rejects.toThrow(GithubFenceError);
+    await expect(send(`mutation{x}`)).rejects.toThrow(GithubFenceError);
+    await expect(send(q + " query{viewer{login}}")).rejects.toThrow(GithubFenceError);
+    await expect(send(blobsQuery("octo", "notes", []))).rejects.toThrow(GithubFenceError);
+    const f = createPinnedFetch({
+      fetch: () => Promise.resolve(new Response("{}")),
+      target: TARGET,
+      token: () => Promise.resolve(TOKEN),
+    });
+    await expect(
+      f(url, { method: "POST", body: JSON.stringify({ query: q, variables: {} }) }),
+    ).rejects.toThrow(GithubFenceError);
   });
 });

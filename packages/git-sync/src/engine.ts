@@ -38,6 +38,11 @@ export interface GitSyncDeps {
    * without one (storage with file names does not let the engine derive it). `null`: no file is pushed.
    */
   vaultJsonText?(): Promise<string | null>;
+  /**
+   * Web: the ids of notes another window holds the edit lock of, read once at the start of a sync (docs/GIT-SYNC.md
+   * section 5.4). The sync plans nothing for them (`apply-held`) and applies them on a later sync. Not set: none held.
+   */
+  heldNoteIds?(): Promise<ReadonlySet<string>>;
   /** Persists every pending editor save; resolves when storage holds them (nothing shown as saved is left out). */
   flushSaves(): Promise<void>;
 }

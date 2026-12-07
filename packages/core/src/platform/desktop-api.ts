@@ -5,7 +5,8 @@ import type { AiErrorKind } from "../ai/errors";
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 6;
+// Optional members older shells lack (the web app feature-detects them): ai.agy.check and ai.agy.confirm.
+export const SHELL_API = 7;
 /**
  * Lowest SHELL_API the web build needs; written to release.json `minShell`. A shell below it gets the plain web
  * bridge. Bump only when web code stops feature-detecting a member (a downloaded web layer may run on an older
@@ -228,10 +229,16 @@ export type AiProxyEvent =
 
 /** The Antigravity CLI as main knows it: only whether it can run and the file name (never the folder). */
 export interface AgyStatus {
-  /** False in every packaged app: the CLI provider is then neither offered nor run. */
+  /** False when the shell switches the CLI provider off: it is then neither offered nor run. */
   readonly enabled: boolean;
   readonly available: boolean;
   readonly name: string | null;
+  /** The installed program's version ("x.y.z"), or null when unknown. */
+  readonly version: string | null;
+  /** The version the app's text-only limits were last checked on. */
+  readonly checkedVersion: string;
+  /** Runs are allowed: the version is the checked one, or the user confirmed this exact version in main. */
+  readonly confirmed: boolean;
 }
 
 /** What main pushes for one CLI run: text chunks, then `end`; or `error`. */
@@ -367,6 +374,10 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
       status(): Promise<AgyStatus>;
       /** Main opens a file picker and remembers the choice if it can be run. */
       choose(): Promise<AgyStatus>;
+      /** Reads the installed version (runs `agy --version`); the page calls it only once agy was added. */
+      check(): Promise<AgyStatus>;
+      /** Main asks the user (an OS dialog) to allow runs with an unchecked version, and remembers a yes for it. */
+      confirm(): Promise<AgyStatus>;
       run(req: { readonly id: number; readonly prompt: string }): void;
       abort(id: number): void;
       onEvent(cb: (event: AgyEvent) => void): Unsubscribe;
@@ -451,6 +462,8 @@ export const CHANNELS = {
   aiEvent: "pp:ai:event",
   aiAgyStatus: "pp:ai:agy:status",
   aiAgyChoose: "pp:ai:agy:choose",
+  aiAgyCheck: "pp:ai:agy:check",
+  aiAgyConfirm: "pp:ai:agy:confirm",
   aiAgyRun: "pp:ai:agy:run",
   aiAgyAbort: "pp:ai:agy:abort",
   aiAgyEvent: "pp:ai:agy:event",
@@ -523,6 +536,8 @@ export const CHANNEL_KINDS: {
   aiEvent: "push",
   aiAgyStatus: "invoke",
   aiAgyChoose: "invoke",
+  aiAgyCheck: "invoke",
+  aiAgyConfirm: "invoke",
   aiAgyRun: "send",
   aiAgyAbort: "send",
   aiAgyEvent: "push",

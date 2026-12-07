@@ -388,7 +388,9 @@ export function HistoryDialog() {
                     disabled={id === null}
                     onClick={(e) => {
                       if (id === null) return;
-                      const opener = e.currentTarget;
+                      // This button goes away with this dialog: focus returns to what opened this one.
+                      const own = req.opener;
+                      const opener = own?.isConnected ? own : e.currentTarget;
                       close();
                       requestRepoHistory({ kind: "note", id, opener });
                     }}

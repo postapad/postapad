@@ -8,6 +8,7 @@ import { getSettings, setSettings } from "../settings/store";
 import { needsReloadFor } from "../net/connect-lock";
 import { reloadApp } from "../windows/save-all";
 import { desktopAiOrigins, desktopNeedsReloadFor } from "./desktop-transport";
+import { canConfirmAgy, normalizeAgyStatus, readAgyStatus, type AgyView } from "./agy-state";
 import { appKeyStore, currentAiRuntime } from "./app-ai";
 import {
   buildAgyProvider,
@@ -45,43 +46,55 @@ const NO_MANAGER = {
   "data-form-type": "other",
 } as const;
 
-interface AgyState {
-  enabled: boolean;
-  available: boolean;
-  name: string | null;
-}
+type AgyState = AgyView;
 
-/** What main says about the Antigravity CLI; null until it answers (and on the web). */
-function useAgyStatus(): [AgyState | null, (s: AgyState) => void] {
+/**
+ * What main says about the Antigravity CLI; null until it answers (and on the web). `check` (only once the provider was
+ * added) also reads the installed version, which starts the program; `status` never does.
+ */
+function useAgyStatus(
+  mode: "status" | "check" = "status",
+): [AgyState | null, (s: AgyState) => void] {
   const ai = getPlatform().desktop?.ai?.agy;
   const [status, setStatus] = useState<AgyState | null>(null);
   useEffect(() => {
     let alive = true;
-    void ai?.status().then(
-      (s) => {
-        if (alive) setStatus(s);
-      },
-      () => undefined,
-    );
+    if (ai)
+      void readAgyStatus(ai, mode).then(
+        (s) => {
+          if (alive) setStatus(s);
+        },
+        () => undefined,
+      );
     return () => {
       alive = false;
     };
-  }, [ai]);
+  }, [ai, mode]);
   return [status, setStatus];
 }
 
 /** The Antigravity CLI: no key or address. Main picks and keeps the program; this page only sees its file name. */
 export function AgyCard({ p }: { p: AiProviderConfig }) {
   const ai = getPlatform().desktop?.ai?.agy;
-  const [status, setStatus] = useAgyStatus();
+  const [status, setStatus] = useAgyStatus("check");
   const choose = async (): Promise<void> => {
     try {
       const s = await ai?.choose();
-      if (s) setStatus(s);
+      if (s) setStatus(normalizeAgyStatus(s));
     } catch {
       /* the picker failed; the status stays */
     }
   };
+  const confirm = async (): Promise<void> => {
+    try {
+      const s = typeof ai?.confirm === "function" ? await ai.confirm() : undefined;
+      if (s) setStatus(normalizeAgyStatus(s));
+    } catch {
+      /* the dialog failed; the status stays */
+    }
+  };
+  const live = status?.enabled === true && status.available;
+  const checked = live && status.version !== null && status.version === status.checkedVersion;
   return (
     <div class="ai-provider" data-testid={`ai-provider-${p.id}`}>
       <header>
@@ -116,11 +129,43 @@ export function AgyCard({ p }: { p: AiProviderConfig }) {
           </div>
         </div>
       )}
+      {live && status.gated && status.version !== null && !status.confirmed ? (
+        <div class="settings-note" data-testid="ai-agy-version">
+          <p>
+            {t(
+              "settings.ai.agy.version",
+              "Not checked with this agy version ({version}; checked with {checked}). It may behave differently.",
+              { version: status.version, checked: status.checkedVersion },
+            )}
+          </p>
+          {canConfirmAgy(ai) ? (
+            <button
+              type="button"
+              class="btn btn--sm"
+              data-testid="ai-agy-confirm"
+              onClick={() => void confirm()}
+            >
+              {t("settings.ai.agy.allow", "Allow this version…")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {live && status.gated && status.version === null ? (
+        <p class="settings-note" data-testid="ai-agy-unknown">
+          {t(
+            "settings.ai.agy.unknown",
+            "The version of this program could not be read, so it is not started.",
+          )}
+        </p>
+      ) : null}
       <p class="settings-note">
         {t(
           "settings.ai.agy.note",
-          "Runs the agy command on this computer. Text you send is handled by that program and its account.",
+          "Runs the agy command on this computer; it is limited to text answers. What you send is handled by that program and its account, kept in agy's own history, and may be part of its usage data.",
         )}
+        {checked
+          ? ` ${t("settings.ai.agy.limits", "It cannot edit files, run commands or browse the web.")}`
+          : ""}
       </p>
       <div class="dialog-actions">
         <button

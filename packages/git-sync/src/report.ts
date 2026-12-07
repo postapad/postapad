@@ -34,6 +34,8 @@ export const SYNC_REPORT_KINDS = [
   "large-file-warning",
   /** A local write met a newer local state (`conflict`); the note is re-planned in the next sync. */
   "apply-retry",
+  /** Another window is editing the note: the remote change was not applied and waits for a later sync. */
+  "apply-held",
 ] as const;
 
 export type SyncReportKind = (typeof SYNC_REPORT_KINDS)[number];

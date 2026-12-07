@@ -966,6 +966,7 @@
   "gitreport.kind.purgeApplied": "다른 기기에서 휴지통에서 삭제됨",
   "gitreport.kind.purgeSkipped": "다른 곳에서 삭제되었지만 여기에는 남아 있음: 유지하고 다시 올렸습니다",
   "gitreport.kind.retry": "동기화하는 동안 바뀜: 다음 동기화에서 처리됩니다",
+  "gitreport.kind.held": "다른 창에서 편집 중: 원격 변경을 보류했고 다음 동기화에서 적용됩니다",
   "gitreport.kind.untouched": "Postapad가 관리하지 않는 저장소 파일 (그대로 둠)",
   "gitreport.largeNote": "큰 파일은 git에 저장되지 않으며 이 기기에 남습니다. 릴레이 서버를 통해 가져올 수 있도록 계획되어 있지만 아직 사용할 수 없습니다.",
   "gitreport.none": "이 창에서는 아직 동기화를 실행하지 않았습니다.",
@@ -1372,7 +1373,7 @@
   "settings.ai.agy.disabled": "사용할 수 없음: 이 버전에서는 Antigravity CLI가 꺼져 있어 실행되지 않습니다.",
   "settings.ai.agy.name": "Antigravity CLI",
   "settings.ai.agy.none": "찾을 수 없음",
-  "settings.ai.agy.note": "이 컴퓨터의 agy 명령을 실행합니다. 보내는 텍스트는 해당 프로그램과 그 계정이 처리합니다.",
+  "settings.ai.agy.note": "이 컴퓨터의 agy 명령을 실행하며, 글로 된 답만 받도록 제한합니다. 보내는 내용은 해당 프로그램과 그 계정이 처리하며, agy의 대화 기록에 남고 사용 데이터에 포함될 수 있습니다.",
   "settings.ai.agy.program": "프로그램",
   "settings.ai.autoTitle": "제목 없는 노트에 제목 추천받기",
   "settings.ai.autoTitle.choose": "제목을 추천받을 제공자를 골라 주세요",
@@ -1744,5 +1745,15 @@
   "window.reopen.text": "지난번에 노트 창 {n}개가 열려 있었습니다.",
   "window.showInMain": "주 창에서 보기",
   "window.untitled": "제목 없는 노트",
-  "window.waiting": "노트를 여는 중…"
+  "window.waiting": "노트를 여는 중…",
+  "ai.menu.copy": "복사",
+  "ai.menu.copyBlocked": "브라우저가 복사를 허용하지 않았어요. Ctrl+C를 눌러 주세요.",
+  "ai.menu.cut": "잘라내기",
+  "ai.menu.paste": "붙여넣기",
+  "ai.menu.pasteBlocked": "브라우저가 붙여넣기를 허용하지 않았어요. Ctrl+V를 눌러 주세요.",
+  "ai.menu.selectAll": "모두 선택",
+  "settings.ai.agy.version": "이 agy 버전({version})에서는 확인하지 않았습니다({checked}에서 확인함). 다르게 동작할 수 있습니다.",
+  "settings.ai.agy.limits": "파일을 고치거나 명령을 실행하거나 웹을 검색할 수 없습니다.",
+  "settings.ai.agy.allow": "이 버전 허용…",
+  "settings.ai.agy.unknown": "이 프로그램의 버전을 읽을 수 없어 실행하지 않습니다."
 }

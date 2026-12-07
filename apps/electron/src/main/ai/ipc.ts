@@ -18,9 +18,13 @@ import { createAiProxy, MAX_BODY_BYTES, MAX_URL_LENGTH, type AiFetch } from "./p
 export interface AgyService {
   /** Built with an `emit` that calls the function given here. */
   attach(emit: (owner: number, event: AgyEvent) => void): AgyRunner;
-  status(): AgyStatus;
+  status(): Promise<AgyStatus>;
   /** Asks the user (a file picker over the window of `owner`) and remembers a runnable choice. */
   choose(owner: number): Promise<AgyStatus>;
+  /** Reads the installed version. */
+  check(): Promise<AgyStatus>;
+  /** Asks the user (an OS dialog over the window of `owner`) to allow an unchecked version. */
+  confirm(owner: number): Promise<AgyStatus>;
 }
 
 export interface AiIpcDeps {
@@ -213,6 +217,14 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   handle(CHANNELS.aiAgyChoose, (e, ...a) => {
     if (a.length !== 0) return reject(CHANNELS.aiAgyChoose, "no-arguments");
     return deps.agy.choose(e.sender.id);
+  });
+  handle(CHANNELS.aiAgyCheck, (_e, ...a) => {
+    if (a.length !== 0) return reject(CHANNELS.aiAgyCheck, "no-arguments");
+    return deps.agy.check();
+  });
+  handle(CHANNELS.aiAgyConfirm, (e, ...a) => {
+    if (a.length !== 0) return reject(CHANNELS.aiAgyConfirm, "no-arguments");
+    return deps.agy.confirm(e.sender.id);
   });
   listen(CHANNELS.aiAgyRun, (e, ...a) => {
     const raw = a.length === 1 ? a[0] : undefined;
