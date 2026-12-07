@@ -9,7 +9,7 @@ import { CheckVaultDialog } from "./CheckVaultDialog";
 import { LicensesDialog } from "./LicensesDialog";
 import { mountOpeningBar } from "./OpeningBar";
 import { listenForOpening } from "./opening";
-import { startDesktopUpdates } from "./update";
+import { reportBooted, startDesktopUpdates } from "./update";
 import { getSettings } from "../settings";
 import { VaultDialog } from "./VaultDialog";
 import { VaultScreen } from "./VaultScreen";
@@ -58,5 +58,6 @@ export async function ensureVault(api: DesktopApi, root: HTMLElement): Promise<b
   const current = await api.vault.current();
   if (current?.available) return true;
   render(<VaultScreen api={api} missing={current ? current.name : null} />, root);
+  reportBooted(api);
   return false;
 }

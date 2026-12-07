@@ -14,6 +14,8 @@ import { startFrameLock } from "../embeds/frame-lock";
 import { NoteWindow } from "./NoteWindow";
 import { parseNoteWindowSearch } from "./route";
 import { t } from "../i18n";
+import { reportBooted } from "../desktop/update";
+import { getPlatform } from "../platform";
 import "./windows.css";
 
 export function startNoteWindow(root: HTMLElement): void {
@@ -48,7 +50,10 @@ export function startNoteWindow(root: HTMLElement): void {
   installShortcutLayer();
   installBackdropClose();
   void startNoteWindowSession().then(
-    () => render(<NoteWindow target={target} />, root),
+    () => {
+      render(<NoteWindow target={target} />, root);
+      reportBooted(getPlatform().desktop);
+    },
     (err: unknown) => console.warn("the note window could not start", err),
   );
 }

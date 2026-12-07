@@ -2,12 +2,18 @@
 // Releases only when called: Help > Check for updates, or once per window session at start when the user turned
 // on "Check for updates on start" (off by default). "Download installer" opens the Release page in the browser.
 // The web layer of the desktop app is updated only by the installer, so the web section just shows what runs.
-import type { UpdateState as ShellUpdateState } from "@postapad/core";
+import type { UpdateState as ShellUpdateState, WebLayerState } from "@postapad/core";
 import { networkFetch } from "../net/network";
 import type { DesktopApi } from "../platform";
-import { readCurrentMeta, readCurrentVersion } from "../update/check";
+import { flushAll, readCurrentMeta, readCurrentVersion } from "../update/check";
 import { parseReleaseInfo } from "../update/notes";
-import { getUpdateState, setShellState, setUpdateActions, setUpdateState } from "../update/state";
+import {
+  getUpdateActions,
+  getUpdateState,
+  setShellState,
+  setUpdateActions,
+  setUpdateState,
+} from "../update/state";
 
 /** Session flag: a window reload (vault switch) does not repeat the start-up check. */
 export const START_CHECKED_KEY = "postapad:update-start-checked";
@@ -42,6 +48,50 @@ export function applyShellState(raw: unknown): void {
     default:
       return; // idle, and states this version does not use (no in-app download)
   }
+}
+
+const WEB_STATES = new Set([
+  "idle",
+  "disabled",
+  "checking",
+  "none",
+  "available",
+  "needs-shell",
+  "downloading",
+  "ready",
+  "applying",
+  "error",
+]);
+
+/** Accepts a web-layer state from the shell only when it has the fields the dialog reads; anything else is ignored. */
+export function parseWebState(raw: unknown): WebLayerState | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const s = raw as Record<string, unknown>;
+  const running = s.running as Record<string, unknown> | null | undefined;
+  if (typeof s.state !== "string" || !WEB_STATES.has(s.state)) return null;
+  if (!running || typeof running !== "object" || typeof running.version !== "string") return null;
+  const num = (k: string) => typeof s[k] === "number";
+  const str = (k: string) => typeof s[k] === "string";
+  switch (s.state) {
+    case "available":
+      if (!str("version") || !Array.isArray(s.notes)) return null;
+      if (!num("downloadBytes") || !num("downloadFiles") || !num("totalBytes")) return null;
+      break;
+    case "needs-shell":
+    case "ready":
+      if (!str("version")) return null;
+      break;
+    case "downloading":
+      if (!str("version") || !num("doneBytes") || !num("totalBytes")) return null;
+      break;
+    case "applying":
+      if (!str("version") || !num("waiting")) return null;
+      break;
+    case "error":
+      if (!str("code")) return null;
+      break;
+  }
+  return raw as WebLayerState;
 }
 
 function sessionStore(): Storage | null {
@@ -98,7 +148,7 @@ export function startDesktopUpdates(
     },
     () => undefined,
   );
-  const off = api.update.onState(applyShellState);
+  const offShell = api.update.onState(applyShellState);
 
   const ask = async (): Promise<void> => {
     try {
@@ -124,6 +174,8 @@ export function startDesktopUpdates(
     },
   });
 
+  const offWeb = startWebLayer(api); // after the actions exist: it adds its buttons to them
+
   if (opts.checkOnStart) {
     const store = opts.session === undefined ? sessionStore() : opts.session;
     let done = false;
@@ -135,5 +187,77 @@ export function startDesktopUpdates(
     }
     if (!done) void ask();
   }
+  return () => {
+    offShell();
+    offWeb();
+  };
+}
+
+/** Shows the shell's web-layer state in the dialog and wires its buttons. No-op on a shell without `webLayer`. */
+function startWebLayer(api: DesktopApi): () => void {
+  const layer = api.webLayer;
+  if (!layer) return () => undefined;
+  const apply = (raw: unknown): void => {
+    const w = parseWebState(raw);
+    if (!w) return;
+    setUpdateState({ webLayer: w });
+    if (w.state === "none" || w.state === "available") setUpdateState({ lastChecked: Date.now() });
+  };
+  void layer.state().then(apply, () => undefined);
+  const off = layer.onState(apply);
+  const call = (fn: () => Promise<void>) => async (): Promise<void> => {
+    try {
+      await fn();
+    } catch {
+      /* the shell answers with an error state of its own */
+    }
+  };
+  const actions = getUpdateActions();
+  if (actions)
+    setUpdateActions({
+      ...actions,
+      web: {
+        download: call(() => layer.download()),
+        cancel: call(() => layer.cancel()),
+        reload: call(() => layer.apply()),
+        reloadAnyway: call(() => layer.applyAnyway()),
+      },
+    });
   return off;
+}
+
+/**
+ * Answers the shell's request to save before a layer switch: flush every registered writer, then say so. A page that
+ * has not registered writers yet answers at once. Register once per window, before the app starts.
+ */
+export function listenForPrepare(api: DesktopApi): () => void {
+  const layer = api.webLayer;
+  if (!layer) return () => undefined;
+  return layer.onPrepare((token) => {
+    const done = () => layer.prepared(token);
+    void flushAll().then(done, done);
+  });
+}
+
+let bootedSent = false;
+
+/** Tells the shell the app shell is on screen (before any vault data), so a new layer counts as started. */
+export function reportBooted(api: DesktopApi | null | undefined): void {
+  const layer = api?.webLayer;
+  if (!layer || bootedSent) return;
+  bootedSent = true;
+  void layer.state().then(
+    (s) => layer.booted(s.running.id),
+    () => undefined,
+  );
+}
+
+/** The app could not start: tells the shell at once so it can go back to the previous layer. */
+export function reportBootFailed(api: DesktopApi | null | undefined): void {
+  const layer = api?.webLayer;
+  if (!layer) return;
+  void layer.state().then(
+    (s) => layer.bootFailed(s.running.id),
+    () => undefined,
+  );
 }

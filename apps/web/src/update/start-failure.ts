@@ -1,10 +1,17 @@
 // Shown when the app throws while starting (for example a broken release): a short message and a Reload button
 // instead of a blank page. Plain DOM, no component tree (that may be what failed).
 import { t } from "../i18n";
+import { reportBootFailed } from "../desktop/update";
+import { getPlatform } from "../platform";
 import { reloadAfterFailedStart } from "./check";
 
 export function showStartFailure(err: unknown): void {
   console.error("Postapad could not start", err);
+  try {
+    reportBootFailed(getPlatform().desktop); // desktop: the shell may go back to the previous web layer
+  } catch {
+    /* no platform bridge: nothing to tell */
+  }
   const host = document.getElementById("app") ?? document.body;
   host.replaceChildren();
   const box = document.createElement("div");

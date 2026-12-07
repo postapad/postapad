@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { describeRelease, formatBytes, scheduleText, shellModel, webModel } from "./rows";
+import {
+  describeRelease,
+  formatBytes,
+  scheduleText,
+  shellModel,
+  webBadgeText,
+  webModel,
+} from "./rows";
 import { NO_META, type UpdateState } from "./state";
 
 const base: UpdateState = {
@@ -129,5 +136,82 @@ describe("update dialog rows", () => {
 
   it("states the real check interval", () => {
     expect(scheduleText()).toBe("Checks automatically at app start and every hour.");
+  });
+});
+
+describe("desktop web layer rows", () => {
+  const running = { id: null, version: "1.0.0", source: "embedded" as const };
+  const desk = (webLayer: UpdateState["webLayer"]): UpdateState => ({
+    ...base,
+    shell: { phase: "idle", current: "0.3.0", next: "", notes: "" },
+    webLayer,
+  });
+  const model = (w: UpdateState["webLayer"]) => webModel(desk(w));
+
+  it("idle and none: up to date, no web buttons", () => {
+    for (const state of ["idle", "none"] as const) {
+      const m = model({ state, running });
+      expect(m.pill.text).toBe("Up to date");
+      expect(m.actions).toEqual([]);
+    }
+    expect(model({ state: "idle", running }).rows[0]?.value).toContain("built into the installer");
+  });
+
+  it("available: sizes, file count, Download", () => {
+    const m = model({
+      state: "available",
+      running,
+      version: "1.1.0",
+      built: "",
+      commit: "abcdef0123",
+      notes: [{ version: "1.1.0", en: "a", ko: "b" }],
+      downloadBytes: 2048,
+      downloadFiles: 2,
+      totalBytes: 4096,
+    });
+    expect(m.actions).toEqual(["download"]);
+    expect(m.rows.find((r) => r.id === "download")?.value).toBe("2 KB · 2 files");
+    expect(m.rows.find((r) => r.id === "after")?.value).toBe("4 KB");
+    expect(m.notes).toHaveLength(1);
+    expect(webBadgeText({ state: "needs-shell", running, version: "2", minShell: 9 })).toBe(
+      "Update available",
+    );
+  });
+
+  it("downloading, ready, applying and error", () => {
+    const d = model({
+      state: "downloading",
+      running,
+      version: "1.1.0",
+      doneBytes: 50,
+      totalBytes: 200,
+    });
+    expect(d.percent).toBe(25);
+    expect(d.actions).toEqual(["cancel"]);
+    expect(model({ state: "ready", running, version: "1.1.0" }).actions).toEqual(["reload"]);
+    const a = model({ state: "applying", running, version: "1.1.0", waiting: 2 });
+    expect(a.status.text).toBe("Saving notes in 2 windows…");
+    expect(a.actions).toEqual(["reloadAnyway"]);
+    expect(model({ state: "applying", running, version: "1.1.0", waiting: 0 }).actions).toEqual([]);
+    const e = model({ state: "error", running, code: "bad-signature" });
+    expect(e.status.text).toContain("not signed by Postapad");
+    expect(e.actions).toEqual(["retry"]);
+  });
+
+  it("roll-back notice is shown once, until dismissed", () => {
+    const w = { state: "none" as const, running, rolledBack: { from: "2.0.0", to: "1.0.0" } };
+    const first = webModel(desk(w));
+    expect(first.banner).toContain("Version 2.0.0 did not start");
+    expect(first.actions).toEqual(["dismissRollback"]);
+    expect(webModel({ ...desk(w), rollbackSeen: "2.0.0>1.0.0" }).banner).toBeUndefined();
+  });
+
+  it("badge text follows the state", () => {
+    expect(
+      webBadgeText({ state: "downloading", running, version: "1", doneBytes: 1, totalBytes: 4 }),
+    ).toBe("Updating 25%");
+    expect(webBadgeText({ state: "ready", running, version: "1" })).toBe("Reload to update");
+    expect(webBadgeText({ state: "none", running })).toBeNull();
+    expect(webBadgeText(null)).toBeNull();
   });
 });
