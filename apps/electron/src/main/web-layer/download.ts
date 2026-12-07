@@ -1,6 +1,9 @@
 // Network side of web-layer updates (main process only): the feed allowlist, capped GETs with timeout and retry for
 // the manifest and signature, and the download of the missing blobs of a verified manifest (per-file
 // timeout, retry with backoff, file-level resume, cancellable). Every byte is checked against the signed manifest.
+// fetch decodes a Content-Encoding (the feed host gzips text files), so sizes and caps count the decoded bytes read;
+// Content-Length is only an early check for a body without an encoding.
+import { plainContentLength } from "../http-length";
 import { fileEntry, servedPaths, type ReleaseManifestV2 } from "./manifest";
 import { BlobWriteError, type WebStore } from "./store";
 import type { WebLayerError } from "@postapad/core";
@@ -168,8 +171,8 @@ export async function getCapped(
       continue;
     }
     try {
-      const length = Number(a.res.headers.get("content-length") ?? "0");
-      if (length > cap) {
+      const length = plainContentLength(a.res.headers);
+      if (length !== null && length > cap) {
         await a.res.body
           ?.getReader()
           .cancel()
@@ -330,8 +333,10 @@ export async function downloadMissing(
       } else {
         let got = 0;
         try {
-          const length = a.res.headers.get("content-length");
-          if (length !== null && Number(length) !== job.size) throw new BlobWriteError("mismatch");
+          // Only a plain body's Content-Length is its size. putBlob counts the decoded bytes, stops as soon as they
+          // exceed job.size (an oversized or endless stream never fills the disk) and checks size and hash.
+          const length = plainContentLength(a.res.headers);
+          if (length !== null && length !== job.size) throw new BlobWriteError("mismatch");
           await store.putBlob(job.sha256, job.size, chunksOf(a.res), {
             signal: inner.signal,
             onBytes: (n) => {

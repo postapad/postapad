@@ -297,6 +297,21 @@ describe("update checker", () => {
     }
   });
 
+  it("caps the decoded body: a gzip Content-Length counts compressed bytes", async () => {
+    // The GitHub API gzips its JSON; fetch hands over the decoded text, the header keeps the compressed length.
+    const encoded = { "content-encoding": "gzip" };
+    const fine = harness(
+      [{ body: "[]", headers: { ...encoded, "content-length": String(MAX_BODY_BYTES + 1) } }],
+      { attempts: 1 },
+    );
+    expect((await fine.updater.check()).state).toBe("none");
+    const big = harness(
+      [{ body: "x".repeat(MAX_BODY_BYTES + 1), headers: { ...encoded, "content-length": "20" } }],
+      { attempts: 1 },
+    );
+    expect(await big.updater.check()).toMatchObject({ state: "error", message: "too-large" });
+  });
+
   it("counts bytes, not characters, and stops reading a streamed body at the cap", async () => {
     // 700k three-byte characters are 2.1 MB although they are fewer than 2 MiB characters.
     const wide = "€".repeat(700_000);

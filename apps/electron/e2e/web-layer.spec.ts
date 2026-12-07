@@ -125,6 +125,7 @@ test.describe("signed web-layer updates", () => {
       rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     host.serve(null);
     host.requests.length = 0;
+    host.gzipped.length = 0;
   });
 
   async function launch(
@@ -221,6 +222,8 @@ test.describe("signed web-layer updates", () => {
         !r.endsWith("/release.json") && !r.endsWith("/release.json.sig") && r.includes("/web/"),
     );
     expect(fetched).toHaveLength(missing.length);
+    // Text files came gzip-encoded, as GitHub Pages sends them (Content-Length = compressed size), and verified.
+    expect(host.gzipped).toEqual(expect.arrayContaining(["/web/release.json", "/web/index.html"]));
     expect(blobs(userData).length).toBeGreaterThanOrEqual(missing.length);
     expect(await versionOf(s.page)).toBe(startVersion); // nothing changes before Reload now
 

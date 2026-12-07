@@ -2,6 +2,7 @@
 // these requests only when asked: the user clicked "Check for updates" or turned on "Check for updates on start".
 // No installer is downloaded or installed here; "Download installer" opens the Release page in the default browser.
 import type { UpdateState } from "@postapad/core";
+import { plainContentLength } from "../http-length";
 import { parseReleaseList, pickUpdate, RELEASES_PAGE, type ReleaseInfo } from "./release";
 
 export const DEFAULT_FEED_URL =
@@ -140,8 +141,10 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       }
       if (res.status >= 500) return { kind: "fail", code: `http-${res.status}`, retry: true };
       if (res.status !== 200) return { kind: "fail", code: `http-${res.status}`, retry: false };
-      const length = Number(res.headers.get("content-length") ?? "0");
-      if (length > MAX_BODY_BYTES) return { kind: "fail", code: "too-large", retry: false };
+      // The GitHub API gzips its JSON: Content-Length then counts compressed bytes. readCapped counts decoded ones.
+      const length = plainContentLength(res.headers);
+      if (length !== null && length > MAX_BODY_BYTES)
+        return { kind: "fail", code: "too-large", retry: false };
       const body = await readCapped(res);
       if (body === null) return { kind: "fail", code: "too-large", retry: false };
       return { kind: "ok", body };

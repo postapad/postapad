@@ -9,6 +9,7 @@ import {
   FEED,
   SHELL_CSP_SHA,
   fakeFeed,
+  gzipRoutes,
   makeKey,
   makeRelease,
   releaseRoutes,
@@ -215,6 +216,33 @@ describe("web-layer updater: check", () => {
     });
   });
 
+  it("caps the manifest by its decoded bytes, whatever an encoded Content-Length says", async () => {
+    const r = release();
+    const gz = { "content-encoding": "gzip" };
+    // An encoded length above the cap says nothing about the decoded manifest.
+    const fine = await setup({
+      routes: {
+        ...releaseRoutes(r),
+        "release.json": { body: r.manifestBytes, headers: { ...gz, "content-length": "99999999" } },
+      },
+    });
+    expect((await fine.updater.check()).state).toBe("available");
+    // A small encoded body that decodes past the cap is cut off.
+    const block = new Uint8Array(64 * 1024);
+    const bomb = await setup({
+      routes: {
+        ...releaseRoutes(r),
+        "release.json": {
+          chunks: Array<Uint8Array>(10_000).fill(block),
+          headers: { ...gz, "content-length": "300" },
+        },
+      },
+    });
+    expect(await bomb.updater.check()).toMatchObject({ state: "error", code: "too-large" });
+    expect(bomb.feed.cancelled).toContain("release.json");
+    expect(bomb.feed.reads.get("release.json")).toBeLessThanOrEqual(33);
+  });
+
   it("is disabled and requests nothing when no key is embedded", async () => {
     const s = await setup({ routes: releaseRoutes(release()), keys: [] });
     expect(s.updater.state().state).toBe("disabled");
@@ -369,6 +397,51 @@ describe("web-layer updater: download", () => {
     await announced.updater.check();
     await announced.updater.download();
     expect(announced.updater.state()).toMatchObject({ state: "error", code: "hash-mismatch" });
+  });
+
+  it("downloads gzip-encoded files whose Content-Length counts the compressed bytes", async () => {
+    // Like GitHub Pages: text files come gzip-encoded, fetch hands over the decoded bytes and Content-Length
+    // keeps the compressed size (smaller for a large file, larger for a tiny one).
+    const big = `export const text = "${"postapad ".repeat(8000)}";\n`;
+    const r = release("1.1.0", {
+      files: {
+        "index.html": "<!doctype html><p>app 1.1.0",
+        "assets/app.js": big,
+        "assets/vendor.js": "vendor code",
+      },
+    });
+    const routes = gzipRoutes(releaseRoutes(r));
+    const announced = (p: string) => Number((routes[p] as FakeRoute).headers?.["content-length"]);
+    expect(announced("assets/app.js")).toBeLessThan(r.files["assets/app.js"]!.byteLength);
+    expect(announced("index.html")).toBeGreaterThan(r.files["index.html"]!.byteLength);
+    const s = await setup({ routes });
+    await install(s, r.id);
+    expect((await s.updater.current().read("assets/app.js")).toString()).toBe(big);
+    expect(s.fileRequests().sort()).toEqual(["assets/app.js", "index.html"]);
+  });
+
+  it("stops reading an encoded body as soon as it decodes past the signed size", async () => {
+    // A small compressed body can decode to far more (a decompression bomb): the decoded bytes are counted.
+    const r = release();
+    const app = r.files["assets/app.js"]!;
+    const block = new Uint8Array(64 * 1024);
+    const s = await setup({
+      routes: {
+        ...releaseRoutes(r),
+        "assets/app.js": {
+          chunks: [app, ...Array<Uint8Array>(10_000).fill(block)],
+          headers: { "content-encoding": "gzip", "content-length": "40" },
+        },
+      },
+    });
+    await s.updater.check();
+    await s.updater.download();
+    expect(s.updater.state()).toMatchObject({ state: "error", code: "hash-mismatch" });
+    expect(s.feed.cancelled).toContain("assets/app.js");
+    // Two attempts (one retry), each cut off at the first chunk past the size.
+    expect(s.feed.reads.get("assets/app.js")).toBe(4);
+    expect(await blobNames()).not.toContain(sha(app));
+    expect(await readdir(join(dir.path, "store", "tmp"))).toEqual([]);
   });
 
   it("keeps finished blobs on cancel and resumes after a restart with only the rest", async () => {

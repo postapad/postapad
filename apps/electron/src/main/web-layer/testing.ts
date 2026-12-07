@@ -4,6 +4,7 @@ import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:cryp
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { keyIdOf, type WebKey } from "./keys";
 import type { FetchResponse, WebFetch } from "./download";
 
@@ -105,6 +106,8 @@ export interface FakeRoute {
   /** Never answer until aborted. */
   hang?: boolean;
   contentLength?: boolean;
+  /** Response headers as sent (they win over `contentLength`), e.g. a Content-Encoding with the encoded length. */
+  headers?: Record<string, string>;
 }
 
 /** A fake feed: `routes` maps a path (no query) to a route or a list of routes used in turn (last one repeats). */
@@ -115,9 +118,12 @@ export function fakeFeed(
   fetch: WebFetch;
   requests: string[];
   cancelled: string[];
+  /** Body chunks handed out per path. */
+  reads: Map<string, number>;
 } {
   const requests: string[] = [];
   const cancelled: string[] = [];
+  const reads = new Map<string, number>();
   const counts = new Map<string, number>();
   const fetch: WebFetch = (url, init) => {
     requests.push(url);
@@ -144,14 +150,19 @@ export function fakeFeed(
     const res: FetchResponse = {
       status: route.status ?? 200,
       headers: {
-        get: (name) =>
-          name.toLowerCase() === "content-length" && route.contentLength ? String(total) : null,
+        get: (name) => {
+          const lower = name.toLowerCase();
+          for (const [k, v] of Object.entries(route.headers ?? {}))
+            if (k.toLowerCase() === lower) return v;
+          return lower === "content-length" && route.contentLength ? String(total) : null;
+        },
       },
       body: {
         getReader: () => ({
           read: () => {
             if (init.signal.aborted) return Promise.reject(new Error("aborted"));
             const value = chunks[i++];
+            if (value) reads.set(path, (reads.get(path) ?? 0) + 1);
             return Promise.resolve(value ? { done: false, value } : { done: true });
           },
           cancel: () => {
@@ -163,7 +174,7 @@ export function fakeFeed(
     };
     return Promise.resolve(res);
   };
-  return { fetch, requests, cancelled };
+  return { fetch, requests, cancelled, reads };
 }
 
 /** Routes serving a release: manifest, signature and every file. */
@@ -174,6 +185,29 @@ export function releaseRoutes(r: TestRelease): Record<string, FakeRoute | FakeRo
   };
   for (const [p, b] of Object.entries(r.files)) routes[p] = { body: b };
   return routes;
+}
+
+/**
+ * The same routes as a host that gzips them (GitHub Pages does for text files): fetch hands over the decoded body,
+ * while Content-Length counts the compressed bytes and Content-Encoding says gzip.
+ */
+export function gzipRoutes(
+  routes: Record<string, FakeRoute | FakeRoute[]>,
+): Record<string, FakeRoute | FakeRoute[]> {
+  const gz = (r: FakeRoute): FakeRoute => {
+    if (!r.body) return r;
+    return {
+      ...r,
+      headers: {
+        "content-encoding": "gzip",
+        "content-length": String(gzipSync(r.body).byteLength),
+        ...r.headers,
+      },
+    };
+  };
+  return Object.fromEntries(
+    Object.entries(routes).map(([p, r]) => [p, Array.isArray(r) ? r.map(gz) : gz(r)]),
+  );
 }
 
 export async function tempDir(): Promise<{ path: string; cleanup: () => Promise<void> }> {
