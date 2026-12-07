@@ -13,6 +13,8 @@ import "./styles/cubical-motion-content.css";
 import "./appearance/appearance";
 import { render } from "preact";
 import "./shell/shell.css";
+import "./about/about.css";
+import { registerAboutCommands } from "./about/commands";
 import { registerBuiltinCommands } from "./commands/builtin";
 import { registerEditorCommands } from "./editor/commands";
 import { registerEmbedCommands } from "./editor/embed/embed-commands";
@@ -149,6 +151,7 @@ function startMain(): void {
     registerSettingsCommands();
     registerCatCommands();
     if (platform.desktop) startDesktopUi(platform.desktop, started);
+    registerAboutCommands(); // last: About closes the Help menu, after every other Help entry
     installShortcutLayer();
     installBackdropClose();
     installGlide();

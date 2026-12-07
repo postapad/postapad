@@ -1,0 +1,42 @@
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.about-head h2 {
+  margin: 0;
+}
+.about-list {
+  margin: 0;
+}
+.about-row {
+  display: flex;
+  gap: 16px;
+  padding: 3px 0;
+}
+.about-row dt {
+  flex: 0 0 8.5em;
+  color: var(--text-muted);
+}
+.about-row dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.about-oss {
+  max-height: 30vh;
+  overflow: auto;
+}
+.about-oss table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+}
+.about-oss th,
+.about-oss td {
+  padding: 2px 8px 2px 0;
+  text-align: left;
+  user-select: text;
+}

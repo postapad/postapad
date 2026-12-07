@@ -32,10 +32,12 @@ export function nameFromLockKey(key) {
  * transitively; devDependencies are not. Workspace symlinks (`link: true`) are skipped because
  * their source directory is itself a root.
  *
+ * `onlyRoots` (optional array of lock keys such as ["apps/web"]) limits the walk to those workspaces.
+ *
  * Returns [{ key, name, version, entry }] sorted by key.
  * Throws if a required dependency cannot be resolved (lock is inconsistent).
  */
-export function collectProductionPackages(lock) {
+export function collectProductionPackages(lock, onlyRoots = null) {
   const packages = lock?.packages;
   if (!packages || typeof packages !== "object") {
     throw new Error("package-lock.json has no `packages` map (lockfileVersion 2 or 3 required)");
@@ -46,6 +48,7 @@ export function collectProductionPackages(lock) {
 
   for (const [key, entry] of Object.entries(packages)) {
     if (key.includes("node_modules/") || entry.link) continue;
+    if (onlyRoots && !onlyRoots.includes(key)) continue;
     queue.push({ fromKey: key, entry, rootOf: key });
   }
 

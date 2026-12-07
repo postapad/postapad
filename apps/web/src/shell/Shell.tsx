@@ -18,6 +18,7 @@ import { ViewBar } from "./ViewBar";
 import { CommandPalette } from "./CommandPalette";
 import { LabelsDialog } from "../labels";
 import { ToastHost } from "./toast";
+import { AboutDialog } from "../about/AboutDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { HistoryDialog } from "../revisions";
 import { UpdateDialog } from "../update";
@@ -131,6 +132,7 @@ export function Shell() {
         <BacklinksPanel />
       </div>
       <ShortcutDialog />
+      <AboutDialog />
       <UpdateDialog />
       <LabelsDialog />
       <SettingsDialog />
