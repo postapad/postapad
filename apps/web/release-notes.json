@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.2",
+    "date": "2026-12-07",
+    "en": "In Korean, the links view now says \"연결이 없는 노트\" instead of \"고아 노트\" for notes nothing links to.",
+    "ko": "링크 관리에서 '고아 노트'라는 말 대신 '연결이 없는 노트'라고 보여 줘요."
+  },
+  {
     "version": "0.112.1",
     "date": "2026-12-07",
     "en": "The update dialog now reliably shows which packages an update adds, updates or removes, including in Safari.",
