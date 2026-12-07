@@ -13,6 +13,12 @@ import {
 } from "../notes";
 import { showToast } from "../shell/toast";
 import type { LinkHit } from "./full/full-links";
+import { followingLink } from "./link-trail";
+
+export interface OpenLinkOptions {
+  /** Opened from the open note's editor: the note it leaves goes on the trail of links (the breadcrumb). */
+  trail?: boolean;
+}
 
 /** Open `url` (http, https or mailto only) in a new tab. False when it is not an openable address. */
 export function openOutside(url: string): boolean {
@@ -21,7 +27,7 @@ export function openOutside(url: string): boolean {
   return true;
 }
 
-export function openLink(hit: LinkHit): void {
+export function openLink(hit: LinkHit, opts: OpenLinkOptions = {}): void {
   if (hit.kind === "url") {
     openOutside(hit.url);
     return;
@@ -30,6 +36,7 @@ export function openLink(hit: LinkHit): void {
   // Only a link that resolves to exactly one note outside the Trash opens; any other says why it did not.
   const key = found.state === "ok" ? found.keys[0] : undefined;
   if (key) {
+    if (opts.trail) followingLink(key);
     void openNote(key).then((rec) => {
       if (!rec) showToast(t("link.missing", "No note matches this link."), undefined, 4000);
     });
@@ -45,7 +52,10 @@ export function openLink(hit: LinkHit): void {
         label: t("link.restoreOpen", "Restore and open"),
         run: () =>
           void restoreNote(trashedKey)
-            .then(() => openNote(trashedKey))
+            .then(() => {
+              if (opts.trail) followingLink(trashedKey);
+              return openNote(trashedKey);
+            })
             .then((rec) => {
               if (!rec) showToast(t("link.missing", "No note matches this link."), undefined, 4000);
             })

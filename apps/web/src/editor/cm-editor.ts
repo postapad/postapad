@@ -70,8 +70,13 @@ export interface CmEditorOptions {
   mode: EditorMode;
   /** keydown in the capture phase on the editor wrapper (runs before CodeMirror, also during composition). */
   onKeyDown?: (e: KeyboardEvent, editor: CmEditor) => void;
-  /** A link was Ctrl/Cmd+clicked (the app opens the note or the outside page). */
+  /**
+   * A link was Ctrl/Cmd+clicked, a note-link chip double-clicked or its "Open" button pressed (the app opens the note
+   * or the outside page).
+   */
   onOpenLink?: OpenLink;
+  /** The text of the "Open" button beside a selected note-link chip (UI language). */
+  openLinkLabel?: () => string;
   /** The platform uses Cmd (not Ctrl) as the command key. */
   isMac?: () => boolean;
   /** `[[` autocomplete: the app's notes. Without it there is no autocomplete. */
@@ -191,11 +196,16 @@ export class CmEditor implements EditorAdapter {
     return [links];
   }
 
-  /** Label and note-link chips as objects: click selects, drag or Alt+Shift+Arrow moves, double click edits. */
+  /**
+   * Label and note-link chips as objects: click selects, drag or Alt+Shift+Arrow moves, double click edits a label
+   * and opens a note link.
+   */
   private chipObjects() {
     return chipObjects({
       composing: () => this.ctx.composing || maybe(this).view?.composing === true,
       blocked: () => this.isLinkListOpen(),
+      openLink: this.opts.onOpenLink,
+      openLabel: this.opts.openLinkLabel,
     });
   }
 

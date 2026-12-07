@@ -84,3 +84,65 @@
   font-size: var(--fs-sm);
   color: var(--text-muted, inherit);
 }
+
+/* The "Open" button beside a selected note-link chip (link-open-button.ts). Its layer sits in the scroller. */
+.cm-link-open-layer > .cm-link-open {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.6em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.cm-link-open-layer > .cm-link-open:hover {
+  background: var(--hover);
+}
+
+/* The trail of followed note links above the editor (LinkTrail.tsx): `← A › B › C`. */
+.link-trail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.link-trail-back .icon {
+  transform: rotate(180deg);
+}
+.link-trail ol {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+.link-trail li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.link-trail li:last-child {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+.link-trail-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 var(--space-1);
+  color: var(--text);
+}

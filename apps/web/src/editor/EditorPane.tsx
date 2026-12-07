@@ -14,6 +14,7 @@ import { LinkStrip } from "../embeds/LinkStrip";
 import { RevisionNotices } from "../revisions";
 import { BackToBoard } from "../board";
 import { Breadcrumb } from "./Breadcrumb";
+import { LinkTrail } from "./LinkTrail";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
@@ -86,7 +87,11 @@ export function EditorPane() {
           label: editorLabel(),
           placeholder: editorPlaceholder(),
           mode: getSettings().editorMode,
-          onOpenLink: openLink,
+          // Links opened from the editor go on the trail of followed links (the breadcrumb above).
+          onOpenLink: (hit) => {
+            openLink(hit, { trail: true });
+          },
+          openLinkLabel: () => t("link.open", "Open"),
           isMac,
           linkComplete: linkCompleteOptions,
           onKeyDown: createTypingKeyHandler({
@@ -235,6 +240,7 @@ export function EditorPane() {
   return (
     <div class="editor-wrap">
       <BackToBoard />
+      <LinkTrail />
       <EditorBanners binding={binding} />
       <RevisionNotices />
       <Breadcrumb />

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.105.0",
+    "date": "2026-12-07",
+    "en": "Note links: double-click a link chip to open the linked note, or click it once and press the Open button that appears beside it. A trail above the editor shows the notes you came through; its back button or any earlier note takes you back. A label chip's double click still edits its name.",
+    "ko": "노트 링크: 링크 칩을 더블클릭하면 링크된 노트로 이동하고, 한 번 클릭하면 옆에 나타나는 이동 버튼으로도 열 수 있습니다. 편집기 위에 거쳐 온 노트가 경로로 표시되며, 뒤로 버튼이나 앞의 노트를 누르면 그 노트로 돌아갑니다. 라벨 칩은 지금처럼 더블클릭하면 이름을 편집합니다."
+  },
+  {
     "version": "0.104.1",
     "date": "2026-12-07",
     "en": "On a narrow phone screen the sort, label and group menus of the dashboard no longer run past the bottom edge of the screen; they shrink and scroll instead.",

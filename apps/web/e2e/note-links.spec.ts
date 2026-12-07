@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 // Note links in the editor: `[[` autocomplete, the "Link to note" button and its other entry points, link chips in
-// Formatted and WYSIWYG views, Ctrl/Cmd+click opens (a plain click only places the caret), a toast for a link that
+// Formatted and WYSIWYG views, Ctrl/Cmd+click, a double click or the Open button beside a selected chip opens
+// (with a trail back to the note left), a toast for a link that
 // points nowhere, a quote in a new note, Korean IME next to the autocomplete list, and byte-exact text across
 // mode switches.
 
@@ -163,12 +164,23 @@ test("the button inserts a link at the caret; selected words become its text", a
 });
 
 for (const mode of ["formatted", "full"] as const) {
-  test(`${mode} view: a plain click selects the chip, a double click edits its text, Ctrl/Cmd+click opens the note`, async ({
+  test(`${mode} view: a click selects the chip and shows Open beside it; a double click, Open or Ctrl/Cmd+click follows the link; the trail goes back`, async ({
     page,
   }) => {
     const mod = await openModifier(page);
     const text = `# Beta\nsee [[${alpha}|Alpha note]] end\n`;
-    await setValue(page, text);
+    // Stored (not only shown): the trail goes away from this note and back to it.
+    await page.evaluate(
+      ([id, body]) => {
+        const hook = (globalThis as unknown as { __postapadTest: Hook }).__postapadTest;
+        return hook.setBody(
+          hook.ids().find((i) => i.toUpperCase() === id)!,
+          body!,
+        );
+      },
+      [beta, text],
+    );
+    await expect.poll(() => value(page)).toBe(text);
     await page.getByTestId(`mode-${mode}`).click();
     const chip = page.locator(".cm-md-notelink").first();
     await expect(chip).toBeVisible();
@@ -176,28 +188,48 @@ for (const mode of ["formatted", "full"] as const) {
     // Markers are hidden (full view always; Formatted view while the caret is elsewhere).
     if (mode === "full") await expect(content(page)).not.toContainText("[[");
     const url = page.url();
+    const open = page.getByTestId("link-open");
+    const trail = page.getByTestId("link-trail");
 
     // Put the caret in the body first (the first press in an editor that was not clicked yet settles focus).
     await page.locator(".cm-line", { hasText: "see" }).click({ position: { x: 6, y: 6 } });
-    await chip.click(); // plain click: the whole link is selected as an object
+    await expect(open).toHaveCount(0);
+    await chip.click(); // plain click: the whole link is selected as an object, and Open shows beside it
     await expect(current(page)).toContainText("Beta");
     const whole = await selection(page);
     expect(text.slice(whole.from, whole.to)).toBe(`[[${alpha}|Alpha note]]`);
-    await chip.dblclick(); // double click: the caret goes into the link text
-    const sel = await selection(page);
-    const from = text.indexOf("Alpha note");
-    expect(sel.from).toBeGreaterThanOrEqual(from - 1);
-    expect(sel.from).toBeLessThanOrEqual(from + "Alpha note".length);
-    // The link text stays editable.
-    await page.keyboard.type("Z");
-    const edited = await value(page);
-    expect(edited).toMatch(/\[\[[0-9A-Z]{26}\|[^\]]*Z[^\]]*\]\]/);
-    expect(edited.replace(/(\|[^\]]*)Z/, "$1")).toBe(text);
+    await expect(open).toBeVisible();
+    const c = (await chip.boundingBox())!;
+    const o = (await open.boundingBox())!;
+    expect(o.x).toBeGreaterThanOrEqual(c.x + c.width - 2); // to the right of the chip
+    expect(Math.abs(o.y + o.height / 2 - (c.y + c.height / 2))).toBeLessThan(c.height); // on its line
+    await expect(trail).toHaveCount(0);
 
-    await page.keyboard.press("Control+z");
+    await open.click();
+    await expect(current(page)).toContainText("Alpha");
+    await expect.poll(() => value(page)).toBe("# Alpha\n");
+    await expect(page.getByTestId("link-trail-crumb")).toHaveText(["Beta"]);
+    await expect(page.getByTestId("link-trail-current")).toHaveText("Alpha");
+    await page.getByTestId("link-trail-back").click();
+    await expect(current(page)).toContainText("Beta");
     await expect.poll(() => value(page)).toBe(text);
+    await expect(trail).toHaveCount(0);
+
+    await chip.dblclick(); // a double click follows the link
+    await expect(current(page)).toContainText("Alpha");
+    await expect(page.getByTestId("link-trail-crumb")).toHaveText(["Beta"]);
+    await page.getByTestId("link-trail-crumb").click(); // a crumb goes back too
+    await expect(current(page)).toContainText("Beta");
+    await expect(trail).toHaveCount(0);
+    await expect.poll(() => value(page)).toBe(text); // following and going back never change the text
+
     await chip.click({ modifiers: [mod] });
     await expect(current(page)).toContainText("Alpha");
+    await expect(trail).toBeVisible();
+    // Opening a note any other way ends the trail.
+    await page.locator("[data-testid=note-row] .note-open", { hasText: "Beta" }).click();
+    await expect(current(page)).toContainText("Beta");
+    await expect(trail).toHaveCount(0);
     expect(page.url()).toBe(url);
     expect(page.context().pages()).toHaveLength(1);
   });

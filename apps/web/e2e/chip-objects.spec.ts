@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, stampsOff, test } from "./fixtures";
 
 // Label chips and note-link chips are objects (Formatted and Full modes): a click selects the whole chip, a drag
-// or Alt+Shift+Arrow moves its exact source text as one undo step, a double click edits its text, Esc leaves.
+// or Alt+Shift+Arrow moves its exact source text as one undo step, a double click edits a label's text (Esc leaves)
+// and opens a link.
 
 interface Hook {
   getValue(): string;
@@ -100,22 +101,36 @@ for (const mode of ["formatted", "full"] as const) {
       expect(await value(page)).toBe(`a [[${ID}|링크]] b c d\n`);
     });
 
-    test("a double click edits the chip text; Esc selects the chip again", async ({ page }) => {
+    test("a double click edits a label's text; Esc selects the chip again", async ({ page }) => {
       await setValue(page, `x [[${ID}|링크]] y [중요]\n`);
-      const link = page.locator(".cm-md-notelink").first();
-      await link.dblclick();
+      const label = page.locator(".cm-md-label").first();
+      await label.dblclick();
       const sel = await selection(page);
       expect(sel.from).toBe(sel.to);
-      expect(sel.from).toBeGreaterThanOrEqual(2 + 2 + ID.length + 1);
-      expect(sel.to).toBeLessThanOrEqual(2 + 2 + ID.length + 1 + 2);
+      const name = `x [[${ID}|링크]] y [`.length;
+      expect(sel.from).toBeGreaterThanOrEqual(name);
+      expect(sel.to).toBeLessThanOrEqual(name + 2);
       await page.keyboard.type("q");
       const typed = await value(page);
       expect(typed.replace("q", "")).toBe(`x [[${ID}|링크]] y [중요]\n`);
+      // "중요q" names no label (no chip): take the letter back, then Esc selects the label chip again.
+      await page.keyboard.press("Backspace");
       await page.keyboard.press("Escape");
       const after = await selection(page);
-      expect(after.to - after.from).toBe(`[[${ID}|링크q]]`.length);
+      expect(after.to - after.from).toBe("[중요]".length);
       // Clicking elsewhere leaves editing: the caret is outside the chip.
       await page.mouse.click(1, 1);
+    });
+
+    test("a double click on a link chip never edits it; the text stays unchanged", async ({
+      page,
+    }) => {
+      const text = `x [[${ID}|링크]] y\n`;
+      await setValue(page, text);
+      await page.locator(".cm-md-notelink").first().dblclick();
+      // The link points nowhere: the app says so instead of opening anything.
+      await expect(page.getByText("No note matches this link.")).toBeVisible();
+      expect(await value(page)).toBe(text);
     });
 
     test("Ctrl+click on a link does not select the chip; the text stays unchanged", async ({

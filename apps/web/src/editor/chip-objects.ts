@@ -3,8 +3,11 @@
 //     `[[ID|text]]`); the chip stays drawn as a chip while it is selected;
 //   * dragging a selected chip moves that text to the drop position as one undo step; Alt+Shift+Left / Right moves
 //     a selected chip by a word;
-//   * a double click puts the caret in the chip's text (the label name, the link's display text); Esc, or a click
-//     outside the chip, leaves that editing (Esc selects the chip again).
+//   * a double click on a label chip puts the caret in its name; Esc, or a click outside the chip, leaves that editing
+//     (Esc selects the chip again);
+//   * a double click on a note-link chip opens the linked note (when the editor was given `openLink`); while the
+//     chip is selected an "Open" button sits beside it (links/link-open-button.ts). Its display text is still edited
+//     with the keyboard: the arrow keys enter it, and Formatted mode then shows the link's source.
 // Ctrl/Cmd+click, Shift and Alt clicks are left alone (opening a link, extending a selection), and nothing here runs
 // during an IME composition. The text changes only by the move of the span (chip-model.ts).
 import { EditorSelection, Prec, type Extension } from "@codemirror/state";
@@ -21,6 +24,8 @@ import {
   type ChipMove,
 } from "./chip-model";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
+import { linkHitOfChip, linkOpenButton } from "./links/link-open-button";
+import type { LinkHit } from "./full/full-links";
 import "./chip-objects.css";
 
 export interface ChipObjectsOptions {
@@ -28,6 +33,10 @@ export interface ChipObjectsOptions {
   composing: () => boolean;
   /** True while something else owns Esc (the `[[` note list). */
   blocked?: () => boolean;
+  /** Opens a note link: a double click on a link chip, or the "Open" button beside a selected one. */
+  openLink?: (hit: LinkHit) => void;
+  /** The "Open" button's text, in the UI language. */
+  openLabel?: () => string;
 }
 
 const CHIP_SELECTOR = ".cm-md-label, .cm-md-notelink";
@@ -99,6 +108,14 @@ class ChipObjects {
     if (!chip) return false;
     const sel = view.state.selection.main;
     if (e.detail >= 2) {
+      if (chip.kind === "link" && this.opts.openLink) {
+        const hit = linkHitOfChip(view.state, chip);
+        if (!hit) return false;
+        e.preventDefault();
+        this.disarm();
+        this.opts.openLink(hit);
+        return true;
+      }
       if (chip.innerFrom < 0) return false;
       const at = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
       const pos = Math.min(Math.max(at, chip.innerFrom), chip.innerTo);
@@ -241,7 +258,15 @@ function leaveEditing(opts: ChipObjectsOptions) {
 }
 
 export function chipObjects(opts: ChipObjectsOptions): Extension {
+  const { openLink } = opts;
   return [
+    openLink
+      ? linkOpenButton({
+          open: openLink,
+          label: opts.openLabel ?? (() => "Open"),
+          composing: opts.composing,
+        })
+      : [],
     ViewPlugin.define((view) => new ChipObjects(view, opts), {
       eventHandlers: {
         mousedown(this: ChipObjects, e: MouseEvent) {

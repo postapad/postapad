@@ -1143,5 +1143,9 @@
   "update.desktopWeb.badgeUpdating": "업데이트 중 {percent}%",
   "update.desktopWeb.badgeReload": "다시 불러와 업데이트",
   "update.desktopWeb.retry": "다시 시도",
-  "update.desktopWeb.ok": "확인"
+  "update.desktopWeb.ok": "확인",
+  "link.open": "이동",
+  "trail.back": "{title}(으)로 돌아가기",
+  "trail.gone": "그 노트는 더 이상 없습니다.",
+  "trail.label": "따라온 링크"
 }
