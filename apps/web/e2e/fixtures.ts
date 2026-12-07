@@ -16,22 +16,22 @@ export const test = base.extend<{
   allowProblems: () => Problems;
   catOn: boolean;
 }>({
-  // Off by default so the roaming cat never gets in the way of other specs; cat.spec.ts turns it on.
+  // The app ships with the cat off. Other specs keep it off even if a test turned it on;
+  // cat.spec.ts sets catOn, which turns it on once (a test may still turn it off and reload).
   catOn: [false, { option: true }],
   problems: [
     async ({ page, catOn }, use, testInfo) => {
-      if (!catOn) {
-        await page.addInitScript(() => {
-          // Runs in every frame of the page; sandboxed or opaque-origin frames have no localStorage.
-          try {
-            const k = "postapad:settings";
-            const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
-            localStorage.setItem(k, JSON.stringify({ ...cur, cat: false }));
-          } catch {
-            /* no storage in this frame */
-          }
-        });
-      }
+      await page.addInitScript((on: boolean) => {
+        // Runs in every frame of the page; sandboxed or opaque-origin frames have no localStorage.
+        try {
+          const k = "postapad:settings";
+          const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
+          if (on && "cat" in cur) return;
+          localStorage.setItem(k, JSON.stringify({ ...cur, cat: on }));
+        } catch {
+          /* no storage in this frame */
+        }
+      }, catOn);
       const problems: Problems = { csp: [], console: [], pageErrors: [] };
       await page.exposeFunction("__reportCsp", (msg: string) => problems.csp.push(msg));
       await page.addInitScript(() => {

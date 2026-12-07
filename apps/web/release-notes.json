@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.109.0",
+    "date": "2026-12-07",
+    "en": "The cat now stays away until you invite it. Turn it on in Settings or with \"Toggle cat\" whenever you'd like some company.",
+    "ko": "이제 고양이는 부르기 전까지 나타나지 않아요. 같이 있고 싶을 때 설정이나 \"고양이 켜기/끄기\"로 불러 주세요."
+  },
+  {
     "version": "0.108.0",
     "date": "2026-12-07",
     "en": "A design pass over the whole app, in both the Cubical and Classic styles. On phones the top bar is one row with a single Menu button, each note row has one ⋯ button for its actions so titles are no longer cut off, and the dashboard opens clean, without the dimmed sidebar. Properties, Outline and Backlinks now stack in one right-hand column instead of squeezing the editor. Long dialogs like Settings keep their title and Close button fixed while the middle scrolls. The toolbar uses clean icons, dates show a small calendar icon instead of an emoji, Formatted mode lines up table columns, and Split shows your text the way the other lists do. The Graph spreads notes over the whole canvas and keeps names apart. Contrast is better for note links in dark views, field borders, primary dialog buttons and today in the Classic calendar, and Cubical's dark theme and glass read more clearly.",

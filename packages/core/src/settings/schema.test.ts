@@ -76,9 +76,9 @@ describe("schema", () => {
     expect(normalizeSettings({ uiStyle: "neon" }).uiStyle).toBe("cubical");
     expect(normalizeSettings({ highContrast: true }).highContrast).toBe(true);
     expect(normalizeSettings({ highContrast: "yes" }).highContrast).toBe(false);
-    expect(normalizeSettings({}).cat).toBe(true);
-    expect(normalizeSettings({ cat: false }).cat).toBe(false);
-    expect(normalizeSettings({ cat: "no" }).cat).toBe(true);
+    expect(normalizeSettings({}).cat).toBe(false);
+    expect(normalizeSettings({ cat: true }).cat).toBe(true);
+    expect(normalizeSettings({ cat: "yes" }).cat).toBe(false);
     expect(normalizeSettings({}).catSize).toBe("medium");
     expect(normalizeSettings({ catSize: "large" }).catSize).toBe("large");
     expect(normalizeSettings({ catSize: "huge" }).catSize).toBe("medium");

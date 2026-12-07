@@ -70,7 +70,7 @@ export interface Settings {
   uiScale: number;
   sidebarWidth: number;
   sidebarVisible: boolean;
-  /** Show the cat companion at the bottom of the sidebar. */
+  /** Show the cat companion (off by default). */
   cat: boolean;
   /** Size of the cat companion. */
   catSize: CatSize;
@@ -116,7 +116,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   uiScale: 1,
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,
-  cat: true,
+  cat: false,
   catSize: "medium",
   catArt: "realistic",
   catCoat: "tabby",
