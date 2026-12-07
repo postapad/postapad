@@ -1,0 +1,25 @@
+/* Cubical overrides for the long-dialog layout (.dialog-long in shell.css). The title, the scrolling body and the Close
+   footer are three transparent regions on the dialog's own glass surface (no opaque bands); a hairline under the
+   title and above the footer cuts scrolled rows cleanly. Loaded by the dialogs that use .dialog-long. */
+:root[data-style="cubical"] .dialog.dialog-long {
+  --dialog-pad: 24px;
+}
+:root[data-style="cubical"] .dialog.dialog-long .dialog-body {
+  padding: 0;
+}
+:root[data-style="cubical"] .dialog.dialog-long .dialog-body > h2 {
+  margin: 0;
+  padding: 20px var(--dialog-pad) 12px;
+  border-bottom: 1px solid var(--glass-border-inner);
+}
+:root[data-style="cubical"] .dialog.dialog-long .dialog-scroll {
+  padding: 4px var(--dialog-pad) 12px;
+}
+:root[data-style="cubical"] .dialog.dialog-long .dialog-actions {
+  margin: 0;
+  padding: 14px var(--dialog-pad) 20px;
+  border-top: 1px solid var(--glass-border-inner);
+}
+:root[data-style="cubical"] .dialog.settings-dialog h3 {
+  border-top-color: var(--glass-border-inner);
+}

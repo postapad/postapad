@@ -42,8 +42,7 @@ export function registerViewCommands(): void {
   });
   registerCommand({
     id: "view.links",
-    title: () =>
-      t("cmd.view.links", "Show link maintenance (wanted notes, orphans, duplicate titles)"),
+    title: () => t("cmd.view.links", "Show link maintenance"),
     run: () => openView("links"),
   });
   registerCommand({

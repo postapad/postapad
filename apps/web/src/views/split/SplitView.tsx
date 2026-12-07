@@ -3,6 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../../i18n";
 import { selectedId } from "../../notes/store";
+import { Snippet } from "../SnippetText";
 import { mergeParts } from "./model";
 import {
   followNotes,
@@ -12,6 +13,20 @@ import {
   showSplit,
   subscribeSplit,
 } from "./store";
+
+/** The text of a part line by line, each line shown as the other lists show a note line. */
+function SplitText({ text, testid }: { text: string; testid?: string }) {
+  return (
+    <pre class="split-text" data-testid={testid}>
+      {text.split("\n").map((line, i) => (
+        <span key={i}>
+          {i > 0 && "\n"}
+          <Snippet text={line} plain />
+        </span>
+      ))}
+    </pre>
+  );
+}
 
 export function SplitView() {
   useLang();
@@ -82,16 +97,16 @@ export function SplitView() {
           </select>
         </label>
         <span class="views-count" data-testid="split-count">
-          {t("split.count", "{count} parts", { count: parts.length })}
+          {parts.length === 1
+            ? t("split.count.one", "1 part")
+            : t("split.count", "{count} parts", { count: parts.length })}
         </span>
       </div>
       <p class="views-empty">
         {t("split.readonly", "This is a view only: the note itself is not changed.")}
       </p>
       {s.mode === "merged" ? (
-        <pre class="split-text" data-testid="split-merged">
-          {mergeParts(parts)}
-        </pre>
+        <SplitText text={mergeParts(parts)} testid="split-merged" />
       ) : (
         <ol class="split-parts">
           {parts.map((p, i) => (
@@ -99,7 +114,7 @@ export function SplitView() {
               <h4 class="split-part-title">
                 {p.level === 0 ? t("split.intro", "(before the first heading)") : p.title || "#"}
               </h4>
-              <pre class="split-text">{p.text}</pre>
+              <SplitText text={p.text} />
             </li>
           ))}
         </ol>

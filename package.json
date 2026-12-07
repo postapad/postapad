@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "design:shots": "node scripts/design-shots.mjs",
     "privacy:check": "node scripts/check-private-refs.mjs",
     "commits:check": "node scripts/check-commit-messages.mjs --ci",
     "contrast:check": "npm run build -w @postapad/web && node scripts/check-contrast.mjs",

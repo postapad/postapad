@@ -12,6 +12,12 @@
   cursor: pointer;
   white-space: nowrap;
 }
+.cm-md-date .icon {
+  width: 0.95em;
+  height: 0.95em;
+  margin-inline-end: 0.15em;
+  vertical-align: -0.12em;
+}
 .cm-md-date:hover {
   border-color: var(--accent-solid);
 }

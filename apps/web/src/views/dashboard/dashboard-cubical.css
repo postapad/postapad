@@ -12,9 +12,6 @@
   background: var(--surface-3);
   box-shadow: var(--shadow-xs);
 }
-:root[data-style="cubical"] .dash-pill {
-  border-radius: var(--radius-md);
-}
 :root[data-style="cubical"] .dash-menu {
   background: var(--menu-bg);
   box-shadow: var(--shadow-md);

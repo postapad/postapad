@@ -24,9 +24,21 @@
   background: var(--active);
 }
 :root[data-style="cubical"] .views-row {
-  align-items: center;
+  align-items: flex-start;
   padding: 6px 8px;
   border-radius: var(--radius-md);
+}
+:root[data-style="cubical"] .views-row > input[type="checkbox"] {
+  margin-top: 3px;
+}
+/* Sub-tabs: one soft track with a raised pill under the active tab (the pill itself is the shared .view-tab). */
+:root[data-style="cubical"] .views-tabs,
+:root[data-style="cubical"] .views-filters[role="tablist"] {
+  display: inline-flex;
+  gap: 0;
+  padding: 3px;
+  background: var(--surface-3);
+  border-radius: var(--radius-lg);
 }
 :root[data-style="cubical"] .views-row:hover {
   background: var(--hover);
@@ -107,7 +119,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
 }
-:root[data-style="cubical"] :is(.links-action, .recent-action, .backlinks-action) {
+:root[data-style="cubical"] :is(.links-action, .backlinks-action) {
   min-height: var(--control-h-sm);
   padding: 0 12px;
   border-color: var(--border-strong);
@@ -115,8 +127,7 @@
   box-shadow: var(--shadow-xs);
   white-space: nowrap;
 }
-:root[data-style="cubical"]
-  :is(.links-action, .recent-action, .backlinks-action):hover:not(:disabled) {
+:root[data-style="cubical"] :is(.links-action, .backlinks-action):hover:not(:disabled) {
   background: var(--hover);
 }
 :root[data-style="cubical"] :is(.links-open, .recent-open, .backlinks-open, .outline-item) {
@@ -277,22 +288,17 @@
 
 /* ---- Depth: the bespoke secondary buttons and the floating menus use the shared control tokens ----
    (tokens-cubical.css; in high contrast the tokens are undefined and the fallbacks keep the flat strong look). */
-:root[data-style="cubical"]
-  :is(.views-toggle, .links-action, .recent-action, .backlinks-action, .update-badge) {
+:root[data-style="cubical"] :is(.views-toggle, .links-action, .backlinks-action, .update-badge) {
   border-color: var(--btn-border, var(--border-strong));
   background: var(--btn-bg, var(--surface));
   box-shadow: var(--shadow-btn, var(--shadow-xs));
 }
 :root[data-style="cubical"]
-  :is(.views-toggle, .links-action, .recent-action, .backlinks-action, .update-badge):hover:not(
-    :disabled
-  ) {
+  :is(.views-toggle, .links-action, .backlinks-action, .update-badge):hover:not(:disabled) {
   background: var(--btn-bg-hover, var(--hover));
 }
 :root[data-style="cubical"]
-  :is(.views-toggle, .links-action, .recent-action, .backlinks-action, .update-badge):active:not(
-    :disabled
-  ) {
+  :is(.views-toggle, .links-action, .backlinks-action, .update-badge):active:not(:disabled) {
   background: var(--btn-bg-active, var(--active));
   box-shadow: var(--shadow-btn-pressed, none);
 }
@@ -311,4 +317,32 @@
 }
 :root[data-style="cubical"] :is(.att-menu-item):hover:not(:disabled) {
   background: var(--menu-hover-bg);
+}
+
+/* ---- App bar buttons, Recent and the full dashboard ---- */
+/* The Calendar button in the app bar shows its pressed state like the Board button. */
+:root[data-style="cubical"] .calendar-toggle[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--text);
+}
+/* Recent: History is quiet ghost text, no button box. */
+:root[data-style="cubical"] .recent-action {
+  min-height: var(--control-h-sm);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+:root[data-style="cubical"] .recent-action:hover:not(:disabled),
+:root[data-style="cubical"] .recent-action:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+/* The full dashboard hides the sidebar, so the card is no longer the first child: keep its 8px left margin. */
+@media (min-width: 701px) {
+  :root[data-style="cubical"][data-dash-full="true"] .shell-main > .editor-pane {
+    margin-left: 8px;
+  }
 }

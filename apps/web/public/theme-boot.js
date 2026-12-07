@@ -19,7 +19,7 @@
   if (f >= 0.8 && f <= 2) root.style.setProperty("--font-scale", String(f));
   // Browser theme-color = app bar colour (--app-bar-bg). Same values as APP_BAR_COLORS in src/appearance/appearance.ts.
   var BAR = { light: "#f7f8fa", dark: "#252a30", hcLight: "#ffffff", hcDark: "#000000" };
-  var BAR_CUBICAL = { light: "#f5f5f5", dark: "#111111" };
+  var BAR_CUBICAL = { light: "#f5f5f5", dark: "#0a0a0a" };
   var theme = root.getAttribute("data-theme");
   var dark =
     theme === "dark" ||

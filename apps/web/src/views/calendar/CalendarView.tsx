@@ -22,7 +22,7 @@ import {
   type DateEntry,
 } from "./model";
 import { movedTime, setEntryTime } from "./reschedule";
-import { EntryRow, entryLabel, goToEntry, type RunPlan } from "./EntryRow";
+import { DateSign, EntryRow, entryLabel, goToEntry, type RunPlan } from "./EntryRow";
 import { HideDone } from "./HideDone";
 import "./calendar.css";
 
@@ -310,7 +310,7 @@ export function CalendarView({ run, report }: { run: RunPlan; report?: (r: Write
                         title={entryLabel(e)}
                         onClick={() => goToEntry(e)}
                       >
-                        {e.which === "due" ? "📅" : "🛫"} {entryLabel(e)}
+                        <DateSign which={e.which} /> {entryLabel(e)}
                       </button>
                     ))}
                     {mode === "month" && list.length > CELL_ITEMS && (

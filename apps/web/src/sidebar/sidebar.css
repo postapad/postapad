@@ -8,7 +8,7 @@
   padding-right: var(--space-1);
 }
 .group-head[data-drop="true"] {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: -2px;
 }
 .group-heading {
@@ -49,12 +49,12 @@
   background: var(--hover);
 }
 .group-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: -2px;
 }
 .group-row[data-drop="true"] {
   background: var(--hover);
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: -2px;
 }
 .group-twisty {
@@ -83,7 +83,7 @@
   padding: 3px 0;
 }
 .group-restore:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: -2px;
 }
 .group-label {
@@ -147,11 +147,15 @@
   margin-top: 2px;
   font-size: var(--fs-xs);
   color: var(--text-muted);
-  border: 1px dashed var(--border);
+  border: 1px dashed transparent;
   border-radius: var(--radius-sm);
 }
+/* The dashed outline only shows while a note is being dragged (a drop target), not at rest. */
+:root[data-note-drag] .group-root {
+  border-color: var(--border-strong, var(--border));
+}
 .group-root[data-drop="true"] {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: -2px;
 }
 .group-filter {

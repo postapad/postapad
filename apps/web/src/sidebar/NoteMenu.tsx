@@ -29,11 +29,17 @@ export function NoteMenu() {
   useEffect(() => {
     if (!req) return;
     el.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    // While the menu is open the row's quick actions step aside (CSS), so the menu never covers them.
+    const row = req.opener?.closest<HTMLElement>(".note-row") ?? null;
+    row?.setAttribute("data-menu-open", "true");
     const away = (e: Event) => {
       if (!el.current?.contains(e.target as Node)) setReq(null);
     };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      row?.removeAttribute("data-menu-open");
+    };
   }, [req]);
 
   if (!req) return null;
@@ -44,6 +50,9 @@ export function NoteMenu() {
   };
   // [test id, label, action, shown, needs a writable note]
   const desktop = getPlatform().desktop;
+  // Opens just below the row (not on the pointer), so it does not slice the row's own buttons.
+  const rowBottom = req.opener?.closest<HTMLElement>(".note-row")?.getBoundingClientRect().bottom;
+  const menuY = rowBottom !== undefined ? Math.max(req.y, rowBottom + 2) : req.y;
   const onBoard = positionStore().has(req.id);
   const items: [string, string, () => void, boolean, boolean][] = [
     [
@@ -105,7 +114,7 @@ export function NoteMenu() {
       ref={el}
       style={{
         left: `${Math.max(0, Math.min(req.x, window.innerWidth - MENU_WIDTH))}px`,
-        top: `${req.y + MENU_HEIGHT > window.innerHeight ? Math.max(0, req.y - MENU_HEIGHT) : req.y}px`,
+        top: `${menuY + MENU_HEIGHT > window.innerHeight ? Math.max(0, req.y - MENU_HEIGHT) : menuY}px`,
       }}
       onKeyDown={(e) => {
         if (e.isComposing || isImeProcessKey(e)) return;

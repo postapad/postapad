@@ -129,6 +129,11 @@
     .note-actions {
     background: linear-gradient(var(--active), var(--active)), var(--bg);
   }
+  /* A hovered or focused row's tint is translucent: paint the actions over the sidebar colour once, not twice. */
+  :root[data-style="cubical"] .note-row:not([data-selected]):hover .note-actions,
+  :root[data-style="cubical"] .note-row:not([data-selected]):focus-within .note-actions {
+    background: linear-gradient(var(--hover), var(--hover)), var(--bg);
+  }
   /* Press: the row content gives a little under the pointer and springs back. */
   :root[data-style="cubical"] .note-open {
     transition: transform 380ms var(--mc-pop);

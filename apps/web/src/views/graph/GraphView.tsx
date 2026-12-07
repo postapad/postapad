@@ -8,10 +8,13 @@ import { allEntries, getNotesState, openNote, subscribeNotes } from "../../notes
 import { backlinksOf } from "../../notes/backlinks";
 import { closeViews } from "../store";
 import { buildGraph, filterOptions, MAX_NODES, type GraphFilter, type GraphModel } from "./model";
+import { fitBounds, labelFont, labelHeight, MARGIN, placeLabels, spreadLayout } from "./fit";
 import { initLayout, SETTLED, stepLayout, type Layout } from "./layout";
 
 const MAX_ITERATIONS = 600;
 const LIST_LIMIT = 200;
+/** Up to this many nodes, every node shows its name on the canvas. */
+const LABEL_MAX = 30;
 
 const nodeName = (n: { label: string; untitled: boolean; cluster: boolean }): string =>
   n.cluster
@@ -38,19 +41,22 @@ function draw(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const cs = getComputedStyle(canvas);
-  const edge = cs.getPropertyValue("--border-strong").trim() || "#999";
+  const edge = cs.getPropertyValue("--text-muted").trim() || "#777";
   const fill = cs.getPropertyValue("--accent-solid").trim() || "#06c";
   const hot = cs.getPropertyValue("--text").trim() || "#000";
   const w = canvas.width;
   const h = canvas.height;
+  // The canvas is drawn at 900 px and shown smaller: sizes are given in screen pixels.
+  const shownW = canvas.getBoundingClientRect().width;
+  const px = shownW > 0 ? Math.max(1, w / shownW) : 1;
   ctx.clearRect(0, 0, w, h);
   ctx.save();
   ctx.translate(w / 2 + view.x, h / 2 + view.y);
   ctx.scale(view.k, view.k);
   const p = layout.pos;
   ctx.strokeStyle = edge;
-  ctx.globalAlpha = 0.6;
-  ctx.lineWidth = 1 / view.k;
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = (1.5 * px) / view.k;
   ctx.beginPath();
   for (const e of model.edges) {
     ctx.moveTo(p[2 * e.from]!, p[2 * e.from + 1]!);
@@ -69,7 +75,7 @@ function draw(
   if (active >= 0) {
     const n = model.nodes[active]!;
     ctx.strokeStyle = hot;
-    ctx.lineWidth = 3 / view.k;
+    ctx.lineWidth = (2 * px) / view.k;
     ctx.beginPath();
     ctx.arc(
       p[2 * active]!,
@@ -79,12 +85,43 @@ function draw(
       Math.PI * 2,
     );
     ctx.stroke();
-    ctx.fillStyle = hot;
-    ctx.font = `${13 / view.k}px sans-serif`;
-    ctx.fillText(nodeName(n), p[2 * active]! + 8 / view.k, p[2 * active + 1]! - 8 / view.k);
   }
   ctx.restore();
+  // Labels are drawn in canvas pixels so they keep one size and can be kept apart from dots and each other.
+  ctx.fillStyle = hot;
+  ctx.textBaseline = "middle";
+  if (model.nodes.length <= LABEL_MAX) {
+    ctx.font = labelFont(px);
+    const placed = placeLabels(
+      model.nodes.map((n, i) => ({
+        x: w / 2 + view.x + p[2 * i]! * view.k,
+        y: h / 2 + view.y + p[2 * i + 1]! * view.k,
+        r: radius(n.size, n.degree) * view.k,
+        name: shortName(nodeName(n)),
+        rank: i === active ? Infinity : n.degree,
+      })),
+      (text) => ctx.measureText(text).width,
+      w,
+      h,
+      px,
+    );
+    placed.forEach((l, i) => {
+      if (i !== active) ctx.fillText(l.text, l.x, l.y);
+    });
+  }
+  if (active >= 0) {
+    const n = model.nodes[active]!;
+    ctx.font = labelFont(px, true);
+    ctx.fillText(
+      nodeName(n),
+      w / 2 + view.x + p[2 * active]! * view.k + 8 * px,
+      h / 2 + view.y + p[2 * active + 1]! * view.k - 8 * px,
+    );
+  }
+  ctx.textBaseline = "alphabetic";
 }
+
+const shortName = (name: string): string => (name.length > 24 ? name.slice(0, 23) + "…" : name);
 
 function radius(size: number, degree: number): number {
   return size > 1 ? 4 + Math.min(16, Math.sqrt(size)) : 3 + Math.min(5, Math.sqrt(degree));
@@ -148,6 +185,7 @@ export function GraphView() {
       if (layout.energy > SETTLED && layout.iterations < MAX_ITERATIONS)
         timer = setTimeout(tick, 0);
       else {
+        if (c) spreadLayout(layout.pos, model.nodes.length, c.width / c.height);
         fit(model, layout, viewRef.current, canvasRef.current);
         if (c) draw(c, model, layout, viewRef.current, activeRef.current);
         setSettled(true);
@@ -166,6 +204,18 @@ export function GraphView() {
     if (c && l) draw(c, model, l, viewRef.current, activeRef.current);
   };
   useEffect(redraw, [active]);
+
+  const zoomBy = (factor: number): void => {
+    const v = viewRef.current;
+    v.k = Math.max(0.1, Math.min(8, v.k * factor));
+    redraw();
+  };
+  const fitView = (): void => {
+    const l = layoutRef.current;
+    if (!l) return;
+    fit(model, l, viewRef.current, canvasRef.current);
+    redraw();
+  };
 
   const choose = (i: number): void => {
     const n = model.nodes[i];
@@ -301,6 +351,29 @@ export function GraphView() {
           />{" "}
           {t("graph.filter.archived", "Include archived")}
         </label>
+        <span class="graph-zoom" role="group" aria-label={t("graph.zoom", "Zoom")}>
+          <button
+            type="button"
+            class="btn btn--sm"
+            data-testid="graph-zoom-out"
+            aria-label={t("graph.zoomOut", "Zoom out")}
+            onClick={() => zoomBy(1 / 1.3)}
+          >
+            −
+          </button>
+          <button type="button" class="btn btn--sm" data-testid="graph-fit" onClick={fitView}>
+            {t("graph.fit", "Fit")}
+          </button>
+          <button
+            type="button"
+            class="btn btn--sm"
+            data-testid="graph-zoom-in"
+            aria-label={t("graph.zoomIn", "Zoom in")}
+            onClick={() => zoomBy(1.3)}
+          >
+            +
+          </button>
+        </span>
         {!getNotesState().indexed && (
           <span class="views-count" data-testid="graph-indexing">
             {t("sidebar.search.indexing", "Still reading notes; more results may appear.")}
@@ -385,8 +458,12 @@ export function GraphView() {
                   <span class="graph-item-name">{nodeName(n)}</span>{" "}
                   <span class="views-count">
                     {n.cluster
-                      ? t("graph.item.group", "{count} notes", { count: n.size })
-                      : t("graph.item.links", "{count} links", { count: n.degree })}
+                      ? n.size === 1
+                        ? t("graph.item.group.one", "1 note")
+                        : t("graph.item.group", "{count} notes", { count: n.size })
+                      : n.degree === 1
+                        ? t("graph.item.links.one", "1 link")
+                        : t("graph.item.links", "{count} links", { count: n.degree })}
                   </span>
                 </button>
               </li>
@@ -405,7 +482,7 @@ export function GraphView() {
   );
 }
 
-/** Zoom and centre so the whole layout is in view. */
+/** Zoom and centre so every dot and its label is in view. */
 function fit(
   model: GraphModel,
   layout: Layout,
@@ -413,21 +490,34 @@ function fit(
   canvas: HTMLCanvasElement | null,
 ): void {
   if (!canvas || model.nodes.length === 0) return;
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -Infinity,
-    maxY = -Infinity;
-  for (let i = 0; i < model.nodes.length; i++) {
-    const x = layout.pos[2 * i]!;
-    const y = layout.pos[2 * i + 1]!;
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
+  const ctx = canvas.getContext("2d");
+  const shownW = canvas.getBoundingClientRect().width;
+  const px = shownW > 0 ? Math.max(1, canvas.width / shownW) : 1;
+  const named = ctx !== null && model.nodes.length <= LABEL_MAX;
+  if (ctx) ctx.font = labelFont(px);
+  const items = () =>
+    model.nodes.map((n, i) => ({
+      x: layout.pos[2 * i]!,
+      y: layout.pos[2 * i + 1]!,
+      r: radius(n.size, n.degree),
+      labelW: named ? ctx.measureText(shortName(nodeName(n))).width : 0,
+    }));
+  let fitted = fitBounds(items(), canvas.width, canvas.height, px);
+  // Wide names limit the width first; use the height that is left by stretching the layout vertically.
+  const ys = items().map((n) => n.y);
+  const spanY = Math.max(...ys) - Math.min(...ys);
+  if (spanY > 1) {
+    const maxR = Math.max(...items().map((n) => n.r));
+    const room = canvas.height - 2 * MARGIN * px - 2 * maxR * fitted.k - labelHeight(px);
+    const sy = Math.min(3, room / (spanY * fitted.k));
+    if (sy > 1.05) {
+      const mid = (Math.max(...ys) + Math.min(...ys)) / 2;
+      for (let i = 0; i < model.nodes.length; i++)
+        layout.pos[2 * i + 1] = mid + (layout.pos[2 * i + 1]! - mid) * sy;
+      fitted = fitBounds(items(), canvas.width, canvas.height, px);
+    }
   }
-  const w = Math.max(maxX - minX, 1) + 60;
-  const h = Math.max(maxY - minY, 1) + 60;
-  view.k = Math.min(2, canvas.width / w, canvas.height / h);
-  view.x = (-(minX + maxX) / 2) * view.k;
-  view.y = (-(minY + maxY) / 2) * view.k;
+  view.k = fitted.k;
+  view.x = fitted.x;
+  view.y = fitted.y;
 }

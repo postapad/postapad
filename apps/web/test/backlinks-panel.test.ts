@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONTEXT_MAX, contextLine } from "../src/panels/backlinks/context";
+import { CONTEXT_MAX, contextLine, readableSnippet } from "../src/panels/backlinks/context";
 import {
   isBacklinksVisible,
   setBacklinksVisible,
@@ -52,5 +52,19 @@ describe("panel visibility store", () => {
     off();
     expect(isBacklinksVisible()).toBe(false);
     expect(n).toBe(2);
+  });
+});
+
+describe("readableSnippet", () => {
+  it("shows titles and drops emphasis markers", () => {
+    expect(
+      readableSnippet("see [[01ABC|Meeting notes]] on **2026-12-21** and *soon* ~~old~~"),
+    ).toBe("see Meeting notes on 2026-12-21 and soon old");
+  });
+  it("cleans a link cut by the ellipsis", () => {
+    expect(readableSnippet("See [[01ABC|Reading …")).toBe("See Reading …");
+  });
+  it("keeps lone asterisks and snake_case", () => {
+    expect(readableSnippet("2 * 3 and my_var_name")).toBe("2 * 3 and my_var_name");
   });
 });

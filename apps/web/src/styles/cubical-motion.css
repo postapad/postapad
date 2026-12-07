@@ -238,9 +238,7 @@
         cubical-fade 160ms ease-out,
         cubical-from-left 280ms var(--ease-spring);
     }
-    :root[data-style="cubical"]
-      .shell-main
-      > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+    :root[data-style="cubical"] .shell-main > .right-dock {
       animation:
         cubical-fade 160ms ease-out,
         cubical-from-right 280ms var(--ease-spring);
@@ -248,9 +246,7 @@
   }
   /* Side panels on wide windows: a quick fade and a small slide. */
   @media (min-width: 701px) {
-    :root[data-style="cubical"]
-      .shell-main
-      > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+    :root[data-style="cubical"] .shell-main > .right-dock {
       animation:
         cubical-fade 160ms ease-out,
         cubical-from-right 240ms var(--ease-soft);
@@ -295,6 +291,7 @@
     background: var(--menu-hover-bg);
     pointer-events: none;
     opacity: 0;
+    z-index: 0;
   }
   :root[data-style="cubical"] .palette-list .glide-hl[data-on="true"] {
     opacity: 1;
@@ -309,12 +306,16 @@
   /* With the glide element present, the item itself stays transparent and sits above it. */
   :root[data-style="cubical"] .palette-list:has(> .glide-hl[data-on="true"]) .palette-item {
     position: relative;
+    z-index: 1;
     background: transparent;
   }
 
-  /* Menubar: one hover pill glides between the titles (glide.ts). */
-  :root[data-style="cubical"] .menubar {
-    position: relative;
+  /* Menubar: one hover pill glides between the titles (glide.ts). The positioning context is only needed
+     where the bar is a single row; on phones the menu popups must anchor to the viewport, not to the bar. */
+  @media (min-width: 701px) {
+    :root[data-style="cubical"] .menubar {
+      position: relative;
+    }
   }
   :root[data-style="cubical"] .menubar > .glide-pill {
     display: block;

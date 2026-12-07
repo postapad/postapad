@@ -36,8 +36,18 @@ kbd {
   padding: 0 var(--space-1);
   border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--kbd-bg, var(--surface-2));
   color: var(--text-muted);
+}
+
+/* Dark: key caps sit on the page colour, a clear step below the raised dialog and menu surfaces they appear on. */
+:root[data-theme="dark"] kbd {
+  --kbd-bg: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) kbd {
+    --kbd-bg: var(--bg);
+  }
 }
 
 .sr-only {
@@ -74,7 +84,7 @@ kbd {
 
 /* Buttons. One primary button per area; accent only for the primary action, selected state and focus. */
 .btn,
-:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary) {
+.dialog-actions > :is(button:not([class]), button.primary) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -94,28 +104,28 @@ kbd {
   user-select: none;
 }
 .btn:hover,
-:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary):hover {
+.dialog-actions > :is(button:not([class]), button.primary):hover {
   background: var(--hover);
 }
 .btn:active,
-:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary):active {
+.dialog-actions > :is(button:not([class]), button.primary):active {
   background: var(--active);
 }
 .btn:disabled,
-:where(.dialog-actions > button:not([class]), .dialog-actions > button.primary):disabled {
+.dialog-actions > :is(button:not([class]), button.primary):disabled {
   cursor: default;
   opacity: 0.5;
 }
 .btn--primary,
 .btn--primary:hover,
-:where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary),
-:where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary):hover {
+.dialog-actions > :is(button[type="submit"], button.primary),
+.dialog-actions > :is(button[type="submit"], button.primary):hover {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
 }
 .btn--primary:hover,
-:where(.dialog-actions > button[type="submit"], .dialog-actions > button.primary):hover {
+.dialog-actions > :is(button[type="submit"], button.primary):hover {
   border-color: var(--accent-hover);
   background: var(--accent-hover);
 }
@@ -126,6 +136,9 @@ kbd {
 }
 .btn--ghost:hover {
   background: var(--hover);
+}
+.btn--ghost:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--active);
 }
 .btn--danger {
   color: var(--danger-text);

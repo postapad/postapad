@@ -358,6 +358,8 @@ export function matchesSearchFilters(
 }
 
 export const LABEL_RE = /(?<![[\]])\[([^[\]\r\n]{1,64})\](?![\](:[])/gu;
+/** The text before a task marker on its line: a list marker, optionally inside block quotes. */
+const TASK_PREFIX_RE = /^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d{1,9}[.)])[ \t]+$/u;
 const ATTACHMENT_RE = /\]\(\s*<?(?:[^)\s>]*\/)?attachments\//u;
 
 /** Searchable facts of a note body: the `[name]` labels (folded, unique) and whether it links an attachment. */
@@ -369,6 +371,11 @@ export function extractSearchFields(body: string): {
   if (body.includes("[")) {
     for (const m of body.matchAll(LABEL_RE)) {
       const name = m[1]!.trim();
+      if (name === "x" || name === "X") {
+        // `- [x]` is a checked task, not a label.
+        const lineStart = body.lastIndexOf("\n", m.index - 1) + 1;
+        if (TASK_PREFIX_RE.test(body.slice(lineStart, m.index))) continue;
+      }
       if (name !== "") labels.add(foldSearch(name));
     }
   }

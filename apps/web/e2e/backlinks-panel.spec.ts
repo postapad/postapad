@@ -38,7 +38,7 @@ test("backlinks panel lists linking notes with a context line and opens them", a
   await expect(item).toHaveCount(1);
   await expect(item).toContainText("Beta");
   // The context line is text: the markup shows literally.
-  await expect(page.getByTestId("backlink-context")).toHaveText(`see <b>[[${a}|alpha]]</b> here`);
+  await expect(page.getByTestId("backlink-context")).toHaveText("see <b>alpha</b> here");
 
   // Live update: removing the link empties the list.
   await hook(page, (h, x) => h.setBody(x[0]!, "# Beta\nno link\n"), [b]);

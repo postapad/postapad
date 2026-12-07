@@ -30,6 +30,7 @@ import {
   type CatCoat,
   type CatSize,
 } from "@postapad/core";
+import "../shell/dialogs-cubical.css";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -165,340 +166,341 @@ export function SettingsDialog() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      el.showModal();
+      el.scrollTop = 0;
+    }
     if (!open && el.open) el.close();
   }, [open]);
 
   return (
     <dialog
       ref={ref}
-      class="dialog settings-dialog"
+      class="dialog dialog-long settings-dialog"
       data-testid="settings-dialog"
       aria-labelledby="settings-title"
       onClose={() => setSettingsDialogOpen(false)}
     >
       {open && (
         <div class="dialog-body">
-          <h2 id="settings-title">{t("settings.title", "Settings")}</h2>
-
-          <section aria-labelledby="settings-appearance">
-            <h3 id="settings-appearance">{t("settings.section.appearance", "Appearance")}</h3>
-            <SelectRow
-              id="settings-theme"
-              label={t("settings.theme", "Theme")}
-              value={s.theme}
-              options={THEME_MODES}
-              name={themeName}
-              onPick={(v) => void setSettings({ theme: v })}
-            />
-            <SelectRow
-              id="settings-style"
-              label={t("settings.style", "Style")}
-              value={s.uiStyle}
-              options={UI_STYLES}
-              name={uiStyleName}
-              onPick={(v) =>
-                // Picking Cubical from Classic also switches the accent to black and white once; the accent stays changeable.
-                void setSettings(
-                  v === "cubical" && s.uiStyle !== "cubical"
-                    ? { uiStyle: v, accent: "mono" }
-                    : { uiStyle: v },
-                )
-              }
-            />
-            <SelectRow
-              id="settings-accent"
-              label={t("settings.accent", "Accent color")}
-              value={s.accent}
-              options={ACCENT_IDS}
-              name={accentName}
-              onPick={(v) => void setSettings({ accent: v })}
-            />
-            <div class="settings-row">
-              <label for="settings-contrast">{t("settings.contrast", "High contrast")}</label>
-              <input
-                id="settings-contrast"
-                data-testid="settings-contrast"
-                type="checkbox"
-                checked={s.highContrast}
-                onChange={(e) => void setSettings({ highContrast: e.currentTarget.checked })}
+          <h2 id="settings-title" tabIndex={-1} autofocus>
+            {t("settings.title", "Settings")}
+          </h2>
+          <div class="dialog-scroll">
+            <section aria-labelledby="settings-appearance">
+              <h3 id="settings-appearance">{t("settings.section.appearance", "Appearance")}</h3>
+              <SelectRow
+                id="settings-theme"
+                label={t("settings.theme", "Theme")}
+                value={s.theme}
+                options={THEME_MODES}
+                name={themeName}
+                onPick={(v) => void setSettings({ theme: v })}
               />
-            </div>
-            <SelectRow
-              id="settings-font"
-              label={t("settings.fontSize", "Text size")}
-              value={
-                (FONT_SCALE_STEPS as readonly number[]).includes(s.fontScale) ? s.fontScale : 1
-              }
-              options={FONT_SCALE_STEPS}
-              name={pct}
-              onPick={(v) => void setSettings({ fontScale: v })}
-            />
-            <SelectRow
-              id="settings-zoom"
-              label={t("settings.uiScale", "Interface size")}
-              value={s.uiScale}
-              options={UI_SCALES}
-              name={pct}
-              disabled={!uiScaleAvailable()}
-              onPick={(v) => void setSettings({ uiScale: v })}
-            />
-          </section>
-
-          <section aria-labelledby="settings-fun">
-            <h3 id="settings-fun">{t("settings.section.fun", "Fun")}</h3>
-            <div class="settings-row">
-              <label for="settings-cat">{t("settings.cat", "Show the cat")}</label>
-              <input
-                id="settings-cat"
-                data-testid="settings-cat"
-                type="checkbox"
-                checked={catOn}
-                onChange={(e) => setCatEnabled(e.currentTarget.checked)}
-              />
-            </div>
-            <SelectRow
-              id="settings-cat-size"
-              label={t("settings.catSize", "Cat size")}
-              value={s.catSize}
-              options={CAT_SIZES}
-              name={catSizeName}
-              disabled={!catOn}
-              onPick={(v) => void setSettings({ catSize: v })}
-            />
-            <SelectRow
-              id="settings-cat-art"
-              label={t("settings.catArt", "Cat look")}
-              value={s.catArt}
-              options={CAT_ARTS}
-              name={catArtName}
-              disabled={!catOn}
-              onPick={(v) => void setSettings({ catArt: v })}
-            />
-            <SelectRow
-              id="settings-cat-coat"
-              label={t("settings.catCoat", "Cat coat")}
-              value={s.catCoat}
-              options={CAT_COATS}
-              name={catCoatName}
-              disabled={!catOn || s.catArt !== "realistic"}
-              onPick={(v) => void setSettings({ catCoat: v })}
-            />
-            <div class="settings-row">
-              <span>{t("settings.catReset", "Reset cat")}</span>
-              {confirmCatReset ? (
-                <span
-                  role="group"
-                  aria-label={t(
-                    "settings.catResetAsk",
-                    "Reset the cat's needs and remove its bowl?",
-                  )}
-                >
-                  <span>
-                    {t("settings.catResetAsk", "Reset the cat's needs and remove its bowl?")}{" "}
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="settings-cat-reset-yes"
-                    onClick={() => {
-                      resetCat();
-                      setConfirmCatReset(false);
-                    }}
-                  >
-                    {t("settings.catResetYes", "Reset")}
-                  </button>{" "}
-                  <button type="button" onClick={() => setConfirmCatReset(false)}>
-                    {t("settings.catResetNo", "Cancel")}
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="settings-cat-reset"
-                  onClick={() => setConfirmCatReset(true)}
-                >
-                  {t("settings.catReset", "Reset cat")}
-                </button>
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="settings-language">
-            <h3 id="settings-language">{t("settings.section.language", "Language")}</h3>
-            <SelectRow
-              id="settings-lang"
-              label={t("settings.lang", "Interface language")}
-              value={lang}
-              options={LANGS}
-              name={langName}
-              onPick={(v) => void setLang(v)}
-            />
-          </section>
-
-          <section aria-labelledby="settings-notes">
-            <h3 id="settings-notes">{t("settings.section.notes", "Notes")}</h3>
-            <SelectRow
-              id="settings-sort"
-              label={t("settings.noteSort", "Sort notes by")}
-              value={s.noteSort}
-              options={NOTE_SORTS}
-              name={sortName}
-              onPick={(v) => void setSettings({ noteSort: v })}
-            />
-            <SelectRow
-              id="settings-editor"
-              label={t("settings.editorMode", "Editor view")}
-              value={s.editorMode}
-              options={EDITOR_MODES}
-              name={editorName}
-              onPick={(v) => void setSettings({ editorMode: v })}
-            />
-            <SelectRow
-              id="settings-filename"
-              label={t("settings.filenameMode", "File names when exporting")}
-              value={s.filenameMode}
-              options={FILENAME_MODES}
-              name={filenameName}
-              onPick={(v) => void setSettings({ filenameMode: v })}
-            />
-            <div class="settings-row">
-              <label for="settings-dashboard-start">
-                {t("settings.dashboardOnStart", "Open the dashboard on start")}
-              </label>
-              <input
-                id="settings-dashboard-start"
-                data-testid="settings-dashboard-start"
-                type="checkbox"
-                checked={s.dashboardOnStart}
-                onChange={(e) => void setSettings({ dashboardOnStart: e.currentTarget.checked })}
-              />
-            </div>
-            <div class="settings-row">
-              <label for="settings-stamps">
-                {t("settings.resolveStamps", "Record resolve time")}
-              </label>
-              <input
-                id="settings-stamps"
-                data-testid="settings-stamps"
-                type="checkbox"
-                aria-describedby="settings-stamps-note"
-                checked={s.resolveStamps}
-                onChange={(e) => void setSettings({ resolveStamps: e.currentTarget.checked })}
-              />
-            </div>
-            <p id="settings-stamps-note" class="dialog-note settings-note">
-              {t(
-                "settings.resolveStamps.note",
-                "When you check a box or resolve a label, the date and time are written next to it in the note (for example ✅ 2026-12-05T14:02:11+09:00). Unchecking or reopening removes them.",
-              )}
-            </p>
-            <div class="settings-row">
-              <label for="settings-history">
-                {t("settings.revisionHistory", "Keep a revision history of every note")}
-              </label>
-              <input
-                id="settings-history"
-                data-testid="settings-history"
-                type="checkbox"
-                aria-describedby="settings-history-note"
-                checked={s.revisionHistory}
-                onChange={(e) =>
-                  void setSettings({
-                    revisionHistory: e.currentTarget.checked,
-                  })
+              <SelectRow
+                id="settings-style"
+                label={t("settings.style", "Style")}
+                value={s.uiStyle}
+                options={UI_STYLES}
+                name={uiStyleName}
+                onPick={(v) =>
+                  // Picking Cubical from Classic also switches the accent to black and white once; the accent stays changeable.
+                  void setSettings(
+                    v === "cubical" && s.uiStyle !== "cubical"
+                      ? { uiStyle: v, accent: "mono" }
+                      : { uiStyle: v },
+                  )
                 }
               />
-            </div>
-            <p id="settings-history-note" class="dialog-note settings-note">
-              {t(
-                "settings.revisionHistory.note",
-                "Snapshots are saved on this device 5 minutes after the last change. All are kept for 7 days, then one a day for 90 days, then one a week (at most 200 per note); you are told when old ones are removed. Single notes can be turned on in Notes > Note history.",
-              )}
-            </p>
-          </section>
-
-          <section aria-labelledby="settings-links">
-            <h3 id="settings-links">{t("settings.section.links", "Links and embeds")}</h3>
-            <div class="settings-row">
-              <label for="settings-link-preview">
-                {t("settings.linkPreview", "Show link previews")}
-              </label>
-              <input
-                id="settings-link-preview"
-                data-testid="settings-link-preview"
-                type="checkbox"
-                aria-describedby="settings-link-preview-note"
-                checked={s.linkPreview}
-                onChange={(e) => void setSettings({ linkPreview: e.currentTarget.checked })}
+              <SelectRow
+                id="settings-accent"
+                label={t("settings.accent", "Accent color")}
+                value={s.accent}
+                options={ACCENT_IDS}
+                name={accentName}
+                onPick={(v) => void setSettings({ accent: v })}
               />
-            </div>
-            <p id="settings-link-preview-note" class="settings-note">
-              {t(
-                "settings.linkPreview.note",
-                "Cards under the note show each link's text and site. Nothing is downloaded.",
-              )}
-            </p>
-            <div class="settings-row">
-              <label for="settings-embeds">{t("settings.embeds", "Allow video embeds")}</label>
-              <input
-                id="settings-embeds"
-                data-testid="settings-embeds"
-                type="checkbox"
-                aria-describedby="settings-embeds-note"
-                checked={s.embeds}
-                onChange={(e) => void setSettings({ embeds: e.currentTarget.checked })}
-              />
-            </div>
-            <p id="settings-embeds-note" class="settings-note">
-              {t(
-                "settings.embeds.note",
-                "YouTube and Vimeo links get a player that loads only when you click it. Loading one connects to that site.",
-              )}
-            </p>
-            {s.embeds && framesLocked() && (
-              <p class="settings-note" role="status" data-testid="settings-embeds-reload">
-                {t("settings.embeds.reload", "Reload the app to load videos.")}{" "}
-                <button type="button" class="btn btn--sm" onClick={() => location.reload()}>
-                  {t("embeds.reload", "Reload")}
-                </button>
-              </p>
-            )}
-          </section>
-
-          {getPlatform().desktop && (
-            <section aria-labelledby="settings-updates">
-              <h3 id="settings-updates">{t("settings.section.updates", "Updates")}</h3>
               <div class="settings-row">
-                <label for="settings-check-updates">
-                  {t("settings.checkUpdatesOnStart", "Check for updates on start")}
+                <label for="settings-contrast">{t("settings.contrast", "High contrast")}</label>
+                <input
+                  id="settings-contrast"
+                  data-testid="settings-contrast"
+                  type="checkbox"
+                  checked={s.highContrast}
+                  onChange={(e) => void setSettings({ highContrast: e.currentTarget.checked })}
+                />
+              </div>
+              <SelectRow
+                id="settings-font"
+                label={t("settings.fontSize", "Text size")}
+                value={
+                  (FONT_SCALE_STEPS as readonly number[]).includes(s.fontScale) ? s.fontScale : 1
+                }
+                options={FONT_SCALE_STEPS}
+                name={pct}
+                onPick={(v) => void setSettings({ fontScale: v })}
+              />
+              <SelectRow
+                id="settings-zoom"
+                label={t("settings.uiScale", "Interface size")}
+                value={s.uiScale}
+                options={UI_SCALES}
+                name={pct}
+                disabled={!uiScaleAvailable()}
+                onPick={(v) => void setSettings({ uiScale: v })}
+              />
+            </section>
+
+            <section aria-labelledby="settings-fun">
+              <h3 id="settings-fun">{t("settings.section.fun", "Fun")}</h3>
+              <div class="settings-row">
+                <label for="settings-cat">{t("settings.cat", "Show the cat")}</label>
+                <input
+                  id="settings-cat"
+                  data-testid="settings-cat"
+                  type="checkbox"
+                  checked={catOn}
+                  onChange={(e) => setCatEnabled(e.currentTarget.checked)}
+                />
+              </div>
+              <SelectRow
+                id="settings-cat-size"
+                label={t("settings.catSize", "Cat size")}
+                value={s.catSize}
+                options={CAT_SIZES}
+                name={catSizeName}
+                disabled={!catOn}
+                onPick={(v) => void setSettings({ catSize: v })}
+              />
+              <SelectRow
+                id="settings-cat-art"
+                label={t("settings.catArt", "Cat look")}
+                value={s.catArt}
+                options={CAT_ARTS}
+                name={catArtName}
+                disabled={!catOn}
+                onPick={(v) => void setSettings({ catArt: v })}
+              />
+              <SelectRow
+                id="settings-cat-coat"
+                label={t("settings.catCoat", "Cat coat")}
+                value={s.catCoat}
+                options={CAT_COATS}
+                name={catCoatName}
+                disabled={!catOn || s.catArt !== "realistic"}
+                onPick={(v) => void setSettings({ catCoat: v })}
+              />
+              <div class="settings-row">
+                <span>{t("settings.catReset", "Reset cat")}</span>
+                {confirmCatReset ? (
+                  <span
+                    role="group"
+                    aria-label={t(
+                      "settings.catResetAsk",
+                      "Reset the cat's needs and remove its bowl?",
+                    )}
+                  >
+                    <span>
+                      {t("settings.catResetAsk", "Reset the cat's needs and remove its bowl?")}{" "}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="settings-cat-reset-yes"
+                      onClick={() => {
+                        resetCat();
+                        setConfirmCatReset(false);
+                      }}
+                    >
+                      {t("settings.catResetYes", "Reset")}
+                    </button>{" "}
+                    <button type="button" onClick={() => setConfirmCatReset(false)}>
+                      {t("settings.catResetNo", "Cancel")}
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="settings-cat-reset"
+                    disabled={!catOn}
+                    onClick={() => setConfirmCatReset(true)}
+                  >
+                    {t("settings.catReset", "Reset cat")}
+                  </button>
+                )}
+              </div>
+            </section>
+
+            <section aria-labelledby="settings-language">
+              <h3 id="settings-language">{t("settings.section.language", "Language")}</h3>
+              <SelectRow
+                id="settings-lang"
+                label={t("settings.lang", "Interface language")}
+                value={lang}
+                options={LANGS}
+                name={langName}
+                onPick={(v) => void setLang(v)}
+              />
+            </section>
+
+            <section aria-labelledby="settings-notes">
+              <h3 id="settings-notes">{t("settings.section.notes", "Notes")}</h3>
+              <SelectRow
+                id="settings-sort"
+                label={t("settings.noteSort", "Sort notes by")}
+                value={s.noteSort}
+                options={NOTE_SORTS}
+                name={sortName}
+                onPick={(v) => void setSettings({ noteSort: v })}
+              />
+              <SelectRow
+                id="settings-editor"
+                label={t("settings.editorMode", "Editor view")}
+                value={s.editorMode}
+                options={EDITOR_MODES}
+                name={editorName}
+                onPick={(v) => void setSettings({ editorMode: v })}
+              />
+              <SelectRow
+                id="settings-filename"
+                label={t("settings.filenameMode", "File names when exporting")}
+                value={s.filenameMode}
+                options={FILENAME_MODES}
+                name={filenameName}
+                onPick={(v) => void setSettings({ filenameMode: v })}
+              />
+              <div class="settings-row">
+                <label for="settings-dashboard-start">
+                  {t("settings.dashboardOnStart", "Open the dashboard on start")}
                 </label>
                 <input
-                  id="settings-check-updates"
-                  data-testid="settings-check-updates"
+                  id="settings-dashboard-start"
+                  data-testid="settings-dashboard-start"
                   type="checkbox"
-                  aria-describedby="settings-check-updates-note"
-                  checked={s.checkUpdatesOnStart}
+                  checked={s.dashboardOnStart}
+                  onChange={(e) => void setSettings({ dashboardOnStart: e.currentTarget.checked })}
+                />
+              </div>
+              <div class="settings-row">
+                <label for="settings-stamps">
+                  {t("settings.resolveStamps", "Record resolve time")}
+                </label>
+                <input
+                  id="settings-stamps"
+                  data-testid="settings-stamps"
+                  type="checkbox"
+                  aria-describedby="settings-stamps-note"
+                  checked={s.resolveStamps}
+                  onChange={(e) => void setSettings({ resolveStamps: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-stamps-note" class="dialog-note settings-note">
+                {t(
+                  "settings.resolveStamps.note",
+                  "When you check a box or resolve a label, the date and time are written next to it in the note (for example a check mark followed by 2026-12-05T14:02:11+09:00). Unchecking or reopening removes them.",
+                )}
+              </p>
+              <div class="settings-row">
+                <label for="settings-history">
+                  {t("settings.revisionHistory", "Keep a revision history of every note")}
+                </label>
+                <input
+                  id="settings-history"
+                  data-testid="settings-history"
+                  type="checkbox"
+                  aria-describedby="settings-history-note"
+                  checked={s.revisionHistory}
                   onChange={(e) =>
-                    void setSettings({ checkUpdatesOnStart: e.currentTarget.checked })
+                    void setSettings({
+                      revisionHistory: e.currentTarget.checked,
+                    })
                   }
                 />
               </div>
-              <p id="settings-check-updates-note" class="settings-note">
+              <p id="settings-history-note" class="dialog-note settings-note">
                 {t(
-                  "settings.checkUpdatesOnStart.note",
-                  "Asks GitHub for a newer version each time the app starts. When off, nothing is sent until you choose Help > Check for updates. Updates are never downloaded or installed by themselves.",
+                  "settings.revisionHistory.note",
+                  "Snapshots are saved on this device 5 minutes after the last change. All are kept for 7 days, then one a day for 90 days, then one a week (at most 200 per note); you are told when old ones are removed. Single notes can be turned on in Notes > Note history.",
                 )}
               </p>
             </section>
-          )}
 
+            <section aria-labelledby="settings-links">
+              <h3 id="settings-links">{t("settings.section.links", "Links and embeds")}</h3>
+              <div class="settings-row">
+                <label for="settings-link-preview">
+                  {t("settings.linkPreview", "Show link previews")}
+                </label>
+                <input
+                  id="settings-link-preview"
+                  data-testid="settings-link-preview"
+                  type="checkbox"
+                  aria-describedby="settings-link-preview-note"
+                  checked={s.linkPreview}
+                  onChange={(e) => void setSettings({ linkPreview: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-link-preview-note" class="settings-note">
+                {t(
+                  "settings.linkPreview.note",
+                  "Cards under the note show each link's text and site. Nothing is downloaded.",
+                )}
+              </p>
+              <div class="settings-row">
+                <label for="settings-embeds">{t("settings.embeds", "Allow video embeds")}</label>
+                <input
+                  id="settings-embeds"
+                  data-testid="settings-embeds"
+                  type="checkbox"
+                  aria-describedby="settings-embeds-note"
+                  checked={s.embeds}
+                  onChange={(e) => void setSettings({ embeds: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-embeds-note" class="settings-note">
+                {t(
+                  "settings.embeds.note",
+                  "YouTube and Vimeo links get a player that loads only when you click it. Loading one connects to that site.",
+                )}
+              </p>
+              {s.embeds && framesLocked() && (
+                <p class="settings-note" role="status" data-testid="settings-embeds-reload">
+                  {t("settings.embeds.reload", "Reload the app to load videos.")}{" "}
+                  <button type="button" class="btn btn--sm" onClick={() => location.reload()}>
+                    {t("embeds.reload", "Reload")}
+                  </button>
+                </p>
+              )}
+            </section>
+
+            {getPlatform().desktop && (
+              <section aria-labelledby="settings-updates">
+                <h3 id="settings-updates">{t("settings.section.updates", "Updates")}</h3>
+                <div class="settings-row">
+                  <label for="settings-check-updates">
+                    {t("settings.checkUpdatesOnStart", "Check for updates on start")}
+                  </label>
+                  <input
+                    id="settings-check-updates"
+                    data-testid="settings-check-updates"
+                    type="checkbox"
+                    aria-describedby="settings-check-updates-note"
+                    checked={s.checkUpdatesOnStart}
+                    onChange={(e) =>
+                      void setSettings({ checkUpdatesOnStart: e.currentTarget.checked })
+                    }
+                  />
+                </div>
+                <p id="settings-check-updates-note" class="settings-note">
+                  {t(
+                    "settings.checkUpdatesOnStart.note",
+                    "Asks GitHub for a newer version each time the app starts. When off, nothing is sent until you choose Help > Check for updates. Updates are never downloaded or installed by themselves.",
+                  )}
+                </p>
+              </section>
+            )}
+          </div>
           <div class="dialog-actions">
-            <button
-              type="button"
-              class="btn"
-              autofocus
-              onClick={() => setSettingsDialogOpen(false)}
-            >
+            <button type="button" class="btn" onClick={() => setSettingsDialogOpen(false)}>
               {t("dialog.close", "Close")}
             </button>
           </div>

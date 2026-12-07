@@ -83,7 +83,7 @@
 }
 .pr-doc a.pr-link,
 .pr-doc a.pr-notelink {
-  color: var(--link, var(--accent, inherit));
+  color: var(--link, var(--accent-text, inherit));
   text-decoration: underline;
   cursor: pointer;
 }

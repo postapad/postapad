@@ -11,3 +11,6 @@ playwright/.cache/
 
 # Rust
 target/
+
+# Design screenshots (npm run design:shots)
+design-shots/

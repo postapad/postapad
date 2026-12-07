@@ -1,6 +1,7 @@
 // Inline stroke icon set: 24 x 24 grid, stroke-only paths, colour from currentColor (no icon font, no CDN, no innerHTML).
 const PATHS = {
   plus: "M12 5v14 M5 12h14",
+  more: "M5 12h.01 M12 12h.01 M19 12h.01",
   search: "M10.5 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20",
   trash: "M4 7h16 M9.5 7V4.5h5V7 M6.5 7l1 13h9l1-13",
   settings:
@@ -21,6 +22,18 @@ const PATHS = {
   folder: "M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z",
   menu: "M4 7h16 M4 12h16 M4 17h16",
   download: "M12 4v11 M7.5 10.5L12 15l4.5-4.5 M5 19.5h14",
+  bold: "M7 5h6a3.5 3.5 0 0 1 0 7H7z M7 12h7a3.5 3.5 0 0 1 0 7H7z",
+  italic: "M10 5h7 M7 19h7 M14.5 5L9.5 19",
+  strike:
+    "M4.5 12h15 M16.5 7.5C16 6 14.5 5 12 5c-2.5 0-4 1.2-4 3 0 1.2.6 2 2 2.6 M8 16.5C8.5 18 10 19 12.5 19c2.5 0 4-1.2 4-3 0-1-.4-1.7-1.5-2.3",
+  code: "M8.5 7L3.5 12l5 5 M15.5 7l5 5-5 5",
+  heading: "M6 5v14 M18 5v14 M6 12h12",
+  bullet: "M9 6.5h11 M9 12h11 M9 17.5h11 M4.5 6.5h.01 M4.5 12h.01 M4.5 17.5h.01",
+  numbered: "M10 6.5h10 M10 12h10 M10 17.5h10 M4 5.5l1.5-1v5 M4 14.5h3l-3 4h3",
+  task: "M4.5 4.5h15v15h-15z M8.5 12.5l2.5 2.5 4.5-5",
+  quote: "M9 7H5.5v5H9c0 3-1 4-3.5 4.5 M18.5 7H15v5h3.5c0 3-1 4-3.5 4.5",
+  notelink: "M6.5 5H3v14h3.5 M17.5 5H21v14h-3.5 M11 5H9v14h2 M13 5h2v14h-2",
+  start: "M6 20V4 M6 5h11l-2.5 3.5L17 12H6",
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -41,4 +54,24 @@ export function Icon({
       <path d={PATHS[name]} />
     </svg>
   );
+}
+
+/** The small calendar used wherever a due date is shown (date chips, due badges, Due and Calendar rows). */
+export function DateIcon({ class: cls }: { class?: string }) {
+  return <Icon name="calendar" size="sm" class={cls} />;
+}
+
+/** The same icon as a plain DOM element, for CodeMirror widgets (no innerHTML). */
+export function createIconElement(name: IconName, size: IconSize = "sm"): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", `icon icon--${size}`);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("data-icon", name);
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", PATHS[name]);
+  svg.appendChild(path);
+  return svg;
 }

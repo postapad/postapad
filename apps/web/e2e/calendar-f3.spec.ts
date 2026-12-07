@@ -72,7 +72,8 @@ test.describe("sidebar and views nav", () => {
   });
 
   test("the views nav shows how many items are overdue", async ({ page }) => {
-    await expect(page.getByTestId("overdue-badge-calendar")).toContainText("2");
+    // The count sits on Due; Calendar only carries a dot.
+    await expect(page.getByTestId("overdue-dot-calendar")).toBeVisible();
     await expect(page.getByTestId("overdue-badge-due")).toContainText("2");
   });
 });

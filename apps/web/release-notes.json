@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.108.0",
+    "date": "2026-12-07",
+    "en": "A design pass over the whole app, in both the Cubical and Classic styles. On phones the top bar is one row with a single Menu button, each note row has one ⋯ button for its actions so titles are no longer cut off, and the dashboard opens clean, without the dimmed sidebar. Properties, Outline and Backlinks now stack in one right-hand column instead of squeezing the editor. Long dialogs like Settings keep their title and Close button fixed while the middle scrolls. The toolbar uses clean icons, dates show a small calendar icon instead of an emoji, Formatted mode lines up table columns, and Split shows your text the way the other lists do. The Graph spreads notes over the whole canvas and keeps names apart. Contrast is better for note links in dark views, field borders, primary dialog buttons and today in the Classic calendar, and Cubical's dark theme and glass read more clearly.",
+    "ko": "Cubical과 Classic 두 스타일 모두에서 앱 전체의 디자인을 다듬었어요. 휴대폰에서는 상단 막대가 한 줄이 되고 메뉴 버튼 하나로 모였으며, 노트 줄마다 ⋯ 버튼 하나로 동작을 모아 제목이 잘리지 않고, 대시보드는 사이드바에 가려 어두워지지 않고 깔끔하게 열립니다. 속성, 개요, 백링크는 편집기를 좁히지 않고 오른쪽 한 열에 위아래로 쌓입니다. 설정 같은 긴 대화상자는 제목과 닫기 버튼이 고정되고 가운데만 스크롤돼요. 도구 모음은 깔끔한 아이콘을 쓰고, 날짜는 이모지 대신 작은 달력 아이콘으로 보이며, 서식 보기에서 표 열이 맞춰지고, 나누기 보기도 다른 목록처럼 글을 보여 줍니다. 그래프는 노트를 캔버스 전체에 펼치고 이름이 겹치지 않게 해요. 어두운 보기의 노트 링크, 입력란 테두리, 대화상자 기본 버튼, Classic 달력의 오늘 날짜가 더 잘 보이고, Cubical의 다크 테마와 유리 효과도 더 또렷해졌어요."
+  },
+  {
     "version": "0.107.0",
     "date": "2026-12-07",
     "en": "You can now see who makes Postapad, which version you're running, and the open-source pieces inside it under Help › About.",

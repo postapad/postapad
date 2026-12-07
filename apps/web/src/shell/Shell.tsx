@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { SIDEBAR_WIDTH, clampSidebarWidth } from "@postapad/core";
 import { getSettings, SettingsDialog, setSettings } from "../settings";
@@ -9,6 +9,7 @@ import { Cat } from "../cat";
 import { ViewsPane } from "../views";
 import { DatePicker } from "../dates";
 import { BoardPane } from "../board";
+import "../panels/dock.css";
 import { BacklinksPanel } from "../panels/backlinks";
 import { OutlinePanel } from "../panels/outline";
 import { PropertiesPanel } from "../properties";
@@ -77,6 +78,17 @@ export function Shell() {
     if (narrowWindow() && getSettings().sidebarVisible) setSettings({ sidebarVisible: false });
   };
 
+  // The full dashboard (views/ViewsPane.tsx sets data-dash-full on <html>) hides the sidebar; on a narrow window
+  // the drawer is put away too, so it is not waiting open when the dashboard is closed.
+  useEffect(() => {
+    const root = document.documentElement;
+    const obs = new MutationObserver(() => {
+      if (root.dataset.dashFull === "true") closeOverlay();
+    });
+    obs.observe(root, { attributes: true, attributeFilter: ["data-dash-full"] });
+    return () => obs.disconnect();
+  }, []);
+
   return (
     <div class="shell" style={{ "--sidebar-w": `${width}px` }}>
       <header class="shell-top">
@@ -86,6 +98,9 @@ export function Shell() {
       <div class="shell-main">
         {s.sidebarVisible && (
           <>
+            {/* Phones: the sidebar is an overlay; the dimmed rest of the window closes it when tapped (CSS shows
+                the scrim only there). */}
+            <div class="sidebar-scrim" data-testid="sidebar-scrim" onClick={closeOverlay} />
             <aside
               class="sidebar"
               data-testid="sidebar"
@@ -127,9 +142,11 @@ export function Shell() {
             <ViewsPane />
           </div>
         </main>
-        <PropertiesPanel />
-        <OutlinePanel />
-        <BacklinksPanel />
+        <div class="right-dock" data-testid="right-dock">
+          <PropertiesPanel />
+          <OutlinePanel />
+          <BacklinksPanel />
+        </div>
       </div>
       <ShortcutDialog />
       <AboutDialog />

@@ -73,7 +73,7 @@ test("a due mark is drawn as a chip, overdue only for an open item", async ({ pa
   const chips = page.locator(".cm-md-date");
   await expect(chips).toHaveCount(4);
   await expect(page.locator(".cm-md-date-overdue")).toHaveCount(1);
-  await expect(page.locator(".cm-md-date-overdue")).toContainText("📅");
+  await expect(page.locator('.cm-md-date-overdue svg[data-icon="calendar"]')).toHaveCount(1);
   await expect(page.locator(".cm-md-date-done")).toHaveCount(1);
   await expect(page.locator(".cm-md-date-past")).toHaveCount(1);
   // The file text is untouched by drawing.

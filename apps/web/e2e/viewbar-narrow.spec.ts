@@ -30,7 +30,6 @@ for (const style of ["cubical", "classic"]) {
     await palette("Show outline");
     await page.getByTestId("properties-toggle").click();
     await palette("Show backlinks");
-    await expect(page.getByTestId("viewbar-more")).toBeVisible();
     // Size the window so the bar is 187 px wide: in cubical, the fit used to flip between 1 and 2 tabs at this width.
     const bar = page.locator(".viewbar");
     for (let i = 0; i < 3; i++) {
@@ -40,6 +39,7 @@ for (const style of ["cubical", "classic"]) {
       await page.setViewportSize({ width: viewport.width + 187 - width, height: 800 });
     }
     expect(await bar.evaluate((el: HTMLElement) => el.clientWidth)).toBe(187);
+    await expect(page.getByTestId("viewbar-more")).toBeVisible();
 
     // The pane narrows as the panels open: wait until the tabs that fit lie inside the bar...
     await expect

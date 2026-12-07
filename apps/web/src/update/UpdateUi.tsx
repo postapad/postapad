@@ -181,17 +181,7 @@ export function UpdateDialog() {
     >
       {s.dialogOpen && (
         <div class="dialog-body">
-          <div class="update-head">
-            <h2 id="update-title">{t("update.title", "Update")}</h2>
-            <button
-              type="button"
-              class="update-x"
-              aria-label={t("dialog.close", "Close")}
-              onClick={closeUpdateDialog}
-            >
-              <Icon name="close" />
-            </button>
-          </div>
+          <h2 id="update-title">{t("update.title", "Update")}</h2>
           {layer && (
             <h3 data-testid="update-web-title">{t("update.desktopWeb.title", "App content")}</h3>
           )}

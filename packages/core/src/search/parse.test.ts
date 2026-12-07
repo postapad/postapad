@@ -142,6 +142,12 @@ describe("extractSearchFields", () => {
     expect(r.labels.sort()).toEqual(["done", "중요"].sort());
   });
 
+  it("does not take a checked task marker for a label", () => {
+    const r = extractSearchFields("- [x] a\n  * [X] b\n1. [x] c\n> - [x] d\nsee [x] here");
+    expect(r.labels).toEqual(["x"]);
+    expect(extractSearchFields("- [x] a\n- [ ] b").labels).toEqual([]);
+  });
+
   it("detects attachment links", () => {
     expect(extractSearchFields("![i](attachments/01/a.png)").hasAttachment).toBe(true);
     expect(extractSearchFields("[f](<../attachments/a b.pdf>)").hasAttachment).toBe(true);

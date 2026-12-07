@@ -4,6 +4,7 @@
 import { topicKey, suggestTopics } from "@postapad/core";
 import { useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
+import { Icon } from "../icons/Icon";
 import { canWrite, setQuery } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
 import { showToast } from "../shell/toast";
@@ -80,7 +81,8 @@ export function TopicChips() {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {t("topics.heading", "Topics")} <span class="view-count">{topics.length}</span>
+        <Icon name="chevron" size="sm" class="topic-chevron" /> {t("topics.heading", "Topics")}{" "}
+        <span class="view-count">{topics.length}</span>
       </button>
       {open && (
         <ul class="topic-chip-list">

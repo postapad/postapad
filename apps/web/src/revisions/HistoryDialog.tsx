@@ -18,6 +18,7 @@ import {
   snapshotNow,
 } from "./state";
 import "./history.css";
+import "../shell/dialogs-cubical.css";
 
 type Compare = "current" | "previous";
 
@@ -289,7 +290,8 @@ export function HistoryDialog() {
   return (
     <dialog
       ref={ref}
-      class="dialog history-dialog"
+      class="dialog dialog-long history-dialog"
+      data-has-snapshots={revisions.length > 0 ? "true" : "false"}
       data-testid="history-dialog"
       aria-labelledby="history-title"
       onCancel={(e) => {
@@ -300,163 +302,165 @@ export function HistoryDialog() {
       {req && (
         <div class="dialog-body">
           <h2 id="history-title">{t("history.title", "History of “{title}”", { title })}</h2>
-          {!supported ? (
-            <p class="dialog-note">
-              {t("history.unsupported", "This storage does not keep a revision history.")}
-            </p>
-          ) : (
-            <>
-              <div class="history-status">
-                <label class="history-track">
-                  <input
-                    type="checkbox"
-                    data-testid="history-track"
-                    checked={tracked}
-                    disabled={all || id === null}
-                    onChange={(e) => id !== null && setNoteTracked(id, e.currentTarget.checked)}
-                  />
-                  {t("history.track", "Save snapshots of this note automatically")}
-                </label>
-                <p class="history-hint">
-                  {all
-                    ? t(
-                        "history.track.all",
-                        "History is on for every note (Settings). A snapshot is saved 5 minutes after the last change.",
-                      )
-                    : tracked
+          <div class="dialog-scroll">
+            {!supported ? (
+              <p class="dialog-note">
+                {t("history.unsupported", "This storage does not keep a revision history.")}
+              </p>
+            ) : (
+              <>
+                <div class="history-status">
+                  <label class="history-track">
+                    <input
+                      type="checkbox"
+                      data-testid="history-track"
+                      checked={tracked}
+                      disabled={all || id === null}
+                      onChange={(e) => id !== null && setNoteTracked(id, e.currentTarget.checked)}
+                    />
+                    {t("history.track", "Save snapshots of this note automatically")}
+                  </label>
+                  <p class="history-hint">
+                    {all
                       ? t(
-                          "history.track.on",
-                          "A snapshot is saved 5 minutes after the last change.",
+                          "history.track.all",
+                          "History is on for every note (Settings). A snapshot is saved 5 minutes after the last change.",
                         )
-                      : t(
-                          "history.track.off",
-                          "Automatic snapshots are off for this note. Snapshots you save yourself are kept.",
-                        )}
-                </p>
-                {volatile && (
-                  <p class="history-hint history-warn" role="status">
-                    {t(
-                      "history.volatile",
-                      "Storage is not kept in this browser: the history is lost when this tab closes.",
-                    )}
-                  </p>
-                )}
-                {!writable && (
-                  <p class="history-hint" role="status" data-testid="history-readonly">
-                    {t(
-                      "history.readOnly",
-                      "This tab is read-only: you can look at the history but not save or restore.",
-                    )}
-                  </p>
-                )}
-                {writable && trashed && (
-                  <p class="history-hint" role="status">
-                    {t(
-                      "history.trashed",
-                      "The note is in the Trash: restore it to save or restore snapshots.",
-                    )}
-                  </p>
-                )}
-              </div>
-              <div class="history-actions">
-                <button
-                  type="button"
-                  class="btn btn--sm"
-                  data-testid="history-snapshot"
-                  disabled={!writable || trashed || busy}
-                  onClick={() => void onSnapshot()}
-                >
-                  {t("history.snapshot", "Save snapshot now")}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn--sm"
-                  data-testid="history-restore"
-                  disabled={!writable || trashed || busy || !chosen || entry?.readOnly === true}
-                  onClick={() => void onRestore()}
-                >
-                  {t("history.restore", "Restore this version")}
-                </button>
-              </div>
-              {message && (
-                <p
-                  class={message.warn ? "history-message history-warn" : "history-message"}
-                  role={message.warn ? "alert" : "status"}
-                  data-testid="history-message"
-                >
-                  {message.text}
-                </p>
-              )}
-              {history && revisions.length === 0 ? (
-                <p class="dialog-note" data-testid="history-empty">
-                  {t("history.empty", "No snapshots yet.")}
-                </p>
-              ) : (
-                <div class="history-main">
-                  <fieldset class="history-list" data-testid="history-list">
-                    <legend>{t("history.list", "Snapshots")}</legend>
-                    {revisions.map((r, i) => (
-                      <label key={r.id} class="history-item">
-                        <input
-                          type="radio"
-                          name="history-revision"
-                          value={r.id}
-                          checked={r.id === selected}
-                          data-testid={`history-rev-${i}`}
-                          data-reason={r.reason}
-                          onChange={() => setSelected(r.id)}
-                        />
-                        <span class="history-when">{when(r.at)}</span>
-                        <span class="history-reason">{reasonText(r, revisions)}</span>
-                        <span class="history-size">{sizeText(r.size)}</span>
-                      </label>
-                    ))}
-                  </fieldset>
-                  <div class="history-diff">
-                    <label class="history-compare">
-                      {t("history.compare", "Show")}{" "}
-                      <select
-                        data-testid="history-compare"
-                        value={compare}
-                        onChange={(e) => setCompare(e.currentTarget.value as Compare)}
-                      >
-                        <option value="current">
-                          {t(
-                            "history.compare.current",
-                            "Changes from this snapshot to the current note",
+                      : tracked
+                        ? t(
+                            "history.track.on",
+                            "A snapshot is saved 5 minutes after the last change.",
+                          )
+                        : t(
+                            "history.track.off",
+                            "Automatic snapshots are off for this note. Snapshots you save yourself are kept.",
                           )}
-                        </option>
-                        <option value="previous">
-                          {t("history.compare.previous", "Changes from the snapshot before it")}
-                        </option>
-                      </select>
-                    </label>
-                    {before !== null && after !== null ? (
-                      <DiffView key={`${chosen?.id}:${compare}`} before={before} after={after} />
-                    ) : (
-                      <p class="dialog-note">{t("history.loading", "Loading…")}</p>
-                    )}
-                  </div>
+                  </p>
+                  {volatile && (
+                    <p class="history-hint history-warn" role="status">
+                      {t(
+                        "history.volatile",
+                        "Storage is not kept in this browser: the history is lost when this tab closes.",
+                      )}
+                    </p>
+                  )}
+                  {!writable && (
+                    <p class="history-hint" role="status" data-testid="history-readonly">
+                      {t(
+                        "history.readOnly",
+                        "This tab is read-only: you can look at the history but not save or restore.",
+                      )}
+                    </p>
+                  )}
+                  {writable && trashed && (
+                    <p class="history-hint" role="status">
+                      {t(
+                        "history.trashed",
+                        "The note is in the Trash: restore it to save or restore snapshots.",
+                      )}
+                    </p>
+                  )}
                 </div>
-              )}
-              {history && history.pruned.length > 0 && (
-                <details class="history-pruned" data-testid="history-pruned">
-                  <summary>
-                    {t(
-                      "history.pruned",
-                      "{count} older snapshots were removed by the keep rule (all for 7 days, then one a day for 90 days, then one a week; at most 200)",
-                      { count: history.pruned.reduce((n, p) => n + p.count, 0) },
-                    )}
-                  </summary>
-                  <ul>
-                    {history.pruned.map((p, i) => (
-                      <li key={i}>{prunedText(p)}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </>
-          )}
+                <div class="history-actions">
+                  <button
+                    type="button"
+                    class="btn btn--sm btn--primary"
+                    data-testid="history-snapshot"
+                    disabled={!writable || trashed || busy}
+                    onClick={() => void onSnapshot()}
+                  >
+                    {t("history.snapshot", "Save snapshot now")}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--sm"
+                    data-testid="history-restore"
+                    disabled={!writable || trashed || busy || !chosen || entry?.readOnly === true}
+                    onClick={() => void onRestore()}
+                  >
+                    {t("history.restore", "Restore this version")}
+                  </button>
+                </div>
+                {message && (
+                  <p
+                    class={message.warn ? "history-message history-warn" : "history-message"}
+                    role={message.warn ? "alert" : "status"}
+                    data-testid="history-message"
+                  >
+                    {message.text}
+                  </p>
+                )}
+                {history && revisions.length === 0 ? (
+                  <p class="dialog-note" data-testid="history-empty">
+                    {t("history.empty", "No snapshots yet.")}
+                  </p>
+                ) : (
+                  <div class="history-main">
+                    <fieldset class="history-list" data-testid="history-list">
+                      <legend>{t("history.list", "Snapshots")}</legend>
+                      {revisions.map((r, i) => (
+                        <label key={r.id} class="history-item">
+                          <input
+                            type="radio"
+                            name="history-revision"
+                            value={r.id}
+                            checked={r.id === selected}
+                            data-testid={`history-rev-${i}`}
+                            data-reason={r.reason}
+                            onChange={() => setSelected(r.id)}
+                          />
+                          <span class="history-when">{when(r.at)}</span>
+                          <span class="history-reason">{reasonText(r, revisions)}</span>
+                          <span class="history-size">{sizeText(r.size)}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                    <div class="history-diff">
+                      <label class="history-compare">
+                        {t("history.compare", "Show")}{" "}
+                        <select
+                          data-testid="history-compare"
+                          value={compare}
+                          onChange={(e) => setCompare(e.currentTarget.value as Compare)}
+                        >
+                          <option value="current">
+                            {t(
+                              "history.compare.current",
+                              "Changes from this snapshot to the current note",
+                            )}
+                          </option>
+                          <option value="previous">
+                            {t("history.compare.previous", "Changes from the snapshot before it")}
+                          </option>
+                        </select>
+                      </label>
+                      {before !== null && after !== null ? (
+                        <DiffView key={`${chosen?.id}:${compare}`} before={before} after={after} />
+                      ) : (
+                        <p class="dialog-note">{t("history.loading", "Loading…")}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {history && history.pruned.length > 0 && (
+                  <details class="history-pruned" data-testid="history-pruned">
+                    <summary>
+                      {t(
+                        "history.pruned",
+                        "{count} older snapshots were removed by the keep rule (all for 7 days, then one a day for 90 days, then one a week; at most 200)",
+                        { count: history.pruned.reduce((n, p) => n + p.count, 0) },
+                      )}
+                    </summary>
+                    <ul>
+                      {history.pruned.map((p, i) => (
+                        <li key={i}>{prunedText(p)}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </>
+            )}
+          </div>
           <div class="dialog-actions">
             <button type="button" data-testid="history-close" onClick={close}>
               {t("dialog.close", "Close")}

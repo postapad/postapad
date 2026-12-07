@@ -299,11 +299,11 @@ export function PropertiesPanel() {
       data-testid="properties-panel"
       aria-label={t("properties.title", "Properties")}
     >
-      <div class="properties-head">
+      <div class="properties-head dock-head">
         <h2 class="properties-title">{t("properties.title", "Properties")}</h2>
         <button
           type="button"
-          class="btn btn--ghost btn--sm"
+          class="btn btn--ghost btn--sm dock-close"
           data-testid="properties-close"
           aria-label={t("properties.close", "Close properties")}
           onClick={() => setPropertiesVisible(false)}

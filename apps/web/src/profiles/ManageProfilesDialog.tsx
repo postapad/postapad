@@ -42,19 +42,22 @@ function ColorSelect({
   testid: string;
 }) {
   return (
-    <select
-      class="field"
-      aria-label={t("profile.color", "Color")}
-      data-testid={testid}
-      value={value}
-      onChange={(e) => onChange(e.currentTarget.value as AccentId)}
-    >
-      {ACCENT_IDS.map((c) => (
-        <option key={c} value={c}>
-          {accentName(c)}
-        </option>
-      ))}
-    </select>
+    <span class="profile-color-pick">
+      <span class="profile-dot" data-pcolor={value} aria-hidden="true" />
+      <select
+        class="field"
+        aria-label={t("profile.color", "Color")}
+        data-testid={testid}
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value as AccentId)}
+      >
+        {ACCENT_IDS.map((c) => (
+          <option key={c} value={c}>
+            {accentName(c)}
+          </option>
+        ))}
+      </select>
+    </span>
   );
 }
 

@@ -41,3 +41,19 @@ export function contextLine(text: string, from: number, to: number = from): stri
   if (hi < out.length && isLow(hi)) hi--;
   return (lo > 0 ? "…" : "") + out.slice(lo, hi) + (hi < out.length ? "…" : "");
 }
+
+/**
+ * A context line as reading text: `[[id|Title]]` becomes Title, `[[Title]]` its inner text, and the emphasis
+ * markers `**`, `__`, `~~`, `*` and `_` around words are dropped. Dates and other plain text stay untouched.
+ */
+export function readableSnippet(line: string): string {
+  return line
+    .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "$2")
+    .replace(/\[\[([^\]]*)\]\]/g, "$1")
+    .replace(/\[\[[^\]|]*\|([^\]]*?)(…?)$/, "$1$2")
+    .replace(/\[\[[^\]|]*(…?)$/, "$1")
+    .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+    .replace(/(^|[\s(])([*_])(?=\S)(.+?)(?<=\S)\2(?=$|[\s).,;:!?])/g, "$1$3")
+    .replace(/\s+/g, " ")
+    .trim();
+}

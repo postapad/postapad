@@ -21,14 +21,29 @@
   padding: var(--space-2) var(--space-3);
   border-bottom: var(--border-w) solid var(--border);
 }
-.editor-toolbar-sep {
-  width: 1px;
-  align-self: stretch;
-  margin: 2px var(--space-1);
-  background: var(--border);
+/* Groups keep their buttons together when the toolbar wraps; there are no divider lines to be left dangling. */
+.editor-toolbar {
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
 }
-.editor-toolbar-spacer {
-  flex: 1;
+.editor-toolbar-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+/* Path and Properties stay together, pushed to the right edge (also on a wrapped row). */
+.editor-toolbar-end {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+.editor-toolbar .btn--ghost[aria-pressed="true"] {
+  background: var(--accent-soft-strong);
+  color: var(--accent-text);
 }
 .fmt-btn {
   min-width: var(--control-h-sm);
@@ -129,7 +144,7 @@
 .editor-host .cm-editor.cm-focused .cm-activeLine {
   box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--text) 4%, transparent);
 }
-:root[data-style="cubical"] .editor-host .cm-editor .cm-activeLine {
+.editor-host .cm-editor .cm-activeLine {
   background-color: transparent; /* drop CodeMirror's blue base tint; the neutral inset shadow above stays */
 }
 .editor-host .cm-specialChar {
@@ -215,6 +230,11 @@
   border-radius: var(--radius-sm);
   background: var(--surface-3);
   border: var(--border-w) solid var(--border);
+}
+/* Table rows in Formatted mode: monospace (display only) so pipe-separated columns line up. */
+.cm-formatted .cm-md-tableline {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
 }
 /* Code blocks: text exactly as typed, monospace, on a panel. */
 .cm-formatted .cm-md-codeblock {
@@ -399,26 +419,44 @@
   font-size: 0.9em;
 }
 .cm-full .cm-full-image::before {
-  content: "A3 A0";
+  content: "\25A3\00A0";
 }
 
 .cm-full .cm-md-link {
   color: var(--accent-text);
   text-decoration: underline;
 }
+.cm-full .cm-full-table-wrap {
+  padding-inline: var(--space-4);
+}
 .cm-full .cm-full-table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   margin: var(--space-1) 0;
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
 }
 .cm-full .cm-full-table th,
 .cm-full .cm-full-table td {
-  border: var(--border-w) solid var(--border-strong);
-  padding: 0.15rem 0.5rem;
+  border-top: var(--border-w) solid var(--border-strong);
+  border-inline-start: var(--border-w) solid var(--border-strong);
+  padding: 0.3rem 0.75rem;
   min-width: 3rem;
+  text-align: start;
+}
+.cm-full .cm-full-table tr > :first-child {
+  border-inline-start: 0;
+}
+.cm-full .cm-full-table tr:first-child > * {
+  border-top: 0;
 }
 .cm-full .cm-full-table th {
   font-weight: 700;
   background: var(--surface-3);
+}
+:root[data-style="cubical"] .cm-full .cm-full-table {
+  border-radius: var(--radius-md);
 }
 .cm-full .cm-full-table [data-align="right"] {
   text-align: right;
@@ -531,9 +569,12 @@
 .code-badge-text {
   font-family: var(--font-mono);
 }
+/* The group path sits inside the toolbar, right before Properties; a long path shrinks with an ellipsis. */
 .editor-crumbs {
+  flex: 0 1 auto;
   min-width: 0;
-  padding: 0 var(--space-4);
+  max-width: 16rem;
+  padding: 0 var(--space-2);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
@@ -573,4 +614,48 @@
 .editor-crumb:hover {
   color: var(--text);
   text-decoration: underline;
+}
+
+/* Empty vault: a centred card in the editor stage instead of an editor with nothing to edit. */
+.editor-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.editor-empty-card {
+  pointer-events: auto;
+}
+.editor-wrap--hollow {
+  opacity: 0;
+}
+.editor-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 24rem;
+  padding: var(--space-6, 32px) var(--space-6, 32px);
+  text-align: center;
+  background: var(--surface-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.editor-empty-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+.editor-empty-hint {
+  margin: 0;
+  color: var(--text-muted);
+}
+.editor-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }

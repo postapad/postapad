@@ -59,13 +59,13 @@
 }
 .att-menu {
   position: fixed;
-  z-index: 50;
+  z-index: var(--z-menu);
   min-width: 9rem;
   padding: var(--space-1);
   border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: var(--shadow-pop, 0 4px 16px rgb(0 0 0 / 0.25));
+  box-shadow: var(--shadow-md);
 }
 .att-menu-item {
   display: block;
@@ -140,7 +140,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent, inherit);
+  color: var(--accent-text);
   text-decoration: underline;
   cursor: pointer;
   font: inherit;

@@ -20,6 +20,7 @@ const TABS: readonly { kind: ViewKind; label: () => string }[] = [
 
 const MORE_W = 40; // the "more" button plus its gap
 const GAP = 2;
+const SAFETY = 4; // breathing room so the last tab never touches the edge of the track
 
 /**
  * Sub-navigation at the top of the main pane: one tab per cross-note view (the open one is selected) (the open one is selected; clicking it again closes the panel). Tabs that do not fit move into a "more" menu; nothing is ever clipped.
@@ -44,7 +45,19 @@ export function ViewBar() {
     const bar = barRef.current;
     const list = listRef.current;
     if (!bar || !list) return;
-    const room = bar.clientWidth;
+    // The room is the bar's content box minus the tab track's own padding and border (cubical's pill track).
+    const px = (v: string): number => parseFloat(v) || 0;
+    const bs = getComputedStyle(bar);
+    const ls = getComputedStyle(list);
+    const room =
+      bar.clientWidth -
+      px(bs.paddingLeft) -
+      px(bs.paddingRight) -
+      (px(ls.paddingLeft) +
+        px(ls.paddingRight) +
+        px(ls.borderLeftWidth) +
+        px(ls.borderRightWidth)) -
+      SAFETY;
     const widths = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(
       (el) => el.offsetWidth,
     );
@@ -134,8 +147,9 @@ export function ViewBar() {
   };
   const hidden = TABS.slice(fit);
   const activeHidden = hidden.some((tab) => tab.kind === open);
+  // The count sits on Due; Calendar only shows a small dot (the same number twice read as noise).
   const badge = (kind: ViewKind) =>
-    overdue > 0 && (kind === "calendar" || kind === "due") ? (
+    overdue > 0 && kind === "due" ? (
       <span
         class="view-badge"
         data-testid={`overdue-badge-${kind}`}
@@ -143,6 +157,14 @@ export function ViewBar() {
       >
         {t("views.overdueN", "{n} overdue", { n: overdue })}
       </span>
+    ) : overdue > 0 && kind === "calendar" ? (
+      <span
+        class="view-dot"
+        data-testid="overdue-dot-calendar"
+        role="img"
+        aria-label={t("views.overdueN", "{n} overdue", { n: overdue })}
+        title={t("views.overdueN", "{n} overdue", { n: overdue })}
+      />
     ) : null;
 
   const onTabKey = (e: KeyboardEvent, i: number) => {

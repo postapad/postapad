@@ -137,7 +137,9 @@ export function LinksView() {
                   >
                     <span class="links-title">{w.target}</span>
                     <span class="links-badge" data-testid="links-wanted-count">
-                      {t("links.linkedFrom", "{n} notes", { n: w.notes.length })}
+                      {w.notes.length === 1
+                        ? t("links.linkedFrom.one", "1 note")
+                        : t("links.linkedFrom", "{n} notes", { n: w.notes.length })}
                     </span>
                   </button>
                   {canWrite() && (

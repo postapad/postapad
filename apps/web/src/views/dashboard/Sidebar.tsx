@@ -8,7 +8,7 @@ import { setBoardVisible } from "../../board/store";
 import { setView } from "../../notes/store";
 import { activeProfileId } from "../../profiles/active";
 import { switchProfile } from "../../profiles/commands";
-import { currentProfile, profileLabel, useRegistry } from "../../profiles/view";
+import { profileLabel, useRegistry } from "../../profiles/view";
 import { closeViews, openView } from "../store";
 import { NavCount } from "./counts";
 import { GoalSlot } from "./GoalCard";
@@ -64,7 +64,6 @@ export function Sidebar() {
   const st = useDashState();
   const dash = useDash();
   const r = useRegistry();
-  const cur = currentProfile(r);
   const groups = topGroups();
   const after = (fn: () => void) => () => {
     fn();
@@ -78,15 +77,6 @@ export function Sidebar() {
   const noGroup = st.filter.group === null;
   return (
     <div class="dash-side">
-      <div class="dash-brand">
-        <span class="dash-logo" aria-hidden="true">
-          P
-        </span>
-        <div class="dash-brand-text">
-          <span class="dash-brand-name">{t("dash.brand.app", "Postapad")}</span>
-          <span class="dash-brand-sub">{profileLabel(cur)}</span>
-        </div>
-      </div>
       <nav class="dash-nav" aria-label={t("dash.nav.title", "Views")}>
         <h4 class="dash-nav-title">{t("dash.nav.title", "Views")}</h4>
         <NavButton

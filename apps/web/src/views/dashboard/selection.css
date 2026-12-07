@@ -81,9 +81,9 @@
     min-height: 44px;
   }
   .dash[data-compact="true"] .dash-select-input {
-    width: 24px;
-    height: 24px;
-    padding: 10px;
+    width: 18px;
+    height: 18px;
+    padding: 13px; /* 18px box inside a 44px touch target */
     box-sizing: content-box;
   }
   .dash[data-compact="true"] .dash-bulk {

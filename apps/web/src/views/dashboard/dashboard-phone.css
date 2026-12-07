@@ -91,8 +91,18 @@
 .dash[data-compact="true"] .dash-split {
   position: static;
 }
+/* The caption goes (it stays for screen readers; the value says what it sorts or filters), so the whole value fits on a phone. */
+.dash[data-compact="true"] .dash-split-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .dash[data-compact="true"] .dash-split-value {
-  max-width: 10ch;
+  max-width: 14ch;
 }
 /* The popup spans the toolbar instead of hanging off its button, so it cannot leave a 320 px screen. */
 .dash[data-compact="true"] .dash-menu {

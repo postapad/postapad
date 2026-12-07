@@ -7,9 +7,9 @@ import { getEntry, getText, openNote } from "../../notes/store";
 import { backlinksOf, brokenLinksOf } from "../../notes";
 import { useNotes } from "../../notes/useNotes";
 import { BrokenLinks } from "./BrokenLinks";
-import { contextLine } from "./context";
+import { contextLine, readableSnippet } from "./context";
 import { useStaggerIn } from "../../motion-content/motion";
-import { isBacklinksVisible, subscribeBacklinksPanel } from "./store";
+import { isBacklinksVisible, setBacklinksVisible, subscribeBacklinksPanel } from "./store";
 import "./backlinks.css";
 
 /** Texts read for context lines, by note id; valid while the note's rev is the same. */
@@ -82,11 +82,20 @@ export function BacklinksPanel() {
       onKeyDown={onKeyDown}
       aria-label={t("backlinks.title", "Backlinks")}
     >
-      <div class="backlinks-head">
+      <div class="backlinks-head dock-head">
         <h2 class="backlinks-title">{t("backlinks.title", "Backlinks")}</h2>
         <span class="backlinks-count" data-testid="backlinks-count">
           {links.length}
         </span>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm dock-close"
+          data-testid="backlinks-close"
+          aria-label={t("backlinks.close", "Close backlinks")}
+          onClick={() => setBacklinksVisible(false)}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
       </div>
       {id === null ? (
         <p class="backlinks-empty" data-testid="backlinks-empty">
@@ -102,7 +111,9 @@ export function BacklinksPanel() {
             const e = getEntry(b.source);
             const cached = texts.get(b.source);
             const ctx =
-              e && cached?.rev === e.rev ? contextLine(cached.text, b.link.from, b.link.to) : "";
+              e && cached?.rev === e.rev
+                ? readableSnippet(contextLine(cached.text, b.link.from, b.link.to))
+                : "";
             const title = !e || e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
             return (
               <li key={`${b.source}:${b.link.from}`} class="backlinks-item">

@@ -73,7 +73,7 @@ test("theme-color follows the app bar: boot, dark toggle from another window, sy
   const set = (v: string) =>
     other.evaluate((x: string) => localStorage.setItem("postapad:settings", x), v);
   await set('{"theme":"dark"}');
-  await expect(meta).toHaveAttribute("content", "#111111");
+  await expect(meta).toHaveAttribute("content", "#0a0a0a");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await set('{"theme":"dark","highContrast":true}');
@@ -84,6 +84,6 @@ test("theme-color follows the app bar: boot, dark toggle from another window, sy
   await page.emulateMedia({ colorScheme: "light" });
   await expect(meta).toHaveAttribute("content", "#f5f5f5");
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(meta).toHaveAttribute("content", "#111111");
+  await expect(meta).toHaveAttribute("content", "#0a0a0a");
   await other.close();
 });

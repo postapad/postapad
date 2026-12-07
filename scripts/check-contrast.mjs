@@ -20,12 +20,16 @@ const TEXT = [
   ["--text", "--surface-2"],
   ["--text", "--bg"],
   ["--text-muted", "--surface"],
+  ["--text-muted", "--bg"],
   ["--text-muted", "--surface-2"],
   ["--text", "--surface-3"],
   ["--text-muted", "--surface-3"],
+  ["--text-muted", "--surface-raised"],
+  ["--text", "--surface-raised"],
+  ["--text-subtle", "--surface"],
+  ["--text-subtle", "--surface-2"],
+  ["--text-subtle", "--surface-raised"],
   ["--toolbar-fg", "--toolbar-bg"],
-  ["--toolbar-fg-muted", "--toolbar-bg"],
-  ["--toolbar-fg", "--toolbar-field-bg"],
   ["--accent-fg", "--accent"],
   ["--accent-fg", "--accent-hover"],
   ["--accent-text", "--surface"],
@@ -36,7 +40,6 @@ const TEXT = [
   ["--warn-text", "--warn-soft"],
   ["--success-text", "--surface"],
   ["--toast-fg", "--toast-bg"],
-  ["--menubar-fg", "--menubar-bg"],
   ["--menu-fg", "--menu-bg"],
   ["--menu-hover-fg", "--menu-hover-bg"],
 ];
@@ -49,6 +52,12 @@ const GLASS_TEXT = [
   ["--text", "--glass-bg"],
   ["--text-muted", "--glass-bg"],
   ["--menu-fg", "--glass-bg"],
+  ["--text", "--glass-popover-bg"],
+  ["--text-muted", "--glass-popover-bg"],
+  ["--text-subtle", "--glass-popover-bg"],
+  ["--text", "--glass-dialog-bg"],
+  ["--text-muted", "--glass-dialog-bg"],
+  ["--text-subtle", "--glass-dialog-bg"],
   ["--toast-fg", "--glass-toast-bg"],
 ];
 // Cubical control depth (tokens-cubical.css): filled fields and buttons, checked in every non-high-contrast cubical
@@ -56,6 +65,7 @@ const GLASS_TEXT = [
 // Translucent dark fills are composited over --surface by the resolver below.
 const DEPTH_TEXT = [
   ["--text", "--field-bg"],
+  ["--text-subtle", "--field-bg"],
   ["--text", "--field-bg-hover"],
   ["--text", "--field-bg-focus"],
   ["--field-placeholder", "--field-bg"],
@@ -65,18 +75,28 @@ const DEPTH_TEXT = [
   ["--text", "--btn-bg-hover"],
   ["--text", "--btn-bg-active"],
 ];
-const DEPTH_UI = [["--focus", "--field-bg-focus"]];
+const DEPTH_UI = [
+  ["--focus", "--field-bg-focus"],
+  ["--field-border", "--field-bg"],
+  ["--field-border", "--field-bg-chrome"],
+  ["--field-border", "--surface"],
+  ["--field-border", "--surface-2"],
+];
 // Evaluated inside a .tb element (dark toolbar: --accent-text and --focus are re-pointed there).
 const TB_TEXT = [["--accent-text", "--toolbar-bg"]];
-const TB_UI = [
-  ["--focus", "--toolbar-bg"],
-  ["--focus", "--toolbar-field-bg"],
-];
+const TB_UI = [["--focus", "--toolbar-bg"]];
 const UI = [
   ["--focus", "--surface"],
   ["--focus", "--surface-2"],
   ["--border-control", "--surface"],
   ["--border-control", "--surface-2"],
+  ["--border-control", "--surface-raised"],
+];
+// High contrast only (other modes use the accent as a fill under text, not as a boundary): the accent on the surfaces.
+const HC_UI = [
+  ["--accent", "--surface"],
+  ["--accent", "--surface-3"],
+  ["--accent", "--surface-raised"],
 ];
 // Note colour presets (tokens-note.css): ids come from NOTE_COLORS in packages/core, so the check cannot drift.
 // Every id gets a text/background pair and a border/surface pair in every theme. A missing token is a failure.
@@ -210,6 +230,7 @@ try {
               }
               for (const [name, under] of [
                 ["white", [255, 255, 255]],
+                ["grey", [128, 128, 128]], // page content dimmed by the 50% modal backdrop
                 ["darkest", darkest],
               ]) {
                 const bg = rgba(b, under);
@@ -227,7 +248,7 @@ try {
           },
           [
             depth ? [...TEXT, ...DEPTH_TEXT] : TEXT,
-            depth ? [...UI, ...DEPTH_UI] : UI,
+            [...UI, ...(depth ? DEPTH_UI : []), ...(m.name.startsWith("hc") ? HC_UI : [])],
             TB_TEXT,
             TB_UI,
             st === "cubical" ? GLASS_TEXT : [],

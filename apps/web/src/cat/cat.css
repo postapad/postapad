@@ -36,7 +36,7 @@
   -webkit-user-select: none;
 }
 .cat-btn:focus-visible {
-  outline: var(--focus-w) solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: 2px;
 }
 [data-pose="carried"] .cat-btn {
@@ -782,7 +782,7 @@
 .cat-bowl-btn:focus-visible,
 .cat-paw:focus-visible,
 .cat-tray-item:focus-visible {
-  outline: var(--focus-w) solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: 2px;
 }
 .cat-bowl .c-fill {
@@ -907,7 +907,7 @@
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
 .cat-tray {
@@ -1006,6 +1006,12 @@
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
+}
+
+/* The rounded bottom-right corner of the cubical editor sheet would clip the paw: keep it clear of the corner. */
+:root[data-style="cubical"] .cat-paw {
+  right: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
 }

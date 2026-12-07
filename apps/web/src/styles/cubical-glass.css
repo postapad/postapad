@@ -18,15 +18,41 @@
         .group-menu,
         .board-card-menu,
         .topic-suggest,
-        .dialog
+        .search-help,
+        .dash-menu,
+        .dash-bulk,
+        .dash-bulk-menu,
+        .cm-note-complete,
+        .board-help-pop
       ) {
-      background: var(--glass-bg);
+      background: var(--glass-popover-bg);
       -webkit-backdrop-filter: var(--glass-filter);
       backdrop-filter: var(--glass-filter);
       border-color: var(--menu-border);
+      border-top-color: var(--glass-edge-top);
+      border-bottom-color: var(--glass-edge-bottom);
       box-shadow:
         inset 0 1px 0 var(--glass-highlight),
         var(--glass-shadow);
+    }
+    /* Dialogs and the palette sit on the dimmed backdrop: a more opaque glass keeps text AA over any page content. */
+    :root[data-style="cubical"]:not([data-contrast="high"]) .dialog {
+      background: var(--glass-dialog-bg);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+      border-color: var(--menu-border);
+      border-top-color: var(--glass-edge-top);
+      border-bottom-color: var(--glass-edge-bottom);
+      box-shadow:
+        inset 0 1px 0 var(--glass-highlight),
+        var(--glass-shadow);
+    }
+    :root[data-style="cubical"]:not([data-contrast="high"]) .toast {
+      background: var(--glass-toast-bg);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+      border-color: var(--glass-edge-bottom);
+      box-shadow: var(--glass-shadow);
     }
     /* One radius step larger than the flat surfaces. */
     :root[data-style="cubical"]:not([data-contrast="high"])
@@ -38,24 +64,20 @@
         .board-edge-menu,
         .cat-menu,
         .group-menu,
-        .board-card-menu
+        .board-card-menu,
+        .search-help,
+        .dash-menu,
+        .dash-bulk,
+        .dash-bulk-menu,
+        .cm-note-complete
       ) {
       border-radius: var(--radius-lg);
     }
     :root[data-style="cubical"]:not([data-contrast="high"]) .dialog {
       border-radius: var(--radius-xl);
     }
-    /* The sticky settings footer is part of the glass dialog: full-bleed to the dialog edges, no surface of its own.
-       Content scrolling under it is blurred and fades in over the top 28px (mask), so there is no edge. Without glass
-       (no backdrop-filter, reduced transparency, high contrast) it keeps an opaque --surface-raised footer, the exact
-       colour of the opaque dialog (see cubical.css). */
-    :root[data-style="cubical"]:not([data-contrast="high"]) .settings-dialog .dialog-actions {
-      background: transparent;
-      -webkit-backdrop-filter: var(--glass-footer-filter);
-      backdrop-filter: var(--glass-footer-filter);
-      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28px);
-      mask-image: linear-gradient(to bottom, transparent, #000 28px);
-    }
+    /* The sticky settings footer stays opaque (see cubical.css): content scrolling under it is cut by a crisp border,
+       not blurred or masked. */
     /* Selection pills sit on the grey track: a lighter glass. */
     :root[data-style="cubical"]:not([data-contrast="high"]) .viewbar-tabs > .viewbar-indicator {
       background: var(--glass-bg);
@@ -68,11 +90,7 @@
     /* Narrow windows: the sidebar and the side panels float over the editor. */
     @media (max-width: 700px) {
       :root[data-style="cubical"]:not([data-contrast="high"])
-        :is(
-          .sidebar,
-          .views-pane.views-pane--panel,
-          .shell-main > :is(.properties-panel, .outline-panel, .backlinks-panel)
-        ) {
+        :is(.sidebar, .views-pane.views-pane--panel, .shell-main > .right-dock) {
         background: var(--glass-bg);
         -webkit-backdrop-filter: var(--glass-filter);
         backdrop-filter: var(--glass-filter);

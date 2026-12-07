@@ -22,25 +22,47 @@
   height: 0.7em;
   margin-right: 0.4em;
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--label-blue);
 }
 .profile-chip .profile-dot {
   margin-right: 0;
 }
 .profile-dot[data-pcolor="green"] {
-  background: #15803d;
+  background: var(--label-green);
 }
 .profile-dot[data-pcolor="purple"] {
-  background: #7c3aed;
+  background: var(--label-purple);
 }
 .profile-dot[data-pcolor="orange"] {
-  background: #c2410c;
+  background: var(--label-orange);
 }
 .profile-dot[data-pcolor="rose"] {
-  background: #be123c;
+  background: var(--label-red);
 }
 .profile-dot[data-pcolor="gray"] {
-  background: #4b5563;
+  background: var(--label-gray);
+}
+/* Under the black-and-white accent the default (blue) profile colour is neutral too, not the one blue dot. */
+.profile-dot[data-pcolor="mono"],
+:root[data-accent="mono"] .profile-dot:not([data-pcolor]),
+:root[data-accent="mono"] .profile-dot[data-pcolor="blue"]:not(.profile-color-pick .profile-dot) {
+  background: var(--text-muted);
+}
+/* Live colour preview beside a colour select. */
+.profile-color-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.profile-color-pick .profile-dot {
+  margin-right: 0;
+}
+.profile-color-pick .field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.profile-form .profile-color-pick {
+  flex: 1 1 10em;
 }
 .profile-menu {
   right: 0;
@@ -97,10 +119,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.profile-row {
-  display: flex;
-  align-items: stretch;
 }
 .profile-row-main {
   flex: 1 1 auto;

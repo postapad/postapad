@@ -124,6 +124,10 @@ test("the Toggle cat command hides the cat and it stays hidden after a reload", 
 
 test("phone width: the cat stays inside the window", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
+  // At phone width the sidebar opens as a drawer over a scrim; close it so the cat on the floor can be clicked.
+  const scrim = page.getByTestId("sidebar-scrim");
+  if (await scrim.isVisible()) await scrim.click({ position: { x: 360, y: 300 } });
+  await expect(scrim).toBeHidden();
   await page.getByTestId("cat-button").click();
   const box = (await page.getByTestId("cat").boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(-1);

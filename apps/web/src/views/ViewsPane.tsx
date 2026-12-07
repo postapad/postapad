@@ -46,6 +46,7 @@ import { DueView } from "./calendar/DueView";
 import { RecentView } from "./recent/RecentView";
 import { LinksView } from "./links/LinksView";
 import { writeBack, type WriteResult } from "./writeback";
+import { Snippet } from "./SnippetText";
 import { DashboardView } from "./dashboard/DashboardView";
 import { clearSelection, getSelectedIds } from "./dashboard/selection";
 import "./views.css";
@@ -179,9 +180,7 @@ function LabelRow({
         </span>
       </button>
       <span class="views-main">
-        <span class="views-snippet" data-testid="label-snippet">
-          {hit.snippet}
-        </span>
+        <Snippet text={hit.snippet} testid="label-snippet" />
         <NoteLink note={note} line={hit.line} />
       </span>
       <ResolvedAt at={hit.resolvedAt} />
@@ -267,9 +266,7 @@ function CheckRowView({
         onChange={() => run((text) => planToggleCheck(text, hit, stampNow(), names), note.id)}
       />
       <span class="views-main">
-        <span class="views-snippet" data-testid="check-text">
-          {hit.text}
-        </span>
+        <Snippet text={hit.text} testid="check-text" />
         <NoteLink note={note} line={hit.line} />
       </span>
       <ResolvedAt at={hit.resolvedAt} />
@@ -394,8 +391,18 @@ export function ViewsPane() {
   const paneRef = useRef<HTMLElement>(null);
   const dragRef = useRef<{ x: number; w: number } | null>(null);
   const kind = getOpenView();
-  if (kind === null) return null;
   const expanded = isViewExpanded();
+  // The dashboard has its own navigation: while it fills the main pane, the app sidebar steps aside (views.css).
+  const dashFull = kind === "dashboard" && expanded;
+  useEffect(() => {
+    if (!dashFull) return;
+    const root = document.documentElement;
+    root.dataset.dashFull = "true";
+    return () => {
+      delete root.dataset.dashFull;
+    };
+  }, [dashFull]);
+  if (kind === null) return null;
   const maxWidth = (): number =>
     Math.max(VIEWS_WIDTH.min, (paneRef.current?.parentElement?.clientWidth ?? 1000) * 0.6);
   const resize = (w: number): void => setViewsWidth(Math.min(maxWidth(), w));

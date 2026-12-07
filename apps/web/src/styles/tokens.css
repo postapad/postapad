@@ -161,16 +161,13 @@
   --border-control: var(--gray-500); /* text-field outlines >= 3:1 (WCAG 1.4.11) */
   --text: var(--gray-900);
   --text-muted: var(--gray-600);
-  --text-subtle: var(--gray-500); /* subtle: placeholder only */
+  --text-subtle: #656c78; /* placeholder and hints; >= 4.5:1 on --surface, --surface-2 and field fills */
   --hover: rgb(20 22 25 / 0.06);
   --active: rgb(20 22 25 / 0.1);
   --toolbar-bg: var(--gray-800);
   --toolbar-fg: var(--gray-100);
-  --toolbar-fg-muted: var(--gray-400);
   --toolbar-hover: rgb(255 255 255 / 0.09);
   --toolbar-active: rgb(255 255 255 / 0.16);
-  --toolbar-field-bg: var(--gray-900);
-  --toolbar-field-border: #7d8591;
   --accent: var(--accent-solid);
   --accent-hover: var(--accent-solid-hover);
   --accent-fg: #ffffff;
@@ -194,9 +191,7 @@
   --shadow-lg: 0 18px 48px rgb(0 0 0 / 0.22);
   /* Menubar and menus: derived from the roles above */
   --menubar-h: 30px;
-  --menubar-bg: color-mix(in srgb, var(--toolbar-bg) 82%, black);
   --menubar-fg: var(--toolbar-fg);
-  --menubar-fg-muted: var(--toolbar-fg-muted);
   --menu-bg: var(--surface-raised);
   --menu-fg: var(--text);
   --menu-hover-bg: var(--accent);
@@ -219,7 +214,6 @@
   --text-subtle: #333;
   --toolbar-bg: #000;
   --toolbar-fg: #fff;
-  --toolbar-fg-muted: #fff;
   --accent-solid: #0030c0;
   --accent-solid-hover: #00208a;
   --accent-on-light: #0030c0;
@@ -237,16 +231,19 @@
   --surface: var(--gray-900);
   --surface-2: var(--gray-850);
   --surface-3: var(--gray-800);
-  --surface-raised: var(--gray-850);
+  --surface-raised: #2a2f36;
   --border: var(--gray-750);
   --border-strong: var(--gray-700);
   --text: var(--gray-100);
   --text-muted: var(--gray-400);
+  --text-subtle: #99a1ae;
+  --border-control: #9aa1ad;
   --hover: rgb(255 255 255 / 0.07);
   --active: rgb(255 255 255 / 0.12);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 6px 16px rgb(0 0 0 / 0.48);
+  --shadow-lg: 0 18px 48px rgb(0 0 0 / 0.68);
   --toolbar-bg: var(--gray-950);
-  --toolbar-field-bg: var(--gray-900);
-  --toolbar-field-border: var(--gray-600);
   --accent-text: var(--accent-on-dark);
   --focus: var(--accent-on-dark);
   --danger-text: var(--red-400);
@@ -263,16 +260,19 @@
     --surface: var(--gray-900);
     --surface-2: var(--gray-850);
     --surface-3: var(--gray-800);
-    --surface-raised: var(--gray-850);
+    --surface-raised: #2a2f36;
     --border: var(--gray-750);
     --border-strong: var(--gray-700);
     --text: var(--gray-100);
     --text-muted: var(--gray-400);
+    --text-subtle: #99a1ae;
+    --border-control: #9aa1ad;
     --hover: rgb(255 255 255 / 0.07);
     --active: rgb(255 255 255 / 0.12);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.35);
+    --shadow-md: 0 6px 16px rgb(0 0 0 / 0.48);
+    --shadow-lg: 0 18px 48px rgb(0 0 0 / 0.68);
     --toolbar-bg: var(--gray-950);
-    --toolbar-field-bg: var(--gray-900);
-    --toolbar-field-border: var(--gray-600);
     --accent-text: var(--accent-on-dark);
     --focus: var(--accent-on-dark);
     --danger-text: var(--red-400);
@@ -302,6 +302,8 @@
   --bg: #000;
   --surface: #000;
   --surface-2: #000;
+  --surface-3: #000;
+  --surface-raised: #000;
   --border: #fff;
   --border-strong: #fff;
   --border-control: #fff;
@@ -310,13 +312,13 @@
   --text-subtle: #ccc;
   --toolbar-bg: #000;
   --toolbar-fg: #fff;
-  --toolbar-fg-muted: #fff;
-  --accent-solid: #0030c0;
-  --accent-solid-hover: #00208a;
+  --accent-solid: #9bbcff;
+  --accent-solid-hover: #c2d7ff;
   --accent-on-light: #0030c0;
   --accent-on-dark: #9bbcff;
-  --accent: #0030c0;
-  --accent-hover: #00208a;
+  --accent: #9bbcff;
+  --accent-hover: #c2d7ff;
+  --accent-fg: #000;
   --accent-text: #9bbcff;
   --focus: #9bbcff;
 }
@@ -325,6 +327,8 @@
     --bg: #000;
     --surface: #000;
     --surface-2: #000;
+    --surface-3: #000;
+    --surface-raised: #000;
     --border: #fff;
     --border-strong: #fff;
     --border-control: #fff;
@@ -333,13 +337,13 @@
     --text-subtle: #ccc;
     --toolbar-bg: #000;
     --toolbar-fg: #fff;
-    --toolbar-fg-muted: #fff;
-    --accent-solid: #0030c0;
-    --accent-solid-hover: #00208a;
+    --accent-solid: #9bbcff;
+    --accent-solid-hover: #c2d7ff;
     --accent-on-light: #0030c0;
     --accent-on-dark: #9bbcff;
-    --accent: #0030c0;
-    --accent-hover: #00208a;
+    --accent: #9bbcff;
+    --accent-hover: #c2d7ff;
+    --accent-fg: #000;
     --accent-text: #9bbcff;
     --focus: #9bbcff;
   }

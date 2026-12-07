@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
 import { listMenus, menuEntries, shortcutSpecs } from "../commands/registry";
+import "./dialogs-cubical.css";
 import { setShortcutsOpen, useShortcutsOpen } from "../commands/ui";
 
 /** Keys inside a table cell of the WYSIWYG view (handled by the table, not commands: table-widget.ts). */
@@ -29,73 +30,80 @@ export function ShortcutDialog() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      el.showModal();
+      el.scrollTop = 0;
+    }
     if (!open && el.open) el.close();
   }, [open]);
 
   return (
     <dialog
       ref={ref}
-      class="dialog"
+      class="dialog dialog-long"
       data-testid="shortcuts-dialog"
       aria-labelledby="shortcuts-title"
       onClose={() => setShortcutsOpen(false)}
     >
       {open && (
         <div class="dialog-body">
-          <h2 id="shortcuts-title">{t("dialog.shortcuts.title", "Keyboard shortcuts")}</h2>
-          {listMenus().map((m) => {
-            const rows = menuEntries(m.id).filter(
-              (e) => e.command && shortcutSpecs(e.command).length,
-            );
-            if (!rows.length) return null;
-            return (
-              <section key={m.id}>
-                <h3>{m.title()}</h3>
-                <dl class="shortcut-list">
-                  {rows.map(({ command: c }) => (
-                    <div class="shortcut-row" key={c!.id}>
-                      <dt>{c!.title()}</dt>
-                      <dd>
-                        {shortcutSpecs(c!).map((s, i) => (
-                          <Fragment key={s}>
-                            {i > 0 && " / "}
-                            <kbd>{formatShortcut(s, mac)}</kbd>
-                          </Fragment>
-                        ))}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            );
-          })}
-          <section>
-            <h3>{t("dialog.shortcuts.tables", "Tables (WYSIWYG view)")}</h3>
-            <dl class="shortcut-list" data-testid="shortcuts-tables">
-              {tableKeys().map(([label, specs]) => (
-                <div class="shortcut-row" key={label}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {specs.map((s, i) => (
-                      <Fragment key={s}>
-                        {i > 0 && " / "}
-                        <kbd>{formatShortcut(s, mac)}</kbd>
-                      </Fragment>
+          <h2 id="shortcuts-title" tabIndex={-1} autofocus>
+            {t("dialog.shortcuts.title", "Keyboard shortcuts")}
+          </h2>
+          <div class="dialog-scroll">
+            {listMenus().map((m) => {
+              const rows = menuEntries(m.id).filter(
+                (e) => e.command && shortcutSpecs(e.command).length,
+              );
+              if (!rows.length) return null;
+              return (
+                <section key={m.id}>
+                  <h3>{m.title()}</h3>
+                  <dl class="shortcut-list">
+                    {rows.map(({ command: c }) => (
+                      <div class="shortcut-row" key={c!.id}>
+                        <dt>{c!.title()}</dt>
+                        <dd>
+                          {shortcutSpecs(c!).map((s, i) => (
+                            <Fragment key={s}>
+                              {i > 0 && " / "}
+                              <kbd>{formatShortcut(s, mac)}</kbd>
+                            </Fragment>
+                          ))}
+                        </dd>
+                      </div>
                     ))}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-          <p class="dialog-note">
-            {t(
-              "dialog.shortcuts.note",
-              "Shortcuts are paused while you are composing text with an input method.",
-            )}
-          </p>
+                  </dl>
+                </section>
+              );
+            })}
+            <section>
+              <h3>{t("dialog.shortcuts.tables", "Tables (WYSIWYG view)")}</h3>
+              <dl class="shortcut-list" data-testid="shortcuts-tables">
+                {tableKeys().map(([label, specs]) => (
+                  <div class="shortcut-row" key={label}>
+                    <dt>{label}</dt>
+                    <dd>
+                      {specs.map((s, i) => (
+                        <Fragment key={s}>
+                          {i > 0 && " / "}
+                          <kbd>{formatShortcut(s, mac)}</kbd>
+                        </Fragment>
+                      ))}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <p class="dialog-note">
+              {t(
+                "dialog.shortcuts.note",
+                "Shortcuts are paused while you are composing text with an input method.",
+              )}
+            </p>
+          </div>
           <div class="dialog-actions">
-            <button type="button" autofocus onClick={() => setShortcutsOpen(false)}>
+            <button type="button" onClick={() => setShortcutsOpen(false)}>
               {t("dialog.close", "Close")}
             </button>
           </div>

@@ -6,7 +6,7 @@ import { NOTE_SORTS, type NoteSort } from "@postapad/core";
 import { getSettings } from "../settings";
 import { createCompositionTracker, keyName } from "../commands/keymap";
 import { isMac } from "../commands/platform";
-import { Icon } from "../icons/Icon";
+import { DateIcon, Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { runCommand } from "../commands/registry";
 import { archiveWithUndo, trashWithUndo, unarchiveWithUndo } from "./commands";
@@ -35,12 +35,14 @@ import { TopicChips } from "../topics/TopicChips";
 import { ImportHost } from "../io";
 import { showNoteInEditor } from "../sidebar/showNote";
 import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
+import { hasNoteDrag } from "../sidebar/note-drag";
 import { MoveNoteDialog } from "../sidebar/MoveNoteDialog";
 import { requestMoveNote } from "../sidebar/moveNote";
 import { requestNoteMenu } from "../sidebar/noteMenuRequest";
 import { NoteMenu } from "../sidebar/NoteMenu";
 import { GroupFilterBar } from "../sidebar/GroupFilterBar";
 import { NoteBadge, NoteStyleDialog, hasCustomStyle, requestNoteStyle } from "../note-style";
+import { OfflineBadge } from "../pwa/OfflineBadge";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
 
@@ -179,7 +181,12 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
               <Icon name="pin" size="sm" />
             </span>
           )}
-          {hasCustomStyle(e) && <NoteBadge color={e.color} shape={e.shape} />}
+          {hasCustomStyle(e) ? (
+            <NoteBadge color={e.color} shape={e.shape} />
+          ) : (
+            // Same column as a swatch, so every title starts at one edge.
+            <span class="note-badge-gap" aria-hidden="true" />
+          )}
           {title}
         </span>
         <span class="note-meta">
@@ -193,7 +200,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
               data-overdue={due.overdue ? "true" : undefined}
               title={due.overdue ? t("sidebar.due.overdue", "Overdue") : t("sidebar.due", "Due")}
             >
-              📅 {formatDay(dueDay, getLang(), ctx)}
+              <DateIcon /> {formatDay(dueDay, getLang(), ctx)}
             </span>
           )}
         </span>
@@ -203,12 +210,35 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
           <IconButton
             icon="restore"
             size="sm"
+            class="note-restore"
             label={t("cmd.note.restore", "Restore note from trash")}
             aria-disabled={!writable}
             onClick={act(() => restoreNote(e.id))}
           />
         ) : (
           <>
+            {/* Touch screens: this one button replaces the quick actions below (CSS) and opens the same menu as a
+                right-click, so nothing is lost and the title keeps the row. */}
+            <IconButton
+              icon="more"
+              size="sm"
+              class="note-more"
+              label={t("sidebar.noteActions", "Note actions")}
+              data-testid="note-more"
+              aria-haspopup="menu"
+              onClick={(ev) => {
+                const btn = ev.currentTarget;
+                const r = btn.getBoundingClientRect();
+                requestNoteMenu({
+                  id: e.id,
+                  group: e.group,
+                  readOnly: e.readOnly,
+                  x: r.right,
+                  y: r.bottom,
+                  opener: btn,
+                });
+              }}
+            />
             <IconButton
               icon="pin"
               size="sm"
@@ -575,8 +605,9 @@ function EmptyState({
   );
 }
 
-/** Lists the search operators; opened from the "?" button next to the search box. */
-function SearchHelp() {
+/** Lists the search operators in a popover under the "?" button (it floats; the note list never moves). */
+function SearchHelp({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {
+  const el = useRef<HTMLDivElement>(null);
   const rows: readonly [string, string][] = [
     ["label:중요", t("sidebar.search.help.label", "Notes with the label [name]")],
     ["topic:home", t("sidebar.search.help.topic", "Notes with the topic")],
@@ -598,8 +629,41 @@ function SearchHelp() {
     ["start:today", t("sidebar.search.help.start", "Same words for the start date")],
     ["has:due", t("sidebar.search.help.hasDue", "Notes with a due date (or has:start)")],
   ];
+  // Placed under the button (fixed, so the sidebar's own scrolling never clips it), inside the window.
+  useLayoutEffect(() => {
+    const pop = el.current;
+    if (!pop || !anchor) return;
+    const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+    const bar = anchor.parentElement ?? anchor;
+    const left = Math.max(8, bar.getBoundingClientRect().left + 8);
+    const top = anchor.getBoundingClientRect().bottom + 4;
+    pop.style.left = `${left / zoom}px`;
+    pop.style.top = `${top / zoom}px`;
+    pop.style.maxHeight = `${Math.max(120, window.innerHeight - top - 8) / zoom}px`;
+  }, [anchor]);
+  useEffect(() => {
+    const away = (e: Event) => {
+      const n = e.target as Node;
+      if (!el.current?.contains(n) && !anchor?.contains(n)) onClose();
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [anchor, onClose]);
   return (
-    <div class="search-help" data-testid="search-help">
+    <div
+      class="search-help"
+      data-testid="search-help"
+      role="dialog"
+      aria-label={t("sidebar.search.help.toggle", "Search operators")}
+      ref={el}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onClose();
+          anchor?.focus();
+        }
+      }}
+    >
       <p>
         {t(
           "sidebar.search.help.intro",
@@ -620,7 +684,25 @@ function SearchHelp() {
 export function Sidebar() {
   useLang();
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpBtn = useRef<HTMLButtonElement>(null);
   const st = useNotes();
+  // A note being dragged lets the "No group" drop row show itself (CSS reads the attribute on <html>).
+  useEffect(() => {
+    const root = document.documentElement;
+    const start = (e: DragEvent) => {
+      if (hasNoteDrag(e)) root.setAttribute("data-note-drag", "true");
+    };
+    const end = () => root.removeAttribute("data-note-drag");
+    document.addEventListener("dragstart", start);
+    document.addEventListener("dragend", end, true);
+    document.addEventListener("drop", end, true);
+    return () => {
+      end();
+      document.removeEventListener("dragstart", start);
+      document.removeEventListener("dragend", end, true);
+      document.removeEventListener("drop", end, true);
+    };
+  }, []);
   const list = visibleNotes();
   const counts = viewCounts();
   const sort = getSettings().noteSort;
@@ -632,9 +714,11 @@ export function Sidebar() {
         <SearchBox />
         <button
           type="button"
-          class="view-tab"
+          class="view-tab search-help-toggle"
           data-testid="search-help-toggle"
+          ref={helpBtn}
           aria-expanded={helpOpen}
+          aria-haspopup="dialog"
           aria-label={t("sidebar.search.help.toggle", "Search operators")}
           title={t("sidebar.search.help.toggle", "Search operators")}
           onClick={() => setHelpOpen(!helpOpen)}
@@ -649,7 +733,7 @@ export function Sidebar() {
           onClick={() => void runCommand("file.newNote")}
         />
       </div>
-      {helpOpen && <SearchHelp />}
+      {helpOpen && <SearchHelp anchor={helpBtn.current} onClose={() => setHelpOpen(false)} />}
       <div class="sidebar-bar">
         <div class="sidebar-views" role="group" aria-label={t("sidebar.views", "Show")}>
           {VIEWS.map((v) => (
@@ -712,6 +796,7 @@ export function Sidebar() {
           scope={`${st.view}\n${st.query}\n${st.groupFilter ?? ""}\n${String(st.pinnedOnly)}`}
         />
       )}
+      <OfflineBadge />
       <MoveNoteDialog />
       <NoteMenu />
       <NoteStyleDialog />

@@ -1,5 +1,10 @@
+/* The dialog is wide enough for a full row (slot, name, colour, swatch, up, down, Remove) in either style. */
+.dialog:has(> .labels-dialog) {
+  width: min(680px, 94vw);
+  max-width: 94vw;
+}
 .labels-dialog {
-  min-width: min(560px, 90vw);
+  min-width: 0;
 }
 .label-defs {
   list-style: none;
@@ -10,17 +15,32 @@
 }
 .label-def,
 .label-add {
-  display: flex;
+  /* Fixed action tracks: the definition rows and the add row are separate grids, so auto tracks would size apart. */
+  --label-cols: 7.5em minmax(0, 1fr) 9em 1em 2.75em 2.75em 6.5em;
+  display: grid;
+  grid-template-columns: var(--label-cols);
   align-items: center;
   gap: 6px;
 }
 .label-def input[type="text"],
 .label-add input[type="text"] {
-  flex: 1;
+  min-width: 0;
+}
+/* The new-label row lines up with the rows above: name under the names, colour under the colours. */
+.label-add > input[type="text"] {
+  grid-column: 2;
+}
+.label-add > select {
+  grid-column: 3 / span 2;
+}
+.label-add > button {
+  grid-column: 5 / span 3;
+}
+.label-def select {
   min-width: 0;
 }
 .label-slot {
-  min-width: 7.5em;
+  min-width: 0;
   text-align: center;
   font-size: var(--fs-sm);
 }

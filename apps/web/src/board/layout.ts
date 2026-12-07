@@ -5,7 +5,7 @@ import { parseGroups, type Groups } from "./groups";
 
 export const CARD_W = 208;
 export const CARD_H = 176;
-export const GAP = 16;
+export const GAP = 32;
 export const MIN_W = 120;
 export const MIN_H = 96;
 export const MAX_W = 640;

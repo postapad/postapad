@@ -1,5 +1,6 @@
 /* Sticky board: an overlay on the editor pane. Sticker colours and shapes come from the note tokens. */
 .board-pane {
+  container: board / inline-size;
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -16,10 +17,6 @@
   border-bottom: 1px solid var(--border);
   font-size: var(--fs-sm);
   color: var(--text-muted);
-}
-.board-hint {
-  flex: 1;
-  min-width: 0;
 }
 .board-tools {
   display: flex;
@@ -77,7 +74,7 @@
   box-shadow: var(--shadow-md);
 }
 .board-card[data-selected] {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w, 2px) solid var(--focus, var(--accent));
   outline-offset: 2px;
 }
 .board-card[data-shape="circle"] {
@@ -95,11 +92,20 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  padding-bottom: 18px; /* clear of the resize handle */
   font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
+/* A clipped sticker fades only a little, so the last visible line stays readable and is never a ghost. */
 .board-card-body[data-clipped] {
-  mask-image: linear-gradient(#000 calc(100% - 1.5em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 1.6em), rgb(0 0 0 / 55%));
+}
+.r-date {
+  white-space: nowrap;
+}
+.r-date > .icon {
+  margin-inline-end: 0.25em;
+  vertical-align: -0.15em;
 }
 .board-resize {
   position: absolute;
@@ -220,6 +226,30 @@
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
 }
+.r-lbl {
+  padding: 0 0.45em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--label-gray) 28%, transparent);
+  font-size: 0.92em;
+}
+.r-lbl[data-color="red"] {
+  background: color-mix(in srgb, var(--label-red) 28%, transparent);
+}
+.r-lbl[data-color="orange"] {
+  background: color-mix(in srgb, var(--label-orange) 30%, transparent);
+}
+.r-lbl[data-color="yellow"] {
+  background: color-mix(in srgb, var(--label-yellow) 34%, transparent);
+}
+.r-lbl[data-color="green"] {
+  background: color-mix(in srgb, var(--label-green) 28%, transparent);
+}
+.r-lbl[data-color="blue"] {
+  background: color-mix(in srgb, var(--label-blue) 28%, transparent);
+}
+.r-lbl[data-color="purple"] {
+  background: color-mix(in srgb, var(--label-purple) 28%, transparent);
+}
 .r-ln {
   text-decoration: none;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
@@ -323,7 +353,7 @@
   overflow: visible;
 }
 .board-card[data-link-target] {
-  outline: 3px dashed var(--accent);
+  outline: 3px dashed var(--focus, var(--accent));
   outline-offset: 3px;
 }
 
@@ -393,12 +423,26 @@
   align-items: center;
   row-gap: var(--space-2);
 }
-.board-hint {
-  order: 3;
-  flex: 1 1 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The long hint is kept for screen readers (aria-describedby) and shown on demand from the "?" button. */
+.board-help {
+  position: relative;
+  display: inline-flex;
+}
+.board-help-pop {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  box-sizing: border-box;
+  width: min(22em, 80vw);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-raised, var(--surface));
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
 }
 .board-switcher {
   display: flex;
@@ -459,7 +503,7 @@
   cursor: pointer;
 }
 .board-swatch[aria-checked="true"] {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w, 2px) solid var(--focus, var(--accent));
   outline-offset: 1px;
 }
 
@@ -482,7 +526,7 @@
   cursor: pointer;
 }
 .r-link:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w, 2px) solid var(--focus, var(--accent));
 }
 .pv-table {
   width: 100%;
@@ -529,4 +573,18 @@
 .pv-embed[data-state="missing"],
 .pv-embed[data-state="trashed"] {
   opacity: 0.65;
+}
+
+/* Cubical: the board header stays one row on a wide window (the controls are a little tighter). */
+@container board (min-width: 840px) {
+  :root[data-style="cubical"] .board-head {
+    column-gap: var(--space-2);
+  }
+  :root[data-style="cubical"] .board-switcher,
+  :root[data-style="cubical"] .board-tools {
+    flex-wrap: nowrap;
+  }
+  :root[data-style="cubical"] .board-head .btn {
+    padding-inline: var(--space-2);
+  }
 }

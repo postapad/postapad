@@ -51,16 +51,51 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
+/* Search operator help: a popover under the "?" button (position set from notes/Sidebar.tsx); the list never moves. */
 .search-help {
-  padding: 0 var(--space-2) var(--space-2);
-  font-size: 0.9em;
+  position: fixed;
+  z-index: var(--z-menu);
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 16px));
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+:root[data-style="cubical"] .search-help {
+  background: var(--menu-bg, var(--surface-raised));
+  border-color: var(--menu-border, var(--border));
+  border-radius: var(--radius-lg);
 }
 .search-help p {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
 }
 .search-help ul {
   margin: 0;
-  padding-left: 1.2em;
+  padding: 0;
+  list-style: none;
+}
+.search-help li {
+  padding: 3px 0;
+}
+.search-help code {
+  display: inline-block;
+  padding: 0 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.95em;
+  background: var(--hover);
+  border-radius: var(--radius-sm);
+}
+/* The "?" (and the other toggles of the sidebar) show when they are pressed or their popover is open. */
+.search-help-toggle[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--border-strong, var(--border));
 }
 .sidebar-bar {
   display: flex;
@@ -83,6 +118,39 @@ body {
   border-radius: var(--radius-sm);
   padding: 2px 6px;
   cursor: pointer;
+}
+.pinned-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full, 999px);
+}
+.pinned-filter[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent-soft-strong, var(--hover));
+}
+.topic-chips-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 2px;
+}
+.topic-chips-toggle .topic-chevron {
+  transition: transform 120ms ease;
+}
+.topic-chips-toggle[aria-expanded="true"] .topic-chevron {
+  transform: rotate(90deg);
+}
+.view-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  vertical-align: middle;
+  background: var(--danger-text);
+  border-radius: 50%;
 }
 .view-badge {
   margin-left: 4px;
@@ -180,6 +248,9 @@ body {
   white-space: nowrap;
 }
 .note-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
@@ -197,9 +268,28 @@ body {
   transform: translateY(-50%);
   display: flex;
   padding-left: var(--space-1);
-  background: inherit;
+  /* An opaque patch of the list colour with the row tint on top: the translucent hover colour is painted once,
+     never twice (a plain "inherit" doubled it into a visible box). */
+  background:
+    linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent)), var(--surface-2);
   border-radius: var(--radius-sm);
   opacity: 0;
+}
+.note-row:hover,
+.note-row:focus-within,
+.note-row[data-selected] {
+  --row-tint: var(--hover);
+}
+/* A context menu is open for the row: its quick actions step aside. */
+.note-row[data-menu-open="true"] .note-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+.note-badge-gap {
+  display: inline-block;
+  flex: none;
+  width: 1em; /* as wide as a swatch, so titles line up */
+  margin-right: 4px;
 }
 .note-actions .btn {
   width: 22px;
@@ -211,6 +301,28 @@ body {
 .note-row:hover .note-actions,
 .note-row:focus-within .note-actions {
   opacity: 1;
+}
+.note-row[data-menu-open="true"]:hover .note-actions,
+.note-row[data-menu-open="true"]:focus-within .note-actions {
+  opacity: 0;
+}
+/* Touch: the quick actions give way to ONE full-size "more" button that opens the note menu (five 40px buttons
+   took most of a phone drawer row and hid the title). Pointer devices keep the compact buttons and never see it. */
+.note-actions .note-more {
+  display: none;
+}
+@media (pointer: coarse) {
+  .note-actions > .btn:not(.note-more, .note-restore) {
+    display: none;
+  }
+  /* A trashed row has no menu, so its one button (restore) stays. */
+  :root:root .note-actions > :is(.note-more, .note-restore) {
+    display: inline-flex;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }
 @media (hover: none) {
   .note-row[data-selected] .note-actions {
@@ -411,6 +523,12 @@ body {
 .empty-hint {
   margin: 0;
 }
+/* The empty stage already shows Create and Import in a centred card; the sidebar does not repeat them there. */
+@media (min-width: 701px) {
+  :root:has(.editor-empty-card) .sidebar .empty-actions {
+    display: none;
+  }
+}
 .empty-actions {
   display: flex;
   flex-wrap: wrap;
@@ -467,7 +585,7 @@ body {
 }
 .menu-top:focus-visible,
 .menu-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: -2px;
 }
 .menu-pop {
@@ -486,6 +604,47 @@ body {
   border-radius: 6px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
 }
+/* A menu that is taller than the window scrolls; the fade at its bottom edge says so while there is more below
+   (it follows the scroll position, so it needs no script and is gone when nothing overflows). */
+@property --scroll-cue {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+.menu-pop {
+  scrollbar-width: thin;
+}
+.menu-pop::after,
+.menubar[data-phone-open="true"]::after {
+  content: "";
+  display: block;
+  position: sticky;
+  bottom: 0;
+  height: 24px;
+  margin-top: -24px;
+  flex: none;
+  pointer-events: none;
+  opacity: var(--scroll-cue);
+  background: linear-gradient(to bottom, transparent, var(--menu-bg, var(--surface-raised)));
+}
+@supports (animation-timeline: scroll()) {
+  .menu-pop,
+  .menubar[data-phone-open="true"] {
+    animation: scroll-cue linear both;
+    animation-timeline: scroll(self block);
+  }
+  @keyframes scroll-cue {
+    from {
+      --scroll-cue: 1;
+    }
+    80% {
+      --scroll-cue: 1;
+    }
+    to {
+      --scroll-cue: 0;
+    }
+  }
+}
 .menu-item {
   display: flex;
   align-items: center;
@@ -493,6 +652,10 @@ body {
   gap: 8px;
   padding: 6px 12px;
   text-align: left;
+}
+.menu-pop .menu-item,
+.group-menu .menu-item {
+  padding: 6px 12px; /* one padding for the menubar menus and the context menus */
 }
 .menu-item[aria-disabled="true"] {
   opacity: 0.5;
@@ -592,7 +755,11 @@ body {
 }
 /* A checkbox row: label left, the box at the start of the field column's edge (right), never stretched. */
 .settings-row:has(> input[type="checkbox"]) {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
+}
+.settings-row > input[type="checkbox"] {
+  justify-self: start;
+  margin: 0;
 }
 .settings-note {
   margin: 0 0 8px;
@@ -613,6 +780,9 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   .settings-row:has(> input[type="checkbox"]) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+  .settings-row:has(> input[type="checkbox"]) > input {
+    justify-self: end;
+  }
 }
 .dialog-actions {
   display: flex;
@@ -628,8 +798,11 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   margin-top: 12vh;
   margin-bottom: auto;
 }
+/* No square inset ring inside the rounded palette: the underline carries the focus. */
 .palette-input:focus-visible {
-  outline-offset: -2px;
+  outline: none;
+  border-bottom: var(--focus-w) solid var(--focus);
+  padding-bottom: calc(10px - var(--focus-w) + var(--border-w, 1px));
 }
 .palette-input {
   box-sizing: border-box;
@@ -682,11 +855,11 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   align-items: center;
   gap: var(--space-2, 8px);
   padding: 6px 10px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  color: var(--toast-fg);
+  background: var(--toast-bg);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  box-shadow: var(--shadow-md);
   pointer-events: auto;
 }
 .toast-action,
@@ -698,13 +871,22 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
+/* The toast has its own inverted colours, so the action keeps the toast's text colour (readable in every accent)
+   and is told apart by weight and underline. */
 .toast-action {
-  color: var(--accent, inherit);
+  color: inherit;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .toast-action:hover,
 .toast-close:hover {
-  background: var(--hover);
+  background: color-mix(in srgb, var(--toast-fg) 15%, transparent);
+}
+.toast-action:focus-visible,
+.toast-close:focus-visible {
+  outline: var(--focus-w) solid currentColor;
+  outline-offset: 1px;
 }
 
 /* Installed desktop app with Window Controls Overlay: the menubar strip is the title bar. Every window kind
@@ -737,6 +919,14 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   }
 }
 
+/* Calendar and Board at the right end of the bar are both icon buttons (the label is the tooltip and the name). */
+.menubar-wrap .board-toggle-label {
+  display: none;
+}
+.menu-phone-btn {
+  display: none;
+}
+
 /* Installed with the native title bar (overlay folded back): the OS already shows the app name. Phones and
    tablets (coarse pointer) have no title bar and keep it. */
 @media (display-mode: standalone) and (hover: hover) and (pointer: fine) {
@@ -767,6 +957,10 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+}
+.print-option:has(> input:disabled) {
+  opacity: 0.55;
+  cursor: default;
 }
 .print-hint {
   display: block;
@@ -819,35 +1013,124 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   overflow-wrap: anywhere;
 }
 
-/* Narrow windows (keep the breakpoint in sync with narrowWindow() in Shell.tsx). The menubar wraps onto more rows
-   instead of clipping, and its open menu spans the window; the sidebar becomes an overlay that the menubar's
-   sidebar button (and Ctrl+\) opens and closes; the splitter is not needed. */
+/* Narrow windows (keep the breakpoint in sync with narrowWindow() in Shell.tsx). The app bar is one row: the
+   sidebar button, the logo, ONE "Menu" button (it opens the list of menu titles; a title opens its items under it,
+   full width, scrolling inside the window), then the update, calendar, board and profile buttons. The sidebar
+   becomes an overlay with a scrim that the bar's sidebar button (and Ctrl+\) opens and closes; the splitter is
+   not needed. */
 @media (max-width: 700px) {
   .menubar-wrap {
     position: relative;
-    flex-wrap: wrap;
-    row-gap: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding-inline: max(8px, env(safe-area-inset-left, 0px))
+      max(8px, env(safe-area-inset-right, 0px));
+  }
+  .menubar-wrap > * {
+    flex-shrink: 0;
+  }
+  .menu-phone-btn {
+    display: inline-flex;
+    align-items: center;
+  }
+  .menu-phone-btn[aria-expanded="true"] {
+    background: var(--hover);
   }
   .menubar {
-    flex: 1 1 0;
-    flex-wrap: wrap;
-    min-width: 0;
+    display: none;
+  }
+  /* The doubled :root keeps these ahead of the cubical menubar rules (position, transparent bar, glass menu). */
+  :root:root .menubar-wrap > .menubar[data-phone-open="true"] {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: var(--z-menu);
+    display: flex;
+    flex-direction: column;
+    /* Down to the bottom of the window (it scrolls inside). */
+    max-height: calc(100dvh - 100%); /* 100% = the bar height (its containing block) */
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow-y: auto;
+    background: var(--surface-raised);
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
   }
   .menu-slot {
     position: static;
   }
-  .menu-pop {
-    left: 8px;
-    right: 8px;
-    min-width: 0;
+  /* The doubled :root keeps the phone menu rows the same in both styles (the cubical desktop padding is more
+     specific than a plain rule). */
+  :root:root .menubar .menu-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: var(--control-h-touch);
+    padding: 6px 16px;
+    text-align: left;
+    border-radius: 0;
+  }
+  :root:root .menubar .menu-top[aria-expanded="true"] {
+    background: var(--active, var(--hover));
+    font-weight: 600;
+  }
+  .menu-top::after {
+    content: "\25B8";
+    color: var(--text-muted);
+  }
+  .menu-top[aria-expanded="true"]::after {
+    content: "\25BE";
+  }
+  :root:root .menubar > .glide-pill {
+    display: none;
+  }
+  /* The open menu sits in the flow right under its title. */
+  :root:root .menubar-wrap .menubar .menu-pop {
+    position: static;
     width: auto;
+    min-width: 0;
     max-width: none;
+    max-height: none;
+    padding: 0 0 4px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+  }
+  /* Items are indented under their title; the shortcut ends where the title's arrow ends. */
+  :root:root .menubar .menu-pop .menu-item {
+    min-height: var(--control-h-touch);
+    padding: 6px 16px 6px 24px;
+    border-radius: 0;
+    font-size: inherit;
+  }
+  .menu-phone-btn,
+  .sidebar-toggle {
+    min-height: var(--control-h-touch);
+    min-width: var(--control-h-touch);
+  }
+  /* Phones show the profile as its colour dot only, so the whole bar fits in a row. */
+  .profile-chip .profile-chip-name {
+    display: none;
   }
   .sidebar-toggle {
     display: inline-flex;
   }
   .shell-main {
     position: relative;
+  }
+  /* The menu sheet and the notes drawer are never shown together. The drawer is only hidden, not closed: the
+     import field lives inside it and must stay mounted for File > Import. */
+  :root:has(.menubar[data-phone-open="true"]) .shell-main > :is(.sidebar, .sidebar-scrim) {
+    display: none;
+  }
+  .sidebar-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: calc(var(--z-menu) - 1);
+    background: var(--backdrop);
   }
   .sidebar {
     position: absolute;
@@ -862,17 +1145,56 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   .splitter {
     display: none;
   }
-  .menu-top {
-    padding: 6px 7px;
+  /* The formatting toolbar is one row that scrolls sideways (it used to wrap onto three rows). */
+  .editor-pane .editor-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
-  /* Side panels (properties, outline, backlinks) float over the editor instead of squeezing it. */
-  .shell-main > :is(.properties-panel, .outline-panel, .backlinks-panel) {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: calc(var(--z-menu) - 2);
-    width: min(280px, 100%);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  /* Buttons, groups (.editor-toolbar-group) and the right-hand end all keep their size; the row scrolls. */
+  .editor-pane .editor-toolbar > :not(.editor-toolbar-spacer),
+  .editor-pane .editor-toolbar-group {
+    flex: none;
+    flex-wrap: nowrap;
   }
+  /* A fade on the right edge while the toolbar can still scroll that way (none when it fits). */
+  @supports (animation-timeline: scroll()) {
+    .editor-pane .editor-toolbar {
+      -webkit-mask-image: linear-gradient(
+        to right,
+        #000 calc(100% - var(--toolbar-fade)),
+        transparent
+      );
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--toolbar-fade)), transparent);
+      animation: toolbar-fade linear both;
+      animation-timeline: scroll(self inline);
+    }
+    @keyframes toolbar-fade {
+      from {
+        --toolbar-fade: 32px;
+      }
+      90% {
+        --toolbar-fade: 32px;
+      }
+      to {
+        --toolbar-fade: 0px;
+      }
+    }
+  }
+}
+@property --toolbar-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@media (min-width: 701px) {
+  .sidebar-scrim {
+    display: none;
+  }
+}
+/* The full dashboard hides the sidebar, so its dimming scrim goes too. */
+:root[data-dash-full="true"] .shell-main > .sidebar-scrim {
+  display: none;
 }
 @media (max-width: 520px) {
   .app-name {
@@ -880,11 +1202,47 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   }
 }
 
-/* The Close button of a long settings form stays in view, so opening the dialog never scrolls the title away. */
-.settings-dialog .dialog-actions {
-  position: sticky;
-  bottom: 0;
-  margin-top: 0;
+/* Long dialogs (Settings, Keyboard shortcuts, Note history): a flex column. The title and the Close footer are fixed
+   and only .dialog-scroll scrolls between them, so a row is never cut by a band and always ends above the footer.
+   --dialog-pad is the side padding of all three regions. */
+.dialog-long {
+  --dialog-pad: 20px;
+}
+.dialog-long[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dialog-long .dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+}
+.dialog-long .dialog-body > h2 {
+  flex: none;
+  margin: 0;
+  padding: 16px var(--dialog-pad) 8px;
+}
+.dialog-long .dialog-body > h2:focus {
+  outline: none;
+}
+.dialog-long .dialog-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px var(--dialog-pad) 8px;
+}
+.dialog-long .dialog-actions {
+  flex: none;
+  margin: 0;
+  padding: 12px var(--dialog-pad) 16px;
+  border-top: 1px solid var(--border);
+}
+/* Settings: a rule above every section but the first, so the sections read as groups. */
+.settings-dialog section + section h3 {
+  margin-top: 16px;
   padding-top: 12px;
-  background: var(--surface-raised);
+  border-top: 1px solid var(--border);
 }

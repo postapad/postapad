@@ -12,7 +12,7 @@
   border-color: var(--accent-hover);
 }
 .update-badge:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: 2px;
 }
 .update-notes {
@@ -34,19 +34,6 @@
   width: min(600px, 94vw);
   overflow-y: auto;
 }
-.update-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.update-x {
-  font: inherit;
-  padding: 4px;
-  border: 0;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-}
 .update-line {
   display: flex;
   align-items: center;
@@ -67,7 +54,7 @@
   margin: 0;
   padding: 0 var(--space-4);
   border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-md);
 }
 .update-row {
   display: grid;
@@ -121,7 +108,23 @@
   display: block;
   width: 100%;
   height: 8px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: var(--radius-full);
+  overflow: hidden;
   accent-color: var(--accent);
+}
+.update-bar::-webkit-progress-bar {
+  background: var(--surface-3, var(--surface-2));
+  border-radius: var(--radius-full);
+}
+.update-bar::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+.update-bar::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: var(--radius-full);
 }
 .update-shell {
   margin-top: var(--space-3);
@@ -137,7 +140,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  max-width: 22em;
+  max-width: 30em;
   color: var(--text-muted);
   font-size: 0.9em;
 }

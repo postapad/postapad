@@ -3,7 +3,7 @@
 // (binding.ts); the pane shows what the binding reports (read-only reasons, conflicts, save problems).
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import { Icon } from "../icons/Icon";
+import { Icon, type IconName } from "../icons/Icon";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
 import { getSettings } from "../settings";
@@ -26,7 +26,7 @@ import { linkCompleteOptions, resolveLinkState, runInsertLink } from "./links/ap
 import { setLinkResolver } from "./links/link-resolver";
 import { setNoteEmbedHost } from "./note-embed/host";
 import { appNoteEmbedHost } from "../note-embed/app-host";
-import { selectedId, subscribeNotes } from "../notes";
+import { allEntries, canWrite, getNotesState, selectedId, subscribeNotes } from "../notes";
 import { LINK_SHORTCUT } from "../shell/commands-links";
 import "./links/links.css";
 import { ATTACH_COMMAND, installEditorDrop } from "../attachments";
@@ -36,18 +36,21 @@ import { findCodeLanguage } from "./code-languages";
 import { codeModeAvailable, toggleCodeMode } from "./code-mode-commands";
 import "./editor.css";
 
-/** Toolbar buttons: kind and a short visible glyph (the accessible name is the command title). */
-const TOOLBAR: readonly (readonly [FormatKind, string] | null)[] = [
-  ["bold", "B"],
-  ["italic", "I"],
-  ["strike", "S"],
-  ["code", "</>"],
-  null,
-  ["heading", "H"],
-  ["bullet", "•"],
-  ["numbered", "1."],
-  ["task", "☐"],
-  ["quote", "❝"],
+/** Toolbar buttons: kind and its icon (the accessible name is the command title). */
+const TOOLBAR_GROUPS: readonly (readonly (readonly [FormatKind, IconName])[])[] = [
+  [
+    ["bold", "bold"],
+    ["italic", "italic"],
+    ["strike", "strike"],
+    ["code", "code"],
+  ],
+  [
+    ["heading", "heading"],
+    ["bullet", "bullet"],
+    ["numbered", "numbered"],
+    ["task", "task"],
+    ["quote", "quote"],
+  ],
 ];
 
 /** The name shown in the code note badge: the language, or "plain text" when there is none. */
@@ -59,7 +62,60 @@ const codeLanguageName = (id: string | null): string =>
 const editorLabel = () => t("editor.label", "Note text");
 const editorPlaceholder = () => t("editor.placeholder", "Start writing…");
 
+/** With no note in the vault there is nothing to edit: a centred card offers to create or import one. */
+function useVaultEmpty(): boolean {
+  const [, bump] = useState(0);
+  useEffect(() => subscribeNotes(() => bump((n) => n + 1)), []);
+  return getNotesState().ready && allEntries().length === 0;
+}
+
 export function EditorPane() {
+  useLang();
+  const empty = useVaultEmpty();
+  // The editor stays mounted (typing into it still starts a note); while the vault is empty it is only dimmed out.
+  return (
+    <>
+      {empty && <EmptyVault />}
+      <EditorSurface hollow={empty} />
+    </>
+  );
+}
+
+function EmptyVault() {
+  const writable = canWrite();
+  return (
+    <div class="editor-empty" data-testid="editor-empty">
+      <div class="editor-empty-card">
+        <p class="editor-empty-title">{t("editor.empty.title", "No notes yet")}</p>
+        <p class="editor-empty-hint">
+          {t("editor.empty.hint", "Create a note to start writing, or import Markdown files.")}
+        </p>
+        <div class="editor-empty-actions">
+          <button
+            type="button"
+            class="btn btn--primary"
+            data-testid="stage-empty-new"
+            disabled={!writable}
+            onClick={() => void runCommand("file.newNote")}
+          >
+            {t("sidebar.empty.create", "Create a note")}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-testid="stage-empty-import"
+            disabled={!writable}
+            onClick={() => void runCommand("file.import")}
+          >
+            {t("sidebar.empty.import", "Import notes")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EditorSurface({ hollow }: { hollow: boolean }) {
   useLang();
   useCommandState();
   const mode = getSettings().editorMode;
@@ -238,12 +294,11 @@ export function EditorPane() {
   );
 
   return (
-    <div class="editor-wrap">
+    <div class={hollow ? "editor-wrap editor-wrap--hollow" : "editor-wrap"}>
       <BackToBoard />
       <LinkTrail />
       <EditorBanners binding={binding} />
       <RevisionNotices />
-      <Breadcrumb />
       <div
         class="editor-toolbar"
         role="toolbar"
@@ -255,65 +310,69 @@ export function EditorPane() {
           {modeButton("formatted", t("editor.mode.formatted", "Formatted"))}
           {modeButton("full", t("editor.mode.full", "WYSIWYG"))}
         </div>
-        <span class="editor-toolbar-sep" aria-hidden="true" />
-        {TOOLBAR.map((item, i) => {
-          if (!item) return <span key={`sep${i}`} class="editor-toolbar-sep" aria-hidden="true" />;
-          const [kind, glyph] = item;
-          const title = formatTitle(kind);
-          const sc = FORMAT_SHORTCUTS[kind];
-          return (
-            <button
-              key={kind}
-              type="button"
-              class={`btn btn--ghost btn--sm fmt-btn fmt-${kind}`}
-              aria-label={title}
-              title={sc ? `${title} (${formatShortcut(sc, mac)})` : title}
-              aria-pressed={pressed.has(kind)}
-              disabled={!editor || codeNote}
-              data-testid={`fmt-${kind}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => editor && void runFormat(editor, kind)}
-            >
-              <span aria-hidden="true">{glyph}</span>
-            </button>
-          );
-        })}
-        <span class="editor-toolbar-sep" aria-hidden="true" />
-        <button
-          type="button"
-          class="btn btn--ghost btn--sm fmt-btn fmt-link"
-          aria-label={t("cmd.link.insert", "Link to note")}
-          title={`${t("cmd.link.insert", "Link to note")} (${formatShortcut(LINK_SHORTCUT, mac)})`}
-          disabled={!editor || codeNote}
-          data-testid="link-note"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => editor && void runInsertLink(editor)}
-        >
-          <span aria-hidden="true">[[ ]]</span>
-        </button>
-        <button
-          type="button"
-          class="btn btn--ghost btn--sm"
-          aria-label={t("cmd.insert.attachFile", "Attach file…")}
-          title={t("cmd.insert.attachFile", "Attach file…")}
-          disabled={!editor || !attachEnabled}
-          data-testid="attach-file"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => void runCommand(ATTACH_COMMAND)}
-        >
-          <Icon name="paperclip" size="sm" />
-        </button>
-        <span class="editor-toolbar-spacer" aria-hidden="true" />
-        <button
-          type="button"
-          class="btn btn--ghost btn--sm"
-          aria-pressed={propsShown}
-          data-testid="properties-toggle"
-          title={t("cmd.view.toggleProperties", "Show properties")}
-          onClick={toggleProperties}
-        >
-          {t("properties.title", "Properties")}
-        </button>
+        {TOOLBAR_GROUPS.map((group) => (
+          <div key={group[0]![0]} class="editor-toolbar-group" role="presentation">
+            {group.map(([kind, icon]) => {
+              const title = formatTitle(kind);
+              const sc = FORMAT_SHORTCUTS[kind];
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  class={`btn btn--ghost btn--sm fmt-btn fmt-${kind}`}
+                  aria-label={title}
+                  title={sc ? `${title} (${formatShortcut(sc, mac)})` : title}
+                  aria-pressed={pressed.has(kind)}
+                  disabled={!editor || codeNote}
+                  data-testid={`fmt-${kind}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => editor && void runFormat(editor, kind)}
+                >
+                  <Icon name={icon} />
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        <div class="editor-toolbar-group" role="presentation">
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm fmt-btn fmt-link"
+            aria-label={t("cmd.link.insert", "Link to note")}
+            title={`${t("cmd.link.insert", "Link to note")} (${formatShortcut(LINK_SHORTCUT, mac)})`}
+            disabled={!editor || codeNote}
+            data-testid="link-note"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor && void runInsertLink(editor)}
+          >
+            <Icon name="notelink" />
+          </button>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            aria-label={t("cmd.insert.attachFile", "Attach file…")}
+            title={t("cmd.insert.attachFile", "Attach file…")}
+            disabled={!editor || !attachEnabled}
+            data-testid="attach-file"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => void runCommand(ATTACH_COMMAND)}
+          >
+            <Icon name="paperclip" size="sm" />
+          </button>
+        </div>
+        <div class="editor-toolbar-end" role="presentation">
+          <Breadcrumb />
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            aria-pressed={propsShown}
+            data-testid="properties-toggle"
+            title={t("cmd.view.toggleProperties", "Show properties")}
+            onClick={toggleProperties}
+          >
+            {t("properties.title", "Properties")}
+          </button>
+        </div>
       </div>
       {codeNote && (
         <div

@@ -1,6 +1,9 @@
 .history-dialog {
-  width: min(960px, 94vw);
+  width: min(520px, 94vw);
   max-width: 94vw;
+}
+.history-dialog[data-has-snapshots="true"] {
+  width: min(960px, 94vw);
 }
 .history-status {
   margin-bottom: var(--space-2);
@@ -63,7 +66,7 @@
   accent-color: var(--accent);
 }
 .history-item:has(input:focus-visible) {
-  outline: var(--focus-w) solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: 1px;
 }
 .history-reason,
@@ -145,8 +148,4 @@
   display: block;
   width: 100%;
   text-align: left;
-}
-.settings-note {
-  margin: 2px 0 var(--space-2);
-  font-size: var(--fs-sm);
 }

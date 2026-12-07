@@ -9,7 +9,7 @@ import type { EditorAdapter } from "../../editor/adapter";
 import { useNotes } from "../../notes/useNotes";
 import { showToast } from "../../shell/toast";
 import { activeHeading, headingLink, indentSteps } from "./model";
-import { isOutlineVisible, subscribeOutlinePanel } from "./store";
+import { isOutlineVisible, setOutlineVisible, subscribeOutlinePanel } from "./store";
 import { useSlidingMarker, useStaggerIn } from "../../motion-content/motion";
 import "./outline.css";
 
@@ -116,11 +116,20 @@ export function OutlinePanel() {
       aria-label={t("outline.title", "Outline")}
       onKeyDown={onKeyDown}
     >
-      <div class="outline-head">
+      <div class="outline-head dock-head">
         <h2 class="outline-title">{t("outline.title", "Outline")}</h2>
         <span class="outline-count" data-testid="outline-count">
           {items.length}
         </span>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm dock-close"
+          data-testid="outline-close"
+          aria-label={t("outline.close", "Close outline")}
+          onClick={() => setOutlineVisible(false)}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
       </div>
       {id === null ? (
         <p class="outline-empty" data-testid="outline-empty">

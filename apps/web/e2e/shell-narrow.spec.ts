@@ -17,6 +17,12 @@ for (const style of ["classic", "cubical"] as const) {
       style,
     );
     await page.goto("/");
+    // The app bar is one row: the menu titles hide behind one "Menu" button that opens them as a list.
+    const bar = (await page.locator(".menubar-wrap").boundingBox())!;
+    expect(bar.height).toBeLessThan(60);
+    const phoneMenu = page.getByTestId("menu-phone");
+    await expect(page.locator(".menu-top").first()).toBeHidden();
+    await phoneMenu.click();
     // Every top-level menu sits inside the window.
     const tops = page.locator(".menu-top");
     const n = await tops.count();
@@ -25,8 +31,17 @@ for (const style of ["classic", "cubical"] as const) {
       const box = (await tops.nth(i).boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(391);
-      expect(box.height).toBeLessThan(40); // no per-syllable wrap
+      expect(box.height).toBeLessThan(56); // no per-syllable wrap
     }
+    // A title opens its items right under it, inside the window; choosing one closes the list.
+    await page.getByTestId("menu-view").click();
+    const pop = page.locator(".menu-pop");
+    const popBox = (await pop.boundingBox())!;
+    expect(popBox.x).toBeGreaterThanOrEqual(0);
+    expect(popBox.x + popBox.width).toBeLessThanOrEqual(391);
+    await page.getByTestId("cmd-view.toggleSidebar").click();
+    await expect(page.locator(".menubar")).toBeHidden();
+    await page.getByTestId("sidebar-toggle").click();
     // The sidebar is an overlay with a visible toggle.
     const sidebar = page.getByTestId("sidebar");
     await expect(sidebar).toBeVisible();

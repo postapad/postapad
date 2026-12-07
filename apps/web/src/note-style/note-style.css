@@ -20,6 +20,9 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
+.style-group[data-testid="note-style-shapes"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .style-group legend {
   padding: 0 var(--space-1);
   font-size: var(--fs-sm);
@@ -36,6 +39,6 @@
   accent-color: var(--accent);
 }
 .style-option:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: var(--focus-w) solid var(--focus);
   outline-offset: 1px;
 }

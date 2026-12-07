@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { LogoMark } from "../brand/LogoMark";
 import { t } from "../i18n";
 import {
@@ -22,14 +22,21 @@ import { getSettings } from "../settings";
 export function MenuBar() {
   useCommandState();
   const [open, setOpen] = useState<string | null>(null);
+  // Phones: the menu titles live behind one "Menu" button (CSS shows it only there).
+  const [phoneOpen, setPhoneOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  // The menu a hover just switched to: the click that follows it keeps it open instead of closing it again.
+  const hoverOpened = useRef<string | null>(null);
   const mac = isMac();
   const menus = listMenus();
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !phoneOpen) return;
     const onDown = (e: Event) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(null);
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(null);
+        setPhoneOpen(false);
+      }
     };
     const onBlur = () => setOpen(null);
     document.addEventListener("pointerdown", onDown, true);
@@ -38,6 +45,28 @@ export function MenuBar() {
       document.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("blur", onBlur);
     };
+  }, [open, phoneOpen]);
+
+  // An open menu never leaves the window: shift it left when it would pass the right edge, and give it the
+  // height that is left below its title (it scrolls inside). Phones show it in flow instead (see shell.css).
+  useLayoutEffect(() => {
+    if (!open) return;
+    const pop = rootRef.current?.querySelector<HTMLElement>(`.menu-pop[data-menu="${open}"]`);
+    const slot = pop?.parentElement;
+    if (!pop || !slot) return;
+    pop.style.left = "";
+    pop.style.maxHeight = "";
+    if (window.matchMedia("(max-width: 700px)").matches) return;
+    const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+    const edge = 8;
+    const vw = document.documentElement.clientWidth;
+    const slotLeft = slot.getBoundingClientRect().left;
+    const width = pop.offsetWidth * zoom;
+    let shift = Math.min(0, vw - edge - (slotLeft + width));
+    shift = Math.max(shift, edge - slotLeft);
+    if (shift !== 0) pop.style.left = `${shift / zoom}px`;
+    const room = (window.innerHeight - slot.getBoundingClientRect().bottom - edge) / zoom;
+    if (room > 120) pop.style.maxHeight = `${room}px`;
   }, [open]);
 
   // F10 focuses the menu bar (not on Mac, never while composing).
@@ -80,8 +109,13 @@ export function MenuBar() {
     } else if (e.key === "ArrowUp") {
       setOpen(id);
       focusItem(id, "last");
-    } else if (e.key === "Escape") setOpen(null);
-    else return;
+    } else if (e.key === "Escape") {
+      // With no list open, Escape closes the phone menu sheet and returns focus to its button.
+      if (open === null && phoneOpen) {
+        setPhoneOpen(false);
+        rootRef.current?.querySelector<HTMLElement>('[data-testid="menu-phone"]')?.focus();
+      } else setOpen(null);
+    } else return;
     e.preventDefault();
   };
 
@@ -116,6 +150,7 @@ export function MenuBar() {
 
   const activate = (c: Command, id: string) => {
     setOpen(null);
+    setPhoneOpen(false);
     rootRef.current?.querySelector<HTMLElement>(`[data-top="${id}"]`)?.focus();
     void runCommand(c.id);
   };
@@ -135,62 +170,103 @@ export function MenuBar() {
       </button>
       <LogoMark size={20} class="app-mark" />
       <span class="app-name">{t("app.name", "Postapad")}</span>
-      <div role="menubar" aria-label={t("menu.label", "Menu bar")} class="menubar">
-        {menus.map((m, index) => (
-          <div class="menu-slot" key={m.id}>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-top"
-              data-top={m.id}
-              data-testid={`menu-${m.id}`}
-              aria-haspopup="menu"
-              aria-expanded={open === m.id}
-              tabIndex={index === 0 ? 0 : -1}
-              onClick={() => setOpen(open === m.id ? null : m.id)}
-              onMouseEnter={() => open && setOpen(m.id)}
-              onKeyDown={(e) => topKeys(e, index, m.id)}
-            >
-              {m.title()}
-            </button>
-            {open === m.id && (
-              <div role="menu" class="menu-pop" data-menu={m.id} aria-label={m.title()}>
-                {menuEntries(m.id).map((entry, i) => {
-                  const c = entry.command;
-                  if (!c) return <div role="separator" class="menu-sep" key={`s${i}`} />;
-                  const enabled = isEnabled(c);
-                  const specs = shortcutSpecs(c);
-                  const checkable = c.checked !== undefined;
-                  return (
-                    <button
-                      type="button"
-                      key={c.id}
-                      role={checkable ? "menuitemcheckbox" : "menuitem"}
-                      aria-checked={checkable ? c.checked!() : undefined}
-                      aria-disabled={enabled ? undefined : "true"}
-                      aria-keyshortcuts={specs[0] ? formatShortcut(specs[0], mac) : undefined}
-                      class="menu-item"
-                      title={c.description?.()}
-                      data-testid={`cmd-${c.id}`}
-                      tabIndex={-1}
-                      onClick={() => enabled && activate(c, m.id)}
-                      onKeyDown={(e) => itemKeys(e, index, m.id)}
-                    >
-                      <span class="menu-check" aria-hidden="true">
-                        {c.checked?.() ? "✓" : ""}
-                      </span>
-                      <span class="menu-label">
-                        {c.title()}
-                        {c.description && <span class="menu-desc">{c.description()}</span>}
-                      </span>
-                      <span class="menu-key">{specs[0] ? formatShortcut(specs[0], mac) : ""}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ))}
+      <button
+        type="button"
+        class="btn btn--sm menu-phone-btn"
+        data-testid="menu-phone"
+        aria-haspopup="true"
+        aria-expanded={phoneOpen}
+        onClick={() => {
+          setPhoneOpen(!phoneOpen);
+          setOpen(null);
+        }}
+      >
+        {t("menu.phone", "Menu")}
+      </button>
+      <div
+        role="menubar"
+        aria-label={t("menu.label", "Menu bar")}
+        class="menubar"
+        data-phone-open={phoneOpen ? "true" : undefined}
+      >
+        {menus.map((m, index) => {
+          const entries = open === m.id ? menuEntries(m.id) : [];
+          // Only a menu with checkable items keeps the gutter for the check mark.
+          const hasChecks = entries.some((x) => x.command?.checked !== undefined);
+          return (
+            <div class="menu-slot" key={m.id}>
+              <button
+                type="button"
+                role="menuitem"
+                class="menu-top"
+                data-top={m.id}
+                data-testid={`menu-${m.id}`}
+                aria-haspopup="menu"
+                aria-expanded={open === m.id}
+                tabIndex={index === 0 ? 0 : -1}
+                onClick={() => {
+                  if (hoverOpened.current === m.id) {
+                    hoverOpened.current = null;
+                    return;
+                  }
+                  setOpen(open === m.id ? null : m.id);
+                }}
+                onMouseEnter={() => {
+                  if (!open || open === m.id || window.matchMedia("(max-width: 700px)").matches)
+                    return;
+                  hoverOpened.current = m.id;
+                  setOpen(m.id);
+                }}
+                onMouseLeave={() => {
+                  hoverOpened.current = null;
+                }}
+                onKeyDown={(e) => topKeys(e, index, m.id)}
+              >
+                {m.title()}
+              </button>
+              {open === m.id && (
+                <div role="menu" class="menu-pop" data-menu={m.id} aria-label={m.title()}>
+                  {entries.map((entry, i) => {
+                    const c = entry.command;
+                    if (!c) return <div role="separator" class="menu-sep" key={`s${i}`} />;
+                    const enabled = isEnabled(c);
+                    const specs = shortcutSpecs(c);
+                    const checkable = c.checked !== undefined;
+                    return (
+                      <button
+                        type="button"
+                        key={c.id}
+                        role={checkable ? "menuitemcheckbox" : "menuitem"}
+                        aria-checked={checkable ? c.checked!() : undefined}
+                        aria-disabled={enabled ? undefined : "true"}
+                        aria-keyshortcuts={specs[0] ? formatShortcut(specs[0], mac) : undefined}
+                        class="menu-item"
+                        title={c.description?.()}
+                        data-testid={`cmd-${c.id}`}
+                        tabIndex={-1}
+                        onClick={() => enabled && activate(c, m.id)}
+                        onKeyDown={(e) => itemKeys(e, index, m.id)}
+                      >
+                        {hasChecks && (
+                          <span class="menu-check" aria-hidden="true">
+                            {c.checked?.() ? "✓" : ""}
+                          </span>
+                        )}
+                        <span class="menu-label">
+                          {c.title()}
+                          {c.description && <span class="menu-desc">{c.description()}</span>}
+                        </span>
+                        <span class="menu-key">
+                          {specs[0] ? formatShortcut(specs[0], mac) : ""}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
       <UpdateBadge />
       <CalendarButton />

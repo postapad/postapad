@@ -83,7 +83,7 @@ export const APP_BAR_COLORS = {
 } as const;
 
 /** Same, for the cubical style (its --app-bar-bg); high contrast keeps the classic values above. */
-export const APP_BAR_COLORS_CUBICAL = { light: "#f5f5f5", dark: "#111111" } as const;
+export const APP_BAR_COLORS_CUBICAL = { light: "#f5f5f5", dark: "#0a0a0a" } as const;
 
 /** "rgb(r, g, b)" (comma or space form, opaque) to "#rrggbb"; null for anything else (e.g. a transparent fallback). */
 export function toHexColor(css: string): string | null {

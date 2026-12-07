@@ -51,7 +51,7 @@ test("graph shows linked notes, filters by group and opens a note from the list"
   await expect(page.getByTestId("graph-status")).toContainText("4 notes, 1 links");
   await expect(page.getByTestId("graph-item")).toHaveCount(4);
   // The linked notes come first in the list (most links).
-  await expect(page.getByTestId("graph-item").first()).toContainText("1 links");
+  await expect(page.getByTestId("graph-item").first()).toContainText("1 link");
 
   await page.getByTestId("graph-filter-group").selectOption("work");
   await expect(page.getByTestId("graph-item")).toHaveCount(1);

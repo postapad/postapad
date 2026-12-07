@@ -1,0 +1,113 @@
+/* Right dock: Properties, Outline and Backlinks share one column. Open panels stack vertically and split the height;
+   each has the same header (title, count, close button). The column is absent while no panel is open. */
+.right-dock {
+  flex: none;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.right-dock:empty {
+  display: none;
+}
+.right-dock > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+  flex: 1 1 0;
+  width: auto;
+  min-height: 0;
+  border-left: 0;
+}
+/* Properties is a short form: it takes its natural height (at most 60% of the column) and the lists share the rest,
+   so its fields are not cut off when all three panels are open. */
+.right-dock > .properties-panel:not(:only-child) {
+  flex: 0 1 auto;
+  max-height: 60%;
+}
+/* Properties scrolls inside the stacked dock: a fade at its bottom edge tells there is more (pure CSS, shown only
+   while it can still scroll). The cap is a whole number of rows (see the row height below). */
+.right-dock > .properties-panel:not(:only-child) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background:
+    linear-gradient(var(--surface) 30%, transparent) top / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--surface) 85%) bottom / 100% 40px no-repeat local,
+    linear-gradient(rgb(0 0 0 / 14%), transparent) top / 100% 8px no-repeat scroll,
+    linear-gradient(transparent, rgb(0 0 0 / 14%)) bottom / 100% 8px no-repeat scroll;
+  background-color: var(--surface);
+}
+.right-dock > :is(.properties-panel, .outline-panel, .backlinks-panel) + * {
+  border-top: 1px solid var(--border);
+}
+.dock-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  align-items: center;
+  background: inherit;
+}
+.dock-head > :is(.outline-title, .backlinks-title, .properties-title) {
+  flex: 1;
+  min-width: 0;
+}
+.dock-head > :is(.outline-count, .backlinks-count) {
+  flex: none;
+}
+.right-dock > .properties-panel .dock-head {
+  background: var(--surface);
+}
+/* One close button for all three heads: the same box, glyph size and weight whatever panel it sits in. */
+.dock-head > .dock-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--control-h-sm);
+  min-width: 0;
+  height: var(--control-h-sm);
+  min-height: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  font-size: var(--fs-lg, 18px);
+  font-weight: 400;
+  line-height: 1;
+}
+
+/* Narrow windows: the dock floats over the editor. */
+@media (max-width: 700px) {
+  .shell-main > .right-dock {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: calc(var(--z-menu) - 2);
+    width: min(280px, 100%);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  }
+}
+
+/* Cubical: the dock is a rounded card like the editor sheet. */
+@media (min-width: 701px) {
+  :root[data-style="cubical"] .shell-main > .right-dock {
+    margin: 0 0 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+}
+:root[data-style="cubical"] .right-dock > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+  border-radius: 0;
+}
+@media (max-width: 700px) {
+  :root[data-style="cubical"] .shell-main > .right-dock {
+    border-radius: var(--radius-xl) 0 0 var(--radius-xl);
+    background: var(--glass-bg, var(--surface));
+    -webkit-backdrop-filter: var(--glass-filter, none);
+    backdrop-filter: var(--glass-filter, none);
+  }
+}

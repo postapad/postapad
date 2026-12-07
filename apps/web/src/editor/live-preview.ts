@@ -219,6 +219,13 @@ export function computeLivePreview(
         }
         return false;
       }
+      if (name === "Table") {
+        // Table source lines are drawn in a monospace font so the columns line up; the text itself is untouched.
+        const [a, b] = lineSpan(n.from, n.to);
+        for (let l = a; l <= b; l++)
+          out.push({ type: "line", at: startOf(l), cls: "cm-md-tableline" });
+        return true;
+      }
       if (name === "HTMLBlock" || name === "CommentBlock") return false;
       return true;
     },

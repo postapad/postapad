@@ -45,7 +45,7 @@
 }
 .cal-cell {
   min-height: 5.5em;
-  padding: 2px;
+  padding: 6px;
   border-top: 1px solid var(--border);
   border-inline-start: 1px solid var(--border);
   overflow: hidden;
@@ -55,12 +55,13 @@
   color: var(--text-muted);
 }
 .cal-cell[data-picked="true"] {
-  outline: 2px solid var(--accent-solid);
-  outline-offset: -2px;
+  /* A soft ring at the cell edge: the padding leaves clear room between it and the day number. */
+  box-shadow: inset 0 0 0 1px var(--border-control);
+  background: var(--hover);
 }
 .cal-cell[data-today="true"] .cal-daynum {
-  background: var(--accent-solid);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-fg);
 }
 .cal-daynum {
   min-width: 1.8em;
@@ -141,12 +142,32 @@
   color: var(--text-muted);
 }
 .cal-sign {
+  display: inline-flex;
+  justify-content: center;
   width: 1.4em;
   text-align: center;
 }
+.cal-item .icon {
+  vertical-align: -0.15em;
+}
+/* Month / Week: one segmented group */
 .cal-modes {
   display: inline-flex;
-  gap: 2px;
+  gap: 0;
+}
+.cal-modes button {
+  border-radius: 0;
+}
+.cal-modes button + button {
+  margin-inline-start: -1px;
+}
+.cal-modes button:first-child {
+  border-start-start-radius: var(--radius-sm);
+  border-end-start-radius: var(--radius-sm);
+}
+.cal-modes button:last-child {
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
 }
 .cal-modes button[aria-pressed="true"] {
   background: var(--accent-soft-strong);
@@ -168,9 +189,17 @@
   align-items: baseline;
   column-gap: var(--space-2);
 }
+/* The date and the Overdue pill travel together, so the pill never wraps alone onto its own line. */
+.cal-entry .cal-when {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
 .cal-entry .cal-time {
   min-width: 0;
-  margin-inline-start: auto;
 }
 .cal-entry .cal-badge {
   margin-inline-start: 0;
@@ -208,6 +237,9 @@
     background: var(--text-muted);
     font-size: 0;
     line-height: 0;
+  }
+  .cal-item .icon {
+    display: none;
   }
   .cal-item[data-overdue="true"] {
     background: var(--danger-text);

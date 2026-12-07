@@ -6,8 +6,8 @@ test("page loads without a welcome heading", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /Welcome to Postapad|환영합니다/ })).toHaveCount(
     0,
   );
-  await expect(page.getByTestId("sidebar-empty").getByTestId("empty-new-note")).toBeVisible();
-  await expect(page.getByTestId("sidebar-empty").getByTestId("empty-import")).toBeVisible();
+  await expect(page.getByTestId("stage-empty-new")).toBeVisible();
+  await expect(page.getByTestId("stage-empty-import")).toBeVisible();
 });
 
 test("page carries the CSP meta tag", async ({ page }) => {

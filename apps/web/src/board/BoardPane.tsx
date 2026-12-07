@@ -40,12 +40,13 @@ import {
 import { getBindingStatus } from "../editor/binding";
 import { showToast } from "../shell/toast";
 import { FormDialog, NameField } from "../sidebar/dialogs";
-import { Icon } from "../icons/Icon";
+import { DateIcon, Icon } from "../icons/Icon";
 import { useNotes } from "../notes/useNotes";
 import { NOTE_MIME, hasNoteDrag } from "../sidebar/note-drag";
 import { useBoardAvailable } from "./device";
 import { boardEntries } from "./entries";
 import { EmbedPreview } from "./EmbedPreview";
+import { getLabelDefs } from "../labels/store";
 import { previewBlocks, type Block, type Run } from "./excerpt";
 import { borderToward, deriveEdges, edgeSegment, type Edge, type LinkedNote } from "./edges";
 import {
@@ -193,6 +194,53 @@ const RUN_CLASS: [keyof Run, string][] = [
 
 type LinkRun = (r: Run) => void;
 
+/** A date mark (`📅 2026-12-08`, time optional) or a bare ISO date: drawn as one unbreakable piece with the calendar icon. */
+const DATE_MARK =
+  /(?:📅\s*)?(?<![\d-])\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?(?![\d-])|📅/gu;
+
+/** Text with dates as an icon + unbreakable date, and each `[name]` of a defined label as a small coloured chip. */
+function withLabelChips(text: string): ComponentChildren {
+  if (!text.includes("📅") && !/\d{4}-\d{2}-\d{2}/.test(text)) return withLabels(text);
+  const out: ComponentChildren[] = [];
+  let last = 0;
+  for (const m of text.matchAll(DATE_MARK)) {
+    if (m.index > last) out.push(withLabels(text.slice(last, m.index)));
+    const shown = m[0].replace(/^📅\s*/u, "");
+    out.push(
+      <span key={m.index} class="r-date" data-testid="board-date">
+        {m[0].startsWith("📅") && <DateIcon />}
+        {shown}
+      </span>,
+    );
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(withLabels(text.slice(last)));
+  return out;
+}
+
+/** Text with each `[name]` of a defined label drawn as a small coloured chip (the brackets are dropped). */
+function withLabels(text: string): ComponentChildren {
+  if (!text.includes("[")) return text;
+  const defs = getLabelDefs();
+  if (defs.length === 0) return text;
+  const out: ComponentChildren[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\[([^[\]\n]+)\]/g)) {
+    const def = defs.find((d) => d.name === m[1]);
+    if (!def) continue;
+    if (m.index > last) out.push(text.slice(last, m.index));
+    out.push(
+      <span key={m.index} class="r-lbl" data-color={def.color} data-testid="board-label">
+        {def.name}
+      </span>,
+    );
+    last = m.index + m[0].length;
+  }
+  if (last === 0) return text;
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
 function Runs({ runs, onLink }: { runs: Run[]; onLink: LinkRun }) {
   return (
     <>
@@ -225,12 +273,21 @@ function Runs({ runs, onLink }: { runs: Run[]; onLink: LinkRun }) {
               {r.text}
             </span>
           );
+        if (r.code)
+          return cls ? (
+            <span key={i} class={cls}>
+              {r.text}
+            </span>
+          ) : (
+            r.text
+          );
+        const parts = withLabelChips(r.text);
         return cls ? (
           <span key={i} class={cls}>
-            {r.text}
+            {parts}
           </span>
         ) : (
-          r.text
+          parts
         );
       })}
     </>
@@ -299,6 +356,8 @@ export function BoardPane() {
   useTick((fn) => store.subscribe(fn));
   const [, bumpText] = useState(0);
   const [retryTick, bumpRetry] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpRef = useRef<HTMLSpanElement>(null);
   const [area, setArea] = useState<Area | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [resize, setResize] = useState<Resize | null>(null);
@@ -1193,6 +1252,15 @@ export function BoardPane() {
       }
     : null;
 
+  useEffect(() => {
+    if (!helpOpen) return;
+    const away = (e: PointerEvent) => {
+      if (!helpRef.current?.contains(e.target as Node)) setHelpOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [helpOpen]);
+
   const boardHint = t(
     "board.hint",
     "Drag a sticker, or focus it and use the arrow keys (Shift for larger steps) to move it; Alt+arrows resize it. Enter, F2 or a double-click edits the note in place; Ctrl+Enter opens it. Drag from the dot on a sticker's edge to another sticker to link the two notes.",
@@ -1207,7 +1275,7 @@ export function BoardPane() {
       onKeyDown={onBoardKeyDown}
     >
       <div class="board-head">
-        <span class="board-hint" id="board-hint" title={boardHint}>
+        <span class="board-hint sr-only" id="board-hint">
           {boardHint}
         </span>
         <span class="board-switcher" data-testid="board-switcher">
@@ -1274,6 +1342,30 @@ export function BoardPane() {
           )}
         </span>
         <span class="board-tools">
+          <span class="board-help" ref={helpRef}>
+            <button
+              type="button"
+              class="btn board-help-btn"
+              data-testid="board-help"
+              aria-label={t("board.help", "How the board works")}
+              aria-expanded={helpOpen}
+              aria-controls="board-help-pop"
+              onClick={() => setHelpOpen((o) => !o)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && helpOpen) {
+                  e.stopPropagation();
+                  setHelpOpen(false);
+                }
+              }}
+            >
+              ?
+            </button>
+            {helpOpen && (
+              <div class="board-help-pop" id="board-help-pop" data-testid="board-help-pop">
+                {boardHint}
+              </div>
+            )}
+          </span>
           <button
             type="button"
             class="btn"
