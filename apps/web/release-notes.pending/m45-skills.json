@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "en": "Skills you edit or add are now saved inside your vault, so they travel with it, with your Git backup and with the MCP server. Skills you edited earlier on this device are copied over automatically.",
+  "ko": "직접 고치거나 추가한 스킬이 이제 보관함 안에 저장돼요. 보관함, Git 백업, MCP 서버와 함께 따라다니고, 이 기기에서 예전에 고친 스킬은 자동으로 옮겨져요."
+}

@@ -859,6 +859,15 @@ pub trait Vault {
         text: &str,
         expected: Option<&Rev>,
     ) -> VResult<VaultFileRecord>;
+    /// Every vault file directly in the folder `dir` (`skills`), sorted by name; a missing folder is empty.
+    fn list_vault_files(&mut self, dir: &str) -> VResult<Vec<VaultFileRecord>>;
+    /// Moves a folder vault file to the vault's trash; `expected` must be its current rev.
+    fn trash_vault_file(
+        &mut self,
+        ev: &mut Events,
+        name: &str,
+        expected: &Rev,
+    ) -> VResult<VaultFileRecord>;
 
     fn list_revisions(&mut self, note: &str) -> VResult<RevisionHistory>;
     fn read_revision(&mut self, note: &str, revision: &str) -> VResult<RevisionRecord>;

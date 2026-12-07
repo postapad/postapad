@@ -16,6 +16,7 @@ import type {
   StorageCapabilities,
   StorageErrorCode,
   StorageEvent,
+  VaultFileDir,
   VaultFileName,
   VaultFileRecord,
 } from "@postapad/core";
@@ -146,6 +147,8 @@ export interface Methods {
     { name: VaultFileName; text: string; expectedRev: string | null },
     VaultFileRecord,
   ];
+  listVaultFiles: [{ dir: VaultFileDir }, VaultFileRecord[]];
+  trashVaultFile: [{ name: VaultFileName; expectedRev: string }, VaultFileRecord];
   listRevisions: [{ noteId: string }, RevisionHistory];
   readRevision: [{ noteId: string; revisionId: string }, RevisionRecord];
   saveRevision: [
@@ -188,6 +191,8 @@ export const RENDERER_METHODS: readonly MethodName[] = [
   "restoreBlob",
   "readVaultFile",
   "writeVaultFile",
+  "listVaultFiles",
+  "trashVaultFile",
   "listRevisions",
   "readRevision",
   "saveRevision",
@@ -357,9 +362,12 @@ type Kind =
   | "items"
   | "base64"
   | "vaultFile"
+  | "vaultDir"
   | "reason"
   | "scope"
   | "int";
+
+const SKILL_FILE_NAME = /^skills\/[a-z0-9][a-z0-9-]{0,39}\.md$/;
 
 /** `?` suffix = optional. */
 const SCHEMA: Record<MethodName, Record<string, Kind | `${Kind}?`>> = {
@@ -385,6 +393,8 @@ const SCHEMA: Record<MethodName, Record<string, Kind | `${Kind}?`>> = {
   restoreBlob: { noteId: "ulid", name: "path" },
   readVaultFile: { name: "vaultFile" },
   writeVaultFile: { name: "vaultFile", text: "text", expectedRev: "revOrNull" },
+  listVaultFiles: { dir: "vaultDir" },
+  trashVaultFile: { name: "vaultFile", expectedRev: "rev" },
   listRevisions: { noteId: "ulid" },
   readRevision: { noteId: "ulid", revisionId: "str" },
   saveRevision: { noteId: "ulid", reason: "reason?", retention: "retention?" },
@@ -478,7 +488,11 @@ function checkKind(kind: Kind, v: unknown, limits: SidecarLimits): string | null
       if (typeof v !== "string" || !BASE64.test(v)) return "expected base64";
       return (v.length / 4) * 3 <= limits.maxBlobBytes + 3 ? null : "attachment too large";
     case "vaultFile":
-      return v === "labels.json" ? null : "unknown vault file";
+      return v === "labels.json" || (typeof v === "string" && SKILL_FILE_NAME.test(v))
+        ? null
+        : "unknown vault file";
+    case "vaultDir":
+      return v === "skills" ? null : "unknown vault folder";
     case "reason":
       return v === "auto" || v === "manual" ? null : "invalid reason";
     case "scope":

@@ -29,6 +29,7 @@ import {
   type StorageEvent,
   type StorageListener,
   type Unsubscribe,
+  type VaultFileDir,
   type VaultFileName,
   type VaultFileRecord,
   type VaultFileWriteOptions,
@@ -320,6 +321,16 @@ export class SidecarBackend implements StorageBackend {
     options: VaultFileWriteOptions,
   ): Promise<VaultFileRecord> {
     return this.call("writeVaultFile", { name, text, expectedRev: options.expectedRev });
+  }
+
+  listVaultFiles(dir: VaultFileDir): Promise<VaultFileRecord[]> {
+    return this.call("listVaultFiles", { dir });
+  }
+  trashVaultFile(
+    name: VaultFileName,
+    options: { readonly expectedRev: string },
+  ): Promise<VaultFileRecord> {
+    return this.call("trashVaultFile", { name, expectedRev: options.expectedRev });
   }
 
   // ---- revisions ----

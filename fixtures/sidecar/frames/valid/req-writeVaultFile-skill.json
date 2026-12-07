@@ -1,0 +1,13 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 38,
+    "conn": 1,
+    "method": "writeVaultFile",
+    "params": {
+      "name": "skills/my-skill.md",
+      "text": "---\npostapad-skill: 1\n---\n",
+      "expectedRev": null
+    }
+  }
+}

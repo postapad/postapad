@@ -329,6 +329,10 @@ The vault's label set (§6.2) is the file `.postapad/labels.json`. It belongs to
 
 A new file is written in this canonical form: two-space indent, LF line endings, a final newline, members `version` then `labels`, each entry on one line as above, `"labels": []` when there are none. The JSON Schema of what a writer produces is [`fixtures/labels/labels.schema.json`](../fixtures/labels/labels.schema.json); readers accept more, as described above.
 
+### 5.5 AI skills: `.postapad/skills/<id>.md`
+
+A skill the user edited or added is one Markdown file per skill, `.postapad/skills/<id>.md`, with `<id>` = `[a-z0-9][a-z0-9-]{0,39}` (the skill's `id`; a file whose header says another id is not used). The text is the skill file of `packages/core/src/ai/skill-file.ts` (`postapad-skill` header and prompt body) and is stored byte for byte. Built-in skills ship with the app; a file with a built-in's id overrides it. "Reset" moves the file to the vault's trash (`.postapad/removed/<time>/` in a folder vault). Skills edited before this section existed lived only on the device and are copied here once. `postapad mcp` reads this folder.
+
 ## 6. Body conventions
 
 The body is GitHub Flavored Markdown (CommonMark plus tables, task lists, strikethrough, autolinks). Postapad gives meaning to these constructs; all of them are ordinary Markdown in other apps.

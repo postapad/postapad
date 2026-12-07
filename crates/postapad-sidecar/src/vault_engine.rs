@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use postapad_vault::api::{
     self, CreateItem, Events, ListScope, ReconcileScope, RetentionPolicy, SaveReason, Vault,
-    VaultError, VaultSnapshot,
+    VaultError, VaultFileRecord, VaultSnapshot,
 };
 use postapad_vault::watch::Batch;
 use serde_json::{Value, json};
@@ -286,6 +286,17 @@ impl<V: Vault + Send> VaultEngine<V> {
             Params::ReadVaultFile(p) => v.read_vault_file(&p.name).map_err(map)?.to_json(),
             Params::WriteVaultFile(p) => v
                 .write_vault_file(ev, &p.name, &p.text, p.expected_rev.as_ref())
+                .map_err(map)?
+                .to_json(),
+            Params::ListVaultFiles(p) => Value::Array(
+                v.list_vault_files(&p.dir)
+                    .map_err(map)?
+                    .iter()
+                    .map(VaultFileRecord::to_json)
+                    .collect(),
+            ),
+            Params::TrashVaultFile(p) => v
+                .trash_vault_file(ev, &p.name, &p.expected_rev)
                 .map_err(map)?
                 .to_json(),
             Params::ListRevisions(p) => v.list_revisions(&p.note_id).map_err(map)?.to_json(),

@@ -1164,6 +1164,74 @@ fn vault_files_use_expected_rev_semantics() {
 }
 
 #[test]
+fn skill_vault_files_list_write_and_trash() {
+    let t = Temp::new();
+    let mut v = open(&t);
+    assert!(v.list_vault_files("skills").unwrap().is_empty());
+    for bad in [
+        "skills/Bad.md",
+        "skills/-x.md",
+        "skills/a/b.md",
+        "skills/a.txt",
+        "skills/.md",
+    ] {
+        assert_eq!(
+            code(v.read_vault_file(bad)),
+            ErrorCode::InvalidInput,
+            "{bad}"
+        );
+    }
+    assert_eq!(code(v.list_vault_files("labels")), ErrorCode::InvalidInput);
+    // Bytes are kept exactly (CRLF, no final newline, Korean).
+    let text = "---\r\npostapad-skill: 1\r\n---\r\n한글";
+    let b = v
+        .write_vault_file(&mut ev(), "skills/b-skill.md", "b", None)
+        .unwrap();
+    let a = v
+        .write_vault_file(&mut ev(), "skills/a-skill.md", text, None)
+        .unwrap();
+    assert_eq!(
+        fs::read(t.path().join(".postapad/skills/a-skill.md")).unwrap(),
+        text.as_bytes()
+    );
+    let listed: Vec<_> = v
+        .list_vault_files("skills")
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.name, r.text))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("skills/a-skill.md".to_string(), text.to_string()),
+            ("skills/b-skill.md".to_string(), "b".to_string())
+        ]
+    );
+    assert_eq!(
+        code(v.trash_vault_file(&mut ev(), "skills/a-skill.md", &b.rev)),
+        ErrorCode::Conflict
+    );
+    assert_eq!(
+        code(v.trash_vault_file(&mut ev(), "labels.json", &a.rev)),
+        ErrorCode::InvalidInput
+    );
+    let mut e = ev();
+    v.trash_vault_file(&mut e, "skills/a-skill.md", &a.rev)
+        .unwrap();
+    assert_eq!(e.as_slice().len(), 1);
+    assert_eq!(
+        code(v.read_vault_file("skills/a-skill.md")),
+        ErrorCode::NotFound
+    );
+    assert_eq!(v.list_vault_files("skills").unwrap().len(), 1);
+    // Moved, not deleted.
+    let removed = fs::read_dir(t.path().join(".postapad/removed"))
+        .unwrap()
+        .count();
+    assert_eq!(removed, 1);
+}
+
+#[test]
 fn create_many_commits_each_item_and_reports_progress() {
     let t = Temp::new();
     let mut v = open(&t);

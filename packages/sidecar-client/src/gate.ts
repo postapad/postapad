@@ -23,6 +23,7 @@ const WRITE_METHODS: ReadonlySet<string> = new Set([
   "trashBlob",
   "restoreBlob",
   "writeVaultFile",
+  "trashVaultFile",
   "saveRevision",
   "restoreRevision",
   "adoptForeign",

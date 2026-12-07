@@ -32,6 +32,8 @@
 {"id":33,"conn":1,"method":"writeVaultFile","params":{"name":"labels.json","text":"{\"labels\":[{\"name\":\"할 일\"}]}\n","expectedRev":null}}
 {"id":34,"conn":1,"method":"writeVaultFile","params":{"name":"labels.json","text":"{}\n","expectedRev":null}}
 {"id":35,"conn":1,"method":"readVaultFile","params":{"name":"labels.json"}}
+{"id":900,"conn":1,"method":"listVaultFiles","params":{"dir":"skills"}}
+{"id":901,"conn":1,"method":"trashVaultFile","params":{"name":"skills/my-skill.md","expectedRev":"5f0c9d3a7b1e4c2d8a6f0b9e3d7c1a45"}}
 {"id":36,"conn":1,"method":"saveRevision","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","reason":"manual"}}
 {"id":37,"conn":1,"method":"listRevisions","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C"}}
 {"id":38,"conn":1,"method":"readRevision","params":{"noteId":"01JFD3Q8ZK7W2N5V9XGMRT4B6C","revisionId":"1"}}

@@ -13,6 +13,8 @@ export {
   checkRetention,
   checkRevisionId,
   checkText,
+  checkFolderVaultFileName,
+  checkVaultFileDir,
   checkVaultFileName,
   groupKey,
   nameKey,
@@ -20,6 +22,7 @@ export {
   normalizeId,
   textFacts,
   utf8Length,
+  VAULT_FILE_DIRS,
   VAULT_FILE_NAMES,
   type TextFacts,
 } from "./validate";

@@ -1,6 +1,23 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { createSkillRegistry, resolveChain, serializeSkillFile } from "@postapad/core";
-import { deviceSkillStore, getSkillRegistry } from "./store";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  MemoryBackend,
+  MemoryStore,
+  createSkillRegistry,
+  resolveChain,
+  serializeSkillFile,
+  type StorageBackend,
+} from "@postapad/core";
+import { deviceSkillStore, getSkillRegistry, skillStore } from "./store";
+
+const hoisted = vi.hoisted(() => ({ backend: null as object | null }));
+vi.mock("../../notes/store", () => ({
+  subscribeNotes: () => () => undefined,
+  getNotesState: () => ({ ready: false }),
+  getBackend: () => {
+    if (!hoisted.backend) throw new Error("not ready");
+    return hoisted.backend;
+  },
+}));
 
 class MemStorage {
   m = new Map<string, string>();
@@ -71,5 +88,45 @@ describe("shipped built-in skills", () => {
     expect(fresh.getSkill("restyle")?.source).toBe("override");
     await reg.resetOverride("restyle");
     expect(reg.getSkill("restyle")?.source).toBe("builtin");
+  });
+});
+
+describe("vault skill store", () => {
+  let b: StorageBackend;
+  beforeEach(() => {
+    b = new MemoryBackend({ store: new MemoryStore() });
+    hoisted.backend = b;
+  });
+  it("keeps files byte for byte in .postapad/skills and trashes without losing them", async () => {
+    const text = "---\r\npostapad-skill: 1\r\n---\r\n한글";
+    await skillStore.write("my-skill", text);
+    expect((await b.readVaultFile("skills/my-skill.md")).text).toBe(text);
+    expect(await skillStore.list()).toEqual([{ id: "my-skill", text }]);
+    await skillStore.write("my-skill", "v2");
+    await skillStore.trash("my-skill");
+    expect(await skillStore.list()).toEqual([]);
+    await skillStore.trash("my-skill"); // missing: no-op
+  });
+  it("copies device-local files into the vault once and keeps them in the device trash", async () => {
+    await deviceSkillStore.write("restyle", "old text");
+    expect(await skillStore.list()).toEqual([{ id: "restyle", text: "old text" }]);
+    expect((await b.readVaultFile("skills/restyle.md")).text).toBe("old text");
+    expect(await deviceSkillStore.list()).toEqual([]);
+    expect(await skillStore.list()).toEqual([{ id: "restyle", text: "old text" }]);
+  });
+  it("keeps the device copy when the vault write fails", async () => {
+    await deviceSkillStore.write("restyle", "old text");
+    hoisted.backend = {
+      capabilities: { vaultFiles: true },
+      listVaultFiles: () => Promise.resolve([]),
+      writeVaultFile: () => Promise.reject(new Error("disk full")),
+    };
+    await skillStore.list();
+    expect(await deviceSkillStore.list()).toEqual([{ id: "restyle", text: "old text" }]);
+  });
+  it("falls back to the device store without a backend", async () => {
+    hoisted.backend = null;
+    await skillStore.write("x", "t");
+    expect(await deviceSkillStore.list()).toEqual([{ id: "x", text: "t" }]);
   });
 });
