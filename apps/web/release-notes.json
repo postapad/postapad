@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.116.2",
+    "date": "2026-12-08",
+    "en": "In Korean, the third editing mode is now called “문서”.",
+    "ko": "세 번째 편집 모드의 이름을 ‘문서’로 바꿨어요."
+  },
+  {
     "version": "0.116.1",
     "date": "2026-12-08",
     "en": "The website's \"try it\" examples no longer offer \"New note in a new window\", which could not work there. The app itself is unchanged.",
