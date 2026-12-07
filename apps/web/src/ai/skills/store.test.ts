@@ -12,7 +12,7 @@ import { deviceSkillStore, getSkillRegistry, skillStore } from "./store";
 const hoisted = vi.hoisted(() => ({ backend: null as object | null }));
 vi.mock("../../notes/store", () => ({
   subscribeNotes: () => () => undefined,
-  getNotesState: () => ({ ready: false }),
+  getNotesState: () => ({ ready: true }),
   getBackend: () => {
     if (!hoisted.backend) throw new Error("not ready");
     return hoisted.backend;
@@ -113,6 +113,26 @@ describe("vault skill store", () => {
     expect((await b.readVaultFile("skills/restyle.md")).text).toBe("old text");
     expect(await deviceSkillStore.list()).toEqual([]);
     expect(await skillStore.list()).toEqual([{ id: "restyle", text: "old text" }]);
+  });
+  it("does not retire a device edit whose id already exists in the vault with other text", async () => {
+    const mk = (name: string) =>
+      serializeSkillFile({ ...getSkillRegistry().getSkill("restyle")!.skill, name });
+    await b.writeVaultFile("skills/restyle.md", mk("Vault"), { expectedRev: null });
+    await deviceSkillStore.write("restyle", mk("Device"));
+    const listed = await skillStore.list();
+    expect(listed.map((f) => f.id).sort()).toEqual(["restyle", "restyle-device"]);
+    expect(listed.find((f) => f.id === "restyle")?.text).toBe(mk("Vault"));
+    expect(listed.find((f) => f.id === "restyle-device")?.text).toContain("name: Device");
+    expect(await deviceSkillStore.list()).toEqual([]);
+  });
+  it("a write over a file changed elsewhere is a conflict and keeps the other version", async () => {
+    await skillStore.write("my-skill", "one");
+    await skillStore.list();
+    await b.writeVaultFile("skills/my-skill.md", "elsewhere", {
+      expectedRev: (await b.readVaultFile("skills/my-skill.md")).rev,
+    });
+    await expect(skillStore.write("my-skill", "mine")).rejects.toThrow();
+    expect((await b.readVaultFile("skills/my-skill.md")).text).toBe("elsewhere");
   });
   it("keeps the device copy when the vault write fails", async () => {
     await deviceSkillStore.write("restyle", "old text");

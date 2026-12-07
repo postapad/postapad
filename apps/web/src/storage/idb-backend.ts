@@ -1473,7 +1473,7 @@ export class IdbBackend implements StorageBackend {
         throw new StorageError("conflict", "The vault file changed since it was read.", old.rev);
       }
       // The bytes stay in the store under a trash key; nothing lists it.
-      t.put("meta", { ...old, k: `vault-trash:${String(this.now())}:${key}` });
+      t.put("meta", { ...old, k: `vault-trash:${String(this.now())}:${old.rev}:${key}` });
       t.delete("meta", vaultKey(key));
       events.push({ kind: "vault-file", change: "written", name: key, rev: old.rev });
       return vaultRecord(key, old);
