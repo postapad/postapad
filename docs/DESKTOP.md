@@ -64,9 +64,10 @@ The origin `app://postapad` is permanent: IndexedDB, localStorage and other per-
 
 ### 3.1 Files served
 
-- The web build (`apps/web/dist`, the same bytes CI builds for the PWA) is copied at package time into the app archive under `web/`, together with `web/files.json`: a list of every served path with its SHA-256, written by the build step.
+- The web build (`apps/web/dist`, the same bytes CI builds for the PWA) is copied at package time into the app archive under `web/`, together with `web/files.json`: a list of every served path with its SHA-256, written by the build step. This is the **embedded layer**.
+- A newer, signed web build the user downloaded (section 15.2) is the **downloaded layer** in `userData/web-layer/`. The handler serves the newer of the two (a tie serves the embedded layer). `rust-licenses.txt` describes this shell's sidecar and is always read from the embedded layer.
 - Not copied/served: `sw.js` (no service worker in the desktop app), `CNAME`, source maps, anything not in `files.json`.
-- The handler serves only paths listed in `files.json`, read from the archive. It never reads from the vault, userData or any path derived from the request beyond the listed name.
+- The handler serves only paths listed in the chosen layer's manifest (`files.json` for the embedded layer, the signed `release.json` for a downloaded one). A downloaded file is hashed again before every response and must match its listed SHA-256; a mismatch marks the layer failed and falls back. It never reads from the vault or any path derived from the request beyond the listed name.
 
 ### 3.2 Routing (pure module `apps/electron/src/main/routing.ts`, no Electron import, unit-tested)
 
@@ -289,8 +290,9 @@ Lifecycle details are in SIDECAR.md sections 2, 5, 9 and 10. Main's side:
 
 ## 13. Network
 
-- Default: **no request leaves the machine.** The renderer is limited by the CSP (`connect-src 'self'`, no remote images or fonts). Main makes requests only for an update check the user started (or opted into at start-up).
+- Default: **no request leaves the machine.** The renderer is limited by the CSP (`connect-src 'self'`, no remote images or fonts). Main makes requests only for an update check the user started (or opted into at start-up), and for the download the user then asks for.
 - The update check (section 15) is the one request main makes: `GET https://api.github.com/repos/postapad/postapad/releases?per_page=30`, https only, host allowlist `api.github.com`, redirects refused, `User-Agent: Postapad-desktop` and no other identifying data, 10 s timeout per attempt, up to 3 attempts with backoff (network errors and 5xx only), body capped at 2 MiB. A loopback test feed (`POSTAPAD_UPDATE_FEED`) is honoured only by an unpackaged app.
+- The second host request is the app content (web layer) check, made together with the one above: `GET https://postapad.isaack.dev/release.json` and `release.json.sig` (manifest capped at 2 MiB, signature at 4 KiB), then, only after the user presses Download, each missing file as `https://postapad.isaack.dev/<path>?h=<hash prefix>` (size capped at the manifest's listed size). Same rules: https only, host allowlist `postapad.isaack.dev`, redirects refused, `User-Agent: Postapad-desktop`, no cookies, 10 s timeout for the check and 30 s per file, limited retries. It happens only on Help > Check for updates or the opted-in start check; never otherwise. A loopback feed (`POSTAPAD_WEB_FEED`) is honoured only by an unpackaged app.
 - Defence in depth on the default session (`webRequest.onBeforeRequest`): cancel every request whose scheme is not `app`, `blob`, `data`, `devtools`, or `https`; cancel `https` requests whose `resourceType` is `mainFrame`, and `https` requests started by an `app://postapad` frame that are not frame loads of an embed origin. Requests made inside an embed frame (the player's own resources) are allowed only while embeds are enabled.
 - Spell checking: Windows uses the system spell checker (no download). On every platform the session's dictionary download URL is set to an unreachable loopback address (`http://127.0.0.1:9/`), so a dictionary can never be fetched. On other platforms Hunspell dictionaries would be downloaded from a Google CDN (unverified for the current Electron version); there spellcheck stays off until a test proves no request is made.
 - Electron e2e records every `webRequest` and fails on any URL that is not `app://postapad`, `blob:` or `data:` in the default configuration.
@@ -316,11 +318,25 @@ Lifecycle details are in SIDECAR.md sections 2, 5, 9 and 10. Main's side:
 
 ## 15. Updates (summary)
 
-- Installer updates only: the web build is embedded and versioned with the shell; no service worker, no web-layer download in this version.
+Two independent lines: the installer (the shell) and the app content (the web layer).
+
+### 15.1 Installer updates
+
 - Check (`apps/electron/src/main/update/`): main asks the GitHub Releases list of the app's repository only when the user clicks Help > Check for updates, or at start-up when the user turned on Settings > Updates > "Check for updates on start" (off by default; once per window session). The answer is schema-checked (fail closed on any malformed entry), drafts, pre-releases and tags other than `v<semver>` are skipped, and only a version strictly newer than the running app is offered (no downgrade). No releases (empty list or 404) is "up to date".
-- No in-app download or install: "Download installer" opens the Release page in the default browser; its address is built from the validated tag, never taken from the response. `update.install` rejects as unsupported.
+- No in-app installer download or install: "Download installer" opens the Release page in the default browser; its address is built from the validated tag, never taken from the response. `update.install` rejects as unsupported.
 - Unpacked/dev builds without a test feed report `disabled` and make no request.
-- Version seams: `SHELL_API` (this preload interface), `sidecarApi` (storage protocol). Version numbers live in `index.html` meta and the package manifest only, never inside bundled web JavaScript.
+- Version seams: `SHELL_API` (this preload interface), `MIN_SHELL` (the lowest `SHELL_API` a web build needs; the web app checks this, not `SHELL_API`), `sidecarApi` (storage protocol). Version numbers live in `index.html` meta and the package manifest only, never inside bundled web JavaScript.
+
+### 15.2 App content updates (signed web layer)
+
+- Source: the same bytes the PWA serves from `https://postapad.isaack.dev`. `release.json` (schema 2) lists every file with SHA-256 and size, plus `minShell`, `shellApi` and `cspSha256`. `release.json.sig` is an ed25519 signature over the exact bytes of `release.json`, made by the `sign-web` CI job. No signature file means no update (reported as up to date).
+- Trust: the shell embeds up to two public keys (`apps/electron/web-keys.json`: active and standby) and accepts a manifest if any verifies. Verification happens before parsing and fails closed. Every file is checked against the signed SHA-256 and size.
+- Offer rule: only a version strictly newer than the highest of the running layer, the embedded layer and a stored version floor (the floor never decreases). A version that failed to start is never offered again. A layer whose `minShell` is above this shell's `SHELL_API`, whose `cspSha256` differs from the shell's CSP, or that lists a file type the shell cannot serve is shown as "needs a newer desktop app" and is never downloaded.
+- Store: `userData/web-layer/` holds blobs named by SHA-256, the signed manifests and `state.json`, written only by one serial queue in main. Finished files survive cancel, crash and restart. At most three releases are kept (active, previous, an unfinished newer one). The vault and its data are never touched.
+- User control: the update dialog has an "App content" section. Check, Download and Reload are separate user actions; nothing downloads on its own. Reload asks every app window to flush its notes first (`pp:web:prepare` then `prepared`) and only then switches the pointer and reloads all windows. "Reload anyway" is offered if a window does not answer.
+- Boot watchdog: only while a newly downloaded layer has not yet started once. The page reports `booted` right after the app shell renders, or `bootFailed` from the start-failure screen. Also failing: renderer gone, load failure, a corrupt file, or no `booted` within 30 s (`POSTAPAD_BOOT_TIMEOUT_MS` shortens this in unpackaged test runs only). Then the layer is marked failed, the previous layer (or the embedded one) is restored through the same flush handshake, and the dialog shows a notice once. The embedded layer is never watched.
+- Contract: `window.postapadDesktop.webLayer` is optional (older shells lack it). Channels: `pp:web:state`, `pp:web:download`, `pp:web:cancel`, `pp:web:apply`, `pp:web:apply-anyway`, `pp:web:prepared`, `pp:web:booted`, `pp:web:boot-failed`, `pp:web:changed`, `pp:web:prepare`; all behind the same sender check as every channel.
+- Test keys exist only for tests and are honoured only by an unpackaged app started with `POSTAPAD_WEB_TEST_KEYS=1`; a unit test asserts none is in the production key list.
 
 ## 16. Security test checklist
 
@@ -336,6 +352,10 @@ Unit (vitest, no Electron):
 - [ ] `saveFile` name rules; `files.onOpen` argument filter (switch arguments, non-`.md`, directories, links, missing files, > 16 MiB).
 - [ ] Window-state sanitizer (off-screen, absurd sizes, corrupt JSON).
 - [ ] Log redaction: a fake log record containing a vault path, home path, a note title and an API-key-shaped string is written without them.
+- [ ] Web layer: signature accepted with either embedded key; rejected for a stranger key, a changed byte, a wrong algorithm, an empty key list; no test key in `web-keys.json`.
+- [ ] Web layer offer rule: downgrade, same version and failed ids refused; `minShell`, CSP-hash and unknown-extension manifests become "needs a newer desktop app" and download nothing.
+- [ ] Web layer store: hash or size mismatch aborts, cancel keeps finished files, restart resumes, a corrupt stored file falls back to the embedded layer, garbage collection keeps the active, previous and unfinished newer layers.
+- [ ] Reload coordinator (all windows prepared, a destroyed window counts, stale token ignored, apply anyway) and watchdog (booted clears, `bootFailed` immediate, timer fires, late `booted` ignored) with a fake clock.
 - [ ] Main ↔ sidecar with a fake sidecar (Node script speaking NDJSON): frames reach the right window in order; events before responses; renumbered ids map back; crash → `outcome-unknown` errors, `link down`, backoff restart, `link up`, connections re-opened; exit codes 2/3/4 not restarted; oversize stdout line → treated as crash.
 
 Electron e2e (Playwright `_electron`, per-test temp userData and vault, CSP/console fixture):
@@ -346,6 +366,7 @@ Electron e2e (Playwright `_electron`, per-test temp userData and vault, CSP/cons
 - [ ] A note link to `https://example.com` calls the stubbed `shell.openExternal` and does not navigate; `location.href = "https://example.com"` is blocked; `window.open("file:///C:/Windows")` returns null.
 - [ ] Permission requests (`getUserMedia`, `Notification.requestPermission`, geolocation) are denied; clipboard write works.
 - [ ] No request to any URL other than `app://postapad`, `blob:`, `data:` during a scripted session in the default configuration.
+- [ ] App content update against a fake signed host: no request at start; check shows the exact download size; Download then Reload switches to the new version with typed text saved and survives a restart; bad signature, tampered file and a downgrade change nothing; a layer that does not boot is rolled back and not offered again; a stored file edited on disk falls back at the next start; `minShell` too high shows "needs a newer desktop app".
 - [ ] Note windows open on `app://postapad/?view=note…` with the same preferences (checked through `webContents.getLastWebPreferences()`).
 - [ ] Second launch with a `.md` path focuses the first window and delivers `OpenedFile`; the renderer never receives an absolute path.
 - [ ] Sidecar killed mid-edit: banner appears, text kept, sidecar restarts, the edit saves.

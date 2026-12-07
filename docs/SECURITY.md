@@ -41,7 +41,20 @@ The desktop shell loads the same web build from its own `app://postapad` origin 
 
 ## Desktop update check (opt-in network request)
 
-The desktop app's main process asks GitHub Releases (`https://api.github.com`, nothing else) for a newer installer only when the user chooses Help > Check for updates, or at start when Settings > Updates > "Check for updates on start" is on (off by default). The renderer's CSP is unchanged (`connect-src 'self'`). Nothing is downloaded or installed in the app; "Download installer" opens the Release page in the browser. Details: [DESKTOP.md](DESKTOP.md) sections 13 and 15.
+The desktop app's main process asks GitHub Releases (`https://api.github.com`, nothing else) for a newer installer only when the user chooses Help > Check for updates, or at start when Settings > Updates > "Check for updates on start" is on (off by default). The renderer's CSP is unchanged (`connect-src 'self'`). The installer is never downloaded by the app; "Download installer" opens the Release page in the browser. Details: [DESKTOP.md](DESKTOP.md) sections 13 and 15.
+
+### Signed app content updates
+
+Since the same check also asks `https://postapad.isaack.dev` for `release.json` and `release.json.sig`, a newer web build can be downloaded by the desktop app, after the user presses Download. This is the one code-update path in the app, so it is fail closed:
+
+- The signature (ed25519) covers the exact bytes of `release.json`; the shell verifies it with public keys built into the app (two keys: active and standby) before reading the manifest. No valid signature, no update. A compromised website, CDN or network cannot make the app run other code.
+- Every file is checked against the signed SHA-256 and size when downloaded and again before each response is served.
+- Only strictly newer versions are accepted, against a stored floor that never decreases (no replay of an old signed release). A layer that needs a newer shell or a different CSP is never run.
+- The CSP, network policy and file-type table belong to the shell and do not change with the downloaded layer.
+- Requests come from the main process only, on a user-started check (or the opted-in start check), https only, one allowed host, no redirects, no cookies, no identifiers beyond the user agent `Postapad-desktop`.
+- Reload flushes every window's notes before switching; a layer that fails to start is rolled back automatically and not offered again.
+- The signing key lives only in the protected `web-release` environment of the CI; see [RELEASING.md](../RELEASING.md). A leaked key is replaced by switching to the standby key and shipping a shell that drops the old one; shells that have not updated yet still trust the leaked key until they do.
+- Known limit: a host that withholds updates (or keeps serving the current release) cannot be detected from the app, since manifests carry no expiry.
 
 ## Links in notes
 

@@ -77,6 +77,25 @@ no Release.
 One-time setup by the maintainer: in the repository settings create the environment
 `shell-release` with the maintainer as a required reviewer (limit it to `v*` tags).
 
+## Desktop web updates (signed app content)
+
+The desktop app can download new web builds from `https://postapad.isaack.dev` without a new installer. The `sign-web` job (reusable workflow `_sign-web.yml`, environment `web-release`, `contents: read`, no `npm ci`) runs after the web build and signs the deployed `release.json`; the deploy job copies `release.json.sig` next to it.
+
+What `sign-web` does (`scripts/sign-web.mjs`): checks that every file of the built site matches the `files` list of `release.json` exactly (set, size, SHA-256); if `WEB_SIGNING_KEY` is empty it prints a notice and the site deploys unsigned (desktop apps ignore it); otherwise it signs, then verifies the new signature against `apps/electron/web-keys.json` (a wrong secret fails the job). The key is read from the environment and never printed.
+
+Key ceremony (maintainer, on their own machine):
+
+1. `node scripts/web-signing-keygen.mjs --out <folder outside any git checkout>` creates two ed25519 keys, active and standby (PKCS#8 PEM, owner-only permissions). It prints only public data: role, public key, fingerprint and the JSON line for `web-keys.json`. It refuses a folder inside a repository and never prints a private key.
+2. Store the active key: `gh secret set WEB_SIGNING_KEY --env web-release --repo postapad/postapad < postapad-web-active-<fingerprint>.pem`. Keep the standby PEM offline (password manager or USB); never put it in GitHub.
+3. Commit the printed public JSON to `apps/electron/web-keys.json` (at most two entries).
+4. The next deploy from `main` is signed. Desktop apps built with the keys accept it.
+
+Rotation: ship a desktop release whose `web-keys.json` lists the old active and the new key; once users have installed it, switch the secret to the new key; in a later desktop release drop the old key. After a leak, switch to the standby key at once and ship a shell without the leaked key; apps not yet updated still trust it until they install.
+
+Test keys: `apps/electron/test/fixtures/web-test-{a,b}.pem` are committed on purpose and are for tests only. They are used by unit tests and the Electron e2e (unpackaged, with `POSTAPAD_WEB_TEST_KEYS=1`); a test asserts none of them is in `web-keys.json`, and a packaged app never trusts them. Never use them for a real deploy.
+
+A web build whose `minShell` is above an installed app's `SHELL_API`, or whose CSP hash differs, is not applied by that app; bump `SHELL_API`/`MIN_SHELL` in `packages/core` only when the web code stops detecting the missing feature, and ship the installer first.
+
 ## Build rule
 
 The version, commit, and build time must not appear inside bundled JavaScript
