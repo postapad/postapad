@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "id": "821353c10306a612",
+    "spki": "MCowBQYDK2VwAyEAAsga+3imbCqxqeN/7SY/JkidBYeKZLIwVmXyhSmS0cs=",
+    "role": "active"
+  },
+  {
+    "id": "e5e663de1a895eca",
+    "spki": "MCowBQYDK2VwAyEAJgXvOtvkoKC8tYB8T/Abfd8ocfkSC0Pzf3XciatXBLg=",
+    "role": "standby"
+  }
+]
