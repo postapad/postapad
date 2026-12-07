@@ -287,6 +287,16 @@ function mapError(error: unknown): unknown {
   return error;
 }
 
+/** The body of a read-only transaction found it already finished (see `IdbBackend.run`). Internal. */
+class FinishedTransaction extends Error {}
+
+function isFinishedTransaction(error: unknown): boolean {
+  return (
+    error instanceof DOMException &&
+    (error.name === "InvalidStateError" || error.name === "TransactionInactiveError")
+  );
+}
+
 /**
  * `open` found a database of a newer schema version than this app knows (a newer app version upgraded it, and
  * this tab runs an older, e.g. cached, build). The data is fine; this build must not touch it: reload.
@@ -1459,11 +1469,37 @@ export class IdbBackend implements StorageBackend {
     if (this.closed) throw new StorageError("unavailable", "The storage is closed.");
   }
 
-  /** Runs `body` in one transaction; any throw aborts it and rejects with the mapped error. */
+  /**
+   * Runs `body` in one transaction; any throw aborts it and rejects with the mapped error.
+   *
+   * A read-only transaction can finish underneath its body: WebKit delivers a request's event and the awaiting
+   * code's continuation separately while a window is being opened (`window.open`), so the transaction has already
+   * committed when the body asks for its next row ("The transaction finished"). Nothing was written, so the read
+   * simply starts again in a fresh transaction (the retry runs after that window.open call returned). A write is
+   * never retried: its earlier steps may already be committed.
+   */
   private async run<T>(
     stores: StoreName[],
     mode: IDBTransactionMode,
     body: (t: Tx) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.runOnce(stores, mode, body, mode === "readonly");
+    } catch (error) {
+      if (!(error instanceof FinishedTransaction)) throw error;
+    }
+    try {
+      return await this.runOnce(stores, mode, body, false);
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  private async runOnce<T>(
+    stores: StoreName[],
+    mode: IDBTransactionMode,
+    body: (t: Tx) => Promise<T>,
+    reportFinished: boolean,
   ): Promise<T> {
     this.assertOpen();
     let tx: IDBTransaction;
@@ -1486,6 +1522,7 @@ export class IdbBackend implements StorageBackend {
       } catch {
         // Already finished or aborted.
       }
+      if (reportFinished && isFinishedTransaction(error)) throw new FinishedTransaction();
       throw mapError(error);
     }
     try {

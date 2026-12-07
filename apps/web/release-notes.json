@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.4",
+    "date": "2026-12-07",
+    "en": "Double-clicking a note in Safari no longer sometimes ends in a \"storage cannot be reached\" error while the note window opens. Nothing was lost; the note is simply read again.",
+    "ko": "Safari에서 노트를 더블클릭해 새 창으로 열 때 가끔 '저장소에 접근할 수 없어요' 오류가 나던 문제를 고쳤어요. 잃어버린 내용은 없고, 노트를 다시 읽어 와요."
+  },
+  {
     "version": "0.112.3",
     "date": "2026-12-07",
     "en": "Typing quickly in the notes search box no longer lets an older search jump back into the box and mix with what you just typed.",
