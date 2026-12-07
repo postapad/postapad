@@ -1178,5 +1178,10 @@
   "about.notices": "라이선스 전문 (THIRD_PARTY_NOTICES.txt)",
   "about.noticesFailed": "고지문을 불러오지 못했습니다.",
   "about.rustLicences": "데스크톱 프로그램 라이선스…",
-  "about.close": "닫기"
+  "about.close": "닫기",
+  "update.packages.unknown": "패키지 목록을 확인할 수 없습니다",
+  "update.packages.none": "패키지 변경: 없음",
+  "update.packages.summary": "패키지 변경: {added}개 추가, {updated}개 업데이트, {removed}개 제거",
+  "update.packages.lineAdded": "{name} {to} (추가)",
+  "update.packages.lineRemoved": "{name} {from} (제거)"
 }

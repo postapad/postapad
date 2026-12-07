@@ -45,6 +45,8 @@ interface NewRelease {
   version?: string;
   /** A path left out of the new release: not precached by the new worker and 404 from the server. */
   drop?: string;
+  /** `packages` of the new release.json (left out: an older release without a list). */
+  packages?: string[];
 }
 
 async function startProxy(upstream: string): Promise<{
@@ -70,7 +72,11 @@ async function startProxy(upstream: string): Promise<{
           headers[k] = v;
       });
       if (newRelease && req.url === "/sw.js") {
-        const release = { ...FAKE_RELEASE, version: newRelease.version ?? FAKE_RELEASE.version };
+        const release = {
+          ...FAKE_RELEASE,
+          version: newRelease.version ?? FAKE_RELEASE.version,
+          ...(newRelease.packages ? { packages: newRelease.packages } : {}),
+        };
         const drop = newRelease.drop;
         const text = body
           .toString("utf8")
@@ -174,6 +180,10 @@ test("a found release downloads only on Download, which then turns into Reload n
   await expect(notes).toContainText("English notes for the newest release");
   await expect(notes).toContainText("English notes for the middle release");
   await expect(notes).not.toContainText("Ancient release");
+  // This fake release carries no package list: the dialog says so instead of guessing.
+  await expect(page.getByTestId("update-packages-unknown")).toHaveText(
+    "Package list not available",
+  );
   // Found, not downloaded: only the release info is in the new cache, and the dialog offers Download.
   await expect(page.getByTestId("update-row-progress")).toContainText("0% Not downloaded yet");
   await expect(page.getByTestId("update-get")).toHaveText("Download");
@@ -400,4 +410,42 @@ test("an update that starts before it was downloaded still opens offline, from t
   await expect(next.getByTestId("new-note")).toBeVisible();
   const caches = await next.evaluate(async () => (await self.caches.keys()).length);
   expect(caches).toBeGreaterThanOrEqual(2); // the previous release's cache is still there
+});
+
+test("the dialog lists the packages an update adds, upgrades and removes, collapsed until opened", async ({
+  page,
+  baseURL,
+}) => {
+  const proxy = await openProxy(baseURL!);
+  await page.goto(proxy.url + "/");
+  await expect(page.locator(".offline-badge")).toHaveText("Ready offline", { timeout: 20_000 });
+  await page.reload();
+  await expect(page.getByTestId("new-note")).toBeVisible();
+  // The running release's own list comes from its release.json; derive the next one from it.
+  const own = (
+    (await (await page.request.get(proxy.url + "/release.json")).json()) as {
+      packages: string[];
+    }
+  ).packages;
+  expect(own.length).toBeGreaterThan(10);
+  const [removed, upgraded, ...rest] = own as [string, string, ...string[]];
+  const upName = upgraded.slice(0, upgraded.lastIndexOf("@"));
+  const upFrom = upgraded.slice(upgraded.lastIndexOf("@") + 1);
+  proxy.setNewRelease({ packages: [`${upName}@999.0.0`, "zz-new-package@1.0.0", ...rest] });
+
+  await page.getByTestId("menu-help").click();
+  await page.getByTestId("cmd-help.checkUpdates").click();
+  await expect(page.getByTestId("update-row-latest")).toContainText("99.0.0", { timeout: 30_000 });
+  const box = page.getByTestId("update-packages");
+  await expect(page.getByTestId("update-packages-summary")).toHaveText(
+    "Package changes: 1 added, 1 updated, 1 removed",
+  );
+  await expect(box.locator("li").first()).toBeHidden(); // collapsed
+  await page.getByTestId("update-packages-summary").click();
+  await expect(box).toContainText(`${upName} ${upFrom} → 999.0.0`);
+  await expect(box).toContainText("zz-new-package 1.0.0 (added)");
+  await expect(box).toContainText(
+    `${removed.slice(0, removed.lastIndexOf("@"))} ${removed.slice(removed.lastIndexOf("@") + 1)} (removed)`,
+  );
+  await expect(page.getByTestId("update-packages-unknown")).toHaveCount(0);
 });

@@ -100,6 +100,7 @@ function offer(raw: unknown, current: string, downloaded = isDownloaded(raw)): v
     next: info?.version ?? "",
     notes: info ? notesBetween(info.notes, current, info.version) : [],
     nextMeta: { commit: info?.commit ?? "", built: info?.built ?? "", size: info?.size ?? null },
+    nextPackages: info?.packages ?? null,
   });
 }
 
@@ -281,6 +282,7 @@ export async function loadCurrentRelease(): Promise<void> {
       built: meta.built || info.built || "",
       size: info.size ?? null,
     },
+    currentPackages: info.packages ?? null,
   });
 }
 

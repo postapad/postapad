@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { MIN_SHELL, SHELL_API } from "../../packages/core/src/platform/desktop-api.ts";
 import type { Plugin } from "vite";
 import { cspHeader } from "./csp.ts";
+// @ts-expect-error plain .mjs script without type declarations (runs in Node only)
+import { runtimePackageList } from "../../scripts/lib/package-inventory.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -120,6 +122,11 @@ export function pwaPlugin(base: string): Plugin {
   const tokensCss = readFileSync(join(here, "src/styles/tokens.css"), "utf8");
   const commit = buildCommit(process.env, here);
   const built = buildTime(here, commit);
+  // The npm packages this release ships, for the update dialog's package changes. Only release.json carries the list:
+  // bundled JS must not (hash-stable chunks), and the running page reads its own list from the service worker.
+  const packages = runtimePackageList(
+    JSON.parse(readFileSync(join(here, "../../package-lock.json"), "utf8")),
+  ) as string[];
   return {
     name: "postapad-pwa",
     apply: "build",
@@ -209,6 +216,7 @@ export function pwaPlugin(base: string): Plugin {
                 .sort()
                 .map((k) => [k, files[k]]),
             ),
+            packages,
             notes: meta.notes,
           }) + "\n";
         this.emitFile({ type: "asset", fileName: "release.json", source: release });

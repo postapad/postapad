@@ -24,6 +24,7 @@ import {
   useUpdateState,
   type UpdatePhase,
 } from "./state";
+import { diffPackages, summarizePackages, type PackageChange } from "./packages";
 import "./update.css";
 
 /**
@@ -75,6 +76,61 @@ function Notes({ children }: { children: ComponentChildren }) {
       <h3>{t("update.notes", "What is new")}</h3>
       {children}
     </div>
+  );
+}
+
+const versions = (v: string[]) => v.join(", ");
+
+/** One per-package line: `name 1.2.0 → 1.3.0`, or the name with the version for an added/removed package. */
+function packageLine(c: PackageChange): string {
+  if (c.from.length === 0)
+    return t("update.packages.lineAdded", "{name} {to} (added)", {
+      name: c.name,
+      to: versions(c.to),
+    });
+  if (c.to.length === 0)
+    return t("update.packages.lineRemoved", "{name} {from} (removed)", {
+      name: c.name,
+      from: versions(c.from),
+    });
+  return `${c.name} ${versions(c.from)} → ${versions(c.to)}`;
+}
+
+/** Collapsed summary of the npm packages an update adds, upgrades or removes; expands to one line per package. */
+function PackageChanges({ current, next }: { current: string[] | null; next: string[] | null }) {
+  const diff = diffPackages(current, next);
+  if (!diff)
+    return (
+      <p class="dialog-note" data-testid="update-packages-unknown">
+        {t("update.packages.unknown", "Package list not available")}
+      </p>
+    );
+  const n = summarizePackages(diff);
+  if (diff.length === 0)
+    return (
+      <p class="dialog-note" data-testid="update-packages-none">
+        {t("update.packages.none", "Package changes: none")}
+      </p>
+    );
+  return (
+    <details class="update-packages" data-testid="update-packages">
+      <summary data-testid="update-packages-summary">
+        {t(
+          "update.packages.summary",
+          "Package changes: {added} added, {updated} updated, {removed} removed",
+          {
+            added: n.added,
+            updated: n.updated,
+            removed: n.removed,
+          },
+        )}
+      </summary>
+      <ul>
+        {diff.map((c) => (
+          <li key={c.name}>{packageLine(c)}</li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -242,6 +298,7 @@ export function UpdateDialog() {
               ))}
             </Notes>
           )}
+          {available && <PackageChanges current={s.currentPackages} next={s.nextPackages} />}
           {shell && shellView && (
             <section class="update-shell" data-testid="update-shell">
               <h3>{t("update.shell.title", "Desktop app (installer)")}</h3>

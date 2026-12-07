@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.110.0",
+    "date": "2026-12-07",
+    "en": "The update window now lists which open-source packages an update adds, upgrades or removes, so you can see what third-party code is coming before you reload.",
+    "ko": "업데이트 창에서 이번 업데이트로 추가되거나 올라가거나 빠지는 오픈소스 패키지를 볼 수 있어요. 새로 불러오기 전에 어떤 외부 코드가 들어오는지 미리 확인하세요."
+  },
+  {
     "version": "0.109.0",
     "date": "2026-12-07",
     "en": "The cat now stays away until you invite it. Turn it on in Settings or with \"Toggle cat\" whenever you'd like some company.",

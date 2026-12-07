@@ -47,6 +47,9 @@ export interface UpdateState {
   notes: ReleaseNote[];
   currentMeta: ReleaseMeta;
   nextMeta: ReleaseMeta;
+  /** npm packages of the running / offered release; null when unknown (older release, no worker). Display only. */
+  currentPackages: string[] | null;
+  nextPackages: string[] | null;
   /** Download progress in percent while downloading, null while it is not known yet. */
   progress: number | null;
   /** The last download stopped (offline, a file failed); Download starts it again where it stopped. */
@@ -69,6 +72,8 @@ let state: UpdateState = {
   notes: [],
   currentMeta: NO_META,
   nextMeta: NO_META,
+  currentPackages: null,
+  nextPackages: null,
   progress: null,
   downloadFailed: false,
   lastChecked: null,

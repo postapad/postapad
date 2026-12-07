@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { cspHeader } from "./csp";
 import { parseReleaseInfo } from "./src/update/notes";
+import { parsePackageList } from "./src/update/packages";
 import { MIN_SHELL } from "../../packages/core/src/platform/desktop-api.ts";
 import { pwaPlugin } from "./vite-plugin-pwa";
 
@@ -23,6 +24,7 @@ type Manifest = {
   cspSha256: string;
   files: Record<string, { sha256: string; size: number }>;
   notes: unknown[];
+  packages: unknown;
 };
 
 /** Runs the plugin's generateBundle on a small fake bundle and returns what it emitted. */
@@ -95,6 +97,15 @@ describe("release.json schema 2", () => {
     expect(rel.files["icons/icon.svg"]).toBeDefined();
     const keys = Object.keys(rel.files);
     expect(keys).toEqual([...keys].sort());
+  });
+
+  it("lists the shipped npm packages, which the page reader validates", () => {
+    const list = parsePackageList(rel.packages);
+    expect(list).not.toBeNull();
+    expect(list!.length).toBeGreaterThan(10);
+    expect(list).toEqual([...new Set(list)].sort());
+    expect(list!.some((e) => e.startsWith("@postapad/"))).toBe(false);
+    expect(parseReleaseInfo(rel)?.packages).toEqual(list);
   });
 
   it("is identical when emitted twice", () => {

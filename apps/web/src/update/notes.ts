@@ -1,4 +1,5 @@
 // Pure helpers for the update dialog: version comparison and picking the release notes between two versions.
+import { parsePackageList } from "./packages";
 
 export interface ReleaseNote {
   version: string;
@@ -15,6 +16,8 @@ export interface ReleaseInfo {
   commit?: string;
   built?: string;
   size?: number;
+  /** npm packages the release ships ("name@version", sorted); absent in older releases or when the list is invalid. */
+  packages?: string[];
 }
 
 /** Numeric parts of "1.2.3" (a pre-release suffix is ignored); null when the text is not a version. */
@@ -60,12 +63,13 @@ export function parseReleaseInfo(raw: unknown): ReleaseInfo | null {
         ko: o.ko,
       });
   }
-  const o = raw as { commit?: unknown; built?: unknown; size?: unknown };
+  const o = raw as { commit?: unknown; built?: unknown; size?: unknown; packages?: unknown };
   return {
     version: r.version,
     notes,
     commit: typeof o.commit === "string" ? o.commit : undefined,
     built: typeof o.built === "string" ? o.built : undefined,
     size: typeof o.size === "number" && Number.isFinite(o.size) && o.size >= 0 ? o.size : undefined,
+    packages: parsePackageList(o.packages) ?? undefined,
   };
 }

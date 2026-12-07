@@ -18,6 +18,8 @@ const base: UpdateState = {
   notes: [],
   currentMeta: { commit: "2a599329999999999999999999999999999999ab", built: "", size: 14_800_000 },
   nextMeta: NO_META,
+  currentPackages: null,
+  nextPackages: null,
   progress: null,
   downloadFailed: false,
   lastChecked: null,
