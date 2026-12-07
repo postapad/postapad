@@ -34,6 +34,7 @@ import { installNoteDrop } from "./links/note-drop";
 import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import { findCodeLanguage } from "./code-languages";
 import { codeModeAvailable, toggleCodeMode } from "./code-mode-commands";
+import { DetachButton } from "../windows/DetachButton";
 import "./editor.css";
 
 /** Toolbar buttons: kind and its icon (the accessible name is the command title). */
@@ -372,6 +373,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
           >
             {t("properties.title", "Properties")}
           </button>
+          <DetachButton />
         </div>
       </div>
       {codeNote && (

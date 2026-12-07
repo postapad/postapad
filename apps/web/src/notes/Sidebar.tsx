@@ -34,6 +34,7 @@ import { useListMotion } from "../motion-content/motion";
 import { TopicChips } from "../topics/TopicChips";
 import { ImportHost } from "../io";
 import { showNoteInEditor } from "../sidebar/showNote";
+import { canDetach, detachNote } from "../windows/detach";
 import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
 import { hasNoteDrag } from "../sidebar/note-drag";
 import { MoveNoteDialog } from "../sidebar/MoveNoteDialog";
@@ -174,6 +175,10 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
         class="note-open"
         aria-current={selected ? "true" : undefined}
         onClick={() => showNoteInEditor(e.id)}
+        onDblClick={() => {
+          // Double click: the note moves into its own window (straight from the gesture, or the browser blocks it).
+          if (!trashed && canDetach(e.id)) detachNote(e.id);
+        }}
       >
         <span class="note-title" data-testid="note-title">
           {e.pinned && !trashed && (

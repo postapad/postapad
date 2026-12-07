@@ -2,7 +2,7 @@
 // windows of the last session. They live in the Window menu and the command palette.
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
-import { selectedEntry } from "../notes/store";
+import { selectedEntry, selectedId } from "../notes/store";
 import { getBindingStatus, takeOverShown } from "../editor/binding";
 import { showToast } from "../shell/toast";
 import {
@@ -13,17 +13,19 @@ import {
   reopenable,
   windowsAvailable,
 } from "./registry";
+import { canDetach, detachNote } from "./detach";
 
 export const WINDOW_MENU = "window";
 
 /** Opens a note in its own window and says so when the browser blocked it. Call it straight from the click. */
-export function openNoteInWindow(noteId: string): void {
-  if (!openNoteWindow(noteId))
-    showToast(
-      t("window.blocked", "Allow pop-ups for this site to open note windows."),
-      undefined,
-      5000,
-    );
+export function openNoteInWindow(noteId: string): boolean {
+  if (openNoteWindow(noteId)) return true;
+  showToast(
+    t("window.blocked", "Allow pop-ups for this site to open note windows."),
+    undefined,
+    5000,
+  );
+  return false;
 }
 
 /** Reopens the remembered windows (straight from a click) and reports how many the browser refused. */
@@ -51,6 +53,17 @@ export function registerWindowCommands(): void {
     },
   });
   registerCommand({
+    id: "window.detach",
+    title: () => t("cmd.window.detach", "Move note to its own window"),
+    description: () =>
+      t("cmd.window.detach.hint", "This window keeps only the sidebar until you pick a note again"),
+    run: () => {
+      const id = selectedId();
+      if (id !== null) detachNote(id); // synchronous, like window.openNote
+    },
+    enabled: () => canDetach(selectedId()),
+  });
+  registerCommand({
     id: "window.takeOver",
     title: () => t("cmd.window.takeOver", "Take over editing"),
     description: () =>
@@ -75,5 +88,10 @@ export function registerWindowCommands(): void {
     run: () => reopenSavedWindows(),
     enabled: () => windowsAvailable() && reopenable().length > 0,
   });
-  registerMenuItems(WINDOW_MENU, ["window.openNote", "window.gather", "window.reopen"]);
+  registerMenuItems(WINDOW_MENU, [
+    "window.openNote",
+    "window.detach",
+    "window.gather",
+    "window.reopen",
+  ]);
 }

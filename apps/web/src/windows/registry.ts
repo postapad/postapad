@@ -6,6 +6,7 @@
 // when the window is gone (closed, crashed or the browser quit). Nothing is polled and no timer orders anything.
 import { openNote } from "../notes/store";
 import { onWindowsMessage, postWindows } from "./channel";
+import { expandMain } from "./detach";
 import {
   DEFAULT_WINDOW,
   WINDOW_KEY_PREFIX,
@@ -83,6 +84,7 @@ export function startWindowRegistry(): void {
   onWindowsMessage((m) => {
     if (m.type === "open") onOpen(m.noteId);
     else if (m.type === "show") {
+      expandMain(); // a link clicked in a note window shows its note here, even when only the sidebar was left
       void openNote(m.noteId);
       window.focus();
     }

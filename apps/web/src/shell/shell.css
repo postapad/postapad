@@ -554,8 +554,9 @@ body {
   display: block;
   margin-right: -2px;
 }
+/* The sidebar button shows in every window: it hides and shows the sidebar (an overlay on narrow windows). */
 .sidebar-toggle {
-  display: none;
+  display: inline-flex;
   flex: none;
 }
 .menubar {

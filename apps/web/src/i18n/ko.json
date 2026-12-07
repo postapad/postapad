@@ -717,6 +717,8 @@
   "cmd.window.gather": "창 모으기",
   "cmd.window.gather.hint": "모든 노트 창을 이 창 옆으로 옮깁니다",
   "cmd.window.openNote": "노트를 새 창에서 열기",
+  "cmd.window.detach": "노트를 새 창으로 분리",
+  "cmd.window.detach.hint": "노트를 다시 고를 때까지 이 창에는 사이드바만 남습니다",
   "cmd.window.reopen": "지난번 창 다시 열기 ({n})",
   "dates.picker.clear": "지우기",
   "dates.picker.date": "날짜",

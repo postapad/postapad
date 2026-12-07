@@ -76,3 +76,24 @@
   background: var(--surface-2, transparent);
   border-bottom: var(--border-w, 1px) solid var(--border, currentColor);
 }
+
+/* Sidebar only: the open note moved into its own window (windows/detach.ts). The sidebar fills the window, which
+   shrinks to it where the browser lets a page size its window; the editor, the splitter and the right dock come
+   back when a note is picked again. Also on a narrow window, where the sidebar is otherwise an overlay. */
+.note-window [data-testid="detach-note"] {
+  display: none;
+}
+.shell[data-detached="true"]
+  .shell-main
+  > :is(.splitter, .editor-pane, .right-dock, .sidebar-scrim) {
+  display: none;
+}
+.shell[data-detached="true"] .shell-main > .sidebar {
+  position: static;
+  flex: 1 1 auto;
+  width: auto;
+  max-width: none;
+  border-right: 0;
+  box-shadow: none;
+  animation: none;
+}

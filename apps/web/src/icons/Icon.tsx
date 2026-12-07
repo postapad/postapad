@@ -34,6 +34,7 @@ const PATHS = {
   quote: "M9 7H5.5v5H9c0 3-1 4-3.5 4.5 M18.5 7H15v5h3.5c0 3-1 4-3.5 4.5",
   notelink: "M6.5 5H3v14h3.5 M17.5 5H21v14h-3.5 M11 5H9v14h2 M13 5h2v14h-2",
   start: "M6 20V4 M6 5h11l-2.5 3.5L17 12H6",
+  popout: "M13.5 4.5h6v6 M19.5 4.5l-8 8 M17.5 14v5.5h-13v-13h5.5",
 } as const;
 
 export type IconName = keyof typeof PATHS;

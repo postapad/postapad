@@ -294,6 +294,8 @@
   "cmd.view.zoomIn": "Zoom in",
   "cmd.view.zoomOut": "Zoom out",
   "cmd.view.zoomReset": "Reset zoom",
+  "cmd.window.detach": "Move note to its own window",
+  "cmd.window.detach.hint": "This window keeps only the sidebar until you pick a note again",
   "cmd.window.gather": "Gather windows",
   "cmd.window.gather.hint": "Move every note window next to this one",
   "cmd.window.keepOnTop": "Keep window on top",

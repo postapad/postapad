@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.0",
+    "date": "2026-12-07",
+    "en": "Double-click a note in the sidebar, or use the new button at the right end of the editor toolbar, to move it into its own window. The main window then keeps only the sidebar, and on the desktop app or an installed app it shrinks down to it. Pick a note again and it widens back out. The sidebar button in the top bar now shows in wide windows too, so you can hide the sidebar with one click.",
+    "ko": "사이드바에서 노트를 더블클릭하거나 편집기 도구 모음 오른쪽 끝의 새 버튼을 누르면 노트가 새 창으로 분리돼요. 그러면 원래 창에는 사이드바만 남고, 데스크톱 앱이나 설치한 앱에서는 창도 사이드바 크기로 줄어들어요. 노트를 다시 고르면 옆으로 넓어지면서 노트를 보여줘요. 위쪽 바의 사이드바 버튼이 이제 넓은 창에서도 보여서, 한 번만 눌러 사이드바를 숨길 수 있어요."
+  },
+  {
     "version": "0.111.0",
     "date": "2026-12-07",
     "en": "In the desktop app, the app's own error messages now show as an in-app dialog instead of a system message box (this needs the matching desktop app update).",

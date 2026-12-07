@@ -27,6 +27,7 @@ import { NotePicker } from "../editor/links/NotePicker";
 import { PrintDialog } from "../print/PrintDialog";
 import { LinkTextsDialog } from "../notes/link-texts-ui";
 import { ReopenBar } from "../windows/ReopenBar";
+import { growingWide, isDetached, subscribeDetached } from "../windows/detach";
 import "../windows/windows.css";
 
 const STEP = 16;
@@ -40,6 +41,10 @@ export function Shell() {
   const [drag, setDrag] = useState<number | null>(null);
   const startRef = useRef<{ x: number; w: number; zoom: number } | null>(null);
   const width = drag ?? s.sidebarWidth;
+  // The open note moved into its own window: this window shows only the sidebar until a note is picked again.
+  const [detached, setDetached] = useState(isDetached);
+  useEffect(() => subscribeDetached(() => setDetached(isDetached())), []);
+  const showSidebar = s.sidebarVisible || detached;
 
   const onPointerDown = (e: PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -73,8 +78,10 @@ export function Shell() {
     setSettings({ sidebarWidth: clampSidebarWidth(next) });
   };
 
-  // In a narrow window the sidebar is an overlay: opening a note (or pressing Esc inside it) puts it away.
+  // In a narrow window the sidebar is an overlay: opening a note (or pressing Esc inside it) puts it away. Not while
+  // only the sidebar is shown, nor when the pick is about to widen a sidebar-only window again (it stays beside).
   const closeOverlay = () => {
+    if (isDetached() || growingWide()) return;
     if (narrowWindow() && getSettings().sidebarVisible) setSettings({ sidebarVisible: false });
   };
 
@@ -90,13 +97,17 @@ export function Shell() {
   }, []);
 
   return (
-    <div class="shell" style={{ "--sidebar-w": `${width}px` }}>
+    <div
+      class="shell"
+      data-detached={detached ? "true" : undefined}
+      style={{ "--sidebar-w": `${width}px` }}
+    >
       <header class="shell-top">
         <MenuBar />
       </header>
       <ReopenBar />
       <div class="shell-main">
-        {s.sidebarVisible && (
+        {showSidebar && (
           <>
             {/* Phones: the sidebar is an overlay; the dimmed rest of the window closes it when tapped (CSS shows
                 the scrim only there). */}

@@ -47,6 +47,7 @@ import {
   type TrashedGroup,
   type TreeRow,
 } from "./groups";
+import { canDetach, detachNote } from "../windows/detach";
 import "./sidebar.css";
 
 /** Drag-and-drop payload types (in-app only). */
@@ -583,6 +584,10 @@ function Tree({
                   onClick={() => {
                     focusRow(g.path);
                     showNoteInEditor(g.id!);
+                  }}
+                  onDblClick={() => {
+                    // Double click: the note moves into its own window (straight from the gesture).
+                    if (canDetach(g.id!)) detachNote(g.id!);
                   }}
                   onContextMenu={(e) => {
                     e.preventDefault();

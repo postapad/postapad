@@ -5,6 +5,7 @@ import { resetZoomIfBoardFocused } from "../board/store";
 import { stepScale } from "./keymap";
 import { registerCommand, registerMenu, registerMenuItems } from "./registry";
 import { setPaletteOpen, setShortcutsOpen } from "./ui";
+import { expandMain, isDetached } from "../windows/detach";
 
 export const MENU = { file: "file", edit: "edit", view: "view", help: "help" } as const;
 
@@ -43,7 +44,15 @@ export function registerBuiltinCommands(): void {
     title: () => t("cmd.view.toggleSidebar", "Show sidebar"),
     shortcut: "Mod+\\",
     checked: () => getSettings().sidebarVisible,
-    run: () => void setSettings({ sidebarVisible: !getSettings().sidebarVisible }),
+    run: () => {
+      // Only the sidebar is left (the note moved into its own window): the toggle brings the rest back instead.
+      if (isDetached()) {
+        expandMain();
+        if (!getSettings().sidebarVisible) void setSettings({ sidebarVisible: true });
+        return;
+      }
+      void setSettings({ sidebarVisible: !getSettings().sidebarVisible });
+    },
   });
   const zoom = (dir: 1 | -1) => () =>
     void setSettings({ uiScale: stepScale(getSettings().uiScale, dir) });

@@ -157,7 +157,7 @@ export function MenuBar() {
 
   return (
     <div class="menubar-wrap" ref={rootRef}>
-      {/* Narrow windows show the sidebar as an overlay; this button is its visible toggle (hidden when wide). */}
+      {/* Hides and shows the sidebar (narrow windows show it as an overlay). */}
       <button
         type="button"
         class="btn btn--ghost btn--icon btn--sm sidebar-toggle"
