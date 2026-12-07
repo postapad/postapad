@@ -43,6 +43,11 @@ jobs:
             echo "::error::Tag ${REF_NAME} does not match apps/electron/package.json version v${version}."
             exit 1
           fi
+          # A released shell must trust at least one web signing key, or it can never apply a signed web update.
+          if ! node -e "const k=JSON.parse(require('fs').readFileSync('apps/electron/web-keys.json','utf8')); process.exit(Array.isArray(k) && k.length > 0 ? 0 : 1)"; then
+            echo "::error::apps/electron/web-keys.json has no public key (or is not a list). Commit the web signing public key before tagging a release."
+            exit 1
+          fi
           # "ahead" or "identical" means main contains the tagged commit.
           status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...main" --jq .status)"
           if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then

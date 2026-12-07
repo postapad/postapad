@@ -125,12 +125,6 @@ export function run(argv, env, out = console.log, err = console.error) {
     return 2;
   }
 
-  const pem = (env.WEB_SIGNING_KEY ?? "").trim();
-  if (pem === "") {
-    out("::notice::WEB_SIGNING_KEY is not set: the web layer is deployed unsigned.");
-    return 0;
-  }
-
   let releaseBytes;
   try {
     releaseBytes = readFileSync(join(siteDir, MANIFEST));
@@ -143,6 +137,12 @@ export function run(argv, env, out = console.log, err = console.error) {
     err(`The site does not match release.json (${problems.length} problem(s)):`);
     for (const p of problems.slice(0, 20)) err(`  ${p}`);
     return 1;
+  }
+
+  const pem = (env.WEB_SIGNING_KEY ?? "").trim();
+  if (pem === "") {
+    out("::notice::WEB_SIGNING_KEY is not set: the web layer is deployed unsigned.");
+    return 0;
   }
 
   let privateKey;

@@ -143,5 +143,26 @@ export const getUpdateActions = (): UpdateActions | null => actions;
 export function dismissRollback(): void {
   const w = state.webLayer;
   if (!w?.rolledBack) return;
+  rememberRollbackDismissed(w.rolledBack.from);
   setUpdateState({ rollbackSeen: `${w.rolledBack.from}>${w.rolledBack.to}` });
+}
+
+const ROLLBACK_DISMISSED_PREFIX = "postapad:update-rollback-dismissed:";
+
+/** Remembers for this browser session (all windows of it, until the tab or app closes) that the notice about the
+ * rolled-back layer `from` was dismissed. Storage may be blocked: then it is only remembered in page memory. */
+export function rememberRollbackDismissed(from: string): void {
+  try {
+    sessionStorage.setItem(ROLLBACK_DISMISSED_PREFIX + from, "1");
+  } catch {
+    /* blocked storage: the in-memory flag still applies */
+  }
+}
+
+export function isRollbackDismissed(from: string): boolean {
+  try {
+    return sessionStorage.getItem(ROLLBACK_DISMISSED_PREFIX + from) === "1";
+  } catch {
+    return false;
+  }
 }

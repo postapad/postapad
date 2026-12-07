@@ -112,9 +112,17 @@ describe("sign-web", () => {
     expect(() => readFileSync(join(outDir, "release.json.sig"))).toThrow();
   });
 
-  it("does not look at the site when unsigned (older manifests keep deploying)", () => {
+  it("checks the site against release.json even when unsigned", () => {
+    writeFileSync(join(site, "extra.txt"), "x");
+    const r = sign({});
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(/not listed in release\.json: extra\.txt/);
+    expect(r.text).not.toMatch(/::notice::/);
+    rmSync(join(site, "extra.txt"));
     writeFileSync(join(site, "release.json"), "not json");
-    expect(sign({}).code).toBe(0);
+    expect(sign({}).code).toBe(1);
+    rmSync(join(site, "release.json"));
+    expect(sign({}).code).toBe(1);
   });
 
   it("fails when a key is set that is not listed in web-keys.json", () => {

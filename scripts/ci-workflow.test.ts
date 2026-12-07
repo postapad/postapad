@@ -290,6 +290,16 @@ describe("release-shell", () => {
     expect(g["verify"]).toMatch(/compare\/\$\{GITHUB_SHA\}\.\.\.main/);
   });
 
+  it("refuses a tag build when web-keys.json is empty, but not a dry run", () => {
+    const v = g["verify"]!;
+    const dry = v.search(/Dry run on/);
+    const keys = v.search(/web-keys\.json/);
+    expect(keys).toBeGreaterThan(dry);
+    expect(v).toMatch(/Array\.isArray\(k\) && k\.length > 0/);
+    expect(v).toMatch(/::error::apps\/electron\/web-keys\.json has no public key/);
+    expect(v.search(/exit 0/)).toBeLessThan(keys);
+  });
+
   it("writes only in the tag-gated release job, behind the shell-release environment", () => {
     expect(g["verify"]).not.toMatch(/write/);
     expect(g["build"]).not.toMatch(/write/);
@@ -445,13 +455,16 @@ describe("orchestrator graph", () => {
     const run = sign.search(/sign-web\.mjs/);
     expect(verify).toBeGreaterThan(dl);
     expect(run).toBeGreaterThan(verify);
-    expect(sign).toMatch(/name: web-sig/);
+    expect(sign).toMatch(/name: web-sig-\$\{\{ github\.run_attempt \}\}/);
+    // Pinned to the Node major the repo is built for, never a moving alias.
+    expect(sign).toMatch(/node-version: 24\n/);
+    expect(sign).not.toMatch(/lts/);
   });
 
   it("copies the signature into the deployed site after the digest check", () => {
     const d = jobs(all["_deploy-pwa.yml"]!)["deploy"]!;
     const verify = d.search(/inputs\.dist-digest/);
-    const sig = d.search(/pattern: web-sig/);
+    const sig = d.search(/pattern: web-sig-\$\{\{ github\.run_attempt \}\}/);
     const copy = d.search(/release\.json\.sig site\/release\.json\.sig/);
     const upload = d.search(/upload-pages-artifact/);
     expect(sig).toBeGreaterThan(verify);

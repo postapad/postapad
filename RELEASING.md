@@ -76,6 +76,7 @@ no Release.
 
 One-time setup by the maintainer: in the repository settings create the environment
 `shell-release` with the maintainer as a required reviewer (limit it to `v*` tags).
+A `v*` tag build also refuses to run while `apps/electron/web-keys.json` is an empty list (a dry run does not).
 
 ## Desktop web updates (signed app content)
 
@@ -83,12 +84,14 @@ The desktop app can download new web builds from `https://postapad.isaack.dev` w
 
 What `sign-web` does (`scripts/sign-web.mjs`): checks that every file of the built site matches the `files` list of `release.json` exactly (set, size, SHA-256); if `WEB_SIGNING_KEY` is empty it prints a notice and the site deploys unsigned (desktop apps ignore it); otherwise it signs, then verifies the new signature against `apps/electron/web-keys.json` (a wrong secret fails the job). The key is read from the environment and never printed.
 
+One-time setup by the maintainer: in the repository settings create the environment `web-release` and limit its deployment branches to `main`, so only runs on `main` can read `WEB_SIGNING_KEY` (like the `v*` limit for `shell-release`).
+
 Key ceremony (maintainer, on their own machine):
 
 1. `node scripts/web-signing-keygen.mjs --out <folder outside any git checkout>` creates two ed25519 keys, active and standby (PKCS#8 PEM, owner-only permissions). It prints only public data: role, public key, fingerprint and the JSON line for `web-keys.json`. It refuses a folder inside a repository and never prints a private key.
-2. Store the active key: `gh secret set WEB_SIGNING_KEY --env web-release --repo postapad/postapad < postapad-web-active-<fingerprint>.pem`. Keep the standby PEM offline (password manager or USB); never put it in GitHub.
-3. Commit the printed public JSON to `apps/electron/web-keys.json` (at most two entries).
-4. The next deploy from `main` is signed. Desktop apps built with the keys accept it.
+2. Commit the printed public JSON to `apps/electron/web-keys.json` (at most two entries) and land it on `main` first. Do this before setting the secret: `sign-web` fails when a key is set but `web-keys.json` is empty, so a secret set first breaks every deploy until the list is committed.
+3. Store the active key: `gh secret set WEB_SIGNING_KEY --env web-release --repo postapad/postapad < postapad-web-active-<fingerprint>.pem`. Keep the standby PEM offline (password manager or USB); never put it in GitHub.
+4. The next deploy from `main` after both steps is signed. Desktop apps built with the keys accept it.
 
 Rotation: ship a desktop release whose `web-keys.json` lists the old active and the new key; once users have installed it, switch the secret to the new key; in a later desktop release drop the old key. After a leak, switch to the standby key at once and ship a shell without the leaked key; apps not yet updated still trust it until they install.
 

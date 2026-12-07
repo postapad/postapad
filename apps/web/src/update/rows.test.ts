@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   describeRelease,
   formatBytes,
@@ -7,7 +7,9 @@ import {
   webBadgeText,
   webModel,
 } from "./rows";
-import { NO_META, type UpdateState } from "./state";
+import { NO_META, rememberRollbackDismissed, type UpdateState } from "./state";
+
+afterEach(() => vi.unstubAllGlobals());
 
 const base: UpdateState = {
   phase: "current",
@@ -204,6 +206,23 @@ describe("desktop web layer rows", () => {
     expect(first.banner).toContain("Version 2.0.0 did not start");
     expect(first.actions).toEqual(["dismissRollback"]);
     expect(webModel({ ...desk(w), rollbackSeen: "2.0.0>1.0.0" }).banner).toBeUndefined();
+  });
+
+  it("roll-back notice stays dismissed in later windows of the session, per rolled-back version", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+    const w = { state: "none" as const, running, rolledBack: { from: "2.0.0", to: "1.0.0" } };
+    expect(webModel(desk(w)).banner).toBeDefined();
+    rememberRollbackDismissed("2.0.0");
+    expect([...store.keys()]).toEqual(["postapad:update-rollback-dismissed:2.0.0"]);
+    const later = webModel(desk(w)); // a fresh window: no in-memory rollbackSeen
+    expect(later.banner).toBeUndefined();
+    expect(later.actions).toEqual([]);
+    const other = { ...w, rolledBack: { from: "2.1.0", to: "1.0.0" } };
+    expect(webModel(desk(other)).banner).toBeDefined();
   });
 
   it("badge text follows the state", () => {

@@ -15,6 +15,7 @@ const DEVICE_WIDE = new Set([
   "postapad:hint:new-note-chord",
   "postapad:print",
   "postapad:persist-asked",
+  "postapad:update-rollback-dismissed:", // sessionStorage: the notice is about the installed layer, not a profile
   "postapad:sw",
   "postapad-trash", // OPFS quarantine folder inside a profile's own database folder
   "postapad-print-root",

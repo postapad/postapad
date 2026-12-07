@@ -7,6 +7,7 @@ import {
   type ReleaseMeta,
   type ShellUpdate,
   hasWebUpdate,
+  isRollbackDismissed,
   type UpdatePhase,
   type UpdateState,
 } from "./state";
@@ -360,7 +361,7 @@ function layerModel(s: UpdateState, w: WebLayerState): WebModel {
   }
   const seen = w.rolledBack ? `${w.rolledBack.from}>${w.rolledBack.to}` : "";
   let banner: string | undefined;
-  if (w.rolledBack && seen !== s.rollbackSeen) {
+  if (w.rolledBack && seen !== s.rollbackSeen && !isRollbackDismissed(w.rolledBack.from)) {
     banner = t(
       "update.desktopWeb.rolledBack",
       "Version {from} did not start, so Postapad went back to {to}. Your notes are unchanged.",
