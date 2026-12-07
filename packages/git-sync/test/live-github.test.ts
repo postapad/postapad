@@ -200,6 +200,37 @@ describe.skipIf(!live)("live GitHub smoke test", { timeout: 120_000 }, () => {
     expect((await a.engine.sync()).outcome).toBe("up-to-date");
   });
 
+  it("skill files: push, pull, conflict copy on both-side edits, then delete", async () => {
+    const NAME = "skills/smoke-skill.md" as const;
+    const list = async (st: StorageBackend): Promise<string[]> =>
+      (await st.listVaultFiles("skills")).map((f) => `${f.name}|${f.text}`).sort();
+    await a.storage.writeVaultFile(NAME, "# Smoke\n\nline one\n", { expectedRev: null });
+    expect((await a.engine.sync()).error).toBeUndefined();
+    expect((await b.engine.sync()).error).toBeUndefined();
+    expect(await list(b.storage)).toEqual([`${NAME}|# Smoke\n\nline one\n`]);
+
+    const ra = await a.storage.readVaultFile(NAME);
+    const rb = await b.storage.readVaultFile(NAME);
+    await a.storage.writeVaultFile(NAME, "# Smoke\n\nfrom a\n", { expectedRev: ra.rev });
+    await b.storage.writeVaultFile(NAME, "# Smoke\n\nfrom b\n", { expectedRev: rb.rev });
+    expect((await a.engine.sync()).error).toBeUndefined();
+    const r = await b.engine.sync();
+    expect(r.error).toBeUndefined();
+    expect(r.items.map((i) => i.kind)).toContain("conflict-copy");
+    expect((await a.engine.sync()).error).toBeUndefined();
+    const both = await list(a.storage);
+    expect(both).toHaveLength(2);
+    expect(both).toEqual(await list(b.storage));
+
+    for (const f of await a.storage.listVaultFiles("skills")) {
+      await a.storage.trashVaultFile(f.name, { expectedRev: f.rev });
+    }
+    expect((await a.engine.sync()).error).toBeUndefined();
+    expect((await b.engine.sync()).error).toBeUndefined();
+    expect(await list(b.storage)).toEqual([]);
+    expect((await a.engine.sync()).outcome).toBe("up-to-date");
+  });
+
   it("a binary attachment round trips byte for byte", async () => {
     const bytes = new Uint8Array(70_000).map((_, i) => (i * 31 + 7) % 256);
     bytes.set([0, 255, 128, 0], 0);

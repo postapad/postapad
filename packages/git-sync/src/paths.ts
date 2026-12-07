@@ -2,6 +2,7 @@
 
 import {
   NOTE_EXTENSION,
+  checkFolderVaultFileName,
   VAULT_FILE_NAMES,
   type SkillVaultFileName,
   fileNameFor,
@@ -22,11 +23,20 @@ const BLOBS = ".postapad/blobs/";
 const SKILLS = ".postapad/skills/";
 const SKILL_FILE = /^[a-z0-9][a-z0-9-]{0,39}\.md$/;
 
-/** `skills/<id>.md` for a repo path `.postapad/skills/<id>.md`; `null` for any other path. */
+/**
+ * `skills/<id>.md` for a repo path `.postapad/skills/<id>.md`; `null` for any other path, including a name core's
+ * vault file rules refuse (such a file is never written locally, so it is kept in the tree untouched).
+ */
 export function skillNameOfPath(path: string): SkillVaultFileName | null {
   if (!path.startsWith(SKILLS)) return null;
-  const f = path.slice(SKILLS.length);
-  return SKILL_FILE.test(f) ? (`skills/${f}` as SkillVaultFileName) : null;
+  const name = `skills/${path.slice(SKILLS.length)}`;
+  if (!SKILL_FILE.test(path.slice(SKILLS.length))) return null;
+  try {
+    checkFolderVaultFileName(name);
+  } catch {
+    return null;
+  }
+  return name as SkillVaultFileName;
 }
 
 /** Repo path of a skill vault file name. */

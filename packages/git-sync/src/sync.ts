@@ -1143,7 +1143,7 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     text: (sha: GitSha) => Promise<string>,
   ): Promise<void> {
     const { snap, base, remote, items } = p;
-    if (p.st.mode === "push-only" || !storage.capabilities.vaultFiles) return;
+    if (!storage.capabilities.vaultFiles) return;
     const names = new Set<SkillVaultFileName>([...snap.skills.keys(), ...snap.skillsReadOnly]);
     for (const path of [...remote.files.keys(), ...base.files.keys()]) {
       const n = skillNameOfPath(path);
@@ -1151,13 +1151,35 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     }
     for (const name of [...names].sort()) {
       const path = skillRepoPath(name);
+      const r = remote.files.get(path);
+      const b = base.files.get(path);
+      const l = snap.skills.get(name);
       if (snap.skillsReadOnly.has(name)) {
         p.protect.add(name);
         continue;
       }
-      const r = remote.files.get(path);
-      const b = base.files.get(path);
-      const l = snap.skills.get(name);
+      if (l === undefined && b !== undefined) {
+        // Not listed is not deleted: a file storage still has but does not list is never deleted from the repo.
+        try {
+          await storage.readVaultFile(name);
+          p.protect.add(name);
+          continue;
+        } catch (e) {
+          if (!isStorageError(e, "not-found")) throw e;
+        }
+      }
+      // A remote file that is not UTF-8 text is left alone for as long as it stays that way: the base moving on
+      // must not turn the local copy into a change that overwrites it.
+      let decoded: string | null = null;
+      if (r !== undefined && r.sha !== l?.sha) {
+        decoded = utf8Decode(await p.readRemote(r.sha));
+        if (decoded === null) {
+          p.protect.add(name);
+          if (r.sha !== b?.sha) items.push({ kind: "untouched-remote", path });
+          continue;
+        }
+      }
+      if (p.st.mode === "push-only") continue;
       if (r?.sha === b?.sha || (r !== undefined && r.sha === l?.sha)) continue;
       if (r === undefined) {
         // Deleted on the remote (it was in the base).
@@ -1166,12 +1188,7 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         else items.push({ kind: "edit-kept-over-purge", path });
         continue;
       }
-      const decoded = utf8Decode(await p.readRemote(r.sha));
-      if (decoded === null) {
-        p.protect.add(name);
-        items.push({ kind: "untouched-remote", path });
-        continue;
-      }
+      if (decoded === null) continue; // not reached: here the remote differs from the local file
       const write = (body: string): void => {
         out.push({ op: "writeVaultFile", name, text: body, expectedRev: l ? l.rev : null });
       };
