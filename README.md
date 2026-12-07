@@ -12,7 +12,7 @@ Postapad is still early and changes quickly. It is usable every day, but expect 
 
 **In the browser.** Open <https://postapad.isaack.dev> in Chrome, Edge, Firefox or Safari. Your notes are stored in the browser on the device you use. After the first visit it works offline, and you can install it as an app (on iPhone and iPad: Share > Add to Home Screen). Updates never interrupt you: when a new version is out, an Update button appears, and the app reloads only when you press it.
 
-**On the desktop.** The desktop app is the same Postapad, but your notes are `.md` files in a folder you choose (Postapad calls it your vault), so other programs and sync tools can work with them too. It runs on Windows, macOS (Apple silicon and Intel) and Linux (`.deb` and AppImage). The builds are not code-signed yet, so your system warns you the first time; [Postapad for desktop](docs/desktop/README.md) walks you through installing, where things are stored, updates and uninstalling.
+**On the desktop.** The desktop app is the same Postapad, but your notes are `.md` files in a folder you choose (Postapad calls it your vault), so other programs and sync tools can work with them too. It runs on Windows, macOS (Apple silicon and Intel) and Linux (`.deb`, `.rpm` for Fedora, and AppImage). The builds are not code-signed yet, so your system warns you the first time; [Postapad for desktop](docs/desktop/README.md) walks you through installing, where things are stored, updates and uninstalling.
 
 The interface is in English and Korean. It starts in your system or browser language, and you can change it in Settings.
 

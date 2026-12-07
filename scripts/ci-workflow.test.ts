@@ -371,6 +371,7 @@ describe("release-shell", () => {
       "mac-x64.dmg",
       "linux-amd64.deb",
       "linux-x86_64.AppImage",
+      "linux-x86_64.rpm",
     ]) {
       expect(r).toContain(a);
     }

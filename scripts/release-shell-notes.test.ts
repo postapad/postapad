@@ -28,6 +28,7 @@ describe("release-shell-notes", () => {
       "Postapad-0.2.0-mac-arm64.dmg",
       "Postapad-0.2.0-mac-x64.dmg",
       "Postapad-0.2.0-linux-amd64.deb",
+      "Postapad-0.2.0-linux-x86_64.rpm",
       "Postapad-0.2.0-linux-x86_64.AppImage",
     ]);
     const [en, ko] = body.split("\n---\n") as [string, string];

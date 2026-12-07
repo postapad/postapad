@@ -68,12 +68,12 @@ the same rules as a vitest suite (`scripts/check-release-notes.test.ts`).
    - Windows (`windows-latest`): `Postapad-Setup-<version>.exe` (NSIS, x64)
    - macOS Apple silicon (`macos-latest`): `Postapad-<version>-mac-arm64.dmg`
    - macOS Intel (`macos-15-intel`): `Postapad-<version>-mac-x64.dmg`
-   - Linux (`ubuntu-22.04`): `Postapad-<version>-linux-amd64.deb` and
-     `Postapad-<version>-linux-x86_64.AppImage`; built on the oldest supported Ubuntu
+   - Linux (`ubuntu-22.04`): `Postapad-<version>-linux-amd64.deb`,
+     `Postapad-<version>-linux-x86_64.rpm` and `Postapad-<version>-linux-x86_64.AppImage`; built on the oldest supported Ubuntu
      image so the bundled `postapad` binary needs no newer glibc than 2.35.
 
    It then waits for approval of the `shell-release` environment and creates a **draft**
-   GitHub Release with all five installers, `SHA256SUMS.txt` and English and Korean notes
+   GitHub Release with all six installers, `SHA256SUMS.txt` and English and Korean notes
    (which file to download, and how to open an unsigned installer on each platform).
 
 5. The maintainer downloads the installers from the draft, checks them, and publishes the

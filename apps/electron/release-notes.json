@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2026-12-07",
+    "en": "There is now a Fedora package too. Download the .rpm and install it with sudo dnf install. It should work on other Fedora and Red Hat family systems as well.",
+    "ko": "이제 Fedora용 설치 파일도 있어요. .rpm 파일을 받아서 sudo dnf install로 설치하면 돼요. 다른 Fedora·Red Hat 계열 배포판에서도 쓸 수 있을 거예요."
+  },
+  {
     "version": "0.2.0",
     "date": "2026-12-07",
     "en": "Postapad now runs on Mac and Linux too, not just Windows. There is a version for Macs with Apple silicon, one for Intel Macs, and on Linux you can pick a .deb or an AppImage. Your notes work the same everywhere: plain .md files in a folder you choose.\n\nError messages from the desktop app, like a folder that can't be a vault or the storage engine stopping, now show inside the app window in the same style as the rest of Postapad instead of a system message box. If the window is in the background, its taskbar button flashes so you don't miss it. The question before a folder becomes your vault still uses the system dialog on purpose, so nothing inside the app can answer it for you.\n\nThe desktop app can also open the AI panel in a window of its own. AI requests now go through the app itself, so providers that block browsers and servers on your own network, like Ollama or LM Studio, work. Your AI keys are kept in your operating system's keychain, not in settings or exports. And if you use the new GitHub backup, it works here too.\n\nThe app itself is new in other ways too: it now has AI chat, AI help with your notes and title suggestions, all off until you turn them on. Postapad web 0.113.0 has the details.",

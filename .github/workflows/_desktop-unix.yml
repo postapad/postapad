@@ -43,13 +43,13 @@ jobs:
       - name: Install pinned toolchain
         run: |
           rustup show active-toolchain || rustup toolchain install
-      # A virtual display for the Electron e2e. Newer Ubuntu images block the Chromium sandbox of an unpackaged
+      # A virtual display for the Electron e2e, and rpmbuild for the .rpm package. Newer Ubuntu images block the Chromium sandbox of an unpackaged
       # Electron through AppArmor unless user namespaces are allowed.
       - name: Prepare Linux
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb rpm
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
@@ -97,6 +97,12 @@ jobs:
           else
             for app in apps/electron/release/mac*/Postapad.app; do node scripts/check-fuses.mjs "$app"; done
           fi
+      # The .rpm must install on a real Fedora, dependencies included.
+      - name: Install the rpm on Fedora
+        if: matrix.platform == 'linux'
+        run: |
+          rpm_file=$(ls apps/electron/release/Postapad-*.rpm)
+          docker run --rm -v "$PWD/apps/electron/release:/pkg:ro" fedora@sha256:f1a3fab47bcb3c3ddf3135d5ee7ba8b7b25f2e809a47440936212a3a50957f3d             bash -euxc "dnf install -y /pkg/$(basename "$rpm_file") && rpm -ql postapad | head -20 && test -x /opt/Postapad/postapad && rpm -qi postapad"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: postapad-${{ matrix.name }}-installer
@@ -104,5 +110,6 @@ jobs:
             apps/electron/release/Postapad-*.dmg
             apps/electron/release/Postapad-*.AppImage
             apps/electron/release/Postapad-*.deb
+            apps/electron/release/Postapad-*.rpm
           if-no-files-found: error
           retention-days: 14

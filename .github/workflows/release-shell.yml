@@ -97,6 +97,7 @@ jobs:
             "Postapad-${VERSION}-mac-x64.dmg"
             "Postapad-${VERSION}-linux-amd64.deb"
             "Postapad-${VERSION}-linux-x86_64.AppImage"
+            "Postapad-${VERSION}-linux-x86_64.rpm"
           )
           for f in "${assets[@]}"; do test -f "installer/$f" || { echo "::error::missing installer/$f"; exit 1; }; done
           ls -l installer

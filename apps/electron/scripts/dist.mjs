@@ -3,7 +3,8 @@
 // Usage: node scripts/dist.mjs <win|mac|linux> [--arch x64|arm64]
 //   win    release/Postapad-Setup-<version>.exe
 //   mac    release/Postapad-<version>-mac-<arch>.dmg
-//   linux  release/Postapad-<version>-linux-x86_64.AppImage and Postapad-<version>-linux-amd64.deb
+//   linux  release/Postapad-<version>-linux-x86_64.AppImage, Postapad-<version>-linux-amd64.deb and
+//          Postapad-<version>-linux-x86_64.rpm
 // The Rust binary is built for the host (target/release); POSTAPAD_RUST_TARGET builds another target triple.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";

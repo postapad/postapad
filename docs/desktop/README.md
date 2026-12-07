@@ -34,6 +34,8 @@ the newest release.
 
 - **Debian, Ubuntu and relatives**: download `Postapad-<version>-linux-amd64.deb` and install it with your software
   center or `sudo apt install ./Postapad-<version>-linux-amd64.deb`. Postapad appears in the app menu.
+- **Fedora, RHEL and relatives**: download `Postapad-<version>-linux-x86_64.rpm` and install it with
+  `sudo dnf install ./Postapad-<version>-linux-x86_64.rpm`.
 - **Other distributions**: download `Postapad-<version>-linux-x86_64.AppImage`, make it executable
   (`chmod +x Postapad-*.AppImage`) and run it. On Ubuntu 24.04 and later the AppImage may not start because of
   AppArmor's sandbox rules; use the `.deb` there.
@@ -76,7 +78,7 @@ The log file (`logs/main.log` in the app data folder) contains no note text, tit
 ## Open with
 
 On Windows, right-click a `.md` file in Explorer, choose **Open with** and pick Postapad (Windows asks once whether to
-make it the default). On Linux, the `.deb` and AppImage register Postapad for Markdown files, so it shows up under
+make it the default). On Linux, the `.deb`, `.rpm` and AppImage register Postapad for Markdown files, so it shows up under
 **Open With** in your file manager. Opening files from Finder is not supported on macOS yet. A file inside your vault opens that note. A file from anywhere else is offered as a new note in your
 vault; the original file is never changed.
 
@@ -84,7 +86,7 @@ vault; the original file is never changed.
 
 The installer updates the app itself. When a new version is out, download the new installer for your computer from the
 Releases page and install it the same way (on macOS, replace the app in Applications; on Linux, install the new
-`.deb` or swap the AppImage file); it keeps your notes and settings. The app only looks for updates when you
+`.deb` or `.rpm`, or swap the AppImage file); it keeps your notes and settings. The app only looks for updates when you
 ask it to (Help menu) or when you turn that on in Settings.
 
 ## App content updates
@@ -107,7 +109,7 @@ If the new content does not start, Postapad goes back to the previous version by
 
 - **Windows**: uninstall Postapad from **Settings > Apps**.
 - **macOS**: move Postapad from Applications to the Trash.
-- **Linux**: `sudo apt remove postapad` for the `.deb`, or delete the AppImage file.
+- **Linux**: `sudo apt remove postapad` for the `.deb`, `sudo dnf remove postapad` for the `.rpm`, or delete the AppImage file.
 
 This removes the program only: your vault folder and the app data folder (see [What is stored where](#what-is-stored-where))
 are kept, so installing again picks up where you left off. Delete those folders yourself if you want everything gone.
