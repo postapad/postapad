@@ -19,10 +19,16 @@ const KEY = "sk-live-abcdefghijklmnop";
 const BASE = "https://api.example.com/v1";
 const ORIGIN = "https://api.example.com";
 
+/** A new page in window `owner` (its boot message), then its start-up declaration. */
+function load(proxy: AiProxy, owner: number, origins: unknown) {
+  proxy.pageStarted(owner);
+  return proxy.declare(owner, origins);
+}
+
 /** Declares the provider origin for the owners the tests use and registers the base for each. */
 function admit(proxy: AiProxy, id = "p", owners = [1, 2, 3]) {
   for (const o of owners) {
-    proxy.declare(o, [ORIGIN]);
+    load(proxy, o, [ORIGIN]);
     expect(proxy.configure(o, id, BASE)).toBe("ok");
   }
 }
@@ -259,10 +265,12 @@ describe("proxy", () => {
 
   it("configure applies the endpoint rules, then the window's declaration", () => {
     const { proxy } = rig(okFetch);
+    // Plain http to an internet name is refused: every name that DNS could rebind to a private address is reached
+    // over https only, where the certificate check fails for any other host (DNS rebinding).
     expect(proxy.configure(1, "p", "http://api.example.com")).toBe("endpoint");
     expect(proxy.configure(1, "p", "https://u:p@api.example.com")).toBe("endpoint");
     expect(proxy.configure(1, "p", "http://192.168.1.5:11434/v1")).toBe("not-admitted");
-    proxy.declare(9, ["http://192.168.1.5:11434"]);
+    load(proxy, 9, ["http://192.168.1.5:11434"]);
     expect(proxy.configure(9, "p", "http://192.168.1.5:11434/v1")).toBe("ok");
   });
 });
@@ -277,7 +285,7 @@ describe("origin declaration", () => {
       emit: (_o, e) => events.push(e),
     });
     expect(proxy.configure(1, "p", BASE)).toBe("not-admitted");
-    expect(proxy.declare(2, [])).toBe("ok");
+    expect(load(proxy, 2, [])).toBe("ok");
     expect(proxy.configure(2, "p", BASE)).toBe("not-admitted");
     proxy.request(1, req());
     proxy.request(2, req());
@@ -292,7 +300,7 @@ describe("origin declaration", () => {
       keys: { read: () => null },
       emit: () => undefined,
     });
-    expect(proxy.declare(1, [ORIGIN])).toBe("ok");
+    expect(load(proxy, 1, [ORIGIN])).toBe("ok");
     expect(proxy.declare(1, ["https://evil.example.net"])).toBe("already-declared");
     expect(proxy.configure(1, "p", "https://evil.example.net/v1")).toBe("not-admitted");
     for (const bad of [
@@ -303,8 +311,7 @@ describe("origin declaration", () => {
       ["HTTPS://API.EXAMPLE.COM"],
       Array.from({ length: 22 }, (_v, i) => `https://h${String(i)}.example.com`),
     ]) {
-      proxy.forgetOwner(2);
-      expect(proxy.declare(2, bad), JSON.stringify(bad)).toBe("invalid");
+      expect(load(proxy, 2, bad), JSON.stringify(bad)).toBe("invalid");
       expect(proxy.declare(2, [ORIGIN])).toBe("already-declared");
       expect(proxy.configure(2, "p", BASE)).toBe("not-admitted");
     }
@@ -312,7 +319,7 @@ describe("origin declaration", () => {
 
   it("scopes are per window: another window re-pointing a provider changes nothing here", async () => {
     const { proxy, events, fetchSpy } = rig(okFetch);
-    proxy.declare(8, ["https://other.example.org"]);
+    load(proxy, 8, ["https://other.example.org"]);
     expect(proxy.configure(8, "p", "https://other.example.org/v1")).toBe("ok");
     expect(proxy.originOf(1, "p")).toBe(ORIGIN);
     expect(proxy.originOf(8, "p")).toBe("https://other.example.org");
@@ -322,7 +329,7 @@ describe("origin declaration", () => {
     expect(events.at(-1)!.ev).toMatchObject({ t: "end" });
   });
 
-  it("a new page starts undeclared: forgetOwner drops the declaration and aborts requests", () => {
+  it("a new page (its boot message) drops the old declaration and requests and may declare once", () => {
     const hang: AiFetch = () => new Promise(() => undefined);
     const { proxy } = rig(hang);
     proxy.request(1, req());
@@ -330,9 +337,24 @@ describe("origin declaration", () => {
     proxy.closeOwner(1);
     expect(proxy.inFlight()).toBe(0);
     expect(proxy.originOf(1, "p")).toBe(ORIGIN); // navigation started: the page may still be the same
-    proxy.forgetOwner(1);
+    proxy.request(1, req({ id: 2 }));
+    proxy.pageStarted(1);
+    expect(proxy.inFlight()).toBe(0);
     expect(proxy.originOf(1, "p")).toBeNull();
     expect(proxy.declare(1, ["https://other.example.org"])).toBe("ok");
+    expect(proxy.declare(1, [ORIGIN])).toBe("already-declared");
+  });
+
+  it("refuses a declaration before the page's boot message and after forgetOwner", () => {
+    const { proxy } = rig(okFetch);
+    expect(proxy.declare(5, [ORIGIN])).toBe("not-started");
+    expect(proxy.configure(5, "p", BASE)).toBe("not-admitted");
+    proxy.forgetOwner(1); // the renderer or window is gone
+    expect(proxy.originOf(1, "p")).toBeNull();
+    expect(proxy.declare(1, [ORIGIN])).toBe("not-started");
+    proxy.pageStarted(2);
+    proxy.forgetOwner(2); // gone between the boot message and the declaration
+    expect(proxy.declare(2, [ORIGIN])).toBe("not-started");
   });
 });
 
@@ -398,7 +420,7 @@ describe("web search endpoint scope", () => {
       { length: AI_LIMITS.providers },
       (_, i) => `https://h${i}.example.net`,
     );
-    expect(proxy.declare(7, [...origins.slice(1), ORIGIN, SEARCH])).toBe("ok");
+    expect(load(proxy, 7, [...origins.slice(1), ORIGIN, SEARCH])).toBe("ok");
     expect(proxy.configure(7, WEB_SEARCH_PROVIDER_ID, SEARCH)).toBe("ok");
     proxy.request(7, get(1, `${SEARCH}/search?q=a%20b&format=json`));
     proxy.request(7, get(2, "https://evil.example.net/search?q=a"));
@@ -416,7 +438,7 @@ describe("web search endpoint scope", () => {
       { length: AI_LIMITS.providers + 1 },
       (_, i) => `https://h${i}.example.net`,
     );
-    expect(proxy.declare(42, origins)).toBe("ok");
+    expect(load(proxy, 42, origins)).toBe("ok");
     for (let i = 0; i < AI_LIMITS.providers; i++)
       expect(proxy.configure(42, `p${i}`, origins[i]!)).toBe("ok");
     const extra = origins[AI_LIMITS.providers]!;

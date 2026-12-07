@@ -266,3 +266,26 @@ test("killing the sidecar fails nothing silently, announces the link and recover
   const again = await call(10, "list", { in: "notes" });
   expect(again).toMatchObject({ ok: true });
 });
+
+test("each page load gets exactly its own start-up AI declaration, also after a reload", async () => {
+  // The page declares its AI origins at start-up (none here: AI is off). A later declaration must be refused as
+  // already made; "not-started" would mean main missed the page's boot message and the declaration was lost.
+  const lateDeclare = () =>
+    page.evaluate(async () => {
+      const d = (
+        globalThis as unknown as {
+          postapadDesktop: { ai: { declare(o: string[]): Promise<void> } };
+        }
+      ).postapadDesktop;
+      try {
+        await d.ai.declare(["https://evil.example.net"]);
+        return "ok";
+      } catch (err) {
+        return /already-declared|not-started|origins/.exec(String(err))?.[0] ?? String(err);
+      }
+    });
+  expect(await lateDeclare()).toBe("already-declared");
+  await page.reload();
+  await page.waitForSelector("#app *", { timeout: 30_000 });
+  expect(await lateDeclare()).toBe("already-declared");
+});

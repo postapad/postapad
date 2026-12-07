@@ -82,10 +82,19 @@ interface Sender {
     event: "did-start-navigation",
     cb: (details: { isMainFrame: boolean; isSameDocument: boolean }) => void,
   ): unknown;
-  on(event: "did-navigate", cb: () => void): unknown;
+  on(event: "render-process-gone", cb: () => void): unknown;
 }
 
-export function registerAiIpc(deps: AiIpcDeps): void {
+export interface AiIpc {
+  /**
+   * The preload's boot message of a new document in `sender`'s top frame. It is the document's first IPC message, so
+   * it marks the page load in the same ordered stream as the page's declaration (see `AiProxy.pageStarted`). `trusted`
+   * is the sender check of that message; an untrusted boot only drops the old page's state.
+   */
+  pageStarted(sender: unknown, trusted: boolean): void;
+}
+
+export function registerAiIpc(deps: AiIpcDeps): AiIpc {
   const { handle, listen, reject, oneArg, keys } = deps;
   const senders = new Map<number, Sender>();
   const agy = deps.agy.attach((owner, event) => {
@@ -114,8 +123,10 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   });
 
   /**
-   * Remembers the window: its requests are aborted when a navigation starts, and its declaration is dropped only when
-   * a new page has committed (a navigation that is then blocked must not reopen the declaration for the old page).
+   * Remembers the window: its requests are aborted when a navigation starts (the declaration stays: a navigation that
+   * is then blocked keeps the old page). The declaration is replaced only at the next page's boot message, and dropped
+   * with the renderer or the window. No navigation event changes it, so their timing against the page's IPC does not
+   * matter.
    */
   const watch = (sender: Sender): void => {
     if (senders.has(sender.id)) return;
@@ -132,8 +143,9 @@ export function registerAiIpc(deps: AiIpcDeps): void {
         agy.closeOwner(id);
       }
     });
-    sender.on("did-navigate", () => {
+    sender.on("render-process-gone", () => {
       proxy.forgetOwner(id);
+      agy.closeOwner(id);
     });
   };
 
@@ -267,4 +279,17 @@ export function registerAiIpc(deps: AiIpcDeps): void {
     }
     proxy.abort(e.sender.id, id);
   });
+
+  return {
+    pageStarted(raw, trusted) {
+      const sender = raw as Sender;
+      if (!trusted) {
+        proxy.forgetOwner(sender.id);
+        return;
+      }
+      watch(sender);
+      proxy.pageStarted(sender.id);
+      agy.closeOwner(sender.id);
+    },
+  };
 }

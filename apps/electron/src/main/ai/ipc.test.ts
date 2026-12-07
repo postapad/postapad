@@ -62,7 +62,7 @@ function setup() {
   const reject = (channel: string, rule: string): never => {
     throw new Error(`invalid-argument:${rule}:${channel}`);
   };
-  registerAiIpc({
+  const ai = registerAiIpc({
     handle: (c, fn) => void invoke.set(c, fn as Fn),
     listen: (c, fn) => void send.set(c, fn as Fn),
     reject,
@@ -83,21 +83,29 @@ function setup() {
     },
     log: { error: () => undefined },
   });
-  const navigatedCbs = new Map<number, () => void>();
+  /** Window events main listens to, by `<window>:<event>`. */
+  const windowCbs = new Map<string, (details?: unknown) => void>();
   const ev = (win: number) => ({
     sender: {
       id: win,
       send: (channel: string, payload: unknown) => sent.push({ win, channel, payload }),
       once: (_n: string, cb: () => void) => destroyedCbs.set(win, cb),
-      on: (n: string, cb: () => void) => {
-        if (n === "did-navigate") navigatedCbs.set(win, cb);
-      },
+      on: (n: string, cb: (details?: unknown) => void) => void windowCbs.set(`${win}:${n}`, cb),
     },
   });
-  /** What the page does at startup: declares the origins it may reach. */
-  const declare = (win: number, origins: string[] = ["https://api.example.com"]) =>
-    invoke.get(CHANNELS.aiDeclare)!(ev(win), origins);
-  return { invoke, send, sent, ev, destroyedCbs, navigatedCbs, declare, store, fetched };
+  /** A window event as Electron would emit it; nothing happens when main does not listen to it. */
+  const fire = (win: number, name: string, details?: unknown) =>
+    windowCbs.get(`${win}:${name}`)?.(details);
+  /** The preload's boot message of a new document in the window (always its first IPC message). */
+  const boot = (win: number, trusted = true) => ai.pageStarted(ev(win).sender, trusted);
+  const booted = new Set<number>();
+  /** What the page does at startup: declares the origins it may reach (after its boot message, once per window). */
+  const declare = (win: number, origins: string[] = ["https://api.example.com"]) => {
+    if (!booted.has(win)) boot(win);
+    booted.add(win);
+    return invoke.get(CHANNELS.aiDeclare)!(ev(win), origins);
+  };
+  return { invoke, send, sent, ev, destroyedCbs, fire, boot, declare, store, fetched };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -227,7 +235,7 @@ describe("AI IPC", () => {
     expect(s.sent.every((m) => (m.payload as { t: string }).t === "error")).toBe(true);
   });
 
-  it("a later script cannot widen the declaration; a new page (did-navigate) declares again", async () => {
+  it("a later script cannot widen the declaration; a new page (its boot message) declares again", async () => {
     const s = setup();
     await s.declare(1);
     expect(() => s.declare(1, ["https://evil.example.net"])).toThrow(
@@ -235,10 +243,78 @@ describe("AI IPC", () => {
     );
     const configure = s.invoke.get(CHANNELS.aiConfigure)!;
     expect(() => configure(s.ev(1), "p", "https://evil.example.net/v1")).toThrow("not-admitted");
-    // A navigation that commits a new page drops the old declaration.
-    s.navigatedCbs.get(1)!();
+    // The next document's preload sends its boot message before any page script: the old declaration is gone.
+    s.boot(1);
+    expect(() => configure(s.ev(1), "p", "https://api.example.com/v1")).toThrow("not-admitted");
     await s.declare(1, ["https://evil.example.net"]);
     expect(configure(s.ev(1), "p", "https://evil.example.net/v1")).toBeUndefined();
+  });
+
+  it("navigation events never change the declaration, in either order against the new page's first messages", () => {
+    // Electron may report the commit (did-navigate) before or after the new page's boot message and declaration:
+    // both orders must leave the new page with exactly its own start-up declaration, so nothing depends on timing.
+    const MAIN = { isMainFrame: true, isSameDocument: false };
+    const orders: string[][] = [
+      ["start-nav", "did-navigate", "boot", "declare", "late-declare"],
+      ["start-nav", "boot", "did-navigate", "declare", "late-declare"],
+      ["start-nav", "boot", "declare", "did-navigate", "late-declare"],
+    ];
+    for (const order of orders) {
+      const s = setup();
+      const configure = s.invoke.get(CHANNELS.aiConfigure)!;
+      s.boot(1);
+      s.invoke.get(CHANNELS.aiDeclare)!(s.ev(1), ["https://old.example.org"]);
+      const results: string[] = [];
+      for (const step of order) {
+        if (step === "start-nav") s.fire(1, "did-start-navigation", MAIN);
+        if (step === "did-navigate") s.fire(1, "did-navigate");
+        if (step === "boot") s.boot(1);
+        const tryDeclare = (origins: string[]) => {
+          try {
+            s.invoke.get(CHANNELS.aiDeclare)!(s.ev(1), origins);
+            results.push("ok");
+          } catch (err) {
+            results.push((err as Error).message);
+          }
+        };
+        if (step === "declare") tryDeclare(["https://api.example.com"]);
+        if (step === "late-declare") tryDeclare(["https://evil.example.net"]);
+      }
+      const label = order.join(" > ");
+      expect(results, label).toEqual([
+        "ok",
+        `invalid-argument:already-declared:${CHANNELS.aiDeclare}`,
+      ]);
+      expect(configure(s.ev(1), "p", "https://api.example.com/v1"), label).toBeUndefined();
+      for (const other of ["https://old.example.org/v1", "https://evil.example.net/v1"])
+        expect(() => configure(s.ev(1), "p", other), label).toThrow("not-admitted");
+    }
+  });
+
+  it("a navigation that starts and is then blocked keeps the old page's declaration", async () => {
+    const s = setup();
+    await s.declare(1);
+    s.fire(1, "did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    const configure = s.invoke.get(CHANNELS.aiConfigure)!;
+    expect(configure(s.ev(1), "p", "https://api.example.com/v1")).toBeUndefined();
+    expect(() => s.declare(1, ["https://evil.example.net"])).toThrow("already-declared");
+  });
+
+  it("nothing can be declared without a boot message, after a refused boot or after the renderer is gone", async () => {
+    const s = setup();
+    const declare = (win: number) => () =>
+      s.invoke.get(CHANNELS.aiDeclare)!(s.ev(win), ["https://evil.example.net"]);
+    expect(declare(1)).toThrow("invalid-argument:not-started");
+    s.boot(2, false); // a boot from a sender the IPC layer refused (not the app origin)
+    expect(declare(2)).toThrow("invalid-argument:not-started");
+    await s.declare(3);
+    s.fire(3, "render-process-gone");
+    expect(() =>
+      s.invoke.get(CHANNELS.aiConfigure)!(s.ev(3), "p", "https://api.example.com/v1"),
+    ).toThrow("not-admitted");
+    expect(declare(3)).toThrow("invalid-argument:not-started");
+    s.boot(3); // the reloaded page
+    expect(declare(3)()).toBeUndefined();
   });
 
   it("refuses malformed requests without a socket", async () => {

@@ -134,10 +134,12 @@ export function registerIpc(deps: IpcDeps): void {
     args.length === 1 ? args[0] : reject(channel, "one-argument");
 
   ipcMain.on(CHANNELS.boot, (e, ...args: unknown[]) => {
-    const reply: DesktopBoot | null =
-      trusted(e, CHANNELS.boot, true) && args.length === 0
-        ? { shellApi: SHELL_API, os: currentOs() }
-        : null;
+    const ok = trusted(e, CHANNELS.boot, true) && args.length === 0;
+    // The preload sends this once per document, before any page script: it marks the page load for the AI origin
+    // declaration (in the page's own ordered message stream, unlike the navigation events). Top frame only.
+    if (e.senderFrame !== null && e.senderFrame === e.sender.mainFrame)
+      ai.pageStarted(e.sender, ok);
+    const reply: DesktopBoot | null = ok ? { shellApi: SHELL_API, os: currentOs() } : null;
     e.returnValue = reply;
   });
 
@@ -191,7 +193,7 @@ export function registerIpc(deps: IpcDeps): void {
       if (trusted(e, channel)) fn(e, ...args);
     });
   };
-  registerAiIpc({
+  const ai = registerAiIpc({
     handle,
     listen,
     reject,

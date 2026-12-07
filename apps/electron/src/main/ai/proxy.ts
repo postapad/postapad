@@ -5,6 +5,11 @@
 // Each window (owner) first declares, once per page load, the origins it may reach (the providers configured when
 // the page started; none while AI is off). A base outside that set is refused until the page loads again, so a script
 // that runs later in the page cannot open a channel to a new host. This mirrors the web app's startup CSP lock.
+//
+// A page load is marked in band: the preload's boot message (`pageStarted`) is the first IPC message of every new
+// document and travels on the same ordered channel as the page's own calls, so "the first declaration after the
+// boot message" is the page's start-up declaration whatever the order of navigation events (did-navigate can reach
+// main after the new page's first messages). Without a boot message there is nothing to declare into.
 import {
   AI_KEY_PLACEHOLDER,
   AI_LIMITS,
@@ -73,13 +78,19 @@ export type AiFetch = (
   } | null;
 }>;
 
-export type DeclareResult = "ok" | "invalid" | "already-declared";
+export type DeclareResult = "ok" | "invalid" | "already-declared" | "not-started";
 export type ConfigureResult = "ok" | "endpoint" | "not-admitted";
 
 export interface AiProxy {
   /**
-   * Fixes the origins `owner` may reach until `forgetOwner`. Only the first call counts; a malformed list locks the
-   * owner to no origin at all (so a later call cannot replace it either).
+   * A new document started in the window (its preload's boot message): aborts the old page's requests and drops its
+   * declaration and scopes; the next `declare` is this page's one.
+   */
+  pageStarted(owner: number): void;
+  /**
+   * Fixes the origins `owner` may reach until its next page starts. Only the first call after `pageStarted` counts;
+   * a malformed list locks the owner to no origin at all (so a later call cannot replace it either). Before any
+   * `pageStarted` (or after `forgetOwner`) nothing can be declared.
    */
   declare(owner: number, origins: unknown): DeclareResult;
   /** Registers the base URL of a provider for `owner`: the endpoint rules must pass and its origin be declared. */
@@ -91,7 +102,10 @@ export interface AiProxy {
   abort(owner: number, id: number): void;
   /** The window is navigating away (or gone): aborts everything it started. Its declaration stays. */
   closeOwner(owner: number): void;
-  /** A new page committed in the window (or the window is gone): aborts its requests and drops its declaration. */
+  /**
+   * The window or its renderer is gone: aborts its requests and drops its declaration. Nothing can be declared again
+   * until a new page starts (`pageStarted`).
+   */
   forgetOwner(owner: number): void;
   inFlight(): number;
 }
@@ -212,7 +226,9 @@ function validOrigins(v: unknown): string[] | null {
 }
 
 export function createAiProxy(deps: AiProxyDeps): AiProxy {
+  /** Declared windows. A window in `started` has had its boot message and may declare once. */
   const owners = new Map<number, OwnerState>();
+  const started = new Set<number>();
   const active = new Map<string, Active>();
   const slot = (owner: number, id: number): string => `${owner}:${id}`;
 
@@ -292,8 +308,14 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
   };
 
   return {
+    pageStarted(owner) {
+      closeOwner(owner);
+      owners.delete(owner);
+      started.add(owner);
+    },
     declare(owner, origins) {
       if (owners.has(owner)) return "already-declared";
+      if (!started.delete(owner)) return "not-started";
       const list = validOrigins(origins);
       owners.set(owner, { origins: new Set(list ?? []), scopes: new Map() });
       return list === null ? "invalid" : "ok";
@@ -347,6 +369,7 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
     forgetOwner(owner) {
       closeOwner(owner);
       owners.delete(owner);
+      started.delete(owner);
     },
     inFlight: () => active.size,
   };
