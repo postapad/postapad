@@ -68,7 +68,11 @@ Prefer a small local utility over a new package. Every new runtime dependency mu
 
 ## Versioning
 
-A user-visible change bumps the affected package version and adds an en + ko release note in the same commit. Re-read the current version first; merge shared JSON (release notes, i18n) as "HEAD version + my keys", never overwrite. Do not create release tags.
+Versions are bumped only when a change lands on `main`, never earlier on a branch. On a branch, put the en + ko release note in `apps/<web|electron>/release-notes.pending/<branch>.json` (`{"kind": "feature" | "fix", "en": "...", "ko": "..."}`) and leave `package.json` and `release-notes.json` versions alone.
+
+To land, one session at a time: tell the other running sessions `LANDING <component>` (wait if another one is landing), rebase on the latest `origin/main`, bump from main's current version (feature = minor, fix = patch), move the pending note into `release-notes.json` under that version and delete the pending file, run the full check suite, push it as one commit, then tell the others `LANDED <component> <version> <sha>`. If the branch already bumped a version, drop that bump on rebase and do it again this way.
+
+Merge shared JSON (release notes, i18n) as "HEAD version + my keys", never overwrite. Do not create release tags.
 
 ## Git and parallel work
 
@@ -76,5 +80,5 @@ A user-visible change bumps the affected package version and adds an en + ko rel
 - Stage only your own files by path. Never `git add -A` or `git add .`.
 - Small, focused commits; English messages.
 - Never force-push or rewrite pushed history. Push only when checks pass.
-- Windows: a worktree's `node_modules` may be a junction. Remove the junction first before `git worktree remove`; `--force` can follow it and delete the main tree's files.
+- Windows: a worktree's `node_modules` entries are usually junctions into the main checkout. Remove a worktree only with `node scripts/worktree-remove.mjs <path> [--force]`: it removes every link first (the link, not its target), checks none is left, then runs `git worktree remove`. Never run `git worktree remove --force`, PowerShell `Remove-Item -Recurse` or another recursive delete on a worktree that still has junctions; they can follow a junction and delete the main tree's files.
 - Playwright: use a dedicated port per worktree; a reused preview server may belong to another agent.

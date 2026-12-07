@@ -888,7 +888,7 @@
   "links.duplicatesEmpty": "제목이 같은 노트가 없습니다.",
   "links.includeArchived": "보관된 노트 포함",
   "links.linkedFrom": "노트 {n}개",
-  "links.orphans": "고아 노트",
+  "links.orphans": "연결이 없는 노트",
   "links.orphansEmpty": "모든 노트에 연결된 링크가 있습니다.",
   "links.reading": "노트를 아직 읽는 중이라 목록이 완전하지 않을 수 있습니다.",
   "links.wanted": "없는 노트",
