@@ -1,7 +1,7 @@
 // The boundary between the IPC layer and the storage sidecar: vault choice and the recent list live here (paths
 // never leave main), and one `SidecarHost` per open vault serves the windows. No Electron import: the native
 // parts (dialogs, Explorer, window reload) come in through `BoundaryPorts`, which keeps this unit-testable.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BackendRequest, BackendSession, VaultRef } from "@postapad/core";
 import type { Logger } from "./log";
@@ -12,6 +12,8 @@ import {
   type FolderProblem,
   type ForbiddenContext,
 } from "./vault/folder-check";
+import { folderPrompt, type FolderPrompt, type PromptLang } from "./vault/folder-prompt";
+import { isPlainKnownVault, readFolderState } from "./vault/folder-state";
 import { VaultStore, forgetEntry, newVaultId, touchEntry, type VaultEntry } from "./vault/store";
 
 export interface BackendBoundary {
@@ -27,9 +29,11 @@ export interface BackendBoundary {
   vault: {
     current(): Promise<VaultRef | null>;
     recent(): Promise<VaultRef[]>;
+    /** Every opening below asks first (`BoundaryPorts.confirm`); null means the user said no. */
     choose(windowId: number): Promise<VaultRef | null>;
-    openDefault(): Promise<VaultRef>;
-    open(vaultId: string): Promise<VaultRef>;
+    /** `windowId`: the window that asked, which the question is shown over (the main window when omitted). */
+    openDefault(windowId?: number): Promise<VaultRef | null>;
+    open(vaultId: string, windowId?: number): Promise<VaultRef | null>;
     forget(vaultId: string): Promise<void>;
     reveal(noteId: string | undefined): Promise<void>;
   };
@@ -56,6 +60,11 @@ export interface BoundaryPorts {
   frame(windowId: number, frame: unknown): void;
   chooseFolder(windowId: number): Promise<string | null>;
   showError(windowId: number | null, message: string): void;
+  /**
+   * Shows what the folder holds and asks whether to open it as a vault. Resolves true only for the `ok` button;
+   * a prompt with `ok: null` is only shown (the folder cannot be used) and resolves false.
+   */
+  confirm(windowId: number | null, prompt: FolderPrompt): Promise<boolean>;
   showItemInFolder(path: string): void;
   openPath(path: string): Promise<void>;
   /** The vault changed: every window reloads and opens its connection again. */
@@ -72,6 +81,8 @@ export interface BoundaryDeps {
   vaultsFile: string;
   documentsDir: string;
   forbidden: ForbiddenContext;
+  /** Language of the native "open this folder?" questions, read each time one is shown. */
+  lang?: () => PromptLang;
   now?: () => number;
   makeHost?: (
     opts: HostOptions,
@@ -99,6 +110,17 @@ const START_TEXT: Record<FatalReason | "failed" | "timeout", string> = {
 };
 
 const SHUTDOWN_WAIT_MS = 8000;
+
+/** The id in `<path>/.postapad/vault.json` (written by the storage engine on its first open), or null. */
+function vaultIdAt(path: string): string | null {
+  try {
+    const v: unknown = JSON.parse(readFileSync(join(path, ".postapad", "vault.json"), "utf8"));
+    const id = typeof v === "object" && v !== null ? (v as Record<string, unknown>).id : null;
+    return typeof id === "string" && /^[0-9A-HJKMNP-TV-Z]{26}$/i.test(id) ? id.toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
 
 class StartFailure extends Error {}
 
@@ -185,7 +207,7 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
         throw new Error("vault-open-failed");
       }
       const name = basename(path) || path;
-      const t = touchEntry(store.all(), path, name, now(), newVaultId, win);
+      const t = touchEntry(store.all(), path, name, now(), newVaultId, win, vaultIdAt(path));
       store.set(t.list);
       current = t.entry;
       log.info("vault-opened", {});
@@ -196,6 +218,27 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
 
   const samePath = (a: string, b: string): boolean =>
     win ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+  /** True when `path` is the vault that is open and serving now (opening it again changes nothing). */
+  const isOpen = (path: string): boolean =>
+    current !== null && host?.running === true && samePath(current.path, path);
+
+  /**
+   * Looks at the folder and asks the user before it becomes the vault, in every case: a missing or empty folder
+   * (a new vault), a folder with other files, a vault from elsewhere, a vault used here before, and the warnings
+   * that can come with each (inside another vault, vaults inside it, a code project, a copy, a newer version).
+   */
+  const askToOpen = async (
+    windowId: number | null,
+    path: string,
+    create: boolean,
+  ): Promise<boolean> => {
+    const state = await readFolderState(path, store.all(), win);
+    const prompt = folderPrompt(state, path, create, deps.lang?.() ?? "en");
+    const yes = await ports.confirm(windowId, prompt);
+    log.info("vault-folder-asked", { kind: state.kind, marker: state.marker, yes });
+    return yes && prompt.ok !== null;
+  };
 
   return {
     open: async (windowId) => {
@@ -238,19 +281,23 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
           ports.showError(windowId, PROBLEM_TEXT[problem]);
           return null;
         }
-        try {
-          readdirSync(path);
-        } catch {
-          ports.showError(windowId, "This folder cannot be read.");
-          return null;
-        }
+        if (current && isOpen(path)) return refOf(current);
+        if (!(await askToOpen(windowId, path, false))) return null;
         return switchTo(path, false, windowId);
       },
-      openDefault: () => switchTo(join(deps.documentsDir, "Postapad"), true, null),
-      open: (vaultId) => {
+      openDefault: async (windowId) => {
+        // On a case-insensitive disk an unrelated "postapad" folder is this folder too: it is checked like any.
+        const path = join(deps.documentsDir, "Postapad");
+        if (current && isOpen(path)) return refOf(current);
+        if (!(await askToOpen(windowId ?? null, path, true))) return null;
+        return switchTo(path, true, windowId ?? null);
+      },
+      open: async (vaultId, windowId) => {
         const e = store.get(vaultId);
-        if (!e) return Promise.reject(new Error("unknown-vault"));
-        return switchTo(e.path, false, null);
+        if (!e) throw new Error("unknown-vault");
+        if (current && isOpen(e.path)) return refOf(current);
+        if (!(await askToOpen(windowId ?? null, e.path, false))) return null;
+        return switchTo(e.path, false, windowId ?? null);
       },
       forget: (vaultId) => {
         store.set(forgetEntry(store.all(), vaultId));
@@ -279,6 +326,13 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
         }
         const last = [...store.all()].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)[0];
         if (!last || !existsSync(last.path)) return { state: "empty" };
+        // No dialog at start-up: anything but the same vault as last time (its data gone, another vault in its
+        // place, a copy...) goes to the chooser, where opening it asks first.
+        const state = await readFolderState(last.path, store.all(), win);
+        if (!isPlainKnownVault(state)) {
+          log.info("vault-startup-changed", { kind: state.kind, marker: state.marker });
+          return { state: "empty" };
+        }
         await switchTo(last.path, false, null, true);
         return { state: "opened" };
       } catch (e) {

@@ -174,9 +174,10 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly vault: {
     current(): Promise<VaultRef | null>;
     recent(): Promise<VaultRef[]>;
+    /** Each opening asks the user first (in the shell); null means they declined or the folder cannot be used. */
     choose(): Promise<VaultRef | null>;
-    openDefault(): Promise<VaultRef>;
-    open(vaultId: string): Promise<VaultRef>;
+    openDefault(): Promise<VaultRef | null>;
+    open(vaultId: string): Promise<VaultRef | null>;
     forget(vaultId: string): Promise<void>;
     reveal(noteId?: string): Promise<void>;
     onChanged(cb: (vault: VaultRef | null) => void): Unsubscribe;

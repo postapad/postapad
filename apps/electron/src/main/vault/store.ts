@@ -7,6 +7,8 @@ export interface VaultEntry {
   path: string;
   name: string;
   lastOpenedAt: number;
+  /** The id in the vault's `.postapad/vault.json` when it was last opened (tells a moved vault or a copy). */
+  vaultId?: string;
 }
 
 const MAX_ENTRIES = 20;
@@ -35,7 +37,15 @@ export function sanitizeEntries(raw: unknown): VaultEntry[] {
       continue;
     }
     ids.add(o.id);
-    out.push({ id: o.id, path: o.path, name: o.name.slice(0, 255), lastOpenedAt: o.lastOpenedAt });
+    const entry: VaultEntry = {
+      id: o.id,
+      path: o.path,
+      name: o.name.slice(0, 255),
+      lastOpenedAt: o.lastOpenedAt,
+    };
+    if (typeof o.vaultId === "string" && /^[0-9A-Z]{26}$/.test(o.vaultId))
+      entry.vaultId = o.vaultId;
+    out.push(entry);
   }
   return out.slice(0, MAX_ENTRIES);
 }
@@ -51,6 +61,7 @@ export function touchEntry(
   now: number,
   makeId: () => string,
   caseInsensitive: boolean,
+  vaultId: string | null = null,
 ): { list: VaultEntry[]; entry: VaultEntry } {
   const known = list.find((e) => samePath(e.path, path, caseInsensitive));
   const entry: VaultEntry = {
@@ -59,6 +70,7 @@ export function touchEntry(
     name,
     lastOpenedAt: now,
   };
+  if (vaultId !== null) entry.vaultId = vaultId;
   const rest = list.filter((e) => e !== known);
   return { list: [entry, ...rest].slice(0, MAX_ENTRIES), entry };
 }

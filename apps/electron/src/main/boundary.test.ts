@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { VaultRef } from "@postapad/core";
 import { createBoundary, type BackendBoundary } from "./boundary";
 import { SidecarHost } from "./sidecar/host";
+import type { FolderPrompt } from "./vault/folder-prompt";
 
 const fake = join(dirname(fileURLToPath(import.meta.url)), "sidecar", "fake-sidecar.mjs");
 const dirs: string[] = [];
@@ -24,13 +25,25 @@ afterEach(() => {
 function rig(
   envs: Record<string, string>[],
   handshakeMs = 10_000,
+  vaultsFile?: string,
 ): {
   boundary: BackendBoundary;
   changed: (VaultRef | null)[];
   errors: string[];
   shown: string[];
   opened: string[];
+  /** Every "open this folder?" question, in order. */
+  asked: FolderPrompt[];
+  /** Answers for the next questions (true = the ok button); an empty queue answers true. */
+  answers: boolean[];
+  /** What the folder picker returns next. */
+  pick: { path: string | null };
+  /** The documents folder (the default vault is `Postapad` inside it). */
+  documents: string;
 } {
+  const asked: FolderPrompt[] = [];
+  const answers: boolean[] = [];
+  const pick: { path: string | null } = { path: null };
   const changed: (VaultRef | null)[] = [];
   const errors: string[] = [];
   const shown: string[] = [];
@@ -40,7 +53,11 @@ function rig(
   const boundary = createBoundary({
     ports: {
       frame: () => undefined,
-      chooseFolder: () => Promise.resolve(null),
+      chooseFolder: () => Promise.resolve(pick.path),
+      confirm: (_w, prompt) => {
+        asked.push(prompt);
+        return Promise.resolve(prompt.ok !== null && (answers.shift() ?? true));
+      },
       showError: (_w, m) => errors.push(m),
       showItemInFolder: (p) => {
         shown.push(p);
@@ -55,7 +72,7 @@ function rig(
     },
     log: { setVault: () => undefined, info: () => undefined, error: () => undefined } as never,
     host: { bin: "unused", env: { ...process.env }, handshakeMs },
-    vaultsFile: join(base, "vaults.json"),
+    vaultsFile: vaultsFile ?? join(base, "vaults.json"),
     documentsDir: base,
     forbidden: {
       platform: process.platform,
@@ -83,7 +100,7 @@ function rig(
       );
     },
   });
-  return { boundary, changed, errors, shown, opened };
+  return { boundary, changed, errors, shown, opened, asked, answers, pick, documents: base };
 }
 
 describe("boundary start-up and vault switches", () => {
@@ -168,5 +185,125 @@ describe("revealing a note or the vault in the file manager", () => {
     await r.boundary.vault.reveal(ULID);
     expect(r.shown).toEqual([]);
     expect(r.opened).toEqual([]);
+  });
+});
+
+/** Makes `dir` look like a vault the storage engine has opened (the fake engine writes nothing). */
+function markVault(dir: string, id = "01ARZ3NDEKTSV4RRFFQ69G5FAV"): void {
+  mkdirSync(join(dir, ".postapad"), { recursive: true });
+  writeFileSync(join(dir, ".postapad", "vault.json"), JSON.stringify({ postapadVault: 1, id }));
+}
+
+describe("asking before a folder becomes the vault", () => {
+  it("asks about a folder with other files and opens nothing when the answer is no", async () => {
+    const r = rig([{}]);
+    const folder = tmp();
+    writeFileSync(join(folder, "package.json"), "{}");
+    writeFileSync(join(folder, "README.md"), "# x");
+    r.pick.path = folder;
+    r.answers.push(false);
+    expect(await r.boundary.vault.choose(1)).toBeNull();
+    expect(r.asked).toHaveLength(1);
+    expect(r.asked[0]).toMatchObject({
+      type: "warning",
+      defaultCancel: true,
+      ok: "Use this folder anyway",
+    });
+    expect(r.asked[0]?.detail).toContain(folder);
+    expect(r.asked[0]?.detail).toContain("package.json");
+    expect(r.changed).toEqual([]);
+    expect(await r.boundary.vault.current()).toBeNull();
+    r.pick.path = folder;
+    expect(await r.boundary.vault.choose(1)).toMatchObject({ available: true });
+    await r.boundary.shutdown();
+  });
+
+  it("asks before the default folder is used, also when another folder already has its name", async () => {
+    const r = rig([{}, {}]);
+    const def = join(r.documents, "Postapad");
+    r.answers.push(false);
+    expect(await r.boundary.vault.openDefault()).toBeNull();
+    expect(r.asked[0]).toMatchObject({ message: "Create a new vault here?", ok: "Create vault" });
+    mkdirSync(def);
+    writeFileSync(join(def, "notes.txt"), "x");
+    r.answers.push(false);
+    expect(await r.boundary.vault.openDefault()).toBeNull();
+    expect(r.asked[1]?.message).toContain("not empty");
+    expect(r.changed).toEqual([]);
+    await r.boundary.shutdown();
+  });
+
+  it("asks before a recent vault opens, and says what changed since", async () => {
+    const r = rig([{}, {}, {}]);
+    const a = tmp();
+    const b = tmp();
+    markVault(a);
+    expect(await r.boundary.startup(a)).toEqual({ state: "opened" });
+    expect(await r.boundary.startup(b)).toEqual({ state: "opened" });
+    const [, recentA] = await r.boundary.vault.recent();
+    r.answers.push(false);
+    expect(await r.boundary.vault.open(recentA?.id ?? "")).toBeNull();
+    expect(r.asked[0]).toMatchObject({
+      message: "Open the vault you used before?",
+      type: "question",
+    });
+    rmSync(join(a, ".postapad"), { recursive: true });
+    writeFileSync(join(a, "x.md"), "x");
+    r.answers.push(false);
+    expect(await r.boundary.vault.open(recentA?.id ?? "")).toBeNull();
+    expect(r.asked[1]?.detail).toContain("vault data (.postapad) is gone");
+    await r.boundary.shutdown();
+  });
+
+  it("re-opens the last vault at start-up only when it is still the same vault", async () => {
+    const vault = tmp();
+    const list = join(tmp(), "vaults.json");
+    markVault(vault);
+    const first = rig([{}], 10_000, list);
+    expect(await first.boundary.startup(vault)).toEqual({ state: "opened" });
+    await first.boundary.shutdown();
+
+    const same = rig([{}], 10_000, list);
+    expect(await same.boundary.startup(null)).toEqual({ state: "opened" });
+    await same.boundary.shutdown();
+
+    // Another vault now sits in the folder (a different id): the chooser decides, not start-up.
+    markVault(vault, "01BX5ZZKBKACTAV9WEVGEMMVRZ");
+    const replaced = rig([{}], 10_000, list);
+    expect(await replaced.boundary.startup(null)).toEqual({ state: "empty" });
+    expect(replaced.changed).toEqual([]);
+    await replaced.boundary.shutdown();
+
+    // Its vault data is gone and other files are there (the folder was reused for something else).
+    rmSync(join(vault, ".postapad"), { recursive: true });
+    writeFileSync(join(vault, "package.json"), "{}");
+    const gone = rig([{}], 10_000, list);
+    expect(await gone.boundary.startup(null)).toEqual({ state: "empty" });
+    await gone.boundary.shutdown();
+  });
+
+  it("keeps reopening a vault at start-up after it was moved and opened at its new place", async () => {
+    const list = join(tmp(), "vaults.json");
+    const from = join(tmp(), "from");
+    mkdirSync(from);
+    markVault(from);
+    const first = rig([{}], 10_000, list);
+    expect(await first.boundary.startup(from)).toEqual({ state: "opened" });
+    await first.boundary.shutdown();
+
+    const to = join(tmp(), "to");
+    mkdirSync(to);
+    markVault(to);
+    rmSync(from, { recursive: true });
+    const moved = rig([{}], 10_000, list);
+    moved.pick.path = to;
+    expect(await moved.boundary.vault.choose(1)).toMatchObject({ name: "to" });
+    expect(moved.asked[0]?.detail).not.toContain("another location");
+    await moved.boundary.shutdown();
+
+    const later = rig([{}], 10_000, list);
+    expect(await later.boundary.startup(null)).toEqual({ state: "opened" });
+    expect(await later.boundary.vault.current()).toMatchObject({ name: "to" });
+    await later.boundary.shutdown();
   });
 });

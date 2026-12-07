@@ -111,6 +111,8 @@ function start(): void {
     vaultsFile: join(userData, "vaults.json"),
     documentsDir: app.getPath("documents"),
     forbidden: forbiddenContext(userData),
+    // Read when a question is shown (the locale is known only after `ready`).
+    lang: () => (app.getLocale().toLowerCase().startsWith("ko") ? "ko" : "en"),
     host: {
       bin: binary,
       cwd: app.isPackaged ? process.resourcesPath : dirname(binary),
@@ -138,6 +140,25 @@ function start(): void {
         const parent = parentOf(windowId);
         const options = { type: "error" as const, message, buttons: ["OK"] };
         void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
+      },
+      confirm: async (windowId, prompt) => {
+        const parent = parentOf(windowId);
+        const buttons = prompt.ok === null ? [prompt.cancel] : [prompt.ok, prompt.cancel];
+        const cancelId = buttons.length - 1;
+        const options = {
+          type: prompt.type,
+          title: "Postapad",
+          message: prompt.message,
+          detail: prompt.detail,
+          buttons,
+          cancelId,
+          defaultId: prompt.defaultCancel ? cancelId : 0,
+          noLink: true,
+        };
+        const res = parent
+          ? await dialog.showMessageBox(parent, options)
+          : await dialog.showMessageBox(options);
+        return prompt.ok !== null && res.response === 0;
       },
       showItemInFolder: (path) => {
         shell.showItemInFolder(path);

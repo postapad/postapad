@@ -147,13 +147,15 @@ export function registerIpc(deps: IpcDeps): void {
     noArgs(CHANNELS.vaultChoose, a);
     return boundary.vault.choose(e.sender.id);
   });
-  handle(CHANNELS.vaultDefault, (_e, ...a) => {
+  handle(CHANNELS.vaultDefault, (e, ...a) => {
     noArgs(CHANNELS.vaultDefault, a);
-    return boundary.vault.openDefault();
+    return boundary.vault.openDefault(e.sender.id);
   });
-  handle(CHANNELS.vaultOpen, (_e, ...a) => {
+  handle(CHANNELS.vaultOpen, (e, ...a) => {
     const v = validateVaultId(oneArg(CHANNELS.vaultOpen, a));
-    return v === null ? reject(CHANNELS.vaultOpen, "vault-id") : boundary.vault.open(v);
+    return v === null
+      ? reject(CHANNELS.vaultOpen, "vault-id")
+      : boundary.vault.open(v, e.sender.id);
   });
   handle(CHANNELS.vaultForget, (_e, ...a) => {
     const v = validateVaultId(oneArg(CHANNELS.vaultForget, a));
