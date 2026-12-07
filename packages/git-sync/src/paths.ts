@@ -2,7 +2,7 @@
 
 import {
   NOTE_EXTENSION,
-  checkFolderVaultFileName,
+  isSkillFileName,
   VAULT_FILE_NAMES,
   type SkillVaultFileName,
   fileNameFor,
@@ -21,7 +21,6 @@ const TRASH_NOTES = ".postapad/trash/notes/";
 const TRASH_ATTACHMENTS = ".postapad/trash/attachments/";
 const BLOBS = ".postapad/blobs/";
 const SKILLS = ".postapad/skills/";
-const SKILL_FILE = /^[a-z0-9][a-z0-9-]{0,39}\.md$/;
 
 /**
  * `skills/<id>.md` for a repo path `.postapad/skills/<id>.md`; `null` for any other path, including a name core's
@@ -30,21 +29,14 @@ const SKILL_FILE = /^[a-z0-9][a-z0-9-]{0,39}\.md$/;
 export function skillNameOfPath(path: string): SkillVaultFileName | null {
   if (!path.startsWith(SKILLS)) return null;
   const name = `skills/${path.slice(SKILLS.length)}`;
-  if (!SKILL_FILE.test(path.slice(SKILLS.length))) return null;
-  try {
-    checkFolderVaultFileName(name);
-  } catch {
-    return null;
-  }
-  return name as SkillVaultFileName;
+  return isSkillFileName(name) ? (name as SkillVaultFileName) : null;
 }
 
 /** Repo path of a skill vault file name. */
 export const skillRepoPath = (name: SkillVaultFileName): string => `${POSTAPAD_DIR}/${name}`;
 
 /** True for a vault file name in the skills folder. */
-export const isSkillVaultName = (name: string): name is SkillVaultFileName =>
-  name.startsWith("skills/") && SKILL_FILE.test(name.slice("skills/".length));
+export const isSkillVaultName = (name: string): name is SkillVaultFileName => isSkillFileName(name);
 
 /** True when the engine never commits, pulls or deletes the path (`NEVER_COMMITTED`). */
 export function isNeverCommitted(path: string): boolean {
