@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-07",
+    "en": "Error messages from the desktop app, like a folder that can't be a vault or the storage engine stopping, now show inside the app window in the same style as the rest of Postapad instead of a Windows message box. If the window is in the background, its taskbar button flashes so you don't miss it. The question before a folder becomes your vault still uses the system dialog on purpose, so nothing inside the app can answer it for you.",
+    "ko": "폴더를 저장소로 쓸 수 없다거나 저장 엔진이 멈췄다는 등의 데스크톱 앱 오류 메시지가 이제 Windows 메시지 상자 대신 앱 창 안에, Postapad의 다른 창과 같은 모양으로 뜹니다. 창이 뒤에 있으면 작업 표시줄 단추가 깜빡여서 놓치지 않습니다. 폴더를 저장소로 쓰기 전에 묻는 질문은 일부러 시스템 대화상자를 그대로 씁니다. 앱 안의 어떤 것도 대신 답할 수 없게 하기 위해서입니다."
+  },
+  {
     "version": "0.1.1",
     "date": "2026-12-07",
     "en": "Before a folder becomes your vault, the app now tells you what is in it and asks first. An empty folder, a folder full of other files (say, a code project), a vault from another computer, or one you used before each get their own plain question, and for anything risky Cancel is the default. This also covers the default Documents\\Postapad folder, which on Windows can be an unrelated folder that only differs in capital letters. At start-up the app no longer reopens the last vault if it has changed since; you choose again instead.",

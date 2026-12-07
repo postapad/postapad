@@ -97,6 +97,13 @@ function rig() {
     updater: updater as never,
     webLayer: webLayer as never,
     filesReady: spy("filesReady", undefined),
+    dialogs: {
+      ready: (w: number) => calls.push(`dialogs.ready ${w}`),
+      answer: (w: number, id: number, index: number) => {
+        calls.push(`dialogs.answer ${w} ${id} ${index}`);
+        return true;
+      },
+    },
   });
   return { calls, errors };
 }
@@ -229,6 +236,8 @@ const MALFORMED: Record<string, unknown[][]> = {
   [CHANNELS.webPrepared]: [[], [1], ["0123456789ABCDEF"], ["0123456789abcdef", "x"]],
   [CHANNELS.webBooted]: [[], [1], ["../x"], [null, "x"]],
   [CHANNELS.webBootFailed]: [[], [1], ["../x"], [null, "x"]],
+  [CHANNELS.dialogReady]: [[1]],
+  [CHANNELS.dialogAnswer]: [[], [1], [1, "0"], ["1", 0], [1, 0.5], [1, 0, 2], [{ id: 1 }, 0]],
 };
 
 /** One well-formed call per channel, to show the refusals above are about the arguments. */
@@ -263,6 +272,8 @@ const VALID: Record<string, unknown[]> = {
   [CHANNELS.webPrepared]: ["0123456789abcdef"],
   [CHANNELS.webBooted]: [null],
   [CHANNELS.webBootFailed]: ["1.2.3+0123456789ab"],
+  [CHANNELS.dialogReady]: [],
+  [CHANNELS.dialogAnswer]: [1, 0],
 };
 
 /** Channels that are refused as `unsupported` whatever the arguments (no valid call exists yet). */

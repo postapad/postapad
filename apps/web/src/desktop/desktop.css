@@ -109,3 +109,17 @@
   font-size: 0.8em;
   user-select: text;
 }
+
+/* The desktop shell's messages (in-app instead of the OS dialog box). */
+.shell-dialog {
+  max-width: min(560px, calc(100vw - 32px));
+}
+.shell-dialog h2 {
+  overflow-wrap: anywhere;
+}
+.shell-dialog-detail p {
+  margin: 0 0 0.75em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

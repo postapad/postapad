@@ -4,7 +4,7 @@ import type { Unsubscribe } from "../storage/types";
 
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
-export const SHELL_API = 4;
+export const SHELL_API = 5;
 /**
  * Lowest SHELL_API the web build needs; written to release.json `minShell`. A shell below it gets the plain web
  * bridge. Bump only when web code stops feature-detecting a member (a downloaded web layer may run on an older
@@ -156,6 +156,36 @@ export interface DesktopWebLayer {
   onPrepare(cb: (token: string) => void): Unsubscribe;
 }
 
+/**
+ * A notice from main (an error, the storage engine stopping) that the page shows as an in-app modal: plain text
+ * only, never rendered as HTML, and no paths. A question whose answer grants something (opening a folder as the
+ * vault) is never sent to the page; main asks it with an OS dialog.
+ */
+export interface ShellQuestion {
+  readonly id: number;
+  readonly type: "info" | "question" | "warning" | "error";
+  readonly message: string;
+  /** Paragraphs apart by a blank line; single line breaks are kept. */
+  readonly detail: string;
+  /** Button labels; the answer is the index of the one pressed. */
+  readonly buttons: readonly string[];
+  /** The button Enter presses (it has the focus when the dialog opens). */
+  readonly defaultId: number;
+  /** The answer when the dialog is closed with Escape. */
+  readonly cancelId: number;
+}
+
+/**
+ * The `dialogs` group (shells from SHELL_API 5; the web app feature-detects it). Main shows its messages in the
+ * page once the page listens; before that, and in windows without the app, it falls back to the OS dialog.
+ */
+export interface DesktopDialogs {
+  /** Subscribing tells main this page can show its messages. */
+  onAsk(cb: (question: ShellQuestion) => void): Unsubscribe;
+  /** The user pressed button `index` of question `id`. */
+  answer(id: number, index: number): void;
+}
+
 export type SaveKind = "zip" | "md" | "pdf" | "json";
 
 /** What `saveFile` sends: a bare file name (never a path), the bytes and the kind that picks the dialog filter. */
@@ -219,6 +249,8 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   };
   /** Signed web-layer updates. Optional: older shells lack it, so the web app feature-detects it. */
   readonly webLayer?: DesktopWebLayer;
+  /** Main's messages as in-app modals. Optional: older shells lack it. */
+  readonly dialogs?: DesktopDialogs;
 }
 
 /** Fixed channel names; preload and main both import this table. */
@@ -262,6 +294,10 @@ export const CHANNELS = {
   webBootFailed: "pp:web:boot-failed",
   webChanged: "pp:web:changed",
   webPrepare: "pp:web:prepare",
+  dialogAsk: "pp:dialog:ask",
+  /** The page listens for `dialogAsk`: main shows its messages there from now on. */
+  dialogReady: "pp:dialog:ready",
+  dialogAnswer: "pp:dialog:answer",
 } as const;
 
 export type DesktopChannel = (typeof CHANNELS)[keyof typeof CHANNELS];
@@ -312,4 +348,7 @@ export const CHANNEL_KINDS: {
   webBootFailed: "send",
   webChanged: "push",
   webPrepare: "push",
+  dialogAsk: "push",
+  dialogReady: "send",
+  dialogAnswer: "send",
 };

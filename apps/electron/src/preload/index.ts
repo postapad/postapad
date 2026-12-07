@@ -6,11 +6,13 @@ import {
   DESKTOP_GLOBAL,
   type BackendRequest,
   type DesktopBoot,
+  type DesktopDialogs,
   type DesktopWebLayer,
   type OpenedFile,
   type PostapadDesktop,
   type SaveFileRequest,
   type SaveKind,
+  type ShellQuestion,
   type Unsubscribe,
 } from "@postapad/core";
 
@@ -38,6 +40,15 @@ function listener<T>(channel: string): (cb: (payload: T) => void) => Unsubscribe
 
 const onFilesOpen = listener<OpenedFile[]>(CHANNELS.filesOpen);
 
+// Main's notices: listened for from the start, and kept until the page subscribes, so one that arrives
+// between a reload and the page's `onAsk` (or while no callback is registered) is not lost.
+const askCallbacks = new Set<(q: ShellQuestion) => void>();
+const heldQuestions: ShellQuestion[] = [];
+ipcRenderer.on(CHANNELS.dialogAsk, (_e: IpcRendererEvent, q: ShellQuestion) => {
+  if (askCallbacks.size === 0) heldQuestions.push(q);
+  else for (const cb of [...askCallbacks]) cb(q);
+});
+
 /** A layer id as main expects it: a string, or `null` for the embedded layer. */
 const layerId = (id: string | null): string | null => (id === null ? null : String(id));
 
@@ -61,6 +72,21 @@ const webLayer: DesktopWebLayer = {
   },
   onState: listener(CHANNELS.webChanged),
   onPrepare: listener(CHANNELS.webPrepare),
+};
+
+const dialogs: DesktopDialogs = {
+  onAsk: (cb) => {
+    if (typeof cb !== "function") throw new TypeError("callback required");
+    askCallbacks.add(cb);
+    for (const q of heldQuestions.splice(0)) cb(q);
+    ipcRenderer.send(CHANNELS.dialogReady);
+    return () => {
+      askCallbacks.delete(cb);
+    };
+  },
+  answer: (id, index) => {
+    ipcRenderer.send(CHANNELS.dialogAnswer, Number(id), Number(index));
+  },
 };
 
 const api: PostapadDesktop = {
@@ -125,10 +151,20 @@ const api: PostapadDesktop = {
     onState: listener(CHANNELS.updateState),
   },
   webLayer,
+  dialogs,
 };
 
 // Freezing the objects here freezes the copies; contextBridge hands the page a frozen proxy.
-for (const o of [api.vault, api.window, api.backend, api.files, api.update, webLayer, api]) {
+for (const o of [
+  api.vault,
+  api.window,
+  api.backend,
+  api.files,
+  api.update,
+  webLayer,
+  dialogs,
+  api,
+]) {
   Object.freeze(o);
 }
 contextBridge.exposeInMainWorld(DESKTOP_GLOBAL, api);

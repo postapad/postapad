@@ -4,6 +4,7 @@ import {
   SHELL_API,
   type BackendRequest,
   type DesktopWebLayer,
+  type ShellQuestion,
   type VaultRef,
   type WebLayerState,
 } from "@postapad/core";
@@ -26,6 +27,11 @@ export interface FakeDesktop {
   setWebState(state: WebLayerState): void;
   /** Main asks the page to flush before a layer switch (`webLayer.onPrepare`). */
   prepare(token: string): void;
+  /** Main shows a message or question in the page (`dialogs.onAsk`). */
+  ask(q: ShellQuestion): void;
+  /** How often the page said it listens (`dialogs.onAsk`) and what it answered, as `id:index`. */
+  dialogReady: number;
+  answers: string[];
 }
 
 /** The state of a shell that serves its embedded layer and has not checked. */
@@ -36,8 +42,9 @@ export const IDLE_WEB_STATE: WebLayerState = {
 
 /** `webLayer: false` stands in for a shell older than the web-layer group. */
 export function fakeDesktop(
-  opts: { current?: VaultRef | null; webLayer?: boolean } = {},
+  opts: { current?: VaultRef | null; webLayer?: boolean; dialogs?: boolean } = {},
 ): FakeDesktop {
+  const askListeners = new Set<(q: ShellQuestion) => void>();
   const listeners = new Set<(f: Frame) => void>();
   const stateListeners = new Set<(s: WebLayerState) => void>();
   const prepareListeners = new Set<(token: string) => void>();
@@ -51,6 +58,11 @@ export function fakeDesktop(
     prepare: (token) => {
       for (const l of [...prepareListeners]) l(token);
     },
+    ask: (q) => {
+      for (const l of [...askListeners]) l(q);
+    },
+    dialogReady: 0,
+    answers: [],
     requests: [],
     cancelled: [],
     closed: 0,
@@ -144,6 +156,20 @@ export function fakeDesktop(
       onState: () => () => undefined,
     },
     ...(opts.webLayer === false ? {} : { webLayer }),
+    ...(opts.dialogs === false
+      ? {}
+      : {
+          dialogs: {
+            onAsk: (cb: (q: ShellQuestion) => void) => {
+              askListeners.add(cb);
+              fake.dialogReady++;
+              return () => void askListeners.delete(cb);
+            },
+            answer: (id: number, index: number) => {
+              fake.answers.push(`${String(id)}:${String(index)}`);
+            },
+          },
+        }),
   };
   return fake;
 }

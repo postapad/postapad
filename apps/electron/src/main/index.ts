@@ -23,6 +23,7 @@ import { openedFiles } from "./open-files";
 import { sidecarBinaryPath } from "./sidecar/binary";
 import { minimalEnv } from "./sidecar/host";
 import { registerIpc } from "./ipc";
+import { createPageDialogs, type Question } from "./page-dialogs";
 import { createUpdater, DEFAULT_FEED_URL } from "./update/checker";
 import { createLogger } from "./log";
 import {
@@ -60,8 +61,8 @@ import type { ForbiddenContext } from "./vault/folder-check";
 app.setName("Postapad");
 if (process.platform === "win32") app.setAppUserModelId("dev.isaack.postapad");
 const testUserData = !app.isPackaged ? process.env.POSTAPAD_USER_DATA : undefined;
-// Unpackaged e2e runs only: answer the "open this folder as the vault?" question ("ok" or "cancel") without a
-// native dialog, which a test cannot click, and record each question in userData/test-confirm.jsonl.
+// Unpackaged e2e runs only: answer the "open this folder as the vault?" question ("ok" or "cancel") without the
+// OS dialog, which a test cannot click, and record each question in userData/test-confirm.jsonl.
 const testConfirm = !app.isPackaged ? process.env.POSTAPAD_TEST_CONFIRM : undefined;
 app.setPath(
   "userData",
@@ -108,6 +109,47 @@ function start(): void {
     const w = windowId === null ? mainWindow : windows.get(windowId);
     return w && !w.isDestroyed() ? w : undefined;
   };
+  // Main's notices (an error, the storage engine stopping) appear as in-app modals in the window they are about;
+  // the OS dialog is only the fallback for a window whose page cannot show them (the start-up screen, an older
+  // web layer). A question whose answer grants something (the folder question) never goes to the page: the
+  // renderer is untrusted and could answer it itself, so it is always an OS dialog (`nativeBox`).
+  const pageDialogs = createPageDialogs((windowId, q) => {
+    const w = windows.get(windowId);
+    if (w && !w.isDestroyed()) w.webContents.send(CHANNELS.dialogAsk, q);
+  });
+  const notice = async (windowId: number | null, q: Question): Promise<number> => {
+    const parent = parentOf(windowId);
+    const asked = parent ? pageDialogs.ask(parent.webContents.id, q) : null;
+    if (asked && parent) {
+      // A notice in a window in the background: the taskbar entry flashes until the window is focused.
+      if (!parent.isFocused()) parent.flashFrame(true);
+      return asked;
+    }
+    return nativeBox(windowId, q);
+  };
+  const nativeBox = async (windowId: number | null, q: Question): Promise<number> => {
+    const parent = parentOf(windowId);
+    // An automated run never waits on an OS message box nobody can press: it is logged (the test fails on what
+    // follows) and answered with the safe button.
+    if (testUserData) {
+      log.error("native-dialog-in-test", { type: q.type });
+      return q.cancelId;
+    }
+    const options = {
+      type: q.type,
+      title: "Postapad",
+      message: q.message,
+      detail: q.detail,
+      buttons: [...q.buttons],
+      defaultId: q.defaultId,
+      cancelId: q.cancelId,
+      noLink: true,
+    };
+    const res = parent
+      ? await dialog.showMessageBox(parent, options)
+      : await dialog.showMessageBox(options);
+    return res.response;
+  };
   const binary = sidecarBinary();
   const boundary = createBoundary({
     log,
@@ -140,9 +182,14 @@ function start(): void {
         return res.canceled ? null : (res.filePaths[0] ?? null);
       },
       showError: (windowId, message) => {
-        const parent = parentOf(windowId);
-        const options = { type: "error" as const, message, buttons: ["OK"] };
-        void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
+        void notice(windowId, {
+          type: "error",
+          message,
+          detail: "",
+          buttons: ["OK"],
+          defaultId: 0,
+          cancelId: 0,
+        });
       },
       confirm: async (windowId, prompt) => {
         if (testConfirm === "ok" || testConfirm === "cancel") {
@@ -152,23 +199,18 @@ function start(): void {
           );
           return prompt.ok !== null && testConfirm === "ok";
         }
-        const parent = parentOf(windowId);
         const buttons = prompt.ok === null ? [prompt.cancel] : [prompt.ok, prompt.cancel];
         const cancelId = buttons.length - 1;
-        const options = {
+        // Always the OS dialog (see `notice`): its text names folders, and its yes opens one.
+        const response = await nativeBox(windowId, {
           type: prompt.type,
-          title: "Postapad",
           message: prompt.message,
           detail: prompt.detail,
           buttons,
           cancelId,
           defaultId: prompt.defaultCancel ? cancelId : 0,
-          noLink: true,
-        };
-        const res = parent
-          ? await dialog.showMessageBox(parent, options)
-          : await dialog.showMessageBox(options);
-        return prompt.ok !== null && res.response === 0;
+        });
+        return prompt.ok !== null && response === 0;
       },
       showItemInFolder: (path) => {
         shell.showItemInFolder(path);
@@ -201,14 +243,22 @@ function start(): void {
       },
       fatal: (reason) => {
         log.error("sidecar-fatal", { reason });
-        void dialog.showMessageBox({
-          type: "error",
-          message:
-            reason === "too-many-crashes"
-              ? `The storage engine keeps stopping. Your notes on disk are safe. Log folder: ${join(userData, "logs")}`
-              : "The storage engine is not available. Your notes on disk are safe.",
-          buttons: ["OK"],
-        });
+        // The window in use, else the main one. No path in the text: paths never reach a page.
+        const focused = BrowserWindow.getFocusedWindow();
+        void notice(
+          focused && windows.has(focused.webContents.id) ? focused.webContents.id : null,
+          {
+            type: "error",
+            message:
+              reason === "too-many-crashes"
+                ? "The storage engine keeps stopping. Your notes on disk are safe. The app's log folder has the details."
+                : "The storage engine is not available. Your notes on disk are safe.",
+            detail: "",
+            buttons: ["OK"],
+            defaultId: 0,
+            cancelId: 0,
+          },
+        );
       },
     },
   });
@@ -225,6 +275,7 @@ function start(): void {
       if (d.isMainFrame && !d.isSameDocument) {
         void boundary.close(id);
         readyWindows.delete(id); // the new page subscribes again
+        pageDialogs.gone(id, false); // the new page listens again (an unanswered notice goes to it)
         // The old page is gone (its pagehide flush ran): it no longer holds a layer switch back.
         coordinator?.gone(id);
         // The watchdog records the layer that serves this navigation; the page's boot report counts for that layer.
@@ -234,6 +285,7 @@ function start(): void {
     });
     win.webContents.on("render-process-gone", () => {
       void boundary.close(id);
+      pageDialogs.gone(id, false);
       coordinator?.gone(id);
       watchdog?.windowFailed(id, "render-gone");
     });
@@ -244,6 +296,7 @@ function start(): void {
     win.on("closed", () => {
       void boundary.close(id);
       windows.delete(id);
+      pageDialogs.gone(id, true);
       coordinator?.gone(id);
       watchdog?.disarm(id);
     });
@@ -439,6 +492,7 @@ function start(): void {
         readyWindows.add(id);
         flushFiles();
       },
+      dialogs: pageDialogs,
     });
 
     setInterval(() => {
@@ -462,21 +516,21 @@ function start(): void {
       const r = await boundary.startup(folder);
       if (win.isDestroyed()) return;
       if (r.state !== "failed") break;
-      const choice = await dialog.showMessageBox(win, {
+      // The start-up screen has no app page yet: the OS dialog.
+      const choice = await nativeBox(win.webContents.id, {
         type: "error",
         message: "Postapad could not open your vault.",
         detail: `${r.message} Your notes on disk are safe.`,
         buttons: ["Retry", "Choose another folder", "Quit"],
         defaultId: 0,
         cancelId: 2,
-        noLink: true,
       });
       if (win.isDestroyed()) return;
-      if (choice.response === 2) {
+      if (choice === 2) {
         app.quit();
         return;
       }
-      if (choice.response === 1) {
+      if (choice === 1) {
         try {
           if ((await boundary.vault.choose(win.webContents.id)) !== null) break;
         } catch {

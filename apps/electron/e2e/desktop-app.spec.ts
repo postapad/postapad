@@ -6,7 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 // The web app running as the desktop app: notes are files in the vault folder. Needs `npm run build` and
@@ -145,6 +145,37 @@ test.describe("with a vault folder", () => {
     await expect(page.getByTestId("vault-use-default")).toContainText("Documents");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("vault-dialog")).toBeHidden();
+  });
+
+  test("an error from the shell is an in-app modal, not an OS dialog", async () => {
+    // The folder picker is native: stub it, and put it back afterwards (the app is shared by this describe).
+    await app.evaluate(({ dialog }, home) => {
+      const g = globalThis as { realOpenDialog?: unknown };
+      g.realOpenDialog = dialog.showOpenDialog;
+      dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [home] });
+    }, homedir());
+    try {
+      // The home folder itself cannot be a vault: main reports it, as an in-app modal with one button.
+      await page.getByRole("menuitem", { name: "File", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Switch vault" }).click();
+      await page.getByTestId("vault-open-folder").click();
+      const box = page.getByTestId("shell-dialog");
+      await expect(box).toBeVisible();
+      await expect(box).toHaveAttribute("data-type", "error");
+      await expect(box.getByTestId("shell-dialog-message")).toContainText("home folder");
+      await expect(box.getByRole("button")).toHaveCount(1);
+      await expect(box.getByTestId("shell-dialog-button-0")).toBeFocused();
+      // Escape gives the safe answer and closes it.
+      await page.keyboard.press("Escape");
+      await expect(box).toBeHidden();
+      if (await page.getByTestId("vault-dialog").isVisible()) await page.keyboard.press("Escape");
+      await expect(page.getByTestId("new-note")).toBeVisible();
+    } finally {
+      await app.evaluate(({ dialog }) => {
+        const g = globalThis as { realOpenDialog?: typeof dialog.showOpenDialog };
+        if (g.realOpenDialog) dialog.showOpenDialog = g.realOpenDialog;
+      });
+    }
   });
 
   test("there are no profiles in the desktop app, and ?profile= does not open one", async () => {

@@ -22,6 +22,7 @@ import {
 } from "@postapad/core";
 import type { BackendBoundary } from "./boundary";
 import type { Logger } from "./log";
+import type { PageDialogs } from "./page-dialogs";
 import { registerWindowIpc } from "./window-ipc";
 import type { Updater } from "./update/checker";
 import { TOKEN_RE } from "./web-layer/coordinator";
@@ -52,6 +53,8 @@ export interface IpcDeps {
   webLayer: WebLayerIpc;
   /** A page subscribed to opened files (window id). */
   filesReady(windowId: number): void;
+  /** Main's messages as in-app modals: pages announce they listen and send the answers. */
+  dialogs: Pick<PageDialogs, "ready" | "answer">;
 }
 
 /** What the web-layer channels reach in main (the updater, the reload coordinator and the boot watchdog). */
@@ -323,4 +326,26 @@ export function registerIpc(deps: IpcDeps): void {
   send(CHANNELS.webBootFailed, layerIdArg, (windowId, id) => {
     deps.webLayer.bootFailed(windowId, id);
   });
+  send(
+    CHANNELS.dialogReady,
+    (args) => (args.length === 0 ? { ok: true, value: null } : { ok: false, rule: "no-arguments" }),
+    (windowId) => {
+      deps.dialogs.ready(windowId);
+    },
+  );
+  send(
+    CHANNELS.dialogAnswer,
+    (args) => {
+      const [id, index] = args;
+      return args.length === 2 && Number.isSafeInteger(id) && Number.isSafeInteger(index)
+        ? { ok: true, value: { id: id as number, index: index as number } }
+        : { ok: false, rule: "answer" };
+    },
+    (windowId, a) => {
+      // Only a question open in this sender's window can be answered.
+      if (!deps.dialogs.answer(windowId, a.id, a.index)) {
+        log.error("ipc-invalid", { channel: CHANNELS.dialogAnswer, rule: "no-such-question" });
+      }
+    },
+  );
 }

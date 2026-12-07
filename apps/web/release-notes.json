@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.111.0",
+    "date": "2026-12-07",
+    "en": "In the desktop app, the app's own error messages now show as an in-app dialog instead of a system message box (this needs the matching desktop app update).",
+    "ko": "데스크톱 앱에서 앱 자체의 오류 메시지가 시스템 메시지 상자 대신 앱 안의 대화상자로 뜹니다 (같이 나온 데스크톱 앱 업데이트가 필요합니다)."
+  },
+  {
     "version": "0.110.0",
     "date": "2026-12-07",
     "en": "The update window now lists which open-source packages an update adds, upgrades or removes, so you can see what third-party code is coming before you reload.",

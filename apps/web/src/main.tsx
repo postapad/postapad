@@ -49,6 +49,7 @@ import { getPlatform } from "./platform";
 import { ensureVault, showVaultOpenFailure, startDesktopUi } from "./desktop";
 import { startTitleBarSync } from "./desktop/title-bar";
 import { listenForPrepare, reportBooted } from "./desktop/update";
+import { mountShellDialogs } from "./desktop/ShellDialog";
 import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "./update";
 import { flushLabels } from "./labels/store";
 import { setMirrorScope } from "./storage/mirror-scope";
@@ -70,6 +71,8 @@ if (platform.hasPwa) startPwa();
 if (platform.desktop) startTitleBarSync(platform.desktop);
 // Desktop: answer the shell's "save before the web layer switches" request from the first moment.
 if (platform.desktop) listenForPrepare(platform.desktop);
+// Desktop: the shell's messages and questions show as in-app modals (every window, the vault screen too).
+if (platform.desktop) mountShellDialogs(platform.desktop);
 
 // The desktop app has several vault folders but one localStorage: the unsaved-work mirrors are keyed by vault, and the
 // vault is known before anything reads them.

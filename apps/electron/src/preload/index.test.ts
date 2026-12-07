@@ -109,3 +109,59 @@ describe("preload webLayer", () => {
     expect(tokens).toEqual(["abc"]);
   });
 });
+
+describe("preload dialogs", () => {
+  const dialogs = (): NonNullable<PostapadDesktop["dialogs"]> => {
+    if (!api.dialogs) throw new Error("dialogs missing");
+    return api.dialogs;
+  };
+
+  it("is exposed and frozen", () => {
+    expect(Object.isFrozen(dialogs())).toBe(true);
+    expect(Object.keys(dialogs()).sort()).toEqual(["answer", "onAsk"]);
+  });
+
+  it("tells main the page listens, and hands the callback only the question", () => {
+    h.sent.length = 0;
+    const got: unknown[] = [];
+    const off = dialogs().onAsk((q) => got.push(q));
+    expect(h.sent).toEqual([{ channel: CHANNELS.dialogReady, args: [] }]);
+    const q = {
+      id: 1,
+      type: "error",
+      message: "m",
+      detail: "",
+      buttons: ["OK"],
+      defaultId: 0,
+      cancelId: 0,
+    };
+    for (const fn of h.listeners.get(CHANNELS.dialogAsk) ?? []) fn({ sender: "ipc" }, q);
+    off();
+    expect(got).toEqual([q]);
+  });
+
+  it("keeps a notice that arrives while nobody listens, and hands it to the next subscriber", () => {
+    const q = {
+      id: 2,
+      type: "error",
+      message: "held",
+      detail: "",
+      buttons: ["OK"],
+      defaultId: 0,
+      cancelId: 0,
+    };
+    // Listened for from the start (before any onAsk): exactly one internal listener.
+    expect(h.listeners.get(CHANNELS.dialogAsk)?.length).toBe(1);
+    for (const fn of h.listeners.get(CHANNELS.dialogAsk) ?? []) fn({}, q);
+    const got: unknown[] = [];
+    const off = dialogs().onAsk((x) => got.push(x));
+    expect(got).toEqual([q]);
+    off();
+  });
+
+  it("copies the answer into numbers", () => {
+    h.sent.length = 0;
+    dialogs().answer({ valueOf: () => 3 } as unknown as number, "1" as unknown as number);
+    expect(h.sent).toEqual([{ channel: CHANNELS.dialogAnswer, args: [3, 1] }]);
+  });
+});
