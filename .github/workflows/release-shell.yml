@@ -1,7 +1,8 @@
 name: Release shell
 
-# A tag v<version> builds the Windows installer and creates a DRAFT GitHub Release for the owner to
-# publish by hand. A manual run is a dry run: it builds and keeps the installer as an artifact, no Release.
+# A tag v<version> builds the installers (Windows, macOS Apple silicon and Intel, Linux) and creates a DRAFT
+# GitHub Release for the owner to publish by hand. A manual run is a dry run: it builds and keeps the installers
+# as artifacts, no Release.
 on:
   push:
     tags: ["v*"]
@@ -61,9 +62,15 @@ jobs:
       contents: read
     uses: ./.github/workflows/_desktop.yml
 
+  build-unix:
+    needs: verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_desktop-unix.yml
+
   release:
     # The only job with write access. Creates one draft Release; the in-app update check skips drafts.
-    needs: [verify, build]
+    needs: [verify, build, build-unix]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -74,7 +81,8 @@ jobs:
       - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: postapad-windows-installer
+          pattern: postapad-*-installer
+          merge-multiple: true
           path: installer
       - name: Create the draft Release
         env:
@@ -83,14 +91,17 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
-          exe="installer/Postapad-Setup-${VERSION}.exe"
-          test -f "$exe"
-          test "$(ls installer | wc -l)" -eq 1
-          (cd installer && sha256sum "Postapad-Setup-${VERSION}.exe" > SHA256SUMS.txt)
+          assets=(
+            "Postapad-Setup-${VERSION}.exe"
+            "Postapad-${VERSION}-mac-arm64.dmg"
+            "Postapad-${VERSION}-mac-x64.dmg"
+            "Postapad-${VERSION}-linux-amd64.deb"
+            "Postapad-${VERSION}-linux-x86_64.AppImage"
+          )
+          for f in "${assets[@]}"; do test -f "installer/$f" || { echo "::error::missing installer/$f"; exit 1; }; done
+          ls -l installer
+          test "$(ls installer | wc -l)" -eq "${#assets[@]}"
+          (cd installer && sha256sum "${assets[@]}" > SHA256SUMS.txt)
           cat installer/SHA256SUMS.txt
           node scripts/release-shell-notes.mjs "$VERSION" > notes.md
-          gh release create "$TAG" --draft --verify-tag \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Postapad ${VERSION} for Windows" \
-            --notes-file notes.md \
-            "$exe" installer/SHA256SUMS.txt
+          gh release create "$TAG" --draft --verify-tag             --repo "$GITHUB_REPOSITORY"             --title "Postapad ${VERSION}"             --notes-file notes.md             "${assets[@]/#/installer/}" installer/SHA256SUMS.txt

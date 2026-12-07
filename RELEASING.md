@@ -56,22 +56,34 @@ the same rules as a vitest suite (`scripts/check-release-notes.test.ts`).
   `apps/electron/package.json`. Only this tag creates a GitHub Release (see below).
 - Package tags: `<name>-v<version>`.
 
-## Desktop release (Windows installer)
+## Desktop release (Windows, macOS, Linux installers)
 
 1. Bump `apps/electron/package.json` (and the lockfile entry) and add the user-facing
    entry to `apps/electron/release-notes.json`; `npm run check:release-notes` must pass.
 2. Land the change on `main` and wait until CI is green on that commit.
 3. The maintainer tags that commit `v<version>` and pushes the tag.
 4. The `Release shell` workflow checks that the tag equals the shell version and that the
-   tagged commit is on `main`, runs the desktop checks (unit tests, Electron e2e), builds
-   the unsigned installer, waits for approval of the `shell-release` environment, and
-   creates a **draft** GitHub Release with `Postapad-Setup-<version>.exe`,
-   `SHA256SUMS.txt` and English and Korean notes (including the SmartScreen hint).
-5. The maintainer downloads the installer from the draft, checks it, and publishes the
+   tagged commit is on `main`, then runs the desktop checks (Rust and shell unit tests,
+   Electron e2e) and builds the unsigned installers on each platform:
+   - Windows (`windows-latest`): `Postapad-Setup-<version>.exe` (NSIS, x64)
+   - macOS Apple silicon (`macos-latest`): `Postapad-<version>-mac-arm64.dmg`
+   - macOS Intel (`macos-15-intel`): `Postapad-<version>-mac-x64.dmg`
+   - Linux (`ubuntu-22.04`): `Postapad-<version>-linux-amd64.deb` and
+     `Postapad-<version>-linux-x86_64.AppImage`; built on the oldest supported Ubuntu
+     image so the bundled `postapad` binary needs no newer glibc than 2.35.
+
+   It then waits for approval of the `shell-release` environment and creates a **draft**
+   GitHub Release with all five installers, `SHA256SUMS.txt` and English and Korean notes
+   (which file to download, and how to open an unsigned installer on each platform).
+
+5. The maintainer downloads the installers from the draft, checks them, and publishes the
    Release by hand. The in-app update check ignores drafts.
 
+None of the installers is code-signed. The macOS app is signed ad hoc (`identity: "-"`),
+which Apple silicon needs to run it at all; Gatekeeper still asks on first open.
+
 Dry run: start `Release shell` from the Actions tab (workflow_dispatch). It builds and
-tests everything and keeps the installer as a workflow artifact (14 days), but creates
+tests everything and keeps the installers as workflow artifacts (14 days), but creates
 no Release.
 
 One-time setup by the maintainer: in the repository settings create the environment

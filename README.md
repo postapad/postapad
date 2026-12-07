@@ -6,7 +6,7 @@ Work in progress. Early scaffold; no usable release yet.
 
 ## Desktop app
 
-Postapad also runs as a Windows desktop app that keeps your notes as plain Markdown files in a folder you choose. See [Postapad for Windows](docs/desktop/README.md) for installing the (unsigned) build, the vault folder, what is stored where, opening files with it, updates and uninstalling.
+Postapad also runs as a desktop app for Windows, macOS and Linux that keeps your notes as plain Markdown files in a folder you choose. See [Postapad for desktop](docs/desktop/README.md) for installing the (unsigned) builds, the vault folder, what is stored where, opening files with it, updates and uninstalling.
 
 ## Development
 

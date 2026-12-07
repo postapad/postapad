@@ -122,7 +122,8 @@ test.describe("with a vault folder", () => {
     await page.getByRole("menuitem", { name: "File", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Open vault folder…" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Switch vault" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Reveal in Explorer" })).toBeVisible();
+    const reveal = process.platform === "win32" ? "Reveal in Explorer" : "Reveal in file manager";
+    await expect(page.getByRole("menuitem", { name: reveal })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("menuitem", { name: "Help", exact: true }).click();
     await page.getByRole("menuitem", { name: "Check for updates" }).click();

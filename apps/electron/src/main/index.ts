@@ -230,12 +230,13 @@ function start(): void {
         for (const w of windows.values()) {
           if (w.isDestroyed()) continue;
           w.webContents.send(CHANNELS.vaultOpening, { done, total });
-          // The start-up page is static and has no script of its own: main updates it.
+          // The start-up page is static and has no script of its own: main updates it. Its elements may not be
+          // parsed yet (the URL is set as soon as the load starts); such an update is skipped, the next one lands.
           if (w.webContents.getURL().startsWith("data:")) {
             const text = `${app.getLocale().startsWith("ko") ? "저장소 색인 중…" : "Indexing vault…"} ${done} / ${total}`;
             void w.webContents
               .executeJavaScript(
-                `{const p=document.getElementById("p"),t=document.getElementById("t");p.hidden=false;p.max=${Number(total)};p.value=${Number(done)};t.textContent=${JSON.stringify(text)}}`,
+                `{const p=document.getElementById("p"),t=document.getElementById("t");if(p&&t){p.hidden=false;p.max=${Number(total)};p.value=${Number(done)};t.textContent=${JSON.stringify(text)}}}`,
               )
               .catch(() => undefined);
           }
@@ -428,7 +429,7 @@ function start(): void {
           isCorrupt: (e) => e instanceof CorruptBlobError,
           onCorrupt: (layer) => {
             log.error("web-layer-corrupt", { id: layer.id });
-            if (layer.id !== null) void webLayer.corrupt(layer.id);
+            return layer.id !== null ? webLayer.corrupt(layer.id) : undefined;
           },
           onUnreadable: () => {
             log.error("web-file-unreadable", {});

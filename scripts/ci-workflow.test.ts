@@ -64,6 +64,7 @@ describe("workflow files", () => {
       "_rust.yml",
       "_diff.yml",
       "_desktop.yml",
+      "_desktop-unix.yml",
       "_deploy-pwa.yml",
     ]) {
       expect(files).toContain(f);
@@ -186,15 +187,19 @@ describe("step order", () => {
 
   it("builds the web app once per run, plus the desktop job's own build, and the CLI only in rust", () => {
     const builds = allJobs().filter(({ b }) => /run: npm run build\b/.test(b));
-    expect(builds.map((x) => `${x.f}:${x.n}`)).toEqual(["_desktop.yml:desktop", "_web.yml:build"]);
+    expect(builds.map((x) => `${x.f}:${x.n}`).sort()).toEqual([
+      "_desktop-unix.yml:desktop",
+      "_desktop.yml:desktop",
+      "_web.yml:build",
+    ]);
     const cli = allJobs().filter(({ b }) => /cargo build -p postapad-cli/.test(b));
     expect(cli.map((x) => `${x.f}:${x.n}`)).toEqual(["_rust.yml:rust"]);
     expect(jobs(all["_diff.yml"]!)["diff"]).toMatch(/download-artifact[\s\S]*--bin bin\/postapad/);
   });
 
-  it("keeps the Electron binary download out of every job but the desktop one", () => {
+  it("keeps the Electron binary download out of every job but the desktop ones", () => {
     for (const f of files.filter((x) => /npm ci/.test(all[x]!))) {
-      if (f === "_desktop.yml") {
+      if (f === "_desktop.yml" || f === "_desktop-unix.yml") {
         expect(all[f], f).not.toMatch(/ELECTRON_SKIP_BINARY_DOWNLOAD/);
       } else {
         expect(all[f], f).toMatch(/^env:\n {2}ELECTRON_SKIP_BINARY_DOWNLOAD: "1"$/m);
@@ -215,6 +220,26 @@ describe("step order", () => {
     expect(upload).toBeGreaterThan(dist);
     expect(b).not.toMatch(/gh release|action-gh-release|--publish always|secrets\./);
     expect(all["_desktop.yml"]).not.toMatch(/contents: write|tags:/);
+  });
+
+  it("builds the macOS and Linux installers as artifacts only, after unit tests and the e2e", () => {
+    const y = all["_desktop-unix.yml"]!;
+    const b = jobs(y)["desktop"]!;
+    for (const r of ["runner: macos-latest", "runner: macos-15-intel", "runner: ubuntu-22.04"]) {
+      expect(b).toContain(r);
+    }
+    const unit = order(b, /vitest\.mjs run apps\/electron/);
+    const e2e = order(b, /test:e2e:electron/);
+    const dist = order(b, /dist:\$PLATFORM/);
+    const fuses = order(b, /check-fuses\.mjs/);
+    const upload = order(b, /name: postapad-\$\{\{ matrix\.name \}\}-installer/);
+    expect(unit).toBeGreaterThan(order(b, /npm ci/));
+    expect(e2e).toBeGreaterThan(unit);
+    expect(dist).toBeGreaterThan(e2e);
+    expect(fuses).toBeGreaterThan(dist);
+    expect(upload).toBeGreaterThan(fuses);
+    expect(b).not.toMatch(/gh release|action-gh-release|--publish always|secrets\./);
+    expect(y).not.toMatch(/contents: write|tags:/);
   });
 
   it("runs the sidecar binary tests in the rust job and keeps them out of the binary-free web unit job", () => {
@@ -287,7 +312,9 @@ describe("release-shell", () => {
   it("verifies the tag first, reuses the desktop workflow, then releases", () => {
     expect(needsOf(g["build"]!)).toEqual(["verify"]);
     expect(g["build"]).toMatch(/uses: \.\/\.github\/workflows\/_desktop\.yml/);
-    expect(needsOf(g["release"]!).sort()).toEqual(["build", "verify"]);
+    expect(needsOf(g["build-unix"]!)).toEqual(["verify"]);
+    expect(g["build-unix"]).toMatch(/uses: \.\/\.github\/workflows\/_desktop-unix\.yml/);
+    expect(needsOf(g["release"]!).sort()).toEqual(["build", "build-unix", "verify"]);
     expect(g["verify"]).toMatch(/apps\/electron\/package\.json/);
     expect(g["verify"]).toMatch(/compare\/\$\{GITHUB_SHA\}\.\.\.main/);
   });
@@ -305,6 +332,7 @@ describe("release-shell", () => {
   it("writes only in the tag-gated release job, behind the shell-release environment", () => {
     expect(g["verify"]).not.toMatch(/write/);
     expect(g["build"]).not.toMatch(/write/);
+    expect(g["build-unix"]).not.toMatch(/write/);
     const r = g["release"]!;
     expect(r).toMatch(/if: github\.event_name == 'push' && github\.ref_type == 'tag'/);
     expect(r).toMatch(/environment: shell-release/);
@@ -316,6 +344,15 @@ describe("release-shell", () => {
     const r = g["release"]!;
     expect(r).toMatch(/gh release create "\$TAG" --draft --verify-tag/);
     expect(r).toMatch(/SHA256SUMS\.txt/);
+    for (const a of [
+      ".exe",
+      "mac-arm64.dmg",
+      "mac-x64.dmg",
+      "linux-amd64.deb",
+      "linux-x86_64.AppImage",
+    ]) {
+      expect(r).toContain(a);
+    }
     expect(r).toMatch(/release-shell-notes\.mjs/);
     for (const s of steps(y).filter((x) => /\brun: /.test(x))) {
       const script = s.slice(s.indexOf("run:"));

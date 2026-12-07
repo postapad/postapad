@@ -11,7 +11,9 @@
     "build": "npm run build:main && npm run build:preload",
     "build:web": "node scripts/prepare-web.mjs",
     "test:e2e:electron": "npm run build && npm run build:web && playwright test",
-    "dist:win": "node scripts/dist-win.mjs"
+    "dist:win": "node scripts/dist.mjs win",
+    "dist:mac": "node scripts/dist.mjs mac",
+    "dist:linux": "node scripts/dist.mjs linux"
   },
   "devDependencies": {
     "@postapad/core": "*",
@@ -20,5 +22,6 @@
     "electron-builder": "26.18.0"
   },
   "description": "Postapad desktop app",
+  "homepage": "https://postapad.isaack.dev",
   "author": "Postapad contributors"
 }

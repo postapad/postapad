@@ -6,7 +6,7 @@
 
 ## 데스크톱 앱
 
-Postapad는 노트를 직접 고른 폴더의 일반 Markdown 파일로 보관하는 Windows 데스크톱 앱으로도 실행됩니다. 서명되지 않은 빌드 설치, 저장소 폴더, 데이터 위치, 연결 프로그램으로 열기, 업데이트, 삭제는 [Windows용 Postapad](docs/desktop/README.md)(영어)를 참고하세요.
+Postapad는 노트를 직접 고른 폴더의 일반 Markdown 파일로 보관하는 데스크톱 앱(Windows, macOS, Linux)으로도 실행됩니다. 서명되지 않은 빌드 설치, 저장소 폴더, 데이터 위치, 연결 프로그램으로 열기, 업데이트, 삭제는 [데스크톱용 Postapad](docs/desktop/README.md)(영어)를 참고하세요.
 
 ## 개발
 

@@ -206,7 +206,9 @@ describe("serveLayered", () => {
         readShell: (p: string) =>
           p === "rust-licenses.txt" ? Promise.resolve(bytes("shell")) : Promise.reject(new Error()),
         isCorrupt: (e: unknown) => e === corruptError,
-        onCorrupt: (l: ReadableLayer) => events.push(`corrupt ${l.id}`),
+        onCorrupt: (l: ReadableLayer): void => {
+          events.push(`corrupt ${l.id}`);
+        },
         onUnreadable: () => events.push("unreadable"),
       },
     };
@@ -232,6 +234,50 @@ describe("serveLayered", () => {
     expect(r.status).toBe(404);
     expect(r.headers["Content-Security-Policy"]).toBe(cspHeader());
     expect(d.events).toEqual(["corrupt 1.1.0+0123456789ab"]);
+  });
+
+  it("answers a page load with a corrupt file from the layer the rollback switched to", async () => {
+    const bad = mk("1.1.0+0123456789ab", { "index.html": corruptError });
+    const good = mk(null, { "index.html": "embedded page" });
+    let current = bad;
+    const events: string[] = [];
+    const d = {
+      ...deps(bad).deps,
+      current: () => current,
+      onCorrupt: async (l: ReadableLayer) => {
+        events.push(`corrupt ${l.id}`);
+        await Promise.resolve();
+        current = good;
+        events.push("rolled back");
+      },
+    };
+    const r = await serveLayered("GET", "app://postapad/", "document", d);
+    expect(r.status).toBe(200);
+    expect(text(r.body)).toBe("embedded page");
+    // Without a fetch destination (Linux sends none for app:// page loads) the page path alone decides.
+    current = bad;
+    const again = await serveLayered("GET", "app://postapad/", "", d);
+    expect(text(again.body)).toBe("embedded page");
+    expect(events).toEqual([
+      "corrupt 1.1.0+0123456789ab",
+      "rolled back",
+      "corrupt 1.1.0+0123456789ab",
+      "rolled back",
+    ]);
+  });
+
+  it("tries a page load once more only, and a failed rollback still answers", async () => {
+    const bad = mk("1.1.0+0123456789ab", { "index.html": corruptError });
+    const events: string[] = [];
+    const d = {
+      ...deps(bad).deps,
+      onCorrupt: (l: ReadableLayer) => {
+        events.push(`corrupt ${l.id}`);
+        return Promise.reject(new Error("rollback failed"));
+      },
+    };
+    expect((await serveLayered("GET", "app://postapad/", "document", d)).status).toBe(404);
+    expect(events).toEqual(["corrupt 1.1.0+0123456789ab", "corrupt 1.1.0+0123456789ab"]);
   });
 
   it("logs other read errors without blaming the layer", async () => {

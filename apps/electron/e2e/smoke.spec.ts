@@ -241,7 +241,8 @@ test("killing the sidecar fails nothing silently, announces the link and recover
       `Get-CimInstance Win32_Process -Filter "ParentProcessId=${String(pid)} AND Name='postapad.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`,
     ]);
   } else {
-    execFileSync("pkill", ["-9", "-P", String(pid), "-f", "postapad"]);
+    // -x matches the process name exactly: a command-line match would also hit Electron helpers whose arguments contain the repo path.
+    execFileSync("pkill", ["-9", "-P", String(pid), "-x", "postapad"]);
   }
   await page.waitForFunction(
     () => ((globalThis as unknown as { __links: { state: string }[] }).__links ?? []).length >= 2,

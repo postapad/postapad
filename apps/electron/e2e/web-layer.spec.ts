@@ -112,7 +112,15 @@ test.describe("signed web-layer updates", () => {
     return d;
   };
   test.afterEach(async () => {
+    const testInfo = test.info();
     for (const s of sessions.splice(0)) await s.app.close().catch(() => undefined);
+    // A failed test prints the shell's log (event names and ids only, never note text) to show what it chose.
+    if (testInfo.status !== testInfo.expectedStatus) {
+      for (const d of dirs) {
+        const log = join(d, "logs", "main.log");
+        if (existsSync(log)) console.log(`--- ${log}\n${readFileSync(log, "utf8")}`);
+      }
+    }
     for (const d of dirs.splice(0))
       rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     host.serve(null);
@@ -326,7 +334,11 @@ test.describe("signed web-layer updates", () => {
     const startVersion = await versionOf(s.page);
     await download(s.page, rel("broken"));
     await s.page.getByTestId("update-web-reload").click();
-    // The broken page never reports that it started; the shell goes back within the test timeout.
+    // First the broken page loads (until then the old page still shows the start version)...
+    await expect
+      .poll(() => versionSoon(s.page), { timeout: 30_000, intervals: [100] })
+      .toBe("999.0.0");
+    // ...then it never reports that it started, and the shell goes back within the test timeout.
     await expect
       .poll(() => versionSoon(s.page), { timeout: 45_000, intervals: [500] })
       .toBe(startVersion);

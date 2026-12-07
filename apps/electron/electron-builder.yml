@@ -1,8 +1,9 @@
-# Windows installer: NSIS, per-user, unsigned. Never publishes; releases are made by hand.
+# Desktop installers, unsigned: Windows NSIS (x64), macOS dmg (arm64, x64), Linux AppImage + deb (x64).
+# Never publishes; releases are made by the release workflow as a draft.
 appId: dev.isaack.postapad
 productName: Postapad
 copyright: Postapad contributors
-artifactName: Postapad-Setup-${version}.${ext}
+artifactName: Postapad-${version}-${os}-${arch}.${ext}
 directories:
   output: release
 asar: true
@@ -11,10 +12,11 @@ files:
   - dist/main/**
   - dist/preload/**
   - dist/web/**
-# The Rust binary the main process spawns from process.resourcesPath/bin/postapad.exe.
 extraResources:
-  - from: ../../target/release/postapad.exe
-    to: bin/postapad.exe
+  # The Rust binary the main process spawns from process.resourcesPath/bin/postapad(.exe),
+  # staged per architecture by scripts/dist.mjs.
+  - from: dist/sidecar/${arch}
+    to: bin
   # Licence notices of the Rust crates in that binary (written by build:web).
   - from: dist/notices/rust-licenses.txt
     to: licenses/rust-licenses.txt
@@ -31,6 +33,7 @@ win:
   target:
     - target: nsis
       arch: x64
+  artifactName: Postapad-Setup-${version}.${ext}
   icon: build/icon.ico
   fileAssociations:
     - ext: md
@@ -45,3 +48,31 @@ nsis:
   deleteAppDataOnUninstall: false
   createDesktopShortcut: false
   createStartMenuShortcut: true
+# No Apple Developer ID: "-" signs ad hoc, which Apple Silicon needs to run the app at all.
+# Gatekeeper still warns on first open (the release notes explain how to open it).
+mac:
+  target:
+    - target: dmg
+  category: public.app-category.productivity
+  icon: ../web/public/icons/icon-512.png
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  notarize: false
+dmg:
+  writeUpdateInfo: false
+linux:
+  target:
+    - target: AppImage
+      arch: x64
+    - target: deb
+      arch: x64
+  executableName: postapad
+  icon: ../web/public/icons/icon-512.png
+  category: Office
+  synopsis: Markdown notes, stored as plain files
+  mimeTypes:
+    - text/markdown
+  maintainer: Postapad contributors <https://github.com/postapad/postapad>
+deb:
+  packageName: postapad

@@ -188,8 +188,8 @@ export interface ServeDeps<L extends ReadableLayer> {
   /** Reads a shell-owned file from the embedded root. */
   readShell(path: string): Promise<Uint8Array>;
   isCorrupt(error: unknown): boolean;
-  /** A file of `layer` failed its hash on read: the caller rolls the layer back. */
-  onCorrupt(layer: L): void;
+  /** A file of `layer` failed its hash on read: the caller rolls the layer back; settles when the rollback is done. */
+  onCorrupt(layer: L): Promise<void> | void;
   onUnreadable(): void;
 }
 
@@ -205,6 +205,7 @@ export async function serveLayered<L extends ReadableLayer>(
   url: string,
   fetchDest: string,
   deps: ServeDeps<L>,
+  retryAfterRollback = true,
 ): Promise<ServedResponse> {
   const { route, from } = routeLayered(method, url, fetchDest, deps.current(), deps.fallbacks());
   const headers = responseHeaders(route.mime);
@@ -224,8 +225,19 @@ export async function serveLayered<L extends ReadableLayer>(
   try {
     body = from === "shell" ? await deps.readShell(route.file) : await from.read(route.file);
   } catch (e) {
-    if (from !== "shell" && deps.isCorrupt(e)) deps.onCorrupt(from);
-    else deps.onUnreadable();
+    if (from === "shell" || !deps.isCorrupt(e)) {
+      deps.onUnreadable();
+      return notFound();
+    }
+    // Never left unhandled: a failed rollback is the updater's to log; this request is still answered.
+    const rollback = Promise.resolve(deps.onCorrupt(from)).catch(() => undefined);
+    // A page load waits for the rollback and is answered once more from the layer it switched to. The rollback's
+    // reload cannot be relied on here: a window whose first load is still in flight is not an app window yet.
+    // `route.navigation`, not the fetch destination: Linux sends no Sec-Fetch-Dest for app:// page loads.
+    if (route.navigation && retryAfterRollback) {
+      await rollback;
+      return serveLayered(method, url, fetchDest, deps, false);
+    }
     return notFound();
   }
   return { status: 200, headers, body: method === "HEAD" ? null : body };

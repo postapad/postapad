@@ -1,0 +1,108 @@
+name: Desktop (macOS, Linux)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    # macOS (Apple silicon and Intel, each on its own runner) and Linux: Rust and shell unit tests, the Electron
+    # e2e and the unsigned installers as artifacts. Nothing is released or tagged here.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mac-arm64
+            runner: macos-latest
+            platform: mac
+          - name: mac-x64
+            runner: macos-15-intel
+            platform: mac
+          # The oldest supported Ubuntu image, so the bundled binary needs no newer glibc than 2.35.
+          - name: linux-x64
+            runner: ubuntu-22.04
+            platform: linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install pinned toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+      # A virtual display for the Electron e2e. Newer Ubuntu images block the Chromium sandbox of an unpackaged
+      # Electron through AppArmor unless user namespaces are allowed.
+      - name: Prepare Linux
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust-desktop-${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      # The same binary the installer ships.
+      - name: Build the sidecar
+        run: |
+          cargo build --release --locked -p postapad-cli
+          test -x "$POSTAPAD_BIN"
+      # Vault paths and the sidecar on this file system (case folding, permissions), then the sidecar client.
+      - run: cargo test --release --locked -p postapad-vault -p postapad-sidecar -p postapad-cli
+      - run: node scripts/vitest.mjs run packages/sidecar-client/test
+      - run: node scripts/rust-notices.mjs --check
+      # The end-to-end build has the test hook compiled in (inert unless a test switches it on); the installer step rebuilds the web app without it.
+      - run: npm run build -w @postapad/web
+        env:
+          VITE_E2E: "1"
+      - run: node scripts/vitest.mjs run apps/electron
+      - name: Electron e2e
+        run: |
+          if [ "$PLATFORM" = linux ]; then
+            xvfb-run -a npm run test:e2e:electron -w @postapad/electron
+          else
+            npm run test:e2e:electron -w @postapad/electron
+          fi
+      - name: Keep the e2e failure context
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postapad-${{ matrix.name }}-e2e-results
+          path: apps/electron/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Build the installers
+        run: npm run "dist:$PLATFORM" -w @postapad/electron
+      # Read the fuses back from the packaged app.
+      - name: Check fuses
+        run: |
+          if [ "$PLATFORM" = linux ]; then
+            node scripts/check-fuses.mjs apps/electron/release/linux-unpacked/postapad
+          else
+            for app in apps/electron/release/mac*/Postapad.app; do node scripts/check-fuses.mjs "$app"; done
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postapad-${{ matrix.name }}-installer
+          path: |
+            apps/electron/release/Postapad-*.dmg
+            apps/electron/release/Postapad-*.AppImage
+            apps/electron/release/Postapad-*.deb
+          if-no-files-found: error
+          retention-days: 14
