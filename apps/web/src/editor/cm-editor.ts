@@ -86,6 +86,19 @@ export interface CmEditorOptions {
 const COMPOSITION_FALLBACK_MS = 300;
 const LF = "\n";
 
+/** The text node and offset under a point, from the layout (older WebKit has only caretRangeFromPoint). */
+function caretAt(doc: Document, x: number, y: number): { node: Node; offset: number } | null {
+  // Typed loosely on purpose: browsers lack one or the other.
+  const d = doc as unknown as {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+  };
+  const c = d.caretPositionFromPoint?.(x, y);
+  if (c) return { node: c.offsetNode, offset: c.offset };
+  const r = d.caretRangeFromPoint?.(x, y);
+  return r ? { node: r.startContainer, offset: r.startOffset } : null;
+}
+
 /**
  * End of the block hidden for `prefix` (its line view `view`); 0 = nothing to hide: no frontmatter (a BOM alone
  * shares its line with the body) or one that is not valid YAML (shown as text, FORMAT.md section 3.2).
@@ -355,6 +368,17 @@ export class CmEditor implements EditorAdapter {
   }
 
   posAtCoords(x: number, y: number): number | null {
+    // The browser knows which line is under the point right now. CodeMirror's own height map can lag a style that
+    // changed a line's height (its resize observer reports later, e.g. under load) and then names a neighbouring
+    // line, so the layout is asked first and the height map only when the point is not in the text.
+    const hit = caretAt(this.view.dom.ownerDocument, x, y);
+    if (hit && this.view.contentDOM.contains(hit.node)) {
+      try {
+        return this.view.posAtDOM(hit.node, hit.offset);
+      } catch {
+        // not a position of the document: fall through
+      }
+    }
     return this.view.posAtCoords({ x, y });
   }
 

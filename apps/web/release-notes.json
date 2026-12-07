@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.5",
+    "date": "2026-12-07",
+    "en": "Dropping a note onto the editor now links it exactly where you let go, even when the screen is busy and a heading has only just changed size.",
+    "ko": "노트를 편집기에 끌어다 놓으면, 화면이 바쁠 때나 제목 크기가 막 바뀐 직후에도 놓은 바로 그 자리에 링크가 들어가요."
+  },
+  {
     "version": "0.112.4",
     "date": "2026-12-07",
     "en": "Double-clicking a note in Safari no longer sometimes ends in a \"storage cannot be reached\" error while the note window opens. Nothing was lost; the note is simply read again.",
