@@ -1,5 +1,5 @@
 // Reload coordination for a layer switch (apply or rollback): every app window flushes its pending saves before any
-// window reloads. Event-driven only (I-27): a window counts as done when it answers `prepared(token)`, closes, its
+// window reloads. Event-driven only: a window counts as done when it answers `prepared(token)`, closes, its
 // renderer goes away, or its page navigates; there is no timer. The user may end the wait ("Reload anyway") when a
 // window is stuck; its unsaved text also sits in the page's synchronous pending copy.
 import { randomBytes } from "node:crypto";

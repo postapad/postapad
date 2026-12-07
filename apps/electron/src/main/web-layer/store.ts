@@ -1,6 +1,6 @@
 // Content-addressed store of downloaded web layers under userData/web-layer/ (fs). Blobs are named by their sha256,
 // written through tmp + rename after their size and hash matched, and hashed again on every read. Single writer: only
-// the updater's serial queue calls the mutating methods (I-27).
+// the updater's serial queue calls the mutating methods.
 //
 //   state.json                    selection pointer, written tmp + fsync + rename
 //   blobs/<sha256>                immutable file bodies

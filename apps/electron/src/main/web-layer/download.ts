@@ -1,5 +1,5 @@
 // Network side of web-layer updates (main process only): the feed allowlist, capped GETs with timeout and retry for
-// the manifest and signature, and the download of the missing blobs of a verified manifest (I-12: per-file
+// the manifest and signature, and the download of the missing blobs of a verified manifest (per-file
 // timeout, retry with backoff, file-level resume, cancellable). Every byte is checked against the signed manifest.
 import { fileEntry, servedPaths, type ReleaseManifestV2 } from "./manifest";
 import { BlobWriteError, type WebStore } from "./store";

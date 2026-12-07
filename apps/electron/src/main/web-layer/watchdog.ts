@@ -1,7 +1,7 @@
 // Boot watchdog for a downloaded layer on probation (its first boot after apply; D-144). Events decide first: the
 // page's `booted` clears it, `bootFailed`, a renderer crash or a failed load of the page fail it at once. A timer per
 // window is only the backstop for a page that never reports. The timer decides which layer runs (liveness), never
-// the order of a write: the rollback it triggers goes through the updater queue and the flush handshake (I-27).
+// the order of a write: the rollback it triggers goes through the updater queue and the flush handshake.
 // The embedded layer is never watched, and a layer that booted once is never rolled back by this module.
 
 export const DEFAULT_BOOT_TIMEOUT_MS = 30_000;
