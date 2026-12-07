@@ -9,9 +9,12 @@ import {
   affectedComponents,
   changedFiles,
   computeJobs,
+  deployedSha,
   globToRegExp,
   isCovered,
   loadGraph,
+  undeployedFiles,
+  withUndeployedWeb,
 } from "./ci/changes.mjs";
 
 // Lint of the CI workflows (no YAML dependency: the files follow a fixed two-space layout).
@@ -647,6 +650,83 @@ describe("change graph", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("undeployed web changes on main", () => {
+    const env = { GITHUB_REPOSITORY: "o/r", GITHUB_TOKEN: "t", GITHUB_SHA: "c".repeat(40) };
+    const D = "d".repeat(40);
+    /** Fake API: one successful deployment of D, then a compare of D...HEAD. */
+    const api =
+      (compare: unknown, deployments: unknown = [{ id: 1, sha: D }], state = "success") =>
+      async (url: string) => {
+        if (url.includes("/statuses")) return [{ state }];
+        if (url.includes("/deployments?")) return deployments;
+        if (url.includes("/compare/")) {
+          if (compare instanceof Error) throw compare;
+          return compare;
+        }
+        throw new Error(`unexpected ${url}`);
+      };
+    const ahead = (...names: string[]) => ({
+      status: "ahead",
+      files: names.map((filename) => ({ filename })),
+    });
+    // The head commit alone only touched the electron shell.
+    const headOnly = computeJobs(["apps/electron/main.ts"], graph);
+
+    it("picks the newest successful github-pages deployment", async () => {
+      const urls: string[] = [];
+      const fetchJson = async (url: string) => {
+        urls.push(url);
+        if (url.includes("/deployments?"))
+          return [
+            { id: 3, sha: "3".repeat(40) },
+            { id: 2, sha: D },
+          ];
+        return [{ state: url.includes("/3/") ? "in_progress" : "success" }];
+      };
+      expect(await deployedSha(env, fetchJson)).toBe(D);
+      expect(urls[0]).toBe("repos/o/r/deployments?environment=github-pages&per_page=30");
+      expect(await deployedSha(env, api(null, []))).toBeNull();
+      expect(await deployedSha(env, api(null, [{ id: 1, sha: D }], "failure"))).toBeNull();
+    });
+
+    it("turns web on when an electron-only commit sits on top of an undeployed web commit", async () => {
+      const files = await undeployedFiles(
+        env,
+        api(ahead("apps/web/src/a.ts", "apps/electron/main.ts")),
+      );
+      expect(headOnly.jobs.web).toBe(false);
+      const r = withUndeployedWeb(headOnly, files, graph);
+      expect(r.jobs.web).toBe(true);
+      expect(r.jobs.desktop).toBe(true);
+      expect(r.all).toBe(false);
+    });
+
+    it("leaves web off when nothing web-related is undeployed", async () => {
+      for (const compare of [{ status: "identical" }, ahead("apps/electron/main.ts")]) {
+        const files = await undeployedFiles(env, api(compare));
+        const r = withUndeployedWeb(headOnly, files, graph);
+        expect(r.jobs.web).toBe(false);
+        expect(r).toEqual(headOnly);
+      }
+    });
+
+    it("runs everything when the deployed build cannot be determined", async () => {
+      const bad = [
+        { status: "diverged", files: [] },
+        { status: "behind", files: [] },
+        { status: "ahead" },
+        { status: "ahead", files: Array.from({ length: 300 }, (_, i) => ({ filename: `a/${i}` })) },
+      ];
+      for (const compare of bad) {
+        const files = await undeployedFiles(env, api(compare));
+        expect(files).toBeNull();
+        expect(withUndeployedWeb(headOnly, files, graph).all).toBe(true);
+      }
+      expect(await undeployedFiles(env, api(null, []))).toBeNull();
+      await expect(undeployedFiles(env, api(new Error("HTTP 500")))).rejects.toThrow();
+    });
   });
 
   it("matches globs and resolves dependents", () => {

@@ -27,6 +27,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      deployments: read
     outputs:
       all: ${{ steps.map.outputs.all }}
       web: ${{ steps.map.outputs.web }}
@@ -38,7 +39,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
-      # Fails open: any problem listing the changed files runs every job.
+      # Fails open: any problem listing the changed files runs every job. On main it also compares
+      # against the live Pages build, so web changes whose own deploy was skipped still ship.
       - id: map
         env:
           GITHUB_TOKEN: ${{ github.token }}

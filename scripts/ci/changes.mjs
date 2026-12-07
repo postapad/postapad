@@ -141,15 +141,87 @@ export async function changedFiles(env, fetchJson = api) {
   return null; // reached the cap: possibly truncated
 }
 
+/** How many recent github-pages deployments are inspected when looking for the live one. */
+export const DEPLOYMENT_LOOKUP = 30;
+
+/**
+ * Sha of the newest deployment to the github-pages environment whose latest status is "success",
+ * or null when none is found among the most recent ones.
+ */
+export async function deployedSha(env, fetchJson = api) {
+  const repo = env.GITHUB_REPOSITORY;
+  const token = env.GITHUB_TOKEN;
+  const list = await fetchJson(
+    `repos/${repo}/deployments?environment=github-pages&per_page=${DEPLOYMENT_LOOKUP}`,
+    token,
+  );
+  if (!Array.isArray(list)) return null;
+  for (const d of list) {
+    if (!d?.sha || !d.id) continue;
+    const statuses = await fetchJson(
+      `repos/${repo}/deployments/${d.id}/statuses?per_page=1`,
+      token,
+    );
+    // Statuses are newest first; a deployment still pending, failed or inactive is skipped.
+    if (Array.isArray(statuses) && statuses[0]?.state === "success") return d.sha;
+  }
+  return null;
+}
+
+/**
+ * Files changed since the build that is live on Pages, or null when that cannot be told reliably
+ * (unknown deployed sha, deployed sha not an ancestor of HEAD, truncated list). An empty list
+ * means the live build is already HEAD.
+ */
+export async function undeployedFiles(env, fetchJson = api) {
+  const sha = await deployedSha(env, fetchJson);
+  if (!sha) return null;
+  const body = await fetchJson(
+    `repos/${env.GITHUB_REPOSITORY}/compare/${sha}...${env.GITHUB_SHA}`,
+    env.GITHUB_TOKEN,
+  );
+  if (body?.status === "identical") return [];
+  if (body?.status !== "ahead" || !Array.isArray(body.files)) return null;
+  if (body.files.length >= COMPARE_FILE_CAP) return null;
+  return body.files.flatMap(names);
+}
+
+/**
+ * Widens the web switch on a push to main: the web job also runs when anything since the live
+ * Pages build touched the web. `undeployed` null (lookup failed) runs everything.
+ */
+export function withUndeployedWeb(result, undeployed, graph) {
+  if (undeployed === null) return computeJobs(null, graph);
+  const behind = computeJobs(undeployed, graph);
+  if (!behind.jobs.web || result.jobs.web) return result;
+  return {
+    ...result,
+    components: [...new Set([...result.components, ...behind.components])],
+    jobs: { ...result.jobs, web: true },
+  };
+}
+
 async function main() {
   const graph = loadGraph();
+  const env = process.env;
   let files = null;
   try {
-    files = await changedFiles(process.env);
+    files = await changedFiles(env);
   } catch (e) {
     console.log(`::warning::changed-file lookup failed (${e.message}); running everything`);
   }
-  const r = computeJobs(files, graph);
+  let r = computeJobs(files, graph);
+  // A deploy is skipped for a commit that is no longer the head of main, so the head's own diff
+  // may miss web changes that were never deployed. Cover everything since the live build.
+  if (env.GITHUB_EVENT_NAME === "push" && env.GITHUB_REF === "refs/heads/main" && !r.all) {
+    let undeployed = null;
+    try {
+      undeployed = await undeployedFiles(env);
+    } catch (e) {
+      console.log(`::warning::deployed-build lookup failed (${e.message}); running everything`);
+    }
+    r = withUndeployedWeb(r, undeployed, graph);
+  }
   console.log(`changed files: ${files === null ? "unknown" : files.length}`);
   console.log(
     `components: ${r.components.join(", ") || "(none)"}${r.all ? " (run everything)" : ""}`,
