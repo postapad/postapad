@@ -60,6 +60,20 @@ jobs:
         run: |
           actual=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
           test -n "$EXPECTED" && test "$actual" = "$EXPECTED"
+      # Present only when the sign-web job had a key; without it the site is deployed unsigned.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: web-sig
+          path: sig
+      - name: Add the signature next to release.json
+        run: |
+          if [ -f sig/release.json.sig ]; then
+            cp sig/release.json.sig site/release.json.sig
+          elif [ -f sig/web-sig/release.json.sig ]; then
+            cp sig/web-sig/release.json.sig site/release.json.sig
+          else
+            echo "::notice::No web signature: deploying unsigned."
+          fi
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # Per-attempt artifact name: a re-run of only this job must not add a second
       # artifact named github-pages to the same run (the Pages deploy step rejects duplicates).

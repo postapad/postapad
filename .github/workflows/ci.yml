@@ -126,10 +126,24 @@ jobs:
           bad=$(echo "$NEEDS" | jq -r '[.[] | select(.result == "failure" or .result == "cancelled")] | length')
           test "$bad" = "0"
 
+  # Signs release.json of the tested build in a minimal job that holds the signing key (see
+  # _sign-web.yml). Without the secret it passes and the deploy goes out unsigned. Like the deploy,
+  # it waits only for the critical branch.
+  sign-web:
+    needs: [changes, web, pwa-critical-ok]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.web == 'true' && needs.pwa-critical-ok.result == 'success'
+    uses: ./.github/workflows/_sign-web.yml
+    with:
+      dist-digest: ${{ needs.web.outputs.dist-digest }}
+    permissions:
+      contents: read
+
   # Waits only for the critical branch: nothing non-critical is in its needs, directly or through
   # another job, so a red non-critical branch neither blocks nor delays the deploy.
   deploy-pwa:
-    needs: [changes, web, pwa-critical-ok]
+    needs: [changes, web, pwa-critical-ok, sign-web]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.changes.outputs.web == 'true' && needs.pwa-critical-ok.result == 'success'
