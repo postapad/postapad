@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -223,7 +224,7 @@ describe("agy runner", () => {
     r.runner.run(1, { id: 1, prompt: "cwd\n" });
     await r.until(() => r.last()?.t === "end");
     const cwd = readFileSync(pidFile + ".cwd", "utf8");
-    expect(cwd.startsWith(root)).toBe(true);
+    expect(cwd.startsWith(realpathSync(root))).toBe(true);
     expect(cwd).toContain("postapad-agy-");
     await r.until(() => !existsSync(cwd));
     expect(readdirSync(root)).toEqual([]);

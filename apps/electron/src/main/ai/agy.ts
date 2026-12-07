@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   openSync,
   readdirSync,
+  realpathSync,
   readFileSync,
   renameSync,
   rmdirSync,
@@ -277,7 +278,8 @@ export function createAgyRunner(deps: AgyRunnerDeps): AgyRunner {
     // Each run starts in its own empty folder, so the CLI never works inside the app's or the user's files.
     let cwd: string;
     try {
-      cwd = mkdtempSync(join(deps.tempRoot ?? tmpdir(), "postapad-agy-"));
+      // Resolve the root first (macOS temp is a symlink), so the folder's path is the real one the child sees.
+      cwd = mkdtempSync(join(realpathSync(deps.tempRoot ?? tmpdir()), "postapad-agy-"));
     } catch {
       return fail("cli", "The Antigravity CLI could not be started.");
     }
