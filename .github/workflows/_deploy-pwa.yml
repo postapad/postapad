@@ -75,7 +75,9 @@ jobs:
           SIGNED: ${{ inputs.signed }}
         run: |
           # The newest attempt wins (numeric sort on the directory suffix).
+          # One match is extracted flat into sig/, several go into one directory per artifact.
           f=$(ls -d sig/web-sig-*/release.json.sig 2>/dev/null | sort -t- -k3 -n | tail -n 1 || true)
+          if [ -z "$f" ] && [ -f sig/release.json.sig ]; then f=sig/release.json.sig; fi
           if [ -n "$f" ]; then
             cp "$f" site/release.json.sig
           elif [ "$SIGNED" = "true" ]; then
