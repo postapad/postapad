@@ -1,6 +1,6 @@
 // A split dropdown button ("Sort by | Last changed") that opens a menu of choices; checkmarks for the chosen ones.
 import { isComposingKey } from "../../ime-key";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../icons/Icon";
 
 export interface MenuChoice {
@@ -25,6 +25,21 @@ export function SplitMenu(p: {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  // Keep the popup inside the window in every engine: where the toolbar sits low, shrink it (it scrolls) instead of
+  // letting its bottom edge leave the screen.
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el) return;
+    const fit = () => {
+      el.style.maxHeight = "";
+      const room = window.innerHeight - el.getBoundingClientRect().top - 8;
+      if (el.offsetHeight > room) el.style.maxHeight = `${Math.max(room, 96)}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [open, p.items.length]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: Event) => {
@@ -73,6 +88,7 @@ export function SplitMenu(p: {
       </button>
       {open && (
         <div
+          ref={pop}
           class="dash-menu menu-pop"
           role="menu"
           aria-label={p.label}

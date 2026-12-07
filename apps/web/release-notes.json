@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.104.1",
+    "date": "2026-12-07",
+    "en": "On a narrow phone screen the sort, label and group menus of the dashboard no longer run past the bottom edge of the screen; they shrink and scroll instead.",
+    "ko": "좁은 휴대폰 화면에서 대시보드의 정렬, 라벨, 그룹 메뉴가 화면 아래로 넘치지 않고 줄어들어 스크롤됩니다."
+  },
+  {
     "version": "0.104.0",
     "date": "2026-12-07",
     "en": "The update dialog in the desktop app now shows app-content updates: what is available, how much it downloads, progress, and a Reload now button that saves your notes first.",
