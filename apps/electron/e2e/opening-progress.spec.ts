@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test } from "@playwright/test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { generateNotes } from "../../../fixtures/perf/generate";
@@ -21,6 +21,8 @@ test("opening a 1500-note vault shows an accessible progress bar, then the list"
         ...(process.env as Record<string, string>),
         POSTAPAD_USER_DATA: userData,
         POSTAPAD_VAULT: vault,
+        // Opening a recent vault asks first; the test answers "open" (the native dialog cannot be clicked).
+        POSTAPAD_TEST_CONFIRM: "ok",
       },
     });
   try {
@@ -92,6 +94,11 @@ test("opening a 1500-note vault shows an accessible progress bar, then the list"
     expect(seen!.min).toBe("0");
     expect(seen!.hasNow).toBe(true);
     expect(seen!.text).toMatch(/^Indexing vault… \d+ \/ \d+$/);
+    // It asked once, as the plain question for the vault used here before (not a warning).
+    const asked = readFileSync(join(userData, "test-confirm.jsonl"), "utf8").trim().split("\n");
+    expect(asked.map((l) => JSON.parse(l) as unknown)).toEqual([
+      { type: "question", canOpen: true },
+    ]);
     await app.close();
   } finally {
     for (const d of [userData, big, small])

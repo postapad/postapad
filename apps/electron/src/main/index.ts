@@ -14,7 +14,7 @@ import {
   type WebContents,
 } from "electron";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -60,6 +60,9 @@ import type { ForbiddenContext } from "./vault/folder-check";
 app.setName("Postapad");
 if (process.platform === "win32") app.setAppUserModelId("dev.isaack.postapad");
 const testUserData = !app.isPackaged ? process.env.POSTAPAD_USER_DATA : undefined;
+// Unpackaged e2e runs only: answer the "open this folder as the vault?" question ("ok" or "cancel") without a
+// native dialog, which a test cannot click, and record each question in userData/test-confirm.jsonl.
+const testConfirm = !app.isPackaged ? process.env.POSTAPAD_TEST_CONFIRM : undefined;
 app.setPath(
   "userData",
   testUserData ? resolve(testUserData) : join(app.getPath("appData"), "Postapad"),
@@ -142,6 +145,13 @@ function start(): void {
         void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
       },
       confirm: async (windowId, prompt) => {
+        if (testConfirm === "ok" || testConfirm === "cancel") {
+          appendFileSync(
+            join(userData, "test-confirm.jsonl"),
+            JSON.stringify({ type: prompt.type, canOpen: prompt.ok !== null }) + "\n",
+          );
+          return prompt.ok !== null && testConfirm === "ok";
+        }
         const parent = parentOf(windowId);
         const buttons = prompt.ok === null ? [prompt.cancel] : [prompt.ok, prompt.cancel];
         const cancelId = buttons.length - 1;
