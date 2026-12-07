@@ -20,7 +20,7 @@ The interface is in English and Korean. It starts in your system or browser lang
 
 **Write**
 
-- Edit Markdown in three views: plain **Markdown**, **Formatted** (formatting shown, markup appears where you type) and **WYSIWYG**. Switching views never changes your text.
+- Edit Markdown in three views: plain **Markdown**, **Formatted** (formatting shown, markup appears where you type) and **Rich text**. Switching views never changes your text.
 - Mark lines with labels you define, such as `[todo]` or `[waiting]`, and resolve them by striking them through, so the record stays. Checklists and labels can record when you finished them.
 - Add due dates and start dates to a line or a whole note, and see them in a calendar.
 - Attach any file, show a text file inside a note and edit it there, and write code with syntax highlighting.

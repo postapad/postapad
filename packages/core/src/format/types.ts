@@ -63,6 +63,11 @@ export interface KnownMetadata {
   readonly updated?: DateTimeString;
   readonly title?: string;
   readonly topics?: readonly string[];
+  /**
+   * Note-local label names as written, in file order (§3.3, §6.2), including entries that define no label;
+   * `noteLocalLabels` gives the usable names.
+   */
+  readonly labels?: readonly string[];
   /** A date (`YYYY-MM-DD`) or a date-time, as written (§3.3, §6.7). */
   readonly start?: string;
   /** A date (`YYYY-MM-DD`) or a date-time, as written (§3.3, §6.7). */

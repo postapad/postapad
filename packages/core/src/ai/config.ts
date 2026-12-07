@@ -6,8 +6,10 @@ import {
   type AiProviderKind,
   type AiSettings,
   type AiTaskPref,
+  type AiWebSettings,
 } from "./types";
 import { normalizeProfiles } from "./params";
+import { DEFAULT_DREAM_SETTINGS, normalizeDreamSettings } from "./dream/score";
 
 export const AI_LIMITS = {
   providers: 20,
@@ -23,6 +25,52 @@ export const AI_LIMITS = {
  */
 export const AI_INPUT_DEFAULTS = { remote: 400_000, local: 24_000 } as const;
 
+/** The provider id the transport uses for requests to the search endpoint (reserved: no provider may take it). */
+export const WEB_SEARCH_PROVIDER_ID = "websearch-endpoint";
+
+export const WEB_LIMITS = {
+  maxSearches: 10,
+  /** Search results put into one tool result. */
+  maxResults: 8,
+  maxQueryChars: 400,
+  maxTitleChars: 200,
+  maxSnippetChars: 500,
+  maxUrlChars: 2000,
+  /** Largest search response read, in characters. */
+  maxResponseChars: 1_000_000,
+} as const;
+
+export const DEFAULT_WEB_SETTINGS: Readonly<AiWebSettings> = {
+  enabled: false,
+  mode: "native",
+  endpoint: "",
+  askBeforeSearch: true,
+  maxSearches: 3,
+};
+
+export const newWebSettings = (): AiWebSettings => ({ ...DEFAULT_WEB_SETTINGS });
+
+/** Every field validated on its own; invalid -> default. An endpoint that fails the URL rules is dropped. */
+export function normalizeWebSettings(raw: unknown): AiWebSettings {
+  const out = newWebSettings();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return out;
+  const r = raw as Record<string, unknown>;
+  out.enabled = r.enabled === true;
+  out.mode = r.mode === "endpoint" ? "endpoint" : "native";
+  if (typeof r.endpoint === "string") {
+    // Both platforms' rules apply to what is stored (desktop is the wider one); each platform re-checks on use.
+    const ep = checkEndpoint(r.endpoint, "desktop");
+    if (ep.ok) out.endpoint = ep.url;
+  }
+  out.askBeforeSearch = r.askBeforeSearch !== false;
+  const n = r.maxSearches;
+  out.maxSearches =
+    typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= WEB_LIMITS.maxSearches
+      ? n
+      : DEFAULT_WEB_SETTINGS.maxSearches;
+  return out;
+}
+
 export const DEFAULT_AI_SETTINGS: Readonly<AiSettings> = {
   enabled: false,
   providers: [],
@@ -32,6 +80,8 @@ export const DEFAULT_AI_SETTINGS: Readonly<AiSettings> = {
   explore: false,
   autoTitle: false,
   profiles: [],
+  web: { ...DEFAULT_WEB_SETTINGS },
+  dream: { ...DEFAULT_DREAM_SETTINGS, exclude: [] },
 };
 
 export const newAiSettings = (): AiSettings => ({
@@ -40,6 +90,8 @@ export const newAiSettings = (): AiSettings => ({
   tasks: {},
   quickAccess: { ...DEFAULT_AI_SETTINGS.quickAccess },
   profiles: [],
+  web: newWebSettings(),
+  dream: { ...DEFAULT_DREAM_SETTINGS, exclude: [] },
 });
 
 export interface AiPreset {
@@ -240,7 +292,7 @@ const cleanText = (v: unknown, max: number): string | null => {
  */
 export function normalizeProvider(raw: unknown): AiProviderConfig | null {
   if (!isObj(raw)) return null;
-  if (!isAiId(raw.id)) return null;
+  if (!isAiId(raw.id) || raw.id === WEB_SEARCH_PROVIDER_ID) return null;
   const kind = raw.kind;
   if (typeof kind !== "string" || !(AI_PROVIDER_KINDS as readonly string[]).includes(kind))
     return null;
@@ -315,6 +367,8 @@ export function normalizeAiSettings(raw: unknown): AiSettings {
   out.explore = raw.explore === true;
   out.autoTitle = raw.autoTitle === true;
   out.profiles = normalizeProfiles(raw.profiles, out.providers, AI_LIMITS.modelLength);
+  out.web = normalizeWebSettings(raw.web);
+  out.dream = normalizeDreamSettings(raw.dream);
   return out;
 }
 

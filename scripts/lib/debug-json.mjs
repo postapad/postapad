@@ -66,6 +66,7 @@ export async function parseReport(text, labels = []) {
     "updated",
     "title",
     "topics",
+    "labels",
     "start",
     "due",
     "color",
@@ -123,7 +124,9 @@ export async function parseReport(text, labels = []) {
     id: note.id,
     invalidKeys: [...note.metadata.invalidKeys],
     known,
-    labels: core.findLabelMatches(src.body, labels).map((l) => ({
+    localLabels: core.noteLocalLabels(k),
+    // The note's label set: the vault's plus its local labels (FORMAT.md 6.2).
+    labels: core.findLabelMatches(src.body, core.noteLabelSet(k, labels)).map((l) => ({
       name: l.name,
       resolved: l.resolved,
       resolvedAt: l.resolvedAt,

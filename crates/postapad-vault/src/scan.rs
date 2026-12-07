@@ -46,6 +46,7 @@ fn metadata_json(k: &KnownMetadata) -> Value {
     put("updated", k.updated.clone().map(Value::from));
     put("title", k.title.clone().map(Value::from));
     put("topics", k.topics.as_ref().map(|t| json!(t)));
+    put("labels", k.labels.as_ref().map(|t| json!(t)));
     put("start", k.start.clone().map(Value::from));
     put("due", k.due.clone().map(Value::from));
     put("color", k.color.clone().map(Value::from));

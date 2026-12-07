@@ -22,7 +22,9 @@ pub use edit::{
     resolve_label_changes, resolve_note_label, toggle_checkbox, toggle_checkbox_changes,
     toggle_note_checkbox, unresolve_label, unresolve_label_changes, unresolve_note_label,
 };
-pub use labels::{LabelMatch, LabelOccurrence, find_label_matches, find_labels};
+pub use labels::{
+    LabelMatch, LabelOccurrence, find_label_matches, find_labels, note_label_set, note_local_labels,
+};
 pub use markdown_body::markdown_body;
 pub use stamps::{STAMP_MARK, StampSpan, is_stamp_time, strip_stamps};
 pub use title::{derive_title, display_title, strip_inline_markup};

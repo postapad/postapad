@@ -15,6 +15,7 @@ import {
 import { optionalGlobal } from "../optional-env";
 import { deleteGitSecrets } from "../git/secret-store";
 import { deleteChatsDb } from "../ai/chat/db";
+import { deleteDreamDb } from "../ai/dream/store";
 import { DestroyBlockedError, IdbBackend } from "../storage/idb-backend";
 import { activeProfileId } from "./active";
 import { readRegistry, updateRegistry } from "./registry-store";
@@ -80,6 +81,7 @@ export async function purgeProfile(rawId: string, opts: PurgeOptions = {}): Prom
     void deleteGitSecrets(n.gitSecretsDb);
     // The profile's AI chats (device-only data) go with it: this is the explicit delete. Not awaited either.
     void deleteChatsDb(n.aiChatsDb);
+    void deleteDreamDb(n.aiDreamDb);
     const ls = optionalGlobal.localStorage;
     if (!ls) throw new Error("No local storage");
     const keys: string[] = [];

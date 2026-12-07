@@ -32,7 +32,7 @@ async function withAi(page: Page): Promise<void> {
 }
 
 async function palette(page: Page, query: string) {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill(query);
 }
 

@@ -7,23 +7,15 @@
 import { NOTE_MIME } from "./note-drag";
 import { isImeProcessKey } from "../ime-key";
 import { StorageError, groupJoin, groupLeaf, groupParent, type GroupPath } from "@postapad/core";
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
-import {
-  canWrite,
-  createGroup,
-  getBackend,
-  moveNote,
-  setGroupFilter,
-  renameGroup,
-  restoreGroup,
-  trashGroup,
-} from "../notes/store";
+import { canWrite, getBackend, restoreGroup } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
-import { requestNoteMenu } from "./noteMenuRequest";
-import { showNoteInEditor } from "./showNote";
+import { localGroupActions, type GroupActions, type GroupTreeData } from "./group-source";
+import { GroupsDetachButton, GroupsInWindow, useGroupsWindowHost } from "./groups-host";
 import { revealOffset, visibleRange } from "../notes/virtual";
 import { useListMotion } from "../motion-content/motion";
 import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
@@ -47,7 +39,6 @@ import {
   type TrashedGroup,
   type TreeRow,
 } from "./groups";
-import { canDetach, detachNote } from "../windows/detach";
 import "./sidebar.css";
 
 /** Drag-and-drop payload types (in-app only). */
@@ -59,15 +50,7 @@ const DEFAULT_ROW_HEIGHT = 28;
 const rowPath = (r: { path: string }): string => r.path;
 const TYPEAHEAD_MS = 700;
 
-interface Data {
-  rows: GroupRow[];
-  groups: GroupPath[];
-  /** Notes (outside the trash) by the group they sit in directly, with their group (`""` has none listed). */
-  notes: Map<GroupPath, TreeNote[]>;
-  /** Notes that are in no group. */
-  loose: number;
-  /** The groups were read at least once. */
-  loaded: boolean;
+interface Data extends GroupTreeData {
   trashed: TrashedGroup[];
 }
 
@@ -213,14 +196,27 @@ interface MenuState {
 
 const MENU_HEIGHT = 190;
 
-function Tree({
+/**
+ * The tree. It reads its data and runs its actions through `ops`, so it shows in the sidebar (the note store) and in the
+ * group window (the main window's snapshot) alike. `head` adds a button to the heading (open in a window / bring back).
+ */
+export function Tree({
   data,
   filter,
   selectedId,
+  ops,
+  writable,
+  head,
+  dropStaleFilter = true,
 }: {
-  data: Data;
+  data: GroupTreeData;
   filter: string | null;
   selectedId: string | null;
+  ops: GroupActions;
+  writable: boolean;
+  head?: ComponentChildren;
+  /** The tree drops a filter whose group is gone (the owner of the filter does; the group window does not). */
+  dropStaleFilter?: boolean;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
   const [focusPath, setFocusPath] = useState<GroupPath | null>(null);
@@ -248,7 +244,6 @@ function Tree({
   const pending = useRef<GroupPath | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const typed = useRef({ text: "", at: 0 });
-  const writable = canWrite();
 
   const rows = useMemo(
     () => treeRows(data.rows, expanded, data.notes),
@@ -380,10 +375,10 @@ function Tree({
     for (let p = groupParent(to); p !== ""; p = groupParent(p)) next.add(p);
     // `data.groups` still has the old paths until the groups are read again: prune against the new ones.
     const live = [...renameExpanded(new Set(data.groups), from, to)];
-    return renameGroup(from, to).then(() => {
+    return ops.renameGroup(from, to).then(() => {
       if (filter !== null) {
         const [moved] = [...renameExpanded(new Set([filter]), from, to)];
-        if (moved !== filter) setGroupFilter(moved ?? null);
+        if (moved !== filter) ops.setFilter(moved ?? null);
       }
       remember(next, live);
       reveal(to);
@@ -413,7 +408,7 @@ function Tree({
     const leaf = name.trim();
     if (dlg.kind === "create") {
       const path = groupJoin(dlg.parent, leaf);
-      createGroup(path).then(() => {
+      ops.createGroup(path).then(() => {
         if (dlg.parent !== "") remember(new Set(expanded).add(dlg.parent));
         reveal(path);
         endDialog();
@@ -438,7 +433,7 @@ function Tree({
     e.preventDefault();
     const note = e.dataTransfer?.getData(NOTE_MIME);
     const group = e.dataTransfer?.getData(GROUP_MIME);
-    if (note) void run(() => moveNote(note, dest));
+    if (note) void run(() => ops.moveNote(note, dest));
     else if (group && canMoveGroup(group, dest)) void run(() => moveGroup(group, dest));
   };
   const dragTarget = (dest: GroupPath) => ({
@@ -471,7 +466,7 @@ function Tree({
     }
     if (row.kind === "note" && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      showNoteInEditor(row.id!);
+      ops.showNote(row.id!);
       return;
     }
     if (e.key === "F2" && row.kind === "group") {
@@ -505,11 +500,18 @@ function Tree({
 
   // The filter follows a renamed or moved group and is dropped when its group no longer exists.
   useEffect(() => {
-    if (filter !== null && data.loaded && !data.groups.includes(filter)) setGroupFilter(null);
-  }, [filter, data.loaded, data.groups]);
+    if (
+      dropStaleFilter &&
+      filter !== null &&
+      filter !== "" &&
+      data.loaded &&
+      !data.groups.includes(filter)
+    )
+      ops.setFilter(null);
+  }, [dropStaleFilter, filter, data.loaded, data.groups]);
 
   const openNoteMenu = (row: TreeRow, x: number, y: number, from: HTMLElement | null) =>
-    requestNoteMenu({
+    ops.noteMenu?.({
       id: row.id!,
       group: row.parent,
       readOnly: false,
@@ -543,6 +545,7 @@ function Tree({
             startDialog({ kind: "create", parent: "" });
           }}
         />
+        {head}
       </div>
       <div
         class="group-scroll"
@@ -583,13 +586,14 @@ function Tree({
                   style={{ top: `${i * rowHeight}px`, height: `${rowHeight}px` }}
                   onClick={() => {
                     focusRow(g.path);
-                    showNoteInEditor(g.id!);
+                    ops.showNote(g.id!);
                   }}
                   onDblClick={() => {
                     // Double click: the note moves into its own window (straight from the gesture).
-                    if (canDetach(g.id!)) detachNote(g.id!);
+                    ops.detachNote(g.id!);
                   }}
                   onContextMenu={(e) => {
+                    if (!ops.noteMenu) return;
                     e.preventDefault();
                     openNoteMenu(g, e.clientX, e.clientY, e.currentTarget);
                   }}
@@ -633,7 +637,7 @@ function Tree({
                 }}
                 onDblClick={(e) => {
                   if ((e.target as HTMLElement).closest(".group-more")) return;
-                  setGroupFilter(g.path);
+                  ops.setFilter(g.path);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -691,16 +695,22 @@ function Tree({
           })}
         </ul>
       </div>
-      <div
+      <button
+        type="button"
         class="group-root"
         data-testid="group-root-drop"
         data-drop={dropPath === "" ? "true" : undefined}
-        title={t("group.root.hint", "Drop a note here to take it out of its group")}
+        aria-current={filter === "" ? "true" : undefined}
+        title={t(
+          "group.root.hint",
+          "Show the notes that are in no group. Drop a note here to take it out of its group.",
+        )}
+        onClick={() => ops.setFilter(filter === "" ? null : "")}
         {...dragTarget("")}
       >
         <span class="group-label">{t("group.root", "No group")}</span>
         <span class="group-count">{data.loose}</span>
-      </div>
+      </button>
       {error && (
         <p class="sidebar-status" role="alert">
           {error}
@@ -734,7 +744,7 @@ function Tree({
               [
                 "group-show-notes",
                 t("group.filter.show", "Show notes in this group"),
-                () => setGroupFilter(menu.path),
+                () => ops.setFilter(menu.path),
               ],
               [
                 "group-new-sub",
@@ -824,7 +834,7 @@ function Tree({
         }}
         onConfirm={(g: GroupRow) => {
           setConfirm(null);
-          void run(() => trashGroup(g.path));
+          void run(() => ops.trashGroup(g.path));
         }}
       />
     </section>
@@ -837,6 +847,13 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
   const data = useGroupData(st.revision, st.ready);
   const [error, setError] = useState<string | null>(null);
   const writable = canWrite();
+  const windowOpen = useGroupsWindowHost({
+    data,
+    filter: st.groupFilter,
+    selectedId: st.selectedId,
+    writable,
+    ready: st.ready,
+  });
 
   if (view === "archive" || !st.ready) return null;
   if (view === "trash") {
@@ -882,5 +899,15 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
       </section>
     );
   }
-  return <Tree data={data} filter={st.groupFilter} selectedId={st.selectedId} />;
+  if (windowOpen) return <GroupsInWindow />;
+  return (
+    <Tree
+      data={data}
+      filter={st.groupFilter}
+      selectedId={st.selectedId}
+      ops={localGroupActions}
+      writable={writable}
+      head={<GroupsDetachButton />}
+    />
+  );
 }

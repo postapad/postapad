@@ -46,7 +46,7 @@ async function syncNow(page: Page, fake: ReturnType<typeof makeFake>) {
 }
 
 async function palette(page: Page, query: string) {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill(query);
   await page.keyboard.press("Enter");
 }

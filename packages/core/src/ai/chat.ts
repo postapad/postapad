@@ -7,13 +7,16 @@ import { estimateTokens, fitChars, type InputRoom } from "./context";
 import { normalizeQuote, parseCitations } from "./harness/cite";
 import type { HarnessStepStatus } from "./harness/types";
 import type {
+  AiSystemLayers,
   AiChatRequest,
   AiJobError,
   AiJobNotice,
   AiMessage,
   AiModelParams,
   AiUsage,
+  AiWebResult,
 } from "./types";
+import { normalizeWebResult, withWebSources } from "./web";
 
 export const CHAT_RECORD_VERSION = 1;
 
@@ -87,6 +90,8 @@ export interface AiChatMessage {
   error?: AiJobError;
   notices?: (AiJobNotice | AiChatNotice)[];
   citations?: AiChatCitation[];
+  /** Assistant: what the web searches of this answer found (only when web search was used for it). */
+  web?: AiWebResult;
   steps?: AiChatStep[];
   usage?: AiUsage;
 }
@@ -116,6 +121,12 @@ export const CHAT_SYSTEM_PROMPT = [
   "You are a helpful assistant inside a notes app.",
   "Answer in the language the user writes in.",
   "The user's notes are not visible to you: their content appears only when the user attaches a note to a message (as <note> blocks) or, when you have note tools, when you read it with them.",
+].join("\n");
+
+/** The shorter base prompt for small local models. */
+export const CHAT_SYSTEM_PROMPT_COMPACT = [
+  "You are an assistant in a notes app. Answer in the user's language.",
+  "You cannot see the user's notes unless they are attached as <note> blocks or you read them with tools.",
 ].join("\n");
 
 export const CHAT_SUMMARY_PROMPT = [
@@ -168,6 +179,7 @@ function normalizeNotices(v: unknown): AiChatMessage["notices"] {
     if (!isObj(n)) continue;
     switch (n.kind) {
       case "length-cut":
+      case "tools-off":
       case "interrupted":
         out.push({ kind: n.kind });
         break;
@@ -256,6 +268,9 @@ export function normalizeChatMessage(raw: unknown): AiChatMessage | null {
   const citations = normalizeCitations(raw.citations);
   if (citations) out.citations = citations;
   else delete out.citations;
+  const web = normalizeWebResult(raw.web);
+  if (web) out.web = web;
+  else delete out.web;
   if (isObj(raw.error) && typeof raw.error.message === "string") {
     out.error = { ...(raw.error as unknown as AiJobError), kind: str(raw.error.kind, "unknown") };
   } else delete out.error;
@@ -318,6 +333,8 @@ export interface BuildChatInput {
   model: string;
   /** Default `CHAT_SYSTEM_PROMPT`. */
   system?: string;
+  /** How `system` was put together, kept on the request for "what was sent". */
+  layers?: AiSystemLayers;
   /** Earlier messages of the chat in seq order (the new one not included). */
   prior: readonly AiChatMessage[];
   text: string;
@@ -414,7 +431,15 @@ export function buildChatRequest(input: BuildChatInput): BuildChatResult {
   const history = mergeRoles(kept.flatMap((g) => g.messages));
   const messages = mergeRoles([...history, { role: "user", content: userContent }]);
   const request = applyModelParams(
-    { model: input.model, system, messages, maxTokens: null, effort: null, stopSequences: [] },
+    {
+      model: input.model,
+      system,
+      messages,
+      maxTokens: null,
+      effort: null,
+      stopSequences: [],
+      ...(input.layers ? { layers: input.layers } : {}),
+    },
     input.params,
   );
   return { ok: true, request, userContent, droppedMessages: dropped, history };
@@ -530,7 +555,7 @@ function transcriptEntry(m: AiChatMessage): string | null {
     }
     return out;
   }
-  const body = citationsToLinks(m.text, m.citations);
+  const body = withWebSources(citationsToLinks(m.text, m.citations), m.web);
   return `**AI**${m.model ? ` · ${m.model}` : ""}\n\n${body}${m.state === "stopped" ? "\n\n(stopped)" : ""}`;
 }
 
@@ -576,16 +601,20 @@ export function summaryInput(
   return { text: kept.join("\n\n"), kept: kept.length, total: entries.length, truncated };
 }
 
-/** The summary request: the summary prompt as system text, the transcript as the one user message. */
+/**
+ * The summary request: the summary prompt as system text (`system` when the caller added the model's own
+ * instructions to it), the transcript as the one user message.
+ */
 export function buildSummaryRequest(
   model: string,
   transcript: string,
   params: AiModelParams,
+  system: string = CHAT_SUMMARY_PROMPT,
 ): AiChatRequest {
   return applyModelParams(
     {
       model,
-      system: CHAT_SUMMARY_PROMPT,
+      system,
       messages: [{ role: "user", content: transcript }],
       maxTokens: null,
       effort: null,

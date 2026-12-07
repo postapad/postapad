@@ -111,6 +111,7 @@ function scripted(turns: Turn[], kind: AiProviderConfig["kind"] = "anthropic") {
         usage: t.usage ?? { inputTokens: 10, outputTokens: 5 },
         toolCalls,
         ...(t.replay !== undefined ? { replay: t.replay } : {}),
+        ...(t.web ? { web: t.web } : {}),
       });
     },
   };
@@ -289,6 +290,18 @@ describe("runVaultHarness", () => {
       runVaultHarness(input(provider, { settings: { enabled: true, explore: false } })),
     ).rejects.toMatchObject({ kind: "config" });
     await expect(runVaultHarness(input(cli))).rejects.toMatchObject({ kind: "unsupported" });
+  });
+
+  it("uses the compact rules and tools and puts the model's instructions last", async () => {
+    const { provider, requests } = scripted([{ text: "No idea." }], "ollama");
+    await runVaultHarness(
+      input(provider, { style: "compact", modelInstructions: "Quote exactly." }),
+    );
+    const req = requests[0]!;
+    expect(req.tools?.map((x) => x.name)).toEqual(["search_notes", "read_note"]);
+    expect(req.system).toContain('[cite:NOTE_ID "meeting on Friday at 10"]');
+    expect(req.system?.endsWith("Instructions for this model:\nQuote exactly.")).toBe(true);
+    expect(harnessAllowed(on, { explore: true }, provider, { tools: "off" })).toBe(false);
   });
 
   it("runs model and tools in order, then verifies the answer's citations", async () => {
@@ -559,5 +572,101 @@ describe("conversation history and attached notes", () => {
     const { provider, requests } = scripted([{ text: "Hi." }]);
     await runVaultHarness(input(provider));
     expect(requests[0]!.messages).toEqual([{ role: "user", content: "When do I fly?" }]);
+  });
+});
+
+describe("harness web search", () => {
+  const searcher = {
+    search: (): Promise<{ url: string; title: string; snippet: string }[]> =>
+      Promise.resolve([{ url: "https://a.test/", title: "A", snippet: "fact" }]),
+  };
+
+  it("runs a web-only loop without any vault tool and reports the sources", async () => {
+    const { provider, requests } = scripted(
+      [{ calls: [["web_search", { query: "lisbon" }]] }, { text: "It is sunny [web:1]." }],
+      "ollama",
+    );
+    const res = await runVaultHarness(
+      input(provider, {
+        settings: { enabled: true, explore: false },
+        web: { endpoint: { searcher, maxSearches: 2 } },
+        reader: fakeReader(),
+      }),
+    );
+    expect(requests[0]!.tools?.map((t) => t.name)).toEqual(["web_search"]);
+    expect(requests[0]!.system).not.toContain("search_notes");
+    expect(res.web?.queries).toEqual(["lisbon"]);
+    expect(res.web?.sources).toEqual([
+      { url: "https://a.test/", title: "A", snippet: "fact", via: "endpoint", cited: true },
+    ]);
+    expect(res.citations).toEqual([]);
+  });
+
+  it("asks before the query is searched", async () => {
+    const asked: string[] = [];
+    let searched = 0;
+    const { provider } = scripted(
+      [{ calls: [["web_search", { query: "q1" }]] }, { text: "ok" }],
+      "ollama",
+    );
+    const res = await runVaultHarness(
+      input(provider, {
+        settings: { enabled: true, explore: false },
+        web: {
+          endpoint: {
+            searcher: { search: () => (searched++, Promise.resolve([])) },
+            maxSearches: 2,
+            ask: (q) => (asked.push(q), Promise.resolve(null)),
+          },
+        },
+      }),
+    );
+    expect(asked).toEqual(["q1"]);
+    expect(searched).toBe(0);
+    expect(res.web?.queries).toEqual([]);
+  });
+
+  it("leaves the search tool out when each query must be confirmed and nothing can ask", async () => {
+    let searched = 0;
+    const endpoint = {
+      searcher: { search: () => (searched++, Promise.resolve([])) },
+      maxSearches: 2,
+      askRequired: true,
+    };
+    const web = scripted([{ text: "no tools" }], "ollama");
+    await expect(
+      runVaultHarness(
+        input(web.provider, { settings: { enabled: true, explore: false }, web: { endpoint } }),
+      ),
+    ).rejects.toMatchObject({ kind: "config" });
+    const both = scripted([{ calls: [["web_search", { query: "q" }]] }, { text: "ok" }], "ollama");
+    await runVaultHarness(input(both.provider, { web: { endpoint } }));
+    expect(both.requests[0]!.tools?.map((t) => t.name)).not.toContain("web_search");
+    expect(searched).toBe(0);
+  });
+
+  it("sets the native tool on every request and merges its sources", async () => {
+    const { provider, requests } = scripted([
+      {
+        text: "Done.",
+        web: {
+          sources: [
+            { url: "https://n.test/", title: "N", snippet: "q", via: "native", cited: true },
+          ],
+          queries: ["x"],
+          errors: [],
+        },
+      },
+    ]);
+    const res = await runVaultHarness(input(provider, { web: { native: { maxUses: 2 } } }));
+    expect(requests[0]!.webSearch).toEqual({ maxUses: 2 });
+    expect(res.web?.sources[0]!.url).toBe("https://n.test/");
+  });
+
+  it("refuses a run with neither exploring nor web search", async () => {
+    const { provider } = scripted([{ text: "x" }]);
+    await expect(
+      runVaultHarness(input(provider, { settings: { enabled: true, explore: false } })),
+    ).rejects.toThrow(AiError);
   });
 });

@@ -1,0 +1,97 @@
+/* Dreaming: the Ideas tab of the AI panel. Design tokens only. */
+.dream {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.dream-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dream-intro,
+.dream-empty,
+.dream-note {
+  margin: 0;
+  color: var(--text-muted);
+}
+.dream-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.dream-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.dream-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.dream-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 6px);
+  background: var(--surface);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dream-card p {
+  margin: 0;
+}
+.dream-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dream-badge {
+  border: 1px solid var(--accent, var(--text));
+  border-radius: 999px;
+  padding: 0 var(--space-2);
+  font-size: var(--fs-sm);
+}
+.dream-why {
+  color: var(--text-muted);
+}
+.dream-diff {
+  margin: 0;
+  padding: var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--border);
+  background: var(--surface-2, var(--surface));
+}
+.dream-diff--add {
+  border-left-color: var(--success, var(--accent, var(--text)));
+}
+.dream-diff--del {
+  border-left-color: var(--danger, var(--text-muted));
+  text-decoration: line-through;
+}
+.dream-source,
+.dream-evidence,
+.dream-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.dream-url {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.dream-notice {
+  margin: 0;
+  color: var(--danger, var(--text));
+}
+.dream-done {
+  color: var(--text-muted);
+}

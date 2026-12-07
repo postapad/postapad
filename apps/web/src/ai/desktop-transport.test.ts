@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  AI_LIMITS,
   AI_NETWORK,
   AiError,
   newAiSettings,
@@ -285,5 +286,33 @@ describe("startup declaration", () => {
     expect(sent).toEqual([["http://192.168.1.5:11434", "https://api.example.com"]]);
     expect(desktopNeedsReloadFor("https://api.example.com")).toBe(false);
     expect(desktopNeedsReloadFor("https://new.example.org")).toBe(true);
+  });
+
+  it("adds the web search server, and on an older shell leaves it out only when the providers fill its limit", () => {
+    const web = { ...newAiSettings().web, enabled: true, mode: "endpoint" as const };
+    const one = {
+      ...newAiSettings(),
+      enabled: true,
+      providers: [provider({})],
+      web: { ...web, endpoint: "https://search.example.net/search" },
+    };
+    expect(desktopAiOrigins(one)).toEqual([
+      "https://api.example.com",
+      "https://search.example.net",
+    ]);
+    expect(desktopAiOrigins(one, 7)).toEqual([
+      "https://api.example.com",
+      "https://search.example.net",
+    ]);
+
+    const full = {
+      ...one,
+      providers: Array.from({ length: AI_LIMITS.providers }, (_, i) =>
+        provider({ id: `p${String(i)}`, baseUrl: `https://ai${String(i)}.example.com/v1` }),
+      ),
+    };
+    expect(desktopAiOrigins(full)).toHaveLength(AI_LIMITS.providers + 1);
+    expect(desktopAiOrigins(full, 7)).toHaveLength(AI_LIMITS.providers);
+    expect(desktopAiOrigins(full, 7)).not.toContain("https://search.example.net");
   });
 });

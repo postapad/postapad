@@ -421,7 +421,7 @@ test("in cubical, the stickers and links of the board being left fade out as cop
     },
     [a, b],
   );
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const settings = page.getByTestId("settings-dialog");

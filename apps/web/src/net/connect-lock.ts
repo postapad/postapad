@@ -5,7 +5,7 @@
 // nothing but the own origin is admitted. A policy cannot be removed or widened: an endpoint added later needs a reload
 // (needsReloadFor tells the settings UI). Every opt-in feature adds its origins through one registry, so there
 // is never a second, competing lock.
-import { aiConnectOrigins, type AiPlatform } from "@postapad/core";
+import { aiConnectOrigins, webSearchOrigins, type AiPlatform } from "@postapad/core";
 import { detectDesktop } from "../platform";
 import { getSettings, subscribeSettings } from "../settings/store";
 import { gitOriginWanted } from "../git/origin-flag";
@@ -65,6 +65,12 @@ export function subscribeConnectLock(fn: () => void): () => void {
 export function startConnectLock(platform?: AiPlatform): void {
   const kind: AiPlatform = platform ?? (detectDesktop(globalThis) ? "desktop" : "web");
   registerConnectOrigins("ai", () => aiConnectOrigins(getSettings().ai, kind));
+  // The AI web search server (SearXNG, Settings > AI > Web search) is a second opt-in origin: admitted only while web
+  // search is on and an address is set, at startup like a provider (a new address needs a reload). On the desktop main
+  // makes the request, so the page admits nothing there.
+  registerConnectOrigins("web-search", () =>
+    kind === "web" ? webSearchOrigins(getSettings().ai, "web") : [],
+  );
   // The git backup calls the GitHub API from the page on the web only; on the desktop main makes those calls. The
   // origin is admitted only while a repository is connected (a startup flag, like AI's configured servers), so script
   // that gets into the page cannot post note text to GitHub with its own token. Connecting needs a reload first.

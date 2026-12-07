@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createSkillRegistry, serializeSkillFile } from "@postapad/core";
+import { createSkillRegistry, resolveChain, serializeSkillFile } from "@postapad/core";
 import { deviceSkillStore, getSkillRegistry } from "./store";
 
 class MemStorage {
@@ -31,7 +31,7 @@ describe("device skill store", () => {
 });
 
 describe("shipped built-in skills", () => {
-  it("are the five shipped skills, all valid", async () => {
+  it("are the shipped skills, all valid and the shipped chain resolves", async () => {
     const reg = getSkillRegistry();
     await reg.load();
     expect(reg.listSkills().map((e) => e.skill.id)).toEqual([
@@ -40,7 +40,16 @@ describe("shipped built-in skills", () => {
       "find-links",
       "beamer-assist",
       "title",
+      "draft-check",
+      "draft-check-review",
     ]);
+    expect(reg.chainProblems().size).toBe(0);
+    const chain = resolveChain((id) => reg.getSkill(id)?.skill, reg.getSkill("draft-check")!.skill);
+    expect(chain.ok && chain.stages.map((s) => s.id)).toEqual([
+      "draft-check",
+      "draft-check-review",
+    ]);
+    expect(reg.getSkill("draft-check-review")?.skill).toMatchObject({ role: "check", retry: 1 });
     const out = Object.fromEntries(reg.listSkills().map((e) => [e.skill.id, e.skill.output]));
     expect(out).toEqual({
       organize: "labels",
@@ -48,6 +57,8 @@ describe("shipped built-in skills", () => {
       "find-links": "links",
       "beamer-assist": "note",
       title: "edit",
+      "draft-check": "edit",
+      "draft-check-review": "text",
     });
   });
   it("an override in the device store wins, and is not a note", async () => {

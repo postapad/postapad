@@ -62,7 +62,7 @@ import {
   sanitizeWindowState,
   writeJsonAtomic,
 } from "./window-state";
-import { frameOptions, noteWindowBounds } from "./window-features";
+import { PANE_WINDOW_MIN, frameOptions, noteWindowBounds } from "./window-features";
 import { CHANNELS, SHELL_API, type OpenedFile } from "@postapad/core";
 import type { ForbiddenContext } from "./vault/folder-check";
 
@@ -810,14 +810,22 @@ function installGuards(
     if (d.action === "allow-app-window") {
       // Same window options (and so the same security settings) as the main window; the place is the one the
       // page asked for, kept on a screen.
+      // A pane window (the group view) is a narrow list: it may be smaller than a note window.
+      const min = d.kind === "pane" ? PANE_WINDOW_MIN : undefined;
       const bounds = noteWindowBounds(
         features,
-        noteWindowSize(app.getPath("userData")),
+        min ? null : noteWindowSize(app.getPath("userData")),
         screen.getAllDisplays().map((x) => x.workArea),
+        min,
       );
       return {
         action: "allow",
-        overrideBrowserWindowOptions: { ...optionsFor(), ...bounds, show: true },
+        overrideBrowserWindowOptions: {
+          ...optionsFor(),
+          ...bounds,
+          ...(min ? { minWidth: min.width, minHeight: min.height } : {}),
+          show: true,
+        },
       };
     }
     if (d.action === "external") {

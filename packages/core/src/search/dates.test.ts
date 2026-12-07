@@ -10,7 +10,7 @@ import { addDays, dayKey, dayOfTime, isPastDue, moveToDay } from "../content/day
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const doc = (dates: SearchDateFact[] | null, o: Partial<SearchDoc> = {}): SearchDoc => ({
-  labels: [],
+  labelCandidates: [],
   topics: [],
   color: "yellow",
   modified: 0,

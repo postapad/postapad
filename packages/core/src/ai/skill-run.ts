@@ -42,6 +42,26 @@ export const FIND_LINKS_FORMAT = [
 export const BEAMER_FORMAT =
   "Return only the Markdown of the new note, with no commentary and no surrounding code fence.";
 
+// Shorter versions of the formats above for small local models: one example of the answer, fewer words.
+export const ORGANIZE_FORMAT_COMPACT = [
+  "Reply with JSON only, like this:",
+  '{"add": ["travel"], "remove": [], "group": null, "reason": "one short sentence"}',
+  "add: labels to add (no brackets). remove: labels on the note that do not fit. group: a group from the list, or null.",
+  'Nothing to change: {"add": [], "remove": [], "group": null, "reason": ""}',
+].join("\n");
+
+export const RESTYLE_FORMAT_COMPACT =
+  "Reply with only the rewritten Markdown. No comments, no code fence.";
+
+export const FIND_LINKS_FORMAT_COMPACT = [
+  "Reply with JSON only, like this:",
+  '{"links": [{"to": "NOTE_ID", "anchor": "words from the current note", "reason": "one short sentence"}]}',
+  'to: an id from the list. anchor: exact words of the note, or "". No match: {"links": []}',
+].join("\n");
+
+export const BEAMER_FORMAT_COMPACT =
+  "Reply with only the Markdown of the new note. No comments, no code fence.";
+
 /** The JSON object in a model answer (a surrounding code fence or a sentence around it is tolerated). */
 export function extractJson(text: string): unknown {
   const t = text.trim();

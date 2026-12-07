@@ -85,6 +85,12 @@ export const TITLE_FORMAT = [
   "Write every title in the language of the note. Each is plain text: no quotes, no Markdown, no trailing period, one short line (at most 8 words, or about 30 characters in Korean, Japanese or Chinese).",
 ].join("\n");
 
+export const TITLE_FORMAT_COMPACT = [
+  "Reply with JSON only, like this:",
+  '{"title": "Best title", "alternatives": ["Idea two", "Idea three"]}',
+  "Use the language of the note. Plain text, one short line (at most 8 words), no quotes, no period.",
+].join("\n");
+
 const QUOTES = /^["'`“”‘’「」『』《》«»]+|["'`“”‘’「」『』《》«»]+$/gu;
 
 /** One proposed title made safe for a heading: one line, no quotes, no list marker, no trailing period; "" when unusable. */

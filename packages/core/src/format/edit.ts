@@ -63,7 +63,7 @@ function bad(key: string, message: string): never {
 
 /**
  * The YAML text written after `key: ` for a value, or `null` when the key is to be
- * removed: `null`, empty topics, default color/shape, `code: false`,
+ * removed: `null`, empty topics or labels, default color/shape, `code: false`,
  * `pinned: false`, `archived: false` (§3.3). Throws `MetadataEditError`
  * (`invalid-value`) for a value of the wrong type.
  */
@@ -101,6 +101,12 @@ export function formatMetadataValue<K extends NoteKey>(
       const topics = normalizeTopics(v);
       if (topics.length === 0) return null;
       return `[${topics.map((t) => formatYamlString(t, true)).join(", ")}]`;
+    }
+    case "labels": {
+      if (!Array.isArray(v) || !v.every((t) => typeof t === "string"))
+        bad(key, "not a string list");
+      if (v.length === 0) return null;
+      return `[${v.map((t: string) => formatYamlString(t, true)).join(", ")}]`;
     }
     case "code":
       if (v === false) return null;

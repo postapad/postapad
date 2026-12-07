@@ -93,12 +93,12 @@ test("Korean UI strings", async ({ page }) => {
 });
 
 test.describe("command palette", () => {
-  test("opens with Ctrl+K, filters, runs a command and returns focus", async ({ page }) => {
+  test("opens with Ctrl+Shift+P, filters, runs a command and returns focus", async ({ page }) => {
     await page.goto("/");
     const palette = page.getByRole("dialog", { name: "Command palette" });
     const splitter = page.getByTestId("splitter");
     await splitter.focus();
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     await expect(palette).toBeVisible();
     const input = palette.getByRole("combobox");
     await expect(input).toBeFocused();
@@ -118,14 +118,14 @@ test.describe("command palette", () => {
     await page.keyboard.press("Control+\\");
     await expect(page.getByTestId("sidebar")).toBeVisible();
     await page.getByTestId("splitter").focus();
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(palette).toBeHidden();
     await expect(page.getByTestId("splitter")).toBeFocused();
 
     // most used first with an empty query
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     await expect(palette.getByTestId("palette-item").first()).toContainText("Show sidebar");
     await page.keyboard.press("ArrowDown");
     await expect(palette.getByTestId("palette-item").nth(1)).toHaveAttribute(
@@ -145,7 +145,7 @@ test.describe("command palette", () => {
     await page.goto("/");
     const palette = page.getByRole("dialog", { name: "Command palette" });
     await page.getByTestId("splitter").focus();
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     const input = palette.getByRole("combobox");
     await input.fill("sidebar");
     await expect(page.getByTestId("sidebar")).toBeVisible();

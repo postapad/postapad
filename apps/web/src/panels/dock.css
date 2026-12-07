@@ -11,10 +11,11 @@
   background: var(--surface);
   color: var(--text);
 }
-.right-dock:empty {
+.right-dock:empty,
+.pane-stack:empty {
   display: none;
 }
-.right-dock > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+:is(.right-dock, .pane-stack) > :is(.properties-panel, .outline-panel, .backlinks-panel) {
   flex: 1 1 0;
   width: auto;
   min-height: 0;
@@ -22,13 +23,13 @@
 }
 /* Properties is a short form: it takes its natural height (at most 60% of the column) and the lists share the rest,
    so its fields are not cut off when all three panels are open. */
-.right-dock > .properties-panel:not(:only-child) {
+:is(.right-dock, .pane-stack) > .properties-panel:not(:only-child) {
   flex: 0 1 auto;
   max-height: 60%;
 }
 /* Properties scrolls inside the stacked dock: a fade at its bottom edge tells there is more (pure CSS, shown only
    while it can still scroll). The cap is a whole number of rows (see the row height below). */
-.right-dock > .properties-panel:not(:only-child) {
+:is(.right-dock, .pane-stack) > .properties-panel:not(:only-child) {
   overflow-y: auto;
   overscroll-behavior: contain;
   background:
@@ -38,7 +39,7 @@
     linear-gradient(transparent, rgb(0 0 0 / 14%)) bottom / 100% 8px no-repeat scroll;
   background-color: var(--surface);
 }
-.right-dock > :is(.properties-panel, .outline-panel, .backlinks-panel) + * {
+:is(.right-dock, .pane-stack) > :is(.properties-panel, .outline-panel, .backlinks-panel) + * {
   border-top: 1px solid var(--border);
 }
 .dock-head {
@@ -59,7 +60,7 @@
 .dock-head > :is(.outline-count, .backlinks-count) {
   flex: none;
 }
-.right-dock > .properties-panel .dock-head {
+:is(.right-dock, .pane-stack) > .properties-panel .dock-head {
   background: var(--surface);
 }
 /* One close button for all three heads: the same box, glyph size and weight whatever panel it sits in. */
@@ -110,4 +111,45 @@
     -webkit-backdrop-filter: var(--glass-filter, none);
     backdrop-filter: var(--glass-filter, none);
   }
+}
+
+/* The group tree as a block of a dock or stack (when it was moved out of the sidebar). */
+:is(.right-dock, .pane-stack) > .dock-groups {
+  flex: 0 1 auto;
+  max-height: 50%;
+  overflow-y: auto;
+  min-height: 0;
+}
+:is(.right-dock, .pane-stack) > .dock-groups + *,
+:is(.right-dock, .pane-stack)
+  > :is(.properties-panel, .outline-panel, .backlinks-panel)
+  + .dock-groups {
+  border-top: 1px solid var(--border);
+}
+/* Panes moved under the sidebar's note list, or under the editor. */
+.pane-stack {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+.pane-stack--left {
+  border-top: 1px solid var(--border);
+  max-height: 60%;
+  overflow-y: auto;
+}
+.pane-stack--bottom {
+  border-top: 1px solid var(--border);
+  max-height: 45%;
+  overflow-y: auto;
+}
+
+/* A stack that is as tall as its panes (left under the note list, bottom under the editor): the panels keep their
+   own height instead of sharing a fixed column. */
+.pane-stack.pane-stack > :is(.properties-panel, .outline-panel, .backlinks-panel) {
+  flex: 0 0 auto;
+  min-height: 8em;
+  max-height: none;
 }

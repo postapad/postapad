@@ -86,6 +86,9 @@ pub struct KnownMetadata {
     pub updated: Option<String>,
     pub title: Option<String>,
     pub topics: Option<Vec<String>>,
+    /// Note-local label names as written, in file order (3.3, 6.2), including entries that
+    /// define no label; `note_local_labels` gives the usable names.
+    pub labels: Option<Vec<String>>,
     /// A date or a date-time as written (3.3, 6.7).
     pub start: Option<String>,
     /// A date or a date-time as written (3.3, 6.7).
@@ -337,6 +340,21 @@ fn validate_known(key: NoteKey, node: &YamlNode, known: &mut KnownMetadata) -> V
                 }
             }
             known.topics = Some(normalize_topics(&strings));
+            Ok
+        }
+        NoteKey::Labels => {
+            // Kept as written: entries that define no label stay in the list (3.3, 6.2).
+            let YamlNode::Seq(items) = node else {
+                return Invalid;
+            };
+            let mut strings = Vec::new();
+            for item in items {
+                match str_of(item) {
+                    Some(s) => strings.push(s),
+                    None => return Invalid,
+                }
+            }
+            known.labels = Some(strings);
             Ok
         }
         NoteKey::Code => match resolve_scalar(node) {

@@ -52,7 +52,7 @@ test("the cat can be picked up and dropped somewhere else", async ({ page }) => 
 test("the size setting changes the cat's box", async ({ page }) => {
   const width = async () => (await page.getByTestId("cat").boundingBox())!.width;
   const medium = await width();
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await page.getByTestId("settings-cat-size").selectOption("large");
@@ -62,7 +62,7 @@ test("the size setting changes the cat's box", async ({ page }) => {
 });
 
 async function openSettings(page: import("@playwright/test").Page) {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
 }
@@ -112,7 +112,7 @@ test("the style setting switches between the simple and the realistic drawing an
 test("the Toggle cat command hides the cat and it stays hidden after a reload", async ({
   page,
 }) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("toggle cat");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("cat")).toHaveCount(0);
@@ -137,7 +137,7 @@ test("phone width: the cat stays inside the window", async ({ page }) => {
 
 test("the cat does not cover an open dialog", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 320 });
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
@@ -161,7 +161,7 @@ test("the cat does not cover an open dialog", async ({ page }) => {
 });
 
 test("a command summons the cat to the middle and another feeds it", async ({ page }) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("summon cat");
   await page.keyboard.press("Enter");
   const vp = page.viewportSize()!;
@@ -199,7 +199,7 @@ async function pet(page: import("@playwright/test").Page) {
   return page.evaluate(() => (window as HookWindow).__postapadCatTest!.get());
 }
 async function runCommand(page: import("@playwright/test").Page, text: string) {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill(text);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0); // closed before the next shortcut

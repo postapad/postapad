@@ -10,7 +10,6 @@ const note = (id: string, o: Record<string, unknown> = {}) => ({
   archived: false,
   pinned: false,
   group: "",
-  labels: [],
   ...o,
 });
 const notes = [

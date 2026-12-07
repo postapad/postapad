@@ -6,6 +6,12 @@ import { getBindingStatus, subscribeBinding } from "../editor/binding";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
 import { showToast } from "../shell/toast";
+import { openNoteInWindow } from "../windows/commands";
+import { reserveNoteWindow, windowsAvailable } from "../windows/registry";
+import { getPlatform } from "../platform";
+import { setSettings, getSettings } from "../settings";
+import { requestNoteSearchFocus } from "./search-focus";
+import { openFindInEditor } from "../editor/search-extension";
 import {
   allEntries,
   archiveNote,
@@ -131,6 +137,47 @@ export function registerNoteCommands(): void {
     enabled: canWrite,
   });
   registerCommand({
+    id: "file.newNoteWindow",
+    title: () => t("cmd.file.newNoteWindow", "New note in a new window"),
+    // Ctrl+Alt+N (Cmd+Option+N on a Mac) works in a browser tab too: only the plain Ctrl/Cmd+N is the browser's.
+    shortcut: "Mod+Alt+N",
+    run: async () => {
+      // The note is made without leaving the one shown here. A browser lets only the click itself open a window, so
+      // on the web an empty window opens now and shows the note once it exists; the desktop app needs no click.
+      const slot = getPlatform().desktop ? null : reserveNoteWindow();
+      if (!slot) {
+        openNoteInWindow(await createNote("", { open: false })); // reports a refused pop-up
+        return;
+      }
+      let id: string;
+      try {
+        id = await createNote("", { open: false });
+      } catch (err) {
+        slot.cancel();
+        throw err;
+      }
+      slot.show(id);
+    },
+    enabled: () => canWrite() && windowsAvailable(),
+  });
+  registerCommand({
+    id: "edit.find",
+    title: () => t("cmd.edit.find", "Find in note"),
+    shortcut: "Mod+F",
+    displayOnly: true, // the editor's own key handles it while the note has focus; the menu and palette call this
+    run: () => void openFindInEditor(),
+    enabled: () => getActiveEditor() !== null,
+  });
+  registerCommand({
+    id: "notes.searchAll",
+    title: () => t("cmd.notes.searchAll", "Search all notes"),
+    shortcut: "Mod+Shift+F",
+    run: () => {
+      if (!getSettings().sidebarVisible) void setSettings({ sidebarVisible: true });
+      requestNoteSearchFocus();
+    },
+  });
+  registerCommand({
     id: "file.save",
     title: () => t("cmd.file.save", "Save"),
     shortcut: "Mod+S",
@@ -196,7 +243,8 @@ export function registerNoteCommands(): void {
     },
   });
 
-  registerMenuItems("file", ["file.newNote", "file.save"]);
+  registerMenuItems("file", ["file.newNote", "file.newNoteWindow", "file.save"]);
+  registerMenuItems("edit", ["-", "edit.find", "notes.searchAll"]);
   registerMenuItems(NOTES_MENU, [
     "notes.random",
     "-",

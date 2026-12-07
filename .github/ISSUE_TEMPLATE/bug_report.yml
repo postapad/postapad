@@ -1,0 +1,62 @@
+name: Report a bug / 버그 신고
+description: Something does not work as expected. / 예상과 다르게 동작해요.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues on this repository are public. Please do not paste private note text, file paths or keys.
+        이 저장소의 이슈는 공개돼요. 개인 노트 내용, 파일 경로, 키는 붙여 넣지 마세요.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / 무슨 일이 있었나요?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 재현 방법
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect? / 기대한 동작
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version / 앱 버전
+      description: Help > About Postapad. / 도움말 > Postapad 정보
+      placeholder: "0.95.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / 플랫폼
+      options:
+        - Web app (browser or installed PWA) / 웹 앱
+        - Desktop app / 데스크톱 앱
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and browser / 운영체제와 브라우저
+      placeholder: Windows 11, Chrome 140
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 환경
+      description: Filled in automatically by Help > Report a bug. Contains no note content. / 도움말 > 버그 신고에서 자동으로 채워져요. 노트 내용은 들어 있지 않아요.
+      render: json
+    validations:
+      required: false

@@ -178,7 +178,12 @@ export function visibleNotes(): NoteEntry[] {
     labelSet,
   );
   const only = state.groupFilter;
-  const list = only === null ? all : all.filter((e) => isInGroup(e.group, only));
+  const list =
+    only === null
+      ? all
+      : only === ""
+        ? all.filter((e) => e.group === "") // "No group": only the notes that sit in no group
+        : all.filter((e) => isInGroup(e.group, only));
   cache = { key, list };
   return list;
 }
@@ -204,7 +209,7 @@ export function setQuery(query: string): void {
 export function setPinnedOnly(pinnedOnly: boolean): void {
   if (pinnedOnly !== state.pinnedOnly) publish({ pinnedOnly });
 }
-/** Shows only the notes of a group (and its subgroups); `null` shows every note again. */
+/** Shows only the notes of a group (and its subgroups); `""` only the notes without a group; `null` every note. */
 export function setGroupFilter(group: string | null): void {
   if (group !== state.groupFilter) publish({ groupFilter: group });
 }
@@ -519,6 +524,58 @@ export async function restoreNote(id: string): Promise<void> {
   await refreshOne(sum.id);
 }
 
+/** The ids of the notes in the Trash right now. */
+export function trashedIds(): string[] {
+  const out: string[] = [];
+  for (const e of entries.values()) if (e.trashedAt !== null) out.push(e.id);
+  return out;
+}
+
+/** Deleting trashed notes stopped on an error; the `deleted` notes before it are gone for good. */
+export class PurgeStopped extends Error {
+  constructor(
+    readonly deleted: number,
+    cause: unknown,
+  ) {
+    super("deleting the trashed notes stopped", { cause });
+  }
+}
+
+/**
+ * Deletes trashed notes for good (with their attachments). Only called from an explicit, confirmed user action.
+ * Ids that are no longer in the Trash (also when restored elsewhere meanwhile) are skipped. Returns how many notes
+ * were deleted; on another error rejects with `PurgeStopped` saying how many were deleted before it.
+ */
+export async function purgeTrashedNotes(ids: readonly string[]): Promise<number> {
+  const b = writableBackend();
+  let n = 0;
+  const run = async (): Promise<void> => {
+    for (const id of ids) {
+      const e = entries.get(id.toUpperCase());
+      if (e?.trashedAt == null) continue;
+      try {
+        await b.purge(e.id);
+      } catch (err) {
+        if (!(err instanceof StorageError && err.code === "not-trashed")) throw err;
+        await refreshOne(e.id); // restored elsewhere: it stays, and the list shows it where it is now
+        continue;
+      }
+      entries.delete(e.id);
+      dropLinks(e.id);
+      n++;
+    }
+  };
+  try {
+    if (ids.length > BULK_GROUP_NOTES) await runBulk(run);
+    else await run();
+  } catch (err) {
+    throw new PurgeStopped(n, err);
+  } finally {
+    publish(); // the notes deleted so far leave the list also when a later one failed
+  }
+  return n;
+}
+
 /**
  * Deletes a group with everything in it the safe way: every note goes to the trash (one shared
  * `trashedAt`), then the folders go. Text typed into an open or pending note of the group is saved
@@ -709,18 +766,20 @@ export async function restoreGroup(path: GroupPath, trashedAt: number): Promise<
 
 /**
  * Frontmatter edit without regenerating the block (updateMetadata keeps every other byte). A change
- * also sets `updated` (FORMAT.md §3.3); a patch that changes nothing writes nothing.
+ * also sets `updated` (FORMAT.md §3.3); a patch that changes nothing writes nothing. A function patch is computed
+ * from the note's text after pending edits are saved (so it builds on them); returning null writes nothing.
  */
 export async function patchMetadata(
   id: string,
-  patch: MetadataPatch,
+  patchOrMake: MetadataPatch | ((text: string) => MetadataPatch | null),
   now: () => Date = () => new Date(),
   offsetMinutes?: number,
 ): Promise<void> {
   writableBackend();
   await settle(id);
   const rec = await writableBackend().read(id);
-  if (updateMetadata(rec.text, patch) === rec.text) return;
+  const patch = typeof patchOrMake === "function" ? patchOrMake(rec.text) : patchOrMake;
+  if (patch === null || updateMetadata(rec.text, patch) === rec.text) return;
   const next = updateMetadata(rec.text, {
     updated: formatDateTime(now(), offsetMinutes),
     ...patch,

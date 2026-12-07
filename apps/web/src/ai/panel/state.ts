@@ -6,7 +6,9 @@ import type { StartAiJobOptions, Target } from "./start";
 
 export type AiDialog =
   | { kind: "prompt" }
-  | { kind: "pick"; opts: StartAiJobOptions; resolve: (t: Target | null) => void };
+  | { kind: "pick"; opts: StartAiJobOptions; resolve: (t: Target | null) => void }
+  /** A web search query waiting for the user: Allow (maybe edited) resolves with the query, Stop with null. */
+  | { kind: "web-ask"; query: string; resolve: (query: string | null) => void };
 
 let visible = false;
 let windowOpen = false;
@@ -39,16 +41,20 @@ export const isAiPanelShown = (): boolean => visible || windowOpen;
 
 export const getAiDialog = (): AiDialog | null => dialog;
 export function openAiDialog(d: AiDialog): void {
-  // A picker that is replaced is a dismissed one.
-  if (dialog?.kind === "pick") dialog.resolve(null);
+  // A picker or a search question that is replaced is a dismissed one.
+  if (dialog?.kind === "pick" || dialog?.kind === "web-ask") dialog.resolve(null);
   dialog = d;
   notify();
 }
+/** Shows a web search query and waits for the user: the query to search (possibly edited) or null (Stop). */
+export const askWebQuery = (query: string): Promise<string | null> =>
+  new Promise((resolve) => openAiDialog({ kind: "web-ask", query, resolve }));
+
 export function closeAiDialog(): void {
   if (dialog === null) return;
   const d = dialog;
   dialog = null;
-  if (d.kind === "pick") d.resolve(null); // no-op when already resolved with a target
+  if (d.kind === "pick" || d.kind === "web-ask") d.resolve(null); // no-op when already resolved
   notify();
 }
 

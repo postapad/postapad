@@ -3,6 +3,7 @@ import { LANGS, setLang, t, useLang, type Lang } from "../i18n";
 import {
   ACCENT_IDS,
   EDITOR_MODES,
+  LIST_INDENTS,
   FILENAME_MODES,
   FONT_SCALE_STEPS,
   NOTE_SORTS,
@@ -75,7 +76,7 @@ const sortName = (v: NoteSort): string =>
         : t("settings.sort.title", "Title");
 const editorName = (v: EditorModeSetting): string =>
   v === "full"
-    ? t("settings.editor.full", "WYSIWYG (no Markdown marks)")
+    ? t("settings.editor.full", "Rich text (no Markdown marks)")
     : v === "formatted"
       ? t("settings.editor.formatted", "Formatted (live preview)")
       : t("settings.editor.markdown", "Markdown source");
@@ -382,6 +383,18 @@ export function SettingsDialog() {
                 options={EDITOR_MODES}
                 name={editorName}
                 onPick={(v) => void setSettings({ editorMode: v })}
+              />
+              <SelectRow
+                id="settings-list-indent"
+                label={t("settings.listIndent", "List indent in Formatted view")}
+                value={s.listIndent}
+                options={LIST_INDENTS}
+                name={(v) =>
+                  v === 0
+                    ? t("settings.listIndent.typed", "As typed")
+                    : t("settings.listIndent.em", "{n} characters per level", { n: String(v) })
+                }
+                onPick={(v) => void setSettings({ listIndent: v })}
               />
               <SelectRow
                 id="settings-filename"

@@ -884,6 +884,105 @@
         }
       ],
       "output": "edit/create-ai-chat.out.md"
+    },
+    {
+      "id": "local-labels-resolve-local",
+      "purpose": "A note-local label resolves like a vault label.",
+      "spec": "6.2",
+      "input": "local-labels.md",
+      "ops": [
+        {
+          "op": "resolveLabel",
+          "index": 0
+        }
+      ],
+      "output": "edit/local-labels-resolve-local.out.md"
+    },
+    {
+      "id": "local-labels-unresolve-local",
+      "purpose": "Unresolving a note-local label removes its exact `~~` pair.",
+      "spec": "6.2",
+      "input": "local-labels.md",
+      "ops": [
+        {
+          "op": "unresolveLabel",
+          "index": 1
+        }
+      ],
+      "output": "edit/local-labels-unresolve-local.out.md"
+    },
+    {
+      "id": "basic-set-labels",
+      "purpose": "`labels` is written in flow style after `topics`; elements quoted only when needed.",
+      "spec": "3.4",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "labels",
+          "value": [
+            "draft",
+            "a,b",
+            "확인"
+          ]
+        }
+      ],
+      "output": "edit/basic-set-labels.out.md"
+    },
+    {
+      "id": "crlf-set-labels",
+      "purpose": "A new `labels` line in a CRLF note ends with CRLF, after the closest preceding present key.",
+      "spec": "3.4",
+      "input": "crlf.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "labels",
+          "value": ["draft", "확인"]
+        }
+      ],
+      "output": "edit/crlf-set-labels.out.md"
+    },
+    {
+      "id": "basic-set-labels-nfd",
+      "purpose": "A `labels` element is written as given: an NFD name keeps its decomposed code points (not normalized on write).",
+      "spec": "3.4",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "labels",
+          "value": ["한글"]
+        }
+      ],
+      "output": "edit/basic-set-labels-nfd.out.md"
+    },
+    {
+      "id": "local-labels-block-crlf-set-labels",
+      "purpose": "Setting `labels` over a block-style list replaces all its lines (comments included) with one flow-style line; CRLF kept.",
+      "spec": "3.4",
+      "input": "local-labels-block-crlf.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "labels",
+          "value": ["회의", "new"]
+        }
+      ],
+      "output": "edit/local-labels-block-crlf-set-labels.out.md"
+    },
+    {
+      "id": "local-labels-block-crlf-remove-labels",
+      "purpose": "Removing a block-style `labels` key removes its lines only; CRLF kept.",
+      "spec": "3.4",
+      "input": "local-labels-block-crlf.md",
+      "ops": [
+        {
+          "op": "remove",
+          "key": "labels"
+        }
+      ],
+      "output": "edit/local-labels-block-crlf-remove-labels.out.md"
     }
   ],
   "yamlScalars": [

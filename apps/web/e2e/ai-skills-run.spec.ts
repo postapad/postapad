@@ -36,7 +36,7 @@ const value = (page: Page) =>
     (window as unknown as { __postapadEditor: EditorHook }).__postapadEditor.getValue(),
   );
 async function palette(page: Page, query: string): Promise<void> {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   const box = page.getByRole("dialog").getByRole("combobox");
   await box.fill(query);
   await page.keyboard.press("Enter");

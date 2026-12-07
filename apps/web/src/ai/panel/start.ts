@@ -10,7 +10,9 @@ import {
   inputRoom,
   modelParamsFor,
   providerForTask,
+  composeSystem,
   providerUsable,
+  resolveHarnessProfile,
   splitForRoom,
   type AiChatRequest,
   type AiJobNotice,
@@ -18,11 +20,14 @@ import {
   type AiProviderConfig,
   type AiSettings,
   type AiSuggestionParser,
+  type AiSystemLayers,
+  type ComposedSystem,
   type InputRoom,
+  type ResolvedHarness,
 } from "@postapad/core";
 import { getPlatform } from "../../platform";
+import type { NewJob } from "../jobs";
 import { aiSettings } from "../gate";
-import type { JobHarness } from "../jobs";
 import { modelContext } from "../model-facts";
 import { getAiRuntime } from "./host";
 import { openAiDialog } from "./state";
@@ -41,17 +46,26 @@ export interface StartAiJobOptions {
   context: AiJobContext;
   providerId?: string;
   model?: string;
-  /** A system message, e.g. a skill's instructions. */
-  system?: string | null;
+  /**
+   * A system message, e.g. a skill's instructions; or a builder that makes it once the model is known, so the
+   * fixed rules can follow the model's prompt style. The model's own instructions are added last either way.
+   */
+  system?: string | null | SystemBuilder;
   /** How the finished answer becomes a suggestion (see core `suggestion.ts`); omitted: text only. */
   toSuggestion?: AiSuggestionParser;
   /** Explore the notes with the read-only tools when the user turned exploring on; else `prompt` + context run as is. */
-  harness?: JobHarness;
+  harness?: { question: string; instructions?: string };
   /** This job is one part of a long text sent in pieces. */
   part?: { group: string; index: number; count: number };
   /** The task can work through a long text in parts (said when only the start of it fits). */
   canSplit?: boolean;
 }
+
+/** Makes the system message for the model's harness: the task, the rules in its style and its own instructions. */
+export type SystemBuilder = (h: ResolvedHarness) => ComposedSystem;
+
+/** The options with the system message made concrete (see `buildSystem`). */
+type ConcreteOptions = Omit<StartAiJobOptions, "system" | "harness"> & { system?: string | null };
 
 export interface Target {
   providerId: string;
@@ -77,7 +91,7 @@ export function resolveTarget(ai: AiSettings, opts: StartAiJobOptions): Target |
 /** Room for the context in one request to the model, after the system message and the prompt. */
 function roomFor(
   provider: Pick<AiProviderConfig, "kind" | "baseUrl">,
-  opts: Pick<StartAiJobOptions, "prompt" | "system">,
+  opts: Pick<ConcreteOptions, "prompt" | "system">,
   params: AiModelParams,
   context: number | null,
 ): InputRoom {
@@ -88,7 +102,7 @@ function roomFor(
 /** Characters of the context that fit one request to the model (its whole length when it all fits). */
 export function fittingChars(
   provider: Pick<AiProviderConfig, "kind" | "baseUrl">,
-  opts: Pick<StartAiJobOptions, "prompt" | "system" | "context">,
+  opts: Pick<ConcreteOptions, "prompt" | "system" | "context">,
   params: AiModelParams,
   context: number | null,
 ): number {
@@ -102,10 +116,11 @@ export function fittingChars(
  */
 export function buildRequest(
   provider: Pick<AiProviderConfig, "kind" | "baseUrl">,
-  opts: StartAiJobOptions,
+  opts: ConcreteOptions,
   model: string,
   params: AiModelParams = {},
   context: number | null = null,
+  layers?: AiSystemLayers,
 ): AiChatRequest {
   const text = opts.context.text.slice(0, fittingChars(provider, opts, params, context));
   const content = text === "" ? opts.prompt : `${opts.prompt}\n\n---\n\n${text}`;
@@ -117,9 +132,33 @@ export function buildRequest(
       maxTokens: null, // no limit unless the user set one for the model
       effort: null,
       stopSequences: [],
+      ...(layers && opts.system ? { layers } : {}),
     },
     params,
   );
+}
+
+/**
+ * The system message for `h`: a builder's three layers, or a plain text with the model's instructions after it.
+ * `base` is the task and rules without the model's instructions (what an exploring run adds its tool rules to).
+ */
+export function buildSystem(
+  system: StartAiJobOptions["system"],
+  h: ResolvedHarness,
+): { system: string | null; base: string | null; layers: AiSystemLayers | undefined } {
+  if (typeof system === "function") {
+    const c = system(h);
+    return { system: c.system, base: c.base, layers: c.layers };
+  }
+  const task = system ?? "";
+  if (h.instructions.trim() === "")
+    return {
+      system: system ?? null,
+      base: system ?? null,
+      layers: task === "" ? undefined : composeSystem(task, "", "", h.style).layers,
+    };
+  const c = composeSystem(task, "", h.instructions, h.style);
+  return { system: c.system, base: task === "" ? null : task, layers: c.layers };
 }
 
 /**
@@ -130,28 +169,50 @@ export async function startAiJob(opts: StartAiJobOptions): Promise<string | null
   const target = await chooseTarget(opts);
   if (!target) return null;
   const live = getAiRuntime(); // the gate may have closed while the picker was open
+  const job = await prepareJob(opts, target);
+  if (!live || !job) return null;
+  return live.jobs.enqueue(job).id;
+}
+
+/**
+ * The job to queue for `opts` on `target`: the exact request, its notices and its harness. Null when AI is off or the
+ * provider is gone. A chain run prepares one job per stage with this and queues them itself, one after the other.
+ */
+export async function prepareJob(opts: StartAiJobOptions, target: Target): Promise<NewJob | null> {
   const ai = aiSettings();
   const provider = ai.providers.find((p) => p.id === target.providerId);
-  if (!live || !provider) return null;
+  if (!getAiRuntime() || !provider) return null;
   const params = modelParamsFor(ai, target.providerId, target.model);
   const context = await contextFor(target);
+  const h = resolveHarnessProfile(ai, provider, target.model, context);
+  const built = buildSystem(opts.system, h);
+  const { harness: wanted, ...rest } = opts;
+  const plain: ConcreteOptions = { ...rest, system: built.system };
+  // A model whose harness settings turn tools off runs without exploring the notes, and the card says so.
   const total = opts.context.text.length;
-  const sent = fittingChars(provider, opts, params, context);
+  const sent = fittingChars(provider, plain, params, context);
   // Never cut silently: the card says how much was sent, and whether the task can work in parts.
   const notices: AiJobNotice[] =
     sent < total ? [{ kind: "input-cut", sent, total, canSplit: opts.canSplit ?? false }] : [];
-  const job = live.jobs.enqueue({
+  if (wanted !== undefined && h.tools === "off") notices.push({ kind: "tools-off" });
+  return {
     skillId: opts.skillId ?? FREE_PROMPT_SKILL,
     providerId: target.providerId,
     model: target.model,
     noteId: opts.context.noteId,
-    request: buildRequest(provider, opts, target.model, params, context),
+    request: buildRequest(provider, plain, target.model, params, context, built.layers),
     ...(opts.toSuggestion ? { toSuggestion: opts.toSuggestion } : {}),
-    ...(opts.harness ? { harness: opts.harness } : {}),
+    ...(wanted && h.tools !== "off"
+      ? {
+          harness: {
+            instructions: wanted.instructions ?? built.base ?? "",
+            question: wanted.question,
+          },
+        }
+      : {}),
     ...(notices.length > 0 ? { notices } : {}),
     ...(opts.part ? { part: opts.part } : {}),
-  });
-  return job.id;
+  };
 }
 
 /** The provider and model for `opts`: from the settings, else the user's pick (null when dismissed or AI is off). */
@@ -188,7 +249,14 @@ export async function startSplitJobs(
   if (!target || !provider) return [];
   const params = modelParamsFor(ai, target.providerId, target.model);
   const context = await contextFor(target);
-  const texts = splitForRoom(opts.context.text, roomFor(provider, opts, params, context));
+  const system = buildSystem(
+    opts.system,
+    resolveHarnessProfile(ai, provider, target.model, context),
+  );
+  const texts = splitForRoom(
+    opts.context.text,
+    roomFor(provider, { prompt: opts.prompt, system: system.system }, params, context),
+  );
   const group = `split-${Date.now().toString(36)}-${(splits++).toString(36)}`;
   const ids: string[] = [];
   let offset = 0;

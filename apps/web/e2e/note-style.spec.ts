@@ -96,7 +96,7 @@ test("palette commands set the colour and shape of the open note and toggle the 
   await row(page, "Alpha").locator(".note-open").click();
   await expect(row(page, "Alpha")).toHaveAttribute("data-selected", "true");
   const runPalette = async (query: string) => {
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     const box = page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox");
     await box.fill(query);
     await page.keyboard.press("Enter");

@@ -1,6 +1,6 @@
 // Contracts of the vault harness: a read-only tool loop over the vault with budgets and verified citations.
 // Pure (no DOM, Node or Electron). The app supplies a `VaultReader`; nothing here can write to the vault.
-import type { AbortSignalLike, AiMessage, AiStreamEvent, AiToolDef } from "../types";
+import type { AbortSignalLike, AiMessage, AiStreamEvent, AiToolDef, AiWebResult } from "../types";
 
 /** A note as listed by a tool: its id and display title. */
 export interface VaultNoteInfo {
@@ -125,6 +125,8 @@ export interface HarnessResult {
   contextLength?: number;
   /** A turn whose input the server cut to fit its context (see `AiChatResult.inputCut`). */
   inputCut?: { promptTokens: number; contextLength: number };
+  /** What the run's web searches found, when web search was on. */
+  web?: AiWebResult;
 }
 
 export type HarnessEvent =

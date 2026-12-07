@@ -22,7 +22,7 @@ function entry(id: string, over: Partial<NoteEntry> = {}): NoteEntry {
     archived: false,
     topics: [],
     topicLabels: [],
-    labels: null,
+    labelCandidates: null,
     hasAttachment: null,
     dates: null,
     readOnly: false,

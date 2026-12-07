@@ -2,9 +2,99 @@
 // answer stay plain text. Thinking and tool steps are collapsed; notices say what was cut, stopped or failed.
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { parseCitations, citationsToLinks, type AiChatCitation } from "@postapad/core";
+import {
+  parseCitations,
+  citationsToLinks,
+  webHost,
+  type AiChatCitation,
+  type AiWebResult,
+} from "@postapad/core";
+import { getPlatform } from "../../platform";
 import { t } from "../../i18n";
 import type { ChatActions, ChatMessageView } from "./types";
+import { SentLayers, layersOfSent } from "../panel/SentLayers";
+
+/** `[web:N]` markers in answer text written as small numbers that match the source chips (text nodes only). */
+function withWebRefs(nodes: ComponentChildren[]): ComponentChildren[] {
+  const out: ComponentChildren[] = [];
+  nodes.forEach((n, k) => {
+    if (typeof n !== "string") {
+      out.push(n);
+      return;
+    }
+    n.split(/(\[web:\d{1,3}\])/u).forEach((part, i) => {
+      const m = /^\[web:(\d{1,3})\]$/u.exec(part);
+      if (m)
+        out.push(
+          <sup class="chat-webref" key={`w${k}-${i}`} data-testid="chat-web-ref">
+            {m[1]}
+          </sup>,
+        );
+      else if (part !== "") out.push(part);
+    });
+  });
+  return out;
+}
+
+/** The pages the answer used, as chips (host and title) that open outside the app; the cited ones come first. */
+function WebSources({ web }: { web: AiWebResult }) {
+  const list = web.sources.map((s, i) => ({ s, n: i + 1 }));
+  const shown = [...list.filter((x) => x.s.cited), ...list.filter((x) => !x.s.cited)];
+  return (
+    <div class="chat-web-sources" data-testid="chat-web-sources">
+      {web.queries.length > 0 && (
+        <details class="ai-details" data-testid="chat-web-queries">
+          <summary>
+            {t("ai.chat.webSearched", "Searched the web ({n})", { n: web.queries.length })}
+          </summary>
+          <ul class="chat-steps">
+            {web.queries.map((q, i) => (
+              <li key={i}>{q}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {shown.length > 0 && (
+        <div class="chat-chips">
+          {shown.map(({ s, n }) => (
+            <a
+              key={s.url}
+              class={`chat-chip chat-web-chip${s.cited ? "" : " chat-chip--unverified"}`}
+              data-testid="chat-web-chip"
+              data-cited={s.cited ? "true" : "false"}
+              href={s.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={
+                s.snippet === ""
+                  ? s.title
+                  : `${s.title}
+${s.snippet}`
+              }
+              onClick={(e) => {
+                e.preventDefault();
+                void getPlatform().openExternal(s.url);
+              }}
+            >
+              <span class="chat-web-n">{n}</span> {webHost(s.url)} · {s.title}
+            </a>
+          ))}
+        </div>
+      )}
+      {web.errors.length > 0 && (
+        <div class="ai-notice" data-testid="chat-web-error">
+          {t(
+            "ai.chat.webError",
+            "A web search did not work ({codes}). The answer may not use the web.",
+            {
+              codes: web.errors.join(", "),
+            },
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const fmt = (n: number): string => n.toLocaleString("en-US");
 
@@ -87,6 +177,7 @@ function SentDetails({ m, act }: { m: ChatMessageView; act: ChatActions }) {
       }}
     >
       <summary>{t("ai.sent", "What was sent")}</summary>
+      <SentLayers layers={layersOfSent(text ?? undefined)} />
       <pre class="ai-sent" data-testid="chat-sent-body">
         {text ?? (fetched === null ? t("ai.chat.sentGone", "Not available any more.") : "…")}
       </pre>
@@ -164,9 +255,10 @@ export function MessageView({
       )}
       {(m.text !== "" || streaming) && (
         <div class="chat-text" data-testid="chat-msg-text" aria-live={streaming ? "polite" : "off"}>
-          {renderAnswer(m.text, m.citations, act)}
+          {withWebRefs(renderAnswer(m.text, m.citations, act))}
         </div>
       )}
+      {m.web && <WebSources web={m.web} />}
       {m.state === "stopped" && (
         <div class="chat-note" data-testid="chat-stopped">
           {t("ai.chat.stopped", "Stopped.")}
@@ -218,6 +310,14 @@ export function MessageView({
                 "ai.chat.serverCut",
                 "The server dropped part of the input to fit its context window ({read} of {window} tokens).",
                 { read: fmt(n.promptTokens), window: fmt(n.contextLength) },
+              )}
+            </span>
+          )}
+          {n.kind === "tools-off" && (
+            <span>
+              {t(
+                "ai.job.toolsOff",
+                "This model is set not to look through your other notes, so it answered without them.",
               )}
             </span>
           )}

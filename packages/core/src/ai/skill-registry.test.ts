@@ -15,6 +15,9 @@ const def = (id: string, over: Partial<AiSkillDef> = {}): AiSkillDef => ({
   input: "note",
   output: "text",
   explore: false,
+  then: [],
+  role: "transform",
+  retry: 0,
   prompt: `Prompt ${id}`,
   ...over,
 });

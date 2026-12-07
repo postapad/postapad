@@ -181,6 +181,38 @@ export function openNoteWindow(noteId: string, at?: WindowBounds): boolean {
   return true;
 }
 
+/** An empty window kept for a note that is being created (see `reserveNoteWindow`). */
+export interface NoteWindowSlot {
+  /** Loads the note's window into it (an address of this app only). Nothing when the user closed it meanwhile. */
+  show(noteId: string): void;
+  /** Closes it (the note could not be made). */
+  cancel(): void;
+}
+
+/**
+ * Opens an empty window straight from the click, for a note that exists only after an await: a browser lets only a
+ * click open a window. `show` then loads the note's own window address into it. Null when the browser refused it.
+ */
+export function reserveNoteWindow(): NoteWindowSlot | null {
+  const size = { x: window.screenX + 48, y: window.screenY + 48, ...DEFAULT_WINDOW };
+  const features = `popup=yes,left=${Math.round(size.x)},top=${Math.round(size.y)},width=${Math.round(size.w)},height=${Math.round(size.h)}`;
+  const w = window.open("about:blank", "", features);
+  if (!w) return null;
+  return {
+    show(noteId) {
+      if (w.closed) return;
+      const id = noteId.toUpperCase();
+      const base = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+      w.name = noteWindowName(id); // opening this note again addresses the same window
+      w.location.replace(noteWindowUrl(base, { noteId: id }));
+      handles.set(id, w);
+    },
+    cancel() {
+      w.close();
+    },
+  };
+}
+
 /** Reopens the remembered windows at their last positions. Returns how many the browser refused. */
 export function reopenWindows(): number {
   const area = screenArea();

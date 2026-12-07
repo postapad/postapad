@@ -1,0 +1,37 @@
+{
+  "purpose": "What deterministic candidate finding must and must not return for vault.json, with `now` and `exclude` from vault.json. Trashed notes and notes in excluded groups are never candidates and never appear in any candidate's notes. Pairs are unordered.",
+  "duplicate": {
+    "mustFind": [["01JDREAM000000000000000N01", "01JDREAM000000000000000N02"]],
+    "mustNotFind": [
+      ["01JDREAM000000000000000N01", "01JDREAM000000000000000N08"],
+      ["01JDREAM000000000000000N01", "01JDREAM000000000000000N10"],
+      ["01JDREAM000000000000000N03", "01JDREAM000000000000000N04"]
+    ]
+  },
+  "related": {
+    "mustFind": [
+      ["01JDREAM000000000000000N03", "01JDREAM000000000000000N04"],
+      ["01JDREAM000000000000000N06", "01JDREAM000000000000000N07"]
+    ],
+    "mustNotFind": [["01JDREAM000000000000000N05", "01JDREAM000000000000000N09"]]
+  },
+  "unfinished": {
+    "mustFind": ["01JDREAM000000000000000N01", "01JDREAM000000000000000N09"],
+    "mustNotFind": [
+      "01JDREAM000000000000000N05",
+      "01JDREAM000000000000000N06",
+      "01JDREAM000000000000000N08",
+      "01JDREAM000000000000000N10"
+    ]
+  },
+  "orphan": {
+    "mustFind": ["01JDREAM000000000000000N06"],
+    "mustNotFind": [
+      "01JDREAM000000000000000N05",
+      "01JDREAM000000000000000N09",
+      "01JDREAM000000000000000N08",
+      "01JDREAM000000000000000N10"
+    ]
+  },
+  "neverSent": ["01JDREAM000000000000000N08", "01JDREAM000000000000000N10"]
+}

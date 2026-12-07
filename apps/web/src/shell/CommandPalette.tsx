@@ -10,7 +10,7 @@ import { readUsage } from "../commands/usage";
 
 const PALETTE_COMMAND = "view.commandPalette";
 
-/** Command palette (Mod+K): fuzzy filter over enabled commands, in a native modal <dialog>. */
+/** Command palette (Mod+Shift+P; Mod+K outside the editor): fuzzy filter over enabled commands, in a native modal <dialog>. */
 export function CommandPalette() {
   const rev = useCommandState();
   const open = usePaletteOpen();

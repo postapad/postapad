@@ -47,6 +47,7 @@ const TOOLBAR_GROUPS: readonly (readonly (readonly [FormatKind, IconName])[])[] 
     ["italic", "italic"],
     ["strike", "strike"],
     ["code", "code"],
+    ["link", "link"],
   ],
   [
     ["heading", "heading"],
@@ -124,6 +125,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
   useCommandState();
   const mode = getSettings().editorMode;
   const showFrontmatter = getSettings().showFrontmatter;
+  const listIndent = getSettings().listIndent;
   const [, bumpProps] = useState(0);
   useEffect(() => subscribeProperties(() => bumpProps((n) => n + 1)), []);
   const propsShown = isPropertiesVisible();
@@ -252,8 +254,27 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
     };
   }, [editor]);
 
+  // No note open (first run, or the open note went away): the editor shows only its "Start writing" placeholder and
+  // is read-only. A click there creates a note and puts the caret in it, so typing goes straight in.
+  useEffect(() => {
+    const el = host.current;
+    if (!el || !editor || hollow) return;
+    const onDown = (e: MouseEvent) => {
+      if (e.button !== 0 || getBindingStatus().readOnly !== "none-selected" || !canWrite()) return;
+      e.preventDefault();
+      void runCommand("file.newNote");
+    };
+    el.addEventListener("mousedown", onDown);
+    return () => el.removeEventListener("mousedown", onDown);
+  }, [editor, hollow]);
+
   // Settings -> editor mode; UI language -> label and placeholder.
   useEffect(() => editor?.setMode(mode), [editor, mode]);
+  // Formatted view: width per list level (0 = the whitespace as typed). Display only.
+  useEffect(
+    () => editor?.setListIndent(listIndent === 0 ? null : listIndent),
+    [editor, listIndent],
+  );
   // The frontmatter block is hidden unless the View option shows it (the properties panel edits it).
   useEffect(() => editor?.setPrefixHidden(!showFrontmatter), [editor, showFrontmatter]);
   useEffect(() => {
@@ -314,7 +335,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
         <div class="seg" role="group" aria-label={t("editor.mode", "Editor mode")}>
           {modeButton("markdown", t("editor.mode.markdown", "Markdown"))}
           {modeButton("formatted", t("editor.mode.formatted", "Formatted"))}
-          {modeButton("full", t("editor.mode.full", "WYSIWYG"))}
+          {modeButton("full", t("editor.mode.full", "Rich text"))}
         </div>
         {TOOLBAR_GROUPS.map((group) => (
           <div key={group[0]![0]} class="editor-toolbar-group" role="presentation">

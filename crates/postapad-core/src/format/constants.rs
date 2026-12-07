@@ -23,6 +23,7 @@ pub enum NoteKey {
     Updated,
     Title,
     Topics,
+    Labels,
     Start,
     Due,
     Color,
@@ -37,12 +38,13 @@ pub enum NoteKey {
 
 impl NoteKey {
     /// Known keys in canonical write order (section 3.4).
-    pub const ALL: [NoteKey; 15] = [
+    pub const ALL: [NoteKey; 16] = [
         NoteKey::Id,
         NoteKey::Created,
         NoteKey::Updated,
         NoteKey::Title,
         NoteKey::Topics,
+        NoteKey::Labels,
         NoteKey::Start,
         NoteKey::Due,
         NoteKey::Color,
@@ -64,6 +66,7 @@ impl NoteKey {
             NoteKey::Updated => "updated",
             NoteKey::Title => "title",
             NoteKey::Topics => "topics",
+            NoteKey::Labels => "labels",
             NoteKey::Start => "start",
             NoteKey::Due => "due",
             NoteKey::Color => "color",

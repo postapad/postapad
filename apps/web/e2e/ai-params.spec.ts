@@ -36,6 +36,7 @@ async function fakeOllama(context: BrowserContext): Promise<Fake> {
           { name: "small:1b", details: {} },
         ],
       });
+    if (path === "/api/ps") return json({ models: [] }); // asked before a second request to a model
     if (path === "/api/show")
       return json({
         parameters: "temperature 0.7\ntop_k 20",
@@ -104,7 +105,7 @@ const stored = (page: Page) =>
   );
 
 async function openFromPalette(page: Page): Promise<void> {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("AI settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("ai-params")).toBeVisible();
@@ -299,7 +300,7 @@ test("Settings > AI > Open shows the AI settings window and Esc returns to Setti
   await fakeOllama(context);
   await seed(page, { ...aiOn, providers: [provider, { ...provider, id: "other", name: "Other" }] });
   await boot(page);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await page.getByTestId("settings-ai-open").click();
@@ -318,7 +319,7 @@ test("Settings > AI only points to the AI settings window; providers are managed
   await fakeOllama(context);
   await seed(page, aiOn);
   await boot(page);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const section = page.getByTestId("settings-ai");
@@ -352,4 +353,55 @@ test("Settings > AI only points to the AI settings window; providers are managed
       ),
     )
     .toBe(0);
+});
+
+test("a model's own instructions are saved, sent after the task, and reset", async ({
+  page,
+  context,
+}) => {
+  const fake = await fakeOllama(context);
+  await seed(page, aiOn);
+  await boot(page);
+  await openFromPalette(page);
+  const dialog = page.getByTestId("ai-params");
+  await dialog.getByTestId("ai-params-model-qwen-test:latest").click();
+
+  const section = dialog.getByTestId("ai-harness");
+  await expect(section).toBeVisible();
+  await expect(section.getByTestId("ai-harness-reset")).toBeDisabled();
+  await section.getByTestId("ai-harness-instructions").fill("Always answer in rhyme.");
+  await expect(section.getByTestId("ai-harness-reset")).toBeEnabled();
+  await dialog.getByTestId("ai-params-save").click();
+  await expect(dialog).toBeHidden();
+
+  await page.keyboard.press("Control+Shift+Y");
+  await page.getByTestId("ai-prompt").fill("Say hi");
+  await page.getByTestId("ai-run").click();
+  const card = page.getByTestId("ai-job").first();
+  await expect(card.getByTestId("ai-job-text")).toHaveText("Hi there");
+  const messages = fake.chats[0]!.messages as { role: string; content: string }[];
+  const system = messages.find((m) => m.role === "system");
+  expect(system?.content).toContain("Instructions for this model:\nAlways answer in rhyme.");
+  const sent = card.getByTestId("ai-job-sent");
+  await sent.locator("summary").click();
+  await expect(sent.getByTestId("ai-sent-layers")).toBeVisible();
+
+  // Reset puts the model back to the defaults; the next request carries no instructions.
+  await openFromPalette(page);
+  await dialog.getByTestId("ai-params-model-qwen-test:latest").click();
+  await expect(dialog.getByTestId("ai-harness-instructions")).toHaveValue(
+    "Always answer in rhyme.",
+  );
+  await dialog.getByTestId("ai-harness-reset").click();
+  await expect(dialog.getByTestId("ai-harness-instructions")).toHaveValue("");
+  await dialog.getByTestId("ai-params-save").click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("Control+Shift+Y");
+  await page.getByTestId("ai-prompt").fill("Say hi again");
+  await page.getByTestId("ai-run").click();
+  await expect.poll(() => fake.chats.length).toBe(2);
+  const second = (fake.chats[1]!.messages as { role: string; content: string }[]).find(
+    (m) => m.role === "system",
+  );
+  expect(second?.content ?? "").not.toContain("Always answer in rhyme.");
 });

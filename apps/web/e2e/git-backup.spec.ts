@@ -35,7 +35,7 @@ async function pressSync(dialog: Locator): Promise<void> {
 }
 
 async function openSettings(page: Page) {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");

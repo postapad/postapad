@@ -17,7 +17,7 @@ for (const style of ["cubical", "classic"]) {
       );
     });
     const palette = async (q: string) => {
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press("Control+Shift+P");
       await page.getByRole("dialog").getByRole("combobox").fill(q);
       await page.keyboard.press("Enter");
     };

@@ -10,6 +10,8 @@ import { getPlatform } from "../platform";
 import { getSettings } from "../settings/store";
 import { disclosureHosts, withDefaultProvider, withEnabled, withTaskPref } from "./settings-logic";
 import { saveAi } from "./ProviderCards";
+import { DreamSettings } from "./DreamSettings";
+import { WebSearchSettings } from "./WebSearchSettings";
 import { openAiParams } from "./params/state";
 import { getChatController, useChatState } from "./chat/host";
 import "./ai-settings.css";
@@ -284,6 +286,10 @@ export function AiSettingsSection() {
         </div>
       )}
 
+      <WebSearchSettings />
+
+      <DreamSettings />
+
       <p class="settings-note" data-testid="settings-ai-disclosure">
         {hosts.length > 0
           ? t("settings.ai.disclosure", "Text you send goes to {hosts}.", {
@@ -292,6 +298,12 @@ export function AiSettingsSection() {
           : t(
               "settings.ai.disclosure.none",
               "Text you send goes only to the provider you set up, and only when you start a task.",
+            )}
+        {ai.web.enabled &&
+          " " +
+            t(
+              "settings.ai.disclosure.web",
+              "Web search is on: words for a search can be sent to the search service you chose when you use it for a message.",
             )}
         {ai.autoTitle &&
           " " +

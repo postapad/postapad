@@ -10,8 +10,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use postapad_core::content::{
     DateKind, DateMark, DatedItemKind, ItemStatus, display_title, find_checkboxes,
-    find_dated_items, find_label_matches, rename_note_label, resolve_note_label,
-    set_note_line_date, toggle_note_checkbox, unresolve_note_label,
+    find_dated_items, find_label_matches, note_label_set, note_local_labels, rename_note_label,
+    resolve_note_label, set_note_line_date, toggle_note_checkbox, unresolve_note_label,
 };
 use postapad_core::format::{
     CodeMode, EditOptions, FileNameSource, FilenameStrategy, FrontmatterEntry, MetaValue, NoteKey,
@@ -159,6 +159,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
     put("updated", k.updated.as_ref().map(|s| json!(s)));
     put("title", k.title.as_ref().map(|s| json!(s)));
     put("topics", k.topics.as_ref().map(|t| json!(t)));
+    put("labels", k.labels.as_ref().map(|t| json!(t)));
     put("start", k.start.as_ref().map(|s| json!(s)));
     put("due", k.due.as_ref().map(|s| json!(s)));
     put("color", k.color.as_ref().map(|s| json!(s)));
@@ -177,7 +178,9 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
     put("postapad", k.postapad.map(|v| json!(v)));
 
     let body_u16 = U16Offsets::new(&src.body);
-    let labels_json: Vec<Value> = find_label_matches(&src.body, labels)
+    // The note's label set: the vault's plus its local labels (FORMAT.md 6.2).
+    let note_set = note_label_set(k, labels);
+    let labels_json: Vec<Value> = find_label_matches(&src.body, &note_set)
         .iter()
         .map(|l| {
             let mut o = json!({
@@ -271,6 +274,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
         "invalidKeys": invalid,
         "known": known,
         "labels": labels_json,
+        "localLabels": note_local_labels(k),
         "lineEnding": eol_name(note.line_ending),
         "links": links_json,
         "readOnly": note.read_only.map(postapad_core::format::ReadOnlyReason::as_str),

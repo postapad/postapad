@@ -229,7 +229,8 @@ export const RESERVED_CHORDS: readonly string[] = [
   "Ctrl+Space", // input-source switch
   "Mod+Space",
   "Shift+Space", // IME toggle in many setups
-  "Mod+K", // command palette
+  "Mod+Shift+P", // command palette
+  "Mod+K", // command palette outside the editor, Insert link inside it
   ...Array.from({ length: 9 }, (_, i) => `Mod+${i + 1}`), // browser tabs
   ...Array.from({ length: 9 }, (_, i) => `Ctrl+Shift+${i + 1}`), // note labels
   ...Array.from({ length: 9 }, (_, i) => `Mod+Shift+${i + 1}`),

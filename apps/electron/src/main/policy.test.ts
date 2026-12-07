@@ -29,6 +29,10 @@ describe("decideWindowOpen", () => {
       action: "allow-app-window",
       kind: "ai",
     });
+    expect(decideWindowOpen("app://postapad/?view=pane&pane=groups")).toEqual({
+      action: "allow-app-window",
+      kind: "pane",
+    });
     expect(decideWindowOpen("app://evil/?view=ai").action).toBe("deny");
     expect(decideWindowOpen("app://postapad/x?view=ai").action).toBe("deny");
   });

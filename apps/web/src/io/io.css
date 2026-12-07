@@ -1,5 +1,7 @@
 .visually-hidden-input {
-  position: absolute;
+  position: fixed; /* out of flow and pinned inside the window: an absolute one sat past the page end and made it scroll */
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   opacity: 0;

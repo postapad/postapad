@@ -182,3 +182,53 @@
 .group-crumbs li:last-child {
   font-weight: 600;
 }
+.trash-bar {
+  display: flex;
+  justify-content: flex-start;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.group-root {
+  cursor: pointer;
+  background: none;
+  width: 100%;
+  font: inherit;
+  text-align: start;
+}
+.group-root[aria-current="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+.group-filter-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.group-crumbs {
+  min-width: 0;
+  text-align: start;
+}
+.group-crumbs ol {
+  justify-content: flex-start;
+  align-items: center;
+}
+.group-crumb {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.group-crumb:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.group-window-actions {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+}

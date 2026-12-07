@@ -1,8 +1,8 @@
 // One table row: pin star, name with the group path below, label chips, (edits seam), updated.
-import { foldSearch } from "@postapad/core";
 import { t, getLang } from "../../i18n";
 import { Icon } from "../../icons/Icon";
 import { getLabelDefs } from "../../labels/store";
+import { dashboardLabels } from "./labels";
 import { canWrite, openNote, setPinned } from "../../notes/store";
 import type { NoteEntry } from "../../notes/model";
 import { setBoardVisible } from "../../board/store";
@@ -21,19 +21,30 @@ export function openFromDashboard(id: string): void {
   setBoardVisible(false);
 }
 
-function LabelChips({ labels }: { labels: readonly string[] | null }) {
+const CONTROLS = 'button, input, select, textarea, a, label, [contenteditable], [role="button"]';
+
+/** Double-click anywhere on a row or card opens the note, except on a control (checkbox, pin, inline edit). */
+export function openOnDoubleClick(id: string): (ev: MouseEvent) => void {
+  return (ev) => {
+    if (ev.target instanceof Element && ev.target.closest(CONTROLS)) return;
+    openFromDashboard(id);
+  };
+}
+
+function LabelChips({ entry }: { entry: NoteEntry }) {
+  const labels = dashboardLabels(entry);
   if (!labels || labels.length === 0) return null;
   const defs = getLabelDefs();
   const shown = labels.slice(0, MAX_CHIPS);
   const more = labels.length - shown.length;
   return (
     <span class="dash-chips">
-      {shown.map((folded) => {
-        const def = defs.find((d) => foldSearch(d.name) === folded);
+      {shown.map((name) => {
+        const def = defs.find((d) => d.name === name);
         return (
-          <span key={folded} class={`dash-chip label-swatch-${def?.color ?? "gray"}`}>
+          <span key={name} class={`dash-chip label-swatch-${def?.color ?? "gray"}`}>
             <span class="dash-chip-dot" aria-hidden="true" />
-            <span class="dash-chip-name">{def?.name ?? folded}</span>
+            <span class="dash-chip-name">{name}</span>
           </span>
         );
       })}
@@ -66,6 +77,7 @@ export function Row({ entry: e, index, top, height, cursor }: RowProps) {
       data-cursor={cursor ? "true" : "false"}
       style={{ top: `${top}px`, height: `${height}px` }}
       onPointerDown={() => setCursor(index)}
+      onDblClick={openOnDoubleClick(e.id)}
     >
       <SelectCell entry={e} index={index} />
       <div class="dash-cell dash-col-pin" role="cell">
@@ -98,7 +110,7 @@ export function Row({ entry: e, index, top, height, cursor }: RowProps) {
         {e.group !== "" && <span class="dash-path">{e.group}</span>}
       </div>
       <div class="dash-cell dash-col-labels" role="cell">
-        <LabelChips labels={e.labels} />
+        <LabelChips entry={e} />
       </div>
       <EditsCell entry={e} />
       <div class="dash-cell dash-col-updated" role="cell" title={fullDateTime(e.modified, lang)}>

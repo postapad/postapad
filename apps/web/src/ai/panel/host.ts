@@ -14,7 +14,7 @@ import {
   createWrappedSecretStore,
   type SecretStore,
 } from "../secret-store";
-import { isAiPanelShown } from "./state";
+import { askWebQuery, isAiPanelShown } from "./state";
 
 let runtime: AiRuntime | null = null;
 const listeners = new Set<() => void>();
@@ -86,6 +86,7 @@ export function startAiHost(source?: GateSource): () => void {
         ? { kind: "desktop", ai: platform.desktop.ai }
         : { kind: "web", secrets: webSecretStore() },
       vaultReader: createAppVaultReader,
+      askWebQuery,
     });
     runtime = rt;
     const off = rt ? watchFinished(rt) : () => undefined;

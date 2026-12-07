@@ -91,13 +91,18 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "localLabels": {
+          "description": "Usable note-local label names (`labels`, FORMAT.md 3.3, 6.2), NFC, unique, in file order. Optional: checked only when present.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
         "aiChat": {
           "description": "The AI chat the note was saved from (`ai-chat`, FORMAT.md 3.3), upper-cased; null when the key is absent or its value is invalid. Optional: checked only when present.",
           "type": ["string", "null"],
           "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
         },
         "labels": {
-          "description": "Label occurrences in body order (FORMAT.md 6.2). Optional: checked only when present. Edit ops address labels by their index in this list.",
+          "description": "Label occurrences in body order (FORMAT.md 6.2), with the note's label set: `labelSet` plus its local labels. Optional: checked only when present. Edit ops address labels by their index in this list.",
           "type": "array",
           "items": {
             "type": "object",
@@ -130,6 +135,7 @@
         "updated",
         "title",
         "topics",
+        "labels",
         "color",
         "shape",
         "code",

@@ -59,7 +59,15 @@ export const deviceSkillStore: SkillStore = {
   },
 };
 
-const ORDER = ["organize", "restyle", "find-links", "beamer-assist", "title"];
+const ORDER = [
+  "organize",
+  "restyle",
+  "find-links",
+  "beamer-assist",
+  "title",
+  "draft-check",
+  "draft-check-review",
+];
 const files = import.meta.glob("./builtin/*.md", { query: "?raw", import: "default", eager: true });
 const builtinTexts = ORDER.map((id) => files[`./builtin/${id}.md`]!);
 

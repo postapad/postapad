@@ -181,7 +181,7 @@ export function labelEdits(
 }
 
 /** Ranges where an anchor must not be linked: note links, inline code and fenced code blocks. */
-function protectedRanges(body: string): [number, number][] {
+export function protectedRanges(body: string): [number, number][] {
   const out: [number, number][] = [];
   for (const m of body.matchAll(/!?\[\[[^\]\r\n]*\]\]|(`+)[^\r\n]*?\1(?!`)/g))
     out.push([m.index, m.index + m[0].length]);

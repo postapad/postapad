@@ -16,6 +16,8 @@ export interface ChatTargetOption {
   models: string[];
   /** The provider can call the note tools. */
   exploreOk: boolean;
+  /** How a message to this provider may search the web (settings + provider), or null: the toggle is disabled. */
+  webMode: "native" | "endpoint" | null;
 }
 
 export interface ChatOpenView {
@@ -46,6 +48,8 @@ export interface ChatViewState {
   targets: ChatTargetOption[];
   /** `ai.explore` (the global switch) is on. */
   exploreOn: boolean;
+  /** Web search is switched on in the settings (the per-message toggle is shown). */
+  webOn: boolean;
   /** The main window has an editable note open: "Insert into note" can work. */
   canInsert: boolean;
   summary: ChatSummaryView | null;
@@ -60,6 +64,7 @@ export const emptyChatState = (): ChatViewState => ({
   open: null,
   targets: [],
   exploreOn: false,
+  webOn: false,
   canInsert: false,
   summary: null,
   totalChars: 0,
@@ -91,7 +96,8 @@ export interface ChatActions {
   /** Shows a chat (null: none, e.g. the list on a phone). */
   view(chatId: string | null): void;
   newChat(): void;
-  send(chatId: string, text: string): Promise<SendResult>;
+  /** `web`: this message may search the web (chosen for this message only). */
+  send(chatId: string, text: string, web?: boolean): Promise<SendResult>;
   stop(chatId: string): void;
   retry(chatId: string, seq: number): void;
   continueAnswer(chatId: string, seq: number): void;

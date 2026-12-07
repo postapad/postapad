@@ -8,6 +8,41 @@ use unicode_normalization::UnicodeNormalization;
 use super::inline::{BracketPair, build_runs, tokenize_run};
 use super::scan::{LineKind, ScannedLine, scan_body};
 use super::stamps::{StampSpan, stamp_from};
+use crate::format::parse::KnownMetadata;
+use crate::vault::labels_file::label_name_problem;
+
+/// The note-local labels of a note (FORMAT.md 3.3 `labels`, 6.2): the entries of its `labels`
+/// key that define a label, NFC, the first of equal names, in file order. An entry defines no
+/// label when it is empty, has whitespace at either end or holds `[`, `]`, CR or LF (the name
+/// rules of 5.4); such entries stay in the file.
+#[must_use]
+pub fn note_local_labels(known: &KnownMetadata) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for raw in known.labels.iter().flatten() {
+        let nfc: String = raw.nfc().collect();
+        if label_name_problem(&nfc).is_some() || !seen.insert(nfc.clone()) {
+            continue;
+        }
+        out.push(nfc);
+    }
+    out
+}
+
+/// The label set of one note (FORMAT.md 6.2): the vault's `label_set` plus the note's local
+/// labels whose names are not already in it (a local name equal to a vault label is that vault
+/// label).
+#[must_use]
+pub fn note_label_set<S: AsRef<str>>(known: &KnownMetadata, label_set: &[S]) -> Vec<String> {
+    let mut out: Vec<String> = label_set.iter().map(|s| s.as_ref().to_string()).collect();
+    let local = note_local_labels(known);
+    if local.is_empty() {
+        return out;
+    }
+    let vault: HashSet<String> = out.iter().map(|n| n.nfc().collect()).collect();
+    out.extend(local.into_iter().filter(|n| !vault.contains(n)));
+    out
+}
 
 /// One label occurrence in a body (6.2).
 #[derive(Debug, Clone, PartialEq, Eq)]

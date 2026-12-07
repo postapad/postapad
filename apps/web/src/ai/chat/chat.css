@@ -256,3 +256,22 @@
   color: var(--text);
   border-bottom-color: var(--accent, var(--text));
 }
+.chat-web,
+.chat-web-sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.chat-web-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.chat-web-n {
+  font-weight: 600;
+}
+.chat-webref {
+  color: var(--accent-text, var(--text-muted));
+}

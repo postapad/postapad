@@ -111,7 +111,12 @@ describe("purgeProfile", () => {
     await flush();
     deletes[0]!.onsuccess?.();
     expect(await done).toBe("done");
-    expect(deletes.map((d) => d.name)).toEqual([names.db, names.gitSecretsDb, names.aiChatsDb]);
+    expect(deletes.map((d) => d.name)).toEqual([
+      names.db,
+      names.gitSecretsDb,
+      names.aiChatsDb,
+      names.aiDreamDb,
+    ]);
     expect(names.gitSecretsDb.startsWith("postapad-")).toBe(true);
   });
 

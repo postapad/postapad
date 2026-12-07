@@ -93,7 +93,7 @@ test.describe("links view", () => {
     await expect(page.getByTestId("links-view")).toHaveCount(0);
 
     const mod = (await page.evaluate(() => /Mac/i.test(navigator.platform))) ? "Meta" : "Control";
-    await page.keyboard.press(`${mod}+k`);
+    await page.keyboard.press(`${mod}+Shift+P`);
     await page.getByTestId("command-palette").getByRole("combobox").fill("link maintenance");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("links-view")).toBeVisible();

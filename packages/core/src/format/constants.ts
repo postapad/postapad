@@ -20,6 +20,7 @@ export const NOTE_KEYS = [
   "updated",
   "title",
   "topics",
+  "labels",
   "start",
   "due",
   "color",

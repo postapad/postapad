@@ -3,6 +3,8 @@
 // Rules: no AI request unless a provider is configured and the user started a task; AI output becomes a
 // suggestion and enters a note only on an explicit accept; keys never appear in settings, logs, exports or URLs.
 
+import type { DreamSettings } from "./dream/types";
+
 /**
  * How a provider is reached. `ollama` is Ollama's native API (`/api/chat`: every model option, context length,
  * keep-alive, thinking levels); `agy-cli` is the desktop-only local CLI (`agy -p`), run by the Electron main process.
@@ -76,11 +78,43 @@ export interface AiModelParams {
   idleTimeout?: number;
 }
 
-/** Parameters stored for one model of one provider; `model: null` = the provider-wide fallback. */
+/** How much of the fixed prompt text a model gets: `compact` is shorter and shows examples, for small local models. */
+export type AiHarnessStyle = "auto" | "full" | "compact";
+/** `off`: this model never explores the notes with tools. */
+export type AiHarnessTools = "auto" | "off";
+/** The harness budgets a model's settings may override. */
+export const AI_HARNESS_BUDGET_KEYS = [
+  "maxTurns",
+  "maxToolCalls",
+  "maxCallsPerTurn",
+  "maxReadChars",
+  "maxCharsPerRead",
+  "maxTotalTokens",
+] as const;
+export type AiHarnessBudgetKey = (typeof AI_HARNESS_BUDGET_KEYS)[number];
+
+/**
+ * Per-model harness settings. Every field is optional: an absent field falls back to the provider-wide profile
+ * (`model: null`), then to the default (see `resolveHarnessProfile`).
+ */
+export interface AiHarnessSettings {
+  style?: AiHarnessStyle;
+  /** Appended after the fixed prompt text of every request to the model (at most `AI_HARNESS_INSTRUCTION_CHARS`). */
+  instructions?: string;
+  tools?: AiHarnessTools;
+  budgets?: Partial<Record<AiHarnessBudgetKey, number>>;
+}
+
+/** Longest per-model instruction text, in characters. */
+export const AI_HARNESS_INSTRUCTION_CHARS = 4_000;
+
+/** Settings stored for one model of one provider; `model: null` = the provider-wide fallback. */
 export interface AiModelProfile {
   provider: string;
   model: string | null;
   params: AiModelParams;
+  /** Harness settings of the model; absent = none. */
+  harness?: AiHarnessSettings;
 }
 
 /** Per-skill choice: the default provider, ask every time, or a provider id; model null = the provider's model. */
@@ -106,6 +140,48 @@ export interface AiSettings {
   autoTitle: boolean;
   /** Generation parameters per provider + model; a job uses the profile of the model it runs on. */
   profiles: AiModelProfile[];
+  /** Web search for the AI, opt-in and chosen again for every run (see web.ts). Off by default. */
+  web: AiWebSettings;
+  /** Dreaming (user-started proposals over chosen notes, see dream/). Off by default. */
+  dream: DreamSettings;
+}
+
+/**
+ * Web search settings. `mode` is the preferred way: `native` = the provider's own search tool (Anthropic only; the
+ * search runs at the provider), `endpoint` = a search server the user runs (SearXNG), queried by the app.
+ */
+export interface AiWebSettings {
+  enabled: boolean;
+  mode: "native" | "endpoint";
+  /** Normalized base URL of the SearXNG server; "" = none. Never holds a key (the URL rules refuse credentials and queries). */
+  endpoint: string;
+  /** Endpoint mode: show every query and wait for Allow / Edit / Stop before it leaves the app. Default true. */
+  askBeforeSearch: boolean;
+  /** Most searches in one run (native: `max_uses`). */
+  maxSearches: number;
+}
+
+/**
+ * A web page the AI used, in the shape a later feature can cite: where it is, what it is called and the words that
+ * support the claim. `snippet` is text taken from the page or the search result (never written by the model);
+ * "" when the provider gave none. `cited` = the answer relies on it (a citation or a `[web:N]` marker).
+ */
+export interface AiWebSource {
+  url: string;
+  title: string;
+  snippet: string;
+  via: "native" | "endpoint";
+  cited: boolean;
+}
+
+/** What the web searches of one answer produced. */
+export interface AiWebResult {
+  /** In the order they were found; `[web:N]` in an answer refers to N = position + 1. */
+  sources: AiWebSource[];
+  /** The searches that ran, as sent to the search. */
+  queries: string[];
+  /** Provider-reported search failures (short codes), shown to the user. */
+  errors: string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -174,6 +250,21 @@ export interface AiChatRequest {
    * its context per request picks one size for every turn instead of growing (and reloading) turn by turn.
    */
   contextHint?: number;
+  /** How `system` was put together (shown in "what was sent"); adapters ignore it. */
+  layers?: AiSystemLayers;
+  /** Let the provider search the web itself (Anthropic server tool); an adapter without one ignores it. */
+  webSearch?: { maxUses: number };
+}
+
+/** The three parts of a system prompt, in order, as character counts: the task, the fixed rules, the model's own text. */
+export interface AiSystemLayers {
+  /** The task: the skill's prompt (or the chat's base prompt). */
+  task: number;
+  /** The fixed rules (answer format, tool rules) in the model's style; 0 when there are none. */
+  rules: number;
+  /** The model's own instructions (device setting), last; 0 when there are none. */
+  model: number;
+  style: "full" | "compact";
 }
 
 export type AiStopReason =
@@ -209,6 +300,8 @@ export interface AiChatResult {
   toolCalls?: AiToolCall[];
   /** Set when the request had tools: what to put in `AiMessage.replay` of the assistant message. */
   replay?: unknown;
+  /** Set when the request allowed a provider-side web search. */
+  web?: AiWebResult;
   /** Set by a vault harness run: ids of the notes the answer cites and whose quotes were verified in the run. */
   verifiedNotes?: string[];
   /** The context window the request asked the server for, when the app chose it (Ollama `num_ctx`). */
@@ -337,7 +430,9 @@ export type AiJobNotice =
   /** The server dropped part of the input to fit its context. */
   | { kind: "server-cut"; promptTokens: number; contextLength: number }
   /** The answer stopped at the length limit (the user's limit, the model's maximum or a full context). */
-  | { kind: "length-cut" };
+  | { kind: "length-cut" }
+  /** The model's settings turn exploring the notes off, so the run used no tools. */
+  | { kind: "tools-off" };
 
 export const AI_JOB_STATES = ["queued", "running", "done", "error", "cancelled"] as const;
 export type AiJobState = (typeof AI_JOB_STATES)[number];
@@ -374,7 +469,38 @@ export interface AiJob {
   suggestion: AiSuggestion | null;
   /** The user's answer to `suggestion`; null while it waits. */
   decision: AiSuggestionDecision | null;
+  /** Set on a chain run (the parent) and on each of its stage jobs. */
+  chain?: AiJobChain;
 }
+
+/** One stage of a chain as the parent card lists it. */
+export interface AiChainStageInfo {
+  skillId: string;
+  role: AiSkillRole;
+  providerId: string;
+  model: string;
+}
+
+/** What a check stage found wrong. */
+export interface AiChainIssue {
+  quote: string;
+  problem: string;
+}
+
+/**
+ * A chain run is a parent job (it holds no provider slot and has no request) with one child job per stage run.
+ * Children are queued one at a time, each only after the one before it finished.
+ */
+export type AiJobChain =
+  | {
+      kind: "parent";
+      stages: AiChainStageInfo[];
+      /** The stage runs started so far, in order (a retried stage appears twice). */
+      children: { jobId: string; stage: number; attempt: number }[];
+      /** A check found issues and the chain stopped there; the card shows them with the draft. */
+      stopped?: { stage: number; issues: AiChainIssue[] };
+    }
+  | { kind: "stage"; parentId: string; stage: number; attempt: number };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Suggestions: the only way AI output reaches a note (applied on an explicit accept)
@@ -421,10 +547,15 @@ export type AiSuggestionDecision = "accepted" | "rejected";
 // ---------------------------------------------------------------------------------------------------------------
 // Skills
 
-export const AI_SKILL_INPUTS = ["selection", "note", "notes", "vault"] as const;
+// "previous" is for a chain stage: the output of the stage before it (skill file format 2).
+export const AI_SKILL_INPUTS = ["selection", "note", "notes", "vault", "previous"] as const;
 export type AiSkillInput = (typeof AI_SKILL_INPUTS)[number];
 export const AI_SKILL_OUTPUTS = ["edit", "text", "labels", "links", "note"] as const;
 export type AiSkillOutput = (typeof AI_SKILL_OUTPUTS)[number];
+
+/** What a stage does in a chain: rewrite its input, or judge it (a check answers ok or a list of issues). */
+export const AI_SKILL_ROLES = ["transform", "check"] as const;
+export type AiSkillRole = (typeof AI_SKILL_ROLES)[number];
 
 /** A skill: an editable prompt file plus what it reads and what kind of suggestion it produces. */
 export interface AiSkillDef {
@@ -435,6 +566,12 @@ export interface AiSkillDef {
   output: AiSkillOutput;
   /** May use the read-only vault tools (only when `AiSettings.explore` is on too). */
   explore: boolean;
+  /** Skills run after this one, in order, each on the previous output (a chain). Empty for a plain skill. */
+  then: string[];
+  /** In a chain: `check` stages answer {ok, issues} and can stop the chain. */
+  role: AiSkillRole;
+  /** A `check` stage that finds issues may send the stage before it back once (0 or 1). */
+  retry: number;
   /** System prompt template; `{placeholders}` are filled by `fillTemplate`. */
   prompt: string;
 }

@@ -3,15 +3,15 @@
 import { isComposingKey } from "../../ime-key";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
-import { foldSearch } from "@postapad/core";
 import { t, getLang, useLang } from "../../i18n";
 import { Icon } from "../../icons/Icon";
 import { getLabelDefs } from "../../labels/store";
+import { dashboardLabels } from "./labels";
 import { canWrite, setPinned } from "../../notes/store";
 import { revealOffset, visibleRange } from "../../notes/virtual";
 import type { NoteEntry } from "../../notes/model";
 import { SelectCell } from "./SelectCell";
-import { openFromDashboard } from "./Row";
+import { openFromDashboard, openOnDoubleClick } from "./Row";
 import { fullDateTime, relativeTime } from "./format";
 import { handleTableKey } from "./keys";
 import { getDashState, setCursor, subscribeDash } from "./state";
@@ -22,19 +22,20 @@ const FALLBACK_CARD = 68;
 const FALLBACK_VIEWPORT = 600;
 const MAX_CHIPS = 2;
 
-function Chips({ labels }: { labels: readonly string[] | null }) {
+function Chips({ entry }: { entry: NoteEntry }) {
+  const labels = dashboardLabels(entry);
   if (!labels || labels.length === 0) return null;
   const defs = getLabelDefs();
   const shown = labels.slice(0, MAX_CHIPS);
   const more = labels.length - shown.length;
   return (
     <span class="dash-chips">
-      {shown.map((folded) => {
-        const def = defs.find((d) => foldSearch(d.name) === folded);
+      {shown.map((name) => {
+        const def = defs.find((d) => d.name === name);
         return (
-          <span key={folded} class={`dash-chip label-swatch-${def?.color ?? "gray"}`}>
+          <span key={name} class={`dash-chip label-swatch-${def?.color ?? "gray"}`}>
             <span class="dash-chip-dot" aria-hidden="true" />
-            <span class="dash-chip-name">{def?.name ?? folded}</span>
+            <span class="dash-chip-name">{name}</span>
           </span>
         );
       })}
@@ -65,6 +66,7 @@ function Card(p: {
       data-cursor={p.cursor ? "true" : "false"}
       style={{ top: `${p.top}px`, height: `${p.height}px` }}
       onPointerDown={() => setCursor(p.index)}
+      onDblClick={openOnDoubleClick(e.id)}
     >
       <SelectCell entry={e} index={p.index} />
       <button
@@ -99,7 +101,7 @@ function Card(p: {
         </div>
         <div class="dash-card-sub">
           {e.group !== "" && <span class="dash-path">{e.group}</span>}
-          <Chips labels={e.labels} />
+          <Chips entry={e} />
         </div>
       </div>
     </div>

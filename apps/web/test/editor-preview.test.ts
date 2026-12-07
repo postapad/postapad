@@ -101,8 +101,12 @@ describe("formatForKey", () => {
       expect(formatForKey(key({ key: d, code: `Digit${d}`, shiftKey: true }), false)).toBeNull();
     expect(formatForKey(key({ key: "/", code: "Slash" }), false)).toBeNull();
   });
-  it("uses no reserved chord", () => {
-    for (const spec of Object.values(FORMAT_SHORTCUTS)) {
+  it("uses no reserved chord (Insert link takes Mod+K from the palette inside the editor)", () => {
+    for (const [kind, spec] of Object.entries(FORMAT_SHORTCUTS)) {
+      if (kind === "link") {
+        expect(spec).toBe("Mod+K");
+        continue;
+      }
       expect(isReservedChord(spec, false), spec).toBe(false);
       expect(isReservedChord(spec, true), spec).toBe(false);
     }

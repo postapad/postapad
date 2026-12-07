@@ -75,7 +75,7 @@ test("an open sticker editor follows a label colour change", async ({ page }) =>
   await page.keyboard.press("Enter");
   const chip = card(page, "Alpha").locator(".cm-md-label");
   await expect(chip).toHaveClass(/cm-md-label-red/);
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.getByTestId("command-palette").locator("input").fill("label definitions");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("labels-dialog");

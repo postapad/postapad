@@ -1,8 +1,27 @@
+/* The window takes most of the screen: the skill list on the left, the editor on the right with the
+   instructions text filling whatever height is left. */
+.dialog.skills-window {
+  width: min(80rem, 94vw);
+  height: min(54rem, 92vh);
+  min-width: min(40rem, 94vw);
+  min-height: min(28rem, 92vh);
+  max-width: 94vw;
+  max-height: 92vh;
+}
+.dialog.skills-window[open] {
+  display: flex;
+  flex-direction: column;
+}
+.skills-window > .skills-dialog {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
 .skills-dialog {
   display: grid;
   grid-template-columns: minmax(10rem, 14rem) 1fr;
   gap: 0.75rem 1rem;
-  min-width: min(52rem, 90vw);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .skills-dialog > h2,
 .skills-dialog > .dialog-actions,
@@ -14,7 +33,7 @@
   flex-direction: column;
   gap: 0.25rem;
   overflow: auto;
-  max-height: 60vh;
+  min-height: 0;
 }
 .skills-list button {
   text-align: start;
@@ -23,10 +42,16 @@
   font-weight: 600;
 }
 .skills-edit {
+  overflow: auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
+}
+.skills-field:has(textarea) {
+  flex: 1;
+  min-height: 0;
 }
 .skills-field {
   display: flex;
@@ -40,10 +65,35 @@
   gap: 0.5rem;
 }
 .skills-field textarea {
-  min-height: 14rem;
+  flex: 1;
+  min-height: 10rem;
   font-family: var(--font-mono, monospace);
 }
 .skills-tag {
   font-size: 0.85em;
   opacity: 0.7;
+}
+.skills-stages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.skills-stages li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.skills-stage-model {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+.skills-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
 }

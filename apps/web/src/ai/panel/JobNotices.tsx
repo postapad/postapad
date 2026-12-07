@@ -56,6 +56,11 @@ function noticeText(n: AiJobNotice): string {
       );
     case "length-cut":
       return t("ai.job.lengthCut", "The answer was cut off at the length limit.");
+    case "tools-off":
+      return t(
+        "ai.job.toolsOff",
+        "This model is set not to look through your other notes, so it answered without them.",
+      );
   }
 }
 

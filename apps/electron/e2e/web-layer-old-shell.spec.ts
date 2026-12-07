@@ -112,7 +112,7 @@ test.describe("this web build on an older shell", () => {
 
       // No AI surface: no AI menu, no AI command in the palette.
       await expect(page.getByRole("menuitem", { name: "AI", exact: true })).toHaveCount(0);
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press("Control+Shift+P");
       const palette = page.getByRole("dialog");
       await palette.getByRole("combobox").fill("AI");
       await page.waitForTimeout(300);

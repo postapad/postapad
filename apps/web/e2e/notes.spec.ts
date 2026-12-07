@@ -108,7 +108,7 @@ test("sort order is applied and survives a reload of the setting", async ({ page
 });
 
 test("New note is available in the File menu and the palette", async ({ page }) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("new note");
-  await expect(page.getByRole("option", { name: /New note/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /New note/ }).first()).toBeVisible();
 });

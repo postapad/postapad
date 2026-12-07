@@ -13,6 +13,11 @@ import {
   roomChars,
   harnessAllowed,
   harnessBudgets,
+  resolveHarnessProfile,
+  WEB_SEARCH_PROVIDER_ID,
+  createSearxngSearcher,
+  webEndpoint,
+  type WebMode,
   runVaultHarness,
   isAiAvailable,
   type AiChatRequest,
@@ -54,6 +59,8 @@ export interface AiRuntimeOptions {
   keys?: AiKeyStore;
   /** Read-only access to the notes for skills that explore the vault. */
   vaultReader?: () => VaultReader;
+  /** Shows a web search query before it leaves the app (endpoint mode): the query to run, or null to refuse and stop. */
+  askWebQuery?: (query: string) => Promise<string | null>;
 }
 
 /** What one model run needs; the job store and the chat both go through `AiRuntime.run`. */
@@ -64,6 +71,8 @@ export interface AiRunInput {
   request: AiChatRequest;
   /** Explore the notes with the read-only tools (when the gate allows it); else `request` runs as is. */
   harness?: AiRunHarness;
+  /** Web search chosen for this run (the harness carries the endpoint tool; native rides on `request.webSearch`). */
+  web?: WebMode;
 }
 
 export interface AiRunHarness {
@@ -74,6 +83,8 @@ export interface AiRunHarness {
   history?: AiMessage[];
   /** Notes the user attached: counted as read, so their quotes verify. */
   preseen?: VaultNoteText[];
+  /** No vault tools: the run may only search the web (Dreaming sends just the notes it chose). */
+  noVault?: boolean;
 }
 
 /** The result of a run; an exploring run adds its verified citations and a summary of its tool steps. */
@@ -93,6 +104,14 @@ export interface AiRuntime {
     onEvent: (e: AiStreamEvent) => void,
   ): Promise<AiRunResult>;
 }
+
+/** The reader of a run that may not look into the notes. */
+const EMPTY_READER: VaultReader = {
+  search: () => Promise.resolve([]),
+  readNote: () => Promise.resolve(null),
+  listLabels: () => Promise.resolve([]),
+  notesWithLabel: () => Promise.resolve([]),
+};
 
 const realRetry: RetryDeps = {
   sleep: (ms, signal) =>
@@ -128,7 +147,9 @@ export function createAiRuntime(opts: AiRuntimeOptions): AiRuntime | null {
   const kind: AiPlatform = opts.platform.kind;
   if (!isAiAvailable(opts.settings(), kind, isAgyEnabled())) return null;
   const getBase = (providerId: string): string | null =>
-    opts.settings().providers.find((p) => p.id === providerId)?.baseUrl ?? null;
+    providerId === WEB_SEARCH_PROVIDER_ID
+      ? webEndpoint(opts.settings(), kind)
+      : (opts.settings().providers.find((p) => p.id === providerId)?.baseUrl ?? null);
 
   let transport: AiHttpTransport;
   let keys: AiKeyStore;
@@ -151,18 +172,32 @@ export function createAiRuntime(opts: AiRuntimeOptions): AiRuntime | null {
 
   const run: AiRuntime["run"] = async (input, signal, onEvent) => {
     const { providerId, model, request, harness } = input;
+    const webEnd = input.web === "endpoint" ? webEndpoint(opts.settings(), kind) : null;
     const provider = registry.get(opts.settings(), providerId);
     const ai = opts.settings();
-    if (harness && opts.vaultReader && harnessAllowed(ai, { explore: true }, provider)) {
+    // A model whose harness settings turn tools off runs the plain request (the caller says why on the result).
+    const toolsOk =
+      harness !== undefined &&
+      harnessAllowed(
+        ai,
+        { explore: true },
+        provider,
+        resolveHarnessProfile(ai, provider.config, model),
+      );
+    const noVault = harness?.noVault === true;
+    if (harness && (noVault ? webEnd !== null : opts.vaultReader && (toolsOk || webEnd !== null))) {
       // The model profile the request was made with and the model's context size the reading budget; a limit the
       // user set for the answer applies to each turn.
       const params = request.params ?? {};
       const history = harness.history ?? [];
+      const context = await modelContext(provider, model);
+      const profile = resolveHarnessProfile(ai, provider.config, model, context);
       const room = inputRoom(
         provider.config.kind,
         params,
-        await modelContext(provider, model),
+        context,
         `${harness.instructions}
+${profile.instructions}
 ${harness.question}`,
         fallbackInputChars(provider.config),
       );
@@ -172,19 +207,46 @@ ${harness.question}`,
           kind: provider.config.kind,
           inputChars: Math.max(2_000, roomChars(room) - historyChars),
         },
-        params.maxOutputTokens === undefined ? {} : { maxOutputTokens: params.maxOutputTokens },
+        {
+          ...profile.budgets,
+          ...(params.maxOutputTokens === undefined
+            ? {}
+            : { maxOutputTokens: params.maxOutputTokens }),
+        },
       );
       const res = await runVaultHarness({
         provider,
         model,
         settings: ai,
-        skill: { explore: true },
+        skill: { explore: !noVault },
         instructions: harness.instructions,
         question: harness.question,
         ...(history.length > 0 ? { history } : {}),
         ...(harness.preseen ? { preseen: harness.preseen } : {}),
-        reader: opts.vaultReader(),
+        reader: opts.vaultReader && !noVault ? opts.vaultReader() : EMPTY_READER,
+        ...(webEnd !== null || request.webSearch
+          ? {
+              web: {
+                ...(request.webSearch ? { native: request.webSearch } : {}),
+                ...(webEnd !== null
+                  ? {
+                      endpoint: {
+                        searcher: createSearxngSearcher({ transport, base: webEnd }),
+                        maxSearches: ai.web.maxSearches,
+                        // Without a way to ask, a run that must confirm each query gets no search tool.
+                        askRequired: ai.web.askBeforeSearch,
+                        ...(ai.web.askBeforeSearch && opts.askWebQuery
+                          ? { ask: opts.askWebQuery }
+                          : {}),
+                      },
+                    }
+                  : {}),
+              },
+            }
+          : {}),
         budgets,
+        style: profile.style,
+        modelInstructions: profile.instructions,
         params,
         signal,
         onEvent: (e) => {
@@ -200,6 +262,7 @@ ${harness.question}`,
         verifiedNotes: res.citations.filter((c) => c.status === "verified").map((c) => c.noteId),
         citations: res.citations,
         steps: res.transcript.steps.map((st) => ({ name: st.name, status: st.status })),
+        ...(res.web ? { web: res.web } : {}),
         ...(res.contextLength === undefined ? {} : { contextLength: res.contextLength }),
         ...(res.inputCut ? { inputCut: res.inputCut } : {}),
       };
@@ -214,6 +277,7 @@ ${harness.question}`,
         model: job.model,
         request: job.sent,
         ...(harness ? { harness } : {}),
+        ...(harness?.web ? { web: harness.web } : {}),
       },
       signal,
       onEvent,

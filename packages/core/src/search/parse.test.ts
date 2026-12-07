@@ -5,10 +5,11 @@ import {
   parseSearchDate,
   parseSearchQuery,
   type SearchDoc,
+  liveDateFacts,
 } from "./index";
 
 const doc = (o: Partial<SearchDoc> = {}): SearchDoc => ({
-  labels: [],
+  labelCandidates: [],
   topics: [],
   color: "yellow",
   modified: 0,
@@ -112,12 +113,49 @@ describe("parseSearchDate", () => {
 describe("matchesSearchFilters", () => {
   const f = (q: string) => parseSearchQuery(q).filters;
 
-  it("matches labels, topics and colour", () => {
-    expect(matchesSearchFilters(f("label:a"), doc({ labels: ["a"] }))).toBe(true);
-    expect(matchesSearchFilters(f("label:a"), doc({ labels: ["b"] }))).toBe(false);
-    expect(matchesSearchFilters(f("-label:a"), doc({ labels: ["b"] }))).toBe(true);
+  it("matches only defined labels, topics and colour", () => {
+    const names = new Set(["a", "중요"]);
+    const m = (q: string, d: SearchDoc) => matchesSearchFilters(f(q), d, undefined, names);
+    expect(m("label:a", doc({ labelCandidates: ["a"] }))).toBe(true);
+    expect(m("label:A", doc({ labelCandidates: ["a"] }))).toBe(true);
+    expect(m("label:a", doc({ labelCandidates: ["b"] }))).toBe(false);
+    // An undefined name in the note, or an operator naming an undefined label, matches nothing.
+    expect(m("label:b", doc({ labelCandidates: ["b"] }))).toBe(false);
+    expect(matchesSearchFilters(f("label:a"), doc({ labelCandidates: ["a"] }))).toBe(false);
+    expect(m("-label:a", doc({ labelCandidates: ["b"] }))).toBe(true);
+    expect(m("label:중요", doc({ labelCandidates: ["중요", "foo"] }))).toBe(true);
     expect(matchesSearchFilters(f("topic:Home"), doc({ topics: ["home"] }))).toBe(true);
     expect(matchesSearchFilters(f("color:red"), doc({ color: "red" }))).toBe(true);
+  });
+
+  it("judges dated lines with the note's local labels too", () => {
+    const facts = [
+      {
+        kind: "due" as const,
+        time: "2026-12-01",
+        state: "plain" as const,
+        brackets: [{ name: "draft", resolved: true }],
+      },
+    ];
+    // [draft] is plain text without the local label, so the line still counts.
+    expect(liveDateFacts(facts, new Set(["a"]))).toHaveLength(1);
+    // As a local label it is resolved: the line is done and drops out.
+    expect(liveDateFacts(facts, new Set(["a"]), ["Draft"])).toHaveLength(0);
+  });
+
+  it("counts a note's local labels in that note only", () => {
+    const names = new Set(["a"]);
+    const m = (q: string, d: SearchDoc) => matchesSearchFilters(f(q), d, undefined, names);
+    expect(m("label:draft", doc({ labelCandidates: ["draft"], localLabels: ["draft"] }))).toBe(
+      true,
+    );
+    expect(m("label:Draft", doc({ labelCandidates: ["draft"], localLabels: ["draft"] }))).toBe(
+      true,
+    );
+    // Another note that only writes [draft] does not have it.
+    expect(m("label:draft", doc({ labelCandidates: ["draft"] }))).toBe(false);
+    // A local label the body does not use is not on the note.
+    expect(m("label:draft", doc({ labelCandidates: [], localLabels: ["draft"] }))).toBe(false);
   });
 
   it("matches dates on last modified: after is inclusive, before exclusive", () => {
@@ -130,24 +168,13 @@ describe("matchesSearchFilters", () => {
   it("matches flags and treats unindexed fields as not matching", () => {
     expect(matchesSearchFilters(f("is:pinned"), doc({ pinned: true }))).toBe(true);
     expect(matchesSearchFilters(f("has:attachment"), doc({ hasAttachment: null }))).toBe(false);
-    expect(matchesSearchFilters(f("label:a"), doc({ labels: null }))).toBe(false);
+    expect(
+      matchesSearchFilters(f("label:a"), doc({ labelCandidates: null }), undefined, new Set(["a"])),
+    ).toBe(false);
   });
 });
 
 describe("extractSearchFields", () => {
-  it("finds bracket labels but not links, note links or tasks", () => {
-    const r = extractSearchFields(
-      "[중요] x ~~[Done]~~ [[note]] [t](u) [ref]: u\n- [ ] task\n[a][b]",
-    );
-    expect(r.labels.sort()).toEqual(["done", "중요"].sort());
-  });
-
-  it("does not take a checked task marker for a label", () => {
-    const r = extractSearchFields("- [x] a\n  * [X] b\n1. [x] c\n> - [x] d\nsee [x] here");
-    expect(r.labels).toEqual(["x"]);
-    expect(extractSearchFields("- [x] a\n- [ ] b").labels).toEqual([]);
-  });
-
   it("detects attachment links", () => {
     expect(extractSearchFields("![i](attachments/01/a.png)").hasAttachment).toBe(true);
     expect(extractSearchFields("[f](<../attachments/a b.pdf>)").hasAttachment).toBe(true);

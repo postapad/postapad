@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dashboardCounts, dashboardRows, groupCounts } from "./query";
-import type { DashboardFilter, DashboardNote, DashboardSort } from "./types";
-import { DAY, NOW, note } from "./fixtures";
+import type { DashboardFilter, DashboardSort } from "./types";
+import { DAY, NOW, ctxAt, note, type LabeledNote as DashboardNote } from "./fixtures";
 
 const F = (over: Partial<DashboardFilter> = {}): DashboardFilter => ({
   tab: "all",
@@ -34,53 +34,47 @@ const set: DashboardNote[] = [
 
 describe("dashboardRows tabs", () => {
   it("all = live and not archived", () => {
-    expect(ids(dashboardRows(set, F(), S, { now: NOW })).sort()).toEqual(["A", "B", "E", "F"]);
+    expect(ids(dashboardRows(set, F(), S, ctxAt(NOW))).sort()).toEqual(["A", "B", "E", "F"]);
   });
   it("recent = all and created within 7 days (boundary inclusive)", () => {
-    expect(ids(dashboardRows(set, F({ tab: "recent" }), S, { now: NOW })).sort()).toEqual([
-      "A",
-      "F",
-    ]);
+    expect(ids(dashboardRows(set, F({ tab: "recent" }), S, ctxAt(NOW))).sort()).toEqual(["A", "F"]);
     const edge = [note("X", { created: NOW - 7 * DAY }), note("Y", { created: NOW - 7 * DAY - 1 })];
-    expect(ids(dashboardRows(edge, F({ tab: "recent" }), S, { now: NOW }))).toEqual(["X"]);
+    expect(ids(dashboardRows(edge, F({ tab: "recent" }), S, ctxAt(NOW)))).toEqual(["X"]);
   });
   it("archived = archived and not trashed", () => {
     const x = [...set, note("G", { archived: true, trashedAt: 1 })];
-    expect(ids(dashboardRows(x, F({ tab: "archived" }), S, { now: NOW }))).toEqual(["C"]);
+    expect(ids(dashboardRows(x, F({ tab: "archived" }), S, ctxAt(NOW)))).toEqual(["C"]);
   });
   it("pinned = pinned, not trashed, not archived", () => {
-    expect(ids(dashboardRows(set, F({ tab: "pinned" }), S, { now: NOW }))).toEqual(["A"]);
+    expect(ids(dashboardRows(set, F({ tab: "pinned" }), S, ctxAt(NOW)))).toEqual(["A"]);
   });
   it("never shows trashed notes", () => {
     for (const tab of ["all", "recent", "archived", "pinned"] as const) {
-      expect(ids(dashboardRows(set, F({ tab }), S, { now: NOW }))).not.toContain("D");
+      expect(ids(dashboardRows(set, F({ tab }), S, ctxAt(NOW)))).not.toContain("D");
     }
   });
 });
 
 describe("dashboardRows filters", () => {
   it("label filter is any-of and reports unindexed notes", () => {
-    const r = dashboardRows(set, F({ labels: ["idea"] }), S, { now: NOW });
+    const r = dashboardRows(set, F({ labels: ["idea"] }), S, ctxAt(NOW));
     expect(ids(r).sort()).toEqual(["B", "F"]);
     expect(r.pendingLabels).toBe(1);
-    const both = dashboardRows(set, F({ labels: ["idea", "todo"] }), S, { now: NOW });
+    const both = dashboardRows(set, F({ labels: ["idea", "todo"] }), S, ctxAt(NOW));
     expect(ids(both).sort()).toEqual(["A", "B", "F"]);
   });
   it("an empty label filter keeps unindexed notes and reports none pending", () => {
-    const r = dashboardRows(set, F(), S, { now: NOW });
+    const r = dashboardRows(set, F(), S, ctxAt(NOW));
     expect(ids(r)).toContain("E");
     expect(r.pendingLabels).toBe(0);
   });
   it("group filter includes subgroups but not look-alike names", () => {
-    expect(ids(dashboardRows(set, F({ group: "work" }), S, { now: NOW })).sort()).toEqual([
-      "A",
-      "B",
-    ]);
-    expect(ids(dashboardRows(set, F({ group: "work/deep" }), S, { now: NOW }))).toEqual(["B"]);
+    expect(ids(dashboardRows(set, F({ group: "work" }), S, ctxAt(NOW))).sort()).toEqual(["A", "B"]);
+    expect(ids(dashboardRows(set, F({ group: "work/deep" }), S, ctxAt(NOW)))).toEqual(["B"]);
   });
   it('group "" means only notes without a group; null means no filter', () => {
-    expect(ids(dashboardRows(set, F({ group: "" }), S, { now: NOW })).sort()).toEqual(["F"]);
-    expect(dashboardRows(set, F({ group: null }), S, { now: NOW }).rows).toHaveLength(4);
+    expect(ids(dashboardRows(set, F({ group: "" }), S, ctxAt(NOW))).sort()).toEqual(["F"]);
+    expect(dashboardRows(set, F({ group: null }), S, ctxAt(NOW)).rows).toHaveLength(4);
   });
 });
 
@@ -96,7 +90,7 @@ describe("dashboardRows sort", () => {
     ["C", 4],
   ]);
   const run = (key: DashboardSort["key"], dir: DashboardSort["dir"]) =>
-    ids(dashboardRows(rows, F(), { key, dir }, { now: NOW, edits }));
+    ids(dashboardRows(rows, F(), { key, dir }, ctxAt(NOW, { edits })));
   it("modified, ties by modified desc then id", () => {
     expect(run("modified", "desc")).toEqual(["C", "A", "B"]);
     expect(run("modified", "asc")).toEqual(["A", "B", "C"]);
@@ -114,12 +108,12 @@ describe("dashboardRows sort", () => {
     expect(run("edits", "asc")).toEqual(["A", "B", "C"]);
   });
   it("edits without a map, or with a missing id, throws RangeError", () => {
-    expect(() => dashboardRows(rows, F(), { key: "edits", dir: "asc" }, { now: NOW })).toThrow(
+    expect(() => dashboardRows(rows, F(), { key: "edits", dir: "asc" }, ctxAt(NOW))).toThrow(
       RangeError,
     );
     const part = new Map([["A", 1]]);
     expect(() =>
-      dashboardRows(rows, F(), { key: "edits", dir: "asc" }, { now: NOW, edits: part }),
+      dashboardRows(rows, F(), { key: "edits", dir: "asc" }, ctxAt(NOW, { edits: part })),
     ).toThrow(RangeError);
   });
   it("a missing id only matters when that note is in the result", () => {
@@ -128,13 +122,13 @@ describe("dashboardRows sort", () => {
       rows,
       F({ labels: ["none"] }),
       { key: "edits", dir: "asc" },
-      { now: NOW, edits: part },
+      ctxAt(NOW, { edits: part }),
     );
     expect(r.rows).toEqual([]);
   });
   it("does not put pinned notes first", () => {
     const x = [note("P", { pinned: true, modified: 1 }), note("Q", { modified: 2 })];
-    expect(ids(dashboardRows(x, F(), S, { now: NOW }))).toEqual(["Q", "P"]);
+    expect(ids(dashboardRows(x, F(), S, ctxAt(NOW)))).toEqual(["Q", "P"]);
   });
 });
 
@@ -142,13 +136,13 @@ describe("dashboardRows identity", () => {
   it("returns the caller's objects in a new array and leaves the input alone", () => {
     const input = [...set];
     const copy = [...input];
-    const r = dashboardRows(input, F(), S, { now: NOW });
+    const r = dashboardRows(input, F(), S, ctxAt(NOW));
     expect(input).toEqual(copy);
     expect(r.rows).not.toBe(input);
     for (const row of r.rows) expect(input.includes(row)).toBe(true);
   });
   it("accepts any iterable", () => {
-    expect(dashboardRows(new Set(set), F(), S, { now: NOW }).rows).toHaveLength(4);
+    expect(dashboardRows(new Set(set), F(), S, ctxAt(NOW)).rows).toHaveLength(4);
   });
 });
 
@@ -156,7 +150,7 @@ describe("counts match rows", () => {
   it("dashboardCounts equals the length of each tab", () => {
     const c = dashboardCounts(set, NOW);
     for (const tab of ["all", "recent", "archived", "pinned"] as const) {
-      expect(c[tab]).toBe(dashboardRows(set, F({ tab }), S, { now: NOW }).rows.length);
+      expect(c[tab]).toBe(dashboardRows(set, F({ tab }), S, ctxAt(NOW)).rows.length);
     }
     expect(c.trash).toBe(1);
   });
@@ -168,7 +162,7 @@ describe("counts match rows", () => {
       ["workshop", 1],
     ]);
     for (const [path, n] of g) {
-      const rows = dashboardRows(set, F({ group: path }), S, { now: NOW }).rows;
+      const rows = dashboardRows(set, F({ group: path }), S, ctxAt(NOW)).rows;
       expect(rows.length).toBe(n);
     }
   });

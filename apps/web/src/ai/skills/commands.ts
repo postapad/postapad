@@ -5,6 +5,7 @@ import { whenAiAvailable, type GateSource } from "../gate";
 import { getActiveEditor } from "../../editor/commands";
 import { getBindingStatus } from "../../editor/binding";
 import { runBeamer, runFindLinks, runOrganize, runRestyle, runTitle } from "./run";
+import { runChainSkill } from "./chain";
 import { setSkillsDialogOpen } from "./ui";
 
 /** The skill commands in menu order; the editor context menu offers the same ones. */
@@ -14,6 +15,7 @@ export const SKILL_COMMANDS = [
   "ai.restyle",
   "ai.findLinks",
   "ai.beamer",
+  "ai.draftCheck",
 ] as const;
 
 const noteOpen = (): boolean => getActiveEditor() !== null && getBindingStatus().id !== null;
@@ -50,6 +52,12 @@ export function registerSkillCommands(source?: GateSource): () => void {
         title: () => t("cmd.ai.beamer", "Prepare this note for Beamer slides with AI"),
         enabled: noteOpen,
         run: runBeamer,
+      }),
+      registerCommand({
+        id: "ai.draftCheck",
+        title: () => t("cmd.ai.draftCheck", "Polish and check the selection with AI"),
+        enabled: noteOpen,
+        run: () => void runChainSkill("draft-check"),
       }),
       registerMenuItems("ai", ["-", ...SKILL_COMMANDS, "ai.skills"]),
       registerCommand({

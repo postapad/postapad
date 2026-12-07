@@ -15,13 +15,17 @@ import { render } from "preact";
 import "./shell/shell.css";
 import "./about/about.css";
 import { registerAboutCommands } from "./about/commands";
+import { registerReportCommands } from "./report/commands";
 import { registerBuiltinCommands } from "./commands/builtin";
 import { registerEditorCommands } from "./editor/commands";
 import { registerEmbedCommands } from "./editor/embed/embed-commands";
 import { registerAttachmentCommands } from "./attachments";
 import { isViewerSearch } from "./viewer/route";
-import { isNoteWindowSearch } from "./windows/route";
+import { isNoteWindowSearch, isPaneWindowSearch, parsePaneWindowSearch } from "./windows/route";
+import { t } from "./i18n";
 import { isAiPanelWindowSearch } from "./ai/panel/detach-protocol";
+import { startGroupsWindowHost } from "./sidebar/groups-host";
+import { registerPaneCommands } from "./shell/panes";
 import { installBackdropClose } from "./commands/backdrop";
 import { installGlide } from "./shell/glide";
 import { installShortcutLayer } from "./commands/listener";
@@ -30,7 +34,8 @@ import { registerNoteStyleCommands } from "./note-style";
 import { registerRepoHistoryCommands } from "./git/history";
 import { registerRevisionCommands, startRevisions } from "./revisions";
 import { registerConflictCommands } from "./git/conflicts";
-import { startSession } from "./notes/session";
+import { getSession, startSession, subscribeSession } from "./notes/session";
+import { paneHostingChanged, setPaneHostCheck } from "./windows/pane-host";
 import { registerViewCommands } from "./views";
 import { startDashboardOnStart } from "./views/dashboard/start";
 import { registerDateCommands } from "./dates";
@@ -80,7 +85,8 @@ startSettingsEffects();
 const platform = getPlatform();
 // The desktop counterpart of the connect lock: main reaches only the AI origins this page declares now (none while AI
 // is off) until the page loads again. Declared here, before anything can make a request.
-if (platform.desktop?.ai) void declareDesktopAiOrigins(platform.desktop.ai, getSettings().ai);
+if (platform.desktop?.ai)
+  void declareDesktopAiOrigins(platform.desktop.ai, getSettings().ai, platform.desktop.shellApi);
 void loadAgyEnabled();
 if (platform.hasPwa) startPwa();
 // Every window of the desktop app (main, note, viewer): caption-button colours and the title-bar overlay layout.
@@ -111,6 +117,18 @@ function boot(): void {
       (m) => m.startAiPanelWindow(document.getElementById("app")!),
       showStartFailure,
     );
+  } else if (isPaneWindowSearch(window.location.search)) {
+    // A pane in its own window: a view of the main window's state; the main window keeps running it.
+    if (parsePaneWindowSearch(window.location.search) === "groups")
+      import("./sidebar/groups-window").then(
+        (m) => m.startGroupsWindow(document.getElementById("app")!),
+        showStartFailure,
+      );
+    else
+      document.getElementById("app")!.textContent = t(
+        "window.badPaneLink",
+        "This is not a valid window address.",
+      );
   } else if (platform.desktop) {
     // Desktop: the app starts once a vault folder is open; until then the vault screen is the whole page.
     const api = platform.desktop;
@@ -177,11 +195,17 @@ function startMain(): void {
     startAutoTitles();
     registerLinkCommands();
     registerWindowCommands();
+    registerPaneCommands();
     registerSettingsCommands();
     registerCatCommands();
     registerAiCommands();
+    // Pane windows are hosted by the tab that holds the vault lock only (a second tab never answers them).
+    setPaneHostCheck(() => getSession().keeper);
+    subscribeSession(paneHostingChanged);
     startAiPanelDetach();
+    startGroupsWindowHost();
     if (platform.desktop) startDesktopUi(platform.desktop, started);
+    registerReportCommands();
     registerAboutCommands(); // last: About closes the Help menu, after every other Help entry
     installShortcutLayer();
     installBackdropClose();

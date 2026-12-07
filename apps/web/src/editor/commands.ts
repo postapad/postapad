@@ -43,6 +43,7 @@ const TITLES: Record<FormatKind, () => string> = {
   task: () => t("cmd.format.task", "Checklist"),
   quote: () => t("cmd.format.quote", "Quote"),
   check: () => t("cmd.format.check", "Check or uncheck item"),
+  link: () => t("cmd.format.link", "Insert link"),
 };
 
 export const formatTitle = (kind: FormatKind): string => TITLES[kind]();
@@ -76,6 +77,7 @@ export function registerEditorCommands(): void {
     "format.italic",
     "format.strike",
     "format.code",
+    "format.link",
     "-",
     "format.heading",
     "format.bullet",
@@ -97,7 +99,7 @@ export function registerEditorCommands(): void {
   });
   registerCommand({
     id: "view.full",
-    title: () => t("cmd.view.full", "WYSIWYG view"),
+    title: () => t("cmd.view.full", "Rich text view"),
     checked: () => getSettings().editorMode === "full",
     run: () => setEditorMode(getSettings().editorMode === "full" ? "formatted" : "full"),
   });

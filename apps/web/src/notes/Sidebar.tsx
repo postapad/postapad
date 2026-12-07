@@ -17,6 +17,7 @@ import {
   archiveNote,
   canWrite,
   restoreNote,
+  trashedIds,
   setPinned,
   setPinnedOnly,
   setQuery,
@@ -28,6 +29,7 @@ import {
   visibleNotes,
 } from "./store";
 import { getNotesState, getSearchLabelNames } from "./store";
+import { onNoteSearchFocus } from "./search-focus";
 import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { useListMotion } from "../motion-content/motion";
@@ -42,6 +44,8 @@ import { requestMoveNote } from "../sidebar/moveNote";
 import { requestNoteMenu } from "../sidebar/noteMenuRequest";
 import { NoteMenu } from "../sidebar/NoteMenu";
 import { GroupFilterBar } from "../sidebar/GroupFilterBar";
+import { PurgeDialog } from "../sidebar/PurgeDialog";
+import { requestPurge } from "../sidebar/purgeRequest";
 import { NoteBadge, NoteStyleDialog, hasCustomStyle, requestNoteStyle } from "../note-style";
 import { OfflineBadge } from "../pwa/OfflineBadge";
 
@@ -101,6 +105,14 @@ function SearchBox() {
       el.removeEventListener("compositionend", end);
     };
   }, []);
+  useEffect(
+    () =>
+      onNoteSearchFocus(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }),
+    [],
+  );
   return (
     <input
       type="search"
@@ -221,14 +233,27 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
       </button>
       <span class="note-actions">
         {trashed ? (
-          <IconButton
-            icon="restore"
-            size="sm"
-            class="note-restore"
-            label={t("cmd.note.restore", "Restore note from trash")}
-            aria-disabled={!writable}
-            onClick={act(() => restoreNote(e.id))}
-          />
+          <>
+            <IconButton
+              icon="restore"
+              size="sm"
+              class="note-restore"
+              label={t("cmd.note.restore", "Restore note from trash")}
+              aria-disabled={!writable}
+              onClick={act(() => restoreNote(e.id))}
+            />
+            <IconButton
+              icon="close"
+              size="sm"
+              class="note-purge"
+              label={t("trash.purge", "Delete permanently")}
+              data-testid="note-purge"
+              aria-disabled={!writable}
+              onClick={(ev) => {
+                if (writable) requestPurge({ ids: [e.id], opener: ev.currentTarget });
+              }}
+            />
+          </>
         ) : (
           <>
             {/* Touch screens: this one button replaces the quick actions below (CSS) and opens the same menu as a
@@ -695,7 +720,8 @@ function SearchHelp({ anchor, onClose }: { anchor: HTMLElement | null; onClose: 
   );
 }
 
-export function Sidebar() {
+/** `groupsHere`: the group tree sits in the sidebar (its place in the layout); otherwise the shell shows it elsewhere. */
+export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
   useLang();
   const [helpOpen, setHelpOpen] = useState(false);
   const helpBtn = useRef<HTMLButtonElement>(null);
@@ -788,8 +814,28 @@ export function Sidebar() {
         </select>
       </div>
       <TopicChips />
-      <GroupList view={st.view} />
+      {groupsHere && <GroupList view={st.view} />}
       <GroupFilterBar group={st.groupFilter} />
+      {st.view === "trash" && counts.trash > 0 && (
+        <div class="trash-bar">
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="trash-empty"
+            aria-disabled={!canWrite()}
+            onClick={(ev) => {
+              if (!canWrite()) return;
+              // Empty trash deletes every trashed note, also those a filter or search hides now.
+              const ids = trashedIds();
+              const shown = new Set(list.map((e) => e.id));
+              const hidden = ids.filter((id) => !shown.has(id)).length;
+              requestPurge({ ids, hidden, opener: ev.currentTarget });
+            }}
+          >
+            {t("trash.empty", "Empty trash")}
+          </button>
+        </div>
+      )}
       {searching && st.ready && !st.indexed && (
         <p class="sidebar-status" role="status" data-testid="search-indexing">
           {t("sidebar.search.indexing", "Still reading notes; more results may appear.")}
@@ -812,6 +858,7 @@ export function Sidebar() {
       )}
       <OfflineBadge />
       <MoveNoteDialog />
+      <PurgeDialog />
       <NoteMenu />
       <NoteStyleDialog />
       <ImportHost />

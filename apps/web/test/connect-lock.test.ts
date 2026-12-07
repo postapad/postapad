@@ -96,3 +96,43 @@ describe("connect lock and the git backup", () => {
     expect(metas()[0]!.content).not.toContain("api.github.com");
   });
 });
+
+describe("connect lock and the AI web search server", () => {
+  const ai = (web: Record<string, unknown>) => ({
+    enabled: true,
+    providers: [
+      { id: "p", name: "P", kind: "anthropic", baseUrl: "https://api.example.test", model: "m" },
+    ],
+    web,
+  });
+
+  it("admits the search server only while web search is on, on the web", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    const { startConnectLock } = await import("../src/net/connect-lock");
+    const { setSettings, resetSettingsStoreForTests } = await import("../src/settings/store");
+    setSettings({
+      ai: ai({ enabled: false, mode: "endpoint", endpoint: "https://s.example.test" }),
+    });
+    startConnectLock("web");
+    expect(metas()[0]!.content).toBe("connect-src 'self' https://api.example.test");
+    resetConnectLockForTests();
+    appended = [];
+    setSettings({
+      ai: ai({ enabled: true, mode: "endpoint", endpoint: "https://s.example.test" }),
+    });
+    startConnectLock("web");
+    expect(metas()[0]!.content).toBe(
+      "connect-src 'self' https://api.example.test https://s.example.test",
+    );
+    resetConnectLockForTests();
+    appended = [];
+    startConnectLock("desktop");
+    expect(metas()[0]!.content).toBe("connect-src 'self'");
+    resetSettingsStoreForTests();
+  });
+});

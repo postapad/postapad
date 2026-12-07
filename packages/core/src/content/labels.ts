@@ -2,13 +2,55 @@
 // vault's defined label set; resolved = inside GFM strikethrough.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
-import type { LabelOccurrence } from "../format/types";
+import type { KnownMetadata, LabelOccurrence } from "../format/types";
+import { labelNameProblem } from "../vault/labels-file";
 import { buildRuns, tokenizeRun, type StrikePair } from "./inline";
 import { scanBody, type ScannedLine } from "./scan";
 import { stampFrom, type StampSpan } from "./stamps";
 
 /** The labels defined for the vault (names without brackets). */
 export type LabelSet = readonly string[];
+
+/**
+ * The note-local labels of a note (FORMAT.md §3.3 `labels`, §6.2): the entries of its `labels` key that define
+ * a label, NFC, the first of equal names, in file order. An entry defines no label when it is empty, has
+ * whitespace at either end or holds `[`, `]`, CR or LF (the name rules of §5.4); such entries stay in the file.
+ */
+export function noteLocalLabels(known: KnownMetadata): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of known.labels ?? []) {
+    const nfc = raw.normalize("NFC");
+    if (labelNameProblem(nfc) !== null || seen.has(nfc)) continue;
+    seen.add(nfc);
+    out.push(nfc);
+  }
+  return out;
+}
+
+/**
+ * The label set of one note (FORMAT.md §6.2): the vault's `labelSet` plus the note's local labels whose names
+ * are not already in it (a local name equal to a vault label is that vault label).
+ */
+export function noteLabelSet(known: KnownMetadata, labelSet: LabelSet): string[] {
+  const local = noteLocalLabels(known);
+  if (local.length === 0) return [...labelSet];
+  const vault = new Set(labelSet.map((n) => n.normalize("NFC")));
+  return [...labelSet, ...local.filter((n) => !vault.has(n))];
+}
+
+/** `labels` (the key's value as written) with `name` appended unless an equal (NFC) entry is there. */
+export function withLocalLabel(labels: readonly string[] | undefined, name: string): string[] {
+  const list = [...(labels ?? [])];
+  const nfc = name.normalize("NFC");
+  return list.some((l) => l.normalize("NFC") === nfc) ? list : [...list, nfc];
+}
+
+/** `labels` without the entries equal (NFC) to `name`; an empty result removes the key (§3.3). */
+export function withoutLocalLabel(labels: readonly string[] | undefined, name: string): string[] {
+  const nfc = name.normalize("NFC");
+  return (labels ?? []).filter((l) => l.normalize("NFC") !== nfc);
+}
 
 /** A label occurrence plus the exact `~~` wrap around it, if there is one. */
 export interface LabelMatch extends LabelOccurrence {
@@ -44,6 +86,37 @@ export function findLabelMatches(body: string, labelSet: LabelSet): LabelMatch[]
   if (labelSet.length === 0 || !body.includes("[")) return [];
   const byNfc = new Map<string, string>();
   for (const n of labelSet) if (n !== "") byNfc.set(n.normalize("NFC"), n);
+  return scanLabelMatches(body, (nfc) => byNfc.get(nfc));
+}
+
+/**
+ * A syntactically valid label name (FORMAT.md section 5.4): the same rule as a defined label's name (not empty, no
+ * whitespace at either end, no brackets, line breaks or lone surrogates).
+ */
+const isValidLabelName = (nfc: string): boolean => labelNameProblem(nfc) === null;
+
+/**
+ * The bracket names of `body` that would be labels if each one were defined, in order, NFC, unique. It is the
+ * same scan as `findLabelMatches` (code, escapes, links, images, note links and reference definitions are
+ * skipped) with "defined" replaced by "a valid name", so for any set S: the names of
+ * `findLabelMatches(body, S)` equal `labelCandidates(body)` restricted to S. It does not depend on the
+ * defined set, so an index built from it never needs rebuilding when labels change. Checkboxes (`[x]`) and
+ * footnotes (`[^1]`) are candidates here like any other name; callers intersect with the defined set.
+ */
+export function labelCandidates(body: string): string[] {
+  if (!body.includes("[")) return [];
+  const seen = new Set<string>();
+  for (const m of scanLabelMatches(body, (nfc) => (isValidLabelName(nfc) ? nfc : undefined))) {
+    seen.add(m.name);
+  }
+  return [...seen];
+}
+
+/** The scanner shared by `findLabelMatches` and `labelCandidates`: `resolve` maps an NFC name to the label name, or undefined. */
+function scanLabelMatches(
+  body: string,
+  resolve: (nfcName: string) => string | undefined,
+): LabelMatch[] {
   const lines = scanBody(body);
   const defs = referenceDefinitions(lines);
   const found: LabelMatch[] = [];
@@ -116,7 +189,7 @@ export function findLabelMatches(body: string, labelSet: LabelSet): LabelMatch[]
       ) {
         continue;
       }
-      const name = byNfc.get(s.slice(b.open + 1, b.close).normalize("NFC"));
+      const name = resolve(s.slice(b.open + 1, b.close).normalize("NFC"));
       if (name === undefined) continue;
       if (insideLink(b.open)) continue;
       const st = strikeBefore(b.open - 2);

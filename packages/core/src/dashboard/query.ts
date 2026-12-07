@@ -38,7 +38,7 @@ export function dashboardRows<T extends DashboardNote>(
   notes: Iterable<T>,
   filter: DashboardFilter,
   sort: DashboardSort,
-  ctx: DashboardQueryContext,
+  ctx: DashboardQueryContext<T>,
 ): DashboardResult<T> {
   const cutoff = ctx.now - RECENT_DAYS * DAY_MS;
   const wanted = filter.labels.length > 0 ? new Set(filter.labels) : null;
@@ -49,12 +49,13 @@ export function dashboardRows<T extends DashboardNote>(
     if (!inTab(n, filter.tab, cutoff)) continue;
     if (group !== null && (group === "" ? n.group !== "" : !isInGroup(n.group, group))) continue;
     if (wanted) {
-      if (n.labels === null) {
+      const labels = ctx.labelsOf?.(n) ?? null;
+      if (labels === null) {
         pendingLabels++;
         continue;
       }
       let hit = false;
-      for (const l of n.labels) {
+      for (const l of labels) {
         if (wanted.has(l)) {
           hit = true;
           break;

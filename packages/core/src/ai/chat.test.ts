@@ -11,6 +11,8 @@ import {
   insertionText,
   normalizeChat,
   normalizeChatMessage,
+  buildSummaryRequest,
+  CHAT_SUMMARY_PROMPT,
   parseSummary,
   summaryInput,
   type AiChatMessage,
@@ -302,5 +304,9 @@ describe("insertionText", () => {
   });
   it("uses the note's line ending", () => {
     expect(insertionText("a\r\nb", 1, "X\nY")).toBe("\r\n\r\nX\r\nY");
+  });
+  it("puts the model's own instructions into the summary request when given", () => {
+    expect(buildSummaryRequest("m", "t", {}).system).toBe(CHAT_SUMMARY_PROMPT);
+    expect(buildSummaryRequest("m", "t", {}, "custom").system).toBe("custom");
   });
 });

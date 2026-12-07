@@ -16,6 +16,10 @@ export function skillLabel(e: Pick<SkillEntry, "skill" | "source">): string {
       return t("ai.skill.beamer-assist.name", "Beamer slides assistant");
     case "title":
       return t("ai.skill.title.name", "Title");
+    case "draft-check":
+      return t("ai.skill.draft-check.name", "Polish and check");
+    case "draft-check-review":
+      return t("ai.skill.draft-check-review.name", "Check the polished text");
     default:
       return e.skill.name;
   }

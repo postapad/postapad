@@ -6,6 +6,11 @@ body {
 #app {
   height: 100%;
 }
+/* The shell is the whole window: the page itself never scrolls, whatever overflows it (a popup, an odd zoom
+   rounding). The panes inside scroll on their own. */
+html:has(> body .shell) {
+  overflow: hidden;
+}
 .shell {
   position: fixed;
   inset: 0;
@@ -312,11 +317,11 @@ body {
   display: none;
 }
 @media (pointer: coarse) {
-  .note-actions > .btn:not(.note-more, .note-restore) {
+  .note-actions > .btn:not(.note-more, .note-restore, .note-purge) {
     display: none;
   }
   /* A trashed row has no menu, so its one button (restore) stays. */
-  :root:root .note-actions > :is(.note-more, .note-restore) {
+  :root:root .note-actions > :is(.note-more, .note-restore, .note-purge) {
     display: inline-flex;
     width: 44px;
     min-width: 44px;

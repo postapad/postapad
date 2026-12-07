@@ -868,6 +868,108 @@
       "readOnly": null,
       "displayTitle": "Not a chat id",
       "aiChat": null
+    },
+    {
+      "file": "local-labels.md",
+      "purpose": "Note-local labels (`labels`, FORMAT.md 3.3, 6.2) in a flow list: the note's label set is the vault set plus `draft` and `확인`; `중요` is also a vault label; entries with edge whitespace, empty, holding `]` or repeating a name define no label and are kept.",
+      "frontmatter": "valid",
+      "id": "01JFE5K0C4M7N2P8Q3R6S9T1VW",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 163,
+        "close": 4,
+        "body": 206
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Local labels",
+      "localLabels": [
+        "draft",
+        "중요",
+        "확인"
+      ],
+      "labels": [
+        {
+          "name": "draft",
+          "resolved": false
+        },
+        {
+          "name": "확인",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "local-labels-block-crlf.md",
+      "purpose": "Note-local labels in a block list with a comment, CRLF; the second entry is written in NFD and is the label `확인` (NFC).",
+      "frontmatter": "valid",
+      "id": "01JFE5K0C4M7N2P8Q3R6S9T1VX",
+      "bom": false,
+      "lineEnding": "crlf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 5,
+        "yaml": 86,
+        "close": 5,
+        "body": 46
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "회의 메모",
+      "localLabels": [
+        "회의",
+        "확인"
+      ],
+      "labels": [
+        {
+          "name": "회의",
+          "resolved": false
+        },
+        {
+          "name": "확인",
+          "resolved": true
+        }
+      ]
+    },
+    {
+      "file": "local-labels-invalid.md",
+      "purpose": "`labels` with a non-string entry is an invalid value: the note has no local labels and `[draft]` is text.",
+      "frontmatter": "valid",
+      "id": "01JFE5K0C4M7N2P8Q3R6S9T1VY",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 62,
+        "close": 4,
+        "body": 110
+      },
+      "unknownKeys": [],
+      "invalidKeys": [
+        "labels"
+      ],
+      "readOnly": null,
+      "displayTitle": "Invalid local labels",
+      "localLabels": [],
+      "labels": [
+        {
+          "name": "중요",
+          "resolved": false
+        }
+      ]
     }
   ]
 }

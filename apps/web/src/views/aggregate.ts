@@ -3,6 +3,7 @@
 import {
   findCheckboxes,
   findDatedItems,
+  noteLabelSet,
   type DatedItem,
   findLabelMatches,
   markdownBody,
@@ -142,7 +143,8 @@ export function scanNote(noteId: string, text: string, labelNames: readonly stri
   return {
     labels,
     checks,
-    dated: findDatedItems(body, labelNames),
+    // A dated line's labels are judged with the note's own label set (its local labels too, FORMAT.md 6.2).
+    dated: findDatedItems(body, noteLabelSet(known, labelNames)),
     start: known.start ?? null,
     due: known.due ?? null,
   };

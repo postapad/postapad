@@ -125,7 +125,7 @@ test("the Link to note button, Insert menu, palette and Ctrl/Cmd+Shift+K all ope
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
 
-  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.press(`${mod}+Shift+P`);
   await page.getByTestId("command-palette").getByRole("combobox").fill("link to");
   await page.keyboard.press("Enter");
   await expect(picker).toBeVisible();
@@ -450,7 +450,7 @@ test("Ctrl/Cmd+click on a link to a trashed note offers Restore and open", async
   const mod = await openModifier(page);
   await page.getByTestId("note-row").filter({ hasText: "Alpha" }).click();
   await expect.poll(() => value(page)).toBe("# Alpha\n");
-  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.press(`${mod}+Shift+P`);
   await page.getByTestId("command-palette").getByRole("combobox").fill("move note to trash");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("note-row").filter({ hasText: "Alpha" })).toHaveCount(0);

@@ -2,7 +2,7 @@
 // Used by the Vite plugin below as a <meta> tag (static hosts) and reusable
 // later as an Electron response header (see cspHeader()).
 // Every exception must carry a reason comment. Current exceptions: frame-src (opt-in video embeds) and connect-src
-// (opt-in AI endpoints and the opt-in git backup), below.
+// (opt-in AI endpoints, the opt-in AI web search server and the opt-in git backup), below.
 
 /**
  * Origins of the opt-in video embeds (Settings > Links and embeds, off by default). Players load in sandboxed
@@ -33,10 +33,12 @@ export const CSP_DIRECTIVES: Record<string, string[]> = {
   // Bundled fonts only (no external font CDN).
   "font-src": ["'self'"],
   // Reason: opt-in AI endpoints (Settings > AI, off by default) and the opt-in git backup (Settings > Git backup,
-  // https://api.github.com, which https: covers). The user picks any OpenAI-compatible or local server, which a static
+  // https://api.github.com, which https: covers) and the opt-in AI web search server (Settings > AI > Web search, off by
+  // default: a SearXNG address the user sets, which the same https: and loopback-http sources cover; no new source is
+  // added, and no request is made unless the user turns search on for a message). The user picks any OpenAI-compatible or local server, which a static
   // host cannot list ahead of time, so https: and loopback http are allowed here. The app adds a second policy at
-  // startup (src/net/connect-lock.ts) that narrows this to 'self' plus the origins of the providers configured at that
-  // moment (and the GitHub API origin on the web, only while a git repository is connected); policies only ever
+  // startup (src/net/connect-lock.ts) that narrows this to 'self' plus the origins of the providers (and the web search
+  // server) configured at that moment (and the GitHub API origin on the web, only while a git repository is connected); policies only ever
   // tighten, so with both off nothing external can load. The desktop header (cspHeader) keeps 'self' only: the desktop renderer never contacts a provider or GitHub
   // (main does).
   "connect-src": ["'self'", ...AI_CONNECT_SOURCES],

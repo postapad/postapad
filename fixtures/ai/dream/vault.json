@@ -1,0 +1,106 @@
+{
+  "purpose": "Made-up vault for Dreaming: candidate finding and answer verification. No real notes.",
+  "now": "2026-12-07T00:00:00Z",
+  "labels": ["todo", "idea", "여행"],
+  "groups": ["travel", "kitchen", "work", "inbox", "private", "archive"],
+  "exclude": ["private"],
+  "notes": [
+    {
+      "id": "01JDREAM000000000000000N01",
+      "title": "Trip packing list",
+      "group": "travel",
+      "updated": "2026-10-01T09:00:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "# Trip packing list\n\n- [x] Passport\n- [ ] Rain jacket\n- [ ] Charger for the camera\nTrain leaves at 07:40 from platform 3.\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N02",
+      "title": "Packing list (copy)",
+      "group": "travel",
+      "updated": "2026-10-02T09:00:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "# Trip packing list\n\n- [x] Passport\n- [ ] Rain jacket\n- [ ] Charger for the camera\n- [ ] Spare socks\nTrain leaves at 07:40 from platform 3.\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N03",
+      "title": "Sourdough starter",
+      "group": "kitchen",
+      "updated": "2026-11-20T18:00:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "Feed the starter every 12 hours with 50 g flour and 50 g water.\nKeep the jar at about 24 degrees.\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N04",
+      "title": "Weekend baking",
+      "group": "kitchen",
+      "updated": "2026-12-05T08:00:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "Plan: bake a country loaf on Saturday.\nThe levain needs a fed sourdough starter.\n[todo] buy rye flour\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N05",
+      "title": "회의 메모",
+      "group": "work",
+      "updated": "2026-12-01T10:00:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "## 회의 메모\n\n다음 회의는 3월 14일 오후 2시.\n- [ ] 예산 초안 보내기\n[todo] 발표 자료 정리\n보고서: [[01JDREAM000000000000000N09|Due report]]\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N06",
+      "title": "Orphan idea",
+      "group": "inbox",
+      "updated": "2026-12-06T21:00:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "**Idea:** a small app that tracks how often the bus is late.\n*  messy list item\n*  another   item\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N07",
+      "title": "Bus timetable notes",
+      "group": "inbox",
+      "updated": "2026-12-03T07:30:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "Bus 42 runs every 15 minutes on weekdays.\nThe last bus leaves at 23:10 and the bus is often late in the rain.\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N08",
+      "title": "Old packing list",
+      "group": "archive",
+      "updated": "2026-09-01T09:00:00Z",
+      "due": null,
+      "trashed": true,
+      "body": "# Trip packing list\n\n- [x] Passport\n- [ ] Rain jacket\n- [ ] Charger for the camera\nTrain leaves at 07:40 from platform 3.\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N09",
+      "title": "Due report",
+      "group": "work",
+      "updated": "2026-11-25T12:00:00Z",
+      "due": "2026-11-01",
+      "trashed": false,
+      "body": "Quarterly report draft.\n- [ ] Write summary\n"
+    },
+    {
+      "id": "01JDREAM000000000000000N10",
+      "title": "Diary",
+      "group": "private",
+      "updated": "2026-10-01T22:00:00Z",
+      "due": null,
+      "trashed": false,
+      "body": "# Trip packing list\n\n- [x] Passport\n- [ ] Rain jacket\n- [ ] Charger for the camera\nTrain leaves at 07:40 from platform 3.\n"
+    }
+  ],
+  "web": [
+    {
+      "url": "https://example.org/sourdough",
+      "title": "Starter care",
+      "text": "A starter kept in the fridge needs feeding only once a week. Bring it to room temperature before baking."
+    }
+  ]
+}

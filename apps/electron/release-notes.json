@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.5.0",
+    "date": "2026-12-07",
+    "en": "The desktop app can now open the Groups list in a window of its own, so you can keep it on a second screen while you write. If you turn on the AI's web search with your own SearXNG server, the desktop app now lets it through next to your AI providers. Everything else that is new in this round, from the new shortcuts to clickable links, comes to the desktop app as well.",
+    "ko": "이제 데스크톱 앱에서 그룹 목록을 별도 창으로 열 수 있어서, 글을 쓰는 동안 두 번째 화면에 띄워 둘 수 있어요. AI 웹 검색을 켜고 직접 운영하는 SearXNG 서버를 연결하면, 데스크톱 앱이 AI 제공자와 함께 그 서버에도 연결해 줘요. 새 단축키부터 클릭하면 열리는 링크까지, 이번에 새로 생긴 다른 기능도 데스크톱 앱에서 그대로 쓸 수 있어요."
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-07",
     "en": "You can now use the Antigravity CLI (agy) as an AI provider in the desktop app, if it is installed. Postapad runs it for text answers only: it can't edit files, run commands or browse the web. Git sync of very large vaults also keeps the app more responsive while it saves its sync bookkeeping.",

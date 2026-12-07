@@ -13,7 +13,7 @@ import { names } from "../../profiles/active";
 import { getSettings, setSettings } from "../../settings/store";
 import { showToast } from "../../shell/toast";
 import { onWindowsMessage, postWindows } from "../../windows/channel";
-import { windowsAvailable } from "../../windows/registry";
+import { createPaneHost, paneWindowAvailable } from "../../windows/pane-host";
 import { isAiAvailableNow } from "../gate";
 import { cancelAllJobs, clearFinishedJobs, mainPanelActions, noteTitleHere } from "./actions";
 import {
@@ -35,24 +35,15 @@ import {
   setAiPanelWindowOpen,
 } from "./state";
 
-const locksApi = (): LockManager | undefined => (navigator as { locks?: LockManager }).locks;
 const post = (msg: AiPanelMessage): void => postWindows({ type: "ai-panel", msg });
 
-let started = false;
-let following = false;
-let handle: Window | null = null;
-/**
- * This window asked the panel window to close (the panel moved back or was hidden). The panel is placed at once; the
- * lock release that follows then changes nothing, so a key pressed before that window is gone is never undone.
- */
-let closing = false;
 let rev = 0;
 let chatRev = 0;
 let chatOff: (() => void) | null = null;
 const lastSent = new Map<string, AiJob>();
 
 /** The panel's own window needs real windows (a desktop pointer) and Web Locks, like note windows. */
-export const aiPanelWindowAvailable = (): boolean => windowsAvailable();
+export const aiPanelWindowAvailable = (): boolean => paneWindowAvailable();
 
 function sendJobs(full: boolean): void {
   if (!isAiPanelWindowOpen()) return;
@@ -143,7 +134,7 @@ function runChat(id: number, c: ChatCall): void {
       return;
     case "send":
       void ctl
-        .send(c.chatId, c.text)
+        .send(c.chatId, c.text, c.web)
         .then((result) => reply({ kind: "chat-reply", id, reply: { kind: "send", result } }));
       return;
     case "sent":
@@ -219,48 +210,6 @@ function runChat(id: number, c: ChatCall): void {
   }
 }
 
-const lockHeld = async (locks: LockManager): Promise<boolean> =>
-  ((await locks.query()).held ?? []).some((l) => l.name === names().aiPanelLock);
-
-/** The lock was released: the window is gone, unless a new panel window took the lock meanwhile (it is followed). */
-async function onReleased(locks: LockManager): Promise<void> {
-  following = false;
-  chatOff?.();
-  chatOff = null;
-  if (await lockHeld(locks)) {
-    follow();
-    return;
-  }
-  handle = null;
-  if (closing) {
-    closing = false; // placed already when the close was asked for
-    return;
-  }
-  // Closed by the user (its close button or "Attach back"), or it crashed: dock back where it was, shown.
-  setAiPanelWindowOpen(false);
-  const patch = dockedAgain(getSettings());
-  if (patch) setSettings(patch);
-  setAiPanelVisible(true);
-}
-
-/** Starts following the window's lock; the promise settles when the window is gone. */
-function follow(): void {
-  const locks = locksApi();
-  if (following || !locks) return;
-  following = true;
-  setAiPanelWindowOpen(true);
-  sendJobs(true);
-  followChats();
-  sendChats(true);
-  // A steal never rejects a waiting request, so the only rejection is this page going away.
-  locks
-    .request(names().aiPanelLock, { mode: "shared" }, () => undefined)
-    .then(
-      () => onReleased(locks),
-      () => undefined,
-    );
-}
-
 function say(text: string): void {
   showToast(text);
   post({ kind: "toast", text });
@@ -322,19 +271,52 @@ function onMessage(m: AiPanelMessage): void {
       return;
     }
     // A window that says hello holds its lock: the panel lives there (also after that window reloaded).
-    closing = false;
     if (getSettings().aiPanelPosition !== "window") setSettings(moveTo("window"));
-    if (following) {
-      setAiPanelWindowOpen(true);
-      sendJobs(true);
-      followChats();
-      sendChats(true);
-    } else follow();
+    host.hello();
   } else if (m.kind === "action") {
     if (isAiPanelWindowOpen() && isAiAvailableNow()) run(m.action);
   }
 }
 
+/** The window is open: mark it, and send the whole job list and chat state. */
+function onOpen(): void {
+  setAiPanelWindowOpen(true);
+  sendJobs(true);
+  followChats();
+  sendChats(true);
+}
+
+const host = createPaneHost({
+  lockName: () => names().aiPanelLock,
+  windowName: () => names().aiPanelWindowName,
+  url: aiPanelWindowUrl,
+  size: AI_WINDOW_SIZE,
+  onOpen,
+  onEnded() {
+    chatOff?.();
+    chatOff = null;
+  },
+  onClosedByWindow() {
+    // Closed by the user (its close button or "Attach back"), or it crashed: dock back where it was, shown.
+    setAiPanelWindowOpen(false);
+    const patch = dockedAgain(getSettings());
+    if (patch) setSettings(patch);
+    setAiPanelVisible(true);
+  },
+  onAbsentAtStart() {
+    // The window did not survive (the app was closed): the panel is docked again.
+    const patch = dockedAgain(getSettings());
+    if (patch) setSettings(patch);
+  },
+  onFoundAtStart(h) {
+    if (isAiAvailableNow()) h.follow();
+    else post({ kind: "close" });
+  },
+  isOpen: isAiPanelWindowOpen,
+  postGone: () => post({ kind: "main-gone" }),
+});
+
+let started = false;
 /** Main window start: find a window that is already open (this window reloaded) and answer the panel window. */
 export function startAiPanelDetach(): void {
   if (started || typeof window === "undefined") return;
@@ -343,47 +325,13 @@ export function startAiPanelDetach(): void {
     if (m.type === "ai-panel") onMessage(m.msg);
   });
   subscribeAiHost(() => sendJobs(false));
-  window.addEventListener("pagehide", () => {
-    if (isAiPanelWindowOpen()) post({ kind: "main-gone" });
-  });
-  const locks = locksApi();
-  if (!locks) return;
-  void locks.query().then((q) => {
-    if (!(q.held ?? []).some((l) => l.name === names().aiPanelLock)) {
-      // The window did not survive (the app was closed): the panel is docked again.
-      const patch = dockedAgain(getSettings());
-      if (patch) setSettings(patch);
-      return;
-    }
-    if (isAiAvailableNow()) follow();
-    else post({ kind: "close" });
-  });
-}
-
-/**
- * Opens the panel's own window. Runs `window.open` synchronously: call it straight from the click, key or menu
- * handler, never after an await. False when the browser refused the window.
- */
-function openAiPanelWindow(): boolean {
-  if (handle && !handle.closed) {
-    handle.focus();
-    return true;
-  }
-  const base = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
-  const x = window.screenX + Math.max(0, window.outerWidth - AI_WINDOW_SIZE.w - 24);
-  const y = window.screenY + 48;
-  const features = `popup=yes,left=${Math.round(x)},top=${Math.round(y)},width=${AI_WINDOW_SIZE.w},height=${AI_WINDOW_SIZE.h}`;
-  const w = window.open(aiPanelWindowUrl(base), names().aiPanelWindowName, features);
-  if (!w) return false;
-  handle = w;
-  return true;
+  host.start();
 }
 
 /** Asks the panel's window to close and docks the panel now; `show` says whether the docked panel shows. */
 export function closeAiPanelWindow(show: boolean): void {
   if (!isAiPanelWindowOpen()) return;
-  closing = true;
-  handle = null;
+  host.markClosing();
   const patch = dockedAgain(getSettings());
   if (patch) setSettings(patch);
   setAiPanelWindowOpen(false);
@@ -399,10 +347,10 @@ export function moveAiPanel(to: AiPanelPosition): void {
   if (to === "window") {
     if (isAiPanelWindowOpen()) {
       post({ kind: "focus" });
-      handle?.focus();
+      host.focus();
       return;
     }
-    if (!aiPanelWindowAvailable() || !openAiPanelWindow()) {
+    if (!aiPanelWindowAvailable() || !host.open()) {
       showToast(
         getPlatform().desktop
           ? // An installer from before this window existed refuses it.
@@ -424,9 +372,7 @@ export function moveAiPanel(to: AiPanelPosition): void {
 /** Test hook: forget the module state. */
 export function resetAiPanelDetachForTests(): void {
   started = false;
-  following = false;
-  handle = null;
-  closing = false;
+  host.reset();
   rev = 0;
   chatRev = 0;
   cancelChatFrame();

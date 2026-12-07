@@ -18,6 +18,7 @@ import {
   WEBSITE_URL,
 } from "./constants";
 import { commitLink, desktopFacts, displayVersion, formatBuildTime } from "./info";
+import { openIssueForm } from "../report/commands";
 import { setAboutOpen, useAboutOpen } from "./state";
 
 /** A link that always opens outside the app window (never navigates it). */
@@ -153,7 +154,17 @@ export function AboutDialog() {
             )}
           </dl>
           <p>
-            <Ext href={ISSUES_URL}>{t("about.report", "Report a problem")}</Ext>
+            <a
+              href={ISSUES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.preventDefault();
+                void openIssueForm("bug");
+              }}
+            >
+              {t("about.report", "Report a problem")}
+            </a>
           </p>
           <p class="dialog-note">
             {t(

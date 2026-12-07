@@ -8,8 +8,8 @@ export type WindowOpenDecision =
   | { action: "external"; url: string }
   | { action: "deny" };
 
-/** The app's own secondary windows (`?view=`): a note, an attachment, the AI panel. */
-const APP_WINDOW_KINDS = ["note", "attachment", "ai"] as const;
+/** The app's own secondary windows (`?view=`): a note, an attachment, the AI panel, a pane (the group view). */
+const APP_WINDOW_KINDS = ["note", "attachment", "ai", "pane"] as const;
 export type AppWindowKind = (typeof APP_WINDOW_KINDS)[number];
 const isAppWindowKind = (v: string | null): v is AppWindowKind =>
   v !== null && (APP_WINDOW_KINDS as readonly string[]).includes(v);

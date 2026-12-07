@@ -15,6 +15,8 @@ import {
 } from "@postapad/core";
 import { normalizeForSearch, type NoteEntry } from "../notes/model";
 import { allEntries, getBackend, getSearchLabelNames } from "../notes/store";
+import { definedLabelsOf } from "../labels/defined";
+import { getLabelDefs } from "../labels/store";
 
 export interface VaultReaderDeps {
   /** Current entries of the note list (any order). */
@@ -23,6 +25,8 @@ export interface VaultReaderDeps {
   readMany(ids: readonly string[]): Promise<(NoteRecord | null)[]>;
   /** Folded defined label names (for `due:` / `start:` filters), when known. */
   labelNames?(): ReadonlySet<string> | undefined;
+  /** The defined label names as written (the only names `list_labels` / `notes_with_label` may show). */
+  definedNames?(): readonly string[];
 }
 
 const MAX_SNIPPET = 200;
@@ -89,11 +93,14 @@ export function createVaultReader(deps: VaultReaderDeps): VaultReader {
     return rec ? { id: entry.id, title: entry.title, text: rec.text } : null;
   };
 
+  const definedOf = (e: NoteEntry): string[] =>
+    definedLabelsOf(e, deps.definedNames?.() ?? []) ?? []; // vault labels only, never a note's local ones
+
   const listLabels = (signal: AbortSignalLike): Promise<VaultLabelCount[]> => {
     throwIfAborted(signal);
     const counts = new Map<string, number>();
     for (const e of live(deps))
-      for (const l of e.labels ?? []) counts.set(l, (counts.get(l) ?? 0) + 1);
+      for (const l of definedOf(e)) counts.set(l, (counts.get(l) ?? 0) + 1);
     const out = [...counts].map(([name, count]) => ({ name, count }));
     out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return Promise.resolve(out);
@@ -107,7 +114,7 @@ export function createVaultReader(deps: VaultReaderDeps): VaultReader {
     throwIfAborted(signal);
     const name = foldSearch(label.trim());
     const hits = live(deps)
-      .filter((e) => e.labels?.includes(name) === true)
+      .filter((e) => definedOf(e).some((l) => foldSearch(l) === name))
       .sort(byRecent)
       .slice(0, limit)
       .map((e) => ({ id: e.id, title: e.title }));
@@ -123,4 +130,5 @@ export const createAppVaultReader = (): VaultReader =>
     entries: allEntries,
     readMany: (ids) => getBackend().readMany(ids),
     labelNames: getSearchLabelNames,
+    definedNames: () => getLabelDefs().map((d) => d.name),
   });

@@ -518,7 +518,14 @@ export function ChatTab({
           </ul>
         )}
       </div>
-      <Composer open={open} act={act} hasTarget={hasTarget} disabled={disabled} />
+      <Composer
+        open={open}
+        act={act}
+        hasTarget={hasTarget}
+        disabled={disabled}
+        webOn={state.webOn}
+        webMode={target?.webMode ?? null}
+      />
       {saving && (
         <SaveDialog
           open={open}

@@ -26,12 +26,12 @@ async function clickBackdrop(page: import("@playwright/test").Page, id: string) 
 }
 
 test("a click outside closes the palette, settings and shortcut dialogs", async ({ page }) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await expect(page.getByTestId("command-palette")).toBeVisible();
   await clickBackdrop(page, "command-palette");
   await expect(page.getByTestId("command-palette")).toBeHidden();
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
@@ -46,7 +46,7 @@ test("a click outside closes the palette, settings and shortcut dialogs", async 
 });
 
 test("a drag that starts inside the dialog and ends outside keeps it open", async ({ page }) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await expect(page.getByTestId("command-palette")).toBeVisible();
   const box = (await page.getByTestId("command-palette").boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + 20);

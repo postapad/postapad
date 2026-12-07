@@ -10,6 +10,20 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Scrollbars stay out of sight until the area is hovered, focused (keyboard scrolling) or being scrolled by the
+   wheel or a touch drag (the pointer is over it then). Thin, no arrows, same in every UI style and theme. The
+   gutter keeps its (thin) width so content never jumps when the thumb appears. Scrolling itself is untouched. */
+:where(*) {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+:where(*):is(:hover, :focus-within) {
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 55%, transparent) transparent;
+}
+:root[data-contrast="high"] :where(*):is(:hover, :focus-within) {
+  scrollbar-color: var(--text-muted) transparent;
+}
+
 body {
   margin: 0;
   background: var(--bg);

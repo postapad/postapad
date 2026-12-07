@@ -17,7 +17,10 @@ import type {
   AiStreamEvent,
   AiToolCall,
   AiUsage,
+  AiWebResult,
+  AiWebSource,
 } from "../types";
+import { WEB_LIMITS } from "../config";
 import {
   abortedError,
   isAborted,
@@ -33,6 +36,15 @@ import {
 } from "./sse";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
+
+/**
+ * The server-side web search tool. The basic version works with every model that can search; the answer's own text
+ * blocks carry the citations. Searches run at Anthropic, so the app cannot show a query before it leaves.
+ */
+export const ANTHROPIC_WEB_SEARCH_TOOL = "web_search_20250305";
+
+/** A paused turn (`pause_turn`: the server tool ran long) is continued at most this many times in one answer. */
+const MAX_PAUSES = 5;
 
 export interface AnthropicOptions {
   /** Clock for `Retry-After` dates only (never for ordering). Default `Date.now`. */
@@ -143,6 +155,103 @@ function streamError(data: unknown, secrets: readonly string[], afterOutput: boo
   if (type === "not_found_error") return new AiError("not-found", msg, init);
   if (type === "timeout_error") return new AiError("timeout", msg, init);
   return new AiError("http", msg, init);
+}
+
+/** The blocks of one streamed message as they are sent back: complete tool inputs, no empty text, the rest unchanged. */
+function replayBlocks(blocks: Map<number, OpenBlock>): unknown[] {
+  const out: unknown[] = [];
+  for (const idx of [...blocks.keys()].sort((a, b) => a - b)) {
+    const { block, json } = blocks.get(idx)!;
+    const bt = asString(block.type);
+    if (bt === "tool_use") {
+      out.push({
+        type: "tool_use",
+        id: asString(block.id) ?? `call_${out.length}`,
+        name: asString(block.name) ?? "",
+        input: parseToolInput(json) ?? {},
+      });
+    } else if (bt === "server_tool_use") {
+      out.push({
+        ...block,
+        input: json.trim() === "" ? (block.input ?? {}) : (parseToolInput(json) ?? {}),
+      });
+    } else if (bt === "text") {
+      // Empty text blocks are rejected when sent back.
+      if ((asString(block.text) ?? "") !== "") out.push(block);
+    } else {
+      out.push(block); // thinking (with signature), redacted_thinking, web_search_tool_result: unchanged
+    }
+  }
+  return out;
+}
+
+const cleanText = (v: unknown, max: number): string => {
+  const t = (asString(v) ?? "").replace(/\s+/gu, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1)}...` : t;
+};
+
+/**
+ * What the web search of a message produced: the queries the model ran, the pages the search returned and, for
+ * each page the answer's text cites, the quoted words (`cited_text`). A search failure arrives as a result block
+ * with HTTP 200; it is recorded here (the code only), not thrown.
+ */
+function webOf(blocks: readonly unknown[]): AiWebResult {
+  const sources: AiWebSource[] = [];
+  const queries: string[] = [];
+  const errors: string[] = [];
+  const at = (url: string): number => sources.findIndex((s) => s.url === url);
+  for (const b of blocks) {
+    if (!isRecord(b)) continue;
+    const type = asString(b.type);
+    if (type === "server_tool_use" && b.name === "web_search") {
+      const q = cleanText(dig(b, "input", "query"), WEB_LIMITS.maxQueryChars);
+      if (q !== "") queries.push(q);
+    } else if (type === "web_search_tool_result") {
+      const content = b.content;
+      if (Array.isArray(content)) {
+        for (const r of content as unknown[]) {
+          const url = asString(dig(r, "url"));
+          if (url === null || at(url) >= 0 || sources.length >= 50) continue;
+          sources.push({
+            url,
+            title: cleanText(dig(r, "title"), WEB_LIMITS.maxTitleChars) || url,
+            snippet: "",
+            via: "native",
+            cited: false,
+          });
+        }
+      } else if (isRecord(content)) {
+        errors.push(cleanText(content.error_code, 60) || "error");
+      }
+    } else if (type === "text" && Array.isArray(b.citations)) {
+      for (const c of b.citations as unknown[]) {
+        const url = asString(dig(c, "url"));
+        if (url === null) continue;
+        let i = at(url);
+        if (i < 0) {
+          if (sources.length >= 50) continue;
+          sources.push({
+            url,
+            title: cleanText(dig(c, "title"), WEB_LIMITS.maxTitleChars) || url,
+            snippet: "",
+            via: "native",
+            cited: false,
+          });
+          i = sources.length - 1;
+        }
+        const prev = sources[i]!;
+        sources[i] = {
+          ...prev,
+          cited: true,
+          snippet:
+            prev.snippet !== ""
+              ? prev.snippet
+              : cleanText(dig(c, "cited_text"), WEB_LIMITS.maxSnippetChars),
+        };
+      }
+    }
+  }
+  return { sources, queries, errors };
 }
 
 export function createAnthropicProvider(options: AnthropicOptions = {}): AiProviderFactory {
@@ -261,22 +370,33 @@ export function createAnthropicProvider(options: AnthropicOptions = {}): AiProvi
       return maxOut.get(req.model) ?? ANTHROPIC_FALLBACK_MAX_TOKENS;
     };
 
-    const buildBody = (req: AiChatRequest, maxTokens: number): string => {
+    const buildBody = (req: AiChatRequest, maxTokens: number, carry: unknown[] = []): string => {
       const c = caps.get(req.model);
       const body: Record<string, unknown> = {
         model: req.model,
         max_tokens: maxTokens,
         stream: true,
-        messages: req.messages.map((m) => ({ role: m.role, content: messageContent(m) })),
+        messages: [
+          ...req.messages.map((m) => ({ role: m.role, content: messageContent(m) })),
+          // A paused turn goes back as the assistant's own blocks, so the answer continues where it stopped.
+          ...(carry.length > 0 ? [{ role: "assistant", content: carry }] : []),
+        ],
       };
       const tools = req.tools ?? [];
-      if (tools.length > 0) {
-        body.tools = tools.map((t) => ({
-          name: t.name,
-          description: t.description,
-          input_schema: t.inputSchema,
-        }));
-        if (req.toolChoice === "none") body.tool_choice = { type: "none" };
+      const defs: unknown[] = tools.map((t) => ({
+        name: t.name,
+        description: t.description,
+        input_schema: t.inputSchema,
+      }));
+      if (req.webSearch)
+        defs.push({
+          type: ANTHROPIC_WEB_SEARCH_TOOL,
+          name: "web_search",
+          max_uses: req.webSearch.maxUses,
+        });
+      if (defs.length > 0) {
+        body.tools = defs;
+        if (req.toolChoice === "none" && tools.length > 0) body.tool_choice = { type: "none" };
       }
       if (req.system !== null && req.system !== "") body.system = req.system;
       if (req.stopSequences.length > 0) body.stop_sequences = req.stopSequences;
@@ -305,16 +425,6 @@ export function createAnthropicProvider(options: AnthropicOptions = {}): AiProvi
         const h = await headers();
         secrets = h.secrets;
         const limit = await answerLimit(req, signal);
-        const http: AiHttpRequest = {
-          providerId: config.id,
-          method: "POST",
-          url: `${base}/v1/messages`,
-          headers: h.headers,
-          body: buildBody(req, limit),
-          ...withTimeouts(req),
-        };
-        const res = await sendChecked(deps.transport, http, signal, secrets, now());
-
         const emit = (e: AiStreamEvent): void => {
           if (isAborted(signal)) throw abortedError();
           onEvent(e);
@@ -323,99 +433,124 @@ export function createAnthropicProvider(options: AnthropicOptions = {}): AiProvi
         let text = "";
         let thinking = "";
         let stop: AiStopReason | null = null;
-        let finished = false;
         let inputTokens = 0;
         let outputTokens = 0;
         let sawUsage = false;
         const withTools = (req.tools ?? []).length > 0;
-        const blocks = new Map<number, OpenBlock>();
+        /** Every block of the answer so far (earlier paused parts first), as sent back. */
+        const all: unknown[] = [];
+        let last = new Map<number, OpenBlock>();
 
-        for await (const ev of sseEvents(res.body, signal)) {
-          const data = parseJson(ev.data);
-          if (!isRecord(data)) continue;
-          const type = asString(data.type) ?? ev.event;
-          if (type === "message_start") {
-            model = asString(dig(data, "message", "model")) ?? model;
-            const u = dig(data, "message", "usage");
-            inputTokens = asNumber(dig(u, "input_tokens")) ?? 0;
-            outputTokens = asNumber(dig(u, "output_tokens")) ?? 0;
-            sawUsage = u !== undefined;
-            emit({ type: "start", model });
-          } else if (type === "content_block_start") {
-            const idx = asNumber(data.index);
-            const cb = dig(data, "content_block");
-            if (idx !== null && isRecord(cb)) blocks.set(idx, { block: { ...cb }, json: "" });
-          } else if (type === "content_block_delta") {
-            const d = dig(data, "delta");
-            const dt = asString(dig(d, "type"));
-            const idx = asNumber(data.index);
-            const open = idx === null ? undefined : blocks.get(idx);
-            if (dt === "text_delta") {
-              const t = asString(dig(d, "text")) ?? "";
-              if (open) open.block.text = (asString(open.block.text) ?? "") + t;
-              if (t !== "") {
-                text += t;
-                afterOutput = true;
-                emit({ type: "text", text: t });
+        for (let round = 0; ; round++) {
+          const http: AiHttpRequest = {
+            providerId: config.id,
+            method: "POST",
+            url: `${base}/v1/messages`,
+            headers: h.headers,
+            body: buildBody(req, limit, round === 0 ? [] : all),
+            ...withTimeouts(req),
+          };
+          const res = await sendChecked(deps.transport, http, signal, secrets, now());
+          let finished = false;
+          let rawStop: string | null = null;
+          let roundIn = 0;
+          let roundOut = 0;
+          const blocks = new Map<number, OpenBlock>();
+          last = blocks;
+
+          for await (const ev of sseEvents(res.body, signal)) {
+            const data = parseJson(ev.data);
+            if (!isRecord(data)) continue;
+            const type = asString(data.type) ?? ev.event;
+            if (type === "message_start") {
+              model = asString(dig(data, "message", "model")) ?? model;
+              const u = dig(data, "message", "usage");
+              roundIn = asNumber(dig(u, "input_tokens")) ?? 0;
+              roundOut = asNumber(dig(u, "output_tokens")) ?? 0;
+              if (u !== undefined) sawUsage = true;
+              if (round === 0) emit({ type: "start", model });
+            } else if (type === "content_block_start") {
+              const idx = asNumber(data.index);
+              const cb = dig(data, "content_block");
+              if (idx !== null && isRecord(cb)) blocks.set(idx, { block: { ...cb }, json: "" });
+            } else if (type === "content_block_delta") {
+              const d = dig(data, "delta");
+              const dt = asString(dig(d, "type"));
+              const idx = asNumber(data.index);
+              const open = idx === null ? undefined : blocks.get(idx);
+              if (dt === "text_delta") {
+                const t = asString(dig(d, "text")) ?? "";
+                if (open) open.block.text = (asString(open.block.text) ?? "") + t;
+                if (t !== "") {
+                  text += t;
+                  afterOutput = true;
+                  emit({ type: "text", text: t });
+                }
+              } else if (dt === "thinking_delta") {
+                const t = asString(dig(d, "thinking")) ?? "";
+                if (open) open.block.thinking = (asString(open.block.thinking) ?? "") + t;
+                if (t !== "") {
+                  thinking += t;
+                  emit({ type: "thinking", text: t });
+                }
+              } else if (dt === "signature_delta") {
+                if (open)
+                  open.block.signature =
+                    (asString(open.block.signature) ?? "") + (asString(dig(d, "signature")) ?? "");
+              } else if (dt === "input_json_delta") {
+                if (open) open.json += asString(dig(d, "partial_json")) ?? "";
+              } else if (dt === "citations_delta") {
+                const c = dig(d, "citation");
+                if (open && isRecord(c)) {
+                  const prev = Array.isArray(open.block.citations) ? open.block.citations : [];
+                  open.block.citations = [...(prev as unknown[]), c];
+                }
               }
-            } else if (dt === "thinking_delta") {
-              const t = asString(dig(d, "thinking")) ?? "";
-              if (open) open.block.thinking = (asString(open.block.thinking) ?? "") + t;
-              if (t !== "") {
-                thinking += t;
-                emit({ type: "thinking", text: t });
-              }
-            } else if (dt === "signature_delta") {
-              if (open)
-                open.block.signature =
-                  (asString(open.block.signature) ?? "") + (asString(dig(d, "signature")) ?? "");
-            } else if (dt === "input_json_delta") {
-              if (open) open.json += asString(dig(d, "partial_json")) ?? "";
+            } else if (type === "message_delta") {
+              rawStop = asString(dig(data, "delta", "stop_reason")) ?? rawStop;
+              const u = dig(data, "usage");
+              roundIn = asNumber(dig(u, "input_tokens")) ?? roundIn;
+              roundOut = asNumber(dig(u, "output_tokens")) ?? roundOut;
+              if (u !== undefined) sawUsage = true;
+            } else if (type === "message_stop") {
+              finished = true;
+              break;
+            } else if (type === "error") {
+              throw streamError(data, secrets, afterOutput);
             }
-          } else if (type === "message_delta") {
-            const r = asString(dig(data, "delta", "stop_reason"));
-            if (r !== null) stop = stopReason(r);
-            const u = dig(data, "usage");
-            inputTokens = asNumber(dig(u, "input_tokens")) ?? inputTokens;
-            outputTokens = asNumber(dig(u, "output_tokens")) ?? outputTokens;
-            if (u !== undefined) sawUsage = true;
-          } else if (type === "message_stop") {
-            finished = true;
-            break;
-          } else if (type === "error") {
-            throw streamError(data, secrets, afterOutput);
           }
-        }
-        if (!finished || stop === null) {
-          throw new AiError("network", "The response ended early.", { afterOutput });
+          inputTokens += roundIn;
+          outputTokens += roundOut;
+          if (!finished || rawStop === null) {
+            throw new AiError("network", "The response ended early.", { afterOutput });
+          }
+          all.push(...replayBlocks(blocks));
+          // The server tool ran long and paused the turn: send what we have back and let it go on.
+          if (rawStop === "pause_turn" && round < MAX_PAUSES) continue;
+          stop = stopReason(rawStop);
+          break;
         }
         if (stop === "refusal") {
           throw new AiError("refusal", "The model declined this request.", { afterOutput });
         }
-        const extra: Pick<AiChatResult, "toolCalls" | "replay"> = {};
+        const extra: Pick<AiChatResult, "toolCalls" | "replay" | "web"> = {};
         if (withTools) {
-          const replay: unknown[] = [];
           const toolCalls: AiToolCall[] = [];
-          for (const idx of [...blocks.keys()].sort((a, b) => a - b)) {
-            const { block, json } = blocks.get(idx)!;
-            const bt = asString(block.type);
-            if (bt === "tool_use") {
-              const input = parseToolInput(json);
-              const id = asString(block.id) ?? `call_${toolCalls.length}`;
-              const name = asString(block.name) ?? "";
-              toolCalls.push({ id, name, input });
-              replay.push({ type: "tool_use", id, name, input: input ?? {} });
-            } else if (bt === "text") {
-              // Empty text blocks are rejected when sent back.
-              if ((asString(block.text) ?? "") !== "")
-                replay.push({ type: "text", text: block.text });
-            } else {
-              replay.push(block); // thinking (with signature), redacted_thinking: unchanged
-            }
+          // Tool calls are those of the last part (earlier parts only paused for the server tool).
+          for (const idx of [...last.keys()].sort((a, b) => a - b)) {
+            const { block, json } = last.get(idx)!;
+            if (asString(block.type) !== "tool_use") continue;
+            const id = asString(block.id) ?? `call_${toolCalls.length}`;
+            toolCalls.push({
+              id,
+              name: asString(block.name) ?? "",
+              input: parseToolInput(json),
+            });
           }
           extra.toolCalls = toolCalls;
-          extra.replay = replay;
+          extra.replay = all;
         }
+        if (req.webSearch) extra.web = webOf(all);
         let usage: AiUsage | null = null;
         if (sawUsage) {
           usage = { inputTokens, outputTokens };

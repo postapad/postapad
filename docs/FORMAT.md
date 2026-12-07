@@ -68,16 +68,16 @@ A note file is, byte for byte:
 
 ### 2.3 Round-trip guarantee
 
-For every editing mode (plain text, formatted (semi-WYSIWYG) and full WYSIWYG):
+For every editing mode (plain text, formatted and rich text):
 
 - `serialize(parse(file)) === file` for every file, byte for byte. Opening, viewing, switching modes and saving never change a byte.
 - An edit changes only the bytes it is about: changing one metadata value rewrites only that key's line(s); toggling a checkbox changes one character; typing changes only the typed range.
 
-No mode normalizes Markdown. The full-WYSIWYG mode hides Markdown markers, so a few user edits there write slightly different bytes than the same keys would in the other modes; these edit rules are listed in §2.4. They apply only to the edit the user makes, never to untouched text.
+No mode normalizes Markdown. The rich text mode hides Markdown markers, so a few user edits there write slightly different bytes than the same keys would in the other modes; these edit rules are listed in §2.4. They apply only to the edit the user makes, never to untouched text.
 
 ### 2.4 Full-mode editing
 
-In full-WYSIWYG mode the markers of the note body are hidden (heading `#`, emphasis `*` `_`, strikethrough `~~`, code backticks, link brackets and destinations, list and quote markers, escape backslashes, setext underlines; task boxes and bullets are drawn as widgets). Each rule below turns one user action into one minimal change. The rules never run on load, save or a mode switch, never in the frontmatter, inside code spans or code blocks, or while an input method (IME) composition is active; a composition is inserted exactly where the caret is. Positions count a line break as one character, so line endings (LF, CRLF, lone CR, §2.2) are never touched by a rule; a new line break follows §2.2.
+In rich text mode the markers of the note body are hidden (heading `#`, emphasis `*` `_`, strikethrough `~~`, code backticks, link brackets and destinations, list and quote markers, escape backslashes, setext underlines; task boxes and bullets are drawn as widgets). Each rule below turns one user action into one minimal change. The rules never run on load, save or a mode switch, never in the frontmatter, inside code spans or code blocks, or while an input method (IME) composition is active; a composition is inserted exactly where the caret is. Positions count a line break as one character, so line endings (LF, CRLF, lone CR, §2.2) are never touched by a rule; a new line break follows §2.2.
 
 - **E-1 Caret at a hidden closing marker.** A caret at the end of emphasis, strong or strikethrough text is inside the closing marker, so typed text continues the format (`**bold|**` + `x` → `**boldx**`); with several closing markers in a row it is inside all of them. A caret at the end of a code span or link text is after the hidden closing part, so typed text does not extend them (`[a](u)` + `x` → `[a](u)x`). The caret stays on the other side when it came from there: ArrowRight at the end of bold text leaves it, ArrowLeft from after a link enters its text. The bold, italic or strikethrough command with an empty caret at the end of that element's text changes no text and moves the caret to the other side of the element's closing marker: from inside, past it (the format is turned off: `**bold|**` → `**bold**|`); from right after it, back inside (turned on), passing only other hidden closing markers on the way. Anywhere else the command works as in the other modes (E-5). A toolbar shows the format as on with the caret inside the closing marker and as off right after it.
 - **E-2 Backspace at the start of a block.** With the caret at the start of a block's visible text, Backspace removes only the block's hidden prefix, innermost first: a task box (`- [ ] x` → `- x`), a list marker (`  - x` → `  x`, indentation kept; an ordered marker `1. ` or `1) ` likewise), a heading marker (`## x` → `x`), one quote level (`> > x` → `> x`). Hidden opening markers between the prefix and the caret are kept (`- **x**` → `**x**`).
@@ -137,6 +137,7 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `updated` | date-time string | Last content or metadata change made through Postapad. | On every save that changes the file |
 | `title` | string | Display title. If absent, the title is derived (§3.5). | When the user sets a title |
 | `topics` | list of strings | Topics (tags). A note can have several. | When set; removed when empty |
+| `labels` | list of strings | Note-local labels: names that are labels in this note only (§6.2). | When the user makes a label for this note only; removed when empty |
 | `start` | date or date-time string | When work on the note starts (§6.7). | When set; removed when cleared |
 | `due` | date or date-time string | When the note is due (§6.7). | When set; removed when cleared |
 | `color` | color name | Note color (§3.6). | When set; removed when default |
@@ -154,12 +155,14 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 
 **Topics** are compared after trimming, Unicode NFC normalization and case folding; the first spelling seen is displayed. Empty strings are ignored.
 
+**Local labels** (`labels`) are kept as written, in file order. An entry defines a label named by its NFC form unless it breaks the name rules of label definitions (§5.4: empty, whitespace at either end, or containing `[`, `]`, CR or LF) or equals (after NFC) an earlier entry; such entries define nothing and are kept. A list with an element that is not a string is an invalid value.
+
 Postapad never stores a `group` key: the group is the folder (§5). A `group` key written by another tool is an unknown key.
 
 ### 3.4 Writing rules
 
 - **New frontmatter** (new note, or first edit of a note without one) is written in this canonical key order, with only the keys that have a value:
-  `id`, `created`, `updated`, `title`, `topics`, `start`, `due`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `ai-chat`, `postapad`.
+  `id`, `created`, `updated`, `title`, `topics`, `labels`, `start`, `due`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `ai-chat`, `postapad`.
   A new note gets at least `id`, `created`, `updated`, `postapad`. The body follows the closing `---` line directly (no blank line is added) and is written verbatim (§2.2).
 - **Existing frontmatter is edited in place**, never regenerated:
   - changing a value replaces only that key's line(s);
@@ -170,7 +173,7 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
   - A key's lines are its top-level `key:` line plus the directly following lines that are indented, blank, comment lines (also in column 1), or block list items written in column 1 (`-` alone or followed by a space or tab; `-key:` is not a list item), up to and including the last **value line**: a line that is neither blank nor a comment. A line inside a block scalar (`|`, `>`) is a value line even if it starts with `#`. So a comment line between two value lines belongs to the key; blank and comment lines after the last value line belong to no key and are kept when the key is changed or removed.
 - **Unknown keys**, comments, blank lines, quoting style and key order are kept byte-exact.
 - `id`, `created`, `updated`, `start`, `due`, `ai-chat`, booleans and `postapad` are always written plain (`created: 2026-12-05T13:20:00+09:00`, `due: 2026-12-10`, `pinned: true`).
-- Strings (`title`, `source`, a `code` language, each topic) are written as YAML plain scalars unless one of the rules below applies; then they are written double-quoted. The result is always valid YAML 1.2 and YAML 1.1 and reads back as the same string. A string is quoted if:
+- Strings (`title`, `source`, a `code` language, each topic, each local label) are written as YAML plain scalars unless one of the rules below applies; then they are written double-quoted. The result is always valid YAML 1.2 and YAML 1.1 and reads back as the same string. A string is quoted if:
   1. it is empty;
   2. its first or last character is whitespace (any of the 25, for example a leading U+00A0);
   3. it contains a character that is escaped (below), for example a tab, a line break, U+0085, U+2028 or U+2029;
@@ -188,10 +191,10 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
      | merge, value | `<<`, `=` |
 
      So `yes`, `y`, `off`, `null`, `~`, `12`, `1_000`, `12:30`, `1e3`, `1.2.3`, `.`, `2026-12-05` are quoted; `yES`, `yes please`, `50%`, `2026 plans` and `2026-12-05 meeting` are not;
-  7. for a topic only: it contains `,`, `[`, `]`, `{` or `}`.
+  7. for a topic or a local label only: it contains `,`, `[`, `]`, `{` or `}`.
 - A double-quoted string is `"`, the string with these escapes, `"`. `"` is written `\"` and `\` is written `\\`. U+0008, U+0009, U+000A, U+000C and U+000D are written `\b`, `\t`, `\n`, `\f`, `\r`. Every other control character (U+0000–U+001F, U+007F–U+009F, including U+0085) and U+2028, U+2029, U+FEFF, U+FFFE and U+FFFF are written `\u` plus four **lower-case** hex digits (`\u001b`, `\u0085`, ` `). Every other character, including `/`, non-ASCII text, whitespace such as U+00A0 and characters outside the BMP, is written as is. (This is JSON string escaping plus the extra `\u` escapes; all of them are valid in YAML 1.1 and 1.2.) An unpaired surrogate, possible only in a UTF-16 string in memory, is written as U+FFFD.
 - **Reading surrogate escapes.** In a double-quoted scalar, a `\u` or `\U` escape of a surrogate code point (U+D800–U+DFFF) is read as a UTF-16 code unit: a high surrogate escape (D800–DBFF) directly followed by a low surrogate escape (DC00–DFFF) is one character (`"😀"` reads as U+1F600, as in JSON); every other surrogate escape (a lone half, a low before a high, a high followed by anything but a low surrogate escape) reads as U+FFFD. So a value never holds an unpaired surrogate, and readers in any language get the same string. The bytes of the file are kept as written.
-- `topics` is written in flow style: `topics: [home, "weekend: maybe"]`, elements separated by `, `. Block-style lists written by other tools are read and, if untouched, kept.
+- `topics` and `labels` are written in flow style: `topics: [home, "weekend: maybe"]`, `labels: [draft, 확인]`, elements separated by `, `. Block-style lists written by other tools are read and, if untouched, kept. Postapad writes `labels` entries as given (entries that define no label included), never sorted or normalized.
 
 ### 3.5 Derived title
 
@@ -338,10 +341,11 @@ GFM task list items: `- [ ] open`, `- [x] done` (`[X]` also counts as done). Tog
 
 ### 6.2 Labels
 
-- A **label** is `[name]` where `name` exactly matches (after NFC normalization) a label defined in the vault's label set (`.postapad/labels.json`, §5.4). Other bracketed text is just text.
+- A **label** is `[name]` where `name` exactly matches (after NFC normalization) a label in the note's label set. Other bracketed text is just text.
+- The **note's label set** is the vault's label set (`.postapad/labels.json`, §5.4) plus the note's **local labels**: the names its `labels` key defines (§3.3). A local name equal to a vault label is that vault label. A local label is a label in that note only: it shows, resolves (with stamps, §6.4) and is counted there like any other label, but lists of the vault's labels (hotkey slots, label filters and counts across notes) use only the vault's label set. Making a local label global adds it to `.postapad/labels.json`; the entry may then stay in or be removed from the note's `labels` key without changing what the text means.
 - Not a label: text in code spans or code blocks; link text or link references (`[text](url)`, `[text][ref]`, `[text]` when a link reference definition `[text]: ...` exists); images; task list markers (`[ ]`, `[x]`); escaped brackets (`\[name]`); a bracket pair directly inside another one, as in the note link `[[name]]` (§6.3).
 - A label is **resolved** when it is inside GFM strikethrough. Resolving writes exactly `~~[name]~~`; unresolving removes that `~~` pair only when it wraps exactly the label. Resolving never deletes the label or the note.
-- Example (with labels `중요` and `긴급` defined): `[중요]` is an open label, `~~[긴급]~~` a resolved one, `[maybe]` is plain text.
+- Example (with labels `중요` and `긴급` defined): `[중요]` is an open label, `~~[긴급]~~` a resolved one, `[maybe]` is plain text. In a note with `labels: [maybe]`, `[maybe]` is a label too.
 
 ### 6.3 Links (link convention 1)
 
@@ -475,7 +479,7 @@ An item has at most one stamp. Its **resolve time** is the stamp's time as writt
 
 Checking an item and unchecking it again therefore gives back the original bytes, and so do resolving and unresolving, except where a left-over stamp was reused (it is removed with the state).
 
-**Display.** In the formatted and full-WYSIWYG modes Postapad may draw a stamp as a short time in the device's language and time zone; the file keeps the text as written. Deleting a drawn stamp deletes the whole stamp, from its first space or tab to the end of its time.
+**Display.** In the formatted and rich text modes Postapad may draw a stamp as a short time in the device's language and time zone; the file keeps the text as written. Deleting a drawn stamp deletes the whole stamp, from its first space or tab to the end of its time.
 
 Test cases: the `stamps` section of [`fixtures/format/manifest.json`](../fixtures/format/README.md).
 
@@ -595,7 +599,7 @@ A line with a due or a start is a **dated line**. When it is the first line of a
 - Checking a task with a due puts the stamp after the date run (§6.4): `- [ ] a 📅 2026-12-10` checked gives `- [x] a 📅 2026-12-10 ✅ <time>`.
 - `start` and `due` in the frontmatter are written by §3.4.
 
-**Display.** In the formatted and full-WYSIWYG modes Postapad may draw a date mark as a short date in the device's language and time zone; the file keeps the text as written. Deleting a drawn mark deletes the whole mark, from its first space or tab to the end of its time. Reminders, overdue indicators and calendar views are device features: nothing about them is stored in notes.
+**Display.** In the formatted and rich text modes Postapad may draw a date mark as a short date in the device's language and time zone; the file keeps the text as written. Deleting a drawn mark deletes the whole mark, from its first space or tab to the end of its time. Reminders, overdue indicators and calendar views are device features: nothing about them is stored in notes.
 
 ### 6.8 Other
 
@@ -618,6 +622,7 @@ Version 1 gives no special meaning to any other syntax. In particular, other tas
 - Booleans are `true`/`false`; dates look like `2026-12-05T13:20:00+09:00`.
 - Keep the file's line endings (CRLF stays CRLF) and do not normalize whitespace or Unicode.
 - `[name]` may be a label (a tag inside text, often Korean such as `[중요]` "important" or `[긴급]` "urgent"). `~~[name]~~` means the label was resolved; it is still part of the note. To resolve a label, wrap it in `~~`; never delete it.
+- Bracketed text is a label only when its name is in `.postapad/labels.json` or in the note's own `labels` key (labels for that note only); tools must not treat other `[...]` text as labels. Keep the `labels` key as written.
 - `- [ ]` / `- [x]` are open / done checkboxes.
 - ` ✅ 2026-12-05T14:02:11+09:00` at the end of a done task line, or right after a resolved label `~~[name]~~`, records when it was checked or resolved (§6.4). Keep it when editing. When you check a box or resolve a label you may add one with the current time; when you uncheck or unresolve, remove that item's stamp too.
 - `[[ID|text]]` links to the note whose `id` is `ID`; the text is only a label for readers. To link to a note, write its id, never its file name. Keep links and their ids as they are when editing; do not "fix" a link by replacing the id with a title. `[[Some title]]` is a weaker link by title.

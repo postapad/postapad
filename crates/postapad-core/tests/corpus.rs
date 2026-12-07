@@ -11,8 +11,8 @@ use std::process::ExitCode;
 
 use postapad_core::content::{
     DateKind, derive_title, find_checkboxes, find_dated_lines, find_label_matches, find_labels,
-    markdown_body, rename_note_label, resolve_note_label, set_line_date, toggle_note_checkbox,
-    unresolve_note_label,
+    markdown_body, note_label_set, note_local_labels, rename_note_label, resolve_note_label,
+    set_line_date, toggle_note_checkbox, unresolve_note_label,
 };
 use postapad_core::format::yaml::format_yaml_string;
 use postapad_core::format::{
@@ -177,6 +177,13 @@ fn check_parse(r: &Runner, rel: &str, fx: &Value, label_set: &[String]) -> Check
             strings(&fx["topics"]),
         )?;
     }
+    if fx.get("localLabels").is_some() {
+        eq(
+            "localLabels",
+            note_local_labels(&note.metadata.known),
+            strings(&fx["localLabels"]),
+        )?;
+    }
     if let Some(want) = fx.get("aiChat") {
         eq(
             "aiChat",
@@ -190,7 +197,9 @@ fn check_parse(r: &Runner, rel: &str, fx: &Value, label_set: &[String]) -> Check
         str_of(fx, "displayTitle").to_string(),
     )?;
     if let Some(labels) = fx.get("labels").and_then(Value::as_array) {
-        let got: Vec<(String, bool)> = find_labels(markdown_body(&note), label_set)
+        // The note's label set: the vault's plus its local labels (FORMAT.md 6.2).
+        let set = note_label_set(&note.metadata.known, label_set);
+        let got: Vec<(String, bool)> = find_labels(markdown_body(&note), &set)
             .into_iter()
             .map(|l| (l.name, l.resolved))
             .collect();

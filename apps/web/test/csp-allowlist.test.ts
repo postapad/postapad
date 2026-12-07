@@ -29,7 +29,7 @@ const ALLOWED: Record<string, Allowed> = {
   "connect-src": {
     sources: ["'self'", "https:", "http://localhost:*", "http://127.0.0.1:*"],
     reason:
-      "opt-in AI endpoints chosen by the user and the opt-in git backup (GitHub API) (any https host, loopback http for local servers); a second policy added at startup narrows it to the providers configured then and, while a git repository is connected, the GitHub API, so with AI and git backup off only 'self' is reachable",
+      "opt-in AI endpoints chosen by the user, the opt-in AI web search server (SearXNG, set by the user; no new source) and the opt-in git backup (GitHub API) (any https host, loopback http for local servers); a second policy added at startup narrows it to the providers (and web search server) configured then and, while a git repository is connected, the GitHub API, so with AI and git backup off only 'self' is reachable",
   },
   "worker-src": {
     sources: ["'self'"],

@@ -653,7 +653,8 @@ export const providerReloadNeeded = (p: AiProviderConfig, desktop: boolean): boo
 export function probeNeedsReload(p: AiProviderConfig, desktop: boolean): boolean {
   if (providerReloadNeeded(p, desktop)) return true;
   const ai = getSettings().ai;
-  const origins = desktop ? desktopAiOrigins(ai) : aiConnectOrigins(ai, "web");
+  const shellApi = getPlatform().desktop?.shellApi;
+  const origins = desktop ? desktopAiOrigins(ai, shellApi) : aiConnectOrigins(ai, "web");
   return originsNeedingReload(origins, desktop ? desktopNeedsReloadFor : needsReloadFor).length > 0;
 }
 

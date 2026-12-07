@@ -71,8 +71,11 @@ export function setLockedLines(fn: LockedLinesFn): void {
 
 export type InlineFormat = "bold" | "italic" | "strike" | "code";
 export type LineFormat = "heading" | "bullet" | "numbered" | "task" | "quote";
-/** "check" flips the boxes of the selected task items ([ ] <-> [x]); the other kinds toggle a format. */
-export type FormatKind = InlineFormat | LineFormat | "check";
+/**
+ * "check" flips the boxes of the selected task items ([ ] <-> [x]); "link" makes the selection a Markdown link or
+ * unwraps the link at the caret (linkEdit); the other kinds toggle a format.
+ */
+export type FormatKind = InlineFormat | LineFormat | "check" | "link";
 
 export const INLINE_FORMATS: readonly InlineFormat[] = ["bold", "italic", "strike", "code"];
 export const LINE_FORMATS: readonly LineFormat[] = [
@@ -82,7 +85,12 @@ export const LINE_FORMATS: readonly LineFormat[] = [
   "task",
   "quote",
 ];
-export const FORMAT_KINDS: readonly FormatKind[] = [...INLINE_FORMATS, ...LINE_FORMATS, "check"];
+export const FORMAT_KINDS: readonly FormatKind[] = [
+  ...INLINE_FORMATS,
+  ...LINE_FORMATS,
+  "check",
+  "link",
+];
 
 export interface Sel {
   from: number;
@@ -438,6 +446,7 @@ export function applyFormat(
   for (let l = first; l <= last; l++) if (!info.isLocked(l)) editable.push(l);
   if (editable.length === 0) return null;
   if (kind === "check") return toggleChecks(text, info, editable, { from, to }, stamp);
+  if (kind === "link") return linkEdit(text, { from, to });
 
   const regionFrom = info.start(first);
   const regionTo = info.start(last) + info.line(last).length;
@@ -585,6 +594,62 @@ export function continueList(text: string, sel: Sel): FormatEdit | null {
   }
   const caret = from + 1 + nextPrefix.length;
   return minimalEdit(start, text.slice(start, end), insert, caret, caret);
+}
+
+/** An outside address a link may point at: http, https or mailto, no spaces or control characters. */
+// eslint-disable-next-line no-control-regex -- an address with a control character is never made a link
+const LINK_URL = /^(?:https?:\/\/|mailto:)[^\s<>\u0000-\u001F\u007F]+$/i;
+export const isLinkUrl = (s: string): boolean => LINK_URL.test(s);
+
+/** Markdown links `[text](destination)` on one line (no nesting, no line breaks). */
+const INLINE_LINK = /(!?)\[((?:\\.|[^\\\]\n])*)\]\(([^()\s]*(?:\s+"[^"\n]*")?)\)/g;
+
+/**
+ * Insert link (Mod+K, toolbar): one edit, the same in every editor.
+ *   * Caret or selection inside a link `[text](url)` and no `url` given: unwrap it to its text (the toggle).
+ *   * With `url` (pasting an address over a selection): `[selection](url)`, caret after it. Null without a selection.
+ *   * Selection that is an address: `[](address)`, caret between the brackets for the text.
+ *   * Other selection: `[selection]()`, caret between the parentheses for the address.
+ *   * Caret: `[]()`, caret between the brackets.
+ * Null when the selection spans lines or sits on a locked line (fenced code, frontmatter).
+ */
+export function linkEdit(text: string, sel: Sel, url?: string): FormatEdit | null {
+  const { from, to } = clampSel(text, sel);
+  const info = new LineInfo(text);
+  const l = info.lineOf(from);
+  if (info.lineOf(to) !== l || info.isLocked(l)) return null;
+  const start = info.start(l);
+  const line = info.line(l);
+  if (url === undefined) {
+    for (const m of line.matchAll(INLINE_LINK)) {
+      if (m[1]) continue; // an image
+      const a = start + m.index;
+      const b = a + m[0].length;
+      if (from < a || to > b || (from === b && to === b) || (from === a && to === a)) continue;
+      const inner = m[2] ?? "";
+      return { from: a, to: b, insert: inner, selFrom: a, selTo: a + inner.length };
+    }
+  }
+  const picked = text.slice(from, to);
+  if (url !== undefined) {
+    if (from === to || !isLinkUrl(url)) return null;
+    const insert = `[${picked}](${url})`;
+    const end = from + insert.length;
+    return { from, to, insert, selFrom: end, selTo: end };
+  }
+  if (from !== to && isLinkUrl(picked.trim())) {
+    const insert = `[](${picked.trim()})`;
+    return { from, to, insert, selFrom: from + 1, selTo: from + 1 };
+  }
+  // The brackets hug the text: surrounding spaces of the selection stay outside.
+  const lead = picked.length - picked.trimStart().length;
+  const body = picked.trim();
+  if (body === "") return { from, to: from, insert: "[]()", selFrom: from + 1, selTo: from + 1 };
+  const a = from + lead;
+  const b = a + body.length;
+  const insert = `[${body}]()`;
+  const caret = a + body.length + 3; // between the parentheses
+  return { from: a, to: b, insert, selFrom: caret, selTo: caret };
 }
 
 /** Formats active at the selection (toolbar pressed state). */

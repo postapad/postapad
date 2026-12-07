@@ -26,12 +26,19 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tagHighlighter, tags } from "@lezer/highlight";
-import { computeLivePreview, type LabelStyle, type SelRange } from "./live-preview";
+import {
+  computeLivePreview,
+  type LabelStyle,
+  type PreviewOptions,
+  type SelRange,
+} from "./live-preview";
+import { localLabelsOfText, sameNames } from "../labels/local";
 import { markdownParser } from "./markdown";
 import { viewText } from "./doc-text";
 import { TaskWidget } from "./task-widget";
 import { getLinkResolver } from "./links/link-resolver";
 import { LinkTitleWidget } from "./links/link-widget";
+import { searchExtension } from "./search-extension";
 
 // ---- language ------------------------------------------------------------------------------------------------
 
@@ -131,8 +138,9 @@ export function buildDecorations(state: EditorState, sels: readonly SelRange[]):
     viewText(state),
     sels,
     tree,
-    state.field(labelsState, false),
+    labelDefsOf(state),
     getLinkResolver(),
+    state.field(previewOptionsState, false),
   );
   const interactive = !state.readOnly;
   const out: Range<Decoration>[] = [];
@@ -163,12 +171,60 @@ const labelsState = StateField.define<readonly LabelStyle[]>({
     return v;
   },
 });
-/** The defined label set of `state` (empty when the editor has none). */
+/** The note's own local labels (FORMAT.md 6.2, `labels` key), read again when the text changes. */
+const localLabelsState = StateField.define<readonly string[]>({
+  create: (state) => localLabelsOfText(viewText(state)),
+  update: (v, tr) => {
+    if (!tr.docChanged) return v;
+    const next = localLabelsOfText(viewText(tr.state));
+    return sameNames(v, next) ? v : next;
+  },
+});
+/** The vault's label styles plus the note's local labels (gray, marked `local`), cached per change of either. */
+const noteLabelsState = StateField.define<readonly LabelStyle[]>({
+  create: (state) =>
+    withLocal(state.field(labelsState, false) ?? [], state.field(localLabelsState, false) ?? []),
+  update: (v, tr) => {
+    const global = tr.state.field(labelsState, false) ?? [];
+    const local = tr.state.field(localLabelsState, false) ?? [];
+    if (
+      global === tr.startState.field(labelsState, false) &&
+      local === tr.startState.field(localLabelsState, false)
+    )
+      return v;
+    return withLocal(global, local);
+  },
+});
+function withLocal(global: readonly LabelStyle[], local: readonly string[]): readonly LabelStyle[] {
+  if (local.length === 0) return global;
+  const known = new Set(global.map((l) => l.name.normalize("NFC")));
+  const extra = local
+    .filter((n) => !known.has(n))
+    .map((name) => ({ name, color: "gray", local: true }));
+  return extra.length === 0 ? global : [...global, ...extra];
+}
+/** The label set of the note in `state`: the vault's defined labels plus the note's local ones (empty when none). */
 export const labelDefsOf = (state: EditorState): readonly LabelStyle[] =>
-  state.field(labelsState, false) ?? [];
+  state.field(noteLabelsState, false) ?? state.field(labelsState, false) ?? [];
 /** The label set as editor state, with its initial value (a document switch keeps the set). */
-export const labelsExtension = (initial: readonly LabelStyle[]): Extension =>
-  labelsState.init(() => initial);
+export const labelsExtension = (initial: readonly LabelStyle[]): Extension => [
+  labelsState.init(() => initial),
+  localLabelsState,
+  noteLabelsState,
+];
+
+/** Replace the live preview's display options (list indent); the text is never touched. */
+export const setPreviewOptionsEffect = StateEffect.define<PreviewOptions>();
+const previewOptionsState = StateField.define<PreviewOptions>({
+  create: () => ({}),
+  update: (v, tr) => {
+    for (const e of tr.effects) if (e.is(setPreviewOptionsEffect)) v = e.value;
+    return v;
+  },
+});
+/** The display options as editor state, with their initial value (a document switch keeps them). */
+export const previewOptionsExtension = (initial: PreviewOptions): Extension =>
+  previewOptionsState.init(() => initial);
 
 /** Force a decoration rebuild (composition ended, mode or read-only changed). */
 export const refreshEffect = StateEffect.define();
@@ -204,7 +260,11 @@ export function previewField(ctx: PreviewCtx): StateField<DecorationSet> {
     update(deco, tr) {
       if (ctx.composing || tr.isUserEvent("input.type.compose")) return deco.map(tr.changes);
       const force = tr.effects.some(
-        (e) => e.is(refreshEffect) || e.is(focusEffect) || e.is(setLabelsEffect),
+        (e) =>
+          e.is(refreshEffect) ||
+          e.is(focusEffect) ||
+          e.is(setLabelsEffect) ||
+          e.is(setPreviewOptionsEffect),
       );
       if (!force && !tr.docChanged && !tr.selection && tr.startState.readOnly === tr.state.readOnly)
         return deco;
@@ -249,6 +309,7 @@ export function baseExtensions(): Extension[] {
     // Enter = bare newline (no auto-indent). List continuation is done by the typing-key handler, before CM.
     Prec.high(keymap.of([{ key: "Enter", run: insertNewline, shift: insertNewline }])),
     history(),
+    searchExtension(),
     keymap.of([...editorKeymap, ...historyKeymap, ...redoKeymap]),
     markdownLanguage,
     syntaxHighlighting(markdownHighlighter),

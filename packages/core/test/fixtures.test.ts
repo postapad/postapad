@@ -23,6 +23,8 @@ import {
   findLabels,
   markdownBody,
   noteAiChatId,
+  noteLabelSet,
+  noteLocalLabels,
   parseNote,
   removeMetadataKey,
   renameNoteLabel,
@@ -65,6 +67,7 @@ interface ParseExpectation {
   invalidKeys: string[];
   readOnly: string | null;
   topics?: string[];
+  localLabels?: string[];
   aiChat?: string | null;
   displayTitle: string;
   labels?: { name: string; resolved: boolean }[];
@@ -191,8 +194,11 @@ describe("parse", () => {
         if (fx.topics) expect(note.metadata.known.topics).toEqual(fx.topics);
         if (fx.aiChat !== undefined) expect(noteAiChatId(note.metadata.known)).toBe(fx.aiChat);
         expect(displayTitle(note)).toBe(fx.displayTitle);
+        if (fx.localLabels) expect(noteLocalLabels(note.metadata.known)).toEqual(fx.localLabels);
         if (fx.labels) {
-          const labels = findLabels(markdownBody(note), labelSet).map((l) => ({
+          // The note's label set: the vault's plus its local labels (FORMAT.md 6.2).
+          const set = noteLabelSet(note.metadata.known, labelSet);
+          const labels = findLabels(markdownBody(note), set).map((l) => ({
             name: l.name,
             resolved: l.resolved,
           }));

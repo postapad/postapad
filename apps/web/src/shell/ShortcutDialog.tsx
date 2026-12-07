@@ -78,7 +78,7 @@ export function ShortcutDialog() {
               );
             })}
             <section>
-              <h3>{t("dialog.shortcuts.tables", "Tables (WYSIWYG view)")}</h3>
+              <h3>{t("dialog.shortcuts.tables", "Tables (Rich text view)")}</h3>
               <dl class="shortcut-list" data-testid="shortcuts-tables">
                 {tableKeys().map(([label, specs]) => (
                   <div class="shortcut-row" key={label}>

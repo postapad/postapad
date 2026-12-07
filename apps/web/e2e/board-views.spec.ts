@@ -73,7 +73,7 @@ for (const style of ["classic", "cubical"] as const) {
     await page.getByTestId("menu-notes").click();
     await page.getByTestId("cmd-view.checkboxes").click();
     await expect(pane).toBeVisible();
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     await page.locator(".palette-input").fill("calendar");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("open-calendar")).toHaveAttribute("aria-selected", "true");

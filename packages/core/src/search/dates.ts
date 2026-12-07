@@ -4,8 +4,8 @@ import { findDatedItems } from "../content/dates";
 import { markdownBody } from "../content/markdown-body";
 import { isDateOrDateTime } from "../format/constants";
 import { parseNote } from "../format/parse";
-import { findLabelMatches } from "../content/labels";
-import { LABEL_RE, foldSearch, type SearchDateFact } from "./parse";
+import { findLabelMatches, labelCandidates } from "../content/labels";
+import { foldSearch, type SearchDateFact } from "./parse";
 
 /**
  * The note's own `start` / `due` and those of its dated lines that are not done. `labelNames` decides which
@@ -35,9 +35,7 @@ export function extractSearchDates(
     if (state === "plain" && item.kind === "line" && item.labels === 0 && body.includes("[")) {
       // Every `[name]` could be a label: record each with its resolved state, so the label set that is current
       // when a search runs decides (the index never waits for the definitions to load).
-      guess ??= findLabelMatches(body, [
-        ...new Set([...body.matchAll(LABEL_RE)].map((m) => m[1]!)),
-      ]);
+      guess ??= findLabelMatches(body, labelCandidates(body));
       const here = guess.filter((m) => m.from >= item.from && m.from < item.to);
       if (here.length > 0)
         brackets = here.map((m) => ({ name: foldSearch(m.name.trim()), resolved: m.resolved }));

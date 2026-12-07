@@ -141,6 +141,28 @@ function isSent(v: unknown): boolean {
   );
 }
 
+/** A chain marker, when the fields the panel reads have the right type. */
+function isChain(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  if (v.kind === "stage") return isStr(v.parentId) && typeof v.stage === "number";
+  if (v.kind !== "parent" || !Array.isArray(v.stages) || !Array.isArray(v.children)) return false;
+  const stagesOk = v.stages.every(
+    (s) => isObj(s) && isStr(s.skillId) && isStr(s.providerId) && isStr(s.model) && isStr(s.role),
+  );
+  const kidsOk = v.children.every(
+    (c) =>
+      isObj(c) && isStr(c.jobId) && typeof c.stage === "number" && typeof c.attempt === "number",
+  );
+  const stop = v.stopped;
+  const stopOk =
+    stop === undefined ||
+    (isObj(stop) &&
+      typeof stop.stage === "number" &&
+      Array.isArray(stop.issues) &&
+      stop.issues.every((i) => isObj(i) && isStr(i.quote) && isStr(i.problem)));
+  return stagesOk && kidsOk && stopOk;
+}
+
 /** The job, when every field the panel reads has the right type. */
 export function isAiJob(v: unknown): v is AiJob {
   if (!isObj(v)) return false;
@@ -158,6 +180,7 @@ export function isAiJob(v: unknown): v is AiJob {
     isSent(v.sent) &&
     (v.error === null || (isObj(v.error) && isStr(v.error.kind) && isStr(v.error.message))) &&
     isSuggestion(v.suggestion) &&
+    (v.chain === undefined || isChain(v.chain)) &&
     (v.decision === null || v.decision === "accepted" || v.decision === "rejected")
   );
 }

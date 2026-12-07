@@ -135,11 +135,11 @@ describe("a code note has no labels, checkboxes or links", () => {
   it("indexing keeps the text searchable but finds no labels or links", () => {
     const entry = { titleKey: "t" } as NoteEntry;
     const c = indexText(entry, code);
-    expect(c.entry.labels).toEqual([]);
+    expect(c.entry.labelCandidates).toEqual([]);
     expect(c.links).toEqual([]);
     expect(c.entry.haystack).toContain("reading list");
     const m = indexText(entry, md);
-    expect(m.entry.labels).toEqual(["중요"]);
+    expect(m.entry.labelCandidates).toEqual(["중요"]);
     expect(m.links).toHaveLength(1);
   });
   it("the cross-note views see no labels or checkboxes in it", () => {

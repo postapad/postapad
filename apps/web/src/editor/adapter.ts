@@ -51,6 +51,8 @@ export interface EditorAdapter {
   /** Called after code mode or its language changed (the toolbar and badge follow it). Returns an unsubscribe function. */
   onCodeModeChange(cb: (on: boolean) => void): () => void;
   setMode(mode: EditorMode): void;
+  /** Formatted mode: width of one list nesting level in em, or null for the whitespace as typed (display only). */
+  setListIndent(em: number | null): void;
   setReadOnly(readOnly: boolean): void;
   /** The editor refuses edits (a locked note). */
   isReadOnly(): boolean;

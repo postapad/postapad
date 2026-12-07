@@ -8,6 +8,7 @@
 import {
   AI_KEY_PLACEHOLDER,
   AI_LIMITS,
+  WEB_SEARCH_PROVIDER_ID,
   checkEndpoint,
   redactSecrets,
   urlInScope,
@@ -22,8 +23,13 @@ export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 export const MAX_URL_LENGTH = 8 * 1024;
 /** Upper bound for one proxied request, whatever the renderer does (a hung or vanished renderer must not hold the socket). */
 export const HARD_TIMEOUT_MS = 30 * 60 * 1000;
-/** At most one origin per provider. */
-export const MAX_DECLARED_ORIGINS = AI_LIMITS.providers;
+/**
+ * At most one origin per provider, plus the opt-in web search server (a reserved provider id, `WEB_SEARCH_PROVIDER_ID`,
+ * scoped like a provider to its configured base URL: the search endpoint only, no general fetch). The extra slot is
+ * the search server's only: providers together reach at most `MAX_PROVIDER_ORIGINS` origins (checked on configure).
+ */
+export const MAX_PROVIDER_ORIGINS = AI_LIMITS.providers;
+export const MAX_DECLARED_ORIGINS = MAX_PROVIDER_ORIGINS + 1;
 const MAX_MESSAGE = 300;
 
 /** Sent by the page but never forwarded: connection handling, framing, identity and cookies are main's business. */
@@ -297,6 +303,12 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
       if (!check.ok) return "endpoint";
       const state = owners.get(owner);
       if (!state?.origins.has(check.origin)) return "not-admitted";
+      if (providerId !== WEB_SEARCH_PROVIDER_ID) {
+        const used = new Set<string>([check.origin]);
+        for (const [id, s] of state.scopes)
+          if (id !== providerId && id !== WEB_SEARCH_PROVIDER_ID) used.add(s.origin);
+        if (used.size > MAX_PROVIDER_ORIGINS) return "not-admitted";
+      }
       state.scopes.set(providerId, { url: check.url, origin: check.origin });
       return "ok";
     },

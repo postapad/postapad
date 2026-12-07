@@ -6,11 +6,13 @@
 import {
   AiError,
   CHAT_LIMITS,
-  CHAT_SYSTEM_PROMPT,
+  CHAT_SUMMARY_PROMPT,
   buildChatRequest,
   buildContinueRequest,
   buildSummaryRequest,
   capThinking,
+  chatSystemPrompt,
+  composeSystem,
   citationsToLinks,
   fallbackInputChars,
   harnessAllowed,
@@ -21,6 +23,10 @@ import {
   providerForTask,
   providerUsable,
   redactSecrets,
+  resolveHarnessProfile,
+  resolveWebMode,
+  withWebSources,
+  type WebMode,
   summaryInput,
   textEditDraft,
   type AiChat,
@@ -174,6 +180,12 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     history: AiMessage[];
     dropped: number;
     explore: boolean;
+    /** The chat wanted to explore, but the model's settings turn tools off. */
+    toolsOff: boolean;
+    /** The chat's task and rules without the model's own instructions (the harness adds its rules before them). */
+    baseSystem: string;
+    /** This message may search the web: the way it does. */
+    web: WebMode | null;
   }
 
   async function prepare(
@@ -181,6 +193,7 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     prior: readonly AiChatMessage[],
     text: string,
     atts: readonly AiAttachmentLike[],
+    useWeb = false,
   ): Promise<Prepared | { tooLong: { tokens: number; room: number | null } } | "no-target"> {
     const ai = env.settings();
     const provider = ai.providers.find((p) => p.id === chat.providerId);
@@ -193,15 +206,23 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     if (provider.kind === "agy-cli") return "no-target";
     const params = modelParamsFor(ai, provider.id, chat.model);
     const context = await env.contextFor(provider.id, chat.model);
+    const h = resolveHarnessProfile(ai, provider, chat.model, context);
+    const composed = composeSystem(chatSystemPrompt(h.style), "", h.instructions, h.style);
     const room = inputRoom(
       provider.kind,
       params,
       context,
-      CHAT_SYSTEM_PROMPT,
+      composed.system,
       fallbackInputChars(provider),
     );
-    const explore = chat.explore && harnessAllowed(ai, { explore: true }, { config: provider });
+    const explore = chat.explore && harnessAllowed(ai, { explore: true }, { config: provider }, h);
+    const toolsOff =
+      chat.explore &&
+      h.tools === "off" &&
+      harnessAllowed(ai, { explore: true }, { config: provider });
     const built = buildChatRequest({
+      system: composed.system,
+      layers: composed.layers,
       model: chat.model,
       prior,
       text,
@@ -211,12 +232,19 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
       ...(explore ? { historyShare: 0.5 } : {}),
     });
     if (!built.ok) return { tooLong: { tokens: built.tokens, room: built.room } };
+    const web = useWeb ? resolveWebMode(ai, provider.kind, env.platform(), env.agyEnabled()) : null;
     return {
-      request: built.request,
+      request:
+        web === "native"
+          ? { ...built.request, webSearch: { maxUses: ai.web.maxSearches } }
+          : built.request,
       userContent: built.userContent,
       history: built.history,
       dropped: built.droppedMessages,
       explore,
+      toolsOff,
+      baseSystem: composed.base,
+      web,
     };
   }
 
@@ -247,6 +275,7 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     const request = cont ? cont.request : prep.request;
     sent.set(keyOf(chat.id, ansSeq), JSON.stringify(request, null, 2));
     const notices: (AiJobNotice | AiChatNotice)[] = [];
+    if (prep.toolsOff && !cont) notices.push({ kind: "tools-off" });
     if (prep.dropped > 0 && !cont)
       notices.push({ kind: "history-cut", droppedMessages: prep.dropped });
     try {
@@ -258,10 +287,11 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
           providerId: chat.providerId ?? "",
           model: chat.model ?? "",
           request,
-          ...(prep.explore && !cont
+          ...(prep.web ? { web: prep.web } : {}),
+          ...((prep.explore || prep.web === "endpoint") && !cont
             ? {
                 harness: {
-                  instructions: CHAT_SYSTEM_PROMPT,
+                  instructions: prep.baseSystem,
                   question: prep.userContent,
                   history: prep.history,
                   preseen: preseen.map((a) => ({ id: a.noteId, title: a.title, text: a.text })),
@@ -293,6 +323,10 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
         notices,
         ...(citations && citations.length > 0 ? { citations } : {}),
         ...(res.steps && res.steps.length > 0 ? { steps: res.steps } : {}),
+        ...(res.web &&
+        (res.web.sources.length > 0 || res.web.queries.length > 0 || res.web.errors.length > 0)
+          ? { web: res.web }
+          : {}),
         ...(res.usage ? { usage: res.usage } : {}),
       });
     } catch (e) {
@@ -326,6 +360,7 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
         name: p.name,
         models: [...new Set([...(models.get(p.id) ?? []), ...(p.model ? [p.model] : [])])],
         exploreOk: harnessSupportsKind(p.kind),
+        webMode: resolveWebMode(env.settings(), p.kind, env.platform(), env.agyEnabled()),
       }));
   }
 
@@ -353,6 +388,7 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
       open,
       targets: targets(),
       exploreOn: env.settings().explore,
+      webOn: env.settings().web.enabled,
       canInsert: cur?.editable === true,
       summary: summary ? withoutCtrl(summary) : null,
       totalChars: s.totalChars(),
@@ -441,17 +477,17 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
 
   /** Chats whose message is being prepared (attachments, history, model facts) in this window. */
   const sending = new Set<string>();
-  async function send(chatId: string, raw: string): Promise<SendResult> {
+  async function send(chatId: string, raw: string, web = false): Promise<SendResult> {
     if (sending.has(chatId)) return { ok: false, reason: "sending" };
     sending.add(chatId);
     try {
-      return await sendNow(chatId, raw);
+      return await sendNow(chatId, raw, web);
     } finally {
       sending.delete(chatId);
     }
   }
 
-  async function sendNow(chatId: string, raw: string): Promise<SendResult> {
+  async function sendNow(chatId: string, raw: string, web: boolean): Promise<SendResult> {
     await ops;
     const s = store;
     const chat = s?.getChat(chatId);
@@ -463,7 +499,7 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     if (atts === "attach-too-long") return { ok: false, reason: "attach-too-long" };
     if (atts === "gone") return { ok: false, reason: "failed" };
     const prior = await s.loadMessages(chatId);
-    const prep = await prepare(chat, prior, raw, atts);
+    const prep = await prepare(chat, prior, raw, atts, web);
     if (prep === "no-target") return { ok: false, reason: "no-target" };
     if ("tooLong" in prep) return { ok: false, reason: "too-long", ...prep.tooLong };
     return await new Promise<SendResult>((resolve) => {
@@ -560,7 +596,11 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     const body = noteBody(at.text);
     const start = at.text.length - body.length;
     const caret = Math.min(body.length, Math.max(0, at.caret - start));
-    const ins = insertionText(body, caret, citationsToLinks(msg.text, msg.citations));
+    const ins = insertionText(
+      body,
+      caret,
+      withWebSources(citationsToLinks(msg.text, msg.citations), msg.web),
+    );
     try {
       rt.jobs.propose({
         skillId: "chat-insert",
@@ -587,9 +627,12 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     if (!provider) return;
     const params = modelParamsFor(ai, provider.id, chat.model);
     const context = await env.contextFor(provider.id, chat.model);
-    const room = inputRoom(provider.kind, params, context, "summary", fallbackInputChars(provider));
+    // The model's own instructions go after the summary prompt, as in every other request to it.
+    const h = resolveHarnessProfile(ai, provider, chat.model, context);
+    const system = composeSystem(CHAT_SUMMARY_PROMPT, "", h.instructions, h.style).system;
+    const room = inputRoom(provider.kind, params, context, system, fallbackInputChars(provider));
     const input = summaryInput(await s.loadMessages(chatId), room);
-    const request = buildSummaryRequest(chat.model, input.text, params);
+    const request = buildSummaryRequest(chat.model, input.text, params, system);
     const ctrl = new AbortController();
     const cur: ChatSummaryView & { ctrl: AbortController | null } = {
       chatId,
@@ -705,9 +748,9 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     },
     view: guard(view),
     newChat: guard(newChat),
-    send: async (chatId, text) => {
+    send: async (chatId, text, web) => {
       try {
-        return await send(chatId, text);
+        return await send(chatId, text, web === true);
       } catch {
         return { ok: false, reason: "failed" };
       }

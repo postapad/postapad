@@ -32,7 +32,72 @@ function useDialog(): DialogState | null {
 const usableProviders = (): AiProviderConfig[] =>
   aiSettings().providers.filter((p) => providerUsable(p, getPlatform().kind, isAgyEnabled()));
 
-function Form({ dialog }: { dialog: DialogState }) {
+function WebAskForm({ dialog }: { dialog: Extract<DialogState, { kind: "web-ask" }> }) {
+  const [query, setQuery] = useState(dialog.query);
+  const composing = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  const allow = (): void => {
+    if (query.trim() === "") return;
+    dialog.resolve(query.trim());
+    closeAiDialog();
+  };
+  return (
+    <form
+      class="dialog-body ai-form"
+      data-testid="ai-web-ask"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!composing.current) allow();
+      }}
+    >
+      <h2 id="ai-dialog-title">{t("ai.web.ask.title", "Search the web for this?")}</h2>
+      <p class="ai-disclosure">
+        {t(
+          "ai.web.ask.body",
+          "The AI wants to send this search to your search server. You can change the words first.",
+        )}
+      </p>
+      <label class="ai-field">
+        <span>{t("ai.web.ask.query", "Search words")}</span>
+        <input
+          ref={field}
+          type="text"
+          data-testid="ai-web-query"
+          value={query}
+          autocomplete="off"
+          spellcheck={false}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+          onCompositionStart={() => (composing.current = true)}
+          onCompositionEnd={() => (composing.current = false)}
+        />
+      </label>
+      <div class="dialog-actions">
+        <button
+          type="button"
+          class="btn"
+          data-testid="ai-web-stop"
+          onClick={() => {
+            dialog.resolve(null);
+            closeAiDialog();
+          }}
+        >
+          {t("ai.web.ask.stop", "Stop searching")}
+        </button>
+        <button
+          type="submit"
+          class="btn btn--primary"
+          data-testid="ai-web-allow"
+          disabled={query.trim() === ""}
+        >
+          {t("ai.web.ask.allow", "Search")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Form({ dialog }: { dialog: Exclude<DialogState, { kind: "web-ask" }> }) {
   const providers = usableProviders();
   const ai = aiSettings();
   const initial =
@@ -196,7 +261,12 @@ export function AiDialog() {
       aria-labelledby="ai-dialog-title"
       onClose={closeAiDialog}
     >
-      {open && <Form dialog={dialog} key={dialog.kind} />}
+      {open &&
+        (dialog.kind === "web-ask" ? (
+          <WebAskForm dialog={dialog} key="web-ask" />
+        ) : (
+          <Form dialog={dialog} key={dialog.kind} />
+        ))}
     </dialog>
   );
 }

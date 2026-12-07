@@ -194,6 +194,15 @@
   padding: 0 12px;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-xs);
+  /* An attention button: solid accent with its own foreground (a checked pair), never the quiet secondary look. */
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+:root[data-style="cubical"] .update-badge:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 :root[data-style="cubical"] .update-card {
   border-radius: var(--radius-lg);
@@ -288,17 +297,17 @@
 
 /* ---- Depth: the bespoke secondary buttons and the floating menus use the shared control tokens ----
    (tokens-cubical.css; in high contrast the tokens are undefined and the fallbacks keep the flat strong look). */
-:root[data-style="cubical"] :is(.views-toggle, .links-action, .backlinks-action, .update-badge) {
+:root[data-style="cubical"] :is(.views-toggle, .links-action, .backlinks-action) {
   border-color: var(--btn-border, var(--border-strong));
   background: var(--btn-bg, var(--surface));
   box-shadow: var(--shadow-btn, var(--shadow-xs));
 }
 :root[data-style="cubical"]
-  :is(.views-toggle, .links-action, .backlinks-action, .update-badge):hover:not(:disabled) {
+  :is(.views-toggle, .links-action, .backlinks-action):hover:not(:disabled) {
   background: var(--btn-bg-hover, var(--hover));
 }
 :root[data-style="cubical"]
-  :is(.views-toggle, .links-action, .backlinks-action, .update-badge):active:not(:disabled) {
+  :is(.views-toggle, .links-action, .backlinks-action):active:not(:disabled) {
   background: var(--btn-bg-active, var(--active));
   box-shadow: var(--shadow-btn-pressed, none);
 }

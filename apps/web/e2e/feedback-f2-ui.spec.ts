@@ -104,7 +104,7 @@ test("the code note explanation is also a tooltip on its menu item and palette r
   await page.getByTestId("menu-notes").click();
   await expect(page.getByTestId("cmd-note.code")).toHaveAttribute("title", new RegExp(text));
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("code note");
   await expect(page.locator("[data-command='note.code']")).toHaveAttribute(
     "title",

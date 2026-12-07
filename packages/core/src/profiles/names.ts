@@ -37,8 +37,16 @@ export interface ProfileStoreNames {
   aiPanelLock: string;
   /** `window.open` target name of the AI panel's own window. */
   aiPanelWindowName: string;
+  /** Web Lock held by the own window of one pane (not the AI panel) while it lives. */
+  paneLock: (paneId: string) => string;
+  /** `window.open` target name of the own window of one pane. */
+  paneWindowName: (paneId: string) => string;
+  /** localStorage key prefix of the remembered bounds of pane windows (followed by the pane id). */
+  paneWindowKeyPrefix: string;
   /** IndexedDB database holding the AI chats of this profile (device only, never exported or synced). */
   aiChatsDb: string;
+  /** IndexedDB database holding the Dreaming proposals of this profile (device only, never exported or synced). */
+  aiDreamDb: string;
   /** BroadcastChannel announcing changes of the chats database. */
   aiChatsChannel: string;
   /** Web Lock held by the tab that runs one chat's request. */
@@ -72,6 +80,7 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
   const ls = isDefault ? "postapad:" : `postapad:p:${id}:`;
   const dbName = isDefault ? "postapad-notes" : `postapad-p-${id}-notes`;
   const chatsDb = isDefault ? "postapad-ai-chats" : `postapad-p-${id}-ai-chats`;
+  const dreamDb = isDefault ? "postapad-ai-dream" : `postapad-p-${id}-ai-dream`;
   return {
     profileId: id,
     db: dbName,
@@ -88,7 +97,11 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
       isDefault ? `postapad-note-${n.toUpperCase()}` : `postapad-note-${id}-${n.toUpperCase()}`,
     aiPanelLock: `${ls}ai-panel`,
     aiPanelWindowName: isDefault ? "postapad-ai-panel" : `postapad-ai-panel-${id}`,
+    paneLock: (p) => `${ls}pane-${p}`,
+    paneWindowName: (p) => (isDefault ? `postapad-pane-${p}` : `postapad-pane-${id}-${p}`),
+    paneWindowKeyPrefix: `${ls}pane-window:`,
     aiChatsDb: chatsDb,
+    aiDreamDb: dreamDb,
     aiChatsChannel: storageChannelName(chatsDb),
     aiChatLock: (c) => `${ls}ai-chat:${c.toUpperCase()}`,
     pendingPrefix: `${ls}pending:`,

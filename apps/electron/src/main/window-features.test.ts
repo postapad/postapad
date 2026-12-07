@@ -22,6 +22,22 @@ describe("parseWindowFeatures", () => {
   });
 });
 
+describe("noteWindowBounds for a pane window", () => {
+  it("allows a narrow window but still raises it to the pane minimum", () => {
+    const min = { width: 240, height: 240 };
+    expect(noteWindowBounds("width=320,height=600", null, [screenA], min)).toEqual({
+      width: 320,
+      height: 600,
+    });
+    expect(noteWindowBounds("width=100,height=100", null, [screenA], min)).toEqual({
+      width: 240,
+      height: 240,
+    });
+    // A note window keeps its larger minimum.
+    expect(noteWindowBounds("width=320,height=240", null, [screenA]).width).toBe(480);
+  });
+});
+
 describe("noteWindowBounds", () => {
   it("keeps the requested place when it is on a screen", () => {
     expect(noteWindowBounds("left=100,top=80,width=520,height=680", null, [screenA])).toEqual({

@@ -95,8 +95,11 @@ function word(r) {
   return r.pick(WORDS);
 }
 
+/** Names generated notes list as note-local labels (`labels`, FORMAT.md 3.3, 6.2) besides LABEL_SET. */
+const LOCAL_NAMES = ["draft", "로컬"];
+
 function label(r) {
-  let n = r.pick(LABEL_SET);
+  let n = r.chance(0.2) ? r.pick(LOCAL_NAMES) : r.pick(LABEL_SET);
   if (r.chance(0.25)) n = n.normalize("NFD");
   if (r.chance(0.1)) n = n.toUpperCase();
   return `[${n}]`;
@@ -181,23 +184,43 @@ function bool(r) {
   ]);
 }
 
-function topics(r) {
+/** A `labels` value: local names, vault names and entries that define no label. */
+function localLabels(r) {
   const el = () =>
     r.pick([
-      "home",
-      "work",
-      korean(r),
-      "a b",
-      "A",
+      ...LOCAL_NAMES,
+      "중요",
+      "idea",
+      "Draft",
+      "로컬".normalize("NFD"),
+      '" pad"',
+      '""',
+      '"a]b"',
+      "3",
       "a,b",
-      "'q'",
-      '"d q"',
-      "x: y",
-      "#t",
-      "Home",
-      "home ",
-      "한 글",
     ]);
+  return topics(r, el);
+}
+
+function topics(r, custom) {
+  const el =
+    custom ??
+    (() =>
+      r.pick([
+        "home",
+        "work",
+        korean(r),
+        "a b",
+        "A",
+        "a,b",
+        "'q'",
+        '"d q"',
+        "x: y",
+        "#t",
+        "Home",
+        "home ",
+        "한 글",
+      ]));
   const n = r.int(4);
   const items = Array.from({ length: n }, el);
   switch (
@@ -260,6 +283,10 @@ function keyLines(r, key) {
     case "topics": {
       const t = topics(r);
       return [`topics:${t.rest}`, ...t.more];
+    }
+    case "labels": {
+      const t = localLabels(r);
+      return [`labels:${t.rest}`, ...t.more];
     }
     case "start":
     case "due":
@@ -324,6 +351,7 @@ const KNOWN_KEYS = [
   "updated",
   "title",
   "topics",
+  "labels",
   "start",
   "due",
   "color",
@@ -823,7 +851,7 @@ function quotedValue(r) {
 
 function opValue(r, key) {
   if (r.chance(0.25) && ["title", "source", "code"].includes(key)) return quotedValue(r);
-  if (r.chance(0.25) && key === "topics")
+  if (r.chance(0.25) && (key === "topics" || key === "labels"))
     return Array.from({ length: 1 + r.int(3) }, () => quotedValue(r));
   switch (key) {
     case "id":
@@ -860,6 +888,16 @@ function opValue(r, key) {
         ["", " "],
         null,
         ["a: b", "#c", "'d'"],
+        "str",
+      ]);
+    case "labels":
+      return r.pick([
+        ["draft", "로컬"],
+        [],
+        ["draft", "draft", "Draft"],
+        ["a,b", "중요"],
+        ["", " pad", "a]b"],
+        null,
         "str",
       ]);
     case "start":

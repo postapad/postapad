@@ -8,7 +8,7 @@ import { isCodeNote } from "../format/accessors";
 import { MetadataEditError } from "../format/edit";
 import { parseNote } from "../format/parse";
 import { findCheckboxes } from "./checkboxes";
-import { findLabelMatches, type LabelSet } from "./labels";
+import { findLabelMatches, noteLabelSet, type LabelSet } from "./labels";
 import { STAMP_MARK, isStampTime } from "./stamps";
 
 /** One replacement in a body: `[from, to)` becomes `insert`. */
@@ -282,14 +282,19 @@ export function renameLabel(body: string, from: string, to: string): LabelRename
  * Applies a body edit to a whole note text; the frontmatter and BOM are never touched. A code note has no
  * checkboxes or labels (FORMAT.md §6), so it is returned unchanged.
  */
-function inNote(text: string, edit: (body: string) => string): string {
+function inNote(
+  text: string,
+  edit: (body: string, labelSet: LabelSet) => string,
+  labelSet: LabelSet = [],
+): string {
   const note = parseNote(text);
   if (note.readOnly !== null) {
     throw new MetadataEditError(note.readOnly, `The note is read-only (${note.readOnly}).`);
   }
   if (isCodeNote(note.metadata.known)) return text;
   const body = note.source.body;
-  const next = edit(body);
+  // The note's label set is the vault's plus its own local labels (FORMAT.md §6.2).
+  const next = edit(body, noteLabelSet(note.metadata.known, labelSet));
   return next === body ? text : text.slice(0, text.length - body.length) + next;
 }
 
@@ -307,7 +312,7 @@ export function addNoteLabel(text: string, name: string, labelSet: LabelSet): st
   if (isCodeNote(note.metadata.known)) return null;
   const nfc = (s: string) => s.normalize("NFC");
   const body = note.source.body;
-  const set = [...labelSet, name];
+  const set = [...noteLabelSet(note.metadata.known, labelSet), name];
   const before = findLabelMatches(body, set);
   if (before.some((m) => !m.resolved && nfc(m.name) === nfc(name))) return null;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
@@ -320,29 +325,29 @@ export function addNoteLabel(text: string, name: string, labelSet: LabelSet): st
   return ok ? next : null;
 }
 
-/** `toggleCheckbox` on a whole note text. Throws `MetadataEditError` for a read-only note. */
+/** `toggleCheckbox` on a whole note text; `labelSet` is the vault's, the note's local labels are added. Throws `MetadataEditError` for a read-only note. */
 export function toggleNoteCheckbox(
   text: string,
   index: number,
   at?: string | null,
   labelSet: LabelSet = [],
 ): string {
-  return inNote(text, (b) => toggleCheckbox(b, index, at, labelSet));
+  return inNote(text, (b, set) => toggleCheckbox(b, index, at, set), labelSet);
 }
 
-/** `resolveLabel` on a whole note text. Throws `MetadataEditError` for a read-only note. */
+/** `resolveLabel` on a whole note text; `labelSet` is the vault's, the note's local labels are added. Throws `MetadataEditError` for a read-only note. */
 export function resolveNoteLabel(
   text: string,
   labelSet: LabelSet,
   index: number,
   at?: string | null,
 ): string {
-  return inNote(text, (b) => resolveLabel(b, labelSet, index, at));
+  return inNote(text, (b, set) => resolveLabel(b, set, index, at), labelSet);
 }
 
-/** `unresolveLabel` on a whole note text. Throws `MetadataEditError` for a read-only note. */
+/** `unresolveLabel` on a whole note text; `labelSet` is the vault's, the note's local labels are added. Throws `MetadataEditError` for a read-only note. */
 export function unresolveNoteLabel(text: string, labelSet: LabelSet, index: number): string {
-  return inNote(text, (b) => unresolveLabel(b, labelSet, index));
+  return inNote(text, (b, set) => unresolveLabel(b, set, index), labelSet);
 }
 
 /** `renameLabel` on a whole note text. Throws `MetadataEditError` for a read-only note. */

@@ -119,11 +119,11 @@ test("a checkbox click and a table cell edit change only their own characters", 
 
 test("the View menu turns full mode on and off", async ({ page }) => {
   await page.getByRole("menuitem", { name: "View" }).click();
-  await page.getByRole("menuitemcheckbox", { name: /WYSIWYG view/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Rich text view/ }).click();
   await expect(page.getByTestId("mode-formatted")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".cm-full")).toHaveCount(0);
   await page.getByRole("menuitem", { name: "View" }).click();
-  await page.getByRole("menuitemcheckbox", { name: /WYSIWYG view/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Rich text view/ }).click();
   await expect(page.getByTestId("mode-full")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".cm-full")).toHaveCount(1);
 });

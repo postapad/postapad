@@ -174,6 +174,17 @@ function validateKnown(key: NoteKey, node: YamlNode): Validated {
       }
       return { ok: true, value: normalizeTopics(items) };
     }
+    case "labels": {
+      // Kept as written: entries that define no label stay in the list (§3.3, §6.2).
+      if (node.kind !== "seq") return INVALID;
+      const items: string[] = [];
+      for (const item of node.items) {
+        const s = str(item);
+        if (s === null) return INVALID;
+        items.push(s);
+      }
+      return { ok: true, value: items };
+    }
     case "code": {
       const v = resolveScalar(node);
       if (v?.type === "bool" || v?.type === "str") return { ok: true, value: v.value };

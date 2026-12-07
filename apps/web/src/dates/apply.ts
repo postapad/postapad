@@ -1,4 +1,5 @@
 // Writing a picked date: to a line of the open note (one undo step in the editor) or to the note's frontmatter.
+import { labelNamesInText } from "../labels/local";
 import { formatDateTime, parseNote } from "@postapad/core";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
@@ -54,7 +55,7 @@ export async function applyDate(target: PickerTarget, time: string | null): Prom
     target.pos,
     target.kind,
     time,
-    labelNames(getLabelDefs()),
+    labelNamesInText(ed.getLineView(), labelNames(getLabelDefs())),
   );
   if (!edit) return "nothing";
   ed.applyEdit(edit);

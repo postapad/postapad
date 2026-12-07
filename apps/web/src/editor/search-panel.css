@@ -1,0 +1,88 @@
+/* The find-and-replace panel (search-extension.ts) in the app's tokens: both UI styles, light and dark, high contrast. */
+.cm-editor .cm-panels {
+  background: var(--surface-raised);
+  color: var(--text);
+  border-color: var(--border);
+  font-family: var(--font-ui);
+}
+.cm-editor .cm-panels-top {
+  border-bottom: var(--border-w) solid var(--border);
+}
+.cm-editor .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 36px 8px 10px;
+  font-size: 0.875rem;
+}
+.cm-editor .cm-search br {
+  flex-basis: 100%;
+  height: 0;
+}
+.cm-editor .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+.cm-editor .cm-search input[type="checkbox"] {
+  accent-color: var(--accent-solid);
+}
+.cm-editor .cm-search .cm-textfield {
+  min-width: 9rem;
+  flex: 1 1 9rem;
+  max-width: 18rem;
+  padding: 4px 8px;
+  background: var(--surface);
+  color: var(--text);
+  border: var(--border-w) solid var(--border-control);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+.cm-editor .cm-search .cm-textfield:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+.cm-editor .cm-search .cm-button {
+  padding: 4px 10px;
+  background: var(--surface-2);
+  background-image: none;
+  color: var(--text);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+.cm-editor .cm-search .cm-button:hover {
+  background: var(--surface-3);
+}
+.cm-editor .cm-search .cm-button:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+.cm-editor .cm-search button[name="close"] {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font-size: 1.125rem;
+  line-height: 1;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.cm-editor .cm-search button[name="close"]:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.cm-editor .cm-searchMatch {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent-solid);
+}
+.cm-editor .cm-searchMatch.cm-searchMatch-selected {
+  background: var(--accent-soft-strong);
+}

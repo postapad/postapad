@@ -11,7 +11,7 @@ use super::date_marks::{
 };
 use super::edit::{TextChange, apply_changes};
 use super::inline::{build_runs, tokenize_run};
-use super::labels::find_label_matches;
+use super::labels::{find_label_matches, note_label_set};
 use super::scan::{LineKind, ScannedLine, scan_body};
 use super::stamps::{STAMP_MARK, stamps_in};
 use super::title::line_title_text;
@@ -456,7 +456,9 @@ pub fn set_note_line_date<S: AsRef<str>>(
         return Ok(text.to_string());
     }
     let body = note.source.body.as_str();
-    let next = set_line_date(body, line, kind, time, label_set);
+    // The note's label set: the vault's plus its own local labels (FORMAT.md 6.2).
+    let set = note_label_set(&note.metadata.known, label_set);
+    let next = set_line_date(body, line, kind, time, &set);
     if next == body {
         return Ok(text.to_string());
     }

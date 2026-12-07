@@ -5,6 +5,7 @@
 import { newAiSettings, normalizeAiSettings } from "../ai/config";
 import type { AiSettings } from "../ai/types";
 import { isUlid } from "../format/ulid";
+import { DEFAULT_LAYOUT, normalizeLayout, type Layout } from "../layout/layout";
 
 export const SETTINGS_KEY = "postapad:settings";
 /** Raw text that could not be parsed is copied here instead of being deleted (never delete user data). */
@@ -25,7 +26,7 @@ export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
 export const AI_PANEL_POSITIONS = ["bottom", "right", "window"] as const;
 /** The two places in the main window the AI panel can dock to (where it returns when its window closes). */
 export const AI_PANEL_DOCKS = ["bottom", "right"] as const;
-export const AI_PANEL_TABS = ["tasks", "chat"] as const;
+export const AI_PANEL_TABS = ["tasks", "chat", "ideas"] as const;
 /** Width of the AI panel in the right column (layout px). */
 export const AI_PANEL_WIDTH = { min: 280, max: 720, default: 380 } as const;
 export const NOTE_SORTS = ["modified", "created", "title", "due"] as const; // sidebar order (pinned notes always first)
@@ -38,6 +39,11 @@ export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const
  * (every marker hidden wherever the cursor is). All three show the same stored text.
  */
 export const EDITOR_MODES = ["markdown", "formatted", "full"] as const;
+/**
+ * Formatted view: width of one list nesting level, in em. 0 = the whitespace as typed (the default look). Display
+ * only: the note text keeps its spaces.
+ */
+export const LIST_INDENTS = [0, 1, 1.5, 2, 3] as const;
 
 export const LABEL_COLORS = ["red", "orange", "yellow", "green", "blue", "purple", "gray"] as const;
 export type LabelColor = (typeof LABEL_COLORS)[number];
@@ -63,6 +69,7 @@ export type CatArt = (typeof CAT_ARTS)[number];
 export type CatCoat = (typeof CAT_COATS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 export type EditorModeSetting = (typeof EDITOR_MODES)[number];
+export type ListIndent = (typeof LIST_INDENTS)[number];
 export type AiPanelPosition = (typeof AI_PANEL_POSITIONS)[number];
 export type AiPanelDock = (typeof AI_PANEL_DOCKS)[number];
 export type AiPanelTab = (typeof AI_PANEL_TABS)[number];
@@ -90,6 +97,8 @@ export interface Settings {
   aiPanelTab: AiPanelTab;
   /** Width of the AI panel in the right column, AI_PANEL_WIDTH.min..max. */
   aiPanelWidth: number;
+  /** Which panes sit in which slot or in a window of their own, on this device. */
+  layout: Layout;
   /** Show the cat companion (off by default). */
   cat: boolean;
   /** Size of the cat companion. */
@@ -102,6 +111,8 @@ export interface Settings {
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
   editorMode: EditorModeSetting;
+  /** Formatted view: em per list nesting level; 0 = the whitespace as typed. */
+  listIndent: ListIndent;
   /** Link preview cards (the link's own text and site name; nothing is fetched). Off by default (opt-in). */
   linkPreview: boolean;
   /** Click-to-load video players for allowlisted sites. Off by default (opt-in; loading one contacts that site). */
@@ -145,6 +156,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   aiPanelDock: "bottom",
   aiPanelTab: "tasks",
   aiPanelWidth: AI_PANEL_WIDTH.default,
+  layout: DEFAULT_LAYOUT,
   cat: false,
   catSize: "medium",
   catArt: "realistic",
@@ -152,6 +164,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   noteSort: "modified",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
+  listIndent: 0,
   linkPreview: false,
   embeds: false,
   revisionHistory: false,
@@ -262,6 +275,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
     aiPanelDock: oneOf(AI_PANEL_DOCKS, raw.aiPanelDock) ? raw.aiPanelDock : d.aiPanelDock,
     aiPanelTab: oneOf(AI_PANEL_TABS, raw.aiPanelTab) ? raw.aiPanelTab : d.aiPanelTab,
     aiPanelWidth: isNum(raw.aiPanelWidth) ? clampAiPanelWidth(raw.aiPanelWidth) : d.aiPanelWidth,
+    layout: normalizeLayout(raw.layout),
     cat: typeof raw.cat === "boolean" ? raw.cat : d.cat,
     catSize: oneOf(CAT_SIZES, raw.catSize) ? raw.catSize : d.catSize,
     catArt: oneOf(CAT_ARTS, raw.catArt) ? raw.catArt : d.catArt,
@@ -269,6 +283,10 @@ export function normalizeSettings(raw: RawSettings): Settings {
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
+    listIndent:
+      isNum(raw.listIndent) && (LIST_INDENTS as readonly number[]).includes(raw.listIndent)
+        ? (raw.listIndent as ListIndent)
+        : d.listIndent,
     linkPreview: typeof raw.linkPreview === "boolean" ? raw.linkPreview : d.linkPreview,
     embeds: typeof raw.embeds === "boolean" ? raw.embeds : d.embeds,
     revisionHistory:

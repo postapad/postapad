@@ -20,18 +20,22 @@ import {
 } from "@codemirror/view";
 import { isolateHistory, redo, undo } from "@codemirror/commands";
 import type { EditorAdapter, EditorMode, Selection } from "./adapter";
-import type { FormatEdit } from "./formatting";
+import { isLinkUrl, linkEdit, type FormatEdit } from "./formatting";
 import {
   baseExtensions,
   focusEffect,
+  labelDefsOf,
   labelsExtension,
   previewField,
+  previewOptionsExtension,
+  setPreviewOptionsEffect,
   refreshEffect,
   setLabelsEffect,
   type PreviewCtx,
 } from "./cm-extensions";
 import type { LabelStyle } from "./live-preview";
 import { labelResolveButton } from "../labels/resolve-button";
+import { pasteLabelsExtension } from "../labels/paste-extension";
 import { runLabelToggle } from "../labels/run";
 import { lockFilter, prefixReplace } from "./prefix-lock";
 import { hiddenPrefixField, setHiddenPrefix } from "./hidden-prefix";
@@ -145,6 +149,8 @@ export class CmEditor implements EditorAdapter {
   private codeLanguage: string | null = null;
   private readOnly = false;
   private labelDefs: readonly LabelStyle[] = [];
+  /** Formatted mode: width per list level in em, or null for the whitespace as typed. */
+  private listIndent: number | null = null;
   private destroyed = false;
   private suggestionHost: SuggestionHost | null = null;
   private readonly changeCbs = new Set<(v: string) => void>();
@@ -183,6 +189,8 @@ export class CmEditor implements EditorAdapter {
         true,
       );
     }
+    // An address pasted over a selection makes the selection a link (the same edit as Insert link).
+    on(this.view.dom, "paste", (e) => this.pasteLink(e), true);
     on(content, "compositionstart", () => {
       this.ctx.composing = true;
     });
@@ -193,10 +201,24 @@ export class CmEditor implements EditorAdapter {
     });
   }
 
+  private pasteLink(e: ClipboardEvent): void {
+    if (this.destroyed || this.readOnly || this.codeMode || this.ctx.composing) return;
+    if (this.view.composing || inTableCell(e.target) || inEmbed(e.target)) return;
+    const sel = this.view.state.selection;
+    if (sel.ranges.length !== 1 || sel.main.empty) return;
+    const url = (e.clipboardData?.getData("text/plain") ?? "").trim();
+    if (!isLinkUrl(url)) return;
+    const edit = linkEdit(this.getLineView(), this.getSelection(), url);
+    if (!edit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.applyEdit(edit);
+  }
+
   private modeExtensions(mode: EditorMode) {
     // Code mode draws no Markdown whatever the mode (code-mode.css reduces the syntax classes to plain text).
     if (this.codeMode) return [EditorView.editorAttributes.of({ class: "cm-code-mode" })];
-    const links = this.linkExtensions();
+    const links = this.linkExtensions(mode === "formatted" || mode === "full");
     if (mode === "formatted")
       return [
         this.preview,
@@ -234,10 +256,10 @@ export class CmEditor implements EditorAdapter {
   }
 
   /** Ctrl/Cmd+click opens a link and `[[` completes note titles, in every mode (a code note has neither). */
-  private linkExtensions() {
+  private linkExtensions(plainClick = false) {
     const { onOpenLink, isMac } = this.opts;
     return [
-      onOpenLink ? linkClicks(onOpenLink, isMac ?? (() => false)) : [],
+      onOpenLink ? linkClicks(onOpenLink, isMac ?? (() => false), plainClick) : [],
       this.complete?.extension ?? [],
     ];
   }
@@ -264,6 +286,8 @@ export class CmEditor implements EditorAdapter {
         codeNoteExtension({ code: this.codeMode, language: this.codeLanguage }),
         codeHighlight(this.ctx, () => this.lockTo),
         labelsExtension(this.labelDefs),
+        previewOptionsExtension({ listIndent: this.listIndent !== null }),
+        pasteLabelsExtension((state) => labelDefsOf(state).map((d) => d.name)), // with local labels
         dateChipExtension(() => this),
         suggestionExtension(
           this.ctx,
@@ -309,6 +333,21 @@ export class CmEditor implements EditorAdapter {
   setLabelDefs(defs: readonly LabelStyle[]): void {
     this.labelDefs = defs;
     if (!this.destroyed) this.view.dispatch({ effects: setLabelsEffect.of(defs) });
+  }
+
+  /**
+   * Formatted mode: draw each list nesting level `em` wide (null = the whitespace as typed). Display only; applied
+   * between IME compositions like every decoration change.
+   */
+  setListIndent(em: number | null): void {
+    if (this.destroyed || em === this.listIndent) return;
+    const was = this.listIndent;
+    this.listIndent = em;
+    // A CSSOM write (allowed under the strict CSP); the per-level classes multiply it.
+    if (em === null) this.view.dom.style.removeProperty("--md-list-indent");
+    else this.view.dom.style.setProperty("--md-list-indent", `${String(em)}em`);
+    if ((was === null) !== (em === null))
+      this.view.dispatch({ effects: setPreviewOptionsEffect.of({ listIndent: em !== null }) });
   }
 
   isLinkListOpen(): boolean {

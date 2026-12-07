@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use super::checkboxes::find_checkboxes;
-use super::labels::find_label_matches;
+use super::labels::{find_label_matches, note_label_set};
 use super::stamps::{STAMP_MARK, is_stamp_time};
 use crate::format::edit::{EditError, EditErrorReason};
 use crate::format::parse::parse_note;
@@ -379,7 +379,11 @@ pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
 
 /// Applies a body edit to a whole note text; the frontmatter and BOM are never touched. A code
 /// note has no checkboxes or labels (FORMAT.md 6), so it is returned unchanged.
-fn in_note(text: &str, mut edit: impl FnMut(&str) -> String) -> Result<String, EditError> {
+fn in_note<S: AsRef<str>>(
+    text: &str,
+    label_set: &[S],
+    mut edit: impl FnMut(&str, &[String]) -> String,
+) -> Result<String, EditError> {
     let note = parse_note(text);
     if let Some(r) = note.read_only {
         return Err(EditError::new(
@@ -391,14 +395,17 @@ fn in_note(text: &str, mut edit: impl FnMut(&str) -> String) -> Result<String, E
         return Ok(text.to_string());
     }
     let body = note.source.body.as_str();
-    let next = edit(body);
+    // The note's label set is the vault's plus its own local labels (FORMAT.md 6.2).
+    let set = note_label_set(&note.metadata.known, label_set);
+    let next = edit(body, &set);
     if next == body {
         return Ok(text.to_string());
     }
     Ok(format!("{}{}", &text[..text.len() - body.len()], next))
 }
 
-/// `toggle_checkbox` on a whole note text.
+/// `toggle_checkbox` on a whole note text; `label_set` is the vault's, the note's local labels
+/// are added.
 ///
 /// # Errors
 /// A read-only note.
@@ -408,10 +415,11 @@ pub fn toggle_note_checkbox<S: AsRef<str>>(
     at: Option<&str>,
     label_set: &[S],
 ) -> Result<String, EditError> {
-    in_note(text, |b| toggle_checkbox(b, index, at, label_set))
+    in_note(text, label_set, |b, set| toggle_checkbox(b, index, at, set))
 }
 
-/// `resolve_label` on a whole note text.
+/// `resolve_label` on a whole note text; `label_set` is the vault's, the note's local labels
+/// are added.
 ///
 /// # Errors
 /// A read-only note.
@@ -421,10 +429,11 @@ pub fn resolve_note_label<S: AsRef<str>>(
     index: usize,
     at: Option<&str>,
 ) -> Result<String, EditError> {
-    in_note(text, |b| resolve_label(b, label_set, index, at))
+    in_note(text, label_set, |b, set| resolve_label(b, set, index, at))
 }
 
-/// `unresolve_label` on a whole note text.
+/// `unresolve_label` on a whole note text; `label_set` is the vault's, the note's local labels
+/// are added.
 ///
 /// # Errors
 /// A read-only note.
@@ -433,7 +442,7 @@ pub fn unresolve_note_label<S: AsRef<str>>(
     label_set: &[S],
     index: usize,
 ) -> Result<String, EditError> {
-    in_note(text, |b| unresolve_label(b, label_set, index))
+    in_note(text, label_set, |b, set| unresolve_label(b, set, index))
 }
 
 /// `rename_label` on a whole note text.
@@ -442,7 +451,7 @@ pub fn unresolve_note_label<S: AsRef<str>>(
 /// A read-only note.
 pub fn rename_note_label(text: &str, from: &str, to: &str) -> Result<LabelRename, EditError> {
     let mut count = 0;
-    let next = in_note(text, |b| {
+    let next = in_note(text, &[] as &[&str], |b, _| {
         let r = rename_label(b, from, to);
         count = r.count;
         r.text

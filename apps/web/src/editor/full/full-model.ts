@@ -125,6 +125,13 @@ export function computeFullPreview(
           extra.push({ type: "hide", from: close.from, to: n.to });
           return true;
         }
+        case "URL": {
+          // A bare address (GFM autolink) is drawn as a link too; the URL of a link or image destination is not.
+          const parent = n.node.parent?.name;
+          if (parent !== "Link" && parent !== "Image" && parent !== "Autolink")
+            extra.push({ type: "mark", from: n.from, to: n.to, cls: "cm-md-link" });
+          return false;
+        }
         case "Autolink": {
           const marks = n.node.getChildren("LinkMark");
           if (marks.length === 2) {
@@ -225,7 +232,7 @@ export function computeFullPreview(
       if (at >= body) break;
       out.push({ type: "line", at, cls: META_LINE_CLASS });
     }
-  for (const s of computeLivePreview(text, [], tree, labels, links)) {
+  for (const s of computeLivePreview(text, [], tree, labels, links, { outsideLinks: false })) {
     if (!keep(s)) continue;
     // Replaced by this model: Formatted-mode line classes of collapsed lines, the rule's rendering.
     if (s.type === "line" && dropLines.has(s.at) && DROPPED_LINE.test(s.cls)) continue;

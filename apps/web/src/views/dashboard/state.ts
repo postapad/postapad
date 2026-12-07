@@ -10,9 +10,11 @@ import {
   type DashboardSortKey,
   type DashboardTab,
 } from "@postapad/core";
+import { subscribeLabels } from "../../labels/store";
 import { allEntries, getNotesState, subscribeNotes } from "../../notes/store";
 import type { NoteEntry } from "../../notes/model";
 import { countAllEdits, editsVisible } from "./edits";
+import { dashboardLabelsFolded } from "./labels";
 
 export interface DashState {
   tab: DashboardTab;
@@ -40,6 +42,12 @@ let editsMap: ReadonlyMap<string, number> | null = null;
 let counting: { done: number; total: number } | null = null;
 let countRun = 0;
 const listeners = new Set<() => void>();
+
+// A label added, renamed or removed changes which bracket names count, so rows are derived again.
+subscribeLabels(() => {
+  version++;
+  listeners.forEach((fn) => fn());
+});
 
 export const getDashState = (): DashState => state;
 export function subscribeDash(fn: () => void): () => void {
@@ -125,7 +133,11 @@ function derive(): Derived {
     edits = new Map();
     for (const e of notes) edits.set(e.id, editsMap?.get(e.id) ?? 0); // new notes since the count: 0 edits
   }
-  const res = dashboardRows(notes, state.filter, state.sort, { now, ...(edits ? { edits } : {}) });
+  const res = dashboardRows(notes, state.filter, state.sort, {
+    now,
+    labelsOf: dashboardLabelsFolded,
+    ...(edits ? { edits } : {}),
+  });
   const value = {
     rows: res.rows,
     pendingLabels: res.pendingLabels,

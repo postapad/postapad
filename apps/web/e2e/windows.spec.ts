@@ -82,6 +82,21 @@ test("the Window menu and the command open the selected note in a window", async
   await expect(w.getByTestId("note-window")).toHaveAttribute("data-state", "ready");
 });
 
+test("New note in a new window makes the note and shows it in a window", async ({ page }) => {
+  const rows = page.getByTestId("note-row");
+  const before = await rows.count();
+  await page.getByRole("menuitem", { name: "File" }).click();
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("menuitem", { name: "New note in a new window" }).click();
+  const w = await popup;
+  await expect(rows).toHaveCount(before + 1);
+  await expect(w.getByTestId("note-window")).toHaveAttribute("data-state", "ready");
+  const ids = await page.evaluate(() =>
+    (globalThis as unknown as { __postapadTest: Hook }).__postapadTest.ids(),
+  );
+  expect(new URL(w.url()).search.toUpperCase()).toContain(ids[ids.length - 1]!.toUpperCase());
+});
+
 test("every state of a note window has a drag bar with no-drag controls", async ({
   page,
   context,

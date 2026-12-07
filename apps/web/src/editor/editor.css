@@ -282,6 +282,43 @@
   min-width: 0.9em;
   color: var(--text-muted);
 }
+/* List indent option: the leading whitespace of a list item is hidden and the line is padded per nesting level. */
+.cm-formatted .cm-line.cm-md-li {
+  padding-left: calc(6px + var(--md-list-indent, 1.5em) * var(--md-li-level, 0));
+}
+.cm-formatted .cm-md-li-1 {
+  --md-li-level: 1;
+}
+.cm-formatted .cm-md-li-2 {
+  --md-li-level: 2;
+}
+.cm-formatted .cm-md-li-3 {
+  --md-li-level: 3;
+}
+.cm-formatted .cm-md-li-4 {
+  --md-li-level: 4;
+}
+.cm-formatted .cm-md-li-5 {
+  --md-li-level: 5;
+}
+.cm-formatted .cm-md-li-6 {
+  --md-li-level: 6;
+}
+.cm-formatted .cm-md-li-7 {
+  --md-li-level: 7;
+}
+.cm-formatted .cm-md-li-8 {
+  --md-li-level: 8;
+}
+.cm-formatted .cm-md-li-9 {
+  --md-li-level: 9;
+}
+/* Outside links drawn as links (markers hidden); a plain click opens them. */
+.cm-formatted .cm-md-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
 .cm-formatted .cm-md-olmark {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -327,6 +364,10 @@
 .cm-formatted .cm-md-label-raw {
   padding: 0;
   border-radius: 3px;
+}
+/* A label of this note only (frontmatter `labels`): same chip, dashed outline. */
+.cm-formatted .cm-md-label-local {
+  border-style: dashed;
 }
 .cm-formatted .cm-md-label-done {
   text-decoration: line-through;
@@ -582,7 +623,7 @@
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  justify-content: flex-end; /* a long path overflows on the left, so the last segment stays visible */
+  justify-content: flex-start;
   overflow: hidden;
   margin: 0;
   padding: 0;

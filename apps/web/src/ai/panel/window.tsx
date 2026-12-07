@@ -17,6 +17,7 @@ import { getPlatform } from "../../platform";
 import { startSettingsEffects } from "../../settings";
 import { showToast, ToastHost } from "../../shell/toast";
 import { onWindowsMessage, postWindows } from "../../windows/channel";
+import { holdPaneLock } from "../../windows/pane-host";
 import type { AiPanelActions } from "./actions";
 import { AiPanelBody, RunningCount } from "./view";
 import { ChatTab } from "../chat/ChatTab";
@@ -69,8 +70,8 @@ const tell = (call: ChatCall): void => {
 const chatActions: ChatActions = {
   view: (chatId) => tell({ call: "view", chatId }),
   newChat: () => tell({ call: "new-chat" }),
-  send: async (chatId, text) => {
-    const r = await ask({ call: "send", chatId, text });
+  send: async (chatId, text, web) => {
+    const r = await ask({ call: "send", chatId, text, ...(web ? { web: true } : {}) });
     return r?.kind === "send" ? r.result : { ok: false, reason: "failed" };
   },
   stop: (chatId) => tell({ call: "stop", chatId }),
@@ -235,7 +236,9 @@ function WindowTabs({
         badges={{
           tasks: jobs.filter((j) => !isJobFinished(j)).length,
           chat: chat.open?.answering ? 1 : 0,
+          ideas: 0,
         }}
+        hide={["ideas"]}
       />
       {tab === "chat" ? (
         <ChatTab state={chat} act={chatActions} disabled={!live} />
@@ -327,17 +330,6 @@ export function startAiPanelWindow(root: HTMLElement): void {
   });
   render(<AiPanelWindow />, root);
   reportBooted(getPlatform().desktop);
-  const locks = (navigator as { locks?: LockManager }).locks;
-  if (!locks) {
-    post({ kind: "hello" });
-    return;
-  }
   // Held until this page goes away: the main window follows it to know the window is open. Once it is ours, say hello.
-  void locks.request(
-    names().aiPanelLock,
-    () =>
-      new Promise<void>(() => {
-        post({ kind: "hello" });
-      }),
-  );
+  holdPaneLock(names().aiPanelLock, () => post({ kind: "hello" }));
 }

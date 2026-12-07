@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { subscribeRegistry, registryRevision } from "./registry";
 import { subscribeSettings } from "../settings";
 import { subscribeLang } from "../i18n";
+import { getPlatform } from "../platform";
 
 export function isMac(): boolean {
   const nav = globalThis.navigator as
@@ -15,10 +16,11 @@ export function isMac(): boolean {
 }
 
 /**
- * An installed app window rather than a browser tab. Only there does the browser leave Ctrl/Cmd+N (new window) to
- * the page, so a shortcut on it is offered only here.
+ * An installed app window (installed PWA or the desktop app) rather than a browser tab. Only there does the
+ * browser leave Ctrl/Cmd+N (new window) to the page, so a shortcut on it is offered only here.
  */
 export function isAppWindow(): boolean {
+  if (getPlatform().kind === "desktop") return true; // the desktop app has no browser chrome that keeps Ctrl+N
   const mm = globalThis.matchMedia;
   if (typeof mm !== "function") return false;
   return ["standalone", "window-controls-overlay"].some(

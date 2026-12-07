@@ -36,15 +36,16 @@ export function noteWindowBounds(
   features: string,
   fallback: { width: number; height: number } | null,
   workAreas: readonly Rect[],
+  min: { width: number; height: number } = { width: MIN_WIDTH, height: MIN_HEIGHT },
 ): { x?: number; y?: number; width: number; height: number } {
   const f = parseWindowFeatures(features);
   const biggest = workAreas.reduce(
     (m, a) => ({ w: Math.max(m.w, a.width), h: Math.max(m.h, a.height) }),
     { w: 4096, h: 4096 },
   );
-  const width = Math.min(Math.max(f.width ?? fallback?.width ?? MIN_WIDTH, MIN_WIDTH), biggest.w);
+  const width = Math.min(Math.max(f.width ?? fallback?.width ?? min.width, min.width), biggest.w);
   const height = Math.min(
-    Math.max(f.height ?? fallback?.height ?? MIN_HEIGHT, MIN_HEIGHT),
+    Math.max(f.height ?? fallback?.height ?? min.height, min.height),
     biggest.h,
   );
   if (f.x !== undefined && f.y !== undefined) {
@@ -69,6 +70,9 @@ export function symbolColorFor(background: string): string {
   const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   return luminance > 0.4 ? "#1b1d21" : "#f2f3f5";
 }
+
+/** The smallest a pane window (the group view) may be: narrower than a note window, which needs room for an editor. */
+export const PANE_WINDOW_MIN = { width: 240, height: 240 } as const;
 
 /** The window frame: on Windows the caption buttons float over the web menubar; elsewhere the native frame. */
 export function frameOptions(

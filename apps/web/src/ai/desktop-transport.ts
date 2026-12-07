@@ -5,10 +5,14 @@
 import { isAgyEnabled } from "./agy-state";
 import {
   AI_ERROR_KINDS,
+  AI_LIMITS,
   AI_NETWORK,
+  SHELL_API,
+  WEB_SEARCH_ORIGIN_SHELL_API,
   AiError,
   checkEndpoint,
   isAiAvailable,
+  webSearchOrigins,
   type AbortSignalLike,
   type AiErrorKind,
   type AiHttpRequest,
@@ -30,8 +34,12 @@ const toKind = (k: string): AiErrorKind =>
 let declaration: Promise<void> | null = null;
 let declaredOrigins: ReadonlySet<string> | null = null;
 
-/** Origins main may reach for this page: those of the usable HTTP providers while AI is available, else none. */
-export function desktopAiOrigins(ai: AiSettings): string[] {
+/**
+ * Origins main may reach for this page: those of the usable HTTP providers while AI is available, else none, plus the
+ * opt-in web search server. A shell before `WEB_SEARCH_ORIGIN_SHELL_API` admits one origin per provider only and
+ * refuses a longer list outright, so there the search server is left out when the providers already fill it.
+ */
+export function desktopAiOrigins(ai: AiSettings, shellApi: number = SHELL_API): string[] {
   if (!isAiAvailable(ai, "desktop", isAgyEnabled())) return [];
   const set = new Set<string>();
   for (const p of ai.providers) {
@@ -39,6 +47,8 @@ export function desktopAiOrigins(ai: AiSettings): string[] {
     const ep = checkEndpoint(p.baseUrl, "desktop");
     if (ep.ok) set.add(ep.origin);
   }
+  const roomForSearch = shellApi >= WEB_SEARCH_ORIGIN_SHELL_API || set.size < AI_LIMITS.providers;
+  if (roomForSearch) for (const o of webSearchOrigins(ai, "desktop")) set.add(o); // the opt-in web search server
   return [...set].sort();
 }
 
@@ -46,9 +56,13 @@ export function desktopAiOrigins(ai: AiSettings): string[] {
  * Call once at startup, before anything can make an AI request: tells main the origins this page may reach until it
  * loads again (none while AI is off). Later calls return the first declaration.
  */
-export function declareDesktopAiOrigins(ai: Ai, settings: AiSettings): Promise<void> {
+export function declareDesktopAiOrigins(
+  ai: Ai,
+  settings: AiSettings,
+  shellApi: number = SHELL_API,
+): Promise<void> {
   if (declaration) return declaration;
-  const origins = desktopAiOrigins(settings);
+  const origins = desktopAiOrigins(settings, shellApi);
   declaredOrigins = new Set(origins);
   declaration = ai.declare(origins).catch(() => undefined); // a refusal leaves main locked to nothing
   return declaration;

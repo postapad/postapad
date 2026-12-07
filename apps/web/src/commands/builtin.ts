@@ -39,7 +39,8 @@ export function registerBuiltinCommands(): void {
   registerCommand({
     id: "view.commandPalette",
     title: () => t("cmd.view.commandPalette", "Command palette"),
-    shortcut: "Mod+K",
+    // Mod+K stays the palette outside the editor; inside it Mod+K inserts a link (editor/keys.ts).
+    shortcut: ["Mod+Shift+P", "Mod+K"],
     run: () => setPaletteOpen(true),
   });
   registerCommand({

@@ -7,6 +7,16 @@
 //     selection is on its line.
 //   * "> text" lines render with a quote bar; fenced/indented code blocks get a code view (fences hidden unless
 //     the selection is inside the block); task items "- [ ]" become checkboxes.
+//   * Outside links ("[text](https://...)", "<https://...>", bare addresses) are drawn as links, their markers
+//     hidden, unless a selection touches them.
+//   * With the list indent option, a list item's leading whitespace is drawn as a fixed width per nesting level
+//     (display only: the spaces stay in the text).
+//   * Lenient nesting (display only, the text is never changed): CommonMark nests a list item only from its parent's
+//     content column on, so "1. a" followed by "  1. b" (2 spaces, not 3) makes b a sibling, and a deeper line
+//     "    1. c" becomes plain text of b's paragraph. Notes written that way still show what was meant: a list item
+//     line inside a list item's paragraph, indented past that item's marker column, is drawn as a list item, and
+//     nesting levels follow the indentation (an item is one level deeper than the nearest item above it with a
+//     smaller indent). Exported and saved text stays byte-exact; other Markdown renderers read it as CommonMark.
 //   * Empty selection list = editor not focused: everything renders.
 import type { Tree } from "@lezer/common";
 import { findLabelMatches, parseNote } from "@postapad/core";
@@ -73,6 +83,33 @@ const INLINE: Record<string, { cls: string; mark: string }> = {
 
 const isBlank = (c: string) => c === " " || c === "\t";
 
+/** Display options of the live preview (none of them changes the text). */
+export interface PreviewOptions {
+  /** Draw list nesting with a fixed width per level (cm-md-li-N line classes) instead of the typed whitespace. */
+  listIndent?: boolean;
+  /** Draw outside links (default on). Full mode draws its own (full/full-model.ts). */
+  outsideLinks?: boolean;
+}
+
+/** Deepest list level with its own indent class (deeper levels share it). */
+export const MAX_LIST_LEVEL = 9;
+/** An outside link drawn as a link: a plain click opens it (links/link-clicks.ts). */
+export const LINK_CLASS = "cm-md-link";
+
+const LIST_NODES = new Set(["BulletList", "OrderedList"]);
+
+/** A list item line: leading blanks, then the marker followed by a blank or the line end. */
+const ITEM_LINE = /^([ \t]*)([-*+]|\d{1,9}[.)])(?=[ \t]|$)/;
+/** A task box after a list marker: blanks, then "[ ]" or "[x]" followed by a blank or the line end. */
+const TASK_BOX = /^[ \t]+(\[[ xX]\])(?=[ \t]|$)/;
+
+/** Display column after `lead` (tab stops every 4 columns, as CommonMark counts them). */
+function columnOf(lead: string): number {
+  let c = 0;
+  for (const ch of lead) c = ch === "\t" ? c + 4 - (c % 4) : c + 1;
+  return c;
+}
+
 /**
  * Compute the live preview for `text` given the editor selections (empty list = not focused: render
  * everything). `tree` is the editor's parse of `text` when available; otherwise the text is parsed here.
@@ -83,8 +120,10 @@ export function computeLivePreview(
   tree: Tree = markdownParser.parse(text),
   labels: readonly LabelStyle[] = [],
   links?: LinkResolver,
+  opts: PreviewOptions = {},
 ): InlineSpec[] {
   const starts = lineStarts(text);
+  const outside = opts.outsideLinks !== false;
   const startOf = (l: number) => starts[l] ?? 0;
   const lineSpan = (from: number, to: number): [number, number] => [
     lineAt(starts, from),
@@ -105,10 +144,60 @@ export function computeLivePreview(
   const touched = (from: number, to: number) => selections.some((s) => touches(s, from, to));
 
   const out: InlineSpec[] = [];
+  const lineEndOf = (l: number) => (l + 1 < starts.length ? startOf(l + 1) - 1 : text.length);
+
+  // Visual nesting (lenient, see the header): marker columns of the open items of the current list block.
+  const itemCols: number[] = [];
+  const levelAt = (col: number): number => {
+    while (itemCols.length > 0 && (itemCols[itemCols.length - 1] ?? 0) >= col) itemCols.pop();
+    const level = itemCols.length;
+    itemCols.push(col);
+    return level;
+  };
+  /** Track an item's level and, with the list indent option, draw its indent per level. */
+  const itemIndent = (lineStart: number, markFrom: number): void => {
+    const lead = text.slice(lineStart, markFrom);
+    const level = levelAt(columnOf(lead));
+    // Only when the marker starts the line after blanks (not after a quote marker).
+    if (!opts.listIndent || !/^[ \t]*$/.test(lead)) return;
+    if (lead.length > 0) out.push({ type: "hide", from: lineStart, to: markFrom });
+    if (level > 0)
+      out.push({
+        type: "line",
+        at: lineStart,
+        cls: `cm-md-li cm-md-li-${String(Math.min(level, MAX_LIST_LEVEL))}`,
+      });
+  };
+  /** A list item line that CommonMark reads as paragraph text (lenient nesting): its marker drawn like a real one. */
+  const lenientItem = (lineStart: number, lineEnd: number, m: RegExpExecArray): void => {
+    const markFrom = lineStart + (m[1] ?? "").length;
+    const markTo = markFrom + (m[2] ?? "").length;
+    itemIndent(lineStart, markFrom);
+    const bullet = /^[-*+]$/.test(m[2] ?? "");
+    const box = TASK_BOX.exec(text.slice(markTo, lineEnd));
+    if (box) {
+      const boxTo = markTo + box[0].length;
+      const boxFrom = boxTo - 3;
+      const end = isBlank(text.charAt(boxTo)) ? boxTo + 1 : boxTo;
+      if (touched(markFrom, end)) return;
+      const checked = /x/i.test(box[1] ?? "");
+      if (!bullet) out.push({ type: "mark", from: markFrom, to: markTo, cls: "cm-md-olmark" });
+      out.push({ type: "task", from: bullet ? markFrom : boxFrom, to: end, checked });
+      if (checked && lineEnd > end)
+        out.push({ type: "mark", from: end, to: lineEnd, cls: "cm-md-task-done" });
+      return;
+    }
+    if (touched(markFrom, markTo + 1)) return;
+    if (bullet) out.push({ type: "bullet", from: markFrom, to: markTo });
+    else out.push({ type: "mark", from: markFrom, to: markTo, cls: "cm-md-olmark" });
+  };
   const quoteLines = new Set<number>();
   tree.iterate({
     enter(n) {
       const name = n.name;
+      // Any top-level block other than a list ends the visual nesting levels. A list right after a list continues
+      // them: "  - b" under "1. a" is a new list for CommonMark but still one level deeper on screen.
+      if (n.node.parent?.name === "Document" && !LIST_NODES.has(name)) itemCols.length = 0;
       const heading = /^(?:ATXHeading|SetextHeading)([1-6])$/.exec(name);
       if (heading) {
         const [a, b] = lineSpan(n.from, n.to);
@@ -147,6 +236,7 @@ export function computeLivePreview(
       }
       if (name === "ListMark") {
         const list = n.node.parent?.parent?.name;
+        itemIndent(startOf(lineAt(starts, n.from)), n.from);
         const next = n.node.nextSibling;
         const task = next?.name === "Task" ? next.getChild("TaskMarker") : null;
         if (next && task) {
@@ -167,6 +257,22 @@ export function computeLivePreview(
         if (list === "BulletList") out.push({ type: "bullet", from: n.from, to: n.to });
         else out.push({ type: "mark", from: n.from, to: n.to, cls: "cm-md-olmark" });
         return false;
+      }
+      if (name === "Paragraph") {
+        // Lenient nesting: list item lines that CommonMark folded into this item's paragraph (see the header).
+        const item = n.node.parent;
+        const mark = item?.name === "ListItem" ? item.getChild("ListMark") : null;
+        if (mark) {
+          const markCol = columnOf(text.slice(startOf(lineAt(starts, mark.from)), mark.from));
+          const [a, b] = lineSpan(n.from, n.to);
+          for (let l = a + 1; l <= b; l++) {
+            const ls = startOf(l);
+            const le = lineEndOf(l);
+            const m = ITEM_LINE.exec(text.slice(ls, le));
+            if (m && columnOf(m[1] ?? "") > markCol) lenientItem(ls, le, m);
+          }
+        }
+        return true;
       }
       if (name === "FencedCode" || name === "CodeBlock") {
         // Code view: every line gets the code background and keeps its text exactly as typed (no inline
@@ -226,6 +332,45 @@ export function computeLivePreview(
           out.push({ type: "line", at: startOf(l), cls: "cm-md-tableline" });
         return true;
       }
+      if (!outside && (name === "Link" || name === "Autolink" || name === "URL")) return true;
+      if (name === "Link") {
+        // "[text](url)": the text is drawn as a link, the brackets and the destination hidden. "[text]" alone (a
+        // label, a wiki link, "[not a link]") has no destination and stays as typed; so does an empty text, which
+        // would vanish. Children are visited: emphasis inside the text still renders.
+        const marks = n.node.getChildren("LinkMark");
+        const open = marks[0];
+        const close = marks[1];
+        if (!open || !close || marks.length < 3 || close.from <= open.to) return true;
+        if (touched(n.from, n.to)) return true;
+        out.push({ type: "hide", from: n.from, to: open.to });
+        out.push({ type: "mark", from: open.to, to: close.from, cls: LINK_CLASS });
+        out.push({ type: "hide", from: close.from, to: n.to });
+        return true;
+      }
+      if (name === "Autolink") {
+        // "<https://...>": the address drawn as a link, the angle brackets hidden.
+        const marks = n.node.getChildren("LinkMark");
+        const open = marks[0];
+        const close = marks[1];
+        if (marks.length === 2 && open && close && close.from > open.to && !touched(n.from, n.to)) {
+          out.push({ type: "hide", from: open.from, to: open.to });
+          out.push({ type: "mark", from: open.to, to: close.from, cls: LINK_CLASS });
+          out.push({ type: "hide", from: close.from, to: close.to });
+        }
+        return false;
+      }
+      if (name === "URL") {
+        // A bare address (GFM autolink). The URL inside a link's destination is hidden with it above.
+        const parent = n.node.parent?.name;
+        if (
+          parent !== "Link" &&
+          parent !== "Image" &&
+          parent !== "Autolink" &&
+          !touched(n.from, n.to)
+        )
+          out.push({ type: "mark", from: n.from, to: n.to, cls: LINK_CLASS });
+        return false;
+      }
       if (name === "HTMLBlock" || name === "CommentBlock") return false;
       return true;
     },
@@ -251,6 +396,8 @@ export function computeLivePreview(
 export interface LabelStyle {
   name: string;
   color: string;
+  /** A label of this note only (its frontmatter `labels` key, FORMAT.md 6.2): drawn with a dashed outline. */
+  local?: boolean;
 }
 
 /**
@@ -268,6 +415,7 @@ function pushLabels(
   const body = parseNote(text).source.body;
   const start = text.length - body.length;
   const color = new Map(labels.map((l) => [l.name, l.color]));
+  const local = new Set(labels.filter((l) => l.local).map((l) => l.name));
   for (const m of findLabelMatches(body, [...color.keys()])) {
     const from = start + m.from;
     const to = start + m.to;
@@ -278,7 +426,7 @@ function pushLabels(
     const ext = labelExtentOf(m);
     const selected = selections.some((s) => s.from === start + ext.from && s.to === start + ext.to);
     const raw = !selected && selections.some((s) => touches(s, aFrom, aTo));
-    const base = `cm-md-label cm-md-label-${color.get(m.name) ?? "gray"}${m.resolved ? " cm-md-label-done" : ""}`;
+    const base = `cm-md-label cm-md-label-${color.get(m.name) ?? "gray"}${local.has(m.name) ? " cm-md-label-local" : ""}${m.resolved ? " cm-md-label-done" : ""}`;
     if (raw) {
       out.push({ type: "mark", from, to, cls: `${base} cm-md-label-raw` });
     } else {

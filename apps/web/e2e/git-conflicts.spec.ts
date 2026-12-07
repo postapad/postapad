@@ -40,7 +40,7 @@ async function device(browser: Browser, baseURL: string, fake: FakeGitHub): Prom
 async function openPalette(page: Page): Promise<void> {
   await page.bringToFront();
   await expect(async () => {
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     await expect(page.getByRole("dialog").getByRole("combobox")).toBeVisible({ timeout: 2000 });
   }).toPass();
 }

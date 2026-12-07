@@ -15,7 +15,7 @@ test("a setting changed in the dialog persists across a reload and keeps unknown
     { k: KEY },
   );
   await page.goto("/");
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");

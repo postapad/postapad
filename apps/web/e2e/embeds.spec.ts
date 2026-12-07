@@ -84,7 +84,7 @@ test("defaults: no cards, no frames, frames blocked by CSP, no external request"
   await expect(page.getByTestId("link-strip")).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
   // The settings dialog with both switches off adds nothing either.
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-embeds")).not.toBeChecked();
@@ -181,7 +181,7 @@ test("turning embeds on needs a reload; turning them off removes players at once
 }) => {
   const external = await guardNetwork(page, context);
   await openNoteWithLinks(page);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
@@ -199,7 +199,7 @@ test("turning embeds on needs a reload; turning them off removes players at once
   await page.getByTestId("embed-load").click();
   await expect(page.getByTestId("embed-frame")).toHaveCount(1);
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await page.getByTestId("settings-dialog").getByLabel("Allow video embeds").uncheck();

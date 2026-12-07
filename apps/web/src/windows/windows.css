@@ -97,3 +97,43 @@
   box-shadow: none;
   animation: none;
 }
+
+/* A pane in its own window (the group view): the title bar above is the drag region, the pane fills the rest and its
+   tree scrolls inside. */
+.pane-window {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, Canvas);
+  color: var(--text, CanvasText);
+}
+.pane-window .win-title {
+  flex: 0 1 auto;
+}
+.pane-window .win-actions {
+  margin-left: auto;
+}
+.pane-window .win-status {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--border);
+}
+.pane-window-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-window-body .group-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-window-body .group-scroll {
+  flex: 1;
+  max-height: none;
+  min-height: 0;
+}

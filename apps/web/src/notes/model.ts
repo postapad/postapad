@@ -8,6 +8,8 @@ import {
   liveDateFacts,
   type DayContext,
   extractSearchFields,
+  labelCandidates,
+  noteLocalLabels,
   findLinks,
   matchesSearchFilters,
   noteColor,
@@ -61,8 +63,13 @@ export interface NoteEntry {
   topics: readonly string[];
   /** The topics as written in the note (trimmed, first spelling of each), parallel to `topics`. */
   topicLabels: readonly string[];
-  /** Folded `[label]` names in the body and whether it links an attachment; `null` until indexed. */
-  labels: readonly string[] | null;
+  /**
+   * Bracket names in the body that could be labels (NFC, not folded) and whether it links an attachment; `null`
+   * until indexed. Whether a name is a label depends on the defined set: use `definedLabelsOf`.
+   */
+  labelCandidates: readonly string[] | null;
+  /** The note's own local labels (frontmatter `labels`, FORMAT.md 6.2), NFC; labels in this note only. */
+  localLabels?: readonly string[];
   hasAttachment: boolean | null;
   /** Its own and its open lines' due and start dates for the `due:` / `start:` operators; `null` until indexed. */
   dates: readonly SearchDateFact[] | null;
@@ -110,7 +117,8 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
     archived: known.archived === true,
     topics: noteTopics(known).map(topicKey),
     topicLabels: noteTopics(known),
-    labels: null,
+    labelCandidates: null,
+    localLabels: noteLocalLabels(known),
     hasAttachment: null,
     dates: null,
     readOnly: sum.readOnly !== null,
@@ -139,7 +147,7 @@ export function indexText(
     entry: {
       ...entry,
       haystack: entry.titleKey + "\n" + normalizeForSearch(body),
-      labels: fields.labels,
+      labelCandidates: labelCandidates(md),
       hasAttachment: fields.hasAttachment,
       dates: extractSearchDates(text),
     },
@@ -178,7 +186,7 @@ export function noteDue(
   ctx: DayContext,
 ): NoteDue | null {
   let best: { key: string; due: NoteDue } | null = null;
-  for (const f of liveDateFacts(e.dates, names)) {
+  for (const f of liveDateFacts(e.dates, names, e.localLabels)) {
     if (f.kind !== "due" || f.state === "plain") continue;
     const day = dayOfTime(f.time, ctx.zone);
     if (day === null) continue;
@@ -199,7 +207,7 @@ export function countOverdue(
   let n = 0;
   for (const e of entries) {
     if (e.trashedAt !== null || e.dates === null) continue;
-    for (const f of liveDateFacts(e.dates, names))
+    for (const f of liveDateFacts(e.dates, names, e.localLabels))
       if (
         f.kind === "due" &&
         (f.state === "open" || (f.state === "note" && !e.archived)) &&
@@ -213,7 +221,7 @@ export function countOverdue(
 /** Sort key of the "by due date" order: notes with a due first (earliest), the rest after. */
 function dueKey(e: NoteEntry, names: ReadonlySet<string> | undefined): string | null {
   let best: string | null = null;
-  for (const f of liveDateFacts(e.dates, names)) {
+  for (const f of liveDateFacts(e.dates, names, e.localLabels)) {
     if (f.kind !== "due" || f.state === "plain") continue;
     const day = dayOfTime(f.time, undefined);
     if (day === null) continue;

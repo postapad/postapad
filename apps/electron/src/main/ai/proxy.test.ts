@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { AI_KEY_PLACEHOLDER, type AiProxyEvent } from "@postapad/core";
+import {
+  AI_KEY_PLACEHOLDER,
+  AI_LIMITS,
+  WEB_SEARCH_PROVIDER_ID,
+  type AiProxyEvent,
+} from "@postapad/core";
 import {
   buildHeaders,
   createAiProxy,
@@ -296,7 +301,7 @@ describe("origin declaration", () => {
       ["https://evil.example.net/v1"],
       ["http://evil.example.net"],
       ["HTTPS://API.EXAMPLE.COM"],
-      Array.from({ length: 21 }, (_v, i) => `https://h${String(i)}.example.com`),
+      Array.from({ length: 22 }, (_v, i) => `https://h${String(i)}.example.com`),
     ]) {
       proxy.forgetOwner(2);
       expect(proxy.declare(2, bad), JSON.stringify(bad)).toBe("invalid");
@@ -372,5 +377,58 @@ describe("streamed key redaction", () => {
     expect(chunks.map((e) => (e.ev as { text: string }).text).join("")).toBe(
       '{"t":"[key]"} risk-assessment-framework',
     );
+  });
+});
+
+describe("web search endpoint scope", () => {
+  const SEARCH = "https://search.example.org";
+  const get = (id: number, url: string) => ({
+    id,
+    providerId: WEB_SEARCH_PROVIDER_ID,
+    method: "GET" as const,
+    url,
+    headers: {},
+    body: null,
+  });
+
+  it("reaches only the configured search endpoint, with no key, and refuses other addresses", async () => {
+    const { proxy, events, fetchSpy } = rig(okFetch);
+    // One more origin than providers can be declared: the search server's.
+    const origins = Array.from(
+      { length: AI_LIMITS.providers },
+      (_, i) => `https://h${i}.example.net`,
+    );
+    expect(proxy.declare(7, [...origins.slice(1), ORIGIN, SEARCH])).toBe("ok");
+    expect(proxy.configure(7, WEB_SEARCH_PROVIDER_ID, SEARCH)).toBe("ok");
+    proxy.request(7, get(1, `${SEARCH}/search?q=a%20b&format=json`));
+    proxy.request(7, get(2, "https://evil.example.net/search?q=a"));
+    proxy.request(7, get(3, `${SEARCH}/../admin`));
+    await vi.waitFor(() => expect(events.filter((e) => e.owner === 7).length).toBeGreaterThan(2));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]![0]).toBe(`${SEARCH}/search?q=a%20b&format=json`);
+    const refused = events.filter((e) => e.owner === 7 && e.ev.t === "error");
+    expect(refused).toHaveLength(2);
+  });
+
+  it("keeps the extra declared origin for the search server: providers reach at most one origin each", () => {
+    const { proxy } = rig(okFetch);
+    const origins = Array.from(
+      { length: AI_LIMITS.providers + 1 },
+      (_, i) => `https://h${i}.example.net`,
+    );
+    expect(proxy.declare(42, origins)).toBe("ok");
+    for (let i = 0; i < AI_LIMITS.providers; i++)
+      expect(proxy.configure(42, `p${i}`, origins[i]!)).toBe("ok");
+    const extra = origins[AI_LIMITS.providers]!;
+    expect(proxy.configure(42, "one-too-many", extra)).toBe("not-admitted");
+    // A provider moved to the free origin is fine: it gives up its old one.
+    expect(proxy.configure(42, "p0", extra)).toBe("ok");
+    expect(proxy.configure(42, "p0", origins[0]!)).toBe("ok");
+    expect(proxy.configure(42, WEB_SEARCH_PROVIDER_ID, extra)).toBe("ok");
+  });
+
+  it("does not configure a search server the page did not declare at startup", () => {
+    const { proxy } = rig(okFetch);
+    expect(proxy.configure(1, WEB_SEARCH_PROVIDER_ID, SEARCH)).toBe("not-admitted");
   });
 });

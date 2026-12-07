@@ -23,7 +23,7 @@ const stored = (page: Page) =>
 const content = (page: Page) => page.locator(".editor-host .cm-content");
 const type = (page: Page, text: string) => page.keyboard.type(text, { delay: 30 });
 const runPalette = async (page: Page, query: string) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   const box = page.getByRole("dialog", { name: "Command palette" }).getByRole("combobox");
   await box.fill(query);
   await page.keyboard.press("Enter");

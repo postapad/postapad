@@ -84,7 +84,7 @@ test("AI off: connect-src is locked to the own origin and a session makes no ext
   const before = await page.getByTestId("note-row").count();
   await page.getByTestId("new-note").click();
   await expect(page.getByTestId("note-row")).toHaveCount(before + 1);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");

@@ -33,7 +33,7 @@ const state = (): ChatViewState => ({
     attachments: [{ noteId: "N", title: "T" }],
     answering: false,
   },
-  targets: [{ providerId: "p", name: "P", models: ["m"], exploreOk: true }],
+  targets: [{ providerId: "p", name: "P", models: ["m"], exploreOk: true, webMode: null }],
 });
 
 describe("chat calls", () => {

@@ -20,7 +20,7 @@ import {
   type DateMarkSpan,
 } from "./date-marks";
 import { buildRuns, tokenizeRun } from "./inline";
-import { findLabelMatches, type LabelSet } from "./labels";
+import { findLabelMatches, noteLabelSet, type LabelSet } from "./labels";
 import { scanBody, type ScannedLine } from "./scan";
 import { stampsIn, STAMP_MARK } from "./stamps";
 import { lineTitleText } from "./title";
@@ -316,6 +316,7 @@ export function setNoteLineDate(
   }
   if (isCodeNote(note.metadata.known)) return text;
   const body = note.source.body;
-  const next = setLineDate(body, line, kind, time, labelSet);
+  // The note's label set: the vault's plus its own local labels (FORMAT.md 6.2).
+  const next = setLineDate(body, line, kind, time, noteLabelSet(note.metadata.known, labelSet));
   return next === body ? text : text.slice(0, text.length - body.length) + next;
 }

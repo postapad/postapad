@@ -64,9 +64,9 @@ test("File > New note works from the menu and focuses the editor", async ({ page
   await asAppWindow(page);
   const before = (await titles(page)).length;
   await page.getByRole("menuitem", { name: "File" }).click();
-  await expect(page.getByRole("menuitem", { name: /New note/ })).toContainText("Ctrl+N");
+  await expect(page.getByTestId("cmd-file.newNote")).toContainText("Ctrl+N");
   await expect(page.getByRole("menuitem", { name: /^Save/ })).toContainText("Ctrl+S");
-  await page.getByRole("menuitem", { name: /New note/ }).click();
+  await page.getByTestId("cmd-file.newNote").click();
   await expect(page.getByTestId("note-row")).toHaveCount(before + 1);
   await expect(page.locator(".cm-content")).toBeFocused();
 });
@@ -75,8 +75,8 @@ test("in a browser tab, which keeps Ctrl+N for a new window, New note is Alt+N",
   page,
 }) => {
   await page.getByRole("menuitem", { name: "File" }).click();
-  await expect(page.getByRole("menuitem", { name: /New note/ })).toContainText("Alt+N");
-  await expect(page.getByRole("menuitem", { name: /New note/ })).not.toContainText("Ctrl+N");
+  await expect(page.getByTestId("cmd-file.newNote")).toContainText("Alt+N");
+  await expect(page.getByTestId("cmd-file.newNote")).not.toContainText("Ctrl+N");
   await expect(page.getByRole("menuitem", { name: /^Save/ })).toContainText("Ctrl+S");
   await page.keyboard.press("Escape");
   const before = (await titles(page)).length;
@@ -89,7 +89,7 @@ test("in a browser tab, which keeps Ctrl+N for a new window, New note is Alt+N",
 test("on a Mac in a browser tab, New note is Ctrl+Option+N", async ({ page }) => {
   await asMac(page);
   await page.getByRole("menuitem", { name: "File" }).click();
-  await expect(page.getByRole("menuitem", { name: /New note/ })).toContainText("Ctrl+Option+N");
+  await expect(page.getByTestId("cmd-file.newNote")).toContainText("Ctrl+Option+N");
   await page.keyboard.press("Escape");
   const before = (await titles(page)).length;
   await page.locator(".note-open").first().focus();

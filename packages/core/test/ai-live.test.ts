@@ -259,6 +259,44 @@ describe.skipIf(base === "")(`live ${kind} server`, () => {
       },
     );
 
+    it(
+      "compares the full and compact harness styles on the small vault (recorded, not a gate)",
+      { timeout: SLOW * 2 },
+      async () => {
+        const rate = async (style: "full" | "compact"): Promise<string> => {
+          let verified = 0;
+          let total = 0;
+          let answered = 0;
+          const runs = Number(process.env.POSTAPAD_AI_LIVE_RUNS ?? "5");
+          for (let i = 0; i < runs; i++) {
+            const p = provider();
+            try {
+              const r = await runVaultHarness({
+                provider: p,
+                model,
+                settings: { enabled: true, explore: true },
+                skill: { explore: true },
+                instructions: "Answer the user's question from their notes.",
+                question: "When do I fly to Lisbon, and how much is the hotel?",
+                reader: liveVault,
+                budgets: harnessBudgets({ kind: p.config.kind, inputChars: 24_000 }),
+                style,
+                signal: new AbortController().signal,
+              });
+              answered++;
+              total += r.citations.length;
+              verified += r.citations.filter((c) => c.status === "verified").length;
+            } catch (e) {
+              console.log(`[live] ${model} ${style} run ${i}: ${isAiError(e) ? e.kind : "error"}`);
+            }
+          }
+          return `answered ${answered}/${runs}, citations verified ${verified}/${total}`;
+        };
+        console.log(`[live] ${model} full: ${await rate("full")}`);
+        console.log(`[live] ${model} compact: ${await rate("compact")}`);
+      },
+    );
+
     it("keeps reasoning out of the text", { timeout: SLOW }, async () => {
       const result = await provider().chat(
         request(model, "What is 17 times 23? Think it through, then answer briefly.", 4096),

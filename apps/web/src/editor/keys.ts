@@ -13,6 +13,9 @@ export const FORMAT_SHORTCUTS: Readonly<Partial<Record<FormatKind, string>>> = {
   strike: "Mod+Shift+X",
   quote: "Mod+Shift+.",
   check: "Mod+Enter",
+  // Mod+K in the editor always inserts or edits a link (the editor's capture handler takes the key first). The
+  // command palette is Mod+Shift+P everywhere, and Mod+K outside the editor.
+  link: "Mod+K",
 };
 
 /** Spaces per indent level for Tab / Shift+Tab (0 would let Tab move focus). */

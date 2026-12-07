@@ -67,7 +67,7 @@ test("opens from the view bar and from the command palette, and closes with Esca
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("dashboard")).toHaveCount(0);
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("notes dashboard");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("dashboard")).toBeVisible();
@@ -235,7 +235,7 @@ test("IME guard: S, A and Delete do nothing while composing", async ({ page, bro
   if (browserName === "chromium") {
     // A real composition in the search box (CDP) never reaches the table's keys.
     const client = await page.context().newCDPSession(page);
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("Control+Shift+P");
     const search = page.getByRole("dialog").getByRole("combobox");
     await search.focus();
     await client.send("Input.imeSetComposition", {
@@ -318,4 +318,21 @@ test.describe("phone width", () => {
     await page.getByTestId("dash-bulk-pin").click();
     await expect(pinned(page)).toHaveCount(1);
   });
+});
+
+test("double-clicking anywhere on a row opens the note; single click and checkbox do not", async ({
+  page,
+}) => {
+  await start(page);
+  await seedThree(page);
+  await page.getByTestId("open-dashboard").click();
+  await expect(rows(page)).toHaveCount(3);
+
+  const row = rows(page).nth(1);
+  await row.locator(".dash-col-updated").click();
+  await row.getByTestId("dash-select").dblclick();
+  await expect(page.getByTestId("dashboard")).toBeVisible();
+
+  await row.locator(".dash-col-updated").dblclick();
+  await expect(page.getByTestId("dashboard")).toHaveCount(0);
 });

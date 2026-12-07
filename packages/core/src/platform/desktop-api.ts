@@ -6,7 +6,13 @@ import type { AiErrorKind } from "../ai/errors";
 export const DESKTOP_GLOBAL = "postapadDesktop";
 /** Increases whenever this interface gains or changes a member. The web app feature-detects by it. */
 // Optional members older shells lack (the web app feature-detects them): ai.agy.check and ai.agy.confirm.
-export const SHELL_API = 7;
+// From 8 the shell also opens pane windows (`?view=pane`) and admits one more AI origin, reserved for the opt-in web
+// search server; the web app checks `shellApi >= PANE_WINDOWS_SHELL_API` / `WEB_SEARCH_ORIGIN_SHELL_API` for them.
+export const SHELL_API = 8;
+/** First SHELL_API whose shell opens pane windows (`?view=pane`, the group view in its own window). */
+export const PANE_WINDOWS_SHELL_API = 8;
+/** First SHELL_API whose shell admits the web search server's origin on top of one origin per AI provider. */
+export const WEB_SEARCH_ORIGIN_SHELL_API = 8;
 /**
  * Lowest SHELL_API the web build needs; written to release.json `minShell`. A shell below it gets the plain web
  * bridge. Bump only when web code stops feature-detecting a member (a downloaded web layer may run on an older

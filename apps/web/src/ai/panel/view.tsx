@@ -8,7 +8,9 @@ import { Icon, type IconName } from "../../icons/Icon";
 import { isComposingKey } from "../../ime-key";
 import { SuggestionCard } from "../suggest/SuggestionCard";
 import type { AiPanelActions } from "./actions";
+import { ChainStages, chainTitle } from "./ChainStages";
 import { JobError, JobNotices, JobReasoning } from "./JobNotices";
+import { SentLayers } from "./SentLayers";
 
 const STATUS_LABEL: Record<AiJob["state"], () => string> = {
   queued: () => t("ai.status.queued", "Queued"),
@@ -20,6 +22,7 @@ const STATUS_LABEL: Record<AiJob["state"], () => string> = {
 
 /** The first line of the user's prompt, as the card title. */
 export function jobTitle(job: AiJob): string {
+  if (job.chain?.kind === "parent") return chainTitle(job);
   if (job.skillId === "chat-insert") return t("ai.chat.insertJob", "Insert from chat");
   const first = job.sent?.messages.find((m) => m.role === "user")?.content ?? "";
   const line = first.split("\n---\n")[0]!.replace(/\s+/g, " ").trim();
@@ -28,11 +31,13 @@ export function jobTitle(job: AiJob): string {
 
 function JobCard({
   job,
+  all,
   unseen,
   act,
   disabled,
 }: {
   job: AiJob;
+  all: readonly AiJob[];
   unseen: boolean;
   act: AiPanelActions;
   disabled: boolean;
@@ -56,9 +61,13 @@ function JobCard({
         </span>
         {unseen && <span class="ai-new">{t("ai.new", "New")}</span>}
       </div>
-      <div class="ai-card-meta">
-        {job.providerId} · {job.model}
-      </div>
+      {job.chain?.kind === "parent" ? (
+        <ChainStages job={job} all={all} />
+      ) : (
+        <div class="ai-card-meta">
+          {job.providerId} · {job.model}
+        </div>
+      )}
       <JobError job={job} act={act} />
       <JobNotices job={job} act={act} />
       {!parsed && (job.text !== "" || job.state === "running") && (
@@ -84,6 +93,7 @@ function JobCard({
         {job.sent && (
           <details class="ai-details" data-testid="ai-job-sent">
             <summary>{t("ai.sent", "What was sent")}</summary>
+            <SentLayers layers={job.sent.layers} />
             <pre class="ai-sent" data-testid="ai-job-sent-body">
               {JSON.stringify(job.sent, null, 2)}
             </pre>
@@ -112,7 +122,7 @@ function JobCard({
                 {t("ai.runWithoutExplore", "Run without exploring")}
               </button>
             )}
-          {(job.state === "error" || job.state === "cancelled") && (
+          {(job.state === "error" || job.state === "cancelled") && !job.chain && (
             <button
               type="button"
               class="btn btn--sm"
@@ -161,9 +171,18 @@ export function AiPanelBody({
         </p>
       ) : (
         <ul class="ai-list" data-testid="ai-list">
-          {jobs.map((j) => (
-            <JobCard key={j.id} job={j} unseen={unseen.has(j.id)} act={act} disabled={disabled} />
-          ))}
+          {jobs
+            .filter((j) => j.chain?.kind !== "stage")
+            .map((j) => (
+              <JobCard
+                key={j.id}
+                job={j}
+                all={jobs}
+                unseen={unseen.has(j.id)}
+                act={act}
+                disabled={disabled}
+              />
+            ))}
         </ul>
       )}
     </div>
@@ -172,7 +191,7 @@ export function AiPanelBody({
 
 /** "3 running", or nothing. */
 export function RunningCount({ jobs }: { jobs: readonly AiJob[] }) {
-  const running = jobs.filter((j) => !isJobFinished(j)).length;
+  const running = jobs.filter((j) => !isJobFinished(j) && j.chain?.kind !== "stage").length;
   return (
     <span class="ai-count" data-testid="ai-running-count">
       {running > 0 ? t("ai.panel.running", "{n} running", { n: running }) : ""}

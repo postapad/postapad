@@ -22,6 +22,7 @@ vi.mock("../gate", () => ({ aiSettings: () => ({ explore: false, providers: [] }
 vi.mock("./store", () => ({
   getSkillRegistry: () => ({ getSkill: () => ({ skill: { prompt: "p", explore: false } }) }),
 }));
+vi.mock("../../labels/store", () => ({ getLabelDefs: () => [] }));
 vi.mock("../../notes/store", () => ({
   allEntries: () => [],
   getEntry: () => undefined,

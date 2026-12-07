@@ -2,6 +2,7 @@
 // ("override"); any other valid id is a user skill. "Reset" moves the override to the store's trash, never deletes
 // Pure: the files live behind a `SkillStore` the app provides.
 import { isAiId } from "./config";
+import { chainProblems, type ChainProblem } from "./skill-chain";
 import { parseSkillFile, serializeSkillFile } from "./skill-file";
 import type { AiSkillDef } from "./types";
 
@@ -39,6 +40,8 @@ export interface SkillRegistry {
   load(): Promise<void>;
   listSkills(): readonly SkillEntry[];
   getSkill(id: string): SkillEntry | undefined;
+  /** Chains that cannot run (unknown stage, cycle, too many stages, ...), by the id of the skill that starts them. */
+  chainProblems(): ReadonlyMap<string, ChainProblem>;
   /** Ids of stored files that could not be read (kept untouched). */
   invalidFiles(): readonly string[];
   /** Saves `def` as an override (built-in id) or user skill. Saving a copy identical to its built-in resets instead. */
@@ -57,6 +60,10 @@ export const sameSkill = (a: AiSkillDef, b: AiSkillDef): boolean =>
   a.input === b.input &&
   a.output === b.output &&
   a.explore === b.explore &&
+  a.role === b.role &&
+  a.retry === b.retry &&
+  a.then.length === b.then.length &&
+  a.then.every((id, i) => id === b.then[i]) &&
   a.prompt === b.prompt;
 
 /** True for fields whose value differs from the built-in. */
@@ -93,6 +100,7 @@ export function createSkillRegistry(
     builtin: skill,
   }));
   let invalid: string[] = [];
+  let problems = new Map<string, ChainProblem>();
   const listeners = new Set<() => void>();
   const emit = (): void => listeners.forEach((fn) => fn());
 
@@ -120,6 +128,7 @@ export function createSkillRegistry(
       return a.skill.id < b.skill.id ? -1 : 1;
     });
     invalid = bad;
+    problems = chainProblems(entries.map((e) => e.skill));
     emit();
   };
 
@@ -127,6 +136,7 @@ export function createSkillRegistry(
     load,
     listSkills: () => entries,
     getSkill: (id) => entries.find((e) => e.skill.id === id),
+    chainProblems: () => problems,
     invalidFiles: () => invalid,
     async saveOverride(def) {
       if (!isAiId(def.id)) throw new Error("bad skill id");

@@ -9,6 +9,7 @@ import type {
   AiProviderKind,
   AiSettings,
 } from "./types";
+import { isEmptyHarness, normalizeHarnessSettings } from "./harness-settings";
 
 export type AiParamKey = keyof AiModelParams;
 export type AiParamType = "float" | "int" | "bool" | "stop" | "duration" | "think" | "effort";
@@ -329,7 +330,7 @@ export function normalizeModelParams(raw: unknown, kind: AiProviderKind): AiMode
 export const isEmptyParams = (p: AiModelParams): boolean => Object.keys(p).length === 0;
 
 /**
- * Profiles kept: valid shape, an existing provider, params cleaned for that provider's kind, no empty profiles, one
+ * Profiles kept: valid shape, an existing provider, params cleaned for that provider's kind and harness settings normalized, no profile with neither, one
  * profile per provider + model (the first wins). `model: null` is the provider-wide fallback.
  */
 export function normalizeProfiles(
@@ -357,9 +358,15 @@ export function normalizeProfiles(
     const key = `${x.provider}\u0000${model ?? ""}`;
     if (seen.has(key)) continue;
     const params = normalizeModelParams(x.params, kind);
-    if (isEmptyParams(params)) continue;
+    const harness = normalizeHarnessSettings(x.harness);
+    if (isEmptyParams(params) && isEmptyHarness(harness)) continue;
     seen.add(key);
-    out.push({ provider: x.provider, model, params });
+    out.push({
+      provider: x.provider,
+      model,
+      params,
+      ...(isEmptyHarness(harness) ? {} : { harness }),
+    });
   }
   return out;
 }
@@ -406,9 +413,15 @@ export function withModelParams<T extends Pick<AiSettings, "profiles" | "provide
   if (!provider) return ai;
   const clean = normalizeModelParams(params, provider.kind);
   const rest = ai.profiles.filter((p) => !(p.provider === providerId && p.model === model));
-  if (isEmptyParams(clean)) return { ...ai, profiles: rest };
   const idx = ai.profiles.findIndex((p) => p.provider === providerId && p.model === model);
-  const next = { provider: providerId, model, params: clean };
+  const harness = idx < 0 ? undefined : ai.profiles[idx]?.harness;
+  if (isEmptyParams(clean) && isEmptyHarness(harness)) return { ...ai, profiles: rest };
+  const next = {
+    provider: providerId,
+    model,
+    params: clean,
+    ...(harness && !isEmptyHarness(harness) ? { harness } : {}),
+  };
   const profiles = [...rest];
   profiles.splice(idx < 0 ? profiles.length : idx, 0, next);
   return { ...ai, profiles };

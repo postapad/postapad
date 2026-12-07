@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { CHANNEL_KINDS, CHANNELS, MIN_SHELL, SHELL_API } from "./desktop-api";
+import {
+  CHANNEL_KINDS,
+  CHANNELS,
+  MIN_SHELL,
+  PANE_WINDOWS_SHELL_API,
+  SHELL_API,
+  WEB_SEARCH_ORIGIN_SHELL_API,
+} from "./desktop-api";
 
 type Key = keyof typeof CHANNELS;
 
 describe("desktop API contract", () => {
-  it("is at SHELL_API 7 (optional dialogs, ai and github groups, agy check/confirm, github getBlobs), and the web build needs at least MIN_SHELL 4", () => {
-    expect(SHELL_API).toBe(7);
+  it("is at SHELL_API 8 (optional dialogs, ai and github groups, agy check/confirm, github getBlobs, pane windows, web search origin), and the web build needs at least MIN_SHELL 4", () => {
+    expect(SHELL_API).toBe(8);
     expect(MIN_SHELL).toBe(4);
     expect(MIN_SHELL).toBeLessThanOrEqual(SHELL_API);
+    // Features an older shell lacks are gated in the web app, never by raising MIN_SHELL.
+    expect(PANE_WINDOWS_SHELL_API).toBe(8);
+    expect(WEB_SEARCH_ORIGIN_SHELL_API).toBe(8);
+    expect(PANE_WINDOWS_SHELL_API).toBeGreaterThan(MIN_SHELL);
   });
 
   it("gives every channel a kind, and no kind without a channel", () => {

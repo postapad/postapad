@@ -50,6 +50,15 @@ import {
   type Draft,
   type FieldTexts,
 } from "./logic";
+import {
+  applyHarnessDrafts,
+  harnessDraftChanged,
+  HARNESS_INSTRUCTION_LIMIT,
+  HARNESS_NUMBER_FIELDS,
+  storedHarnessTexts,
+  type HarnessDraft,
+  type HarnessTexts,
+} from "./harness-draft";
 import { closeAiParams, useAiParams, type AiParamsTarget } from "./state";
 import "./params.css";
 
@@ -124,6 +133,7 @@ function Body({ target, closeRef }: { target: AiParamsTarget; closeRef: { curren
     target.provider === null ? "providers" : target.model !== undefined ? "params" : "models",
   );
   const [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map());
+  const [hDrafts, setHDrafts] = useState<ReadonlyMap<string, HarnessDraft>>(new Map());
   const [typed, setTyped] = useState<Readonly<Record<string, string[]>>>({});
   const [lists, setLists] = useState<Readonly<Record<string, ListState>>>({});
   const [details, setDetails] = useState<Readonly<Record<string, DetailState>>>({});
@@ -242,7 +252,19 @@ function Body({ target, closeRef }: { target: AiParamsTarget; closeRef: { curren
   };
   const setText = (k: keyof FieldTexts, v: string): void => setTexts({ ...texts, [k]: v });
 
-  const dirty = (): boolean => [...drafts.values()].some((d) => draftChanged(getSettings().ai, d));
+  const hTexts: HarnessTexts = hDrafts.get(key)?.texts ?? storedHarnessTexts(ai, providerId, model);
+  const setHTexts = (next: HarnessTexts): void => {
+    setSaveError(false);
+    setConfirm(false);
+    setHDrafts((m) => {
+      const out = new Map(m);
+      out.set(key, { provider: providerId, model, texts: next });
+      return out;
+    });
+  };
+  const dirty = (): boolean =>
+    [...drafts.values()].some((d) => draftChanged(getSettings().ai, d)) ||
+    [...hDrafts.values()].some((d) => harnessDraftChanged(getSettings().ai, d));
   closeRef.current = (): void => {
     if (dirty() && !confirm) setConfirm(true);
     else closeAiParams();
@@ -258,7 +280,7 @@ function Body({ target, closeRef }: { target: AiParamsTarget; closeRef: { curren
       setSaveError(true);
       return;
     }
-    setSettings({ ai: res.ai });
+    setSettings({ ai: applyHarnessDrafts(res.ai, hDrafts.values()) });
     closeAiParams();
   };
 
@@ -514,6 +536,12 @@ function Body({ target, closeRef }: { target: AiParamsTarget; closeRef: { curren
                       : t("ai.params.resetModel", "Reset this model")}
                   </button>
                 </div>
+                <InstructionsSection
+                  texts={hTexts}
+                  onChange={setHTexts}
+                  all={model === null}
+                  providerName={provider.name}
+                />
               </>
             )}
           </section>
@@ -571,6 +599,110 @@ function Body({ target, closeRef }: { target: AiParamsTarget; closeRef: { curren
         )}
       </footer>
     </div>
+  );
+}
+
+/** How the model is prompted: the built-in prompt style, its own instructions, tools, and a few budgets. */
+function InstructionsSection({
+  texts,
+  onChange,
+  all,
+  providerName,
+}: {
+  texts: HarnessTexts;
+  onChange: (next: HarnessTexts) => void;
+  all: boolean;
+  providerName: string;
+}) {
+  const set = (k: keyof HarnessTexts, v: string): void => onChange({ ...texts, [k]: v });
+  const labels: Record<(typeof HARNESS_NUMBER_FIELDS)[number], string> = {
+    maxTurns: t("ai.harness.maxTurns", "Most rounds of reading notes"),
+    maxToolCalls: t("ai.harness.maxToolCalls", "Most note lookups in one answer"),
+    maxReadChars: t("ai.harness.maxReadChars", "Most characters of notes to read"),
+  };
+  const dflt = t("ai.harness.default", "Default");
+  return (
+    <section class="ai-params-instructions" data-testid="ai-harness">
+      <h4 class="ai-params-group">{t("ai.harness.title", "Instructions")}</h4>
+      <p class="settings-note">
+        {all
+          ? t(
+              "ai.harness.noteAll",
+              "How every model on {name} is prompted, unless it has its own settings.",
+              { name: providerName },
+            )
+          : t(
+              "ai.harness.note",
+              "Tune how this model is prompted. Short models do better with the short style and a few clear rules of your own.",
+            )}
+      </p>
+      <label class="ai-param">
+        <span class="ai-param-label">{t("ai.harness.style", "Built-in prompt style")}</span>
+        <select
+          data-testid="ai-harness-style"
+          value={texts.style ?? ""}
+          onChange={(e) => set("style", e.currentTarget.value)}
+        >
+          <option value="">{dflt}</option>
+          <option value="auto">{t("ai.harness.style.auto", "Automatic")}</option>
+          <option value="full">{t("ai.harness.style.full", "Full")}</option>
+          <option value="compact">{t("ai.harness.style.compact", "Short")}</option>
+        </select>
+      </label>
+      <label class="ai-param">
+        <span class="ai-param-label">
+          {t("ai.harness.instructions", "Your instructions for this model")}
+        </span>
+        <textarea
+          class="ai-harness-text"
+          rows={5}
+          maxLength={HARNESS_INSTRUCTION_LIMIT}
+          data-testid="ai-harness-instructions"
+          placeholder={t(
+            "ai.harness.instructions.placeholder",
+            "Added at the end of every request to this model.",
+          )}
+          value={texts.instructions ?? ""}
+          onInput={(e) => set("instructions", e.currentTarget.value)}
+        />
+      </label>
+      <label class="ai-param">
+        <span class="ai-param-label">{t("ai.harness.tools", "Look through other notes")}</span>
+        <select
+          data-testid="ai-harness-tools"
+          value={texts.tools ?? ""}
+          onChange={(e) => set("tools", e.currentTarget.value)}
+        >
+          <option value="">{dflt}</option>
+          <option value="auto">{t("ai.harness.tools.auto", "Allowed")}</option>
+          <option value="off">{t("ai.harness.tools.off", "Never")}</option>
+        </select>
+      </label>
+      {HARNESS_NUMBER_FIELDS.map((k) => (
+        <label class="ai-param" key={k}>
+          <span class="ai-param-label">{labels[k]}</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            data-testid={`ai-harness-${k}`}
+            placeholder={dflt}
+            value={texts[k] ?? ""}
+            onInput={(e) => set(k, e.currentTarget.value)}
+          />
+        </label>
+      ))}
+      <div class="ai-params-reset-row">
+        <button
+          type="button"
+          class="btn btn--sm"
+          data-testid="ai-harness-reset"
+          disabled={Object.keys(texts).length === 0}
+          onClick={() => onChange({})}
+        >
+          {t("ai.harness.reset", "Reset instructions")}
+        </button>
+      </div>
+    </section>
   );
 }
 

@@ -3,6 +3,8 @@
 // queued job of a provider once its previous job ended.
 import {
   AiError,
+  type AiChainStageInfo,
+  type ChainEnd,
   isAiError,
   isJobFinished,
   pruneFinished,
@@ -34,6 +36,10 @@ export interface JobHarness {
   instructions: string;
   /** The first user message of the exploring run. */
   question: string;
+  /** The run may search the web through the app's endpoint tool (native search rides on the request). */
+  web?: "endpoint";
+  /** Do not give the model the vault tools (only the notes the caller chose are sent): a web-only run. */
+  noVault?: boolean;
 }
 
 export interface NewJob {
@@ -52,6 +58,29 @@ export interface NewJob {
   /** Shown on the card from the start (e.g. only part of the text was sent). */
   notices?: AiJobNotice[];
   part?: { group: string; index: number; count: number };
+  /** Set by a chain run for each stage job (see `startChain`). */
+  chain?: { parentId: string; stage: number; attempt: number };
+}
+
+/** What a chain run gets to start its stages. */
+export interface ChainControl {
+  /** Aborted when the chain is cancelled (by the parent card or by cancelling a stage). */
+  signal: AbortSignal;
+  /**
+   * Queues one stage job through the normal queue and resolves when it finished (done, failed or cancelled). The
+   * caller starts the next stage only after this resolved: stages never overlap.
+   */
+  stage(job: NewJob, meta: { stage: number; attempt: number }): Promise<AiJob>;
+}
+
+export interface NewChain {
+  /** The skill that started the chain. */
+  skillId: string;
+  noteId: string | null;
+  stages: AiChainStageInfo[];
+  /** Turns the final text into the one suggestion (applied only on accept). Throwing fails the run. */
+  toSuggestion?: (text: string) => AiSuggestionDraft | null;
+  run(ctl: ChainControl): Promise<ChainEnd>;
 }
 
 export interface NewProposal {
@@ -72,6 +101,12 @@ export interface JobStore {
   getJobs(): readonly AiJob[];
   subscribe(fn: () => void): () => void;
   enqueue(job: NewJob): AiJob;
+  /**
+   * Starts a chain run: a parent job (no request, holds no provider slot) whose stages are queued one at a time as
+   * child jobs by `n.run`. Only the final output becomes the parent's suggestion; cancelling stops the running child
+   * and the parent and leaves no suggestion.
+   */
+  startChain(n: NewChain): AiJob;
   /**
    * Adds a finished job that carries a ready suggestion (nothing runs): the way chat text reaches a note, through the
    * same inline preview, accept (one undo step) and reject as an AI answer. Nothing is applied until the user accepts.
@@ -151,6 +186,7 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
   const parsers = new Map<string, AiSuggestionParser>();
   const harnesses = new Map<string, JobHarness>();
   const running = new Set<Promise<void>>();
+  const chains = new Map<string, AbortController>();
   const subs = listeners();
 
   const update = (id: string, patch: Partial<AiJob>): void => {
@@ -158,6 +194,20 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
     subs.emit();
   };
   const find = (id: string): AiJob | undefined => jobs.find((j) => j.id === id);
+
+  /** Resolves with the job once it finished (or with undefined when it was removed). */
+  const settled = (id: string): Promise<AiJob | undefined> =>
+    new Promise((resolve) => {
+      let off: () => void = () => undefined;
+      const check = (): void => {
+        const j = find(id);
+        if (j && !isJobFinished(j)) return;
+        off();
+        resolve(j);
+      };
+      off = subs.add(check);
+      check();
+    });
 
   function start(id: string): void {
     const job = find(id);
@@ -226,6 +276,11 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
   function cancel(id: string): void {
     const job = find(id);
     if (!job) return;
+    if (job.chain?.kind === "parent") {
+      chains.get(id)?.abort(); // the run cancels its running or queued stage and ends the parent
+      return;
+    }
+    if (job.chain?.kind === "stage") chains.get(job.chain.parentId)?.abort();
     if (job.state === "queued") {
       update(id, { state: "cancelled" });
       pump();
@@ -238,7 +293,7 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
     for (const id of selectRunnable(jobs)) start(id);
   }
 
-  return {
+  const store: JobStore = {
     getJobs: () => jobs,
     subscribe: (fn) => subs.add(fn),
     enqueue(n) {
@@ -260,7 +315,8 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
         decision: null,
         ...(n.notices ? { notices: n.notices } : {}),
         ...(n.part ? { part: n.part } : {}),
-        ...(!n.toSuggestion && !n.harness ? { continuable: true } : {}),
+        ...(n.chain ? { chain: { kind: "stage" as const, ...n.chain } } : {}),
+        ...(!n.toSuggestion && !n.chain && !n.harness ? { continuable: true } : {}),
       };
       if (n.toSuggestion) parsers.set(job.id, n.toSuggestion);
       if (n.harness) harnesses.set(job.id, n.harness);
@@ -268,6 +324,94 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
       subs.emit();
       pump();
       return find(job.id) ?? job;
+    },
+    startChain(n) {
+      if (!opts.available()) throw new AiError("config", "AI is not available.");
+      seq += 1;
+      const id = `job-${seq}`;
+      const ctrl = new AbortController();
+      chains.set(id, ctrl);
+      jobs = [
+        ...jobs,
+        {
+          id,
+          seq,
+          skillId: n.skillId,
+          providerId: "",
+          model: "",
+          noteId: n.noteId,
+          state: "running",
+          text: "",
+          thinking: "",
+          sent: null,
+          error: null,
+          suggestion: null,
+          decision: null,
+          chain: { kind: "parent", stages: n.stages, children: [] },
+        },
+      ];
+      subs.emit();
+      const ctl: ChainControl = {
+        signal: ctrl.signal,
+        async stage(job, meta) {
+          // A stage is a normal job (one running per provider); it starts only after the previous one finished.
+          const parent = find(id);
+          const cancelled = (j: AiJob | undefined): AiJob =>
+            j ?? ({ state: "cancelled" } as unknown as AiJob);
+          if (ctrl.signal.aborted || !parent) return cancelled(undefined);
+          const child = store.enqueue({ ...job, chain: { parentId: id, ...meta } });
+          const kids = parent.chain?.kind === "parent" ? parent.chain.children : [];
+          if (parent.chain?.kind === "parent")
+            update(id, {
+              chain: { ...parent.chain, children: [...kids, { jobId: child.id, ...meta }] },
+            });
+          const onAbort = (): void => cancel(child.id);
+          ctrl.signal.addEventListener("abort", onAbort, { once: true });
+          try {
+            return cancelled(await settled(child.id));
+          } finally {
+            ctrl.signal.removeEventListener("abort", onAbort);
+          }
+        },
+      };
+      const p = (async () => {
+        try {
+          const end = await n.run(ctl);
+          const cur = find(id);
+          if (!cur) return;
+          if (ctrl.signal.aborted || end.kind === "cancelled") update(id, { state: "cancelled" });
+          else if (end.kind === "error")
+            update(id, { state: "error", error: { kind: "bad-response", message: end.message } });
+          else if (end.kind === "stopped")
+            update(id, {
+              state: "done",
+              text: end.text,
+              chain:
+                cur.chain?.kind === "parent"
+                  ? { ...cur.chain, stopped: { stage: end.stage, issues: end.issues } }
+                  : cur.chain,
+            });
+          else {
+            let suggestion: AiSuggestion | null = null;
+            const draft = n.toSuggestion?.(end.text) ?? null;
+            if (draft) suggestion = suggestionFromDraft(draft, id);
+            update(id, { state: "done", text: end.text, suggestion, decision: null });
+          }
+        } catch (e) {
+          if (find(id))
+            update(
+              id,
+              ctrl.signal.aborted ? { state: "cancelled" } : { state: "error", error: failure(e) },
+            );
+        } finally {
+          chains.delete(id);
+          jobs = pruneFinished(jobs);
+          subs.emit();
+        }
+      })();
+      running.add(p);
+      void p.finally(() => running.delete(p));
+      return find(id)!;
     },
     propose(p) {
       if (!opts.available()) throw new AiError("config", "AI is not available.");
@@ -298,6 +442,7 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
     },
     retry(id) {
       const job = find(id);
+      if (job?.chain) return; // a chain is run again from the start, never one stage on its own
       if (!job || (job.state !== "error" && job.state !== "cancelled")) return;
       seq += 1;
       seen.delete(id);
@@ -318,7 +463,10 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
       const job = find(id);
       if (!job) return;
       if (!isJobFinished(job)) cancel(id);
-      jobs = jobs.filter((j) => j.id !== id);
+      const kids = new Set(
+        job.chain?.kind === "parent" ? job.chain.children.map((c) => c.jobId) : [],
+      );
+      jobs = jobs.filter((j) => j.id !== id && !kids.has(j.id));
       seen.delete(id);
       parsers.delete(id);
       subs.emit();
@@ -336,4 +484,5 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
       while (running.size > 0) await Promise.allSettled([...running]);
     },
   };
+  return store;
 }

@@ -4,6 +4,8 @@
 
 import { isDefaultProfile, activeProfileId, names } from "../profiles/active";
 import { parseAiPanelMessage, type AiPanelMessage } from "../ai/panel/detach-protocol";
+import { parseGroupsMessage, type GroupsMessage } from "../sidebar/groups-protocol";
+import { WINDOWABLE_PANES, type PaneId } from "@postapad/core";
 
 const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i;
 
@@ -57,6 +59,28 @@ export function noteWindowUrl(
   return u.toString();
 }
 
+/** Whether the address asks for a pane window (`?view=pane&pane=<id>`). */
+export const isPaneWindowSearch = (search: string): boolean =>
+  new URLSearchParams(search).get("view") === "pane";
+
+/** The pane of a pane window address, or null when it is not one or the pane cannot have a window. */
+export function parsePaneWindowSearch(search: string): PaneId | null {
+  const p = new URLSearchParams(search);
+  const pane = p.get("view") === "pane" ? p.get("pane") : null;
+  return WINDOWABLE_PANES.find((id) => id === pane) ?? null;
+}
+
+/** The address of a pane window, relative to the app's base address `base`. */
+export function paneWindowUrl(base: string, pane: PaneId): string {
+  const u = new URL(base);
+  u.search = "";
+  u.hash = "";
+  u.searchParams.set("view", "pane");
+  u.searchParams.set("pane", pane);
+  if (!isDefaultProfile()) u.searchParams.set("profile", activeProfileId());
+  return u.toString();
+}
+
 /** The window name of a note: opening the same name again addresses the same window. */
 export const noteWindowName = (noteId: string): string => names().noteWindowName(noteId);
 export const noteLockName = (noteId: string): string =>
@@ -105,6 +129,29 @@ export function parseSavedWindow(noteId: string, raw: string | null): SavedWindo
     y: Math.round(o.y),
     w: Math.max(MIN_WINDOW.w, Math.round(o.w)),
     h: Math.max(MIN_WINDOW.h, Math.round(o.h)),
+  };
+}
+
+/** Remembered bounds of a pane window from its stored JSON, or null when anything in it is not valid. */
+export function parseSavedBounds(
+  raw: string | null,
+  min: { w: number; h: number },
+): WindowBounds | null {
+  if (raw === null) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Record<string, unknown>;
+  if (!finite(o.x) || !finite(o.y) || !finite(o.w) || !finite(o.h)) return null;
+  return {
+    x: Math.round(o.x),
+    y: Math.round(o.y),
+    w: Math.max(min.w, Math.round(o.w)),
+    h: Math.max(min.h, Math.round(o.h)),
   };
 }
 
@@ -202,7 +249,9 @@ export type WindowsMessage =
   /** The main window asks every note window of this profile to save and close (a profile switch). */
   | { type: "close" }
   /** Between the main window and the AI panel's own window (ai/panel/detach-protocol.ts). */
-  | { type: "ai-panel"; msg: AiPanelMessage };
+  | { type: "ai-panel"; msg: AiPanelMessage }
+  /** Between the main window and the own window of a pane (sidebar/groups-protocol.ts). */
+  | { type: "pane"; pane: "groups"; msg: GroupsMessage };
 
 export function parseWindowsMessage(v: unknown): WindowsMessage | null {
   if (typeof v !== "object" || v === null) return null;
@@ -275,6 +324,11 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
     case "ai-panel": {
       const msg = parseAiPanelMessage(o.msg);
       return msg ? { type: "ai-panel", msg } : null;
+    }
+    case "pane": {
+      if (o.pane !== "groups") return null;
+      const msg = parseGroupsMessage(o.msg);
+      return msg ? { type: "pane", pane: "groups", msg } : null;
     }
     case "gather": {
       if (typeof o.slots !== "object" || o.slots === null) return null;

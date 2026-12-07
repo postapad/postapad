@@ -35,9 +35,13 @@ describe("profile store names", () => {
     expect(n.noteWindowName("01abc")).toBe("postapad-note-01ABC");
     expect(n.aiPanelLock).toBe("postapad:ai-panel");
     expect(n.aiChatsDb).toBe("postapad-ai-chats");
+    expect(n.aiDreamDb).toBe("postapad-ai-dream");
     expect(n.aiChatsChannel).toBe("postapad:storage:postapad-ai-chats");
     expect(n.aiChatLock("abc")).toBe("postapad:ai-chat:ABC");
     expect(n.aiPanelWindowName).toBe("postapad-ai-panel");
+    expect(n.paneLock("groups")).toBe("postapad:pane-groups");
+    expect(n.paneWindowName("groups")).toBe("postapad-pane-groups");
+    expect(n.paneWindowKeyPrefix).toBe("postapad:pane-window:");
     expect(n.pendingPrefix).toBe("postapad:pending:");
     expect(n.pendingLabels).toBe("postapad:pending-labels");
     expect(n.pendingLabelsUnmerged).toBe("postapad:pending-labels-unmerged");
@@ -61,9 +65,12 @@ describe("profile store names", () => {
     expect(n.noteWindowName("x")).toBe(`postapad-note-${P}-X`);
     expect(n.aiPanelLock).toBe(`postapad:p:${P}:ai-panel`);
     expect(n.aiChatsDb).toBe(`postapad-p-${P}-ai-chats`);
+    expect(n.aiDreamDb).toBe(`postapad-p-${P}-ai-dream`);
     expect(n.aiChatsChannel).toBe(`postapad:storage:postapad-p-${P}-ai-chats`);
     expect(n.aiChatLock("abc")).toBe(`postapad:p:${P}:ai-chat:ABC`);
     expect(n.aiPanelWindowName).toBe(`postapad-ai-panel-${P}`);
+    expect(n.paneLock("groups")).toBe(`postapad:p:${P}:pane-groups`);
+    expect(n.paneWindowName("groups")).toBe(`postapad-pane-${P}-groups`);
     const mine = Object.entries(n).filter(([, v]) => typeof v === "string") as [string, string][];
     for (const [k, v] of mine) {
       if (k === "profileId") continue;

@@ -18,7 +18,7 @@ test("switching Style to Cubical sets data-style, shapes the editor sheet and ke
   await expect(pane).toBeVisible();
   expect(await pane.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("0px");
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");

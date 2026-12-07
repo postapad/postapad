@@ -15,6 +15,7 @@ import { aiPanelWindowAvailable, moveAiPanel } from "./detach";
 import { getAiRuntime, useAiJobs } from "./host";
 import { ChatTab } from "../chat/ChatTab";
 import { PanelTabs } from "../chat/PanelTabs";
+import { IdeasTab } from "../dream/IdeasTab";
 import { getChatController, useChatState } from "../chat/host";
 import {
   fitAiPanelWidth,
@@ -94,7 +95,8 @@ function PanelContent({
 }) {
   useTick(subscribeSettings);
   const chat = useChatState();
-  const tab = getSettings().aiPanelTab;
+  const dreamOn = getSettings().ai.dream.enabled;
+  const tab = getSettings().aiPanelTab === "ideas" && !dreamOn ? "tasks" : getSettings().aiPanelTab;
   return (
     <>
       <PanelTabs
@@ -103,9 +105,17 @@ function PanelContent({
         badges={{
           tasks: list.filter((j) => !isJobFinished(j)).length,
           chat: chat.open?.answering ? 1 : 0,
+          ideas: 0,
         }}
+        hide={dreamOn ? [] : ["ideas"]}
       />
-      {tab === "chat" ? <DockedChat /> : <AiPanelBody jobs={list} unseen={unseen} act={act} />}
+      {tab === "chat" ? (
+        <DockedChat />
+      ) : tab === "ideas" ? (
+        <IdeasTab />
+      ) : (
+        <AiPanelBody jobs={list} unseen={unseen} act={act} />
+      )}
     </>
   );
 }

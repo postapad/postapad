@@ -16,7 +16,7 @@ import type {
 export type ChatCall =
   | { call: "start" | "new-chat" | "empty-trash" | "summary-stop" | "summary-close" }
   | { call: "view"; chatId: string | null }
-  | { call: "send"; chatId: string; text: string }
+  | { call: "send"; chatId: string; text: string; web?: boolean }
   | { call: "stop" | "attach" | "trash" | "restore" | "purge" | "summary-start"; chatId: string }
   | { call: "retry" | "continue" | "insert" | "sent"; chatId: string; seq: number }
   | { call: "unattach"; chatId: string; noteId: string }
@@ -59,7 +59,7 @@ export function parseChatCall(v: unknown): ChatCall | null {
     return v.chatId === null || isStr(v.chatId) ? { call: "view", chatId: v.chatId } : null;
   if (c === "send")
     return isStr(v.chatId) && isStr(v.text, 400_000)
-      ? { call: "send", chatId: v.chatId, text: v.text }
+      ? { call: "send", chatId: v.chatId, text: v.text, ...(v.web === true ? { web: true } : {}) }
       : null;
   if (has(BY_CHAT, c)) return isStr(v.chatId) ? { call: c as "stop", chatId: v.chatId } : null;
   if (has(BY_SEQ, c))
@@ -263,6 +263,7 @@ export function parseChatState(v: unknown): ChatViewState | null {
       name: t.name,
       models: t.models,
       exploreOk: t.exploreOk,
+      webMode: t.webMode === "native" || t.webMode === "endpoint" ? t.webMode : null,
     });
   }
   if (typeof v.exploreOn !== "boolean" || typeof v.canInsert !== "boolean") return null;
@@ -274,6 +275,7 @@ export function parseChatState(v: unknown): ChatViewState | null {
     open,
     targets,
     exploreOn: v.exploreOn,
+    webOn: v.webOn === true,
     canInsert: v.canInsert,
     summary,
     totalChars: v.totalChars,

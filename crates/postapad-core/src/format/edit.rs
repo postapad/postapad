@@ -150,7 +150,7 @@ fn bad<T>(key: NoteKey, message: &str) -> Result<T, EditError> {
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 /// The YAML text written after `key: ` for a value, or `None` when the key is to be removed:
-/// `None`, empty topics, default color/shape, `code: false`, `pinned: false`, `archived: false`
+/// `None`, empty topics or labels, default color/shape, `code: false`, `pinned: false`, `archived: false`
 /// (3.3).
 ///
 /// # Errors
@@ -202,6 +202,17 @@ pub fn format_metadata_value(
                 }
                 let parts: Vec<String> =
                     topics.iter().map(|t| format_yaml_string(t, true)).collect();
+                Ok(Some(format!("[{}]", parts.join(", "))))
+            }
+            _ => bad(key, "not a string list"),
+        },
+        NoteKey::Labels => match v {
+            MetaValue::List(items) => {
+                if items.is_empty() {
+                    return Ok(None);
+                }
+                let parts: Vec<String> =
+                    items.iter().map(|t| format_yaml_string(t, true)).collect();
                 Ok(Some(format!("[{}]", parts.join(", "))))
             }
             _ => bad(key, "not a string list"),
@@ -396,6 +407,7 @@ fn known_value(note: &ParsedNote, key: NoteKey) -> Option<MetaValue> {
         NoteKey::Updated => k.updated.clone().map(MetaValue::Str),
         NoteKey::Title => k.title.clone().map(MetaValue::Str),
         NoteKey::Topics => k.topics.clone().map(MetaValue::List),
+        NoteKey::Labels => k.labels.clone().map(MetaValue::List),
         NoteKey::Start => k.start.clone().map(MetaValue::Str),
         NoteKey::Due => k.due.clone().map(MetaValue::Str),
         NoteKey::Color => k.color.clone().map(MetaValue::Str),

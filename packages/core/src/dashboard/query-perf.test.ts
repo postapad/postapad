@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dashboardCounts, dashboardRows, groupCounts } from "./query";
-import { DASHBOARD_SORT_KEYS, DASHBOARD_TABS, type DashboardNote } from "./types";
-import { DAY, NOW } from "./fixtures";
+import { DASHBOARD_SORT_KEYS, DASHBOARD_TABS } from "./types";
+import { DAY, NOW, type LabeledNote as DashboardNote } from "./fixtures";
 
 // Reports timings; asserts only that the work is correct, never a time (timing is not a gate).
 describe("dashboard query at 10 000 notes", () => {
@@ -35,7 +35,7 @@ describe("dashboard query at 10 000 notes", () => {
           notes,
           { tab, labels: [], group: null },
           { key, dir: "desc" },
-          { now: NOW, edits },
+          { now: NOW, edits, labelsOf: (n) => n.labels },
         );
         times.push(performance.now() - t0);
         total += r.rows.length;

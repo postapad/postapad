@@ -39,16 +39,23 @@ export function Composer({
   act,
   hasTarget,
   disabled,
+  webOn,
+  webMode,
 }: {
   open: ChatOpenView;
   act: ChatActions;
   hasTarget: boolean;
   disabled: boolean;
+  /** Web search is on in the settings. */
+  webOn: boolean;
+  webMode: "native" | "endpoint" | null;
 }) {
   const id = open.chat.id;
   const [text, setText] = useState(drafts.get(id) ?? "");
   const [problem, setProblem] = useState<string | null>(null);
   const [sendingNow, setSendingNow] = useState(false);
+  // Chosen for one message: off again after every send (and for every chat).
+  const [web, setWeb] = useState(false);
   const inFlight = useRef(false); // a second Enter before the next render must not send again
   const box = useRef<HTMLTextAreaElement>(null);
   const lastId = useRef(id);
@@ -57,6 +64,7 @@ export function Composer({
     lastId.current = id;
     setText(drafts.get(id) ?? "");
     setProblem(null);
+    setWeb(false);
   }, [id]);
   useEffect(() => {
     const el = box.current;
@@ -77,7 +85,7 @@ export function Composer({
     setSendingNow(true);
     let r: SendResult;
     try {
-      r = await act.send(id, sending);
+      r = await act.send(id, sending, web && webMode !== null);
     } catch {
       r = { ok: false, reason: "failed" };
     } finally {
@@ -87,6 +95,7 @@ export function Composer({
     if (r.ok) {
       // Cleared only when it was stored; what was typed meanwhile stays.
       if (drafts.get(id) === sending) set("");
+      setWeb(false);
       setProblem(null);
     } else setProblem(sendProblem(r));
   };
@@ -137,6 +146,41 @@ export function Composer({
           }
         }}
       />
+      {webOn && (
+        <div class="chat-web">
+          <label class="chat-explore">
+            <input
+              type="checkbox"
+              data-testid="chat-web"
+              checked={web && webMode !== null}
+              disabled={webMode === null || disabled}
+              onChange={(e) => setWeb(e.currentTarget.checked)}
+            />
+            {t("ai.chat.web", "Use the web for this message")}
+          </label>
+          {webMode === null && (
+            <span class="ai-hint" data-testid="chat-web-no">
+              {t(
+                "ai.chat.webNo",
+                "Not available for this provider: set a search server in the AI settings.",
+              )}
+            </span>
+          )}
+          {webMode !== null && web && (
+            <p class="ai-disclosure" data-testid="chat-web-note">
+              {webMode === "native"
+                ? t(
+                    "ai.chat.webNative",
+                    "The provider searches the web on its own side; you will see the searches after the answer.",
+                  )
+                : t(
+                    "ai.chat.webEndpoint",
+                    "Search words are sent to your search server, one search at a time.",
+                  )}
+            </p>
+          )}
+        </div>
+      )}
       <div class="chat-composer-row">
         <button
           type="button"

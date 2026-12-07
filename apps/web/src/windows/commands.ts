@@ -14,6 +14,12 @@ import {
   windowsAvailable,
 } from "./registry";
 import { canDetach, detachNote } from "./detach";
+import {
+  closeGroupsWindow,
+  groupsWindowAvailable,
+  isGroupsWindowOpen,
+  openGroupsWindow,
+} from "../sidebar/groups-host";
 
 export const WINDOW_MENU = "window";
 
@@ -57,6 +63,8 @@ export function registerWindowCommands(): void {
     title: () => t("cmd.window.detach", "Move note to its own window"),
     description: () =>
       t("cmd.window.detach.hint", "This window keeps only the sidebar until you pick a note again"),
+    // Replaces CodeMirror's Ctrl+D (select next occurrence), which the editor no longer binds.
+    shortcut: "Mod+D",
     run: () => {
       const id = selectedId();
       if (id !== null) detachNote(id); // synchronous, like window.openNote
@@ -88,9 +96,28 @@ export function registerWindowCommands(): void {
     run: () => reopenSavedWindows(),
     enabled: () => windowsAvailable() && reopenable().length > 0,
   });
+  registerCommand({
+    id: "window.detachGroups",
+    title: () => t("cmd.window.detachGroups", "Open groups in their own window"),
+    description: () =>
+      t(
+        "cmd.window.detachGroups.hint",
+        "The group tree leaves the sidebar and moves into a window",
+      ),
+    run: () => void openGroupsWindow(), // synchronous: the browser lets a click open a window only straight away
+    enabled: () => groupsWindowAvailable() && !isGroupsWindowOpen(),
+  });
+  registerCommand({
+    id: "window.attachGroups",
+    title: () => t("cmd.window.attachGroups", "Put groups back in the sidebar"),
+    run: () => closeGroupsWindow(),
+    enabled: () => isGroupsWindowOpen(),
+  });
   registerMenuItems(WINDOW_MENU, [
     "window.openNote",
     "window.detach",
+    "window.detachGroups",
+    "window.attachGroups",
     "window.gather",
     "window.reopen",
   ]);

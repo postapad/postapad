@@ -16,6 +16,9 @@ import {
   type NameCheck,
 } from "./defs";
 import {
+  allEntries,
+  selectedEntry,
+  subscribeNotes,
   canWrite,
   getEntry,
   planLabelRewrite,
@@ -23,6 +26,8 @@ import {
   type LabelRewritePlan,
   type LabelRewriteResult,
 } from "../notes/store";
+import { demoteLabel, makeLabel, promoteLocalLabel, removeLocalLabel } from "./run";
+import { topBracketWords } from "./promote";
 import { previewMerge, type UnmergedCopy } from "./unmerged";
 import {
   getLabelDefs,
@@ -254,6 +259,48 @@ function RenameOffer({
   );
 }
 
+/**
+ * Confirms making a global label a label of the open note only: every other note keeps its `[name]` text, which is
+ * plain text there from then on.
+ */
+function DemoteConfirm({
+  name,
+  busy,
+  onChoose,
+}: {
+  name: string;
+  busy: boolean;
+  onChoose: (ok: boolean) => void;
+}) {
+  return (
+    <div class="label-warning" role="alertdialog" data-testid="label-demote-confirm">
+      <p>
+        {t(
+          "label.demote.confirm",
+          "Keep [{name}] as a label only in the open note? Other notes keep the text [{name}], but there it becomes plain text and leaves the dashboard.",
+          { name },
+        )}
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        data-testid="label-demote-ok"
+        onClick={() => onChoose(true)}
+      >
+        {t("label.demote.ok", "Only in this note")}
+      </button>{" "}
+      <button
+        type="button"
+        disabled={busy}
+        data-testid="label-demote-cancel"
+        onClick={() => onChoose(false)}
+      >
+        {t("label.rename.cancel", "Cancel")}
+      </button>
+    </div>
+  );
+}
+
 function RewriteResult({ result, from }: { result: LabelRewriteResult; from: string }) {
   const titles = result.skipped.slice(0, 5).map((id) => getEntry(id)?.title || id);
   const refusedTitles = result.refused.slice(0, 5).map((id) => getEntry(id)?.title || id);
@@ -293,6 +340,128 @@ function RewriteResult({ result, from }: { result: LabelRewriteResult; from: str
 
 /** Native modal dialog. Name fields commit on `change` (Enter or blur), never per keystroke, so a Korean IME
  * composition is never cut in half by a re-render. */
+/** The open note, re-read when the notes change (its `labels` key may be edited while the dialog is open). */
+function useNotesSelected() {
+  const [entry, setEntry] = useState(selectedEntry());
+  useEffect(() => {
+    const sync = () => setEntry(selectedEntry());
+    const off = subscribeNotes(sync);
+    sync();
+    return off;
+  }, []);
+  return entry;
+}
+
+/**
+ * The open note's own labels (frontmatter `labels`): labels in that note only, never on the dashboard. Each can be
+ * made a label of every note, or stop being a label.
+ */
+function NoteLabels({
+  locked,
+  noteId,
+  names,
+}: {
+  locked: boolean;
+  noteId: string;
+  names: readonly string[];
+}) {
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<boolean>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err) {
+      console.warn("note label change failed", err);
+    }
+    setBusy(false);
+  };
+  return (
+    <div class="label-local" data-testid="label-local">
+      <h3>{t("label.local.title", "Labels in this note only")}</h3>
+      {names.length === 0 ? (
+        <p class="dialog-note">
+          {t(
+            "label.local.none",
+            "None. Use Labels > Make label in this note only on a [word] in the note.",
+          )}
+        </p>
+      ) : (
+        <ul class="label-defs">
+          {names.map((name) => (
+            <li class="label-def" key={name} data-testid="label-local-item">
+              <span class="label-local-name">{`[${name}]`}</span>
+              <button
+                type="button"
+                disabled={locked || busy}
+                data-testid="label-local-promote"
+                onClick={() => void run(() => promoteLocalLabel(name, noteId))}
+              >
+                {t("label.local.promote", "Use in all notes")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="label-local-remove"
+                onClick={() => void run(() => removeLocalLabel(name, noteId))}
+              >
+                {t("label.remove", "Remove")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Bracket words used in several notes that are not labels: a collapsed list with "Make label" on each. */
+function BracketWords({ locked }: { locked: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <p class="label-bracket-toggle">
+        <button type="button" data-testid="label-bracket-toggle" onClick={() => setOpen(true)}>
+          {t("label.bracket.show", "Bracket words in your notes")}
+        </button>
+      </p>
+    );
+  }
+  const globalNames = getLabelDefs().map((d) => d.name);
+  const words = topBracketWords(allEntries(), globalNames);
+  return (
+    <div class="label-bracket" data-testid="label-bracket">
+      <p class="dialog-note">
+        {t(
+          "label.bracket.note",
+          "Words in [brackets] that appear in two or more notes. They are plain text until you make them labels.",
+        )}
+      </p>
+      {words.length === 0 ? (
+        <p class="dialog-note">{t("label.bracket.none", "Nothing to suggest.")}</p>
+      ) : (
+        <ul class="label-defs">
+          {words.map((w) => (
+            <li class="label-def" key={w.name} data-testid="label-bracket-word">
+              <span>{`[${w.name}]`}</span>
+              <span class="dialog-note">
+                {t("label.bracket.count", "{n} notes", { n: w.notes })}
+              </span>
+              <button
+                type="button"
+                disabled={locked}
+                data-testid="label-bracket-make"
+                onClick={() => void makeLabel(w.name)}
+              >
+                {t("label.bracket.make", "Make label")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function LabelsDialog() {
   useLang();
   const open = useLabelsDialogOpen();
@@ -303,6 +472,8 @@ export function LabelsDialog() {
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<LabelColor>("blue");
   const [offer, setOffer] = useState<RenameOffer | null>(null);
+  const [demoting, setDemoting] = useState<string | null>(null);
+  const [demoteBusy, setDemoteBusy] = useState(false);
   const [rewriting, setRewriting] = useState(false);
   const [rewritten, setRewritten] = useState<{ result: LabelRewriteResult; from: string } | null>(
     null,
@@ -319,6 +490,8 @@ export function LabelsDialog() {
     return off;
   }, []);
   const locked = labels.problem !== null || (labels.source === "vault" && !labels.loaded);
+  // The open note, for its own labels; read again on every render (the dialog re-renders on label changes).
+  const note = useNotesSelected();
   const warning = problemText(labels);
   useEffect(() => {
     const el = ref.current;
@@ -388,6 +561,18 @@ export function LabelsDialog() {
     setRewriting(false);
     setOffer(null);
   };
+  const confirmDemote = async (ok: boolean, name: string, noteId: string) => {
+    if (ok) {
+      setDemoteBusy(true);
+      try {
+        await demoteLabel(name, noteId);
+      } catch (err) {
+        console.warn("could not keep the label in one note", err);
+      }
+      setDemoteBusy(false);
+    }
+    setDemoting(null);
+  };
   const add = () => {
     const check = checkLabelName(defs, newName);
     if (check !== "ok") {
@@ -425,6 +610,13 @@ export function LabelsDialog() {
           )}
           <UnmergedNotice labels={labels} defs={defs} />
           {offer && <RenameOffer offer={offer} busy={rewriting} onChoose={(r) => void choose(r)} />}
+          {demoting !== null && note && (
+            <DemoteConfirm
+              name={demoting}
+              busy={demoteBusy}
+              onChoose={(ok) => void confirmDemote(ok, demoting, note.id)}
+            />
+          )}
           {rewritten && <RewriteResult result={rewritten.result} from={rewritten.from} />}
           <ul class="label-defs" data-testid="label-defs">
             {defs.map((d, i) => (
@@ -474,6 +666,21 @@ export function LabelsDialog() {
                 >
                   ↓
                 </button>
+                {note && (
+                  <button
+                    type="button"
+                    data-testid="label-demote"
+                    disabled={locked}
+                    title={t(
+                      "label.demote.hint",
+                      "Keep this label only in the open note. In other notes [{name}] stays as plain text.",
+                      { name: d.name },
+                    )}
+                    onClick={() => setDemoting(d.name)}
+                  >
+                    {t("label.demote", "This note only")}
+                  </button>
+                )}
                 <button
                   type="button"
                   data-testid="label-remove"
@@ -517,6 +724,8 @@ export function LabelsDialog() {
               {t("label.add", "Add")}
             </button>
           </div>
+          {note && <NoteLabels locked={locked} noteId={note.id} names={note.localLabels ?? []} />}
+          <BracketWords locked={locked} />
           <p class="label-error" role="alert" data-testid="label-error">
             {error}
           </p>

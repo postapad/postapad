@@ -3,11 +3,6 @@
 // inline edit. Nothing is written until the user accepts. The skill's prompt comes from the skill registry (so the
 // user's edits apply); provider and model come from the per-skill setting.
 import {
-  BEAMER_FORMAT,
-  FIND_LINKS_FORMAT,
-  ORGANIZE_FORMAT,
-  RESTYLE_FORMAT,
-  TITLE_FORMAT,
   bodyChars,
   bodyLabels,
   harnessAllowed,
@@ -17,18 +12,21 @@ import {
   parseFindLinks,
   parseOrganize,
   parseRestyle,
+  composeSkillSystem,
   parseTitles,
   type AiChatResult,
-  skillSystem,
+  type SkillFormatId,
   titleState,
 } from "@postapad/core";
 import { t, getLang } from "../../i18n";
 import { getActiveEditor } from "../../editor/commands";
 import { getBindingStatus } from "../../editor/binding";
 import { allEntries, getEntry, readNote } from "../../notes/store";
+import { definedLabelsOf } from "../../labels/defined";
+import { getLabelDefs } from "../../labels/store";
 import { showToast } from "../../shell/toast";
 import { aiSettings } from "../gate";
-import { resolveTarget, startAiJob, startSplitJobs } from "../panel/start";
+import { resolveTarget, startAiJob, startSplitJobs, type SystemBuilder } from "../panel/start";
 import { setAiPanelVisible } from "../panel/state";
 import { getSkillRegistry } from "./store";
 
@@ -66,6 +64,12 @@ const skillPrompt = (id: string): { prompt: string; explore: boolean } | null =>
   return s ? { prompt: s.prompt, explore: s.explore } : null;
 };
 
+/** The system message of a built-in skill, made once the model is known (its prompt style and own instructions). */
+const systemOf =
+  (skill: { prompt: string }, id: SkillFormatId): SystemBuilder =>
+  (h) =>
+    composeSkillSystem(skill.prompt, language(), id, h);
+
 const started = (id: string | null): void => {
   if (id) setAiPanelVisible(true);
 };
@@ -83,7 +87,13 @@ export async function runOrganize(): Promise<void> {
   const body = noteBody(open.text);
   const entries = allEntries().filter((e) => e.trashedAt === null);
   const groups = [...new Set(entries.map((e) => e.group).filter((g) => g !== ""))].sort();
-  const vaultLabels = [...new Set(entries.flatMap((e) => e.labels ?? []))].sort().slice(0, 100);
+  const globalNames = getLabelDefs().map((d) => d.name);
+  const vaultLabels = [
+    // Vault labels only: a note's local labels are not vault labels.
+    ...new Set(entries.flatMap((e) => definedLabelsOf(e, globalNames) ?? [])),
+  ]
+    .sort()
+    .slice(0, 100);
   const current = getEntry(open.noteId);
   const currentLabels = bodyLabels(body);
   const context = [
@@ -99,7 +109,7 @@ export async function runOrganize(): Promise<void> {
     await startAiJob({
       skillId: "organize",
       prompt: t("ai.job.organize", "Organize this note."),
-      system: skillSystem(skill.prompt, language(), ORGANIZE_FORMAT),
+      system: systemOf(skill, "organize"),
       context: { noteId: open.noteId, text: context },
       toSuggestion: (r) =>
         parseOrganize(r, {
@@ -135,7 +145,7 @@ export async function runRestyle(): Promise<void> {
     {
       skillId: "restyle",
       prompt: t("ai.job.restyle", "Rewrite this Markdown."),
-      system: skillSystem(skill.prompt, language(), RESTYLE_FORMAT),
+      system: systemOf(skill, "restyle"),
       context: { noteId: open.noteId, text: selected },
       canSplit: true,
     },
@@ -187,7 +197,6 @@ export async function runFindLinks(
   const linked = new Set(
     (body.match(/[0-7][0-9A-HJKMNP-TV-Z]{25}/gi) ?? []).map((i) => i.toUpperCase()),
   );
-  const system = skillSystem(skill.prompt, language(), FIND_LINKS_FORMAT);
   const context = [
     `Current note (id ${open.noteId}):`,
     body,
@@ -199,12 +208,11 @@ export async function runFindLinks(
     await startAiJob({
       skillId: "find-links",
       prompt: t("ai.job.findLinks", "Suggest links from the current note."),
-      system,
+      system: systemOf(skill, "find-links"),
       context: { noteId: open.noteId, text: context },
       ...(explore
         ? {
             harness: {
-              instructions: system,
               question: `${t("ai.job.findLinks", "Suggest links from the current note.")}\n\n${context}`,
             },
           }
@@ -230,7 +238,7 @@ export async function runBeamer(): Promise<void> {
     await startAiJob({
       skillId: "beamer-assist",
       prompt: t("ai.job.beamer", "Reshape this note for Beamer slides."),
-      system: skillSystem(skill.prompt, language(), BEAMER_FORMAT),
+      system: systemOf(skill, "beamer-assist"),
       context: { noteId: open.noteId, text: noteBody(open.text) },
       toSuggestion: (r) => parseBeamer(r, title),
     }),
@@ -268,7 +276,7 @@ export async function runTitle(
   const request = {
     skillId: "title",
     prompt: t("ai.job.title", "Suggest a title for this note."),
-    system: skillSystem(skill.prompt, language(), TITLE_FORMAT),
+    system: systemOf(skill, "title"),
     context: { noteId: open.noteId, text: noteBody(open.text).slice(0, TITLE_INPUT_CHARS) },
     toSuggestion: (r: AiChatResult) => parseTitles(r, { noteId: open.noteId, noteText: open.text }),
   };

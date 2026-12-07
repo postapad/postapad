@@ -37,6 +37,8 @@ function reader() {
   const reads: string[][] = [];
   const r = createVaultReader({
     entries: () => entries,
+    definedNames: () => ["home", "travel"],
+    labelNames: () => new Set(["home", "travel"]),
     readMany: (ids) => {
       reads.push([...ids]);
       return Promise.resolve(ids.map((id) => records.find((x) => x.id === id) ?? null));
@@ -73,9 +75,10 @@ describe("web vault reader", () => {
     const { r } = reader();
     expect(await r.listLabels(sig)).toEqual([
       { name: "home", count: 1 },
-      { name: "travel", count: 2 },
+      { name: "travel", count: 1 },
     ]);
-    expect((await r.notesWithLabel("Travel", 10, sig)).map((n) => n.id)).toEqual([A, B]);
+    expect((await r.notesWithLabel("Travel", 10, sig)).map((n) => n.id)).toEqual([A]);
+    expect(await r.notesWithLabel("bogus", 10, sig)).toEqual([]);
     expect(await r.notesWithLabel("travel", 1, sig)).toEqual([{ id: A, title: "Trip plan" }]);
   });
 });

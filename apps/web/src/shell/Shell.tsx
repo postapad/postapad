@@ -10,9 +10,7 @@ import { ViewsPane } from "../views";
 import { DatePicker } from "../dates";
 import { BoardPane } from "../board";
 import "../panels/dock.css";
-import { BacklinksPanel } from "../panels/backlinks";
-import { OutlinePanel } from "../panels/outline";
-import { PropertiesPanel } from "../properties";
+import { PaneStack, effectiveLayout, narrowWindow, panesIn, renderPanes } from "./panes";
 import { EditorPane } from "../editor/EditorPane";
 import { MenuBar } from "./MenuBar";
 import { ViewBar } from "./ViewBar";
@@ -37,13 +35,16 @@ import { growingWide, isDetached, subscribeDetached } from "../windows/detach";
 import "../windows/windows.css";
 
 const STEP = 16;
-/** Keep in sync with the narrow-window breakpoint in shell.css. */
-const narrowWindow = () => window.matchMedia("(max-width: 700px)").matches;
 
 export function Shell() {
   useLang();
   useCommandState(); // settings changes re-render the layout
   const s = getSettings();
+  // Where the panes sit (a narrow window ignores it: its sidebar and dock are overlays).
+  const layout = effectiveLayout(s.layout);
+  const groupsLeft = layout.slots.left.includes("groups");
+  const leftPanes = panesIn(layout, "left");
+  const bottomPanes = panesIn(layout, "bottom");
   const [drag, setDrag] = useState<number | null>(null);
   const startRef = useRef<{ x: number; w: number; zoom: number } | null>(null);
   const width = drag ?? s.sidebarWidth;
@@ -130,7 +131,15 @@ export function Shell() {
                 if (e.key === "Escape" && !e.defaultPrevented) closeOverlay();
               }}
             >
-              <Sidebar />
+              <Sidebar groupsHere={groupsLeft} />
+              <PaneStack
+                slot="left"
+                layout={layout}
+                className="pane-stack pane-stack--left"
+                testid="left-dock"
+              >
+                {renderPanes(leftPanes)}
+              </PaneStack>
             </aside>
             <div
               class="splitter"
@@ -160,13 +169,19 @@ export function Shell() {
             <ViewsPane />
           </div>
           <AiPanel at="bottom" />
+          <PaneStack
+            slot="bottom"
+            layout={layout}
+            className="pane-stack pane-stack--bottom"
+            testid="bottom-dock"
+          >
+            {renderPanes(bottomPanes)}
+          </PaneStack>
         </main>
-        <div class="right-dock" data-testid="right-dock">
-          <PropertiesPanel />
-          <OutlinePanel />
-          <BacklinksPanel />
+        <PaneStack slot="right" layout={layout} className="right-dock" testid="right-dock">
+          {renderPanes(panesIn(layout, "right"))}
           <AiPanel at="right" />
-        </div>
+        </PaneStack>
       </div>
       <ShortcutDialog />
       <AboutDialog />

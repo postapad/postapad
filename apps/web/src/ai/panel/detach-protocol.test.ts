@@ -232,6 +232,7 @@ describe("chat messages of the panel window", () => {
       open: null,
       targets: [],
       exploreOn: false,
+      webOn: false,
       canInsert: false,
       summary: null,
       totalChars: 0,

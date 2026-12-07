@@ -16,8 +16,6 @@ export interface DashboardNote {
   readonly pinned: boolean;
   /** GroupPath, "" = root. */
   readonly group: string;
-  /** Folded names; null = not indexed yet. */
-  readonly labels: readonly string[] | null;
 }
 
 export const DASHBOARD_TABS = ["all", "recent", "archived", "pinned"] as const;
@@ -38,10 +36,16 @@ export interface DashboardFilter {
   readonly group: string | null;
 }
 
-export interface DashboardQueryContext {
+export interface DashboardQueryContext<T = DashboardNote> {
   readonly now: number;
   /** Edits in the window per note id; required when sort.key === "edits". */
   readonly edits?: ReadonlyMap<string, number>;
+  /**
+   * The note's DEFINED label names, folded, as the label filter sees them (never raw bracket text); null = the
+   * note is not indexed yet. Required only when the filter names labels. This is where a note's local labels
+   * join the global ones.
+   */
+  readonly labelsOf?: (n: T) => readonly string[] | null;
 }
 
 export interface DashboardResult<T> {

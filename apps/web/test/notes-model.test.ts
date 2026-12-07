@@ -171,7 +171,7 @@ describe("entries from summaries", () => {
     expect({
       ...quick,
       haystack: full.haystack,
-      labels: full.labels,
+      labelCandidates: full.labelCandidates,
       dates: full.dates,
       hasAttachment: full.hasAttachment,
     }).toEqual(full);
@@ -182,7 +182,12 @@ describe("entries from summaries", () => {
 
   it("an entry without search text matches on its title only", async () => {
     const full = await entry("# Plan\nbody words");
-    const quick: NoteEntry = { ...full, haystack: null, labels: null, hasAttachment: null };
+    const quick: NoteEntry = {
+      ...full,
+      haystack: null,
+      labelCandidates: null,
+      hasAttachment: null,
+    };
     expect(selectNotes([quick], "notes", "modified", "plan")).toEqual([quick]);
     expect(selectNotes([quick], "notes", "modified", "words")).toEqual([]);
     expect(selectNotes([full], "notes", "modified", "words")).toEqual([full]);
@@ -201,10 +206,15 @@ describe("search operators", () => {
     const b = await entry("# B\n~~[긴급]~~ text", {}, Date.UTC(2026, 5, 10));
     const c = await entry("# C\nplain", { archived: true }, Date.UTC(2026, 5, 11));
     const all = [a, b, c];
-    const q = (s: string, view: NoteView = "notes") => ids(selectNotes(all, view, "modified", s));
+    const defined = new Set(["중요", "긴급"]);
+    const q = (s: string, view: NoteView = "notes") =>
+      ids(selectNotes(all, view, "modified", s, false, defined));
     expect(q("label:중요")).toEqual([a.id]);
     expect(q("-label:중요")).toEqual([b.id]);
     expect(q("label:긴급 text")).toEqual([b.id]);
+    // A name the vault does not define is plain text: `label:` finds nothing.
+    expect(q("label:plain")).toEqual([]);
+    expect(ids(selectNotes(all, "notes", "modified", "label:중요"))).toEqual([]);
     expect(q("has:attachment")).toEqual([a.id]);
     expect(q("is:pinned")).toEqual([a.id]);
     expect(q("is:archived")).toEqual([c.id]);
@@ -240,7 +250,7 @@ describe("search operators", () => {
       ...base,
       id: `N${i}`,
       haystack: `title ${i}\nlorem ipsum dolor ${i}`,
-      labels: i % 3 === 0 ? ["중요"] : [],
+      labelCandidates: i % 3 === 0 ? ["중요"] : [],
       topics: i % 5 === 0 ? ["home"] : [],
       hasAttachment: i % 7 === 0,
       modified: i * 86_400_000,
@@ -251,6 +261,8 @@ describe("search operators", () => {
       "notes",
       "modified",
       "label:중요 -topic:home has:attachment after:1980-01-01 dolor",
+      false,
+      new Set(["중요"]),
     );
     const ms = performance.now() - t0;
     console.log(`perf operators 10k: ${ms.toFixed(1)} ms, ${r.length} hits`);

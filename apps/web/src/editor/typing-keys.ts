@@ -1,6 +1,7 @@
 // The keydown handler shared by every editor instance (capture phase on the editor wrapper, so it runs before
 // CodeMirror and also sees keys during an IME composition). Order: Tab -> format chords -> Enter list continuation.
 // Everything else (including Ctrl/Cmd+/ for the shortcut help) falls through to CodeMirror and the app.
+import { labelNamesInText } from "../labels/local";
 import type { EditorAdapter } from "./adapter";
 import {
   applyFormat,
@@ -46,7 +47,7 @@ export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<vo
   }
   const edit = applyFormat(ed.getLineView(), ed.getSelection(), kind, {
     at: stampNow(),
-    labelNames: labelNames(getLabelDefs()),
+    labelNames: labelNamesInText(ed.getLineView(), labelNames(getLabelDefs())),
   });
   if (edit) ed.applyEdit(edit);
   else ed.focus();
@@ -92,7 +93,8 @@ export function createTypingKeyHandler(
     if (ed.isCodeMode()) {
       // Code mode: labels, format chords and list continuation do not exist (Enter is a plain newline, Tab
       // still indents). The chords are still swallowed so the browser's own Ctrl+B/I/E do not run instead.
-      if (slot !== null || resolve || kind) {
+      // Mod+K is left to the command palette there.
+      if (slot !== null || resolve || (kind && kind !== "link")) {
         e.preventDefault();
         e.stopPropagation();
       }

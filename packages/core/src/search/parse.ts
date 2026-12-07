@@ -224,8 +224,10 @@ export function parseSearchQuery(query: string): ParsedSearch {
 
 /** What a filter looks at. `null` fields are not known yet (the note text is not indexed). */
 export interface SearchDoc {
-  /** Label names written as `[name]` in the body, folded. */
-  readonly labels: readonly string[] | null;
+  /** Names written as `[name]` in the body that could be labels (`labelCandidates`, NFC); `label:` only counts the defined ones. */
+  readonly labelCandidates: readonly string[] | null;
+  /** The note's own local labels (frontmatter `labels`, FORMAT.md 6.2): labels in this note too. */
+  readonly localLabels?: readonly string[];
   /** `topicKey` of every topic (the form `topic:` values are kept in). */
   readonly topics: readonly string[];
   readonly color: string;
@@ -256,13 +258,19 @@ export interface SearchDateFact {
   readonly brackets?: readonly { readonly name: string; readonly resolved: boolean }[];
 }
 
-/** The facts that still count: a bracketed line is open or done by the label set; done lines drop out. */
+/**
+ * The facts that still count: a bracketed line is open or done by the label set; done lines drop out. `local` are
+ * the note's own local labels (frontmatter `labels`, FORMAT.md 6.2), which count in this note like `names`.
+ */
 export function liveDateFacts(
   dates: readonly SearchDateFact[] | null | undefined,
-  names: ReadonlySet<string> | undefined,
+  vaultNames: ReadonlySet<string> | undefined,
+  local?: readonly string[],
 ): readonly SearchDateFact[] {
   const all = dates ?? [];
-  if (!names) return all;
+  if (!vaultNames) return all;
+  const names =
+    local && local.length > 0 ? new Set([...vaultNames, ...local.map(foldSearch)]) : vaultNames;
   const out: SearchDateFact[] = [];
   for (const f of all) {
     if (f.state !== "plain" || !f.brackets) {
@@ -283,7 +291,7 @@ function matchesDate(
   ctx: DayContext,
   names: ReadonlySet<string> | undefined,
 ): boolean {
-  const facts = liveDateFacts(d.dates, names).filter((f) => f.kind === kind);
+  const facts = liveDateFacts(d.dates, names, d.localLabels).filter((f) => f.kind === kind);
   if ("word" in test && test.word === "none") return d.dates != null && facts.length === 0;
   const today = todayOf(ctx);
   return facts.some((f) => {
@@ -326,7 +334,12 @@ function matchesOne(
 ): boolean {
   switch (f.kind) {
     case "label":
-      return d.labels?.includes(f.value) === true;
+      // Only a defined label counts: other `[...]` text in the note is plain text.
+      return (
+        (names?.has(f.value) === true ||
+          d.localLabels?.some((l) => foldSearch(l) === f.value) === true) &&
+        d.labelCandidates?.some((l) => foldSearch(l) === f.value) === true
+      );
     case "topic":
       return d.topics.includes(f.value);
     case "color":
@@ -339,7 +352,7 @@ function matchesOne(
       return f.value === "archived" ? d.archived : d.pinned;
     case "has":
       if (f.value === "attachment") return d.hasAttachment === true;
-      return liveDateFacts(d.dates, names).some((x) => x.kind === f.value);
+      return liveDateFacts(d.dates, names, d.localLabels).some((x) => x.kind === f.value);
     case "due":
     case "start":
       return matchesDate(f.kind, f.test, d, ctx, names);
@@ -357,30 +370,12 @@ export function matchesSearchFilters(
   return true;
 }
 
-export const LABEL_RE = /(?<![[\]])\[([^[\]\r\n]{1,64})\](?![\](:[])/gu;
-/** The text before a task marker on its line: a list marker, optionally inside block quotes. */
-const TASK_PREFIX_RE = /^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d{1,9}[.)])[ \t]+$/u;
 const ATTACHMENT_RE = /\]\(\s*<?(?:[^)\s>]*\/)?attachments\//u;
 
-/** Searchable facts of a note body: the `[name]` labels (folded, unique) and whether it links an attachment. */
-export function extractSearchFields(body: string): {
-  labels: string[];
-  hasAttachment: boolean;
-} {
-  const labels = new Set<string>();
-  if (body.includes("[")) {
-    for (const m of body.matchAll(LABEL_RE)) {
-      const name = m[1]!.trim();
-      if (name === "x" || name === "X") {
-        // `- [x]` is a checked task, not a label.
-        const lineStart = body.lastIndexOf("\n", m.index - 1) + 1;
-        if (TASK_PREFIX_RE.test(body.slice(lineStart, m.index))) continue;
-      }
-      if (name !== "") labels.add(foldSearch(name));
-    }
-  }
-  return {
-    labels: [...labels],
-    hasAttachment: body.includes("attachments/") && ATTACHMENT_RE.test(body),
-  };
+/**
+ * Searchable facts of a note body: whether it links an attachment. Bracket names are not indexed here: whether
+ * `[name]` is a label depends on the defined label set (see `labelCandidates`).
+ */
+export function extractSearchFields(body: string): { hasAttachment: boolean } {
+  return { hasAttachment: body.includes("attachments/") && ATTACHMENT_RE.test(body) };
 }
