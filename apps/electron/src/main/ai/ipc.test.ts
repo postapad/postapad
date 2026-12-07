@@ -384,6 +384,46 @@ describe("AI IPC", () => {
     }
   });
 
+  it("a chain of popups (main > groups > note) reloading together resolves the same in every declare order", async () => {
+    const MAIN = ["https://a.example.com", "https://b.example.com"];
+    const GROUPS = ["https://a.example.com", "https://b.example.com", "https://evil.example.net"];
+    const NOTE = ["https://a.example.com", "https://evil.example.net"];
+    const lists: Record<number, string[]> = { 1: MAIN, 2: GROUPS, 3: NOTE };
+    const orders = [
+      [1, 2, 3],
+      [1, 3, 2],
+      [2, 1, 3],
+      [2, 3, 1],
+      [3, 1, 2],
+      [3, 2, 1],
+    ];
+    for (const order of orders) {
+      const s = setup({ 2: 1, 3: 2 });
+      for (const w of [1, 2, 3]) s.boot(w);
+      const answers = order.map((w) =>
+        Promise.resolve(s.invoke.get(CHANNELS.aiDeclare)!(s.ev(w), lists[w])),
+      );
+      await Promise.all(answers);
+      const configure = s.invoke.get(CHANNELS.aiConfigure)!;
+      const label = order.join(" > ");
+      for (const w of [1, 2, 3]) {
+        expect(
+          configure(s.ev(w), "p", "https://a.example.com/v1"),
+          `${label} ${w}`,
+        ).toBeUndefined();
+        expect(
+          () => configure(s.ev(w), "q", "https://evil.example.net/v1"),
+          `${label} ${w}`,
+        ).toThrow("not-admitted");
+      }
+      // The note window never gets more than the groups window, which never gets more than main.
+      expect(configure(s.ev(2), "r", "https://b.example.com/v1"), label).toBeUndefined();
+      expect(() => configure(s.ev(3), "r", "https://b.example.com/v1"), label).toThrow(
+        "not-admitted",
+      );
+    }
+  });
+
   it("a popup waiting for its opener is refused as opener-gone when the opener goes", async () => {
     for (const gone of ["destroyed", "render-process-gone", "untrusted-boot"]) {
       const s = setup({ 2: 1 });

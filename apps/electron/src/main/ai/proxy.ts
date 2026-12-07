@@ -356,7 +356,10 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
         setDeclared(owner, list ?? []);
         return list === null ? "invalid" : "ok";
       }
-      if (owners.has(opener) || !started.has(opener)) return capToOpener(owner, list, opener);
+      // The opener has declared, or is gone: answer now. Its page started (or its own popup declaration is waiting):
+      // wait, so a chain of popups (main > groups > note) resolves in order whatever the order of their calls.
+      if (owners.has(opener) || !(started.has(opener) || pending.has(opener)))
+        return capToOpener(owner, list, opener);
       // The opener's new page has started but not declared yet: wait for it (or for it to go). No timer.
       const token = Symbol("declaration");
       pending.set(owner, token);

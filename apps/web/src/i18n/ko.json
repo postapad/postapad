@@ -137,6 +137,8 @@
   "ai.chat.webNative": "제공업체가 자기 쪽에서 웹을 검색해요. 어떤 검색을 했는지는 답변 아래에서 볼 수 있어요.",
   "ai.chat.webNo": "이 제공업체에서는 쓸 수 없어요. AI 설정에서 검색 서버를 지정해 주세요.",
   "ai.chat.webSearched": "웹에서 검색했어요({n})",
+  "ai.desktop.openerGone": "이 창을 연 창이 닫혔습니다. AI를 쓰려면 그 창에서 이 창을 다시 여세요.",
+  "ai.desktop.reloadHint": "이 주소는 창을 연 뒤에 추가되었습니다. 쓰려면 창을 새로 고치세요.",
   "ai.dialog.cancel": "취소",
   "ai.disclosure": "직접 고른 내용만 설정한 제공자에게 전송됩니다.",
   "ai.dream.accept": "수락",

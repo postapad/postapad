@@ -266,7 +266,7 @@ describe("desktop transport", () => {
     const transport = createDesktopTransport(ai, () => "https://api.example.com/v1");
     await expect(transport(REQ, new AbortController().signal)).rejects.toMatchObject({
       kind: "config",
-      message: expect.stringContaining("from the main window") as string,
+      message: expect.stringContaining("Open this window again from there") as string,
     });
   });
 });
