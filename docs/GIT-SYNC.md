@@ -1,6 +1,6 @@
 # Git sync (GitHub)
 
-Status: specification. The interfaces and types live in `packages/git-sync` (they compile today); the engine, the transports, the sign-in providers and the UI are not built yet. Scenario corpus: `fixtures/git-sync/`.
+Status: built and shipped (web 0.113.0, desktop 0.2.0). The engine, the GitHub transport and fine-grained personal access token sign-in live in `packages/git-sync`; the web UI in `apps/web/src/git/`; the desktop side in `apps/electron/src/main/github/`. The GitHub App sign-in providers marked "later" below are not built. Scenario corpus: `fixtures/git-sync/`.
 
 An opt-in way to keep a vault in a private GitHub repository: the user presses **Sync**, Postapad commits local changes and pushes them, pulls changes made on another device, and merges both. The repository is an off-device backup with full history. It is not end-to-end encrypted: GitHub can read the repository.
 
