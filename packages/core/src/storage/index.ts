@@ -16,6 +16,8 @@ export {
   checkFolderVaultFileName,
   checkVaultFileDir,
   checkVaultFileName,
+  isReservedFileStem,
+  isSkillFileName,
   groupKey,
   nameKey,
   nameProblem,

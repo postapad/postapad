@@ -1168,17 +1168,21 @@ fn skill_vault_files_list_write_and_trash() {
     let t = Temp::new();
     let mut v = open(&t);
     assert!(v.list_vault_files("skills").unwrap().is_empty());
-    for bad in [
-        "skills/Bad.md",
-        "skills/-x.md",
-        "skills/a/b.md",
-        "skills/a.txt",
-        "skills/.md",
-    ] {
+    let names: serde_json::Value =
+        serde_json::from_str(include_str!("../../../fixtures/vault-file-names.json")).unwrap();
+    for bad in names["invalid"].as_array().unwrap() {
+        let bad = bad.as_str().unwrap();
         assert_eq!(
             code(v.read_vault_file(bad)),
             ErrorCode::InvalidInput,
-            "{bad}"
+            "{bad:?}"
+        );
+    }
+    for good in names["valid"].as_array().unwrap() {
+        // Valid names are accepted (a missing file, not a bad name).
+        assert_eq!(
+            code(v.read_vault_file(good.as_str().unwrap())),
+            ErrorCode::NotFound
         );
     }
     assert_eq!(code(v.list_vault_files("labels")), ErrorCode::InvalidInput);

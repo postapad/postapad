@@ -5,9 +5,13 @@
 // Device-local files from before are copied into the vault once; the device copy is moved to its trash list only after
 // the vault write succeeded.
 import { StorageError, type StorageBackend } from "@postapad/core";
+import { t } from "../../i18n";
 import { getBackend, getNotesState, subscribeNotes } from "../../notes/store";
 import {
   createSkillRegistry,
+  newSkillId,
+  parseSkillFile,
+  serializeSkillFile,
   type SkillFileEntry,
   type SkillRegistry,
   type SkillStore,
@@ -64,6 +68,7 @@ export const deviceSkillStore: SkillStore = {
 };
 
 const skillName = (id: string): `skills/${string}.md` => `skills/${id}.md`;
+const idOf = (name: string): string => name.slice("skills/".length, -".md".length);
 
 function vaultBackend(): StorageBackend | null {
   try {
@@ -74,12 +79,63 @@ function vaultBackend(): StorageBackend | null {
   }
 }
 
-/** Copies device-local skill files into the vault; each device copy moves to the device trash list only after its write. */
-async function migrateDeviceFiles(b: StorageBackend, inVault: ReadonlySet<string>): Promise<void> {
+/**
+ * The backend that keeps skill files, or null when this device keeps them. While the notes store is still opening
+ * its vault the answer is not known, so callers wait for it (an edit never lands in the device store by accident).
+ */
+async function resolveBackend(): Promise<StorageBackend | null> {
+  if (!getNotesState().ready) {
+    await new Promise<void>((resolve) => {
+      const off = subscribeNotes(() => {
+        if (!getNotesState().ready) return;
+        off();
+        resolve();
+      });
+      if (getNotesState().ready) {
+        off();
+        resolve();
+      }
+    });
+  }
+  return vaultBackend();
+}
+
+/** The rev of each skill file as last listed or written: a write passes it, so a change made elsewhere is a conflict. */
+const revs = new Map<string, string>();
+
+const conflictError = (): Error =>
+  new Error(
+    t("ai.skills.conflict", "This skill changed elsewhere. Your edit is still in the editor."),
+  );
+
+/**
+ * Copies device-local skill files into the vault. A device copy moves to the device trash list only after its text is
+ * in the vault: unchanged when the vault has the same text, else under a new id when the id is taken there.
+ */
+async function migrateDeviceFiles(
+  b: StorageBackend,
+  inVault: ReadonlyMap<string, string>,
+): Promise<void> {
+  const taken = new Set([...inVault.keys(), ...Object.keys(read().files)]);
   for (const [id, text] of Object.entries(read().files)) {
     if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) continue;
     try {
-      if (!inVault.has(id)) await b.writeVaultFile(skillName(id), text, { expectedRev: null });
+      const there = inVault.get(id);
+      if (there === undefined) {
+        await b.writeVaultFile(skillName(id), text, { expectedRev: null });
+      } else if (there !== text) {
+        const parsed = parseSkillFile(text);
+        if (!parsed.ok) continue; // kept on the device untouched
+        const newId = newSkillId(`${id} device`, taken);
+        taken.add(newId);
+        await b.writeVaultFile(
+          skillName(newId),
+          serializeSkillFile({ ...parsed.skill, id: newId }),
+          {
+            expectedRev: null,
+          },
+        );
+      }
       await deviceSkillStore.trash(id);
     } catch {
       // keep the device copy; tried again at the next load
@@ -90,41 +146,48 @@ async function migrateDeviceFiles(b: StorageBackend, inVault: ReadonlySet<string
 /** The vault's skill files, falling back to the device store when the vault cannot keep them. */
 export const skillStore: SkillStore = {
   async list() {
-    const b = vaultBackend();
+    const b = await resolveBackend();
     if (!b) return deviceSkillStore.list();
-    const files = await b.listVaultFiles("skills");
-    const ids = new Set(files.map((f) => f.name.slice("skills/".length, -".md".length)));
+    let files = await b.listVaultFiles("skills");
     if (Object.keys(read().files).length > 0) {
-      await migrateDeviceFiles(b, ids);
-      return (await b.listVaultFiles("skills")).map(entry);
+      await migrateDeviceFiles(b, new Map(files.map((f) => [idOf(f.name), f.text])));
+      files = await b.listVaultFiles("skills");
     }
+    revs.clear();
+    for (const f of files) revs.set(idOf(f.name), f.rev);
     return files.map(entry);
   },
   async write(id, text) {
-    const b = vaultBackend();
+    const b = await resolveBackend();
     if (!b) return deviceSkillStore.write(id, text);
-    let expectedRev: string | null = null;
     try {
-      expectedRev = (await b.readVaultFile(skillName(id))).rev;
+      const rec = await b.writeVaultFile(skillName(id), text, {
+        expectedRev: revs.get(id) ?? null,
+      });
+      revs.set(id, rec.rev);
     } catch (e) {
-      if (!(e instanceof StorageError && e.code === "not-found")) throw e;
+      if (e instanceof StorageError && e.code === "conflict") throw conflictError();
+      throw e;
     }
-    await b.writeVaultFile(skillName(id), text, { expectedRev });
   },
   async trash(id) {
-    const b = vaultBackend();
+    const b = await resolveBackend();
     if (!b) return deviceSkillStore.trash(id);
+    const rev = revs.get(id);
+    if (rev === undefined) return; // not a vault file we know
     try {
-      const rec = await b.readVaultFile(skillName(id));
-      await b.trashVaultFile(skillName(id), { expectedRev: rec.rev });
+      await b.trashVaultFile(skillName(id), { expectedRev: rev });
+      revs.delete(id);
     } catch (e) {
-      if (!(e instanceof StorageError && e.code === "not-found")) throw e;
+      if (e instanceof StorageError && e.code === "not-found") return;
+      if (e instanceof StorageError && e.code === "conflict") throw conflictError();
+      throw e;
     }
   },
 };
 
 const entry = (f: { name: string; text: string }): SkillFileEntry => ({
-  id: f.name.slice("skills/".length, -".md".length),
+  id: idOf(f.name),
   text: f.text,
 });
 
@@ -150,11 +213,24 @@ export function getSkillRegistry(): SkillRegistry {
     void reg.load();
     // The vault opens after start-up (and can change): read its skill files again when the backend is there.
     let seen: StorageBackend | null = vaultBackend();
+    let unwatch: (() => void) | null = null;
+    const follow = (b: StorageBackend | null): void => {
+      unwatch?.();
+      unwatch = b
+        ? b.watch((ev) => {
+            // Any change under skills/ (a pull, another window, an editor, our own write) is read again.
+            const skills = ev.kind === "vault-file" && ev.name.startsWith("skills/");
+            if (skills || ev.kind === "reset") void reg.load();
+          })
+        : null;
+    };
+    follow(seen);
     subscribeNotes(() => {
       if (!getNotesState().ready) return;
       const now = vaultBackend();
       if (now !== seen) {
         seen = now;
+        follow(now);
         void reg.load();
       }
     });

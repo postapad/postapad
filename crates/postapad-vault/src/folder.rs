@@ -68,7 +68,15 @@ fn skill_id_of(name: &str) -> Option<&str> {
         && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
         && b.iter()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-');
-    ok.then_some(id)
+    ok.then_some(id).filter(|id| !is_reserved_stem(id))
+}
+
+/// Windows device names (`con`, `nul`, `com1`, ...): a file with such a stem cannot be stored there.
+fn is_reserved_stem(stem: &str) -> bool {
+    matches!(stem, "con" | "prn" | "aux" | "nul")
+        || (stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
+            && matches!(stem.as_bytes()[3], b'1'..=b'9'))
 }
 
 pub struct FolderVault {

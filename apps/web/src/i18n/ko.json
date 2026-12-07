@@ -378,6 +378,7 @@
   "ai.skill.title.name": "제목",
   "ai.skills.badId": "스킬 ID가 올바르지 않습니다.",
   "ai.skills.builtin": "기본 제공",
+  "ai.skills.conflict": "다른 곳에서 이 스킬이 바뀌었어요. 고친 내용은 편집창에 그대로 남아 있어요.",
   "ai.skills.edited": "수정됨",
   "ai.skills.fieldDescription": "설명",
   "ai.skills.fieldPrompt": "지침",

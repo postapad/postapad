@@ -1593,19 +1593,11 @@ test(
 test("vault files", "skill files: list, byte-exact text, trash", async ({ backend }) => {
   if (!backend.capabilities.vaultFiles) return;
   sameJson(await backend.listVaultFiles("skills"), [], "no folder yet");
-  for (const bad of [
-    "skills/Bad.md",
-    "skills/-x.md",
-    "skills/a/b.md",
-    "skills/a.txt",
-    "skills/.md",
-  ]) {
-    await rejects(
-      backend.readVaultFile(bad as `skills/${string}.md`),
-      "invalid-input",
-      `readVaultFile(${show(bad)})`,
-    );
-  }
+  await rejects(
+    backend.readVaultFile("skills/con.md"),
+    "invalid-input",
+    "a Windows device name is not a valid skill file",
+  );
   const text = "---\r\npostapad-skill: 1\r\n---\r\n한글";
   const b = await backend.writeVaultFile("skills/b-skill.md", "b", { expectedRev: null });
   const a = await backend.writeVaultFile("skills/a-skill.md", text, { expectedRev: null });

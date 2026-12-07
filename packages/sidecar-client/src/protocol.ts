@@ -367,7 +367,13 @@ type Kind =
   | "scope"
   | "int";
 
-const SKILL_FILE_NAME = /^skills\/[a-z0-9][a-z0-9-]{0,39}\.md$/;
+const SKILL_FILE_RE = /^skills\/([a-z0-9][a-z0-9-]{0,39})\.md$/;
+const SKILL_FILE_NAME = {
+  test: (v: string): boolean => {
+    const m = SKILL_FILE_RE.exec(v);
+    return m !== null && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(m[1]!);
+  },
+};
 
 /** `?` suffix = optional. */
 const SCHEMA: Record<MethodName, Record<string, Kind | `${Kind}?`>> = {

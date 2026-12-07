@@ -6,6 +6,15 @@ import { expect, test } from "./fixtures";
 const SETTINGS = "postapad:settings";
 const SKILLS = "postapad:ai-skills";
 
+type Hook = {
+  __postapadTest: { vaultFile(name: string): Promise<{ text: string; rev: string } | null> };
+};
+const vaultSkill = (page: Page, id: string) =>
+  page.evaluate(
+    (n) => (globalThis as unknown as Hook).__postapadTest.vaultFile(n),
+    `skills/${id}.md`,
+  );
+
 async function withAi(page: Page): Promise<void> {
   await page.addInitScript(
     ({ k, ai }: { k: string; ai: unknown }) => {
@@ -78,9 +87,7 @@ test("edit a skill, reset one field, reset the skill; the file is never a note",
   await dialog.getByTestId("skill-save").click();
   await expect(dialog.getByTestId("skill-item-restyle")).toContainText("My restyle");
   await expect(dialog.getByTestId("skill-item-restyle")).toContainText("Edited");
-  expect(await page.evaluate((k) => localStorage.getItem(k), SKILLS)).toContain(
-    "Always use dashes",
-  );
+  expect((await vaultSkill(page, "restyle"))?.text).toContain("Always use dashes");
 
   // One field back to the built-in text; the other edit stays.
   await dialog.getByTestId("skill-reset-name").click();
@@ -93,17 +100,9 @@ test("edit a skill, reset one field, reset the skill; the file is never a note",
   await dialog.getByTestId("skill-reset").click();
   await expect(dialog.getByTestId("skill-item-restyle")).toContainText("Built-in");
   await expect(prompt).toHaveValue(builtinPrompt);
-  const saved = await page.evaluate(
-    (k) =>
-      JSON.parse(localStorage.getItem(k) ?? "{}") as {
-        files: object;
-        trash: { id: string; text: string }[];
-      },
-    SKILLS,
-  );
-  expect(Object.keys(saved.files)).toEqual([]);
-  expect(saved.trash).toHaveLength(1);
-  expect(saved.trash[0]!.text).toContain("Always use dashes");
+  // The file left the vault's skills folder (it is in the vault trash, not deleted).
+  expect(await vaultSkill(page, "restyle")).toBeNull();
+  expect(await page.evaluate((k) => localStorage.getItem(k), SKILLS)).toBeNull();
 
   // A user skill.
   await dialog.getByTestId("skill-new").click();
@@ -124,4 +123,30 @@ test("edit a skill, reset one field, reset the skill; the file is never a note",
   ).toEqual(idsBefore);
   await page.getByTestId("note-search").fill("dashes");
   await expect(page.getByTestId("note-row")).toHaveCount(0);
+});
+
+test("a saved skill is a file in the vault and is still there after a reload", async ({ page }) => {
+  await withAi(page);
+  await page.goto("/");
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  await palette(page, "AI skills");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByTestId("skills-dialog");
+  await dialog.getByTestId("skill-new").click();
+  await dialog.getByTestId("skill-name").fill("Tidy headings");
+  await dialog.getByTestId("skill-prompt").fill("Make heading levels consistent.");
+  await dialog.getByTestId("skill-save").click();
+  await expect(dialog.getByTestId("skill-item-tidy-headings")).toContainText("Yours");
+  const saved = await vaultSkill(page, "tidy-headings");
+  expect(saved?.text).toContain("Make heading levels consistent.");
+  expect(await page.evaluate((k) => localStorage.getItem(k), SKILLS)).toBeNull();
+
+  await page.reload();
+  await page.waitForFunction(() => "__postapadTest" in globalThis);
+  expect((await vaultSkill(page, "tidy-headings"))?.text).toBe(saved?.text);
+  await palette(page, "AI skills");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByTestId("skills-dialog").getByTestId("skill-item-tidy-headings"),
+  ).toContainText("Yours");
 });
