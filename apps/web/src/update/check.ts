@@ -102,6 +102,9 @@ function offer(raw: unknown, current: string, downloaded = isDownloaded(raw)): v
     nextMeta: { commit: info?.commit ?? "", built: info?.built ?? "", size: info?.size ?? null },
     nextPackages: info?.packages ?? null,
   });
+  // The running release was asked for while the new worker was still installing, which on Safari can go unanswered:
+  // ask again now that the install is over, so the dialog can compare package lists.
+  if (getUpdateState().currentPackages === null) void loadCurrentRelease();
 }
 
 async function onWaiting(worker: ServiceWorker): Promise<void> {

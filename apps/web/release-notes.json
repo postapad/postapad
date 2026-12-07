@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.1",
+    "date": "2026-12-07",
+    "en": "The update dialog now reliably shows which packages an update adds, updates or removes, including in Safari.",
+    "ko": "업데이트 창에서 업데이트로 추가·변경·제거되는 패키지 목록이 Safari에서도 빠짐없이 보이도록 고쳤어요."
+  },
+  {
     "version": "0.112.0",
     "date": "2026-12-07",
     "en": "Double-click a note in the sidebar, or use the new button at the right end of the editor toolbar, to move it into its own window. The main window then keeps only the sidebar, and on the desktop app or an installed app it shrinks down to it. Pick a note again and it widens back out. The sidebar button in the top bar now shows in wide windows too, so you can hide the sidebar with one click.",
