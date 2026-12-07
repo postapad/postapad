@@ -101,12 +101,17 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
   const { store, embedded, shell, log } = deps;
   const sleep = deps.sleep ?? realSleep;
   const now = deps.now ?? Date.now;
+  // Without a feed or without an embedded key nothing could ever verify: the updater is off and requests nothing.
+  const enabled = deps.feed !== null && shell.keys.length > 0;
+  if (deps.feed !== null && !enabled) log.info("web-layer-disabled", { reason: "no-keys" });
   let served: LayerSource = embedded;
   let before: LayerSource | null = null;
-  let inner: Inner = { state: deps.feed === null ? "disabled" : "idle" };
+  let inner: Inner = { state: enabled ? "idle" : "disabled" };
   let rolledBack: { from: string; to: string } | undefined;
   let offer: Offer | null = null;
   let downloadCtl: AbortController | null = null;
+  /** A download that waits in the queue; cancel() marks it so it never starts. */
+  let queuedDownload: { cancelled: boolean } | null = null;
   let checking: Promise<WebLayerState> | null = null;
   const bootedIds = new Set<string>();
 
@@ -229,7 +234,7 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
 
   async function runCheck(): Promise<WebLayerState> {
     const feed = deps.feed;
-    if (feed === null) return set({ state: "disabled" });
+    if (feed === null || !enabled) return set({ state: "disabled" });
     if (!isAllowedWebFeed(feed, deps.allowLocalFeed)) {
       log.error("web-feed-refused", {});
       return set({ state: "error", code: "feed-refused" });
@@ -245,33 +250,51 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
       timeoutMs: deps.checkTimeoutMs ?? 10_000,
       attempts: deps.checkAttempts ?? 3,
     };
-    const t = String(now());
-    const [m, s] = await Promise.all([
-      getCapped(
-        deps.fetch,
-        `${new URL("release.json", feed).href}?t=${t}`,
-        MAX_MANIFEST_BYTES,
-        opts,
-      ),
-      getCapped(
-        deps.fetch,
-        `${new URL("release.json.sig", feed).href}?t=${t}`,
-        MAX_SIG_BYTES,
-        opts,
-      ),
-    ]);
-    if (!m.ok) return fail(m.code === "cancelled" ? "offline" : m.code, { file: "manifest" });
-    if (!s.ok && s.status === 404) {
-      offer = null;
-      log.info("web-unsigned", {});
-      return set({ state: "none" });
+    const fetchPair = () => {
+      const t = String(now());
+      return Promise.all([
+        getCapped(
+          deps.fetch,
+          `${new URL("release.json", feed).href}?t=${t}`,
+          MAX_MANIFEST_BYTES,
+          opts,
+        ),
+        getCapped(
+          deps.fetch,
+          `${new URL("release.json.sig", feed).href}?t=${t}`,
+          MAX_SIG_BYTES,
+          opts,
+        ),
+      ]);
+    };
+    // The two files are fetched in parallel, so during a deploy they can come from two releases. A signature that
+    // matches no key is therefore fetched once more (both files) before it counts as bad.
+    for (let pass = 0; ; pass++) {
+      const [m, s] = await fetchPair();
+      if (!m.ok) return fail(m.code === "cancelled" ? "offline" : m.code, { file: "manifest" });
+      if (!s.ok && s.status === 404) {
+        offer = null;
+        log.info("web-unsigned", {});
+        return set({ state: "none" });
+      }
+      if (!s.ok) return fail(s.code === "cancelled" ? "offline" : s.code, { file: "sig" });
+      // 2. Signature before parsing: nothing from unverified bytes is used.
+      const sig = verifySignature(m.bytes, s.bytes, shell.keys);
+      if (sig.ok) return verifiedCheck(m.bytes, s.bytes, sig.keyId, fail);
+      if (sig.rule !== "no-key-matches" || pass > 0)
+        return fail("bad-signature", { rule: sig.rule });
+      log.info("web-check-refetch", { rule: sig.rule });
     }
-    if (!s.ok) return fail(s.code === "cancelled" ? "offline" : s.code, { file: "sig" });
-    // 2. Signature before parsing: nothing from unverified bytes is used.
-    const sig = verifySignature(m.bytes, s.bytes, shell.keys);
-    if (!sig.ok) return fail("bad-signature", { rule: sig.rule });
+  }
+
+  async function verifiedCheck(
+    manifestBytes: Buffer,
+    sigBytes: Buffer,
+    keyId: string,
+    fail: (code: WebLayerError, f?: LogFields) => WebLayerState,
+  ): Promise<WebLayerState> {
     // 3. Manifest rules.
-    const parsed = parseManifest(m.bytes);
+    const parsed = parseManifest(manifestBytes);
     if (!parsed.ok) return fail("bad-manifest", { rule: parsed.rule });
     const { manifest, id } = parsed;
     // 4. Strictly newer than floor, running and embedded; never a failed id.
@@ -299,10 +322,10 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
     }
     // 6. Keep the verified bytes (incomplete layer) and size the download.
     try {
-      await store.putLayer(id, { manifest: m.bytes, sig: s.bytes });
-      offer = { id, manifest, manifestBytes: m.bytes };
+      await store.putLayer(id, { manifest: manifestBytes, sig: sigBytes });
+      offer = { id, manifest, manifestBytes: manifestBytes };
       const next = await offerState(offer);
-      log.info("web-check", { result: next.state, version: manifest.version, keyId: sig.keyId });
+      log.info("web-check", { result: next.state, version: manifest.version, keyId });
       return set(next);
     } catch (e) {
       return fail("disk", { disk: isDiskError(e) });
@@ -362,13 +385,12 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
     }
   }
 
-  /** Flushes every window through the coordinator, then reloads them. Runs in the queue. */
-  async function switchAndReload(): Promise<void> {
-    await deps.flushWindows(() => undefined);
-    deps.reloadWindows();
-  }
-
+  /**
+   * Same order as apply: every window saves first while the failing layer still serves (open pages keep loading its
+   * lazy chunks), then the pointer switches and is written, then every window reloads. Runs in the queue.
+   */
   async function rollbackLocked(id: string, reason: string): Promise<void> {
+    await deps.flushWindows(() => undefined);
     const st = store.state();
     const fromVersion = served.id === id ? served.version : id.slice(0, id.indexOf("+"));
     let target: LayerSource = embedded;
@@ -390,13 +412,15 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
     };
     // The serving decision switches even when the write fails: the broken layer must not be served again.
     await writeOrLog(next, "web-layer-state-write-failed");
-    before = served.id === id ? null : served;
+    // Until the reload, a page still on the failed layer may ask for one of its lazy chunks: it stays a fallback
+    // (every read is hash-checked; navigations never fall back).
+    before = served;
     served = target;
     rolledBack = { from: fromVersion, to: target.version };
     if (offer?.id === id) offer = null;
     log.error("web-layer-rollback", { from: id, to: target.id, reason });
     set(inner.state === "applying" ? { state: "idle" } : inner);
-    await switchAndReload();
+    deps.reloadWindows();
   }
 
   return {
@@ -409,7 +433,7 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
     probation: () => store.state().probation,
     state: snapshot,
     check() {
-      if (deps.feed === null) return Promise.resolve(set({ state: "disabled" }));
+      if (!enabled) return Promise.resolve(set({ state: "disabled" }));
       if (inner.state === "downloading" || inner.state === "applying")
         return Promise.resolve(snapshot());
       checking ??= enqueue(runCheck).finally(() => {
@@ -420,13 +444,31 @@ export function createWebLayerUpdater(deps: WebLayerUpdaterDeps): WebLayerUpdate
     async download() {
       const o = offer;
       if (!o || (inner.state !== "available" && inner.state !== "error")) return;
+      const job = { cancelled: false };
+      queuedDownload = job;
       set({ state: "downloading", version: o.manifest.version, doneBytes: 0, totalBytes: 0 });
       await enqueue(async () => {
-        if (offer !== o) return;
+        if (queuedDownload === job) queuedDownload = null;
+        const stillShown = inner.state === "downloading" && inner.version === o.manifest.version;
+        if (offer !== o) {
+          if (stillShown) set({ state: "idle" });
+          return;
+        }
+        if (job.cancelled) {
+          log.info("web-download", { result: "cancelled" });
+          try {
+            set(await offerState(o));
+          } catch (e) {
+            log.error("web-download-failed", { code: "disk", disk: isDiskError(e) });
+            set({ state: "error", code: "disk" });
+          }
+          return;
+        }
         await runDownload(o);
       });
     },
     cancel() {
+      if (queuedDownload) queuedDownload.cancelled = true;
       downloadCtl?.abort();
       return Promise.resolve();
     },

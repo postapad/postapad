@@ -42,9 +42,11 @@ function rig(probation: string | null = ID) {
   const clock = fakeClock();
   const fails: { id: string; reason: BootFailure }[] = [];
   let current = probation;
+  let served = probation;
   const dog = createWatchdog({
     timeoutMs: 30_000,
     probation: () => current,
+    served: () => served,
     onFail: (id, reason) => {
       fails.push({ id, reason });
       current = null; // the rollback clears probation
@@ -58,6 +60,9 @@ function rig(probation: string | null = ID) {
     setProbation: (p: string | null) => {
       current = p;
     },
+    setServed: (id: string | null) => {
+      served = id;
+    },
   };
 }
 
@@ -68,7 +73,7 @@ describe("boot watchdog", () => {
     expect(r.dog.armed()).toBe(0);
     r.clock.advance(60_000);
     expect(r.fails).toEqual([]);
-    r.dog.failed(ID);
+    r.dog.pageFailed(1);
     expect(r.fails).toEqual([]);
   });
 
@@ -77,12 +82,12 @@ describe("boot watchdog", () => {
     r.dog.arm(1);
     r.dog.arm(2);
     expect(r.dog.armed()).toBe(2);
-    expect(r.dog.booted(1, ID)).toBe(true);
+    expect(r.dog.booted(1)).toEqual({ layer: ID, confirm: true, late: false });
     // The first success clears every window of that layer.
     expect(r.dog.armed()).toBe(0);
     expect(r.clock.pending()).toBe(0);
     r.clock.advance(60_000);
-    r.dog.failed(ID);
+    r.dog.pageFailed(2);
     r.dog.windowFailed(2, "render-gone");
     expect(r.fails).toEqual([]);
   });
@@ -90,7 +95,7 @@ describe("boot watchdog", () => {
   it("fails at once on bootFailed from the page, a renderer crash or a failed load", () => {
     const a = rig();
     a.dog.arm(1);
-    a.dog.failed(ID);
+    a.dog.pageFailed(1);
     expect(a.fails).toEqual([{ id: ID, reason: "page" }]);
     expect(a.clock.pending()).toBe(0);
 
@@ -107,10 +112,31 @@ describe("boot watchdog", () => {
 
   it("ignores failures of another layer and of windows it does not watch", () => {
     const r = rig();
-    r.dog.failed("9.9.9+0123456789ab");
-    r.dog.failed(null);
+    r.dog.pageFailed(5);
     r.dog.windowFailed(5, "render-gone");
+    r.setServed(null);
+    r.dog.arm(6); // served by the embedded layer
+    r.dog.pageFailed(6);
     expect(r.fails).toEqual([]);
+  });
+
+  it("attributes a report to the layer that served the window, not to the one served now", () => {
+    const OLD = "1.1.0+0123456789ab";
+    const r = rig(null);
+    r.setServed(OLD);
+    r.dog.arm(1); // a page of the old layer
+    // The new layer becomes active and on probation; window 1 has not reloaded yet.
+    r.setServed(ID);
+    r.setProbation(ID);
+    expect(r.dog.layerOf(1)).toBe(OLD);
+    expect(r.dog.booted(1)).toEqual({ layer: OLD, confirm: false, late: false });
+    r.dog.pageFailed(1);
+    expect(r.fails).toEqual([]);
+    // Its reload is served by the new layer: from now on it speaks for that one.
+    r.dog.arm(1);
+    expect(r.dog.booted(1)).toEqual({ layer: ID, confirm: true, late: false });
+    r.dog.disarm(1);
+    expect(r.dog.layerOf(1)).toBeUndefined();
   });
 
   it("fires the backstop after the timeout without booted, once per layer", () => {
@@ -129,8 +155,8 @@ describe("boot watchdog", () => {
     r.dog.arm(1);
     r.clock.advance(30_000);
     r.setProbation(ID); // even while the rollback is still queued
-    expect(r.dog.booted(1, ID)).toBe(false);
-    r.dog.failed(ID);
+    expect(r.dog.booted(1)).toMatchObject({ confirm: false, late: true });
+    r.dog.pageFailed(1);
     expect(r.fails).toHaveLength(1);
   });
 
@@ -150,10 +176,10 @@ describe("boot watchdog", () => {
   it("does not let a failure in another window override a layer that booted", () => {
     const r = rig();
     r.dog.arm(1);
-    r.dog.booted(1, ID);
+    r.dog.booted(1);
     r.dog.arm(2);
     expect(r.dog.armed()).toBe(0);
-    r.dog.failed(ID);
+    r.dog.pageFailed(2);
     expect(r.fails).toEqual([]);
   });
 

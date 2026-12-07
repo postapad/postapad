@@ -46,6 +46,8 @@ interface Setup {
   feed?: string | null;
   parallel?: number;
   onRequest?: (path: string) => void;
+  /** Runs inside the flush handshake, before it resolves. */
+  onFlush?: () => Promise<void>;
 }
 
 async function setup(o: Setup = {}) {
@@ -80,6 +82,7 @@ async function setup(o: Setup = {}) {
     flushWindows: async (onWaiting) => {
       calls.flushes++;
       onWaiting(1);
+      await o.onFlush?.();
       onWaiting(0);
     },
     reloadWindows: () => {
@@ -212,8 +215,33 @@ describe("web-layer updater: check", () => {
     });
   });
 
-  it("refuses everything when no key is embedded", async () => {
-    await refusedSignature(releaseRoutes(release()) as Record<string, FakeRoute>, []);
+  it("is disabled and requests nothing when no key is embedded", async () => {
+    const s = await setup({ routes: releaseRoutes(release()), keys: [] });
+    expect(s.updater.state().state).toBe("disabled");
+    expect((await s.updater.check()).state).toBe("disabled");
+    await s.updater.download();
+    expect(s.feed.requests).toEqual([]);
+  });
+
+  it("fetches both files once more when the signature matches no key (deploy in progress)", async () => {
+    const old = release("1.0.5");
+    const r = release();
+    const s = await setup({
+      routes: {
+        ...releaseRoutes(r),
+        "release.json.sig": [{ body: old.sigBytes }, { body: r.sigBytes }],
+      },
+    });
+    expect((await s.updater.check()).state).toBe("available");
+    const manifestRequests = () =>
+      s.feed.requests.filter((u) => new URL(u).pathname === "/release.json").length;
+    expect(manifestRequests()).toBe(2);
+
+    const bad = await setup({ routes: releaseRoutes(release("1.1.0", {}, stranger)) });
+    expect(await bad.updater.check()).toMatchObject({ state: "error", code: "bad-signature" });
+    expect(
+      bad.feed.requests.filter((u) => new URL(u).pathname === "/release.json.sig"),
+    ).toHaveLength(2);
   });
 
   it("treats a missing signature as an unsigned deploy: up to date, not an error", async () => {
@@ -376,6 +404,34 @@ describe("web-layer updater: download", () => {
     expect(again.updater.current().id).toBe(r.id);
   });
 
+  it("cancels a download that still waits in the queue: it never starts", async () => {
+    const r = release();
+    const s = await setup({ routes: releaseRoutes(r) });
+    expect((await s.updater.check()).state).toBe("available");
+    // Hold the queue with an operation that waits on a gate.
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const gc = s.store.gc.bind(s.store);
+    s.store.gc = async (keep) => {
+      await gate;
+      return gc(keep);
+    };
+    const held = s.updater.init();
+    const download = s.updater.download();
+    expect(s.updater.state().state).toBe("downloading");
+    await s.updater.cancel();
+    open();
+    await held;
+    await download;
+    expect(s.updater.state()).toMatchObject({ state: "available", downloadFiles: 2 });
+    expect(s.fileRequests()).toEqual([]);
+    // A later Download works as usual.
+    await s.updater.download();
+    expect(s.updater.state().state).toBe("ready");
+  });
+
   it("copies files the embedded layer already has instead of downloading them", async () => {
     const r = release();
     const s = await setup({ routes: releaseRoutes(r) });
@@ -455,6 +511,8 @@ describe("web-layer updater: selection, rollback and gc", () => {
     expect(s.updater.state().rolledBack).toEqual({ from: "1.1.0", to: "1.0.0" });
     expect(await stateFile()).toMatchObject({ active: null, probation: null, failed: [r.id] });
     expect((await s.updater.check()).state).toBe("none");
+    // Until the reload, pages still on the failed layer can load its lazy chunks.
+    expect(s.updater.fallbacks().map((f) => f.id)).toEqual([r.id]);
 
     const t = release("1.2.0");
     const ok = await setup({ routes: releaseRoutes(t) });
@@ -462,6 +520,31 @@ describe("web-layer updater: selection, rollback and gc", () => {
     await ok.updater.booted(t.id);
     await ok.updater.bootFailed(t.id); // late failure after a boot: ignored
     expect(ok.updater.current().id).toBe(t.id);
+  });
+
+  it("rolls back like an apply: windows save first while the failed layer still serves", async () => {
+    const r = release();
+    const seen: { served: string | null; active: unknown; reloads: number }[] = [];
+    let s: Awaited<ReturnType<typeof setup>> | null = null;
+    let watch = false;
+    s = await setup({
+      routes: releaseRoutes(r),
+      onFlush: async () => {
+        if (!watch || !s) return;
+        seen.push({
+          served: s.updater.current().id,
+          active: (await stateFile()).active,
+          reloads: s.calls.reloads,
+        });
+      },
+    });
+    await install(s, r.id);
+    watch = true;
+    await s.updater.bootFailed(r.id);
+    expect(seen).toEqual([{ served: r.id, active: r.id, reloads: 1 }]);
+    expect(s.calls).toEqual({ flushes: 2, reloads: 2 });
+    expect(s.updater.current().id).toBeNull();
+    expect((await stateFile()).active).toBeNull();
   });
 
   it("rolls back to the previous stored layer when it is still valid", async () => {

@@ -366,6 +366,16 @@ export function flushAll(): Promise<void> {
 }
 
 /**
+ * Runs every registered flush and waits for all of them, however long they take. Resolves only when every one
+ * succeeded; rejects when any failed (after all settled). For a caller that must not report "saved" early.
+ */
+export async function flushAllStrict(): Promise<void> {
+  const results = await Promise.allSettled([...flushers].map((f) => f()));
+  const failed = results.filter((r) => r.status === "rejected").length;
+  if (failed > 0) throw new Error(`${failed} flush(es) failed`);
+}
+
+/**
  * Reload button of the "could not start" message. A newer release that waits (for example a fix of the one that
  * failed) takes over first, so the reload starts it. The registration is looked up again: the start may have failed
  * before the offline layer registered.
