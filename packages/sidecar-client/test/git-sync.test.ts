@@ -1,7 +1,7 @@
 // The git sync engine over a real sidecar (docs/GIT-SYNC.md sections 3.3 and 5): derived trash and attachment
 // files equal the files the sidecar writes, a desktop first push carries the vault's own vault.json, and an edit made
 // outside the app between the plan and the apply is never overwritten.
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -95,6 +95,46 @@ suite(
         await stopSidecar(proc);
       }
     });
+
+    for (const kind of ["directory", "symlink"] as const) {
+      it(`a skill file replaced by a ${kind} on disk is left alone, never deleted from the repository`, async () => {
+        const dir = await tempVault();
+        const proc = await startSidecar(binary, dir, true);
+        try {
+          const backend = await openConnection(proc);
+          const fake = new FakeGitHub();
+          await backend.writeVaultFile("skills/x.md", "keep me\n", { expectedRev: null });
+          const dev = makeDevice({
+            fake,
+            storage: backend,
+            vaultId: proc.hello.vault.id,
+            idStart: 700,
+          });
+          expect((await dev.engine.sync()).outcome).toBe("synced");
+          expect(fake.files()[".postapad/skills/x.md"]).toBe("keep me\n");
+
+          const abs = join(dir, ".postapad", "skills", "x.md");
+          await rm(abs);
+          if (kind === "directory") await mkdir(abs);
+          else {
+            await writeFile(join(dir, "target.txt"), "outside\n", "utf8");
+            try {
+              await symlink(join(dir, "target.txt"), abs);
+            } catch {
+              return; // symlinks are not permitted here
+            }
+          }
+          for (let i = 0; i < 2; i++) {
+            const r = await dev.engine.sync();
+            expect(r.error).toBeUndefined();
+            expect(r.items.map((x) => x.kind)).toContain("untouched-remote");
+            expect(fake.files()[".postapad/skills/x.md"]).toBe("keep me\n");
+          }
+        } finally {
+          await stopSidecar(proc);
+        }
+      });
+    }
 
     it("never overwrites an edit made on disk between the plan and the apply", async () => {
       const dir = await tempVault();

@@ -1160,12 +1160,19 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
       }
       if (l === undefined && b !== undefined) {
         // Not listed is not deleted: a file storage still has but does not list is never deleted from the repo.
+        // Any read error other than not-found (a link, a folder in its place, an unreadable file) means the
+        // path exists but storage does not manage it: it is left alone and reported, never a reason to stop.
+        let unmanaged = true;
         try {
           await storage.readVaultFile(name);
-          p.protect.add(name);
-          continue;
         } catch (e) {
-          if (!isStorageError(e, "not-found")) throw e;
+          if (isStorageError(e, "not-found")) unmanaged = false;
+          else if (!isStorageError(e)) throw e;
+        }
+        if (unmanaged) {
+          p.protect.add(name);
+          if (r !== undefined) items.push({ kind: "untouched-remote", path });
+          continue;
         }
       }
       // A remote file that is not UTF-8 text is left alone for as long as it stays that way: the base moving on
@@ -1175,7 +1182,9 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         decoded = utf8Decode(await p.readRemote(r.sha));
         if (decoded === null) {
           p.protect.add(name);
-          if (r.sha !== b?.sha) items.push({ kind: "untouched-remote", path });
+          // Reported while the remote is new, and while a local copy exists that differs from the base.
+          if (r.sha !== b?.sha || snap.skills.get(name)?.sha !== b.sha)
+            items.push({ kind: "untouched-remote", path });
           continue;
         }
       }

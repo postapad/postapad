@@ -766,4 +766,43 @@ describe("skill files between two devices", () => {
     ).rejects.toMatchObject({ code: "conflict" });
     expect(await skillTexts(b.storage)).toEqual([`${NAME}|v2\n`]);
   });
+  it("a skill file storage cannot read is left alone and reported, and the sync goes on", async () => {
+    const fake = new FakeGitHub();
+    const inner = new MemoryBackend();
+    let broken = false;
+    const storage = new Proxy(inner, {
+      get(target, prop) {
+        const v = (target as unknown as Record<string | symbol, unknown>)[prop];
+        if (typeof v !== "function") return v;
+        return (...args: unknown[]) => {
+          if (broken && prop === "listVaultFiles") return Promise.resolve([]);
+          if (broken && prop === "readVaultFile" && args[0] === "skills/odd.md") {
+            return Promise.reject(new StorageError("invalid-input", "A link is not allowed."));
+          }
+          return (v as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    }) as StorageBackend;
+    const a = makeDevice({ fake, label: "a", idStart: 100, storage });
+    await inner.writeVaultFile("skills/odd.md", "odd\n", { expectedRev: null });
+    await a.engine.sync();
+    broken = true;
+    for (let i = 0; i < 2; i++) {
+      const r = await a.engine.sync();
+      expect(r.error).toBeUndefined();
+      expect(r.items.map((x) => x.kind)).toContain("untouched-remote");
+      expect(fake.files()[".postapad/skills/odd.md"]).toBe("odd\n");
+    }
+  });
+
+  it("keeps reporting a non-UTF-8 remote skill while the local copy differs from the base", async () => {
+    const fake = new FakeGitHub();
+    fake.seed({ ".postapad/skills/bin.md": new Uint8Array([0xff, 0xfe, 0x41, 0x80]) });
+    const a = makeDevice({ fake, label: "a", idStart: 100 });
+    await a.storage.writeVaultFile("skills/bin.md", "local\n", { expectedRev: null });
+    for (let i = 0; i < 2; i++) {
+      const r = await a.engine.sync();
+      expect(r.items.map((x) => x.kind)).toContain("untouched-remote");
+    }
+  });
 });
