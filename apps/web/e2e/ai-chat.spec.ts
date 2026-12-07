@@ -94,6 +94,7 @@ test("Enter sends and the answer streams into one message; Shift+Enter is a new 
   await page.keyboard.press("Enter");
   await expect(aiMessages(page)).toHaveCount(1);
   await expect(aiMessages(page).getByTestId("chat-msg-text")).toHaveText("Hello world");
+  await expect(aiMessages(page).first()).toHaveAttribute("data-state", "done"); // the request has reached the provider
   expect(lastBody().messages.at(-1)!.content).toBe("a\nb");
   await expect(userMessages(page)).toHaveCount(1);
   const thinking = page.getByTestId("chat-thinking");
@@ -127,6 +128,7 @@ test("Enter during an IME composition never sends and keeps the composed text", 
   await expect(input).toHaveValue("한글");
   await page.keyboard.press("Enter");
   await expect(userMessages(page)).toHaveCount(1);
+  await expect(aiMessages(page).first()).toHaveAttribute("data-state", "done"); // the request has reached the provider
   expect(lastBody().messages.at(-1)!.content).toBe("한글");
 });
 
@@ -162,16 +164,19 @@ test("the open note is sent only after Add current note, and only once in that m
   await openChatTab(page);
   await sendChat(page, "first");
   await expect(aiMessages(page)).toHaveCount(1);
+  await expect(aiMessages(page).nth(0)).toHaveAttribute("data-state", "done"); // the request has reached the provider
   expect(fake.seen[0]!.body).not.toContain("Secret plan");
   await page.getByTestId("chat-add-note").click();
   await expect(page.getByTestId("chat-att")).toHaveCount(1);
   await sendChat(page, "second");
   await expect(aiMessages(page)).toHaveCount(2);
+  await expect(aiMessages(page).nth(1)).toHaveAttribute("data-state", "done"); // the request has reached the provider
   const texts = lastBody().messages.map((m) => m.content);
   expect(texts.filter((c) => c.includes("Secret plan text"))).toHaveLength(1);
   await expect(page.getByTestId("chat-att")).toHaveCount(0);
   await sendChat(page, "third");
   await expect(aiMessages(page)).toHaveCount(3);
+  await expect(aiMessages(page).nth(2)).toHaveAttribute("data-state", "done"); // the request has reached the provider
   // later turns resend it only as that message's history
   expect(
     lastBody()
@@ -190,12 +195,14 @@ test("chats persist across a reload in the profile's own database; the model per
   await openChatTab(page);
   await sendChat(page, "remember me");
   await expect(aiMessages(page)).toHaveCount(1);
+  await expect(aiMessages(page).nth(0)).toHaveAttribute("data-state", "done"); // the request has reached the provider
   expect(lastBody()).not.toHaveProperty("temperature");
   await page.getByTestId("chat-model").click();
   await page.getByTestId("chat-model-input").fill("other-model");
   await page.getByTestId("chat-model-input").press("Enter");
   await sendChat(page, "again");
   await expect(aiMessages(page)).toHaveCount(2);
+  await expect(aiMessages(page).nth(1)).toHaveAttribute("data-state", "done"); // the request has reached the provider
   expect(lastBody().temperature).toBe(0.3);
   await expect(aiMessages(page).first().getByTestId("chat-msg-model")).toContainText("fake-model");
   await expect(aiMessages(page).last().getByTestId("chat-msg-model")).toContainText("other-model");
@@ -225,6 +232,7 @@ test("an over-long message is refused and not stored; an old history is dropped 
   for (const n of ["a", "b", "c"]) {
     await sendChat(page, (n === "a" ? "가" : n === "b" ? "나" : "다").repeat(500));
     await expect(aiMessages(page)).toHaveCount(n === "a" ? 1 : n === "b" ? 2 : 3);
+    await expect(aiMessages(page).last()).toHaveAttribute("data-state", "done"); // the request has reached the provider
   }
   await expect(page.getByTestId("chat-notice-history-cut").first()).toBeVisible();
   const last = lastBody().messages;
@@ -369,6 +377,7 @@ test("the key never appears in stored chats, what was sent, a saved note or the 
   await openChatTab(page);
   await sendChat(page, "hello there");
   await expect(aiMessages(page)).toHaveCount(1);
+  await expect(aiMessages(page).nth(0)).toHaveAttribute("data-state", "done"); // the request has reached the provider
   await aiMessages(page).first().locator("summary", { hasText: "What was sent" }).click();
   expect(await page.getByTestId("chat-sent-body").textContent()).not.toContain(SECRET);
   expect(await dump(page)).not.toContain(SECRET);

@@ -23,6 +23,7 @@ interface Store {
   pin(id: string, pinned: boolean): Promise<void>;
   rev(id: string): Promise<string>;
   rawPin(id: string, pinned: boolean): Promise<void>;
+  holdWrites(on: boolean): void;
 }
 interface Ed {
   getValue(): string;
@@ -41,6 +42,11 @@ const storedRev = (page: Page, id: string) =>
   page.evaluate(
     (i) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.rev(i),
     id,
+  );
+const holdWrites = (page: Page, on: boolean) =>
+  page.evaluate(
+    (o) => (globalThis as unknown as { __postapadTest: Store }).__postapadTest.holdWrites(o),
+    on,
   );
 const rawPin = (page: Page, id: string) =>
   page.evaluate(
@@ -246,8 +252,12 @@ async function conflictSetup(page: Page, context: import("@playwright/test").Bro
   await waitSaved(page, id, "base");
   const other = await context.newPage();
   await open(other);
-  await type(page, "X"); // pending (500 ms debounce)...
+  // The edited tab's save is held until the other tab has written, so the order does not depend on how fast the
+  // other tab is (a slow machine would otherwise let the 500 ms debounce save first).
+  await holdWrites(page, true);
+  await type(page, "X"); // pending...
   await setBody(other, id, "their body"); // ...and the other tab writes first
+  await holdWrites(page, false); // now the pending save runs against the changed note
   await expect(page.getByTestId("banner-conflict")).toBeVisible();
   expect(body(await stored(page, id))).toBe("their body"); // nothing was overwritten
   expect(await editorValue(page)).toBe("baseX"); // nothing was dropped

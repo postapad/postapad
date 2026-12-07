@@ -71,6 +71,7 @@ test("off by default; on, a verified citation opens the note with the passage se
   // off by default: no tools in the request
   await sendChat(page, "plain question");
   await expect(aiMessages(page)).toHaveCount(1);
+  await expect(aiMessages(page).nth(0)).toHaveAttribute("data-state", "done"); // the request has reached the provider
   expect(JSON.parse(fake.seen[0]!.body)).not.toHaveProperty("tools");
   // turn it on for this chat
   await expect(page.getByTestId("chat-explore")).not.toBeChecked();

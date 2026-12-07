@@ -23,6 +23,9 @@ export function SaveDialog({
   const [mode, setMode] = useState<Mode>("transcript");
   const [title, setTitle] = useState(open.chat.title);
   const [edited, setEdited] = useState<string | null>(null);
+  // The finished summary text that `edited` was last filled from: the field stays disabled until then, so a keystroke
+  // can never land before the fill and be overwritten by it.
+  const [filled, setFilled] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const chatId = open.chat.id;
   const mine = summary?.chatId === chatId ? summary : null;
@@ -43,6 +46,7 @@ export function SaveDialog({
     const p = parseSummary(doneText);
     if (p.title !== "") setTitle(p.title);
     setEdited(p.body);
+    setFilled(doneText);
   }, [doneText]);
 
   const body = mode === "transcript" ? transcript : (edited ?? "");
@@ -160,7 +164,7 @@ export function SaveDialog({
                 data-testid="chat-summary-text"
                 rows={10}
                 value={edited ?? ""}
-                disabled={mine?.state !== "done"}
+                disabled={doneText === null || filled !== doneText}
                 aria-label={t("ai.chat.save.summaryText", "Summary")}
                 onInput={(e) => setEdited(e.currentTarget.value)}
               />
