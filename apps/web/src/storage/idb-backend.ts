@@ -82,6 +82,7 @@ import {
   type SweepReferences,
   type SweepResult,
 } from "./blob-sweep";
+import { FinishedTransaction, isFinishedTransaction, WritePlan } from "./idb-writes";
 
 /** Prefix of every database this module creates (origin-shared names start with `postapad`). */
 export const DB_PREFIX = "postapad-";
@@ -227,6 +228,13 @@ function vaultRecord(name: VaultFileName, row: VaultFileRow): VaultFileRecord {
 type StoreName =
   "summaries" | "texts" | "groups" | "blobs" | "meta" | "revisions" | "revisionTexts";
 
+/** What `IdbBackend.prune` works from (read before the body stages anything). */
+interface PruneInput {
+  readonly retention: RetentionPolicy;
+  readonly revisions: readonly RevisionInfo[];
+  readonly log: readonly PruneRecord[];
+}
+
 /** The stores a revision change touches. */
 const REVISION_STORES: StoreName[] = ["summaries", "texts", "revisions", "revisionTexts", "meta"];
 type WithoutOrigin<E> = E extends unknown ? Omit<E, "origin"> : never;
@@ -276,6 +284,9 @@ function asStorageError(error: unknown): StorageError {
 
 function mapError(error: unknown): unknown {
   if (error instanceof StorageError) return error;
+  if (error instanceof FinishedTransaction) {
+    return new StorageError("unavailable", "The storage cannot be reached.");
+  }
   if (error instanceof DOMException) {
     if (error.name === "QuotaExceededError") {
       return new StorageError("quota-exceeded", "Storage is full.");
@@ -285,16 +296,6 @@ function mapError(error: unknown): unknown {
     }
   }
   return error;
-}
-
-/** The body of a read-only transaction found it already finished (see `IdbBackend.run`). Internal. */
-class FinishedTransaction extends Error {}
-
-function isFinishedTransaction(error: unknown): boolean {
-  return (
-    error instanceof DOMException &&
-    (error.name === "InvalidStateError" || error.name === "TransactionInactiveError")
-  );
 }
 
 /**
@@ -416,22 +417,40 @@ function moveVersion1(
   };
 }
 
-/** The open transaction handed to a mutation body. Await only these calls inside it. */
+/**
+ * The open transaction handed to a body. Reads are requests (await them); writes are only staged (`put`, `delete`,
+ * `putNote`, `deleteNote`, `nextRev`) and reach IndexedDB together in `issueWrites` after the body returned, so the
+ * transaction can never end between two of them (idb-writes.ts). A body therefore never reads what it wrote:
+ * summaries, groups (the caller's map) and the rev counter are kept here in memory, and reading a store after a
+ * write to it was staged is refused as a programming error.
+ */
 class Tx {
-  /** Buckets read in this transaction; changes are made to these objects, then put. */
+  /** Buckets read in this transaction; changes are made to these objects and written by `issueWrites`. */
   private readonly buckets = new Map<string, Promise<BucketRow>>();
-  /** Buckets changed by `addNoteDeferred` and not written yet. */
-  private readonly dirty = new Set<string>();
+  /** Buckets changed by `putNote` / `deleteNote`. */
+  private readonly dirty = new Map<string, BucketRow>();
+  private readonly plan = new WritePlan();
+  /** The stored rev counter (read once per transaction) and the highest rev this body handed out. */
+  private revBase: Promise<number> | undefined;
+  private revTop: number | undefined;
 
   constructor(private readonly tx: IDBTransaction) {}
 
+  /** True once a write reached IndexedDB (the body must not run again). */
+  get writesStarted(): boolean {
+    return this.plan.started;
+  }
+
   get<T>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
+    this.assertUnwritten(store);
     return promisify(this.tx.objectStore(store).get(key)) as Promise<T | undefined>;
   }
   all<T>(store: StoreName, range?: IDBKeyRange): Promise<T[]> {
+    this.assertUnwritten(store);
     return promisify(this.tx.objectStore(store).getAll(range)) as Promise<T[]>;
   }
   blobsOf(noteId: string): Promise<BlobRow[]> {
+    this.assertUnwritten("blobs");
     return promisify(
       this.tx.objectStore("blobs").index("noteId").getAll(IDBKeyRange.only(noteId)),
     ) as Promise<BlobRow[]>;
@@ -441,6 +460,8 @@ class Tx {
    * id of every note (the keys of `texts`: every note has exactly one text row, in or out of the trash).
    */
   async sweepReferences(): Promise<SweepReferences> {
+    this.assertUnwritten("texts");
+    this.assertUnwritten("blobs");
     const notes = new Set((await promisify(this.tx.objectStore("texts").getAllKeys())).map(String));
     const files = await new Promise<Set<string>>((resolve, reject) => {
       const refs = new Set<string>();
@@ -460,14 +481,17 @@ class Tx {
     });
     return { files, notes };
   }
-  put(store: StoreName, value: unknown): Promise<unknown> {
-    return promisify(this.tx.objectStore(store).put(value));
+  /** Stages a row write. Summary rows go through `putNote` / `deleteNote`, the rev counter through `nextRev`. */
+  put(store: Exclude<StoreName, "summaries">, value: unknown): void {
+    this.plan.put(store, value);
   }
-  delete(store: StoreName, key: IDBValidKey | IDBKeyRange): Promise<unknown> {
-    return promisify(this.tx.objectStore(store).delete(key));
+  /** Stages a row (or key range) removal. */
+  delete(store: Exclude<StoreName, "summaries">, key: IDBValidKey | IDBKeyRange): void {
+    this.plan.delete(store, key);
   }
   /** The newest revision row of a note and its text, if any. */
   async latestRevision(noteId: string): Promise<{ row: RevisionRow; text: string } | undefined> {
+    this.assertUnwritten("revisions");
     const row = await new Promise<RevisionRow | undefined>((resolve, reject) => {
       const request = this.tx.objectStore("revisions").openCursor(revisionsOf(noteId), "prev");
       request.onerror = () =>
@@ -498,66 +522,69 @@ class Tx {
     ]);
     return own(live.notes, id) ?? own(trash.notes, id);
   }
-  /** Every summary row outside (`trash` false) or inside the trash. */
+  /** Every summary row outside (`trash` false) or inside the trash, including changes staged by this body. */
   async notesIn(trash: boolean): Promise<NoteRow[]> {
     const prefix = trash ? TRASH : LIVE;
     const rows = await this.all<BucketRow>("summaries", bucketsWith(prefix));
+    for (const row of rows)
+      if (!this.buckets.has(row.b)) this.buckets.set(row.b, Promise.resolve(row));
+    const keys = [...this.buckets.keys()].filter((b) => b.startsWith(prefix)).sort();
     const out: NoteRow[] = [];
-    for (const row of rows) {
-      const cached = this.buckets.get(row.b);
-      const bucket = cached ? await cached : row;
-      if (!cached) this.buckets.set(row.b, Promise.resolve(row));
+    for (const b of keys) {
+      const bucket = await this.buckets.get(b)!;
       for (const id in bucket.notes) out.push(bucket.notes[id]!);
     }
     return out;
   }
-  /** Stores a summary row in its bucket (and drops it from the other one when the trash state changed). */
+  /** Stages a summary row in its bucket (and its removal from the other one when the trash state changed). */
   async putNote(row: NoteRow): Promise<void> {
     const target = bucketOf(row);
     const other = (row.trashedAt === null ? TRASH : LIVE) + target.slice(1);
-    const old = await this.bucket(other);
-    if (own(old.notes, row.id)) await this.removeFrom(old, row.id);
-    const bucket = await this.bucket(target);
+    const [old, bucket] = await Promise.all([this.bucket(other), this.bucket(target)]);
+    if (own(old.notes, row.id)) {
+      Reflect.deleteProperty(old.notes, row.id);
+      this.dirty.set(old.b, old);
+    }
     bucket.notes[row.id] = row;
-    await this.put("summaries", bucket);
+    this.dirty.set(bucket.b, bucket);
   }
-  /**
-   * Adds the summary row of a note that does not exist yet to its bucket without writing it; `flushBuckets`
-   * writes every bucket changed this way once (a chunk of imports touches each bucket many times).
-   */
-  async addNoteDeferred(row: NoteRow): Promise<void> {
-    const bucket = await this.bucket(bucketOf(row));
-    bucket.notes[row.id] = row;
-    this.dirty.add(bucket.b);
-  }
-  async flushBuckets(): Promise<void> {
-    const puts: Promise<unknown>[] = [];
-    for (const b of this.dirty)
-      puts.push(this.bucket(b).then((bucket) => this.put("summaries", bucket)));
-    this.dirty.clear();
-    await Promise.all(puts);
-  }
-  /** Removes a summary row. */
+  /** Stages the removal of a summary row. */
   async deleteNote(row: NoteRow): Promise<void> {
-    await this.removeFrom(await this.bucket(bucketOf(row)), row.id);
+    const bucket = await this.bucket(bucketOf(row));
+    Reflect.deleteProperty(bucket.notes, row.id);
+    this.dirty.set(bucket.b, bucket);
   }
-  private async removeFrom(bucket: BucketRow, id: string): Promise<void> {
-    Reflect.deleteProperty(bucket.notes, id);
-    if (Object.keys(bucket.notes).length === 0) await this.delete("summaries", bucket.b);
-    else await this.put("summaries", bucket);
-  }
-  /** `count` consecutive revs with one read and one write of the counter. */
+  /** `count` consecutive revs; the counter is read once per transaction and written by `issueWrites`. */
   async nextRevs(count: number): Promise<Rev[]> {
-    const row = await this.get<MetaRow>("meta", "rev");
-    const n = row?.n ?? 0;
-    await this.put("meta", { k: "rev", n: n + count } satisfies MetaRow);
-    return Array.from({ length: count }, (_, i) => String(n + i + 1));
+    this.revBase ??= this.get<MetaRow>("meta", "rev").then((row) => row?.n ?? 0);
+    const base = await this.revBase;
+    // Synchronous from here: two calls waiting on the same read never hand out the same rev.
+    const first = (this.revTop ?? base) + 1;
+    this.revTop = first + count - 1;
+    return Array.from({ length: count }, (_, i) => String(first + i));
   }
   async nextRev(): Promise<Rev> {
-    const row = await this.get<MetaRow>("meta", "rev");
-    const n = (row?.n ?? 0) + 1;
-    await this.put("meta", { k: "rev", n } satisfies MetaRow);
-    return String(n);
+    return (await this.nextRevs(1))[0]!;
+  }
+
+  /**
+   * Issues every staged write in one synchronous run (see idb-writes.ts): the changed buckets (an emptied bucket
+   * row is deleted: never stored empty) and the rev counter after the body's own writes.
+   */
+  issueWrites(): void {
+    for (const [b, bucket] of this.dirty) {
+      if (Object.keys(bucket.notes).length === 0) this.plan.delete("summaries", b);
+      else this.plan.put("summaries", bucket);
+    }
+    if (this.revTop !== undefined)
+      this.plan.put("meta", { k: "rev", n: this.revTop } satisfies MetaRow);
+    this.plan.issue(this.tx);
+  }
+
+  private assertUnwritten(store: StoreName): void {
+    if (this.plan.touches(store)) {
+      throw new Error(`Read of ${store} after a write to it was staged in the same transaction.`);
+    }
   }
 }
 
@@ -760,7 +787,7 @@ export class IdbBackend implements StorageBackend {
         throw new StorageError("already-exists", "A note with this id exists.");
       }
       const groups = await this.loadGroups(t);
-      for (const path of await this.ensureGroups(t, groups, group)) {
+      for (const path of this.ensureGroups(t, groups, group)) {
         events.push({ kind: "group", change: "created", path });
       }
       const row: NoteRow = {
@@ -772,7 +799,7 @@ export class IdbBackend implements StorageBackend {
         trashedAt: null,
       };
       await t.putNote(row);
-      await t.put("texts", { id, text } satisfies TextRow);
+      t.put("texts", { id, text } satisfies TextRow);
       events.push({ kind: "note", change: "created", id: row.id as Ulid, rev: row.rev });
       return summaryOf(row);
     });
@@ -869,7 +896,6 @@ export class IdbBackend implements StorageBackend {
       const groups = await this.loadGroups(t);
       const revs = await t.nextRevs(chunk.length);
       const out: CreateManyResult[] = [];
-      const puts: Promise<unknown>[] = [];
       const now = this.now();
       for (let i = 0; i < chunk.length; i++) {
         const p = chunk[i]!;
@@ -882,7 +908,7 @@ export class IdbBackend implements StorageBackend {
         }
         let created: GroupPath[];
         try {
-          created = await this.ensureGroups(t, groups, p.group);
+          created = this.ensureGroups(t, groups, p.group);
         } catch (error) {
           if (!isStorageError(error)) throw error;
           out.push({ ok: false, error });
@@ -897,15 +923,12 @@ export class IdbBackend implements StorageBackend {
           modifiedAt: now,
           trashedAt: null,
         };
-        await t.addNoteDeferred(row);
-        const put = t.put("texts", { id: p.id, text: p.text } satisfies TextRow);
-        // If the body throws before the final await, the abort rejects these: never an unhandled rejection.
-        put.catch(() => undefined);
-        puts.push(put);
+        // Staged: each changed bucket is written once for the whole chunk.
+        await t.putNote(row);
+        t.put("texts", { id: p.id, text: p.text } satisfies TextRow);
         events.push({ kind: "note", change: "created", id: row.id as Ulid, rev: row.rev });
         out.push({ ok: true, note: summaryOf(row) });
       }
-      await Promise.all([t.flushBuckets(), ...puts]);
       return out;
     });
   }
@@ -931,7 +954,7 @@ export class IdbBackend implements StorageBackend {
         trashedAt: null,
       };
       await t.putNote(next);
-      await t.put("texts", { id: row.id, text } satisfies TextRow);
+      t.put("texts", { id: row.id, text } satisfies TextRow);
       events.push({ kind: "note", change: "updated", id: key, rev: next.rev });
       return summaryOf(next);
     });
@@ -946,7 +969,7 @@ export class IdbBackend implements StorageBackend {
       this.assertNotTrashed(row);
       if (row.group === group) return summaryOf(row);
       const groups = await this.loadGroups(t);
-      const created = await this.ensureGroups(t, groups, group);
+      const created = this.ensureGroups(t, groups, group);
       const next: NoteRow = { ...row, group, rev: await t.nextRev(), modifiedAt: this.now() };
       await t.putNote(next);
       for (const path of created) events.push({ kind: "group", change: "created", path });
@@ -982,7 +1005,7 @@ export class IdbBackend implements StorageBackend {
       // spelling of each folder, create the rest. Restoring never fails on the group.
       const groups = await this.loadGroups(t);
       const group = this.resolveSpelling(groups, row.group);
-      const created = await this.ensureGroups(t, groups, group);
+      const created = this.ensureGroups(t, groups, group);
       const next: NoteRow = { ...row, group, trashedAt: null, rev: await t.nextRev() };
       await t.putNote(next);
       for (const path of created) events.push({ kind: "group", change: "created", path });
@@ -1010,12 +1033,12 @@ export class IdbBackend implements StorageBackend {
           "Only a note in the trash can be removed permanently.",
         );
       }
-      for (const blob of await t.blobsOf(key)) await t.delete("blobs", [key, blob.key]);
+      for (const blob of await t.blobsOf(key)) t.delete("blobs", [key, blob.key]);
       // Its history goes with it (purge is the explicit, permanent removal of the note).
-      await t.delete("revisions", revisionsOf(key));
-      await t.delete("revisionTexts", revisionsOf(key));
-      await t.delete("meta", pruneLogKey(key));
-      await t.delete("texts", key);
+      t.delete("revisions", revisionsOf(key));
+      t.delete("revisionTexts", revisionsOf(key));
+      t.delete("meta", pruneLogKey(key));
+      t.delete("texts", key);
       await t.deleteNote(row);
       events.push({ kind: "note", change: "purged", id: key, rev: null });
     });
@@ -1036,7 +1059,7 @@ export class IdbBackend implements StorageBackend {
     checkGroupPath(path, false);
     await this.mutate(["groups"], async (t, events) => {
       const groups = await this.loadGroups(t);
-      for (const p of await this.ensureGroups(t, groups, path)) {
+      for (const p of this.ensureGroups(t, groups, path)) {
         events.push({ kind: "group", change: "created", path: p });
       }
     });
@@ -1067,15 +1090,15 @@ export class IdbBackend implements StorageBackend {
         if (key === fromKey || key.startsWith(fromKey + "/")) moved.push([key, path]);
       }
       const mapPath = (path: GroupPath): GroupPath => to + path.slice(from.length);
-      const created = parent !== "" ? await this.ensureGroups(t, groups, parent) : [];
+      const created = parent !== "" ? this.ensureGroups(t, groups, parent) : [];
       for (const [key] of moved) {
         groups.delete(key);
-        await t.delete("groups", key);
+        t.delete("groups", key);
       }
       for (const [, path] of moved) {
         const next = mapPath(path);
         groups.set(groupKey(next), next);
-        await t.put("groups", { key: groupKey(next), path: next } satisfies GroupRow);
+        t.put("groups", { key: groupKey(next), path: next } satisfies GroupRow);
       }
       const movedNotes: NoteRow[] = [];
       for (const row of await t.notesIn(false)) {
@@ -1115,7 +1138,7 @@ export class IdbBackend implements StorageBackend {
           throw new StorageError("not-empty", "The group has notes.");
         }
       }
-      await t.delete("groups", key);
+      t.delete("groups", key);
       events.push({ kind: "group", change: "deleted", path });
     });
   }
@@ -1137,7 +1160,7 @@ export class IdbBackend implements StorageBackend {
         await t.putNote(next);
         trashed.push(next);
       }
-      for (const g of removed) await t.delete("groups", groupKey(g));
+      for (const g of removed) t.delete("groups", groupKey(g));
       for (const row of trashed) {
         events.push({ kind: "note", change: "trashed", id: row.id as Ulid, rev: row.rev });
       }
@@ -1196,7 +1219,7 @@ export class IdbBackend implements StorageBackend {
           data: file === null ? bytes.buffer.slice(0) : null,
           trashedAt: null,
         };
-        await t.put("blobs", next);
+        t.put("blobs", next);
         events.push({ kind: "blob", change: "put", noteId: id, name });
         return blobInfo(next);
       });
@@ -1265,7 +1288,7 @@ export class IdbBackend implements StorageBackend {
       if (row?.name !== name) throw new StorageError("not-found", "No such attachment.");
       if (((row.trashedAt ?? null) !== null) === trash) return blobInfo(row);
       const next: BlobRow = { ...row, trashedAt: trash ? this.now() : null };
-      await t.put("blobs", next);
+      t.put("blobs", next);
       events.push({ kind: "blob", change: trash ? "trashed" : "restored", noteId: id, name });
       return blobInfo(next);
     });
@@ -1309,7 +1332,7 @@ export class IdbBackend implements StorageBackend {
         rev: await t.nextRev(),
         modifiedAt: this.now(),
       };
-      await t.put("meta", row);
+      t.put("meta", row);
       events.push({ kind: "vault-file", change: "written", name: key, rev: row.rev });
       return vaultRecord(key, row);
     });
@@ -1357,8 +1380,9 @@ export class IdbBackend implements StorageBackend {
       if (latest?.text === text) {
         return { revision: revisionInfo(latest.row), created: false, pruned: [] };
       }
+      const history = await this.readHistory(t, key, options.retention);
       const info = await this.addRevision(t, row, text, reason, null);
-      const pruned = await this.prune(t, key, options.retention, new Set([info.id]));
+      const pruned = this.prune(t, key, history, [info], new Set([info.id]));
       events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [info.id] });
       if (pruned.length > 0) {
         events.push({
@@ -1403,6 +1427,7 @@ export class IdbBackend implements StorageBackend {
       }
       const latest = await t.latestRevision(key);
       const keptBefore = latest?.text === current ? revisionInfo(latest.row) : null;
+      const history = await this.readHistory(t, key, options.retention);
       const before =
         keptBefore ?? (await this.addRevision(t, row, current, "before-restore", null));
       const next: NoteRow = {
@@ -1414,9 +1439,10 @@ export class IdbBackend implements StorageBackend {
         trashedAt: null,
       };
       await t.putNote(next);
-      await t.put("texts", { id: row.id, text: source.text } satisfies TextRow);
+      t.put("texts", { id: row.id, text: source.text } satisfies TextRow);
       const restored = await this.addRevision(t, next, source.text, "restore", rid);
-      const pruned = await this.prune(t, key, options.retention, new Set([before.id, restored.id]));
+      const added = keptBefore ? [restored] : [before, restored];
+      const pruned = this.prune(t, key, history, added, new Set([before.id, restored.id]));
       if (!keptBefore) {
         events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [before.id] });
       }
@@ -1470,13 +1496,15 @@ export class IdbBackend implements StorageBackend {
   }
 
   /**
-   * Runs `body` in one transaction; any throw aborts it and rejects with the mapped error.
+   * Runs `body` in one transaction; any throw aborts it and rejects with the mapped error. In a read-write
+   * transaction the body only stages its writes; they are issued together after it returned (`Tx.issueWrites`), so
+   * the transaction commits all of them or none.
    *
-   * A read-only transaction can finish underneath its body: WebKit delivers a request's event and the awaiting
-   * code's continuation separately while a window is being opened (`window.open`), so the transaction has already
-   * committed when the body asks for its next row ("The transaction finished"). Nothing was written, so the read
-   * simply starts again in a fresh transaction (the retry runs after that window.open call returned). A write is
-   * never retried: its earlier steps may already be committed.
+   * A transaction can finish underneath its body: WebKit delivers a request's event and the awaiting code's
+   * continuation separately while a window is being opened (`window.open`), so the transaction has already
+   * committed when the body asks for its next row, or when its writes are issued ("The transaction finished").
+   * Nothing was written then (writes are issued in one synchronous run, and the first one was refused), so the
+   * body simply runs again, once, in a fresh transaction (the retry runs after that window.open call returned).
    */
   private async run<T>(
     stores: StoreName[],
@@ -1484,7 +1512,7 @@ export class IdbBackend implements StorageBackend {
     body: (t: Tx) => Promise<T>,
   ): Promise<T> {
     try {
-      return await this.runOnce(stores, mode, body, mode === "readonly");
+      return await this.runOnce(stores, mode, body, true);
     } catch (error) {
       if (!(error instanceof FinishedTransaction)) throw error;
     }
@@ -1513,16 +1541,20 @@ export class IdbBackend implements StorageBackend {
       tx.onabort = () => reject(tx.error ?? new DOMException("aborted", "AbortError"));
     });
     done.catch(() => undefined);
+    const t = new Tx(tx);
     let result: T;
     try {
-      result = await body(new Tx(tx));
+      result = await body(t);
+      if (mode === "readwrite") t.issueWrites();
     } catch (error) {
       try {
         tx.abort();
       } catch {
         // Already finished or aborted.
       }
-      if (reportFinished && isFinishedTransaction(error)) throw new FinishedTransaction();
+      const finished =
+        error instanceof FinishedTransaction || (!t.writesStarted && isFinishedTransaction(error));
+      if (reportFinished && finished) throw new FinishedTransaction();
       throw mapError(error);
     }
     try {
@@ -1538,8 +1570,12 @@ export class IdbBackend implements StorageBackend {
     stores: StoreName[],
     body: (t: Tx, events: EventBody[]) => Promise<T>,
   ): Promise<T> {
-    const events: EventBody[] = [];
-    const result = await this.run(stores, "readwrite", (t) => body(t, events));
+    let events: EventBody[] = [];
+    const result = await this.run(stores, "readwrite", (t) => {
+      // A body that runs again starts with no events of the attempt that wrote nothing.
+      events = [];
+      return body(t, events);
+    });
     if (events.length > 0) {
       for (const event of events) this.deliver(event, "local");
       try {
@@ -1596,7 +1632,7 @@ export class IdbBackend implements StorageBackend {
     if (row.trashedAt !== null) throw new StorageError("trashed", "The note is in the trash.");
   }
 
-  /** Stores a snapshot of `text` as the newest revision of note `row`. */
+  /** Stages a snapshot of `text` as the newest revision of note `row` (its row and its text, together). */
   private async addRevision(
     t: Tx,
     row: NoteRow,
@@ -1614,36 +1650,56 @@ export class IdbBackend implements StorageBackend {
       reason,
       restoredFrom,
     };
-    await t.put("revisions", info);
-    await t.put("revisionTexts", { noteId: row.id, seq, text } satisfies RevisionTextRow);
+    t.put("revisions", info);
+    t.put("revisionTexts", { noteId: row.id, seq, text } satisfies RevisionTextRow);
     return revisionInfo(info);
   }
 
-  /** Applies `retention` (if given) to a note's revisions and records what it removed. */
-  private async prune(
+  /**
+   * What pruning needs, read before the body stages any revision (a body never reads what it wrote): the note's
+   * revision rows (oldest first) and its pruning records. `null` when no retention is given (nothing is pruned).
+   */
+  private async readHistory(
     t: Tx,
     noteId: string,
     retention: RetentionPolicy | undefined,
+  ): Promise<PruneInput | null> {
+    if (!retention) return null;
+    const rows = await t.all<RevisionRow>("revisions", revisionsOf(noteId));
+    const log = await t.get<PruneLogRow>("meta", pruneLogKey(noteId));
+    return { retention, revisions: rows.map(revisionInfo), log: log?.log ?? [] };
+  }
+
+  /**
+   * Stages the removal of what the retention policy drops from the note's revisions (those read by `readHistory`
+   * plus `added`, the ones this body staged, newest last) and the record of it.
+   */
+  private prune(
+    t: Tx,
+    noteId: string,
+    history: PruneInput | null,
+    added: readonly RevisionInfo[],
     protect: ReadonlySet<string>,
-  ): Promise<RevisionInfo[]> {
-    if (!retention) return [];
-    const all = (await t.all<RevisionRow>("revisions", revisionsOf(noteId))).map(revisionInfo);
-    const plan = new Set(planRetention(all, this.now(), retention, protect).map((r) => r.id));
+  ): RevisionInfo[] {
+    if (!history) return [];
+    const all = [...history.revisions, ...added];
+    const plan = new Set(
+      planRetention(all, this.now(), history.retention, protect).map((r) => r.id),
+    );
     if (plan.size === 0) return [];
     const pruned = all.filter((r) => plan.has(r.id));
     for (const r of pruned) {
-      await t.delete("revisions", [noteId, Number(r.id)]);
-      await t.delete("revisionTexts", [noteId, Number(r.id)]);
+      t.delete("revisions", [noteId, Number(r.id)]);
+      t.delete("revisionTexts", [noteId, Number(r.id)]);
     }
-    const old = await t.get<PruneLogRow>("meta", pruneLogKey(noteId));
     const record: PruneRecord = {
       at: this.now(),
       count: pruned.length,
       size: pruned.reduce((n, r) => n + r.size, 0),
     };
-    await t.put("meta", {
+    t.put("meta", {
       k: pruneLogKey(noteId),
-      log: [record, ...(old?.log ?? [])].slice(0, PRUNE_LOG_LIMIT),
+      log: [record, ...history.log].slice(0, PRUNE_LOG_LIMIT),
     } satisfies PruneLogRow);
     return pruned;
   }
@@ -1673,15 +1729,12 @@ export class IdbBackend implements StorageBackend {
     return missing;
   }
 
-  private async ensureGroups(
-    t: Tx,
-    groups: Map<string, GroupPath>,
-    group: GroupPath,
-  ): Promise<GroupPath[]> {
+  /** Stages the groups of `planGroups` (and adds them to `groups`, the body's view of the store). */
+  private ensureGroups(t: Tx, groups: Map<string, GroupPath>, group: GroupPath): GroupPath[] {
     const missing = this.planGroups(groups, group);
     for (const path of missing) {
       groups.set(groupKey(path), path);
-      await t.put("groups", { key: groupKey(path), path } satisfies GroupRow);
+      t.put("groups", { key: groupKey(path), path } satisfies GroupRow);
     }
     return missing;
   }

@@ -109,6 +109,50 @@ ${label}
   expect(other.stored).toEqual([odd[0], odd[2], odd[3]]);
 });
 
+// WebKit can let a transaction end between two requests of one body (a continuation delivered after the
+// transaction finished, seen while `window.open` runs). A read-write body must then either have written nothing
+// (and run again in a fresh transaction) or have issued all its writes already: never half of them.
+const MUTATIONS = [
+  "create",
+  "createMany",
+  "write",
+  "move",
+  "trash",
+  "restore",
+  "purge",
+  "saveRevision",
+  "restoreRevision",
+  "createGroup",
+  "renameGroup",
+  "deleteGroup",
+  "trashGroup",
+  "putBlob",
+  "trashBlob",
+  "writeVaultFile",
+];
+
+test("the finished-early scenarios cover every mutation the page knows", async () => {
+  expect(await page.evaluate(() => window.__conformance.mutations())).toEqual(MUTATIONS);
+});
+
+for (const op of MUTATIONS) {
+  test(`${op}: a transaction that ends before its writes runs again, once, with the same result`, async ({
+    browserName,
+  }) => {
+    test.slow(browserName === "webkit", "about 100 ms per IndexedDB transaction");
+    const outcome = await page.evaluate((name) => window.__conformance.finishEarly(name), op);
+    expect(outcome.mismatches).toEqual([]);
+    expect(outcome.runs).toBeGreaterThan(0);
+  });
+}
+
+test("every write of a read-write transaction is issued in the turn of its first write", async () => {
+  // Checked for every read-write transaction of the cases above (conformance suite and scenarios).
+  const order = await page.evaluate(() => window.__conformance.writeOrder());
+  expect(order.late).toEqual([]);
+  expect(order.transactions).toBeGreaterThan(100);
+});
+
 test("no console errors or page errors during the suite", () => {
   expect(pageProblems).toEqual([]);
 });

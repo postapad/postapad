@@ -34,11 +34,91 @@ interface Api {
     chunkSize: number,
     faults: Record<string, "quota" | "other">,
   ): Promise<{ codes: string[]; stored: string[] }>;
+  /** Writes issued after their read-write transaction yielded (must be none), and how many were checked. */
+  writeOrder(): { late: string[]; transactions: number };
+  /**
+   * Runs mutation `op` on a prepared database once undisturbed, then once for each n with the op's n-th read
+   * delayed until its transaction ended (see `delayRead`). Every disturbed run must end in exactly the same state,
+   * results and events as the undisturbed one. Returns how many disturbed runs happened and every difference.
+   */
+  finishEarly(op: string): Promise<{ runs: number; mismatches: string[] }>;
+  /** The mutation names `finishEarly` knows. */
+  mutations(): string[];
 }
 declare global {
   interface Window {
     __conformance: Api;
   }
+}
+
+// ---- write-ordering guard ----
+// Every write of a read-write transaction must be issued in the same synchronous turn as its first write: a body
+// that awaits between two writes can see WebKit end its transaction in between (the continuation arrives after
+// the transaction finished), and the first writes are then committed without the rest. The first write of each
+// transaction queues a microtask; it runs at the first point the code yields, so any write after it is late.
+const writeTurns = new WeakMap<IDBTransaction, { yielded: boolean }>();
+const lateWrites: string[] = [];
+let guardedTransactions = 0;
+for (const name of ["put", "add", "delete", "clear"] as const) {
+  const real = IDBObjectStore.prototype[name] as (...args: unknown[]) => IDBRequest;
+  (IDBObjectStore.prototype as unknown as Record<string, unknown>)[name] = function (
+    this: IDBObjectStore,
+    ...args: unknown[]
+  ) {
+    const tx = this.transaction;
+    if (tx.mode === "readwrite") {
+      const turn = writeTurns.get(tx);
+      if (!turn) {
+        const fresh = { yielded: false };
+        writeTurns.set(tx, fresh);
+        guardedTransactions++;
+        queueMicrotask(() => (fresh.yielded = true));
+      } else if (turn.yielded) {
+        lateWrites.push(`${name} ${this.name} (stores ${[...tx.objectStoreNames].join(",")})`);
+      }
+    }
+    return real.apply(this, args);
+  };
+}
+
+// ---- finished-early simulation ----
+// Delays the continuation of the n-th read request of the next read-write transaction to a later task, after its
+// success event was dispatched: the transaction then has nothing pending and ends underneath the body (what
+// WebKit does while `window.open` runs). Requests of later transactions (the retry) are not touched.
+const early = { n: 0, seen: 0, target: null as IDBTransaction | null, triggered: false };
+function delayRead(request: IDBRequest, tx: IDBTransaction): void {
+  if (early.n === 0 || tx.mode !== "readwrite") return;
+  if (early.target === null) early.target = tx;
+  if (early.target !== tx || ++early.seen !== early.n) return;
+  early.triggered = true;
+  let handler: ((this: IDBRequest, ev: Event) => unknown) | null = null;
+  Object.defineProperty(request, "onsuccess", {
+    configurable: true,
+    get: () => handler,
+    set: (fn: typeof handler) => (handler = fn),
+  });
+  request.addEventListener("success", (ev) => {
+    setTimeout(() => handler?.call(request, ev), 0);
+  });
+}
+for (const name of ["get", "getAll", "getAllKeys", "openCursor"] as const) {
+  const real = IDBObjectStore.prototype[name] as (...args: unknown[]) => IDBRequest;
+  (IDBObjectStore.prototype as unknown as Record<string, unknown>)[name] = function (
+    this: IDBObjectStore,
+    ...args: unknown[]
+  ) {
+    const request = real.apply(this, args);
+    delayRead(request, this.transaction);
+    return request;
+  };
+}
+{
+  const real = IDBIndex.prototype.getAll as (...args: unknown[]) => IDBRequest;
+  IDBIndex.prototype.getAll = function (this: IDBIndex, ...args: unknown[]) {
+    const request = real.apply(this, args);
+    delayRead(request, this.objectStore.transaction);
+    return request;
+  } as typeof IDBIndex.prototype.getAll;
 }
 
 const dbNames = new WeakMap<StorageBackend, string>();
@@ -81,7 +161,156 @@ for (const mode of ["auto", "idb"] as const) {
   });
 }
 
+// ---- finished-early scenarios ----
+const A = "01J0000000000000000000000A";
+const B = "01J0000000000000000000000B";
+const C = "01J0000000000000000000000C";
+const D = "01J0000000000000000000000D";
+const E = "01J0000000000000000000000E";
+const noteText = (id: string, body: string): string =>
+  `---\nid: ${id}\npostapad: 1\n---\n${body}\n`;
+const KEEP_ONE = { keepAllDays: 0, dailyDays: 0, cap: 1 };
+
+/** A database with notes in nested groups, a trashed note, revisions, an attachment and a vault file. */
+async function prepare(b: IdbBackend): Promise<void> {
+  await b.create(noteText(A, "alpha"), { group: "g/h" });
+  await b.create(noteText(B, "beta"), { group: "g" });
+  await b.createGroup("e");
+  let rev = (await b.read(A)).rev;
+  rev = (await b.write(A, noteText(A, "alpha 2"), { expectedRev: rev })).rev;
+  await b.saveRevision(A, { reason: "manual" });
+  await b.write(A, noteText(A, "alpha 3"), { expectedRev: rev });
+  await b.saveRevision(A);
+  await b.trash(B);
+  await b.putBlob(A, "x.bin", new Uint8Array([1, 2, 3]));
+  await b.writeVaultFile("labels.json", "{}", { expectedRev: null });
+}
+
+/** Each calls `arm` right before the mutation under test (preparatory reads and writes stay undisturbed). */
+const mutations: Record<string, (b: IdbBackend, arm: () => void) => Promise<unknown>> = {
+  create: (b, arm) => (arm(), b.create(noteText(C, "gamma"), { group: "k/l" })),
+  createMany: (b, arm) => (
+    arm(),
+    b.createMany(
+      [
+        { text: noteText(C, "gamma"), group: "k" },
+        { text: noteText(D, "delta"), group: "g/h/i" },
+      ],
+      { chunkSize: 10 },
+    )
+  ),
+  write: async (b, arm) => {
+    const expectedRev = (await b.read(A)).rev;
+    arm();
+    return b.write(A, noteText(A, "alpha 4"), { expectedRev });
+  },
+  move: (b, arm) => (arm(), b.move(A, "m/n")),
+  trash: (b, arm) => (arm(), b.trash(A)),
+  restore: (b, arm) => (arm(), b.restore(B)),
+  purge: (b, arm) => (arm(), b.purge(B)),
+  saveRevision: async (b, arm) => {
+    await b.write(A, noteText(A, "alpha 4"), { expectedRev: (await b.read(A)).rev });
+    arm();
+    return b.saveRevision(A, { retention: KEEP_ONE });
+  },
+  restoreRevision: async (b, arm) => {
+    const oldest = (await b.listRevisions(A)).revisions.at(-1)!;
+    const expectedRev = (await b.read(A)).rev;
+    arm();
+    return b.restoreRevision(A, oldest.id, { expectedRev, retention: KEEP_ONE });
+  },
+  createGroup: (b, arm) => (arm(), b.createGroup("z/y")),
+  renameGroup: (b, arm) => (arm(), b.renameGroup("g", "q/g")),
+  deleteGroup: (b, arm) => (arm(), b.deleteGroup("e")),
+  trashGroup: (b, arm) => (arm(), b.trashGroup("g")),
+  putBlob: (b, arm) => (arm(), b.putBlob(A, "y.bin", new Uint8Array([4, 5]))),
+  trashBlob: (b, arm) => (arm(), b.trashBlob(A, "x.bin")),
+  writeVaultFile: async (b, arm) => {
+    const expectedRev = (await b.readVaultFile("labels.json")).rev;
+    arm();
+    return b.writeVaultFile("labels.json", '{"a":1}', { expectedRev });
+  },
+};
+
+/** Everything a backend shows, plus the rev the next write gets (the rev counter). */
+async function snapshot(b: IdbBackend): Promise<unknown> {
+  const notes = await b.list();
+  const trash = await b.list({ in: "trash" });
+  const ids = [...notes, ...trash].map((n) => n.id).sort();
+  const texts = await b.readMany(ids);
+  const revisions: unknown[] = [];
+  for (const id of ids) {
+    const history = await b.listRevisions(id);
+    const bodies = [];
+    for (const r of history.revisions) bodies.push((await b.readRevision(id, r.id)).text);
+    revisions.push({ id, history, bodies });
+  }
+  const blobs = ids.some((id) => id === A) ? await b.listBlobs(A, { includeTrashed: true }) : null;
+  const vault = await b.readVaultFile("labels.json");
+  const next = await b.create(noteText(E, "probe"));
+  return { notes, trash, texts, groups: await b.listGroups(), revisions, blobs, vault, next };
+}
+
+/** Prepares a fresh database, runs `op` with its `n`-th read delayed (0: none), returns what came out. */
+async function scenario(op: string, n: number): Promise<{ out: string; triggered: boolean }> {
+  const name = `postapad-conf-early-${Date.now().toString(36)}-${counter++}`;
+  const b = await IdbBackend.open({ name, blobs: "idb", now: () => 1_000_000 });
+  try {
+    await prepare(b);
+    const events: unknown[] = [];
+    const stop = b.watch((e) => events.push(e));
+    Object.assign(early, { n: 0, seen: 0, target: null, triggered: false });
+    let result: unknown;
+    try {
+      result = await mutations[op]!(b, () => (early.n = n));
+    } catch (error) {
+      result = { threw: String(error) };
+    } finally {
+      early.n = 0;
+    }
+    stop();
+    const out = JSON.stringify({ result, events, state: await snapshot(b) });
+    return { out, triggered: early.triggered };
+  } finally {
+    await b.close();
+    await IdbBackend.destroy(name);
+  }
+}
+
+/** The parts of two `scenario` outputs that differ, shortened. */
+function differences(got: string, want: string): string {
+  type Out = Record<string, unknown> & { state: Record<string, unknown> };
+  const g = JSON.parse(got) as Out;
+  const w = JSON.parse(want) as Out;
+  const short = (v: unknown): string => JSON.stringify(v).slice(0, 240);
+  const out: string[] = [];
+  for (const key of ["result", "events"]) {
+    if (JSON.stringify(g[key]) !== JSON.stringify(w[key]))
+      out.push(`${key}: ${short(g[key])} (expected ${short(w[key])})`);
+  }
+  for (const key of Object.keys(w.state)) {
+    if (JSON.stringify(g.state[key]) !== JSON.stringify(w.state[key]))
+      out.push(`state.${key}: ${short(g.state[key])} (expected ${short(w.state[key])})`);
+  }
+  return out.join("; ");
+}
+
 window.__conformance = {
+  writeOrder: () => ({ late: [...lateWrites], transactions: guardedTransactions }),
+  mutations: () => Object.keys(mutations),
+  async finishEarly(op) {
+    if (!(op in mutations)) throw new Error(`Unknown mutation: ${op}`);
+    const base = await scenario(op, 0);
+    const mismatches: string[] = [];
+    let runs = 0;
+    for (let n = 1; n <= 40; n++) {
+      const run = await scenario(op, n);
+      if (!run.triggered) break;
+      runs++;
+      if (run.out !== base.out) mismatches.push(`read ${n}: ${differences(run.out, base.out)}`);
+    }
+    return { runs, mismatches };
+  },
   async run(mode, key) {
     const fn = registry.get(mode)?.get(key);
     if (!fn) throw new Error(`Unknown case: ${mode} / ${key}`);

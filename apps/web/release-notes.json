@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.6",
+    "date": "2026-12-07",
+    "en": "On Safari, iPhone and iPad, a save can no longer end up half-written. If Safari cuts a save short, for example while a note window is opening, it now starts over cleanly, so you won't find a history entry without its text or a new folder without its note.",
+    "ko": "Safari와 아이폰·아이패드에서 저장이 반쯤만 되는 일이 더는 없어요. 노트 창이 열리는 순간처럼 Safari가 저장을 중간에 끊으면 처음부터 깔끔하게 다시 저장하니까, 내용이 빠진 기록이나 노트 없이 생긴 폴더를 보게 되지 않아요."
+  },
+  {
     "version": "0.112.5",
     "date": "2026-12-07",
     "en": "Dropping a note onto the editor now links it exactly where you let go, even when the screen is busy and a heading has only just changed size.",
