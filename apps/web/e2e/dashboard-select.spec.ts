@@ -86,6 +86,8 @@ test("keyboard: arrows, Space, Shift+arrow, Escape keeps the view, S pins", asyn
 
   await page.keyboard.press("s");
   await expect(pinned(page)).toHaveCount(2);
+  // The bulk run is over once its toast shows; a key pressed before that is ignored (the runs are serial).
+  await expect(page.getByTestId("toast")).toContainText("Pinned 2 notes");
 
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("dash-bulk")).toHaveCount(0);

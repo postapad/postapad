@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.112.3",
+    "date": "2026-12-07",
+    "en": "Typing quickly in the notes search box no longer lets an older search jump back into the box and mix with what you just typed.",
+    "ko": "노트 검색창에 빠르게 입력해도 이전 검색어가 다시 끼어들어 방금 입력한 글자와 섞이는 일이 없어요."
+  },
+  {
     "version": "0.112.2",
     "date": "2026-12-07",
     "en": "In Korean, the links view now says \"연결이 없는 노트\" instead of \"고아 노트\" for notes nothing links to.",

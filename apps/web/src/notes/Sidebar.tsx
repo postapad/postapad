@@ -27,7 +27,7 @@ import {
   viewCounts,
   visibleNotes,
 } from "./store";
-import { getSearchLabelNames } from "./store";
+import { getNotesState, getSearchLabelNames } from "./store";
 import { useNotes } from "./useNotes";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { useListMotion } from "../motion-content/motion";
@@ -69,12 +69,21 @@ function SearchBox() {
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const committed = useNotes().query;
+  // The last query this box committed itself. The store notifies after a render, so `committed` can lag
+  // behind what was just typed (and would overwrite the box with an older query); the live store value is
+  // copied into the box only when it did not come from the box.
+  const mine = useRef<string | null>(null);
   // A query set from elsewhere (a topic chip) shows in the box.
-  useEffect(
-    () => setText((cur) => (cur === committed || composition.current.composing ? cur : committed)),
-    [committed],
-  );
-  const commit = (v: string) => setQuery(v);
+  useEffect(() => {
+    const live = getNotesState().query;
+    if (live === mine.current) return;
+    mine.current = null;
+    setText((cur) => (cur === live || composition.current.composing ? cur : live));
+  }, [committed]);
+  const commit = (v: string) => {
+    mine.current = v;
+    setQuery(v);
+  };
   // Preact binds `onCompositionEnd` under a mixed-case event name that the browser never fires, so use the
   // real (lower-case) event names.
   useEffect(() => {
@@ -83,7 +92,7 @@ function SearchBox() {
     const start = () => composition.current.start();
     const end = () => {
       composition.current.end();
-      setQuery(el.value);
+      commit(el.value);
     };
     el.addEventListener("compositionstart", start);
     el.addEventListener("compositionend", end);
