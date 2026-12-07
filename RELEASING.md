@@ -80,7 +80,7 @@ A `v*` tag build also refuses to run while `apps/electron/web-keys.json` is an e
 
 ## Desktop web updates (signed app content)
 
-The desktop app can download new web builds from `https://postapad.isaack.dev` without a new installer. The `sign-web` job (reusable workflow `_sign-web.yml`, environment `web-release`, `contents: read`, no `npm ci`) runs after the web build and signs the deployed `release.json`; the deploy job copies `release.json.sig` next to it.
+The desktop app can download new web builds from `https://postapad.isaack.dev` without a new installer. The `sign-web` job (inline job in `ci.yml`, environment `web-release`, `contents: read`, no `npm ci`) runs after the web build and signs the deployed `release.json`; the deploy job copies `release.json.sig` next to it.
 
 What `sign-web` does (`scripts/sign-web.mjs`): checks that every file of the built site matches the `files` list of `release.json` exactly (set, size, SHA-256); if `WEB_SIGNING_KEY` is empty it prints a notice and the site deploys unsigned (desktop apps ignore it); otherwise it signs, then verifies the new signature against `apps/electron/web-keys.json` (a wrong secret fails the job). The key is read from the environment and never printed.
 

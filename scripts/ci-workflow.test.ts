@@ -65,7 +65,6 @@ describe("workflow files", () => {
       "_diff.yml",
       "_desktop.yml",
       "_deploy-pwa.yml",
-      "_sign-web.yml",
     ]) {
       expect(files).toContain(f);
     }
@@ -430,31 +429,31 @@ describe("orchestrator graph", () => {
   it("signs the tested build on main pushes, after the critical gate, before the deploy", () => {
     const s = j["sign-web"]!;
     expect(needsOf(s).sort()).toEqual(["changes", "pwa-critical-ok", "web"]);
-    expect(s).toMatch(/uses: \.\/\.github\/workflows\/_sign-web\.yml/);
+    expect(s).not.toMatch(/^ {4}uses:/m);
     expect(s).toMatch(/github\.event_name == 'push'/);
     expect(s).toMatch(/github\.ref == 'refs\/heads\/main'/);
     expect(s).toMatch(/needs\.pwa-critical-ok\.result == 'success'/);
-    expect(s).toMatch(/dist-digest: \$\{\{ needs\.web\.outputs\.dist-digest \}\}/);
-    expect(s).not.toMatch(/secrets:/);
+    expect(s).toMatch(/EXPECTED: \$\{\{ needs\.web\.outputs\.dist-digest \}\}/);
+    expect(s).not.toMatch(/^\s+secrets:/m);
   });
 
   it("keeps the signing key in a minimal job: its own environment, no dependency install", () => {
-    const y = all["_sign-web.yml"]!;
-    const sign = jobs(y)["sign"]!;
-    expect(Object.keys(jobs(y))).toEqual(["sign"]);
+    const y = all["ci.yml"]!;
+    const sign = j["sign-web"]!;
     expect(sign).toMatch(/environment:\n\s+name: web-release/);
     expect(sign).not.toMatch(/npm|npx|cargo/);
     expect(sign).not.toMatch(/\n {6}contents: write|id-token|pages:/);
     // The secret reaches exactly one step, through env, never inside a script.
     expect(y.match(/secrets\.WEB_SIGNING_KEY/g)).toHaveLength(1);
+    expect(y.match(/WEB_SIGNING_KEY/g)).toHaveLength(2);
     expect(sign).toMatch(
       /env:\n\s+WEB_SIGNING_KEY: \$\{\{ secrets\.WEB_SIGNING_KEY \}\}\n\s+run: node scripts\/sign-web\.mjs/,
     );
-    for (const f of files.filter((x) => x !== "_sign-web.yml")) {
+    for (const f of files.filter((x) => x !== "ci.yml")) {
       expect(all[f], f).not.toMatch(/WEB_SIGNING_KEY/);
     }
     const dl = sign.search(/download-artifact/);
-    const verify = sign.search(/inputs\.dist-digest/);
+    const verify = sign.search(/needs\.web\.outputs\.dist-digest/);
     const run = sign.search(/sign-web\.mjs/);
     expect(verify).toBeGreaterThan(dl);
     expect(run).toBeGreaterThan(verify);
