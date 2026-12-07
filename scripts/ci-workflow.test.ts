@@ -62,6 +62,7 @@ describe("workflow files", () => {
       "_diff.yml",
       "_desktop.yml",
       "_deploy-pwa.yml",
+      "_sign-web.yml",
     ]) {
       expect(files).toContain(f);
     }
@@ -368,7 +369,7 @@ describe("orchestrator graph", () => {
 
   it("puts every component job in exactly one branch", () => {
     const components = Object.keys(j).filter(
-      (n) => n !== "changes" && n !== "deploy-pwa" && !GATES.includes(n),
+      (n) => n !== "changes" && n !== "sign-web" && n !== "deploy-pwa" && !GATES.includes(n),
     );
     expect([...CRITICAL, ...NON_CRITICAL].sort()).toEqual(components.sort());
   });
@@ -392,7 +393,7 @@ describe("orchestrator graph", () => {
   });
 
   it("keeps the critical branch independent of the non-critical one", () => {
-    for (const n of [...CRITICAL, "pwa-critical-ok", "deploy-pwa"]) {
+    for (const n of [...CRITICAL, "pwa-critical-ok", "sign-web", "deploy-pwa"]) {
       const up = ancestors(n);
       for (const nc of [...NON_CRITICAL, "non-critical-ok"])
         expect(up.has(nc), `${n} <- ${nc}`).toBe(false);
@@ -401,7 +402,7 @@ describe("orchestrator graph", () => {
 
   it("gates deploy-pwa on pwa-critical-ok, main pushes and an affected web", () => {
     const d = j["deploy-pwa"]!;
-    expect(needsOf(d).sort()).toEqual(["changes", "pwa-critical-ok", "web"]);
+    expect(needsOf(d).sort()).toEqual(["changes", "pwa-critical-ok", "sign-web", "web"]);
     expect(d).toMatch(/github\.event_name == 'push'/);
     expect(d).toMatch(/github\.ref == 'refs\/heads\/main'/);
     expect(d).toMatch(/needs\.changes\.outputs\.web == 'true'/);
@@ -411,6 +412,51 @@ describe("orchestrator graph", () => {
     for (const n of Object.keys(j)) {
       if (n !== "deploy-pwa") expect(needsOf(j[n]!), n).not.toContain("deploy-pwa");
     }
+  });
+
+  it("signs the tested build on main pushes, after the critical gate, before the deploy", () => {
+    const s = j["sign-web"]!;
+    expect(needsOf(s).sort()).toEqual(["changes", "pwa-critical-ok", "web"]);
+    expect(s).toMatch(/uses: \.\/\.github\/workflows\/_sign-web\.yml/);
+    expect(s).toMatch(/github\.event_name == 'push'/);
+    expect(s).toMatch(/github\.ref == 'refs\/heads\/main'/);
+    expect(s).toMatch(/needs\.pwa-critical-ok\.result == 'success'/);
+    expect(s).toMatch(/dist-digest: \$\{\{ needs\.web\.outputs\.dist-digest \}\}/);
+    expect(s).not.toMatch(/secrets:/);
+  });
+
+  it("keeps the signing key in a minimal job: its own environment, no dependency install", () => {
+    const y = all["_sign-web.yml"]!;
+    const sign = jobs(y)["sign"]!;
+    expect(Object.keys(jobs(y))).toEqual(["sign"]);
+    expect(sign).toMatch(/environment:\n\s+name: web-release/);
+    expect(sign).not.toMatch(/npm|npx|cargo/);
+    expect(sign).not.toMatch(/\n {6}contents: write|id-token|pages:/);
+    // The secret reaches exactly one step, through env, never inside a script.
+    expect(y.match(/secrets\.WEB_SIGNING_KEY/g)).toHaveLength(1);
+    expect(sign).toMatch(
+      /env:\n\s+WEB_SIGNING_KEY: \$\{\{ secrets\.WEB_SIGNING_KEY \}\}\n\s+run: node scripts\/sign-web\.mjs/,
+    );
+    for (const f of files.filter((x) => x !== "_sign-web.yml")) {
+      expect(all[f], f).not.toMatch(/WEB_SIGNING_KEY/);
+    }
+    const dl = sign.search(/download-artifact/);
+    const verify = sign.search(/inputs\.dist-digest/);
+    const run = sign.search(/sign-web\.mjs/);
+    expect(verify).toBeGreaterThan(dl);
+    expect(run).toBeGreaterThan(verify);
+    expect(sign).toMatch(/name: web-sig/);
+  });
+
+  it("copies the signature into the deployed site after the digest check", () => {
+    const d = jobs(all["_deploy-pwa.yml"]!)["deploy"]!;
+    const verify = d.search(/inputs\.dist-digest/);
+    const sig = d.search(/pattern: web-sig/);
+    const copy = d.search(/release\.json\.sig site\/release\.json\.sig/);
+    const upload = d.search(/upload-pages-artifact/);
+    expect(sig).toBeGreaterThan(verify);
+    expect(copy).toBeGreaterThan(sig);
+    expect(upload).toBeGreaterThan(copy);
   });
 
   it("deploys exactly the tested web-dist, only if still the head of main", () => {
