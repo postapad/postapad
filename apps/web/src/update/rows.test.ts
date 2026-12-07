@@ -159,6 +159,13 @@ describe("desktop web layer rows", () => {
     expect(model({ state: "idle", running }).rows[0]?.value).toContain("built into the installer");
   });
 
+  it("disabled (no embedded keys): shown as not available, not as an error", () => {
+    const m = model({ state: "disabled", running });
+    expect(m.pill).toEqual({ tone: "muted", text: "Not available" });
+    expect(m.status.tone).toBe("muted");
+    expect(m.actions).toEqual([]);
+  });
+
   it("available: sizes, file count, Download", () => {
     const m = model({
       state: "available",
