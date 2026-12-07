@@ -152,6 +152,7 @@ test("nothing that needs the network, another window or a download is reachable"
   const hidden = [...ids].filter(
     (id) =>
       /^(ai|git|profile|window)\./.test(id) ||
+      /window/i.test(id) ||
       [
         "help.checkUpdates",
         "app.reload",

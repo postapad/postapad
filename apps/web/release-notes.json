@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.116.1",
+    "date": "2026-12-08",
+    "en": "The website's \"try it\" examples no longer offer \"New note in a new window\", which could not work there. The app itself is unchanged.",
+    "ko": "웹사이트의 \"직접 해 보기\" 예시에서 그곳에서는 동작할 수 없는 \"새 창에서 새 노트\" 메뉴가 더 이상 나오지 않습니다. 앱 자체는 달라진 것이 없습니다."
+  },
+  {
     "version": "0.116.0",
     "date": "2026-12-07",
     "en": "The website's \"try it\" examples now run a real copy of Postapad that keeps nothing and never goes online. The app itself looks and works the same.",

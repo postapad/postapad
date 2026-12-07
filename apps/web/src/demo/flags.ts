@@ -76,7 +76,8 @@ const HIDDEN_IDS: ReadonlySet<string> = new Set([
 
 /** Whether a command is left out of the demo (never registered, so no menu, palette or shortcut reaches it). */
 export function isHiddenInDemo(id: string): boolean {
-  return HIDDEN_IDS.has(id) || HIDDEN_PREFIXES.some((p) => id.startsWith(p));
+  // Anything that opens or moves a window is hidden by name, so a new window command is covered without a list edit.
+  return HIDDEN_IDS.has(id) || HIDDEN_PREFIXES.some((p) => id.startsWith(p)) || /window/i.test(id);
 }
 
 /** Menus that would hold only hidden commands. */
