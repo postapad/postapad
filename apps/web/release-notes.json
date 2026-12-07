@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.113.1",
+    "date": "2026-12-07",
+    "en": "Clicking Open, Edit line, Show as link or a checkbox in an embedded note no longer sometimes does nothing. The editor used to redraw the lines above the box the moment you pressed, so the box moved and your click landed beside it. Pressing in a box now leaves the editor as it was.",
+    "ko": "노트 안에 끼워 넣은 노트에서 '열기', '줄 편집', '링크로 보기'나 체크박스를 눌러도 가끔 아무 일도 일어나지 않던 문제를 고쳤어요. 누르는 순간 편집기가 위쪽 줄을 다시 그려서 상자가 움직이고, 클릭이 엉뚱한 곳에 닿았어요. 이제 상자를 눌러도 편집기는 그대로 있어요."
+  },
+  {
     "version": "0.113.0",
     "date": "2026-12-07",
     "en": "Postapad can now work with AI, and it can back up your notes to GitHub. Both are off until you turn them on, and nothing leaves your device before then. For AI, open AI > AI settings, add a provider (Claude, OpenAI, an OpenAI-compatible server, Ollama or LM Studio) with your own key, pick a model and tune how it answers. Long notes are read in full, and if one is too long for a model you are told instead of the end being quietly dropped. Your keys never end up in settings or exports. The AI panel can sit under the editor, in a sidebar on the right, or in a window of its own for a second screen. Ask it to organize a note, tidy the selected text, find links to other notes or prepare a Beamer version, and you can edit the built-in skills or add your own. Whatever it suggests is only a suggestion: nothing changes until you accept it with Alt+Enter, and one undo takes it back. Notes without a good title can get one too, with a main idea and two others to choose from. There is also a Chat tab. Talk with a model, and your notes are only shared when you add one to a message or let the AI search them, with sources you can follow. You can save a chat as a note, with a short summary if you like, and chats stay on this device. For backups, connect a private GitHub repository in Settings > Git backup with a token for that one repository, then press Sync. GitHub can read that repository, so it is not private from GitHub, and files over 50 MB are left out. If the branch disappears or its history is replaced, Sync stops and changes nothing until you reconnect. Smaller things: you can export a note as Beamer slides (.tex), typing fast in the notes search box no longer mixes in an older search, and the AI buttons work in the separate AI window too.",

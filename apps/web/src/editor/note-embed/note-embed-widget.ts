@@ -73,6 +73,10 @@ class Box {
     this.dom.append(head, this.body);
     this.dom.setAttribute("aria-label", caption ?? id);
 
+    // Pressing in the box must not take the focus from the editor: the editor redraws its lines when it loses focus
+    // (the caret line shows its Markdown marks, the others hide them), the box moves, and the release lands beside
+    // the button or checkbox that was pressed, so the click is lost.
+    this.dom.addEventListener("mousedown", (e) => e.preventDefault());
     this.dom.addEventListener("click", () => this.open());
     this.dom.addEventListener("keydown", (e) => {
       if (e.target !== this.dom) return;
