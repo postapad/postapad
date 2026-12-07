@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.103.0",
+    "date": "2026-12-06",
+    "en": "Updates download only when you ask: a check fetches just the version and its notes. In the update dialog press Download; when it is done the button turns into Reload now. A stopped download continues where it stopped.",
+    "ko": "업데이트는 요청할 때만 내려받습니다. 확인할 때는 버전과 바뀐 내용만 가져옵니다. 업데이트 창에서 내려받기를 누르고, 다 내려받으면 버튼이 '지금 다시 불러오기'로 바뀝니다. 내려받기가 멈추면 멈춘 곳부터 이어서 받습니다."
+  },
+  {
     "version": "0.102.0",
     "date": "2026-12-06",
     "en": "The Cubical style is now the default look, with the black-and-white accent, and Pretendard is the default font (bundled with the app, works offline). Classic stays available in Settings, and your saved choices are kept. Buttons, text fields and dropdowns that still showed the browser's default look now match the app in both styles. In the Cubical style, fields and buttons have a soft tinted fill and gentle depth instead of flat white, menus stand out with a clearer shadow, and the Settings footer is translucent glass. The new app icon now appears everywhere: the desktop window and taskbar, the installer, and the logo mark in the top bar and on the vault screen. Fixed the sticky board sometimes not coming back after a narrow window was made wide again. Cubical style: the app no longer freezes when the side panels leave the view bar only room for one or two tabs.",

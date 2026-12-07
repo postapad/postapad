@@ -2,17 +2,26 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
 import { Icon } from "../icons/Icon";
-import { applyUpdate, checkAll, closeUpdateDialog, openUpdateDialog } from "./check";
+import {
+  applyUpdate,
+  checkAll,
+  closeUpdateDialog,
+  downloadUpdate,
+  openUpdateDialog,
+} from "./check";
 import { scheduleText, shellModel, webModel, type Tone } from "./rows";
-import { getUpdateActions, useUpdateState, type UpdatePhase } from "./state";
+import { getUpdateActions, hasWebUpdate, useUpdateState, type UpdatePhase } from "./state";
 import "./update.css";
 
-/** "Update available" button in the menubar; absent while there is nothing to apply. */
+/**
+ * "Update available" button in the menubar; absent while there is nothing newer. It only opens the dialog: nothing
+ * is downloaded until Download is pressed there.
+ */
 export function UpdateBadge() {
   useLang();
   const s = useUpdateState();
   const shellAvailable = s.shell?.phase === "available";
-  if (s.phase !== "available" && s.phase !== "applying" && !shellAvailable) return null;
+  if (!hasWebUpdate(s.phase) && !shellAvailable) return null;
   return (
     <button
       type="button"
@@ -60,6 +69,15 @@ export function UpdateDialog() {
   useLang();
   const s = useUpdateState();
   const ref = useRef<HTMLDialogElement>(null);
+  const reloadRef = useRef<HTMLButtonElement>(null);
+  /** Download was pressed here: its button turns disabled and then into Reload now, which then takes the focus. */
+  const pressedGet = useRef(false);
+  const downloadedNow = s.phase === "ready";
+  useEffect(() => {
+    if (!downloadedNow || !pressedGet.current) return;
+    pressedGet.current = false;
+    reloadRef.current?.focus();
+  }, [downloadedNow]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -71,7 +89,8 @@ export function UpdateDialog() {
   const web = webModel(s);
   const shell = s.shell;
   const shellView = shell ? shellModel(shell) : null;
-  const available = s.phase === "available" || s.phase === "applying";
+  const available = hasWebUpdate(s.phase);
+  const downloaded = s.phase === "ready" || s.phase === "applying";
   const busy = s.phase === "checking" || s.phase === "downloading" || s.phase === "applying";
   const shellBusy = shell?.phase === "checking";
   const actions = getUpdateActions();
@@ -198,11 +217,16 @@ export function UpdateDialog() {
             </section>
           )}
           {available && (
-            <p class="dialog-note">
-              {t(
-                "update.flush",
-                "Your notes are saved first. The page then reloads with the new version.",
-              )}
+            <p class="dialog-note" data-testid="update-how">
+              {downloaded
+                ? t(
+                    "update.flush",
+                    "Your notes are saved first. The page then reloads with the new version.",
+                  )
+                : t(
+                    "update.howDownload",
+                    "Nothing is downloaded until you press Download. When it is done, press Reload now: your notes are saved first.",
+                  )}
             </p>
           )}
           <div class="update-footer">
@@ -232,17 +256,34 @@ export function UpdateDialog() {
               >
                 <Icon name="restore" size="sm" /> {t("cmd.help.checkUpdates", "Check for updates")}
               </button>
-              {available && (
-                <button
-                  type="button"
-                  class="btn btn--primary"
-                  data-testid="update-reload"
-                  disabled={s.phase === "applying"}
-                  onClick={() => void applyUpdate()}
-                >
-                  {t("update.reload", "Reload now")}
-                </button>
-              )}
+              {available &&
+                (downloaded ? (
+                  <button
+                    ref={reloadRef}
+                    type="button"
+                    class="btn btn--primary"
+                    data-testid="update-reload"
+                    disabled={s.phase === "applying"}
+                    onClick={() => void applyUpdate()}
+                  >
+                    {t("update.reload", "Reload now")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    class="btn btn--primary"
+                    data-testid="update-get"
+                    disabled={s.phase === "downloading"}
+                    onClick={() => {
+                      pressedGet.current = true;
+                      downloadUpdate();
+                    }}
+                  >
+                    {s.phase === "downloading"
+                      ? t("update.downloadingButton", "Downloading…")
+                      : t("update.download", "Download")}
+                  </button>
+                ))}
               <button
                 type="button"
                 autofocus

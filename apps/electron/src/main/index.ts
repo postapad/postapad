@@ -691,8 +691,10 @@ function installSession(ses: Electron.Session, log: ReturnType<typeof createLogg
     event.preventDefault();
     callback();
   });
-  ses.on("will-download", (event, item) => {
-    if (!isDownloadAllowed(item.getURL())) {
+  // Dictionaries are never fetched: point the download at a loopback port nothing listens on.
+  ses.setSpellCheckerDictionaryDownloadURL("http://127.0.0.1:9/");
+  ses.on("will-download", (event, item, initiator) => {
+    if (!isDownloadAllowed(item.getURL(), initiator?.getURL() ?? "")) {
       event.preventDefault();
       log.error("download-blocked", { scheme: schemeOf(item.getURL()) });
       return;

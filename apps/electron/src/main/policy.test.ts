@@ -135,7 +135,10 @@ describe("permissions and network", () => {
   });
   it("downloads: blob of the app or data URLs only", () => {
     expect(isDownloadAllowed("blob:app://postapad/abc")).toBe(true);
-    expect(isDownloadAllowed("data:text/plain;base64,AA==")).toBe(true);
+    expect(isDownloadAllowed("data:text/plain;base64,AA==", "app://postapad/")).toBe(true);
+    expect(isDownloadAllowed("data:text/plain;base64,AA==")).toBe(false);
+    expect(isDownloadAllowed("data:text/plain;base64,AA==", "https://example.com/")).toBe(false);
+    expect(isDownloadAllowed("data:text/plain;base64,AA==", "app://evil/")).toBe(false);
     expect(isDownloadAllowed("https://example.com/x.zip")).toBe(false);
     expect(isDownloadAllowed("blob:https://example.com/abc")).toBe(false);
   });

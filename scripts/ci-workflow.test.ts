@@ -126,8 +126,11 @@ describe("pins, permissions, timeouts", () => {
     for (const { f, n, b } of allJobs()) {
       const w = [...b.matchAll(/^ {6}([\w-]+): write$/gm)].map((m) => m[1]);
       if (w.length) {
-        expect(["ci.yml:deploy-pwa", "_deploy-pwa.yml:deploy"], `${f}:${n}`).toContain(`${f}:${n}`);
-        expect(w.sort()).toEqual(["id-token", "pages"]);
+        expect(
+          ["ci.yml:deploy-pwa", "_deploy-pwa.yml:deploy", "release-shell.yml:release"],
+          `${f}:${n}`,
+        ).toContain(`${f}:${n}`);
+        expect(w.sort()).toEqual(f === "release-shell.yml" ? ["contents"] : ["id-token", "pages"]);
       }
     }
   });
@@ -266,6 +269,45 @@ describe("step order", () => {
 
   it("limits the rust cache to main", () => {
     expect(all["_rust.yml"]).toMatch(/save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/);
+  });
+});
+
+describe("release-shell", () => {
+  const y = all["release-shell.yml"]!;
+  const g = jobs(y);
+
+  it("runs on v* tags and manual dry runs only", () => {
+    expect(y).toMatch(/^on:\n {2}push:\n {4}tags: \["v\*"\]\n {2}workflow_dispatch:/m);
+    expect(y).not.toMatch(/branches:|pull_request|schedule:/);
+  });
+
+  it("verifies the tag first, reuses the desktop workflow, then releases", () => {
+    expect(needsOf(g["build"]!)).toEqual(["verify"]);
+    expect(g["build"]).toMatch(/uses: \.\/\.github\/workflows\/_desktop\.yml/);
+    expect(needsOf(g["release"]!).sort()).toEqual(["build", "verify"]);
+    expect(g["verify"]).toMatch(/apps\/electron\/package\.json/);
+    expect(g["verify"]).toMatch(/compare\/\$\{GITHUB_SHA\}\.\.\.main/);
+  });
+
+  it("writes only in the tag-gated release job, behind the shell-release environment", () => {
+    expect(g["verify"]).not.toMatch(/write/);
+    expect(g["build"]).not.toMatch(/write/);
+    const r = g["release"]!;
+    expect(r).toMatch(/if: github\.event_name == 'push' && github\.ref_type == 'tag'/);
+    expect(r).toMatch(/environment: shell-release/);
+    expect(r).toMatch(/contents: write/);
+  });
+
+  it("creates exactly one draft release, from env values, never from expressions in the script", () => {
+    expect(y.match(/gh release create/g)).toHaveLength(1);
+    const r = g["release"]!;
+    expect(r).toMatch(/gh release create "\$TAG" --draft --verify-tag/);
+    expect(r).toMatch(/SHA256SUMS\.txt/);
+    expect(r).toMatch(/release-shell-notes\.mjs/);
+    for (const s of steps(y).filter((x) => /\brun: /.test(x))) {
+      const script = s.slice(s.indexOf("run:"));
+      expect(script, "no expression inside run scripts").not.toMatch(/\$\{\{/);
+    }
   });
 });
 

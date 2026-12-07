@@ -35,6 +35,10 @@ The link preview (also off by default) needs no exception: it shows the link tex
 
 The service worker only handles same-origin GET requests under its scope, only creates and deletes Cache Storage entries named `postapad-*`, and never uses the global `caches.match()`. It makes no network requests other than fetching the app's own files. Any future opt-in feature that needs an external origin must add one commented line in `csp.ts` and a row here.
 
+## Desktop app (Electron)
+
+The desktop shell loads the same web build from its own `app://postapad` origin with context isolation and the sandbox on. Details are in [DESKTOP.md](DESKTOP.md): window and navigation isolation (section 5), validation of every IPC call in the main process (section 7), no network by default (section 13), and the Electron fuses plus the unsigned installer (section 14). The fuses of the packaged `Postapad.exe` are read back and compared with the build config in CI (`scripts/check-fuses.mjs`).
+
 ## Desktop update check (opt-in network request)
 
 The desktop app's main process asks GitHub Releases (`https://api.github.com`, nothing else) for a newer installer only when the user chooses Help > Check for updates, or at start when Settings > Updates > "Check for updates on start" is on (off by default). The renderer's CSP is unchanged (`connect-src 'self'`). Nothing is downloaded or installed in the app; "Download installer" opens the Release page in the browser. Details: [DESKTOP.md](DESKTOP.md) sections 13 and 15.

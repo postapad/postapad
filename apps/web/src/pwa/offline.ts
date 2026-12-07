@@ -25,10 +25,13 @@ export function subscribeOffline(fn: () => void): () => void {
 }
 
 function onMessage(e: MessageEvent): void {
-  const d = e.data as { type?: string; state?: string; percent?: number } | null;
-  if (d?.type !== MSG) return;
+  const d = e.data as { type?: string; state?: string; percent?: number; update?: boolean } | null;
+  // Downloads of a waiting update belong to the update dialog, not to this release's offline state.
+  if (d?.type !== MSG || d.update === true) return;
   if (d.state === "ready") set({ phase: "ready" });
   else if (d.state === "preparing") set({ phase: "preparing", percent: d.percent ?? 0 });
+  // Finishing a release's files failed (offline): it still runs, from the network or the previous release's cache.
+  else if (d.state === "failed") set({ phase: "idle" });
 }
 
 /**
@@ -45,6 +48,11 @@ export async function registerOffline(): Promise<void> {
   try {
     const reg = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
     watchUpdates(reg);
+    // A worker that takes over may not have all its files yet (the page already ran its release): asking for the
+    // status makes it finish them, so this release also works offline.
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      navigator.serviceWorker.controller?.postMessage({ type: MSG, request: "status" });
+    });
     const ready = await navigator.serviceWorker.ready;
     // A returning visit has no install progress to report; ask the active worker whether its cache is complete.
     (ready.active ?? reg.active)?.postMessage({ type: MSG, request: "status" });
