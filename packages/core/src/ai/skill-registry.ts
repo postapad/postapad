@@ -105,8 +105,16 @@ export function createSkillRegistry(
   const listeners = new Set<() => void>();
   const emit = (): void => listeners.forEach((fn) => fn());
 
-  const load = async (): Promise<void> => {
+  let loadGen = 0;
+  let latest: Promise<void> = Promise.resolve();
+  const load = (): Promise<void> => {
+    latest = runLoad(++loadGen);
+    return latest;
+  };
+  const runLoad = async (mine: number): Promise<void> => {
     const files = await store.list();
+    // A newer load is in flight and decides the list; this caller waits for it.
+    if (mine !== loadGen) return latest;
     const merged = new Map<string, SkillEntry>();
     for (const [id, skill] of builtins)
       merged.set(id, { skill, source: "builtin", builtin: skill });

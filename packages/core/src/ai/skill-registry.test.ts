@@ -125,3 +125,21 @@ describe("skill registry", () => {
     expect(newSkillId("요약", new Set())).toBe("skill");
   });
 });
+
+describe("overlapping loads", () => {
+  it("the newest listing wins even when an older one finishes last", async () => {
+    const lists: ((f: SkillFileEntry[]) => void)[] = [];
+    const store: SkillStore = {
+      list: () => new Promise((res) => lists.push(res)),
+      write: () => Promise.resolve(),
+      trash: () => Promise.resolve(),
+    };
+    const reg = createSkillRegistry([], store);
+    const first = reg.load();
+    const second = reg.load();
+    lists[1]!([{ id: "new-one", text: serializeSkillFile(def("new-one")) }]);
+    lists[0]!([{ id: "old-one", text: serializeSkillFile(def("old-one")) }]);
+    await Promise.all([first, second]);
+    expect(reg.listSkills().map((e) => e.skill.id)).toEqual(["new-one"]);
+  });
+});

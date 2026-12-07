@@ -9,10 +9,15 @@ import {
 } from "@postapad/core";
 import { deviceSkillStore, getSkillRegistry, skillStore } from "./store";
 
-const hoisted = vi.hoisted(() => ({ backend: null as object | null }));
+const hoisted = vi.hoisted(() => ({
+  backend: null as object | null,
+  ready: true,
+  starting: true,
+}));
 vi.mock("../../notes/store", () => ({
   subscribeNotes: () => () => undefined,
-  getNotesState: () => ({ ready: true }),
+  getNotesState: () => ({ ready: hoisted.ready }),
+  notesStarting: () => hoisted.starting,
   getBackend: () => {
     if (!hoisted.backend) throw new Error("not ready");
     return hoisted.backend;
@@ -94,6 +99,8 @@ describe("shipped built-in skills", () => {
 describe("vault skill store", () => {
   let b: StorageBackend;
   beforeEach(() => {
+    hoisted.ready = true;
+    hoisted.starting = true;
     b = new MemoryBackend({ store: new MemoryStore() });
     hoisted.backend = b;
   });
@@ -105,7 +112,7 @@ describe("vault skill store", () => {
     await skillStore.write("my-skill", "v2");
     await skillStore.trash("my-skill");
     expect(await skillStore.list()).toEqual([]);
-    await skillStore.trash("my-skill"); // missing: no-op
+    await expect(skillStore.trash("my-skill")).rejects.toThrow(); // already gone
   });
   it("copies device-local files into the vault once and keeps them in the device trash", async () => {
     await deviceSkillStore.write("restyle", "old text");
@@ -148,5 +155,47 @@ describe("vault skill store", () => {
     hoisted.backend = null;
     await skillStore.write("x", "t");
     expect(await deviceSkillStore.list()).toEqual([{ id: "x", text: "t" }]);
+  });
+  it("a window that never opens the vault lists nothing and never writes to the device", async () => {
+    hoisted.ready = false;
+    hoisted.starting = false;
+    expect(await skillStore.list()).toEqual([]);
+    await expect(skillStore.write("x", "t")).rejects.toThrow();
+    await expect(skillStore.trash("x")).rejects.toThrow();
+    expect(await deviceSkillStore.list()).toEqual([]);
+  });
+  it("trashing an id it never listed is an error, not a silent no-op", async () => {
+    await skillStore.list();
+    await expect(skillStore.trash("nope")).rejects.toThrow();
+  });
+  it("migration is idempotent: a rerun reuses the earlier -device copy", async () => {
+    const mk = (name: string) =>
+      serializeSkillFile({ ...getSkillRegistry().getSkill("restyle")!.skill, name });
+    await b.writeVaultFile("skills/restyle.md", mk("Vault"), { expectedRev: null });
+    await deviceSkillStore.write("restyle", mk("Device"));
+    await skillStore.list();
+    // A crash before the device copy was trashed: it is still there on the next run.
+    await deviceSkillStore.write("restyle", mk("Device"));
+    const ids = (await skillStore.list()).map((f) => f.id).sort();
+    expect(ids).toEqual(["restyle", "restyle-device"]);
+    expect(await deviceSkillStore.list()).toEqual([]);
+  });
+  it("an invalid device copy of an id the vault has stays on the device", async () => {
+    await b.writeVaultFile("skills/restyle.md", "vault text", { expectedRev: null });
+    await deviceSkillStore.write("restyle", "not a skill file");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await skillStore.list();
+    await skillStore.list();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    expect(await deviceSkillStore.list()).toEqual([{ id: "restyle", text: "not a skill file" }]);
+  });
+  it("an older listing that finishes after a write does not restore a stale rev", async () => {
+    await skillStore.write("my-skill", "one");
+    await skillStore.list();
+    const slow = skillStore.list(); // started before the write
+    await skillStore.write("my-skill", "two");
+    await slow;
+    await expect(skillStore.write("my-skill", "three")).resolves.toBeUndefined();
   });
 });

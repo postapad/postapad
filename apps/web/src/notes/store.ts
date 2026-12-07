@@ -370,6 +370,9 @@ export async function runBulk<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Create the backend, index its notes and follow its changes. Safe to call twice. */
+/** True once this window has started opening its vault (windows that never call `startNotes` stay false). */
+export const notesStarting = (): boolean => startPromise !== null;
+
 export function startNotes(custom?: StorageBackend): Promise<void> {
   if (startPromise) return startPromise;
   startPromise = (async () => {
