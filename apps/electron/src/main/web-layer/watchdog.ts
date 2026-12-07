@@ -3,6 +3,8 @@
 // window is only the backstop for a page that never reports. The timer decides which layer runs (liveness), never
 // the order of a write: the rollback it triggers goes through the updater queue and the flush handshake.
 // The embedded layer is never watched, and a layer that booted once is never rolled back by this module.
+// A page's report counts for the layer that served that window's navigation (recorded here at arm time), never for
+// the layer main serves at the moment the report arrives: a page left over from the old layer cannot confirm the new.
 
 export const DEFAULT_BOOT_TIMEOUT_MS = 30_000;
 
@@ -17,24 +19,32 @@ export interface WatchdogDeps {
   readonly timeoutMs: number;
   /** The layer on probation now (null: none, or the embedded layer is served). */
   probation(): string | null;
+  /** Id of the layer the app:// handler serves now (null: embedded). */
+  served(): string | null;
   /** Called once per layer id: roll it back. */
   onFail(id: string, reason: BootFailure): void;
   timers?: Timers;
 }
 
 export interface Watchdog {
-  /** A window's main frame started loading the app: watch it while a layer is on probation. */
-  arm(windowId: number): void;
   /**
-   * The page of `windowId` reported `booted(id)`. Returns false for a late report about a layer that already failed
-   * (the caller must not pass it on: the rollback stands).
+   * A window's main frame started loading the app: remember the layer that serves it, and watch it while that layer
+   * is on probation.
    */
-  booted(windowId: number, id: string | null): boolean;
-  /** The page reported a start failure of layer `id`. */
-  failed(id: string | null, reason?: BootFailure): void;
+  arm(windowId: number): void;
+  /** The layer recorded for the page of `windowId` (null: embedded; undefined: not an app page). */
+  layerOf(windowId: number): string | null | undefined;
+  /**
+   * The page of `windowId` reported that its shell rendered. `layer` is the layer that served the page; `confirm` is
+   * true only when that layer is the one on probation and has not failed (the caller then clears probation). `late`
+   * marks a report about a layer that already failed: the rollback stands.
+   */
+  booted(windowId: number): { layer: string | null; confirm: boolean; late: boolean };
+  /** The page of `windowId` reported a start failure: fails the layer that served it, if that one is on probation. */
+  pageFailed(windowId: number): void;
   /** The renderer of `windowId` went away or its page failed to load: fails the layer if that window was armed. */
   windowFailed(windowId: number, reason: BootFailure): void;
-  /** The window closed (or left the app): stop watching it, no verdict. */
+  /** The window closed (or left the app): stop watching it and forget its layer, no verdict. */
   disarm(windowId: number): void;
   /** Windows armed now (for tests and logs). */
   armed(): number;
@@ -65,6 +75,7 @@ export function bootTimeoutMs(
 export function createWatchdog(deps: WatchdogDeps): Watchdog {
   const timers = deps.timers ?? realTimers;
   const watched = new Map<number, { id: string; handle: unknown }>();
+  const layers = new Map<number, string | null>();
   const failedIds = new Set<string>();
   const bootedIds = new Set<string>();
 
@@ -87,8 +98,10 @@ export function createWatchdog(deps: WatchdogDeps): Watchdog {
   return {
     arm(windowId) {
       stop(windowId);
+      const layer = deps.served();
+      layers.set(windowId, layer);
       const id = deps.probation();
-      if (id === null || failedIds.has(id) || bootedIds.has(id)) return;
+      if (id === null || id !== layer || failedIds.has(id) || bootedIds.has(id)) return;
       const handle = timers.set(() => {
         if (watched.get(windowId)?.handle !== handle) return;
         watched.delete(windowId);
@@ -96,18 +109,22 @@ export function createWatchdog(deps: WatchdogDeps): Watchdog {
       }, deps.timeoutMs);
       watched.set(windowId, { id, handle });
     },
-    booted(windowId, id) {
-      if (id !== null && failedIds.has(id)) return false;
+    layerOf: (windowId) => layers.get(windowId),
+    booted(windowId) {
+      const layer = layers.get(windowId) ?? null;
+      if (layer !== null && failedIds.has(layer)) return { layer, confirm: false, late: true };
       stop(windowId);
-      if (id !== null && deps.probation() === id) {
+      if (layer !== null && deps.probation() === layer) {
         // First success: the layer is good for every window.
-        bootedIds.add(id);
-        stopLayer(id);
+        bootedIds.add(layer);
+        stopLayer(layer);
+        return { layer, confirm: true, late: false };
       }
-      return true;
+      return { layer, confirm: false, late: false };
     },
-    failed(id, reason = "page") {
-      if (id !== null) fail(id, reason);
+    pageFailed(windowId) {
+      const layer = layers.get(windowId);
+      if (layer !== undefined && layer !== null) fail(layer, "page");
     },
     windowFailed(windowId, reason) {
       const w = watched.get(windowId);
@@ -117,6 +134,7 @@ export function createWatchdog(deps: WatchdogDeps): Watchdog {
     },
     disarm(windowId) {
       stop(windowId);
+      layers.delete(windowId);
     },
     armed: () => watched.size,
   };

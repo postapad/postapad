@@ -228,6 +228,39 @@ describe("desktop web layer", () => {
     off();
   });
 
+  it("prepare waits for every writer with no time limit and never answers after a failed save", async () => {
+    const f = fakeDesktop();
+    let finishSlow: () => void = () => undefined;
+    let failFast: () => void = () => undefined;
+    const offSlow = registerBeforeReload(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSlow = resolve;
+        }),
+    );
+    const offFail = registerBeforeReload(
+      () =>
+        new Promise<void>((_, reject) => {
+          failFast = () => reject(new Error("disk full"));
+        }),
+    );
+    listenForPrepare(f.api);
+    f.prepare("0123456789abcdef");
+    await sleep(5);
+    failFast();
+    await sleep(5);
+    expect(f.webCalls).toEqual([]); // one writer still saving
+    finishSlow();
+    await sleep(5);
+    expect(f.webCalls).toEqual([]); // a save failed: no answer, the user can choose "Reload anyway"
+    offFail();
+    f.prepare("fedcba9876543210"); // asked again once the failing writer is gone
+    finishSlow();
+    await sleep(5);
+    expect(f.webCalls).toEqual(["prepared:fedcba9876543210"]);
+    offSlow();
+  });
+
   it("booted and bootFailed carry the running layer id", async () => {
     const f = fakeDesktop();
     reportBootFailed(f.api);

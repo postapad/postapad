@@ -94,7 +94,6 @@ function start(): void {
   log.info("start", { version: app.getVersion(), electron: process.versions.electron });
 
   const webRoot = resolveWebRoot();
-  const embeddedVersion = readWebVersion(webRoot);
   // Web-layer switching (set up when the app is ready): flush handshake and boot watchdog, fed by window events.
   let coordinator: ReloadCoordinator | null = null;
   let watchdog: Watchdog | null = null;
@@ -197,6 +196,7 @@ function start(): void {
         readyWindows.delete(id); // the new page subscribes again
         // The old page is gone (its pagehide flush ran): it no longer holds a layer switch back.
         coordinator?.gone(id);
+        // The watchdog records the layer that serves this navigation; the page's boot report counts for that layer.
         if (isAppOrigin(d.url)) void layerReady.then(() => watchdog?.arm(id));
         else watchdog?.disarm(id);
       }
@@ -322,6 +322,7 @@ function start(): void {
         const id = webLayer.probation();
         return id !== null && webLayer.current().id === id ? id : null;
       },
+      served: () => webLayer.current().id,
       onFail: (id, reason) => {
         log.error("web-layer-boot-failed", { id, reason });
         void webLayer.bootFailed(id);
@@ -359,10 +360,8 @@ function start(): void {
       log,
       boundary,
       windows,
-      webVersion: () => {
-        const served = webLayer.current();
-        return served.id === null ? embeddedVersion : served.version;
-      },
+      // The embedded version comes from its release.json, like every stored layer's.
+      webVersion: () => webLayer.current().version,
       updater: createUpdater({
         currentVersion: app.getVersion(),
         // An unpacked app checks only against a test feed; without one its update check is off.
@@ -391,14 +390,18 @@ function start(): void {
         prepared: (windowId, token) => {
           reload.prepared(windowId, token);
         },
+        // Reports count for the layer that served the sender's page (recorded at its navigation), not for the id
+        // the page names nor the layer served now: a page of the old layer can never confirm or fail the new one.
         booted: (windowId, id) => {
           // The page has flushers from now on, also when its report comes too late for the watchdog.
           reload.booted(windowId);
-          if (dog.booted(windowId, id)) void webLayer.booted(id);
-          else log.info("web-layer-late-boot", { id });
+          const r = dog.booted(windowId);
+          if (r.layer !== id) log.info("web-layer-boot-report", { page: id, served: r.layer });
+          if (r.late) log.info("web-layer-late-boot", { id: r.layer });
+          else if (r.confirm && r.layer !== null) void webLayer.booted(r.layer);
         },
-        bootFailed: (_windowId, id) => {
-          dog.failed(id, "page");
+        bootFailed: (windowId) => {
+          dog.pageFailed(windowId);
         },
       },
       filesReady: (id) => {
@@ -495,15 +498,6 @@ function forbiddenContext(userData: string): ForbiddenContext {
     appInstall: dirname(app.getPath("exe")),
     systemDirs: systemDirs.filter((d): d is string => typeof d === "string" && d !== ""),
   };
-}
-
-function readWebVersion(webRoot: string): string {
-  try {
-    const html = readFileSync(join(webRoot, "index.html"), "utf8");
-    return /<meta name="postapad-version" content="([^"]{1,32})"/.exec(html)?.[1] ?? "unknown";
-  } catch {
-    return "unknown";
-  }
 }
 
 /** The folder the app:// handler serves: the packaged web layer, or POSTAPAD_WEB_ROOT in a dev run. */

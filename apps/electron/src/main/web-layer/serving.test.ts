@@ -179,6 +179,7 @@ describe("serving the chosen web layer", () => {
         const id = s.updater.probation();
         return id !== null && s.updater.current().id === id ? id : null;
       },
+      served: () => s.updater.current().id,
       onFail: (id) => void s.updater.bootFailed(id),
       timers,
     });
@@ -194,7 +195,7 @@ describe("serving the chosen web layer", () => {
     expect(s.updater.probation()).toBeNull();
     expect(s.reloads).toEqual([1, 2]);
     // A late report changes nothing, and the failed layer is not offered again.
-    expect(dog.booted(1, release.id)).toBe(false);
+    expect(dog.booted(1)).toMatchObject({ layer: release.id, confirm: false, late: true });
     expect((await s.updater.check()).state).toBe("none");
   });
 });

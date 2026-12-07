@@ -1,11 +1,11 @@
 // Installer updates of the desktop app, shown as the second section of the update dialog. The shell asks GitHub
 // Releases only when called: Help > Check for updates, or once per window session at start when the user turned
 // on "Check for updates on start" (off by default). "Download installer" opens the Release page in the browser.
-// The web layer of the desktop app is updated only by the installer, so the web section just shows what runs.
+// The web layer (app content) has its own section, driven by the shell's signed web-layer updater when it has one.
 import type { UpdateState as ShellUpdateState, WebLayerState } from "@postapad/core";
 import { networkFetch } from "../net/network";
 import type { DesktopApi } from "../platform";
-import { flushAll, readCurrentMeta, readCurrentVersion } from "../update/check";
+import { flushAllStrict, readCurrentMeta, readCurrentVersion } from "../update/check";
 import { parseReleaseInfo } from "../update/notes";
 import {
   getUpdateActions,
@@ -227,21 +227,28 @@ function startWebLayer(api: DesktopApi): () => void {
 }
 
 /**
- * Answers the shell's request to save before a layer switch: flush every registered writer, then say so. A page that
- * has not registered writers yet answers at once. Register once per window, before the app starts.
+ * Answers the shell's request to save before a layer switch: flush every registered writer, then say so. The answer
+ * goes only after every writer finished successfully, with no time limit; a failed save sends no answer, so this
+ * window keeps the switch waiting and the user decides with "Reload anyway". A page that has not registered writers
+ * yet answers at once. Register once per window, before the app starts.
  */
 export function listenForPrepare(api: DesktopApi): () => void {
   const layer = api.webLayer;
   if (!layer) return () => undefined;
   return layer.onPrepare((token) => {
-    const done = () => layer.prepared(token);
-    void flushAll().then(done, done);
+    void flushAllStrict().then(
+      () => layer.prepared(token),
+      () => undefined,
+    );
   });
 }
 
 let bootedSent = false;
 
-/** Tells the shell the app shell is on screen (before any vault data), so a new layer counts as started. */
+/**
+ * Tells the shell the app shell is on screen (before any vault data), so a new layer counts as started. The shell
+ * credits the layer that served this page's navigation; the id sent here is only for its log.
+ */
 export function reportBooted(api: DesktopApi | null | undefined): void {
   const layer = api?.webLayer;
   if (!layer || bootedSent) return;
