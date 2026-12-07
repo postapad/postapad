@@ -138,6 +138,13 @@ describe("permissions and network", () => {
     expect(shouldCancelRequest({ ...base, url: "http://example.com/" })).toBe(true);
     expect(shouldCancelRequest({ ...base, url: "ws://example.com/" })).toBe(true);
     expect(shouldCancelRequest({ ...base, url: "file:///C:/x" })).toBe(true);
+    // A window's document is only the app page itself (pushState + reload cannot load another app file as a page).
+    const doc = (url: string) => shouldCancelRequest({ ...base, url, resourceType: "mainFrame" });
+    expect(doc("app://postapad/")).toBe(false);
+    expect(doc("app://postapad/?view=note#x")).toBe(false);
+    expect(doc("app://postapad/font-licenses.txt")).toBe(true);
+    expect(doc("app://postapad/index.html")).toBe(true);
+    expect(shouldCancelRequest({ ...base, url: "app://postapad/font-licenses.txt" })).toBe(false);
     expect(
       shouldCancelRequest({ ...base, url: "https://example.com/", resourceType: "mainFrame" }),
     ).toBe(true);

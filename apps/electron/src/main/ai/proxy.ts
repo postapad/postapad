@@ -78,7 +78,8 @@ export type AiFetch = (
   } | null;
 }>;
 
-export type DeclareResult = "ok" | "invalid" | "already-declared" | "not-started";
+/** `opener-gone`: a popup whose opener window is closed, crashed or unknown; it is locked to no origin. */
+export type DeclareResult = "ok" | "invalid" | "already-declared" | "not-started" | "opener-gone";
 export type ConfigureResult = "ok" | "endpoint" | "not-admitted";
 
 export interface AiProxy {
@@ -91,8 +92,12 @@ export interface AiProxy {
    * Fixes the origins `owner` may reach until its next page starts. Only the first call after `pageStarted` counts;
    * a malformed list locks the owner to no origin at all (so a later call cannot replace it either). Before any
    * `pageStarted` (or after `forgetOwner`) nothing can be declared.
+   *
+   * A popup is cut down to its opener's declaration. When the opener's page has started but not declared yet (both
+   * reload together), the answer waits for the opener's declaration, or for the opener to go (`opener-gone`): the
+   * result never depends on which window declares first.
    */
-  declare(owner: number, origins: unknown): DeclareResult;
+  declare(owner: number, origins: unknown): DeclareResult | Promise<DeclareResult>;
   /** Registers the base URL of a provider for `owner`: the endpoint rules must pass and its origin be declared. */
   configure(owner: number, providerId: string, baseUrl: string): ConfigureResult;
   /** The origin of the provider's base URL registered by `owner`, or null when there is none. */
@@ -235,6 +240,28 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
   /** Declared windows. A window in `started` has had its boot message and may declare once. */
   const owners = new Map<number, OwnerState>();
   const started = new Set<number>();
+  /** Popups waiting for their opener's declaration: opener -> callbacks run when it declares or goes. */
+  const waiting = new Map<number, (() => void)[]>();
+  /** Popup -> the token of its pending declaration (a newer page or forgetOwner replaces or removes it). */
+  const pending = new Map<number, symbol>();
+  const settleWaiters = (opener: number): void => {
+    const queue = waiting.get(opener);
+    waiting.delete(opener);
+    for (const cb of queue ?? []) cb();
+  };
+  /** Records `owner`'s declaration and answers the popups that waited for it. */
+  const setDeclared = (owner: number, origins: readonly string[]): void => {
+    owners.set(owner, { origins: new Set(origins), scopes: new Map() });
+    settleWaiters(owner);
+  };
+  /** Sets the popup's declaration from its opener's current one (none when the opener is gone). */
+  const capToOpener = (owner: number, list: string[] | null, opener: number): DeclareResult => {
+    const allowed = owners.get(opener)?.origins;
+    const capped = allowed && list ? list.filter((o) => allowed.has(o)) : [];
+    setDeclared(owner, capped);
+    if (list === null) return "invalid";
+    return allowed ? "ok" : "opener-gone";
+  };
   const active = new Map<string, Active>();
   const slot = (owner: number, id: number): string => `${owner}:${id}`;
 
@@ -317,19 +344,31 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
     pageStarted(owner) {
       closeOwner(owner);
       owners.delete(owner);
+      pending.delete(owner);
       started.add(owner);
     },
     declare(owner, origins) {
-      if (owners.has(owner)) return "already-declared";
+      if (owners.has(owner) || pending.has(owner)) return "already-declared";
       if (!started.delete(owner)) return "not-started";
-      let list = validOrigins(origins);
+      const list = validOrigins(origins);
       const opener = deps.openerOf?.(owner) ?? null;
-      if (list !== null && opener !== null) {
-        const allowed = owners.get(opener)?.origins ?? new Set<string>();
-        list = list.filter((o) => allowed.has(o));
+      if (opener === null) {
+        setDeclared(owner, list ?? []);
+        return list === null ? "invalid" : "ok";
       }
-      owners.set(owner, { origins: new Set(list ?? []), scopes: new Map() });
-      return list === null ? "invalid" : "ok";
+      if (owners.has(opener) || !started.has(opener)) return capToOpener(owner, list, opener);
+      // The opener's new page has started but not declared yet: wait for it (or for it to go). No timer.
+      const token = Symbol("declaration");
+      pending.set(owner, token);
+      return new Promise<DeclareResult>((resolve) => {
+        const queue = waiting.get(opener) ?? [];
+        queue.push(() => {
+          if (pending.get(owner) !== token) return resolve("not-started"); // the popup reloaded or went meanwhile
+          pending.delete(owner);
+          resolve(capToOpener(owner, list, opener));
+        });
+        waiting.set(opener, queue);
+      });
     },
     configure(owner, providerId, baseUrl) {
       const check = checkEndpoint(baseUrl, "desktop");
@@ -381,6 +420,8 @@ export function createAiProxy(deps: AiProxyDeps): AiProxy {
       closeOwner(owner);
       owners.delete(owner);
       started.delete(owner);
+      pending.delete(owner);
+      settleWaiters(owner); // popups waiting for this window: their opener is gone
     },
     inFlight: () => active.size,
   };

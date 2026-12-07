@@ -349,12 +349,80 @@ describe("AI IPC", () => {
     const configure = s.invoke.get(CHANNELS.aiConfigure)!;
     expect(configure(s.ev(2), "p", "https://api.example.com/v1")).toBeUndefined();
     expect(() => configure(s.ev(2), "q", "https://evil.example.net/v1")).toThrow("not-admitted");
-    // A popup whose opener declared nothing, or is unknown, reaches nothing.
-    await s.declare(4, ["https://api.example.com"]);
+    // A popup whose opener is unknown or closed reaches nothing.
+    expect(() => s.declare(4, ["https://api.example.com"])).toThrow("opener-gone");
     expect(() => configure(s.ev(4), "p", "https://api.example.com/v1")).toThrow("not-admitted");
     s.destroyedCbs.get(1)!();
-    await s.declare(3, ["https://api.example.com"]);
+    expect(() => s.declare(3, ["https://api.example.com"])).toThrow("opener-gone");
     expect(() => configure(s.ev(3), "p", "https://api.example.com/v1")).toThrow("not-admitted");
+  });
+
+  it("a popup that declares before its rebooted opener gets the opener's later declaration, in either order", async () => {
+    for (const popupFirst of [true, false]) {
+      const s = setup({ 2: 1 });
+      await s.declare(1, ["https://old.example.org"]);
+      s.boot(1); // main and popups reload together (an update): the opener's page started again
+      s.boot(2);
+      const declare = (win: number, origins: string[]) =>
+        s.invoke.get(CHANNELS.aiDeclare)!(s.ev(win), origins) as Promise<void> | undefined;
+      const opener = ["https://api.example.com", "https://b.example.org"];
+      const popup = ["https://api.example.com", "https://old.example.org"];
+      let answer: Promise<void> | undefined;
+      if (popupFirst) {
+        answer = declare(2, popup);
+        expect(answer).toBeInstanceOf(Promise); // waits for the opener; no timer decides
+        expect(() => declare(2, ["https://evil.example.net"])).toThrow("already-declared");
+        declare(1, opener);
+      } else {
+        declare(1, opener);
+        answer = declare(2, popup);
+      }
+      await answer;
+      const configure = s.invoke.get(CHANNELS.aiConfigure)!;
+      expect(configure(s.ev(2), "p", "https://api.example.com/v1")).toBeUndefined();
+      expect(() => configure(s.ev(2), "q", "https://old.example.org/v1")).toThrow("not-admitted");
+    }
+  });
+
+  it("a popup waiting for its opener is refused as opener-gone when the opener goes", async () => {
+    for (const gone of ["destroyed", "render-process-gone", "untrusted-boot"]) {
+      const s = setup({ 2: 1 });
+      await s.declare(1);
+      s.boot(1);
+      s.boot(2);
+      const answer = s.invoke.get(CHANNELS.aiDeclare)!(s.ev(2), ["https://api.example.com"]);
+      if (gone === "destroyed") s.destroyedCbs.get(1)!();
+      else if (gone === "render-process-gone") s.fire(1, "render-process-gone");
+      else s.boot(1, false);
+      await expect(answer, gone).rejects.toThrow("opener-gone");
+      expect(() =>
+        s.invoke.get(CHANNELS.aiConfigure)!(s.ev(2), "p", "https://api.example.com/v1"),
+      ).toThrow("not-admitted");
+      // Locked: a later script in the popup cannot declare instead.
+      expect(() =>
+        s.invoke.get(CHANNELS.aiDeclare)!(s.ev(2), ["https://evil.example.net"]),
+      ).toThrow("already-declared");
+    }
+    // An opener already closed when the popup declares: the same refusal at once.
+    const s = setup({ 2: 1 });
+    s.boot(2);
+    expect(() => s.invoke.get(CHANNELS.aiDeclare)!(s.ev(2), ["https://api.example.com"])).toThrow(
+      "opener-gone",
+    );
+  });
+
+  it("keys.remove and a CLI run are accepted only from the page's own frame", async () => {
+    const s = setup();
+    s.store.set("p", { k: KEY, origin: "https://api.example.com" });
+    s.boot(1, true, 2);
+    expect(() => s.invoke.get(CHANNELS.aiKeysRemove)!(s.ev(1, 1), "p")).toThrow("not-started");
+    expect(s.store.has("p")).toBe(true);
+    s.send.get(CHANNELS.aiAgyRun)!(s.ev(1, 1), { id: 5, prompt: "hi" });
+    expect(s.sent.map((m) => m.payload)).toEqual([
+      expect.objectContaining({ id: 5, t: "error", kind: "config" }),
+    ]);
+    s.invoke.get(CHANNELS.aiKeysRemove)!(s.ev(1, 2), "p");
+    expect(s.store.has("p")).toBe(false);
   });
 
   it("refuses malformed requests without a socket", async () => {

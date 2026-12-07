@@ -584,7 +584,15 @@ describe("IPC argument validation", () => {
   it.each(Object.entries(VALID))("%s accepts well-formed arguments", async (channel, args) => {
     // The page declares its origins at startup (after its preload's boot message); a key is bound to the base origin
     // known when it is set.
-    if ([CHANNELS.aiDeclare, CHANNELS.aiConfigure, CHANNELS.aiKeysSet].some((c) => c === channel))
+    if (
+      [
+        CHANNELS.aiDeclare,
+        CHANNELS.aiConfigure,
+        CHANNELS.aiKeysSet,
+        CHANNELS.aiKeysRemove,
+        CHANNELS.aiAgyRun,
+      ].some((c) => c === channel)
+    )
       await call(CHANNELS.boot, event(), []);
     if (channel === CHANNELS.aiConfigure || channel === CHANNELS.aiKeysSet)
       await call(CHANNELS.aiDeclare, event(), [["https://api.example.com"]]);

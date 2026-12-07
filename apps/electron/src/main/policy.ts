@@ -110,6 +110,10 @@ export function shouldCancelRequest(req: {
     return true;
   }
   if (!NETWORK_OK_SCHEMES.has(u.protocol)) return true;
+  // A window's document is only ever the app page `/`. Another path, reached by `history.pushState` and a reload or a
+  // history step (no will-navigate for those), would be an app-origin page with the desktop API but without the
+  // app's start-up code. (The app:// handler cannot tell documents apart: no fetch metadata for this scheme.)
+  if (u.protocol === "app:" && req.resourceType === "mainFrame") return u.pathname !== "/";
   if (u.protocol !== "https:") return false;
   if (req.resourceType === "mainFrame") return true;
   const embeds = EMBED_FRAME_ORIGINS as readonly string[];

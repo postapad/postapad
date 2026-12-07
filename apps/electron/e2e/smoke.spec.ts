@@ -336,3 +336,22 @@ test("a page cannot use a window it opened to reach more AI origins than its own
     path: "/",
   });
 });
+
+test("an app window cannot be reloaded onto an app file through the history", async () => {
+  // pushState can give a page another path without a navigation; a reload (or a history step) then asks main for that
+  // path as a document. Main refuses it as a network error, so no app-origin page without the app's code gets the API.
+  const [popup] = await Promise.all([
+    app.waitForEvent("window"),
+    page.evaluate(() => void globalThis.open("/?view=note", "", "popup=yes,width=420,height=320")),
+  ]);
+  await popup.waitForLoadState("domcontentloaded");
+  await popup.evaluate(() => {
+    history.pushState(null, "", "/font-licenses.txt");
+  });
+  await popup.reload().catch(() => undefined);
+  const hasApi = await popup
+    .evaluate(() => location.protocol === "app:" && "postapadDesktop" in globalThis)
+    .catch(() => false);
+  expect(hasApi).toBe(false);
+  await popup.close();
+});

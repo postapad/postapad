@@ -13,7 +13,13 @@ import {
 } from "@postapad/core";
 import { AGY_MAX_PROMPT_BYTES, type AgyRunner } from "./agy";
 import { isValidKey, type KeyRegistry } from "./keys";
-import { createAiProxy, MAX_BODY_BYTES, MAX_URL_LENGTH, type AiFetch } from "./proxy";
+import {
+  createAiProxy,
+  MAX_BODY_BYTES,
+  MAX_URL_LENGTH,
+  type AiFetch,
+  type DeclareResult,
+} from "./proxy";
 
 /** The Antigravity CLI as the IPC layer sees it: a runner and the executable choice, both owned by main. */
 export interface AgyService {
@@ -202,8 +208,9 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
       keys.set(id, key, origin);
     });
   });
-  handle(CHANNELS.aiKeysRemove, (_e, ...a) => {
+  handle(CHANNELS.aiKeysRemove, (e, ...a) => {
     const id = providerArg(CHANNELS.aiKeysRemove, oneArg(CHANNELS.aiKeysRemove, a));
+    if (!fromBootFrame(e)) throw new Error("not-started"); // only the window's current page manages keys
     storeCall(() => {
       keys.remove(id);
     });
@@ -212,8 +219,18 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
     const origins = oneArg(CHANNELS.aiDeclare, a);
     watch(e.sender as unknown as Sender);
     if (!fromBootFrame(e)) return reject(CHANNELS.aiDeclare, "not-started");
+    const finish = (res: DeclareResult): void => {
+      if (res === "ok") return;
+      if (res === "opener-gone") {
+        // Not a malformed call: the window that opened this one is closed. The UI says to open it again from there.
+        deps.log.error("ai-opener-gone", {});
+        throw new Error("opener-gone");
+      }
+      reject(CHANNELS.aiDeclare, res === "invalid" ? "origins" : res);
+    };
+    // A popup's answer may wait for its opener's declaration (see `AiProxy.declare`).
     const res = proxy.declare(e.sender.id, origins);
-    if (res !== "ok") return reject(CHANNELS.aiDeclare, res === "invalid" ? "origins" : res);
+    return res instanceof Promise ? res.then(finish) : finish(res);
   });
   handle(CHANNELS.aiConfigure, (e, ...a) => {
     if (a.length !== 2) return reject(CHANNELS.aiConfigure, "two-arguments");
@@ -300,6 +317,15 @@ export function registerAiIpc(deps: AiIpcDeps): AiIpc {
       return;
     }
     watch(e.sender as unknown as Sender);
+    if (!fromBootFrame(e)) {
+      e.sender.send(CHANNELS.aiAgyEvent, {
+        id: raw.id as number,
+        t: "error",
+        kind: "config",
+        message: "The window's page changed. Try again.",
+      } satisfies AgyEvent);
+      return;
+    }
     agy.run(e.sender.id, { id: raw.id as number, prompt: raw.prompt as string });
   });
   listen(CHANNELS.aiAgyAbort, (e, ...a) => {

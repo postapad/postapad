@@ -33,6 +33,8 @@ const toKind = (k: string): AiErrorKind =>
 
 let declaration: Promise<void> | null = null;
 let declaredOrigins: ReadonlySet<string> | null = null;
+/** Main refused this window's declaration because the window that opened it is gone: a reload cannot help. */
+let openerGone = false;
 
 /**
  * Origins main may reach for this page: those of the usable HTTP providers while AI is available, else none, plus the
@@ -64,7 +66,10 @@ export function declareDesktopAiOrigins(
   if (declaration) return declaration;
   const origins = desktopAiOrigins(settings, shellApi);
   declaredOrigins = new Set(origins);
-  declaration = ai.declare(origins).catch(() => undefined); // a refusal leaves main locked to nothing
+  // A refusal leaves main locked to nothing. A window whose opener is closed must be opened again from the main window.
+  declaration = ai.declare(origins).catch((err: unknown) => {
+    if (String(err).includes("opener-gone")) openerGone = true;
+  });
   return declaration;
 }
 
@@ -80,6 +85,7 @@ export const whenDesktopAiDeclared = (): Promise<void> => declaration ?? Promise
 export function resetDesktopAiDeclarationForTests(): void {
   declaration = null;
   declaredOrigins = null;
+  openerGone = false;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -148,6 +154,8 @@ function chunkQueue() {
 }
 
 const RELOAD_HINT = "This endpoint was added after the window opened. Reload the window to use it.";
+const OPENER_GONE_HINT =
+  "The main window this window came from is closed. Open this window again from the main window to use AI.";
 
 /**
  * `getBase` returns the configured base URL of a provider; it is sent to main (once per change) so main can refuse
@@ -190,7 +198,7 @@ export function createDesktopTransport(
         await ai.configure(req.providerId, base);
       } catch (err) {
         throw String(err).includes("not-admitted")
-          ? new AiError("config", RELOAD_HINT)
+          ? new AiError("config", openerGone ? OPENER_GONE_HINT : RELOAD_HINT)
           : new AiError("config", "The endpoint is not allowed on this computer.");
       }
       configured.set(req.providerId, base);
