@@ -1125,7 +1125,6 @@
   "dash.toast.unarchived": "노트 {count}개의 보관을 해제했습니다",
   "dash.toast.undoSkipped": "노트 {count}개는 그 사이 바뀌어 그대로 두었습니다",
   "dash.toast.unpinned": "노트 {count}개의 고정을 해제했습니다",
-  "update.download": "다운로드",
   "update.desktopWeb.title": "앱 콘텐츠",
   "update.desktopWeb.sourceEmbedded": "설치 파일에 포함",
   "update.desktopWeb.sourceDownloaded": "내려받은 업데이트",

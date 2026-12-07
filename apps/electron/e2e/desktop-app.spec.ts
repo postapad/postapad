@@ -131,7 +131,7 @@ test.describe("with a vault folder", () => {
       "Update checks are off in this development build.",
     );
     await expect(page.getByTestId("update-shell-status")).toContainText("Not available");
-    await expect(page.getByTestId("update-row-status")).toContainText("Updated with the app");
+    await expect(page.getByTestId("update-row-status")).toContainText("Not available");
     await expect(page.getByTestId("update-last-checked")).toContainText("not yet");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("update-dialog")).toBeHidden();
