@@ -424,15 +424,24 @@ describe("work of a window on a note (recovery, restore, trash)", () => {
   });
 
   it("a note held only for the work (no claim of its own) is handed over when the work ends", async () => {
-    const { a, b } = setup({ silentMs: 30, busyMs: 300 });
+    // The bounds are far longer than the test can take: the handover is driven by the holder's replies and the end
+    // of the work (gated below), never by a timeout racing a slow machine.
+    const { a, b, sent } = setup({ silentMs: 30_000, busyMs: 60_000 });
     let done = false;
+    let endWork: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (endWork = r));
     const run = a.whileEditable(ID, async () => {
-      await new Promise((r) => setTimeout(r, 90));
+      await gate;
       done = true;
     });
     await settle(2);
     expect(await b.claim(ID).ready).toBe("elsewhere");
-    const res = await b.takeOver(ID);
+    const taking = b.takeOver(ID);
+    // End the work only once the holder has told the requester it is busy.
+    while (!sent.some((m) => m.type === "release-reply" && m.status === "busy")) await tick();
+    expect(done).toBe(false);
+    endWork();
+    const res = await taking;
     expect(done).toBe(true); // not stolen under the write
     expect(res).toEqual({ ok: true });
     expect((await run).ok).toBe(true);

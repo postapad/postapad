@@ -25,6 +25,12 @@ export function registerWindowIpc(deps: WindowIpcDeps): void {
     if (!w) return false;
     // "floating" keeps it above ordinary windows without covering system dialogs.
     w.setAlwaysOnTop(on, "floating");
+    // Windows only (other window managers apply it asynchronously, so a re-toggle would flicker): it sometimes ignores the first request (the window then keeps a stale z-order state and every further
+    // request with the same value is a no-op). Switching the other way and asking again always takes effect.
+    if (deps.platform === "win32" && w.isAlwaysOnTop() !== on) {
+      w.setAlwaysOnTop(!on, "floating");
+      w.setAlwaysOnTop(on, "floating");
+    }
     return w.isAlwaysOnTop();
   });
   deps.handle(CHANNELS.windowIsAlwaysOnTop, (e, ...args) => {
