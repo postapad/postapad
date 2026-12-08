@@ -109,6 +109,18 @@ const unavailable = (): Error =>
 let generation = 0;
 const warned = new Set<string>();
 
+/**
+ * Windows that never open the vault (the AI panel window) get the main window's skill files over the windows channel
+ * (read-only: their `write` and `trash` still fail).
+ */
+let remoteFiles: readonly SkillFileEntry[] = [];
+
+/** Sets the skill files the main window sent and reads them into the registry. */
+export function setRemoteSkillFiles(files: readonly SkillFileEntry[]): Promise<void> {
+  remoteFiles = files;
+  return getSkillRegistry().load();
+}
+
 /** The rev of each skill file as last listed or written: a write passes it, so a change made elsewhere is a conflict. */
 const revs = new Map<string, string>();
 
@@ -143,7 +155,9 @@ async function migrateDeviceFiles(
           continue;
         }
         // A copy made by an earlier, interrupted run (or another window) is reused, never written twice.
-        const copy = new RegExp(`^${id}-device(-[0-9]+)?$`);
+        // `newSkillId` cuts long ids, so the stem is what it would pick first for this id.
+        const stem = newSkillId(`${id} device`, new Set());
+        const copy = new RegExp(`^${stem}(-[0-9]+)?$`);
         const same = [...inVault].find(
           ([other, otherText]) =>
             copy.test(other) && otherText === serializeSkillFile({ ...parsed.skill, id: other }),
@@ -170,7 +184,7 @@ export const skillStore: SkillStore = {
   async list() {
     const mine = ++generation;
     const b = await resolveBackend();
-    if (b === "unavailable") return [];
+    if (b === "unavailable") return remoteFiles;
     if (!b) return deviceSkillStore.list();
     let files = await b.listVaultFiles("skills");
     if (Object.keys(read().files).length > 0) {

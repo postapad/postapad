@@ -18,6 +18,7 @@ import { startSettingsEffects } from "../../settings";
 import { showToast, ToastHost } from "../../shell/toast";
 import { onWindowsMessage, postWindows } from "../../windows/channel";
 import { holdPaneLock } from "../../windows/pane-host";
+import { getSkillRegistry, setRemoteSkillFiles } from "../skills/store";
 import type { AiPanelActions } from "./actions";
 import { AiPanelBody, RunningCount } from "./view";
 import { ChatTab } from "../chat/ChatTab";
@@ -152,6 +153,9 @@ function onMessage(m: AiPanelMessage): void {
       wait?.(m.reply);
       return;
     }
+    case "skills":
+      void setRemoteSkillFiles(m.files).then(() => set({})); // the cards show the new names
+      return;
     case "toast":
       showToast(m.text);
       return;
@@ -328,6 +332,11 @@ export function startAiPanelWindow(root: HTMLElement): void {
   onWindowsMessage((m) => {
     if (m.type === "ai-panel") onMessage(m.msg);
   });
+  // Browser tests (VITE_E2E=1 builds) read the name this window gives a skill id.
+  if (import.meta.env.VITE_E2E)
+    (
+      globalThis as unknown as { __postapadPanelSkillName: (id: string) => string | null }
+    ).__postapadPanelSkillName = (id) => getSkillRegistry().getSkill(id)?.skill.name ?? null;
   render(<AiPanelWindow />, root);
   reportBooted(getPlatform().desktop);
   // Held until this page goes away: the main window follows it to know the window is open. Once it is ours, say hello.

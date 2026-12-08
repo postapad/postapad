@@ -7,7 +7,7 @@ import {
   serializeSkillFile,
   type StorageBackend,
 } from "@postapad/core";
-import { deviceSkillStore, getSkillRegistry, skillStore } from "./store";
+import { deviceSkillStore, getSkillRegistry, setRemoteSkillFiles, skillStore } from "./store";
 
 const hoisted = vi.hoisted(() => ({
   backend: null as object | null,
@@ -164,6 +164,17 @@ describe("vault skill store", () => {
     await expect(skillStore.trash("x")).rejects.toThrow();
     expect(await deviceSkillStore.list()).toEqual([]);
   });
+  it("the panel window shows the main window's skills, read-only", async () => {
+    hoisted.ready = false;
+    hoisted.starting = false;
+    const base = getSkillRegistry().getSkill("restyle")!.skill;
+    const text = serializeSkillFile({ ...base, id: "my-skill", name: "Mine" });
+    await setRemoteSkillFiles([{ id: "my-skill", text }]);
+    expect(getSkillRegistry().getSkill("my-skill")?.skill.name).toBe("Mine");
+    await expect(skillStore.write("my-skill", text)).rejects.toThrow();
+    await setRemoteSkillFiles([]);
+    expect(getSkillRegistry().getSkill("my-skill")).toBeUndefined();
+  });
   it("trashing an id it never listed is an error, not a silent no-op", async () => {
     await skillStore.list();
     await expect(skillStore.trash("nope")).rejects.toThrow();
@@ -178,6 +189,18 @@ describe("vault skill store", () => {
     await deviceSkillStore.write("restyle", mk("Device"));
     const ids = (await skillStore.list()).map((f) => f.id).sort();
     expect(ids).toEqual(["restyle", "restyle-device"]);
+    expect(await deviceSkillStore.list()).toEqual([]);
+  });
+  it("migration reuses the -device copy of a long id (the new id is cut to 32 characters)", async () => {
+    const id = "a".repeat(30);
+    const mk = (name: string) =>
+      serializeSkillFile({ ...getSkillRegistry().getSkill("restyle")!.skill, id, name });
+    await b.writeVaultFile(`skills/${id}.md`, mk("Vault"), { expectedRev: null });
+    await deviceSkillStore.write(id, mk("Device"));
+    await skillStore.list();
+    await deviceSkillStore.write(id, mk("Device"));
+    const ids = (await skillStore.list()).map((f) => f.id);
+    expect(ids).toHaveLength(2);
     expect(await deviceSkillStore.list()).toEqual([]);
   });
   it("an invalid device copy of an id the vault has stays on the device", async () => {

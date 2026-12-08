@@ -332,3 +332,32 @@ test("in its own window: the notice buttons (Open AI settings, Continue) act in 
   expect(fake.prompts[1]).toContain("A cut-off ans");
   expect(fake.prompts[1]).toContain("Continue exactly where your previous answer stopped");
 });
+
+test("the panel window knows the user's skills by name, and follows edits made in the main window", async ({
+  page,
+}) => {
+  await seed(page);
+  await boot(page);
+  await page.keyboard.press("Control+Shift+L");
+  const w = await detach(page);
+  const nameOf = (id: string) =>
+    w.evaluate(
+      (i) =>
+        (
+          globalThis as unknown as { __postapadPanelSkillName(id: string): string | null }
+        ).__postapadPanelSkillName(i),
+      id,
+    );
+  expect(await nameOf("my-skill")).toBeNull();
+  // A skill saved in the main window reaches the panel window (a read-only copy).
+  await page.keyboard.press("Control+Shift+P");
+  await page.getByRole("dialog").getByRole("combobox").fill("AI skills");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByTestId("skills-dialog");
+  await dialog.getByTestId("skill-new").click();
+  await dialog.getByTestId("skill-name").fill("Tidy headings");
+  await dialog.getByTestId("skill-prompt").fill("Make heading levels consistent.");
+  await dialog.getByTestId("skill-save").click();
+  await expect(dialog.getByTestId("skill-item-tidy-headings")).toContainText("Yours");
+  await expect.poll(() => nameOf("tidy-headings")).toBe("Tidy headings");
+});
