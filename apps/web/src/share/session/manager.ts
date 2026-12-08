@@ -15,8 +15,10 @@ import {
   type IceServer,
   type Link,
   type OutgoingTransfer,
+  type MsgId,
   type PeerId,
   type RelayClient,
+  type ResumeToken,
   type RoomId,
   type SessionClock,
   type TransferErrorCode,
@@ -179,6 +181,8 @@ interface Live {
   deliver(bytes: Uint8Array): void;
 }
 
+const seatKey = (url: string, room: RoomId): string => `${url} ${room}`;
+
 const ACTIVE: readonly SendStatus[] = ["waiting", "connecting", "sending"];
 const RETRY_MIN_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
@@ -198,6 +202,12 @@ export class ShareSessions {
   private nextQuestion = 1;
   private inboxVersion = 0;
   private readonly hubs = new Map<string, Hub>();
+  /**
+   * How to claim back each seat this app held (relay URL and room) when its relay client gave up reconnecting. The
+   * next client presents it, so the relay gives back the same seat instead of a second one next to the first (which
+   * the relay still holds for a while: it fills the room and shows this device to itself as the other one).
+   */
+  private readonly seatClaims = new Map<string, { resume: ResumeToken; joinId: MsgId | null }>();
   private readonly live = new Map<string, Live>();
   private readonly retired = new Map<string, Set<number>>();
   private readonly servedNudges = new Set<string>();
@@ -555,8 +565,8 @@ export class ShareSessions {
     this.hubs.set(url, hub);
     client.on((e) => {
       if (e.type === "state" && e.state === "closed" && !hub.dead) {
-        // The relay could not be reached for good: try again later.
-        this.dropHub(hub);
+        // The relay could not be reached for good: try again later (its seats can be claimed back, see seatClaims).
+        this.dropHub(hub, true);
         this.resyncLater();
       }
     });
@@ -564,16 +574,21 @@ export class ShareSessions {
     return hub;
   }
 
-  private dropHub(hub: Hub): void {
+  /** `lost`: the relay connection or the room went away by itself, so its seat may still be claimed back. */
+  private dropHub(hub: Hub, lost = false): void {
     if (this.hubs.get(hub.url) === hub) this.hubs.delete(hub.url);
     hub.dead = true;
-    for (const w of [...hub.watches.values()]) this.dropWatch(w);
+    for (const w of [...hub.watches.values()]) this.dropWatch(w, lost);
     hub.client.close();
   }
 
-  private dropWatch(w: Watch): void {
+  private dropWatch(w: Watch, lost = false): void {
     if (w.dropped) return;
     w.dropped = true;
+    const key = seatKey(w.hub.url, w.room);
+    const claim = lost ? w.hub.client.seatClaim(w.room) : null;
+    if (claim) this.seatClaims.set(key, claim);
+    else if (!lost) this.seatClaims.delete(key);
     if (w.hub.watches.get(w.room) === w) w.hub.watches.delete(w.room);
     for (const l of [...this.live.values()]) if (l.watch === w) l.ds.close("peer-left");
     w.channel?.dispose();
@@ -611,7 +626,10 @@ export class ShareSessions {
     void (async () => {
       try {
         await this.welcomed(hub.client);
-        const joined = await hub.client.join(room);
+        const key = seatKey(hub.url, room);
+        const claim = this.seatClaims.get(key);
+        const joined = await hub.client.join(room, claim?.resume, claim?.joinId ?? undefined);
+        this.seatClaims.delete(key);
         if (w.dropped) {
           hub.client.leave(room).catch(() => undefined);
           return;
@@ -628,7 +646,7 @@ export class ShareSessions {
         });
         ch.onClose(() => {
           // The relay lost the room (or the connection ended): join again later.
-          this.dropWatch(w);
+          this.dropWatch(w, true);
           this.resyncLater();
         });
         for (const p of joined.peers) this.onPeerPresent(w, p);

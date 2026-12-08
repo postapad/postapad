@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.119.3",
+    "date": "2026-12-08",
+    "en": "A send to another device through a relay now picks up again after the connection has been gone for a minute or more. Before, the two devices could keep missing each other and the send stayed at \"Waiting for …\", and a send over a very shaky connection could give up with \"No connection could be made\" although the relay was fine; it now keeps trying until it gets through or you stop it.",
+    "ko": "릴레이를 거쳐 다른 기기로 보내는 중에 연결이 1분 넘게 끊겼다가 돌아와도 이제 다시 이어서 보내요. 전에는 두 기기가 서로를 계속 놓쳐서 \"…를 기다리는 중이에요\"에서 멈춰 있거나, 연결이 아주 불안정하면 릴레이에 문제가 없는데도 \"연결할 수 없습니다\"라며 포기할 수 있었어요. 이제는 연결될 때까지 또는 직접 멈출 때까지 계속 시도해요."
+  },
+  {
     "version": "0.119.2",
     "date": "2026-12-08",
     "en": "Live co-editing now refuses a few kinds of malformed edit data up front instead of passing them on. The website demo no longer shows sharing, live co-editing, exports to other apps or safe mode, since they can't work there.",

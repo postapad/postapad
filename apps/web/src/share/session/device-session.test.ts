@@ -53,11 +53,16 @@ class Clock implements SessionClock {
 const pause = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** Yields to promises and moves the clock a little until `done()` holds. */
-async function settle(clock: Clock, done: () => boolean, steps = 3000): Promise<void> {
+async function settle(
+  clock: Clock,
+  done: () => boolean,
+  steps = 3000,
+  stepMs = 250,
+): Promise<void> {
   for (let i = 0; i < steps; i++) {
     if (done()) return;
     await pause();
-    if (i % 4 === 3) clock.advance(250);
+    if (i % 4 === 3) clock.advance(stepMs);
   }
   throw new Error("did not settle");
 }
@@ -291,7 +296,7 @@ describe("device sessions", () => {
     expect(a.ds.path).toBe("relayed");
   });
 
-  it("counts only failed forward opens in a row: a forwarded link that carried the session and then went silent starts the count again", async () => {
+  it("never gives up on the forwarder because of failed opens, also after a forwarded link that carried the session went silent", async () => {
     const { a, b, clock, fwdPairs } = rig({
       direct: "fail",
       forward: "ok",
@@ -311,6 +316,22 @@ describe("device sessions", () => {
     expect(b.ended).toEqual([]);
     expect(a.ds.path).toBe("relayed");
   });
+
+  it("keeps trying the forwarder with growing pauses however many handshakes in a row fail (cuts are not a missing path)", async () => {
+    const { a, b, clock } = rig({
+      direct: "fail",
+      forward: "ok",
+      forwardFails: 5,
+      sender: "initiator",
+    });
+    await a.ds.endpoint.send(content(2 * BULK_CHUNK), { name: "x.zip", chunkSize: BULK_CHUNK });
+    // About 60 s of pauses on the fake clock, taken in 2 s steps (each step yields a few times, which is slow on some
+    // hosts; the test timeout is only a ceiling).
+    await settle(clock, () => b.completed.length === 1 || a.ended.length > 0, 3000, 2000);
+    expect(a.ended).toEqual([]);
+    expect(b.ended).toEqual([]);
+    expect(a.ds.path).toBe("relayed");
+  }, 30_000);
 
   it("stops a forward open that waits for the relay connection as soon as the session ends", async () => {
     const { a, b, clock, waits } = rig({ direct: "fail", forward: "waits", sender: "initiator" });

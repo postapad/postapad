@@ -116,6 +116,11 @@ export class RelayClient {
   private welcomeInfo: Welcome | null = null;
   private pending = new Map<MsgId, Pending>();
   private rooms = new Map<RoomId, ResumeToken>();
+  /**
+   * The id of a rejoin per room that got no reply. The relay may have acted on it and rotated the seat's token, so
+   * the next try repeats that id (the relay matches a seat by the id of the join that made it, PROTOCOL.md section 7).
+   */
+  private rejoinIds = new Map<RoomId, MsgId>();
   private seen = new Map<string, number>();
   private listeners = new Set<(e: RelayEvent) => void>();
   private cancelConnect: (() => void) | null = null;
@@ -141,6 +146,15 @@ export class RelayClient {
     return this.rooms;
   }
 
+  /**
+   * What claims this client's seat in `room` back, for another client after this one closed: the latest resume token
+   * and the id of a rejoin that got no reply (repeat it in `join`), or null when it holds no seat there.
+   */
+  seatClaim(room: RoomId): { resume: ResumeToken; joinId: MsgId | null } | null {
+    const resume = this.rooms.get(room);
+    return resume === undefined ? null : { resume, joinId: this.rejoinIds.get(room) ?? null };
+  }
+
   on(listener: (e: RelayEvent) => void): Off {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -162,15 +176,18 @@ export class RelayClient {
     return this.request({ t: "allocate", id: this.newId() }).then(asAllocated);
   }
 
-  /** Joins a room; `resume` reclaims an earlier seat. The fresh token comes back in `joined.resume`. */
-  join(room: RoomId, resume?: ResumeToken): Promise<Joined> {
+  /**
+   * Joins a room; `resume` reclaims an earlier seat, and `joinId` repeats a join that may have reached the relay
+   * without its reply (see `seatClaim`). The fresh token comes back in `joined.resume`.
+   */
+  join(room: RoomId, resume?: ResumeToken, joinId?: MsgId): Promise<Joined> {
+    const id = joinId ?? this.newId();
     const msg: ClientMessage & { id: MsgId } =
-      resume === undefined
-        ? { t: "join", id: this.newId(), room }
-        : { t: "join", id: this.newId(), room, resume };
+      resume === undefined ? { t: "join", id, room } : { t: "join", id, room, resume };
     return this.request(msg).then((m) => {
       const joined = asJoined(m);
       this.rooms.set(joined.room, joined.resume);
+      this.rejoinIds.delete(joined.room);
       return joined;
     });
   }
@@ -189,6 +206,7 @@ export class RelayClient {
 
   leave(room: RoomId): Promise<void> {
     this.rooms.delete(room);
+    this.rejoinIds.delete(room);
     return this.request({ t: "leave", id: this.newId(), room }).then(() => undefined);
   }
 
@@ -332,15 +350,24 @@ export class RelayClient {
   }
 
   private rejoin(room: RoomId, token: ResumeToken): Promise<void> {
-    return this.request({ t: "join", id: this.newId(), room, resume: token }, false).then(
+    // A rejoin whose reply was lost may have taken the seat (and rotated its token): repeat its id, not a new one.
+    let id = this.rejoinIds.get(room);
+    if (id === undefined) {
+      id = this.newId();
+      this.rejoinIds.set(room, id);
+    }
+    const sent = id;
+    return this.request({ t: "join", id, room, resume: token }, false).then(
       (m) => {
         const joined = asJoined(m);
+        if (this.rejoinIds.get(room) === sent) this.rejoinIds.delete(room);
         this.rooms.set(joined.room, joined.resume);
         this.emit({ type: "rejoined", joined });
       },
       (e: unknown) => {
         const code = e instanceof RelayRequestError ? e.code : "disconnected";
         if (code === "disconnected" || code === "closed") return; // a new connection retries; close() already reported
+        this.rejoinIds.delete(room);
         this.rooms.delete(room);
         this.emit({ type: "room-lost", room, code: code === "timeout" ? "disconnected" : code });
       },
@@ -474,6 +501,7 @@ export class RelayClient {
     for (const room of this.rooms.keys())
       this.emit({ type: "room-lost", room, code: "disconnected" });
     this.rooms.clear();
+    this.rejoinIds.clear();
     this.setState("closed", reason);
   }
 }

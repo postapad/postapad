@@ -45,10 +45,13 @@ export const SESSION_OPEN_TIMEOUT_MS = 45_000;
 export const NUDGE_EVERY_MS = 3_000;
 const RELINK_MIN_MS = 1_000;
 const RELINK_MAX_MS = 30_000;
-/** A data link that closed before carrying the session is tried again after this long. */
+/**
+ * A data link that closed before carrying the session is tried again after this long, doubling with each such failure
+ * in a row up to UPGRADE_RETRY_MAX_MS. It is never a reason to give up: on a shaky network the relay connections of
+ * either device can be down through several handshakes in a row, and that says nothing about whether a path exists.
+ */
 const UPGRADE_RETRY_MS = 2_000;
-/** Data links that may fail in a row, none carrying the session, before it gives up (`no-path`). */
-const DATA_LINK_FAILURES_MAX = 4;
+const UPGRADE_RETRY_MAX_MS = 30_000;
 
 // Control messages on the `link` channel.
 const CTL_RTC = 1;
@@ -256,7 +259,7 @@ export class DeviceSession {
       if (this.isEnded() || !this.initiator) return;
       const now = this.session.linkKind;
       if (now === null) this.scheduleRelink();
-      // A data link that never carried the session (its handshake failed): try again, then give up.
+      // A data link that never carried the session (its handshake failed): try again after a pause.
       else if (data && now === "relay-signal" && this.dataWanted) this.dataLinkFailed();
     });
     try {
@@ -288,16 +291,15 @@ export class DeviceSession {
 
   private dataLinkFailed(): void {
     this.dataLinkFailures++;
-    if (this.dataLinkFailures >= DATA_LINK_FAILURES_MAX) {
-      this.send(control(CTL_NO_PATH, this.attempt));
-      this.end("no-path");
-      return;
-    }
     if (this.cancelUpgradeRetry) return;
+    const delay = Math.min(
+      UPGRADE_RETRY_MAX_MS,
+      UPGRADE_RETRY_MS * 2 ** Math.min(this.dataLinkFailures - 1, 8),
+    );
     this.cancelUpgradeRetry = this.d.clock.setTimer(() => {
       this.cancelUpgradeRetry = null;
       if (!this.isEnded() && this.session.linkKind === "relay-signal") void this.upgrade();
-    }, UPGRADE_RETRY_MS);
+    }, delay);
   }
 
   /** Asks the initiator to open a link, until the session has one (again). */
@@ -316,8 +318,8 @@ export class DeviceSession {
   private onSessionState(state: string): void {
     if (state === "open") {
       this.relinkDelay = RELINK_MIN_MS;
-      // The session runs on a data link: that path works. Only data links that never carried it count toward giving
-      // up, in a row; a link that worked and was cut later (even one that went silent) starts the count again.
+      // The session runs on a data link: that path works. Only data links that never carried it, in a row, stretch the
+      // wait before the next try; a link that worked and was cut later (even one that went silent) starts again.
       if (this.session.linkKind !== null && this.session.linkKind !== "relay-signal")
         this.dataLinkFailures = 0;
       if (!this.opened) {
@@ -409,8 +411,8 @@ export class DeviceSession {
       this.attach(link);
     } catch {
       // The forwarder could not be opened (`forward.open` waits out a cut of the relay connection, so this is rarer
-      // than a cut): the initiator tries again, a bounded number of times in a row (a responder just waits for the
-      // initiator's next attempt).
+      // than a cut): the initiator tries again after a growing pause (a responder just waits for the initiator's next
+      // attempt).
       if (this.initiator && !this.isEnded() && this.session.linkKind === "relay-signal")
         this.dataLinkFailed();
     }

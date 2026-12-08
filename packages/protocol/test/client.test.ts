@@ -368,6 +368,38 @@ describe("resume", () => {
     expect(s3.msgs().at(-1)).toMatchObject({ t: "join", resume: TOKEN_B });
   });
 
+  it("repeats the id of a rejoin that got no reply, so the relay still knows the seat after rotating its token", async () => {
+    const t = setup();
+    t.connect();
+    await joinRoom(t, TOKEN_A);
+    t.last().drop();
+    t.clock.advance(BACKOFF_CAP_MS);
+    t.last().open();
+    t.last().recv(welcome());
+    const lost = t.last().msgs().at(-1) as { t: string; id: string; resume?: string };
+    expect(lost).toMatchObject({ t: "join", resume: TOKEN_A });
+    // The relay took the seat back and rotated the token, but the connection broke before its reply arrived.
+    t.last().drop();
+    expect(t.client.seatClaim(ROOM)).toEqual({ resume: TOKEN_A, joinId: lost.id });
+    t.clock.advance(BACKOFF_CAP_MS);
+    t.last().open();
+    t.last().recv(welcome());
+    const again = t.last().msgs().at(-1) as { t: string; id: string };
+    expect(again).toMatchObject({ t: "join", id: lost.id, resume: TOKEN_A });
+    t.last().recv({ t: "joined", re: again.id, room: ROOM, peer: 1, peers: [], resume: TOKEN_B });
+    await t.flushMicrotasks();
+    expect(t.client.seatClaim(ROOM)).toEqual({ resume: TOKEN_B, joinId: null });
+
+    // The next loss starts a new rejoin with a new id.
+    t.last().drop();
+    t.clock.advance(BACKOFF_CAP_MS);
+    t.last().open();
+    t.last().recv(welcome());
+    const next = t.last().msgs().at(-1) as { t: string; id: string };
+    expect(next).toMatchObject({ t: "join", resume: TOKEN_B });
+    expect(next.id).not.toBe(lost.id);
+  });
+
   it("reports room-lost when the relay refuses the resume", async () => {
     const t = setup();
     t.connect();
