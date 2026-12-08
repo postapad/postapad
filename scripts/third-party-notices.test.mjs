@@ -88,4 +88,14 @@ describe("loadNotices", () => {
     delete f["/r/node_modules/b/LICENSE.md"];
     expect(() => loadNotices("/r", lock, mk(f))).toThrow(/b@2\.0\.0 \(no licence file\)/);
   });
+  it("uses a checked-in licence text for a package that ships none, for that exact version only", () => {
+    const f = { ...files };
+    delete f["/r/node_modules/b/LICENSE.md"];
+    f["/r/scripts/third-party-licences/b@2.0.0.txt"] = "B supplied licence";
+    expect(loadNotices("/r", lock, mk(f)).text).toContain("B supplied licence");
+    const g = { ...f };
+    delete g["/r/scripts/third-party-licences/b@2.0.0.txt"];
+    g["/r/scripts/third-party-licences/b@1.0.0.txt"] = "old";
+    expect(() => loadNotices("/r", lock, mk(g))).toThrow(/b@2\.0\.0 \(no licence file\)/);
+  });
 });

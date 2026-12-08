@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.119.1",
+    "date": "2026-12-08",
+    "en": "The open-source notices in the About window now include the QR code library used for sharing.",
+    "ko": "정보 창의 오픈 소스 고지에 공유에 쓰는 QR 코드 라이브러리도 들어가요."
+  },
+  {
     "version": "0.119.0",
     "date": "2026-12-08",
     "en": "Share notes between your own devices. Pair a device in Settings > Sharing with a short code or a QR code, then send notes to it end-to-end encrypted, directly or through a relay you choose (it may ask for an access token). You can also pass notes as animated QR codes with no relay at all, or save them as a zip file, locked with a passphrase if you like. What arrives waits in the Received list, and nothing you already have is overwritten: a note that changed is kept as a copy. Edit a note together in real time with Notes > Share live…, Korean typing included, and choose whether everyone edits, one person at a time, or only you; an edit that can't be kept is saved as a \"Conflict:\" copy, never lost. Connect to vault in the profile menu opens notes on a Postapad server you or your team run, or on your home computer. Note history shows who made each snapshot. The new Tamper-evident history setting keeps a chained record of your snapshots that Notes > Verify history can check, and Git sync saves the newest fingerprint in your repository too. File > Import from now reads Obsidian vaults, Notion exports, Evernote files, Google Keep Takeout, Markdown folders and Flagmark reviews, with a preview first, and File > Export to writes Obsidian, Evernote and Flagmark files. Settings has a new Plugins section: install a plugin from a file, see what it asks for and approve it, and let plugins add import and export formats and AI skills. Help > Restart in safe mode starts the app with every plugin off. The cat, Kanban, Gantt and Stickies are becoming plugins; they will come built in once signed plugin packages are ready, and until then the cat and the old Fun settings are away. Very large imports no longer freeze the tab, and after New note the caret no longer jumps away a moment later when the computer is busy.",

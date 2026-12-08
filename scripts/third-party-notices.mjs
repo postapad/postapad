@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { readLicenseField } from "./lib/license-policy.mjs";
 import { collectProductionPackages } from "./lib/production-tree.mjs";
 
+/** Licence texts for packages that ship without a licence file: `<name>@<version>.txt` (scope "/" as "__"). */
+export const LICENCE_DIR = "scripts/third-party-licences";
+
 /** Lock key of the workspace whose bundle ships. */
 export const WEB_WORKSPACE = "apps/web";
 
@@ -93,15 +96,27 @@ export function loadNotices(root, lock, fs = { existsSync, readdirSync, readFile
     }
     const license = readLicenseField(manifest) ?? readLicenseField(p.entry);
     const file = pickLicenseFile(fs.readdirSync(dir));
-    if (!file || !license) {
-      missing.push(`${p.name}@${p.version} (${file ? "no licence field" : "no licence file"})`);
+    // A package that ships no licence file can have its text checked in under scripts/third-party-licences/,
+    // written from the package's own copyright notice. It is only used when the package has no file of its own.
+    const supplied = file
+      ? null
+      : join(root, LICENCE_DIR, `${p.name.replace("/", "__")}@${p.version}.txt`);
+    const text = file
+      ? fs.readFileSync(join(dir, file), "utf8")
+      : fs.existsSync(supplied)
+        ? fs.readFileSync(supplied, "utf8")
+        : null;
+    if (text === null || !license) {
+      missing.push(
+        `${p.name}@${p.version} (${text !== null ? "no licence field" : "no licence file"})`,
+      );
       continue;
     }
     packages.push({
       name: p.name,
       version: manifest?.version ?? p.version,
       license,
-      text: fs.readFileSync(join(dir, file), "utf8"),
+      text,
     });
   }
   if (missing.length > 0) {
