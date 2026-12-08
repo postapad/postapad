@@ -70,7 +70,7 @@ describe("handing a note over from the editor", () => {
     const ed = fakeEditor();
     const { id, binding } = await shownNote(b, ed);
     try {
-      vi.spyOn(b, "write").mockRejectedValue(new StorageError("io-error", "disk"));
+      vi.spyOn(b, "write").mockRejectedValue(new StorageError("unavailable", "disk"));
       ed.type((v) => v + "unsaved text");
       const job = jobFor(id);
       expect(job.busy).toBe(true); // unsaved text: the requester is told to wait

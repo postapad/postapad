@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryBackend } from "@postapad/core";
+import { MemoryBackend, StorageError } from "@postapad/core";
 import {
   embeddedNames,
   filterRows,
@@ -31,6 +31,16 @@ describe("embeddedNames", () => {
   });
   it("is empty without embeds", () => {
     expect(embeddedNames("plain", ["a.txt"]).size).toBe(0);
+  });
+});
+
+describe("embeddedNames in a code note", () => {
+  it("counts an embed written in the code as a use", () => {
+    const text = "---\nid: X\ncode: true\n---\n```\n![[a.txt]]\n```\n![[B.TXT|x]]\n";
+    expect([...embeddedNames(text, ["a.txt", "b.txt", "c.txt"])].sort()).toEqual([
+      "a.txt",
+      "b.txt",
+    ]);
   });
 });
 
@@ -69,6 +79,59 @@ describe("loadInventory", () => {
       ["a.txt", true, false],
       ["b.bin", false, true],
     ]);
+  });
+});
+
+describe("loadInventory with the bulk call", () => {
+  const id = "01HZX0000000000000000000AC";
+  it("uses one listAllBlobs call, also for notes in the trash", async () => {
+    const b = new MemoryBackend();
+    await b.create(`---
+id: ${id}
+---
+plain
+`);
+    await b.putBlob(id, "a.txt", new Uint8Array([1]));
+    await b.trash(id);
+    let bulk = 0;
+    let single = 0;
+    const all = b.listAllBlobs.bind(b);
+    b.listAllBlobs = (o) => {
+      bulk++;
+      return all(o);
+    };
+    b.listBlobs = () => {
+      single++;
+      return Promise.resolve([]);
+    };
+    const rows = await loadInventory(b, [{ id, title: "T", trashed: true }]);
+    expect(rows.map((r) => [r.name, r.noteTrashed])).toEqual([["a.txt", true]]);
+    expect([bulk, single]).toEqual([1, 0]);
+  });
+  it("falls back to per-note calls when the bulk call is unsupported", async () => {
+    const b = new MemoryBackend();
+    await b.create(`---
+id: ${id}
+---
+plain
+`);
+    await b.putBlob(id, "a.txt", new Uint8Array([1]));
+    b.listAllBlobs = () => Promise.reject(new StorageError("unsupported", "old shell"));
+    const rows = await loadInventory(b, [{ id, title: "T", trashed: false }]);
+    expect(rows.map((r) => r.name)).toEqual(["a.txt"]);
+  });
+  it("lets a note in the trash have its file deleted and restored", async () => {
+    const b = new MemoryBackend();
+    await b.create(`---
+id: ${id}
+---
+plain
+`);
+    await b.putBlob(id, "a.txt", new Uint8Array([1]));
+    await b.trash(id);
+    expect(await trashIfUnused(b, id, "a.txt", () => Promise.resolve())).toBe(true);
+    await b.restoreBlob(id, "a.txt");
+    expect((await b.listBlobs(id)).map((x) => x.name)).toEqual(["a.txt"]);
   });
 });
 

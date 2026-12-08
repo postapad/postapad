@@ -9,25 +9,11 @@ import { MetadataEditError } from "../format/edit";
 import { parseNote } from "../format/parse";
 import { findCheckboxes } from "./checkboxes";
 import { findLabelMatches, noteLabelSet, type LabelSet } from "./labels";
+import { recurrenceInsert } from "./recurrence";
 import { STAMP_MARK, isStampTime } from "./stamps";
+import { applyChanges, type TextChange } from "./text-change";
 
-/** One replacement in a body: `[from, to)` becomes `insert`. */
-export interface TextChange {
-  readonly from: number;
-  readonly to: number;
-  readonly insert: string;
-}
-
-/** Applies ascending, non-overlapping changes to `text`. */
-export function applyChanges(text: string, changes: readonly TextChange[]): string {
-  let out = "";
-  let at = 0;
-  for (const c of changes) {
-    out += text.slice(at, c.from) + c.insert;
-    at = c.to;
-  }
-  return out + text.slice(at);
-}
+export { applyChanges, type TextChange };
 
 interface ItemState {
   readonly checkboxes: readonly { checked: boolean; at: string | null }[];
@@ -75,7 +61,7 @@ function readsBack(
  * stamp (FORMAT.md §6.4). `at` is the time to write when checking (absent or invalid: no stamp);
  * unchecking removes the item's stamp. `labelSet` is only used to verify that no label changes.
  */
-export function toggleCheckboxChanges(
+function stateChanges(
   body: string,
   index: number,
   at?: string | null,
@@ -125,14 +111,45 @@ export function toggleCheckboxChanges(
   return ok ? changes : [state];
 }
 
+/**
+ * `stateChanges` and, when the checked task is a recurring one (`🔁 every week`, FORMAT.md §6.8) with a
+ * due, a new open line above it for the next occurrence, when the result reads back (one more checkbox, the
+ * new one open at the target's index, the target checked). `doneAt` is when the task was done, the base of a
+ * `when done` rule; it is separate from `at` because the stamp may be off (`at` null) while the done time is
+ * still known. Absent or invalid: `at` is used.
+ */
+export function toggleCheckboxChanges(
+  body: string,
+  index: number,
+  at?: string | null,
+  labelSet: LabelSet = [],
+  doneAt?: string | null,
+): TextChange[] {
+  const base = stateChanges(body, index, at, labelSet);
+  const item = findCheckboxes(body)[index];
+  if (!item || item.checked || base.length === 0) return base;
+  const done =
+    doneAt != null && isStampTime(doneAt) ? doneAt : at != null && isStampTime(at) ? at : null;
+  const next = recurrenceInsert(body, item, done);
+  if (!next) return base;
+  const changes = [next, ...base];
+  const boxes = findCheckboxes(applyChanges(body, changes));
+  const ok =
+    boxes.length === findCheckboxes(body).length + 1 &&
+    boxes[index]?.checked === false &&
+    boxes[index + 1]?.checked === true;
+  return ok ? changes : base;
+}
+
 /** Writes a space or a lower-case `x` for the n-th checkbox of `body` (and its stamp, see `toggleCheckboxChanges`). */
 export function toggleCheckbox(
   body: string,
   index: number,
   at?: string | null,
   labelSet: LabelSet = [],
+  doneAt?: string | null,
 ): string {
-  return applyChanges(body, toggleCheckboxChanges(body, index, at, labelSet));
+  return applyChanges(body, toggleCheckboxChanges(body, index, at, labelSet, doneAt));
 }
 
 /**
@@ -331,8 +348,9 @@ export function toggleNoteCheckbox(
   index: number,
   at?: string | null,
   labelSet: LabelSet = [],
+  doneAt?: string | null,
 ): string {
-  return inNote(text, (b, set) => toggleCheckbox(b, index, at, set), labelSet);
+  return inNote(text, (b, set) => toggleCheckbox(b, index, at, set, doneAt), labelSet);
 }
 
 /** `resolveLabel` on a whole note text; `labelSet` is the vault's, the note's local labels are added. Throws `MetadataEditError` for a read-only note. */

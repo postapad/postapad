@@ -20,6 +20,12 @@ export function skillLabel(e: Pick<SkillEntry, "skill" | "source">): string {
       return t("ai.skill.draft-check.name", "Polish and check");
     case "draft-check-review":
       return t("ai.skill.draft-check-review.name", "Check the polished text");
+    case "kanban":
+      return t("ai.skill.kanban.name", "Kanban from this note");
+    case "find-dates":
+      return t("ai.skill.find-dates.name", "Find dates");
+    case "review-to-tasks":
+      return t("ai.skill.review-to-tasks.name", "Review to tasks");
     default:
       return e.skill.name;
   }

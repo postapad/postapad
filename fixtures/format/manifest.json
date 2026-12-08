@@ -2739,7 +2739,7 @@
       },
       {
         "id": "labels-resolve-letter-after",
-        "purpose": "A label followed by an ASCII letter: the stamp would not read back, so only the `~~` pair is written.",
+        "purpose": "A label followed by an ASCII letter: the stamp would not read back, and neither would a bare `~~` pair (`~~[idea]~~x` is not GFM strikethrough: the closing run is not right-flanking), so nothing is written.",
         "spec": "6.4",
         "input": "stamps/labels.md",
         "ops": [
@@ -2749,7 +2749,7 @@
             "at": "2026-12-05T14:02:11+09:00"
           }
         ],
-        "output": "stamps/out/labels-resolve-letter-after.md"
+        "output": "stamps/labels.md"
       },
       {
         "id": "labels-unresolve-wider",
@@ -3507,6 +3507,146 @@
           }
         ],
         "output": "| a |\n| - |\n| b |\n"
+      },
+      {
+        "id": "recur-weekly",
+        "purpose": "Checking a task with 🔁 every week writes the next one above, due a week later.",
+        "spec": "6.8",
+        "body": "- [ ] water plants 🔁 every week 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [ ] water plants 🔁 every week 📅 2026-12-17\n- [x] water plants 🔁 every week 📅 2026-12-10 ✅ 2026-12-08T10:00:00Z\n"
+      },
+      {
+        "id": "recur-month-clamp",
+        "purpose": "A month step clamps to the end of a shorter month.",
+        "spec": "6.8",
+        "body": "- [ ] rent 🔁 every month 📅 2026-01-31\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [ ] rent 🔁 every month 📅 2026-02-28\n- [x] rent 🔁 every month 📅 2026-01-31 ✅ 2026-12-08T10:00:00Z\n"
+      },
+      {
+        "id": "recur-year-leap",
+        "purpose": "A year step from Feb 29 lands on Feb 28 in a common year.",
+        "spec": "6.8",
+        "body": "- [ ] birthday 🔁 every year 📅 2024-02-29\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [ ] birthday 🔁 every year 📅 2025-02-28\n- [x] birthday 🔁 every year 📅 2024-02-29 ✅ 2026-12-08T10:00:00Z\n"
+      },
+      {
+        "id": "recur-datetime-start",
+        "purpose": "A date-time due keeps its clock time; a start moves by the same days; CRLF is kept.",
+        "spec": "6.8",
+        "body": "- [ ] standup 🔁 every 2 days 🛫 2026-12-09 📅 2026-12-10T09:30:00+09:00\r\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [ ] standup 🔁 every 2 days 🛫 2026-12-11 📅 2026-12-12T09:30:00+09:00\r\n- [x] standup 🔁 every 2 days 🛫 2026-12-09 📅 2026-12-10T09:30:00+09:00 ✅ 2026-12-08T10:00:00Z\r\n"
+      },
+      {
+        "id": "recur-when-done",
+        "purpose": "`when done` counts from the day the task is checked.",
+        "spec": "6.8",
+        "body": "> - [ ] clean filter 🔁 every 3 months when done 📅 2026-12-01\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "> - [ ] clean filter 🔁 every 3 months when done 📅 2027-03-08\n> - [x] clean filter 🔁 every 3 months when done 📅 2026-12-01 ✅ 2026-12-08T10:00:00Z\n"
+      },
+      {
+        "id": "recur-no-due",
+        "purpose": "Without a due there is nothing to repeat: only the check.",
+        "spec": "6.8",
+        "body": "- [ ] idea 🔁 every week\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [x] idea 🔁 every week ✅ 2026-12-08T10:00:00Z\n"
+      },
+      {
+        "id": "recur-bad-rule",
+        "purpose": "A rule that is not `every [N] unit` is plain text.",
+        "spec": "6.8",
+        "body": "- [ ] call 🔁 every tuesday 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [x] call 🔁 every tuesday 📅 2026-12-10 ✅ 2026-12-08T10:00:00Z\n"
+      },
+      {
+        "id": "recur-hard-break",
+        "purpose": "Spaces and tabs, then one hard-break backslash at the end of the rule are not part of it.",
+        "spec": "6.8",
+        "body": "- [ ] a 🔁 every day\\ 📅 2026-12-10\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "at": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [ ] a 🔁 every day\\ 📅 2026-12-11\n- [x] a 🔁 every day\\ 📅 2026-12-10 ✅ 2026-12-08T10:00:00Z\n"
+      },
+      {
+        "id": "recur-when-done-no-stamp",
+        "purpose": "`when done` counts from the day the task was done, also when no stamp is written.",
+        "spec": "6.8",
+        "body": "- [ ] water 🔁 every week when done 📅 2026-11-01\n",
+        "ops": [
+          {
+            "op": "toggleCheckbox",
+            "index": 0,
+            "doneAt": "2026-12-08T10:00:00Z"
+          }
+        ],
+        "output": "- [ ] water 🔁 every week when done 📅 2026-12-15\n- [x] water 🔁 every week when done 📅 2026-11-01\n"
+      },
+      {
+        "id": "refused-in-list-table",
+        "purpose": "A table inside a list item: its cells are counted without the list marker, so the line is a table row and takes no date mark.",
+        "spec": "6.7",
+        "body": "- | a | b |\n  | - | - |\n",
+        "ops": [
+          {
+            "op": "setDue",
+            "line": 0,
+            "time": "2026-12-10"
+          }
+        ],
+        "output": "- | a | b |\n  | - | - |\n"
       }
     ],
     "titles": [

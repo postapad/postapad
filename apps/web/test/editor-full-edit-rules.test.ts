@@ -2,7 +2,13 @@
 // EditorState with the editor's document model (doc-text.ts: exact LF / CRLF / lone-CR line endings). Every rule
 // is checked with Korean text and on CRLF and lone-CR notes; no rule runs during an IME composition.
 import { describe, expect, it } from "vitest";
-import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
+import {
+  EditorSelection,
+  EditorState,
+  type StateCommand,
+  type TransactionSpec,
+} from "@codemirror/state";
+import type { Command } from "@codemirror/view";
 import { deleteCharBackward, deleteCharForward, history, undo } from "@codemirror/commands";
 import { docText, documentFor, editToChanges, viewText } from "../src/editor/doc-text";
 import { labelsExtension, markdownLanguage, type PreviewCtx } from "../src/editor/cm-extensions";
@@ -54,12 +60,13 @@ function plain(text: string) {
   return EditorState.create({ doc, extensions: [extension, history()] });
 }
 
-const run = (
-  state: EditorState,
-  cmd: (t: { state: EditorState; dispatch: (tr: never) => void }) => boolean,
-) => {
+// Like CodeMirror's own state-only commands: they need no view, so a bare state + dispatch is enough.
+const run = (state: EditorState, cmd: StateCommand | Command) => {
   let out = state;
-  cmd({ state, dispatch: (tr) => (out = (tr as unknown as { state: EditorState }).state) });
+  (cmd as StateCommand)({
+    state,
+    dispatch: (tr) => (out = (tr as unknown as { state: EditorState }).state),
+  });
   return out;
 };
 

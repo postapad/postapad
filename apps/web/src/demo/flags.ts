@@ -59,7 +59,10 @@ export function demoParams(): DemoParams {
   return params;
 }
 
-/** Commands that end in a network call, a new window, a download or a dead end in a page that keeps nothing. */
+/**
+ * Commands that end in a network call, a new window, a download or a dead end in a page that keeps nothing.
+ * Attachments are not among them: the memory backend holds the files, and they are gone with the page.
+ */
 const HIDDEN_PREFIXES = ["ai.", "git.", "profile.", "window."] as const;
 const HIDDEN_IDS: ReadonlySet<string> = new Set([
   "help.checkUpdates",
@@ -70,8 +73,6 @@ const HIDDEN_IDS: ReadonlySet<string> = new Set([
   "file.exportAll",
   "file.save",
   "file.print",
-  "insert.attachFile",
-  "view.attachments",
 ]);
 
 /** Whether a command is left out of the demo (never registered, so no menu, palette or shortcut reaches it). */

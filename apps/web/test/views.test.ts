@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { StorageError, createNoteText } from "@postapad/core";
+import { StorageError, createNoteText, type Ulid } from "@postapad/core";
 import {
   filterChecks,
   groupLabels,
@@ -13,8 +13,11 @@ import { normalizeLabels, normalizeSettings, DEFAULT_LABELS } from "@postapad/co
 
 const ID = "01J00000000000000000000001";
 const note = (body: string): string =>
-  createNoteText({ id: ID, created: "2026-01-01T00:00:00Z", updated: "2026-01-01T00:00:00Z" }) +
-  body;
+  createNoteText({
+    id: ID as Ulid,
+    created: "2026-01-01T00:00:00Z",
+    updated: "2026-01-01T00:00:00Z",
+  }) + body;
 const names = ["중요", "긴급"];
 const scanned = (id: string, title: string, text: string): ScannedNote => ({
   id,
@@ -110,6 +113,15 @@ describe("resolve stamps in the views", () => {
     expect(checked).toContain(`- [x] open ✅ ${at}`);
     const hit = scanNote("a", checked, names).checks[4]!;
     expect(planToggleCheck(checked, hit, at, names)).toBe(text);
+  });
+  it("counts a `when done` repeat from the done time when stamps are off", () => {
+    const body = note("- [ ] 물주기 🔁 every week when done 📅 2026-11-01\n");
+    const hit = scanNote("a", body, names).checks[0]!;
+    expect(planToggleCheck(body, hit, null, names, "2026-12-08T10:00:00+09:00")).toBe(
+      note(
+        "- [ ] 물주기 🔁 every week when done 📅 2026-12-15\n- [x] 물주기 🔁 every week when done 📅 2026-11-01\n",
+      ),
+    );
   });
   it("stamps a resolved label and shows its time", () => {
     const body = note("[중요] 메모\n");

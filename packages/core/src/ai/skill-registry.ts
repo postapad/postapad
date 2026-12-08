@@ -61,6 +61,7 @@ export const sameSkill = (a: AiSkillDef, b: AiSkillDef): boolean =>
   a.input === b.input &&
   a.output === b.output &&
   a.explore === b.explore &&
+  (a.web === true) === (b.web === true) &&
   a.role === b.role &&
   a.retry === b.retry &&
   a.then.length === b.then.length &&

@@ -8,6 +8,8 @@ import { findLabelMatches, type LabelMatch } from "./labels";
 import { scanBody } from "./scan";
 
 const isSpace = (c: string | undefined): boolean => c === undefined || /\s/.test(c);
+const isPunct = (c: string | undefined): boolean =>
+  c !== undefined && /^(?:[!-/:-@[-`{-~]|\p{P})$/u.test(c);
 
 /** Brackets and strikethrough pairs of a run; a code span closes at the next run of equal length. */
 function referenceTokenize(s: string): { brackets: BracketPair[]; strikes: StrikePair[] } {
@@ -48,10 +50,15 @@ function referenceTokenize(s: string): { brackets: BracketPair[]; strikes: Strik
       let n = 1;
       while (s[i + n] === "~") n++;
       if (n === 2) {
-        if (pending !== null && !isSpace(s[i - 1])) {
+        // CommonMark: left-flanking opens, right-flanking closes.
+        const before = Array.from(s.slice(Math.max(0, i - 2), i)).pop();
+        const after = Array.from(s.slice(i + 2, i + 4))[0];
+        const left = !isSpace(after) && (!isPunct(after) || isSpace(before) || isPunct(before));
+        const right = !isSpace(before) && (!isPunct(before) || isSpace(after) || isPunct(after));
+        if (pending !== null && right) {
           strikes.push({ open: pending, close: i });
           pending = null;
-        } else if (!isSpace(s[i + 2])) pending = i;
+        } else if (left) pending = i;
       }
       i += n;
     } else i++;

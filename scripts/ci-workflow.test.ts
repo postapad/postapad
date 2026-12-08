@@ -68,6 +68,8 @@ describe("workflow files", () => {
       "_diff.yml",
       "_desktop.yml",
       "_desktop-unix.yml",
+      "_desktop-e2e.yml",
+      "_sidecar.yml",
       "_deploy-pwa.yml",
     ]) {
       expect(files).toContain(f);
@@ -215,6 +217,7 @@ describe("step order", () => {
   it("builds the web app once per run, plus the desktop job's own build, and the CLI only in rust", () => {
     const builds = allJobs().filter(({ b }) => /run: npm run build\b/.test(b));
     expect(builds.map((x) => `${x.f}:${x.n}`).sort()).toEqual([
+      "_desktop-e2e.yml:desktop-e2e",
       "_desktop-unix.yml:desktop",
       "_desktop.yml:desktop",
       "_web.yml:build",
@@ -226,7 +229,7 @@ describe("step order", () => {
 
   it("keeps the Electron binary download out of every job but the desktop ones", () => {
     for (const f of files.filter((x) => /npm ci/.test(all[x]!))) {
-      if (f === "_desktop.yml" || f === "_desktop-unix.yml") {
+      if (f === "_desktop.yml" || f === "_desktop-unix.yml" || f === "_desktop-e2e.yml") {
         expect(all[f], f).not.toMatch(/ELECTRON_SKIP_BINARY_DOWNLOAD/);
       } else {
         expect(all[f], f).toMatch(/^env:\n {2}ELECTRON_SKIP_BINARY_DOWNLOAD: "1"$/m);
@@ -278,6 +281,31 @@ describe("step order", () => {
     const cfg = readFileSync(join(ROOT, "vitest.config.mjs"), "utf8");
     expect(cfg).toContain("process.env.CI && !process.env.POSTAPAD_BIN");
     expect(cfg).toContain("packages/sidecar-client/test/conformance.test.ts");
+  });
+
+  it("runs the Electron e2e on Ubuntu under a virtual display, against the release sidecar", () => {
+    const b = jobs(all["_desktop-e2e.yml"]!)["desktop-e2e"]!;
+    expect(b).toMatch(/runs-on: ubuntu-latest/);
+    expect(b).toContain("POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad");
+    const ci = order(b, /run: npm ci/);
+    const bin = order(b, /cargo build --release --locked -p postapad-cli/);
+    const web = order(b, /npm run build -w @postapad\/web/);
+    const e2e = order(b, /xvfb-run -a npm run test:e2e:electron/);
+    expect(bin).toBeGreaterThan(ci);
+    expect(web).toBeGreaterThan(ci);
+    expect(e2e).toBeGreaterThan(bin);
+    expect(e2e).toBeGreaterThan(web);
+    expect(b).not.toMatch(/dist:|gh release|secrets\./);
+  });
+
+  it("runs the sidecar conformance suite against a release build of the sidecar", () => {
+    const b = jobs(all["_sidecar.yml"]!)["sidecar"]!;
+    const bin = order(b, /cargo build --release --locked -p postapad-cli/);
+    const suite = order(b, /vitest\.mjs run packages\/sidecar-client\/test\/conformance\.test\.ts/);
+    expect(bin).toBeGreaterThan(order(b, /run: npm ci/));
+    expect(suite).toBeGreaterThan(bin);
+    expect(b).toContain("POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad");
+    expect(b).not.toMatch(/secrets\./);
   });
 
   it("points the desktop e2e at the release sidecar binary by absolute path", () => {
@@ -419,7 +447,14 @@ describe("orchestrator graph", () => {
 
   // The two branches of checks. Only the pwa-critical one gates the web deploy.
   const CRITICAL = ["static-pwa-critical", "web"];
-  const NON_CRITICAL = ["static-non-critical", "rust", "diff", "desktop"];
+  const NON_CRITICAL = [
+    "static-non-critical",
+    "rust",
+    "diff",
+    "desktop",
+    "desktop-linux",
+    "sidecar",
+  ];
   const GATES = ["pwa-critical-ok", "non-critical-ok"];
 
   /** Every job reachable through needs (direct and indirect). */
@@ -437,8 +472,15 @@ describe("orchestrator graph", () => {
     for (const n of [...CRITICAL, ...NON_CRITICAL]) {
       expect(needsOf(j[n]!)).toContain("changes");
     }
-    for (const n of ["web", "rust", "diff", "desktop"]) {
-      expect(j[n]).toMatch(new RegExp(`if: needs\\.changes\\.outputs\\.${n} == 'true'`));
+    for (const [n, out] of [
+      ["web", "web"],
+      ["rust", "rust"],
+      ["diff", "diff"],
+      ["desktop", "desktop"],
+      ["desktop-linux", "desktop"],
+      ["sidecar", "rust"],
+    ] as const) {
+      expect(j[n]).toMatch(new RegExp(`if: needs\\.changes\\.outputs\\.${out} == 'true'`));
     }
     expect(needsOf(j["diff"]!)).toContain("rust");
     expect(needsOf(j["changes"]!)).toEqual([]);
@@ -576,6 +618,16 @@ describe("orchestrator graph", () => {
     expect(deploy).toBeGreaterThan(upload);
     expect(d).toMatch(/name: web-dist/);
     expect(d).not.toMatch(/npm|cargo|checkout/);
+    // The head is checked again after the job left the pages queue; a superseded run skips the publish.
+    const recheck = d.search(/id: head\b/);
+    expect(recheck).toBeGreaterThan(verify);
+    expect(recheck).toBeLessThan(upload);
+    expect(d).toMatch(/commits\/main/);
+    expect(d).toMatch(/\$GITHUB_SHA/);
+    for (const action of ["configure-pages", "upload-pages-artifact", "deploy-pages"]) {
+      const step = steps(d).find((x) => x.includes(action))!;
+      expect(step, action).toMatch(/if: steps\.head\.outputs\.current == 'true'/);
+    }
     // Only the deploy workflow touches Pages.
     for (const f of files.filter((x) => x !== "_deploy-pwa.yml")) {
       expect(all[f], f).not.toMatch(/deploy-pages|upload-pages-artifact/);

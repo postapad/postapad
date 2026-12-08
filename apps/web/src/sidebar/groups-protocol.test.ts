@@ -16,6 +16,7 @@ const snap = (rev: number): GroupsSnapshot => ({
   filter: null,
   selectedId: null,
   writable: true,
+  expanded: ["A"],
 });
 
 describe("parseGroupsMessage", () => {
@@ -25,6 +26,7 @@ describe("parseGroupsMessage", () => {
       { kind: "show", noteId: "01ABC" },
       { kind: "filter", path: "A/B" },
       { kind: "filter", path: null },
+      { kind: "expand", paths: ["A", "A/B"] },
       { kind: "do", id: 1, change: { op: "rename", from: "A", to: "B" } },
       { kind: "do", id: 2, change: { op: "move-note", noteId: "01", dest: "" } },
       { kind: "done", id: 1, ok: true },
@@ -46,6 +48,9 @@ describe("parseGroupsMessage", () => {
       { kind: "show" },
       { kind: "show", noteId: 3 },
       { kind: "filter", path: 5 },
+      { kind: "expand", paths: "A" },
+      { kind: "expand", paths: [1] },
+      { kind: "snapshot", ...snap(1), expanded: [1] },
       { kind: "do", id: "1", change: { op: "create", path: "A" } },
       { kind: "do", id: 1, change: { op: "delete-everything" } },
       { kind: "do", id: 1, change: { op: "rename", from: "A" } },

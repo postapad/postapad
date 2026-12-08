@@ -50,27 +50,28 @@ test.describe("windows", () => {
   });
 
   test("the menubar is the title bar on Windows and every window can be dragged", async () => {
-    const info = await main.evaluate(() => ({
-      overlay: document.documentElement.dataset.overlay === "1",
-      rect:
-        (navigator as { windowControlsOverlay?: { visible: boolean } }).windowControlsOverlay
-          ?.visible ?? null,
-      bar: getComputedStyle(document.querySelector(".menubar-wrap")!).getPropertyValue(
-        "-webkit-app-region",
-      ),
-    }));
+    // The shell marks the page when it has set up the title-bar overlay; wait for that state, then read the rest.
     if (process.platform === "win32") {
-      expect(info.overlay).toBe(true);
-      expect(info.bar).toBe("drag");
+      await expect(main.locator("html")).toHaveAttribute("data-overlay", "1");
+      await expect
+        .poll(() =>
+          main.evaluate(() =>
+            getComputedStyle(document.querySelector(".menubar-wrap")!).getPropertyValue(
+              "-webkit-app-region",
+            ),
+          ),
+        )
+        .toBe("drag");
     } else {
-      expect(info.overlay).toBe(false);
+      await expect(main.locator("html")).not.toHaveAttribute("data-overlay", "1");
     }
   });
 
   // Before the note window test: right after a window closes, Windows may refuse to pin the main window for a moment.
   test("Keep window on top in the Window menu pins the main window", async () => {
+    const keepOnTop = main.getByRole("menuitemcheckbox", { name: "Keep window on top" });
     await main.getByRole("menuitem", { name: "Window", exact: true }).click();
-    await main.getByRole("menuitemcheckbox", { name: "Keep window on top" }).click();
+    await keepOnTop.click();
     await expect
       .poll(() =>
         app.evaluate(({ BrowserWindow }) =>
@@ -78,8 +79,10 @@ test.describe("windows", () => {
         ),
       )
       .toBe(true);
+    // The menu shows the new state too (the page has the shell's answer) before it is toggled back.
     await main.getByRole("menuitem", { name: "Window", exact: true }).click();
-    await main.getByRole("menuitemcheckbox", { name: "Keep window on top" }).click();
+    await expect(keepOnTop).toBeChecked();
+    await keepOnTop.click();
     await expect
       .poll(() =>
         app.evaluate(({ BrowserWindow }) =>
@@ -209,7 +212,15 @@ test.describe("windows", () => {
         .evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-app-region")),
     ).toBe("drag");
 
-    await panel.getByTestId("ai-attach").click();
+    // The click closes the panel's own window, so the click may end with "target closed": that is the outcome.
+    const panelClosed = panel.waitForEvent("close");
+    await panel
+      .getByTestId("ai-attach")
+      .click({ noWaitAfter: true })
+      .catch((e: unknown) => {
+        if (!/closed/i.test(String(e))) throw e;
+      });
+    await panelClosed;
     await expect
       .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
       .toBe(1);

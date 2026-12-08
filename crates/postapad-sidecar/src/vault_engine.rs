@@ -68,8 +68,25 @@ fn retention(v: Option<&Value>) -> Result<Option<RetentionPolicy>, WireError> {
 fn reason(r: Option<params::SaveReason>) -> SaveReason {
     match r {
         Some(params::SaveReason::Manual) => SaveReason::Manual,
+        Some(params::SaveReason::BeforeAi) => SaveReason::BeforeAi,
         _ => SaveReason::Auto,
     }
+}
+
+fn authors(list: Option<&Vec<params::AuthorParam>>) -> Vec<api::RevisionAuthor> {
+    list.map_or_else(Vec::new, |l| {
+        l.iter()
+            .map(|a| api::RevisionAuthor {
+                kind: match a.kind {
+                    params::AuthorKind::Device => api::AuthorKind::Device,
+                    params::AuthorKind::External => api::AuthorKind::External,
+                    params::AuthorKind::Server => api::AuthorKind::Server,
+                },
+                device_id: a.device_id.clone(),
+                name: a.name.clone(),
+            })
+            .collect()
+    })
 }
 
 fn summaries(list: &[api::NoteSummary]) -> Value {
@@ -275,6 +292,17 @@ impl<V: Vault + Send> VaultEngine<V> {
                     .map(api::BlobInfo::to_json)
                     .collect(),
             ),
+            Params::ListAllBlobs(p) => Value::Array(
+                v.list_all_blobs(p.include_trashed.unwrap_or(false))
+                    .map_err(map)?
+                    .iter()
+                    .map(|(note_id, info)| {
+                        let mut j = info.to_json();
+                        j["noteId"] = Value::String(note_id.clone());
+                        j
+                    })
+                    .collect(),
+            ),
             Params::TrashBlob(p) => v
                 .trash_blob(ev, &p.note_id, &p.name)
                 .map_err(map)?
@@ -306,9 +334,15 @@ impl<V: Vault + Send> VaultEngine<V> {
                 .to_json(),
             Params::SaveRevision(p) => {
                 let policy = retention(p.retention.as_ref())?;
-                v.save_revision(ev, &p.note_id, reason(p.reason), policy.as_ref())
-                    .map_err(map)?
-                    .to_json()
+                v.save_revision(
+                    ev,
+                    &p.note_id,
+                    reason(p.reason),
+                    policy.as_ref(),
+                    &authors(p.authors.as_ref()),
+                )
+                .map_err(map)?
+                .to_json()
             }
             Params::RestoreRevision(p) => {
                 let policy = retention(p.retention.as_ref())?;
@@ -318,6 +352,7 @@ impl<V: Vault + Send> VaultEngine<V> {
                     &p.revision_id,
                     &p.expected_rev,
                     policy.as_ref(),
+                    &authors(p.authors.as_ref()),
                 )
                 .map_err(map)?
                 .to_json()

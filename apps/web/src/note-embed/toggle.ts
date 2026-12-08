@@ -39,6 +39,8 @@ export interface ToggleRequest {
   labelNames: readonly string[];
   /** The time to stamp when checking or resolving (null: state only). */
   at: string | null;
+  /** When a task is done, the base of a `when done` recurrence (FORMAT.md 6.8); absent: `at`. */
+  doneAt?: string | null;
 }
 
 /** Writes the toggle to the note and line the clicked item came from; "stale" when that cannot be told. */
@@ -65,7 +67,7 @@ export async function toggleEmbedItem(
     return writeBack(deps, id, (text) => {
       const hit = scanNote(id, text, req.labelNames).checks.filter((c) => c.line === srcLine)[nth];
       if (hit?.text !== w.text || hit.checked !== w.checked) return null;
-      return planToggleCheck(text, hit, req.at, req.labelNames);
+      return planToggleCheck(text, hit, req.at, req.labelNames, req.doneAt ?? null);
     });
   }
   const w = flat.labels[req.ordinal]!;

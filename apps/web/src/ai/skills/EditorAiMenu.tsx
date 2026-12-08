@@ -1,5 +1,6 @@
-// The editor's context menu with the AI skills. It exists only while AI is available (AI stays invisible until
-// configured); with AI off the browser's own menu is untouched. Shift + right click always opens the browser's menu.
+// The editor's context menu with the AI skills. The AI part exists only while AI is available (AI stays invisible
+// until configured). With AI off the browser's own menu is untouched, except on bracket text that is not a label yet:
+// there the menu offers "Make label". Shift + right click always opens the browser's menu.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { isImeProcessKey } from "../../ime-key";
 import { t, useLang } from "../../i18n";
@@ -10,6 +11,8 @@ import { getSettings } from "../../settings/store";
 import { showToast } from "../../shell/toast";
 import { useAiAvailable } from "../gate";
 import { SKILL_COMMANDS } from "./commands";
+import { bracketAtCaret } from "../../labels/promote";
+import { editorLabelNames, runMakeLabel } from "../../labels/run";
 
 const MENU_WIDTH = 280;
 const MENU_HEIGHT = 330;
@@ -66,26 +69,40 @@ async function runEditAction(action: EditAction, saved: Selection | null): Promi
 export function EditorAiMenu() {
   useLang();
   const available = useAiAvailable();
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [at, setAt] = useState<{
+    x: number;
+    y: number;
+    ai: boolean;
+    bracket: string | null;
+  } | null>(null);
+  const aiRef = useRef(available);
+  aiRef.current = available;
   const el = useRef<HTMLDivElement>(null);
   const sel = useRef<Selection | null>(null);
 
   useEffect(() => {
-    if (!available) {
-      setAt(null);
-      return;
-    }
+    if (!available) setAt((cur) => (cur?.ai ? null : cur));
+  }, [available]);
+  useEffect(() => {
     const onCtx = (e: MouseEvent): void => {
       const inEditor = (e.target as HTMLElement | null)?.closest(".editor-host .cm-content");
-      // The "Show AI in the note context menu" setting off: leave the browser's own menu alone.
-      if (!inEditor || e.shiftKey || !getSettings().ai.quickAccess.contextMenu) return;
+      if (!inEditor || e.shiftKey) return;
+      // The "Show AI in the note context menu" setting off: leave the browser's own menu alone, unless the caret is
+      // on bracket text that is not a label yet.
+      const ai = aiRef.current && getSettings().ai.quickAccess.contextMenu;
+      const ed = getActiveEditor();
+      const b =
+        ed && !ed.isCodeMode() && !ed.isReadOnly() && !ed.isComposing()
+          ? bracketAtCaret(ed.getLineView(), ed.getSelection(), editorLabelNames(ed))
+          : null;
+      if (!ai && !b) return;
       e.preventDefault();
-      sel.current = getActiveEditor()?.getSelection() ?? null;
-      setAt({ x: e.clientX, y: e.clientY });
+      sel.current = ed?.getSelection() ?? null;
+      setAt({ x: e.clientX, y: e.clientY, ai, bracket: b?.name ?? null });
     };
     document.addEventListener("contextmenu", onCtx);
     return () => document.removeEventListener("contextmenu", onCtx);
-  }, [available]);
+  }, []);
   useEffect(() => {
     if (!at) return;
     el.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
@@ -96,12 +113,14 @@ export function EditorAiMenu() {
     return () => document.removeEventListener("pointerdown", away);
   }, [at]);
 
-  if (!at || !available) return null;
+  if (!at) return null;
   const close = (): void => {
     setAt(null);
     document.querySelector<HTMLElement>(".editor-host .cm-content")?.focus();
   };
-  const items = SKILL_COMMANDS.map((id) => getCommand(id)).filter((c) => c !== undefined);
+  const items = at.ai
+    ? SKILL_COMMANDS.map((id) => getCommand(id)).filter((c) => c !== undefined)
+    : [];
   return (
     <div
       class="menu-pop"
@@ -145,7 +164,27 @@ export function EditorAiMenu() {
           <span class="menu-label">{a.label()}</span>
         </button>
       ))}
-      <div role="separator" class="menu-sep" />
+      {at.bracket !== null && (
+        <>
+          <div role="separator" class="menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="editor-make-label"
+            onClick={() => {
+              setAt(null);
+              const ed = getActiveEditor();
+              if (ed && !ed.isComposing()) void runMakeLabel(ed).then(() => ed.focus());
+            }}
+          >
+            <span class="menu-label">
+              {t("cmd.label.make", 'Make "{name}" a label', { name: at.bracket })}
+            </span>
+          </button>
+        </>
+      )}
+      {items.length > 0 && <div role="separator" class="menu-sep" />}
       {items.map((c) => (
         <button
           key={c.id}

@@ -5,9 +5,14 @@ import { addDays, dayKey, todayOf, type DayContext } from "../content/day";
 import type { RevisionInfo } from "../storage/types";
 import { EDIT_DAYS } from "./types";
 
-/** A revision that records an edit: `auto`, `manual` or `restore` (not the safety copy before a restore). */
+/** A revision that records an edit: `auto`, `manual`, `before-ai` or `restore` (not the safety copy before a restore). */
 export function isEditRevision(r: Pick<RevisionInfo, "reason">): boolean {
-  return r.reason === "auto" || r.reason === "manual" || r.reason === "restore";
+  return (
+    r.reason === "auto" ||
+    r.reason === "manual" ||
+    r.reason === "before-ai" ||
+    r.reason === "restore"
+  );
 }
 
 /** Edits per local day, oldest first, length `days`, last = today (in `ctx.zone`). */

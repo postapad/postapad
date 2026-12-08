@@ -218,6 +218,7 @@ export const RESERVED_CHORDS: readonly string[] = [
   "Ctrl+PageDown",
   "Ctrl+Shift+Q", // logout on ChromeOS/macOS
   "Ctrl+Shift+C", // devtools
+  "Ctrl+Shift+K", // Firefox web console (Windows/Linux), Edge duplicate tab
   "Ctrl+G", // find next
   "Alt+ArrowUp", // editor keymap
   "Alt+ArrowDown",

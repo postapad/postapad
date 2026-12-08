@@ -137,8 +137,8 @@ test("real IME composition (Chromium): no lost or doubled Hangul; the stamp goes
   test.skip(browserName !== "chromium", "IME events are driven through the DevTools protocol");
   const text = `${HEAD}- [ ] 우유 `;
   await setValue(page, text);
+  await content(page).focus(); // focus first: a native focus() after a programmatic selection moves the caret in WebKit
   await select(page, text.length);
-  await content(page).focus();
   const cdp = await page.context().newCDPSession(page);
   const compose = async () => {
     for (const step of ["ㅎ", "하", "한"])
@@ -148,12 +148,8 @@ test("real IME composition (Chromium): no lost or doubled Hangul; the stamp goes
         selectionEnd: step.length,
       });
   };
-  // The check command is not run on a key that belongs to the composition; the syllable is kept once.
+  // The check chord pressed mid-composition is kept: it commits the syllable (once), then checks the box.
   await compose();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect.poll(() => value(page)).toBe(`${HEAD}- [ ] 우유 한`);
-  await cdp.send("Input.insertText", { text: "한" }); // the IME commits
-  expect(await value(page)).toBe(`${HEAD}- [ ] 우유 한`);
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => masked(page)).toBe(`${HEAD}- [x] 우유 한 ✅ <T>`);
   await page.keyboard.press("ControlOrMeta+Enter");

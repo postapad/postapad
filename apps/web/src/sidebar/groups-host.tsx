@@ -36,6 +36,7 @@ import {
 } from "./groups-protocol";
 import type { GroupTreeData } from "./group-source";
 import { renameExpanded } from "./groups";
+import { setExpanded } from "./expanded-store";
 import { showNoteInEditor } from "./showNote";
 
 const post = (msg: GroupsMessage): void => postWindows({ type: "pane", pane: GROUPS_PANE, msg });
@@ -154,6 +155,10 @@ function onMessage(m: GroupsMessage): void {
       return;
     case "filter":
       if (open) setGroupFilter(m.path);
+      return;
+    case "expand":
+      // The window opened or closed a group: the main window keeps the open groups and sends them back.
+      if (open) setExpanded(new Set(m.paths), latest?.groups);
       return;
     case "do": {
       if (!open) return;
@@ -281,9 +286,10 @@ export function useGroupsWindowHost(s: {
   selectedId: string | null;
   writable: boolean;
   ready: boolean;
+  expanded: ReadonlySet<string>;
 }): boolean {
   const { open: isOpen } = useGroupsWindowState();
-  const { data, filter, selectedId, writable, ready } = s;
+  const { data, filter, selectedId, writable, ready, expanded } = s;
   useEffect(() => {
     if (!ready || !data.loaded) {
       latest = null;
@@ -297,9 +303,10 @@ export function useGroupsWindowHost(s: {
       filter,
       selectedId,
       writable,
+      expanded: [...expanded],
     };
     sendSnapshot();
-  }, [data, filter, selectedId, writable, ready]);
+  }, [data, filter, selectedId, writable, ready, expanded]);
   useEffect(() => {
     if (!isOpen || filter === null || filter === "" || !data.loaded) return;
     if (filter === renamedFilter) {

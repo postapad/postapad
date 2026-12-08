@@ -432,7 +432,9 @@ export type AiJobNotice =
   /** The answer stopped at the length limit (the user's limit, the model's maximum or a full context). */
   | { kind: "length-cut" }
   /** The model's settings turn exploring the notes off, so the run used no tools. */
-  | { kind: "tools-off" };
+  | { kind: "tools-off" }
+  /** The run asked for web search but none is usable for its provider here, so it ran without the web. */
+  | { kind: "web-off" };
 
 export const AI_JOB_STATES = ["queued", "running", "done", "error", "cancelled"] as const;
 export type AiJobState = (typeof AI_JOB_STATES)[number];
@@ -471,6 +473,8 @@ export interface AiJob {
   decision: AiSuggestionDecision | null;
   /** Set on a chain run (the parent) and on each of its stage jobs. */
   chain?: AiJobChain;
+  /** What the run found on the web (queries, sources, errors), when it searched. */
+  web?: AiWebResult;
 }
 
 /** One stage of a chain as the parent card lists it. */
@@ -566,6 +570,8 @@ export interface AiSkillDef {
   output: AiSkillOutput;
   /** May use the read-only vault tools (only when `AiSettings.explore` is on too). */
   explore: boolean;
+  /** May search the web (only when web search is on in the settings; absent = no). */
+  web?: boolean;
   /** Skills run after this one, in order, each on the previous output (a chain). Empty for a plain skill. */
   then: string[];
   /** In a chain: `check` stages answer {ok, issues} and can stop the chain. */

@@ -1,9 +1,11 @@
-// Link commands: "Link to note" (toolbar button, Insert menu, command palette, Ctrl/Cmd+Shift+K inside the editor)
+// Link commands: "Link to note" (toolbar button, Insert menu, command palette, Alt+K / Cmd+Shift+K in the editor)
 // and "Quote selection in a new note". The chord is handled inside the editor (editor/typing-keys.ts, IME-safe), so
 // it is displayOnly here.
 import { t } from "../i18n";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { getActiveEditor } from "../editor/commands";
+import { linkShortcut } from "../editor/keys";
+import { isMac } from "../commands/platform";
 import { canWrite, selectedId } from "../notes";
 import { NOTES_MENU } from "../notes/commands";
 import { hasRename, watchRenames } from "../notes/link-texts";
@@ -26,15 +28,15 @@ export const LINK_TOGGLE_EMBED = "link.toggleEmbed";
 export const LINK_CONVERT = "link.convertTitle";
 export const LINK_CONVERT_ALL = "link.convertTitleAll";
 export const LINK_UPDATE_TEXTS = "note.updateLinkTexts";
-/** Shown in the menu, the shortcut help and the toolbar tooltip. */
-export const LINK_SHORTCUT = "Mod+Shift+K";
+/** Shown in the menu, the shortcut help and the toolbar tooltip (Alt+K; Cmd+Shift+K on a Mac). */
+export const linkShortcutSpec = (): string => linkShortcut(isMac());
 
 export function registerLinkCommands(): void {
   registerMenu({ id: INSERT_MENU, title: () => t("menu.insert", "Insert"), order: 27 });
   registerCommand({
     id: LINK_INSERT,
     title: () => t("cmd.link.insert", "Link to note"),
-    shortcut: LINK_SHORTCUT,
+    shortcut: linkShortcutSpec(),
     displayOnly: true,
     enabled: () => canLink(getActiveEditor()),
     run: () => {

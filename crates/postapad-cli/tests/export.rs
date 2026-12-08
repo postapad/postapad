@@ -43,11 +43,21 @@ fn crc32(data: &[u8]) -> u32 {
 
 /// Stored ZIP archive, the way the web app writes one.
 fn zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
+    zip_with(entries, false)
+}
+
+/// ZIP archive with stored entries, or deflated ones (method 8) when `deflate` is set.
+fn zip_with(entries: &[(String, Vec<u8>)], deflate: bool) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
-    for (name, data) in entries {
+    for (name, raw) in entries {
+        let data = &if deflate {
+            miniz_oxide::deflate::compress_to_vec(raw, 6)
+        } else {
+            raw.clone()
+        };
         let offset = out.len() as u32;
-        let crc = crc32(data);
+        let crc = crc32(raw);
         let head = |sig: u32, version_made: bool| {
             let mut h = sig.to_le_bytes().to_vec();
             if version_made {
@@ -55,11 +65,11 @@ fn zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
             }
             h.extend(20u16.to_le_bytes());
             h.extend(0x0800u16.to_le_bytes());
-            h.extend(0u16.to_le_bytes());
+            h.extend((if deflate { 8u16 } else { 0 }).to_le_bytes());
             h.extend([0u8; 4]);
             h.extend(crc.to_le_bytes());
             h.extend((data.len() as u32).to_le_bytes());
-            h.extend((data.len() as u32).to_le_bytes());
+            h.extend((raw.len() as u32).to_le_bytes());
             h.extend((name.len() as u16).to_le_bytes());
             h.extend(0u16.to_le_bytes());
             h
@@ -231,4 +241,89 @@ fn damaged_zip_entries_are_reported() {
 fn usage_errors_exit_2() {
     assert_eq!(run(&["verify"]).0, 2);
     assert_eq!(run(&["stats", "/no/such/path"]).0, 2);
+}
+
+#[test]
+fn deflated_zip_is_compressed_and_reads_back_exactly() {
+    let mut entries = Vec::new();
+    collect(&fixtures().join("good"), "", &mut entries);
+    let stored = zip(&entries);
+    let deflated = zip_with(&entries, true);
+    assert!(
+        deflated.len() < stored.len(),
+        "deflate must shrink the fixtures"
+    );
+    // Central directory method field of the first entry is 8.
+    let at = deflated
+        .windows(4)
+        .position(|w| w == [0x50, 0x4b, 1, 2])
+        .unwrap();
+    assert_eq!(deflated[at + 10], 8);
+    for (name, raw) in &entries {
+        let packed = miniz_oxide::deflate::compress_to_vec(raw, 6);
+        assert_eq!(
+            miniz_oxide::inflate::decompress_to_vec(&packed).unwrap(),
+            *raw,
+            "{name}"
+        );
+    }
+    let path = scratch("deflated.zip");
+    std::fs::write(&path, &deflated).unwrap();
+    let dir = fixtures().join("good");
+    for cmd in ["verify", "stats"] {
+        let a = run(&[cmd, "--json", dir.to_str().unwrap()]);
+        let b = run(&[cmd, "--json", path.to_str().unwrap()]);
+        assert_eq!(a, b, "{cmd}");
+        assert_eq!(a.0, 0);
+    }
+}
+
+#[test]
+fn deflated_entry_with_bad_crc_or_wrong_size_is_reported() {
+    let note = format!(
+        "---
+id: {}
+---
+# A
+",
+        "01JFD3R0000000000000000006"
+    )
+    .into_bytes();
+    let entries = vec![("01JFD3R0000000000000000006.md".to_string(), note.clone())];
+    let mut bad_crc = zip_with(&entries, true);
+    let at = bad_crc
+        .windows(4)
+        .position(|w| w == [0x50, 0x4b, 1, 2])
+        .unwrap();
+    bad_crc[at + 16] ^= 0xff; // central directory CRC
+    let p = scratch("deflate-crc.zip");
+    std::fs::write(&p, &bad_crc).unwrap();
+    let (code, v) = json(&["verify", "--json", p.to_str().unwrap()]);
+    assert_eq!(code, 1);
+    assert!(codes(&v).contains(&"read".to_string()));
+
+    // Declared size smaller than the real data: the inflate limit stops it (zip-bomb guard).
+    let mut small = zip_with(&entries, true);
+    let at = small
+        .windows(4)
+        .position(|w| w == [0x50, 0x4b, 1, 2])
+        .unwrap();
+    small[at + 24..at + 28].copy_from_slice(&4u32.to_le_bytes());
+    let p = scratch("deflate-bomb.zip");
+    std::fs::write(&p, &small).unwrap();
+    let (code, v) = json(&["verify", "--json", p.to_str().unwrap()]);
+    assert_eq!(code, 1);
+    assert!(codes(&v).contains(&"read".to_string()));
+}
+
+#[test]
+fn zip_claiming_too_much_unpacked_data_is_refused() {
+    let entries = vec![("a.md".to_string(), b"x".to_vec())];
+    let mut z = zip_with(&entries, true);
+    let at = z.windows(4).position(|w| w == [0x50, 0x4b, 1, 2]).unwrap();
+    z[at + 24..at + 28].copy_from_slice(&0xf000_0000u32.to_le_bytes()); // 3.75 GiB
+    let p = scratch("deflate-huge.zip");
+    std::fs::write(&p, &z).unwrap();
+    let (code, _) = run(&["verify", "--json", p.to_str().unwrap()]);
+    assert_ne!(code, 0);
 }

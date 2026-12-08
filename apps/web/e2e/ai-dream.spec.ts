@@ -158,3 +158,52 @@ test("with the new-information box off, no request offers additions", async ({ p
   expect(fake.seen.every((s) => !s.body.includes('\\"action\\":\\"add\\"'))).toBe(true);
   await expect(page.getByTestId("dream-badge-new")).toHaveCount(0);
 });
+
+test("the Ideas tab in the panel's own window: runs and accepts through the main window, and reconnects after reloads", async ({
+  page,
+}) => {
+  await seedAi(
+    page,
+    { dream: { enabled: true, exclude: [], maxProposals: 5 } },
+    { aiPanelTab: "ideas" },
+  );
+  await bootChat(page);
+  const a = await makeNote(page, "", "Packing A");
+  const b = await makeNote(page, "", "Packing B", "- [ ] Spare socks\n");
+  const beforeA = await textOf(page, a);
+  const beforeB = await textOf(page, b);
+  await page.keyboard.press("Control+Shift+L");
+  await expect(page.getByTestId("dream-tab")).toBeVisible();
+  const popup = page.waitForEvent("popup");
+  await page.getByTestId("ai-move").click();
+  await page.getByTestId("ai-move-window").click();
+  const w = await popup;
+  await expect(w.getByTestId("ai-window")).toHaveAttribute("data-state", "live");
+  await expect(w.getByTestId("dream-tab")).toBeVisible();
+
+  // The run starts from the window and runs in the main window; nothing changes in a note before Accept.
+  await findIdeas(w);
+  const merge = w.locator('[data-testid="dream-card"][data-action="merge"]');
+  await expect(merge).toHaveCount(1);
+  await expect(w.getByText(/accept all/i)).toHaveCount(0);
+  expect(await textOf(page, a)).toBe(beforeA);
+  expect(await textOf(page, b)).toBe(beforeB);
+
+  // The main window reloads: the window waits, then shows the same idea again.
+  await page.reload();
+  await expect(w.getByTestId("ai-window")).toHaveAttribute("data-state", "live");
+  await expect(merge).toHaveCount(1);
+
+  // Accept in the window: the main window makes the change.
+  await merge.getByTestId("dream-accept").click();
+  await expect(merge.getByTestId("dream-undo")).toBeVisible();
+  await expect.poll(() => textOf(page, a)).toContain("Spare socks");
+
+  // The window reloads: it asks again and shows the accepted card with its Undo, which still works.
+  await w.reload();
+  await expect(w.getByTestId("ai-window")).toHaveAttribute("data-state", "live");
+  await expect(merge.getByTestId("dream-undo")).toBeVisible();
+  await merge.getByTestId("dream-undo").click();
+  await expect(merge.getByTestId("dream-accept")).toBeVisible();
+  await expect.poll(() => textOf(page, a)).toBe(beforeA);
+});

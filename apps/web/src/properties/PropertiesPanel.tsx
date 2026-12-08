@@ -12,6 +12,7 @@ import {
   type NoteColor,
   type NoteShape,
 } from "@postapad/core";
+import { PaneMenuButton } from "../shell/pane-menu";
 import { t, useLang } from "../i18n";
 import { canWrite, getEntry, getText, patchMetadata } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
@@ -356,6 +357,7 @@ export function PropertiesPanel() {
     >
       <div class="properties-head dock-head">
         <h2 class="properties-title">{t("properties.title", "Properties")}</h2>
+        <PaneMenuButton pane="properties" />
         <button
           type="button"
           class="btn btn--ghost btn--sm dock-close"

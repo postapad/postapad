@@ -28,7 +28,7 @@ import { setLinkResolver } from "./links/link-resolver";
 import { setNoteEmbedHost } from "./note-embed/host";
 import { appNoteEmbedHost } from "../note-embed/app-host";
 import { allEntries, canWrite, getNotesState, selectedId, subscribeNotes } from "../notes";
-import { LINK_SHORTCUT } from "../shell/commands-links";
+import { linkShortcutSpec } from "../shell/commands-links";
 import "./links/links.css";
 import { ATTACH_COMMAND, installEditorDrop } from "../attachments";
 import { installNoteDrop } from "./links/note-drop";
@@ -366,7 +366,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
             type="button"
             class="btn btn--ghost btn--sm fmt-btn fmt-link"
             aria-label={t("cmd.link.insert", "Link to note")}
-            title={`${t("cmd.link.insert", "Link to note")} (${formatShortcut(LINK_SHORTCUT, mac)})`}
+            title={`${t("cmd.link.insert", "Link to note")} (${formatShortcut(linkShortcutSpec(), mac)})`}
             disabled={!editor || codeNote}
             data-testid="link-note"
             onMouseDown={(e) => e.preventDefault()}

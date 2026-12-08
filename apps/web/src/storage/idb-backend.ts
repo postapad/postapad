@@ -18,6 +18,10 @@
 //      v1 row, then drops `notes`; revs, times, groups, trash state and texts are unchanged.
 //   3  adds `revisions` (revision info rows) and `revisionTexts` (their exact texts), both keyed by
 //      [note id, sequence number]; per-note pruning records are `meta` rows `revlog:<note id>`. Nothing else changes.
+//   Revision rows later gained an optional `authors` field (no version change: rows without it read as "unknown").
+//   The `meta` row `parser` (no version change) holds the PARSER_VERSION the summaries were derived with. Opening a
+//   database whose row is missing or different derives every summary again from its text, in one transaction, and
+//   then writes the row: summaries cache parser output (title, metadata), which a parser change can change.
 
 import {
   StorageError,
@@ -31,16 +35,19 @@ import {
   checkVaultFileName,
   groupKey,
   checkRetention,
+  checkRevisionAuthors,
   checkRevisionId,
   isInGroup,
   nameKey,
   normalizeId,
   planRetention,
+  PARSER_VERSION,
   PRUNE_LOG_LIMIT,
   textFacts,
   utf8Length,
   type BlobInfo,
   type ListBlobsOptions,
+  type NoteBlobInfo,
   type CreateManyItem,
   type CreateManyOptions,
   type CreateManyResult,
@@ -58,6 +65,7 @@ import {
   type RestoreRevisionResult,
   type RetentionPolicy,
   type Rev,
+  type RevisionAuthor,
   type RevisionHistory,
   type RevisionInfo,
   type RevisionReason,
@@ -164,6 +172,9 @@ interface MetaRow {
   readonly n: number;
 }
 
+/** `meta` row with the parser version of the stored summaries (see the header comment). */
+const PARSER_KEY = "parser";
+
 /** A vault file (`.postapad/<name>`), kept in the `meta` store under `vault:<name>`. */
 interface VaultFileRow {
   readonly k: string;
@@ -183,6 +194,8 @@ interface RevisionRow {
   readonly size: number;
   readonly reason: RevisionReason;
   readonly restoredFrom: string | null;
+  /** Absent on rows without authors (and on every row written before the field existed). */
+  readonly authors?: readonly RevisionAuthor[];
 }
 
 /** The exact text of a revision (store `revisionTexts`, same key as its `revisions` row). */
@@ -227,6 +240,7 @@ function revisionInfo(row: RevisionRow): RevisionInfo {
     size: row.size,
     reason: row.reason,
     restoredFrom: row.restoredFrom,
+    ...(Array.isArray(row.authors) && row.authors.length > 0 ? { authors: row.authors } : {}),
   };
 }
 
@@ -572,6 +586,28 @@ class Tx {
     const [notes, refs] = await Promise.all([keys, files]);
     return { files: refs, notes: new Set(notes.map(String)) };
   }
+  /** The facts of every attachment row, read row by row (rows in IndexedDB can be large) and not kept whole. */
+  blobInfos(): Promise<NoteBlobInfo[]> {
+    this.assertUnwritten("blobs");
+    return this.request<NoteBlobInfo[]>(
+      () => this.tx.objectStore("blobs").openCursor(),
+      (request, resolve, reject) => {
+        const out: NoteBlobInfo[] = [];
+        request.onerror = () =>
+          reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
+        request.onsuccess = () => {
+          const cursor = (request as IDBRequest<IDBCursorWithValue | null>).result;
+          if (!cursor) {
+            resolve(out);
+            return;
+          }
+          const row = cursor.value as BlobRow;
+          out.push({ ...blobInfo(row), noteId: row.noteId });
+          cursor.continue();
+        };
+      },
+    );
+  }
   /** Stages a row write. Summary rows go through `putNote` / `deleteNote`, the rev counter through `nextRev`. */
   put(store: Exclude<StoreName, "summaries">, value: unknown): void {
     this.plan.put(store, value);
@@ -774,7 +810,35 @@ export class IdbBackend implements StorageBackend {
       // Also another failed upgrade: it was rolled back, the older version is intact.
       throw new StorageError("unavailable", "The database could not be opened.");
     });
-    return new IdbBackend(name, db, await opfs, options);
+    const backend = new IdbBackend(name, db, await opfs, options);
+    try {
+      await backend.refreshSummaries();
+    } catch {
+      // Storage full or the like: the notes stay usable with the summaries as stored, and the next open tries again
+      // (the version row is written only together with the new summaries).
+    }
+    return backend;
+  }
+
+  /**
+   * Derives every summary again from its text when they were derived by another parser version (or the database
+   * predates the `parser` row), then records the current version. One transaction: all summaries or none. Texts,
+   * revs, times, groups and trash state are not touched, so no event is sent.
+   */
+  private async refreshSummaries(): Promise<void> {
+    const stored = await this.run(["meta"], "readonly", (t) => t.get<MetaRow>("meta", PARSER_KEY));
+    if (stored?.n === PARSER_VERSION) return;
+    await this.run(["summaries", "texts", "meta"], "readwrite", async (t) => {
+      // Another window may have done it in between.
+      if ((await t.get<MetaRow>("meta", PARSER_KEY))?.n === PARSER_VERSION) return;
+      const texts = new Map((await t.all<TextRow>("texts")).map((r) => [r.id, r.text]));
+      for (const row of [...(await t.notesIn(false)), ...(await t.notesIn(true))]) {
+        const text = texts.get(row.id);
+        if (text === undefined) continue; // never written that way; reading the note reports it
+        await t.putNote({ ...row, ...textFacts(text) });
+      }
+      t.put("meta", { k: PARSER_KEY, n: PARSER_VERSION } satisfies MetaRow);
+    });
   }
 
   /**
@@ -1375,6 +1439,18 @@ export class IdbBackend implements StorageBackend {
     });
   }
 
+  async listAllBlobs(options: ListBlobsOptions = {}): Promise<NoteBlobInfo[]> {
+    return this.run(["blobs"], "readonly", async (t) => {
+      return (await t.blobInfos())
+        .filter((b) => b.trashedAt === null || options.includeTrashed === true)
+        .sort(
+          (a, b) =>
+            (a.noteId < b.noteId ? -1 : a.noteId > b.noteId ? 1 : 0) ||
+            (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+        );
+    });
+  }
+
   async trashBlob(noteId: string, name: string): Promise<BlobInfo> {
     return this.setBlobTrashed(noteId, name, true);
   }
@@ -1390,8 +1466,7 @@ export class IdbBackend implements StorageBackend {
     const key = nameKey(name);
     this.assertOpen();
     return this.mutate(["summaries", "blobs"], async (t, events) => {
-      const note = await this.getNote(t, id);
-      this.assertNotTrashed(note);
+      await this.getNote(t, id);
       const row = await t.get<BlobRow>("blobs", [id, key]);
       if (row?.name !== name) throw new StorageError("not-found", "No such attachment.");
       if (((row.trashedAt ?? null) !== null) === trash) return blobInfo(row);
@@ -1448,6 +1523,19 @@ export class IdbBackend implements StorageBackend {
 
   async listVaultFiles(dir: VaultFileDir): Promise<VaultFileRecord[]> {
     const d = checkVaultFileDir(dir);
+    if (d === "skills-removed") {
+      return this.run(["meta"], "readonly", async (t) => {
+        const prefix = "vault-trash:";
+        const rows = await t.all<VaultFileRow>("meta", IDBKeyRange.bound(prefix, `${prefix}￿`));
+        const out: VaultFileRecord[] = [];
+        for (const r of rows) {
+          // vault-trash:<time>:<rev>:<name>; a name has no colon.
+          const m = /^vault-trash:(\d+):[^:]*:(skills\/.+)$/.exec(r.k);
+          if (m) out.push({ ...vaultRecord(m[2] as VaultFileName, r), modifiedAt: Number(m[1]) });
+        }
+        return out.sort((a, b) => b.modifiedAt - a.modifiedAt || (a.name < b.name ? -1 : 1));
+      });
+    }
     return this.run(["meta"], "readonly", async (t) => {
       const prefix = vaultKey(`${d}/` as VaultFileName);
       const rows = await t.all<VaultFileRow>("meta", IDBKeyRange.bound(prefix, `${prefix}￿`));
@@ -1510,9 +1598,10 @@ export class IdbBackend implements StorageBackend {
   ): Promise<SaveRevisionResult> {
     const key = normalizeId(noteId);
     checkRetention(options.retention);
+    const authors = checkRevisionAuthors(options.authors);
     const reason: string = options.reason ?? "auto";
-    if (reason !== "auto" && reason !== "manual") {
-      throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
+    if (reason !== "auto" && reason !== "manual" && reason !== "before-ai") {
+      throw new StorageError("invalid-input", "A revision is saved as auto, manual or before-ai.");
     }
     return this.mutate(REVISION_STORES, async (t, events) => {
       const row = await this.getNote(t, key);
@@ -1523,7 +1612,7 @@ export class IdbBackend implements StorageBackend {
         return { revision: revisionInfo(latest.row), created: false, pruned: [] };
       }
       const history = await this.readHistory(t, key, options.retention);
-      const info = await this.addRevision(t, row, text, reason, null);
+      const info = await this.addRevision(t, row, text, reason, null, authors);
       const pruned = this.prune(t, key, history, [info], new Set([info.id]));
       events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [info.id] });
       if (pruned.length > 0) {
@@ -1549,6 +1638,7 @@ export class IdbBackend implements StorageBackend {
     if (typeof (options as { expectedRev?: string } | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
     }
+    const authors = checkRevisionAuthors(options.authors);
     const seq = revisionSeq(rid);
     return this.mutate(REVISION_STORES, async (t, events) => {
       const row = await this.getNote(t, key);
@@ -1571,7 +1661,7 @@ export class IdbBackend implements StorageBackend {
       const keptBefore = latest?.text === current ? revisionInfo(latest.row) : null;
       const history = await this.readHistory(t, key, options.retention);
       const before =
-        keptBefore ?? (await this.addRevision(t, row, current, "before-restore", null));
+        keptBefore ?? (await this.addRevision(t, row, current, "before-restore", null, authors));
       const next: NoteRow = {
         ...textFacts(source.text),
         id: row.id,
@@ -1582,7 +1672,7 @@ export class IdbBackend implements StorageBackend {
       };
       await t.putNote(next);
       t.put("texts", { id: row.id, text: source.text } satisfies TextRow);
-      const restored = await this.addRevision(t, next, source.text, "restore", rid);
+      const restored = await this.addRevision(t, next, source.text, "restore", rid, authors);
       const added = keptBefore ? [restored] : [before, restored];
       const pruned = this.prune(t, key, history, added, new Set([before.id, restored.id]));
       if (!keptBefore) {
@@ -1780,6 +1870,7 @@ export class IdbBackend implements StorageBackend {
     text: string,
     reason: RevisionReason,
     restoredFrom: string | null,
+    authors: readonly RevisionAuthor[] | undefined,
   ): Promise<RevisionInfo> {
     const seq = Number(await t.nextRev());
     const info: RevisionRow = {
@@ -1790,6 +1881,7 @@ export class IdbBackend implements StorageBackend {
       size: row.size,
       reason,
       restoredFrom,
+      ...(authors ? { authors } : {}),
     };
     t.put("revisions", info);
     t.put("revisionTexts", { noteId: row.id, seq, text } satisfies RevisionTextRow);

@@ -507,6 +507,59 @@
           "block": true
         }
       ]
+    },
+    {
+      "id": "embed-blocks",
+      "purpose": "A block embed follows the CommonMark block structure: an embed line that is a setext heading line, or a lazy continuation line of a block quote or list item, is inline; a paragraph continuation line and a line of its own are block.",
+      "spec": "6.5",
+      "file": "embed-blocks.md",
+      "notes": [],
+      "urls": [],
+      "quotes": [],
+      "embeds": [
+        {
+          "raw": "![[setext.txt]]",
+          "from": 20,
+          "to": 35,
+          "name": "setext.txt",
+          "block": false
+        },
+        {
+          "raw": "![[heading only.txt]]",
+          "from": 41,
+          "to": 62,
+          "name": "heading only.txt",
+          "block": false
+        },
+        {
+          "raw": "![[lazy quote.txt]]",
+          "from": 77,
+          "to": 96,
+          "name": "lazy quote.txt",
+          "block": false
+        },
+        {
+          "raw": "![[lazy item.txt]]",
+          "from": 105,
+          "to": 123,
+          "name": "lazy item.txt",
+          "block": false
+        },
+        {
+          "raw": "![[continued.txt]]",
+          "from": 135,
+          "to": 153,
+          "name": "continued.txt",
+          "block": true
+        },
+        {
+          "raw": "![[alone.txt]]",
+          "from": 155,
+          "to": 169,
+          "name": "alone.txt",
+          "block": true
+        }
+      ]
     }
   ],
   "writes": [

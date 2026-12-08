@@ -2,6 +2,7 @@
 // boards, the sticker context menu, Markdown in stickers (tables, link chips), resize and the way back.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { dragTo } from "./drag";
 
 type Hook = {
   createInGroup(group: string, title: string): Promise<string>;
@@ -83,10 +84,7 @@ test("the board button sits at the right end of the app bar and opens the board"
 
 test("boards: create, rename, switch, delete to trash and restore; a note can be on several boards", async ({
   page,
-  browserName,
 }) => {
-  // Playwright's WebKit does not run the native drag-and-drop sequence with custom drag data.
-  test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
   await seed(page);
   await openBoard(page);
   await expect(page.getByTestId("board-card")).toHaveCount(2);
@@ -98,9 +96,7 @@ test("boards: create, rename, switch, delete to trash and restore; a note can be
   // Drag a note from the sidebar onto the new board: the same note is on both boards.
   const row = page.getByTestId("note-row").filter({ hasText: "Alpha" });
   const dest = (await page.getByTestId("board-canvas").boundingBox())!;
-  await row.dragTo(page.getByTestId("board-plane"), {
-    targetPosition: { x: 200, y: 120 },
-  });
+  await dragTo(row, page.getByTestId("board-plane"), { x: 200, y: 120 });
   void dest;
   await expect(page.getByTestId("board-card")).toHaveCount(1);
   await page.getByTestId("board-rename").click();

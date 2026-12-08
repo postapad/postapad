@@ -682,7 +682,7 @@ function checkFormatCorpus(repoRoot) {
       for (const op of ed.ops) {
         if (op.op === "toggleCheckbox") {
           if (op.index === undefined || op.line !== undefined || op.time !== undefined)
-            problems.push(`${label}: toggleCheckbox takes index (and at) only`);
+            problems.push(`${label}: toggleCheckbox takes index (and at, doneAt) only`);
         } else if (op.line === undefined || !("time" in op) || op.index !== undefined) {
           problems.push(`${label}: ${op.op} takes line and time only`);
         } else if (op.line >= count) {

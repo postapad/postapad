@@ -99,3 +99,25 @@ test("Korean IME composition in a code note is exact (Chromium)", async ({ page,
   await type(page, "끝");
   expect(await body(page)).toBe("# 한글\n끝");
 });
+
+test("Tab indents whole lines in a code note, Shift+Tab outdents, Esc then Tab leaves", async ({
+  page,
+}) => {
+  await runPalette(page, "Code note");
+  await expect(page.locator(".cm-editor.cm-code-mode")).toHaveCount(1);
+  await content(page).click();
+  await type(page, "- a");
+  await page.keyboard.press("Enter");
+  await type(page, "b");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Tab");
+  expect(await body(page)).toBe("- a\n  b"); // the line is indented, not spaces at the caret
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Tab");
+  expect(await body(page)).toBe("- a\n    b");
+  await page.keyboard.press("Shift+Tab");
+  expect(await body(page)).toBe("- a\n  b");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  expect(await body(page)).toBe("- a\n  b"); // Esc then Tab moved focus instead
+});

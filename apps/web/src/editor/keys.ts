@@ -36,9 +36,13 @@ function matches(e: KeyLike, spec: string, mac: boolean): boolean {
   return matchShortcut(e, spec, mac);
 }
 
-/** The format command for a keydown inside the editor, or null. Never while an IME is composing. */
+/**
+ * The format command for a keydown inside the editor, or null. Every format chord holds Ctrl/Cmd, so it is never
+ * text for an IME: it also matches in the middle of a composition (by `event.code` when the IME reports
+ * "Process"), and the command runs once the composition is committed (runFormat), instead of being dropped.
+ */
 export function formatForKey(e: KeyLike, mac: boolean): FormatKind | null {
-  if (e.isComposing || e.keyCode === 229) return null;
+  if (!e.ctrlKey && !e.metaKey) return null;
   for (const [kind, spec] of Object.entries(FORMAT_SHORTCUTS) as [FormatKind, string][])
     if (matches(e, spec, mac)) return kind;
   return null;
@@ -69,13 +73,24 @@ export const isResolveKey = (e: KeyLike, mac: boolean): boolean =>
   matchShortcut(e, RESOLVE_SHORTCUT, mac);
 
 /**
- * Ctrl+Shift+K (Cmd+Shift+K on a Mac): link to a note. Matched by `event.code`, so a Korean (or any non-Latin) layout
- * and the IME's own `key` values do not matter. Like the label chords it is not gated on composition: a chord with
- * Ctrl/Cmd is never text, and the handler commits the composition before it inserts.
+ * "Link to note": Cmd+Shift+K on a Mac, Alt+K elsewhere. Firefox on Windows and Linux opens its web console on
+ * Ctrl+Shift+K (and Edge duplicates the tab), so that chord is not the default there; Firefox on a Mac uses
+ * Cmd+Option+K for the console, which leaves Cmd+Shift+K free.
  */
-export function isLinkChord(e: KeyLike, mac: boolean): boolean {
-  if (!e.shiftKey || e.altKey || e.code !== "KeyK") return false;
-  return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+export const linkShortcut = (mac: boolean): string => (mac ? "Mod+Shift+K" : "Alt+K");
+
+/**
+ * Whether a keydown is the link chord: `linkShortcut`, plus the older Ctrl+Shift+K on Windows and Linux where the
+ * browser leaves it to the page (not in Firefox). Matched by `event.code`, so a Korean (or any non-Latin) layout
+ * and the IME's own `key` values do not matter. Like the label chords it is not gated on composition: such a chord
+ * is never text, and the handler commits the composition before it inserts. Ctrl+Alt (AltGr) never matches.
+ */
+export function isLinkChord(e: KeyLike, mac: boolean, firefox = false): boolean {
+  if (e.code !== "KeyK") return false;
+  if (mac) return e.metaKey && e.shiftKey && !e.ctrlKey && !e.altKey;
+  if (e.metaKey) return false;
+  if (e.altKey) return !e.ctrlKey && !e.shiftKey;
+  return !firefox && e.ctrlKey && e.shiftKey;
 }
 
 /** Composition-related keydown that must stay with the IME (no list continuation, no indent). */

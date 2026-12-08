@@ -56,6 +56,7 @@ import {
   type InsertResult,
   type SendResult,
 } from "./types";
+import { t } from "../../i18n";
 
 /** A note attached to a message, as read when it is sent. */
 interface AiAttachmentLike {
@@ -279,7 +280,7 @@ export function createChatController(opts: ChatControllerOptions): ChatControlle
     if (prep.dropped > 0 && !cont)
       notices.push({ kind: "history-cut", droppedMessages: prep.dropped });
     try {
-      if (!rt) throw new AiError("config", "AI is not available.");
+      if (!rt) throw new AiError("config", t("ai.error.unavailable", "AI is not available."));
       if (isAborted()) throw new AiError("aborted", "Stopped."); // Stop came before the request
       if (cont) s.patchLive(chat.id, ansSeq, { state: "streaming" });
       const res = await rt.run(

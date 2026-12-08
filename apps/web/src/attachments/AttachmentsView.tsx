@@ -145,7 +145,7 @@ function Row({
 }) {
   const deleted = r.trashedAt !== null;
   const writable = canWrite();
-  const canDelete = !deleted && !r.embedded && !r.noteTrashed && writable;
+  const canDelete = !deleted && !r.embedded && writable;
   return (
     <li
       class="attv-row"
@@ -219,7 +219,7 @@ function Row({
             type="button"
             class="btn btn--sm"
             data-testid="attachment-restore"
-            disabled={!writable || r.noteTrashed}
+            disabled={!writable}
             onClick={() => void setTrashed(r, false)}
           >
             {t("attachments.restore", "Restore")}

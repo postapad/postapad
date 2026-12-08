@@ -23,7 +23,6 @@ import {
   setQuery,
   setSort,
   setView,
-  trashNote,
   unarchiveNote,
   viewCounts,
   visibleNotes,
@@ -342,7 +341,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
               size="sm"
               label={t("cmd.note.delete", "Move note to trash")}
               aria-disabled={!writable}
-              onClick={act(() => trashNote(e.id))}
+              onClick={act(() => trashWithUndo(e.id))}
             />
           </>
         )}
@@ -483,20 +482,32 @@ function NoteList({
     if (key !== "delete" && key !== "a") return false;
     e.preventDefault();
     if (!canWrite() || entry.trashedAt !== null) return true;
-    let run: ((id: string) => Promise<void>) | null = null;
+    let run: ((id: string, opts?: { reselect?: boolean }) => Promise<void>) | null = null;
     if (key === "delete") run = trashWithUndo;
     else if (!entry.readOnly) run = entry.archived ? unarchiveWithUndo : archiveWithUndo;
     if (!run) return true;
     // The row leaves this list: keep the keyboard on the row that takes its place.
+    // The last row: the list gives way to the empty state, which takes the focus when it appears.
     const next = Math.min(from, count - 2);
-    void run(entry.id)
+    if (next < 0) emptyTakesFocus = true;
+    void run(entry.id, { reselect: true })
       .then(() => {
-        if (next < 0) return;
+        if (next < 0) {
+          const empty = document.querySelector<HTMLElement>('[data-testid="sidebar-empty"]');
+          if (empty) {
+            emptyTakesFocus = false;
+            empty.focus({ preventScroll: true });
+          }
+          return;
+        }
         pendingFocus.current = next;
         setFocused(next);
         forceRender((n) => n + 1); // the focus is applied by a render; focused may already equal next
       })
-      .catch((err: unknown) => console.warn("note action failed", err));
+      .catch((err: unknown) => {
+        emptyTakesFocus = false;
+        console.warn("note action failed", err);
+      });
     return true;
   };
 
@@ -570,6 +581,9 @@ function NoteList({
   );
 }
 
+/** Set when a list key press removes the last row: the empty state that replaces the list takes the focus. */
+let emptyTakesFocus = false;
+
 function EmptyState({
   view,
   searching,
@@ -581,6 +595,14 @@ function EmptyState({
   pinnedOnly: boolean;
   grouped: boolean;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The list just emptied by a key press: keep the keyboard here instead of dropping it on the page.
+    if (!emptyTakesFocus) return;
+    emptyTakesFocus = false;
+    const a = document.activeElement;
+    if (!a || a === document.body) ref.current?.focus({ preventScroll: true });
+  }, []);
   const noNotes = !grouped && !pinnedOnly && !searching && view !== "archive" && view !== "trash";
   const [title, hint] = grouped
     ? [
@@ -615,7 +637,7 @@ function EmptyState({
                 t("shell.sidebar.emptyHint", "Notes you create will appear here."),
               ];
   return (
-    <div class="empty-state" data-testid="sidebar-empty">
+    <div class="empty-state" data-testid="sidebar-empty" ref={ref} tabIndex={-1}>
       <p class="empty-title">{title}</p>
       <p class="empty-hint">{hint}</p>
       {noNotes && (

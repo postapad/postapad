@@ -4,6 +4,7 @@
 import type { CDPSession, Page } from "@playwright/test";
 import { ulid } from "@postapad/core";
 import { expect, stampsOff, test } from "./fixtures";
+import { dragTo } from "./drag";
 import { seedNotes } from "./support/seed";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -123,17 +124,12 @@ test.describe("calendar", () => {
     await expect(page.getByTestId("cal-day-list").getByTestId("cal-open")).toBeFocused();
   });
 
-  test("dragging an item to another day moves its due, and Undo puts it back", async ({
-    page,
-    browserName,
-  }) => {
-    // Playwright's WebKit does not run the native drag-and-drop sequence (same as the group tree drag spec).
-    test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
+  test("dragging an item to another day moves its due, and Undo puts it back", async ({ page }) => {
     const from = page
       .locator(`[data-testid=cal-day][data-day="${day(0)}"]`)
       .getByTestId("cal-item");
     const to = page.locator(`[data-testid=cal-day][data-day="${target}"]`);
-    await from.dragTo(to);
+    await dragTo(from, to);
     await expect
       .poll(() => storedWith(page, "water plants"))
       .toContain(`water plants 📅 ${target}`);
@@ -224,8 +220,8 @@ test.describe("IME next to chips", () => {
           await page.getByTestId(`mode-${mode}`).click();
           await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute("aria-pressed", "true");
           await ed(page, (h, a) => h.setValue(a as string), c.text);
-          await ed(page, (h, a) => h.setSelection(a as number), pos);
           await content(page).focus();
+          await ed(page, (h, a) => h.setSelection(a as number), pos);
           const cdp = await page.context().newCDPSession(page);
           await compose(cdp);
           await page.waitForTimeout(350);

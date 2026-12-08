@@ -1,0 +1,39 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 37,
+    "conn": 1,
+    "ok": true,
+    "result": {
+      "pruned": [],
+      "revisions": [
+        {
+          "at": 1765432100000,
+          "authors": [
+            {
+              "kind": "device",
+              "deviceId": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+              "name": "김민지"
+            }
+          ],
+          "id": "2",
+          "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "noteRev": "5f0c9d3a7b1e4c2d8a6f0b9e3d7c1a45",
+          "reason": "manual",
+          "restoredFrom": null,
+          "size": 42
+        },
+        {
+          "at": 1765431000000,
+          "id": "1",
+          "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+          "noteRev": "0b9e3d7c1a455f0c9d3a7b1e4c2d8a6f",
+          "reason": "auto",
+          "restoredFrom": null,
+          "size": 40
+        }
+      ]
+    }
+  }
+}

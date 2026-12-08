@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryBackend, createNoteText, parseNote, ulid } from "@postapad/core";
+import { MemoryBackend, createNoteText, parseNote, ulid, type Ulid } from "@postapad/core";
 import { crc32, readZip, writeZip } from "../src/io/zip";
 import { planExport, textBytes, exportArchiveName } from "../src/io/exportPlan";
 import { decodeUtf8Strict, planImport, withNewId, type ImportFile } from "../src/io/importPlan";
@@ -14,7 +14,7 @@ const file = (name: string, content: string | Uint8Array, lastModified?: number)
 });
 const noteText = (id: string, body: string, extra = "") =>
   createNoteText(
-    { id, created: "2026-12-05T00:00:00.000Z", updated: "2026-12-05T00:00:00.000Z" },
+    { id: id as Ulid, created: "2026-12-05T00:00:00.000Z", updated: "2026-12-05T00:00:00.000Z" },
     body,
   ) + extra;
 
@@ -83,7 +83,7 @@ describe("planImport", () => {
       ctx(),
     );
     expect(it!.status).toBe("ready");
-    if (it!.status !== "ready") return;
+    if (it?.status !== "ready") return;
     const n = parseNote(it.text);
     expect(n.id).toBe(it.id);
     expect(n.metadata.known.source).toBe("notes 한글.txt");
@@ -95,7 +95,7 @@ describe("planImport", () => {
     for (const bad of [undefined, NaN, 8.64e15]) {
       const [it] = planImport([file("a.txt", "x", bad)], new Set(), ctx());
       expect(it!.status).toBe("ready");
-      if (it!.status !== "ready") return;
+      if (it?.status !== "ready") return;
       expect(parseNote(it.text).metadata.known.created).toBe("2026-12-05T21:00:00+09:00");
     }
   });

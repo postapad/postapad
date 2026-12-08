@@ -147,6 +147,11 @@ export interface BlobInfo {
   readonly trashedAt: EpochMs | null;
 }
 
+/** An attachment together with the note it belongs to (the rows of `listAllBlobs`). */
+export interface NoteBlobInfo extends BlobInfo {
+  readonly noteId: string;
+}
+
 export interface ListBlobsOptions {
   /** Also list attachments in the trash (each has `trashedAt`). Default: only those in use. */
   readonly includeTrashed?: boolean;
@@ -165,8 +170,12 @@ export type VaultFileName = "labels.json" | SkillVaultFileName;
 /** `skills/<id>.md`: one edited AI skill file (docs/FORMAT.md §5.5); `<id>` is `[a-z0-9][a-z0-9-]{0,39}`. */
 export type SkillVaultFileName = `skills/${string}.md`;
 
-/** Folders of vault files that can be listed (`listVaultFiles`). */
-export type VaultFileDir = "skills";
+/**
+ * Folders of vault files that can be listed (`listVaultFiles`). `skills-removed` lists the skill files that were moved
+ * to the vault's trash (newest first); `modifiedAt` is then when the file was moved there. They are read-only records:
+ * to restore one, write its text as a new skill file.
+ */
+export type VaultFileDir = "skills" | "skills-removed";
 
 /** A vault file with its exact text. */
 export interface VaultFileRecord {
@@ -193,9 +202,26 @@ export interface VaultFileWriteOptions {
 
 /**
  * Why a revision was taken. `auto`: the app's idle snapshot. `manual`: the user asked for one. `before-restore`: the
- * text a restore replaced. `restore`: the text a restore wrote (a copy of an older revision).
+ * text a restore replaced. `before-ai`: the text just before an AI result was accepted into the note. `restore`: the text a restore wrote (a copy of an older revision).
  */
-export type RevisionReason = "auto" | "manual" | "before-restore" | "restore";
+export type RevisionReason = "auto" | "manual" | "before-ai" | "before-restore" | "restore";
+
+/**
+ * Who a revision's changes came from. `device`: a Postapad device (this one or a session peer). `external`: an edit
+ * made outside Postapad (a file change merged in, a rebase). `server`: a Postapad server acting on its own.
+ */
+export type RevisionAuthorKind = "device" | "external" | "server";
+
+/**
+ * One author of a revision (docs/STORAGE.md §3 Revisions). Stored with the revision only, never in the note file.
+ * `name` is the display name at save time (a snapshot, never updated); it may be empty.
+ */
+export interface RevisionAuthor {
+  readonly kind: RevisionAuthorKind;
+  /** The device's identity, or `null` when there is none (`external`, or a device without an identity yet). */
+  readonly deviceId: string | null;
+  readonly name: string;
+}
 
 /** A stored snapshot of a note's exact text, without the text. */
 export interface RevisionInfo {
@@ -211,6 +237,11 @@ export interface RevisionInfo {
   readonly reason: RevisionReason;
   /** For `restore`: the revision whose text was restored; else `null`. */
   readonly restoredFrom: string | null;
+  /**
+   * Who the text's changes since the previous revision came from, as the writer of the revision gave them (in that
+   * order). Absent: unknown (no authors were given, or the revision is older than this field).
+   */
+  readonly authors?: readonly RevisionAuthor[];
 }
 
 /** A revision with its exact text. */
@@ -247,9 +278,14 @@ export interface RetentionPolicy {
 
 export interface SaveRevisionOptions {
   /** `auto` (default) or `manual`. */
-  readonly reason?: "auto" | "manual";
+  readonly reason?: "auto" | "manual" | "before-ai";
   /** Apply this retention policy in the same step (pruned revisions are reported). Absent: nothing is pruned. */
   readonly retention?: RetentionPolicy;
+  /**
+   * The new revision's authors (`RevisionInfo.authors`); absent or empty records none. Not added to an existing
+   * revision when nothing new is saved. Invalid: `invalid-input` (see `checkRevisionAuthors`).
+   */
+  readonly authors?: readonly RevisionAuthor[];
 }
 
 export interface SaveRevisionResult {
@@ -264,6 +300,8 @@ export interface RestoreRevisionOptions {
   /** Required: the note rev the caller last read. A different stored rev rejects with `conflict`. */
   readonly expectedRev: Rev;
   readonly retention?: RetentionPolicy;
+  /** The authors recorded on each revision this call creates (`before-restore` and `restore`); as in `saveRevision`. */
+  readonly authors?: readonly RevisionAuthor[];
 }
 
 export interface RestoreRevisionResult {
@@ -410,9 +448,15 @@ export interface StorageBackend {
   getBlob(noteId: string, name: string): Promise<Uint8Array>;
   listBlobs(noteId: string, options?: ListBlobsOptions): Promise<BlobInfo[]>;
   /**
+   * Bulk `listBlobs`: the attachments of every note (notes in the trash too) in one call, sorted by note id, then
+   * name. Notes without attachments do not appear. Optional: a backend or an older desktop shell without it leaves
+   * it out (or rejects `unsupported`); callers fall back to `listBlobs` per note. Needs `capabilities.blobs`.
+   */
+  listAllBlobs?(options?: ListBlobsOptions): Promise<NoteBlobInfo[]>;
+  /**
    * Moves one attachment to the trash: it keeps its bytes, is no longer listed (unless `includeTrashed`) and
    * `getBlob` still reads it. Never removes bytes; they go only with `purge` of the note. The note must exist
-   * and not be in the trash (`trashed`); no such attachment: `not-found`; already in the trash: no change.
+   * (it may be in the trash); no such attachment: `not-found`; already in the trash: no change.
    */
   trashBlob(noteId: string, name: string): Promise<BlobInfo>;
   /** Brings an attachment back from the trash (same errors as `trashBlob`; one in use: no change). */

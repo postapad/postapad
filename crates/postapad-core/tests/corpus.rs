@@ -232,7 +232,7 @@ fn apply_op(text: &mut Option<String>, op: &Value, label_set: &[String]) -> Resu
     let cur = text.clone().unwrap_or_default();
     let index = op["index"].as_u64().unwrap_or(0) as usize;
     let next = match str_of(op, "op") {
-        "toggleCheckbox" => toggle_note_checkbox(&cur, index, op["at"].as_str(), label_set)?,
+        "toggleCheckbox" => toggle_note_checkbox(&cur, index, op["at"].as_str(), label_set, None)?,
         "resolveLabel" => resolve_note_label(&cur, label_set, index, op["at"].as_str())?,
         "unresolveLabel" => unresolve_note_label(&cur, label_set, index)?,
         "renameLabel" => rename_note_label(&cur, str_of(op, "from"), str_of(op, "to"))?.text,
@@ -1022,7 +1022,13 @@ fn run_dates_corpus(r: &mut Runner, dates: &Value) {
                 let name = str_of(op, "op");
                 body = if name == "toggleCheckbox" {
                     let index = op["index"].as_u64().unwrap_or(0) as usize;
-                    postapad_core::content::toggle_checkbox(&body, index, op["at"].as_str(), &set)
+                    postapad_core::content::toggle_checkbox(
+                        &body,
+                        index,
+                        op["at"].as_str(),
+                        &set,
+                        op["doneAt"].as_str(),
+                    )
                 } else {
                     let kind = if name == "setDue" {
                         DateKind::Due

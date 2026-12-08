@@ -267,6 +267,15 @@ const PIECES = [
   "😀",
 ];
 
+/** `~~` around [from, to) of `b` is GFM strikethrough: no letter or digit right outside it. */
+function flanks(b: string, from: number, to: number): boolean {
+  const ok = (c: string | undefined) => c === undefined || /^(?:\s|[!-/:-@[-`{-~]|\p{P})$/u.test(c);
+  return (
+    ok(Array.from(b.slice(Math.max(0, from - 2), from)).pop()) &&
+    ok(Array.from(b.slice(to, to + 2))[0])
+  );
+}
+
 function fuzz(pieces: readonly string[], seed: number, strict: boolean): void {
   const rand = rng(seed);
   for (let n = 0; n < 2000; n++) {
@@ -291,9 +300,10 @@ function fuzz(pieces: readonly string[], seed: number, strict: boolean): void {
       if (l.resolved) expect(r).toBe(b);
       else {
         const wrapped = `${b.slice(0, l.from)}~~${b.slice(l.from, l.to)}~~${b.slice(l.to)}`;
-        // Either exactly the wrap, or refused unchanged when neighbouring tildes would re-pair.
+        // Either exactly the wrap, or refused unchanged when neighbouring tildes would re-pair or
+        // the wrap would not be GFM strikethrough (a letter right before or after the label).
         expect(r === wrapped || r === b).toBe(true);
-        if (strict) expect(r).toBe(wrapped);
+        if (strict) expect(r).toBe(flanks(b, l.from, l.to) ? wrapped : b);
         if (r !== b) {
           const after = findLabels(r, SET);
           expect(after.length).toBe(labels.length);

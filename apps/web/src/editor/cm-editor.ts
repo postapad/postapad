@@ -18,13 +18,14 @@ import {
   highlightSpecialChars,
   placeholder,
 } from "@codemirror/view";
-import { isolateHistory, redo, undo } from "@codemirror/commands";
+import { indentLess, indentMore, isolateHistory, redo, undo } from "@codemirror/commands";
 import type { EditorAdapter, EditorMode, Selection } from "./adapter";
 import { isLinkUrl, linkEdit, type FormatEdit } from "./formatting";
 import {
   baseExtensions,
   focusEffect,
   labelDefsOf,
+  pointerFocusGate,
   labelsExtension,
   previewField,
   previewOptionsExtension,
@@ -133,6 +134,8 @@ const inEmbed = (el: EventTarget | null): boolean =>
 export class CmEditor implements EditorAdapter {
   readonly view: EditorView;
   private readonly ctx: PreviewCtx = { composing: false };
+  /** A click into the unfocused editor reports the focus to the decorations on release (see pointerFocusGate). */
+  private readonly pointerFocus = pointerFocusGate();
   private readonly preview;
   private readonly full;
   private readonly editRules;
@@ -276,7 +279,8 @@ export class CmEditor implements EditorAdapter {
       doc,
       extensions: [
         extension, // exact line endings (doc-text.ts)
-        baseExtensions(),
+        baseExtensions(this.pointerFocus.held),
+        this.pointerFocus.extension,
         highlightSpecialChars(), // control characters inside a line stay visible as markers
         highlightActiveLine(),
         // Frontmatter protection (lockTo = end of the BOM + frontmatter). Edits at lockTo or later - the body -
@@ -436,6 +440,12 @@ export class CmEditor implements EditorAdapter {
       userEvent: "input.format",
       scrollIntoView: true,
     });
+    this.view.focus();
+  }
+
+  indentLines(outdent: boolean): void {
+    if (this.readOnly) return;
+    (outdent ? indentLess : indentMore)(this.view);
     this.view.focus();
   }
 

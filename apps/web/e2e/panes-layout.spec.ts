@@ -117,3 +117,105 @@ test("dragging the line between two stacked panels keeps the height", async ({ p
   await page.mouse.dblclick(x, (await groups.boundingBox())!.y + 1);
   await expect.poll(async () => (await outline.boundingBox())!.height).toBeGreaterThan(h0 - 30);
 });
+
+async function openOutline(page: Page): Promise<void> {
+  await page.getByTestId("menu-view").click();
+  await page.getByTestId("cmd-view.outline").click();
+  await expect(page.getByTestId("outline-panel")).toBeVisible();
+}
+
+const savedLayout = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        JSON.parse(localStorage.getItem("postapad:settings") ?? "{}") as {
+          layout?: { slots?: Record<string, string[]>; sizes?: Record<string, number> };
+        }
+      ).layout,
+  );
+
+test("a pane's header menu moves it, reorders it and closes it", async ({ page }) => {
+  await seed(page);
+  await openOutline(page);
+  const dock = page.getByTestId("right-dock");
+  // Move down: Outline swaps places with Backlinks.
+  await page.getByTestId("pane-menu-outline").click();
+  await expect(page.getByTestId("pane-menu-list-outline")).toBeVisible();
+  await page.getByTestId("pane-menu-pane.outline.down").click();
+  await expect
+    .poll(async () => (await savedLayout(page))?.slots?.right)
+    .toEqual(["properties", "backlinks", "outline"]);
+  // The menu is keyboard operable: Escape closes it and gives the focus back to its button.
+  await page.getByTestId("pane-menu-outline").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("pane-menu-list-outline")).toHaveCount(0);
+  await expect(page.getByTestId("pane-menu-outline")).toBeFocused();
+  // Move to the bottom, then close.
+  await page.getByTestId("pane-menu-outline").click();
+  await page.getByTestId("pane-menu-pane.outline.bottom").click();
+  await expect(page.getByTestId("bottom-dock").getByTestId("outline-panel")).toBeVisible();
+  await expect(dock.getByTestId("outline-panel")).toHaveCount(0);
+  await page.getByTestId("pane-menu-outline").click();
+  await page.getByTestId("pane-menu-pane.outline.close").click();
+  await expect(page.getByTestId("outline-panel")).toHaveCount(0);
+});
+
+test("a pane can be moved up and down among the panes of its slot", async ({ page }) => {
+  await seed(page);
+  await pick(page, "pane.groups.right");
+  await openOutline(page);
+  const order = () =>
+    page
+      .getByTestId("right-dock")
+      .locator("> *")
+      .evaluateAll((els) =>
+        els.map((e) => (e as HTMLElement).dataset.testid).filter((t) => t !== undefined),
+      );
+  await expect.poll(order).toContain("dock-groups");
+  const before = await order();
+  expect(before.indexOf("dock-groups")).toBe(before.indexOf("outline-panel") + 1);
+  // The tree sits after Properties, Outline and Backlinks (the ones not shown take a place too): up twice passes Outline.
+  for (let i = 0; i < 2; i++) {
+    await page.getByTestId("pane-menu-groups").click();
+    await page.getByTestId("pane-menu-pane.groups.up").click();
+  }
+  await expect.poll(order).toEqual(["dock-groups", "outline-panel"]);
+});
+
+test("the groups pane menu opens the groups in a window of their own", async ({ page }) => {
+  await seed(page);
+  const popup = page.waitForEvent("popup");
+  await page.getByTestId("pane-menu-groups").click();
+  await page.getByTestId("pane-menu-pane.groups.window").click();
+  const w = await popup;
+  await expect(w.getByTestId("groups-window")).toHaveAttribute("data-state", "live");
+  await expect(page.getByTestId("groups-in-window")).toBeVisible();
+});
+
+test("the line between two stacked panes is a separator that the arrow keys resize", async ({
+  page,
+}) => {
+  await seed(page);
+  await pick(page, "pane.groups.right");
+  await openOutline(page);
+  const sep = page.getByTestId("pane-sep-outline");
+  await expect(sep).toHaveAttribute("role", "separator");
+  await expect(sep).toHaveAttribute("aria-orientation", "horizontal");
+  await sep.focus();
+  const outline = page.getByTestId("outline-panel");
+  const v0 = Number(await sep.getAttribute("aria-valuenow"));
+  expect(v0).toBeGreaterThan(80);
+  await page.keyboard.press("ArrowUp");
+  await expect(sep).toHaveAttribute("aria-valuenow", String(v0 - 16));
+  await expect.poll(async () => (await outline.boundingBox())!.height).toBeCloseTo(v0 - 16, -1);
+  await expect.poll(async () => (await savedLayout(page))?.sizes?.outline).toBe(v0 - 16);
+  await expect(sep).toBeFocused(); // still the same control after the layout changed
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(sep).toHaveAttribute("aria-valuenow", String(v0 + 16));
+  await page.keyboard.press("Home");
+  await expect(sep).toHaveAttribute("aria-valuenow", "80");
+  // Enter gives the pane its natural share again.
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await savedLayout(page))?.sizes?.outline).toBeUndefined();
+});

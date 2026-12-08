@@ -9,7 +9,7 @@ import { MetadataEditError } from "../format/edit";
 import { parseNote } from "../format/parse";
 import type { KnownMetadata } from "../format/types";
 import { findCheckboxes } from "./checkboxes";
-import { applyChanges, type TextChange } from "./edit";
+import { applyChanges, type TextChange } from "./text-change";
 import {
   DUE_MARK,
   SIGNS,

@@ -632,6 +632,13 @@ function bodyLine(r, st) {
         `~~${label(r)}~~~`,
         `~~~~${label(r)}~~~~`,
         `~~[~~${r.pick(LABEL_SET)}~~]~~`,
+        // Flanking (GFM): a letter or punctuation right outside the runs.
+        `~~${label(r)}~~한`,
+        `가~~${label(r)}~~`,
+        `(~~${label(r)}~~)`,
+        `「~~${label(r)}~~」`,
+        `~~${label(r)}~~.x`,
+        `a~~${label(r)}~~b`,
       ]);
     case "link":
       return r.pick([
@@ -655,7 +662,24 @@ function bodyLine(r, st) {
     case "indent":
       return `    ${r.chance(0.5) ? check() : label(r)}`;
     case "table":
-      return `| ${label(r)} | - [ ] x |`;
+      // Header-like rows and delimiter rows with different cell counts and indentation (GFM table extent).
+      return r.pick([
+        `| ${label(r)} | - [ ] x |`,
+        `| ${label(r)} | - [ ] x |`,
+        `| ${label(r)} |`,
+        `${label(r)} | b`,
+        "| --- | --- |",
+        "| - | - |",
+        "|:-|-:|",
+        "--- | ---",
+        "| --- |",
+        ":--",
+        "   | --- | --- |",
+        "\t| --- | --- |",
+        "    | --- | --- |",
+        "> | --- | --- |",
+        `> | ${label(r)} | x |`,
+      ]);
     case "def":
       return `[${r.pick(LABEL_SET)}]: http://example.com`;
     case "html":

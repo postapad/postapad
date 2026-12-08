@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LAYOUT,
+  canReorderPane,
   isPaneInWindow,
   movePane,
   normalizeLayout,
   paneSlot,
+  reorderPane,
   withPaneHeight,
   withPaneWindow,
 } from "./layout";
@@ -65,5 +67,30 @@ describe("movePane and sizes", () => {
     });
     expect(movePane(l, "outline", "bottom").sizes.outline).toBeUndefined();
     expect(withPaneHeight(l, "outline", null).sizes).toEqual({});
+  });
+});
+
+describe("reorderPane", () => {
+  it("swaps a pane with its neighbour in the slot and keeps every pane once", () => {
+    const l = DEFAULT_LAYOUT;
+    expect(canReorderPane(l, "properties", -1)).toBe(false);
+    expect(canReorderPane(l, "properties", 1)).toBe(true);
+    const down = reorderPane(l, "properties", 1);
+    expect(down.slots.right).toEqual(["outline", "properties", "backlinks"]);
+    expect(reorderPane(down, "properties", -1).slots.right).toEqual(l.slots.right);
+    expect(reorderPane(l, "properties", -1)).toBe(l);
+    expect(reorderPane(l, "backlinks", 1)).toBe(l);
+  });
+  it("skips the note list and the sidebar's group tree, and keeps sizes with their pane", () => {
+    const l = withPaneHeight(DEFAULT_LAYOUT, "outline", 200);
+    expect(canReorderPane(l, "groups", 1)).toBe(false);
+    expect(reorderPane(l, "outline", 1).sizes).toEqual({ outline: 200 });
+    const moved = movePane(l, "groups", "right");
+    expect(reorderPane(moved, "groups", -1).slots.right).toEqual([
+      "properties",
+      "outline",
+      "groups",
+      "backlinks",
+    ]);
   });
 });

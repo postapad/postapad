@@ -7,6 +7,8 @@ pub mod edit;
 pub mod inline;
 pub mod labels;
 pub mod markdown_body;
+pub mod punctuation;
+pub mod recurrence;
 pub mod scan;
 pub mod stamps;
 pub mod title;
@@ -26,5 +28,8 @@ pub use labels::{
     LabelMatch, LabelOccurrence, find_label_matches, find_labels, note_label_set, note_local_labels,
 };
 pub use markdown_body::markdown_body;
+pub use recurrence::{
+    RECUR_MARK, RecurUnit, Recurrence, next_due, parse_recurrence, recurrence_in_line,
+};
 pub use stamps::{STAMP_MARK, StampSpan, is_stamp_time, strip_stamps};
 pub use title::{derive_title, display_title, strip_inline_markup};

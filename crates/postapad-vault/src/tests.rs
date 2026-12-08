@@ -1233,6 +1233,11 @@ fn skill_vault_files_list_write_and_trash() {
         .unwrap()
         .count();
     assert_eq!(removed, 1);
+    // The removed file is listed, with its text and the time it was moved.
+    let gone = v.list_vault_files("skills-removed").unwrap();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].name, "skills/a-skill.md");
+    assert_eq!(gone[0].text, text);
 }
 
 #[test]
@@ -1840,7 +1845,7 @@ fn a_fast_open_sends_no_liveness_frames() {
 /// produced them. A change of the parser or of `facts_of` that changes any of them must bump
 /// `postapad_core::format::PARSER_VERSION` (so existing indexes are discarded) and then update this pin.
 const FACTS_GOLDEN: (u32, &str) = (
-    2,
+    3,
     "13c07391233977647febf7def5d96020e5fbbe36e4898ed844165f0dd304e438",
 );
 /// The corpus of the pin (a fixed list: adding a fixture does not move it).

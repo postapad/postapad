@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use super::checkboxes::find_checkboxes;
 use super::labels::{find_label_matches, note_label_set};
+use super::recurrence::recurrence_insert;
 use super::stamps::{STAMP_MARK, is_stamp_time};
 use crate::format::edit::{EditError, EditErrorReason};
 use crate::format::parse::parse_note;
@@ -92,8 +93,7 @@ fn reads_back(
 /// the stamp (FORMAT.md 6.4). `at` is the time to write when checking (`None` or not a time: no
 /// stamp); unchecking removes the item's stamp. `label_set` is only used to verify that no label
 /// changes.
-#[must_use]
-pub fn toggle_checkbox_changes<S: AsRef<str>>(
+fn state_changes<S: AsRef<str>>(
     body: &str,
     index: usize,
     at: Option<&str>,
@@ -161,6 +161,42 @@ pub fn toggle_checkbox_changes<S: AsRef<str>>(
     if ok { changes } else { vec![state] }
 }
 
+/// `state_changes` and, when the checked task is a recurring one (`🔁 every week`, FORMAT.md 6.8)
+/// with a due, a new open line above it for the next occurrence, when the result reads back (one
+/// more checkbox, the new one open at the target's index, the target checked). `done_at` is when
+/// the task was done, the base of a `when done` rule; it is separate from `at` because the stamp
+/// may be off (`at` `None`) while the done time is still known. `None` or invalid: `at` is used.
+#[must_use]
+pub fn toggle_checkbox_changes<S: AsRef<str>>(
+    body: &str,
+    index: usize,
+    at: Option<&str>,
+    label_set: &[S],
+    done_at: Option<&str>,
+) -> Vec<TextChange> {
+    let base = state_changes(body, index, at, label_set);
+    let items = find_checkboxes(body);
+    let Some(item) = items.get(index) else {
+        return base;
+    };
+    if item.checked || base.is_empty() {
+        return base;
+    }
+    let done = done_at
+        .filter(|d| is_stamp_time(d))
+        .or_else(|| at.filter(|a| is_stamp_time(a)));
+    let Some(next) = recurrence_insert(body, item, done) else {
+        return base;
+    };
+    let mut changes = vec![next];
+    changes.extend(base.iter().cloned());
+    let boxes = find_checkboxes(&apply_changes(body, &changes));
+    let ok = boxes.len() == items.len() + 1
+        && boxes.get(index).is_some_and(|b| !b.checked)
+        && boxes.get(index + 1).is_some_and(|b| b.checked);
+    if ok { changes } else { base }
+}
+
 /// Writes a space or a lower-case `x` for the n-th checkbox of `body` (and its stamp, see
 /// `toggle_checkbox_changes`).
 #[must_use]
@@ -169,8 +205,12 @@ pub fn toggle_checkbox<S: AsRef<str>>(
     index: usize,
     at: Option<&str>,
     label_set: &[S],
+    done_at: Option<&str>,
 ) -> String {
-    apply_changes(body, &toggle_checkbox_changes(body, index, at, label_set))
+    apply_changes(
+        body,
+        &toggle_checkbox_changes(body, index, at, label_set, done_at),
+    )
 }
 
 /// Changes that wrap the n-th label in `~~` and, when `at` is a valid time and it reads back, stamp
@@ -414,8 +454,11 @@ pub fn toggle_note_checkbox<S: AsRef<str>>(
     index: usize,
     at: Option<&str>,
     label_set: &[S],
+    done_at: Option<&str>,
 ) -> Result<String, EditError> {
-    in_note(text, label_set, |b, set| toggle_checkbox(b, index, at, set))
+    in_note(text, label_set, |b, set| {
+        toggle_checkbox(b, index, at, set, done_at)
+    })
 }
 
 /// `resolve_label` on a whole note text; `label_set` is the vault's, the note's local labels
@@ -476,7 +519,7 @@ mod tests {
         for code in ["code: true\n", "code: python\n"] {
             let t = note(code);
             assert_eq!(markdown_body(&parse_note(&t)), "");
-            assert_eq!(toggle_note_checkbox(&t, 0, None, &SET).unwrap(), t);
+            assert_eq!(toggle_note_checkbox(&t, 0, None, &SET, None).unwrap(), t);
             assert_eq!(resolve_note_label(&t, &SET, 0, None).unwrap(), t);
             assert_eq!(unresolve_note_label(&t, &SET, 1).unwrap(), t);
             assert_eq!(rename_note_label(&t, "idea", "plan").unwrap().count, 0);
@@ -485,7 +528,7 @@ mod tests {
             let t = note(code);
             assert_eq!(markdown_body(&parse_note(&t)), "- [ ] [idea] ~~[idea]~~\n");
             assert_eq!(
-                toggle_note_checkbox(&t, 0, None, &SET).unwrap(),
+                toggle_note_checkbox(&t, 0, None, &SET, None).unwrap(),
                 t.replacen("[ ]", "[x]", 1)
             );
         }
@@ -494,14 +537,17 @@ mod tests {
     #[test]
     fn toggles() {
         assert_eq!(
-            toggle_checkbox("- [ ] a\n- [x] b\n", 0, None, &SET),
+            toggle_checkbox("- [ ] a\n- [x] b\n", 0, None, &SET, None),
             "- [x] a\n- [x] b\n"
         );
         assert_eq!(
-            toggle_checkbox("- [ ] a\n- [X] b\n", 1, None, &SET),
+            toggle_checkbox("- [ ] a\n- [X] b\n", 1, None, &SET, None),
             "- [ ] a\n- [ ] b\n"
         );
-        assert_eq!(toggle_checkbox("- [ ] a\n", 5, None, &SET), "- [ ] a\n");
+        assert_eq!(
+            toggle_checkbox("- [ ] a\n", 5, None, &SET, None),
+            "- [ ] a\n"
+        );
     }
 
     #[test]
@@ -528,8 +574,8 @@ mod tests {
 
     #[test]
     fn read_only_refused() {
-        let e =
-            toggle_note_checkbox("---\npostapad: 9\n---\n- [ ] a\n", 0, None, &SET).unwrap_err();
+        let e = toggle_note_checkbox("---\npostapad: 9\n---\n- [ ] a\n", 0, None, &SET, None)
+            .unwrap_err();
         assert_eq!(e.reason.as_str(), "unsupported-version");
     }
 }

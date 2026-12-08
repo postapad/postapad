@@ -92,9 +92,20 @@ describe("formatForKey", () => {
   it("falls back to the physical key with a Korean layout", () => {
     expect(formatForKey(key({ key: "ㅠ", code: "KeyB" }), false)).toBe("bold");
   });
-  it("never fires while composing", () => {
-    expect(formatForKey(key({ key: "b", code: "KeyB", isComposing: true }), false)).toBeNull();
-    expect(formatForKey(key({ key: "Process", code: "KeyB", keyCode: 229 }), false)).toBeNull();
+  it("also matches in the middle of a composition (the command waits for the commit), by physical key", () => {
+    expect(formatForKey(key({ key: "b", code: "KeyB", isComposing: true }), false)).toBe("bold");
+    expect(formatForKey(key({ key: "Process", code: "KeyB", keyCode: 229 }), false)).toBe("bold");
+    expect(formatForKey(key({ key: "Process", code: "Enter", keyCode: 229 }), false)).toBe("check");
+  });
+  it("never takes a key without Ctrl/Cmd, composing or not", () => {
+    const bare = { ctrlKey: false, code: "KeyB" };
+    expect(formatForKey(key({ ...bare, key: "b" }), false)).toBeNull();
+    expect(
+      formatForKey(key({ ...bare, key: "Process", isComposing: true, keyCode: 229 }), false),
+    ).toBeNull();
+    expect(
+      formatForKey(key({ ...bare, key: "Process", isComposing: true, keyCode: 229 }), true),
+    ).toBeNull();
   });
   it("leaves Ctrl+Shift+digits to note labels and Ctrl+/ to the shortcut help", () => {
     for (const d of ["7", "8", "9"])

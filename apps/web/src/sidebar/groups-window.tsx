@@ -157,6 +157,12 @@ export function GroupsWindow() {
         : EMPTY,
     [snap],
   );
+  // The open groups are the main window's; a click shows its result here at once (so two quick clicks add up), and
+  // the next snapshot is the main window's word on it.
+  const [local, setLocal] = useState<Set<string> | null>(null);
+  useEffect(() => setLocal(null), [snap]);
+  const fromSnap = useMemo(() => new Set(snap?.expanded ?? []), [snap]);
+  const expanded = local ?? fromSnap;
   const live = s.link === "live";
   const status =
     s.link === "connecting"
@@ -200,6 +206,11 @@ export function GroupsWindow() {
           selectedId={snap?.selectedId ?? null}
           ops={actions}
           dropStaleFilter={false}
+          expanded={expanded}
+          onExpanded={(next) => {
+            setLocal(next);
+            post({ kind: "expand", paths: [...next] });
+          }}
           writable={live && (snap?.writable ?? false)}
         />
       </div>

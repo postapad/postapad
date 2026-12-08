@@ -127,7 +127,10 @@ function build(
       const size = known.get(s.model.from) ?? { px: -1 };
       tables.push(s.model);
       sizes.push(size);
-      const widget = new TableWidget(s.model, editable, lookup, size);
+      const widget = new TableWidget(s.model, editable, lookup, size, {
+        labels: labelDefsOf(state),
+        resolve: getLinkResolver(),
+      });
       out.push(Decoration.replace({ widget, block: true }).range(s.model.from, s.model.to));
     } else if (s.to <= s.from) continue;
     else if (s.type === "hide") out.push(hideDeco.range(s.from, s.to));

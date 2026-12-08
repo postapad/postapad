@@ -252,6 +252,9 @@ const ORDER = [
   "title",
   "draft-check",
   "draft-check-review",
+  "kanban",
+  "find-dates",
+  "review-to-tasks",
 ];
 const files = import.meta.glob("./builtin/*.md", { query: "?raw", import: "default", eager: true });
 const builtinTexts = ORDER.map((id) => files[`./builtin/${id}.md`]!);
@@ -289,4 +292,86 @@ export function getSkillRegistry(): SkillRegistry {
     });
   }
   return registry;
+}
+
+/** A skill file that was moved to the vault's trash (removed here, or deleted on another device and applied by a sync). */
+export interface RemovedSkill {
+  readonly id: string;
+  readonly text: string;
+  /** Title from the file, or the id when the file cannot be read as a skill. */
+  readonly title: string;
+  /** When it was moved to the trash. */
+  readonly at: number;
+}
+
+/**
+ * The removed skill files, newest first. A file whose text is the same as a live skill's (already restored) and older
+ * copies with the same id and text are left out. Windows without vault files list nothing.
+ */
+export async function listRemovedSkills(): Promise<RemovedSkill[]> {
+  const b = await resolveBackend();
+  if (b === "unavailable" || !b) return [];
+  let live: string[];
+  let gone: Awaited<ReturnType<StorageBackend["listVaultFiles"]>>;
+  try {
+    live = (await b.listVaultFiles("skills")).map((f) => f.text);
+    gone = await b.listVaultFiles("skills-removed");
+  } catch (e) {
+    // A storage or an older desktop engine that does not know the folder has nothing to list.
+    if (e instanceof StorageError) return [];
+    throw e;
+  }
+  const seen = new Set<string>();
+  const out: RemovedSkill[] = [];
+  for (const f of gone) {
+    const key = `${f.name}\n${f.text}`;
+    if (seen.has(key) || live.includes(f.text) || f.readOnly !== null) continue;
+    seen.add(key);
+    const id = idOf(f.name);
+    const parsed = parseSkillFile(f.text);
+    out.push({ id, text: f.text, title: parsed.ok ? parsed.skill.name : id, at: f.modifiedAt });
+  }
+  return out;
+}
+
+/**
+ * Writes a removed skill back as `skills/<id>.md` (a create: it never replaces a file). When the id is in use now, or
+ * was taken meanwhile, the skill comes back under a new id and both are kept. Returns the id it was restored as.
+ */
+export async function restoreRemovedSkill(r: RemovedSkill): Promise<string> {
+  const b = await resolveBackend();
+  if (b === "unavailable" || !b) throw unavailable();
+  const taken = new Set((await b.listVaultFiles("skills")).map((f) => idOf(f.name)));
+  const created = async (id: string): Promise<boolean> => {
+    const parsed = id === r.id ? null : parseSkillFile(r.text);
+    if (parsed && !parsed.ok) {
+      throw new Error(
+        t(
+          "ai.skills.restoreInvalid",
+          "This removed file is not a valid skill and cannot be restored.",
+        ),
+      );
+    }
+    const text = parsed?.ok ? serializeSkillFile({ ...parsed.skill, id }) : r.text;
+    try {
+      await b.writeVaultFile(skillName(id), text, { expectedRev: null });
+      return true;
+    } catch (e) {
+      if (e instanceof StorageError && e.code === "conflict") return false;
+      throw e;
+    }
+  };
+  if (!taken.has(r.id) && (await created(r.id))) {
+    generation++;
+    return r.id;
+  }
+  taken.add(r.id);
+  for (;;) {
+    const id = newSkillId(`${r.id} restored`, taken);
+    if (await created(id)) {
+      generation++;
+      return id;
+    }
+    taken.add(id);
+  }
 }

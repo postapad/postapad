@@ -15,7 +15,7 @@ import { aiPanelWindowAvailable, moveAiPanel } from "./detach";
 import { getAiRuntime, useAiJobs } from "./host";
 import { ChatTab } from "../chat/ChatTab";
 import { PanelTabs } from "../chat/PanelTabs";
-import { IdeasTab } from "../dream/IdeasTab";
+import { DockedIdeasTab } from "../dream/IdeasTab";
 import { getChatController, useChatState } from "../chat/host";
 import {
   fitAiPanelWidth,
@@ -112,7 +112,7 @@ function PanelContent({
       {tab === "chat" ? (
         <DockedChat />
       ) : tab === "ideas" ? (
-        <IdeasTab />
+        <DockedIdeasTab />
       ) : (
         <AiPanelBody jobs={list} unseen={unseen} act={act} />
       )}

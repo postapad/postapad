@@ -126,6 +126,7 @@ test("a quote reads as one block: every line, the caret line included, keeps the
 }) => {
   const text = "intro\n\n> one\n> two\n> three\n\nafter\n";
   await setValue(page, text);
+  await content(page).focus(); // focus first: in WebKit a native focus() after a programmatic selection moves the caret
   await page.evaluate(
     (n) =>
       (
@@ -133,7 +134,6 @@ test("a quote reads as one block: every line, the caret line included, keeps the
       ).__postapadEditor.setSelection(n),
     text.indexOf("three") + 5,
   );
-  await content(page).focus();
   const lines = page.locator(".cm-line.cm-full-q1");
   await expect(lines).toHaveCount(3);
   await expect(page.locator(".cm-activeLine.cm-full-q1")).toHaveCount(1);

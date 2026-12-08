@@ -214,6 +214,39 @@ describe("web update check order", () => {
     expect(h.phases).toEqual(["idle", "checking", "error"]);
   });
 
+  it("a worker replaced by a newer one is not an error", async () => {
+    const first = new FakeWorker(newer, 10);
+    const second = new FakeWorker(newer, 10);
+    const h = await setup(async (reg) => {
+      reg.installing = first;
+    });
+    const done = h.check.checkForUpdates();
+    await vi.advanceTimersByTimeAsync(0);
+    h.reg.installing = second;
+    first.move("redundant");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.state.getUpdateState().phase).toBe("checking");
+    h.reg.installing = null;
+    h.reg.waiting = second;
+    second.move("installed");
+    await vi.advanceTimersByTimeAsync(100);
+    await done;
+    expect(h.phases).not.toContain("error");
+  });
+
+  it("a later hourly check that reaches the server clears an earlier error", async () => {
+    let offline = true;
+    const h = await setup(() =>
+      offline ? Promise.reject(new Error("offline")) : Promise.resolve(),
+    );
+    await h.check.checkForUpdates();
+    expect(h.state.getUpdateState().phase).toBe("error");
+    offline = false;
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect(h.state.getUpdateState().phase).toBe("current");
+    expect(h.state.getUpdateState().lastChecked).toBe(Date.now());
+  });
+
   it("nothing new: up to date, and the last-checked time moves", async () => {
     const h = await setup(async () => undefined);
     await h.check.checkForUpdates();

@@ -3,6 +3,7 @@
 
 import type {
   BlobInfo,
+  NoteBlobInfo,
   CreateManyItem,
   GroupPath,
   GroupTrashResult,
@@ -10,6 +11,7 @@ import type {
   NoteSummary,
   RestoreRevisionResult,
   RetentionPolicy,
+  RevisionAuthor,
   RevisionHistory,
   RevisionRecord,
   SaveRevisionResult,
@@ -20,6 +22,7 @@ import type {
   VaultFileName,
   VaultFileRecord,
 } from "@postapad/core";
+import { revisionAuthorsProblem } from "@postapad/core";
 
 export const SIDECAR_API = 1;
 
@@ -65,6 +68,16 @@ export type WireEvent =
 export interface SidecarCapabilities extends StorageCapabilities {
   readonly textSearch: boolean;
   readonly foreignFiles: boolean;
+  /**
+   * `saveRevision`/`restoreRevision` take `authors`. Missing on older sidecars, which reject the param: the client
+   * then leaves it out (their revisions record no authors).
+   */
+  readonly revisionAuthors?: boolean;
+  /**
+   * `saveRevision` takes `reason: "before-ai"`. Missing on older sidecars, which reject the value: the client then
+   * sends `manual` (also kept by retention, only labelled differently).
+   */
+  readonly revisionBeforeAi?: boolean;
 }
 export interface SidecarLimits {
   readonly maxFrameBytes: number;
@@ -140,6 +153,7 @@ export interface Methods {
   putBlob: [{ noteId: string; name: string; bytes: string; type?: string }, BlobInfo];
   getBlob: [{ noteId: string; name: string }, { bytes: string }];
   listBlobs: [{ noteId: string; includeTrashed?: boolean }, BlobInfo[]];
+  listAllBlobs: [{ includeTrashed?: boolean }, NoteBlobInfo[]];
   trashBlob: [{ noteId: string; name: string }, BlobInfo];
   restoreBlob: [{ noteId: string; name: string }, BlobInfo];
   readVaultFile: [{ name: VaultFileName }, VaultFileRecord];
@@ -152,11 +166,22 @@ export interface Methods {
   listRevisions: [{ noteId: string }, RevisionHistory];
   readRevision: [{ noteId: string; revisionId: string }, RevisionRecord];
   saveRevision: [
-    { noteId: string; reason?: "auto" | "manual"; retention?: RetentionPolicy },
+    {
+      noteId: string;
+      reason?: "auto" | "manual" | "before-ai";
+      retention?: RetentionPolicy;
+      authors?: readonly RevisionAuthor[];
+    },
     SaveRevisionResult,
   ];
   restoreRevision: [
-    { noteId: string; revisionId: string; expectedRev: string; retention?: RetentionPolicy },
+    {
+      noteId: string;
+      revisionId: string;
+      expectedRev: string;
+      retention?: RetentionPolicy;
+      authors?: readonly RevisionAuthor[];
+    },
     RestoreRevisionResult,
   ];
   verify: [Record<string, never>, VerifyReport];
@@ -187,6 +212,7 @@ export const RENDERER_METHODS: readonly MethodName[] = [
   "putBlob",
   "getBlob",
   "listBlobs",
+  "listAllBlobs",
   "trashBlob",
   "restoreBlob",
   "readVaultFile",
@@ -364,6 +390,7 @@ type Kind =
   | "vaultFile"
   | "vaultDir"
   | "reason"
+  | "authors"
   | "scope"
   | "int";
 
@@ -395,6 +422,7 @@ const SCHEMA: Record<MethodName, Record<string, Kind | `${Kind}?`>> = {
   putBlob: { noteId: "ulid", name: "path", bytes: "base64", type: "str?" },
   getBlob: { noteId: "ulid", name: "path" },
   listBlobs: { noteId: "ulid", includeTrashed: "bool?" },
+  listAllBlobs: { includeTrashed: "bool?" },
   trashBlob: { noteId: "ulid", name: "path" },
   restoreBlob: { noteId: "ulid", name: "path" },
   readVaultFile: { name: "vaultFile" },
@@ -403,12 +431,18 @@ const SCHEMA: Record<MethodName, Record<string, Kind | `${Kind}?`>> = {
   trashVaultFile: { name: "vaultFile", expectedRev: "rev" },
   listRevisions: { noteId: "ulid" },
   readRevision: { noteId: "ulid", revisionId: "str" },
-  saveRevision: { noteId: "ulid", reason: "reason?", retention: "retention?" },
+  saveRevision: {
+    noteId: "ulid",
+    reason: "reason?",
+    retention: "retention?",
+    authors: "authors?",
+  },
   restoreRevision: {
     noteId: "ulid",
     revisionId: "str",
     expectedRev: "rev",
     retention: "retention?",
+    authors: "authors?",
   },
   verify: {},
   searchCandidates: { text: "str" },
@@ -498,9 +532,11 @@ function checkKind(kind: Kind, v: unknown, limits: SidecarLimits): string | null
         ? null
         : "unknown vault file";
     case "vaultDir":
-      return v === "skills" ? null : "unknown vault folder";
+      return v === "skills" || v === "skills-removed" ? null : "unknown vault folder";
     case "reason":
-      return v === "auto" || v === "manual" ? null : "invalid reason";
+      return v === "auto" || v === "manual" || v === "before-ai" ? null : "invalid reason";
+    case "authors":
+      return revisionAuthorsProblem(v);
     case "scope":
       return v === "notes" || v === "trash" ? null : "invalid scope";
   }

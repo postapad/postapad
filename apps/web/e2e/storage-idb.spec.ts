@@ -4,7 +4,7 @@
 import { build } from "vite";
 import { fileURLToPath } from "node:url";
 import type { BrowserContext, Page } from "@playwright/test";
-import { groupKey, nameKey, textFacts, ulid } from "@postapad/core";
+import { PARSER_VERSION, groupKey, nameKey, textFacts, ulid } from "@postapad/core";
 import { storageConformanceCases } from "@postapad/core/storage/conformance";
 import { expect, test } from "./fixtures";
 
@@ -271,4 +271,75 @@ test("a version 1 database is upgraded to the current version without losing any
     version: 3,
     stores: ["blobs", "groups", "meta", "revisionTexts", "revisions", "summaries", "texts"],
   });
+});
+
+test("summaries are derived again when the database's parser version differs", async () => {
+  // A version 3 database as an app with an older parser wrote it: a stale title and no `parser` meta row.
+  const name = `postapad-conf-parser-${Date.now().toString(36)}`;
+  const id = ulid();
+  const text = `---\nid: ${id}\npostapad: 1\n---\n# Fresh title\n`;
+  const row = {
+    ...textFacts(text),
+    title: "Stale title",
+    id,
+    group: "",
+    rev: "1",
+    modifiedAt: 1,
+    trashedAt: null,
+  };
+  await page.evaluate(
+    async ({ name, id, text, row }) => {
+      const db = await new Promise<IDBDatabase>((res, rej) => {
+        const r = indexedDB.open(name, 3);
+        r.onupgradeneeded = () => {
+          const d = r.result;
+          d.createObjectStore("groups", { keyPath: "key" });
+          d.createObjectStore("blobs", { keyPath: ["noteId", "key"] }).createIndex(
+            "noteId",
+            "noteId",
+          );
+          d.createObjectStore("meta", { keyPath: "k" });
+          d.createObjectStore("texts", { keyPath: "id" });
+          d.createObjectStore("summaries", { keyPath: "b" });
+          d.createObjectStore("revisions", { keyPath: ["noteId", "seq"] });
+          d.createObjectStore("revisionTexts", { keyPath: ["noteId", "seq"] });
+        };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      const tx = db.transaction(["texts", "summaries", "meta"], "readwrite");
+      tx.objectStore("texts").put({ id, text });
+      tx.objectStore("summaries").put({ b: `n${id.slice(-1)}`, notes: { [id]: row } });
+      tx.objectStore("meta").put({ k: "rev", n: 1 });
+      await new Promise<void>((res, rej) => {
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+      db.close();
+    },
+    { name, id, text, row },
+  );
+
+  const seen = await page.evaluate(
+    ([n, i]) => window.__conformance.inspect(n!, i!, "a.bin"),
+    [name, id],
+  );
+  expect(seen.notes.map((s) => [s.id, s.rev, s.title])).toEqual([[id, "1", "Fresh title"]]);
+
+  const stored = await page.evaluate(async (n) => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open(n);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const parser = await new Promise<unknown>((res, rej) => {
+      const r = db.transaction("meta").objectStore("meta").get("parser");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    db.close();
+    indexedDB.deleteDatabase(n);
+    return parser;
+  }, name);
+  expect(stored).toEqual({ k: "parser", n: PARSER_VERSION });
 });

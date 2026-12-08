@@ -70,6 +70,8 @@ impl Vault for Stub {
                 revisions: true,
                 text_search: false,
                 foreign_files: true,
+                revision_authors: true,
+                revision_before_ai: true,
             },
             limits: Limits::standard(),
         })
@@ -187,6 +189,9 @@ impl Vault for Stub {
     fn list_blobs(&mut self, _n: &str, _t: bool) -> VResult<Vec<BlobInfo>> {
         nope()
     }
+    fn list_all_blobs(&mut self, _t: bool) -> VResult<Vec<(String, BlobInfo)>> {
+        nope()
+    }
     fn trash_blob(&mut self, _e: &mut Events, _n: &str, _name: &str) -> VResult<BlobInfo> {
         nope()
     }
@@ -228,6 +233,7 @@ impl Vault for Stub {
         _n: &str,
         _r: SaveReason,
         p: Option<&RetentionPolicy>,
+        _a: &[RevisionAuthor],
     ) -> VResult<SaveRevisionResult> {
         assert_eq!(
             p.map(|p| (p.keep_all_days, p.daily_days, p.cap)),
@@ -242,6 +248,7 @@ impl Vault for Stub {
         _r: &str,
         _x: &Rev,
         _p: Option<&RetentionPolicy>,
+        _a: &[RevisionAuthor],
     ) -> VResult<RestoreRevisionResult> {
         nope()
     }

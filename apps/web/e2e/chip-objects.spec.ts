@@ -72,14 +72,15 @@ for (const mode of ["formatted", "full"] as const) {
 
     test("a resolved label travels with its stamp", async ({ page }) => {
       const stamp = "✅ 2026-12-05T14:02:11+09:00";
-      await setValue(page, `~~[긴급]~~ ${stamp} head\ntail\n`);
+      await setValue(page, `~~[긴급]~~ ${stamp} — head\ntail\n`);
       const chip = page.locator(".cm-md-label").first();
       await chip.click();
       await page.keyboard.press("Alt+Shift+ArrowRight");
-      expect(await value(page)).toBe(` head~~[긴급]~~ ${stamp}\ntail\n`);
-      // A move that would leave the stamp followed by a letter is refused: the text stays as it was.
-      await page.keyboard.press("Alt+Shift+ArrowLeft");
-      expect(await value(page)).toBe(` head~~[긴급]~~ ${stamp}\ntail\n`);
+      expect(await value(page)).toBe(` —~~[긴급]~~ ${stamp} head\ntail\n`);
+      // A move that would put `~~` right after a letter is refused (GFM reads `head~~[긴급]~~` as an open label):
+      // the text stays as it was.
+      await page.keyboard.press("Alt+Shift+ArrowRight");
+      expect(await value(page)).toBe(` —~~[긴급]~~ ${stamp} head\ntail\n`);
       const sel = await selection(page);
       expect(sel.to - sel.from).toBe(`~~[긴급]~~ ${stamp}`.length);
     });

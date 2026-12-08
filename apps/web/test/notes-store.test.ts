@@ -144,7 +144,12 @@ describe("loading a vault", () => {
       const id = ulid();
       ids.push(id);
       const body = `# Note ${i}\n\nbody tok${i}x\n`;
-      await backend.create(createNoteText({ id, created: "2026-01-01T00:00:00Z" }, body));
+      await backend.create(
+        createNoteText(
+          { id, created: "2026-01-01T00:00:00Z", updated: "2026-01-01T00:00:00Z" },
+          body,
+        ),
+      );
     }
     const reads: number[] = [];
     const readMany = backend.readMany.bind(backend);
@@ -193,7 +198,12 @@ describe("notes store: bursts", () => {
     const ids = await Promise.all(
       Array.from({ length: 600 }, (_, i) =>
         b
-          .create(createNoteText({ id: ulid(), created: "2026-01-01T00:00:00Z" }, `n${i}`))
+          .create(
+            createNoteText(
+              { id: ulid(), created: "2026-01-01T00:00:00Z", updated: "2026-01-01T00:00:00Z" },
+              `n${i}`,
+            ),
+          )
           .then((s) => s.id),
       ),
     );

@@ -178,3 +178,32 @@ test("a narrow window has no detach entry and keeps the tree in the sidebar", as
   await expect(page.getByTestId("groups-detach")).toHaveCount(0);
   await expect(page.getByTestId("group-list")).toHaveCount(1);
 });
+
+test("the window mirrors which groups are open in the sidebar, and opening one there opens it in the main window", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await seed(page);
+  const row = (p: Page, path: string) =>
+    p.locator(`[data-testid="group-row"][data-path="${path}"]`);
+  await row(page, "alpha").click(); // open alpha in the sidebar
+  await expect(row(page, "alpha")).toHaveAttribute("aria-expanded", "true");
+  const w = await detach(page);
+  // The window shows the sidebar's open groups.
+  await expect(row(w, "alpha")).toHaveAttribute("aria-expanded", "true");
+  await expect(row(w, "alpha/inner")).toBeVisible();
+  // Closing alpha and opening beta in the window goes through the main window and comes back as the same state.
+  await row(w, "alpha").click();
+  await expect(row(w, "alpha")).toHaveAttribute("aria-expanded", "false");
+  await row(w, "beta").click();
+  await expect(row(w, "beta")).toHaveAttribute("aria-expanded", "true");
+  // The main window keeps (and remembers) the state, so the sidebar tree shows it when the tree is back.
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("postapad:group-expanded")))
+    .toBe(JSON.stringify(["beta"]));
+  const closed = w.waitForEvent("close");
+  await w.getByTestId("groups-attach").click();
+  await closed;
+  await expect(row(page, "beta")).toHaveAttribute("aria-expanded", "true");
+  await expect(row(page, "alpha")).toHaveAttribute("aria-expanded", "false");
+});

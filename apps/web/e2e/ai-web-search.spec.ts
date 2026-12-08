@@ -121,3 +121,51 @@ test("Stop refuses the search: no search request is made", async ({ page }) => {
   await expect(page.getByTestId("chat-msg-text").last()).toContainText("No web, then.");
   expect(searches).toEqual([]);
 });
+
+async function askAi(page: import("@playwright/test").Page, prompt: string): Promise<void> {
+  await page.keyboard.press("Control+Shift+L");
+  await expect(page.getByTestId("ai-panel")).toBeVisible();
+  await page.getByTestId("ai-ask").click();
+  await page.getByTestId("ai-prompt").fill(prompt);
+}
+
+test("Ask AI job: off by default each time; with the box ticked it asks first and the card shows the source", async ({
+  page,
+}) => {
+  await seedAi(page, { web });
+  fake.script = (body) =>
+    (body.match(/"role":"tool"/g) ?? []).length === 0
+      ? toolCall({ query: "job words" })
+      : text("Found it [web:1].");
+  await bootChat(page);
+  await askAi(page, "look this up");
+  await expect(page.getByTestId("ai-ask-web")).not.toBeChecked();
+  await page.getByTestId("ai-ask-web").check();
+  await expect(page.getByTestId("ai-ask-web-note")).toBeVisible();
+  await page.getByTestId("ai-run").click();
+  await expect(page.getByTestId("ai-web-ask")).toBeVisible();
+  expect(searches).toEqual([]); // nothing before Allow
+  await page.getByTestId("ai-web-allow").click();
+  const card = page.getByTestId("ai-job").first();
+  await expect(card.getByTestId("ai-job-status")).toHaveAttribute("data-state", "done");
+  await expect(card.getByTestId("chat-web-chip")).toContainText("news.example.org");
+  expect(searches).toEqual([`${SEARCH}/search?q=job%20words&format=json`]);
+  expect(fake.seen[0]!.body).toContain("web_search");
+  // The next task starts with the box off again.
+  await page.getByTestId("ai-ask").click();
+  await expect(page.getByTestId("ai-ask-web")).not.toBeChecked();
+});
+
+test("Ask AI job without the box: no web tool is sent and nothing is searched", async ({
+  page,
+}) => {
+  await seedAi(page, { web });
+  await bootChat(page);
+  await askAi(page, "no web please");
+  await page.getByTestId("ai-run").click();
+  const card = page.getByTestId("ai-job").first();
+  await expect(card.getByTestId("ai-job-text")).toHaveText("Hello world");
+  expect(fake.seen.every((s) => !s.body.includes("web_search"))).toBe(true);
+  expect(searches).toEqual([]);
+  await expect(card.getByTestId("chat-web-sources")).toHaveCount(0);
+});

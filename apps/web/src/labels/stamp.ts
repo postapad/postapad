@@ -7,6 +7,14 @@ export function stampNow(): string | null {
   return getSettings().resolveStamps ? formatDateTime(new Date()) : null;
 }
 
+/**
+ * When a task is checked now, whatever the stamp setting: the base of a `when done` recurrence (docs/FORMAT.md 6.8),
+ * which is never written as a stamp by itself.
+ */
+export function doneNow(): string {
+  return formatDateTime(new Date());
+}
+
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**

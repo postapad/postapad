@@ -41,6 +41,8 @@ function reasonText(r: RevisionInfo, all: readonly RevisionInfo[]): string {
       return t("history.reason.auto", "Automatic");
     case "manual":
       return t("history.reason.manual", "Saved by you");
+    case "before-ai":
+      return t("history.reason.beforeAi", "Before an AI change");
     case "before-restore":
       return t("history.reason.beforeRestore", "Before a restore");
     case "restore": {

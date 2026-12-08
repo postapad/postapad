@@ -5,6 +5,9 @@ use serde_json::Value;
 
 use crate::base64;
 use crate::protocol::{Limits, MAX_CONN, MAX_ID, WireError};
+use postapad_vault::api::{
+    MAX_AUTHOR_DEVICE_ID_BYTES, MAX_AUTHOR_NAME_BYTES, MAX_REVISION_AUTHORS,
+};
 
 fn required_option<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(d)
@@ -139,6 +142,13 @@ pub struct ListBlobsParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ListAllBlobsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_trashed: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NameParams {
     pub name: String,
@@ -185,6 +195,39 @@ pub struct RevisionRef {
 pub enum SaveReason {
     Auto,
     Manual,
+    BeforeAi,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AuthorKind {
+    Device,
+    External,
+    Server,
+}
+
+/// One revision author (`RevisionAuthor`); the limits are checked in `Params::check`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct AuthorParam {
+    pub kind: AuthorKind,
+    #[serde(deserialize_with = "required_option")]
+    pub device_id: Option<String>,
+    pub name: String,
+}
+
+impl AuthorParam {
+    fn is_valid(&self) -> bool {
+        self.name.len() <= MAX_AUTHOR_NAME_BYTES
+            && self
+                .device_id
+                .as_ref()
+                .is_none_or(|d| !d.is_empty() && d.len() <= MAX_AUTHOR_DEVICE_ID_BYTES)
+    }
+}
+
+fn authors_ok(a: Option<&Vec<AuthorParam>>) -> bool {
+    a.is_none_or(|a| a.len() <= MAX_REVISION_AUTHORS && a.iter().all(AuthorParam::is_valid))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -196,6 +239,9 @@ pub struct SaveRevisionParams {
     /// The retention policy object, passed through to the vault unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retention: Option<Value>,
+    /// Only sent to a sidecar whose `$hello` lists `revisionAuthors`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authors: Option<Vec<AuthorParam>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -206,6 +252,8 @@ pub struct RestoreRevisionParams {
     pub expected_rev: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retention: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authors: Option<Vec<AuthorParam>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -311,6 +359,7 @@ methods! {
     PutBlob(PutBlobParams) = "putBlob",
     GetBlob(BlobRef) = "getBlob",
     ListBlobs(ListBlobsParams) = "listBlobs",
+    ListAllBlobs(ListAllBlobsParams) = "listAllBlobs",
     TrashBlob(BlobRef) = "trashBlob",
     RestoreBlob(BlobRef) = "restoreBlob",
     ReadVaultFile(NameParams) = "readVaultFile",
@@ -342,6 +391,8 @@ impl Params {
             Self::CreateMany(p) => p.items.len() <= limits.max_batch_items,
             Self::Open(p) | Self::Close(p) => (1..=MAX_CONN).contains(&p.conn),
             Self::Cancel(p) => p.conn <= MAX_CONN && (1..=MAX_ID).contains(&p.id),
+            Self::SaveRevision(p) => authors_ok(p.authors.as_ref()),
+            Self::RestoreRevision(p) => authors_ok(p.authors.as_ref()),
             _ => true,
         };
         if ok {
@@ -381,6 +432,47 @@ mod tests {
 
     fn parse(m: &str, v: Value) -> Result<Params, WireError> {
         Params::parse(m, v, &Limits::default())
+    }
+
+    #[test]
+    fn revision_authors_are_checked() {
+        let a = json!({"kind": "device", "deviceId": "d", "name": "민지"});
+        let ok = parse("saveRevision", json!({"noteId": "A", "authors": [a]})).unwrap();
+        assert_eq!(ok.to_value()["authors"], json!([a]));
+        assert!(parse("saveRevision", json!({"noteId": "A", "authors": []})).is_ok());
+        let external = json!({"kind": "external", "deviceId": null, "name": ""});
+        assert!(
+            parse(
+                "restoreRevision",
+                json!({"noteId": "A", "revisionId": "1", "expectedRev": "r", "authors": [external]})
+            )
+            .is_ok()
+        );
+        for bad in [
+            json!("me"),
+            json!([{"kind": "robot", "deviceId": null, "name": ""}]),
+            json!([{"kind": "device", "name": ""}]),
+            json!([{"kind": "device", "deviceId": "", "name": ""}]),
+            json!([{"kind": "device", "deviceId": "d".repeat(129), "name": ""}]),
+            json!([{"kind": "device", "deviceId": null, "name": "가".repeat(86)}]),
+            json!([{"kind": "device", "deviceId": null, "name": "", "x": 1}]),
+            json!(vec![external.clone(); 65]),
+        ] {
+            assert_eq!(
+                parse("saveRevision", json!({"noteId": "A", "authors": bad}))
+                    .unwrap_err()
+                    .code,
+                "bad-params"
+            );
+        }
+        let edge = json!({"kind": "device", "deviceId": "d".repeat(128), "name": "가".repeat(85)});
+        assert!(
+            parse(
+                "saveRevision",
+                json!({"noteId": "A", "authors": vec![edge; 64]})
+            )
+            .is_ok()
+        );
     }
 
     #[test]

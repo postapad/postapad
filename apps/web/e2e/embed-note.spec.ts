@@ -216,8 +216,8 @@ for (const mode of ["formatted", "full"] as const) {
       text,
     );
     await expect(boxes(page)).toHaveCount(1);
+    await content(page).focus(); // focus first: a native focus() after a programmatic selection can move the caret in WebKit
     await select(page, text.length);
-    await content(page).focus();
     const cdp = await page.context().newCDPSession(page);
     await compose(cdp, ["ㅎ", "하", "한", "한ㄱ", "한그", "한글"]);
     await expect.poll(() => value(page)).toBe(`${text}한글`);

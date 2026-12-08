@@ -84,7 +84,10 @@ export const HANDOVER_TIMING = {
 export const LOCAL_SILENT_MS = HANDOVER_TIMING.silentMs;
 export const LOCAL_BUSY_MS = HANDOVER_TIMING.busyMs;
 
-export function localPolicy(silentMs = LOCAL_SILENT_MS, busyMs = LOCAL_BUSY_MS): TakeoverPolicy {
+export function localPolicy(
+  silentMs: number = LOCAL_SILENT_MS,
+  busyMs: number = LOCAL_BUSY_MS,
+): TakeoverPolicy {
   return {
     async negotiate(io) {
       io.send();
@@ -128,6 +131,8 @@ export interface EditLockDeps {
   hasFocus?(): boolean;
   /** Calls `fn` whenever this window comes to the front. Returns the unsubscribe function. */
   onFront?(fn: () => void): () => void;
+  /** Calls `fn` when the page is shown again from the back/forward cache. Returns the unsubscribe function. */
+  onRestore?(fn: () => void): () => void;
 }
 
 /** This window answered a release request and is handing the note to `to`. */
@@ -188,6 +193,7 @@ export class EditLocks {
   constructor(private readonly deps: EditLockDeps) {
     deps.listen((m) => this.onMessage(m));
     deps.onFront?.(() => this.onFront());
+    deps.onRestore?.(() => this.onRestore());
   }
 
   subscribe(fn: () => void): () => void {
@@ -384,7 +390,22 @@ export class EditLocks {
       .catch(() => {
         // Our own abort ends the wait. A steal never rejects a waiting request (only a held one), so any other
         // rejection means this page is going away: asking again would loop without end and block the unload.
+        // The dead request must not look like a live watch, or nothing could ever arm a new one.
+        if (e.watch === ac) e.watch = null;
       });
+  }
+
+  /**
+   * The page came back from the back/forward cache: a watch request of before is gone or stale (and a steal at the
+   * very moment it was granted may have been missed), so every note we wait for is watched again from scratch.
+   */
+  private onRestore(): void {
+    for (const e of this.entries.values()) {
+      if (!this.live(e) || (e.state !== "elsewhere" && e.state !== "moved")) continue;
+      e.watch?.abort();
+      e.watch = null;
+      this.watchFree(e);
+    }
   }
 
   /** This window came to the front: notes whose lock freed meanwhile are taken now. */

@@ -40,6 +40,9 @@ describe("note embeds", () => {
       ["a", true, 3],
     ]);
     expect(ix.broken()).toEqual([]);
+    expect(ix.brokenFrom("a")).toEqual([]);
+    const problems = ix.brokenFrom("a", true);
+    expect(problems.map((p) => [p.state, p.link.from])).toEqual([["missing", 37]]);
   });
 
   it("reports why an embed was not expanded", () => {

@@ -167,7 +167,9 @@ function installEnded(worker: ServiceWorker): Promise<void> {
           });
       } else if (worker.state === "redundant") {
         worker.removeEventListener("statechange", done);
-        endChecking("error");
+        // A worker that a newer one replaced did not fail: the newer worker's own watch ends the check.
+        const newer = registration?.installing ?? registration?.waiting ?? null;
+        if (!newer || newer === worker) endChecking("error");
         resolve();
       }
     };
@@ -246,9 +248,11 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
   setUpdateState({
     current: readCurrentVersion(),
     currentMeta: readCurrentMeta(),
-    lastChecked: Date.now(), // the browser checks the worker script when the page registers it
+    // The browser checks the worker script when the page registers it, but offline that check did not reach the server.
+    ...("onLine" in navigator && !navigator.onLine ? {} : { lastChecked: Date.now() }),
   });
   if (reg.waiting && navigator.serviceWorker.controller) void onWaiting(reg.waiting);
+  // Both can exist at once (one waiting, a newer one installing): watch each.
   if (reg.installing) void watchInstalling(reg.installing);
   // An update's install fetches only its release info, so it can be over before this runs: then the new worker
   // already waits (installEnded handles both, once per worker).
@@ -259,7 +263,13 @@ export function watchUpdates(reg: ServiceWorkerRegistration): void {
     last = Date.now();
     // "Last checked" moves only when the server answered; offline or unreachable: try again later.
     void reg.update().then(
-      () => setUpdateState({ lastChecked: Date.now() }),
+      () => {
+        // The server answered: an error line from an earlier failed check no longer holds.
+        setUpdateState({
+          lastChecked: Date.now(),
+          ...(getUpdateState().phase === "error" ? { phase: "current" as const } : {}),
+        });
+      },
       () => undefined,
     );
   };
@@ -322,11 +332,15 @@ export async function checkForUpdates(): Promise<void> {
   }
   setUpdateState({ lastChecked: Date.now() });
   const worker = newWorker(reg);
+  // A worker that waits while a newer one installs needs its own watch as well.
+  if (reg.installing && reg.waiting) void watchInstalling(reg.waiting);
   // Only a check that found nothing new ends here as "up to date"; otherwise the end of the install does (after its
   // offer). A worker whose install had already ended and been handled ends the check once that is done.
   if (!worker) endChecking("current");
   await watchInstalling(worker);
-  if (worker && worker.state !== "installing") endChecking("current");
+  // A redundant worker is a failed install (already an error) or one a newer worker replaced (its watch ends the check).
+  if (worker && worker.state !== "installing" && worker.state !== "redundant")
+    endChecking("current");
 }
 
 /** "Download": the waiting worker fetches the new release's files; its progress arrives as messages. */

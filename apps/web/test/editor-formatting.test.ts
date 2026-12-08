@@ -110,7 +110,7 @@ describe("line toggles", () => {
 
 describe("check with resolve stamps", () => {
   const at = "2026-12-05T14:02:11+09:00";
-  const run = (marked: string, stamp: { at: string | null }) => {
+  const run = (marked: string, stamp: { at: string | null; doneAt?: string }) => {
     const sel = marked.indexOf("|");
     const text = marked.replace("|", "");
     const e = applyFormat(text, { from: sel, to: sel }, "check", { ...stamp, labelNames: [] })!;
@@ -123,6 +123,12 @@ describe("check with resolve stamps", () => {
   });
   it("writes only the state when stamps are off", () => {
     expect(run("- [ ] 우|유", { at: null })).toBe("- [x] 우유");
+  });
+  it("counts a `when done` repeat from the done time when stamps are off", () => {
+    const done = { at: null, doneAt: "2026-12-08T10:00:00+09:00" };
+    expect(run("- [ ] 물|주기 🔁 every week when done 📅 2026-11-01", done)).toBe(
+      "- [ ] 물주기 🔁 every week when done 📅 2026-12-15\n- [x] 물주기 🔁 every week when done 📅 2026-11-01",
+    );
   });
   it("stamps every box of a selection and keeps the selection on the same text", () => {
     const text = "- [ ] a\n- [ ] b";

@@ -239,6 +239,7 @@ Three-way per note id (notes) or per path (other files), base = the base commit.
 | `edit-vs-purge` | Edited on one side, purged on the other | The edit wins; the file is added again (remote) or the note created again with its id (local) | `edit-kept-over-purge` |
 | `remote-purge-of-local-trash` | Gone from the remote; in the local trash and unchanged since the base, where it was also in the trash | Purge locally (the user purged explicitly; the text stays in git history) | `purge-applied` |
 | `remote-purge-of-live-note` | Gone from the remote; live and unchanged here | Keep it and push it again (a remote deletion never deletes a live note) | `purge-skipped-live` |
+| `remote-delete-of-skill` | A skill file gone from the remote; unchanged here | Moved to the vault trash (`.postapad/removed/` or the browser trash), listed in the report, restorable from the AI skills dialog | `trash-applied` |
 | `moved-both` | Moved or renamed on both sides | Remote path wins; text by the rows above | `moved-both` |
 | `duplicate-id` | One id at two paths | One file is the note (3.2), the other foreign; never rewritten | `duplicate-id` |
 | `unrepresentable-remote` | Remote file the app does not manage (`foreign`, `other`, `ignored`) | Left in the tree untouched; never pulled, never deleted | `untouched-remote` (when it first appears) |

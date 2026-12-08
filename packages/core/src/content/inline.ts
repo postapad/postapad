@@ -2,6 +2,7 @@
 // strikethrough pairs and code spans/escapes inside one paragraph-like run.
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
+import { isPunctuation } from "./punctuation";
 import type { ScannedLine } from "./scan";
 
 /** Consecutive text lines whose inline content is scanned as one unit. */
@@ -73,6 +74,26 @@ export interface RunTokens {
 
 const isSpace = (c: string | undefined): boolean => c === undefined || /\s/.test(c);
 
+/** The character (code point) ending right before `i`, or undefined at the start. */
+function charBefore(s: string, i: number): string | undefined {
+  if (i <= 0) return undefined;
+  const lo = s.charCodeAt(i - 1);
+  if (lo >= 0xdc00 && lo < 0xe000 && i >= 2) {
+    const hi = s.charCodeAt(i - 2);
+    if (hi >= 0xd800 && hi < 0xdc00) return s.slice(i - 2, i);
+  }
+  return s[i - 1];
+}
+
+/** The character (code point) starting at `i`, or undefined at the end. */
+function charAt(s: string, i: number): string | undefined {
+  const cp = s.codePointAt(i);
+  return cp === undefined ? undefined : String.fromCodePoint(cp);
+}
+
+const isPunct = (c: string | undefined): boolean =>
+  c !== undefined && isPunctuation(c.codePointAt(0)!);
+
 /** Maximal backtick runs of `s`, grouped by length (starts ascending), each with a cursor. */
 function backtickRuns(s: string): Map<number, { starts: number[]; cur: number }> {
   const byLen = new Map<number, { starts: number[]; cur: number }>();
@@ -127,8 +148,12 @@ export function tokenizeRun(s: string): RunTokens {
       let n = 1;
       while (s[i + n] === "~") n++;
       if (n === 2) {
-        const canClose = !isSpace(s[i - 1]);
-        const canOpen = !isSpace(s[i + 2]);
+        // CommonMark flanking rules, as GFM applies them to `~~`: a run opens when left-flanking
+        // and closes when right-flanking (`~~[a]~~b` does not close: `]` before, a letter after).
+        const before = charBefore(s, i);
+        const after = charAt(s, i + 2);
+        const canOpen = !isSpace(after) && (!isPunct(after) || isSpace(before) || isPunct(before));
+        const canClose = !isSpace(before) && (!isPunct(before) || isSpace(after) || isPunct(after));
         if (pending !== null && canClose) {
           strikes.push({ open: pending, close: i });
           pending = null;

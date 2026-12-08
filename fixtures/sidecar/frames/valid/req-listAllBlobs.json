@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 90,
+    "conn": 1,
+    "method": "listAllBlobs",
+    "params": {
+      "includeTrashed": true
+    }
+  }
+}

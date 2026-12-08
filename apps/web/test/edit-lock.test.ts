@@ -383,7 +383,7 @@ describe("stale writes after a take over", () => {
     const { MemoryBackend, StorageError, createNoteText, ulid } = await import("@postapad/core");
     const store = new MemoryBackend();
     const id = ulid();
-    const F = { id, created: "2026-01-01T00:00:00Z" };
+    const F = { id, created: "2026-01-01T00:00:00Z", updated: "2026-01-01T00:00:00Z" };
     const first = await store.create(createNoteText(F, "one\n"), {});
     const revLoaded = first.rev; // both windows loaded this version
     // The new holder writes after the take over.

@@ -71,31 +71,45 @@ function focusEditorWhenReady(id: string): void {
   });
 }
 
+/** What Undo does besides reversing the change: bring the note back into the editor when it was open. */
+export interface UndoOptions {
+  /** Select the note again on Undo even when it was not the open note (the list key path). */
+  reselect?: boolean;
+}
+
+/** Undo for a list action: reverse it, then select the note again if it was open (or `reselect`). */
+function undoAction(id: string, reverse: () => Promise<unknown>, reselect: boolean, what: string) {
+  return () =>
+    void reverse()
+      .then(() => (reselect ? openNote(id) : null))
+      .catch((err: unknown) => console.warn(`${what} failed`, err));
+}
+
 /** Trash with a way back: the toast offers Undo (the note is restored, nothing is ever deleted for good). */
-export async function trashWithUndo(id: string): Promise<void> {
+export async function trashWithUndo(id: string, opts: UndoOptions = {}): Promise<void> {
+  const wasOpen = selectedId() === id.toUpperCase();
   if (!(await trashNote(id))) return; // another window kept the note: a notice was shown
   showToast(
     t("toast.trashed", "Moved to trash"),
     {
       label: t("toast.undo", "Undo"),
-      run: () => void restoreNote(id).catch((err: unknown) => console.warn("restore failed", err)),
+      run: undoAction(id, () => restoreNote(id), wasOpen || opts.reselect === true, "restore"),
     },
     7000,
   );
 }
-export async function archiveWithUndo(id: string): Promise<void> {
+export async function archiveWithUndo(id: string, opts: UndoOptions = {}): Promise<void> {
   await archiveNote(id);
   showToast(t("toast.archived", "Archived"), {
     label: t("toast.undo", "Undo"),
-    run: () =>
-      void unarchiveNote(id).catch((err: unknown) => console.warn("unarchive failed", err)),
+    run: undoAction(id, () => unarchiveNote(id), opts.reselect === true, "unarchive"),
   });
 }
-export async function unarchiveWithUndo(id: string): Promise<void> {
+export async function unarchiveWithUndo(id: string, opts: UndoOptions = {}): Promise<void> {
   await unarchiveNote(id);
   showToast(t("toast.unarchived", "Unarchived"), {
     label: t("toast.undo", "Undo"),
-    run: () => void archiveNote(id).catch((err: unknown) => console.warn("archive failed", err)),
+    run: undoAction(id, () => archiveNote(id), opts.reselect === true, "archive"),
   });
 }
 

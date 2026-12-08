@@ -61,6 +61,11 @@ function noticeText(n: AiJobNotice): string {
         "ai.job.toolsOff",
         "This model is set not to look through your other notes, so it answered without them.",
       );
+    case "web-off":
+      return t(
+        "ai.job.webOff",
+        "Web search is not available for this provider right now, so it answered without the web.",
+      );
   }
 }
 

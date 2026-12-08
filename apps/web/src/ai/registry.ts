@@ -13,6 +13,7 @@ import {
   type AiProviderKind,
   type AiSettings,
 } from "@postapad/core";
+import { t } from "../i18n";
 
 export interface ProviderRegistry {
   registerKind(kind: AiProviderKind, factory: AiProviderFactory): void;
@@ -47,10 +48,13 @@ export function createProviderRegistry(
     hasKind: (kind) => factories.has(kind),
     get(ai, providerId) {
       if (!isAiAvailable(ai, platform, isAgyEnabled()))
-        throw new AiError("config", "AI is not available.");
+        throw new AiError("config", t("ai.error.unavailable", "AI is not available."));
       const config = ai.providers.find((p) => p.id === providerId);
       if (!config || !providerUsable(config, platform, isAgyEnabled())) {
-        throw new AiError("config", "That provider is not available.");
+        throw new AiError(
+          "config",
+          t("ai.error.providerUnavailable", "That provider is not available."),
+        );
       }
       const cached = live.get(providerId);
       if (cached && sameConfig(cached.config, config)) return cached;

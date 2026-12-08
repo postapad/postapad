@@ -1,0 +1,62 @@
+name: Desktop e2e (Linux)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-e2e:
+    # The Electron e2e on Ubuntu under a virtual display, against the release sidecar binary. Nothing is packaged,
+    # released or tagged here (the installers are built by the Windows desktop job and the release workflow).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      # A virtual display for Electron. Newer Ubuntu images block the Chromium sandbox of an unpackaged
+      # Electron through AppArmor unless user namespaces are allowed.
+      - name: Prepare Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust-desktop-e2e
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      - name: Build the sidecar
+        run: |
+          cargo build --release --locked -p postapad-cli
+          test -x "$POSTAPAD_BIN"
+      # The end-to-end build has the test hook compiled in (inert unless a test switches it on).
+      - run: npm run build -w @postapad/web
+        env:
+          VITE_E2E: "1"
+      - run: node scripts/vitest.mjs run apps/electron
+      - name: Electron e2e
+        run: xvfb-run -a npm run test:e2e:electron -w @postapad/electron
+      - name: Keep the e2e failure context
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postapad-linux-e2e-results
+          path: apps/electron/test-results
+          if-no-files-found: ignore
+          retention-days: 7

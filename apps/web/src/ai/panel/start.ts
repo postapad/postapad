@@ -14,6 +14,7 @@ import {
   providerUsable,
   resolveHarnessProfile,
   splitForRoom,
+  withWebSources,
   type AiChatRequest,
   type AiJobNotice,
   type AiModelParams,
@@ -29,6 +30,7 @@ import { getPlatform } from "../../platform";
 import type { NewJob } from "../jobs";
 import { aiSettings } from "../gate";
 import { modelContext } from "../model-facts";
+import { usableWebMode } from "../web-mode";
 import { getAiRuntime } from "./host";
 import { openAiDialog } from "./state";
 
@@ -55,6 +57,11 @@ export interface StartAiJobOptions {
   toSuggestion?: AiSuggestionParser;
   /** Explore the notes with the read-only tools when the user turned exploring on; else `prompt` + context run as is. */
   harness?: { question: string; instructions?: string };
+  /**
+   * The user opted this run into web search (the skill's `web` key, or the Ask AI checkbox). It searches only when web
+   * search is on in the settings and usable for the provider from this page; otherwise the card says it ran without.
+   */
+  web?: boolean;
   /** This job is one part of a long text sent in pieces. */
   part?: { group: string; index: number; count: number };
   /** The task can work through a long text in parts (said when only the start of it fits). */
@@ -65,7 +72,9 @@ export interface StartAiJobOptions {
 export type SystemBuilder = (h: ResolvedHarness) => ComposedSystem;
 
 /** The options with the system message made concrete (see `buildSystem`). */
-type ConcreteOptions = Omit<StartAiJobOptions, "system" | "harness"> & { system?: string | null };
+type ConcreteOptions = Omit<StartAiJobOptions, "system" | "harness" | "web"> & {
+  system?: string | null;
+};
 
 export interface Target {
   providerId: string;
@@ -186,7 +195,7 @@ export async function prepareJob(opts: StartAiJobOptions, target: Target): Promi
   const context = await contextFor(target);
   const h = resolveHarnessProfile(ai, provider, target.model, context);
   const built = buildSystem(opts.system, h);
-  const { harness: wanted, ...rest } = opts;
+  const { harness: wanted, web: wantsWeb, ...rest } = opts;
   const plain: ConcreteOptions = { ...rest, system: built.system };
   // A model whose harness settings turn tools off runs without exploring the notes, and the card says so.
   const total = opts.context.text.length;
@@ -195,23 +204,57 @@ export async function prepareJob(opts: StartAiJobOptions, target: Target): Promi
   const notices: AiJobNotice[] =
     sent < total ? [{ kind: "input-cut", sent, total, canSplit: opts.canSplit ?? false }] : [];
   if (wanted !== undefined && h.tools === "off") notices.push({ kind: "tools-off" });
+  // Web search, opt-in per run: native rides on the request (the provider searches); the endpoint is the app's own
+  // `web_search` tool, which needs the tool loop (a model set to use no tools gets none).
+  let web = wantsWeb === true ? usableWebMode(ai, provider.kind) : null;
+  if (web === "endpoint" && h.tools === "off") web = null;
+  if (wantsWeb === true && web === null) notices.push({ kind: "web-off" });
+  const request = buildRequest(provider, plain, target.model, params, context, built.layers);
+  const explore = wanted !== undefined && h.tools !== "off";
+  const endpoint = web === "endpoint" ? ({ web: "endpoint" } as const) : {};
   return {
     skillId: opts.skillId ?? FREE_PROMPT_SKILL,
     providerId: target.providerId,
     model: target.model,
     noteId: opts.context.noteId,
-    request: buildRequest(provider, plain, target.model, params, context, built.layers),
-    ...(opts.toSuggestion ? { toSuggestion: opts.toSuggestion } : {}),
-    ...(wanted && h.tools !== "off"
+    request:
+      web === "native" ? { ...request, webSearch: { maxUses: ai.web.maxSearches } } : request,
+    ...(opts.toSuggestion
+      ? { toSuggestion: web === null ? opts.toSuggestion : withWebProvenance(opts.toSuggestion) }
+      : {}),
+    ...(explore
       ? {
           harness: {
             instructions: wanted.instructions ?? built.base ?? "",
             question: wanted.question,
+            ...endpoint,
           },
         }
-      : {}),
+      : web === "endpoint"
+        ? {
+            // A web-only tool loop: the model gets the search tool, not the vault tools.
+            harness: {
+              instructions: built.base ?? "",
+              question: request.messages[0]?.content ?? opts.prompt,
+              web: "endpoint",
+              noVault: true,
+            },
+          }
+        : {}),
     ...(notices.length > 0 ? { notices } : {}),
     ...(opts.part ? { part: opts.part } : {}),
+  };
+}
+
+/**
+ * A parser for a run that may have used the web: a new note it proposes keeps the pages it relies on as a source list
+ * (`[web:N]` markers become `[N]`), so the provenance stays in the note once the user accepts it.
+ */
+export function withWebProvenance(parse: AiSuggestionParser): AiSuggestionParser {
+  return (result) => {
+    const draft = parse(result);
+    if (draft?.kind !== "new-note" || !result.web) return draft;
+    return { ...draft, body: withWebSources(draft.body, result.web) };
   };
 }
 

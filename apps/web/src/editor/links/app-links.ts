@@ -1,5 +1,5 @@
 // The app side of note links in the editor: which notes autocomplete offers, how a link is resolved for its chip, and
-// the commands behind the toolbar button, the Insert menu, the palette and Ctrl/Cmd+Shift+K. Everything that touches
+// the commands behind the toolbar button, the Insert menu, the palette and Alt+K (Cmd+Shift+K on a Mac). Everything that touches
 // the notes store lives here, so the CodeMirror side stays free of it.
 import type { LinkState, NoteLinkTarget } from "@postapad/core";
 import type { LinkResolver } from "./link-resolver";

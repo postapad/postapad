@@ -27,6 +27,7 @@ import {
   type TextChange,
 } from "./table";
 import { isPlainInline, parseInline, renderInline } from "./table-inline";
+import { cellChips, chipsSignature, renderWithChips, type CellChipCtx } from "./table-chips";
 
 /** The current model of the table that starts at `from`, or null. */
 export type TableLookup = (view: EditorView, from: number) => TableModel | null;
@@ -60,6 +61,8 @@ interface TableUi {
   lookup: TableLookup;
   editable: boolean;
   shape: string;
+  chips: CellChipCtx;
+  chipSig: string;
   last: { r: number; c: number };
   cleanup: () => void;
 }
@@ -123,14 +126,25 @@ function focusBox(box: HTMLElement): void {
 }
 
 /** Draw `text` as rendered inline Markdown (nothing hidden or styled: just the text). */
-function draw(box: HTMLElement, text: string): void {
+function draw(box: HTMLElement, text: string, chips: CellChipCtx): void {
   const s = stateOf(box);
   s.drawn = text;
   s.raw = false;
   box.replaceChildren();
+  const found = cellChips(text, chips);
+  if (found.length) {
+    renderWithChips(box, text, found, drawPlain);
+    return;
+  }
+  drawPlain(box, text, true);
+}
+
+function drawPlain(box: HTMLElement, text: string, whole = false): void {
   const nodes = parseInline(text);
-  if (isPlainInline(nodes, text)) box.textContent = text;
-  else renderInline(box, nodes);
+  if (isPlainInline(nodes, text)) {
+    if (whole) box.textContent = text;
+    else box.appendChild(box.ownerDocument.createTextNode(text));
+  } else renderInline(box, nodes);
 }
 
 /** Show the raw text (caret at the end when the text changed under it). */
@@ -372,7 +386,7 @@ function cellBox(view: EditorView, ui: TableUi, text: string, r: number, c: numb
   box.contentEditable = ui.editable ? "plaintext-only" : "false";
   box.dataset.row = String(r);
   box.dataset.col = String(c);
-  draw(box, text);
+  draw(box, text, ui.chips);
   if (!ui.editable) return box;
   const s = stateOf(box);
   box.addEventListener("focus", () => {
@@ -386,7 +400,7 @@ function cellBox(view: EditorView, ui: TableUi, text: string, r: number, c: numb
     if (!ui.wrap.isConnected || !view.dom.contains(ui.wrap)) return;
     sync(view, ui, box, true);
     s.composing = false;
-    draw(box, cellModel(modelOf(view, ui), box)?.text ?? s.drawn);
+    draw(box, cellModel(modelOf(view, ui), box)?.text ?? s.drawn, ui.chips);
   });
   box.addEventListener("input", () => {
     if (!s.composing) sync(view, ui, box);
@@ -424,9 +438,16 @@ export class TableWidget extends WidgetType {
     readonly cellsEditable: boolean,
     private readonly lookup: TableLookup,
     private readonly size: TableSize = { px: -1 },
+    private readonly chips: CellChipCtx = { labels: [], resolve: undefined },
   ) {
     super();
+    this.chipSig = chipsSignature(
+      model.rows.flatMap((r) => r.map((c) => c.text)),
+      chips,
+    );
   }
+
+  private readonly chipSig: string;
 
   override get estimatedHeight(): number {
     return this.size.px;
@@ -447,6 +468,7 @@ export class TableWidget extends WidgetType {
   override eq(other: TableWidget): boolean {
     return (
       other.cellsEditable === this.cellsEditable &&
+      other.chipSig === this.chipSig &&
       JSON.stringify(other.model.rows) === JSON.stringify(this.model.rows) &&
       JSON.stringify(other.model.align) === JSON.stringify(this.model.align)
     );
@@ -461,6 +483,8 @@ export class TableWidget extends WidgetType {
       lookup: this.lookup,
       editable: this.cellsEditable,
       shape: shapeOf(this.model, this.cellsEditable),
+      chips: this.chips,
+      chipSig: this.chipSig,
       last: { r: 0, c: 0 },
       cleanup: () => undefined,
     };
@@ -523,6 +547,9 @@ export class TableWidget extends WidgetType {
     const ui = uis.get(dom);
     if (ui?.shape !== shapeOf(this.model, this.cellsEditable)) return false;
     ui.lookup = this.lookup;
+    ui.chips = this.chips;
+    const resig = ui.chipSig !== this.chipSig;
+    ui.chipSig = this.chipSig;
     this.measure(view, dom);
     const doc = dom.ownerDocument;
     for (const box of boxesOf(dom)) {
@@ -535,7 +562,7 @@ export class TableWidget extends WidgetType {
         if (stored(box.textContent.replace(/\r\n|\r|\n/g, " ")) !== cell.text)
           showRaw(box, cell.text);
         s.drawn = cell.text;
-      } else if (s.drawn !== cell.text) draw(box, cell.text);
+      } else if (s.drawn !== cell.text || resig) draw(box, cell.text, ui.chips);
     }
     return true;
   }

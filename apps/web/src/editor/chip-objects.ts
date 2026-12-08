@@ -8,6 +8,8 @@
 //   * a double click on a note-link chip opens the linked note (when the editor was given `openLink`); while the
 //     chip is selected an "Open" button sits beside it (links/link-open-button.ts). Its display text is still edited
 //     with the keyboard: the arrow keys enter it, and Formatted mode then shows the link's source.
+//     A link without display text (`[[ID]]`) is edited by a double click instead: the caret goes to the end of its
+//     target so `|text` can be typed (the Open button opens it).
 // Ctrl/Cmd+click, Shift and Alt clicks are left alone (opening a link, extending a selection), and nothing here runs
 // during an IME composition. The text changes only by the move of the span (chip-model.ts).
 import { EditorSelection, Prec, type Extension } from "@codemirror/state";
@@ -71,11 +73,26 @@ interface Drag {
   y: number;
   active: boolean;
   pos: number | null;
+  /** The last pointer position, kept for the auto-scroll loop. */
+  last: MouseEvent | null;
+}
+
+const SCROLL_EDGE_PX = 40;
+const SCROLL_MAX_PX = 24;
+
+/** How far to scroll per frame for a pointer at `y` in a scroller spanning [top, bottom]; 0 away from the edges. */
+export function edgeScrollStep(y: number, top: number, bottom: number): number {
+  const edge = Math.min(SCROLL_EDGE_PX, (bottom - top) / 3);
+  if (y < top + edge) return -Math.ceil((SCROLL_MAX_PX * Math.min(top + edge - y, edge)) / edge);
+  if (y > bottom - edge)
+    return Math.ceil((SCROLL_MAX_PX * Math.min(y - (bottom - edge), edge)) / edge);
+  return 0;
 }
 
 class ChipObjects {
   private drag: Drag | null = null;
   private marker: HTMLElement | null = null;
+  private raf = 0;
   private readonly doc: Document;
 
   constructor(
@@ -108,6 +125,21 @@ class ChipObjects {
     if (!chip) return false;
     const sel = view.state.selection.main;
     if (e.detail >= 2) {
+      // A link without display text has nothing drawn to open or edit in place: put the caret at the end of its
+      // target, where the source `[[ID]]` shows, so `|text` can be typed.
+      if (chip.kind === "link" && chip.innerFrom < 0) {
+        const textless = view.state.sliceDoc(chip.from, chip.to);
+        if (!textless.startsWith("[[") || !textless.endsWith("]]") || textless.includes("|"))
+          return false;
+        e.preventDefault();
+        this.disarm();
+        view.focus();
+        view.dispatch({
+          selection: EditorSelection.cursor(chip.to - 2),
+          userEvent: "select.pointer",
+        });
+        return true;
+      }
       if (chip.kind === "link" && this.opts.openLink) {
         const hit = linkHitOfChip(view.state, chip);
         if (!hit) return false;
@@ -131,7 +163,7 @@ class ChipObjects {
     view.focus();
     if (!whole) selectChip(view, chip);
     if (!view.state.readOnly)
-      this.arm({ chip, x: e.clientX, y: e.clientY, active: false, pos: null });
+      this.arm({ chip, x: e.clientX, y: e.clientY, active: false, pos: null, last: null });
     return true;
   }
 
@@ -147,6 +179,8 @@ class ChipObjects {
     this.doc.removeEventListener("mousemove", this.onMove, true);
     this.doc.removeEventListener("mouseup", this.onUp, true);
     this.doc.removeEventListener("keydown", this.onKey, true);
+    if (this.raf) this.doc.defaultView?.cancelAnimationFrame(this.raf);
+    this.raf = 0;
     this.marker?.remove();
     this.marker = null;
     this.view.dom.classList.remove("cm-chip-dragging");
@@ -175,10 +209,34 @@ class ChipObjects {
       this.view.dom.classList.add("cm-chip-dragging");
     }
     e.preventDefault();
+    d.last = e;
+    this.refresh(e);
+    if (!this.raf) this.raf = this.doc.defaultView?.requestAnimationFrame(this.scrollTick) ?? 0;
+  };
+
+  private refresh(e: MouseEvent): void {
+    const d = this.drag;
+    if (!d) return;
     const { chips } = chipsOf(this.view);
     const pos = this.dropPos(e, chips);
     d.pos = pos !== null && !(pos >= d.chip.from && pos <= d.chip.to) ? pos : null;
     this.showMarker(d.pos);
+  }
+
+  /** While a chip is dragged near the top or bottom edge of the editor, scroll it (visual only, no document change). */
+  private readonly scrollTick = (): void => {
+    this.raf = 0;
+    const d = this.drag;
+    if (!d?.active || !d.last) return;
+    const box = this.view.scrollDOM.getBoundingClientRect();
+    const inX = d.last.clientX >= box.left && d.last.clientX <= box.right;
+    const step = inX ? edgeScrollStep(d.last.clientY, box.top, box.bottom) : 0;
+    if (step !== 0) {
+      const before = this.view.scrollDOM.scrollTop;
+      this.view.scrollDOM.scrollTop = before + step;
+      if (this.view.scrollDOM.scrollTop !== before) this.refresh(d.last);
+      this.raf = this.doc.defaultView?.requestAnimationFrame(this.scrollTick) ?? 0;
+    }
   };
 
   private showMarker(pos: number | null): void {

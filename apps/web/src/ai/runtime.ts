@@ -43,6 +43,7 @@ import { createJobStore, type JobRunner, type JobStore } from "./jobs";
 import { createWebKeyStore } from "./keys";
 import { createProviderRegistry, type ProviderRegistry } from "./registry";
 import type { SecretStore } from "./secret-store";
+import { t } from "../i18n";
 
 export type AiRuntimePlatform =
   { kind: "web"; secrets: SecretStore } | { kind: "desktop"; ai: DesktopAi };
@@ -270,7 +271,8 @@ ${harness.question}`,
     return await chatWithRetry(provider, request, signal, onEvent, retry);
   };
   const runner: JobRunner = (job, signal, onEvent, harness) => {
-    if (job.sent === null) throw new AiError("config", "The job has no request.");
+    if (job.sent === null)
+      throw new AiError("config", t("ai.error.noRequest", "The job has no request."));
     return run(
       {
         providerId: job.providerId,

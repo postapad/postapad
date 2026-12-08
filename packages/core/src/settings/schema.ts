@@ -134,6 +134,10 @@ export interface Settings {
   ai: AiSettings;
   /** Open the notes dashboard when the app starts. Device-wide; off by default. */
   dashboardOnStart: boolean;
+  /** Remind of due dates on this device (off by default; the notified list is device-local, never in notes). */
+  reminders: boolean;
+  /** Show the item text in a reminder notification (off: a generic line). */
+  reminderShowText: boolean;
   /** Notes to edit per week (integer 1..MAX_DASHBOARD_GOAL); null = no goal. Per profile. */
   dashboardWeeklyGoal: number | null;
 }
@@ -174,6 +178,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   checkUpdatesOnStart: false,
   ai: newAiSettings(),
   dashboardOnStart: false,
+  reminders: false,
+  reminderShowText: true,
   dashboardWeeklyGoal: null,
 };
 
@@ -300,6 +306,9 @@ export function normalizeSettings(raw: RawSettings): Settings {
         ? raw.checkUpdatesOnStart
         : d.checkUpdatesOnStart,
     ai: normalizeAiSettings(raw.ai),
+    reminders: typeof raw.reminders === "boolean" ? raw.reminders : d.reminders,
+    reminderShowText:
+      typeof raw.reminderShowText === "boolean" ? raw.reminderShowText : d.reminderShowText,
     dashboardOnStart:
       typeof raw.dashboardOnStart === "boolean" ? raw.dashboardOnStart : d.dashboardOnStart,
     dashboardWeeklyGoal:

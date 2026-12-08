@@ -1,0 +1,21 @@
+[package]
+name = "postapad-server-core"
+description = "Storage and access control for the Postapad server (no networking)"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom = "0.4"
+postapad-vault = { path = "../postapad-vault" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

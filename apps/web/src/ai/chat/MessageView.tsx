@@ -37,7 +37,7 @@ function withWebRefs(nodes: ComponentChildren[]): ComponentChildren[] {
 }
 
 /** The pages the answer used, as chips (host and title) that open outside the app; the cited ones come first. */
-function WebSources({ web }: { web: AiWebResult }) {
+export function WebSources({ web }: { web: AiWebResult }) {
   const list = web.sources.map((s, i) => ({ s, n: i + 1 }));
   const shown = [...list.filter((x) => x.s.cited), ...list.filter((x) => !x.s.cited)];
   return (

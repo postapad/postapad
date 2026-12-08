@@ -70,12 +70,16 @@ export const outsideDemo = (problems: Problems, origin: string): string[] =>
 export async function originStores(page: Page, origin: string) {
   await page.goto(`${origin}/demo/theme-boot.js`);
   return page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
     const entries: string[] = [];
-    for await (const [name] of (
-      root as unknown as { entries(): AsyncIterable<[string, unknown]> }
-    ).entries())
-      entries.push(name);
+    try {
+      const root = await navigator.storage.getDirectory();
+      for await (const [name] of (
+        root as unknown as { entries(): AsyncIterable<[string, unknown]> }
+      ).entries())
+        entries.push(name);
+    } catch {
+      // The file system of the origin cannot be opened at all (Playwright's WebKit refuses it): nothing in it to list.
+    }
     return {
       databases: (await indexedDB.databases()).map((d) => d.name),
       localStorage: Object.keys(localStorage),

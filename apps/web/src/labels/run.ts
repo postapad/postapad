@@ -5,7 +5,7 @@ import { applyFormat } from "../editor/formatting";
 import { labelAtCaret, labelInsertEdit, labelToggleEdit } from "./edit";
 import { addLabel, checkLabelName, labelNames, removeLabel, slotLabel } from "./defs";
 import { bracketAtCaret, type LabelScope } from "./promote";
-import { stampNow } from "./stamp";
+import { doneNow, stampNow } from "./stamp";
 import { getLabelDefs, setLabelDefs } from "./store";
 import { labelNamesInText } from "./local";
 import { withLocalLabel, withoutLocalLabel, parseNote, isStorageError } from "@postapad/core";
@@ -51,7 +51,7 @@ export async function runLabelToggle(ed: EditorAdapter): Promise<void> {
     labelToggleEdit(view, sel, names, at) ??
     (labelAtCaret(view, sel, names)
       ? null
-      : applyFormat(view, sel, "check", { at, labelNames: names }));
+      : applyFormat(view, sel, "check", { at, labelNames: names, doneAt: doneNow() }));
   if (edit) ed.applyEdit(edit);
   else ed.focus();
 }

@@ -297,6 +297,10 @@ pub struct Capabilities {
     pub revisions: bool,
     pub text_search: bool,
     pub foreign_files: bool,
+    /// `saveRevision`/`restoreRevision` take `authors` (protocol-only flag).
+    pub revision_authors: bool,
+    /// `saveRevision` takes `reason: "before-ai"` (protocol-only flag).
+    pub revision_before_ai: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -404,6 +408,7 @@ pub struct VaultFileRecord {
 pub enum SaveReason {
     Auto,
     Manual,
+    BeforeAi,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -411,6 +416,88 @@ pub struct RetentionPolicy {
     pub keep_all_days: u32,
     pub daily_days: u32,
     pub cap: u32,
+}
+
+/// At most this many authors per revision (twin of `MAX_REVISION_AUTHORS` in `@postapad/core`).
+pub const MAX_REVISION_AUTHORS: usize = 64;
+/// Longest author name in UTF-8 bytes (`MAX_AUTHOR_NAME_BYTES`).
+pub const MAX_AUTHOR_NAME_BYTES: usize = 256;
+/// Longest author device id in UTF-8 bytes (`MAX_AUTHOR_DEVICE_ID_BYTES`).
+pub const MAX_AUTHOR_DEVICE_ID_BYTES: usize = 128;
+
+/// `RevisionAuthorKind` of `@postapad/core`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthorKind {
+    Device,
+    External,
+    Server,
+}
+
+impl AuthorKind {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Device => "device",
+            Self::External => "external",
+            Self::Server => "server",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "device" => Some(Self::Device),
+            "external" => Some(Self::External),
+            "server" => Some(Self::Server),
+            _ => None,
+        }
+    }
+}
+
+/// One author of a revision (`RevisionAuthor`): stored with the revision only, never in the note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RevisionAuthor {
+    pub kind: AuthorKind,
+    pub device_id: Option<String>,
+    /// The display name at save time (may be empty).
+    pub name: String,
+}
+
+impl RevisionAuthor {
+    /// Whether the author is within the limits `revisionAuthorsProblem` checks.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.name.len() <= MAX_AUTHOR_NAME_BYTES
+            && self
+                .device_id
+                .as_ref()
+                .is_none_or(|d| !d.is_empty() && d.len() <= MAX_AUTHOR_DEVICE_ID_BYTES)
+    }
+
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({"kind": self.kind.as_str(), "deviceId": opt(self.device_id.clone()), "name": self.name})
+    }
+
+    /// An author as stored or sent: exactly `kind`, `deviceId` and `name`, within the limits.
+    #[must_use]
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let o = v.as_object()?;
+        if o.len() != 3 {
+            return None;
+        }
+        let device_id = match o.get("deviceId")? {
+            Value::Null => None,
+            Value::String(s) => Some(s.clone()),
+            _ => return None,
+        };
+        let author = Self {
+            kind: AuthorKind::parse(o.get("kind")?.as_str()?)?,
+            device_id,
+            name: o.get("name")?.as_str()?.to_string(),
+        };
+        author.is_valid().then_some(author)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -422,6 +509,8 @@ pub struct RevisionInfo {
     pub size: u64,
     pub reason: String,
     pub restored_from: Option<String>,
+    /// Empty: unknown (none given, or written before authors existed); omitted from JSON then.
+    pub authors: Vec<RevisionAuthor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -526,7 +615,8 @@ impl Capabilities {
             "kind": self.kind, "persistent": self.persistent, "folders": self.folders,
             "fileNames": self.file_names, "blobs": self.blobs, "externalChanges": self.external_changes,
             "vaultFiles": self.vault_files, "revisions": self.revisions, "textSearch": self.text_search,
-            "foreignFiles": self.foreign_files,
+            "foreignFiles": self.foreign_files, "revisionAuthors": self.revision_authors,
+            "revisionBeforeAi": self.revision_before_ai,
         })
     }
 }
@@ -605,10 +695,19 @@ impl VaultFileRecord {
 impl RevisionInfo {
     #[must_use]
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "id": self.id, "noteId": self.note_id, "at": self.at, "noteRev": self.note_rev,
             "size": self.size, "reason": self.reason, "restoredFrom": opt(self.restored_from.clone()),
-        })
+        });
+        if !self.authors.is_empty()
+            && let Value::Object(o) = &mut v
+        {
+            o.insert(
+                "authors".into(),
+                self.authors.iter().map(RevisionAuthor::to_json).collect(),
+            );
+        }
+        v
     }
 }
 
@@ -848,6 +947,9 @@ pub trait Vault {
     ) -> VResult<BlobInfo>;
     fn get_blob(&mut self, note: &str, name: &str) -> VResult<Vec<u8>>;
     fn list_blobs(&mut self, note: &str, include_trashed: bool) -> VResult<Vec<BlobInfo>>;
+    /// Every attachment of every note (notes in the trash too) in one call, as `(note id, info)` sorted by note id,
+    /// then name. Notes without attachments do not appear.
+    fn list_all_blobs(&mut self, include_trashed: bool) -> VResult<Vec<(String, BlobInfo)>>;
     fn trash_blob(&mut self, ev: &mut Events, note: &str, name: &str) -> VResult<BlobInfo>;
     fn restore_blob(&mut self, ev: &mut Events, note: &str, name: &str) -> VResult<BlobInfo>;
 
@@ -877,6 +979,7 @@ pub trait Vault {
         note: &str,
         reason: SaveReason,
         retention: Option<&RetentionPolicy>,
+        authors: &[RevisionAuthor],
     ) -> VResult<SaveRevisionResult>;
     fn restore_revision(
         &mut self,
@@ -885,6 +988,7 @@ pub trait Vault {
         revision: &str,
         expected: &Rev,
         retention: Option<&RetentionPolicy>,
+        authors: &[RevisionAuthor],
     ) -> VResult<RestoreRevisionResult>;
 
     fn list_foreign(&mut self, cancel: &CancelFlag) -> VResult<Vec<ForeignFile>>;

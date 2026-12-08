@@ -96,7 +96,29 @@ fn list_content_offset(text: &str) -> usize {
 /// quote. The second is the top-level headings in body order.
 #[must_use]
 pub fn top_level_blocks(lines: &[ScannedLine]) -> (Vec<bool>, Vec<TopHeading>) {
+    let (paragraph, headings, _) = classify(lines);
+    (paragraph, headings)
+}
+
+/// The lines an attachment block embed may stand on (FORMAT.md 6.5): every line except a lazy
+/// continuation line of a list item or block quote and a line of a top-level setext heading (its
+/// text lines and its underline).
+#[must_use]
+pub fn embed_block_lines(lines: &[ScannedLine]) -> Vec<bool> {
+    let (_, headings, lazy) = classify(lines);
+    let mut ok: Vec<bool> = lazy.iter().map(|l| !l).collect();
+    for h in headings.iter().filter(|h| h.setext) {
+        for o in &mut ok[h.line..=h.last] {
+            *o = false;
+        }
+    }
+    ok
+}
+
+/// `top_level_blocks`, plus the lazy continuation lines of a list item or block quote paragraph.
+fn classify(lines: &[ScannedLine]) -> (Vec<bool>, Vec<TopHeading>, Vec<bool>) {
     let mut plain = vec![false; lines.len()];
+    let mut lazy_line = vec![false; lines.len()];
     let mut heading = vec![false; lines.len()];
     let mut lazy = false;
     let mut list_offset: Option<usize> = None;
@@ -130,6 +152,7 @@ pub fn top_level_blocks(lines: &[ScannedLine]) -> (Vec<bool>, Vec<TopHeading>) {
             lazy = content;
         } else if lazy {
             // A lazy continuation line of a list item or block quote paragraph.
+            lazy_line[n] = true;
         } else if list_offset.is_some_and(|o| w >= o) {
             lazy = true;
         } else {
@@ -182,5 +205,5 @@ pub fn top_level_blocks(lines: &[ScannedLine]) -> (Vec<bool>, Vec<TopHeading>) {
             _ => n = k + 1,
         }
     }
-    (paragraph, headings)
+    (paragraph, headings, lazy_line)
 }

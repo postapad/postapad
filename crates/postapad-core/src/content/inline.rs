@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use super::punctuation::is_punctuation;
 use super::scan::{LineKind, ScannedLine};
 use crate::format::lines::is_js_space;
 
@@ -174,8 +175,16 @@ pub fn tokenize_run(s: &str) -> RunTokens {
                 n += 1;
             }
             if n == 2 {
-                let can_close = !is_space_before(s, i);
-                let can_open = !is_space_at(s, i + 2);
+                // CommonMark flanking rules, as GFM applies them to `~~`: a run opens when
+                // left-flanking and closes when right-flanking (`~~[a]~~b` does not close).
+                let before = s[..i].chars().next_back();
+                let after = s.get(i + 2..).and_then(|r| r.chars().next());
+                let space_before = is_space_before(s, i);
+                let space_after = is_space_at(s, i + 2);
+                let punct_before = before.is_some_and(is_punctuation);
+                let punct_after = after.is_some_and(is_punctuation);
+                let can_open = !space_after && (!punct_after || space_before || punct_before);
+                let can_close = !space_before && (!punct_before || space_after || punct_after);
                 match pending {
                     Some(p) if can_close => {
                         strikes.push(StrikePair { open: p, close: i });
@@ -206,6 +215,18 @@ mod tests {
         let t = tokenize_run("a [x] ~~[y]~~ `[z]`");
         assert_eq!(t.brackets.len(), 2);
         assert_eq!(t.strikes, vec![StrikePair { open: 6, close: 11 }]);
+    }
+
+    #[test]
+    fn strikes_follow_gfm_flanking() {
+        // A closing run between `]` and a letter is not right-flanking; an opening run between a
+        // letter and `[` is not left-flanking.
+        assert!(tokenize_run("~~[긴급]~~한").strikes.is_empty());
+        assert!(tokenize_run("가~~[긴급]~~").strikes.is_empty());
+        assert_eq!(tokenize_run("~~[긴급]~~.").strikes.len(), 1);
+        assert_eq!(tokenize_run("(~~[긴급]~~)").strikes.len(), 1);
+        assert_eq!(tokenize_run("a~~b~~c").strikes.len(), 1);
+        assert_eq!(tokenize_run("「~~[a]~~」").strikes.len(), 1);
     }
 
     #[test]

@@ -1,62 +1,32 @@
 // The Ideas tab: start a Dreaming run, see what it would send, and review the proposals one card at a time. There is
-// deliberately no "accept all": each change is read and accepted on its own. Text is never innerHTML.
-import { useEffect, useState } from "preact/hooks";
-import {
-  noteBody,
-  webHost,
-  type DreamChange,
-  type DreamSpan,
-  type DreamVerifiedSource,
-} from "@postapad/core";
+// deliberately no "accept all": each change is read and accepted on its own. Text is never innerHTML. The tab renders a
+// `DreamView` and acts through `DreamActions`, so the panel's own window shows the same tab from its mirror (see
+// protocol.ts); in the main window both are the controller itself.
+import { useEffect } from "preact/hooks";
+import { webHost, type DreamChange, type DreamVerifiedSource } from "@postapad/core";
 import { t } from "../../i18n";
-import { requestReveal } from "../../editor/reveal";
-import { getText, openNote } from "../../notes/store";
 import { getPlatform } from "../../platform";
-import { bodyToView } from "../chat/host";
-import {
-  acceptDreamCard,
-  cancelDreamPreview,
-  cancelDreamRun,
-  closeDreamReport,
-  dismissDreamCard,
-  dreamGroups,
-  dreamLabels,
-  loadDream,
-  notAgainDreamCard,
-  prepareDreamRun,
-  rejectDreamCard,
-  setDreamOptions,
-  startDreamRun,
-  undoDreamCard,
-  useDreamState,
-  type DreamViewState,
-} from "./controller";
+import { dreamActions, dreamView, useDreamState } from "./controller";
+import type { DreamActions, DreamView } from "./protocol";
 import type { DreamRecord } from "./store";
 import "./dream.css";
 
 const title = (rec: DreamRecord, id: string): string =>
   rec.titles[id.toUpperCase()] || t("sidebar.untitled", "Untitled");
 
-async function openAt(span: DreamSpan): Promise<void> {
-  const id = span.noteId.toUpperCase();
-  try {
-    const body = noteBody((await getText(id)).text);
-    requestReveal({
-      id,
-      line: 0,
-      range: { from: bodyToView(body, span.from), to: bodyToView(body, span.to) },
-    });
-  } catch {
-    // The note is gone: opening it below says so.
-  }
-  await openNote(id);
-}
-
-function SourceView({ rec, s }: { rec: DreamRecord; s: DreamVerifiedSource }) {
+function SourceView({
+  rec,
+  s,
+  act,
+}: {
+  rec: DreamRecord;
+  s: DreamVerifiedSource;
+  act: DreamActions;
+}) {
   if (s.kind === "note")
     return (
       <div class="dream-source" data-testid="dream-source">
-        <button type="button" class="chat-chip" onClick={() => void openAt(s.span)}>
+        <button type="button" class="chat-chip" onClick={() => act.open(s.span)}>
           {title(rec, s.span.noteId)}
         </button>
         <q>{s.span.quote}</q>
@@ -82,7 +52,15 @@ function SourceView({ rec, s }: { rec: DreamRecord; s: DreamVerifiedSource }) {
   );
 }
 
-function ChangeView({ rec, change }: { rec: DreamRecord; change: DreamChange }) {
+function ChangeView({
+  rec,
+  change,
+  act,
+}: {
+  rec: DreamRecord;
+  change: DreamChange;
+  act: DreamActions;
+}) {
   switch (change.action) {
     case "link":
       return (
@@ -157,7 +135,7 @@ function ChangeView({ rec, change }: { rec: DreamRecord; change: DreamChange }) 
           <p>{t("ai.dream.add", "Add to {note}:", { note: title(rec, change.note) })}</p>
           <pre class="dream-diff dream-diff--add">{change.text}</pre>
           {change.sources.map((s, i) => (
-            <SourceView key={i} rec={rec} s={s} />
+            <SourceView key={i} rec={rec} s={s} act={act} />
           ))}
         </>
       );
@@ -171,9 +149,19 @@ const NOTICE_TEXT = (n: string): string =>
       ? t("ai.dream.undoChanged", "The note changed since. Open its history to go back.")
       : t("ai.dream.cardFailed", "That did not work. Nothing was changed.");
 
-function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
+function Card({
+  rec,
+  st,
+  act,
+  disabled,
+}: {
+  rec: DreamRecord;
+  st: DreamView;
+  act: DreamActions;
+  disabled: boolean;
+}) {
   const p = rec.proposal;
-  const busy = st.busy.has(rec.fingerprint);
+  const busy = disabled || st.busy.includes(rec.fingerprint);
   const notice = st.notices[rec.fingerprint];
   const accepted = rec.state === "accepted";
   const kind = (): string => {
@@ -210,7 +198,7 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
         )}
       </header>
       {p.why !== "" && <p class="dream-why">{p.why}</p>}
-      <ChangeView rec={rec} change={p.change} />
+      <ChangeView rec={rec} change={p.change} act={act} />
       {p.evidence.length > 0 && p.change.action !== "add" && (
         <div class="dream-evidence">
           {p.evidence.map((e, i) => (
@@ -219,7 +207,7 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
               type="button"
               class="chat-chip"
               title={e.quote}
-              onClick={() => void openAt(e)}
+              onClick={() => act.open(e)}
             >
               {title(rec, e.noteId)}: “{e.quote.length > 40 ? `${e.quote.slice(0, 40)}…` : e.quote}”
             </button>
@@ -240,7 +228,7 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
               class="btn btn--sm"
               disabled={busy}
               data-testid="dream-undo"
-              onClick={() => void undoDreamCard(rec.fingerprint)}
+              onClick={() => act.card("undo", rec.fingerprint)}
             >
               {t("ai.dream.undo", "Undo")}
             </button>
@@ -248,7 +236,7 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
               type="button"
               class="btn btn--sm btn--ghost"
               disabled={busy}
-              onClick={() => void dismissDreamCard(rec.fingerprint)}
+              onClick={() => act.card("dismiss", rec.fingerprint)}
             >
               {t("ai.dream.dismiss", "Dismiss")}
             </button>
@@ -260,7 +248,7 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
               class="btn btn--sm btn--primary"
               disabled={busy}
               data-testid="dream-accept"
-              onClick={() => void acceptDreamCard(rec.fingerprint)}
+              onClick={() => act.card("accept", rec.fingerprint)}
             >
               {p.change.action === "remind"
                 ? t("ai.dream.gotIt", "Got it")
@@ -271,7 +259,7 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
               class="btn btn--sm"
               disabled={busy}
               data-testid="dream-reject"
-              onClick={() => void rejectDreamCard(rec.fingerprint)}
+              onClick={() => act.card("reject", rec.fingerprint)}
             >
               {t("ai.dream.reject", "Reject")}
             </button>
@@ -280,7 +268,7 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
               class="btn btn--sm btn--ghost"
               disabled={busy}
               data-testid="dream-not-again"
-              onClick={() => void notAgainDreamCard(rec.fingerprint)}
+              onClick={() => act.card("not-again", rec.fingerprint)}
             >
               {t("ai.dream.notAgain", "Not again")}
             </button>
@@ -291,10 +279,11 @@ function Card({ rec, st }: { rec: DreamRecord; st: DreamViewState }) {
   );
 }
 
-function ScopeSelect({ st }: { st: DreamViewState }) {
+function ScopeSelect({ st, act }: { st: DreamView; act: DreamActions }) {
   const s = st.options.scope;
-  const groups = dreamGroups();
-  const labels = dreamLabels();
+  const { groups, labels } = st;
+  const setDreamOptions = (patch: Partial<DreamView["options"]>): void =>
+    act.setOptions({ ...st.options, ...patch });
   const kind = s.kind;
   return (
     <div class="dream-scope">
@@ -363,8 +352,10 @@ function ScopeSelect({ st }: { st: DreamViewState }) {
   );
 }
 
-function Controls({ st }: { st: DreamViewState }) {
-  const busy = st.phase === "preparing" || st.phase === "running";
+function Controls({ st, act, disabled }: { st: DreamView; act: DreamActions; disabled: boolean }) {
+  const busy = disabled || st.phase === "preparing" || st.phase === "running";
+  const setDreamOptions = (patch: Partial<DreamView["options"]>): void =>
+    act.setOptions({ ...st.options, ...patch });
   return (
     <section class="dream-controls" data-testid="dream-controls">
       <p class="dream-intro">
@@ -373,11 +364,12 @@ function Controls({ st }: { st: DreamViewState }) {
           "Dreaming looks through your notes when you ask and suggests a few small changes. Nothing is changed until you accept it.",
         )}
       </p>
-      <ScopeSelect st={st} />
+      <ScopeSelect st={st} act={act} />
       <label class="dream-check">
         <input
           type="checkbox"
           data-testid="dream-additions"
+          disabled={disabled}
           checked={st.options.allowAdditions}
           onChange={(e) => setDreamOptions({ allowAdditions: e.currentTarget.checked })}
         />{" "}
@@ -388,27 +380,28 @@ function Controls({ st }: { st: DreamViewState }) {
           <input
             type="checkbox"
             data-testid="dream-web"
+            disabled={disabled}
             checked={st.options.useWeb}
             onChange={(e) => setDreamOptions({ useWeb: e.currentTarget.checked })}
           />{" "}
           {t("ai.dream.web", "Use the web")}
         </label>
       )}
-      {st.phase === "preview" && st.plan ? (
+      {st.phase === "preview" && st.preview ? (
         <div class="dream-preview" data-testid="dream-preview">
           <p>
             {t(
               "ai.dream.preview",
               "{notes} notes, about {chars} characters, {requests} checks → {target}",
               {
-                notes: String(st.plan.preview.notes),
-                chars: String(st.plan.preview.chars),
-                requests: String(st.plan.preview.requests),
+                notes: String(st.preview.notes),
+                chars: String(st.preview.chars),
+                requests: String(st.preview.requests),
                 target: st.target ? `${st.target.name} / ${st.target.model}` : "",
               },
             )}
           </p>
-          {st.plan.preview.capped && (
+          {st.preview.capped && (
             <p class="dream-note">
               {t(
                 "ai.dream.capped",
@@ -420,7 +413,8 @@ function Controls({ st }: { st: DreamViewState }) {
             type="button"
             class="btn btn--sm btn--primary"
             data-testid="dream-run"
-            onClick={() => void startDreamRun()}
+            disabled={disabled}
+            onClick={() => act.run()}
           >
             {t("ai.dream.run", "Run")}
           </button>{" "}
@@ -428,7 +422,8 @@ function Controls({ st }: { st: DreamViewState }) {
             type="button"
             class="btn btn--sm"
             data-testid="dream-cancel"
-            onClick={cancelDreamPreview}
+            disabled={disabled}
+            onClick={() => act.cancelPreview()}
           >
             {t("ai.dream.cancel", "Cancel")}
           </button>
@@ -445,7 +440,8 @@ function Controls({ st }: { st: DreamViewState }) {
             type="button"
             class="btn btn--sm"
             data-testid="dream-stop"
-            onClick={cancelDreamRun}
+            disabled={disabled}
+            onClick={() => act.stop()}
           >
             {t("ai.dream.stop", "Stop")}
           </button>
@@ -456,7 +452,7 @@ function Controls({ st }: { st: DreamViewState }) {
           class="btn btn--sm btn--primary"
           disabled={busy}
           data-testid="dream-start"
-          onClick={() => void prepareDreamRun()}
+          onClick={() => act.prepare()}
         >
           {t("ai.dream.start", "Look for ideas")}
         </button>
@@ -477,7 +473,12 @@ function Controls({ st }: { st: DreamViewState }) {
               dropped: String(Object.values(st.report.dropped).reduce((a, b) => a + b, 0)),
             },
           )}{" "}
-          <button type="button" class="btn btn--sm btn--ghost" onClick={closeDreamReport}>
+          <button
+            type="button"
+            class="btn btn--sm btn--ghost"
+            disabled={disabled}
+            onClick={() => act.closeReport()}
+          >
             {t("ai.dream.ok", "OK")}
           </button>
         </p>
@@ -486,23 +487,34 @@ function Controls({ st }: { st: DreamViewState }) {
   );
 }
 
-export function IdeasTab() {
-  const st = useDreamState();
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    void loadDream().finally(() => setReady(true));
-  }, []);
+/** The Ideas tab for a view and its actions; `disabled` while the panel window waits for the main window. */
+export function IdeasTab({
+  view,
+  act,
+  disabled = false,
+}: {
+  view: DreamView;
+  act: DreamActions;
+  disabled?: boolean;
+}) {
   return (
     <div class="dream" data-testid="dream-tab" role="tabpanel" aria-labelledby="ai-tab-ideas">
-      <Controls st={st} />
-      {ready && st.records.length === 0 && st.phase !== "running" && (
+      <Controls st={view} act={act} disabled={disabled} />
+      {view.loaded && view.records.length === 0 && view.phase !== "running" && (
         <p class="dream-empty">{t("ai.dream.empty", "No ideas waiting.")}</p>
       )}
       <div class="dream-list">
-        {st.records.map((rec) => (
-          <Card key={rec.fingerprint} rec={rec} st={st} />
+        {view.records.map((rec) => (
+          <Card key={rec.fingerprint} rec={rec} st={view} act={act} disabled={disabled} />
         ))}
       </div>
     </div>
   );
+}
+
+/** The Ideas tab of the docked panel: this window's controller. */
+export function DockedIdeasTab() {
+  const st = useDreamState();
+  useEffect(() => dreamActions.start(), []);
+  return <IdeasTab view={dreamView(st)} act={dreamActions} />;
 }

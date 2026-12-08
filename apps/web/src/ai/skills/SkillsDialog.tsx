@@ -22,7 +22,12 @@ import { t, useLang } from "../../i18n";
 import { aiSettings, useAiAvailable } from "../gate";
 import { resolveTarget } from "../panel/start";
 import { chainProblemText, runChainSkill } from "./chain";
-import { getSkillRegistry } from "./store";
+import {
+  getSkillRegistry,
+  listRemovedSkills,
+  restoreRemovedSkill,
+  type RemovedSkill,
+} from "./store";
 import { setSkillsDialogOpen, useSkillsDialogOpen } from "./ui";
 import "./skills.css";
 
@@ -64,6 +69,8 @@ function SkillsDialogBody() {
   const [selected, setSelected] = useState<string>("");
   const [draft, setDraft] = useState<AiSkillDef>(blank());
   const [error, setError] = useState("");
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [removed, setRemoved] = useState<readonly RemovedSkill[]>([]);
 
   useEffect(() => {
     const sync = () => setEntries(reg.listSkills());
@@ -77,6 +84,7 @@ function SkillsDialogBody() {
     if (!el) return;
     if (open && !el.open) {
       setError("");
+      setShowRemoved(false);
       el.showModal();
       void reg.load();
     }
@@ -90,7 +98,32 @@ function SkillsDialogBody() {
     if (open && !isNew && !current && entries[0]) select(entries[0]);
   }, [open, entries, current, isNew]);
 
+  const loadRemoved = async (): Promise<void> => {
+    try {
+      setRemoved(await listRemovedSkills());
+    } catch {
+      setRemoved([]);
+    }
+  };
+
+  const openRemoved = (): void => {
+    setShowRemoved(true);
+    setError("");
+    void loadRemoved();
+  };
+
+  const restore = (r: RemovedSkill): Promise<void> =>
+    run(async () => {
+      const id = await restoreRemovedSkill(r);
+      await reg.load();
+      await loadRemoved();
+      const back = reg.getSkill(id);
+      if (back) select(back);
+      setShowRemoved(false);
+    });
+
   function select(e: SkillEntry): void {
+    setShowRemoved(false);
     setSelected(e.skill.id);
     setDraft(e.skill);
     setError("");
@@ -208,9 +241,47 @@ function SkillsDialogBody() {
             <button type="button" data-testid="skill-new" onClick={startNew}>
               {t("ai.skills.new", "New skill...")}
             </button>
+            <button type="button" data-testid="skills-removed-open" onClick={openRemoved}>
+              {t("ai.skills.removed", "Removed skills")}
+            </button>
           </div>
           <div class="skills-edit">
-            {(current ?? isNew) && (
+            {showRemoved && (
+              <div data-testid="skills-removed">
+                <p class="dialog-note">
+                  {t(
+                    "ai.skills.removedNote",
+                    "Skills that were moved to the trash, here or by a sync from another device. Restoring brings the file back; a skill that is in use is kept and the restored one gets a new id.",
+                  )}
+                </p>
+                {removed.length === 0 && (
+                  <p class="dialog-note" data-testid="skills-removed-empty">
+                    {t("ai.skills.removedNone", "No removed skills.")}
+                  </p>
+                )}
+                {removed.map((r) => (
+                  <div
+                    class="skills-field"
+                    key={`${r.id}-${r.at}`}
+                    data-testid="skills-removed-item"
+                  >
+                    <div class="skills-field-head">
+                      <span>
+                        {r.title} <span class="skills-tag">{new Date(r.at).toLocaleString()}</span>
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`skill-restore-${r.id}`}
+                        onClick={() => void restore(r)}
+                      >
+                        {t("ai.skills.restore", "Restore")}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!showRemoved && (current ?? isNew) && (
               <>
                 {field("name", t("ai.skills.fieldTitle", "Title"), (v, set) => (
                   <input
@@ -277,6 +348,22 @@ function SkillsDialogBody() {
                     ))}
                   </select>
                 </div>
+                {aiSettings().web.enabled && (
+                  <label class="skills-field skills-web">
+                    <input
+                      type="checkbox"
+                      data-testid="skill-web"
+                      checked={draft.web === true}
+                      onChange={(ev) => {
+                        const next = { ...draft };
+                        if (ev.currentTarget.checked) next.web = true;
+                        else delete next.web;
+                        setDraft(next);
+                      }}
+                    />{" "}
+                    {t("ai.skills.web", "May search the web when it runs")}
+                  </label>
+                )}
                 <ChainEditor
                   draft={draft}
                   entries={entries}

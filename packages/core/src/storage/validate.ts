@@ -20,7 +20,7 @@ import type {
 import { isUlid } from "../format/ulid";
 import { utf8Length } from "../format/utf8";
 import { StorageError } from "./errors";
-import type { VaultFileDir, VaultFileName } from "./types";
+import type { RevisionAuthor, RevisionAuthorKind, VaultFileDir, VaultFileName } from "./types";
 
 /** Longest folder or attachment name, in UTF-8 bytes (common file system limit). */
 export const MAX_NAME_BYTES = 255;
@@ -138,7 +138,7 @@ export function textFacts(text: string): TextFacts {
 export const VAULT_FILE_NAMES: readonly VaultFileName[] = ["labels.json"];
 
 /** The folders of vault files (`.postapad/<dir>/<id>.md`). */
-export const VAULT_FILE_DIRS: readonly VaultFileDir[] = ["skills"];
+export const VAULT_FILE_DIRS: readonly VaultFileDir[] = ["skills", "skills-removed"];
 
 /** Windows device names: a file with one of these stems cannot be stored there (fixtures/vault-file-names.json). */
 const RESERVED_STEM = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
@@ -196,6 +196,66 @@ export function checkRetention<T>(policy: T): T {
     if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 4_294_967_295) return bad();
   }
   return policy;
+}
+
+/** At most this many authors per revision. */
+export const MAX_REVISION_AUTHORS = 64;
+/** Longest author name, in UTF-8 bytes. */
+export const MAX_AUTHOR_NAME_BYTES = 256;
+/** Longest author device id, in UTF-8 bytes. */
+export const MAX_AUTHOR_DEVICE_ID_BYTES = 128;
+/** Every `RevisionAuthorKind`. */
+export const REVISION_AUTHOR_KINDS: readonly RevisionAuthorKind[] = [
+  "device",
+  "external",
+  "server",
+];
+
+/**
+ * What is wrong with a list of revision authors as given by a caller, or `null` when it is acceptable: at most
+ * `MAX_REVISION_AUTHORS` objects with exactly `kind` (a `RevisionAuthorKind`), `deviceId` (null, or a non-empty
+ * string of at most `MAX_AUTHOR_DEVICE_ID_BYTES`) and `name` (a string of at most `MAX_AUTHOR_NAME_BYTES`, may be
+ * empty). The sidecar applies the same rule (`bad-params`).
+ */
+export function revisionAuthorsProblem(authors: unknown): string | null {
+  if (!Array.isArray(authors)) return "authors must be a list";
+  if (authors.length > MAX_REVISION_AUTHORS) return "too many authors";
+  for (const a of authors as unknown[]) {
+    if (a === null || typeof a !== "object" || Array.isArray(a)) return "invalid author";
+    const o = a as Record<string, unknown>;
+    const keys = Object.keys(o);
+    if (keys.length !== 3 || !["kind", "deviceId", "name"].every((k) => keys.includes(k))) {
+      return "invalid author";
+    }
+    if (!REVISION_AUTHOR_KINDS.includes(o.kind as RevisionAuthorKind)) return "invalid author kind";
+    const d = o.deviceId;
+    if (
+      d !== null &&
+      (typeof d !== "string" || d === "" || utf8Length(d) > MAX_AUTHOR_DEVICE_ID_BYTES)
+    ) {
+      return "invalid author device id";
+    }
+    if (typeof o.name !== "string" || utf8Length(o.name) > MAX_AUTHOR_NAME_BYTES) {
+      return "invalid author name";
+    }
+  }
+  return null;
+}
+
+/**
+ * Revision authors as given by a caller (see `revisionAuthorsProblem`), else `invalid-input`. Returns a frozen copy
+ * holding only the three fields, or `undefined` when absent or empty (nothing to record).
+ */
+export function checkRevisionAuthors(authors: unknown): readonly RevisionAuthor[] | undefined {
+  if (authors === undefined) return undefined;
+  const problem = revisionAuthorsProblem(authors);
+  if (problem !== null)
+    throw new StorageError("invalid-input", `Not valid revision authors: ${problem}.`);
+  const list = authors as readonly RevisionAuthor[];
+  if (list.length === 0) return undefined;
+  return Object.freeze(
+    list.map((a) => Object.freeze({ kind: a.kind, deviceId: a.deviceId, name: a.name })),
+  );
 }
 
 /** A revision id as given by a caller: a non-empty string of at most 64 characters, else `invalid-input`. */

@@ -66,6 +66,7 @@
     "putBlob",
     "getBlob",
     "listBlobs",
+    "listAllBlobs",
     "trashBlob",
     "restoreBlob",
     "readVaultFile",

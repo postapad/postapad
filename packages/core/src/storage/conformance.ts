@@ -6,7 +6,13 @@
 
 import { ulid } from "../format/ulid";
 import { StorageError, isStorageError, type StorageErrorCode } from "./errors";
-import type { NoteSummary, StorageBackend, StorageEvent } from "./types";
+import type {
+  NoteSummary,
+  RevisionAuthor,
+  RevisionInfo,
+  StorageBackend,
+  StorageEvent,
+} from "./types";
 import { utf8Length } from "./validate";
 
 /** How the suite gets backends. Every backend from `create` must start empty. */
@@ -1272,11 +1278,60 @@ test(
     );
     await backend.trashBlob(id, "b.txt");
     await backend.trash(id);
-    await rejects(backend.restoreBlob(id, "b.txt"), "trashed", "on a trashed note");
+    // Files of a note in the trash can still be deleted and restored (nothing is ever removed).
+    await backend.restoreBlob(id, "b.txt");
+    await backend.trashBlob(id, "a.txt");
+    sameJson(
+      (await backend.listBlobs(id)).map((b) => b.name),
+      ["b.txt"],
+      "listed on a trashed note",
+    );
+    await backend.trashBlob(id, "b.txt");
     check(bytesEqual(await backend.getBlob(id, "b.txt"), new Uint8Array([9])), "still readable");
     await backend.purge(id);
     await rejects(backend.getBlob(id, "b.txt"), "not-found", "gone after purge");
     log.stop();
+  },
+);
+
+test(
+  "attachments",
+  "listAllBlobs lists every note's attachments in one call (when offered)",
+  async ({ backend }) => {
+    if (!backend.capabilities.blobs || !backend.listAllBlobs) return;
+    const a = await createNote(backend);
+    const b = await createNote(backend);
+    const none = await createNote(backend);
+    await backend.putBlob(a.id, "z.txt", new Uint8Array([1]), { type: "text/plain" });
+    await backend.putBlob(a.id, "a.txt", new Uint8Array([1, 2]));
+    await backend.putBlob(b.id, "b.bin", new Uint8Array([3]));
+    await backend.trashBlob(a.id, "z.txt");
+    await backend.trash(b.id);
+    const mine = new Set([a.id, b.id, none.id]);
+    const ours = async (includeTrashed?: boolean): Promise<string[]> =>
+      (await backend.listAllBlobs?.(includeTrashed === undefined ? {} : { includeTrashed }))
+        ?.filter((r) => mine.has(r.noteId))
+        .map((r) => `${r.noteId}/${r.name}/${String(r.trashedAt !== null)}`) ?? [];
+    const key = (id: string, n: string, t: boolean): string => `${id}/${n}/${String(t)}`;
+    sameJson(
+      await ours(),
+      [key(a.id, "a.txt", false), key(b.id, "b.bin", false)].sort(),
+      "in use only, notes in the trash included",
+    );
+    sameJson(
+      await ours(true),
+      [key(a.id, "a.txt", false), key(a.id, "z.txt", true), key(b.id, "b.bin", false)].sort(),
+      "includeTrashed",
+    );
+    const row = (await backend.listAllBlobs({})).find(
+      (r) => r.noteId === a.id && r.name === "z.txt",
+    );
+    same(row?.size, undefined, "a trashed attachment stays out without includeTrashed");
+    const full = (await backend.listAllBlobs({ includeTrashed: true })).find(
+      (r) => r.noteId === a.id && r.name === "z.txt",
+    );
+    same(full?.type, "text/plain", "row type");
+    same(full?.size, 1, "row size");
   },
 );
 
@@ -1623,6 +1678,12 @@ test("vault files", "skill files: list, byte-exact text, trash", async ({ backen
   await backend.trashVaultFile("skills/a-skill.md", { expectedRev: a.rev });
   await rejects(backend.readVaultFile("skills/a-skill.md"), "not-found", "after trash");
   same((await backend.listVaultFiles("skills")).length, 1, "one left");
+  const removed = await backend.listVaultFiles("skills-removed");
+  sameJson(
+    removed.map((r) => [r.name, r.text]),
+    [["skills/a-skill.md", text]],
+    "the trashed file is listed as removed, exact text",
+  );
   await rejects(
     backend.trashVaultFile("skills/a-skill.md", { expectedRev: a.rev }),
     "not-found",
@@ -1752,6 +1813,14 @@ test("revisions", "saveRevision copies the stored text byte for byte", async ({ 
       `${sample.name}: a snapshot does not change the note`,
     );
   }
+});
+
+test("revisions", "a revision can be taken before an AI change", async ({ backend }) => {
+  if (!backend.capabilities.revisions) return;
+  const { id } = await createNote(backend);
+  const r = await backend.saveRevision(id, { reason: "before-ai" });
+  same(r.revision.reason, "before-ai", "before-ai reason");
+  same((await backend.listRevisions(id)).revisions[0]?.reason, "before-ai", "listed reason");
 });
 
 test("revisions", "an unchanged text makes no new revision", async ({ backend }) => {
@@ -2042,6 +2111,110 @@ test("revisions", "revisions survive reopening", async (ctx) => {
   sameText((await again.readRevision(id, r.revision.id)).text, text, "text after reopen");
   const next = await again.saveRevision(id);
   check(next.revision.id !== r.revision.id, "a new revision after reopen gets a new id");
+});
+
+/** Revision authors in a fixed key order (backends may order object keys differently). */
+function authorsOf(info: RevisionInfo | null | undefined): unknown {
+  const list = info?.authors;
+  return list === undefined
+    ? "absent"
+    : list.map((a) => ({ kind: a.kind, deviceId: a.deviceId, name: a.name }));
+}
+
+const AUTHORS: readonly RevisionAuthor[] = [
+  { kind: "device", deviceId: "01JFD3Q8ZK7W2N5V9XGMRT4B6C", name: "김민지" },
+  { kind: "external", deviceId: null, name: "" },
+  { kind: "server", deviceId: "srv-1", name: "Team server 🛰" },
+];
+
+test("revisions", "revision authors are kept as given; none given means absent", async (ctx) => {
+  const { backend } = ctx;
+  if (!backend.capabilities.revisions) return;
+  const { id, summary } = await createNote(backend, "0\n");
+  const plain = await backend.saveRevision(id);
+  same(authorsOf(plain.revision), "absent", "no authors given");
+  let rev = (await backend.write(id, noteText(id, "1\n"), { expectedRev: summary.rev })).rev;
+  const empty = await backend.saveRevision(id, { authors: [] });
+  same(authorsOf(empty.revision), "absent", "an empty list records nothing");
+  rev = (await backend.write(id, noteText(id, "2\n"), { expectedRev: rev })).rev;
+  const r = await backend.saveRevision(id, { reason: "manual", authors: AUTHORS });
+  sameJson(authorsOf(r.revision), AUTHORS, "authors of the new revision");
+  sameJson(authorsOf(await backend.readRevision(id, r.revision.id)), AUTHORS, "readRevision");
+  const listed = (await backend.listRevisions(id)).revisions;
+  sameJson(
+    listed.map((x) => authorsOf(x)),
+    [AUTHORS, "absent", "absent"],
+    "listRevisions",
+  );
+  // Nothing new to save: the newest revision is returned unchanged.
+  const again = await backend.saveRevision(id, { authors: [AUTHORS[2]!] });
+  same(again.created, false, "unchanged text");
+  sameJson(authorsOf(again.revision), AUTHORS, "an existing revision keeps its authors");
+
+  // A restore records the authors on both revisions it creates.
+  rev = (await backend.write(id, noteText(id, "3\n"), { expectedRev: rev })).rev;
+  const by = [AUTHORS[0]!];
+  const res = await backend.restoreRevision(id, plain.revision.id, {
+    expectedRev: rev,
+    authors: by,
+  });
+  sameJson(authorsOf(res.before), by, "before-restore authors");
+  sameJson(authorsOf(res.restored), by, "restore authors");
+
+  const reopened = await ctx.reopen(backend);
+  if (reopened) {
+    sameJson(
+      (await reopened.listRevisions(id)).revisions.map((x) => authorsOf(x)),
+      [by, by, AUTHORS, "absent", "absent"],
+      "authors after reopen",
+    );
+  }
+});
+
+test("revisions", "invalid revision authors are rejected before anything is saved", async (ctx) => {
+  const { backend } = ctx;
+  if (!backend.capabilities.revisions) return;
+  const { id, summary } = await createNote(backend, "0\n");
+  const r1 = await backend.saveRevision(id);
+  const rev = (await backend.write(id, noteText(id, "1\n"), { expectedRev: summary.rev })).rev;
+  const device = { kind: "device", deviceId: "d", name: "n" };
+  const bad: unknown[] = [
+    "me",
+    {},
+    [null],
+    [{ ...device, kind: "robot" }],
+    [{ ...device, deviceId: "" }],
+    [{ ...device, deviceId: 5 }],
+    [{ ...device, deviceId: "d".repeat(129) }],
+    [{ ...device, name: null }],
+    [{ ...device, name: "가".repeat(86) }],
+    [{ kind: "device", deviceId: "d" }],
+    [{ ...device, extra: 1 }],
+    Array.from({ length: 65 }, () => device),
+  ];
+  for (const authors of bad) {
+    await rejects(
+      backend.saveRevision(id, { authors } as never),
+      "invalid-input",
+      `saveRevision with authors ${show(JSON.stringify(authors))}`,
+    );
+  }
+  await rejects(
+    backend.restoreRevision(id, r1.revision.id, { expectedRev: rev, authors: bad[3] } as never),
+    "invalid-input",
+    "restoreRevision with bad authors",
+  );
+  same((await backend.read(id)).rev, rev, "a rejected restore changes nothing");
+  same((await backend.listRevisions(id)).revisions.length, 1, "a rejected call saves nothing");
+  // The limits themselves are accepted.
+  const edge = await backend.saveRevision(id, {
+    authors: Array.from({ length: 64 }, (_, i) => ({
+      kind: "device" as const,
+      deviceId: "d".repeat(127) + String(i % 10),
+      name: "가".repeat(85),
+    })),
+  });
+  same(edge.revision.authors?.length, 64, "64 authors at the size limits");
 });
 
 // ---------------------------------------------------------------------------

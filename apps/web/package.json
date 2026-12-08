@@ -1,11 +1,11 @@
 {
   "name": "@postapad/web",
-  "version": "0.117.0",
+  "version": "0.118.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
     "build": "vite build",
     "build:demo": "node scripts/build-demo.mjs",
     "test:e2e": "playwright test",

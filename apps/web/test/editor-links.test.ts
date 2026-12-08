@@ -1,6 +1,6 @@
 // Note links in the editor: the pure edits that write them, the chips that draw them (decorations only: the text is
 // never changed), the `[[` autocomplete state (opens on typing, frozen while an IME composes), candidate ranking and
-// the Ctrl/Cmd+Shift+K chord.
+// the link chord (Alt+K, Cmd+Shift+K on a Mac).
 import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { ensureSyntaxTree } from "@codemirror/language";
@@ -18,7 +18,7 @@ import {
   quoteNoteBody,
 } from "../src/editor/links/link-edit";
 import { textOffset } from "../src/editor/links/link-chips";
-import { isLinkChord } from "../src/editor/keys";
+import { isLinkChord, linkShortcut } from "../src/editor/keys";
 
 const ID = "01JFD3Q8ZK7W2N5V9XGMRT4B6C";
 const choice = { id: ID, label: "Shopping ideas", title: "Shopping ideas" };
@@ -245,11 +245,26 @@ describe("[[ autocomplete state", () => {
 });
 
 describe("link chord", () => {
-  it("is Ctrl+Shift+K (Cmd on a Mac), by physical key, composing or not", () => {
-    expect(isLinkChord(key({}), false)).toBe(true);
-    expect(isLinkChord(key({ key: "Process", isComposing: true, keyCode: 229 }), false)).toBe(true);
+  it("is Alt+K on Windows/Linux and Cmd+Shift+K on a Mac, by physical key, composing or not", () => {
+    expect(linkShortcut(false)).toBe("Alt+K");
+    expect(linkShortcut(true)).toBe("Mod+Shift+K");
+    const altK = { key: "k", shiftKey: false, ctrlKey: false, altKey: true };
+    expect(isLinkChord(key(altK), false)).toBe(true);
+    expect(
+      isLinkChord(key({ ...altK, key: "Process", isComposing: true, keyCode: 229 }), false),
+    ).toBe(true);
+    expect(isLinkChord(key(altK), false, true)).toBe(true); // Firefox too
+    expect(isLinkChord(key(altK), true)).toBe(false); // Option+K types a character on a Mac
     expect(isLinkChord(key({ ctrlKey: false, metaKey: true }), true)).toBe(true);
     expect(isLinkChord(key({ ctrlKey: false, metaKey: true }), false)).toBe(false);
+    expect(isLinkChord(key({ ctrlKey: false, metaKey: true, altKey: true }), true)).toBe(false); // Firefox console
+    expect(isLinkChord(key({ ...altK, ctrlKey: true }), false)).toBe(false); // AltGr
+    expect(isLinkChord(key({ ...altK, code: "KeyJ" }), false)).toBe(false);
+  });
+  it("keeps Ctrl+Shift+K where the browser leaves it to the page (not Firefox, which opens its console)", () => {
+    expect(isLinkChord(key({}), false)).toBe(true);
+    expect(isLinkChord(key({ key: "Process", isComposing: true, keyCode: 229 }), false)).toBe(true);
+    expect(isLinkChord(key({}), false, true)).toBe(false);
     expect(isLinkChord(key({ shiftKey: false }), false)).toBe(false); // Ctrl+K is the palette
     expect(isLinkChord(key({ altKey: true }), false)).toBe(false);
     expect(isLinkChord(key({ code: "KeyJ" }), false)).toBe(false);

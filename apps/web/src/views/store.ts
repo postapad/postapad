@@ -24,21 +24,13 @@ import {
   subscribeBacklinksPanel,
 } from "../panels/backlinks/store";
 
-export type ViewKind =
-  | "dashboard"
-  | "labels"
-  | "checkboxes"
-  | "graph"
-  | "split"
-  | "attachments"
-  | "calendar"
-  | "due"
-  | "recent"
-  | "links";
+import { getView } from "./registry";
+
+/** The id of a registered view (see registry.ts). */
+export type ViewKind = string;
 
 /** The views that read labels, checkboxes and dates from every note. */
-const usesRollup = (k: ViewKind | null): boolean =>
-  k === "labels" || k === "checkboxes" || k === "calendar" || k === "due";
+const usesRollup = (k: ViewKind | null): boolean => k !== null && getView(k)?.rollup === true;
 
 let open: ViewKind | null = null;
 const viewListeners = new Set<() => void>();
@@ -60,7 +52,7 @@ export function openView(kind: ViewKind | null, opts: { expanded?: boolean } = {
     setOutlineVisible(false);
     setBacklinksVisible(false);
   }
-  if (usesRollup(kind)) startRollup();
+  if (usesRollup(kind) || holds > 0) startRollup();
   else stopRollup();
   viewListeners.forEach((fn) => fn());
 }
@@ -159,7 +151,22 @@ let snapshot: { notes: ScannedNote[]; pending: boolean; failed: number } = {
 
 /** Waits before the next read attempt of a note that failed for a reason other than "gone". */
 export const scanRetry = { delays: [400, 1000, 2500, 6000, 12000] as number[], recheckMs: 20000 };
-const isOpen = (): boolean => open !== null;
+/** Other users of the index (reminders) that keep it running while no view is open. */
+let holds = 0;
+const isOpen = (): boolean => open !== null || holds > 0;
+
+/** Keeps the note index built and current until the returned function is called. */
+export function holdRollup(): () => void {
+  holds++;
+  startRollup();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holds--;
+    if (holds === 0 && !usesRollup(open)) stopRollup();
+  };
+}
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export const getRollup = () => snapshot;
@@ -232,10 +239,10 @@ async function scanOne(id: string, key: string, names: string[]): Promise<void> 
 
 let failedTimer: ReturnType<typeof setTimeout> | null = null;
 function armFailedRetry(): void {
-  if (failedTimer !== null || failedIds.size === 0 || !open) return;
+  if (failedTimer !== null || failedIds.size === 0 || !isOpen()) return;
   failedTimer = setTimeout(() => {
     failedTimer = null;
-    if (open && usesRollup(open)) sync();
+    if (isOpen()) sync();
   }, scanRetry.recheckMs);
 }
 
@@ -253,7 +260,7 @@ function sync(): void {
       // The note may have changed while reading; one more pass picks that up.
       const cur = allEntries().find((x) => x.id === e.id);
       const c2 = cache.get(e.id);
-      if (cur && c2 && c2.rev !== cur.rev && open) sync();
+      if (cur && c2 && c2.rev !== cur.rev && isOpen()) sync();
     });
   }
   for (const id of [...cache.keys()]) if (!live.has(id)) cache.delete(id);

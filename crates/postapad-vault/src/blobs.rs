@@ -328,6 +328,21 @@ pub(crate) fn list_blobs(
     Ok(out)
 }
 
+pub(crate) fn list_all_blobs(
+    v: &mut FolderVault,
+    include_trashed: bool,
+) -> VResult<Vec<(String, BlobInfo)>> {
+    let mut ids: Vec<String> = v.notes.keys().cloned().collect();
+    ids.sort();
+    let mut out = Vec::new();
+    for id in ids {
+        for info in list_blobs(v, &id, include_trashed)? {
+            out.push((id.clone(), info));
+        }
+    }
+    Ok(out)
+}
+
 /// A trashed duplicate of a name that is also in use is hidden behind the in-use file.
 fn files_in_use(listed: &[BlobInfo], name: &str) -> bool {
     listed.iter().any(|b| b.name == name)
@@ -342,7 +357,7 @@ pub(crate) fn set_trashed(
 ) -> VResult<BlobInfo> {
     v.writable()?;
     validate_file_name(name)?;
-    let id = note_id(v, ev, note, true)?;
+    let id = note_id(v, ev, note, false)?;
     let files = files_of(v, &id)?;
     let found = exact(&files, name).ok_or_else(not_found)?;
     let mut meta = load_meta(v, &id)?;

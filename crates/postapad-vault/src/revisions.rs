@@ -3,7 +3,8 @@
 //! `.postapad/revisions/<ID>/index.json` = `{"v":1,"next":<seq>,"revisions":[...],"pruned":[...]}`
 //! (revisions newest first, at most 50 pruning records) and one `<seq>.md` per revision holding the
 //! exact bytes of the stored note. A revision's id is its decimal sequence number and is never
-//! reused. Files are removed only after the index without them is on disk.
+//! reused. Files are removed only after the index without them is on disk. An entry's `authors`
+//! is optional (absent = unknown); an entry without it, or with a malformed one, still reads.
 
 use std::collections::HashSet;
 use std::fs;
@@ -13,9 +14,9 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::api::{
-    ErrorCode, Events, PruneRecord, RestoreRevisionResult, RetentionPolicy, Rev, RevisionChange,
-    RevisionHistory, RevisionInfo, RevisionRecord, SaveReason, SaveRevisionResult, VResult, Vault,
-    VaultError, WireEvent,
+    ErrorCode, Events, MAX_REVISION_AUTHORS, PruneRecord, RestoreRevisionResult, RetentionPolicy,
+    Rev, RevisionAuthor, RevisionChange, RevisionHistory, RevisionInfo, RevisionRecord, SaveReason,
+    SaveRevisionResult, VResult, Vault, VaultError, WireEvent,
 };
 use crate::confine::{ensure_dir_chain, map_io, safe_path};
 use crate::folder::{FolderVault, list_dir, normalize_id, summary_of};
@@ -132,7 +133,19 @@ fn parse_info(v: &Value, note_id: &str) -> Option<RevisionInfo> {
             .get("restoredFrom")
             .and_then(Value::as_str)
             .map(str::to_string),
+        authors: parse_authors(v.get("authors")),
     })
+}
+
+/// Stored authors, leniently: entries that are not valid authors are skipped (never an error).
+fn parse_authors(v: Option<&Value>) -> Vec<RevisionAuthor> {
+    let Some(Value::Array(list)) = v else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(RevisionAuthor::from_json)
+        .take(MAX_REVISION_AUTHORS)
+        .collect()
 }
 
 fn dir_of(v: &FolderVault, id: &str) -> VResult<PathBuf> {
@@ -252,6 +265,7 @@ fn add(
     reason: &str,
     restored_from: Option<&str>,
     note_rev: &Rev,
+    authors: &[RevisionAuthor],
 ) -> VResult<RevisionInfo> {
     if idx.newer {
         return Err(VaultError::new(
@@ -278,6 +292,7 @@ fn add(
         size: bytes.len() as u64,
         reason: reason.to_string(),
         restored_from: restored_from.map(str::to_string),
+        authors: authors.to_vec(),
     };
     idx.revisions.insert(0, info.clone());
     Ok(info)
@@ -358,6 +373,18 @@ fn check_revision_id(rev: &str) -> VResult<()> {
     }
 }
 
+/// Authors as a caller gave them: within the limits of `revisionAuthorsProblem`, else `invalid-input`.
+fn check_authors(authors: &[RevisionAuthor]) -> VResult<()> {
+    if authors.len() > MAX_REVISION_AUTHORS || !authors.iter().all(RevisionAuthor::is_valid) {
+        Err(VaultError::new(
+            ErrorCode::InvalidInput,
+            "Not valid revision authors.",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 fn no_revision() -> VaultError {
     VaultError::new(ErrorCode::NotFound, "No such revision.")
 }
@@ -425,7 +452,9 @@ pub(crate) fn save_revision(
     note: &str,
     reason: SaveReason,
     retention: Option<&RetentionPolicy>,
+    authors: &[RevisionAuthor],
 ) -> VResult<SaveRevisionResult> {
+    check_authors(authors)?;
     let (id, e) = live_note(v, ev, note)?;
     if e.trashed_at.is_some() {
         return Err(trashed_note());
@@ -445,8 +474,9 @@ pub(crate) fn save_revision(
     let reason = match reason {
         SaveReason::Auto => "auto",
         SaveReason::Manual => "manual",
+        SaveReason::BeforeAi => "before-ai",
     };
-    let info = add(v, &id, &mut idx, &bytes, reason, None, &e.rev)?;
+    let info = add(v, &id, &mut idx, &bytes, reason, None, &e.rev, authors)?;
     let removed = prune(&mut idx, retention, &[info.id.as_str()]);
     save_index(v, &id, &mut idx)?;
     remove_files(v, &id, &removed);
@@ -466,8 +496,10 @@ pub(crate) fn restore_revision(
     revision: &str,
     expected: &Rev,
     retention: Option<&RetentionPolicy>,
+    authors: &[RevisionAuthor],
 ) -> VResult<RestoreRevisionResult> {
     check_revision_id(revision)?;
+    check_authors(authors)?;
     let (id, e) = live_note(v, ev, note)?;
     FolderVault::check_expected(&e, Some(expected))?;
     if e.trashed_at.is_some() {
@@ -514,7 +546,16 @@ pub(crate) fn restore_revision(
     let before = if let Some(k) = kept {
         k
     } else {
-        let info = add(v, &id, &mut idx, &current, "before-restore", None, &e.rev)?;
+        let info = add(
+            v,
+            &id,
+            &mut idx,
+            &current,
+            "before-restore",
+            None,
+            &e.rev,
+            authors,
+        )?;
         save_index(v, &id, &mut idx)?;
         emit_saved(ev, &id, &info);
         info
@@ -532,6 +573,7 @@ pub(crate) fn restore_revision(
         "restore",
         Some(&source),
         &summary.rev,
+        authors,
     )?;
     let removed = prune(
         &mut idx,

@@ -40,6 +40,9 @@ interface LockState {
   queue: Waiter[];
 }
 
+const abortError = (): DOMException =>
+  new DOMException("The lock request was aborted", "AbortError");
+
 /** An in-page `LockManager`: exclusive and shared locks, `ifAvailable`, a queue in request order. */
 export class MemoryLocks {
   private readonly locks = new Map<string, LockState>();
@@ -63,6 +66,13 @@ export class MemoryLocks {
     const callback = typeof a === "function" ? a : b!;
     const mode: LockMode = options.mode ?? "exclusive";
     const s = this.state(name);
+    // Taking a lock from its holder cannot happen in a page that has no other window: say so, never queue forever.
+    if (options.steal)
+      return Promise.reject(
+        new DOMException("Stealing a lock is not supported", "NotSupportedError"),
+      );
+    const { signal } = options;
+    if (signal?.aborted) return Promise.reject(abortError());
     return new Promise((resolve, reject) => {
       const grant = (): void => {
         s.holders += 1;
@@ -94,7 +104,22 @@ export class MemoryLocks {
       if (this.free(s, mode)) grant();
       else if (options.ifAvailable) {
         Promise.resolve(callback(null)).then(resolve, reject);
-      } else s.queue.push({ mode, run: grant });
+      } else {
+        const waiter: Waiter = {
+          mode,
+          run: () => {
+            signal?.removeEventListener("abort", onAbort);
+            grant();
+          },
+        };
+        const onAbort = (): void => {
+          s.queue.splice(s.queue.indexOf(waiter), 1);
+          reject(abortError());
+          this.next(s);
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+        s.queue.push(waiter);
+      }
     });
   }
 

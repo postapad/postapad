@@ -2,6 +2,7 @@
 // pointer moves, the way back from an opened note, desktop only.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { dragTo } from "./drag";
 
 type Hook = {
   createInGroup(group: string, title: string): Promise<string>;
@@ -160,18 +161,15 @@ test("a pinned note can be on the board too; pinned notes lead the list and unpi
   await expect(page.getByTestId("board-card")).toHaveCount(0);
 });
 
-test("a note is put on the board by dragging it from the sidebar", async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
+test("a note is put on the board by dragging it from the sidebar", async ({ page }) => {
   await seed(page, []);
   await openBoard(page);
   await expect(page.getByTestId("board-card")).toHaveCount(0);
-  await page
-    .getByTestId("note-row")
-    .filter({ hasText: "Gamma" })
-    .dragTo(page.getByTestId("board-canvas"), { targetPosition: { x: 300, y: 200 } });
+  await dragTo(
+    page.getByTestId("note-row").filter({ hasText: "Gamma" }),
+    page.getByTestId("board-plane"),
+    { x: 300, y: 200 },
+  );
   await expect(card(page, "Gamma")).toBeVisible();
 });
 

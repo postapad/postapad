@@ -1,5 +1,9 @@
 // The one Markdown parser of the editor: CommonMark + GitHub Flavored Markdown (tables, task lists,
 // strikethrough, autolinks), as the note format specifies. DOM-free.
-import { GFM, parser } from "@lezer/markdown";
+// Tables and strikethrough use the format's own rules (markdown-table.ts, markdown-strike.ts) instead of the stock
+// GFM extensions.
+import { Autolink, TaskList, parser } from "@lezer/markdown";
+import { GfmTable } from "./markdown-table";
+import { GfmStrikethrough } from "./markdown-strike";
 
-export const markdownParser = parser.configure(GFM);
+export const markdownParser = parser.configure([GfmTable, TaskList, GfmStrikethrough, Autolink]);

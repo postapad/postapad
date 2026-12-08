@@ -655,6 +655,10 @@
               "at": {
                 "description": "toggleCheckbox: the stamp time when it checks (FORMAT.md 6.4).",
                 "$ref": "#/$defs/dateTime"
+              },
+              "doneAt": {
+                "description": "toggleCheckbox: when the task was done, the base of a `when done` rule (FORMAT.md 6.8); absent: `at`.",
+                "$ref": "#/$defs/dateTime"
               }
             }
           }

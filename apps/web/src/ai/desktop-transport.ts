@@ -198,7 +198,8 @@ export function createDesktopTransport(
     const isAborted = (): boolean => signal.aborted;
     if (isAborted()) throw new AiError("aborted", "Cancelled.");
     const base = getBase(req.providerId);
-    if (base === null) throw new AiError("config", "The provider has no endpoint.");
+    if (base === null)
+      throw new AiError("config", t("ai.error.noEndpoint", "The provider has no endpoint."));
     const ep = checkEndpoint(base, "desktop");
     if (configured.get(req.providerId) !== base) {
       await whenDesktopAiDeclared();
@@ -207,7 +208,10 @@ export function createDesktopTransport(
       } catch (err) {
         throw String(err).includes("not-admitted")
           ? new AiError("config", openerGone ? openerGoneHint() : reloadHint())
-          : new AiError("config", "The endpoint is not allowed on this computer.");
+          : new AiError(
+              "config",
+              t("ai.error.endpointNotAllowed", "The endpoint is not allowed on this computer."),
+            );
       }
       configured.set(req.providerId, base);
     }

@@ -17,6 +17,7 @@ import {
   type AiDialog as DialogState,
 } from "./state";
 import { FREE_PROMPT_SKILL, startAiJob, type Target } from "./start";
+import { usableWebMode } from "../web-mode";
 
 function useDialog(): DialogState | null {
   const [, set] = useState(0);
@@ -115,6 +116,10 @@ function Form({ dialog }: { dialog: Exclude<DialogState, { kind: "web-ask" }> })
   const [prompt, setPrompt] = useState("");
   const noteId = getNotesState().selectedId;
   const [withNote, setWithNote] = useState(noteId !== null);
+  // Web search is chosen again for every run (off each time the dialog opens).
+  const [useWeb, setUseWeb] = useState(false);
+  const kind = providers.find((p) => p.id === providerId)?.kind;
+  const webMode = dialog.kind === "prompt" && kind ? usableWebMode(ai, kind) : null;
   const composing = useRef(false);
   const first = useRef<HTMLTextAreaElement | HTMLSelectElement>(null);
   useEffect(() => first.current?.focus(), []);
@@ -137,6 +142,7 @@ function Form({ dialog }: { dialog: Exclude<DialogState, { kind: "web-ask" }> })
       context: { noteId: withNote ? noteId : null, text },
       providerId: target.providerId,
       model: target.model,
+      ...(useWeb && webMode !== null ? { web: true } : {}),
     });
   };
 
@@ -222,6 +228,42 @@ function Form({ dialog }: { dialog: Exclude<DialogState, { kind: "web-ask" }> })
           onInput={(e) => setModel(e.currentTarget.value)}
         />
       </label>
+      {dialog.kind === "prompt" && ai.web.enabled && (
+        <>
+          <label class="ai-check">
+            <input
+              type="checkbox"
+              data-testid="ai-ask-web"
+              checked={useWeb && webMode !== null}
+              disabled={webMode === null}
+              onChange={(e) => setUseWeb(e.currentTarget.checked)}
+            />
+            <span>{t("ai.ask.web", "Use the web for this task")}</span>
+          </label>
+          {webMode === null ? (
+            <p class="ai-hint" data-testid="ai-ask-web-no">
+              {t(
+                "ai.chat.webNo",
+                "Not available for this provider: set a search server in the AI settings.",
+              )}
+            </p>
+          ) : (
+            useWeb && (
+              <p class="ai-disclosure" data-testid="ai-ask-web-note">
+                {webMode === "native"
+                  ? t(
+                      "ai.chat.webNative",
+                      "The provider searches the web on its own side; you will see the searches after the answer.",
+                    )
+                  : t(
+                      "ai.chat.webEndpoint",
+                      "Search words are sent to your search server, one search at a time.",
+                    )}
+              </p>
+            )
+          )}
+        </>
+      )}
       <p class="ai-disclosure">
         {t("ai.disclosure", "Only the content you choose is sent to the provider you set up.")}
       </p>

@@ -21,6 +21,19 @@ describe("skill files", () => {
     expect(text.startsWith("---\npostapad-skill: 1\nid: restyle\n")).toBe(true);
     expect(parseSkillFile(text)).toEqual({ ok: true, skill, warnings: [] });
   });
+  it("writes `web: true` only when the skill may search the web, and reads it back", () => {
+    expect(serializeSkillFile(skill)).not.toContain("web:");
+    const text = serializeSkillFile({ ...skill, web: true });
+    expect(text).toContain("explore: false\nweb: true\n---");
+    expect(text.startsWith("---\npostapad-skill: 1\n")).toBe(true);
+    expect(parseSkillFile(text)).toEqual({
+      ok: true,
+      skill: { ...skill, web: true },
+      warnings: [],
+    });
+    const off = parseSkillFile(text.replace("web: true", "web: false"));
+    expect(off.ok && off.skill.web).toBe(undefined);
+  });
   it("reads CRLF files and warns about unknown keys", () => {
     const text = serializeSkillFile({ ...skill, explore: true }).replace(
       "explore: true\n",

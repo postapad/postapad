@@ -8,7 +8,8 @@ use super::syntax::{
 };
 use super::{
     Embed, EmbedInside, LinkScan, NoteEmbed, NoteLink, NoteLinkParts, QuoteBlock, UrlLink,
-    UrlLinkKind, blocks::top_level_blocks,
+    UrlLinkKind,
+    blocks::{embed_block_lines, top_level_blocks},
 };
 use crate::content::scan::{LineKind, ScannedLine, scan_body};
 use crate::format::lines::is_whitespace;
@@ -446,10 +447,12 @@ fn quote_of(lines: &[ScannedLine], link: &NoteLink, index: usize) -> Option<Quot
 }
 
 /// True when the embed at body bytes `from..to` is alone on a paragraph line (FORMAT.md 6.5):
-/// only spaces and tabs before it, only whitespace after it.
-fn is_block_embed(lines: &[ScannedLine], from: usize, to: usize) -> bool {
-    let line = &lines[line_at(lines, from)];
-    if line.kind != LineKind::Text {
+/// only spaces and tabs before it, only whitespace after it. `ok` comes from `embed_block_lines`:
+/// a lazy continuation line or a setext heading line is not one.
+fn is_block_embed(lines: &[ScannedLine], ok: &[bool], from: usize, to: usize) -> bool {
+    let n = line_at(lines, from);
+    let line = &lines[n];
+    if line.kind != LineKind::Text || !ok[n] {
         return false;
     }
     let (Some(a), Some(b)) = (from.checked_sub(line.start), to.checked_sub(line.start)) else {
@@ -498,6 +501,7 @@ pub fn find_links(body: &str) -> LinkScan {
     let mut embeds: Vec<Embed> = Vec::new();
     let mut note_embeds: Vec<NoteEmbed> = Vec::new();
     let mut top: Option<Vec<bool>> = None;
+    let mut embed_ok: Option<Vec<bool>> = None;
     for run in &runs {
         let RunScan {
             notes: rn,
@@ -508,11 +512,12 @@ pub fn find_links(body: &str) -> LinkScan {
         let at = |k: usize| run.offsets[k];
         for e in re {
             let (from, to) = (at(e.from), at(e.to - 1) + 1);
+            let ok = embed_ok.get_or_insert_with(|| embed_block_lines(&lines));
             embeds.push(Embed {
                 from,
                 to,
                 name: e.name,
-                block: is_block_embed(&lines, from, to),
+                block: is_block_embed(&lines, ok, from, to),
             });
         }
         for e in rne {

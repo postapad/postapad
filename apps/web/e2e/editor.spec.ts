@@ -232,3 +232,76 @@ test("real IME composition (Chromium): no lost or doubled Hangul, bold waits for
   // Committed first ("회" kept exactly once), then the command runs at the caret after it: an empty bold pair.
   await expect.poll(() => value(page)).toBe("**굵게** 다음 한글회****");
 });
+
+test("select all, then typing over several lines leaves exactly the typed text", async ({
+  page,
+}) => {
+  await content(page).click();
+  await type(page, "abc");
+  await page.keyboard.press("Enter");
+  await type(page, "def");
+  expect(await value(page)).toBe("abc\ndef");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("x");
+  await expect.poll(() => value(page)).toBe("x");
+  await type(page, "yz"); // the caret is after the typed text
+  expect(await value(page)).toBe("xyz");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => value(page)).toBe("abc\ndef");
+});
+
+test("real IME (Chromium): a format chord pressed mid-syllable runs after the commit, Hangul kept once", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "IME events are driven through the Chromium DevTools protocol",
+  );
+  const cdp = await page.context().newCDPSession(page);
+  await content(page).click();
+  await type(page, "abc ");
+  await cdp.send("Input.imeSetComposition", { text: "하", selectionStart: 1, selectionEnd: 1 });
+  await cdp.send("Input.imeSetComposition", { text: "한", selectionStart: 1, selectionEnd: 1 });
+  await page.keyboard.press("ControlOrMeta+b");
+  // Committed (by the IME, or the blur/focus fallback) and then bold at the caret after it: never dropped.
+  await expect.poll(() => value(page)).toBe("abc 한****");
+});
+
+test("the first click into the unfocused Formatted view places the caret where it was pressed", async ({
+  page,
+}) => {
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { __postapadEditor: Hook }).__postapadEditor.getMode(),
+    ),
+  ).toBe("formatted");
+  await setValue(page, "Intro line\n\n## Sub heading\n\nSome **bold** text\n\ntail");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const selection = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as { __postapadEditor: { getSelection(): { from: number; to: number } } }
+      ).__postapadEditor.getSelection(),
+    );
+  for (const target of ["Sub heading", "Some"]) {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const box = (await content(page).locator(".cm-line", { hasText: target }).boundingBox())!;
+    // A real click moves the pointer a little while the button is down; the focus change in between reveals the
+    // line's markers, which must not turn the click into a selection or move it elsewhere. The pointer moves
+    // vertically only: a sideways move could cross the middle of a glyph and select it in any layout.
+    await page.mouse.move(box.x + 30, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 30, box.y + box.height / 2 + 2, { steps: 3 });
+    await page.mouse.up();
+    await expect(content(page)).toBeFocused();
+    const first = await selection();
+    expect(first.from).toBe(first.to);
+    // The same spot clicked again in the now focused editor gives the same line.
+    await page.mouse.click(box.x + 30, box.y + box.height / 2);
+    const text = await value(page);
+    const lineOf = (p: number) => text.slice(0, p).split("\n").length;
+    expect(lineOf(first.from)).toBe(lineOf((await selection()).from));
+    expect(text.split("\n")[lineOf(first.from) - 1]).toContain(target);
+  }
+});

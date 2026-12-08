@@ -1,5 +1,6 @@
 // Groups show their notes: expand, double-click to list one group, and take a note out of its group.
 import { expect, test } from "./fixtures";
+import { dragTo } from "./drag";
 
 declare global {
   interface Window {
@@ -77,16 +78,14 @@ test("remove a note from its group with the context menu", async ({ page }) => {
   await expect(page.getByTestId("group-note")).toHaveCount(0);
 });
 
-// Playwright's WebKit does not run the native drag-and-drop sequence, so this one is Chromium only.
-test("drag a note onto the No group row", async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
+test("drag a note onto the No group row", async ({ page }) => {
   await seed(page);
   const beta = page.locator('[data-path="beta"]');
   await expect(beta.getByTestId("group-count")).toHaveText("1");
   await expect(page.getByTestId("group-root-drop")).toContainText("1");
-  await page
-    .getByTestId("note-row")
-    .filter({ hasText: "Three" })
-    .dragTo(page.getByTestId("group-root-drop"));
+  await dragTo(
+    page.getByTestId("note-row").filter({ hasText: "Three" }),
+    page.getByTestId("group-root-drop"),
+  );
   await expect(beta.getByTestId("group-count")).toHaveText("0");
 });

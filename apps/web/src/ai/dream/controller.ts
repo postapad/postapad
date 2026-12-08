@@ -7,8 +7,8 @@ import {
   inputRoom,
   isDreamLocked,
   modelParamsFor,
+  noteBody,
   parseNote,
-  resolveWebMode,
   roomChars,
   updateMetadata,
   type AiProviderConfig,
@@ -16,6 +16,7 @@ import {
   type DreamNote,
   type DreamPromptStyle,
   type DreamRunReport,
+  type DreamSpan,
   type NoteRecord,
 } from "@postapad/core";
 import { getLang, t } from "../../i18n";
@@ -24,17 +25,18 @@ import {
   flushPending,
   getBackend,
   getEntry,
+  getText,
   moveNote,
+  openNote,
   refreshNote,
   restoreNote,
   saveText,
   trashNote,
 } from "../../notes/store";
 import { getLabelDefs } from "../../labels/store";
-import { getPlatform } from "../../platform";
 import { names } from "../../profiles/active";
 import { showToast } from "../../shell/toast";
-import { isAgyEnabled } from "../agy-state";
+import { usableWebMode } from "../web-mode";
 import { aiSettings } from "../gate";
 import { getAiRuntime } from "../panel/host";
 import { contextFor, resolveTarget } from "../panel/start";
@@ -48,11 +50,11 @@ import {
   type DreamRunOptions,
 } from "./run";
 import { createIdbDreamStore, openDreamDb, type DreamRecord, type DreamStore } from "./store";
+import type { DreamActions, DreamCardNotice, DreamPhase, DreamView } from "./protocol";
+import { requestReveal } from "../../editor/reveal";
+import { bodyToView } from "../chat/host";
 
-export type DreamPhase = "idle" | "preparing" | "preview" | "running" | "done";
-
-/** What a card says after a failed accept or undo (the card stays). */
-export type DreamCardNotice = "stale" | "gone" | "failed" | "changed";
+export type { DreamCardNotice, DreamPhase } from "./protocol";
 
 export interface DreamViewState {
   phase: DreamPhase;
@@ -68,6 +70,8 @@ export interface DreamViewState {
   records: DreamRecord[];
   notices: Record<string, DreamCardNotice>;
   busy: ReadonlySet<string>;
+  /** The saved ideas were read once (until then the tab does not say "no ideas"). */
+  loaded: boolean;
 }
 
 const initial = (): DreamViewState => ({
@@ -83,6 +87,7 @@ const initial = (): DreamViewState => ({
   records: [],
   notices: {},
   busy: new Set(),
+  loaded: false,
 });
 
 let state = initial();
@@ -96,6 +101,33 @@ const publish = (patch: Partial<DreamViewState>): void => {
 };
 
 export const getDreamState = (): DreamViewState => state;
+
+/** Follows every change of the state (the panel window's mirror); returns the unsubscribe. */
+export function subscribeDream(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+/** What the Ideas tab shows, as plain data (the same for the docked tab and the panel window's copy). */
+export function dreamView(st: DreamViewState = state): DreamView {
+  return {
+    phase: st.phase,
+    options: st.options,
+    preview: st.plan?.preview ?? null,
+    progress: st.progress ? { done: st.progress.done, total: st.progress.total } : null,
+    report: st.report,
+    error: st.error,
+    cancelled: st.cancelled,
+    target: st.target,
+    webAvailable: st.webAvailable,
+    records: st.records,
+    notices: st.notices,
+    busy: [...st.busy],
+    groups: groupList(),
+    labels: labelNames(),
+    loaded: st.loaded,
+  };
+}
 
 export function useDreamState(): DreamViewState {
   const [, set] = useState(0);
@@ -197,7 +229,7 @@ function acceptDeps(): DreamAcceptDeps {
     },
     read: readStored,
     saveRevision: async (id) =>
-      (await getBackend().saveRevision(id, { reason: "manual" })).revision.id,
+      (await getBackend().saveRevision(id, { reason: "before-ai" })).revision.id,
     write: (id, text, rev) => saveText(id, text, rev),
     trash: async (id) => {
       await trashNote(id);
@@ -249,7 +281,7 @@ async function resolveRun(useWeb: boolean): Promise<Resolved | { error: string }
     "",
     fallbackInputChars(provider),
   );
-  const web = useWeb ? resolveWebMode(ai, provider.kind, getPlatform().kind, isAgyEnabled()) : null;
+  const web = useWeb ? usableWebMode(ai, provider.kind) : null;
   const store = await dreamStore();
   return {
     name: provider.name,
@@ -289,18 +321,19 @@ function webAvailable(): boolean {
   const ai = aiSettings();
   const target = sampleTarget();
   const kind = ai.providers.find((p) => p.id === target?.providerId)?.kind;
-  return (
-    kind !== undefined && resolveWebMode(ai, kind, getPlatform().kind, isAgyEnabled()) !== null
-  );
+  return kind !== undefined && usableWebMode(ai, kind) !== null;
 }
 
 /** Loads the saved proposals and the target (call when the Ideas tab is shown). */
 export async function loadDream(): Promise<void> {
   publish({ target: sampleTarget(), webAvailable: webAvailable() });
   try {
-    publish({ records: await (await dreamStore()).list() });
+    publish({ records: await (await dreamStore()).list(), loaded: true });
   } catch {
-    publish({ error: t("ai.dream.loadFailed", "The saved ideas could not be read.") });
+    publish({
+      error: t("ai.dream.loadFailed", "The saved ideas could not be read."),
+      loaded: true,
+    });
   }
 }
 
@@ -462,6 +495,43 @@ export const notAgainDreamCard = (fp: string): Promise<void> =>
 
 /** Clears an accepted card from the list (its undo is no longer wanted). */
 export const dismissDreamCard = (fp: string): Promise<void> => withBusy(fp, () => drop(fp));
+
+/** Opens a note in this window with the quoted span selected. */
+export async function openDreamSpan(span: DreamSpan): Promise<void> {
+  const id = span.noteId.toUpperCase();
+  try {
+    const body = noteBody((await getText(id)).text);
+    requestReveal({
+      id,
+      line: 0,
+      range: { from: bodyToView(body, span.from), to: bodyToView(body, span.to) },
+    });
+  } catch {
+    // The note is gone: opening it below says so.
+  }
+  await openNote(id);
+}
+
+const CARD_ACTIONS = {
+  accept: acceptDreamCard,
+  undo: undoDreamCard,
+  reject: rejectDreamCard,
+  "not-again": notAgainDreamCard,
+  dismiss: dismissDreamCard,
+} as const;
+
+/** The tab's actions in the main window: the controller itself (the panel window's intents end here too). */
+export const dreamActions: DreamActions = {
+  start: () => void loadDream(),
+  setOptions: (options) => setDreamOptions(options),
+  prepare: () => void prepareDreamRun(),
+  run: () => void startDreamRun(),
+  cancelPreview: cancelDreamPreview,
+  stop: cancelDreamRun,
+  closeReport: closeDreamReport,
+  card: (call, fp) => void CARD_ACTIONS[call](fp),
+  open: (span) => void openDreamSpan(span),
+};
 
 export function resetDreamForTests(): void {
   state = initial();

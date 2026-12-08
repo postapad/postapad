@@ -34,6 +34,9 @@ test.beforeEach(async ({ page }) => {
   // The editor is bound to stored notes: open a fresh note to type into.
   await page.getByTestId("new-note").click();
   await expect(content(page)).toHaveAttribute("contenteditable", "true");
+  // The new note focuses the editor (caret at its end) on the turn after it turns editable: wait for that, so it
+  // cannot move a caret a test sets.
+  await expect(content(page)).toBeFocused();
 });
 
 test("Ctrl+Shift+1 inserts the first label, shown as a chip once the caret leaves it", async ({
@@ -162,10 +165,10 @@ const resolveBtn = (page: Page) => page.locator(".cm-label-resolve-btn");
 test("Ctrl+Shift+Enter resolves and reopens the label at the caret; one undo each", async ({
   page,
 }) => {
-  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급]한글 뒤\n";
+  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급] 한글 뒤\n";
   await setValue(page, text);
-  await select(page, text.indexOf("[긴급]") + 2);
   await content(page).focus();
+  await select(page, text.indexOf("[긴급]") + 2);
   await page.keyboard.press("Control+Shift+Enter");
   const resolved = text.replace("[긴급]", "~~[긴급]~~");
   expect(await value(page)).toBe(resolved);
@@ -182,8 +185,8 @@ test("the same chord flips the checkbox of a task line without a label under the
 }) => {
   const text = "---\nid: 01J0000000000000000000000\n---\n- [ ] 할 일 [긴급]\n";
   await setValue(page, text);
-  await select(page, text.indexOf("할 일"));
   await content(page).focus();
+  await select(page, text.indexOf("할 일"));
   await page.keyboard.press("Control+Shift+Enter");
   expect(await value(page)).toBe(text.replace("[ ]", "[x]"));
   await page.keyboard.press("Control+Shift+Enter");
@@ -195,10 +198,10 @@ test("the same chord flips the checkbox of a task line without a label under the
 test("a Resolve / Reopen button appears next to the label at the caret and toggles it", async ({
   page,
 }) => {
-  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급]한글 뒤\n";
+  const text = "---\nid: 01J0000000000000000000000\n---\n앞 [긴급] 한글 뒤\n";
   await setValue(page, text);
-  await select(page, text.indexOf("한글"));
   await content(page).focus();
+  await select(page, text.indexOf("한글"));
   await select(page, text.indexOf("[긴급]") + 2);
   await expect(resolveBtn(page)).toHaveText("Resolve");
   await resolveBtn(page).click();
@@ -236,7 +239,7 @@ test("the button is hidden and nothing is edited while composing; the commit run
   await expect.poll(() => value(page)).toBe(text.replace("[긴급]", "~~[긴급]~~"));
 });
 
-test("real IME composition (Chromium) right before a label: the chord commits the syllable, then resolves", async ({
+test("real IME composition (Chromium) right before a label: the chord commits the syllable once; the glued label stays open", async ({
   page,
   browserName,
 }) => {
@@ -252,10 +255,10 @@ test("real IME composition (Chromium) right before a label: the chord commits th
       selectionStart: step.length,
       selectionEnd: step.length,
     });
+  // `한~~[긴급]~~` would not be strikethrough (GFM flanking: a letter right before `~~`), so resolving leaves the
+  // text unchanged: the syllable is kept exactly once and the label stays open (docs/FORMAT.md 6.2).
   await page.keyboard.press("Control+Shift+Enter");
-  await expect
-    .poll(() => value(page))
-    .toBe("---\nid: 01J0000000000000000000000\n---\n한~~[긴급]~~\n");
+  await expect.poll(() => value(page)).toBe("---\nid: 01J0000000000000000000000\n---\n한[긴급]\n");
 });
 
 test("the button shows only with the caret inside a label, not at its edge; the chord still reaches the edge", async ({

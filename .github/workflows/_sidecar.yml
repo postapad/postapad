@@ -1,0 +1,40 @@
+name: Sidecar conformance
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Only the desktop jobs need the Electron binary; skip the download everywhere else.
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+jobs:
+  sidecar:
+    # The storage conformance suite against the real sidecar binary, built the way the installer ships it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: rust-sidecar
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      - name: Build the sidecar
+        run: |
+          cargo build --release --locked -p postapad-cli
+          test -x "$POSTAPAD_BIN"
+      - name: Conformance suite
+        run: node scripts/vitest.mjs run packages/sidecar-client/test/conformance.test.ts

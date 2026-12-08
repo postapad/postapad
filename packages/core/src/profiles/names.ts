@@ -58,6 +58,12 @@ export interface ProfileStoreNames {
   boardLayout: string;
   boardOpen: string;
   viewsHideResolved: string;
+  /** Device-local reminder state: when reminders were last checked and which were shown. */
+  remindersState: string;
+  /** Web Lock held by the one window that schedules reminders. */
+  remindersLock: string;
+  /** Notification tag of the reminders of this profile (a newer reminder replaces an older one of the same profile). */
+  remindersTag: string;
   viewsResolvedOrder: string;
   groupExpanded: string;
   windowKeyPrefix: string;
@@ -110,6 +116,9 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
     boardLayout: `${ls}board:layout`,
     boardOpen: `${ls}board:open`,
     viewsHideResolved: `${ls}views-hide-resolved`,
+    remindersState: `${ls}reminders`,
+    remindersLock: `${ls}reminders`,
+    remindersTag: isDefault ? "postapad-reminders" : `postapad-p-${id}-reminders`,
     viewsResolvedOrder: `${ls}views-resolved-order`,
     groupExpanded: `${ls}group-expanded`,
     windowKeyPrefix: `${ls}window:`,

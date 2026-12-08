@@ -200,9 +200,10 @@ export interface BacklinkIndex {
   /**
    * Links of the note with `key` whose state is not `ok`, in body order, with the matching keys.
    * Empty for an unknown or trashed note (its links are not indexed). Same entries as `broken()`
-   * for that source, at the cost of the note's own links.
+   * for that source, at the cost of the note's own links. Note embeds (shown like the id link they stand for) are
+   * included only with `includeEmbeds`.
    */
-  brokenFrom(key: string): OutgoingProblem[];
+  brokenFrom(key: string, includeEmbeds?: boolean): OutgoingProblem[];
   /** Number of indexed notes. */
   readonly size: number;
 }

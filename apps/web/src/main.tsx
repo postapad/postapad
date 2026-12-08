@@ -40,6 +40,7 @@ import { getSession, startSession, subscribeSession } from "./notes/session";
 import { paneHostingChanged, setPaneHostCheck } from "./windows/pane-host";
 import { registerViewCommands } from "./views";
 import { startDashboardOnStart } from "./views/dashboard/start";
+import { startReminders } from "./reminders";
 import { registerDateCommands } from "./dates";
 import { registerBacklinksCommands } from "./panels/backlinks";
 import { registerOutlineCommands } from "./panels/outline";
@@ -181,6 +182,7 @@ function startMain(): void {
     {
       const q = new URLSearchParams(location.search);
       startDashboardOnStart({ secondary: q.has("view"), pending: q.has("note") });
+      if (!q.has("view") && import.meta.env.VITE_DEMO !== "1") startReminders();
     }
     void started.then(startRevisions, (err: unknown) => {
       // The desktop vault could not be opened: the vault screen takes the page instead of an unsaved scratch store.

@@ -17,6 +17,8 @@ export interface GroupsSnapshot {
   filter: string | null;
   selectedId: string | null;
   writable: boolean;
+  /** The groups the sidebar tree has open; the window shows the same ones. */
+  expanded: string[];
 }
 
 /** A change the window asks the main window to make. */
@@ -33,6 +35,8 @@ export type GroupsMessage =
   | { kind: "show"; noteId: string }
   /** Window → main: filter the main note list by this group (null: no filter; "": notes in no group). */
   | { kind: "filter"; path: string | null }
+  /** Window → main: the groups that are open now (the main window keeps them, remembers them and sends them back). */
+  | { kind: "expand"; paths: string[] }
   /** Window → main: a change, numbered so its answer can be matched. */
   | { kind: "do"; id: number; change: GroupsOp }
   /** Main → window. */
@@ -80,6 +84,7 @@ function parseSnapshot(v: Record<string, unknown>): GroupsMessage | null {
   if (!Array.isArray(v.rows) || v.rows.length > MAX_ROWS) return null;
   if (!Array.isArray(v.groups) || !v.groups.every(isPath)) return null;
   if (!Array.isArray(v.notes)) return null;
+  if (!Array.isArray(v.expanded) || !v.expanded.every(isPath)) return null;
   const rows: GroupsSnapshot["rows"] = [];
   for (const r of v.rows) {
     if (!isObj(r) || !isPath(r.path) || !isStr(r.name) || !isInt(r.depth) || !isInt(r.count))
@@ -106,6 +111,7 @@ function parseSnapshot(v: Record<string, unknown>): GroupsMessage | null {
     filter: v.filter,
     selectedId: v.selectedId,
     writable: v.writable,
+    expanded: v.expanded,
   };
 }
 
@@ -120,6 +126,10 @@ export function parseGroupsMessage(v: unknown): GroupsMessage | null {
       return { kind: v.kind };
     case "show":
       return isStr(v.noteId) && v.noteId.length <= 64 ? { kind: "show", noteId: v.noteId } : null;
+    case "expand":
+      return Array.isArray(v.paths) && v.paths.length <= MAX_ROWS && v.paths.every(isPath)
+        ? { kind: "expand", paths: v.paths }
+        : null;
     case "filter":
       return isNullablePath(v.path) ? { kind: "filter", path: v.path } : null;
     case "do": {

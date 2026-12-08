@@ -7,7 +7,7 @@ pub const FORMAT_VERSION: i64 = 1;
 /// (`postapad-vault` `facts_of`): the sidecar's scan index is discarded when this value differs, so a
 /// changed parser never trusts facts cached by an older one. Not the crate version, which is not
 /// bumped on every parser change.
-pub const PARSER_VERSION: u32 = 2;
+pub const PARSER_VERSION: u32 = 3;
 /// Frontmatter delimiter line content.
 pub const FRONTMATTER_DELIMITER: &str = "---";
 /// UTF-8 byte order mark as text; kept if present, never added.

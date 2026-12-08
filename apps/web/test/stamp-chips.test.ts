@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createNoteText } from "@postapad/core";
+import { createNoteText, type Ulid } from "@postapad/core";
 import { computeLivePreview, type InlineSpec } from "../src/editor/live-preview";
 import { stampChipText } from "../src/editor/stamp-chips";
 import { groupLabels, scanNote, type ScannedNote } from "../src/views/aggregate";
 
 const head = createNoteText({
-  id: "01J00000000000000000000001",
+  id: "01J00000000000000000000001" as Ulid,
   created: "2026-01-01T00:00:00Z",
   updated: "2026-01-01T00:00:00Z",
 });

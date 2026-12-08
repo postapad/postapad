@@ -169,12 +169,16 @@ fn table_cell(b: &[u8], mut i: usize) -> Option<usize> {
     Some(i)
 }
 
-/// `^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$`
+/// `^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$`; a tab before the row
+/// reaches column four (indented code), so it is not a delimiter row.
 fn is_table_delimiter(s: &str) -> bool {
     let Some(rest) = after_spaces_0_3(s) else {
         return false;
     };
     let b = rest.as_bytes();
+    if b.first() == Some(&b'\t') {
+        return false;
+    }
     let mut i = 0;
     if b.first() == Some(&b'|') {
         i = 1;
@@ -374,6 +378,88 @@ fn consume_prefix(s: &str) -> (usize, bool, Option<usize>) {
     (i, list_item, task_from)
 }
 
+/// Number of cells of a table row (GFM): pipes not escaped with a backslash separate cells, and a
+/// leading or trailing pipe adds none.
+#[must_use]
+pub fn table_cell_count(s: &str) -> usize {
+    let b = s.as_bytes();
+    let mut count = 0;
+    let mut first = true;
+    let mut content = false;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'|' => {
+                if !first || content {
+                    count += 1;
+                }
+                first = false;
+                content = false;
+            }
+            b' ' | b'\t' => {}
+            c => {
+                content = true;
+                if c == b'\\' {
+                    i += 1;
+                }
+            }
+        }
+        i += 1;
+    }
+    if content { count + 1 } else { count }
+}
+
+/// A setext heading underline of `-` (it wins over a one-column delimiter row such as `---`).
+fn is_setext_dashes(s: &str) -> bool {
+    after_spaces_0_3(s).is_some_and(|r| {
+        let dashes = r.bytes().take_while(|c| *c == b'-').count();
+        dashes > 0 && r[dashes..].bytes().all(|c| c == b' ' || c == b'\t')
+    })
+}
+
+/// Whether `header` followed by `delimiter` opens a GFM table (both without their block quote
+/// markers; `header` also without its indentation): the header has a pipe, the delimiter row is one
+/// (not a setext underline), has a pipe or follows a header that starts with one, and both have the
+/// same number of cells.
+fn is_table_start(header: &str, delimiter: &str) -> bool {
+    header.contains('|')
+        && is_table_delimiter(delimiter)
+        && delimiter.contains('-')
+        && !is_setext_dashes(delimiter)
+        && (delimiter.contains('|') || js_trim(header).starts_with('|'))
+        && table_cell_count(delimiter) == table_cell_count(header)
+}
+
+/// `s` without the list markers at its start (each with the spaces and tabs after it).
+fn strip_list_markers(s: &str) -> &str {
+    let mut rest = s;
+    loop {
+        let (_, len) = leading_indent(rest);
+        let Some(marker) = list_marker_len(&rest[len..]) else {
+            return rest;
+        };
+        rest = rest[len + marker..].trim_start_matches([' ', '\t']);
+    }
+}
+
+/// Number of block quote markers at the start of `s` (as `strip_quote` removes them).
+fn quote_depth(s: &str) -> usize {
+    let mut rest = s;
+    let mut depth = 0;
+    loop {
+        let (width, len) = leading_indent(rest);
+        if width <= 3 && at(rest, len) == Some(b'>') {
+            rest = &rest[len + 1..];
+            if rest.starts_with(' ') {
+                rest = &rest[1..];
+            }
+            depth += 1;
+        } else {
+            return depth;
+        }
+    }
+}
+
 /// Strips block quote markers; returns the rest of the line.
 fn strip_quote(s: &str) -> &str {
     let mut rest = s;
@@ -408,7 +494,8 @@ pub fn scan_body(body: &str) -> Vec<ScannedLine> {
     let mut prev_blank = true;
     let mut in_indented_code = false;
     let mut html_until: Option<HtmlUntil> = None;
-    let mut in_table = false;
+    // Quote depth of the open table, or `None` when no table is open.
+    let mut table_depth: Option<usize> = None;
 
     for (n, line) in raw.iter().enumerate() {
         let (start, text) = (line.start, line.text);
@@ -444,7 +531,7 @@ pub fn scan_body(body: &str) -> Vec<ScannedLine> {
             if html_until == Some(HtmlUntil::Blank) {
                 html_until = None;
             }
-            in_table = false;
+            table_depth = None;
             prev_blank = true;
             continue;
         }
@@ -462,6 +549,10 @@ pub fn scan_body(body: &str) -> Vec<ScannedLine> {
             prev_blank = false;
             continue;
         }
+
+        // An open table takes the next line as a row unless that line starts another block (GFM):
+        // every block start below ends it, a row continues it.
+        let open_table = table_depth.take();
 
         let (ind_width, ind_len) = leading_indent(text);
         if in_indented_code && ind_width >= 4 {
@@ -484,6 +575,15 @@ pub fn scan_body(body: &str) -> Vec<ScannedLine> {
         let quoted = strip_quote(text);
         let (q_width, q_len) = leading_indent(quoted);
         let inner = &quoted[q_len..];
+        // After a table (not a paragraph), four columns of indentation start indented code.
+        if open_table.is_some() && q_width >= 4 && !list_open {
+            if quoted.len() == text.len() {
+                in_indented_code = true;
+            }
+            push(LineKind::IndentedCode, 0, false, None);
+            prev_blank = false;
+            continue;
+        }
 
         // Fence opening (inside a list any indentation is allowed).
         if let Some((c, l)) = fence_open(inner)
@@ -525,7 +625,7 @@ pub fn scan_body(body: &str) -> Vec<ScannedLine> {
         }
         if html_open.is_some_and(|r| r.starts_with("<?") || r.starts_with("<!"))
             || is_block_tag(inner)
-            || (prev_blank && is_single_tag(inner))
+            || ((prev_blank || open_table.is_some()) && is_single_tag(inner))
         {
             push(LineKind::Html, 0, false, None);
             html_until = Some(HtmlUntil::Blank);
@@ -545,23 +645,30 @@ pub fn scan_body(body: &str) -> Vec<ScannedLine> {
             continue;
         }
 
-        // Tables: a header line followed by a delimiter row, then rows until a blank line.
-        if in_table {
+        // Tables (GFM): a header line followed by a delimiter row with as many cells, then rows
+        // until a blank line, a line of another quote depth or the start of another block (a list
+        // item here; headings, fences, HTML and thematic breaks above).
+        let depth = quote_depth(text);
+        if open_table == Some(depth) && list_marker_len(inner).is_none() {
+            table_depth = Some(depth);
             push(LineKind::Table, 0, false, None);
             prev_blank = false;
             continue;
         }
-        if let Some(next) = raw.get(n + 1).map(|l| l.text) {
-            let next_q = strip_quote(next);
-            if inner.contains('|') && is_table_delimiter(next_q) && next_q.contains('-') {
-                let next_stripped = js_trim(next_q);
-                if next_stripped.contains('|') || js_trim(inner).starts_with('|') {
-                    in_table = true;
-                    push(LineKind::Table, 0, false, None);
-                    prev_blank = false;
-                    continue;
-                }
+        // The delimiter row is in the same block quote (a table has no lazy lines). A table can
+        // start a list item: its cells are counted without the list markers.
+        let header = strip_list_markers(inner);
+        if let Some(next) = raw.get(n + 1).map(|l| l.text)
+            && quote_depth(next) == depth
+            && is_table_start(header, strip_quote(next))
+        {
+            if header.len() != inner.len() {
+                list_open = true;
             }
+            table_depth = Some(depth);
+            push(LineKind::Table, 0, false, None);
+            prev_blank = false;
+            continue;
         }
 
         let (p_from, p_list, p_task) = consume_prefix(text);
@@ -611,5 +718,47 @@ mod tests {
         );
         assert_eq!(kinds("<div>\nx\n\ny\n"), vec![Html, Html, Blank, Text]);
         assert_eq!(kinds("\n    code\n"), vec![Blank, IndentedCode]);
+    }
+
+    #[test]
+    fn table_extent_follows_gfm() {
+        use LineKind::*;
+        let t = "| a | b |\n| - | - |\n";
+        assert_eq!(table_cell_count("| a | b |"), 2);
+        assert_eq!(table_cell_count("a | b"), 2);
+        assert_eq!(table_cell_count("| a | |"), 2);
+        assert_eq!(table_cell_count(r"| a \| b |"), 1);
+        assert_eq!(table_cell_count("|"), 0);
+        assert_eq!(kinds("| a | b | c |\n| - | - |\n"), vec![Text, Text]);
+        assert_eq!(kinds("| a |\n| :- |\n"), vec![Table, Table]);
+        assert_ne!(kinds("| a |\n---\n")[0], Table);
+        assert_eq!(kinds("| [a] | b |\n\t| --- | --- |\n"), vec![Text, Text]);
+        assert!(!is_table_delimiter("  \t---|---"));
+        assert_eq!(
+            kinds(&format!("{t}text\n\nafter\n")),
+            vec![Table, Table, Table, Blank, Text]
+        );
+        assert_eq!(
+            kinds(&format!("{t}- item\nmore\n")),
+            vec![Table, Table, Text, Text]
+        );
+        assert_eq!(kinds(&format!("{t}2. item\n")), vec![Table, Table, Text]);
+        assert_eq!(kinds(&format!("{t}-\n")), vec![Table, Table, Text]);
+        assert_eq!(kinds(&format!("{t}> q\n")), vec![Table, Table, Text]);
+        assert_eq!(
+            kinds(&format!("{t}# h\nx\n")),
+            vec![Table, Table, Heading, Text]
+        );
+        assert_eq!(
+            kinds(&format!("{t}    code\n")),
+            vec![Table, Table, IndentedCode]
+        );
+        assert_eq!(kinds(&format!("{t}<span>\n")), vec![Table, Table, Html]);
+        assert_eq!(kinds(&format!("{t}===\n")), vec![Table, Table, Table]);
+        let q = "> | a | b |\n> | - | - |\n";
+        assert_eq!(kinds(&format!("{q}> row\n")), vec![Table, Table, Table]);
+        assert_eq!(kinds(&format!("{q}row\n")), vec![Table, Table, Text]);
+        assert_eq!(kinds(&format!("{q}> > deeper\n")), vec![Table, Table, Text]);
+        assert_eq!(kinds("> | a | b |\n| - | - |\n"), vec![Text, Text]);
     }
 }

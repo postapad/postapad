@@ -8,7 +8,14 @@ import {
   serializeSkillFile,
   type StorageBackend,
 } from "@postapad/core";
-import { deviceSkillStore, getSkillRegistry, setRemoteSkillFiles, skillStore } from "./store";
+import {
+  deviceSkillStore,
+  getSkillRegistry,
+  listRemovedSkills,
+  restoreRemovedSkill,
+  setRemoteSkillFiles,
+  skillStore,
+} from "./store";
 
 const hoisted = vi.hoisted(() => ({
   backend: null as object | null,
@@ -65,6 +72,9 @@ describe("shipped built-in skills", () => {
       "title",
       "draft-check",
       "draft-check-review",
+      "kanban",
+      "find-dates",
+      "review-to-tasks",
     ]);
     expect(reg.chainProblems().size).toBe(0);
     const chain = resolveChain((id) => reg.getSkill(id)?.skill, reg.getSkill("draft-check")!.skill);
@@ -82,6 +92,9 @@ describe("shipped built-in skills", () => {
       title: "edit",
       "draft-check": "edit",
       "draft-check-review": "text",
+      kanban: "labels",
+      "find-dates": "edit",
+      "review-to-tasks": "note",
     });
   });
   it("an override in the device store wins, and is not a note", async () => {
@@ -231,5 +244,58 @@ describe("vault skill store", () => {
     await skillStore.write("my-skill", "two");
     await slow;
     await expect(skillStore.write("my-skill", "three")).resolves.toBeUndefined();
+  });
+  describe("removed skills", () => {
+    const file = (name: string): string =>
+      serializeSkillFile({
+        id: "my-skill",
+        name,
+        description: "",
+        input: "note",
+        output: "text",
+        explore: false,
+        then: [],
+        role: "transform",
+        retry: 0,
+        prompt: "Do it.",
+      });
+    const removeOne = async (name: string): Promise<void> => {
+      await skillStore.list();
+      await skillStore.write("my-skill", file(name));
+      await skillStore.list();
+      await skillStore.trash("my-skill");
+    };
+    it("lists a trashed skill and restores it under its own id", async () => {
+      await removeOne("First");
+      const gone = await listRemovedSkills();
+      expect(gone.map((g) => [g.id, g.title])).toEqual([["my-skill", "First"]]);
+      expect(await restoreRemovedSkill(gone[0]!)).toBe("my-skill");
+      expect((await b.readVaultFile("skills/my-skill.md")).text).toBe(file("First"));
+      // Restored: it no longer shows up as removed.
+      expect(await listRemovedSkills()).toEqual([]);
+    });
+    it("keeps both when the id is in use now", async () => {
+      await removeOne("Old");
+      await skillStore.list();
+      await skillStore.write("my-skill", file("New"));
+      const gone = await listRemovedSkills();
+      const id = await restoreRemovedSkill(gone[0]!);
+      expect(id).not.toBe("my-skill");
+      expect((await b.readVaultFile("skills/my-skill.md")).text).toBe(file("New"));
+      expect((await b.readVaultFile(`skills/${id}.md`)).text).toContain("Old");
+    });
+    it("lists nothing without vault files and never restores an unreadable file", async () => {
+      await skillStore.list();
+      await skillStore.write("my-skill", "not a skill file");
+      await skillStore.list();
+      await skillStore.trash("my-skill");
+      const gone = await listRemovedSkills();
+      expect(gone).toHaveLength(1);
+      await skillStore.list();
+      await skillStore.write("my-skill", file("Live"));
+      await expect(restoreRemovedSkill(gone[0]!)).rejects.toThrow();
+      hoisted.backend = null;
+      expect(await listRemovedSkills()).toEqual([]);
+    });
   });
 });

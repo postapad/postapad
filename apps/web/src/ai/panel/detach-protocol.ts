@@ -2,7 +2,13 @@
 // the windows channel. Pure (unit-tested). The main window owns the jobs (one writer); the panel window shows a copy
 // and sends the user's clicks back. Jobs travel as a numbered stream of changes: a full list first, then only the
 // jobs that changed. A window that sees a gap in the numbers asks for the full list again.
-import { AI_JOB_STATES, aiParamSpec, type AiJob, type AiParamKey } from "@postapad/core";
+import {
+  AI_JOB_STATES,
+  aiParamSpec,
+  normalizeWebResult,
+  type AiJob,
+  type AiParamKey,
+} from "@postapad/core";
 import {
   parseChatCall,
   parseChatReply,
@@ -11,6 +17,7 @@ import {
   type ChatReply,
 } from "../chat/protocol";
 import type { ChatViewState } from "../chat/types";
+import { parseDreamCall, parseDreamView, type DreamCall, type DreamView } from "../dream/protocol";
 import { activeProfileId, isDefaultProfile } from "../../profiles/active";
 
 /** Whether the address asks for the AI panel window. */
@@ -41,6 +48,8 @@ export type AiPanelAction =
   | { act: "seen"; jobIds: string[] }
   /** A click in the Chat tab; `id` numbers the call so its answer (send, insert, save) can be matched. */
   | { act: "chat"; id: number; call: ChatCall }
+  /** A click in the Ideas tab: an intent the main window carries out (see dream/protocol.ts). */
+  | { act: "dream"; call: DreamCall }
   | { act: "ask" | "cancel-all" | "clear-finished" };
 
 export interface AiJobsUpdate {
@@ -68,6 +77,8 @@ export type AiPanelMessage =
   | { kind: "skills"; files: { id: string; text: string }[] }
   /** Main → panel window: the chat view state (a whole snapshot; `rev` only grows). */
   | { kind: "chats"; rev: number; full: boolean; state: ChatViewState }
+  /** Main → panel window: what the Ideas tab shows (a whole snapshot; `rev` only grows, `full` starts over). */
+  | { kind: "dream"; rev: number; full: boolean; view: DreamView }
   /** Main → panel window: the answer to the chat call numbered `id`. */
   | { kind: "chat-reply"; id: number; reply: ChatReply }
   /** Main → panel window: a message the main window showed for one of the window's actions. */
@@ -187,6 +198,14 @@ export function isAiJob(v: unknown): v is AiJob {
   );
 }
 
+/** The job with its web findings rebuilt from known fields (only http(s) addresses survive), or without them. */
+function cleanJobWeb(j: AiJob): AiJob {
+  if (j.web === undefined) return j;
+  const { web: raw, ...rest } = j;
+  const web = normalizeWebResult(raw);
+  return web ? { ...rest, web } : rest;
+}
+
 function parseAction(v: unknown): AiPanelAction | null {
   if (!isObj(v)) return null;
   if (oneOf(JOB_ACTS, v.act)) return isStr(v.jobId) ? { act: v.act, jobId: v.jobId } : null;
@@ -208,6 +227,10 @@ function parseAction(v: unknown): AiPanelAction | null {
     return call && typeof v.id === "number" && Number.isSafeInteger(v.id)
       ? { act: "chat", id: v.id, call }
       : null;
+  }
+  if (v.act === "dream") {
+    const call = parseDreamCall(v.call);
+    return call ? { act: "dream", call } : null;
   }
   if (v.act === "seen") return strArray(v.jobIds) ? { act: "seen", jobIds: v.jobIds } : null;
   if (oneOf(PLAIN_ACTS, v.act)) return { act: v.act };
@@ -248,6 +271,12 @@ export function parseAiPanelMessage(v: unknown): AiPanelMessage | null {
       const state = parseChatState(v.state);
       return state ? { kind: "chats", rev: v.rev, full: v.full, state } : null;
     }
+    case "dream": {
+      if (typeof v.rev !== "number" || !Number.isSafeInteger(v.rev) || typeof v.full !== "boolean")
+        return null;
+      const view = parseDreamView(v.view);
+      return view ? { kind: "dream", rev: v.rev, full: v.full, view } : null;
+    }
     case "chat-reply": {
       const reply = parseChatReply(v.reply);
       return reply && typeof v.id === "number" && Number.isSafeInteger(v.id)
@@ -265,7 +294,7 @@ export function parseAiPanelMessage(v: unknown): AiPanelMessage | null {
         rev: v.rev,
         full: v.full,
         order: v.order,
-        changed: v.changed,
+        changed: v.changed.map(cleanJobWeb),
         unseen: v.unseen,
         titles: v.titles as Record<string, string>,
       };

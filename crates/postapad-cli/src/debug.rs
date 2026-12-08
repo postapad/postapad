@@ -340,7 +340,13 @@ pub fn edit_report(req: &Value) -> Result<Value, String> {
         .and_then(|i| usize::try_from(i).ok())
         .unwrap_or(0);
     let result = match str_of(op, "op")? {
-        "toggleCheckbox" => toggle_note_checkbox(text, index, op["at"].as_str(), &labels),
+        "toggleCheckbox" => toggle_note_checkbox(
+            text,
+            index,
+            op["at"].as_str(),
+            &labels,
+            op["doneAt"].as_str(),
+        ),
         "resolveLabel" => resolve_note_label(text, &labels, index, op["at"].as_str()),
         "unresolveLabel" => unresolve_note_label(text, &labels, index),
         name @ ("setDue" | "setStart") => {

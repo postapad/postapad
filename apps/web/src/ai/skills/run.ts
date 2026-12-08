@@ -59,9 +59,9 @@ async function storedNote(noteId: string): Promise<Open | null> {
   return null;
 }
 
-const skillPrompt = (id: string): { prompt: string; explore: boolean } | null => {
+const skillPrompt = (id: string): { prompt: string; explore: boolean; web: boolean } | null => {
   const s = getSkillRegistry().getSkill(id)?.skill;
-  return s ? { prompt: s.prompt, explore: s.explore } : null;
+  return s ? { prompt: s.prompt, explore: s.explore, web: s.web === true } : null;
 };
 
 /** The system message of a built-in skill, made once the model is known (its prompt style and own instructions). */
@@ -110,6 +110,7 @@ export async function runOrganize(): Promise<void> {
       skillId: "organize",
       prompt: t("ai.job.organize", "Organize this note."),
       system: systemOf(skill, "organize"),
+      web: skill.web,
       context: { noteId: open.noteId, text: context },
       toSuggestion: (r) =>
         parseOrganize(r, {
@@ -146,6 +147,7 @@ export async function runRestyle(): Promise<void> {
       skillId: "restyle",
       prompt: t("ai.job.restyle", "Rewrite this Markdown."),
       system: systemOf(skill, "restyle"),
+      web: skill.web,
       context: { noteId: open.noteId, text: selected },
       canSplit: true,
     },
@@ -209,6 +211,7 @@ export async function runFindLinks(
       skillId: "find-links",
       prompt: t("ai.job.findLinks", "Suggest links from the current note."),
       system: systemOf(skill, "find-links"),
+      web: skill.web,
       context: { noteId: open.noteId, text: context },
       ...(explore
         ? {
@@ -239,6 +242,7 @@ export async function runBeamer(): Promise<void> {
       skillId: "beamer-assist",
       prompt: t("ai.job.beamer", "Reshape this note for Beamer slides."),
       system: systemOf(skill, "beamer-assist"),
+      web: skill.web,
       context: { noteId: open.noteId, text: noteBody(open.text) },
       toSuggestion: (r) => parseBeamer(r, title),
     }),
@@ -277,6 +281,7 @@ export async function runTitle(
     skillId: "title",
     prompt: t("ai.job.title", "Suggest a title for this note."),
     system: systemOf(skill, "title"),
+    web: skill.web && opts.auto !== true, // the automatic background run never searches the web
     context: { noteId: open.noteId, text: noteBody(open.text).slice(0, TITLE_INPUT_CHARS) },
     toSuggestion: (r: AiChatResult) => parseTitles(r, { noteId: open.noteId, noteText: open.text }),
   };

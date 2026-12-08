@@ -28,7 +28,12 @@
         "text": "---\nid: 01JG2K5M8N0P3Q6R9S1T4V7W0A\ncreated: 2026-12-01T09:00:00+09:00\n---\n# Shopping\n\n- Milk\n- Bread\n"
       }
     },
-    "report": []
+    "report": [
+      {
+        "kind": "trash-applied",
+        "path": ".postapad/skills/proofread.md"
+      }
+    ]
   },
   "format": 1,
   "id": "skill-deleted-remote",

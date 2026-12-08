@@ -1,0 +1,29 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 42,
+    "conn": 1,
+    "method": "saveRevision",
+    "params": {
+      "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C",
+      "reason": "auto",
+      "authors": [
+        {
+          "kind": "device",
+          "deviceId": "01JFD3Q8ZK7W2N5V9XGMRT4B6D",
+          "name": "김민지"
+        },
+        {
+          "kind": "external",
+          "deviceId": null,
+          "name": ""
+        },
+        {
+          "kind": "server",
+          "deviceId": "team-server",
+          "name": "Team server"
+        }
+      ]
+    }
+  }
+}

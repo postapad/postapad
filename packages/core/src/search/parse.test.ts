@@ -179,5 +179,11 @@ describe("extractSearchFields", () => {
     expect(extractSearchFields("![i](attachments/01/a.png)").hasAttachment).toBe(true);
     expect(extractSearchFields("[f](<../attachments/a b.pdf>)").hasAttachment).toBe(true);
     expect(extractSearchFields("see attachments/ folder").hasAttachment).toBe(false);
+    // An embedded attached file counts; a note embed, a plain `[[link]]` and code do not.
+    const has = (body: string) => extractSearchFields(body).hasAttachment;
+    expect(has("before\n\n![[report.pdf]]\n")).toBe(true);
+    expect(has("![[01JABCDEFGHJKMNPQRSTVWXYZ0]]")).toBe(false);
+    expect(has("a [[report.pdf]] link and ![x](https://e.com/a.png)")).toBe(false);
+    expect(has("```\n![[report.pdf]]\n```")).toBe(false);
   });
 });

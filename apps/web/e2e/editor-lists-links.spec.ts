@@ -127,6 +127,9 @@ test("clicking the empty editor with no note open starts a note to type in", asy
   test.skip((await placeholder.count()) === 0, "a note is reopened after reload");
   await expect(page.locator(".editor-wrap--hollow")).toHaveCount(0);
   await expect(placeholder).toHaveText("Start writing…");
+  // The placeholder shows before the store is writable, and a click then does nothing yet. A note row is
+  // draggable exactly when the store accepts writes.
+  await expect(page.getByTestId("note-row").first()).toHaveAttribute("draggable", "true");
   await content(page).click(); // the placeholder itself takes no pointer events
   await expect(content(page)).toHaveAttribute("contenteditable", "true");
   await type(page, "바로 입력");

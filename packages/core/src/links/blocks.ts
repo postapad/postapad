@@ -53,9 +53,12 @@ function listContentOffset(text: string): number {
 export function topLevelBlocks(lines: readonly ScannedLine[]): {
   paragraph: boolean[];
   headings: TopHeading[];
+  /** Lazy continuation lines of a list item or block quote paragraph. */
+  lazy: boolean[];
 } {
   const plain: boolean[] = lines.map(() => false);
   const heading: boolean[] = lines.map(() => false);
+  const lazyLine: boolean[] = lines.map(() => false);
   let lazy = false;
   let listOffset = -1;
   for (let n = 0; n < lines.length; n++) {
@@ -81,6 +84,7 @@ export function topLevelBlocks(lines: readonly ScannedLine[]): {
       lazy = content;
     } else if (lazy) {
       // A lazy continuation line of a list item or block quote paragraph.
+      lazyLine[n] = true;
     } else if (listOffset >= 0 && w >= listOffset) {
       lazy = true;
     } else {
@@ -114,7 +118,18 @@ export function topLevelBlocks(lines: readonly ScannedLine[]): {
       n = k;
     }
   }
-  return { paragraph, headings };
+  return { paragraph, headings, lazy: lazyLine };
+}
+
+/**
+ * The lines an attachment block embed may stand on (FORMAT.md §6.5): every line except a lazy continuation line of
+ * a list item or block quote and a line of a top-level setext heading (its text lines and its underline).
+ */
+export function embedBlockLines(lines: readonly ScannedLine[]): boolean[] {
+  const { headings, lazy } = topLevelBlocks(lines);
+  const ok = lazy.map((l) => !l);
+  for (const h of headings) if (h.setext) for (let n = h.line; n <= h.last; n++) ok[n] = false;
+  return ok;
 }
 
 /**

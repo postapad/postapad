@@ -15,6 +15,7 @@ path = "src/main.rs"
 postapad-core = { path = "../postapad-core" }
 postapad-sidecar = { path = "../postapad-sidecar" }
 postapad-vault = { path = "../postapad-vault" }
+miniz_oxide = "0.8"
 serde_json = "1"
 
 [lints]

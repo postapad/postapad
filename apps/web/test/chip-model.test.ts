@@ -66,10 +66,12 @@ describe("moveChip", () => {
 
   it("moves a resolved label with its stamp", () => {
     const stamp = "✅ 2026-12-05T14:02:11+09:00";
-    const text = `~~[idea]~~ ${stamp} tail\nnext`;
+    const text = `~~[idea]~~ ${stamp} tail\nnext `;
     const chip = chipExtents(text, names)[0]!;
     const m = moveChip(text, names, chip, text.length)!;
-    expect(apply(text, m)).toBe(` tail\nnext~~[idea]~~ ${stamp}`);
+    expect(apply(text, m)).toBe(` tail\nnext ~~[idea]~~ ${stamp}`);
+    // Right after a letter `~~` does not open strikethrough (GFM flanking): the label would read as open.
+    expect(moveChip(text, names, chip, text.length - 1)).toBeNull();
   });
 
   it("moves a link with Korean text across lines", () => {

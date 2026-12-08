@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   MetadataEditError,
+  PARSER_VERSION,
   fileNameFor,
   resolveCollision,
   sanitizeTitle,
@@ -152,7 +153,7 @@ interface Manifest {
 
 type DateOp =
   | { op: "setDue" | "setStart"; line: number; time: string | null }
-  | { op: "toggleCheckbox"; index: number; at?: string };
+  | { op: "toggleCheckbox"; index: number; at?: string; doneAt?: string };
 
 const manifest = readJson<Manifest>("manifest.json");
 const ENDINGS: Record<ParseExpectation["lineEnding"], LineEnding> = {
@@ -343,7 +344,7 @@ describe("dates", () => {
       let body = c.body;
       for (const op of c.ops) {
         if (op.op === "toggleCheckbox") {
-          body = toggleCheckbox(body, op.index, op.at, dates.labelSet);
+          body = toggleCheckbox(body, op.index, op.at, dates.labelSet, op.doneAt);
         } else {
           const kind = op.op === "setDue" ? "due" : "start";
           body = setLineDate(body, op.line, kind, op.time, dates.labelSet);
@@ -451,4 +452,16 @@ describe("set then remove of an absent key gives the parse fixture back", () => 
       }
     });
   }
+});
+
+describe("twins", () => {
+  it("the parser version equals the Rust twin's", () => {
+    const rs = readFileSync(
+      fileURLToPath(
+        new URL("../../../crates/postapad-core/src/format/constants.rs", import.meta.url),
+      ),
+      "utf8",
+    );
+    expect(/pub const PARSER_VERSION: u32 = (\d+);/.exec(rs)?.[1]).toBe(String(PARSER_VERSION));
+  });
 });

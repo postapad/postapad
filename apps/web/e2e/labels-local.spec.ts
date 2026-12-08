@@ -107,11 +107,11 @@ test("pasting a label of this note only offers to paste it as text", async ({ pa
   await page.getByRole("menuitem", { name: 'Make "draft" a label in this note only' }).click();
   await expect(editor.locator(".cm-md-label-local")).toHaveCount(1);
 
+  await editor.focus(); // focus first: a native focus() after a programmatic selection can move the caret in WebKit
   await page.evaluate(() => {
     const ed = (globalThis as unknown as { __postapadEditor: EditorHook }).__postapadEditor;
     ed.setSelection(ed.getValue().length);
   });
-  await editor.focus();
   await editor.evaluate((el) => {
     const data = new DataTransfer();
     data.setData("text/plain", "again [draft] here");

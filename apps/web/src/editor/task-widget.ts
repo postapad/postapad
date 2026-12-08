@@ -5,7 +5,7 @@ import { isolateHistory } from "@codemirror/commands";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { findCheckboxes, parseNote, toggleCheckboxChanges } from "@postapad/core";
 import { t } from "../i18n";
-import { stampNow } from "../labels/stamp";
+import { doneNow, stampNow } from "../labels/stamp";
 import { viewText } from "./doc-text";
 import { labelDefsOf } from "./cm-extensions";
 
@@ -81,7 +81,7 @@ export function toggleTaskAt(view: EditorView, pos: number): boolean {
   const changes =
     index < 0
       ? [{ from: at, to: at + 1, insert: cur === " " ? "x" : " " }]
-      : toggleCheckboxChanges(body, index, stampNow(), names).map((c) => ({
+      : toggleCheckboxChanges(body, index, stampNow(), names, doneNow()).map((c) => ({
           from: c.from + start,
           to: c.to + start,
           insert: c.insert,

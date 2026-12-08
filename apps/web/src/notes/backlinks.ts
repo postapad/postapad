@@ -95,31 +95,10 @@ export function backlinksOf(id: string): Backlink[] {
 
 /**
  * Links of the note with this id that are missing, in the trash or ambiguous, in body order. A note embed whose
- * note cannot be found (missing, in the trash, ambiguous) is listed like the id link it stands for; the index itself
- * does not report embeds as broken.
+ * note cannot be found (missing, in the trash, ambiguous) is listed like the id link it stands for.
  */
 export function brokenLinksOf(id: string): OutgoingProblem[] {
-  const own = index.brokenFrom(id);
-  const embeds = embedsOf.get(id);
-  if (!embeds || embeds.length === 0 || trashedIds.has(id)) return own;
-  const extra: OutgoingProblem[] = [];
-  for (const e of embeds) {
-    const r = index.resolve({ kind: "id", id: e.id });
-    if (r.state === "ok") continue;
-    extra.push({
-      link: {
-        from: e.from,
-        to: e.to,
-        target: { kind: "id", id: e.id },
-        anchor: e.anchor,
-        text: e.text,
-        quote: false,
-      },
-      state: r.state,
-      keys: r.keys,
-    });
-  }
-  return extra.length === 0 ? own : [...own, ...extra].sort((a, b) => a.link.from - b.link.from);
+  return index.brokenFrom(id, true);
 }
 
 /** What a note link points at, as the index knows the notes now (`keys` are note ids). */

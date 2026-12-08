@@ -51,7 +51,9 @@ export function registerDesktopCommands(api: DesktopApi): void {
     title: () => t("cmd.window.keepOnTop", "Keep window on top"),
     checked: () => onTop,
     run: async () => {
-      onTop = await api.window.setAlwaysOnTop(!onTop);
+      // Ask the window, not the last answer: the previous toggle may still be on its way back, and toggling from a
+      // stale local value would repeat it instead of undoing it. Requests to the shell are answered in order.
+      onTop = await api.window.setAlwaysOnTop(!(await api.window.isAlwaysOnTop()));
     },
   });
   registerMenuItems(MENU.file, [

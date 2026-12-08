@@ -1,10 +1,16 @@
 //! Read-only access to an exported folder or `.zip` (the layout of `docs/FORMAT.md` 5.1).
 //!
-//! The ZIP reader understands what the web app's exporter writes: stored (uncompressed) entries
-//! without ZIP64 or encryption. Anything else is reported, never guessed at.
+//! The ZIP reader understands stored and deflated entries (what the web app writes and what OS tools write),
+//! without ZIP64 or encryption. Anything else is reported, never guessed at. Inflating is bounded: one entry
+//! and the whole archive may not claim more than the caps below (zip-bomb guard), and the CRC is always checked.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+
+/// Largest uncompressed size of one ZIP entry.
+const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+/// Largest total uncompressed size of all deflated entries of a ZIP.
+const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// One file of the archive: its path (`/` separators, no leading slash) and size in bytes.
 #[derive(Debug, Clone)]
@@ -118,6 +124,7 @@ impl Archive {
         let mut entries = Vec::new();
         let mut problems = Vec::new();
         let mut seen = HashSet::new();
+        let mut total = 0u64;
         for _ in 0..count {
             if le32(&bytes, at)? != SIG_CENTRAL {
                 return Err("damaged ZIP central directory".into());
@@ -137,6 +144,14 @@ impl Archive {
             at += 46 + name_len + extra_len + comment_len;
             if name.ends_with('/') {
                 continue;
+            }
+            // Only deflated entries can unpack to more than the archive itself holds; a stored entry
+            // is its own bytes in the archive.
+            if method == 8 {
+                total = total.saturating_add(size);
+            }
+            if total > MAX_TOTAL_BYTES {
+                return Err("ZIP archive is too large when unpacked".into());
             }
             if le32(&bytes, local)? != SIG_LOCAL {
                 return Err(format!("damaged ZIP local header for {name}"));
@@ -184,24 +199,43 @@ impl Archive {
                 .map_err(|e| format!("{}: cannot read: {e}", file.path)),
             Backing::Zip { bytes, entries } => {
                 let e = &entries[file.index];
-                if e.method != 0 {
-                    return Err(format!(
-                        "{}: compression method {} is not supported (only stored entries, as the app exports)",
-                        file.path, e.method
-                    ));
-                }
-                if e.compressed != file.size {
-                    return Err(format!("{}: damaged ZIP entry (sizes differ)", file.path));
-                }
                 let truncated = || format!("{}: truncated ZIP entry", file.path);
                 let compressed = usize::try_from(e.compressed).map_err(|_| truncated())?;
                 let data = bytes
                     .get(e.start..e.start + compressed)
                     .ok_or_else(truncated)?;
-                if crc32(data) != e.crc {
+                let out = match e.method {
+                    0 => {
+                        if e.compressed != file.size {
+                            return Err(format!("{}: damaged ZIP entry (sizes differ)", file.path));
+                        }
+                        data.to_vec()
+                    }
+                    8 => {
+                        if file.size > MAX_ENTRY_BYTES {
+                            return Err(format!("{}: too large when unpacked", file.path));
+                        }
+                        let limit = usize::try_from(file.size).map_err(|_| truncated())?;
+                        let out = miniz_oxide::inflate::decompress_to_vec_with_limit(data, limit)
+                            .map_err(|_| {
+                            format!("{}: damaged or oversized deflate data", file.path)
+                        })?;
+                        if out.len() != limit {
+                            return Err(format!("{}: damaged ZIP entry (sizes differ)", file.path));
+                        }
+                        out
+                    }
+                    m => {
+                        return Err(format!(
+                            "{}: compression method {m} is not supported (only stored and deflated entries)",
+                            file.path
+                        ));
+                    }
+                };
+                if crc32(&out) != e.crc {
                     return Err(format!("{}: ZIP checksum mismatch", file.path));
                 }
-                Ok(data.to_vec())
+                Ok(out)
             }
         }
     }
@@ -258,5 +292,51 @@ mod tests {
     #[test]
     fn rejects_non_zip() {
         assert!(Archive::open_zip(b"hello".to_vec()).is_err());
+    }
+
+    /// A ZIP of headers only (no data): each entry is (name, method, uncompressed size).
+    fn headers_only(entries: &[(&str, u16, u32)]) -> Vec<u8> {
+        let mut local = Vec::new();
+        let mut central = Vec::new();
+        for (name, method, size) in entries {
+            let offset = u32::try_from(local.len()).unwrap();
+            let name_len = u16::try_from(name.len()).unwrap();
+            local.extend_from_slice(&SIG_LOCAL.to_le_bytes());
+            local.extend_from_slice(&[0; 22]);
+            local.extend_from_slice(&name_len.to_le_bytes());
+            local.extend_from_slice(&0u16.to_le_bytes());
+            local.extend_from_slice(name.as_bytes());
+            central.extend_from_slice(&SIG_CENTRAL.to_le_bytes());
+            central.extend_from_slice(&[0; 6]);
+            central.extend_from_slice(&method.to_le_bytes());
+            central.extend_from_slice(&[0; 8]);
+            central.extend_from_slice(&size.to_le_bytes());
+            central.extend_from_slice(&size.to_le_bytes());
+            central.extend_from_slice(&name_len.to_le_bytes());
+            central.extend_from_slice(&[0; 12]);
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        let count = u16::try_from(entries.len()).unwrap();
+        let central_at = u32::try_from(local.len()).unwrap();
+        let mut out = local;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(&SIG_END.to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&u32::try_from(central.len()).unwrap().to_le_bytes());
+        out.extend_from_slice(&central_at.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn only_deflated_entries_count_toward_the_total_unpacked_size() {
+        let big = 600 * 1024 * 1024;
+        let stored = headers_only(&[("a.md", 0, big), ("b.md", 0, big)]);
+        assert_eq!(Archive::open_zip(stored).unwrap().files.len(), 2);
+        let deflated = headers_only(&[("a.md", 8, big), ("b.md", 8, big)]);
+        assert!(Archive::open_zip(deflated).is_err());
     }
 }

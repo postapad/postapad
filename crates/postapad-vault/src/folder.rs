@@ -15,8 +15,8 @@ use crate::api::{
     BlobInfo, CancelFlag, Capabilities, CreateItem, Detail, ErrorCode, Events, ForeignChange,
     ForeignFile, ForeignRecord, GroupChange, GroupTrashResult, Limits, ListScope, MAX_NOTE_BYTES,
     NoteChange, NoteRecord, NoteSummary, ReconcileScope, RestoreRevisionResult, RetentionPolicy,
-    Rev, RevisionHistory, RevisionRecord, SaveReason, SaveRevisionResult, VResult, Vault,
-    VaultError, VaultFileChange, VaultFileRecord, VaultInfo, VaultSnapshot, VerifyProblem,
+    Rev, RevisionAuthor, RevisionHistory, RevisionRecord, SaveReason, SaveRevisionResult, VResult,
+    Vault, VaultError, VaultFileChange, VaultFileRecord, VaultInfo, VaultSnapshot, VerifyProblem,
     VerifyReport, WireEvent,
 };
 use crate::confine::{
@@ -279,6 +279,8 @@ impl FolderVault {
                 revisions: true,
                 text_search: false,
                 foreign_files: true,
+                revision_authors: true,
+                revision_before_ai: true,
             },
             limits: Limits::standard(),
         };
@@ -1341,6 +1343,10 @@ impl Vault for FolderVault {
         blobs::list_blobs(self, note, include_trashed)
     }
 
+    fn list_all_blobs(&mut self, include_trashed: bool) -> VResult<Vec<(String, BlobInfo)>> {
+        blobs::list_all_blobs(self, include_trashed)
+    }
+
     fn trash_blob(&mut self, ev: &mut Events, note: &str, name: &str) -> VResult<BlobInfo> {
         blobs::set_trashed(self, ev, note, name, true)
     }
@@ -1417,6 +1423,9 @@ impl Vault for FolderVault {
     }
 
     fn list_vault_files(&mut self, dir: &str) -> VResult<Vec<VaultFileRecord>> {
+        if dir == "skills-removed" {
+            return self.list_removed_skills();
+        }
         if dir != SKILLS_DIR {
             return Err(invalid("Not a known vault file folder."));
         }
@@ -1488,8 +1497,9 @@ impl Vault for FolderVault {
         note: &str,
         reason: SaveReason,
         retention: Option<&RetentionPolicy>,
+        authors: &[RevisionAuthor],
     ) -> VResult<SaveRevisionResult> {
-        revisions::save_revision(self, ev, note, reason, retention)
+        revisions::save_revision(self, ev, note, reason, retention, authors)
     }
 
     fn restore_revision(
@@ -1499,8 +1509,9 @@ impl Vault for FolderVault {
         revision: &str,
         expected: &Rev,
         retention: Option<&RetentionPolicy>,
+        authors: &[RevisionAuthor],
     ) -> VResult<RestoreRevisionResult> {
-        revisions::restore_revision(self, ev, note, revision, expected, retention)
+        revisions::restore_revision(self, ev, note, revision, expected, retention, authors)
     }
 
     fn list_foreign(&mut self, cancel: &CancelFlag) -> VResult<Vec<ForeignFile>> {
@@ -1621,6 +1632,55 @@ impl Vault for FolderVault {
 }
 
 impl FolderVault {
+    /// Skill files moved to `.postapad/removed/<time>/<id>.md`, newest first (`modified_at` is the move time).
+    fn list_removed_skills(&mut self) -> VResult<Vec<VaultFileRecord>> {
+        let base = safe_path(&self.root, &[POSTAPAD_DIR, "removed"])?;
+        let stamps = match fs::read_dir(&base) {
+            Ok(i) => i,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(map_io(&e)),
+        };
+        let mut out = Vec::new();
+        for stamp in stamps {
+            let stamp = stamp.map_err(|e| map_io(&e))?;
+            let Some(at) = stamp
+                .file_name()
+                .to_str()
+                .and_then(|s| s.parse::<i64>().ok())
+            else {
+                continue;
+            };
+            if !stamp.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let Ok(files) = fs::read_dir(stamp.path()) else {
+                continue;
+            };
+            for item in files.flatten() {
+                let Some(file) = item.file_name().to_str().map(str::to_string) else {
+                    continue;
+                };
+                let name = format!("{SKILLS_DIR}/{file}");
+                if skill_id_of(&name).is_none() || !item.file_type().is_ok_and(|t| t.is_file()) {
+                    continue;
+                }
+                let path = item.path();
+                let Ok(bytes) = fs::read(&path) else {
+                    continue;
+                };
+                let mut rec = vault_file_record(&name, &path, &bytes);
+                rec.modified_at = at;
+                out.push(rec);
+            }
+        }
+        out.sort_by(|a, b| {
+            b.modified_at
+                .cmp(&a.modified_at)
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        Ok(out)
+    }
+
     fn reconcile_scope(&mut self, ev: &mut Events, scope: ReconcileScope) -> VResult<()> {
         match scope {
             ReconcileScope::Full => self.reconcile_full(ev),

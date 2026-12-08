@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { isStorageError, type StorageEvent } from "@postapad/core";
-import { isCancelled, isOutcomeUnknown, SidecarStorageError } from "../src/index";
-import { ID, record, setup, summary } from "./fake";
+import {
+  isCancelled,
+  isOutcomeUnknown,
+  SidecarBackend,
+  SidecarLink,
+  SidecarStorageError,
+} from "../src/index";
+import { FakeTransport, ID, makeHello, record, setup, summary } from "./fake";
 
 const text = `---\nid: ${ID}\n---\nhello\n`;
 
@@ -367,5 +373,74 @@ describe("crash handling", () => {
     const p = backend.write(ID, text, { expectedRev: "r1" });
     link.dispose();
     expect(isStorageError(await p.catch((e: unknown) => e), "unavailable")).toBe(true);
+  });
+});
+
+describe("revision authors", () => {
+  const authors = [{ kind: "device", deviceId: "dev-1", name: "민지" }] as const;
+  const saved = { revision: {}, created: true, pruned: [] };
+
+  it("are sent only to a sidecar that lists revisionAuthors", async () => {
+    const { transport, backend: old } = setup();
+    transport.handler = (f) => {
+      transport.ok(f, saved);
+    };
+    await old.saveRevision(ID, { reason: "manual", authors });
+    await old.restoreRevision(ID, "1", { expectedRev: "r1", authors });
+    expect(transport.sent.map((f) => f.params)).toEqual([
+      { noteId: ID, reason: "manual" },
+      { noteId: ID, revisionId: "1", expectedRev: "r1" },
+    ]);
+
+    const t2 = new FakeTransport();
+    t2.handler = (f) => {
+      t2.ok(f, saved);
+    };
+    const hello = makeHello();
+    const current = new SidecarBackend(new SidecarLink(t2), 1, {
+      ...hello,
+      capabilities: { ...hello.capabilities, revisionAuthors: true },
+    });
+    await current.saveRevision(ID, { authors });
+    await current.saveRevision(ID, { authors: [] });
+    await current.restoreRevision(ID, "1", { expectedRev: "r1", authors });
+    expect(t2.sent.map((f) => f.params)).toEqual([
+      { noteId: ID, authors },
+      { noteId: ID },
+      { noteId: ID, revisionId: "1", expectedRev: "r1", authors },
+    ]);
+  });
+
+  it("before-ai is sent only to a sidecar that lists revisionBeforeAi, else manual", async () => {
+    const { transport, backend: old } = setup();
+    transport.handler = (f) => {
+      transport.ok(f, saved);
+    };
+    await old.saveRevision(ID, { reason: "before-ai" });
+    await old.saveRevision(ID, { reason: "auto" });
+    expect(transport.sent.map((f) => f.params)).toEqual([
+      { noteId: ID, reason: "manual" },
+      { noteId: ID, reason: "auto" },
+    ]);
+
+    const t2 = new FakeTransport();
+    t2.handler = (f) => {
+      t2.ok(f, saved);
+    };
+    const hello = makeHello();
+    const current = new SidecarBackend(new SidecarLink(t2), 1, {
+      ...hello,
+      capabilities: { ...hello.capabilities, revisionBeforeAi: true },
+    });
+    await current.saveRevision(ID, { reason: "before-ai" });
+    expect(t2.sent.map((f) => f.params)).toEqual([{ noteId: ID, reason: "before-ai" }]);
+  });
+
+  it("are checked locally whatever the sidecar supports", async () => {
+    const { transport, backend } = setup();
+    const bad = [{ kind: "robot", deviceId: null, name: "x" }] as never;
+    const err = await backend.saveRevision(ID, { authors: bad }).catch((e: unknown) => e);
+    expect(isStorageError(err, "invalid-input")).toBe(true);
+    expect(transport.sent).toEqual([]);
   });
 });

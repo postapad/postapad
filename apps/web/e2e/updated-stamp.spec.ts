@@ -1,5 +1,6 @@
 // The frontmatter `updated` value follows body edits once per edit session (blur, idle, page hidden, note switch,
-// Ctrl/Cmd+S), never on every autosave and never during an IME composition; only its value bytes change.
+// Ctrl/Cmd+S), never on every autosave and never during an IME composition (unless the page is hidden or going
+// away); only its value bytes change.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
@@ -148,6 +149,30 @@ test("Ctrl/Cmd+S and pagehide end the session", async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   await expect.poll(async () => updatedOf(await stored(page, second.id))).not.toBe(OLD);
   expectStamped(second.text, await stored(page, second.id), "hidden");
+});
+
+test("the page hidden or closed in the middle of a composition still sets updated, with the composed text", async ({
+  page,
+}) => {
+  await open(page);
+  const { id, text } = await oldNote(page);
+  await content(page).click();
+  await type(page, "abc ");
+  const fire = (t: string) =>
+    page.evaluate(
+      (name) =>
+        document
+          .querySelector(".editor-host .cm-content")!
+          .dispatchEvent(new CompositionEvent(name, { bubbles: true, data: "" })),
+      t,
+    );
+  await fire("compositionstart");
+  await page.keyboard.insertText("한");
+  // The page goes away before compositionend: the session ends now, with the text as it stands.
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect.poll(async () => updatedOf(await stored(page, id))).not.toBe(OLD);
+  expectStamped(text, await stored(page, id), "abc 한");
+  await fire("compositionend");
 });
 
 test("a note switch sets updated and the list sorted by update time follows", async ({ page }) => {

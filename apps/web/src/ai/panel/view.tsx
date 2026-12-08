@@ -11,6 +11,7 @@ import type { AiPanelActions } from "./actions";
 import { ChainStages, chainTitle } from "./ChainStages";
 import { JobError, JobNotices, JobReasoning } from "./JobNotices";
 import { SentLayers } from "./SentLayers";
+import { WebSources } from "../chat/MessageView";
 
 const STATUS_LABEL: Record<AiJob["state"], () => string> = {
   queued: () => t("ai.status.queued", "Queued"),
@@ -79,6 +80,7 @@ function JobCard({
           {job.text}
         </div>
       )}
+      {job.web && <WebSources web={job.web} />}
       <fieldset class="ai-card-controls" disabled={disabled}>
         <SuggestionCard job={job} act={act} />
         {parsed && job.text !== "" && (

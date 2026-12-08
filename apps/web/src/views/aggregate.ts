@@ -217,10 +217,12 @@ export function planToggleCheck(
   /** The time to stamp when checking (null: state only); unchecking removes the stamp. */
   at: string | null = null,
   labelNames: readonly string[] = [],
+  /** When the task is done, the base of a `when done` recurrence (FORMAT.md 6.8); null: `at`. */
+  doneAt: string | null = null,
 ): string | null {
   const now = scanNote(hit.noteId, text, labelNames).checks[hit.index];
   if (now?.checked !== hit.checked || now.text !== hit.text) return null;
-  const next = toggleNoteCheckbox(text, hit.index, at, labelNames);
+  const next = toggleNoteCheckbox(text, hit.index, at, labelNames, doneAt);
   return next === text ? null : next;
 }
 

@@ -1,5 +1,6 @@
 // The group tree: create, rename, move (dialog, drag and drop), delete, keyboard, and remembered expansion.
 import { expect, test } from "./fixtures";
+import { dragTo } from "./drag";
 
 declare global {
   interface Window {
@@ -179,20 +180,18 @@ test("a large tree shows only the rows in view", async ({ page }) => {
   await expect(page.locator('[data-path="g079"]')).toBeFocused();
 });
 
-// Playwright's WebKit does not run the native drag-and-drop sequence, so this one is Chromium only.
-test("drag a note onto a group and a group onto a group", async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", "native drag and drop is not simulated in WebKit");
+test("drag a note onto a group and a group onto a group", async ({ page }) => {
   await seed(page);
   const alpha = page.locator('[data-path="alpha"]');
   const beta = page.locator('[data-path="beta"]');
   const three = page.getByTestId("note-row").filter({ hasText: "Three" });
   await expect(alpha.getByTestId("group-name")).toContainText("2");
-  await three.dragTo(alpha);
+  await dragTo(three, alpha);
   await expect(alpha.getByTestId("group-name")).toContainText("3");
   await expect(beta.getByTestId("group-name")).toContainText("0");
 
   // Drag a group onto a group: beta moves into alpha.
-  await beta.dragTo(alpha);
+  await dragTo(beta, alpha);
   await expect(page.locator(`[data-path="alpha/beta"]`)).toHaveCount(1); // alpha opens to show what arrived
   expect(await paths(page)).toEqual(["alpha", "alpha/beta", "alpha/inner"]);
   await expect(alpha.getByTestId("group-name")).toContainText("3");

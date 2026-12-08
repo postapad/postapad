@@ -291,3 +291,15 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request));
   }
 });
+
+// A reminder notification was clicked: bring a Postapad window forward (or open one).
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: false }).then((all) => {
+      const win = all[0];
+      if (win && "focus" in win) return win.focus();
+      return self.clients.openWindow(ROOT);
+    }),
+  );
+});

@@ -4,7 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::api::{
-    BlobChange, ErrorCode, Events, RetentionPolicy, RevisionChange, SaveReason, Vault, WireEvent,
+    AuthorKind, BlobChange, ErrorCode, Events, MAX_REVISION_AUTHORS, RetentionPolicy,
+    RevisionAuthor, RevisionChange, SaveReason, Vault, WireEvent,
 };
 use crate::folder::{FolderVault, OpenOptions};
 use crate::fsops::{failpoint, token};
@@ -66,6 +67,21 @@ fn code<T>(r: crate::api::VResult<T>) -> ErrorCode {
 fn capabilities_are_on() {
     let (_t, v, _) = setup();
     assert!(v.info().capabilities.blobs && v.info().capabilities.revisions);
+}
+
+#[test]
+fn list_all_blobs_covers_every_note_including_trashed_ones() {
+    let (_t, mut v, _) = setup();
+    v.put_blob(&mut ev(), ID, "a.txt", b"x", "text/plain")
+        .unwrap();
+    v.put_blob(&mut ev(), ID, "b.txt", b"y", "").unwrap();
+    v.trash_blob(&mut ev(), ID, "b.txt").unwrap();
+    let live: Vec<_> = v.list_all_blobs(false).unwrap();
+    assert_eq!(live.len(), 1);
+    assert_eq!((live[0].0.as_str(), live[0].1.name.as_str()), (ID, "a.txt"));
+    let all = v.list_all_blobs(true).unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|(n, _)| n == ID));
 }
 
 #[test]
@@ -246,10 +262,10 @@ fn blob_changes_need_a_live_note() {
         code(v.put_blob(&mut ev(), ID, "b.txt", b"x", "")),
         ErrorCode::Trashed
     );
-    assert_eq!(
-        code(v.trash_blob(&mut ev(), ID, "a.txt")),
-        ErrorCode::Trashed
-    );
+    // Deleting and restoring a file works for a note in the trash too.
+    v.trash_blob(&mut ev(), ID, "a.txt").unwrap();
+    assert!(v.list_blobs(ID, false).unwrap().is_empty());
+    v.restore_blob(&mut ev(), ID, "a.txt").unwrap();
     assert_eq!(v.get_blob(ID, "a.txt").unwrap(), b"x");
     assert_eq!(v.list_blobs(ID, false).unwrap().len(), 1);
     assert_eq!(
@@ -286,7 +302,9 @@ fn rev_of(v: &mut FolderVault) -> String {
 fn revisions_save_read_list_and_skip_duplicates() {
     let (t, mut v, _) = setup();
     let mut e = ev();
-    let r = v.save_revision(&mut e, ID, SaveReason::Auto, None).unwrap();
+    let r = v
+        .save_revision(&mut e, ID, SaveReason::Auto, None, &[])
+        .unwrap();
     assert!(r.created);
     assert_eq!(r.revision.id, "1");
     assert_eq!(r.revision.reason, "auto");
@@ -302,7 +320,7 @@ fn revisions_save_read_list_and_skip_duplicates() {
     ));
     let mut same = ev();
     let r2 = v
-        .save_revision(&mut same, ID, SaveReason::Manual, None)
+        .save_revision(&mut same, ID, SaveReason::Manual, None, &[])
         .unwrap();
     assert!(!r2.created);
     assert_eq!(r2.revision.id, "1");
@@ -310,7 +328,7 @@ fn revisions_save_read_list_and_skip_duplicates() {
     let rev = rev_of(&mut v);
     v.write(&mut ev(), ID, &text("두번째"), &rev).unwrap();
     let r3 = v
-        .save_revision(&mut ev(), ID, SaveReason::Manual, None)
+        .save_revision(&mut ev(), ID, SaveReason::Manual, None, &[])
         .unwrap();
     assert_eq!(r3.revision.id, "2");
     let h = v.list_revisions(ID).unwrap();
@@ -338,13 +356,113 @@ fn revisions_save_read_list_and_skip_duplicates() {
 }
 
 #[test]
+fn revision_authors_are_stored_and_entries_without_them_still_read() {
+    let (t, mut v, _) = setup();
+    let authors = vec![
+        RevisionAuthor {
+            kind: AuthorKind::Device,
+            device_id: Some("01JFD3Q8ZK7W2N5V9XGMRT4B6C".into()),
+            name: "김민지".into(),
+        },
+        RevisionAuthor {
+            kind: AuthorKind::External,
+            device_id: None,
+            name: String::new(),
+        },
+    ];
+    // An older entry: no authors at all.
+    let plain = v
+        .save_revision(&mut ev(), ID, SaveReason::Auto, None, &[])
+        .unwrap();
+    assert!(plain.revision.authors.is_empty());
+    assert!(plain.revision.to_json().get("authors").is_none());
+    let rev = rev_of(&mut v);
+    v.write(&mut ev(), ID, &text("two"), &rev).unwrap();
+    let r = v
+        .save_revision(&mut ev(), ID, SaveReason::Manual, None, &authors)
+        .unwrap();
+    assert_eq!(r.revision.authors, authors);
+    assert_eq!(
+        r.revision.to_json()["authors"],
+        serde_json::json!([
+            {"kind": "device", "deviceId": "01JFD3Q8ZK7W2N5V9XGMRT4B6C", "name": "김민지"},
+            {"kind": "external", "deviceId": null, "name": ""}
+        ])
+    );
+    assert_eq!(
+        v.read_revision(ID, &r.revision.id).unwrap().info.authors,
+        authors
+    );
+
+    // Invalid authors are refused before anything is written.
+    let too_many = vec![authors[1].clone(); MAX_REVISION_AUTHORS + 1];
+    let empty_id = vec![RevisionAuthor {
+        kind: AuthorKind::Server,
+        device_id: Some(String::new()),
+        name: "s".into(),
+    }];
+    let rev = rev_of(&mut v);
+    v.write(&mut ev(), ID, &text("three"), &rev).unwrap();
+    for bad in [&too_many, &empty_id] {
+        assert_eq!(
+            code(v.save_revision(&mut ev(), ID, SaveReason::Auto, None, bad)),
+            ErrorCode::InvalidInput
+        );
+    }
+    let rev = rev_of(&mut v);
+    assert_eq!(
+        code(v.restore_revision(&mut ev(), ID, "1", &rev, None, &empty_id)),
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(v.list_revisions(ID).unwrap().revisions.len(), 2);
+
+    // A restore records the authors on both new revisions.
+    let by = &authors[..1];
+    let res = v
+        .restore_revision(&mut ev(), ID, "1", &rev, None, by)
+        .unwrap();
+    assert_eq!(res.before.unwrap().authors, by);
+    assert_eq!(res.restored.unwrap().authors, by);
+
+    // On disk: malformed author entries are skipped, never an error; the rest reads as before.
+    let index = t
+        .path()
+        .join(format!(".postapad/revisions/{ID}/index.json"));
+    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
+    let list = doc["revisions"].as_array_mut().unwrap();
+    assert!(list.last().unwrap().get("authors").is_none());
+    list[0]["authors"] = serde_json::json!([
+        {"kind": "robot", "deviceId": null, "name": "x"},
+        {"kind": "server", "deviceId": "s1", "name": "Hub"},
+        "nope"
+    ]);
+    list[1]["authors"] = serde_json::json!("not a list");
+    fs::write(&index, serde_json::to_vec(&doc).unwrap()).unwrap();
+    drop(v);
+    let mut v2 = FolderVault::open(t.path(), OpenOptions::default()).unwrap();
+    let h = v2.list_revisions(ID).unwrap();
+    assert_eq!(h.revisions.len(), 4);
+    assert_eq!(
+        h.revisions[0].authors,
+        [RevisionAuthor {
+            kind: AuthorKind::Server,
+            device_id: Some("s1".into()),
+            name: "Hub".into(),
+        }]
+    );
+    assert!(h.revisions[1].authors.is_empty());
+    assert_eq!(h.revisions[2].authors, authors);
+    assert!(h.revisions[3].authors.is_empty());
+}
+
+#[test]
 fn a_leftover_revision_file_keeps_its_number_reserved() {
     let (t, mut v, _) = setup();
     let dir = t.path().join(format!(".postapad/revisions/{ID}"));
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("9.md"), b"orphan").unwrap();
     let r = v
-        .save_revision(&mut ev(), ID, SaveReason::Auto, None)
+        .save_revision(&mut ev(), ID, SaveReason::Auto, None, &[])
         .unwrap();
     assert_eq!(r.revision.id, "10");
     assert_eq!(fs::read(dir.join("9.md")).unwrap(), b"orphan");
@@ -353,12 +471,12 @@ fn a_leftover_revision_file_keeps_its_number_reserved() {
 #[test]
 fn trashed_notes_list_revisions_but_do_not_save_them() {
     let (_t, mut v, _) = setup();
-    v.save_revision(&mut ev(), ID, SaveReason::Auto, None)
+    v.save_revision(&mut ev(), ID, SaveReason::Auto, None, &[])
         .unwrap();
     v.trash(&mut ev(), ID, None).unwrap();
     assert_eq!(v.list_revisions(ID).unwrap().revisions.len(), 1);
     assert_eq!(
-        code(v.save_revision(&mut ev(), ID, SaveReason::Auto, None)),
+        code(v.save_revision(&mut ev(), ID, SaveReason::Auto, None, &[])),
         ErrorCode::Trashed
     );
     v.restore(&mut ev(), ID, None).unwrap();
@@ -368,17 +486,19 @@ fn trashed_notes_list_revisions_but_do_not_save_them() {
 #[test]
 fn restore_revision_snapshots_before_and_after_in_order() {
     let (_t, mut v, _) = setup();
-    v.save_revision(&mut ev(), ID, SaveReason::Auto, None)
+    v.save_revision(&mut ev(), ID, SaveReason::Auto, None, &[])
         .unwrap();
     let rev = rev_of(&mut v);
     v.write(&mut ev(), ID, &text("changed"), &rev).unwrap();
     let rev = rev_of(&mut v);
     assert_eq!(
-        code(v.restore_revision(&mut ev(), ID, "1", &"0".repeat(32), None)),
+        code(v.restore_revision(&mut ev(), ID, "1", &"0".repeat(32), None, &[])),
         ErrorCode::Conflict
     );
     let mut e = ev();
-    let r = v.restore_revision(&mut e, ID, "1", &rev, None).unwrap();
+    let r = v
+        .restore_revision(&mut e, ID, "1", &rev, None, &[])
+        .unwrap();
     assert!(r.changed);
     assert_eq!(r.before.as_ref().unwrap().reason, "before-restore");
     let restored = r.restored.as_ref().unwrap();
@@ -405,7 +525,9 @@ fn restore_revision_snapshots_before_and_after_in_order() {
     // Restoring the same text again changes nothing.
     let rev = rev_of(&mut v);
     let mut none = ev();
-    let again = v.restore_revision(&mut none, ID, "1", &rev, None).unwrap();
+    let again = v
+        .restore_revision(&mut none, ID, "1", &rev, None, &[])
+        .unwrap();
     assert!(!again.changed && none.as_slice().is_empty());
 }
 
@@ -548,7 +670,7 @@ fn saving_with_a_policy_prunes_reports_and_removes_the_files_after_the_index() {
     for body in ["a", "b", "c"] {
         let rev = rev_of(&mut v);
         v.write(&mut ev(), ID, &text(body), &rev).unwrap();
-        v.save_revision(&mut ev(), ID, SaveReason::Auto, None)
+        v.save_revision(&mut ev(), ID, SaveReason::Auto, None, &[])
             .unwrap();
     }
     // Backdate the three revisions onto one UTC day long ago.
@@ -570,7 +692,7 @@ fn saving_with_a_policy_prunes_reports_and_removes_the_files_after_the_index() {
     v.write(&mut ev(), ID, &text("d"), &rev).unwrap();
     let mut e = ev();
     let r = v
-        .save_revision(&mut e, ID, SaveReason::Auto, Some(&DEFAULT))
+        .save_revision(&mut e, ID, SaveReason::Auto, Some(&DEFAULT), &[])
         .unwrap();
     assert!(r.created);
     let pruned: Vec<&str> = r.pruned.iter().map(|p| p.id.as_str()).collect();
@@ -599,7 +721,7 @@ fn saving_with_a_policy_prunes_reports_and_removes_the_files_after_the_index() {
     let rev = rev_of(&mut v);
     v.write(&mut ev(), ID, &text("e"), &rev).unwrap();
     let none = v
-        .save_revision(&mut ev(), ID, SaveReason::Auto, None)
+        .save_revision(&mut ev(), ID, SaveReason::Auto, None, &[])
         .unwrap();
     assert!(none.pruned.is_empty());
 }

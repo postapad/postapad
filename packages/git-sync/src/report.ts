@@ -14,6 +14,8 @@ export const SYNC_REPORT_KINDS = [
   "edit-kept-over-trash",
   /** Edited on one side, purged on the other: the edit won and the note was added again. */
   "edit-kept-over-purge",
+  /** A skill file deleted on the remote was moved to the local trash (restorable from the AI skills dialog). */
+  "trash-applied",
   /** A remote purge of a note that was in the local trash, unchanged, was applied locally. */
   "purge-applied",
   /** A remote purge of a note that is live locally was not applied; the note is pushed again. */

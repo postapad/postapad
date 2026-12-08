@@ -63,6 +63,8 @@ What a v1 reader must get from each fixture:
 | `title-link-code.md` | Derived title: a link in a code span stays text, link text is not stripped of markup, an escaped `\[[` is not a link. |
 | `title-embed.md` | Derived title starting with an embed `![[name]]` (FORMAT.md 3.5, 6.5): the title is the attachment name, escapes removed. |
 | `table-indented-delimiter.md` | A table delimiter row with four spaces of indentation is not one: the lines are a paragraph and its label counts. A table with three spaces is skipped. |
+| `table-gfm-extent.md` | Which lines a table spans (GFM): a line without pipes right after it is a row; a list item or a block quote ends it; a header with more cells than the delimiter row, or a tab before the delimiter row, makes no table. Labels in table lines are skipped, the others count. |
+| `labels-flanking.md` | A resolved label needs GFM strikethrough (FORMAT.md 6.2): a letter right after `]~~` or right before `~~[` leaves the label open; punctuation there does not. |
 | `title-empty-blocks.md` | Derived title (FORMAT.md 3.5): lines without title text (empty heading, closing sequence only, inline HTML only, empty task, stamp-only task) are skipped, also within a list item. |
 | `surrogate-escape.md` | A surrogate pair written as two `\u` escapes in a double-quoted title is one character (FORMAT.md 3.4). |
 | `surrogate-escape-lone.md` | Surrogate escapes that are not a high + low pair read as U+FFFD; a pair of `\U` escapes is one character. |

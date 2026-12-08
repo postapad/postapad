@@ -11,6 +11,7 @@ import { isInGroup } from "./groups";
 import type {
   BlobInfo,
   ListBlobsOptions,
+  NoteBlobInfo,
   CreateManyItem,
   CreateManyOptions,
   CreateManyResult,
@@ -27,6 +28,7 @@ import type {
   RestoreRevisionResult,
   RetentionPolicy,
   Rev,
+  RevisionAuthor,
   RevisionHistory,
   RevisionInfo,
   RevisionReason,
@@ -48,6 +50,7 @@ import {
   checkBlobName,
   checkGroupPath,
   checkRetention,
+  checkRevisionAuthors,
   checkRevisionId,
   checkText,
   checkFolderVaultFileName,
@@ -487,6 +490,23 @@ export class MemoryBackend implements StorageBackend {
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 
+  async listAllBlobs(options: ListBlobsOptions = {}): Promise<NoteBlobInfo[]> {
+    this.assertOpen();
+    this.assertBlobs();
+    const out: NoteBlobInfo[] = [];
+    for (const [id, note] of this.store.notes) {
+      for (const b of note.blobs.values()) {
+        if (b.trashedAt === null || options.includeTrashed === true)
+          out.push({ ...blobInfo(b), noteId: id });
+      }
+    }
+    return out.sort(
+      (a, b) =>
+        (a.noteId < b.noteId ? -1 : a.noteId > b.noteId ? 1 : 0) ||
+        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    );
+  }
+
   async trashBlob(noteId: string, name: string): Promise<BlobInfo> {
     return this.setBlobTrashed(noteId, name, true);
   }
@@ -500,7 +520,6 @@ export class MemoryBackend implements StorageBackend {
     this.assertBlobs();
     checkBlobName(name);
     const note = this.get(noteId);
-    this.assertNotTrashed(note);
     const blob = note.blobs.get(nameKey(name));
     if (blob?.name !== name) throw new StorageError("not-found", "No such attachment.");
     if ((blob.trashedAt !== null) !== trash) {
@@ -558,6 +577,11 @@ export class MemoryBackend implements StorageBackend {
     this.assertOpen();
     this.assertVaultFiles();
     const d = checkVaultFileDir(dir);
+    if (d === "skills-removed") {
+      return [...this.store.vaultTrash]
+        .sort((a, b) => b.at - a.at)
+        .map((e) => ({ ...vaultRecord(e.name, e.file), modifiedAt: e.at }));
+    }
     return [...this.store.vaultFiles.entries()]
       .filter(([name]) => name.startsWith(`${d}/`))
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -614,9 +638,10 @@ export class MemoryBackend implements StorageBackend {
     this.assertOpen();
     this.assertRevisions();
     checkRetention(options.retention);
+    const authors = checkRevisionAuthors(options.authors);
     const reason: string = options.reason ?? "auto";
-    if (reason !== "auto" && reason !== "manual") {
-      throw new StorageError("invalid-input", "A revision is saved as auto or manual.");
+    if (reason !== "auto" && reason !== "manual" && reason !== "before-ai") {
+      throw new StorageError("invalid-input", "A revision is saved as auto, manual or before-ai.");
     }
     const note = this.get(noteId);
     this.assertNotTrashed(note);
@@ -624,7 +649,7 @@ export class MemoryBackend implements StorageBackend {
     if (latest?.text === note.text) {
       return { revision: latest.info, created: false, pruned: [] };
     }
-    const info = this.addRevision(note, reason, null);
+    const info = this.addRevision(note, reason, null, authors);
     const pruned = this.prune(note, options.retention, new Set([info.id]));
     this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [info.id] });
     this.emitPruned(note, pruned);
@@ -643,6 +668,7 @@ export class MemoryBackend implements StorageBackend {
     if (typeof (options as { expectedRev?: string } | undefined)?.expectedRev !== "string") {
       throw new StorageError("invalid-input", "restoreRevision needs expectedRev.");
     }
+    const authors = checkRevisionAuthors(options.authors);
     const note = this.get(noteId);
     this.checkRev(note, options.expectedRev);
     this.assertNotTrashed(note);
@@ -659,11 +685,11 @@ export class MemoryBackend implements StorageBackend {
     }
     const latest = note.revisions[note.revisions.length - 1];
     const keptBefore = latest?.text === note.text ? latest.info : null;
-    const before = keptBefore ?? this.addRevision(note, "before-restore", null);
+    const before = keptBefore ?? this.addRevision(note, "before-restore", null, authors);
     note.text = source.text;
     note.facts = freezeFacts(textFacts(source.text));
     this.touch(note);
-    const restored = this.addRevision(note, "restore", rid);
+    const restored = this.addRevision(note, "restore", rid, authors);
     const pruned = this.prune(note, options.retention, new Set([before.id, restored.id]));
     if (!keptBefore) {
       this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [before.id] });
@@ -786,6 +812,7 @@ export class MemoryBackend implements StorageBackend {
     note: StoredNote,
     reason: RevisionReason,
     restoredFrom: string | null,
+    authors: readonly RevisionAuthor[] | undefined,
   ): RevisionInfo {
     const info: RevisionInfo = Object.freeze({
       id: this.store.nextRev(),
@@ -795,6 +822,7 @@ export class MemoryBackend implements StorageBackend {
       size: note.facts.size,
       reason,
       restoredFrom,
+      ...(authors ? { authors } : {}),
     });
     note.revisions.push({ info, text: note.text });
     return info;

@@ -131,7 +131,8 @@ Result:
   "vault": {"id": "01JFD...", "name": "Postapad", "readOnly": false},
   "capabilities": {"kind": "folder", "persistent": true, "folders": true, "fileNames": true, "blobs": true,
                    "externalChanges": true, "vaultFiles": true, "revisions": true,
-                   "textSearch": false, "foreignFiles": true},
+                   "textSearch": false, "foreignFiles": true, "revisionAuthors": true,
+                   "revisionBeforeAi": true},
   "limits": {"maxFrameBytes": 67108864, "maxNoteBytes": 16777216, "maxBlobBytes": 33554432,
              "maxBatchItems": 1000, "maxReadMany": 1000, "maxInFlightPerConn": 256}
 }
@@ -139,7 +140,7 @@ Result:
 
 - `sidecarApi` is the protocol version (section 14); `version` is the version of the `postapad-sidecar` crate that answered, for logs and the About dialog only (never compared).
 - `vault.id` is the ULID in `.postapad/vault.json` (STORAGE.md section 7.2); `vault.name` is the folder's own name (never a path). `readOnly` is true when the folder is not writable or a newer app made it; every mutation then fails with `read-only`.
-- `capabilities` holds every `StorageCapabilities` flag plus protocol-only flags (`textSearch`, `foreignFiles`). A flag that is false or missing makes the related methods fail with `unsupported`. As built, a folder vault reports every flag `true` except `textSearch` (no candidate index yet; `searchCandidates` answers `{"ids":null}`).
+- `capabilities` holds every `StorageCapabilities` flag plus protocol-only flags (`textSearch`, `foreignFiles`, `revisionAuthors`, `revisionBeforeAi`). A flag that is false or missing makes the related methods fail with `unsupported`. As built, a folder vault reports every flag `true` except `textSearch` (no candidate index yet; `searchCandidates` answers `{"ids":null}`).
 - `limits` are the values of section 9.4. The client reads them from here, never from its own defaults, once the handshake is done.
 - Right after a successful `$hello` the sidecar writes one `status` frame (section 9.3) and queues a quiet full rescan, so a change made between the open and the handshake is reported.
 - The `params` are checked (`client` a string, `accept` exactly `{min, max}` with integers) even though only `accept` is used; `client` is not logged.
@@ -201,16 +202,17 @@ Params and results are the JSON form of the TypeScript types in `packages/core/s
 | `putBlob(noteId, name, data, options)` | `putBlob` | `{noteId, name, bytes, type?}` (decoded ≤ `maxBlobBytes`; `type` missing = `""`) | `BlobInfo` |
 | `getBlob(noteId, name)` | `getBlob` | `{noteId, name}` | `{bytes}` |
 | `listBlobs(noteId, options)` | `listBlobs` | `{noteId, includeTrashed?}` | `BlobInfo[]` |
+| `listAllBlobs(options)` | `listAllBlobs` | `{includeTrashed?}` | `(BlobInfo & {noteId})[]` (added later; an older sidecar answers `unknown-method`, which the client maps to `unsupported`) |
 | `trashBlob(noteId, name)` | `trashBlob` | `{noteId, name}` | `BlobInfo` |
 | `restoreBlob(noteId, name)` | `restoreBlob` | `{noteId, name}` | `BlobInfo` |
 | `readVaultFile(name)` | `readVaultFile` | `{name}` | `VaultFileRecord` |
 | `writeVaultFile(name, text, options)` | `writeVaultFile` | `{name, text, expectedRev: string \| null}` | `VaultFileRecord` |
-| `listVaultFiles(dir)` | `listVaultFiles` | `{dir: "skills"}` | `VaultFileRecord[]` |
+| `listVaultFiles(dir)` | `listVaultFiles` | `{dir: "skills" \| "skills-removed"}` | `VaultFileRecord[]` |
 | `trashVaultFile(name, options)` | `trashVaultFile` | `{name, expectedRev: string}` | `VaultFileRecord` |
 | `listRevisions(noteId)` | `listRevisions` | `{noteId}` | `RevisionHistory` |
 | `readRevision(noteId, revisionId)` | `readRevision` | `{noteId, revisionId}` | `RevisionRecord` |
-| `saveRevision(noteId, options)` | `saveRevision` | `{noteId, reason?, retention?}` (`reason` missing = `auto`) | `SaveRevisionResult` |
-| `restoreRevision(noteId, revisionId, options)` | `restoreRevision` | `{noteId, revisionId, expectedRev, retention?}` | `RestoreRevisionResult` |
+| `saveRevision(noteId, options)` | `saveRevision` | `{noteId, reason?: "auto" \| "manual" \| "before-ai", retention?, authors?}` (`reason` missing = `auto`) | `SaveRevisionResult` |
+| `restoreRevision(noteId, revisionId, options)` | `restoreRevision` | `{noteId, revisionId, expectedRev, retention?, authors?}` | `RestoreRevisionResult` |
 | `watch(listener)` | none: client-local fan-out of `evt` frames | — | — |
 | `close()` | none on the wire from the renderer: the client asks its host to `$close` its connection; afterwards every call fails locally with `unavailable` | — | — |
 
@@ -220,6 +222,9 @@ Client-side rules that keep the StorageBackend contract exact:
 - **`createMany` and `onChunk`**: the client sends calls of at most `maxBatchItems` items and calls `onChunk(handled, total)` for every `progress` frame (with `handled`/`total` translated to the whole job). A folder vault commits each item on its own (a file creation is the commit); `chunkSize` (default 100, clamped to 1 … 1000) only groups progress frames and event delivery: the events of a chunk are written together, after its last item, before its `progress` frame. Items repeating an id of an earlier item of the same job fail with `already-exists` whether or not the earlier item was in the same call, because it is stored by then.
 - **`putBlob` copy semantics**: the client encodes the bytes before the call returns control to the caller, so later mutation of the caller's array has no effect. `getBlob` returns a new `Uint8Array`.
 - **Revision `retention`** must be exactly `{keepAllDays, dailyDays, cap}` with integers from 0 to 2^32 − 1, else `bad-params` (main's validator applies the same rule). The in-memory and IndexedDB backends reject the same values with `invalid-input` before saving anything, and the conformance suite holds every backend to it. The sidecar runs the same planner rules as `planRetention` in `@postapad/core`.
+- **Revision `authors`** (STORAGE.md section 3) must be a list of at most 64 objects with exactly `kind` (`device`, `external`, `server`), `deviceId` (`null` or a non-empty string of at most 128 UTF-8 bytes) and `name` (a string of at most 256 UTF-8 bytes), else `bad-params` (main's validator uses `revisionAuthorsProblem` from `@postapad/core`, the same rule). The param is new without a `sidecarApi` change: a sidecar that accepts it lists `"revisionAuthors": true` in `$hello`. An older sidecar (and the main process shipped with it) rejects unknown params, so the client checks `authors` itself (`invalid-input`) and leaves the field out unless the flag is true; those revisions then have no authors. `RevisionInfo` results carry `authors` only when there are any, an optional result field older clients ignore.
+- **Revision reason `before-ai`** (STORAGE.md section 3) is new without a `sidecarApi` change: a sidecar that accepts it lists `"revisionBeforeAi": true` in `$hello`. An older sidecar (and its main process) answers `bad-params`, so the client sends `manual` instead unless the flag is true; that revision is then labelled `manual`, which retention keeps the same way.
+- **Vault folder `skills-removed`** of `listVaultFiles` (STORAGE.md section 3) is new without a `sidecarApi` change and without a flag. An older sidecar (and its main process) answers `bad-params`, which reaches the app as `invalid-input`; the app then shows no removed skills.
 - **Text checks**: the client rejects text that is not well-formed Unicode locally with `invalid-input` (section 3), so such text never reaches the wire.
 
 ### 7.2 Desktop-only methods (renderer may call)

@@ -4,6 +4,14 @@
 /** Format version written in the `postapad` frontmatter key (FORMAT.md §7). */
 export const FORMAT_VERSION = 1;
 
+/**
+ * Version of the note parser (`parseNote`) and of the facts derived from it (`textFacts`: title, metadata, ...).
+ * Bump it in the same change as any change to parsing or to those facts; stores that cache facts (the browser
+ * database's summaries, the desktop engine's scan index) derive them again when it differs. Kept equal to
+ * `PARSER_VERSION` of the Rust twin.
+ */
+export const PARSER_VERSION = 3;
+
 /** Frontmatter delimiter line content, without trailing spaces/tabs or line ending (§3.1). */
 export const FRONTMATTER_DELIMITER = "---";
 

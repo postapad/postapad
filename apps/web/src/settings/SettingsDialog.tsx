@@ -18,6 +18,7 @@ import {
   type UiStyle,
 } from "@postapad/core";
 import { getSettings, setSettings, subscribeSettings } from "./store";
+import { turnRemindersOn } from "../reminders";
 import { takeReopenSettings } from "./reopen";
 import { openAiParams } from "../ai/params/state";
 import { setSettingsDialogOpen, useSettingsDialogOpen } from "./ui";
@@ -414,6 +415,42 @@ export function SettingsDialog() {
                   type="checkbox"
                   checked={s.dashboardOnStart}
                   onChange={(e) => void setSettings({ dashboardOnStart: e.currentTarget.checked })}
+                />
+              </div>
+              <div class="settings-row">
+                <label for="settings-reminders">
+                  {t("settings.reminders", "Remind me of due dates")}
+                </label>
+                <input
+                  id="settings-reminders"
+                  data-testid="settings-reminders"
+                  type="checkbox"
+                  aria-describedby="settings-reminders-note"
+                  checked={s.reminders}
+                  onChange={(e) => {
+                    const on = e.currentTarget.checked;
+                    if (on) void turnRemindersOn();
+                    else void setSettings({ reminders: false });
+                  }}
+                />
+              </div>
+              <p id="settings-reminders-note" class="dialog-note settings-note">
+                {t(
+                  "settings.reminders.note",
+                  "On this device only. A due date with no time reminds at 9:00 that day; a due date with a time reminds at that time. Reminders that came due while Postapad was closed show once when you open it. The browser asks for permission to show notifications when you turn this on.",
+                )}
+              </p>
+              <div class="settings-row">
+                <label for="settings-reminder-text">
+                  {t("settings.reminderText", "Show the item text in reminders")}
+                </label>
+                <input
+                  id="settings-reminder-text"
+                  data-testid="settings-reminder-text"
+                  type="checkbox"
+                  disabled={!s.reminders}
+                  checked={s.reminderShowText}
+                  onChange={(e) => void setSettings({ reminderShowText: e.currentTarget.checked })}
                 />
               </div>
               <div class="settings-row">

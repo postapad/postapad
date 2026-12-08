@@ -16,6 +16,15 @@ export function isMac(): boolean {
 }
 
 /**
+ * Firefox (Gecko), where some Ctrl+Shift chords stay with the browser (Ctrl+Shift+K opens the web console). Read
+ * from the user agent: the question is which browser handles the keys, not what device this is.
+ */
+export function isFirefox(): boolean {
+  const nav = globalThis.navigator as Navigator | undefined; // none in Node (unit tests)
+  return nav !== undefined && /\bFirefox\//.test(nav.userAgent);
+}
+
+/**
  * An installed app window (installed PWA or the desktop app) rather than a browser tab. Only there does the
  * browser leave Ctrl/Cmd+N (new window) to the page, so a shortcut on it is offered only here.
  */

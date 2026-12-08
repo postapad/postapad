@@ -40,7 +40,7 @@ function token(css: string, name: string): string {
   // First declaration of the token (the :root light block comes first; later overrides are for other themes).
   const m = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,8}|var\\((--[\\w-]+)\\))`).exec(css);
   if (!m) throw new Error(`token ${name} not found in tokens.css`);
-  return m[2] ? token(css, m[2]) : m[1];
+  return m[2] ? token(css, m[2]) : (m[1] ?? "");
 }
 
 export function buildManifest(base: string, tokensCss: string) {

@@ -39,6 +39,11 @@ export interface EditorAdapter {
    * Unchanged line breaks keep their exact bytes.
    */
   applyEdit(edit: FormatEdit): void;
+  /**
+   * Code mode Tab / Shift+Tab: indent or outdent every selected line by one level (CodeMirror's indentMore /
+   * indentLess) instead of inserting spaces at the caret. One undo step.
+   */
+  indentLines(outdent: boolean): void;
   getMode(): EditorMode;
   /**
    * Whole-note code mode (frontmatter `code`): monospace, no Markdown decorations in any editor mode, and no

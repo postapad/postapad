@@ -31,6 +31,15 @@ import {
   type ChatsCopy,
 } from "../chat/protocol";
 import { emptyChatState, type ChatActions } from "../chat/types";
+import { IdeasTab } from "../dream/IdeasTab";
+import {
+  applyDreamUpdate,
+  emptyDreamCopy,
+  emptyDreamView,
+  type DreamActions,
+  type DreamCall,
+  type DreamCopy,
+} from "../dream/protocol";
 import { getSettings, setSettings, subscribeSettings } from "../../settings/store";
 import {
   applyJobsUpdate,
@@ -53,6 +62,7 @@ interface WindowState {
 }
 
 let chats: ChatsCopy = emptyChatsCopy();
+let dream: DreamCopy = emptyDreamCopy();
 let chatCallId = 0;
 const chatWaits = new Map<number, (r: ChatReply | null) => void>();
 
@@ -113,6 +123,23 @@ const chatActions: ChatActions = {
   },
 };
 
+// The Ideas tab here is a mirror: every click is an intent the main window carries out (it owns every write).
+const tellDream = (call: DreamCall): void => send({ act: "dream", call });
+const dreamWindowActions: DreamActions = {
+  start: () => tellDream({ call: "start" }),
+  setOptions: (options) => tellDream({ call: "options", options }),
+  prepare: () => tellDream({ call: "prepare" }),
+  run: () => tellDream({ call: "run" }),
+  cancelPreview: () => tellDream({ call: "cancel-preview" }),
+  stop: () => tellDream({ call: "stop" }),
+  closeReport: () => tellDream({ call: "close-report" }),
+  card: (call, fingerprint) => tellDream({ call, fingerprint }),
+  open: (span) => {
+    tellDream({ call: "open", span });
+    focusMain(); // the note opens in the main window
+  },
+};
+
 let state: WindowState = {
   link: "connecting",
   copy: emptyJobsCopy(),
@@ -143,6 +170,14 @@ function onMessage(m: AiPanelMessage): void {
       const next = applyChatsUpdate(chats, m);
       if (next) {
         chats = next;
+        set({ link: "live" });
+      }
+      return;
+    }
+    case "dream": {
+      const next = applyDreamUpdate(dream, m);
+      if (next) {
+        dream = next;
         set({ link: "live" });
       }
       return;
@@ -226,10 +261,14 @@ function WindowTabs({
 }) {
   const [, bump] = useState(0);
   useEffect(() => subscribeSettings(() => bump((n) => n + 1)), []);
-  const tab = getSettings().aiPanelTab;
-  // The chat's data comes from the main window; ask for it when this tab is shown and the link is up.
+  const dreamOn = getSettings().ai.dream.enabled;
+  const chosen = getSettings().aiPanelTab;
+  const tab = chosen === "ideas" && !dreamOn ? "tasks" : chosen;
+  // The chat's and the ideas' data come from the main window; ask for it when the tab is shown and the link is up
+  // (again after either window reloaded: the link goes live anew).
   useEffect(() => {
     if (tab === "chat" && live) tell({ call: "start" });
+    if (tab === "ideas" && live) dreamWindowActions.start();
   }, [tab, live]);
   const chat = chats.state ?? emptyChatState();
   return (
@@ -242,10 +281,16 @@ function WindowTabs({
           chat: chat.open?.answering ? 1 : 0,
           ideas: 0,
         }}
-        hide={["ideas"]}
+        hide={dreamOn ? [] : ["ideas"]}
       />
       {tab === "chat" ? (
         <ChatTab state={chat} act={chatActions} disabled={!live} />
+      ) : tab === "ideas" ? (
+        <IdeasTab
+          view={dream.view ?? emptyDreamView()}
+          act={dreamWindowActions}
+          disabled={!live || dream.view === null}
+        />
       ) : (
         <AiPanelBody jobs={jobs} unseen={unseen} act={actions} disabled={!live} />
       )}

@@ -14,6 +14,7 @@ import {
   type AiJob,
   type AiJobError,
   type AiJobNotice,
+  type AiWebResult,
   type AiStreamEvent,
   type AiSuggestion,
   type AiSuggestionDecision,
@@ -21,6 +22,7 @@ import {
   type AiSuggestionParser,
   suggestionFromDraft,
 } from "@postapad/core";
+import { t } from "../i18n";
 
 /** Runs one job's request (provider lookup, retry, streaming) and resolves with the whole result. */
 export type JobRunner = (
@@ -178,6 +180,10 @@ function resultNotes(job: AiJob, result: AiChatResult): Partial<AiJob> {
   };
 }
 
+/** True when a web result has something to show (a query, a source or an error). */
+const hasWebFindings = (w: AiWebResult): boolean =>
+  w.queries.length > 0 || w.sources.length > 0 || w.errors.length > 0;
+
 export function createJobStore(opts: JobStoreOptions): JobStore {
   let jobs: readonly AiJob[] = [];
   let seq = 0;
@@ -253,6 +259,7 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
           suggestion,
           decision: null,
           ...notes,
+          ...(result.web && hasWebFindings(result.web) ? { web: result.web } : {}),
         });
       } catch (e) {
         const err = ctrl.signal.aborted ? new AiError("aborted", "Cancelled.") : e;
@@ -297,7 +304,8 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
     getJobs: () => jobs,
     subscribe: (fn) => subs.add(fn),
     enqueue(n) {
-      if (!opts.available()) throw new AiError("config", "AI is not available.");
+      if (!opts.available())
+        throw new AiError("config", t("ai.error.unavailable", "AI is not available."));
       seq += 1;
       const job: AiJob = {
         id: `job-${seq}`,
@@ -326,7 +334,8 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
       return find(job.id) ?? job;
     },
     startChain(n) {
-      if (!opts.available()) throw new AiError("config", "AI is not available.");
+      if (!opts.available())
+        throw new AiError("config", t("ai.error.unavailable", "AI is not available."));
       seq += 1;
       const id = `job-${seq}`;
       const ctrl = new AbortController();
@@ -414,7 +423,8 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
       return find(id)!;
     },
     propose(p) {
-      if (!opts.available()) throw new AiError("config", "AI is not available.");
+      if (!opts.available())
+        throw new AiError("config", t("ai.error.unavailable", "AI is not available."));
       seq += 1;
       const id = `job-${seq}`;
       const job: AiJob = {

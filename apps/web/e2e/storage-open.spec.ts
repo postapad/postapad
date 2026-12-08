@@ -149,30 +149,8 @@ unsaved words
 test("a full quota while opening shows the storage-full notice, read-only, mirror kept", async ({
   page,
   allowProblems,
-  browserName,
 }) => {
-  // Temporarily disabled on WebKit: the storage-full notice is unreliable on the CI WebKit runner.
-  test.fixme(
-    browserName === "webkit",
-    "Temporarily disabled: storage-full notice is unreliable on CI WebKit",
-  );
   allowProblems();
-  // Stands in for an upgrade that fails near the quota: opening the notes database ends in QuotaExceededError.
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem("failOpenWithQuota")) return;
-    const real = indexedDB.open.bind(indexedDB);
-    indexedDB.open = (name: string, version?: number) => {
-      if (name !== "postapad-notes") return real(name, version);
-      const request = {
-        error: new DOMException("full", "QuotaExceededError"),
-        transaction: null,
-      } as unknown as IDBOpenDBRequest;
-      setTimeout(() => request.onerror?.(new Event("error")), 0);
-      return request;
-    };
-  });
-  await page.goto("/");
-  await page.waitForFunction(() => "__postapadTest" in globalThis);
   const pendingId = ulid();
   const pendingText = `---
 id: ${pendingId}
@@ -180,8 +158,26 @@ postapad: 1
 ---
 unsaved words
 `;
-  await page.evaluate(() => sessionStorage.setItem("failOpenWithQuota", "1"));
-  await start(page, pendingId, pendingText);
+  // Stands in for an upgrade that fails near the quota: opening the notes database ends in QuotaExceededError.
+  // The stub and the pending mirror are installed before the page's own scripts run (one navigation, no reload to
+  // race with), so the app's very first open of the database fails.
+  await page.addInitScript(
+    ([key, value]) => {
+      localStorage.setItem(key!, value!);
+      const real = indexedDB.open.bind(indexedDB);
+      indexedDB.open = (name: string, version?: number) => {
+        if (name !== "postapad-notes") return real(name, version);
+        const request = {
+          error: new DOMException("full", "QuotaExceededError"),
+          transaction: null,
+        } as unknown as IDBOpenDBRequest;
+        setTimeout(() => request.onerror?.(new Event("error")), 0);
+        return request;
+      };
+    },
+    [PENDING + pendingId, JSON.stringify({ text: pendingText, at: 1 })],
+  );
+  await page.goto("/");
 
   await expect(page.getByTestId("banner-storage-full")).toBeVisible();
   await expect(page.getByTestId("banner-volatile")).toHaveCount(0);

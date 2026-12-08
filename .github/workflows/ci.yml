@@ -97,6 +97,22 @@ jobs:
     permissions:
       contents: read
 
+  # Electron e2e on Ubuntu (the Windows installer job above covers Windows only).
+  desktop-linux:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    uses: ./.github/workflows/_desktop-e2e.yml
+    permissions:
+      contents: read
+
+  # The storage conformance suite against the real sidecar binary.
+  sidecar:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/_sidecar.yml
+    permissions:
+      contents: read
+
   # Aggregate gates: skipped jobs count as passed, failed or cancelled ones do not.
   pwa-critical-ok:
     needs: [changes, static-pwa-critical, web]
@@ -114,7 +130,7 @@ jobs:
           test "$bad" = "0"
 
   non-critical-ok:
-    needs: [changes, static-non-critical, rust, diff, desktop]
+    needs: [changes, static-non-critical, rust, diff, desktop, desktop-linux, sidecar]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

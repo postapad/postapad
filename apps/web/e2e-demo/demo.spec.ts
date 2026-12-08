@@ -59,7 +59,9 @@ const SCENE_CHECKS: Record<string, (page: Page, lang: Lang) => Promise<void>> = 
 
 for (const lang of LANGS) {
   for (const [scene, check] of Object.entries(SCENE_CHECKS)) {
-    test(`scene ${scene} (${lang}) shows its state and stays inside /demo/`, async ({
+    // The phone fallback runs a scene at the top level on iOS, so one scene of each kind also runs on WebKit.
+    const webkit = lang === "en" && (scene === "editor" || scene === "board") ? " @webkit" : "";
+    test(`scene ${scene} (${lang}) shows its state and stays inside /demo/${webkit}`, async ({
       page,
       problems,
       baseURL,
@@ -89,7 +91,7 @@ test("unknown parameters fall back to the defaults and are never echoed", async 
   expect(await page.content()).not.toContain("onerror=alert");
 });
 
-test("nothing is kept: edits, new notes and moved cards are gone after a reload, and the origin holds nothing", async ({
+test("nothing is kept: edits, new notes and moved cards are gone after a reload, and the origin holds nothing @webkit", async ({
   page,
   baseURL,
 }) => {
@@ -162,15 +164,13 @@ test("nothing that needs the network, another window or a download is reachable"
         "file.exportAll",
         "file.save",
         "file.print",
-        "insert.attachFile",
-        "view.attachments",
       ].includes(id),
   );
   expect(hidden).toEqual([]);
   // The palette finds none of them either.
   await page.keyboard.press("Control+k");
   const input = page.getByTestId("command-palette").getByRole("combobox");
-  for (const q of ["export", "print", "update", "profile", "window", "git", "attach"]) {
+  for (const q of ["export", "print", "update", "profile", "window", "git"]) {
     await input.fill(q);
     const rows = await page.getByTestId("palette-item").allInnerTexts();
     expect(
@@ -349,4 +349,126 @@ test("every scene reports ready in the narrow frame of an inline figure (700px)"
   expect([...ready].sort()).toEqual([...scenes].sort());
   const board = scenes.indexOf("board");
   await expect(page.frameLocator(`#f${board}`).getByTestId("board-card")).toHaveCount(6);
+});
+
+test("the board scene fits every sticker inside the frame of an inline figure", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.route("**/demo-harness.html", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: HARNESS([url("board", "en")]).replace(
+        /width:900px;height:600px/,
+        "width:700px;height:440px",
+      ),
+    }),
+  );
+  await page.goto("/demo-harness.html");
+  await expect
+    .poll(async () => (await events(page)).filter((e) => e.data.event === "ready").length)
+    .toBe(1);
+  const frame = page.frameLocator("#f0");
+  await expect(frame.getByTestId("board-card")).toHaveCount(6);
+  const canvas = (await frame.getByTestId("board-canvas").boundingBox())!;
+  for (const card of await frame.getByTestId("board-card").all()) {
+    const box = (await card.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(canvas.x);
+    expect(box.y).toBeGreaterThanOrEqual(canvas.y);
+    expect(box.x + box.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+  }
+});
+
+test("attachments work in the demo and are gone with the page", async ({
+  page,
+  baseURL,
+  problems,
+}) => {
+  await page.goto(url("editor", "en"));
+  const editor = page.locator('[data-testid="editor-pane"] .cm-content');
+  await expect(editor).toContainText(WORDS.en.welcome);
+  await editor.click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("attach-file").click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "bytes.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from([0, 1, 2, 3, 250, 251]),
+  });
+  await expect(editor).toContainText("![[bytes.bin]]");
+  await page.getByTestId("menu-view").click();
+  await page.getByTestId("cmd-view.attachments").click();
+  await expect(
+    page.getByTestId("attachment-row-name").filter({ hasText: "bytes.bin" }),
+  ).toBeVisible();
+  // The file stayed in the page: no request carried it anywhere, and the origin holds nothing.
+  expect(outsideDemo(problems, baseURL!)).toEqual([]);
+  expect(await originStores(page, baseURL!)).toEqual({
+    databases: [],
+    localStorage: [],
+    sessionStorage: [],
+    workers: 0,
+    caches: [],
+    opfs: [],
+  });
+  await page.goto(url("editor", "en"));
+  await expect(editor).toContainText(WORDS.en.welcome);
+  await expect(editor).not.toContainText("bytes.bin");
+  await page.getByTestId("menu-view").click();
+  await page.getByTestId("cmd-view.attachments").click();
+  await expect(page.getByTestId("attachment-row")).toHaveCount(0);
+});
+
+test("a page on another origin that frames the demo hears nothing and cannot change it", async ({
+  page,
+  baseURL,
+  problems,
+}) => {
+  // `localhost` and `127.0.0.1` are two origins: the harness is served from the first, the demo from the second.
+  const demo = new URL(baseURL!);
+  const outer = `http://localhost:${demo.port}`;
+  await page.route(`${outer}/demo-harness.html`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: HARNESS([`${baseURL}${url("editor", "en")}`]).replace(
+        "e.origin === location.origin &&",
+        "",
+      ),
+    }),
+  );
+  await page.goto(`${outer}/demo-harness.html`);
+  const frame = page.frameLocator("#f0");
+  const editor = frame.locator('[data-testid="editor-pane"] .cm-content');
+  await expect(editor).toContainText(WORDS.en.welcome);
+  await expect(frame.locator("html")).toHaveAttribute("data-theme", "light");
+  const framed = page.frames().find((f) => f.url().startsWith(`${baseURL}/demo/`))!;
+  // A probe that listens after the demo's own listeners: when it has seen a message or a key, the demo has handled it.
+  await framed.evaluate(() => {
+    const w = window as unknown as { seen: string[] };
+    w.seen = [];
+    window.addEventListener("message", () => w.seen.push("message"));
+    window.addEventListener("keydown", (e) => e.key === "Escape" && w.seen.push("escape"));
+  });
+  await page.evaluate((origin) => {
+    const w = (document.getElementById("f0") as HTMLIFrameElement).contentWindow!;
+    w.postMessage({ type: "postapad-demo", event: "theme", theme: "dark" }, origin);
+  }, baseURL!);
+  await expect
+    .poll(() => framed.evaluate(() => (window as unknown as { seen: string[] }).seen))
+    .toContain("message");
+  await expect(frame.locator("html")).toHaveAttribute("data-theme", "light");
+  // Escape with nothing open would reach a same-origin page around; this one hears nothing.
+  await frame.getByTestId("sidebar").click({ position: { x: 5, y: 400 } });
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => framed.evaluate(() => (window as unknown as { seen: string[] }).seen))
+    .toContain("escape");
+  expect(await page.evaluate(() => (window as unknown as { events: unknown[] }).events)).toEqual(
+    [],
+  );
+  // The demo's own files are all it asked for; the harness is the only thing that came from the other origin.
+  expect(outsideDemo(problems, baseURL!).filter((u) => !u.startsWith(outer))).toEqual([]);
 });

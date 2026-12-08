@@ -343,6 +343,8 @@ export interface CheckStamp {
   readonly at: string | null;
   /** The defined label names, used to verify that no label changes. */
   readonly labelNames: readonly string[];
+  /** When the task is done, the base of a `when done` recurrence (FORMAT.md 6.8), also when `at` is null; absent: `at`. */
+  readonly doneAt?: string | null;
 }
 
 /** Flip [ ] <-> [x] on the task items among `lines`: all checked -> uncheck all, otherwise check all. */
@@ -370,7 +372,7 @@ function toggleChecks(
     const own =
       index < 0
         ? [{ from: p - start, to: p - start + 1, insert: allChecked ? " " : "x" }]
-        : toggleCheckboxChanges(body, index, stamp.at, stamp.labelNames);
+        : toggleCheckboxChanges(body, index, stamp.at, stamp.labelNames, stamp.doneAt);
     for (const c of own) changes.push({ from: c.from + start, to: c.to + start, insert: c.insert });
   }
   const first = changes[0];

@@ -106,7 +106,7 @@ test("Esc closes the list and Enter then adds a line; a click picks a note", asy
 [[${alpha}|Alpha]]`);
 });
 
-test("the Link to note button, Insert menu, palette and Ctrl/Cmd+Shift+K all open the picker", async ({
+test("the Link to note button, Insert menu, palette and the link chord all open the picker", async ({
   page,
 }) => {
   const mod = await openModifier(page);
@@ -132,6 +132,12 @@ test("the Link to note button, Insert menu, palette and Ctrl/Cmd+Shift+K all ope
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
 
+  // Alt+K (Cmd+Shift+K on a Mac); Chromium also keeps the older Ctrl+Shift+K.
+  await content(page).click();
+  await page.keyboard.press(mod === "Meta" ? "Meta+Shift+K" : "Alt+KeyK");
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
   await content(page).click();
   await page.keyboard.press(`${mod}+Shift+K`);
   await expect(picker).toBeVisible();

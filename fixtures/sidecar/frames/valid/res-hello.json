@@ -23,7 +23,9 @@
         "vaultFiles": true,
         "revisions": true,
         "textSearch": false,
-        "foreignFiles": true
+        "foreignFiles": true,
+        "revisionAuthors": true,
+        "revisionBeforeAi": true
       },
       "limits": {
         "maxFrameBytes": 67108864,

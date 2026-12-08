@@ -8,7 +8,7 @@ import { getLabelDefs } from "../labels/store";
 import { canWrite, getEntry, openNote, selectedId, subscribeNotes } from "../notes";
 import { resolveLink } from "../notes";
 import { showToast } from "../shell/toast";
-import { stampNow } from "../labels/stamp";
+import { doneNow, stampNow } from "../labels/stamp";
 import type { WriteResult } from "../views/writeback";
 import { markOrigins, stripOrigins, toggleEmbedItem } from "./toggle";
 import { flattenWithNotes, signatureOf } from "./vault";
@@ -92,6 +92,7 @@ export const appNoteEmbedHost: NoteEmbedHost = {
       markedText: flat.text,
       labelNames,
       at: stampNow(),
+      doneAt: doneNow(),
     });
     return embedWriteMessage(result);
   },

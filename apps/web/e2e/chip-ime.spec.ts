@@ -76,8 +76,8 @@ for (const mode of ["formatted", "full"] as const) {
         await page.getByTestId(`mode-${mode}`).click();
         await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute("aria-pressed", "true");
         await ed(page, (h, a) => h.setValue(a as string), c.text);
-        await ed(page, (h, a) => h.setSelection(a as number), pos);
         await content(page).focus();
+        await ed(page, (h, a) => h.setSelection(a as number), pos);
         const cdp = await page.context().newCDPSession(page);
         await compose(cdp);
         await page.waitForTimeout(350);

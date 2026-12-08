@@ -7,10 +7,15 @@ export * from "./groups";
 export * from "./errors";
 export * from "./memory";
 export {
+  MAX_AUTHOR_DEVICE_ID_BYTES,
+  MAX_AUTHOR_NAME_BYTES,
   MAX_NAME_BYTES,
+  MAX_REVISION_AUTHORS,
+  REVISION_AUTHOR_KINDS,
   checkBlobName,
   checkGroupPath,
   checkRetention,
+  checkRevisionAuthors,
   checkRevisionId,
   checkText,
   checkFolderVaultFileName,
@@ -22,6 +27,7 @@ export {
   nameKey,
   nameProblem,
   normalizeId,
+  revisionAuthorsProblem,
   textFacts,
   utf8Length,
   VAULT_FILE_DIRS,

@@ -28,6 +28,8 @@ import { getSkillRegistry } from "../skills/store";
 import { getAiJobs, getAiRuntime, subscribeAiHost } from "./host";
 import { getChatController } from "../chat/host";
 import { toWireState, type ChatCall } from "../chat/protocol";
+import { dreamActions, dreamView, subscribeDream } from "../dream/controller";
+import { runDreamCall, type DreamCall } from "../dream/protocol";
 import { dockedAgain, moveTo } from "./placement";
 import {
   isAiPanelWindowOpen,
@@ -41,6 +43,8 @@ const post = (msg: AiPanelMessage): void => postWindows({ type: "ai-panel", msg 
 let rev = 0;
 let chatRev = 0;
 let chatOff: (() => void) | null = null;
+let dreamRev = 0;
+let dreamOff: (() => void) | null = null;
 const lastSent = new Map<string, AiJob>();
 
 /** The panel's own window needs real windows (a desktop pointer) and Web Locks, like note windows. */
@@ -220,6 +224,27 @@ function runChat(id: number, c: ChatCall): void {
   }
 }
 
+/** Sends what the Ideas tab shows to the panel window (a whole snapshot; Dreaming changes rarely). */
+function sendDream(full: boolean): void {
+  if (!isAiPanelWindowOpen() || !getSettings().ai.dream.enabled) return;
+  dreamRev = full ? 1 : dreamRev + 1;
+  post({ kind: "dream", rev: dreamRev, full, view: dreamView() });
+}
+
+/** An Ideas tab intent from the panel window. This window carries it out: it owns Dreaming and every write. */
+function runDream(c: DreamCall): void {
+  // Dreaming off: no proposals database is opened and nothing runs, whatever the window asks.
+  if (!getSettings().ai.dream.enabled) return;
+  if (c.call === "start") {
+    // The tab was shown (again, after either window reloaded): follow the controller and start over with a full copy.
+    dreamOff?.();
+    dreamOff = subscribeDream(() => sendDream(false));
+    sendDream(true);
+  }
+  runDreamCall(dreamActions, c);
+  if (c.call === "open") window.focus();
+}
+
 function say(text: string): void {
   showToast(text);
   post({ kind: "toast", text });
@@ -257,6 +282,9 @@ function run(a: AiPanelAction): void {
       break;
     case "chat":
       runChat(a.id, a.call);
+      break;
+    case "dream":
+      runDream(a.call);
       break;
     case "seen":
       for (const id of a.jobIds) getAiRuntime()?.jobs.markSeen(id);
@@ -306,6 +334,8 @@ const host = createPaneHost({
   onEnded() {
     chatOff?.();
     chatOff = null;
+    dreamOff?.();
+    dreamOff = null;
   },
   onClosedByWindow() {
     // Closed by the user (its close button or "Attach back"), or it crashed: dock back where it was, shown.
@@ -391,5 +421,8 @@ export function resetAiPanelDetachForTests(): void {
   chatRev = 0;
   cancelChatFrame();
   chatOff = null;
+  dreamOff?.();
+  dreamOff = null;
+  dreamRev = 0;
   lastSent.clear();
 }

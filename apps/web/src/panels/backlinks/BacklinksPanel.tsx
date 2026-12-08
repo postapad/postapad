@@ -2,6 +2,7 @@
 // Everything is rendered as text nodes, never innerHTML; a click opens the linking note in the app.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { splitNoteSource } from "@postapad/core";
+import { PaneMenuButton } from "../../shell/pane-menu";
 import { t, useLang } from "../../i18n";
 import { getEntry, getText, openNote } from "../../notes/store";
 import { backlinksOf, brokenLinksOf } from "../../notes";
@@ -87,6 +88,7 @@ export function BacklinksPanel() {
         <span class="backlinks-count" data-testid="backlinks-count">
           {links.length}
         </span>
+        <PaneMenuButton pane="backlinks" />
         <button
           type="button"
           class="btn btn--ghost btn--sm dock-close"

@@ -803,6 +803,94 @@
       ]
     },
     {
+      "file": "table-gfm-extent.md",
+      "purpose": "Which lines a table spans (GFM): a line without pipes right after it is a row (its label is skipped); a list item or a block quote ends it; a header with more cells than the delimiter row, or a tab before the delimiter row, makes no table (the labels count).",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 0,
+        "yaml": 0,
+        "close": 0,
+        "body": 363
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Tables",
+      "labels": [
+        {
+          "name": "idea",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "file": "labels-flanking.md",
+      "purpose": "A resolved label needs GFM strikethrough: the closing `~~` must be right-flanking and the opening one left-flanking, so a letter or a symbol (`→`, `₩`) right after `]~~` or right before `~~[` leaves the label open; punctuation there does not.",
+      "frontmatter": "none",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 0,
+        "yaml": 0,
+        "close": 0,
+        "body": 344
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Flanking",
+      "labels": [
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        },
+        {
+          "name": "idea",
+          "resolved": true
+        },
+        {
+          "name": "중요",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": true
+        },
+        {
+          "name": "긴급",
+          "resolved": false
+        },
+        {
+          "name": "중요",
+          "resolved": false
+        }
+      ]
+    },
+    {
       "file": "ai-chat.md",
       "purpose": "`ai-chat` links a note saved from an AI chat to that chat (FORMAT.md 3.3). Lower-case ULID with a trailing comment: valid, read upper-cased. A look-alike key `ai-chat-model` stays unknown.",
       "frontmatter": "valid",

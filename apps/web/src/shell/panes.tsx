@@ -5,16 +5,20 @@
 import {
   DEFAULT_LAYOUT,
   MOVABLE_PANES,
+  PANE_HEIGHT,
   PANE_SLOTS,
+  WINDOWABLE_PANES,
+  canReorderPane,
   movePane,
   paneSlot,
+  reorderPane,
   withPaneHeight,
   type Layout,
   type PaneId,
   type PaneSlot,
 } from "@postapad/core";
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { t, useLang } from "../i18n";
 import { useNotes } from "../notes/useNotes";
@@ -23,7 +27,15 @@ import { OutlinePanel } from "../panels/outline";
 import { PropertiesPanel } from "../properties";
 import { getSettings, setSettings } from "../settings";
 import { GroupList } from "../sidebar/GroupList";
-import { closeGroupsWindow, isGroupsWindowOpen } from "../sidebar/groups-host";
+import {
+  closeGroupsWindow,
+  groupsWindowAvailable,
+  isGroupsWindowOpen,
+  openGroupsWindow,
+} from "../sidebar/groups-host";
+import { setBacklinksVisible, isBacklinksVisible } from "../panels/backlinks/store";
+import { setOutlineVisible, isOutlineVisible } from "../panels/outline/store";
+import { setPropertiesVisible, isPropertiesVisible } from "../properties/store";
 
 /** Keep in sync with the narrow-window breakpoint in shell.css. */
 export const narrowWindow = (): boolean =>
@@ -68,6 +80,44 @@ function PaneNode({ id }: { id: PaneId }) {
 }
 
 const GRIP = 5;
+/** Arrow keys on a line between panes move it this many px (Shift: five times as far). */
+const KEY_STEP = 16;
+const SEP_H = 9;
+
+/** A line between two stacked panes as the control it is: where it sits and the height of the pane above it. */
+interface Sep {
+  id: PaneId;
+  below: PaneId;
+  top: number;
+  value: number;
+  max: number;
+}
+
+const zoomOf = (): number =>
+  parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+
+/** The lines between neighbouring panes of `box`, measured from the elements the panels render. */
+function measureSeps(box: HTMLElement): Sep[] {
+  const zoom = zoomOf();
+  const boxRect = box.getBoundingClientRect();
+  const out: Sep[] = [];
+  for (const child of Array.from(box.children) as HTMLElement[]) {
+    const prev = child.previousElementSibling as HTMLElement | null;
+    const below = paneOfElement(child);
+    const id = prev ? paneOfElement(prev) : null;
+    if (!prev || !id || !below) continue;
+    const value = Math.round(prev.getBoundingClientRect().height / zoom);
+    const top = (child.getBoundingClientRect().top - boxRect.top) / zoom + box.scrollTop;
+    out.push({
+      id,
+      below,
+      top: Math.round(top - SEP_H / 2),
+      value,
+      max: Math.max(PANE_HEIGHT.min, Math.round(boxRect.height / zoom) - PANE_HEIGHT.min),
+    });
+  }
+  return out;
+}
 
 /** Heights the user dragged panes to, applied to the elements the panels render. Cleared again when they are reset. */
 function applySizes(box: HTMLElement, layout: Layout): void {
@@ -104,6 +154,7 @@ export function PaneStack({
 }) {
   useLang();
   const ref = useRef<HTMLDivElement>(null);
+  const [seps, setSeps] = useState<Sep[]>([]);
   const drag = useRef<{ el: HTMLElement; id: PaneId; y: number; h: number; zoom: number } | null>(
     null,
   );
@@ -111,10 +162,59 @@ export function PaneStack({
     const box = ref.current;
     if (!box) return;
     applySizes(box, layout);
-    const mo = new MutationObserver(() => applySizes(box, getSettings().layout));
+    // The lines follow the panes: measured after every render, when a panel appears or goes (it renders itself), and
+    // whenever the column or a pane changes size.
+    const measure = (): void => {
+      const next = measureSeps(box);
+      setSeps((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
+    };
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const watch = (): void => {
+      ro?.disconnect();
+      ro?.observe(box);
+      for (const child of Array.from(box.children)) ro?.observe(child);
+    };
+    const mo = new MutationObserver(() => {
+      applySizes(box, getSettings().layout);
+      watch();
+      measure();
+    });
     mo.observe(box, { childList: true });
-    return () => mo.disconnect();
+    watch();
+    measure();
+    return () => {
+      mo.disconnect();
+      ro?.disconnect();
+    };
   });
+  /** Sets the height of the pane above a line from the keyboard (`null`: its natural share again). */
+  const resizeBy = (sep: Sep, e: KeyboardEvent): void => {
+    const big = e.shiftKey ? 5 : 1;
+    // The height now: the saved one first (a second key can arrive before the panes were laid out again), else measured.
+    const above = Array.from(ref.current?.children ?? []).find((c) => paneOfElement(c) === sep.id);
+    const now =
+      getSettings().layout.sizes[sep.id] ??
+      (above ? Math.round(above.getBoundingClientRect().height / zoomOf()) : sep.value);
+    const next =
+      e.key === "ArrowUp"
+        ? now - KEY_STEP * big
+        : e.key === "ArrowDown"
+          ? now + KEY_STEP * big
+          : e.key === "Home"
+            ? PANE_HEIGHT.min
+            : e.key === "End"
+              ? sep.max
+              : e.key === "Enter" || e.key === "Delete"
+                ? null
+                : undefined;
+    if (next === undefined || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const layout = getSettings().layout;
+    setSettings({
+      layout: withPaneHeight(layout, sep.id, next === null ? null : Math.min(sep.max, next)),
+    });
+  };
   /** The pane above the line the pointer is on, or null. */
   const lineAt = (e: PointerEvent): { el: HTMLElement; id: PaneId } | null => {
     const box = ref.current;
@@ -174,6 +274,26 @@ export function PaneStack({
       }}
     >
       {children}
+      {seps.length > 0 && (
+        <div class="pane-seps">
+          {seps.map((sep) => (
+            <div
+              key={sep.id}
+              class="pane-sep"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label={t("pane.resize", "Resize {pane}", { pane: paneName(sep.id) })}
+              aria-valuemin={PANE_HEIGHT.min}
+              aria-valuemax={sep.max}
+              aria-valuenow={Math.min(sep.max, Math.max(PANE_HEIGHT.min, sep.value))}
+              tabIndex={0}
+              data-testid={`pane-sep-${sep.id}`}
+              style={{ top: `${sep.top}px` }}
+              onKeyDown={(e) => resizeBy(sep, e)}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -233,6 +353,46 @@ export function registerPaneCommands(): void {
         },
       });
     }
+  }
+  for (const id of MOVABLE_PANES) {
+    for (const [dir, delta] of [
+      ["up", -1],
+      ["down", 1],
+    ] as const) {
+      registerCommand({
+        id: `pane.${id}.${dir}`,
+        title: () =>
+          dir === "up"
+            ? t("cmd.pane.up", "Move {pane} up", { pane: paneName(id) })
+            : t("cmd.pane.down", "Move {pane} down", { pane: paneName(id) }),
+        run: () => void setSettings({ layout: reorderPane(getSettings().layout, id, delta) }),
+        enabled: () => canReorderPane(getSettings().layout, id, delta),
+      });
+    }
+    if (WINDOWABLE_PANES.includes(id) && id === "groups") {
+      registerCommand({
+        id: "pane.groups.window",
+        title: () => t("cmd.pane.window", "Open {pane} in its own window", { pane: paneName(id) }),
+        run: () => void openGroupsWindow(), // synchronous: a browser lets a click open a window only straight away
+        enabled: groupsWindowAvailable,
+      });
+    }
+  }
+  const closers = {
+    properties: [setPropertiesVisible, isPropertiesVisible],
+    outline: [setOutlineVisible, isOutlineVisible],
+    backlinks: [setBacklinksVisible, isBacklinksVisible],
+  } as const;
+  for (const [id, [set, isOn]] of Object.entries(closers) as [
+    keyof typeof closers,
+    (typeof closers)[keyof typeof closers],
+  ][]) {
+    registerCommand({
+      id: `pane.${id}.close`,
+      title: () => t("cmd.pane.close", "Close {pane}", { pane: paneName(id) }),
+      run: () => set(false),
+      enabled: isOn,
+    });
   }
   registerCommand({
     id: "pane.reset",

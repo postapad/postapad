@@ -2,10 +2,13 @@
 // pure parts (which attachments a note's text embeds, filtering, totals) are unit-tested; `loadInventory` only reads.
 import {
   findEmbeds,
+  isCodeNote,
   matchAttachment,
+  parseNote,
   splitNoteSource,
   StorageError,
   type BlobInfo,
+  type NoteBlobInfo,
   type StorageBackend,
 } from "@postapad/core";
 
@@ -27,8 +30,25 @@ export interface AttachmentRow {
 export function embeddedNames(text: string, stored: readonly string[]): Set<string> {
   const out = new Set<string>();
   if (!text.includes("![[") || stored.length === 0) return out;
+  if (isCodeNote(parseNote(text).metadata.known)) return codeNoteNames(text, stored);
   for (const e of findEmbeds(splitNoteSource(text).body)) {
     const hit = matchAttachment(e.name, stored);
+    if (hit !== null) out.add(hit);
+  }
+  return out;
+}
+
+/**
+ * A code note's body is code, so the Markdown scan finds nothing in it; any `![[name]]` written in it still counts as
+ * a use of that file, so the file is not offered as unused.
+ */
+function codeNoteNames(text: string, stored: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  for (const m of splitNoteSource(text).body.matchAll(/!\[\[([^\]\n]+)\]\]/g)) {
+    const inside = m[1] ?? "";
+    const hit =
+      matchAttachment(inside.trim(), stored) ??
+      matchAttachment(inside.split("|")[0]?.trim() ?? "", stored);
     if (hit !== null) out.add(hit);
   }
   return out;
@@ -89,17 +109,52 @@ const goneOr =
     throw err;
   };
 
-/** Reads every attachment (also deleted ones) of `notes`. Notes are read one after another: no burst of reads. */
+const rowOf = (n: NoteRef, b: BlobInfo, used: ReadonlySet<string>): AttachmentRow => ({
+  noteId: n.id,
+  noteTitle: n.title,
+  noteTrashed: n.trashed,
+  name: b.name,
+  size: b.size,
+  type: b.type,
+  modifiedAt: b.modifiedAt,
+  trashedAt: b.trashedAt,
+  embedded: used.has(b.name),
+});
+
+/** The attachments of every note in one call, or `null` when this backend (or an older desktop shell) has no bulk call. */
+async function listAll(backend: StorageBackend): Promise<Map<string, NoteBlobInfo[]> | null> {
+  if (!backend.listAllBlobs) return null;
+  let all: NoteBlobInfo[];
+  try {
+    all = await backend.listAllBlobs({ includeTrashed: true });
+  } catch (err) {
+    if (err instanceof StorageError && err.code === "unsupported") return null;
+    throw err;
+  }
+  const by = new Map<string, NoteBlobInfo[]>();
+  for (const b of all) {
+    const list = by.get(b.noteId);
+    if (list) list.push(b);
+    else by.set(b.noteId, [b]);
+  }
+  return by;
+}
+
+/**
+ * Reads every attachment (also deleted ones) of `notes`: one bulk call where the backend has it, else one call per
+ * note. Note texts are read one after another (only for notes that have files): no burst of reads.
+ */
 export async function loadInventory(
   backend: StorageBackend,
   notes: readonly NoteRef[],
 ): Promise<AttachmentRow[]> {
   const rows: AttachmentRow[] = [];
   if (!backend.capabilities.blobs) return rows;
+  const bulk = await listAll(backend);
   for (const n of notes) {
-    const blobs = await backend
-      .listBlobs(n.id, { includeTrashed: true })
-      .catch(goneOr<BlobInfo[]>([]));
+    const blobs = bulk
+      ? (bulk.get(n.id) ?? [])
+      : await backend.listBlobs(n.id, { includeTrashed: true }).catch(goneOr<BlobInfo[]>([]));
     if (blobs.length === 0) continue;
     const text = await backend
       .read(n.id)
@@ -109,19 +164,7 @@ export async function loadInventory(
       text,
       blobs.map((b) => b.name),
     );
-    for (const b of blobs) {
-      rows.push({
-        noteId: n.id,
-        noteTitle: n.title,
-        noteTrashed: n.trashed,
-        name: b.name,
-        size: b.size,
-        type: b.type,
-        modifiedAt: b.modifiedAt,
-        trashedAt: b.trashedAt,
-        embedded: used.has(b.name),
-      });
-    }
+    for (const b of blobs) rows.push(rowOf(n, b, used));
   }
   return rows;
 }

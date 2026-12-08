@@ -25,8 +25,9 @@ import {
 import { labelNames } from "../labels/defs";
 import { runLabelInsert, runLabelToggle } from "../labels/run";
 import { runInsertLink } from "./links/app-links";
-import { stampNow } from "../labels/stamp";
+import { doneNow, stampNow } from "../labels/stamp";
 import { getLabelDefs } from "../labels/store";
+import { isFirefox } from "../commands/platform";
 
 /** Run a formatting command: commit any IME composition first, then apply as one undo step. */
 export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<void> {
@@ -47,6 +48,7 @@ export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<vo
   }
   const edit = applyFormat(ed.getLineView(), ed.getSelection(), kind, {
     at: stampNow(),
+    doneAt: doneNow(),
     labelNames: labelNamesInText(ed.getLineView(), labelNames(getLabelDefs())),
   });
   if (edit) ed.applyEdit(edit);
@@ -55,6 +57,10 @@ export async function runFormat(ed: EditorAdapter, kind: FormatKind): Promise<vo
 
 async function runIndent(ed: EditorAdapter, outdent: boolean): Promise<void> {
   if (ed.isComposing()) await ed.commitComposition();
+  if (ed.isCodeMode()) {
+    ed.indentLines(outdent); // source code: plain line indent, no list or quote rules
+    return;
+  }
   const edit = indentEdit(ed.getLineView(), ed.getSelection(), TAB_SIZE, outdent);
   if (edit) ed.applyEdit(edit);
 }
@@ -115,7 +121,7 @@ export function createTypingKeyHandler(
       return;
     }
 
-    if (isLinkChord(e, opts.mac())) {
+    if (isLinkChord(e, opts.mac(), isFirefox())) {
       e.preventDefault();
       e.stopPropagation();
       void runInsertLink(ed);

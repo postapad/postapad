@@ -11,6 +11,7 @@ import { loadInventory } from "../src/attachments/inventory";
 import { getText, resetNotesForTests, startNotes, visibleNotes } from "../src/notes/store";
 import { resetSettingsStoreForTests } from "../src/settings/store";
 import { getRollup, openView, resetViewsForTests, scanRetry } from "../src/views/store";
+import "../src/views/ViewsPane"; // registers the built-in views
 
 const LIMIT = 256;
 const COUNT = 600;
@@ -91,7 +92,10 @@ async function fill(mem: MemoryBackend, n: number): Promise<string[]> {
   for (let i = 0; i < n; i++) {
     const id = ulid();
     await mem.create(
-      createNoteText({ id, created: "2026-01-01T00:00:00Z" }, `# n${i}\n- [ ] task ${i}\n`),
+      createNoteText(
+        { id, created: "2026-01-01T00:00:00Z", updated: "2026-01-01T00:00:00Z" },
+        `# n${i}\n- [ ] task ${i}\n`,
+      ),
     );
     ids.push(id);
   }

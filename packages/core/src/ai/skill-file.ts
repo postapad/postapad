@@ -14,7 +14,8 @@
 // Format 2 adds the chain keys (all optional): `then: [check, translate]` (skills run after this one, each on the
 // previous output), `role: check` (a stage that answers {ok, issues}), `retry: 1` (a check may send the stage before it
 // back once) and `input: previous` (a stage that reads the previous output). A file that uses none of them is written
-// as format 1. Chains are declarative: no code from a file ever runs.
+// as format 1. Chains are declarative: no code from a file ever runs. `web: true` (either format, written only when on)
+// lets the skill search the web when web search is on in the settings.
 //
 // Built-in skills ship in code; a file with the same id overrides the built-in. Pure parse/serialize/fill.
 import { splitLines } from "../format/lines";
@@ -88,6 +89,7 @@ export function parseSkillFile(text: string): SkillParseResult {
     "input",
     "output",
     "explore",
+    "web",
     ...(version === 2 ? ["role", "retry"] : []),
   ]);
   if (version === 1 && thenRaw) warnings.push("unknown key: then");
@@ -108,6 +110,7 @@ export function parseSkillFile(text: string): SkillParseResult {
       input,
       output,
       explore: fields.get("explore") === true,
+      ...(fields.get("web") === true ? { web: true } : {}),
       then: version === 2 ? (thenRaw ?? []) : [],
       role: version === 2 && roleRaw === "check" ? "check" : "transform",
       retry: version === 2 && retryRaw === 1 ? 1 : 0,
@@ -147,6 +150,7 @@ export function serializeSkillFile(s: AiSkillDef): string {
     `input: ${s.input}`,
     `output: ${s.output}`,
     `explore: ${String(s.explore)}`,
+    ...(s.web === true ? ["web: true"] : []),
     ...(s.then.length > 0 ? [`then: [${s.then.join(", ")}]`] : []),
     ...(s.role !== "transform" ? [`role: ${s.role}`] : []),
     ...(s.retry > 0 ? [`retry: ${String(s.retry)}`] : []),

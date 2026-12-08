@@ -241,7 +241,7 @@ describe("labels store: pending copy", () => {
     const real = backend.writeVaultFile.bind(backend);
     let fail = true;
     vi.spyOn(backend, "writeVaultFile").mockImplementation((...a) =>
-      fail ? Promise.reject(new StorageError("io-error", "disk")) : real(...a),
+      fail ? Promise.reject(new StorageError("unavailable", "disk")) : real(...a),
     );
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await setLabelDefs(renameLabel(getLabelDefs(), 0, "핵심"))).toBe(false);
@@ -371,7 +371,7 @@ describe("labels store: pending copy", () => {
     const real = backend.writeVaultFile.bind(backend);
     let fail = true;
     vi.spyOn(backend, "writeVaultFile").mockImplementation((...a) =>
-      fail ? Promise.reject(new StorageError("io-error", "disk")) : real(...a),
+      fail ? Promise.reject(new StorageError("unavailable", "disk")) : real(...a),
     );
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await setLabelDefs(renameLabel(getLabelDefs(), 0, "mine"))).toBe(false);
@@ -568,7 +568,7 @@ describe("labels store: unmerged copies", () => {
   it("keeps the copy when the merged list is not stored", async () => {
     await seed();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.spyOn(backend, "writeVaultFile").mockRejectedValue(new StorageError("io-error", "disk"));
+    vi.spyOn(backend, "writeVaultFile").mockRejectedValue(new StorageError("unavailable", "disk"));
     expect(await mergeUnmerged(copyText)).toBe(false);
     expect(JSON.parse(ls.getItem(UNMERGED_LABELS_KEY)!)).toHaveLength(1);
   });

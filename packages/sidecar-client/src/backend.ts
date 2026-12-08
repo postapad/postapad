@@ -4,6 +4,7 @@
 
 import {
   StorageError,
+  checkRevisionAuthors,
   isStorageError,
   textFacts,
   type BlobInfo,
@@ -14,6 +15,7 @@ import {
   type GroupPath,
   type GroupTrashResult,
   type ListBlobsOptions,
+  type NoteBlobInfo,
   type ListOptions,
   type MutationOptions,
   type NoteRecord,
@@ -21,6 +23,7 @@ import {
   type PutBlobOptions,
   type RestoreRevisionOptions,
   type RestoreRevisionResult,
+  type RevisionAuthor,
   type RevisionHistory,
   type RevisionRecord,
   type SaveRevisionOptions,
@@ -303,6 +306,12 @@ export class SidecarBackend implements StorageBackend {
         : { noteId, includeTrashed: options.includeTrashed },
     );
   }
+  listAllBlobs(options?: ListBlobsOptions): Promise<NoteBlobInfo[]> {
+    return this.call(
+      "listAllBlobs",
+      options?.includeTrashed === undefined ? {} : { includeTrashed: options.includeTrashed },
+    );
+  }
   trashBlob(noteId: string, name: string): Promise<BlobInfo> {
     return this.call("trashBlob", { noteId, name });
   }
@@ -343,13 +352,15 @@ export class SidecarBackend implements StorageBackend {
   readRevision(noteId: string, revisionId: string): Promise<RevisionRecord> {
     return this.call("readRevision", { noteId, revisionId });
   }
-  saveRevision(noteId: string, options?: SaveRevisionOptions): Promise<SaveRevisionResult> {
+  async saveRevision(noteId: string, options?: SaveRevisionOptions): Promise<SaveRevisionResult> {
     const params: Methods["saveRevision"][0] = { noteId };
-    if (options?.reason !== undefined) params.reason = options.reason;
+    if (options?.reason !== undefined) params.reason = this.reasonToSend(options.reason);
     if (options?.retention !== undefined) params.retention = options.retention;
-    return this.call("saveRevision", params);
+    const authors = this.authorsToSend(options?.authors);
+    if (authors !== undefined) params.authors = authors;
+    return await this.call("saveRevision", params);
   }
-  restoreRevision(
+  async restoreRevision(
     noteId: string,
     revisionId: string,
     options: RestoreRevisionOptions,
@@ -360,7 +371,32 @@ export class SidecarBackend implements StorageBackend {
       expectedRev: options.expectedRev,
     };
     if (options.retention !== undefined) params.retention = options.retention;
-    return this.call("restoreRevision", params);
+    const authors = this.authorsToSend(options.authors);
+    if (authors !== undefined) params.authors = authors;
+    return await this.call("restoreRevision", params);
+  }
+
+  /**
+   * A revision reason to put on the wire: `before-ai` only to a sidecar that lists `revisionBeforeAi`. An older one
+   * rejects that value, so it gets `manual`, which retention keeps the same way.
+   */
+  private reasonToSend(
+    reason: NonNullable<SaveRevisionOptions["reason"]>,
+  ): NonNullable<SaveRevisionOptions["reason"]> {
+    return reason === "before-ai" && this.capabilities.revisionBeforeAi !== true
+      ? "manual"
+      : reason;
+  }
+
+  /**
+   * Revision authors to put on the wire: checked here (`invalid-input` whatever the sidecar), then sent only to a
+   * sidecar that lists `revisionAuthors`. An older one rejects unknown params, so its revisions get no authors.
+   */
+  private authorsToSend(
+    authors: readonly RevisionAuthor[] | undefined,
+  ): readonly RevisionAuthor[] | undefined {
+    const checked = checkRevisionAuthors(authors);
+    return checked && this.capabilities.revisionAuthors === true ? checked : undefined;
   }
 
   // ---- desktop-only calls (not part of StorageBackend) ----

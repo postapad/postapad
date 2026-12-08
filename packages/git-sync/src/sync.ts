@@ -1260,6 +1260,8 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
       try {
         await applyOne(op, revs, readRemote);
         done++;
+        if (op.op === "trashVaultFile")
+          items.push({ kind: "trash-applied", path: `${POSTAPAD_DIR}/${op.name}` });
       } catch (e) {
         if (!(isStorageError(e) && RETRYABLE.has(e.code))) throw e;
         skipped.add(id);

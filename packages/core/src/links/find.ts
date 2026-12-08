@@ -4,7 +4,7 @@
 // Pure TypeScript: no DOM, Node or Electron APIs.
 
 import { scanBody, type ScannedLine } from "../content/scan";
-import { topLevelBlocks } from "./blocks";
+import { embedBlockLines, topLevelBlocks } from "./blocks";
 import { isWhitespace } from "../format/lines";
 import {
   autolinkAt,
@@ -331,10 +331,19 @@ function quoteOf(
   };
 }
 
-/** True when the embed at body offsets [from, to) is alone on a paragraph line (FORMAT.md §6.5). */
-function isBlockEmbed(lines: readonly ScannedLine[], from: number, to: number): boolean {
-  const line = lines[lineAt(lines, from)]!;
-  if (line.kind !== "text") return false;
+/**
+ * True when the embed at body offsets [from, to) is alone on a paragraph line (FORMAT.md §6.5). `ok` comes from
+ * embedBlockLines: a lazy continuation line or a setext heading line is not one.
+ */
+function isBlockEmbed(
+  lines: readonly ScannedLine[],
+  ok: readonly boolean[],
+  from: number,
+  to: number,
+): boolean {
+  const n = lineAt(lines, from);
+  const line = lines[n]!;
+  if (line.kind !== "text" || !ok[n]) return false;
   const a = from - line.start;
   const b = to - line.start;
   return /^[ \t]*$/.test(line.text.slice(0, a)) && isBlankRange(line.text, b, line.text.length);
@@ -371,6 +380,7 @@ export function findLinks(body: string): LinkScan {
   const embeds: Embed[] = [];
   const noteEmbeds: NoteEmbed[] = [];
   let top: boolean[] | null = null;
+  let embedOk: boolean[] | null = null;
   for (const run of runs) {
     const r = scanRun(run.text);
     const at = (k: number): number => run.offsets[k]!;
@@ -383,7 +393,8 @@ export function findLinks(body: string): LinkScan {
     for (const e of r.embeds) {
       const from = at(e.from);
       const to = at(e.to - 1) + 1;
-      embeds.push({ from, to, name: e.name, block: isBlockEmbed(lines, from, to) });
+      embedOk ??= embedBlockLines(lines);
+      embeds.push({ from, to, name: e.name, block: isBlockEmbed(lines, embedOk, from, to) });
     }
     for (const e of r.noteEmbeds) {
       const from = at(e.from);

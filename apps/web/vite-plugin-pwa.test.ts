@@ -88,8 +88,8 @@ describe("release.json schema 2", () => {
       const bytes = typeof body === "string" ? Buffer.from(body, "utf8") : body;
       expect(rel.files[n], n).toEqual({ sha256: sha(bytes), size: bytes.byteLength });
     }
-    expect(rel.files["assets/font.woff2"].size).toBe(4);
-    expect(rel.files["index.html"].size).toBe(Buffer.byteLength("<html>é</html>"));
+    expect(rel.files["assets/font.woff2"]?.size).toBe(4);
+    expect(rel.files["index.html"]?.size).toBe(Buffer.byteLength("<html>é</html>"));
   });
 
   it("includes the public files (CNAME too) and sorts the paths", () => {

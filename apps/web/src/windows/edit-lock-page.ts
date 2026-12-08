@@ -39,6 +39,14 @@ export function editLocks(): EditLocks {
         document.removeEventListener("visibilitychange", onVisible);
       };
     },
+    onRestore: (fn) => {
+      if (typeof window === "undefined") return () => undefined;
+      const onShow = (ev: PageTransitionEvent) => {
+        if (ev.persisted) fn();
+      };
+      window.addEventListener("pageshow", onShow);
+      return () => window.removeEventListener("pageshow", onShow);
+    },
   });
   return instance;
 }

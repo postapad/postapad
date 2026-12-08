@@ -1,6 +1,7 @@
 // Search query parser: plain terms plus operators (`label:` `topic:` `color:` `after:` `before:` `is:` `has:`).
 // Pure TypeScript: no DOM, Node or Electron APIs. A query is a UI concern, not part of the file format.
 import { topicKey } from "../format/parse";
+import { findEmbeds } from "../links/find";
 import {
   addDays,
   dayOfTime,
@@ -370,12 +371,18 @@ export function matchesSearchFilters(
   return true;
 }
 
+/** An attachment embed (not a note embed, not inside code). */
+function attachmentEmbeds(body: string): boolean {
+  return findEmbeds(body).length > 0;
+}
+
 const ATTACHMENT_RE = /\]\(\s*<?(?:[^)\s>]*\/)?attachments\//u;
 
 /**
- * Searchable facts of a note body: whether it links an attachment. Bracket names are not indexed here: whether
+ * Searchable facts of a note body: whether it embeds (`![[name]]`, FORMAT.md 6.5) or links an attachment. Bracket names are not indexed here: whether
  * `[name]` is a label depends on the defined label set (see `labelCandidates`).
  */
 export function extractSearchFields(body: string): { hasAttachment: boolean } {
-  return { hasAttachment: body.includes("attachments/") && ATTACHMENT_RE.test(body) };
+  const linked = body.includes("attachments/") && ATTACHMENT_RE.test(body);
+  return { hasAttachment: linked || (body.includes("![[") && attachmentEmbeds(body)) };
 }

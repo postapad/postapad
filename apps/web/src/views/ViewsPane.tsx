@@ -26,7 +26,6 @@ import {
   setViewExpanded,
   setViewsWidth,
   VIEWS_WIDTH,
-  type ViewKind,
   getOpenView,
   getHideResolved,
   getResolvedOrder,
@@ -49,6 +48,7 @@ import { writeBack, type WriteResult } from "./writeback";
 import { Snippet } from "./SnippetText";
 import { DashboardView } from "./dashboard/DashboardView";
 import { clearSelection, getSelectedIds } from "./dashboard/selection";
+import { getView, registerView } from "./registry";
 import "./views.css";
 
 function useTick(subscribe: (fn: () => void) => () => void): void {
@@ -364,18 +364,73 @@ function CheckboxesView({
   );
 }
 
-const VIEW_TITLES: Record<ViewKind, () => string> = {
-  dashboard: () => t("views.dashboard", "Dashboard"),
-  labels: () => t("views.labels", "Labels"),
-  checkboxes: () => t("views.checkboxes", "Checkboxes"),
-  calendar: () => t("views.calendar", "Calendar"),
-  due: () => t("views.due", "Due"),
-  graph: () => t("views.graph", "Graph"),
-  split: () => t("views.split", "Split"),
-  recent: () => t("views.recent", "Recent"),
-  links: () => t("views.links", "Links"),
-  attachments: () => t("views.attachments", "Attachments"),
-};
+const BOTH = ["side", "pane"] as const;
+registerView({
+  id: "dashboard",
+  title: () => t("views.dashboard", "Dashboard"),
+  placement: BOTH,
+  mount: () => <DashboardView />,
+});
+registerView({
+  id: "labels",
+  title: () => t("views.labels", "Labels"),
+  placement: BOTH,
+  rollup: true,
+  waitForRollup: true,
+  mount: ({ run }) => <LabelsView run={run} />,
+});
+registerView({
+  id: "checkboxes",
+  title: () => t("views.checkboxes", "Checkboxes"),
+  placement: BOTH,
+  rollup: true,
+  waitForRollup: true,
+  mount: ({ run }) => <CheckboxesView run={run} />,
+});
+registerView({
+  id: "calendar",
+  title: () => t("views.calendar", "Calendar"),
+  placement: BOTH,
+  rollup: true,
+  mount: ({ run, report }) => <CalendarView run={run} report={report} />,
+});
+registerView({
+  id: "due",
+  title: () => t("views.due", "Due"),
+  placement: BOTH,
+  rollup: true,
+  mount: ({ run }) => <DueView run={run} />,
+});
+registerView({
+  id: "graph",
+  title: () => t("views.graph", "Graph"),
+  placement: BOTH,
+  mount: () => <GraphView />,
+});
+registerView({
+  id: "split",
+  title: () => t("views.split", "Split"),
+  placement: BOTH,
+  mount: () => <SplitView />,
+});
+registerView({
+  id: "recent",
+  title: () => t("views.recent", "Recent"),
+  placement: BOTH,
+  mount: () => <RecentView />,
+});
+registerView({
+  id: "links",
+  title: () => t("views.links", "Links"),
+  placement: BOTH,
+  mount: () => <LinksView />,
+});
+registerView({
+  id: "attachments",
+  title: () => t("views.attachments", "Attachments"),
+  placement: BOTH,
+  mount: () => <AttachmentsView />,
+});
 
 const SPLITTER_STEP = 16;
 
@@ -402,7 +457,8 @@ export function ViewsPane() {
       delete root.dataset.dashFull;
     };
   }, [dashFull]);
-  if (kind === null) return null;
+  const def = kind === null ? undefined : getView(kind);
+  if (kind === null || !def) return null;
   const maxWidth = (): number =>
     Math.max(VIEWS_WIDTH.min, (paneRef.current?.parentElement?.clientWidth ?? 1000) * 0.6);
   const resize = (w: number): void => setViewsWidth(Math.min(maxWidth(), w));
@@ -462,7 +518,7 @@ export function ViewsPane() {
         style={expanded ? undefined : { "--views-w": `${getViewsWidth()}px` }}
         data-testid="views-pane"
         data-expanded={expanded ? "true" : "false"}
-        aria-label={VIEW_TITLES[kind]()}
+        aria-label={def.title()}
         onKeyDown={(e) => {
           if (e.key !== "Escape" || isComposingKey(e)) return;
           if (kind === "dashboard" && getSelectedIds().length > 0) {
@@ -478,7 +534,7 @@ export function ViewsPane() {
             data-testid="views-title"
             hidden={kind === "dashboard"} // the dashboard header shows the same title
           >
-            {VIEW_TITLES[kind]()}
+            {def.title()}
           </h2>
           <div class="views-actions">
             {expanded && (
@@ -546,28 +602,10 @@ export function ViewsPane() {
           {msg}
         </div>
         <div class="views-body" data-kind={kind}>
-          {kind === "dashboard" ? (
-            <DashboardView />
-          ) : kind === "attachments" ? (
-            <AttachmentsView />
-          ) : kind === "graph" ? (
-            <GraphView />
-          ) : kind === "split" ? (
-            <SplitView />
-          ) : kind === "calendar" ? (
-            <CalendarView run={run} report={(r) => setMsg(messageFor(r))} />
-          ) : kind === "due" ? (
-            <DueView run={run} />
-          ) : kind === "recent" ? (
-            <RecentView />
-          ) : kind === "links" ? (
-            <LinksView />
-          ) : pending && notes.length === 0 ? (
+          {def.waitForRollup && pending && notes.length === 0 ? (
             <p class="views-empty">{t("views.loading", "Reading notes...")}</p>
-          ) : kind === "labels" ? (
-            <LabelsView run={run} />
           ) : (
-            <CheckboxesView run={run} />
+            def.mount({ run, report: (r) => setMsg(messageFor(r)) })
           )}
         </div>
       </section>

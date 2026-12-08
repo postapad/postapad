@@ -153,3 +153,42 @@
   min-height: 8em;
   max-height: none;
 }
+
+/* The pane menu button in a pane's head, and its pop-up (placed by script next to the button). */
+.pane-menu-wrap {
+  display: inline-flex;
+  flex: none;
+}
+.pane-menu {
+  position: fixed;
+  min-width: 12em;
+}
+
+/* The line between two stacked panes as a control: a thin focusable strip over the line (arrow keys resize). */
+.pane-sep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9px;
+  z-index: 2;
+  cursor: row-resize;
+  touch-action: none;
+}
+.pane-sep:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--focus) 25%, transparent);
+}
+.right-dock,
+.pane-stack {
+  position: relative;
+}
+:is(.right-dock, .pane-stack) > .pane-seps {
+  position: absolute;
+  inset: 0;
+  border-top: 0;
+  pointer-events: none;
+}
+.pane-seps > .pane-sep {
+  pointer-events: auto;
+}

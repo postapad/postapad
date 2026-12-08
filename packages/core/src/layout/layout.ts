@@ -140,3 +140,33 @@ export function withPaneHeight(l: Layout, id: PaneId, px: number | null): Layout
     sizes: { ...rest, [id]: Math.round(Math.min(PANE_HEIGHT.max, Math.max(PANE_HEIGHT.min, px))) },
   };
 }
+
+/** The panes of `slot` the user can reorder: the note list and the group tree the sidebar draws are not among them. */
+const reorderable = (l: Layout, slot: PaneSlot): PaneId[] =>
+  l.slots[slot].filter(
+    (p) => p !== "notes" && !l.windows.includes(p) && !(slot === "left" && p === "groups"),
+  );
+
+/** Whether `id` has a neighbour to swap places with in its slot (`-1`: the pane above, `1`: the one below). */
+export function canReorderPane(l: Layout, id: PaneId, delta: -1 | 1): boolean {
+  const list = reorderable(l, paneSlot(l, id));
+  const i = list.indexOf(id);
+  return i >= 0 && i + delta >= 0 && i + delta < list.length;
+}
+
+/**
+ * The layout with `id` one place up or down among the panes of its slot. Same object when it cannot move. The sizes
+ * stay with their panes (a size is the height of that pane).
+ */
+export function reorderPane(l: Layout, id: PaneId, delta: -1 | 1): Layout {
+  if (!canReorderPane(l, id, delta)) return l;
+  const slot = paneSlot(l, id);
+  const list = reorderable(l, slot);
+  const other = list[list.indexOf(id) + delta]!;
+  const ids = [...l.slots[slot]];
+  const a = ids.indexOf(id);
+  const b = ids.indexOf(other);
+  ids[a] = other;
+  ids[b] = id;
+  return { ...l, slots: { ...l.slots, [slot]: ids } };
+}

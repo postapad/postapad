@@ -194,7 +194,10 @@ describe("Insert link", () => {
 });
 
 describe("lenient nesting (display only, the text is never changed)", () => {
-  const drawn = (text: string, specs: readonly InlineSpec[]) =>
+  const drawn = (
+    text: string,
+    specs: readonly (InlineSpec | ReturnType<typeof computeFullPreview>[number])[],
+  ) =>
     specs
       .filter(
         (s) =>

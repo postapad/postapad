@@ -34,6 +34,16 @@ describe("block embeds in the editor document", () => {
     ]);
     expect(blockEmbeds(`---\ntitle: "![[x.txt]]"\n---\nbody`)).toEqual([]);
   });
+  it("follows the block structure: a setext heading line or a lazy continuation line is no box", () => {
+    const names = (body: string) => blockEmbeds(`${FM}${body}`).map((b) => b.name);
+    expect(names("![[h1.txt]]\n===\n")).toEqual([]);
+    expect(names("Title\n![[h2.txt]]\n---\n")).toEqual([]);
+    expect(names("> quoted\n![[lazy.txt]]\n")).toEqual([]);
+    expect(names("- item\n![[lazy.txt]]\n")).toEqual([]);
+    expect(names("> quoted\n\n![[after blank.txt]]\n")).toEqual(["after blank.txt"]);
+    expect(names("text\n![[continued.txt]]\n\nmore\n")).toEqual(["continued.txt"]);
+    expect(names("![[thematic.txt]]\n\n---\n")).toEqual(["thematic.txt"]);
+  });
   it("never counts the BOM as part of the embed line", () => {
     const v = "﻿![[a.txt]]\n";
     expect(blockEmbeds(v)).toEqual([{ name: "a.txt", lineFrom: 1, lineTo: 11 }]);

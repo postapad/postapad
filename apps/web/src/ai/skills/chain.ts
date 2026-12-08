@@ -195,6 +195,7 @@ export function runChainSkill(id: string): boolean {
             skillId: r.skill.id,
             prompt,
             system: (h) => composeStageSystem(r.skill, language(), original, h),
+            web: r.skill.web === true,
             context: { noteId, text: r.previous },
           },
           target,

@@ -3,6 +3,7 @@
 // follows the editor from its own change events (no timer) and never takes focus while the user types.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { noteOutline, type OutlineItem } from "@postapad/core";
+import { PaneMenuButton } from "../../shell/pane-menu";
 import { t, useLang } from "../../i18n";
 import { getActiveEditor, subscribeActiveEditor } from "../../editor/commands";
 import type { EditorAdapter } from "../../editor/adapter";
@@ -121,6 +122,7 @@ export function OutlinePanel() {
         <span class="outline-count" data-testid="outline-count">
           {items.length}
         </span>
+        <PaneMenuButton pane="outline" />
         <button
           type="button"
           class="btn btn--ghost btn--sm dock-close"

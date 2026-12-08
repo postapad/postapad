@@ -54,13 +54,14 @@ function tableCell(s: string, i: number): number {
 
 /**
  * A table delimiter row: `^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$` with at
- * most three spaces of indentation (four or more make it indented code, not a row). Scanned by
- * hand: the regular expression is quadratic on a long run of trailing spaces.
+ * most three spaces of indentation (four or more columns make it indented code, not a row, and a tab
+ * there always reaches column four). Scanned by hand: the regular expression is quadratic on a long
+ * run of trailing spaces.
  */
 export function isTableDelimiter(s: string): boolean {
   let i = 0;
   while (s[i] === " ") i++;
-  if (i > 3) return false;
+  if (i > 3 || s[i] === "\t") return false;
   if (s[i] === "|") i++;
   while (s[i] === " " || s[i] === "\t") i++;
   i = tableCell(s, i);
@@ -72,6 +73,73 @@ export function isTableDelimiter(s: string): boolean {
     if (i === s.length) return true;
     i = tableCell(s, i);
     if (i === -1) return false;
+  }
+}
+
+/**
+ * Number of cells of a table row (GFM): pipes not escaped with a backslash separate cells, and a
+ * leading or trailing pipe adds none.
+ */
+export function tableCellCount(s: string): number {
+  let count = 0;
+  let first = true;
+  let content = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "|") {
+      if (!first || content) count++;
+      first = false;
+      content = false;
+    } else if (c !== " " && c !== "\t") {
+      content = true;
+      if (c === "\\") i++;
+    }
+  }
+  return content ? count + 1 : count;
+}
+
+/** A setext heading underline of `-` (it wins over a one-column delimiter row such as `---`). */
+const SETEXT_DASHES = /^ {0,3}-+[ \t]*$/;
+
+/**
+ * Whether `header` followed by `delimiter` opens a GFM table (both without their block quote
+ * markers; `header` also without its indentation): the header has a pipe, the delimiter row is one
+ * (not a setext underline), has a pipe or follows a header that starts with one, and both have
+ * the same number of cells. The full-mode editor uses the same rule.
+ */
+export function isTableStart(header: string, delimiter: string): boolean {
+  return (
+    header.includes("|") &&
+    isTableDelimiter(delimiter) &&
+    delimiter.includes("-") &&
+    !SETEXT_DASHES.test(delimiter) &&
+    (delimiter.includes("|") || header.trim().startsWith("|")) &&
+    tableCellCount(delimiter) === tableCellCount(header)
+  );
+}
+
+/** `s` without the list markers at its start (each with the spaces and tabs after it). */
+function stripListMarkers(s: string): string {
+  let rest = s;
+  for (;;) {
+    const ind = leadingIndent(rest);
+    const m = LIST_MARKER.exec(rest.slice(ind.length));
+    if (!m) return rest;
+    rest = rest.slice(ind.length + m[0].length).replace(/^[ \t]+/, "");
+  }
+}
+
+/** Number of block quote markers at the start of `s` (as `stripQuote` removes them). */
+function quoteDepth(s: string): number {
+  let depth = 0;
+  let rest = s;
+  for (;;) {
+    const ind = leadingIndent(rest);
+    if (ind.width <= 3 && rest[ind.length] === ">") {
+      rest = rest.slice(ind.length + 1);
+      if (rest.startsWith(" ")) rest = rest.slice(1);
+      depth++;
+    } else return depth;
   }
 }
 
@@ -151,7 +219,8 @@ export function scanBody(body: string): ScannedLine[] {
   let prevBlank = true;
   let inIndentedCode = false;
   let htmlUntil: "blank" | "comment" | null = null;
-  let inTable = false;
+  /** Quote depth of the open table, or -1 when no table is open. */
+  let tableDepth = -1;
 
   for (let n = 0; n < raw.length; n++) {
     const { start, text } = raw[n]!;
@@ -182,7 +251,7 @@ export function scanBody(body: string): ScannedLine[] {
     if (isBlank(text)) {
       push("blank");
       if (htmlUntil === "blank") htmlUntil = null;
-      inTable = false;
+      tableDepth = -1;
       prevBlank = true;
       continue;
     }
@@ -198,6 +267,11 @@ export function scanBody(body: string): ScannedLine[] {
       prevBlank = false;
       continue;
     }
+
+    // An open table takes the next line as a row unless that line starts another block (GFM):
+    // every block start below ends it, a row continues it.
+    const openTable = tableDepth;
+    tableDepth = -1;
 
     const ind = leadingIndent(text);
     if (inIndentedCode && ind.width >= 4) {
@@ -219,6 +293,13 @@ export function scanBody(body: string): ScannedLine[] {
     const quoted = stripQuote(text);
     const qInd = leadingIndent(quoted);
     const inner = quoted.slice(qInd.length);
+    // After a table (not a paragraph), four columns of indentation start indented code.
+    if (openTable !== -1 && qInd.width >= 4 && !listOpen) {
+      if (quoted === text) inIndentedCode = true;
+      push("indented-code");
+      prevBlank = false;
+      continue;
+    }
 
     // Fence opening (inside a list any indentation is allowed).
     const fm = /^(`{3,}|~{3,})(.*)$/.exec(inner);
@@ -259,7 +340,7 @@ export function scanBody(body: string): ScannedLine[] {
     if (
       /^ {0,3}<[?!]/.test(inner) ||
       BLOCK_TAGS.test(inner) ||
-      (prevBlank && SINGLE_TAG.test(inner))
+      ((prevBlank || openTable !== -1) && SINGLE_TAG.test(inner))
     ) {
       push("html");
       htmlUntil = "blank";
@@ -275,26 +356,30 @@ export function scanBody(body: string): ScannedLine[] {
       continue;
     }
 
-    // Tables: a header line followed by a delimiter row, then rows until a blank line.
-    if (inTable) {
+    // Tables (GFM): a header line followed by a delimiter row with as many cells, then rows until
+    // a blank line, a line of another quote depth or the start of another block (a list item here;
+    // headings, fences, HTML and thematic breaks above).
+    const depth = quoteDepth(text);
+    if (openTable !== -1 && depth === openTable && !LIST_MARKER.test(inner)) {
+      tableDepth = depth;
       push("table");
       prevBlank = false;
       continue;
     }
+    // The delimiter row is in the same block quote (a table has no lazy lines). A table can start a
+    // list item: its cells are counted without the list markers.
     const next = raw[n + 1]?.text;
+    const header = stripListMarkers(inner);
     if (
       next !== undefined &&
-      inner.includes("|") &&
-      isTableDelimiter(stripQuote(next)) &&
-      stripQuote(next).includes("-")
+      quoteDepth(next) === depth &&
+      isTableStart(header, stripQuote(next))
     ) {
-      const nextStripped = stripQuote(next).trim();
-      if (nextStripped.includes("|") || inner.trim().startsWith("|")) {
-        inTable = true;
-        push("table");
-        prevBlank = false;
-        continue;
-      }
+      if (header !== inner) listOpen = true;
+      tableDepth = depth;
+      push("table");
+      prevBlank = false;
+      continue;
     }
 
     const p = consumePrefix(text);

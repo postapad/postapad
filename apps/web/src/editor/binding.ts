@@ -17,8 +17,9 @@
 // * The frontmatter `updated` value is set when an edit session ends, not by every debounced save: after a pause
 //   in typing (idle), on blur, when the page is hidden or going away, on a note switch and on an explicit save. It
 //   is set only if the body differs from the body the current `updated` value describes (typing and deleting the
-//   same text changes nothing), never during an IME composition (a blur during one waits for compositionend), and
-//   only that value's bytes change. The new frontmatter is shown in place like any metadata change, so the caret
+//   same text changes nothing), never during an IME composition (a blur during one waits for compositionend; a page
+//   that is hidden or going away ends the session anyway, with the composed text as it stands), and only that
+//   value's bytes change. The new frontmatter is shown in place like any metadata change, so the caret
 //   and the undo history stay.
 import { StorageError, type NoteRecord } from "@postapad/core";
 import { requestPersistentStorage } from "../pwa/offline";
@@ -282,7 +283,7 @@ export class NoteBinding {
   /** Flush what can be flushed and stop. Unwritten text stays in the localStorage mirror. */
   dispose(): void {
     if (this.disposed) return;
-    this.markStamp(this.id);
+    this.markStamp(this.id, true);
     this.disposed = true;
     void this.flushNow();
     this.scheduler.dispose();
@@ -311,8 +312,10 @@ export class NoteBinding {
 
   private bindPageEvents(): () => void {
     if (typeof document === "undefined" || typeof window === "undefined") return () => undefined;
+    // The page may not come back: the edit session ends now, with the text of a composition in progress as it
+    // stands (the editor already holds it), and `updated` follows it.
     const onHide = () => {
-      this.markStamp(this.id);
+      this.markStamp(this.id, true);
       void this.flushNow();
     };
     const onVisibility = () => {
@@ -726,13 +729,13 @@ export class NoteBinding {
 
   /**
    * Ends the edit session of `id`: its next write sets `updated`, if the body differs from the one the stored
-   * value describes. A write is scheduled when nothing is pending. Never during a composition: the session then
-   * ends at the next flush point after it.
+   * value describes. A write is scheduled when nothing is pending. Never during a composition (the session then
+   * ends at the next flush point after it), unless `now`: the page is hidden or going away, or the editor closes.
    */
-  private markStamp(id: string | null): void {
+  private markStamp(id: string | null, now = false): void {
     if (id === null || this.disposed || !isVaultWritable()) return;
     if (this.conflicts.has(id) || this.missing.has(id)) return;
-    if (id === this.id && this.editor.isComposing()) return;
+    if (id === this.id && !now && this.editor.isComposing()) return;
     const k = this.known.get(id);
     const body = this.latestBody(id);
     if (!k || body === undefined || body === (this.stamped.get(id) ?? body)) return;
@@ -796,7 +799,10 @@ export class NoteBinding {
     if (!k) throw new Error("note was never loaded");
     const mine = this.partsOf(id, text);
     // This write ends an edit session (sets `updated`) unless a composition is in progress: then a later one does.
-    const ends = this.stampWanted.has(id) && !(id === this.id && this.editor.isComposing());
+    // An urgent write (page hidden or going away) ends it anyway, with the composed text as it stands.
+    const ends =
+      this.stampWanted.has(id) &&
+      !(id === this.id && this.urgent === 0 && this.editor.isComposing());
     // The prefix of the base version, even if the text was scheduled on an older one (a merge moved the base).
     const prefix = ends ? this.stampFor(id, k.prefix, mine.body) : k.prefix;
     const out = joinNote(prefix, mine.body);

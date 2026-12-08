@@ -58,15 +58,12 @@ test("restore a version from a 10-commit history", async ({ page }) => {
   const id = await newNote(page, "Plan\nversion 0\n");
   const dialog = await connectGit(page);
   await syncNow(page, fake);
+  // Nine more commits of the same file arrive as pushes from elsewhere: the history list is read from the
+  // repository, and nine UI syncs only add run time.
+  const files = fake.files();
+  const path = Object.keys(files).find((f) => f.endsWith(".md") && f !== "README.md")!;
   for (let i = 1; i <= 9; i++) {
-    await page.evaluate(
-      async ([n, b]) => {
-        const h = (globalThis as unknown as { __postapadTest: Hook }).__postapadTest;
-        await h.setBody(n!, b!);
-      },
-      [id, `Plan\nversion ${String(i)}\n`],
-    );
-    await syncNow(page, fake);
+    fake.seed({ ...files, [path]: files[path]!.replace("version 0", `version ${String(i)}`) });
   }
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

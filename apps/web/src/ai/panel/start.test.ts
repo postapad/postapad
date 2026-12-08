@@ -5,7 +5,7 @@ import {
   type AiProviderConfig,
   type AiSettings,
 } from "@postapad/core";
-import { buildRequest, resolveTarget } from "./start";
+import { buildRequest, resolveTarget, withWebProvenance } from "./start";
 
 const provider = (id: string, model: string | null): AiProviderConfig => ({
   id,
@@ -113,5 +113,52 @@ describe("buildRequest", () => {
     expect(estimateTokens(koText)).toBeLessThanOrEqual(16_384);
     expect(koText.length).toBeGreaterThan(20_000);
     expect(enText.length).toBeGreaterThan(koText.length * 1.8);
+  });
+});
+
+describe("withWebProvenance", () => {
+  const result = (text: string, cited: boolean) => ({
+    model: "m",
+    text,
+    thinking: "",
+    stop: "end" as const,
+    usage: null,
+    web: {
+      sources: [
+        {
+          url: "https://news.example.org/a",
+          title: "News",
+          snippet: "",
+          via: "endpoint" as const,
+          cited,
+        },
+      ],
+      queries: ["q"],
+      errors: [],
+    },
+  });
+  it("keeps the pages a proposed note relies on as a source list", () => {
+    const parse = withWebProvenance((r) => ({ kind: "new-note", title: "T", body: r.text }));
+    expect(parse(result("It happened [web:1].", true))).toEqual({
+      kind: "new-note",
+      title: "T",
+      body: "It happened [1].\n\nSources:\n- [1] News - https://news.example.org/a",
+    });
+    // Nothing cited: no source list, and nothing invented.
+    expect(parse(result("Plain.", false))).toMatchObject({ body: "Plain." });
+  });
+  it("leaves other suggestions as the parser made them", () => {
+    const parse = withWebProvenance(() => ({
+      kind: "title",
+      noteId: "n",
+      base: "b",
+      titles: ["x"],
+    }));
+    expect(parse(result("x", true))).toEqual({
+      kind: "title",
+      noteId: "n",
+      base: "b",
+      titles: ["x"],
+    });
   });
 });

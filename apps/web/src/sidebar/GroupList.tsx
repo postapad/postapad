@@ -15,21 +15,19 @@ import { IconButton } from "../icons/IconButton";
 import { canWrite, getBackend, restoreGroup } from "../notes/store";
 import { useNotes } from "../notes/useNotes";
 import { localGroupActions, type GroupActions, type GroupTreeData } from "./group-source";
+import { PaneMenuButton } from "../shell/pane-menu";
+import { setExpanded, useExpandedGroups } from "./expanded-store";
 import { GroupsDetachButton, GroupsInWindow, useGroupsWindowHost } from "./groups-host";
 import { revealOffset, visibleRange } from "../notes/virtual";
 import { useListMotion } from "../motion-content/motion";
 import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
 import { HandoverRefused } from "../notes/handover";
 import {
-  EXPANDED_KEY,
   canMoveGroup,
   groupChoices,
   groupRows,
   movedPath,
-  parseExpanded,
-  pruneExpanded,
   renameExpanded,
-  serializeExpanded,
   treeKey,
   treeRows,
   trashedGroups,
@@ -102,21 +100,6 @@ function useGroupData(revision: number, ready: boolean): Data {
     };
   }, [revision, ready, tick]);
   return data;
-}
-
-function readExpanded(): Set<string> {
-  try {
-    return parseExpanded(localStorage.getItem(EXPANDED_KEY));
-  } catch {
-    return new Set();
-  }
-}
-function writeExpanded(set: ReadonlySet<string>): void {
-  try {
-    localStorage.setItem(EXPANDED_KEY, serializeExpanded(set));
-  } catch {
-    // Not remembered; the tree still works.
-  }
 }
 
 function ConfirmDelete({
@@ -208,6 +191,8 @@ export function Tree({
   writable,
   head,
   dropStaleFilter = true,
+  expanded,
+  onExpanded,
 }: {
   data: GroupTreeData;
   filter: string | null;
@@ -215,10 +200,12 @@ export function Tree({
   ops: GroupActions;
   writable: boolean;
   head?: ComponentChildren;
+  /** The groups that are open, and what to do when the user opens or closes one (the owner keeps them). */
+  expanded: ReadonlySet<string>;
+  onExpanded: (next: Set<string>, live: readonly GroupPath[]) => void;
   /** The tree drops a filter whose group is gone (the owner of the filter does; the group window does not). */
   dropStaleFilter?: boolean;
 }) {
-  const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
   const [focusPath, setFocusPath] = useState<GroupPath | null>(null);
   const [menu, setMenuState] = useState<MenuState | null>(null);
   /** The group whose menu is open, known at once (the state is only read at the next render). */
@@ -311,10 +298,8 @@ export function Tree({
     }
   };
 
-  const remember = (next: Set<string>, live: readonly GroupPath[] = data.groups) => {
-    setExpanded(next);
-    writeExpanded(pruneExpanded(next, live));
-  };
+  const remember = (next: Set<string>, live: readonly GroupPath[] = data.groups) =>
+    onExpanded(next, live);
   const setOpen = (path: GroupPath, open: boolean) => {
     const next = new Set(expanded);
     if (open) next.add(path);
@@ -845,6 +830,7 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
   useLang();
   const st = useNotes();
   const data = useGroupData(st.revision, st.ready);
+  const expanded = useExpandedGroups();
   const [error, setError] = useState<string | null>(null);
   const writable = canWrite();
   const windowOpen = useGroupsWindowHost({
@@ -853,6 +839,7 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
     selectedId: st.selectedId,
     writable,
     ready: st.ready,
+    expanded,
   });
 
   if (view === "archive" || !st.ready) return null;
@@ -907,7 +894,14 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
       selectedId={st.selectedId}
       ops={localGroupActions}
       writable={writable}
-      head={<GroupsDetachButton />}
+      head={
+        <>
+          <GroupsDetachButton />
+          <PaneMenuButton pane="groups" />
+        </>
+      }
+      expanded={expanded}
+      onExpanded={setExpanded}
     />
   );
 }

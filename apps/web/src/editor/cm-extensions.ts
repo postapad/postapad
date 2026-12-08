@@ -2,6 +2,7 @@
 // the live-preview decoration field (IME-safe), keymaps, and the base extensions. Keep it single: a second
 // copy of decoration mapping or keymaps in another file is how editors drift apart.
 import {
+  EditorSelection,
   EditorState,
   Prec,
   StateEffect,
@@ -301,10 +302,78 @@ const remeasureOnFontLoad = ViewPlugin.fromClass(
   },
 );
 
+// ---- typing over lines ----------------------------------------------------------------------------------------
+
+/**
+ * A character typed over a selection that spans lines (select all, then type). Chromium's own edit of such a
+ * selection can leave an empty line behind (after the hidden frontmatter block, for one), which CodeMirror then
+ * reads back as "x" plus a line break. The replacement is made here instead, through the same input handlers as
+ * typed text, so the text is exactly the typed characters. A composition is never touched: its input is not
+ * cancelable.
+ */
+const typeOverLines = EditorView.domEventHandlers({
+  beforeinput(e, view) {
+    const text = e.data;
+    if (e.inputType !== "insertText" || !text || !e.cancelable || /[\r\n]/.test(text)) return false;
+    if (view.composing || view.state.readOnly) return false;
+    const sel = view.state.selection;
+    if (sel.ranges.length !== 1) return false;
+    const { from, to } = sel.main;
+    const doc = view.state.doc;
+    if (from === to || doc.lineAt(from).number === doc.lineAt(to).number) return false;
+    e.preventDefault();
+    const insert = () =>
+      view.state.update({
+        changes: { from, to, insert: text },
+        selection: EditorSelection.cursor(from + text.length),
+        userEvent: "input.type",
+        scrollIntoView: true,
+      });
+    if (!view.state.facet(EditorView.inputHandler).some((h) => h(view, from, to, text, insert)))
+      view.dispatch(insert());
+    return true;
+  },
+});
+
+// ---- pointer focus --------------------------------------------------------------------------------------------
+
+/**
+ * A click into an unfocused editor. The focus change rebuilds the live preview (the clicked line shows its
+ * markers), and when that happens while the button is still down, the pointer maps into a different layout than
+ * the one it was pressed on: the slightest move selects text, or lands far away when a block changes height. So
+ * the focus reaches the decorations once the button is released (after CodeMirror's own mouseup handler).
+ */
+export function pointerFocusGate(): { held: () => boolean; extension: Extension } {
+  let held = false;
+  const extension = EditorView.domEventHandlers({
+    mousedown(e, view) {
+      if (held || e.button !== 0 || view.hasFocus) return false;
+      held = true;
+      const win = view.dom.ownerDocument.defaultView ?? window;
+      const release = () => {
+        win.removeEventListener("mouseup", release);
+        win.removeEventListener("dragend", release, true);
+        win.removeEventListener("blur", release);
+        held = false;
+        if (view.hasFocus && !view.state.field(focusField, false))
+          view.dispatch({ effects: focusEffect.of(true) });
+      };
+      win.addEventListener("mouseup", release); // bubble phase on window: after CodeMirror's document listener
+      win.addEventListener("dragend", release, true); // a drag ends without a mouseup
+      win.addEventListener("blur", release);
+      return false;
+    },
+  });
+  return { held: () => held, extension };
+}
+
 // ---- base -----------------------------------------------------------------------------------------------------
 
-/** Extensions every editable instance shares (history, keymaps, language, input filters, focus tracking). */
-export function baseExtensions(): Extension[] {
+/**
+ * Extensions every editable instance shares (history, keymaps, language, input filters, focus tracking).
+ * `focusHeld`: while true a gained focus is not reported to the decorations yet (see pointerFocusGate).
+ */
+export function baseExtensions(focusHeld: () => boolean = () => false): Extension[] {
   return [
     // Enter = bare newline (no auto-indent). List continuation is done by the typing-key handler, before CM.
     Prec.high(keymap.of([{ key: "Enter", run: insertNewline, shift: insertNewline }])),
@@ -314,7 +383,10 @@ export function baseExtensions(): Extension[] {
     markdownLanguage,
     syntaxHighlighting(markdownHighlighter),
     focusField,
-    EditorView.focusChangeEffect.of((_s, focusing) => focusEffect.of(focusing)),
+    EditorView.focusChangeEffect.of((_s, focusing) =>
+      focusing && focusHeld() ? null : focusEffect.of(focusing),
+    ),
+    typeOverLines,
     EditorView.lineWrapping,
     remeasureOnFontLoad,
     EditorView.contentAttributes.of({

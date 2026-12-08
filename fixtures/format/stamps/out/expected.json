@@ -1393,64 +1393,6 @@
       ]
     },
     {
-      "file": "labels-resolve-letter-after.md",
-      "purpose": "Expected bytes of the stamps edit case labels-resolve-letter-after (FORMAT.md 6.4).",
-      "frontmatter": "valid",
-      "id": "01JFE0STAMPS00000000MARKS2",
-      "bom": false,
-      "lineEnding": "lf",
-      "finalNewline": true,
-      "segments": {
-        "bom": 0,
-        "open": 4,
-        "yaml": 43,
-        "close": 4,
-        "body": 321
-      },
-      "unknownKeys": [],
-      "invalidKeys": [],
-      "readOnly": null,
-      "displayTitle": "Delivery",
-      "labels": [
-        {
-          "name": "긴급",
-          "resolved": false
-        },
-        {
-          "name": "중요",
-          "resolved": true
-        },
-        {
-          "name": "긴급",
-          "resolved": true
-        },
-        {
-          "name": "중요",
-          "resolved": false
-        },
-        {
-          "name": "idea",
-          "resolved": true
-        },
-        {
-          "name": "긴급",
-          "resolved": false
-        },
-        {
-          "name": "중요",
-          "resolved": true
-        },
-        {
-          "name": "idea",
-          "resolved": true
-        },
-        {
-          "name": "idea",
-          "resolved": true
-        }
-      ]
-    },
-    {
       "file": "mixed-check-after-label-stamp.md",
       "purpose": "Expected bytes of the stamps edit case mixed-check-after-label-stamp (FORMAT.md 6.4).",
       "frontmatter": "valid",
