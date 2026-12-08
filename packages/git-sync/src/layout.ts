@@ -61,6 +61,8 @@ export type RepoPathKind =
   | "vault-json"
   /** `.postapad/<name>` on the vault file allowlist (`labels.json`). */
   | "vault-file"
+  /** `.postapad/skills/<id>.md`: one edited AI skill file (docs/FORMAT.md section 5.5). */
+  | "skill-file"
   /** `.gitignore` at the repo root. */
   | "gitignore"
   /** Matches the never-committed list. */

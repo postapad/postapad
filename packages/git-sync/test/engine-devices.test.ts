@@ -645,3 +645,164 @@ describe("a remote that no longer matches the last sync", () => {
     expect(await a.storage.list({ in: "trash" })).toHaveLength(0);
   });
 });
+
+describe("skill files between two devices", () => {
+  const NAME = "skills/proofread.md" as const;
+  const skillTexts = async (s: StorageBackend): Promise<string[]> =>
+    (await s.listVaultFiles("skills")).map((f) => `${f.name}|${f.text}`);
+
+  it("carries an added skill, a one-sided edit and a deletion", async () => {
+    const { a, b } = pair();
+    await a.storage.writeVaultFile(NAME, "v1\n", { expectedRev: null });
+    expect((await a.engine.sync()).outcome).toBe("synced");
+    expect((await b.engine.sync()).error).toBeUndefined();
+    expect(await skillTexts(b.storage)).toEqual([`${NAME}|v1\n`]);
+
+    const rb = await b.storage.readVaultFile(NAME);
+    await b.storage.writeVaultFile(NAME, "v2\n", { expectedRev: rb.rev });
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await skillTexts(a.storage)).toEqual([`${NAME}|v2\n`]);
+
+    const ra = await a.storage.readVaultFile(NAME);
+    await a.storage.trashVaultFile(NAME, { expectedRev: ra.rev });
+    expect((await a.engine.sync()).outcome).toBe("synced");
+    await b.engine.sync();
+    expect(await skillTexts(b.storage)).toEqual([]);
+    expect((await b.engine.sync()).outcome).toBe("up-to-date");
+  });
+
+  it("an edit on one device wins over a deletion on the other", async () => {
+    const { a, b } = pair();
+    await a.storage.writeVaultFile(NAME, "v1\n", { expectedRev: null });
+    await a.engine.sync();
+    await b.engine.sync();
+    const ra = await a.storage.readVaultFile(NAME);
+    await a.storage.trashVaultFile(NAME, { expectedRev: ra.rev });
+    await a.engine.sync();
+    const rb = await b.storage.readVaultFile(NAME);
+    await b.storage.writeVaultFile(NAME, "v2\n", { expectedRev: rb.rev });
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await skillTexts(a.storage)).toEqual([`${NAME}|v2\n`]);
+    expect(await skillTexts(b.storage)).toEqual([`${NAME}|v2\n`]);
+  });
+
+  it("keeps both texts of a conflicting skill and does not repeat the copy", async () => {
+    const { a, b } = pair();
+    await a.storage.writeVaultFile(NAME, "one\n", { expectedRev: null });
+    await a.engine.sync();
+    await b.engine.sync();
+    const ra = await a.storage.readVaultFile(NAME);
+    const rb = await b.storage.readVaultFile(NAME);
+    await a.storage.writeVaultFile(NAME, "from a\n", { expectedRev: ra.rev });
+    await b.storage.writeVaultFile(NAME, "from b\n", { expectedRev: rb.rev });
+    await a.engine.sync();
+    const r = await b.engine.sync();
+    expect(r.items.map((i) => i.kind)).toEqual(["conflict-copy"]);
+    const mine = await skillTexts(b.storage);
+    expect(mine).toHaveLength(2);
+    expect(mine).toContain(`${NAME}|from a\n`);
+    expect(
+      mine.some((t) => t.startsWith("skills/proofread-conflict-") && t.endsWith("|from b\n")),
+    ).toBe(true);
+    await a.engine.sync();
+    expect(await skillTexts(a.storage)).toEqual(mine);
+    expect((await b.engine.sync()).outcome).toBe("up-to-date");
+  });
+  it("keeps a remote skill file that is not UTF-8 text, however many syncs follow", async () => {
+    const fake = new FakeGitHub();
+    const bad = new Uint8Array([0xff, 0xfe, 0x41, 0x80]);
+    fake.seed({ ".postapad/skills/bin.md": bad });
+    const before = fake.files()[".postapad/skills/bin.md"];
+    const a = makeDevice({ fake, label: "a", idStart: 100 });
+    await a.storage.writeVaultFile("skills/bin.md", "local text\n", { expectedRev: null });
+    for (let i = 0; i < 3; i++) {
+      const r = await a.engine.sync();
+      expect(r.error).toBeUndefined();
+      expect(fake.files()[".postapad/skills/bin.md"]).toBe(before);
+      expect(await skillTexts(a.storage)).toEqual(["skills/bin.md|local text\n"]);
+    }
+  });
+
+  it("never deletes a skill file from the repository only because storage does not list it", async () => {
+    const fake = new FakeGitHub();
+    const inner = new MemoryBackend();
+    let hide = false;
+    const storage = new Proxy(inner, {
+      get(target, prop) {
+        const v = (target as unknown as Record<string | symbol, unknown>)[prop];
+        if (typeof v !== "function") return v;
+        if (prop === "listVaultFiles") {
+          return (...args: unknown[]) =>
+            hide ? Promise.resolve([]) : (v as (...a: unknown[]) => unknown).apply(target, args);
+        }
+        return (...args: unknown[]) => (v as (...a: unknown[]) => unknown).apply(target, args);
+      },
+    }) as StorageBackend;
+    const a = makeDevice({ fake, label: "a", idStart: 100, storage });
+    await inner.writeVaultFile("skills/kept.md", "keep me\n", { expectedRev: null });
+    expect((await a.engine.sync()).outcome).toBe("synced");
+    expect(fake.files()[".postapad/skills/kept.md"]).toBe("keep me\n");
+    hide = true;
+    expect((await a.engine.sync()).error).toBeUndefined();
+    expect(fake.files()[".postapad/skills/kept.md"]).toBe("keep me\n");
+    hide = false;
+    expect(await skillTexts(inner)).toEqual(["skills/kept.md|keep me\n"]);
+  });
+
+  it("a stale save of a pulled skill is a conflict, not an overwrite", async () => {
+    const { a, b } = pair();
+    await a.storage.writeVaultFile(NAME, "v1\n", { expectedRev: null });
+    await a.engine.sync();
+    await b.engine.sync();
+    const stale = await b.storage.readVaultFile(NAME);
+    const ra = await a.storage.readVaultFile(NAME);
+    await a.storage.writeVaultFile(NAME, "v2\n", { expectedRev: ra.rev });
+    await a.engine.sync();
+    await b.engine.sync();
+    await expect(
+      b.storage.writeVaultFile(NAME, "stale\n", { expectedRev: stale.rev }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(await skillTexts(b.storage)).toEqual([`${NAME}|v2\n`]);
+  });
+  it("a skill file storage cannot read is left alone and reported, and the sync goes on", async () => {
+    const fake = new FakeGitHub();
+    const inner = new MemoryBackend();
+    let broken = false;
+    const storage = new Proxy(inner, {
+      get(target, prop) {
+        const v = (target as unknown as Record<string | symbol, unknown>)[prop];
+        if (typeof v !== "function") return v;
+        return (...args: unknown[]) => {
+          if (broken && prop === "listVaultFiles") return Promise.resolve([]);
+          if (broken && prop === "readVaultFile" && args[0] === "skills/odd.md") {
+            return Promise.reject(new StorageError("invalid-input", "A link is not allowed."));
+          }
+          return (v as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    }) as StorageBackend;
+    const a = makeDevice({ fake, label: "a", idStart: 100, storage });
+    await inner.writeVaultFile("skills/odd.md", "odd\n", { expectedRev: null });
+    await a.engine.sync();
+    broken = true;
+    for (let i = 0; i < 2; i++) {
+      const r = await a.engine.sync();
+      expect(r.error).toBeUndefined();
+      expect(r.items.map((x) => x.kind)).toContain("untouched-remote");
+      expect(fake.files()[".postapad/skills/odd.md"]).toBe("odd\n");
+    }
+  });
+
+  it("keeps reporting a non-UTF-8 remote skill while the local copy differs from the base", async () => {
+    const fake = new FakeGitHub();
+    fake.seed({ ".postapad/skills/bin.md": new Uint8Array([0xff, 0xfe, 0x41, 0x80]) });
+    const a = makeDevice({ fake, label: "a", idStart: 100 });
+    await a.storage.writeVaultFile("skills/bin.md", "local\n", { expectedRev: null });
+    for (let i = 0; i < 2; i++) {
+      const r = await a.engine.sync();
+      expect(r.items.map((x) => x.kind)).toContain("untouched-remote");
+    }
+  });
+});

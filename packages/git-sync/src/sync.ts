@@ -11,6 +11,7 @@ import {
   splitNoteSource,
   updateMetadata,
   type FilenameStrategy,
+  type SkillVaultFileName,
   type Ulid,
 } from "@postapad/core";
 import { utf8Length } from "./base64";
@@ -39,10 +40,14 @@ import {
 import {
   GITIGNORE_PATH,
   GIT_SKIPPED_PATH,
+  POSTAPAD_DIR,
   VAULT_JSON_PATH,
   blobMetaPath,
   classifyRepoPath,
+  isSkillVaultName,
   noteIdOfPath,
+  skillNameOfPath,
+  skillRepoPath,
   splitNotePath,
   trashMetaPath,
 } from "./paths";
@@ -96,6 +101,7 @@ const DELETABLE = new Set([
   "trash-attachment",
   "blob-meta",
   "vault-file",
+  "skill-file",
 ]);
 
 function errorInfo(e: unknown): GitSyncErrorInfo {
@@ -331,6 +337,15 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         text: snap.labels.text,
       });
     }
+    for (const [name, f] of snap.skills) {
+      if (ctx.protect.has(name)) continue;
+      files.push({
+        path: skillRepoPath(name),
+        sha: f.sha,
+        size: utf8Length(f.text),
+        text: f.text,
+      });
+    }
     if (ctx.firstPush === true && !storage.capabilities.fileNames) {
       files.push(
         await textFile(
@@ -498,9 +513,14 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
       }
       for (const id of protect) {
         if (id === LABELS_KEY) keep.add(LABELS_PATH);
+        if (isSkillVaultName(id)) keep.add(skillRepoPath(id));
         for (const p of remote.files.keys()) if (noteIdOfPath(p) === id) keep.add(p);
         const rn = remote.notes.get(id);
         if (rn) keep.add(rn.path);
+      }
+      if (!storage.capabilities.vaultFiles) {
+        // Storage that carries no vault files shows no skills: their absence is never a deletion.
+        for (const path of remote.files.keys()) if (skillNameOfPath(path)) keep.add(path);
       }
       const remoteShas = new Map<string, GitSha>([...remote.files].map(([p, f]) => [p, f.sha]));
       const rs = remote.files.get(GIT_SKIPPED_PATH);
@@ -921,6 +941,7 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
 
     await planAttachments(p, phase2);
     await planLabels(p, phase2, text);
+    await planSkills(p, phase2, text);
     return [...phase1, ...phase2, ...phase3];
   }
 
@@ -1105,6 +1126,117 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     }
   }
 
+  /** Stem of the conflict copies of a skill file: its id cut so that stem + `-conflict-xxxxxx` fits 40 characters. */
+  function skillCopyStem(name: SkillVaultFileName): string {
+    return `skills/${name.slice("skills/".length, -".md".length).slice(0, 24)}-conflict-`;
+  }
+
+  /**
+   * Skill files (`.postapad/skills/<id>.md`), three-way per path (docs/GIT-SYNC.md section 7). A change on one
+   * side is taken; text changed on both sides is merged, or on a conflict the remote text stays and the local
+   * text is kept in a conflict copy first. A deletion never beats an edit; a remote deletion of an unchanged file
+   * moves it to the vault's trash.
+   */
+  async function planSkills(
+    p: PlanInput,
+    out: LocalApply[],
+    text: (sha: GitSha) => Promise<string>,
+  ): Promise<void> {
+    const { snap, base, remote, items } = p;
+    if (!storage.capabilities.vaultFiles) return;
+    const names = new Set<SkillVaultFileName>([...snap.skills.keys(), ...snap.skillsReadOnly]);
+    for (const path of [...remote.files.keys(), ...base.files.keys()]) {
+      const n = skillNameOfPath(path);
+      if (n !== null) names.add(n);
+    }
+    for (const name of [...names].sort()) {
+      const path = skillRepoPath(name);
+      const r = remote.files.get(path);
+      const b = base.files.get(path);
+      const l = snap.skills.get(name);
+      if (snap.skillsReadOnly.has(name)) {
+        p.protect.add(name);
+        continue;
+      }
+      if (l === undefined && b !== undefined) {
+        // Not listed is not deleted: a file storage still has but does not list is never deleted from the repo.
+        // Any read error other than not-found (a link, a folder in its place, an unreadable file) means the
+        // path exists but storage does not manage it: it is left alone and reported, never a reason to stop.
+        let unmanaged = true;
+        try {
+          await storage.readVaultFile(name);
+        } catch (e) {
+          if (isStorageError(e, "not-found")) unmanaged = false;
+          else if (!isStorageError(e)) throw e;
+        }
+        if (unmanaged) {
+          p.protect.add(name);
+          if (r !== undefined) items.push({ kind: "untouched-remote", path });
+          continue;
+        }
+      }
+      // A remote file that is not UTF-8 text is left alone for as long as it stays that way: the base moving on
+      // must not turn the local copy into a change that overwrites it.
+      let decoded: string | null = null;
+      if (r !== undefined && r.sha !== l?.sha) {
+        decoded = utf8Decode(await p.readRemote(r.sha));
+        if (decoded === null) {
+          p.protect.add(name);
+          // Reported while the remote is new, and while a local copy exists that differs from the base.
+          if (r.sha !== b?.sha || snap.skills.get(name)?.sha !== b.sha)
+            items.push({ kind: "untouched-remote", path });
+          continue;
+        }
+      }
+      if (p.st.mode === "push-only") continue;
+      if (r?.sha === b?.sha || (r !== undefined && r.sha === l?.sha)) continue;
+      if (r === undefined) {
+        // Deleted on the remote (it was in the base).
+        if (l === undefined) continue;
+        if (l.sha === b?.sha) out.push({ op: "trashVaultFile", name, expectedRev: l.rev });
+        else items.push({ kind: "edit-kept-over-purge", path });
+        continue;
+      }
+      if (decoded === null) continue; // not reached: here the remote differs from the local file
+      const write = (body: string): void => {
+        out.push({ op: "writeVaultFile", name, text: body, expectedRev: l ? l.rev : null });
+      };
+      if (l === undefined) {
+        write(decoded);
+        if (b !== undefined) items.push({ kind: "edit-kept-over-trash", path });
+        continue;
+      }
+      if (l.sha === b?.sha) {
+        write(decoded);
+        continue;
+      }
+      const merged =
+        b === undefined
+          ? null
+          : diff3Merge({ base: await text(b.sha), local: l.text, remote: decoded });
+      if (merged !== null) {
+        write(merged);
+        items.push({ kind: "merged", path });
+        continue;
+      }
+      // An interrupted run may have made the copy already: it is found by its name stem and identical text.
+      const stem = skillCopyStem(name);
+      let copy = [...snap.skills].find(([n, f]) => n.startsWith(stem) && f.text === l.text)?.[0];
+      if (copy === undefined) {
+        copy = `${stem}${deps.newId().slice(-6).toLowerCase()}.md` as SkillVaultFileName;
+        out.push({
+          op: "writeVaultFile",
+          name: copy,
+          text: l.text,
+          expectedRev: null,
+          guard: name,
+        });
+      }
+      write(decoded);
+      items.push({ kind: "conflict-copy", path, otherPath: skillRepoPath(copy) });
+    }
+  }
+
   // ---- applying the pull ----
 
   async function execute(
@@ -1120,7 +1252,10 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     let done = 0;
     for (const op of applies) {
       check();
-      const id = "noteId" in op ? op.noteId : LABELS_KEY;
+      const id =
+        "noteId" in op
+          ? op.noteId
+          : ((op.op === "writeVaultFile" ? op.guard : undefined) ?? op.name);
       if (skipped.has(id)) continue;
       try {
         await applyOne(op, revs, readRemote);
@@ -1129,10 +1264,10 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         if (!(isStorageError(e) && RETRYABLE.has(e.code))) throw e;
         skipped.add(id);
         const path =
-          id === LABELS_KEY ? LABELS_PATH : (paths.get(id) ?? remote.notes.get(id)?.path);
+          "noteId" in op ? (paths.get(id) ?? remote.notes.get(id)?.path) : `${POSTAPAD_DIR}/${id}`;
         items.push({
           kind: "apply-retry",
-          ...(id === LABELS_KEY ? {} : { noteId: id }),
+          ...("noteId" in op ? { noteId: id } : {}),
           ...(path === undefined ? {} : { path }),
         });
       }
@@ -1205,6 +1340,9 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         return;
       case "writeVaultFile":
         await storage.writeVaultFile(op.name, op.text, { expectedRev: op.expectedRev });
+        return;
+      case "trashVaultFile":
+        await storage.trashVaultFile(op.name, { expectedRev: op.expectedRev });
         return;
     }
   }

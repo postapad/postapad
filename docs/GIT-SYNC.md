@@ -34,6 +34,7 @@ The repository has the folder vault layout ([STORAGE.md](STORAGE.md) section 7.1
 | `attachments/<ID>/<name>` | yes, up to the size limit (section 8) | |
 | `.postapad/vault.json` | yes | vault identity and settings |
 | `.postapad/labels.json` | yes | labels are vault data |
+| `.postapad/skills/<id>.md` | yes | the user's edited AI skill files (FORMAT.md section 5.5) |
 | `.postapad/blobs/<ID>.json` | yes (derived, section 3.3) | media type and trash state of attachments |
 | `.postapad/trash/**` | yes (derived, section 3.3) | trash is a state: if it were not committed, a trash on one device would look like a purge on another |
 | `.postapad/git-skipped.json` | yes, when a file was left out | names and sizes of files over the size limit (section 8) |
@@ -73,6 +74,7 @@ Every path of a tree has one kind (`RepoPathKind`):
 | `blob-meta` | `.postapad/blobs/<ID>.json` | attachment metadata |
 | `vault-json` | `.postapad/vault.json` | |
 | `vault-file` | `.postapad/<name>` on the vault file allowlist (`labels.json`) | |
+| `skill-file` | `.postapad/skills/<id>.md` with `<id>` = `[a-z0-9][a-z0-9-]{0,39}` | an edited AI skill (vault file `skills/<id>.md`) |
 | `gitignore` | `.gitignore` | |
 | `ignored` | on the never-committed list | |
 | `other` | anything else (non-`.md` files, unknown `.postapad/` files) | kept in the tree untouched |
@@ -172,6 +174,8 @@ All local changes go through `StorageBackend`, in plan order, each awaited befor
 | Attachment added or changed | `putBlob(noteId, name, bytes, {type})`, type from the remote `blobs/<ID>.json`, else `""` |
 | Attachment trashed / restored | `trashBlob` / `restoreBlob` |
 | `labels.json` | `writeVaultFile("labels.json", text, {expectedRev})`, `null` when it does not exist yet |
+| Skill file added / changed | `writeVaultFile("skills/<id>.md", text, {expectedRev})`, `null` when it does not exist yet |
+| Skill file deleted on the remote (unchanged here) | `trashVaultFile("skills/<id>.md", {expectedRev})`: it moves to the vault's trash, never a hard delete |
 
 - `expectedRev` is the rev the plan read. A `conflict` (an editor save, or an external edit on the desktop, landed meanwhile) leaves that note alone for this sync: it is reported (`apply-retry`), left out of the push, and the base is not advanced past it. The next sync plans it again. On the desktop the sidecar's atomic write re-checks the file, so an external write during a pull is never overwritten.
 - **Held back**: the engine reads the ids of notes another window holds the edit lock of once per sync (web, `GitSyncDeps.heldNoteIds`). Before planning, a held note is treated like a push-only one: no operation is planned for it (no write, no `Conflict:` copy, no merge, purge or edit-kept report item) and it is left out of the push, local edits included. If the remote changed it, the report says `apply-held` and nothing else. The base still advances for the rest of the vault, but the held notes keep their entries from the older base (`SyncBase.held`), so only they are planned again; while that list is set the remote view is read from the tree. When the lock is free, the next sync plans the note normally (a note changed on both sides gets the usual single conflict copy).
@@ -230,6 +234,7 @@ Three-way per note id (notes) or per path (other files), base = the base commit.
 | `conflict-resolution` | The user resolves a `Conflict:` note in the diff view: keep remote, keep local, keep both (default) or merge by hand | The result is ordinary local changes (the note's text, the `Conflict:` note moved to the trash), pushed on the next Sync | — |
 | `attachment-both-changed` | Attachment changed on both sides | Remote bytes stay under the name; local bytes kept as `<stem> (conflict <device label>)<.ext>` and pushed | `attachment-conflict-copy` |
 | `labels-both-changed` | `labels.json` changed on both sides | Three-way merge; on conflict the remote file stays and the local text is kept in the report (with a copy button) and, so it survives a reload, in a new note `Conflict: labels.json` (root group, the text in a fenced `json` block), created before the remote text is written | `merged` / `labels-conflict` |
+| `skill-files` | `.postapad/skills/<id>.md`, per path | One side changed: take it. Both changed: three-way text merge (`merged`); on a conflict the remote text stays and the local text is written first as `skills/<id>-conflict-<6 chars>.md` (the 6 characters come from `newId()`; a copy with the same text is reused by a rerun), pushed in the same sync. Deleted on one side and edited on the other: the edit wins (`edit-kept-over-trash` / `edit-kept-over-purge`). Deleted on the remote and unchanged here: trashed locally. Trashed here: deleted in the repository commit. A file that is not UTF-8 text is left alone on both sides | `merged` / `conflict-copy` (path + `otherPath`) |
 | `edit-vs-trash` | Edited on one side, trashed on the other | The edit wins; the note stays (or becomes) live | `edit-kept-over-trash` |
 | `edit-vs-purge` | Edited on one side, purged on the other | The edit wins; the file is added again (remote) or the note created again with its id (local) | `edit-kept-over-purge` |
 | `remote-purge-of-local-trash` | Gone from the remote; in the local trash and unchanged since the base, where it was also in the trash | Purge locally (the user purged explicitly; the text stays in git history) | `purge-applied` |

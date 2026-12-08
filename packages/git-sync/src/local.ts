@@ -8,6 +8,7 @@ import {
   isStorageError,
   type FilenameStrategy,
   type NoteSummary,
+  type SkillVaultFileName,
   type StorageBackend,
 } from "@postapad/core";
 import { utf8Bytes } from "./bytes";
@@ -50,6 +51,13 @@ export interface LocalSnapshot {
   readonly notes: ReadonlyMap<string, LocalNote>;
   readonly attachments: ReadonlyMap<string, LocalAttachment>;
   readonly labels: { readonly text: string; readonly rev: string; readonly sha: GitSha } | null;
+  /** Skill files (`skills/<id>.md`) the vault holds, by name. */
+  readonly skills: ReadonlyMap<
+    SkillVaultFileName,
+    { readonly text: string; readonly rev: string; readonly sha: GitSha }
+  >;
+  /** Skill files whose bytes are not UTF-8 text: left alone on both sides. */
+  readonly skillsReadOnly: ReadonlySet<SkillVaultFileName>;
   /** Texts read while hashing (cache misses); `noteText` reads the rest. */
   readonly texts: Map<string, string>;
 }
@@ -179,8 +187,29 @@ export async function readSnapshot(deps: GitSyncDeps, step: () => void): Promise
       if (!isStorageError(e, "not-found")) throw e;
     }
   }
+  const skills = new Map<SkillVaultFileName, { text: string; rev: string; sha: GitSha }>();
+  const skillsReadOnly = new Set<SkillVaultFileName>();
+  if (storage.capabilities.vaultFiles) {
+    step();
+    const recs = await storage.listVaultFiles("skills");
+    const keys = recs.map((r) => `vault:${r.name}:${r.rev}`);
+    const known = await state.getBlobIds(vaultId, keys);
+    for (const [i, rec] of recs.entries()) {
+      const name = rec.name as SkillVaultFileName;
+      if (rec.readOnly !== null) {
+        skillsReadOnly.add(name);
+        continue;
+      }
+      let sha = known.get(keys[i]!);
+      if (sha === undefined) {
+        sha = await deps.hasher.blobSha(utf8Bytes(rec.text));
+        fresh.push({ key: keys[i]!, sha });
+      }
+      skills.set(name, { text: rec.text, rev: rec.rev, sha });
+    }
+  }
   if (fresh.length > 0) await state.putBlobIds(vaultId, fresh);
-  return { notes, attachments, labels, texts };
+  return { notes, attachments, labels, skills, skillsReadOnly, texts };
 }
 
 function blobKey(noteId: string, info: { name: string; size: number; modifiedAt: number }): string {

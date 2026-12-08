@@ -13,6 +13,7 @@ export const MERGE_ROWS = [
   "conflict-resolution",
   "attachment-both-changed",
   "labels-both-changed",
+  "skill-files",
   "edit-vs-trash",
   "edit-vs-purge",
   "remote-purge-of-local-trash",
@@ -113,6 +114,17 @@ export type LocalApply =
       readonly text: string;
       /** `null`: the file must not exist yet. */
       readonly expectedRev: Rev | null;
+      /**
+       * A conflict copy of a skill file names the file it protects: when this write is skipped, so is the
+       * overwrite of that file, so the local text is never replaced without its copy.
+       */
+      readonly guard?: VaultFileName;
+    }
+  | {
+      /** A skill file deleted on the remote: moved to the vault's trash, never deleted. */
+      readonly op: "trashVaultFile";
+      readonly name: VaultFileName;
+      readonly expectedRev: Rev;
     };
 
 /** The local half of a sync round. */

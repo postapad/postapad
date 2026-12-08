@@ -58,6 +58,10 @@ describe("path mapping", () => {
     expect(k(".hidden/a.md")).toBe("other");
     expect(k("work/.a.md")).toBe("other");
     expect(k("notes.txt")).toBe("other");
+    expect(k(".postapad/skills/proofread.md")).toBe("skill-file");
+    expect(k(".postapad/skills/con.md")).toBe("other");
+    expect(k(".postapad/skills/Upper.md")).toBe("other");
+    expect(k(".postapad/skills/a/b.md")).toBe("other");
     expect(k(`attachments/${ID}/a.png`)).toBe("attachment");
     expect(k(`.postapad/trash/notes/${ID}/trash.json`)).toBe("trash-meta");
     expect(k(`.postapad/trash/notes/${ID}/Old.md`)).toBe("trash-note");
