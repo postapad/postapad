@@ -211,6 +211,22 @@ describe("citations", () => {
     expect(c[0]!.title).toBe("Trip plan");
     expect(c[2]!.title).toBeNull();
   });
+
+  it("accepts a quote written right after the tag only when it is the note's own words", () => {
+    const seen = (id: string) =>
+      id === ID_A ? { title: "Trip plan", shownText: "We fly to Lisbon on May 3." } : undefined;
+    const c = verifyCitations(
+      `Fly May 3 [cite:${ID_A}] "fly to Lisbon on May 3". Other [cite:${ID_A}] "invented words".`,
+      seen,
+    );
+    expect(c[0]!.quote).toBe("fly to Lisbon on May 3");
+    expect(c[0]!.status).toBe("verified");
+    expect(c[1]!.quote).toBeNull();
+    const c2 = verifyCitations(`[cite:${ID_A}] "fly to Lisbon on May 3"`, (id) =>
+      id === ID_A ? { title: "T", shownText: "Different text" } : undefined,
+    );
+    expect(c2[0]!.quote).toBeNull();
+  });
 });
 
 describe("vault tool session", () => {
