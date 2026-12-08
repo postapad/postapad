@@ -137,7 +137,7 @@ async function useRelay(
 }
 
 async function openSettingsByPalette(page: Page): Promise<void> {
-  await page.keyboard.press("Control+Shift+P");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
