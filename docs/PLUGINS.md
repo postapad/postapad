@@ -310,15 +310,17 @@ Safe mode starts the app with **no sandboxed plugins at all** (first-party inclu
 
 ### 11.1 Bundled plugins and the release steps
 
-The signed first-party packages are checked in under `apps/web/plugins-bundled/` and pinned by SHA-256 in `apps/web/plugins.lock.json`. The build reads that folder (override with `POSTAPAD_PLUGINS_DIR`), checks every byte against the lock and fails on any mismatch, so a checkout needs no plugins repository. Development and CI builds that set `VITE_E2E` trust a test key, so the checked-in packages (signed with that key) load there.
+The signed first-party packages are checked in under `apps/web/plugins-bundled/` and pinned by SHA-256 in `apps/web/plugins.lock.json`. The build reads that folder (override with `POSTAPAD_PLUGINS_DIR`), checks every byte against the lock and fails on any mismatch, so a checkout needs no plugins repository. Builds that set `VITE_E2E` also trust a test key, so tests can install packages they sign themselves.
 
-A production build trusts only the key ids in `apps/web/src/plugins/ui/trusted-keys.ts`. While that list is empty, the build skips bundling and prints one warning: the app then has no bundled plugins (no Kanban, Gantt, Stickies or cat). It does not fail. To ship them:
+A production build trusts only the key ids in `apps/web/src/plugins/ui/trusted-keys.ts`: the Postapad plugin key, whose public half is `signing/plugin-signing.pub.pem` in the plugins repository. If that list were empty, the build would skip bundling with one warning and ship no bundled plugins.
 
-1. In the plugins repository, generate the signing key: `npm run keygen -- <folder outside the repository>`. Keep the private `.pem` offline (or as the CI secret `POSTAPAD_PLUGIN_KEY`) and commit `signing/plugin-signing.pub.pem`.
-2. Add the key id to `POSTAPAD_PLUGIN_KEY_IDS` in `apps/web/src/plugins/ui/trusted-keys.ts`.
-3. In the plugins repository, build and sign: `npm run build`, then `npm run sign`.
-4. In this repository, run `npm run plugins:lock -w @postapad/web` (set `POSTAPAD_PLUGINS_SRC` if the plugins repository is not next to this one). It rewrites `plugins.lock.json` and replaces the packages in `apps/web/plugins-bundled/`.
-5. Commit the lock and the packages together. The next production build bundles them.
+The private key is the secret `POSTAPAD_PLUGIN_KEY` of the plugins repository's `plugin-signing` environment, which only `v*` tags can use. To ship new plugin versions:
+
+1. In the plugins repository, raise the plugin's manifest version and the repository version in `package.json`, push to `main`, then push the tag `v<package.json version>`. The Release workflow builds, checks, signs, verifies and publishes the packages and `index.json` as a GitHub Release.
+2. In this repository, download that release into an empty folder (`gh release download v<version> -R postapad/plugins -D <folder>`) and run `POSTAPAD_PLUGINS_SRC=<folder> npm run plugins:lock -w @postapad/web`. It rewrites `plugins.lock.json` and replaces the packages in `apps/web/plugins-bundled/`.
+3. Commit the lock and the packages together. The next production build bundles them.
+
+To rotate the key, add the new key id next to the old one for one release, then drop the old one.
 
 Packages signed with the test key are never accepted by a production build.
 

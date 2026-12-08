@@ -113,13 +113,12 @@ describe("plugins.lock.json", () => {
     ).toEqual([]);
   });
 
-  it("a production build without a Postapad key id skips bundling with one warning; the demo build is silent", () => {
-    // trusted-keys.ts lists no key yet; when the owner adds one this case no longer applies.
+  it("a production build with the Postapad key id emits the four packages; the demo build ships none and is silent", () => {
     expect(
       trustedKeyIds(
         readFileSync(new URL("../src/plugins/ui/trusted-keys.ts", import.meta.url), "utf8"),
       ),
-    ).toEqual([]);
+    ).toEqual(["9e007e25ae0515897d6f4192e5d934bc9e56fbf716c516990805ed288556cd48"]);
     const run = (demo: boolean) => {
       const warnings: string[] = [];
       const emitted: string[] = [];
@@ -131,10 +130,15 @@ describe("plugins.lock.json", () => {
       return { warnings, emitted };
     };
     const prod = run(false);
-    expect(prod.emitted).toEqual([]);
-    expect(prod.warnings).toHaveLength(1);
-    expect(prod.warnings[0]).toMatch(/no plugins are bundled/);
-    expect(run(true).warnings).toEqual([]);
+    expect(prod.warnings).toEqual([]);
+    expect(prod.emitted).toEqual([
+      "plugins/cat-0.1.0.postapad-plugin",
+      "plugins/kanban-1.0.0.postapad-plugin",
+      "plugins/gantt-0.1.0.postapad-plugin",
+      "plugins/stickies-0.1.0.postapad-plugin",
+      "plugins/bundled.json",
+    ]);
+    expect(run(true)).toEqual({ warnings: [], emitted: [] });
   });
 
   it("an e2e build emits the four packages and the lock from the checked-in folder", () => {

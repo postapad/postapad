@@ -4,25 +4,25 @@
     {
       "id": "cat",
       "version": "0.1.0",
-      "sha256": "ccf4621e147d12a4663f80565c5a2d9904625a31196af60462f130fdad59da52",
+      "sha256": "82fe6be0362378b106eacdb6e5db321283c67a3e21c29bb037d5842182c3d62b",
       "source": "cat-0.1.0.postapad-plugin"
     },
     {
       "id": "kanban",
       "version": "1.0.0",
-      "sha256": "ecddb37c687f5167e5c6a0382ca4f69d396b82883bfeb1adabadc0adfc568409",
+      "sha256": "0626df287c969a2a367570f0c4ee1acbe524b2c365b94a255a1f5da0d3455974",
       "source": "kanban-1.0.0.postapad-plugin"
     },
     {
       "id": "gantt",
       "version": "0.1.0",
-      "sha256": "661f87c005e06fa68c174e3ed7de48123f22e4ed36be4fa37bf0074eb3f1083e",
+      "sha256": "7c4ff51f2abf5a79f20f1346d0920338df7f7ac4c0a185d26f7002d3cd90742d",
       "source": "gantt-0.1.0.postapad-plugin"
     },
     {
       "id": "stickies",
       "version": "0.1.0",
-      "sha256": "c7edde7089f20ce62d3e4c9ef0c5e49c23b49c24d6dae64b6b67abb1ac577adb",
+      "sha256": "f101590a54c559a26417fae5b822422e6799510ffbe94190d257ae41822aba84",
       "source": "stickies-0.1.0.postapad-plugin"
     }
   ]

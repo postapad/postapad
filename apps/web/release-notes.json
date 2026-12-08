@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.120.0",
+    "date": "2026-12-09",
+    "en": "The cat, Kanban, Gantt and Stickies are back, now as plugins that come built in and signed by Postapad. They start turned off: switch on the ones you want in Settings > Plugins, and each asks for what it needs the first time.",
+    "ko": "고양이, 칸반, 간트, 스티커 메모가 돌아왔어요. 이제 Postapad가 서명한 플러그인으로 앱에 기본으로 들어 있어요. 처음에는 꺼져 있으니 설정 > 플러그인에서 쓰고 싶은 것을 켜 주세요. 처음 쓸 때 필요한 권한을 물어봐요."
+  },
+  {
     "version": "0.119.5",
     "date": "2026-12-08",
     "en": "The QR code for sending notes now fits inside the Share window instead of spilling past its edge.",

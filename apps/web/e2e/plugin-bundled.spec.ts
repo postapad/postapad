@@ -42,9 +42,15 @@ test("the bundled plugins appear on the first start, signed by Postapad and off"
   await openApp(page);
   const rows = await bundledOrSkip(page);
   expect(rows.map((r) => r.id).sort()).toEqual(["cat", "gantt", "kanban", "stickies"]);
+  const pinned: Record<string, string> = {
+    cat: "0.1.0",
+    gantt: "0.1.0",
+    kanban: "1.0.0",
+    stickies: "0.1.0",
+  };
   for (const r of rows) {
     expect(r.signedByPostapad).toBe(true);
-    expect(r.version).toBe("0.1.0");
+    expect(r.version).toBe(pinned[r.id]);
     expect(r.enabled).toBe(false);
   }
 });
