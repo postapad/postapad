@@ -101,7 +101,9 @@ export function harnessSystemPrompt(
   );
   if (use.vault) {
     lines.push(
-      `Cite every statement taken from a note as ${CITE_SYNTAX}, using the id given by the tools and words copied exactly from text you read with read_note. Only notes you read with read_note in this conversation can be cited. Never invent ids or quotes.`,
+      // Live check, qwen4 over 12 questions (full style), before -> after the INSIDE wording and example: verified
+      // citations 18/18 -> 17/20, with a quote 17 -> 17 (within run noise). The compact style was 20/20 -> 21/21.
+      `Cite every statement taken from a note as ${CITE_SYNTAX}, with the quote INSIDE the brackets, using the id given by the tools and words copied exactly from text you read with read_note. Example: The meeting is on Friday [cite:NOTE_ID "meeting on Friday at 10"]. Only notes you read with read_note in this conversation can be cited. Never invent ids or quotes.`,
       "If the notes do not answer the question, say so.",
     );
   }

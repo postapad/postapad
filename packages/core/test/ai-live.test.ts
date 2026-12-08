@@ -139,6 +139,51 @@ const liveVault: VaultReader = {
     Promise.resolve(VAULT.filter((n) => n.text.includes(`[${label}]`)).slice(0, limit)),
 };
 
+// Citation-rate check: 6 synthetic notes, 12 questions. Recorded, not a gate.
+const CITE_NOTES = [
+  ["Trip plan", "We fly to Lisbon on May 3.\nThe hotel costs 400 euros."],
+  ["Groceries", "Milk, bread, coffee.\nBuy oat milk on Saturday."],
+  ["Project Atlas", "The Atlas launch date is June 12.\nOwner: Dana Kim."],
+  ["Gym", "Gym sessions are Monday and Thursday at 7am.\nBring the blue towel."],
+  ["Book list", "Read Dune next.\nThe library card expires in August."],
+  ["Garden", "Plant tomatoes in April.\nThe watering can lives in the shed."],
+].map(([title, body], i) => ({
+  id: `01JLIVE00000000000000010${i}`,
+  title: title!,
+  text: `# ${title}\n${body}`,
+}));
+const CITE_QUESTIONS = [
+  "When do we fly to Lisbon?",
+  "How much does the hotel cost?",
+  "What should I buy on Saturday?",
+  "When is the Atlas launch?",
+  "Who owns Project Atlas?",
+  "Which days do I go to the gym?",
+  "What do I bring to the gym?",
+  "What should I read next?",
+  "When does my library card expire?",
+  "When should I plant tomatoes?",
+  "Where is the watering can?",
+  "What is in the groceries note?",
+];
+const citeVault: VaultReader = {
+  search: (q, limit) => {
+    const words = q
+      .toLowerCase()
+      .split(/[^a-z0-9]+/u)
+      .filter((w) => w.length > 2);
+    const hits = CITE_NOTES.filter((n) => words.some((w) => n.text.toLowerCase().includes(w)));
+    return Promise.resolve(
+      hits
+        .slice(0, limit)
+        .map((n) => ({ id: n.id, title: n.title, snippet: n.text.split("\n")[1] ?? "" })),
+    );
+  },
+  readNote: (id) => Promise.resolve(CITE_NOTES.find((n) => n.id === id.toUpperCase()) ?? null),
+  listLabels: () => Promise.resolve([]),
+  notesWithLabel: () => Promise.resolve([]),
+};
+
 describe.skipIf(base === "" || kind !== "ollama")("live Ollama native API", () => {
   describe.each(models)("model %s", (model) => {
     it(
@@ -294,6 +339,52 @@ describe.skipIf(base === "")(`live ${kind} server`, () => {
         };
         console.log(`[live] ${model} full: ${await rate("full")}`);
         console.log(`[live] ${model} compact: ${await rate("compact")}`);
+      },
+    );
+
+    it(
+      "measures the citation rate over 12 questions (recorded, not a gate)",
+      { timeout: SLOW * 14 },
+      async () => {
+        for (const style of (process.env.POSTAPAD_AI_LIVE_STYLES ?? "compact").split(",") as (
+          "compact" | "full"
+        )[]) {
+          let answered = 0;
+          let questionsCited = 0;
+          let verified = 0;
+          let quoted = 0;
+          let total = 0;
+          for (const question of CITE_QUESTIONS) {
+            const p = provider();
+            try {
+              const r = await runVaultHarness({
+                provider: p,
+                model,
+                settings: { enabled: true, explore: true },
+                skill: { explore: true },
+                instructions: "Answer the user's question from their notes.",
+                question,
+                reader: citeVault,
+                budgets: harnessBudgets({ kind: p.config.kind, inputChars: 24_000 }),
+                style,
+                signal: new AbortController().signal,
+              });
+              answered++;
+              total += r.citations.length;
+              const ok = r.citations.filter((c) => c.status === "verified").length;
+              verified += ok;
+              quoted += r.citations.filter(
+                (c) => c.status === "verified" && c.quote !== null,
+              ).length;
+              if (ok > 0) questionsCited++;
+            } catch (e) {
+              console.log(`[cite] ${model} ${style}: ${isAiError(e) ? e.kind : "error"}`);
+            }
+          }
+          console.log(
+            `[cite] ${model} ${style}: answered ${answered}/12, with a verified citation ${questionsCited}/12, citations verified ${verified}/${total}, of those with a quote ${quoted}`,
+          );
+        }
       },
     );
 
