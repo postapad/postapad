@@ -186,10 +186,18 @@ export const skillStore: SkillStore = {
     const b = await resolveBackend();
     if (b === "unavailable") return remoteFiles;
     if (!b) return deviceSkillStore.list();
-    let files = await b.listVaultFiles("skills");
-    if (Object.keys(read().files).length > 0) {
-      await migrateDeviceFiles(b, new Map(files.map((f) => [idOf(f.name), f.text])));
+    let files: Awaited<ReturnType<StorageBackend["listVaultFiles"]>>;
+    try {
       files = await b.listVaultFiles("skills");
+      if (Object.keys(read().files).length > 0) {
+        await migrateDeviceFiles(b, new Map(files.map((f) => [idOf(f.name), f.text])));
+        files = await b.listVaultFiles("skills");
+      }
+    } catch (e) {
+      // Storage that is closed or cannot open (newer database, blocked upgrade): there are no vault files to read now.
+      // Any other error still reaches the caller.
+      if (e instanceof StorageError && e.code === "unavailable") return [];
+      throw e;
     }
     if (mine === generation) {
       revs.clear();
