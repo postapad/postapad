@@ -1,5 +1,0 @@
-{
-  "kind": "fix",
-  "en": "The desktop app now ties the list of AI providers a window may reach more firmly to the page that is open, so a reload or navigation can never leave a window with an old list or let a later script set a new one.",
-  "ko": "데스크톱 앱에서 창이 연결할 수 있는 AI 제공자 목록을 지금 열린 페이지에 더 확실하게 묶었습니다. 새로 고침이나 페이지 이동 뒤에 예전 목록이 남거나, 나중에 실행된 스크립트가 목록을 새로 정하는 일이 없습니다."
-}

@@ -1,5 +1,0 @@
-{
-  "kind": "fix",
-  "en": "Keep window on top now takes effect reliably instead of sometimes doing nothing on Windows.",
-  "ko": "Windows에서 \"창을 항상 위에\"가 가끔 적용되지 않던 문제를 고쳤습니다."
-}
