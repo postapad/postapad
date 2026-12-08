@@ -160,7 +160,13 @@ export interface PutBlobOptions {
  * Files in the vault's `.postapad/` folder that storage carries (an allowlist; names are
  * relative to `.postapad/`). They are not notes: never listed, trashed or exported as notes.
  */
-export type VaultFileName = "labels.json";
+export type VaultFileName = "labels.json" | SkillVaultFileName;
+
+/** `skills/<id>.md`: one edited AI skill file (docs/FORMAT.md §5.5); `<id>` is `[a-z0-9][a-z0-9-]{0,39}`. */
+export type SkillVaultFileName = `skills/${string}.md`;
+
+/** Folders of vault files that can be listed (`listVaultFiles`). */
+export type VaultFileDir = "skills";
 
 /** A vault file with its exact text. */
 export interface VaultFileRecord {
@@ -420,12 +426,26 @@ export interface StorageBackend {
   /**
    * Creates (`expectedRev: null`) or replaces a vault file with exactly `text`. Content is never
    * validated beyond being well-formed Unicode. Writing the stored text is a no-op (same rev,
-   * no event). There is no delete.
+   * no event). Creating a file in a folder (`skills/...`) creates the folder.
    */
   writeVaultFile(
     name: VaultFileName,
     text: string,
     options: VaultFileWriteOptions,
+  ): Promise<VaultFileRecord>;
+  /**
+   * Every vault file directly in a folder (`skills`), exact text, sorted by name; a missing folder is an empty list.
+   * Needs `capabilities.vaultFiles`.
+   */
+  listVaultFiles(dir: VaultFileDir): Promise<VaultFileRecord[]>;
+  /**
+   * Moves a folder vault file (`skills/...`, not `labels.json`) to the vault's own trash: it is no longer listed or
+   * readable, its bytes are kept. Needs the rev the caller last read (`conflict` otherwise); a missing file is
+   * `not-found`. Emits a `vault-file` event (`written`) with the removed file's rev.
+   */
+  trashVaultFile(
+    name: VaultFileName,
+    options: { readonly expectedRev: Rev },
   ): Promise<VaultFileRecord>;
 
   /**

@@ -155,6 +155,19 @@ pub struct WriteVaultFileParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DirParams {
+    pub dir: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TrashVaultFileParams {
+    pub name: String,
+    pub expected_rev: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct NoteIdParams {
     pub note_id: String,
@@ -302,6 +315,8 @@ methods! {
     RestoreBlob(BlobRef) = "restoreBlob",
     ReadVaultFile(NameParams) = "readVaultFile",
     WriteVaultFile(WriteVaultFileParams) = "writeVaultFile",
+    ListVaultFiles(DirParams) = "listVaultFiles",
+    TrashVaultFile(TrashVaultFileParams) = "trashVaultFile",
     ListRevisions(NoteIdParams) = "listRevisions",
     ReadRevision(RevisionRef) = "readRevision",
     SaveRevision(SaveRevisionParams) = "saveRevision",

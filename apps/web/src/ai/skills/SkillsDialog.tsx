@@ -106,6 +106,7 @@ function SkillsDialogBody() {
       await fn();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      void reg.load(); // a conflict means the stored files changed: show what is there now
     }
   };
 

@@ -1590,6 +1590,46 @@ test(
   },
 );
 
+test("vault files", "skill files: list, byte-exact text, trash", async ({ backend }) => {
+  if (!backend.capabilities.vaultFiles) return;
+  sameJson(await backend.listVaultFiles("skills"), [], "no folder yet");
+  await rejects(
+    backend.readVaultFile("skills/con.md"),
+    "invalid-input",
+    "a Windows device name is not a valid skill file",
+  );
+  const text = "---\r\npostapad-skill: 1\r\n---\r\n한글";
+  const b = await backend.writeVaultFile("skills/b-skill.md", "b", { expectedRev: null });
+  const a = await backend.writeVaultFile("skills/a-skill.md", text, { expectedRev: null });
+  const listed = await backend.listVaultFiles("skills");
+  sameJson(
+    listed.map((r) => [r.name, r.text]),
+    [
+      ["skills/a-skill.md", text],
+      ["skills/b-skill.md", "b"],
+    ],
+    "listed in name order, exact text",
+  );
+  await rejects(
+    backend.trashVaultFile("skills/a-skill.md", { expectedRev: b.rev }),
+    "conflict",
+    "stale rev",
+  );
+  await rejects(
+    backend.trashVaultFile(LABELS, { expectedRev: a.rev }),
+    "invalid-input",
+    "labels.json cannot be trashed",
+  );
+  await backend.trashVaultFile("skills/a-skill.md", { expectedRev: a.rev });
+  await rejects(backend.readVaultFile("skills/a-skill.md"), "not-found", "after trash");
+  same((await backend.listVaultFiles("skills")).length, 1, "one left");
+  await rejects(
+    backend.trashVaultFile("skills/a-skill.md", { expectedRev: a.rev }),
+    "not-found",
+    "trash twice",
+  );
+});
+
 test("vault files", "vault files are not notes or groups", async ({ backend }) => {
   if (!backend.capabilities.vaultFiles) return;
   await backend.writeVaultFile(LABELS, noteText(newId()), { expectedRev: null });

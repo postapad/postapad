@@ -64,6 +64,8 @@ export type AiPanelMessage =
   | { kind: "action"; action: AiPanelAction }
   /** Main → panel window. */
   | ({ kind: "jobs" } & AiJobsUpdate)
+  /** Main → panel window: the user's edited and own skills (read-only copy; the main window owns the files). */
+  | { kind: "skills"; files: { id: string; text: string }[] }
   /** Main → panel window: the chat view state (a whole snapshot; `rev` only grows). */
   | { kind: "chats"; rev: number; full: boolean; state: ChatViewState }
   /** Main → panel window: the answer to the chat call numbered `id`. */
@@ -212,6 +214,9 @@ function parseAction(v: unknown): AiPanelAction | null {
   return null;
 }
 
+const MAX_SKILL_FILES = 200;
+const MAX_SKILL_TEXT = 200_000;
+
 /** A message of the AI panel window protocol, or null when anything in it is not valid. */
 export function parseAiPanelMessage(v: unknown): AiPanelMessage | null {
   if (!isObj(v)) return null;
@@ -226,6 +231,16 @@ export function parseAiPanelMessage(v: unknown): AiPanelMessage | null {
     case "action": {
       const action = parseAction(v.action);
       return action ? { kind: "action", action } : null;
+    }
+    case "skills": {
+      if (!Array.isArray(v.files) || v.files.length > MAX_SKILL_FILES) return null;
+      const files: { id: string; text: string }[] = [];
+      for (const f of v.files as unknown[]) {
+        if (!isObj(f) || !isStr(f.id) || !isStr(f.text)) return null;
+        if (f.id.length > 40 || f.text.length > MAX_SKILL_TEXT) return null;
+        files.push({ id: f.id, text: f.text });
+      }
+      return { kind: "skills", files };
     }
     case "chats": {
       if (typeof v.rev !== "number" || !Number.isSafeInteger(v.rev) || typeof v.full !== "boolean")

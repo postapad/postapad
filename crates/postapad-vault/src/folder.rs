@@ -56,6 +56,28 @@ pub enum OpenError {
 }
 
 const VAULT_FILE_NAMES: [&str; 1] = ["labels.json"];
+/// The one folder of vault files today (`.postapad/skills/<id>.md`).
+const SKILLS_DIR: &str = "skills";
+
+/// `skills/<id>.md` with `<id>` = `[a-z0-9][a-z0-9-]{0,39}` (the same rule as the TypeScript twin).
+fn skill_id_of(name: &str) -> Option<&str> {
+    let id = name.strip_prefix("skills/")?.strip_suffix(".md")?;
+    let b = id.as_bytes();
+    let ok = !b.is_empty()
+        && b.len() <= 40
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-');
+    ok.then_some(id).filter(|id| !is_reserved_stem(id))
+}
+
+/// Windows device names (`con`, `nul`, `com1`, ...): a file with such a stem cannot be stored there.
+fn is_reserved_stem(stem: &str) -> bool {
+    matches!(stem, "con" | "prn" | "aux" | "nul")
+        || (stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
+            && matches!(stem.as_bytes()[3], b'1'..=b'9'))
+}
 
 pub struct FolderVault {
     pub(crate) root: PathBuf,
@@ -744,6 +766,9 @@ impl FolderVault {
     }
 
     fn vault_file_path(&self, name: &str) -> VResult<PathBuf> {
+        if let Some(id) = skill_id_of(name) {
+            return safe_path(&self.root, &[POSTAPAD_DIR, SKILLS_DIR, &format!("{id}.md")]);
+        }
         if !VAULT_FILE_NAMES.contains(&name) {
             return Err(invalid("Not a known vault file name."));
         }
@@ -1352,6 +1377,9 @@ impl Vault for FolderVault {
         if expected != current_rev.as_ref() {
             return Err(VaultError::conflict(current_rev));
         }
+        if current.is_none() && skill_id_of(name).is_some() {
+            ensure_dir_chain(&self.root, &[POSTAPAD_DIR, SKILLS_DIR])?;
+        }
         if let Some(cur) = &current {
             if cur == bytes {
                 return Ok(vault_file_record(name, &path, cur));
@@ -1380,6 +1408,64 @@ impl Vault for FolderVault {
             })?;
         }
         let rec = vault_file_record(name, &path, bytes);
+        ev.push(WireEvent::VaultFile {
+            change: VaultFileChange::Written,
+            name: name.to_string(),
+            rev: rec.rev.clone(),
+        });
+        Ok(rec)
+    }
+
+    fn list_vault_files(&mut self, dir: &str) -> VResult<Vec<VaultFileRecord>> {
+        if dir != SKILLS_DIR {
+            return Err(invalid("Not a known vault file folder."));
+        }
+        let folder = safe_path(&self.root, &[POSTAPAD_DIR, SKILLS_DIR])?;
+        let items = match fs::read_dir(&folder) {
+            Ok(i) => i,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(map_io(&e)),
+        };
+        let mut out = Vec::new();
+        for item in items {
+            let item = item.map_err(|e| map_io(&e))?;
+            let Some(file) = item.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            let name = format!("{SKILLS_DIR}/{file}");
+            // Only plain files with a valid name; links, folders and other files are not skill files.
+            if skill_id_of(&name).is_none() || !item.file_type().is_ok_and(|t| t.is_file()) {
+                continue;
+            }
+            let path = item.path();
+            let bytes = fs::read(&path).map_err(|e| map_io(&e))?;
+            out.push(vault_file_record(&name, &path, &bytes));
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }
+
+    fn trash_vault_file(
+        &mut self,
+        ev: &mut Events,
+        name: &str,
+        expected: &Rev,
+    ) -> VResult<VaultFileRecord> {
+        self.writable()?;
+        let Some(id) = skill_id_of(name) else {
+            return Err(invalid("Not a folder vault file."));
+        };
+        let path = self.vault_file_path(name)?;
+        let bytes = fs::read(&path).map_err(|e| map_io(&e))?;
+        let current = vault_file_rev(name, &bytes);
+        if &current != expected {
+            return Err(VaultError::conflict(Some(current)));
+        }
+        let rec = vault_file_record(name, &path, &bytes);
+        // Moved, never deleted: `.postapad/removed/<time>/<id>.md`.
+        let stamp = now_ms().to_string();
+        let dest = ensure_dir_chain(&self.root, &[POSTAPAD_DIR, "removed", &stamp])?;
+        rename_new(&path, &dest.join(format!("{id}.md")))?;
         ev.push(WireEvent::VaultFile {
             change: VaultFileChange::Written,
             name: name.to_string(),

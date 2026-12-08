@@ -205,6 +205,17 @@ impl Vault for Stub {
     ) -> VResult<VaultFileRecord> {
         nope()
     }
+    fn list_vault_files(&mut self, _d: &str) -> VResult<Vec<VaultFileRecord>> {
+        nope()
+    }
+    fn trash_vault_file(
+        &mut self,
+        _e: &mut Events,
+        _n: &str,
+        _x: &Rev,
+    ) -> VResult<VaultFileRecord> {
+        nope()
+    }
     fn list_revisions(&mut self, _n: &str) -> VResult<RevisionHistory> {
         nope()
     }

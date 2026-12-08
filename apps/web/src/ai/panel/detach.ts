@@ -6,7 +6,7 @@
 // panel docks back where it was. After this window reloads it finds the lock held, follows it again and sends the
 // full job list; before it goes away it tells the window to wait. Nothing is polled and no timer orders anything.
 import type { AiJob, AiPanelPosition } from "@postapad/core";
-import { isJobFinished } from "@postapad/core";
+import { isJobFinished, serializeSkillFile } from "@postapad/core";
 import { t } from "../../i18n";
 import { getPlatform } from "../../platform";
 import { names } from "../../profiles/active";
@@ -24,6 +24,7 @@ import {
   type AiPanelAction,
   type AiPanelMessage,
 } from "./detach-protocol";
+import { getSkillRegistry } from "../skills/store";
 import { getAiJobs, getAiRuntime, subscribeAiHost } from "./host";
 import { getChatController } from "../chat/host";
 import { toWireState, type ChatCall } from "../chat/protocol";
@@ -61,6 +62,15 @@ function sendJobs(full: boolean): void {
       if (title !== null) titles[id] = title;
     }
   post({ kind: "jobs", rev, full, order, changed, unseen, titles });
+}
+
+/** Sends the user's skill files (edited built-ins and own skills) to the panel window, which only reads them. */
+function sendSkills(): void {
+  const files = getSkillRegistry()
+    .listSkills()
+    .filter((e) => e.source !== "builtin")
+    .map((e) => ({ id: e.skill.id, text: serializeSkillFile(e.skill) }));
+  post({ kind: "skills", files });
 }
 
 /** Sends the chat view state to the panel window (a whole snapshot). */
@@ -282,6 +292,7 @@ function onMessage(m: AiPanelMessage): void {
 function onOpen(): void {
   setAiPanelWindowOpen(true);
   sendJobs(true);
+  sendSkills();
   followChats();
   sendChats(true);
 }
@@ -325,6 +336,9 @@ export function startAiPanelDetach(): void {
     if (m.type === "ai-panel") onMessage(m.msg);
   });
   subscribeAiHost(() => sendJobs(false));
+  getSkillRegistry().onChange(() => {
+    if (isAiPanelWindowOpen()) sendSkills();
+  });
   host.start();
 }
 

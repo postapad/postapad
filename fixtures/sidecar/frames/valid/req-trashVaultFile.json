@@ -1,0 +1,12 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 37,
+    "conn": 1,
+    "method": "trashVaultFile",
+    "params": {
+      "name": "skills/organize.md",
+      "expectedRev": "5f0c9d3a7b1e4c2d8a6f0b9e3d7c1a45"
+    }
+  }
+}

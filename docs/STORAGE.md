@@ -106,8 +106,11 @@ Postapad keeps some vault-level data next to the notes, in `.postapad/` (FORMAT.
 | `readVaultFile(name)` | `name`, exact `text`, `rev`, `size` (UTF-8 bytes), `modifiedAt`, `readOnly`. A file that does not exist: `not-found`. |
 | `writeVaultFile(name, text, {expectedRev})` | Creates or replaces the file with exactly `text`. `expectedRev` is required: the rev last read, or `null` for "must not exist yet". A different stored state fails with `conflict` (`currentRev` is the stored rev, or `null` when there is no file). The content is never validated (an invalid JSON file is stored as given); only text that cannot be encoded as UTF-8 is rejected (`invalid-input`). Writing the stored text is a no-op: same rev, no event. |
 
-- `name` is relative to `.postapad/` and must be on the allowlist, compared exactly (`labels.json`; not `Labels.json`, not `.postapad/labels.json`). Anything else: `invalid-input`. The list grows with the app; a backend maps each name to its own place (a folder vault: the file `.postapad/<name>`).
-- There is no delete. The app never removes a vault file; a user may do so outside the app.
+| `listVaultFiles(dir)` | Every vault file directly in the folder `dir` (only `skills`), as `VaultFileRecord`s with exact text, sorted by name. A missing folder: an empty list. |
+| `trashVaultFile(name, {expectedRev})` | Moves a folder vault file (`skills/<id>.md`, not `labels.json`) to the vault's trash: it is no longer listed or readable, its bytes are kept (a folder vault: `.postapad/removed/<time>/<id>.md`). Wrong rev: `conflict`; missing: `not-found`. Emits one `vault-file` event with change `written` and the removed file's rev. |
+
+- `name` is relative to `.postapad/` and must be on the allowlist, compared exactly: `labels.json`, or `skills/<id>.md` with `<id>` = `[a-z0-9][a-z0-9-]{0,39}` (one edited AI skill file, FORMAT.md section 5.5); not `Labels.json`, not `.postapad/labels.json`). Anything else: `invalid-input`. The list grows with the app; a backend maps each name to its own place (a folder vault: the file `.postapad/<name>`).
+- There is no delete; `trashVaultFile` only moves a skill file aside. Writing `skills/<id>.md` creates the folder `.postapad/skills/`.
 - A folder vault that finds bytes that are not UTF-8 returns `readOnly: "invalid-utf8"` (with a lossy `text`) and fails `writeVaultFile` with `read-only`.
 - Without the capability both calls fail with `unsupported`.
 

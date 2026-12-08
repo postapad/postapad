@@ -26,6 +26,8 @@ import {
   checkBlobName,
   checkGroupPath,
   checkText,
+  checkFolderVaultFileName,
+  checkVaultFileDir,
   checkVaultFileName,
   groupKey,
   checkRetention,
@@ -69,6 +71,7 @@ import {
   type TextFacts,
   type Ulid,
   type Unsubscribe,
+  type VaultFileDir,
   type VaultFileName,
   type VaultFileRecord,
   type VaultFileWriteOptions,
@@ -1440,6 +1443,40 @@ export class IdbBackend implements StorageBackend {
       t.put("meta", row);
       events.push({ kind: "vault-file", change: "written", name: key, rev: row.rev });
       return vaultRecord(key, row);
+    });
+  }
+
+  async listVaultFiles(dir: VaultFileDir): Promise<VaultFileRecord[]> {
+    const d = checkVaultFileDir(dir);
+    return this.run(["meta"], "readonly", async (t) => {
+      const prefix = vaultKey(`${d}/` as VaultFileName);
+      const rows = await t.all<VaultFileRow>("meta", IDBKeyRange.bound(prefix, `${prefix}￿`));
+      return rows
+        .map((r) => vaultRecord(r.k.slice("vault:".length) as VaultFileName, r))
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    });
+  }
+
+  async trashVaultFile(
+    name: VaultFileName,
+    options: { readonly expectedRev: Rev },
+  ): Promise<VaultFileRecord> {
+    const key = checkFolderVaultFileName(name);
+    const expected = (options as { expectedRev?: unknown } | undefined)?.expectedRev;
+    if (typeof expected !== "string") {
+      throw new StorageError("invalid-input", "trashVaultFile needs expectedRev (a rev).");
+    }
+    return this.mutate(["meta"], async (t, events) => {
+      const old = await t.get<VaultFileRow>("meta", vaultKey(key));
+      if (!old) throw new StorageError("not-found", "No such vault file.");
+      if (old.rev !== expected) {
+        throw new StorageError("conflict", "The vault file changed since it was read.", old.rev);
+      }
+      // The bytes stay in the store under a trash key; nothing lists it.
+      t.put("meta", { ...old, k: `vault-trash:${String(this.now())}:${old.rev}:${key}` });
+      t.delete("meta", vaultKey(key));
+      events.push({ kind: "vault-file", change: "written", name: key, rev: old.rev });
+      return vaultRecord(key, old);
     });
   }
 

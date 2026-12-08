@@ -205,6 +205,8 @@ Params and results are the JSON form of the TypeScript types in `packages/core/s
 | `restoreBlob(noteId, name)` | `restoreBlob` | `{noteId, name}` | `BlobInfo` |
 | `readVaultFile(name)` | `readVaultFile` | `{name}` | `VaultFileRecord` |
 | `writeVaultFile(name, text, options)` | `writeVaultFile` | `{name, text, expectedRev: string \| null}` | `VaultFileRecord` |
+| `listVaultFiles(dir)` | `listVaultFiles` | `{dir: "skills"}` | `VaultFileRecord[]` |
+| `trashVaultFile(name, options)` | `trashVaultFile` | `{name, expectedRev: string}` | `VaultFileRecord` |
 | `listRevisions(noteId)` | `listRevisions` | `{noteId}` | `RevisionHistory` |
 | `readRevision(noteId, revisionId)` | `readRevision` | `{noteId, revisionId}` | `RevisionRecord` |
 | `saveRevision(noteId, options)` | `saveRevision` | `{noteId, reason?, retention?}` (`reason` missing = `auto`) | `SaveRevisionResult` |

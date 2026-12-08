@@ -1,6 +1,7 @@
 // Skill registry (SK-3, SK-5): built-in skills merged with user files. A user file with a built-in's id overrides it
 // ("override"); any other valid id is a user skill. "Reset" moves the override to the store's trash, never deletes
 // Pure: the files live behind a `SkillStore` the app provides.
+import { isReservedFileStem } from "../storage/validate";
 import { isAiId } from "./config";
 import { chainProblems, type ChainProblem } from "./skill-chain";
 import { parseSkillFile, serializeSkillFile } from "./skill-file";
@@ -81,7 +82,7 @@ export function newSkillId(name: string, taken: ReadonlySet<string>): string {
       .slice(0, 32)
       .replace(/-+$/g, "") || "skill";
   let id = slug;
-  for (let n = 2; taken.has(id); n++) id = `${slug}-${String(n)}`;
+  for (let n = 2; taken.has(id) || isReservedFileStem(id); n++) id = `${slug}-${String(n)}`;
   return id;
 }
 
@@ -104,8 +105,16 @@ export function createSkillRegistry(
   const listeners = new Set<() => void>();
   const emit = (): void => listeners.forEach((fn) => fn());
 
-  const load = async (): Promise<void> => {
+  let loadGen = 0;
+  let latest: Promise<void> = Promise.resolve();
+  const load = (): Promise<void> => {
+    latest = runLoad(++loadGen);
+    return latest;
+  };
+  const runLoad = async (mine: number): Promise<void> => {
     const files = await store.list();
+    // A newer load is in flight and decides the list; this caller waits for it.
+    if (mine !== loadGen) return latest;
     const merged = new Map<string, SkillEntry>();
     for (const [id, skill] of builtins)
       merged.set(id, { skill, source: "builtin", builtin: skill });

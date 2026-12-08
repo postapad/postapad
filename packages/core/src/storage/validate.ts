@@ -20,7 +20,7 @@ import type {
 import { isUlid } from "../format/ulid";
 import { utf8Length } from "../format/utf8";
 import { StorageError } from "./errors";
-import type { VaultFileName } from "./types";
+import type { VaultFileDir, VaultFileName } from "./types";
 
 /** Longest folder or attachment name, in UTF-8 bytes (common file system limit). */
 export const MAX_NAME_BYTES = 255;
@@ -137,12 +137,46 @@ export function textFacts(text: string): TextFacts {
 /** Vault files storage carries (`.postapad/<name>`); compared exactly. */
 export const VAULT_FILE_NAMES: readonly VaultFileName[] = ["labels.json"];
 
-/** Checks a vault file name against the allowlist. */
+/** The folders of vault files (`.postapad/<dir>/<id>.md`). */
+export const VAULT_FILE_DIRS: readonly VaultFileDir[] = ["skills"];
+
+/** Windows device names: a file with one of these stems cannot be stored there (fixtures/vault-file-names.json). */
+const RESERVED_STEM = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
+
+/** True for a skill id that would be a Windows device name (`con`, `nul`, `com1`, ...). */
+export const isReservedFileStem = (stem: string): boolean => RESERVED_STEM.test(stem);
+
+const SKILL_FILE_RE = /^skills\/([a-z0-9][a-z0-9-]{0,39})\.md$/;
+/** True for `skills/<id>.md` with a valid id that is not a Windows device name. */
+export const isSkillFileName = (name: string): boolean => {
+  const m = SKILL_FILE_RE.exec(name);
+  return m !== null && !RESERVED_STEM.test(m[1]!);
+};
+
+/** Checks a vault file name against the allowlist (`labels.json` or `skills/<id>.md`). */
 export function checkVaultFileName(name: string): VaultFileName {
-  if (typeof name !== "string" || !(VAULT_FILE_NAMES as readonly string[]).includes(name)) {
+  if (
+    typeof name !== "string" ||
+    !((VAULT_FILE_NAMES as readonly string[]).includes(name) || isSkillFileName(name))
+  ) {
     throw new StorageError("invalid-input", "Not a known vault file name.");
   }
   return name as VaultFileName;
+}
+
+/** Checks a vault file name that lives in a folder (`skills/<id>.md`); `labels.json` is `invalid-input`. */
+export function checkFolderVaultFileName(name: string): VaultFileName {
+  const n = checkVaultFileName(name);
+  if (!isSkillFileName(n)) throw new StorageError("invalid-input", "Not a folder vault file.");
+  return n;
+}
+
+/** Checks a vault file folder name. */
+export function checkVaultFileDir(dir: string): VaultFileDir {
+  if (!(VAULT_FILE_DIRS as readonly string[]).includes(dir)) {
+    throw new StorageError("invalid-input", "Not a known vault file folder.");
+  }
+  return dir as VaultFileDir;
 }
 
 /**

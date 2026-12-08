@@ -38,6 +38,7 @@ import type {
   StorageEvent,
   StorageListener,
   Unsubscribe,
+  VaultFileDir,
   VaultFileName,
   VaultFileRecord,
   VaultFileWriteOptions,
@@ -49,6 +50,8 @@ import {
   checkRetention,
   checkRevisionId,
   checkText,
+  checkFolderVaultFileName,
+  checkVaultFileDir,
   checkVaultFileName,
   groupKey,
   nameKey,
@@ -102,6 +105,8 @@ export class MemoryStore {
   /** @internal Keyed by `groupKey(path)`. */ readonly groups = new Map<string, GroupPath>();
   /** @internal */ readonly backends = new Set<MemoryBackend>();
   /** @internal */ readonly vaultFiles = new Map<VaultFileName, StoredVaultFile>();
+  /** @internal Files moved to the vault's trash (`trashVaultFile`); never listed, bytes kept. */
+  readonly vaultTrash: { name: VaultFileName; file: StoredVaultFile; at: EpochMs }[] = [];
   private counter = 0;
 
   /** @internal */ nextRev(): Rev {
@@ -547,6 +552,38 @@ export class MemoryBackend implements StorageBackend {
     this.store.vaultFiles.set(key, file);
     this.emit({ kind: "vault-file", change: "written", name: key, rev: file.rev });
     return vaultRecord(key, file);
+  }
+
+  async listVaultFiles(dir: VaultFileDir): Promise<VaultFileRecord[]> {
+    this.assertOpen();
+    this.assertVaultFiles();
+    const d = checkVaultFileDir(dir);
+    return [...this.store.vaultFiles.entries()]
+      .filter(([name]) => name.startsWith(`${d}/`))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([name, f]) => vaultRecord(name, f));
+  }
+
+  async trashVaultFile(
+    name: VaultFileName,
+    options: { readonly expectedRev: Rev },
+  ): Promise<VaultFileRecord> {
+    this.assertOpen();
+    this.assertVaultFiles();
+    const key = checkFolderVaultFileName(name);
+    const expected = (options as { expectedRev?: unknown } | undefined)?.expectedRev;
+    if (typeof expected !== "string") {
+      throw new StorageError("invalid-input", "trashVaultFile needs expectedRev (a rev).");
+    }
+    const old = this.store.vaultFiles.get(key);
+    if (!old) throw new StorageError("not-found", "No such vault file.");
+    if (old.rev !== expected) {
+      throw new StorageError("conflict", "The vault file changed since it was read.", old.rev);
+    }
+    this.store.vaultFiles.delete(key);
+    this.store.vaultTrash.push({ name: key, file: old, at: this.now() });
+    this.emit({ kind: "vault-file", change: "written", name: key, rev: old.rev });
+    return vaultRecord(key, old);
   }
 
   // ---- revisions ----
