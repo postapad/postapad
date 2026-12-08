@@ -12,7 +12,7 @@ const MAX_QUOTE = 600;
 const CITE_RE = /\[cite:\s*([A-Za-z0-9_-]{1,64})(?:\s+["“]([^\r\n]{1,600}?)["”])?\s*\]/gu;
 
 // A quote written right after a bare tag: `[cite:ID] "words"`. Only used when the words verify exactly (see below).
-const TRAILING_QUOTE_RE = /^[ \t]*["“]([^\r\n"”\[]{1,600}?)["”]/u;
+const TRAILING_QUOTE_RE = /^[ \t]*["“]([^\r\n"”[]{1,600}?)["”]/u;
 
 export interface ParsedCitation {
   noteId: string;
