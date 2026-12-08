@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "id": "two-guests-crlf-korean-emoji",
+  "description": "Two guests edit different places of a CRLF body; every replica converges on the same bytes.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n가\r\n나\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "replica",
+      "replica": "b",
+      "clientId": 3
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "b"
+    },
+    {
+      "op": "insert",
+      "replica": "a",
+      "index": 1,
+      "text": "😀"
+    },
+    {
+      "op": "insert",
+      "replica": "b",
+      "index": 6,
+      "text": "다\r\n"
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub"
+    },
+    {
+      "op": "sync",
+      "from": "b",
+      "to": "hub"
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "b"
+    },
+    {
+      "op": "expectConverged"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n가😀\r\n나\r\n다\r\n"
+    }
+  ]
+}

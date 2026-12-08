@@ -12,7 +12,8 @@
 // editor's own arrow keys enter the table (full-extension.ts). Structure edits are minimal text changes: untouched
 // rows stay byte-exact, ragged rows stay ragged. Read-only editor: the cells are not editable.
 import { isImeProcessKey } from "../../ime-key";
-import { isolateHistory, redo, undo } from "@codemirror/commands";
+import { isolateHistory } from "@codemirror/commands";
+import { undoView } from "../collab/undo";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import { t } from "../../i18n";
 import {
@@ -309,8 +310,7 @@ function undoInCell(view: EditorView, ui: TableUi, box: HTMLElement, isRedo: boo
   } catch {
     /* not attached */
   }
-  if (isRedo) redo(view);
-  else undo(view);
+  undoView(view, isRedo); // a live session's own undo while one is bound
   stateOf(box).fresh = true;
   // The editor may have moved the selection into its own text, or a row / column change redrew the table.
   if (box.isConnected) focusBox(box);

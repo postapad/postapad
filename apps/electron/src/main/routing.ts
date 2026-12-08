@@ -33,6 +33,8 @@ const MIME: Record<string, string> = {
   ttf: "font/ttf",
   otf: "font/otf",
   txt: TEXT,
+  // A plugin package: opaque bytes the app reads and verifies, never executed or rendered from here.
+  "postapad-plugin": "application/octet-stream",
 };
 
 export const KNOWN_EXTENSIONS: readonly string[] = Object.keys(MIME);

@@ -1,5 +1,8 @@
 //! `postapad sidecar --vault <absolute dir> [--create] [--log <level>]`: the storage process of the
 //! desktop app. Frames travel as line-delimited JSON on stdin and stdout; stderr is the log.
+//!
+//! Built with the `server` feature it also answers `$serve`: the desktop's embedded server for remote
+//! access (`sidecar_serve.rs`), off until the desktop starts it.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -176,6 +179,18 @@ fn parse(args: &[String]) -> Result<Args, String> {
     })
 }
 
+#[cfg(feature = "server")]
+#[allow(clippy::unnecessary_wraps)] // the same signature as the build without the feature
+fn serve_extension() -> Option<postapad_sidecar::ExtensionFactory> {
+    Some(crate::sidecar_serve::extension())
+}
+
+/// Without the `server` feature `$serve` answers `unsupported`.
+#[cfg(not(feature = "server"))]
+fn serve_extension() -> Option<postapad_sidecar::ExtensionFactory> {
+    None
+}
+
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let args = parse(args)?;
     let log = Logger::stderr(args.level);
@@ -238,6 +253,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         } else {
             None
         },
+        extension: serve_extension(),
         ..ServeConfig::default()
     };
     match serve(io::stdin().lock(), io::stdout(), engine, cfg) {

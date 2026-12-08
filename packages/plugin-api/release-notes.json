@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-08",
+    "en": "New package describing the plugin API: manifest types and checks (size limits, ids, unknown keys), permissions, the message format between a plugin and the app, safe edits to items, version rules, safe mode, and a fake app for testing plugins.",
+    "ko": "플러그인 API를 정의하는 새 패키지입니다. 매니페스트 형식과 검사(크기 제한, ID, 알 수 없는 키), 권한, 플러그인과 앱 사이의 메시지 형식, 항목의 안전한 수정, 버전 규칙, 안전 모드, 그리고 플러그인 테스트용 가짜 앱을 담고 있습니다."
+  }
+]

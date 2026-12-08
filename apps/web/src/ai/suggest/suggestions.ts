@@ -428,6 +428,7 @@ export function registerSuggestionUi(): (() => void)[] {
       id: "ai.acceptSuggestion",
       title: () => t("cmd.ai.acceptSuggestion", "Accept AI suggestion"),
       shortcut: "Alt+Enter",
+      noForward: true, // a plugin frame may not trigger this shortcut
       fallThroughWhenDisabled: true,
       enabled: () =>
         shown()?.stale === false || pendingTitle(getAiJobs(), getBindingStatus().id) !== null,
@@ -441,6 +442,7 @@ export function registerSuggestionUi(): (() => void)[] {
       id: "ai.rejectSuggestion",
       title: () => t("cmd.ai.rejectSuggestion", "Reject AI suggestion"),
       shortcut: "Escape",
+      noForward: true, // a plugin frame may not trigger this shortcut
       displayOnly: true, // the editor handles Esc while a suggestion is shown
       enabled: () => shown() !== null,
       run: () => {

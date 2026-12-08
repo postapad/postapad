@@ -21,3 +21,20 @@
   outline: var(--focus-w, 2px) dashed var(--focus, currentColor);
   outline-offset: -4px;
 }
+.io-field {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.io-report {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.io-choice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

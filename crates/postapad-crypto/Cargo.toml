@@ -1,0 +1,41 @@
+[package]
+name = "postapad-crypto"
+description = "Device pairing and session encryption for Postapad: SPAKE2 short codes, Noise handshakes, encrypted frames and key derivations, also built to WebAssembly"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+getrandom = "0.4"
+hkdf = { version = "0.12", default-features = false }
+hmac = { version = "0.12", default-features = false }
+rand_core = { version = "0.6", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+# Only the primitives of the two Noise patterns in use (X25519, ChaCha20-Poly1305, BLAKE2s).
+snow = { version = "0.10.3", default-features = false, features = [
+  "default-resolver",
+  "use-chacha20poly1305",
+  "use-blake2",
+  "use-curve25519",
+  "use-getrandom",
+  "std",
+] }
+# Without the default `getrandom` feature: randomness comes from this crate (see `rng.rs`).
+spake2 = { version = "0.4.0", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+# Pinned exactly: the committed WebAssembly build must be reproducible, and the wasm-bindgen
+# command line tool that post-processes it must be the same version (scripts/crypto-wasm-build.sh).
+wasm-bindgen = "=0.2.130"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

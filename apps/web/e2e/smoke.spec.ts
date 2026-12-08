@@ -18,7 +18,8 @@ test("page carries the CSP meta tag", async ({ page }) => {
     .getAttribute("content");
   expect(csp).toContain("default-src 'self'");
   expect(csp).not.toContain("unsafe-inline");
-  expect(csp).not.toContain("unsafe-eval");
+  // No eval. 'wasm-unsafe-eval' (own-origin WebAssembly only, see csp.ts) is a different keyword.
+  expect(csp).not.toContain("'unsafe-eval'");
 });
 
 test("charset stays the first head element; CSP meta follows it", async ({ page }) => {

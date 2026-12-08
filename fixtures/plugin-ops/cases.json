@@ -1,0 +1,1060 @@
+{
+  "version": 1,
+  "noteId": "01JF8Z6Q3W5X7Y9A1B2C3D4E5F",
+  "fingerprints": [
+    {
+      "id": "task-line",
+      "line": 2,
+      "text": "- [ ] Write the spec [todo] 📅 2026-12-10",
+      "fp": "01JF8Z6Q3W5X7Y9A1B2C3D4E5F:2:a7e9ee47242558d5"
+    },
+    {
+      "id": "korean",
+      "line": 0,
+      "text": "- [ ] 한국어 할 일 [todo]",
+      "fp": "01JF8Z6Q3W5X7Y9A1B2C3D4E5F:0:dd4652dad2b628dc"
+    },
+    {
+      "id": "empty-text",
+      "line": 7,
+      "text": "",
+      "fp": "01JF8Z6Q3W5X7Y9A1B2C3D4E5F:7:e3b0c44298fc1c14"
+    },
+    {
+      "id": "tab-and-emoji",
+      "line": 12,
+      "text": "\t* [x] 🐈 cat",
+      "fp": "01JF8Z6Q3W5X7Y9A1B2C3D4E5F:12:f5e755326afa708f"
+    }
+  ],
+  "items": [
+    {
+      "id": "basic",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "items": [
+        {
+          "line": 2,
+          "kind": "checkbox",
+          "text": "Write the spec [todo]",
+          "checked": false,
+          "labels": [
+            {
+              "name": "todo",
+              "resolved": false
+            }
+          ],
+          "start": null,
+          "due": "2026-12-10"
+        },
+        {
+          "line": 3,
+          "kind": "checkbox",
+          "text": "Ship it",
+          "checked": true,
+          "labels": [],
+          "start": null,
+          "due": null
+        },
+        {
+          "line": 4,
+          "kind": "label",
+          "text": "Call Mina [doing] ~~[todo]~~",
+          "labels": [
+            {
+              "name": "doing",
+              "resolved": false
+            },
+            {
+              "name": "todo",
+              "resolved": true
+            }
+          ],
+          "start": null,
+          "due": null
+        },
+        {
+          "line": 5,
+          "kind": "dated",
+          "text": "Trip",
+          "labels": [],
+          "start": "2026-12-20",
+          "due": "2026-12-24"
+        }
+      ]
+    },
+    {
+      "id": "markers-heading-code",
+      "text": "## Ideas [todo]\n> - [ ] quoted [todo]\n```\n- [ ] not a task [todo]\n```\n1. [X] numbered\n",
+      "labelSet": [
+        "todo"
+      ],
+      "items": [
+        {
+          "line": 0,
+          "kind": "label",
+          "text": "Ideas [todo]",
+          "labels": [
+            {
+              "name": "todo",
+              "resolved": false
+            }
+          ],
+          "start": null,
+          "due": null
+        },
+        {
+          "line": 1,
+          "kind": "checkbox",
+          "text": "quoted [todo]",
+          "checked": false,
+          "labels": [
+            {
+              "name": "todo",
+              "resolved": false
+            }
+          ],
+          "start": null,
+          "due": null
+        },
+        {
+          "line": 5,
+          "kind": "checkbox",
+          "text": "numbered",
+          "checked": true,
+          "labels": [],
+          "start": null,
+          "due": null
+        }
+      ]
+    },
+    {
+      "id": "undefined-label-is-text",
+      "text": "Ask [maybe] later\n",
+      "labelSet": [
+        "todo"
+      ],
+      "items": []
+    },
+    {
+      "id": "code-note",
+      "text": "---\ncode: python\n---\n- [ ] not a task [todo]\n",
+      "labelSet": [
+        "todo"
+      ],
+      "items": []
+    },
+    {
+      "id": "bom-crlf-korean",
+      "text": "﻿---\r\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\r\n---\r\n- [ ] 한국어 할 일 [todo]\r\n끝\r\n",
+      "labelSet": [
+        "todo"
+      ],
+      "items": [
+        {
+          "line": 0,
+          "kind": "checkbox",
+          "text": "한국어 할 일 [todo]",
+          "checked": false,
+          "labels": [
+            {
+              "name": "todo",
+              "resolved": false
+            }
+          ],
+          "start": null,
+          "due": null
+        }
+      ]
+    },
+    {
+      "id": "no-frontmatter",
+      "text": "- [ ] a",
+      "labelSet": [],
+      "items": [
+        {
+          "line": 0,
+          "kind": "checkbox",
+          "text": "a",
+          "checked": false,
+          "labels": [],
+          "start": null,
+          "due": null
+        }
+      ]
+    }
+  ],
+  "apply": [
+    {
+      "id": "toggle-check",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 2
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [x] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "toggle-uncheck-removes-stamp",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 3
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [ ] Ship it\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "toggle-stamped",
+      "text": "- [ ] Buy milk\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 0
+        }
+      ],
+      "output": "- [x] Buy milk ✅ 2026-12-08T10:00:00+09:00\n",
+      "at": "2026-12-08T10:00:00+09:00"
+    },
+    {
+      "id": "toggle-twice-is-a-no-op",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 2
+        },
+        {
+          "op": "toggle",
+          "line": 2
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "toggle-bom-crlf-korean",
+      "text": "﻿---\r\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\r\n---\r\n- [ ] 한국어 할 일 [todo]\r\n끝\r\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 0
+        }
+      ],
+      "output": "﻿---\r\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\r\n---\r\n- [x] 한국어 할 일 [todo]\r\n끝\r\n"
+    },
+    {
+      "id": "resolve-label",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "resolve",
+          "line": 2,
+          "label": "todo"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec ~~[todo]~~ 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "resolve-local-label",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "resolve",
+          "line": 4,
+          "label": "doing"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina ~~[doing]~~ ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "resolve-resolved-is-a-no-op",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "resolve",
+          "line": 4,
+          "label": "todo"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "unresolve-label",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "unresolve",
+          "line": 4,
+          "label": "todo"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] [todo]\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "unresolve-open-is-a-no-op",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "unresolve",
+          "line": 2,
+          "label": "todo"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "resolve-label-not-on-line",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "resolve",
+          "line": 2,
+          "label": "doing"
+        }
+      ],
+      "status": "failed",
+      "reason": "no-label",
+      "op": 0
+    },
+    {
+      "id": "replace-label-one-line-only",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "replaceLabel",
+          "line": 2,
+          "from": "todo",
+          "to": "doing"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [doing] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "replace-label-keeps-strikethrough",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "replaceLabel",
+          "line": 4,
+          "from": "todo",
+          "to": "done"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[done]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "replace-label-not-on-line",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "replaceLabel",
+          "line": 5,
+          "from": "todo",
+          "to": "done"
+        }
+      ],
+      "status": "failed",
+      "reason": "no-label",
+      "op": 0
+    },
+    {
+      "id": "set-due-on-line",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setDates",
+          "line": 2,
+          "due": "2026-12-12"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-12\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "set-start-before-due",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setDates",
+          "line": 2,
+          "start": "2026-12-09"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 🛫 2026-12-09 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "clear-start",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setDates",
+          "line": 5,
+          "start": null
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "new-due-on-label-line",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setDates",
+          "line": 4,
+          "due": "2026-12-15"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~ 📅 2026-12-15\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "set-same-due-is-a-no-op",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setDates",
+          "line": 2,
+          "due": "2026-12-10"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "set-note-due",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setDates",
+          "target": "note",
+          "due": "2026-12-31"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\ndue: 2026-12-31\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "set-dates-bad-date",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setDates",
+          "line": 2,
+          "due": "2026-02-30"
+        }
+      ],
+      "status": "failed",
+      "reason": "invalid-value",
+      "op": 0
+    },
+    {
+      "id": "set-known-keys",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "pinned": true,
+            "color": "blue"
+          }
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\ncolor: blue\npinned: true\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "set-unknown-keys-appended-in-key-order",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "status": "doing",
+            "priority": 2
+          }
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\npriority: 2\nstatus: doing\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "replace-unknown-key-keeps-comment",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nstatus: todo # board\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "status": "done"
+          }
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nstatus: done # board\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "remove-unknown-key",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nstatus: todo # board\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "status": null
+          }
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    },
+    {
+      "id": "unknown-key-without-frontmatter",
+      "text": "Hello\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "status": "open"
+          }
+        }
+      ],
+      "output": "---\nstatus: open\n---\nHello\n"
+    },
+    {
+      "id": "unknown-key-quoted-and-float",
+      "text": "Hello\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "note": "12",
+            "weight": 1.5
+          }
+        }
+      ],
+      "output": "---\nnote: \"12\"\nweight: 1.5\n---\nHello\n"
+    },
+    {
+      "id": "unknown-key-crlf",
+      "text": "---\r\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\r\n---\r\nx\r\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "done": false
+          }
+        }
+      ],
+      "output": "---\r\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\r\ndone: false\r\n---\r\nx\r\n"
+    },
+    {
+      "id": "unknown-key-number-out-of-range",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "big": 1e+300
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "invalid-value",
+      "op": 0
+    },
+    {
+      "id": "protected-title",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "title": "x"
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "protected-key",
+      "op": 0
+    },
+    {
+      "id": "protected-title-any-case",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "Title": "x"
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "protected-key",
+      "op": 0
+    },
+    {
+      "id": "protected-labels",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "labels": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "protected-key",
+      "op": 0
+    },
+    {
+      "id": "protected-code",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "code": true
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "protected-key",
+      "op": 0
+    },
+    {
+      "id": "protected-ai-chat",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "ai-chat": "x"
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "protected-key",
+      "op": 0
+    },
+    {
+      "id": "protected-source",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "source": "x",
+            "status": "ok"
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "protected-key",
+      "op": 0
+    },
+    {
+      "id": "protected-id",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "id": "01JF8Z6Q3W5X7Y9A1B2C3D4E5G"
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "protected-key",
+      "op": 0
+    },
+    {
+      "id": "known-key-bad-value",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "pinned": "yes"
+          }
+        }
+      ],
+      "status": "failed",
+      "reason": "invalid-value",
+      "op": 0
+    },
+    {
+      "id": "append-item",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "appendItem",
+          "text": "- [ ] New card"
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n- [ ] New card\n"
+    },
+    {
+      "id": "append-item-no-final-newline",
+      "text": "Hello",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "appendItem",
+          "text": "- [ ] x"
+        }
+      ],
+      "output": "Hello\n- [ ] x"
+    },
+    {
+      "id": "append-item-crlf",
+      "text": "a\r\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "appendItem",
+          "text": "- [ ] x"
+        }
+      ],
+      "output": "a\r\n- [ ] x\r\n"
+    },
+    {
+      "id": "append-item-empty-note",
+      "text": "",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "appendItem",
+          "text": "- [ ] x"
+        }
+      ],
+      "output": "- [ ] x"
+    },
+    {
+      "id": "append-fence-refused",
+      "text": "Hello\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "appendItem",
+          "text": "```"
+        }
+      ],
+      "status": "failed",
+      "reason": "unsafe-edit",
+      "op": 0
+    },
+    {
+      "id": "append-to-code-note",
+      "text": "---\ncode: python\n---\n- [ ] not a task [todo]\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "appendItem",
+          "text": "- [ ] x"
+        }
+      ],
+      "status": "failed",
+      "reason": "code-note",
+      "op": 0
+    },
+    {
+      "id": "stale-fingerprint",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "staleLine": {
+            "line": 2,
+            "text": "- [ ] Write the spec [todo]"
+          }
+        }
+      ],
+      "status": "stale",
+      "reason": "fingerprint",
+      "op": 0
+    },
+    {
+      "id": "stale-second-op-writes-nothing",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 2
+        },
+        {
+          "op": "resolve",
+          "staleLine": {
+            "line": 2,
+            "text": "- [ ] Write the spec [todo]"
+          },
+          "label": "todo"
+        }
+      ],
+      "status": "stale",
+      "reason": "fingerprint",
+      "op": 1
+    },
+    {
+      "id": "plain-line-is-not-an-item",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 6
+        }
+      ],
+      "status": "stale",
+      "reason": "fingerprint",
+      "op": 0
+    },
+    {
+      "id": "code-note-has-no-items",
+      "text": "---\ncode: python\n---\n- [ ] not a task [todo]\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 0
+        }
+      ],
+      "status": "stale",
+      "reason": "fingerprint",
+      "op": 0
+    },
+    {
+      "id": "not-a-checkbox",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 4
+        }
+      ],
+      "status": "failed",
+      "reason": "not-a-checkbox",
+      "op": 0
+    },
+    {
+      "id": "unsupported-version-is-read-only",
+      "text": "---\npostapad: 2\n---\n- [ ] a\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 0
+        }
+      ],
+      "status": "read-only",
+      "reason": "unsupported-version"
+    },
+    {
+      "id": "batch-one-change",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\n---\n# Plan\n\n- [ ] Write the spec [todo] 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n",
+      "labelSet": [
+        "todo"
+      ],
+      "ops": [
+        {
+          "op": "toggle",
+          "line": 2
+        },
+        {
+          "op": "resolve",
+          "line": 2,
+          "label": "todo"
+        },
+        {
+          "op": "setNoteKeys",
+          "keys": {
+            "status": "done"
+          }
+        }
+      ],
+      "output": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nlabels: [doing]\nstatus: done\n---\n# Plan\n\n- [x] Write the spec ~~[todo]~~ 📅 2026-12-10\n- [x] Ship it ✅ 2026-12-01T09:00:00+09:00\nCall Mina [doing] ~~[todo]~~\nTrip 🛫 2026-12-20 📅 2026-12-24\nPlain line\n"
+    }
+  ],
+  "keys": [
+    {
+      "id": "scalars",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\npinned: true\nstatus: doing\ncount: 3\nratio: 0.5\ndone: false\nzip: \"007\"\nowner: 'Mina'\n---\n# Plan\n",
+      "keys": {
+        "status": "doing",
+        "count": 3,
+        "ratio": 0.5,
+        "done": false,
+        "zip": "007",
+        "owner": "Mina"
+      }
+    },
+    {
+      "id": "left-out",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nempty:\ntilde: ~\nlist: [a, b]\nmap: {a: 1}\nbig: 9007199254740993\ninf: .inf\nnan: .nan\nstatus: ok\n---\n# Plan\n",
+      "keys": {
+        "status": "ok"
+      }
+    },
+    {
+      "id": "known-keys-are-not-listed",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\ntopics: [x]\ncolor: red\nshape: [bad]\nowner: Mina\n---\n# Plan\n",
+      "keys": {
+        "owner": "Mina"
+      }
+    },
+    {
+      "id": "block-scalar",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nnote: |\n  two\n  lines\nstatus: todo\n---\n# Plan\n",
+      "keys": {
+        "note": "two\nlines\n",
+        "status": "todo"
+      }
+    },
+    {
+      "id": "no-frontmatter",
+      "text": "# Plain\n\nstatus: done\n",
+      "keys": {}
+    },
+    {
+      "id": "invalid-frontmatter",
+      "text": "---\nid: 01JF8Z6Q3W5X7Y9A1B2C3D4E5F\nstatus: [unclosed\n---\n# Plan\n",
+      "keys": {}
+    }
+  ]
+}

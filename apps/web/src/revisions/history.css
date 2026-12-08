@@ -149,3 +149,117 @@
   width: 100%;
   text-align: left;
 }
+
+/* Revision authors: a chip is the name with a dot and an outline in the author's colour (the live-presence slot,
+   styles/tokens-author.css). Authors without a device id get no colour (author-chip--plain). */
+.history-authors {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: 2px;
+}
+.author-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  max-width: 16em;
+  padding: 0 0.5em;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: transparent;
+  border: var(--border-w) solid var(--a, var(--border-strong));
+  border-radius: var(--radius-full);
+}
+.author-chip--plain {
+  --a: var(--border-strong);
+}
+.author-dot {
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  background: var(--a);
+  border-radius: 50%;
+}
+.author-chip--plain .author-dot {
+  background: transparent;
+  border: var(--border-w) solid var(--text-muted);
+}
+.history-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
+}
+.history-filter-label {
+  margin-right: var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.author-filter-btn {
+  min-height: var(--control-h-sm);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.author-filter-btn:hover:not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.author-filter-btn[aria-pressed="true"] {
+  background: var(--a-soft);
+  border-width: 2px;
+  font-weight: var(--fw-semibold);
+}
+.author-chip--plain.author-filter-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.author-filter-btn:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+.diff-authors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-sm);
+}
+.diff-authors-label,
+.diff-authors-more {
+  color: var(--text-muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .author-filter-btn {
+    transition: background-color 120ms ease-out;
+  }
+}
+.history-ledger {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: var(--border-w) solid var(--border);
+}
+.history-ledger h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-md);
+}
+.history-ledger-list {
+  margin: var(--space-1) 0;
+  padding-left: var(--space-4);
+}
+.history-ledger-receipts {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+.history-ledger-more,
+.history-ledger-limits {
+  margin-top: var(--space-2);
+}

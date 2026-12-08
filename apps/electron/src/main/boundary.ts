@@ -26,6 +26,8 @@ export interface BackendBoundary {
   close(windowId: number): Promise<void>;
   /** Sidecar version and protocol, from the last handshake. */
   sidecarInfo(): { version: string; api: number } | null;
+  /** `$serve` on the open vault's engine (remote access); rejects `unavailable` when no engine runs. */
+  serve(params: Readonly<Record<string, unknown>>): Promise<unknown>;
   vault: {
     current(): Promise<VaultRef | null>;
     recent(): Promise<VaultRef[]>;
@@ -269,6 +271,7 @@ export function createBoundary(deps: BoundaryDeps): BackendBoundary {
       return Promise.resolve();
     },
     sidecarInfo: () => host?.info() ?? null,
+    serve: (params) => (host ? host.serve(params) : Promise.reject(new Error("unavailable"))),
     vault: {
       current: () => Promise.resolve(current ? refOf(current) : null),
       recent: () =>

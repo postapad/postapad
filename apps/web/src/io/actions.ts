@@ -24,7 +24,7 @@ import {
   type ExportNote,
 } from "./exportPlan";
 import { planImport, withNewId, type ImportFile, type ImportItem } from "./importPlan";
-import { writeZip } from "./zip";
+import { writeZip } from "@postapad/core";
 import { isDefaultProfile } from "../profiles/active";
 import { currentProfile, profileLabel } from "../profiles/view";
 

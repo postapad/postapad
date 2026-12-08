@@ -12,13 +12,22 @@ publish.workspace = true
 # does not include. Revisit when the allowlist is extended.
 unicode-normalization = "=0.1.25"
 unicode-segmentation = "1"
-
-[dev-dependencies]
+# age v1 encryption of share bundles (`docs/SHARE.md`), behind the `age` feature. `legacy` keeps
+# reading and writing X25519 recipients, which age 0.13 calls "classic" next to the post-quantum ones.
+age = { version = "=0.13.0", default-features = false, features = ["armor", "legacy"], optional = true }
+# Ledger reports (docs/LEDGER.md section 6.5) are JSON values.
 serde_json = "1"
+
+[features]
+age = ["dep:age"]
 
 [[test]]
 name = "corpus"
 harness = false
+
+[[test]]
+name = "share_age"
+required-features = ["age"]
 
 [lints]
 workspace = true

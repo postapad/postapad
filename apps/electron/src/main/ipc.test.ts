@@ -15,6 +15,7 @@ const OFF_AGY = {
   confirmed: false,
 };
 import { registerIpc } from "./ipc";
+import { createPluginNet } from "./plugins";
 
 type Handler = (e: unknown, ...args: unknown[]) => unknown;
 
@@ -56,8 +57,15 @@ const CONNECT = {
   remember: true,
 };
 
+interface RigOptions {
+  /** The opener of a window (null: the main window). */
+  openerOf?: (id: number) => number | null;
+  /** The plugin package download main would make after asking the user. */
+  download?: (windowId: number, url: unknown) => Promise<unknown>;
+}
+
 /** Every effect a handler can have; a refused call must leave all of them untouched. */
-function rig() {
+function rig(opts: RigOptions = {}) {
   const calls: string[] = [];
   const spy =
     <T>(name: string, value: T) =>
@@ -107,8 +115,25 @@ function rig() {
     bootFailed: (w: number, id: string | null) => calls.push(`web.bootFailed ${w} ${id}`),
   };
   const errors: { event: string; rule: unknown }[] = [];
+  const net = createPluginNet();
+  const plugins = {
+    net: {
+      ...net,
+      declare: (...a: Parameters<typeof net.declare>) => {
+        const res = net.declare(...a);
+        if (res === "ok") calls.push(`plugins.declare ${JSON.stringify(a[3])}`);
+        return res;
+      },
+    },
+    download: (windowId: number, url: unknown) => {
+      calls.push(`plugins.download ${windowId} ${String(url)}`);
+      return opts.download
+        ? opts.download(windowId, url)
+        : Promise.resolve({ ok: false, error: "cancelled" });
+    },
+  };
   registerIpc({
-    openerOf: () => null,
+    openerOf: opts.openerOf ?? (() => null),
     log: {
       info: () => undefined,
       error: (event, fields) => errors.push({ event, rule: fields?.rule }),
@@ -148,8 +173,25 @@ function rig() {
         return true;
       },
     },
+    plugins: plugins as never,
+    remoteAccess: {
+      state: spy("remote.state", Promise.resolve({ running: false })),
+      start: (config: unknown) => {
+        calls.push(`remote.start ${JSON.stringify(config)}`);
+        return Promise.resolve({ running: true });
+      },
+      stop: spy("remote.stop", Promise.resolve({ running: false })),
+      admin: (method: string, params: unknown) => {
+        calls.push(`remote.admin ${method} ${JSON.stringify(params)}`);
+        return Promise.resolve({ ok: true, value: [] });
+      },
+      peer: (call: unknown) => {
+        calls.push(`remote.peer ${JSON.stringify(call)}`);
+        return Promise.resolve({ ok: true, value: {} });
+      },
+    } as never,
   });
-  return { calls, errors };
+  return { calls, errors, net };
 }
 
 interface FakeEvent {
@@ -246,6 +288,35 @@ const MALFORMED: Record<string, unknown[][]> = {
   [CHANNELS.vaultOpen]: [[], [1], [""], ["../x"], ["a".repeat(65)], ["C:\\vault"], ["v1", "extra"]],
   [CHANNELS.vaultForget]: [[], [null], ["a/b"], ["v1", "v2"]],
   [CHANNELS.vaultReveal]: [[""], ["C:\\x.md"], ["not-a-ulid"], [123], [NOTE_ID, "extra"]],
+  [CHANNELS.remoteState]: [[1]],
+  [CHANNELS.remoteStop]: [["now"]],
+  [CHANNELS.remoteStart]: [
+    [],
+    [null],
+    [{ bind: "loopback" }],
+    [{ bind: "everywhere", port: 8787 }],
+    [{ bind: "loopback", port: 80 }],
+    [{ bind: "loopback", port: 8787, host: "0.0.0.0" }],
+    [{ bind: "loopback", port: 8787 }, "extra"],
+  ],
+  [CHANNELS.remoteAdmin]: [
+    [],
+    [{ method: "purge", params: {} }],
+    [{ method: "members.list" }],
+    [{ method: "members.list", params: [] }],
+    [{ method: "members.list", params: {}, extra: 1 }],
+    [{ method: "invites.create", params: { pad: "x".repeat(5000) } }],
+    [{ method: "members.list", params: {} }, "extra"],
+  ],
+  [CHANNELS.remotePeer]: [
+    [],
+    [{ op: "open" }],
+    [{ op: "open", peer: "xyz" }],
+    [{ op: "send", session: 1, channel: "link", data: "AA==" }],
+    [{ op: "poll", session: 0 }],
+    [{ op: "close", session: 1, extra: 1 }],
+    [{ op: "close", session: 1 }, "extra"],
+  ],
   [CHANNELS.scOpen]: [[1]],
   [CHANNELS.scClose]: [["x"]],
   [CHANNELS.scReq]: [
@@ -394,6 +465,24 @@ const MALFORMED: Record<string, unknown[][]> = {
   [CHANNELS.webBootFailed]: [[], [1], ["../x"], [null, "x"]],
   [CHANNELS.dialogReady]: [[1]],
   [CHANNELS.dialogAnswer]: [[], [1], [1, "0"], ["1", 0], [1, 0.5], [1, 0, 2], [{ id: 1 }, 0]],
+  [CHANNELS.pluginsDeclareNet]: [
+    [],
+    ["https://a.example"],
+    [[1]],
+    [["https://a.example/path"]],
+    [["http://example.com"]],
+    [["https://*.example.com"]],
+    [["https://user@a.example"]],
+    [Array.from({ length: 101 }, (_, i) => `https://a${String(i)}.example`)],
+    [["https://a.example"], "extra"],
+  ],
+  [CHANNELS.pluginsDownload]: [
+    [],
+    [1],
+    [null],
+    [{ url: "https://a.example/p" }],
+    ["https://a.example/p", "x"],
+  ],
 };
 
 /** One well-formed call per channel, to show the refusals above are about the arguments. */
@@ -448,6 +537,15 @@ const VALID: Record<string, unknown[]> = {
   [CHANNELS.webBootFailed]: ["1.2.3+0123456789ab"],
   [CHANNELS.dialogReady]: [],
   [CHANNELS.dialogAnswer]: [1, 0],
+  [CHANNELS.pluginsDeclareNet]: [["https://a.example", "http://127.0.0.1:8080"]],
+  [CHANNELS.pluginsDownload]: ["https://a.example/p-1.0.0.postapad-plugin"],
+  [CHANNELS.remoteState]: [],
+  [CHANNELS.remoteStart]: [{ bind: "loopback", port: 8787 }],
+  [CHANNELS.remoteStop]: [],
+  [CHANNELS.remoteAdmin]: [
+    { method: "invites.create", params: { role: "editor", ttlMinutes: 10 } },
+  ],
+  [CHANNELS.remotePeer]: [{ op: "poll", session: 1, waitMs: 500 }],
 };
 
 /** Channels that are refused as `unsupported` whatever the arguments (no valid call exists yet). */
@@ -591,6 +689,7 @@ describe("IPC argument validation", () => {
         CHANNELS.aiKeysSet,
         CHANNELS.aiKeysRemove,
         CHANNELS.aiAgyRun,
+        CHANNELS.pluginsDeclareNet,
       ].some((c) => c === channel)
     )
       await call(CHANNELS.boot, event(), []);
@@ -619,5 +718,99 @@ describe("IPC argument validation", () => {
     const e = event();
     expect(await call(channel, e, [])).toEqual({ ok: false, error: "unsupported" });
     expect(hadEffect(e)).toBe(false);
+  });
+});
+
+describe("plugin channels", () => {
+  const ORIGINS = ["https://a.example"];
+  const declare = (opts: Parameters<typeof event>[0] = {}) =>
+    call(CHANNELS.pluginsDeclareNet, event(opts), [ORIGINS]);
+
+  it("accepts one declaration per page load, from the frame that booted", async () => {
+    expect(await declare()).toEqual({ ok: false, error: "not-started" });
+    await call(CHANNELS.boot, event({ subframe: true }), []);
+    expect(await declare()).toEqual({ ok: false, error: "not-started" });
+    await call(CHANNELS.boot, event(), []);
+    expect(await declare()).toEqual({ ok: true, value: undefined });
+    expect(await declare()).toEqual({ ok: false, error: "already-declared" });
+    // The next page starts with nothing declared.
+    await call(CHANNELS.boot, event(), []);
+    expect(await declare()).toEqual({ ok: true, value: undefined });
+    // A refused boot leaves nothing to declare into.
+    await call(CHANNELS.boot, event({ url: "https://evil.example.net/" }), []);
+    expect(await declare()).toEqual({ ok: false, error: "not-started" });
+    expect(r.calls.filter((c) => c.startsWith("plugins.declare"))).toHaveLength(2);
+  });
+
+  it("admits exactly the declared origins, for the booted frame's fetches only", async () => {
+    await call(CHANNELS.boot, event(), []);
+    await declare();
+    const req = (url: string, frame = "1:1", resourceType = "xhr", webContentsId = KNOWN_WINDOW) =>
+      r.net.admits({ url, resourceType, webContentsId, frame });
+    expect(req("https://a.example/v1/x?q=1")).toBe(true);
+    expect(req("https://b.example/")).toBe(false);
+    expect(req("https://a.example/", "1:2")).toBe(false); // a subframe (a plugin or an embed frame)
+    expect(req("https://a.example/", "1:1", "subFrame")).toBe(false);
+    expect(req("https://a.example/", "1:1", "script")).toBe(false);
+    expect(req("https://a.example/", "1:1", "xhr", 99)).toBe(false);
+  });
+
+  it("refuses a declaration or a download from a window other than the main window", async () => {
+    r = rig({ openerOf: () => 1 });
+    await call(CHANNELS.boot, event(), []);
+    expect(await declare()).toEqual({ ok: false, error: "not-main-window" });
+    const res = await call(CHANNELS.pluginsDownload, event(), ["https://a.example/p"]);
+    expect(res).toEqual({ ok: false, error: "not-main-window" });
+    expect(r.calls).toEqual([]);
+  });
+
+  it("runs one download per window at a time", async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    r = rig({
+      download: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const first = call(CHANNELS.pluginsDownload, event(), ["https://a.example/p"]);
+    expect(await call(CHANNELS.pluginsDownload, event(), ["https://a.example/q"])).toEqual({
+      ok: true,
+      value: { ok: false, error: "busy" },
+    });
+    finish({ ok: true, bytes: new Uint8Array([1, 2]), name: "p" });
+    expect(await first).toEqual({
+      ok: true,
+      value: { ok: true, bytes: new Uint8Array([1, 2]), name: "p" },
+    });
+    expect(r.calls).toEqual([`plugins.download ${KNOWN_WINDOW} https://a.example/p`]);
+  });
+});
+
+describe("remote access channels", () => {
+  it("passes a bind choice and a port, never an address, and plain admin params", async () => {
+    await call(CHANNELS.remoteStart, event(), [{ bind: "lan", port: 9000 }]);
+    await call(CHANNELS.remoteAdmin, event(), [
+      { method: "members.setRole", params: { deviceId: "d1", role: "viewer" } },
+    ]);
+    expect(r.calls).toEqual([
+      `remote.start {"bind":"lan","port":9000}`,
+      `remote.admin members.setRole {"deviceId":"d1","role":"viewer"}`,
+    ]);
+  });
+
+  it("refuses every remote access call from a window other than the main window", async () => {
+    r = rig({ openerOf: () => 1 });
+    for (const [channel, args] of [
+      [CHANNELS.remoteState, []],
+      [CHANNELS.remoteStart, [{ bind: "loopback", port: 8787 }]],
+      [CHANNELS.remoteStop, []],
+      [CHANNELS.remoteAdmin, [{ method: "members.list", params: {} }]],
+    ] as const) {
+      expect(await call(channel, event(), [...args])).toEqual({
+        ok: false,
+        error: "not-main-window",
+      });
+    }
+    expect(r.calls).toEqual([]);
   });
 });

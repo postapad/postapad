@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "id": "external-edit-during-session",
+  "description": "The file changes on disk while a guest types elsewhere: the hub rebases it as one transaction and both edits survive.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\none\r\ntwo\r\nthree\r\nfour\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "insert",
+      "replica": "a",
+      "index": 3,
+      "text": "!"
+    },
+    {
+      "op": "external",
+      "replica": "hub",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\none\r\ntwo\r\nthree\r\nFOUR\r\n",
+      "result": "applied"
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub"
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "expectConverged"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\none!\r\ntwo\r\nthree\r\nFOUR\r\n"
+    }
+  ]
+}

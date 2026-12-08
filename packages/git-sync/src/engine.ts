@@ -2,6 +2,7 @@
 // TypeScript: hashing, locking, time and ids are injected, so it runs unchanged on web and desktop.
 
 import type { EpochMs, StorageBackend } from "@postapad/core";
+import type { LedgerHeadInfo } from "./ledger-anchor";
 import type { SyncLockName } from "./layout";
 import type { SyncReport } from "./report";
 import type { SyncStateStore } from "./state";
@@ -43,6 +44,11 @@ export interface GitSyncDeps {
    * section 5.4). The sync plans nothing for them (`apply-held`) and applies them on a later sync. Not set: none held.
    */
   heldNoteIds?(): Promise<ReadonlySet<string>>;
+  /**
+   * The head of this device's history ledger, when the ledger is on. Each push then carries
+   * `.postapad/ledger/<ledgerId>.head` (docs/LEDGER.md 5.2). Not set, or `null`: no head file.
+   */
+  ledgerHead?(): Promise<LedgerHeadInfo | null>;
   /** Persists every pending editor save; resolves when storage holds them (nothing shown as saved is left out). */
   flushSaves(): Promise<void>;
 }

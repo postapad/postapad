@@ -7,6 +7,7 @@ import { MemoryBackend, type StorageBackend } from "@postapad/core";
 import { IdbBackend, NewerDatabaseError, StorageFullError } from "../storage/idb-backend";
 import { openDesktopBackend } from "../desktop/backend";
 import { getPlatform } from "../platform";
+import { readRemoteChoice } from "../collab/remote-status";
 
 export interface BackendHooks {
   /** IndexedDB could not be opened; notes live in memory only. */
@@ -39,6 +40,12 @@ export async function createBackend(): Promise<StorageBackend> {
     // be opened there is no fallback store (notes made in memory would vanish): the start fails and the app shows the
     // vault screen (main.tsx).
     return openDesktopBackend(desktop);
+  }
+  // A tab that chose a vault on a Postapad server runs on it (loaded only then). A vault that cannot be opened is
+  // reported through the remote status and the tab goes on with its local notes.
+  if (readRemoteChoice()) {
+    const remote = await (await import("../collab/remote-open")).openChosenRemote();
+    if (remote) return remote;
   }
   try {
     const db = await IdbBackend.open({

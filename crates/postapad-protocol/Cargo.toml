@@ -1,0 +1,27 @@
+[package]
+name = "postapad-protocol"
+description = "Wire types of the Postapad relay protocol, with generated TypeScript types, and the device session layers"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "0.10", default-features = false }
+ts-rs = { version = "12", default-features = false, features = ["serde-compat", "no-serde-warnings"] }
+# Only with the `crypto` feature: the Noise handshakes and frames behind the secure link.
+postapad-crypto = { path = "../postapad-crypto", optional = true }
+
+[features]
+# Implements the secure link's Noise traits for postapad-crypto (servers and native clients).
+crypto = ["dep:postapad-crypto"]
+
+[[test]]
+name = "session_secure"
+required-features = ["crypto"]
+
+[lints]
+workspace = true

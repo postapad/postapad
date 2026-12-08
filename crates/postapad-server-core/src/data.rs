@@ -3,6 +3,7 @@
 //! Removing a vault moves its folder to `archive/vaults/` (user data is never deleted).
 
 use crate::{Error, Result};
+use postapad_core::format::WINDOWS_RESERVED_NAMES;
 use postapad_vault::{FolderVault, OpenOptions};
 use serde::{Serialize, de::DeserializeOwned};
 use std::fs;
@@ -47,6 +48,39 @@ pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     atomic_write(path, s.as_bytes())
 }
 
+/// An exclusive advisory lock on `<path>.lock`, held until dropped. It serialises read-modify-write
+/// cycles of a data file between processes (the running server and the command line), which an
+/// in-process mutex cannot do. The lock file stays on disk and holds nothing.
+#[derive(Debug)]
+pub struct FileLock {
+    file: fs::File,
+}
+
+impl FileLock {
+    /// Waits for and takes the lock that belongs to `path`.
+    pub fn acquire(path: &Path) -> Result<FileLock> {
+        let mut name = path
+            .file_name()
+            .ok_or(Error::Invalid("path has no file name"))?
+            .to_os_string();
+        name.push(".lock");
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path.with_file_name(name))?;
+        file.lock()?;
+        Ok(FileLock { file })
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
+
 /// Reads JSON; a missing file is `Ok(None)`.
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     match fs::read(path) {
@@ -54,6 +88,32 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
             .map(Some)
             .map_err(|e| Error::Format(format!("{}: {e}", path.display()))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Error::Io(e)),
+    }
+}
+
+/// Writes a secret file atomically with owner-only permissions (Unix); an existing file is kept.
+fn write_secret(path: &Path, bytes: &[u8]) -> Result<()> {
+    let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("{}.{n}.tmp", std::process::id()));
+    let result = (|| -> std::io::Result<()> {
+        let mut o = fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            o.mode(0o600);
+        }
+        let mut f = o.open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        // A hard link fails when the target exists, so a concurrent first start keeps one key.
+        fs::hard_link(&tmp, path)
+    })();
+    let _ = fs::remove_file(&tmp);
+    match result {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
         Err(e) => Err(Error::Io(e)),
     }
 }
@@ -67,6 +127,9 @@ pub fn is_valid_vault_id(id: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
         && !id.starts_with('-')
+        && !WINDOWS_RESERVED_NAMES
+            .iter()
+            .any(|r| r.eq_ignore_ascii_case(id))
 }
 
 /// A note id is a ULID (26 Crockford base32 characters).
@@ -124,6 +187,29 @@ impl DataDir {
     #[must_use]
     pub fn keys_dir(&self) -> PathBuf {
         self.root.join("keys")
+    }
+
+    /// A 32-byte secret in `keys/<name>.key`, created from OS randomness on first use (owner-only
+    /// permissions on Unix). Used for the server's Noise private key (`server`) and the invite MAC
+    /// key (`invite`). Never logged.
+    pub fn secret_key(&self, name: &str) -> Result<[u8; 32]> {
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase()) {
+            return Err(Error::Invalid("invalid key name"));
+        }
+        let path = self.keys_dir().join(format!("{name}.key"));
+        match fs::read(&path) {
+            Ok(b) => {
+                return <[u8; 32]>::try_from(b.as_slice())
+                    .map_err(|_| Error::Format(format!("{}: not a 32-byte key", path.display())));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(Error::Io(e)),
+        }
+        fs::create_dir_all(self.keys_dir())?;
+        write_secret(&path, &crate::random_bytes::<32>()?)?;
+        // Read back: after a concurrent first start the file holds the other process's key.
+        <[u8; 32]>::try_from(fs::read(&path)?.as_slice())
+            .map_err(|_| Error::Format(format!("{}: not a 32-byte key", path.display())))
     }
     #[must_use]
     pub fn vaults_dir(&self) -> PathBuf {

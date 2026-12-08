@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setMirrorScope } from "./mirror-scope";
+import { peerMirrorScope, remoteMirrorScope, setMirrorScope } from "./mirror-scope";
 import {
   PENDING_PREFIX,
   pendingKey,
@@ -312,6 +312,30 @@ describe("pending mirror per vault (desktop)", () => {
 
     setMirrorScope("vault-a");
     expect(readPending(storage).map((e) => e.text)).toEqual(["typed in A"]);
+  });
+});
+
+describe("pending mirror per remote and peer vault (browser)", () => {
+  afterEach(() => setMirrorScope(null));
+  it("keeps local, server and peer vault text apart", () => {
+    const storage = new FakeStorage();
+    const put = (text: string): void =>
+      storage.setItem(pendingPrefix() + ID, JSON.stringify({ text, at: 5 }));
+    const texts = (): string[] => readPending(storage).map((e) => e.text);
+    setMirrorScope(null);
+    put("local");
+    setMirrorScope(remoteMirrorScope("https://a.example", "team"));
+    expect(texts()).toEqual([]);
+    put("server");
+    setMirrorScope(remoteMirrorScope("https://b.example", "team"));
+    expect(texts()).toEqual([]);
+    setMirrorScope(peerMirrorScope("dev1", "team"));
+    expect(texts()).toEqual([]);
+    put("peer");
+    setMirrorScope(remoteMirrorScope("https://a.example", "team"));
+    expect(texts()).toEqual(["server"]);
+    setMirrorScope(null);
+    expect(texts()).toEqual(["local"]);
   });
 });
 

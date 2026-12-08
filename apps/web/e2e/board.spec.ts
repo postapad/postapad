@@ -173,20 +173,26 @@ test("a note is put on the board by dragging it from the sidebar", async ({ page
   await expect(card(page, "Gamma")).toBeVisible();
 });
 
+/** Opens a sticker's note with its button: the buttons show on hover, so the click waits for them to settle. */
+async function openFromCard(page: Page, title: string): Promise<void> {
+  await card(page, title).hover();
+  await card(page, title).getByTestId("board-open").click();
+}
+
 test("back to board returns with the scroll and zoom of the board", async ({ page }) => {
   await seed(page);
   await openBoard(page);
   await page.getByTestId("board-zoom-in").click();
   const zoom = await page.getByTestId("board-zoom-reset").textContent();
   expect(zoom).toBe("125%");
-  await card(page, "Alpha").getByTestId("board-open").click({ force: true });
+  await openFromCard(page, "Alpha");
   await expect(page.getByTestId("board")).toBeHidden();
   await page.getByTestId("board-back-button").click();
   await expect(page.getByTestId("board")).toBeVisible();
   await expect(page.getByTestId("board-zoom-reset")).toHaveText("125%");
   await expect(page.getByTestId("board-back")).toBeHidden();
   // The shortcut does the same from the editor.
-  await card(page, "Beta").getByTestId("board-open").click({ force: true });
+  await openFromCard(page, "Beta");
   await page.keyboard.press("Control+Alt+b");
   await expect(page.getByTestId("board")).toBeVisible();
 });

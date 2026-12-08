@@ -56,9 +56,9 @@ export type TakeoverOutcome =
  * How a take over is negotiated with the holder.
  *   local (this device): forced. The holder gets a very short window to answer; whether or not it answers, the lock
  *     is taken. Only a holder that says it is busy saving is waited for, up to a bound.
- *   remote (another person's device, the sharing feature, not built): the holder is asked to accept or decline and
- *     editing moves only after it accepts; a decline leaves the requester read-only with a short notice
- *     (`{ go: false, reason: "declined" }`). Only a policy of that kind has to be added; nothing else changes.
+ *   remote (another person's device in a live session, `remotePolicy` below): the holder is asked to accept or
+ *     decline and editing moves only after it accepts; a decline leaves the requester read-only with a short notice
+ *     (`{ go: false, reason: "declined" }`). Nothing is taken by force and no timer grants it.
  */
 export interface TakeoverPolicy {
   negotiate(io: TakeoverIo): Promise<TakeoverOutcome>;
@@ -99,6 +99,29 @@ export function localPolicy(
       }
       if (r === "released") return { go: true, steal: false };
       return { go: false, reason: "failed" };
+    },
+  };
+}
+
+/** What the holder (another person's device) answered to a remote take over request. */
+export type RemoteAnswer = "granted" | "declined" | "unavailable";
+
+/**
+ * The remote take over: another person's device holds the note in a live session. `ask` sends the request on the
+ * session's policy channel and settles with the holder's answer; it stays pending until the holder answers, `signal`
+ * aborts (the requester cancelled; `ask` withdraws the request on the channel) or the session ends ("unavailable").
+ * Never steals and never times out: a silent holder is waited for.
+ */
+export function remotePolicy(
+  ask: (signal: AbortSignal) => Promise<RemoteAnswer>,
+  signal: AbortSignal = new AbortController().signal,
+): TakeoverPolicy {
+  return {
+    async negotiate() {
+      if (signal.aborted) return { go: false, reason: "unavailable" };
+      const answer = await ask(signal);
+      if (answer === "granted") return { go: true, steal: false };
+      return { go: false, reason: answer === "declined" ? "declined" : "unavailable" };
     },
   };
 }
@@ -175,6 +198,7 @@ const NOT_FREE = Symbol("not free");
 
 export class EditLocks {
   private readonly entries = new Map<string, Entry>();
+  private remote: ((noteId: string) => TakeoverPolicy | null) | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly lostListeners = new Set<(id: string) => void>();
   private readonly hooks = new Set<YieldHook>();
@@ -549,7 +573,17 @@ export class EditLocks {
 
   // ---- the requesting side ----
 
+  /**
+   * The live session runtime names the notes whose editing another person's device holds (exclusive mode of a live
+   * share): `fn` returns the remote policy for such a note, null otherwise. Null removes the hook.
+   */
+  setRemote(fn: ((noteId: string) => TakeoverPolicy | null) | null): void {
+    this.remote = fn;
+  }
+
   takeOver(noteId: string): Promise<TakeoverResult> {
+    const remote = this.remote?.(noteId) ?? null;
+    if (remote) return this.remoteTakeOver(remote);
     const e = this.entries.get(noteId.toUpperCase());
     if (!e) return Promise.resolve({ ok: false, reason: "unavailable" });
     if (e.state === "held") return Promise.resolve({ ok: true });
@@ -558,6 +592,16 @@ export class EditLocks {
       e.taking = null;
     });
     return e.taking;
+  }
+
+  /**
+   * Editing is held by another person's device: only its holder can hand it over (`remotePolicy`). The Web Lock of
+   * this device is not involved: the live session's hub decides who edits.
+   */
+  private async remoteTakeOver(policy: TakeoverPolicy): Promise<TakeoverResult> {
+    const io: TakeoverIo = { send: () => undefined, nextReply: () => Promise.resolve(null) };
+    const outcome = await policy.negotiate(io);
+    return outcome.go ? { ok: true } : { ok: false, reason: outcome.reason };
   }
 
   private async doTakeOver(e: Entry): Promise<TakeoverResult> {

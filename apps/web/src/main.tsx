@@ -5,6 +5,7 @@ import "./demo/boot";
 import "./styles/fonts/pretendard.css";
 import "./styles/tokens.css";
 import "./styles/tokens-note.css";
+import "./styles/tokens-author.css";
 import "./styles/tokens-cubical.css";
 import "./styles/ui.css";
 import "./styles/cubical.css";
@@ -51,12 +52,14 @@ import { registerSkillCommands } from "./ai/skills";
 import { startAutoTitles } from "./ai/title/auto";
 import { registerLinkCommands } from "./shell/commands-links";
 import { registerIoCommands } from "./io";
+import { registerShareCommands } from "./share/commands";
+import { registerLiveShareCommands } from "./collab/live-share";
+import { watchPluginInterop } from "./io/plugin-interop";
 import { registerPrintCommands } from "./print/commands";
 import { Shell } from "./shell/Shell";
 import { startWindowRegistry } from "./windows/registry";
 import { registerWindowCommands } from "./windows/commands";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
-import { registerCatCommands } from "./cat";
 import { registerAiCommands, startAiPanelDetach } from "./ai/panel";
 import { startPwa } from "./pwa";
 import { getPlatform } from "./platform";
@@ -68,8 +71,13 @@ import { registerBeforeReload, registerUpdateCommands, showStartFailure } from "
 import { flushLabels } from "./labels/store";
 import { setMirrorScope } from "./storage/mirror-scope";
 import { scheduleOrphanSweep } from "./storage/blob-sweep-startup";
-import { startFrameLock } from "./embeds/frame-lock";
+import { lockPlugins, startFrameLock, startPluginLock } from "./embeds/frame-lock";
+import { startPlugins } from "./plugins/runtime";
+import { markBooted, registerSafeModeCommands } from "./plugins/safe-mode";
 import { startConnectLock } from "./net/connect-lock";
+import { setRelayUrlSource } from "./net/relay/origins";
+import { enabledRelayUrls } from "./share/relays";
+import { declareDesktopPluginNet } from "./plugins/desktop-net";
 import { loadAgyEnabled } from "./ai/agy-state";
 import { declareDesktopAiOrigins } from "./ai/desktop-transport";
 import { getSettings } from "./settings/store";
@@ -79,7 +87,17 @@ import { watchMainWindowTitle } from "./profiles/view";
 
 // First: while embeds are off, a second CSP blocks every frame before anything could create one.
 startFrameLock();
+// Safe mode (`?safe-mode`): the plugin script sources leave the CSP before any plugin frame could exist.
+startPluginLock({ search: window.location.search });
 // Likewise the network: a second CSP admits only the own origin and the opted-in endpoints before any request.
+// The enabled relays (Settings > Sharing) are the only relay addresses the lock admits; none exist until the user adds one.
+// Browser tests (VITE_E2E=1 builds) may also name a test relay in the address (?linkRelay=ws://127.0.0.1:port).
+{
+  const testRelay = import.meta.env.VITE_E2E
+    ? new URLSearchParams(location.search).get("linkRelay")
+    : null;
+  setRelayUrlSource(testRelay ? () => [...enabledRelayUrls(), testRelay] : enabledRelayUrls);
+}
 startConnectLock();
 startSettingsEffects();
 // The PWA layer (offline cache, update watcher) starts before the rest, so that a release that fails further down
@@ -90,6 +108,11 @@ const platform = getPlatform();
 // is off) until the page loads again. Declared here, before anything can make a request.
 if (platform.desktop?.ai)
   void declareDesktopAiOrigins(platform.desktop.ai, getSettings().ai, platform.desktop.shellApi);
+// Likewise for plugins: main admits the origins granted to enabled plugins that the connect lock admitted (none in safe
+// mode), for this page load only. Only the main window runs plugins and declares (main refuses any other window); the
+// app's other windows all carry `?view=`.
+if (platform.desktop?.plugins && !new URLSearchParams(window.location.search).has("view"))
+  void declareDesktopPluginNet(platform.desktop.plugins);
 if (import.meta.env.VITE_DEMO !== "1") void loadAgyEnabled();
 if (platform.hasPwa && import.meta.env.VITE_DEMO !== "1") startPwa();
 // Every window of the desktop app (main, note, viewer): caption-button colours and the title-bar overlay layout.
@@ -102,6 +125,14 @@ if (platform.desktop) mountShellDialogs(platform.desktop);
 // The desktop app has several vault folders but one localStorage: the unsaved-work mirrors are keyed by vault, and the
 // vault is known before anything reads them.
 function boot(): void {
+  // Only the main window (and its secondary windows) runs plugins: every other kind of window locks them out.
+  if (
+    isViewerSearch(window.location.search) ||
+    isNoteWindowSearch(window.location.search) ||
+    isAiPanelWindowSearch(window.location.search) ||
+    isPaneWindowSearch(window.location.search)
+  )
+    lockPlugins();
   if (isViewerSearch(window.location.search)) {
     // The attachment viewer window: only the viewer starts here, never the note session or the editor.
     import("./viewer/start").then(
@@ -176,6 +207,16 @@ function startMain(): void {
     registerProfileCommands();
     watchMainWindowTitle();
     registerIoCommands();
+    registerShareCommands();
+    registerLiveShareCommands();
+    // Desktop only: relay access to the embedded server, when the user switched it on in Settings > Remote access.
+    if (getPlatform().desktop?.remoteAccess?.peer)
+      void import("./collab/relay-bridge-app").then(
+        (m) => {
+          m.startRelayBridge();
+        },
+        () => undefined,
+      );
     startWindowRegistry();
     registerPrintCommands();
     const started = startSession();
@@ -201,7 +242,6 @@ function startMain(): void {
     registerWindowCommands();
     registerPaneCommands();
     registerSettingsCommands();
-    registerCatCommands();
     registerAiCommands();
     // Pane windows are hosted by the tab that holds the vault lock only (a second tab never answers them).
     setPaneHostCheck(() => getSession().keeper);
@@ -210,13 +250,17 @@ function startMain(): void {
     startGroupsWindowHost();
     if (platform.desktop) startDesktopUi(platform.desktop, started);
     registerReportCommands();
+    registerSafeModeCommands();
     registerAboutCommands(); // last: About closes the Help menu, after every other Help entry
     installShortcutLayer();
     installBackdropClose();
     installGlide();
 
+    // counts this boot for safe mode; plugins register while the shell renders
+    void startPlugins().then(() => watchPluginInterop());
     render(<Shell />, document.getElementById("app")!);
     reportBooted(platform.desktop); // the shell is on screen; vault data is not needed for this
+    markBooted();
     // The demo build opens its scene and tells the page around it (dropped from a normal build).
     if (import.meta.env.VITE_DEMO === "1") void import("./demo").then((m) => m.runDemo(started));
     installTestHooks(started);
@@ -232,6 +276,12 @@ function installTestHooks(started: Promise<unknown>): void {
     Promise.all([import("./notes/testHook"), started]).then(
       ([m]) => m.installTestHook(),
       () => undefined, // a reload can abort the chunk load
+    );
+
+  if (import.meta.env.VITE_E2E)
+    void import("./net/link-test-hook").then(
+      (m) => m.installLinkTestHook(),
+      () => undefined,
     );
 
   if (import.meta.env.VITE_E2E)
@@ -253,8 +303,42 @@ function installTestHooks(started: Promise<unknown>): void {
     );
 
   if (import.meta.env.VITE_E2E)
+    void import("./storage/remote-test-hook").then(
+      (m) => m.installRemoteTestHook(),
+      () => undefined,
+    );
+
+  if (import.meta.env.VITE_E2E)
+    void import("./plugins/sandbox/test-hook").then(
+      (m) => m.installPluginSandboxTestHook(),
+      () => undefined,
+    );
+
+  if (import.meta.env.VITE_E2E)
+    void import("./plugins/test-hook").then(
+      (m) => m.installPluginRuntimeTestHook(),
+      () => undefined,
+    );
+
+  if (import.meta.env.VITE_E2E)
     Promise.all([import("./storage/sweep-test-hook"), started]).then(
       ([m]) => m.installSweepTestHook(),
+      () => undefined,
+    );
+
+  if (import.meta.env.VITE_E2E)
+    void import("./share/test-hook").then(
+      (m) => m.installShareTestHook(),
+      () => undefined,
+    );
+  if (import.meta.env.VITE_E2E)
+    void import("./share/session/test-hook").then(
+      (m) => m.installSessionTestHook(),
+      () => undefined,
+    );
+  if (import.meta.env.VITE_E2E)
+    void import("./share/qr/test-hook").then(
+      (m) => m.installQrTestHook(),
       () => undefined,
     );
 }

@@ -28,6 +28,8 @@ export function FormDialog({
   testid,
   title,
   confirm,
+  confirmDisabled = false,
+  cancelLabel,
   error,
   onCancel,
   onSubmit,
@@ -37,6 +39,10 @@ export function FormDialog({
   testid: string;
   title: string;
   confirm: string;
+  /** The confirm button is shown but does nothing (the form is not complete yet). */
+  confirmDisabled?: boolean;
+  /** Text of the cancel button (default "Cancel"). */
+  cancelLabel?: string;
   error: string | null;
   onCancel: () => void;
   onSubmit: () => void;
@@ -88,9 +94,9 @@ export function FormDialog({
           )}
           <div class="dialog-actions group-dialog-actions">
             <button type="button" data-testid={`${testid}-cancel`} onClick={onCancel}>
-              {t("dialog.cancel", "Cancel")}
+              {cancelLabel ?? t("dialog.cancel", "Cancel")}
             </button>
-            <button type="submit" data-testid={`${testid}-confirm`}>
+            <button type="submit" data-testid={`${testid}-confirm`} disabled={confirmDisabled}>
               {confirm}
             </button>
           </div>

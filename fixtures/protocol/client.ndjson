@@ -1,0 +1,11 @@
+{"t":"hello","v":1,"client":"postapad-web/0.118.0"}
+{"t":"hello","v":2,"client":"postapad-cli/0.1.0 (test)","auth":{"token":"relay-token-EXAMPLE-0001"}}
+{"t":"allocate","id":"01JEX4Q8M2Z7T3V5W9Y0A1B2C3"}
+{"t":"join","id":"01JEX4Q8M3AB7CDEFGHJKMNPQR","room":"nameplate:42"}
+{"t":"join","id":"01JEX4Q8M4STVWXYZ012345678","room":"pair:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","resume":"ZGVmZ2hpamtsbW5vcHFycw"}
+{"t":"signal","id":"01JEX4Q8M5ZZZZZZZZZZZZZZZZ","room":"nameplate:42","body":"c3Bha2UyLW1zZy0x"}
+{"t":"signal","id":"01JEX4Q8M60000000000000000","room":"pair:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","to":4294967295,"body":"7JWU7Zi466y4IOyVhOuLmDog7YWM7Iqk7Yq47JqpIOuwlOydtO2KuA=="}
+{"t":"signal","id":"7ZZZZZZZZZZZZZZZZZZZZZZZZZ","room":"nameplate:9999","to":0,"body":"AAEC/f7/"}
+{"t":"close-nameplate","id":"01JEX4Q8M7K5N8P2R4T6V8X0Z2","room":"nameplate:42"}
+{"t":"leave","id":"01JEX4Q8M8HJ9KM2NP3QR4ST5V","room":"pair:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}
+{"t":"ping","id":"7ZZZZZZZZZZZZZZZZZZZZZZZZZ"}

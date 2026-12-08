@@ -1,0 +1,25 @@
+[package]
+name = "postapad-sync"
+description = "Postapad live note sync: yrs document model, materialize, rebase and hub (Rust twin of packages/sync)"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+postapad-core = { path = "../postapad-core" }
+serde_json = "1"
+# Pinned: 0.27.0 and later need Rust 1.95 (if-let guards); the workspace toolchain is 1.93. The `sync`
+# feature provides the y-protocols sync and awareness messages (the separate y-sync crate is not used).
+yrs = { version = "=0.26.0", features = ["sync"] }
+
+[dev-dependencies]
+postapad-chaos = { path = "../postapad-chaos" }
+
+[[test]]
+name = "fixtures"
+harness = false
+
+[lints]
+workspace = true

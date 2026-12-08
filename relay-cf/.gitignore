@@ -1,0 +1,4 @@
+# Output of build/build.sh (container build only; never commit a wasm built on a developer machine)
+pkg/
+.wrangler/
+.dev.vars

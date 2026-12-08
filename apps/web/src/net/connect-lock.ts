@@ -10,6 +10,11 @@ import { detectDesktop } from "../platform";
 import { getSettings, subscribeSettings } from "../settings/store";
 import { gitOriginWanted } from "../git/origin-flag";
 import { GITHUB_API_ORIGIN } from "./github";
+import { enabledRelayOrigins } from "./relay/origins";
+import { pluginNetOrigins } from "../plugins/net-origins";
+import { shellAllowsRelay } from "../platform/shell-features";
+import { remoteServerUrls } from "../storage/remote-vaults";
+import { serverConnectOrigins } from "./server/origins";
 
 type Origins = () => string[];
 
@@ -76,6 +81,20 @@ export function startConnectLock(platform?: AiPlatform): void {
   // that gets into the page cannot post note text to GitHub with its own token. Connecting needs a reload first.
   if (kind === "web")
     registerConnectOrigins("git", () => (gitOriginWanted() ? [GITHUB_API_ORIGIN] : []));
+  // Relay servers (Settings > Sharing > Relays): only the enabled relays' wss: origins
+  // (and loopback ws:) are admitted, never a whole scheme. A relay added later needs a reload.
+  registerConnectOrigins("relay", enabledRelayOrigins);
+  // Postapad servers (remote vaults): only the servers the user added, each with its https: (or loopback http:) origin
+  // for `/v1/info` and the matching wss: (ws:) origin for the link. A server added later needs a reload. Like relays,
+  // only on a shell that lets the page open sockets (the shell's filter admits wss:, https: and loopback).
+  registerConnectOrigins("server", () =>
+    shellAllowsRelay() ? serverConnectOrigins(remoteServerUrls()) : [],
+  );
+  // Plugins with the `net` permission: the origins the user granted to enabled plugins (a startup memory, like git's).
+  // The page makes these requests on the desktop too, where the shell's request filter admits the same origins once
+  // the page declares them (plugins/desktop-net.ts); a shell without plugin support admits none, so none here either.
+  const pluginsHere = kind === "web" || detectDesktop(globalThis)?.plugins !== undefined;
+  registerConnectOrigins("plugins", () => (pluginsHere ? pluginNetOrigins() : []));
   lockConnect();
   subscribeSettings(() => listeners.forEach((fn) => fn()));
 }

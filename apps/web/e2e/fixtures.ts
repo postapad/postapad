@@ -14,24 +14,9 @@ export interface Problems {
 export const test = base.extend<{
   problems: Problems;
   allowProblems: () => Problems;
-  catOn: boolean;
 }>({
-  // The app ships with the cat off. Other specs keep it off even if a test turned it on;
-  // cat.spec.ts sets catOn, which turns it on once (a test may still turn it off and reload).
-  catOn: [false, { option: true }],
   problems: [
-    async ({ page, catOn }, use, testInfo) => {
-      await page.addInitScript((on: boolean) => {
-        // Runs in every frame of the page; sandboxed or opaque-origin frames have no localStorage.
-        try {
-          const k = "postapad:settings";
-          const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
-          if (on && "cat" in cur) return;
-          localStorage.setItem(k, JSON.stringify({ ...cur, cat: on }));
-        } catch {
-          /* no storage in this frame */
-        }
-      }, catOn);
+    async ({ page }, use, testInfo) => {
       const problems: Problems = { csp: [], console: [], pageErrors: [] };
       await page.exposeFunction("__reportCsp", (msg: string) => problems.csp.push(msg));
       await page.addInitScript(() => {
@@ -41,8 +26,16 @@ export const test = base.extend<{
           );
         });
       });
+      // WebKit reports a fetch that a reload cancels as a failed load, as a console error or an uncaught error. The app
+      // seeds its bundled plugin packages on the first start, so a test that reloads right after the first load cancels
+      // one of those; nothing is lost (the seeding starts over on the next start).
+      const cancelledPluginFetch = (text: string) =>
+        /(?:^|: )Fetch API cannot load .*\/plugins\/\S+\.postapad-plugin due to access control checks/.test(
+          text,
+        );
       page.on("console", (m) => {
-        if (m.type() === "error") problems.console.push(m.text());
+        if (m.type() === "error" && !cancelledPluginFetch(m.text()))
+          problems.console.push(m.text());
       });
       page.on("pageerror", (e) => {
         // Browsers report a ResizeObserver callback that changes layout again in the same frame as an error event. The
@@ -53,6 +46,7 @@ export const test = base.extend<{
           )
         )
           return;
+        if (cancelledPluginFetch(e.message) || cancelledPluginFetch(String(e))) return;
         problems.pageErrors.push(String(e));
       });
 

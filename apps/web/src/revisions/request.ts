@@ -1,6 +1,7 @@
 // Lets a command ask for the history dialog of a note, which is mounted once in the shell.
 export interface HistoryRequest {
-  id: string;
+  /** The note, or `null` for the whole-vault view (verification only). */
+  id: string | null;
   opener: HTMLElement | null;
 }
 

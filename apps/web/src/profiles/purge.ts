@@ -82,6 +82,8 @@ export async function purgeProfile(rawId: string, opts: PurgeOptions = {}): Prom
     // The profile's AI chats (device-only data) go with it: this is the explicit delete. Not awaited either.
     void deleteChatsDb(n.aiChatsDb);
     void deleteDreamDb(n.aiDreamDb);
+    // Installed plugins (code, grants, data) belong to the profile too.
+    void deleteDreamDb(n.pluginsDb);
     const ls = optionalGlobal.localStorage;
     if (!ls) throw new Error("No local storage");
     const keys: string[] = [];

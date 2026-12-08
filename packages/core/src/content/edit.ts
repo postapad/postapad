@@ -271,9 +271,25 @@ function bracketTexts(body: string): string[] {
  * `[to]` already in the note is fine (the two labels merge).
  */
 export function renameLabel(body: string, from: string, to: string): LabelRename {
+  return renameLabelIn(body, from, to, 0, body.length);
+}
+
+/**
+ * `renameLabel` restricted to the labels that start in `[rangeFrom, rangeTo)` of `body` (for example one
+ * line): labels outside the range keep their name, and the read-back check expects exactly that.
+ */
+export function renameLabelIn(
+  body: string,
+  from: string,
+  to: string,
+  rangeFrom: number,
+  rangeTo: number,
+): LabelRename {
   const nfc = (s: string) => s.normalize("NFC");
+  const inRange = (at: number): boolean => at >= rangeFrom && at < rangeTo;
   const same = nfc(from) === nfc(to);
-  const matches = same || !writableName(to) ? [] : findLabelMatches(body, [from]);
+  const matches =
+    same || !writableName(to) ? [] : findLabelMatches(body, [from]).filter((m) => inRange(m.from));
   if (matches.length === 0) return { text: body, count: 0 };
   const parts: string[] = [];
   let at = 0;
@@ -289,7 +305,8 @@ export function renameLabel(body: string, from: string, to: string): LabelRename
     after.length === before.length &&
     after.every((a, i) => {
       const b = before[i]!;
-      const name = nfc(b.name) === nfc(from) ? nfc(to) : nfc(b.name);
+      const renamed = nfc(b.name) === nfc(from) && inRange(b.from);
+      const name = renamed ? nfc(to) : nfc(b.name);
       return a.resolved === b.resolved && nfc(a.name) === name;
     });
   return ok ? { text: next, count: matches.length } : { text: body, count: 0 };

@@ -1,0 +1,513 @@
+{
+  "about": "Session wire format (docs/SESSION.md): L2 frames and the L1 envelope. Bytes are lower-case hex; 'zeros: n' appends n zero bytes to the hex and, for a good data frame, to its payload. Every good frame decodes to 'frame' and 'frame' encodes to exactly these bytes; every bad frame fails to decode with 'error'; every badEncode frame fails to encode with 'error'.",
+  "version": 1,
+  "constants": {
+    "LINK_FRAME_MAX": 16384,
+    "CRYPTO_FRAME_OVERHEAD": 24,
+    "SESSION_FRAME_MAX": 16359,
+    "CHANNEL_NAME_MAX": 32,
+    "MESSAGE_ID_MAX": 64,
+    "DATA_HEADER_MAX": 103,
+    "MESSAGE_MAX": 16256,
+    "SESSION_ID_LEN": 16,
+    "ACK_MAP_BITS": 64,
+    "SEQ_MAX": 4294967294
+  },
+  "good": [
+    {
+      "name": "ping",
+      "frame": {
+        "t": "ping"
+      },
+      "hex": "05"
+    },
+    {
+      "name": "pong",
+      "frame": {
+        "t": "pong"
+      },
+      "hex": "06"
+    },
+    {
+      "name": "close-normal",
+      "frame": {
+        "t": "close",
+        "code": 0
+      },
+      "hex": "0400"
+    },
+    {
+      "name": "close-restarted",
+      "frame": {
+        "t": "close",
+        "code": 2
+      },
+      "hex": "0402"
+    },
+    {
+      "name": "hello-first",
+      "frame": {
+        "t": "hello",
+        "v": 1,
+        "seen": false,
+        "sid": "000102030405060708090a0b0c0d0e0f",
+        "acks": []
+      },
+      "hex": "010100000102030405060708090a0b0c0d0e0f00"
+    },
+    {
+      "name": "hello-seen-with-acks",
+      "frame": {
+        "t": "hello",
+        "v": 1,
+        "seen": true,
+        "sid": "000102030405060708090a0b0c0d0e0f",
+        "acks": [
+          {
+            "channel": "transfer",
+            "next": 3,
+            "have": [
+              4,
+              5,
+              67
+            ]
+          }
+        ]
+      },
+      "hex": "010101000102030405060708090a0b0c0d0e0f01087472616e73666572000000038000000000000003"
+    },
+    {
+      "name": "hello-other-version",
+      "frame": {
+        "t": "hello",
+        "v": 2,
+        "seen": false,
+        "sid": "000102030405060708090a0b0c0d0e0f",
+        "acks": []
+      },
+      "hex": "010200000102030405060708090a0b0c0d0e0f00"
+    },
+    {
+      "name": "data-auto-id",
+      "frame": {
+        "t": "data",
+        "channel": "transfer",
+        "seq": 0,
+        "id": "",
+        "payload": "68656c6c6f"
+      },
+      "hex": "02087472616e73666572000000000068656c6c6f"
+    },
+    {
+      "name": "data-id-empty-payload",
+      "frame": {
+        "t": "data",
+        "channel": "rtc",
+        "seq": 258,
+        "id": "c:1",
+        "payload": ""
+      },
+      "hex": "02037274630000010203633a31"
+    },
+    {
+      "name": "data-highest-seq",
+      "frame": {
+        "t": "data",
+        "channel": "rtc",
+        "seq": 4294967295,
+        "id": "",
+        "payload": "ff"
+      },
+      "hex": "0203727463ffffffff00ff"
+    },
+    {
+      "name": "data-largest",
+      "frame": {
+        "t": "data",
+        "channel": "a",
+        "seq": 0,
+        "id": "",
+        "payload": ""
+      },
+      "zeros": 16351,
+      "hex": "0201610000000000"
+    },
+    {
+      "name": "ack-one",
+      "frame": {
+        "t": "ack",
+        "acks": [
+          {
+            "channel": "transfer",
+            "next": 1,
+            "have": []
+          }
+        ]
+      },
+      "hex": "0301087472616e73666572000000010000000000000000"
+    },
+    {
+      "name": "ack-two-channels",
+      "frame": {
+        "t": "ack",
+        "acks": [
+          {
+            "channel": "transfer",
+            "next": 0,
+            "have": []
+          },
+          {
+            "channel": "rtc",
+            "next": 7,
+            "have": [
+              9,
+              40
+            ]
+          }
+        ]
+      },
+      "hex": "0302087472616e7366657200000000000000000000000003727463000000070000000100000002"
+    },
+    {
+      "name": "ack-top-seq",
+      "frame": {
+        "t": "ack",
+        "acks": [
+          {
+            "channel": "transfer",
+            "next": 4294967294,
+            "have": [
+              4294967295
+            ]
+          }
+        ]
+      },
+      "hex": "0301087472616e73666572fffffffe0000000000000001"
+    }
+  ],
+  "bad": [
+    {
+      "name": "empty",
+      "hex": "",
+      "error": "bad-frame"
+    },
+    {
+      "name": "type-zero",
+      "hex": "00",
+      "error": "unknown-type"
+    },
+    {
+      "name": "type-unknown",
+      "hex": "07",
+      "error": "unknown-type"
+    },
+    {
+      "name": "ping-trailing",
+      "hex": "0500",
+      "error": "bad-frame"
+    },
+    {
+      "name": "close-truncated",
+      "hex": "04",
+      "error": "bad-frame"
+    },
+    {
+      "name": "close-trailing",
+      "hex": "040000",
+      "error": "bad-frame"
+    },
+    {
+      "name": "hello-truncated",
+      "hex": "0101",
+      "error": "bad-frame"
+    },
+    {
+      "name": "hello-reserved-flag",
+      "hex": "010102000102030405060708090a0b0c0d0e0f00",
+      "error": "bad-frame"
+    },
+    {
+      "name": "hello-short-sid",
+      "hex": "0101000001020304",
+      "error": "bad-frame"
+    },
+    {
+      "name": "hello-trailing",
+      "hex": "010100000102030405060708090a0b0c0d0e0f0000",
+      "error": "bad-frame"
+    },
+    {
+      "name": "hello-ack-empty-channel",
+      "hex": "010100000102030405060708090a0b0c0d0e0f0100",
+      "error": "bad-channel"
+    },
+    {
+      "name": "ack-empty",
+      "hex": "0300",
+      "error": "bad-ack"
+    },
+    {
+      "name": "ack-truncated-map",
+      "hex": "0301087472616e73666572000000010000",
+      "error": "bad-frame"
+    },
+    {
+      "name": "ack-duplicate-channel",
+      "hex": "0302087472616e73666572000000000000000000000000087472616e73666572000000000000000000000000",
+      "error": "bad-ack"
+    },
+    {
+      "name": "ack-seq-overflow",
+      "hex": "0301087472616e73666572ffffffff0000000000000001",
+      "error": "bad-ack"
+    },
+    {
+      "name": "ack-seq-overflow-later-bit",
+      "hex": "0301087472616e73666572fffffffe0000000000000002",
+      "error": "bad-ack"
+    },
+    {
+      "name": "data-channel-empty",
+      "hex": "0200",
+      "error": "bad-channel"
+    },
+    {
+      "name": "data-channel-too-long",
+      "hex": "0221",
+      "error": "bad-channel"
+    },
+    {
+      "name": "data-channel-upper-case",
+      "hex": "0201410000000000",
+      "error": "bad-channel"
+    },
+    {
+      "name": "data-channel-digit-first",
+      "hex": "0201310000000000",
+      "error": "bad-channel"
+    },
+    {
+      "name": "data-channel-truncated",
+      "hex": "02087472",
+      "error": "bad-frame"
+    },
+    {
+      "name": "data-seq-truncated",
+      "hex": "02037274630000",
+      "error": "bad-frame"
+    },
+    {
+      "name": "data-id-length-missing",
+      "hex": "020372746300000000",
+      "error": "bad-frame"
+    },
+    {
+      "name": "data-id-too-long",
+      "hex": "02037274630000000041",
+      "error": "bad-id"
+    },
+    {
+      "name": "data-id-space",
+      "hex": "02037274630000000003612062",
+      "error": "bad-id"
+    },
+    {
+      "name": "data-id-hash",
+      "hex": "020372746300000000022331",
+      "error": "bad-id"
+    },
+    {
+      "name": "data-id-not-ascii",
+      "hex": "02037274630000000001c3",
+      "error": "bad-id"
+    },
+    {
+      "name": "data-id-truncated",
+      "hex": "020372746300000000036162",
+      "error": "bad-frame"
+    },
+    {
+      "name": "too-large",
+      "hex": "05",
+      "zeros": 16359,
+      "error": "too-large"
+    }
+  ],
+  "badEncode": [
+    {
+      "name": "data-id-hash",
+      "frame": {
+        "t": "data",
+        "channel": "rtc",
+        "seq": 0,
+        "id": "#1",
+        "payload": ""
+      },
+      "error": "bad-id"
+    },
+    {
+      "name": "data-channel-upper-case",
+      "frame": {
+        "t": "data",
+        "channel": "Bad",
+        "seq": 0,
+        "id": "",
+        "payload": ""
+      },
+      "error": "bad-channel"
+    },
+    {
+      "name": "data-too-large",
+      "frame": {
+        "t": "data",
+        "channel": "a",
+        "seq": 0,
+        "id": "",
+        "payload": ""
+      },
+      "zeros": 16352,
+      "error": "too-large"
+    },
+    {
+      "name": "ack-empty",
+      "frame": {
+        "t": "ack",
+        "acks": []
+      },
+      "error": "bad-ack"
+    },
+    {
+      "name": "ack-have-not-ascending",
+      "frame": {
+        "t": "ack",
+        "acks": [
+          {
+            "channel": "rtc",
+            "next": 0,
+            "have": [
+              5,
+              4
+            ]
+          }
+        ]
+      },
+      "error": "bad-ack"
+    },
+    {
+      "name": "ack-have-not-above-next",
+      "frame": {
+        "t": "ack",
+        "acks": [
+          {
+            "channel": "rtc",
+            "next": 3,
+            "have": [
+              3
+            ]
+          }
+        ]
+      },
+      "error": "bad-ack"
+    },
+    {
+      "name": "ack-have-beyond-map",
+      "frame": {
+        "t": "ack",
+        "acks": [
+          {
+            "channel": "rtc",
+            "next": 0,
+            "have": [
+              65
+            ]
+          }
+        ]
+      },
+      "error": "bad-ack"
+    },
+    {
+      "name": "ack-duplicate-channel",
+      "frame": {
+        "t": "ack",
+        "acks": [
+          {
+            "channel": "rtc",
+            "next": 0,
+            "have": []
+          },
+          {
+            "channel": "rtc",
+            "next": 1,
+            "have": []
+          }
+        ]
+      },
+      "error": "bad-ack"
+    },
+    {
+      "name": "hello-short-sid",
+      "frame": {
+        "t": "hello",
+        "v": 1,
+        "seen": false,
+        "sid": "00010203",
+        "acks": []
+      },
+      "error": "bad-frame"
+    }
+  ],
+  "envelopes": [
+    {
+      "name": "handshake",
+      "hex": "0101aabb",
+      "envelope": {
+        "kind": "handshake",
+        "step": 1,
+        "message": "aabb"
+      }
+    },
+    {
+      "name": "handshake-empty-message",
+      "hex": "0100",
+      "envelope": {
+        "kind": "handshake",
+        "step": 0,
+        "message": ""
+      }
+    },
+    {
+      "name": "frame",
+      "hex": "02000000000000000700",
+      "envelope": {
+        "kind": "frame",
+        "frame": "000000000000000700"
+      }
+    },
+    {
+      "name": "empty",
+      "hex": "",
+      "envelope": null
+    },
+    {
+      "name": "handshake-no-step",
+      "hex": "01",
+      "envelope": null
+    },
+    {
+      "name": "frame-empty",
+      "hex": "02",
+      "envelope": null
+    },
+    {
+      "name": "unknown-type",
+      "hex": "03ff",
+      "envelope": null
+    },
+    {
+      "name": "too-large",
+      "hex": "02",
+      "zeros": 16384,
+      "envelope": null
+    }
+  ]
+}

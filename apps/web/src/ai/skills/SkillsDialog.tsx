@@ -53,7 +53,9 @@ const sourceText = (e: SkillEntry): string =>
     ? t("ai.skills.builtin", "Built-in")
     : e.source === "override"
       ? t("ai.skills.edited", "Edited")
-      : t("ai.skills.yours", "Yours");
+      : e.source === "plugin"
+        ? t("ai.skills.fromPlugin", "Plugin: {name}", { name: e.plugin?.name ?? "" })
+        : t("ai.skills.yours", "Yours");
 
 /** Mounted (and loading skills) only while AI is available. */
 export function SkillsDialog() {
@@ -131,6 +133,7 @@ function SkillsDialogBody() {
 
   const builtin = current?.builtin ?? null;
   const dirty = isNew ? draft.name.trim() !== "" : !!current && !sameSkill(current.skill, draft);
+  const fromPlugin = current?.source === "plugin";
   const editableKinds = isNew || current?.source === "user";
 
   const run = async (fn: () => Promise<void>): Promise<void> => {
@@ -164,6 +167,13 @@ function SkillsDialogBody() {
   const resetField = (field: SkillField): void => {
     if (builtin) setDraft({ ...draft, [field]: builtin[field] });
   };
+
+  const copyToMine = (): Promise<void> =>
+    run(async () => {
+      const id = await reg.copyPluginSkill(selected);
+      const copy = reg.getSkill(id);
+      if (copy) select(copy);
+    });
 
   const resetSkill = (): Promise<void> =>
     run(async () => {
@@ -287,6 +297,7 @@ function SkillsDialogBody() {
                   <input
                     type="text"
                     data-testid="skill-name"
+                    readOnly={fromPlugin}
                     value={v}
                     maxLength={SKILL_LIMITS.name}
                     onInput={(ev) => set((ev.target as HTMLInputElement).value)}
@@ -296,6 +307,7 @@ function SkillsDialogBody() {
                   <input
                     type="text"
                     data-testid="skill-description"
+                    readOnly={fromPlugin}
                     value={v}
                     maxLength={SKILL_LIMITS.description}
                     onInput={(ev) => set((ev.target as HTMLInputElement).value)}
@@ -304,6 +316,7 @@ function SkillsDialogBody() {
                 {field("prompt", t("ai.skills.fieldPrompt", "Instructions"), (v, set) => (
                   <textarea
                     data-testid="skill-prompt"
+                    readOnly={fromPlugin}
                     value={v}
                     onInput={(ev) => set((ev.target as HTMLTextAreaElement).value)}
                   />
@@ -348,7 +361,7 @@ function SkillsDialogBody() {
                     ))}
                   </select>
                 </div>
-                {aiSettings().web.enabled && (
+                {!fromPlugin && aiSettings().web.enabled && (
                   <label class="skills-field skills-web">
                     <input
                       type="checkbox"
@@ -364,16 +377,27 @@ function SkillsDialogBody() {
                     {t("ai.skills.web", "May search the web when it runs")}
                   </label>
                 )}
-                <ChainEditor
-                  draft={draft}
-                  entries={entries}
-                  setDraft={setDraft}
-                  dirty={dirty}
-                  onRun={() => {
-                    setSkillsDialogOpen(false);
-                    void runChainSkill(draft.id);
-                  }}
-                />
+                {fromPlugin && (
+                  <p class="dialog-note" data-testid="skill-plugin-note">
+                    {t(
+                      "ai.skills.pluginNote",
+                      "This skill comes from the plugin {name} and cannot be edited here. Copy it to your skills to change it. It only supplies instructions; it never runs code.",
+                      { name: current.plugin?.name ?? "" },
+                    )}
+                  </p>
+                )}
+                {!fromPlugin && (
+                  <ChainEditor
+                    draft={draft}
+                    entries={entries}
+                    setDraft={setDraft}
+                    dirty={dirty}
+                    onRun={() => {
+                      setSkillsDialogOpen(false);
+                      void runChainSkill(draft.id);
+                    }}
+                  />
+                )}
               </>
             )}
             {reg.invalidFiles().length > 0 && (
@@ -392,7 +416,29 @@ function SkillsDialogBody() {
             </p>
           </div>
           <div class="dialog-actions">
-            {current && current.source !== "builtin" && (
+            {fromPlugin && (
+              <>
+                <button
+                  type="button"
+                  data-testid="skill-run"
+                  onClick={() => {
+                    setSkillsDialogOpen(false);
+                    void runChainSkill(selected);
+                  }}
+                >
+                  {t("ai.skills.run", "Run on the selection or note")}
+                </button>
+                <button
+                  type="button"
+                  class="primary"
+                  data-testid="skill-copy"
+                  onClick={() => void copyToMine()}
+                >
+                  {t("ai.skills.copy", "Copy to my skills")}
+                </button>
+              </>
+            )}
+            {current && current.source !== "builtin" && !fromPlugin && (
               <button type="button" data-testid="skill-reset" onClick={() => void resetSkill()}>
                 {current.source === "override"
                   ? t("ai.skills.reset", "Reset to built-in")
@@ -403,7 +449,8 @@ function SkillsDialogBody() {
               type="button"
               class="primary"
               data-testid="skill-save"
-              disabled={!dirty}
+              disabled={!dirty || fromPlugin}
+              hidden={fromPlugin}
               onClick={() => void save()}
             >
               {t("ai.skills.save", "Save")}

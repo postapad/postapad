@@ -1,0 +1,131 @@
+{
+  "id": "vault-mismatch-and-anchors",
+  "purpose": "A changed revision, an edited note, and receipts routed to their ledgers: one matches, one is not reached, one names a ledger the vault does not have (a problem), one is unreadable.",
+  "spec": "6.6",
+  "ledgers": [
+    {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+      "ledger": "01JFQ0A1B2C3D4E5F6G7H8J9KM.ledger",
+      "lineHashes": [
+        "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+        "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+        "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+        "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+      ]
+    },
+    {
+      "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+      "ledger": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN.ledger",
+      "lineHashes": [
+        "edcb1f2ad602bf931be0c341af3950aaaa83aac9e24e58805cab0f80edad4555",
+        "df930552c80d6c38608ec64db6ceb43f56b313e7ea47c3c72473772f3cdf82db",
+        "24652882ab4657f36e7441d2c57673f20b21854f6426355cf209ff3d1ddc971c",
+        "d6d6f2cf6c260199d95a5b9f5906c9c5a06a2a2f0241a9816442acf33fb9134d",
+        "06d65eee88e21e66433f445b6f5a1ed7f1056e811eed0bdf117fe385ec41022b",
+        "fdd7d68b5191787c03772cdc0959ac9fa7a2f64367c8c8c4fe5ec87e6fee562d"
+      ]
+    }
+  ],
+  "revisions": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "2",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "1",
+      "text": "Changed later.\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "2",
+      "text": "Meeting notes, second version.\n"
+    }
+  ],
+  "notes": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n- [ ] typed later\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "text": "Meeting notes, second version.\n"
+    }
+  ],
+  "anchors": [
+    "postapad-ledger 01JFQ0Z9Y8X7W6V5T4S3R2Q1PN 3 d6d6f2cf6c260199d95a5b9f5906c9c5a06a2a2f0241a9816442acf33fb9134d 2026-01-01T00:03:00.000Z",
+    "postapad-ledger 01JFQ0A1B2C3D4E5F6G7H8J9KM 9 76d81a541040e19896e42b23b17ad06d79be7d21411463b3f78cb621fa3a7754 2026-01-01T00:09:00.000Z",
+    "postapad-ledger 01JFQ0M3N4P5Q6R7S8T9V0W1XY 1 1cce0f2f6cc20bd90748ca41d5175d63e34e113d0ea5ce5c48713f14cd22f5aa 2026-01-01T00:01:00.000Z",
+    "not a receipt"
+  ],
+  "report": {
+    "ok": false,
+    "ledgers": [
+      {
+        "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+        "report": {
+          "ok": false,
+          "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+          "lines": 4,
+          "verified": 4,
+          "chain": "intact",
+          "head": {
+            "seq": 3,
+            "entryHash": "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+          },
+          "brokenAt": null,
+          "problems": [
+            {
+              "code": "anchor-not-reached",
+              "anchor": 1,
+              "seq": 9
+            }
+          ],
+          "info": []
+        }
+      },
+      {
+        "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+        "report": {
+          "ok": true,
+          "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+          "lines": 6,
+          "verified": 6,
+          "chain": "intact",
+          "head": {
+            "seq": 5,
+            "entryHash": "fdd7d68b5191787c03772cdc0959ac9fa7a2f64367c8c8c4fe5ec87e6fee562d"
+          },
+          "brokenAt": null,
+          "problems": [],
+          "info": []
+        }
+      }
+    ],
+    "broken": [],
+    "problems": [
+      {
+        "code": "content-mismatch",
+        "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+        "revId": "1",
+        "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+        "seq": 2
+      },
+      {
+        "code": "anchor-ledger-missing",
+        "anchor": 2
+      }
+    ],
+    "info": [
+      {
+        "code": "unsnapshotted-edits",
+        "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA"
+      },
+      {
+        "code": "anchor-unreadable",
+        "anchor": 3
+      }
+    ]
+  }
+}

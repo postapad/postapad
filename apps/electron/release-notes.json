@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-08",
+    "en": "In Settings > Remote access, the desktop app can now open the vault you have open to your other devices. Invite a device with a one-time code, edit the same notes from both sides while the app runs, and see, change or remove who has access at any time. It is off until you turn it on, and at first only this computer can connect; to reach it from elsewhere, use Tailscale, another network that Postapad asks you about first, or the relay of your paired devices. A device that is only paired, not invited, can't open anything. The desktop app can also use a sharing relay you set up and your camera to scan a pairing QR code: the camera is asked for only while you scan, never records, and the microphone is never used. Start it with --safe-mode to keep every plugin off until you choose Restart normally.",
+    "ko": "이제 데스크톱 앱에서 열어 둔 보관함을 설정 > 원격 접속을 통해 다른 기기에서도 쓸 수 있어요. 일회용 코드로 기기를 초대하면 앱이 켜져 있는 동안 양쪽에서 같은 노트를 편집할 수 있고, 누가 접근할 수 있는지 언제든 확인하고 권한을 바꾸거나 해제할 수 있어요. 기본으로 꺼져 있고, 처음에는 이 컴퓨터에서만 연결돼요. 다른 곳에서 연결하려면 Tailscale이나, Postapad가 먼저 연결 여부를 확인하는 다른 네트워크, 또는 페어링한 기기의 릴레이를 쓰면 돼요. 페어링만 하고 초대하지 않은 기기는 아무것도 열 수 없어요. 직접 설정한 공유 릴레이에도 연결할 수 있고, 페어링 QR 코드를 스캔할 때 카메라를 쓸 수 있어요. 카메라 권한은 스캔할 때만 요청하고 녹화하지 않아요. 마이크는 전혀 쓰지 않아요. --safe-mode로 시작하면 '정상적으로 다시 시작'을 누를 때까지 플러그인이 모두 꺼져 있어요."
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-08",
     "en": "Edited AI skills are now stored in your vault folder as .postapad/skills/<id>.md files. Keep window on top now takes effect reliably instead of sometimes doing nothing on Windows. AI requests in the desktop app are now more strictly limited to the servers you set up, even across reloads and pop-up windows.",

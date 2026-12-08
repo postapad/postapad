@@ -1,0 +1,37 @@
+{
+  "id": "truncated-tail-anchored",
+  "purpose": "The last two lines were cut off; a receipt names seq 5.",
+  "spec": "6.4",
+  "ledger": "truncated-tail-anchored.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "anchors": [
+    "postapad-ledger 01JFQ0A1B2C3D4E5F6G7H8J9KM 2 fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6 2026-01-01T00:02:00.000Z",
+    "postapad-ledger 01JFQ0A1B2C3D4E5F6G7H8J9KM 5 ef8321c48345027a8c261a940e68879166b07d21d454ef903b91d0481511eaed 2026-01-01T00:05:00.000Z"
+  ],
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 4,
+    "verified": 4,
+    "chain": "intact",
+    "head": {
+      "seq": 3,
+      "entryHash": "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+    },
+    "brokenAt": null,
+    "problems": [
+      {
+        "code": "anchor-not-reached",
+        "anchor": 1,
+        "seq": 5
+      }
+    ],
+    "info": []
+  }
+}

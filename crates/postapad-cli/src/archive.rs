@@ -58,27 +58,7 @@ fn le32(b: &[u8], at: usize) -> Result<u32, String> {
         .ok_or_else(|| "truncated ZIP archive".to_string())
 }
 
-/// CRC-32 (IEEE) of `data`.
-#[must_use]
-pub fn crc32(data: &[u8]) -> u32 {
-    let mut table = [0u32; 256];
-    for (n, slot) in table.iter_mut().enumerate() {
-        let mut c = n as u32;
-        for _ in 0..8 {
-            c = if c & 1 == 1 {
-                0xedb8_8320 ^ (c >> 1)
-            } else {
-                c >> 1
-            };
-        }
-        *slot = c;
-    }
-    let mut c = 0xffff_ffffu32;
-    for &b in data {
-        c = table[((c ^ u32::from(b)) & 0xff) as usize] ^ (c >> 8);
-    }
-    c ^ 0xffff_ffff
-}
+pub use postapad_core::share::crc32;
 
 impl Archive {
     /// Opens a folder or a `.zip` file.

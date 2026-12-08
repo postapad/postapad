@@ -1,0 +1,27 @@
+{
+  "id": "limit-truncated-tail",
+  "purpose": "Limit: the tail was cut off, with no receipt and no revisions to compare, so nothing can show it.",
+  "spec": "1, 6.4",
+  "ledger": "limit-truncated-tail.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+  ],
+  "report": {
+    "ok": true,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 4,
+    "verified": 4,
+    "chain": "intact",
+    "head": {
+      "seq": 3,
+      "entryHash": "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+    },
+    "brokenAt": null,
+    "problems": [],
+    "info": []
+  }
+}

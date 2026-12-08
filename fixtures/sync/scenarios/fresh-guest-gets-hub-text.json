@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "fresh-guest-gets-hub-text",
+  "description": "A guest starts from an empty doc and gets the hub's exact text and lineage.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n가\r\n😀\rlast",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "expect",
+      "replica": "a",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n가\r\n😀\rlast"
+    },
+    {
+      "op": "expectLineage",
+      "replica": "a",
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    }
+  ]
+}

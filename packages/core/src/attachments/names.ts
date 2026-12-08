@@ -54,14 +54,42 @@ export function attachmentNameFor(fileName: string): string {
  * name in `existing` after NFC and case folding (the file-name collision rule, FORMAT.md §5.3).
  */
 export function uniqueAttachmentName(name: string, existing: Iterable<string>): string {
-  const taken = new Set<string>();
-  for (const e of existing) taken.add(collisionKey(e));
-  // A bare ULID would read back as a note embed (FORMAT.md §6.5), so it counts as taken.
-  if (!taken.has(collisionKey(name)) && !isUlid(name.trim().toUpperCase())) return name;
-  const { stem, ext } = splitExtension(name);
-  for (let n = 2; ; n++) {
-    const candidate = stem + collisionSuffix(n) + ext;
-    if (!taken.has(collisionKey(candidate))) return candidate;
+  const names = new AttachmentNames();
+  for (const e of existing) names.add(e);
+  return names.unique(name);
+}
+
+/**
+ * A growing set of attachment names that hands out unique ones without rescanning (an import with thousands of files
+ * calls `unique` once per file). `unique` gives the same name `uniqueAttachmentName` would give for the names added so far.
+ */
+export class AttachmentNames {
+  private readonly taken = new Set<string>();
+  private readonly next = new Map<string, number>();
+
+  add(name: string): void {
+    this.taken.add(collisionKey(name));
+  }
+
+  /** A name that differs from every name added so far, which it then adds. */
+  unique(name: string): string {
+    // A bare ULID would read back as a note embed (FORMAT.md §6.5), so it counts as taken.
+    let result = name;
+    if (this.taken.has(collisionKey(name)) || isUlid(name.trim().toUpperCase())) {
+      const { stem, ext } = splitExtension(name);
+      // Every suffix below the remembered one is already taken (the set only grows).
+      let n = this.next.get(name) ?? 2;
+      for (; ; n++) {
+        const candidate = stem + collisionSuffix(n) + ext;
+        if (!this.taken.has(collisionKey(candidate))) {
+          result = candidate;
+          break;
+        }
+      }
+      this.next.set(name, n);
+    }
+    this.add(result);
+    return result;
   }
 }
 

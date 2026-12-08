@@ -277,6 +277,32 @@ pub struct Accept {
     pub max: u32,
 }
 
+/// `ledgerEnable`: continue this device's ledger, or start a new one when `ledgerId` is missing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LedgerEnableParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledger_id: Option<String>,
+}
+
+/// `readLedger`: a ledger of the vault by id, or this session's ledger when `ledgerId` is missing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReadLedgerParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledger_id: Option<String>,
+}
+
+/// `ledgerVerify`: receipt lines the user gave, and an optional note scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LedgerVerifyParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchors: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note_ids: Option<Vec<String>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HelloParams {
@@ -375,6 +401,12 @@ methods! {
     ListForeign(Empty) = "listForeign",
     ReadForeign(PathParams) = "readForeign",
     AdoptForeign(AdoptParams) = "adoptForeign",
+    LedgerStatus(Empty) = "ledgerStatus",
+    LedgerEnable(LedgerEnableParams) = "ledgerEnable",
+    LedgerDisable(Empty) = "ledgerDisable",
+    LedgerBackfill(Empty) = "ledgerBackfill",
+    LedgerVerify(LedgerVerifyParams) = "ledgerVerify",
+    ReadLedger(ReadLedgerParams) = "readLedger",
     Hello(HelloParams) = "$hello",
     Open(ConnParams) = "$open",
     Close(ConnParams) = "$close",
@@ -382,6 +414,7 @@ methods! {
     Ping(Empty) = "$ping",
     Locate(IdParams) = "$locate",
     Resolve(PathParams) = "$resolve",
+    Serve(Value) = "$serve",
 }
 
 impl Params {
@@ -389,10 +422,15 @@ impl Params {
         let ok = match self {
             Self::ReadMany(p) => p.ids.len() <= limits.max_read_many,
             Self::CreateMany(p) => p.items.len() <= limits.max_batch_items,
+            Self::LedgerVerify(p) => [&p.anchors, &p.note_ids]
+                .into_iter()
+                .all(|l| l.as_ref().is_none_or(|l| l.len() <= limits.max_read_many)),
             Self::Open(p) | Self::Close(p) => (1..=MAX_CONN).contains(&p.conn),
             Self::Cancel(p) => p.conn <= MAX_CONN && (1..=MAX_ID).contains(&p.id),
             Self::SaveRevision(p) => authors_ok(p.authors.as_ref()),
             Self::RestoreRevision(p) => authors_ok(p.authors.as_ref()),
+            // The embedding program checks the fields of `$serve`; here only the shape and `op`.
+            Self::Serve(p) => p.is_object() && p["op"].is_string(),
             _ => true,
         };
         if ok {
@@ -534,6 +572,16 @@ mod tests {
                 .is_cancellable()
         );
         assert!(parse("$ping", json!({})).unwrap().is_host_method());
+        assert!(
+            parse("$serve", json!({"op": "status"}))
+                .unwrap()
+                .is_host_method()
+        );
+        assert_eq!(
+            parse("$serve", json!("status")).unwrap_err().code,
+            "bad-params"
+        );
+        assert_eq!(parse("$serve", json!({})).unwrap_err().code, "bad-params");
     }
 
     #[test]

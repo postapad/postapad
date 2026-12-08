@@ -17,7 +17,15 @@ import {
   type DesktopBoot,
   type DesktopInfo,
   type DesktopOs,
+  type DesktopPluginDownload,
+  type RemoteAccessConfig,
+  type RemoteAccessState,
+  type RemoteAdminMethod,
+  type RemoteAdminReply,
+  type RemotePeerCall,
   type SaveFileResult,
+  checkRemotePeerCall,
+  isRemoteAccessConfig,
   type WebLayerState,
 } from "@postapad/core";
 import type { BackendBoundary } from "./boundary";
@@ -26,10 +34,12 @@ import { validateSyncStateCall, type GitSyncStateService } from "./github/state-
 import { validateConnectRequest, validateRequestCall } from "./github/ops";
 import type { Logger } from "./log";
 import type { PageDialogs } from "./page-dialogs";
+import { frameKeyOf, validateNetOrigins, type PluginNet } from "./plugins";
 import { registerAiIpc, type AgyService } from "./ai/ipc";
 import type { AiFetch } from "./ai/proxy";
 import type { KeyRegistry } from "./ai/keys";
 import { registerWindowIpc } from "./window-ipc";
+import { checkAdminCall } from "./sidecar/remote-access";
 import type { Updater } from "./update/checker";
 import { TOKEN_RE } from "./web-layer/coordinator";
 import { isReleaseId } from "./web-layer/manifest";
@@ -72,6 +82,19 @@ export interface IpcDeps {
   filesReady(windowId: number): void;
   /** Main's messages as in-app modals: pages announce they listen and send the answers. */
   dialogs: Pick<PageDialogs, "ready" | "answer">;
+  /** Plugin support: the main window's network grants and package downloads (asks the user first). */
+  plugins: {
+    net: PluginNet;
+    download(windowId: number, url: unknown): Promise<DesktopPluginDownload>;
+  };
+  /** The open vault's embedded server (`sidecar/remote-access.ts`). */
+  remoteAccess: {
+    state(): Promise<RemoteAccessState>;
+    start(config: RemoteAccessConfig): Promise<RemoteAccessState>;
+    stop(): Promise<RemoteAccessState>;
+    admin(method: RemoteAdminMethod, params: Record<string, unknown>): Promise<RemoteAdminReply>;
+    peer(call: RemotePeerCall): Promise<RemoteAdminReply>;
+  };
 }
 
 /** What the web-layer channels reach in main (the updater, the reload coordinator and the boot watchdog). */
@@ -92,6 +115,8 @@ const SAVE_FILTERS: Record<string, { name: string; extensions: string[] }> = {
   pdf: { name: "PDF", extensions: ["pdf"] },
   json: { name: "JSON", extensions: ["json"] },
   tex: { name: "LaTeX", extensions: ["tex"] },
+  // A bundle is named `x.zip.age`; the filter matches the last extension, so the double extension is kept as typed.
+  age: { name: "Encrypted share bundle", extensions: ["age"] },
 };
 
 export function registerIpc(deps: IpcDeps): void {
@@ -139,7 +164,11 @@ export function registerIpc(deps: IpcDeps): void {
     const ok = trusted(e, CHANNELS.boot, true) && args.length === 0;
     // The preload sends this once per document, before any page script: it marks the page load for the AI origin
     // declaration (in the page's own ordered message stream, unlike the navigation events). Top frame only.
-    if (e.senderFrame !== null && e.senderFrame === e.sender.mainFrame) ai.pageStarted(e, ok);
+    if (e.senderFrame !== null && e.senderFrame === e.sender.mainFrame) {
+      ai.pageStarted(e, ok);
+      // Likewise for the plugin network declaration: a refused boot leaves nothing to declare into.
+      deps.plugins.net.pageStarted(e.sender.id, ok ? frameKeyOf(e.senderFrame) : null);
+    }
     const reply: DesktopBoot | null = ok ? { shellApi: SHELL_API, os: currentOs() } : null;
     e.returnValue = reply;
   });
@@ -311,6 +340,80 @@ export function registerIpc(deps: IpcDeps): void {
     return v === null
       ? reject(CHANNELS.githubSyncState, "sync-state-call")
       : deps.syncState.call(v.op, v.arg);
+  });
+
+  // Plugins: only the main window runs plugins, so only its page declares network grants and downloads packages.
+  const isMainWindow = (id: number): boolean => deps.openerOf(id) === null;
+  handle(CHANNELS.pluginsDeclareNet, (e, ...a) => {
+    const origins = validateNetOrigins(oneArg(CHANNELS.pluginsDeclareNet, a));
+    if (origins === null) return reject(CHANNELS.pluginsDeclareNet, "origins");
+    const res = deps.plugins.net.declare(
+      e.sender.id,
+      frameKeyOf(e.senderFrame),
+      isMainWindow(e.sender.id),
+      origins,
+    );
+    if (res === "ok") return;
+    if (res === "invalid") return reject(CHANNELS.pluginsDeclareNet, "origins");
+    // Not malformed: a second declaration, a page that has not booted, or another window. Nothing changes.
+    log.error("plugins-declare-refused", { rule: res });
+    throw new Error(res);
+  });
+  const downloading = new Set<number>();
+  handle(CHANNELS.pluginsDownload, async (e, ...a): Promise<DesktopPluginDownload> => {
+    const url = oneArg(CHANNELS.pluginsDownload, a);
+    if (typeof url !== "string") return reject(CHANNELS.pluginsDownload, "url");
+    const id = e.sender.id;
+    if (!isMainWindow(id)) {
+      log.error("plugins-download-refused", { rule: "not-main-window" });
+      throw new Error("not-main-window");
+    }
+    if (downloading.has(id)) return { ok: false, error: "busy" };
+    downloading.add(id);
+    try {
+      const res = await deps.plugins.download(id, url);
+      log.info("plugin-download", res.ok ? { bytes: res.bytes.byteLength } : { error: res.error });
+      return res;
+    } finally {
+      downloading.delete(id);
+    }
+  });
+
+  // Remote access: only the main window's page turns the embedded server on or off and manages who may join. The page
+  // names a bind choice and a port; main picks the address and asks before listening beyond this computer.
+  const mainOnly = (channel: string, id: number): void => {
+    if (!isMainWindow(id)) {
+      log.error("remote-access-refused", { channel, rule: "not-main-window" });
+      throw new Error("not-main-window");
+    }
+  };
+  handle(CHANNELS.remoteState, (e, ...a) => {
+    noArgs(CHANNELS.remoteState, a);
+    mainOnly(CHANNELS.remoteState, e.sender.id);
+    return deps.remoteAccess.state();
+  });
+  handle(CHANNELS.remoteStart, (e, ...a) => {
+    const config = oneArg(CHANNELS.remoteStart, a);
+    if (!isRemoteAccessConfig(config)) return reject(CHANNELS.remoteStart, "config");
+    mainOnly(CHANNELS.remoteStart, e.sender.id);
+    return deps.remoteAccess.start({ bind: config.bind, port: config.port });
+  });
+  handle(CHANNELS.remoteStop, (e, ...a) => {
+    noArgs(CHANNELS.remoteStop, a);
+    mainOnly(CHANNELS.remoteStop, e.sender.id);
+    return deps.remoteAccess.stop();
+  });
+  handle(CHANNELS.remoteAdmin, (e, ...a) => {
+    const call = checkAdminCall(oneArg(CHANNELS.remoteAdmin, a));
+    if (call === null) return reject(CHANNELS.remoteAdmin, "admin-call");
+    mainOnly(CHANNELS.remoteAdmin, e.sender.id);
+    return deps.remoteAccess.admin(call.method, call.params);
+  });
+  handle(CHANNELS.remotePeer, (e, ...a) => {
+    const call = checkRemotePeerCall(oneArg(CHANNELS.remotePeer, a));
+    if (call === null) return reject(CHANNELS.remotePeer, "peer-call");
+    mainOnly(CHANNELS.remotePeer, e.sender.id);
+    return deps.remoteAccess.peer(call);
   });
 
   // Installer (and, inside `check`, web-layer) updates: a check only on request, "download" opens the Release page, no in-app install.

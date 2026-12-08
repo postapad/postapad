@@ -32,6 +32,29 @@ vi.mock("../../notes/store", () => ({
   },
 }));
 
+const plugins = vi.hoisted(() => ({
+  skills: [] as {
+    pluginId: string;
+    pluginName: string;
+    id: string;
+    title: string;
+    text: string;
+  }[],
+  listeners: new Set<() => void>(),
+}));
+vi.mock("../../plugins/runtime", () => ({
+  subscribePluginRuntime: () => () => undefined,
+  getPluginRuntime: () => ({
+    loader: {
+      listSkills: () => plugins.skills,
+      subscribe: (fn: () => void) => {
+        plugins.listeners.add(fn);
+        return () => plugins.listeners.delete(fn);
+      },
+    },
+  }),
+}));
+
 class MemStorage {
   m = new Map<string, string>();
   getItem = (k: string) => this.m.get(k) ?? null;
@@ -297,5 +320,50 @@ describe("vault skill store", () => {
       hoisted.backend = null;
       expect(await listRemovedSkills()).toEqual([]);
     });
+  });
+});
+
+describe("plugin skills in the app registry", () => {
+  const text = serializeSkillFile({
+    id: "x",
+    name: "X",
+    description: "",
+    input: "selection",
+    output: "text",
+    explore: false,
+    then: [],
+    role: "transform",
+    retry: 0,
+    prompt: "Do it.",
+  });
+  const skill = { pluginId: "demo", pluginName: "Demo", id: "do", title: "Do it", text };
+
+  it("lists a running plugin's skills and drops them when the plugin stops", async () => {
+    const reg = getSkillRegistry();
+    plugins.skills = [skill];
+    plugins.listeners.forEach((fn) => fn());
+    await reg.load();
+    expect(reg.getSkill("p-demo-do")).toMatchObject({
+      source: "plugin",
+      plugin: { id: "demo", name: "Demo" },
+    });
+    plugins.skills = [];
+    plugins.listeners.forEach((fn) => fn());
+    expect(reg.getSkill("p-demo-do")).toBeUndefined();
+  });
+
+  it("keeps a copy in the device store after the plugin is gone", async () => {
+    hoisted.backend = null; // the device store keeps the files
+    hoisted.ready = true;
+    hoisted.starting = true;
+    const reg = getSkillRegistry();
+    plugins.skills = [skill];
+    plugins.listeners.forEach((fn) => fn());
+    await reg.load();
+    const id = await reg.copyPluginSkill("p-demo-do");
+    plugins.skills = [];
+    plugins.listeners.forEach((fn) => fn());
+    expect(reg.getSkill(id)?.source).toBe("user");
+    expect(reg.getSkill("p-demo-do")).toBeUndefined();
   });
 });

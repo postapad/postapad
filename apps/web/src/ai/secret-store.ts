@@ -1,4 +1,4 @@
-// Remembered secrets on this device (K-2): AES-GCM with a non-extractable CryptoKey, both kept in IndexedDB
+// Remembered secrets on this device: AES-GCM with a non-extractable CryptoKey, both kept in IndexedDB
 // `postapad-secrets` (origin-shared store names carry the postapad prefix). Protects copies of profile files and exports, not script running in the origin.
 import { DEVICE_SECRETS_DB } from "@postapad/core";
 // The backend and crypto are injected so tests need no browser. The git token store has its own per-profile database.
@@ -25,6 +25,18 @@ export interface SecretStore {
   remove(name: string): Promise<void>;
 }
 
+/** One read of a sealed record: nothing stored, stored but not openable (lost wrapping key, damage), or the value. */
+export type SecretRead =
+  { kind: "absent" } | { kind: "unreadable" } | { kind: "ok"; value: string };
+
+/** The sealed store also offers an atomic "store only if absent" and a read that tells absent from unreadable. */
+export interface WrappedSecretStore extends SecretStore {
+  /** Seals and stores `value` only when `name` holds nothing. False when a record already exists (kept as it is). */
+  add(name: string, value: string): Promise<boolean>;
+  /** Reads `name` once; `get` is this with "unreadable" folded into null. */
+  read(name: string): Promise<SecretRead>;
+}
+
 interface Sealed {
   iv: Uint8Array;
   data: ArrayBuffer;
@@ -40,7 +52,7 @@ const isSealed = (v: unknown): v is Sealed =>
 export function createWrappedSecretStore(
   backend: SecretBackend,
   crypto: Crypto = globalThis.crypto,
-): SecretStore {
+): WrappedSecretStore {
   let cached: CryptoKey | null = null;
 
   // Get-or-create is atomic in the backend (`add`): two tabs racing end up with the one stored key.
@@ -64,38 +76,51 @@ export function createWrappedSecretStore(
     cached = stored as CryptoKey;
     return cached;
   };
+  const seal = async (value: string): Promise<Sealed> => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      await wrapKey(),
+      new TextEncoder().encode(value),
+    );
+    return { iv, data };
+  };
   const open = (rec: Sealed, key: CryptoKey): Promise<ArrayBuffer> =>
     crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv as BufferSource }, key, rec.data);
+
+  const read = async (name: string): Promise<SecretRead> => {
+    const rec = await backend.get(SECRET_PREFIX + name);
+    if (rec === undefined || rec === null) return { kind: "absent" };
+    if (!isSealed(rec)) return { kind: "unreadable" };
+    try {
+      let plain: ArrayBuffer;
+      try {
+        plain = await open(rec, await wrapKey());
+      } catch {
+        const next = await refreshKey(); // a stale cached key: retry once with the stored one
+        if (!next) return { kind: "unreadable" };
+        plain = await open(rec, next);
+      }
+      return { kind: "ok", value: new TextDecoder().decode(plain) };
+    } catch {
+      return { kind: "unreadable" };
+    }
+  };
 
   return {
     async has(name) {
       return isSealed(await backend.get(SECRET_PREFIX + name));
     },
     async get(name) {
-      const rec = await backend.get(SECRET_PREFIX + name);
-      if (!isSealed(rec)) return null;
-      try {
-        let plain: ArrayBuffer;
-        try {
-          plain = await open(rec, await wrapKey());
-        } catch {
-          const next = await refreshKey(); // a stale cached key: retry once with the stored one
-          if (!next) return null;
-          plain = await open(rec, next);
-        }
-        return new TextDecoder().decode(plain);
-      } catch {
-        return null;
-      }
+      const r = await read(name);
+      return r.kind === "ok" ? r.value : null;
     },
+    read,
     async set(name, value) {
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const data = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv },
-        await wrapKey(),
-        new TextEncoder().encode(value),
-      );
-      await backend.put(SECRET_PREFIX + name, { iv, data } satisfies Sealed);
+      await backend.put(SECRET_PREFIX + name, await seal(value));
+    },
+    async add(name, value) {
+      return backend.add(SECRET_PREFIX + name, await seal(value));
     },
     async remove(name) {
       await backend.delete(SECRET_PREFIX + name);

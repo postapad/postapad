@@ -1,13 +1,16 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs helpers without types
-import { canonical, editReport, nameReport, parseReport } from "./lib/debug-json.mjs";
+import { canonical, editReport, loadCore, nameReport, parseReport } from "./lib/debug-json.mjs";
 // @ts-expect-error plain .mjs helpers without types
 import { LABEL_SET, generateCase, makeRng, mutateText } from "./lib/diff-gen.mjs";
 // @ts-expect-error plain .mjs helpers without types
 import { generateNameCase } from "./lib/name-gen.mjs";
 
 describe("differential fuzz helpers", () => {
+  // The first use bundles the core with esbuild; do it once here so no single test carries that cost.
+  beforeAll(() => loadCore(), 120_000);
+
   it("generates the same case for the same seed and index", () => {
     expect(generateCase(42, 7)).toEqual(generateCase(42, 7));
     expect(generateCase(42, 7)).not.toEqual(generateCase(43, 7));

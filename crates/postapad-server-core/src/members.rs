@@ -97,6 +97,17 @@ pub fn normalize_pub(s: &str) -> Result<String> {
     }
 }
 
+/// Longest device name or person label, in bytes.
+pub const MAX_PROFILE_BYTES: usize = 100;
+
+/// Checks a device name and person label before anything is stored.
+pub fn check_profile(name: &str, person: &str) -> Result<()> {
+    if name.len() > MAX_PROFILE_BYTES || person.len() > MAX_PROFILE_BYTES {
+        return Err(Error::Invalid("name too long"));
+    }
+    Ok(())
+}
+
 fn device_id_from_hex(pub_hex: &str) -> String {
     let mut b = [0u8; 32];
     for (i, o) in b.iter_mut().enumerate() {
@@ -105,7 +116,8 @@ fn device_id_from_hex(pub_hex: &str) -> String {
     device_id_of(&b)
 }
 
-/// The members file with a lock around every read-modify-write (one server process owns a data dir).
+/// The members file with a lock around every read-modify-write (in this process and, by a file lock,
+/// between the server and the command line).
 #[derive(Debug)]
 pub struct Members {
     path: PathBuf,
@@ -138,6 +150,7 @@ impl Members {
             .lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _file = data::FileLock::acquire(&self.path)?;
         let mut f = self.load()?;
         let out = op(&mut f)?;
         self.save(&mut f)?;
@@ -174,9 +187,7 @@ impl Members {
         if !is_valid_vault_id(vault) {
             return Err(Error::Invalid("invalid vault id"));
         }
-        if name.len() > 100 || person.len() > 100 {
-            return Err(Error::Invalid("name too long"));
-        }
+        check_profile(name, person)?;
         self.with(|f| {
             if let Some(m) = f.members.iter_mut().find(|m| m.noise_pub == p) {
                 let e = m.roles.entry(vault.to_string()).or_insert(role);
@@ -263,6 +274,49 @@ impl Members {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         Ok(self.load()?.removed)
+    }
+
+    /// Removes a device from one vault only (the server-wide `remove` is for the server admin). When it
+    /// has no vault left, its record moves to `removed` (never deleted). Removing the last owner of the
+    /// vault is refused; a device without a role in the vault is `NotFound`.
+    pub fn remove_from_vault(
+        &self,
+        noise_pub: &str,
+        vault: &str,
+        removed_by: &str,
+        now_ms: i64,
+    ) -> Result<()> {
+        let p = normalize_pub(noise_pub)?;
+        self.with(|f| {
+            let owners = f
+                .members
+                .iter()
+                .filter(|m| m.roles.get(vault) == Some(&Role::Owner))
+                .count();
+            let i = f
+                .members
+                .iter()
+                .position(|m| m.noise_pub == p && m.roles.contains_key(vault))
+                .ok_or(Error::NotFound("no such member"))?;
+            if f.members[i].roles.get(vault) == Some(&Role::Owner) && owners <= 1 {
+                return Err(Error::LastOwner);
+            }
+            f.members[i].roles.remove(vault);
+            if f.members[i].roles.is_empty() {
+                let member = f.members.remove(i);
+                f.removed.push(RemovedMember {
+                    member,
+                    removed_at: now_ms,
+                    removed_by: removed_by.to_string(),
+                });
+            }
+            Ok(())
+        })
+    }
+
+    /// The current member with this device id, if any.
+    pub fn find_device(&self, device_id: &str) -> Result<Option<Member>> {
+        Ok(self.list()?.into_iter().find(|m| m.device_id == device_id))
     }
 
     /// The role of a device in a vault, if it is a current member.

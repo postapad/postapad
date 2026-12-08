@@ -1,0 +1,13 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 65,
+    "conn": 1,
+    "ok": true,
+    "result": {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+      "text": "PL1 0 1767225600000 genesis 01JFQ0A1B2C3D4E5F6G7H8J9KM - - - 0000000000000000000000000000000000000000000000000000000000000000\n"
+    }
+  }
+}

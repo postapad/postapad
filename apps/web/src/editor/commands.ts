@@ -110,6 +110,7 @@ export function registerEditorCommands(): void {
     id: "edit.undo",
     title: () => t("cmd.edit.undo", "Undo"),
     shortcut: "Mod+Z",
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     enabled: editable,
     run: () => active?.undo(),
@@ -118,6 +119,7 @@ export function registerEditorCommands(): void {
     id: "edit.redo",
     title: () => t("cmd.edit.redo", "Redo"),
     shortcut: "Mod+Shift+Z",
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     enabled: editable,
     run: () => active?.redo(),

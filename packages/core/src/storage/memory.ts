@@ -8,6 +8,17 @@ import type { GroupPath, Ulid } from "../format/types";
 import { StorageError, isStorageError } from "./errors";
 import { PRUNE_LOG_LIMIT, planRetention } from "../revisions/retention";
 import { isInGroup } from "./groups";
+import { ulid } from "../format/ulid";
+import {
+  appendLedgerLines,
+  contentHash,
+  entryHash,
+  genesisLine,
+  parseLedgerLine,
+  type LedgerEvent,
+  type LedgerHead,
+} from "../ledger/format";
+import { planLedgerCatchUp } from "../ledger/writer";
 import type {
   BlobInfo,
   ListBlobsOptions,
@@ -18,6 +29,8 @@ import type {
   CreateOptions,
   EpochMs,
   GroupTrashResult,
+  LedgerContents,
+  LedgerStatus,
   ListOptions,
   MutationOptions,
   NoteRecord,
@@ -102,6 +115,15 @@ interface StoredVaultFile {
   readonly modifiedAt: EpochMs;
 }
 
+/** The device's history ledger of this store (docs/LEDGER.md). */
+interface StoredLedger {
+  readonly ledgerId: Ulid;
+  enabled: boolean;
+  /** Every line, without LF. */
+  readonly lines: string[];
+  head: LedgerHead;
+}
+
 /** The shared state behind one or more `MemoryBackend` instances ("the database"). */
 export class MemoryStore {
   /** @internal */ readonly notes = new Map<Ulid, StoredNote>();
@@ -110,6 +132,8 @@ export class MemoryStore {
   /** @internal */ readonly vaultFiles = new Map<VaultFileName, StoredVaultFile>();
   /** @internal Files moved to the vault's trash (`trashVaultFile`); never listed, bytes kept. */
   readonly vaultTrash: { name: VaultFileName; file: StoredVaultFile; at: EpochMs }[] = [];
+  /** @internal The history ledger; `null` until it is first turned on. */
+  ledger: StoredLedger | null = null;
   private counter = 0;
 
   /** @internal */ nextRev(): Rev {
@@ -129,6 +153,8 @@ export interface MemoryBackendOptions {
   readonly vaultFiles?: boolean;
   /** Support local revision history (default `true`). */
   readonly revisions?: boolean;
+  /** Support the history ledger (default: as `revisions`). */
+  readonly ledger?: boolean;
 }
 
 function freezeFacts(facts: TextFacts): TextFacts {
@@ -177,6 +203,7 @@ export class MemoryBackend implements StorageBackend {
       externalChanges: true,
       vaultFiles: options.vaultFiles ?? true,
       revisions: options.revisions ?? true,
+      ledger: (options.revisions ?? true) && (options.ledger ?? true),
     });
     this.store.backends.add(this);
   }
@@ -332,6 +359,7 @@ export class MemoryBackend implements StorageBackend {
       throw new StorageError("not-trashed", "Only a note in the trash can be removed permanently.");
     }
     this.store.notes.delete(note.id);
+    this.appendLedger([{ kind: "purge", noteId: note.id }]);
     this.emit({ kind: "note", change: "purged", id: note.id, rev: null });
   }
 
@@ -651,9 +679,13 @@ export class MemoryBackend implements StorageBackend {
     }
     const info = this.addRevision(note, reason, null, authors);
     const pruned = this.prune(note, options.retention, new Set([info.id]));
+    this.appendLedger([
+      { kind: "save", noteId: note.id, revId: info.id, contentSha256: contentHash(note.text) },
+      ...pruneEvents(note.id, pruned),
+    ]);
     this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [info.id] });
     this.emitPruned(note, pruned);
-    return { revision: info, created: true, pruned };
+    return { revision: info, created: true, pruned: pruned.map((r) => r.info) };
   }
 
   async restoreRevision(
@@ -685,19 +717,93 @@ export class MemoryBackend implements StorageBackend {
     }
     const latest = note.revisions[note.revisions.length - 1];
     const keptBefore = latest?.text === note.text ? latest.info : null;
+    const replaced = note.text;
     const before = keptBefore ?? this.addRevision(note, "before-restore", null, authors);
     note.text = source.text;
     note.facts = freezeFacts(textFacts(source.text));
     this.touch(note);
     const restored = this.addRevision(note, "restore", rid, authors);
     const pruned = this.prune(note, options.retention, new Set([before.id, restored.id]));
+    this.appendLedger([
+      ...(keptBefore
+        ? []
+        : [
+            {
+              kind: "before-restore",
+              noteId: note.id,
+              revId: before.id,
+              contentSha256: contentHash(replaced),
+            } as const,
+          ]),
+      {
+        kind: "restore",
+        noteId: note.id,
+        revId: restored.id,
+        contentSha256: contentHash(source.text),
+      },
+      ...pruneEvents(note.id, pruned),
+    ]);
     if (!keptBefore) {
       this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [before.id] });
     }
     this.emit({ kind: "note", change: "updated", id: note.id, rev: note.rev });
     this.emit({ kind: "revision", change: "saved", noteId: note.id, revisionIds: [restored.id] });
     this.emitPruned(note, pruned);
-    return { summary: this.summary(note), changed: true, before, restored, pruned };
+    return {
+      summary: this.summary(note),
+      changed: true,
+      before,
+      restored,
+      pruned: pruned.map((r) => r.info),
+    };
+  }
+
+  // ---- history ledger ----
+
+  async ledgerStatus(): Promise<LedgerStatus> {
+    this.assertOpen();
+    this.assertLedger();
+    return this.ledgerState();
+  }
+
+  async setLedgerEnabled(enabled: boolean): Promise<LedgerStatus> {
+    this.assertOpen();
+    this.assertLedger();
+    if (typeof enabled !== "boolean") {
+      throw new StorageError("invalid-input", "setLedgerEnabled takes true or false.");
+    }
+    const ledger = this.store.ledger;
+    if (!enabled) {
+      if (ledger) ledger.enabled = false;
+      return this.ledgerState();
+    }
+    if (ledger?.enabled) return this.ledgerState();
+    // Everything below is synchronous: no other call runs between reading the revisions and appending.
+    const notes = [...this.store.notes.values()];
+    const revisions = notes.flatMap((n) =>
+      n.revisions.map((r) => ({
+        noteId: n.id,
+        revId: r.info.id,
+        at: r.info.at,
+        contentSha256: contentHash(r.text),
+      })),
+    );
+    const target: StoredLedger = ledger ?? newLedger(ulid(this.now()), this.now());
+    const events = planLedgerCatchUp(target.lines, revisions);
+    const next = appendLedgerLines(target.head, events, this.now());
+    target.lines.push(...next.lines);
+    target.head = next.head;
+    target.enabled = true;
+    this.store.ledger = target;
+    return this.ledgerState();
+  }
+
+  async readLedger(): Promise<LedgerContents> {
+    this.assertOpen();
+    this.assertLedger();
+    const ledger = this.store.ledger;
+    if (!ledger) throw new StorageError("not-found", "No history ledger yet.");
+    return { ledgerId: ledger.ledgerId, text: ledger.lines.map((l) => `${l}\n`).join("") };
   }
 
   // ---- events, lifecycle ----
@@ -833,7 +939,7 @@ export class MemoryBackend implements StorageBackend {
     note: StoredNote,
     retention: RetentionPolicy | undefined,
     protect: ReadonlySet<string>,
-  ): RevisionInfo[] {
+  ): StoredRevision[] {
     if (!retention) return [];
     const plan = planRetention(
       note.revisions.map((r) => r.info),
@@ -843,31 +949,57 @@ export class MemoryBackend implements StorageBackend {
     );
     if (plan.length === 0) return [];
     const gone = new Set(plan.map((p) => p.id));
-    const pruned = note.revisions.filter((r) => gone.has(r.info.id)).map((r) => r.info);
+    const pruned = note.revisions.filter((r) => gone.has(r.info.id));
     const keep = note.revisions.filter((r) => !gone.has(r.info.id));
     note.revisions.splice(0, note.revisions.length, ...keep);
     const record: PruneRecord = {
       at: this.now(),
       count: pruned.length,
-      size: pruned.reduce((n, r) => n + r.size, 0),
+      size: pruned.reduce((n, r) => n + r.info.size, 0),
     };
     note.pruned = [record, ...note.pruned].slice(0, PRUNE_LOG_LIMIT);
     return pruned;
   }
 
-  private emitPruned(note: StoredNote, pruned: readonly RevisionInfo[]): void {
+  private emitPruned(note: StoredNote, pruned: readonly StoredRevision[]): void {
     if (pruned.length === 0) return;
     this.emit({
       kind: "revision",
       change: "pruned",
       noteId: note.id,
-      revisionIds: pruned.map((r) => r.id),
+      revisionIds: pruned.map((r) => r.info.id),
     });
   }
 
   private assertRevisions(): void {
     if (!this.capabilities.revisions)
       throw new StorageError("unsupported", "Revision history is not supported.");
+  }
+
+  private assertLedger(): void {
+    if (this.capabilities.ledger !== true)
+      throw new StorageError("unsupported", "The history ledger is not supported.");
+  }
+
+  private ledgerState(): LedgerStatus {
+    const ledger = this.store.ledger;
+    if (!ledger) return { enabled: false, ledgerId: null, head: null, headAt: null };
+    const last = parseLedgerLine(ledger.lines[ledger.lines.length - 1] ?? "");
+    return {
+      enabled: ledger.enabled,
+      ledgerId: ledger.ledgerId,
+      head: ledger.head,
+      headAt: typeof last === "string" ? null : last.atMs,
+    };
+  }
+
+  /** Appends the lines of `events` while the ledger is on (in the same synchronous step as the change). */
+  private appendLedger(events: readonly LedgerEvent[]): void {
+    const ledger = this.store.ledger;
+    if (!ledger?.enabled || events.length === 0) return;
+    const next = appendLedgerLines(ledger.head, events, this.now());
+    ledger.lines.push(...next.lines);
+    ledger.head = next.head;
   }
 
   private assertVaultFiles(): void {
@@ -883,4 +1015,18 @@ export class MemoryBackend implements StorageBackend {
   private assertOpen(): void {
     if (this.closed) throw new StorageError("unavailable", "The storage is closed.");
   }
+}
+
+function newLedger(ledgerId: Ulid, now: EpochMs): StoredLedger {
+  const line = genesisLine(ledgerId, now);
+  return { ledgerId, enabled: false, lines: [line], head: { seq: 0, entryHash: entryHash(line) } };
+}
+
+function pruneEvents(noteId: Ulid, pruned: readonly StoredRevision[]): LedgerEvent[] {
+  return pruned.map((r) => ({
+    kind: "prune",
+    noteId,
+    revId: r.info.id,
+    contentSha256: contentHash(r.text),
+  }));
 }

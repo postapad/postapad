@@ -16,6 +16,7 @@ import {
 } from "@postapad/core";
 import { utf8Length } from "./base64";
 import { utf8Bytes, utf8Decode } from "./bytes";
+import { isLedgerHeadPath, ledgerHeadFile } from "./ledger-anchor";
 import { blobMetaJson, parseBlobMeta, stableTrashMeta, trashMetaJson, vaultJson } from "./derived";
 import { diffTrees } from "./diff";
 import { diff3Merge } from "./diff3";
@@ -346,6 +347,9 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
         text: f.text,
       });
     }
+    // The ledger head goes into the same commit as the sync (docs/LEDGER.md 5.2); a failed read leaves it out.
+    const ledgerHead = deps.ledgerHead ? await deps.ledgerHead().catch(() => null) : null;
+    if (ledgerHead) files.push(await ledgerHeadFile(ledgerHead, hasher));
     if (ctx.firstPush === true && !storage.capabilities.fileNames) {
       files.push(
         await textFile(
@@ -694,7 +698,13 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
     const out: SyncReportItem[] = [];
     const dup = new Set(remote.duplicates.map((d) => d.otherPath));
     for (const path of [...remote.files.keys()].sort()) {
-      if (base.files.has(path) || path === GIT_SKIPPED_PATH || dup.has(path)) continue;
+      if (
+        base.files.has(path) ||
+        path === GIT_SKIPPED_PATH ||
+        isLedgerHeadPath(path) ||
+        dup.has(path)
+      )
+        continue;
       const kind = classifyRepoPath(path);
       if (kind === "other" || kind === "ignored" || (kind === "note" && remote.foreign.has(path))) {
         out.push({ kind: "untouched-remote", path });
@@ -1381,6 +1391,8 @@ export function createGitSyncEngine(deps: GitSyncDeps): GitSyncEngine {
       if (d.kind === "deleted") return DELETABLE.has(kind) && !base.foreign.has(d.path);
       // Derived files carry device-local times: a changed one alone is not a pending change.
       if (d.kind === "modified" && (kind === "trash-meta" || kind === "blob-meta")) return false;
+      // The ledger head moves with every revision: it rides along with a sync but is no change by itself.
+      if (isLedgerHeadPath(d.path)) return false;
       return kind !== "gitignore";
     }).length;
     return { pending, lastSyncAt: st.lastSync?.at ?? null, base: st.base?.commit ?? null };

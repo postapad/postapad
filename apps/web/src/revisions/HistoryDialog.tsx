@@ -1,13 +1,16 @@
 // History of one note: its snapshots (newest first), a diff of the chosen one against the current note or the
 // snapshot before it, "Save snapshot now", "Restore this version" (which keeps the replaced text as a snapshot) and
 // the record of snapshots the retention rule removed. Read-only tabs can look but not change anything.
-import type { PruneRecord, RevisionHistory, RevisionInfo } from "@postapad/core";
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { NoteRecord, PruneRecord, RevisionHistory, RevisionInfo } from "@postapad/core";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
 import { getEntry, subscribeNotes } from "../notes/store";
 import { subscribeSettings } from "../settings";
 import { requestRepoHistory } from "../git/history/request";
 import { DiffView } from "./DiffView";
+import { AuthorChip, AuthorFilter } from "./AuthorChips";
+import { diffAuthors, hasAuthor, historyAuthors, revisionAuthors } from "./authors";
+import { LedgerPanel } from "./LedgerPanel";
 import { onHistoryRequest, type HistoryRequest } from "./request";
 import {
   canChangeHistory,
@@ -67,6 +70,8 @@ export function HistoryDialog() {
   const [req, setReq] = useState<HistoryRequest | null>(null);
   const [history, setHistory] = useState<RevisionHistory | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
+  const [currentRev, setCurrentRev] = useState<NoteRecord["rev"] | null>(null);
+  const [authorFilter, setAuthorFilter] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [compare, setCompare] = useState<Compare>("current");
   const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map());
@@ -82,6 +87,8 @@ export function HistoryDialog() {
       setMessage(null);
       setHistory(null);
       setCurrent(null);
+      setCurrentRev(null);
+      setAuthorFilter(null);
       setSelected(null);
       setTexts(new Map());
       setCompare("current");
@@ -123,6 +130,7 @@ export function HistoryDialog() {
         if (!alive) return;
         setHistory(h);
         setCurrent(rec.text);
+        setCurrentRev(rec.rev);
         setSelected((sel) =>
           sel !== null && h.revisions.some((r) => r.id === sel)
             ? sel
@@ -150,7 +158,21 @@ export function HistoryDialog() {
   }, [id]);
 
   const revisions = history?.revisions ?? [];
-  const index = revisions.findIndex((r) => r.id === selected);
+  // Revision authors: chips per snapshot, a filter by author, the "Changed by" line of the diff.
+  const authors = useMemo(() => historyAuthors(history?.revisions ?? []), [history]);
+  const authorMap = useMemo(() => new Map(authors.map((a) => [a.key, a])), [authors]);
+  const filter = authors.some((a) => a.key === authorFilter) ? authorFilter : null;
+  const shown = (r: RevisionInfo) => filter === null || hasAuthor(r, filter);
+  // A snapshot the filter hides is not the chosen one: the newest shown one is.
+  const shownSelected =
+    filter === null || revisions.some((r) => r.id === selected && shown(r))
+      ? selected
+      : (revisions.find(shown)?.id ?? null);
+  const index = revisions.findIndex((r) => r.id === shownSelected);
+  // The list rows: index `i` in the whole history (test ids stay stable under the filter), with their authors.
+  const listed = revisions.flatMap((r, i) =>
+    shown(r) ? [{ r, i, by: revisionAuthors(r, authorMap) }] : [],
+  );
   const chosen = index >= 0 ? revisions[index]! : null;
   const previous = index >= 0 ? (revisions[index + 1] ?? null) : null;
 
@@ -191,6 +213,7 @@ export function HistoryDialog() {
   const tracked = id !== null && isTracked(id);
   const all = historyForAll();
   const volatile = supported && !revisionBackend()!.capabilities.persistent;
+  const vaultView = req !== null && req.id === null;
   const title = entry ? (entry.untitled ? t("sidebar.untitled", "Untitled") : entry.title) : "";
 
   const run = async (fn: () => Promise<{ text: string; warn: boolean } | null>) => {
@@ -251,6 +274,7 @@ export function HistoryDialog() {
       const r = await snapshotNow(id);
       if (!r.ok) return failure(r.reason);
       setSelected(r.revision.id);
+      setAuthorFilter(null); // the new snapshot is shown, whoever the filter showed
       return r.created
         ? { text: t("history.saved", "Snapshot saved."), warn: false }
         : {
@@ -304,9 +328,15 @@ export function HistoryDialog() {
     >
       {req && (
         <div class="dialog-body">
-          <h2 id="history-title">{t("history.title", "History of “{title}”", { title })}</h2>
+          <h2 id="history-title">
+            {vaultView
+              ? t("history.vaultTitle", "Verify history")
+              : t("history.title", "History of “{title}”", { title })}
+          </h2>
           <div class="dialog-scroll">
-            {!supported ? (
+            {vaultView ? (
+              <LedgerPanel noteId={null} />
+            ) : !supported ? (
               <p class="dialog-note">
                 {t("history.unsupported", "This storage does not keep a revision history.")}
               </p>
@@ -409,6 +439,9 @@ export function HistoryDialog() {
                     {message.text}
                   </p>
                 )}
+                {authors.length > 0 && revisions.length > 0 && (
+                  <AuthorFilter authors={authors} value={filter} onChange={setAuthorFilter} />
+                )}
                 {history && revisions.length === 0 ? (
                   <p class="dialog-note" data-testid="history-empty">
                     {t("history.empty", "No snapshots yet.")}
@@ -417,13 +450,13 @@ export function HistoryDialog() {
                   <div class="history-main">
                     <fieldset class="history-list" data-testid="history-list">
                       <legend>{t("history.list", "Snapshots")}</legend>
-                      {revisions.map((r, i) => (
+                      {listed.map(({ r, i, by }) => (
                         <label key={r.id} class="history-item">
                           <input
                             type="radio"
                             name="history-revision"
                             value={r.id}
-                            checked={r.id === selected}
+                            checked={r.id === shownSelected}
                             data-testid={`history-rev-${i}`}
                             data-reason={r.reason}
                             onChange={() => setSelected(r.id)}
@@ -431,6 +464,13 @@ export function HistoryDialog() {
                           <span class="history-when">{when(r.at)}</span>
                           <span class="history-reason">{reasonText(r, revisions)}</span>
                           <span class="history-size">{sizeText(r.size)}</span>
+                          {by.length > 0 && (
+                            <span class="history-authors" data-testid="history-rev-authors">
+                              {by.map((a) => (
+                                <AuthorChip key={a.key} author={a} />
+                              ))}
+                            </span>
+                          )}
                         </label>
                       ))}
                     </fieldset>
@@ -454,7 +494,18 @@ export function HistoryDialog() {
                         </select>
                       </label>
                       {before !== null && after !== null ? (
-                        <DiffView key={`${chosen?.id}:${compare}`} before={before} after={after} />
+                        <DiffView
+                          key={`${chosen?.id}:${compare}`}
+                          before={before}
+                          after={after}
+                          authors={diffAuthors(
+                            revisions,
+                            index,
+                            compare,
+                            authorMap,
+                            revisions[0]?.noteRev === currentRev,
+                          )}
+                        />
                       ) : (
                         <p class="dialog-note">{t("history.loading", "Loading…")}</p>
                       )}
@@ -477,6 +528,7 @@ export function HistoryDialog() {
                     </ul>
                   </details>
                 )}
+                <LedgerPanel noteId={id} />
               </>
             )}
           </div>

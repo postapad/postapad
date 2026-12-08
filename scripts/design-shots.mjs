@@ -3,7 +3,7 @@
 // review the whole product visually, and so the set can be regenerated after any design change.
 //
 // It drives the real UI of a running build (no test hooks), seeds its own neutral sample notes through the file
-// import and the group/label dialogs (never anything from a samples folder), turns the roaming cat off, waits for
+// import and the group/label dialogs (never anything from a samples folder), waits for
 // fonts and animations, and writes INDEX.md next to the PNGs (file, surface, style, theme, viewport, remarks).
 //
 // Run against a local production build:
@@ -634,17 +634,6 @@ const SHOTS = [
     cleanup: closeDialogs,
   },
   {
-    name: "11-cat-on",
-    viewport: "desktop",
-    surface: "Main window with the roaming cat switched on",
-    run: async (c) => {
-      await menu(c.page, "view", "view.toggleCat");
-      await c.page.waitForTimeout(3500);
-      await c.snap();
-    },
-    cleanup: (c) => menu(c.page, "view", "view.toggleCat"),
-  },
-  {
     name: "13-narrow-main",
     viewport: "narrow",
     surface: "Narrow desktop window, Formatted mode",
@@ -731,10 +720,7 @@ async function newSession(browser, opts, style, theme, viewport, seeded) {
       try {
         const k = "postapad:settings";
         const cur = JSON.parse(localStorage.getItem(k) ?? "{}");
-        localStorage.setItem(
-          k,
-          JSON.stringify({ ...cur, cat: false, uiStyle: s, theme: th, accent: "mono" }),
-        );
+        localStorage.setItem(k, JSON.stringify({ ...cur, uiStyle: s, theme: th, accent: "mono" }));
       } catch {
         /* storage unavailable in this frame */
       }

@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "id": "viewer-update-refused-before-decode",
+  "description": "A viewer's update is refused for its role before the hub decodes it or copies the document (junk bytes give role-viewer, not malformed), it is never applied, and it counts toward the rate window. A viewer's step 2 that brings nothing new, deletions included, is accepted and ignored; one with content is refused.",
+  "needs": [
+    "hub"
+  ],
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nb\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1,
+      "maxUpdatesPerWindow": 3
+    },
+    {
+      "op": "external",
+      "replica": "hub",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nc\r\n",
+      "result": "applied"
+    },
+    {
+      "op": "replica",
+      "replica": "v",
+      "clientId": 2,
+      "role": "viewer"
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "v"
+    },
+    {
+      "op": "sync",
+      "from": "v",
+      "to": "hub",
+      "type": "step2"
+    },
+    {
+      "op": "send",
+      "from": "v",
+      "type": "update",
+      "update": "////",
+      "refused": "role-viewer"
+    },
+    {
+      "op": "insert",
+      "replica": "v",
+      "index": 0,
+      "text": "z"
+    },
+    {
+      "op": "sync",
+      "from": "v",
+      "to": "hub",
+      "type": "step2",
+      "refused": "role-viewer"
+    },
+    {
+      "op": "sync",
+      "from": "v",
+      "to": "hub",
+      "refused": "rate-limited"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nc\r\n"
+    },
+    {
+      "op": "rateWindow"
+    },
+    {
+      "op": "role",
+      "replica": "v",
+      "role": "editor"
+    },
+    {
+      "op": "sync",
+      "from": "v",
+      "to": "hub"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\nza\r\nc\r\n"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "typed-replacement-character-accepted",
+  "description": "U+FFFD typed as text is not a split pair and is accepted.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n😀\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "insert",
+      "replica": "a",
+      "index": 2,
+      "text": "�"
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n😀�\r\n"
+    }
+  ]
+}

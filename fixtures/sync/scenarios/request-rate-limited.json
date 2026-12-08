@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "request-rate-limited",
+  "description": "Step 1 requests count in the rate window like updates do: a guest over its request limit is refused rate-limited (a request costs the hub an encode), and a new window lets it ask again.",
+  "needs": [
+    "hub"
+  ],
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1,
+      "maxRequestsPerWindow": 2
+    },
+    {
+      "op": "replica",
+      "replica": "g",
+      "clientId": 2
+    },
+    {
+      "op": "send",
+      "from": "g",
+      "type": "step1",
+      "update": "AA=="
+    },
+    {
+      "op": "send",
+      "from": "g",
+      "type": "step1",
+      "update": "AA=="
+    },
+    {
+      "op": "send",
+      "from": "g",
+      "type": "step1",
+      "update": "AA==",
+      "refused": "rate-limited"
+    },
+    {
+      "op": "rateWindow"
+    },
+    {
+      "op": "send",
+      "from": "g",
+      "type": "step1",
+      "update": "AA=="
+    }
+  ]
+}

@@ -34,6 +34,7 @@ export function registerLabelCommands(): void {
           : t("cmd.label.insertSlot", "Insert label {n} (not defined)", { n: slot });
       },
       shortcut: `Mod+Shift+${slot}`,
+      noForward: true, // a plugin frame may not trigger this shortcut
       displayOnly: true,
       enabled: () => labelEditor() && !!slotLabel(getLabelDefs(), slot),
       run: () => {
@@ -46,6 +47,7 @@ export function registerLabelCommands(): void {
     id: "label.toggleResolved",
     title: () => t("cmd.label.toggleResolved", "Resolve or reopen label at cursor"),
     shortcut: RESOLVE_SHORTCUT,
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     enabled: labelEditor,
     run: () => {

@@ -132,6 +132,19 @@ impl Harness {
     }
 
     pub fn with(limits: Limits, max_frame: Option<usize>) -> Self {
+        Self::configured(limits, max_frame, None)
+    }
+
+    /// With a `$serve` extension.
+    pub fn with_extension(extension: postapad_sidecar::ExtensionFactory) -> Self {
+        Self::configured(Limits::default(), None, Some(extension))
+    }
+
+    fn configured(
+        limits: Limits,
+        max_frame: Option<usize>,
+        extension: Option<postapad_sidecar::ExtensionFactory>,
+    ) -> Self {
         let (in_r, in_w) = pipe().unwrap();
         let (out_r, out_w) = pipe().unwrap();
         let (release, gate) = mpsc::channel();
@@ -145,6 +158,7 @@ impl Harness {
         let cfg = ServeConfig {
             max_frame,
             log: Logger::new(Level::Debug, Box::new(log.clone())),
+            extension,
             ..ServeConfig::default()
         };
         let join = thread::spawn(move || serve(BufReader::new(in_r), out_w, Box::new(engine), cfg));

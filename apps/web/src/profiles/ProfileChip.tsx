@@ -1,6 +1,10 @@
 // The profile chip in the app bar: colour dot and name, always visible. Opens the profile menu (also Mod+Alt+P).
 import { activeProfiles } from "@postapad/core";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { setConnectOpen, vaultLabel } from "../collab/ConnectVault";
+import { useRemoteStatus } from "../collab/remote-status";
+import { leaveRemoteVault, switchToRemoteVault } from "../collab/remote-switch";
+import { listRemoteVaults, subscribeRemoteVaults } from "../storage/remote-vaults";
 import { t, useLang } from "../i18n";
 import { activeProfileId } from "./active";
 import { PROFILE_MANAGE, PROFILE_NEW, openProfileInNewWindow, switchProfile } from "./commands";
@@ -16,6 +20,10 @@ export function ProfileChip({ answersShortcut = true }: { answersShortcut?: bool
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const cur = currentProfile(r);
+  const remote = useRemoteStatus();
+  const [vaults, setVaults] = useState(listRemoteVaults());
+  useEffect(() => subscribeRemoteVaults(() => setVaults(listRemoteVaults())), []);
+  const onRemote = remote.active;
 
   useEffect(() => {
     if (!answersShortcut) return;
@@ -76,7 +84,8 @@ export function ProfileChip({ answersShortcut = true }: { answersShortcut?: bool
     fn();
   };
 
-  const label = t("profile.chipLabel", "Profile: {name}", { name: profileLabel(cur) });
+  const shown = onRemote && remote.vault ? remote.vault : profileLabel(cur);
+  const label = t("profile.chipLabel", "Profile: {name}", { name: shown });
   return (
     <div class="profile-chip-wrap" ref={root}>
       <button
@@ -102,7 +111,7 @@ export function ProfileChip({ answersShortcut = true }: { answersShortcut?: bool
       >
         <span class="profile-dot" data-pcolor={cur.color} aria-hidden="true" />
         <span class="profile-chip-name" data-testid="profile-chip-name">
-          {profileLabel(cur)}
+          {shown}
         </span>
       </button>
       {open && (
@@ -118,14 +127,21 @@ export function ProfileChip({ answersShortcut = true }: { answersShortcut?: bool
               <button
                 type="button"
                 role="menuitemradio"
-                aria-checked={p.id === activeProfileId()}
+                aria-checked={!onRemote && p.id === activeProfileId()}
                 class="menu-item profile-row-main"
                 data-testid={`profile-item-${p.id}`}
                 tabIndex={-1}
-                onClick={() => choose(() => void switchProfile(p.id))}
+                onClick={() =>
+                  choose(
+                    () =>
+                      void (onRemote && p.id === activeProfileId()
+                        ? leaveRemoteVault()
+                        : switchProfile(p.id)),
+                  )
+                }
               >
                 <span class="menu-check" aria-hidden="true">
-                  {p.id === activeProfileId() ? "✓" : ""}
+                  {!onRemote && p.id === activeProfileId() ? "✓" : ""}
                 </span>
                 <span class="menu-label">
                   <span class="profile-dot" data-pcolor={p.color} aria-hidden="true" />
@@ -152,7 +168,39 @@ export function ProfileChip({ answersShortcut = true }: { answersShortcut?: bool
               )}
             </div>
           ))}
+          {vaults.length > 0 && <div role="separator" class="menu-sep" />}
+          {vaults.map((v) => {
+            const here = onRemote && remote.url === v.url && remote.vault === v.vault;
+            return (
+              <button
+                key={`${v.url}|${v.vault}`}
+                type="button"
+                role="menuitemradio"
+                aria-checked={here}
+                class="menu-item"
+                data-testid={`remote-item-${v.vault}`}
+                tabIndex={-1}
+                onClick={() => choose(() => void (here ? undefined : switchToRemoteVault(v)))}
+              >
+                <span class="menu-check" aria-hidden="true">
+                  {here ? "✓" : ""}
+                </span>
+                <span class="menu-label">{vaultLabel(v)}</span>
+              </button>
+            );
+          })}
           <div role="separator" class="menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="cmd-remote-connect"
+            tabIndex={-1}
+            onClick={() => choose(() => setConnectOpen(true))}
+          >
+            <span class="menu-check" aria-hidden="true" />
+            <span class="menu-label">{t("remote.menu.connect", "Connect to vault…")}</span>
+          </button>
           <button
             type="button"
             role="menuitem"

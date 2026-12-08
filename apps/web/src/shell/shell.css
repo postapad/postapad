@@ -688,6 +688,10 @@ html:has(> body .shell) {
   color: var(--text-muted);
   margin-left: 24px;
 }
+/* Commands of an expanded submenu sit one step in under their entry. */
+:root:root .menubar .menu-pop .menu-subitems .menu-item {
+  padding-left: 32px;
+}
 .menu-sep {
   height: 1px;
   margin: 4px 0;

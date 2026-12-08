@@ -42,3 +42,34 @@ export {
   weekdayOf,
   type DayContext,
 } from "./day";
+export {
+  NOTE_KEYS_MAX,
+  NOTE_KEY_STRING_MAX,
+  PLUGIN_NOTE_KEYS,
+  applyItemOps,
+  bodyItems,
+  itemFingerprint,
+  noteItems,
+  noteKeyValues,
+  resolveItemLines,
+  type ApplyItemOpsOptions,
+  type ApplyItemOpsResult,
+  type ItemKind,
+  type ItemLabelState,
+  type ItemNoteKeyValue,
+  type ItemOp,
+  type NoteItem,
+} from "./item-ops";
+export {
+  SNAPSHOT_PAGE_MAX,
+  buildSnapshot,
+  snapshotDelta,
+  snapshotPage,
+  type NotesSnapshot,
+  type NotesSnapshotDelta,
+  type NotesSnapshotPage,
+  type SnapshotLink,
+  type SnapshotNoteInput,
+  type SnapshotNoteSummary,
+} from "./snapshot";
+export { sha256, toHex, utf8Bytes } from "./sha256";

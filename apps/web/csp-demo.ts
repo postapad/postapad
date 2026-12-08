@@ -3,10 +3,13 @@
 import { CSP_DIRECTIVES } from "./csp.ts";
 
 /**
- * The demo needs less than the app: the page reaches only its own files, loads no worker, no manifest and no frame.
+ * The demo needs less than the app: the page reaches only its own files, runs no plugin, loads no worker, no manifest
+ * and no frame.
  */
 export const CSP_DEMO_DIRECTIVES: Record<string, string[]> = {
   ...CSP_DIRECTIVES,
+  // The demo runs no plugins and no QR scanner: no boot hash, no blob: scripts, no WebAssembly.
+  "script-src": ["'self'"],
   "connect-src": ["'self'"],
   "frame-src": ["'none'"],
   "worker-src": ["'none'"],

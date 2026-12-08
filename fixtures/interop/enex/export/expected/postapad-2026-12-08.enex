@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">
+<en-export export-date="20261208T010000Z" application="Postapad" version="1">
+<note><title>Budget &amp; plan</title><content><![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">
+<en-note><h1>Budget &amp; plan</h1><div><br/></div><div>Total <b>120</b> for <a href="https://example.com/trip?a=1&amp;b=2">the trip</a> &lt;soon&gt;</div><div><en-todo checked="false"/>pay deposit 📅 2026-12-20</div><div><en-todo checked="true"/>ask [Mina] ✅ 2026-12-05T10:00:00+09:00</div><div><br/></div><div>See the budget.</div></en-note>]]></content><created>20261201T000000Z</created><updated>20261202T003000Z</updated><tag>trip</tag><tag>2027</tag><note-attributes><reminder-time>20261219T150000Z</reminder-time><application-data key="postapad-id">01JFD3Q8ZK7W2N5V9XGMRT4B61</application-data></note-attributes></note>
+</en-export>

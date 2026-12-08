@@ -13,7 +13,7 @@ env:
 jobs:
   rust:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -27,6 +27,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # The session secure link over the real Noise implementation (optional `crypto` feature).
+      - run: cargo clippy -p postapad-protocol --all-targets --features crypto --locked -- -D warnings
+      - run: cargo test -p postapad-protocol --features crypto --locked
       - run: cargo build -p postapad-cli --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -34,16 +37,51 @@ jobs:
           path: target/debug/postapad
           if-no-files-found: error
           retention-days: 14
-      # The sidecar conformance and session tests drive this binary; the web unit job leaves them out.
+      # The same binary with the server (`postapad serve`), for the remote backend's conformance run.
+      - run: cargo build -p postapad-cli --features server --locked
+      # The sidecar conformance and session tests and the remote backend's conformance run drive this
+      # binary; the web unit job leaves them out.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: npm
       - run: npm ci
-      - name: Sidecar and export-verify tests against the built binary
+      - name: Sidecar, export-verify and remote conformance tests against the built binary
         env:
           POSTAPAD_BIN: ${{ github.workspace }}/target/debug/postapad
-        run: node scripts/vitest.mjs run packages/sidecar-client/test apps/web/test/export-verify.test.ts
+        run: node scripts/vitest.mjs run packages/sidecar-client/test apps/web/test/export-verify.test.ts apps/web/test/remote-conformance.test.ts
+      # The Rust note hub behind the seeded WebSocket chaos proxy, driven by TypeScript clients (short run;
+      # `node scripts/e2e/sync-chaos.mjs --long` is the longer local one).
+      - run: cargo build -p postapad-sync --example chaos_hub --locked
+      - name: Sync convergence through the chaos proxy
+        env:
+          POSTAPAD_BIN: ${{ github.workspace }}/target/debug/postapad
+          POSTAPAD_CHAOS_HUB: ${{ github.workspace }}/target/debug/examples/chaos_hub
+        run: node scripts/e2e/sync-chaos.mjs
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
+      # The committed WebAssembly build of postapad-crypto must equal a fresh build in the pinned
+      # container (the web build and its CI stay free of Rust).
+      - name: Crypto WebAssembly build equals the committed files
+        run: bash scripts/crypto-wasm-build.sh --check
+
+  # Short runs of the server's fuzz targets (network input: frames, rpc, invites, vault ids, live
+  # sync). Longer runs are manual: `cargo +nightly fuzz run <target>` in that folder.
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Install a nightly toolchain and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install cargo-fuzz --version 0.13.2 --locked
+      - name: Fuzz each target for 30 seconds
+        working-directory: crates/postapad-server-core/fuzz
+        run: |
+          for t in session_frame sync_input rpc_request invite_redeem vault_id; do
+            cargo +nightly fuzz run "$t" -- -max_total_time=30
+          done

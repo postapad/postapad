@@ -1,0 +1,145 @@
+{
+  "comment": "Receiver scripts for docs/TRANSFER.md section 6. Each step feeds one message from the sender and lists the messages the receiver answers with, in order. Messages are in the decoded form of wire.json. The content is the bytes \"abc\" (SHA-256 ba7816bf...), cut into chunks of 2: chunk 0 = \"ab\" (6162), chunk 1 = \"c\" (63). `ask` is what the receiver's user answers when asked about an offer; `asked` is how often the user is asked in the whole script. `stored` is the record state and held chunk indexes after the script. `completed` is how often the verified bytes were handed on.",
+  "constants": {
+    "tid": "ba7816bf8f01cfea414140de5dae2223",
+    "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "peer": "peer-a"
+  },
+  "cases": [
+    {
+      "name": "accept-then-complete-out-of-order",
+      "ask": true,
+      "steps": [
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [] }] },
+        { "in": { "t": "chunk", "index": 1, "data": "63" }, "out": [] },
+        { "in": { "t": "chunk", "index": 0, "data": "6162" }, "out": [{ "t": "done", "status": 0 }] }
+      ],
+      "asked": 1,
+      "completed": 1,
+      "stored": { "state": "verified", "chunks": [0, 1] }
+    },
+    {
+      "name": "ignores-wrong-length-and-repeated-chunks",
+      "ask": true,
+      "steps": [
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [] }] },
+        { "in": { "t": "chunk", "index": 0, "data": "61" }, "out": [] },
+        { "in": { "t": "chunk", "index": 5, "data": "61" }, "out": [] },
+        { "in": { "t": "chunk", "index": 0, "data": "6162" }, "out": [] },
+        { "in": { "t": "chunk", "index": 0, "data": "6162" }, "out": [] },
+        { "in": { "t": "chunk", "index": 1, "data": "63" }, "out": [{ "t": "done", "status": 0 }] }
+      ],
+      "asked": 1,
+      "completed": 1,
+      "stored": { "state": "verified", "chunks": [0, 1] }
+    },
+    {
+      "name": "wrong-bytes-fail-the-hash",
+      "ask": true,
+      "steps": [
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [] }] },
+        { "in": { "t": "chunk", "index": 0, "data": "7878" }, "out": [] },
+        { "in": { "t": "chunk", "index": 1, "data": "63" }, "out": [{ "t": "done", "status": 1 }] }
+      ],
+      "asked": 1,
+      "completed": 0,
+      "stored": null
+    },
+    {
+      "name": "user-declines",
+      "ask": false,
+      "steps": [
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "cancel", "reason": 0 }] },
+        { "in": { "t": "chunk", "index": 0, "data": "6162" }, "out": [] }
+      ],
+      "asked": 1,
+      "completed": 0,
+      "stored": null
+    },
+    {
+      "name": "offer-over-the-size-limit",
+      "maxSize": 2,
+      "ask": true,
+      "steps": [{ "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "cancel", "reason": 2 }] }],
+      "asked": 0,
+      "completed": 0,
+      "stored": null
+    },
+    {
+      "name": "offer-whose-id-is-not-its-hash",
+      "ask": true,
+      "steps": [
+        {
+          "in": { "t": "offer", "tid": "00000000000000000000000000000000", "size": 3, "chunkSize": 2, "name": "a.zip" },
+          "out": [{ "t": "cancel", "tid": "00000000000000000000000000000000", "reason": 2 }]
+        }
+      ],
+      "asked": 0,
+      "completed": 0,
+      "stored": null
+    },
+    {
+      "name": "same-offer-again-reports-what-is-held",
+      "ask": true,
+      "steps": [
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [] }] },
+        { "in": { "t": "chunk", "index": 1, "data": "63" }, "out": [] },
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [[1, 2]] }] }
+      ],
+      "asked": 1,
+      "completed": 0,
+      "stored": { "state": "receiving", "chunks": [1] }
+    },
+    {
+      "name": "resume-from-a-stored-partial-without-asking",
+      "ask": false,
+      "preload": { "peer": "peer-a", "state": "receiving", "size": 3, "chunkSize": 2, "chunks": [{ "index": 0, "data": "6162" }] },
+      "steps": [
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [[0, 1]] }] },
+        { "in": { "t": "chunk", "index": 1, "data": "63" }, "out": [{ "t": "done", "status": 0 }] }
+      ],
+      "asked": 0,
+      "completed": 1,
+      "stored": { "state": "verified", "chunks": [0, 1] }
+    },
+    {
+      "name": "partial-of-another-peer-is-not-resumed",
+      "ask": true,
+      "preload": { "peer": "peer-b", "state": "receiving", "size": 3, "chunkSize": 2, "chunks": [{ "index": 0, "data": "6162" }] },
+      "steps": [{ "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [] }] }],
+      "asked": 1,
+      "completed": 0,
+      "stored": { "state": "receiving", "chunks": [] }
+    },
+    {
+      "name": "partial-with-another-chunk-size-starts-over",
+      "ask": true,
+      "preload": { "peer": "peer-a", "state": "receiving", "size": 3, "chunkSize": 1, "chunks": [{ "index": 0, "data": "61" }] },
+      "steps": [{ "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [] }] }],
+      "asked": 1,
+      "completed": 0,
+      "stored": { "state": "receiving", "chunks": [] }
+    },
+    {
+      "name": "verified-transfer-offered-again",
+      "ask": false,
+      "preload": { "peer": "peer-a", "state": "verified", "size": 3, "chunkSize": 2, "chunks": [{ "index": 0, "data": "6162" }, { "index": 1, "data": "63" }] },
+      "steps": [{ "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "done", "status": 0 }] }],
+      "asked": 0,
+      "completed": 1,
+      "stored": { "state": "verified", "chunks": [0, 1] }
+    },
+    {
+      "name": "sender-cancels-a-partial",
+      "ask": true,
+      "steps": [
+        { "in": { "t": "offer", "size": 3, "chunkSize": 2, "name": "a.zip" }, "out": [{ "t": "accept", "have": [] }] },
+        { "in": { "t": "chunk", "index": 0, "data": "6162" }, "out": [] },
+        { "in": { "t": "cancel", "reason": 1 }, "out": [] }
+      ],
+      "asked": 1,
+      "completed": 0,
+      "stored": null
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHANNELS } from "@postapad/core";
 import { blobsQuery, type RepoTransport } from "@postapad/git-sync";
 import { registerIpc } from "../ipc";
+import { createPluginNet } from "../plugins";
 import { createGithubGateway, githubRestTransport, type TransportFactory } from "./gateway";
 import { checkOp } from "./ops";
 import { checkGithubRequest, createPinnedFetch, GithubFenceError } from "./pinned-fetch";
@@ -457,6 +458,8 @@ describe("the renderer cannot read the desktop token", () => {
         confirm: () => Promise.resolve(OFF_AGY),
       },
       dialogs: { ready: () => undefined, answer: () => false },
+      remoteAccess: {} as never,
+      plugins: { net: createPluginNet(), download: () => Promise.reject(new Error("unused")) },
       filesReady: () => undefined,
       github: r.github,
       syncState: {} as never,

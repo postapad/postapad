@@ -1,0 +1,14 @@
+[package]
+name = "postapad-chaos"
+description = "Deterministic network fault injection for Postapad tests: SimNet and a WebSocket chaos proxy"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

@@ -24,6 +24,76 @@ use crate::protocol::{
     WireEvent, code, detail, parse_request, recover_id,
 };
 
+/// Extra host methods served next to the vault: the desktop's embedded server (`$serve`).
+///
+/// The program that embeds the serve loop supplies it; this crate never opens a network socket.
+pub trait HostExtension: Send + Sync {
+    /// Runs one `$serve` request. Called on its own thread (never the reader or the writer), so it
+    /// may wait for calls it makes through its [`WriterHandle`].
+    ///
+    /// # Errors
+    /// Any wire error; `bad-params` for params it does not accept.
+    fn call(&self, params: Value) -> Result<Value, WireError>;
+    /// The storage events of the host's own connections and of the watcher, in the order they were
+    /// written, each with its cause. Events of [`WriterHandle`] calls are not repeated here (the
+    /// caller got them with its result). Called on the writer thread: must not block on it.
+    fn events(&self, events: &[(u32, WireEvent)]);
+    /// End of input: stop everything that uses the writer handle and write what is pending through
+    /// it. The writer still runs until this returns; afterwards its calls fail with `unavailable`.
+    fn shutdown(&self);
+}
+
+/// Builds the extension once the writer runs: the handle runs storage calls on the writer thread,
+/// the info is the vault's `$hello` information.
+pub type ExtensionFactory =
+    Box<dyn FnOnce(WriterHandle, &HelloInfo) -> Arc<dyn HostExtension> + Send>;
+
+/// The cause of storage events of [`WriterHandle`] calls on the output stream: a connection number
+/// the host never assigns (it counts up from 1), so every window sees them as external changes.
+pub const DIRECT_CONN: u32 = crate::protocol::MAX_CONN;
+
+/// The result of one [`WriterHandle`] call and the storage events it caused (cause `0` for a change
+/// it only noticed, else the `conn` the caller gave).
+pub type DirectResult = (Result<Value, WireError>, Vec<(u32, WireEvent)>);
+
+/// Runs storage calls on the serve loop's writer thread, in queue order with the host's own
+/// requests and the watcher, so the vault keeps one writer. Their events also go to the output
+/// stream with cause [`DIRECT_CONN`]; progress frames are dropped.
+#[derive(Clone)]
+pub struct WriterHandle {
+    jobs: Sender<Work>,
+}
+
+impl WriterHandle {
+    /// Runs `params` as connection `conn` (only used for the causes in the result). Blocks until
+    /// the writer ran it; `unavailable` once the serve loop is shutting down.
+    pub fn call(&self, conn: u32, params: Params) -> DirectResult {
+        let (tx, rx) = mpsc::channel();
+        let gone = || {
+            (
+                Err(WireError::new(
+                    code::UNAVAILABLE,
+                    "the storage engine is stopping",
+                )),
+                Vec::new(),
+            )
+        };
+        if self.jobs.send(Work::Direct { params, reply: tx }).is_err() {
+            return gone();
+        }
+        match rx.recv() {
+            Ok((result, events)) => {
+                let events = events
+                    .into_iter()
+                    .map(|(cause, e)| (if cause == DIRECT_CONN { conn } else { cause }, e))
+                    .collect();
+                (result, events)
+            }
+            Err(_) => gone(),
+        }
+    }
+}
+
 pub struct ServeConfig {
     /// Frame limit in bytes; `None` = the limit of the engine's `limits.maxFrameBytes`.
     pub max_frame: Option<usize>,
@@ -33,6 +103,8 @@ pub struct ServeConfig {
     pub watch: Option<PathBuf>,
     /// Batching limits of the watcher.
     pub watch_config: WatchConfig,
+    /// `$serve` and what it needs; `None` answers `$serve` with `unsupported`.
+    pub extension: Option<ExtensionFactory>,
 }
 
 impl Default for ServeConfig {
@@ -42,6 +114,7 @@ impl Default for ServeConfig {
             log: Logger::silent(),
             watch: None,
             watch_config: WatchConfig::default(),
+            extension: None,
         }
     }
 }
@@ -128,6 +201,54 @@ enum Work {
     Request(Job),
     /// A batch of external changes to reconcile (queued by the watcher thread).
     Watch(Batch),
+    /// A [`WriterHandle`] call.
+    Direct {
+        params: Params,
+        reply: Sender<DirectResult>,
+    },
+    /// End of the queue: everything queued before it has run.
+    Close,
+}
+
+/// Passes frames on and keeps a copy of the storage events.
+struct Tee {
+    inner: Arc<dyn FrameSink>,
+    /// Pass only `evt` frames on (direct calls: their progress means nothing to the host).
+    events_only: bool,
+    seen: Mutex<Vec<(u32, WireEvent)>>,
+}
+
+impl Tee {
+    fn new(inner: &Arc<dyn FrameSink>, events_only: bool) -> Arc<Tee> {
+        Arc::new(Tee {
+            inner: Arc::clone(inner),
+            events_only,
+            seen: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn take(&self) -> Vec<(u32, WireEvent)> {
+        std::mem::take(
+            &mut *self
+                .seen
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+}
+
+impl FrameSink for Tee {
+    fn send(&self, frame: OutFrame) {
+        if let OutFrame::Evt { cause, event } = &frame {
+            self.seen
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push((*cause, event.clone()));
+        } else if self.events_only {
+            return;
+        }
+        self.inner.send(frame);
+    }
 }
 
 fn respond(sink: &dyn FrameSink, id: u64, conn: u32, result: Result<Value, WireError>) {
@@ -157,22 +278,58 @@ fn writer_loop(
     shared: &Shared,
     sink: &Arc<dyn FrameSink>,
     ready: &AtomicBool,
+    observer: &Mutex<Option<Arc<dyn HostExtension>>>,
 ) {
+    let observer = || {
+        observer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    };
     for work in jobs {
         match work {
             Work::Request(job) => {
-                let mut ctx = CallCtx::new(job.id, job.conn, job.cancel, Arc::clone(sink));
+                let tee = Tee::new(sink, false);
+                let mut ctx =
+                    CallCtx::new(job.id, job.conn, job.cancel, Arc::clone(&tee) as Arc<_>);
                 let result = engine.call(&mut ctx, job.params);
                 complete(ctx, shared, sink.as_ref(), job.id, result);
+                notify(observer(), &tee);
             }
             // Nothing is reported before the handshake; the first successful `$hello` queues
             // a full rescan that catches up with whatever changed in between.
             Work::Watch(batch) if ready.load(Ordering::SeqCst) => {
-                let mut ctx = CallCtx::new(0, 0, CancelFlag::new(), Arc::clone(sink));
+                let tee = Tee::new(sink, false);
+                let mut ctx = CallCtx::new(0, 0, CancelFlag::new(), Arc::clone(&tee) as Arc<_>);
                 engine.reconcile(&mut ctx, batch);
                 ctx.flush();
+                notify(observer(), &tee);
             }
             Work::Watch(_) => {}
+            Work::Direct { params, reply } => {
+                let tee = Tee::new(sink, true);
+                let mut ctx = CallCtx::new(
+                    0,
+                    DIRECT_CONN,
+                    CancelFlag::new(),
+                    Arc::clone(&tee) as Arc<_>,
+                );
+                let result = engine.call(&mut ctx, params);
+                ctx.flush();
+                // A caller that gave up is no reason to stop.
+                let _ = reply.send((result, tee.take()));
+            }
+            Work::Close => break,
+        }
+    }
+}
+
+/// Hands the events a request or the watcher wrote to the extension.
+fn notify(observer: Option<Arc<dyn HostExtension>>, tee: &Tee) {
+    if let Some(ext) = observer {
+        let events = tee.take();
+        if !events.is_empty() {
+            ext.events(&events);
         }
     }
 }
@@ -232,7 +389,15 @@ fn output_loop<W: Write>(rx: &Receiver<OutFrame>, out: W, max: usize) -> io::Res
     w.flush()
 }
 
+/// What the reader leaves behind: the writer's queue, the threads to join and the extension.
+type Finished = (
+    Sender<Work>,
+    Vec<JoinHandle<()>>,
+    Option<Arc<dyn HostExtension>>,
+);
+
 struct Reader {
+    extension: Option<Arc<dyn HostExtension>>,
     sink: Arc<ChannelSink>,
     shared: Arc<Shared>,
     jobs: Sender<Work>,
@@ -341,6 +506,7 @@ impl Reader {
                 self.reply(id, conn, Ok(Value::Null));
             }
             Params::Ping(_) => self.reply(id, conn, Ok(Value::Null)),
+            Params::Serve(p) => self.serve_ext(id, p),
             other => self.dispatch(id, conn, other),
         }
     }
@@ -396,9 +562,30 @@ impl Reader {
         }
     }
 
+    /// `$serve` runs on its own thread: it may wait for the writer, and the reader goes on.
+    fn serve_ext(&mut self, id: u64, params: Value) {
+        let Some(ext) = self.extension.clone() else {
+            return self.reply(
+                id,
+                0,
+                Err(WireError::new(
+                    code::UNSUPPORTED,
+                    "this build does not include remote access",
+                )),
+            );
+        };
+        self.log
+            .log(Level::Debug, "request", &[("method", json!("$serve"))]);
+        let sink: Arc<dyn FrameSink> = Arc::clone(&self.sink) as Arc<dyn FrameSink>;
+        self.workers.retain(|h| !h.is_finished());
+        self.workers.push(thread::spawn(move || {
+            respond(sink.as_ref(), id, 0, ext.call(params));
+        }));
+    }
+
     /// Ends the reader, dropping its sink handle and returning what must still be joined.
-    fn finish(self) -> (Sender<Work>, Vec<JoinHandle<()>>) {
-        (self.jobs, self.workers)
+    fn finish(self) -> Finished {
+        (self.jobs, self.workers, self.extension)
     }
 
     fn reject(&self, id: Option<u64>, error: WireError) {
@@ -428,6 +615,7 @@ where
         log,
         watch,
         watch_config,
+        extension,
     } = cfg;
     let mut info = engine.hello_info();
     let max_frame = max_frame.unwrap_or(info.limits.max_frame_bytes);
@@ -446,12 +634,26 @@ where
 
     let (job_tx, job_rx) = mpsc::channel::<Work>();
     let ready = Arc::new(AtomicBool::new(false));
+    let observer: Arc<Mutex<Option<Arc<dyn HostExtension>>>> = Arc::new(Mutex::new(None));
     let writer = {
         let shared = Arc::clone(&shared);
         let sink: Arc<dyn FrameSink> = Arc::clone(&sink) as Arc<dyn FrameSink>;
         let ready = Arc::clone(&ready);
-        thread::spawn(move || writer_loop(engine, &job_rx, &shared, &sink, &ready))
+        let observer = Arc::clone(&observer);
+        thread::spawn(move || writer_loop(engine, &job_rx, &shared, &sink, &ready, &observer))
     };
+    let extension = extension.map(|make| {
+        let ext = make(
+            WriterHandle {
+                jobs: job_tx.clone(),
+            },
+            &info,
+        );
+        *observer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::clone(&ext));
+        ext
+    });
     // The watcher thread only queues batches on the writer's queue, so external changes are
     // applied between requests, in queue order.
     let watcher = watch.map(|root| {
@@ -474,6 +676,7 @@ where
     };
 
     let mut reader = Reader {
+        extension,
         sink: Arc::clone(&sink),
         shared: Arc::clone(&shared),
         jobs: job_tx,
@@ -512,7 +715,16 @@ where
     // Shutdown: cancellable work answers `cancelled`, everything queued still runs and answers.
     log.log(Level::Info, "shutting down", &[]);
     shared.cancel_all();
-    let (jobs, workers) = reader.finish();
+    let (jobs, workers, extension) = reader.finish();
+    // The extension stops first, while the writer still runs its last writes; then the writer
+    // finishes what is queued and ends (a handle the extension kept no longer holds it open).
+    if let Some(ext) = extension {
+        ext.shutdown();
+        *observer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+    let _ = jobs.send(Work::Close);
     drop(jobs);
     // Stops the watcher thread, which holds the last other sender of the writer's queue.
     drop(watcher);

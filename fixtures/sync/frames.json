@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "channel": "sync",
+  "frames": [
+    {
+      "id": "subscribe-fresh",
+      "frame": {
+        "kind": "subscribe",
+        "noteId": "N1",
+        "lineage": "",
+        "epoch": 0
+      },
+      "hex": "00 02 4e 31 00 00"
+    },
+    {
+      "id": "subscribe-known",
+      "frame": {
+        "kind": "subscribe",
+        "noteId": "N1",
+        "lineage": "L1",
+        "epoch": 2
+      },
+      "hex": "00 02 4e 31 02 4c 31 02"
+    },
+    {
+      "id": "subscribed-edit",
+      "frame": {
+        "kind": "subscribed",
+        "noteId": "N1",
+        "lineage": "L1",
+        "epoch": 2,
+        "access": "edit"
+      },
+      "hex": "01 02 4e 31 02 4c 31 02 01"
+    },
+    {
+      "id": "subscribed-read-epoch-300",
+      "frame": {
+        "kind": "subscribed",
+        "noteId": "N1",
+        "lineage": "L1",
+        "epoch": 300,
+        "access": "read"
+      },
+      "hex": "01 02 4e 31 02 4c 31 ac 02 00"
+    },
+    {
+      "id": "unsubscribe",
+      "frame": {
+        "kind": "unsubscribe",
+        "noteId": "N1"
+      },
+      "hex": "02 02 4e 31"
+    },
+    {
+      "id": "y-step1-empty",
+      "frame": {
+        "kind": "y",
+        "noteId": "N1",
+        "yHex": "00 01 00"
+      },
+      "hex": "03 02 4e 31 00 01 00"
+    },
+    {
+      "id": "refused",
+      "frame": {
+        "kind": "refused",
+        "noteId": "N1",
+        "reason": "policy-view"
+      },
+      "hex": "04 02 4e 31 0b 70 6f 6c 69 63 79 2d 76 69 65 77"
+    },
+    {
+      "id": "lineage-changed",
+      "frame": {
+        "kind": "lineage-changed",
+        "noteId": "N1",
+        "lineage": "L2",
+        "epoch": 3,
+        "svHex": "00"
+      },
+      "hex": "05 02 4e 31 02 4c 32 03 01 00"
+    }
+  ]
+}

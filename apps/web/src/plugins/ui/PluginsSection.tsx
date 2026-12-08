@@ -1,0 +1,744 @@
+// Settings > Plugins: the installed plugins (on/off, what each may do, uninstall, remove its data) and installing one from
+// a package file. A plugin never runs before the user has approved what it asks for. Uninstalling keeps a plugin's data
+// until "Remove plugin data" is used; data of uninstalled plugins stays listed so it can still be removed.
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { PERMISSION_INFO, pendingConsent, type Permission } from "@postapad/plugin-api";
+import { t, useLang } from "../../i18n";
+import type { StoredPlugin } from "../idb";
+import { localized } from "../loader";
+import { getPluginRuntime, subscribePluginRuntime, type PluginRuntime } from "../runtime";
+import { pluginsLocked } from "../../embeds/frame-lock";
+import { MAX_PACKAGE_BYTES } from "./package";
+import { preparePackage, type PrepareFailure, type Prepared } from "./prepare";
+import "./plugins-ui.css";
+
+export function permissionText(p: Permission): string {
+  switch (p) {
+    case "notes.read":
+      return t("plugins.perm.notes.read", "Read the titles, tasks and labels of all your notes");
+    case "notes.read.text":
+      return t("plugins.perm.notes.read.text", "Read the full text of your notes");
+    case "items.write":
+      return t("plugins.perm.items.write", "Change tasks and labels in your notes");
+    case "notes.create":
+      return t("plugins.perm.notes.create", "Create new notes (always in a new group)");
+    case "storage":
+      return t("plugins.perm.storage", "Keep its own data on this device");
+    case "editor.activity":
+      return t("plugins.perm.editor.activity", "Know when you are typing and which note is open");
+    case "ai":
+      return t(
+        "plugins.perm.ai",
+        "Send requests to your AI provider (answers come back as suggestions)",
+      );
+    case "ledger.head":
+      return t(
+        "plugins.perm.ledger.head",
+        "Read the history ledger's latest entry and add anchor records",
+      );
+    case "net":
+      return t("plugins.perm.net", "Connect to the websites listed below");
+  }
+}
+
+export function failureText(f: PrepareFailure): string {
+  switch (f.kind) {
+    case "package":
+      return f.reason === "too-large"
+        ? t("plugins.err.tooLarge", "This plugin package is too large.")
+        : f.reason === "no-manifest"
+          ? t(
+              "plugins.err.noManifest",
+              "This file has no manifest.json, so it is not a plugin package.",
+            )
+          : t("plugins.err.package", "This file is not a readable plugin package.");
+    case "manifest":
+      return t("plugins.err.manifest", "The plugin's manifest is not valid: {detail}", {
+        detail: f.issues
+          .slice(0, 3)
+          .map((i) => `${i.path} ${i.message}`.trim())
+          .join("; "),
+      });
+    case "bundle":
+      return t("plugins.err.bundle", "The package's files do not match its manifest: {detail}", {
+        detail: f.issues
+          .slice(0, 3)
+          .map((i) => `${i.path} ${i.message}`.trim())
+          .join("; "),
+      });
+    case "signature":
+      return f.reason === "unsupported"
+        ? t(
+            "plugins.err.sigUnsupported",
+            "This package is signed, but this browser cannot check signatures. It was not installed.",
+          )
+        : t("plugins.err.sigBad", "The package's signature does not match. It was not installed.");
+    case "reserved-id":
+      return t(
+        "plugins.err.reserved",
+        "This plugin uses a name reserved for Postapad's own plugins and is not signed by Postapad.",
+      );
+    case "different-signer":
+      return t(
+        "plugins.err.signer",
+        "A plugin with this name is installed from a different publisher. Uninstall it first if you want to replace it.",
+      );
+  }
+}
+
+const sizeText = (n: number): string =>
+  n < 1024
+    ? `${String(n)} B`
+    : n < 1048576
+      ? `${(n / 1024).toFixed(1)} KB`
+      : `${(n / 1048576).toFixed(1)} MB`;
+
+function SignatureText({ postapad, signed }: { postapad: boolean; signed: boolean }) {
+  return (
+    <span data-testid="plugin-signature">
+      {postapad
+        ? t("plugins.sig.postapad", "Signed by Postapad")
+        : signed
+          ? t("plugins.sig.signed", "Signed, publisher not verified")
+          : t("plugins.sig.none", "Not verified")}
+    </span>
+  );
+}
+
+/** The permission list of a manifest; `fresh` marks what the user has not approved yet. */
+function PermissionList({
+  permissions,
+  net,
+  fresh,
+}: {
+  permissions: readonly Permission[];
+  net: readonly string[];
+  fresh: { permissions: readonly Permission[]; net: readonly string[] };
+}) {
+  const shown = permissions.filter((p) => p !== "storage" || permissions.length === 1);
+  return (
+    <ul class="plugin-perms" data-testid="plugin-permissions">
+      {shown.length === 0 && <li>{t("plugins.perm.none", "No special permissions")}</li>}
+      {shown.map((p) => (
+        <li
+          key={p}
+          data-perm={p}
+          class={PERMISSION_INFO[p].sensitive ? "plugin-perm-sensitive" : ""}
+        >
+          {permissionText(p)}
+          {fresh.permissions.includes(p) && (
+            <strong class="plugin-new"> {t("plugins.perm.new", "new")}</strong>
+          )}
+          {PERMISSION_INFO[p].sensitive && <em> {t("plugins.perm.sensitive", "(sensitive)")}</em>}
+          {p === "net" && (
+            <ul>
+              {net.map((o) => (
+                <li key={o}>
+                  <code>{o}</code>
+                  {fresh.net.includes(o) && (
+                    <strong class="plugin-new"> {t("plugins.perm.new", "new")}</strong>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function contributionText(m: StoredPlugin["manifest"]): string {
+  const c = m.contributes;
+  const parts: string[] = [];
+  if (c.views.length) parts.push(t("plugins.contrib.views", "{n} view(s)", { n: c.views.length }));
+  if (c.commands.length)
+    parts.push(t("plugins.contrib.commands", "{n} command(s)", { n: c.commands.length }));
+  if (c.importers.length)
+    parts.push(t("plugins.contrib.importers", "{n} importer(s)", { n: c.importers.length }));
+  if (c.exporters.length)
+    parts.push(t("plugins.contrib.exporters", "{n} exporter(s)", { n: c.exporters.length }));
+  if (c.slots.length) parts.push(t("plugins.contrib.slots", "{n} panel(s)", { n: c.slots.length }));
+  if (c.skills.length)
+    parts.push(t("plugins.contrib.skills", "{n} AI skill(s)", { n: c.skills.length }));
+  return parts.join(", ");
+}
+
+type Panel =
+  | { kind: "install"; prepared: Prepared }
+  | { kind: "review"; plugin: StoredPlugin; consent: Prepared["consent"] };
+interface Confirm {
+  kind: "uninstall" | "data";
+  id: string;
+}
+
+interface View {
+  plugins: StoredPlugin[];
+  used: Record<string, number>;
+  orphans: string[];
+}
+
+async function load(rt: PluginRuntime): Promise<View> {
+  const plugins = await rt.registry.list();
+  const owners = await rt.storage.owners();
+  const used: Record<string, number> = {};
+  for (const id of owners) used[id] = await rt.storage.used(id);
+  const known = new Set(plugins.map((p) => p.id));
+  return { plugins, used, orphans: owners.filter((id) => !known.has(id)) };
+}
+
+export function PluginsSection() {
+  useLang();
+  const [, setStarted] = useState(0);
+  // The runtime starts after the app (and after the bundled plugins are installed): show the manager once it exists.
+  useEffect(() => {
+    const off = subscribePluginRuntime(() => setStarted((n) => n + 1));
+    setStarted((n) => n + 1); // it may have started between the render and this effect
+    return off;
+  }, []);
+  const rt = getPluginRuntime();
+  const [view, setView] = useState<View>({ plugins: [], used: {}, orphans: [] });
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // The two extra confirmations of an install: an older version than the installed one, and deleting the data an
+  // earlier plugin of another publisher left under the same name. Cleared whenever a package is opened.
+  const [okOlder, setOkOlder] = useState(false);
+  const [okDiscard, setOkDiscard] = useState(false);
+
+  // Several changes can ask for a refresh at once; only the answer to the latest request may be shown.
+  const refreshes = useRef(0);
+  const refresh = useCallback(async () => {
+    if (!rt) return;
+    const mine = ++refreshes.current;
+    const next = await load(rt);
+    if (mine === refreshes.current) setView(next);
+  }, [rt]);
+  useEffect(() => {
+    if (!rt) return;
+    void refresh();
+    const offs = [
+      rt.registry.subscribe(() => void refresh()),
+      rt.loader.subscribe(() => void refresh()),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [rt, refresh]);
+
+  if (!rt) {
+    return (
+      <section aria-labelledby="settings-plugins" data-testid="plugins-section">
+        <h3 id="settings-plugins">{t("settings.section.plugins", "Plugins")}</h3>
+        <p class="settings-note" data-testid="plugins-off">
+          {pluginsLocked()
+            ? t(
+                "plugins.settings.safe",
+                "Plugins are turned off in safe mode. Restart normally to manage them.",
+              )
+            : t("plugins.settings.unavailable", "Plugins are not available in this window.")}
+        </p>
+      </section>
+    );
+  }
+
+  const onFile = async (file: File | undefined): Promise<void> => {
+    if (!file) return;
+    setMessage(null);
+    if (file.size > MAX_PACKAGE_BYTES) {
+      setMessage(failureText({ kind: "package", reason: "too-large" }));
+      return;
+    }
+    setBusy(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const r = await preparePackage(bytes, {
+        installedPlugin: (id) => rt.registry.get(id),
+        grant: (id) => rt.registry.grants.get(id),
+        retainedDataConflict: (id, signerKey) => rt.registry.retainedDataConflict(id, signerKey),
+      });
+      setOkOlder(false);
+      setOkDiscard(false);
+      if (r.ok) setPanel({ kind: "install", prepared: r.prepared });
+      else setMessage(failureText(r.failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const allowInstall = async (p: Prepared): Promise<void> => {
+    setBusy(true);
+    try {
+      const r = await rt.registry.install({
+        ...p.input,
+        allowDowngrade: p.downgrade && okOlder,
+        discardRetainedData: p.retainedData && okDiscard,
+      });
+      if (!r.ok) {
+        setMessage(
+          t("plugins.err.install", "The plugin could not be installed ({kind}).", {
+            kind: r.refusal.kind,
+          }),
+        );
+        return;
+      }
+      await rt.registry.grants.grantAll(r.plugin.manifest);
+      const e = await rt.registry.enable(r.plugin.id);
+      setMessage(
+        e === "ok"
+          ? t("plugins.installed", "{name} is installed and on.", {
+              name: localized(r.plugin.manifest.name),
+            })
+          : t("plugins.installedOff", "{name} is installed but could not be turned on ({why}).", {
+              name: localized(r.plugin.manifest.name),
+              why: e,
+            }),
+      );
+      setPanel(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const allowReview = async (plugin: StoredPlugin): Promise<void> => {
+    setBusy(true);
+    try {
+      await rt.registry.grants.grantAll(plugin.manifest);
+      await rt.registry.enable(plugin.id);
+      setPanel(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = async (p: StoredPlugin, on: boolean): Promise<void> => {
+    if (!on) {
+      await rt.registry.disable(p.id);
+      return;
+    }
+    const r = await rt.registry.enable(p.id);
+    if (r === "needs-consent") await openReview(p);
+    else if (r === "incompatible")
+      setMessage(
+        t("plugins.err.incompatible", "This plugin needs a different version of Postapad."),
+      );
+  };
+
+  const openReview = async (p: StoredPlugin): Promise<void> => {
+    const grant = await rt.registry.grants.get(p.id);
+    setPanel({
+      kind: "review",
+      plugin: p,
+      consent: pendingConsent({ permissions: p.manifest.permissions, net: p.manifest.net }, grant),
+    });
+  };
+
+  const doConfirm = async (c: Confirm): Promise<void> => {
+    if (c.kind === "uninstall") await rt.registry.uninstall(c.id);
+    else await rt.storage.clear(c.id);
+    setConfirm(null);
+    await refresh();
+  };
+
+  const statusText = (p: StoredPlugin): string => {
+    const s = rt.loader.statusOf(p.id);
+    switch (s.state) {
+      case "active":
+        return t("plugins.status.on", "On");
+      case "off":
+        return t("plugins.status.off", "Off");
+      case "needs-consent":
+        return t("plugins.status.consent", "Waiting for your approval");
+      case "incompatible":
+        return t("plugins.status.incompatible", "Needs a different version of Postapad");
+      case "damaged":
+        return t("plugins.status.damaged", "Damaged: reinstall it");
+      case "stopped":
+        return t("plugins.status.stopped", "Stopped");
+    }
+  };
+
+  const dataRow = (id: string, orphan: boolean) => {
+    const n = view.used[id];
+    if (n === undefined) return null;
+    return confirm?.kind === "data" && confirm.id === id ? (
+      <span class="plugin-confirm">
+        {t("plugins.data.sure", "Delete the data of this plugin ({size})? This cannot be undone.", {
+          size: sizeText(n),
+        })}{" "}
+        <button
+          type="button"
+          class="btn btn--sm"
+          data-testid={`plugin-data-yes-${id}`}
+          onClick={() => void doConfirm(confirm)}
+        >
+          {t("plugins.data.yes", "Remove data")}
+        </button>{" "}
+        <button type="button" class="btn btn--sm" onClick={() => setConfirm(null)}>
+          {t("dialog.cancel", "Cancel")}
+        </button>
+      </span>
+    ) : (
+      <span>
+        <span data-testid={`plugin-data-size-${id}`}>
+          {t("plugins.data.kept", "Data kept: {size}", { size: sizeText(n) })}
+        </span>{" "}
+        <button
+          type="button"
+          class="btn btn--sm"
+          data-testid={orphan ? `plugin-orphan-remove-${id}` : `plugin-remove-data-${id}`}
+          onClick={() => setConfirm({ kind: "data", id })}
+        >
+          {t("plugins.data.remove", "Remove plugin data")}
+        </button>
+      </span>
+    );
+  };
+
+  return (
+    <section
+      aria-labelledby="settings-plugins"
+      data-testid="plugins-section"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        void onFile(e.dataTransfer?.files[0]);
+      }}
+    >
+      <h3 id="settings-plugins">{t("settings.section.plugins", "Plugins")}</h3>
+      <p class="settings-note">
+        {t(
+          "plugins.settings.intro",
+          "Plugins add views, commands and importers. Each one runs in a locked box and can only do what you approve here. Install a plugin from a file you trust.",
+        )}
+      </p>
+
+      <div class="settings-row">
+        <label for="plugin-install-file">{t("plugins.install.label", "Install from file")}</label>
+        <input
+          id="plugin-install-file"
+          data-testid="plugin-install-file"
+          type="file"
+          accept=".postapad-plugin,.zip"
+          disabled={busy}
+          onChange={(e) => {
+            const input = e.currentTarget;
+            void onFile(input.files?.[0]).then(() => {
+              input.value = "";
+            });
+          }}
+        />
+      </div>
+
+      {message && (
+        <p class="settings-note" role="status" data-testid="plugins-message">
+          {message}
+        </p>
+      )}
+
+      {panel?.kind === "install" && (
+        <div
+          class="plugin-panel"
+          role="group"
+          aria-label={t("plugins.install.title", "Install plugin")}
+          data-testid="plugin-consent"
+        >
+          <h4>
+            {panel.prepared.installed
+              ? t("plugins.install.update", "Update {name}", {
+                  name: localized(panel.prepared.manifest.name),
+                })
+              : t("plugins.install.new", "Install {name}", {
+                  name: localized(panel.prepared.manifest.name),
+                })}
+          </h4>
+          <p>{localized(panel.prepared.manifest.description)}</p>
+          <dl class="plugin-facts">
+            <dt>{t("plugins.fact.publisher", "Publisher")}</dt>
+            <dd>{panel.prepared.manifest.publisher}</dd>
+            <dt>{t("plugins.fact.version", "Version")}</dt>
+            <dd data-testid="plugin-version">
+              {panel.prepared.installed
+                ? `${panel.prepared.installed.version} → ${panel.prepared.manifest.version}`
+                : panel.prepared.manifest.version}
+            </dd>
+            <dt>{t("plugins.fact.signature", "Signature")}</dt>
+            <dd>
+              <SignatureText
+                postapad={panel.prepared.signedByPostapad}
+                signed={panel.prepared.signerKey !== null}
+              />
+            </dd>
+            <dt>{t("plugins.fact.contents", "Adds")}</dt>
+            <dd>
+              {contributionText(panel.prepared.manifest) ||
+                t("plugins.fact.nothing", "Nothing visible")}
+            </dd>
+            <dt>{t("plugins.fact.size", "Size")}</dt>
+            <dd>{sizeText(panel.prepared.pkg.size)}</dd>
+            <dt>SHA-256</dt>
+            <dd class="plugin-hash" data-testid="plugin-sha">
+              {panel.prepared.pkg.sha256}
+            </dd>
+          </dl>
+          <h5>{t("plugins.perm.title", "This plugin will be able to")}</h5>
+          <PermissionList
+            permissions={panel.prepared.manifest.permissions}
+            net={panel.prepared.manifest.net}
+            fresh={panel.prepared.installed ? panel.prepared.consent : { permissions: [], net: [] }}
+          />
+          {panel.prepared.manifest.permissions.includes("net") && (
+            <p class="settings-note">
+              {t(
+                "plugins.perm.netReload",
+                "Network access takes effect after the app is reloaded.",
+              )}
+            </p>
+          )}
+          {!panel.prepared.signedByPostapad && (
+            <p class="settings-note" data-testid="plugin-unverified">
+              {t(
+                "plugins.install.warn",
+                "Postapad has not checked this plugin, and it runs as trusted code on this device. Only allow it if you trust who made it and where the file came from.",
+              )}
+            </p>
+          )}
+          {!panel.prepared.signedByPostapad &&
+            (panel.prepared.manifest.permissions.includes("notes.read") ||
+              panel.prepared.manifest.permissions.includes("notes.read.text")) && (
+              <p class="settings-note" data-testid="plugin-leak-warning">
+                {t(
+                  "plugins.install.leak",
+                  "This plugin can read your notes. Postapad closes its network access, but a browser cannot block every way out, so a plugin that reads your notes could still send them somewhere. Allow it only if you would trust its maker with those notes.",
+                )}
+              </p>
+            )}
+          {panel.prepared.downgrade && panel.prepared.installed && (
+            <label class="settings-note" data-testid="plugin-older">
+              <input
+                type="checkbox"
+                data-testid="plugin-older-ok"
+                checked={okOlder}
+                onChange={(e) => setOkOlder(e.currentTarget.checked)}
+              />{" "}
+              {t(
+                "plugins.install.older",
+                "This file is older (version {file}) than the installed one ({installed}). Install the older version anyway.",
+                {
+                  file: panel.prepared.manifest.version,
+                  installed: panel.prepared.installed.version,
+                },
+              )}
+            </label>
+          )}
+          {panel.prepared.retainedData && (
+            <label class="settings-note" data-testid="plugin-retained">
+              <input
+                type="checkbox"
+                data-testid="plugin-retained-ok"
+                checked={okDiscard}
+                onChange={(e) => setOkDiscard(e.currentTarget.checked)}
+              />{" "}
+              {t(
+                "plugins.install.retained",
+                "A plugin with this name from another publisher was uninstalled earlier and left saved data on this device. To install this one, that data must be deleted. Delete it and install. Your notes are not touched.",
+              )}
+            </label>
+          )}
+          <div class="dialog-actions">
+            <button
+              type="button"
+              class="btn"
+              data-testid="plugin-consent-cancel"
+              onClick={() => setPanel(null)}
+            >
+              {t("dialog.cancel", "Cancel")}
+            </button>
+            <button
+              type="button"
+              class="btn btn--primary"
+              data-testid="plugin-consent-allow"
+              disabled={
+                busy ||
+                (panel.prepared.downgrade && !okOlder) ||
+                (panel.prepared.retainedData && !okDiscard)
+              }
+              onClick={() => void allowInstall(panel.prepared)}
+            >
+              {t("plugins.install.allow", "Allow and install")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {panel?.kind === "review" && (
+        <div
+          class="plugin-panel"
+          role="group"
+          aria-label={t("plugins.review.title", "Review permissions")}
+          data-testid="plugin-consent"
+        >
+          <h4>
+            {t("plugins.review.heading", "{name} needs your approval", {
+              name: localized(panel.plugin.manifest.name),
+            })}
+          </h4>
+          <PermissionList
+            permissions={panel.plugin.manifest.permissions}
+            net={panel.plugin.manifest.net}
+            fresh={panel.consent}
+          />
+          <div class="dialog-actions">
+            <button
+              type="button"
+              class="btn"
+              data-testid="plugin-consent-cancel"
+              onClick={() => setPanel(null)}
+            >
+              {t("dialog.cancel", "Cancel")}
+            </button>
+            <button
+              type="button"
+              class="btn btn--primary"
+              data-testid="plugin-consent-allow"
+              disabled={busy}
+              onClick={() => void allowReview(panel.plugin)}
+            >
+              {t("plugins.review.allow", "Allow and turn on")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {view.plugins.length === 0 && (
+        <p class="settings-note" data-testid="plugins-empty">
+          {t("plugins.list.empty", "No plugins installed.")}
+        </p>
+      )}
+      <ul class="plugin-list">
+        {view.plugins.map((p) => {
+          const status = rt.loader.statusOf(p.id);
+          return (
+            <li
+              key={p.id}
+              class="plugin-item"
+              data-testid={`plugin-row-${p.id}`}
+              data-state={status.state}
+            >
+              <div class="plugin-head">
+                <strong>{localized(p.manifest.name)}</strong> <span>{p.version}</span>{" "}
+                <span class="settings-note" data-testid={`plugin-status-${p.id}`}>
+                  {statusText(p)}
+                </span>
+              </div>
+              <p class="settings-note">{localized(p.manifest.description)}</p>
+              <p class="settings-note">
+                {p.manifest.publisher} ·{" "}
+                <SignatureText postapad={p.signedByPostapad} signed={p.signerKey !== null} />
+              </p>
+              <div class="settings-row">
+                <label for={`plugin-enabled-${p.id}`}>{t("plugins.enabled", "Turned on")}</label>
+                <input
+                  id={`plugin-enabled-${p.id}`}
+                  data-testid={`plugin-enabled-${p.id}`}
+                  type="checkbox"
+                  checked={p.enabled}
+                  onChange={(e) => void toggle(p, e.currentTarget.checked)}
+                />
+              </div>
+              <PluginPermissions plugin={p} rt={rt} onReview={() => void openReview(p)} />
+              <div class="plugin-actions">
+                {dataRow(p.id, false)}
+                {confirm?.kind === "uninstall" && confirm.id === p.id ? (
+                  <span class="plugin-confirm">
+                    {t("plugins.uninstall.sure", "Uninstall this plugin? Its data is kept.")}{" "}
+                    <button
+                      type="button"
+                      class="btn btn--sm"
+                      data-testid={`plugin-uninstall-yes-${p.id}`}
+                      onClick={() => void doConfirm(confirm)}
+                    >
+                      {t("plugins.uninstall", "Uninstall")}
+                    </button>{" "}
+                    <button type="button" class="btn btn--sm" onClick={() => setConfirm(null)}>
+                      {t("dialog.cancel", "Cancel")}
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    class="btn btn--sm"
+                    data-testid={`plugin-uninstall-${p.id}`}
+                    onClick={() => setConfirm({ kind: "uninstall", id: p.id })}
+                  >
+                    {t("plugins.uninstall", "Uninstall")}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {view.orphans.length > 0 && (
+        <div data-testid="plugins-orphans">
+          <h4>{t("plugins.orphans.title", "Data of uninstalled plugins")}</h4>
+          <ul class="plugin-list">
+            {view.orphans.map((id) => (
+              <li key={id} class="plugin-item" data-testid={`plugin-orphan-${id}`}>
+                <code>{id}</code> {dataRow(id, true)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What the installed plugin may do now, and a way to approve what is still missing. */
+function PluginPermissions({
+  plugin,
+  rt,
+  onReview,
+}: {
+  plugin: StoredPlugin;
+  rt: PluginRuntime;
+  onReview: () => void;
+}) {
+  const [fresh, setFresh] = useState<Prepared["consent"]>({ permissions: [], net: [] });
+  useEffect(() => {
+    const life = { live: true };
+    void (async () => {
+      const grant = await rt.registry.grants.get(plugin.id);
+      const c = pendingConsent(
+        { permissions: plugin.manifest.permissions, net: plugin.manifest.net },
+        grant,
+      );
+      if (life.live) setFresh(c);
+    })();
+    return () => {
+      life.live = false;
+    };
+  }, [plugin, rt]);
+  const needs = fresh.permissions.length > 0 || fresh.net.length > 0;
+  return (
+    <details>
+      <summary>{t("plugins.perm.summary", "Permissions")}</summary>
+      <PermissionList
+        permissions={plugin.manifest.permissions}
+        net={plugin.manifest.net}
+        fresh={fresh}
+      />
+      {needs && (
+        <button
+          type="button"
+          class="btn btn--sm"
+          data-testid={`plugin-review-${plugin.id}`}
+          onClick={onReview}
+        >
+          {t("plugins.review.button", "Review and approve")}
+        </button>
+      )}
+    </details>
+  );
+}

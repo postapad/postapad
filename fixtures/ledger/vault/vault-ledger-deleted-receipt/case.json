@@ -1,0 +1,50 @@
+{
+  "id": "vault-ledger-deleted-receipt",
+  "purpose": "A device's ledger file was deleted, but a receipt of it exists: the receipt names a ledger the vault does not have, which is a problem (not an info item).",
+  "spec": "6.6",
+  "ledgers": [
+    {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+      "ledger": "01JFQ0A1B2C3D4E5F6G7H8J9KM.ledger",
+      "lineHashes": [
+        "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+        "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+        "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+        "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+      ]
+    }
+  ],
+  "anchors": [
+    "postapad-ledger 01JFQ0Z9Y8X7W6V5T4S3R2Q1PN 3 d6d6f2cf6c260199d95a5b9f5906c9c5a06a2a2f0241a9816442acf33fb9134d 2026-01-01T00:03:00.000Z"
+  ],
+  "report": {
+    "ok": false,
+    "ledgers": [
+      {
+        "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+        "report": {
+          "ok": true,
+          "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+          "lines": 4,
+          "verified": 4,
+          "chain": "intact",
+          "head": {
+            "seq": 3,
+            "entryHash": "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+          },
+          "brokenAt": null,
+          "problems": [],
+          "info": []
+        }
+      }
+    ],
+    "broken": [],
+    "problems": [
+      {
+        "code": "anchor-ledger-missing",
+        "anchor": 0
+      }
+    ],
+    "info": []
+  }
+}

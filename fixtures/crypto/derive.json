@@ -1,0 +1,243 @@
+{
+  "badCodePasswords": [
+    {
+      "digits": "123456",
+      "error": "bad-input",
+      "nameplate": "0"
+    },
+    {
+      "digits": "123456",
+      "error": "bad-input",
+      "nameplate": "042"
+    },
+    {
+      "digits": "123456",
+      "error": "bad-input",
+      "nameplate": "10000"
+    },
+    {
+      "digits": "123456",
+      "error": "bad-input",
+      "nameplate": ""
+    },
+    {
+      "digits": "123456",
+      "error": "bad-input",
+      "nameplate": "4a"
+    },
+    {
+      "digits": "12345",
+      "error": "bad-input",
+      "nameplate": "42"
+    },
+    {
+      "digits": "1234567",
+      "error": "bad-input",
+      "nameplate": "42"
+    },
+    {
+      "digits": "12a456",
+      "error": "bad-input",
+      "nameplate": "42"
+    },
+    {
+      "digits": "12 456",
+      "error": "bad-input",
+      "nameplate": "42"
+    }
+  ],
+  "badInvitePasswords": [
+    {
+      "error": "bad-input",
+      "nameplate": "42",
+      "secret": "000102030405060708090a0b0c0d0e"
+    },
+    {
+      "error": "bad-input",
+      "nameplate": "042",
+      "secret": "000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "error": "bad-input",
+      "nameplate": "42",
+      "secret": "0000000000000000000000000000000000"
+    }
+  ],
+  "badPairKeys": [
+    {
+      "error": "weak-key",
+      "localPrivate": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+      "remotePublic": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "error": "weak-key",
+      "localPrivate": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+      "remotePublic": "0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "error": "weak-key",
+      "localPrivate": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+      "remotePublic": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"
+    },
+    {
+      "error": "bad-input",
+      "localPrivate": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+      "remotePublic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507"
+    },
+    {
+      "error": "bad-input",
+      "localPrivate": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+      "remotePublic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db75"
+    }
+  ],
+  "badRooms": [
+    {
+      "day": "2026-12-8",
+      "error": "bad-input",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb"
+    },
+    {
+      "day": "2026-13-01",
+      "error": "bad-input",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb"
+    },
+    {
+      "day": "2026-12-00",
+      "error": "bad-input",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb"
+    },
+    {
+      "day": "2026/12/08",
+      "error": "bad-input",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb"
+    },
+    {
+      "day": "2026-12-32",
+      "error": "bad-input",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb"
+    },
+    {
+      "day": " 2026-12-08",
+      "error": "bad-input",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb"
+    },
+    {
+      "day": "2026-12-08Z",
+      "error": "bad-input",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb"
+    }
+  ],
+  "codePasswords": [
+    {
+      "digits": "123456",
+      "nameplate": "42",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "text": "postapad-code-v1 42-123456"
+    },
+    {
+      "digits": "000000",
+      "nameplate": "1",
+      "password": "706f7374617061642d636f64652d763120312d303030303030",
+      "text": "postapad-code-v1 1-000000"
+    },
+    {
+      "digits": "999999",
+      "nameplate": "9999",
+      "password": "706f7374617061642d636f64652d763120393939392d393939393939",
+      "text": "postapad-code-v1 9999-999999"
+    }
+  ],
+  "fingerprints": [
+    {
+      "fingerprint": "06977 46086 40796 56809 40547 36543",
+      "public": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507"
+    },
+    {
+      "fingerprint": "55136 37405 54636 54758 46124 45751",
+      "public": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b"
+    },
+    {
+      "fingerprint": "18279 74198 51629 59840 70943 74782",
+      "public": "1c2a7feb2cba77415834105c48eab9bd152d1a4df76cd7dcdcebf4034bb00e09"
+    },
+    {
+      "fingerprint": "38774 25284 60385 94893 65221 30883",
+      "public": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "fingerprint": "95208 49825 35857 07290 31869 39052",
+      "public": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+  ],
+  "invitePasswords": [
+    {
+      "nameplate": "42",
+      "password": "706f7374617061642d696e766974652d76312034322d3030303130323033303430353036303730383039306130623063306430653066",
+      "secret": "000102030405060708090a0b0c0d0e0f",
+      "text": "postapad-invite-v1 42-000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "nameplate": "7",
+      "password": "706f7374617061642d696e766974652d763120372d3331343935626466303564656166313331393632643364336334316463613035",
+      "secret": "31495bdf05deaf131962d3d3c41dca05",
+      "text": "postapad-invite-v1 7-31495bdf05deaf131962d3d3c41dca05"
+    }
+  ],
+  "keys": [
+    {
+      "label": "alice",
+      "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+      "public": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507"
+    },
+    {
+      "label": "bob",
+      "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+      "public": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b"
+    },
+    {
+      "label": "carol",
+      "private": "717d1d38168a5088e24f44e9329245d8b6d996493b71bb30cc98561a23e89200",
+      "public": "1c2a7feb2cba77415834105c48eab9bd152d1a4df76cd7dcdcebf4034bb00e09"
+    }
+  ],
+  "pairKeys": [
+    {
+      "local": "alice",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb",
+      "remote": "bob"
+    },
+    {
+      "local": "alice",
+      "pairKey": "49f8894659ca5ba81eff629ed285d29f391621ced8a2f9669c42a84e9de0667b",
+      "remote": "carol"
+    },
+    {
+      "local": "carol",
+      "pairKey": "b46d028f9667f6b0dcf6fc7a502a42d4e803018f137d0ac9ebeff62e83bb4586",
+      "remote": "bob"
+    }
+  ],
+  "pakePsk": [
+    {
+      "pakeKey": "719c1051db1a56e90e0f520e3bf8ac4c558732955d88584a14de86902eb2916a",
+      "psk": "339d27dbeb9bf12e64658d49a98973506b900542303343ad7cf3fb4fa4f40e3d"
+    }
+  ],
+  "rooms": [
+    {
+      "day": "2026-12-08",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb",
+      "room": "pair:FBxGkX7VtsWqMMhkPjnlpkkVJIQAdvwjW8j0espEpuE"
+    },
+    {
+      "day": "2026-12-09",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb",
+      "room": "pair:rU3XJIfkt2muFrLcdeHccDPMgCC5I4swmp-nN80HANw"
+    },
+    {
+      "day": "2000-01-01",
+      "pairKey": "47ec27bb72b7c263bfcd61b87c5bb93f9049dde5d7fa240be076fa05eaba59eb",
+      "room": "pair:69vFPudxd4Lgajd0jCThJzgRNa1yYkdb91X31iVktw0"
+    }
+  ]
+}

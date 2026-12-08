@@ -61,10 +61,10 @@ jobs:
       # The same binary the installer ships.
       - name: Build the sidecar
         run: |
-          cargo build --release --locked -p postapad-cli
+          cargo build --release --locked -p postapad-cli --features server
           test -x "$POSTAPAD_BIN"
       # Vault paths and the sidecar on this file system (case folding, permissions), then the sidecar client.
-      - run: cargo test --release --locked -p postapad-vault -p postapad-sidecar -p postapad-cli
+      - run: cargo test --release --locked -p postapad-vault -p postapad-sidecar -p postapad-cli --features postapad-cli/server
       - run: node scripts/vitest.mjs run packages/sidecar-client/test
       - run: node scripts/rust-notices.mjs --check
       # The end-to-end build has the test hook compiled in (inert unless a test switches it on); the installer step rebuilds the web app without it.

@@ -22,6 +22,8 @@
 //   The `meta` row `parser` (no version change) holds the PARSER_VERSION the summaries were derived with. Opening a
 //   database whose row is missing or different derives every summary again from its text, in one transaction, and
 //   then writes the row: summaries cache parser output (title, metadata), which a parser change can change.
+//   4  adds `ledger`: the history ledger of this device (docs/LEDGER.md 4.2), one row per line keyed by `seq`; its
+//      id and on/off state are the `meta` row `ledger`. Nothing else changes.
 
 import {
   StorageError,
@@ -34,16 +36,23 @@ import {
   checkVaultFileDir,
   checkVaultFileName,
   groupKey,
+  appendLedgerLines,
   checkRetention,
   checkRevisionAuthors,
   checkRevisionId,
+  contentHash,
+  entryHash,
+  genesisLine,
   isInGroup,
+  parseLedgerLine,
+  planLedgerCatchUp,
   nameKey,
   normalizeId,
   planRetention,
   PARSER_VERSION,
   PRUNE_LOG_LIMIT,
   textFacts,
+  ulid,
   utf8Length,
   type BlobInfo,
   type ListBlobsOptions,
@@ -55,6 +64,10 @@ import {
   type EpochMs,
   type GroupPath,
   type GroupTrashResult,
+  type LedgerContents,
+  type LedgerEvent,
+  type LedgerHead,
+  type LedgerStatus,
   type ListOptions,
   type MutationOptions,
   type NoteRecord,
@@ -105,7 +118,7 @@ import {
 export const DB_PREFIX = "postapad-";
 
 /** Current schema version; see the header comment. */
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 /** Summary of a note (inside a `summaries` bucket). The text is in `texts` under the same id. */
 interface NoteRow extends TextFacts {
@@ -213,6 +226,27 @@ interface PruneLogRow {
 
 const pruneLogKey = (noteId: string): string => `revlog:${noteId}`;
 
+/** One line of the history ledger (store `ledger`, key `seq`), without its LF. */
+interface LedgerRow {
+  readonly seq: number;
+  readonly line: string;
+}
+
+const LEDGER_CONFIG_KEY = "ledger";
+
+/** The ledger's id and on/off state (`meta` row `ledger`). Absent until the ledger is first turned on. */
+interface LedgerConfigRow {
+  readonly k: typeof LEDGER_CONFIG_KEY;
+  readonly ledgerId: Ulid;
+  readonly enabled: boolean;
+}
+
+/** Where an enabled ledger continues: its id and the head after the lines this body staged. */
+interface LedgerTail {
+  readonly ledgerId: Ulid;
+  head: LedgerHead;
+}
+
 /** A thrown value as an Error (IndexedDB throws DOMExceptions, which are Errors: passed on unchanged). */
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
@@ -256,17 +290,26 @@ function vaultRecord(name: VaultFileName, row: VaultFileRow): VaultFileRecord {
 }
 
 type StoreName =
-  "summaries" | "texts" | "groups" | "blobs" | "meta" | "revisions" | "revisionTexts";
+  "summaries" | "texts" | "groups" | "blobs" | "meta" | "revisions" | "revisionTexts" | "ledger";
 
 /** What `IdbBackend.prune` works from (read before the body stages anything). */
 interface PruneInput {
   readonly retention: RetentionPolicy;
   readonly revisions: readonly RevisionInfo[];
   readonly log: readonly PruneRecord[];
+  /** Content hash per `<note id> <revision id>`, read only while the ledger is on (for the `prune` lines). */
+  readonly hashes: ReadonlyMap<string, string> | null;
 }
 
 /** The stores a revision change touches. */
-const REVISION_STORES: StoreName[] = ["summaries", "texts", "revisions", "revisionTexts", "meta"];
+const REVISION_STORES: StoreName[] = [
+  "summaries",
+  "texts",
+  "revisions",
+  "revisionTexts",
+  "meta",
+  "ledger",
+];
 type WithoutOrigin<E> = E extends unknown ? Omit<E, "origin"> : never;
 type EventBody = WithoutOrigin<StorageEvent>;
 
@@ -408,6 +451,7 @@ function upgradeSchema(db: IDBDatabase, tx: IDBTransaction, oldVersion: number):
     db.createObjectStore("revisions", { keyPath: ["noteId", "seq"] });
     db.createObjectStore("revisionTexts", { keyPath: ["noteId", "seq"] });
   }
+  if (oldVersion < 4) db.createObjectStore("ledger", { keyPath: "seq" });
 }
 
 /**
@@ -629,6 +673,40 @@ class Tx {
     return { row, text: text.text };
   }
 
+  /** The last ledger row, if any. */
+  async lastLedgerRow(): Promise<LedgerRow | undefined> {
+    this.assertUnwritten("ledger");
+    const cursor = await this.ask<IDBCursorWithValue | null>(() =>
+      this.tx.objectStore("ledger").openCursor(null, "prev"),
+    );
+    return cursor?.value as LedgerRow | undefined;
+  }
+  /**
+   * The content hash of every revision text in `range` (all when absent), keyed `<note id> <seq>`. Read row by row
+   * and hashed right away, so the texts are never all held at once.
+   */
+  revisionHashes(range?: IDBKeyRange): Promise<Map<string, string>> {
+    this.assertUnwritten("revisionTexts");
+    return this.request<Map<string, string>>(
+      () => this.tx.objectStore("revisionTexts").openCursor(range),
+      (request, resolve, reject) => {
+        const out = new Map<string, string>();
+        request.onerror = () =>
+          reject(request.error ?? new DOMException("The request failed.", "UnknownError"));
+        request.onsuccess = () => {
+          const cursor = (request as IDBRequest<IDBCursorWithValue | null>).result;
+          if (!cursor) {
+            resolve(out);
+            return;
+          }
+          const row = cursor.value as RevisionTextRow;
+          out.set(`${row.noteId} ${String(row.seq)}`, contentHash(row.text));
+          cursor.continue(); // inside the request's event: the transaction is active
+        };
+      },
+    );
+  }
+
   private bucket(b: string): Promise<BucketRow> {
     let p = this.buckets.get(b);
     if (!p) {
@@ -765,6 +843,7 @@ export class IdbBackend implements StorageBackend {
       externalChanges: true,
       vaultFiles: true,
       revisions: true,
+      ledger: true,
     });
     db.onversionchange = () => {
       // Another tab (or a newer app version) wants to upgrade or delete the database:
@@ -1195,6 +1274,7 @@ export class IdbBackend implements StorageBackend {
       "revisions",
       "revisionTexts",
       "meta",
+      "ledger",
     ];
     await this.mutate(stores, async (t, events) => {
       const row = await this.getNote(t, key);
@@ -1205,6 +1285,8 @@ export class IdbBackend implements StorageBackend {
           "Only a note in the trash can be removed permanently.",
         );
       }
+      const ledger = await this.ledgerTail(t);
+      this.stageLedger(t, ledger, [{ kind: "purge", noteId: key }]);
       for (const blob of await t.blobsOf(key)) t.delete("blobs", [key, blob.key]);
       // Its history goes with it (purge is the explicit, permanent removal of the note).
       t.delete("revisions", revisionsOf(key));
@@ -1611,9 +1693,14 @@ export class IdbBackend implements StorageBackend {
       if (latest?.text === text) {
         return { revision: revisionInfo(latest.row), created: false, pruned: [] };
       }
-      const history = await this.readHistory(t, key, options.retention);
+      const ledger = await this.ledgerTail(t);
+      const history = await this.readHistory(t, key, options.retention, ledger !== null);
       const info = await this.addRevision(t, row, text, reason, null, authors);
       const pruned = this.prune(t, key, history, [info], new Set([info.id]));
+      this.stageLedger(t, ledger, [
+        { kind: "save", noteId: key, revId: info.id, contentSha256: contentHash(text) },
+        ...pruneEvents(key, history, pruned),
+      ]);
       events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [info.id] });
       if (pruned.length > 0) {
         events.push({
@@ -1659,7 +1746,8 @@ export class IdbBackend implements StorageBackend {
       }
       const latest = await t.latestRevision(key);
       const keptBefore = latest?.text === current ? revisionInfo(latest.row) : null;
-      const history = await this.readHistory(t, key, options.retention);
+      const ledger = await this.ledgerTail(t);
+      const history = await this.readHistory(t, key, options.retention, ledger !== null);
       const before =
         keptBefore ?? (await this.addRevision(t, row, current, "before-restore", null, authors));
       const next: NoteRow = {
@@ -1675,6 +1763,25 @@ export class IdbBackend implements StorageBackend {
       const restored = await this.addRevision(t, next, source.text, "restore", rid, authors);
       const added = keptBefore ? [restored] : [before, restored];
       const pruned = this.prune(t, key, history, added, new Set([before.id, restored.id]));
+      this.stageLedger(t, ledger, [
+        ...(keptBefore
+          ? []
+          : [
+              {
+                kind: "before-restore",
+                noteId: key,
+                revId: before.id,
+                contentSha256: contentHash(current),
+              } as const,
+            ]),
+        {
+          kind: "restore",
+          noteId: key,
+          revId: restored.id,
+          contentSha256: contentHash(source.text),
+        },
+        ...pruneEvents(key, history, pruned),
+      ]);
       if (!keptBefore) {
         events.push({ kind: "revision", change: "saved", noteId: key, revisionIds: [before.id] });
       }
@@ -1690,6 +1797,83 @@ export class IdbBackend implements StorageBackend {
       }
       return { summary: summaryOf(next), changed: true, before, restored, pruned };
     });
+  }
+
+  // ---- history ledger ----
+
+  async ledgerStatus(): Promise<LedgerStatus> {
+    return this.run(["meta", "ledger"], "readonly", (t) => this.readLedgerStatus(t));
+  }
+
+  async setLedgerEnabled(enabled: boolean): Promise<LedgerStatus> {
+    if (typeof enabled !== "boolean") {
+      throw new StorageError("invalid-input", "setLedgerEnabled takes true or false.");
+    }
+    if (!enabled) {
+      return this.mutate(["meta", "ledger"], async (t) => {
+        const status = await this.readLedgerStatus(t);
+        if (status.ledgerId === null || !status.enabled) return status;
+        t.put("meta", {
+          k: LEDGER_CONFIG_KEY,
+          ledgerId: status.ledgerId,
+          enabled: false,
+        } satisfies LedgerConfigRow);
+        return { ...status, enabled: false };
+      });
+    }
+    // One transaction over every store the catch-up reads: no revision change can interleave (docs/LEDGER.md 4.5).
+    return this.mutate(["revisions", "revisionTexts", "meta", "ledger"], async (t) => {
+      const config = await t.get<LedgerConfigRow>("meta", LEDGER_CONFIG_KEY);
+      if (config?.enabled) return this.readLedgerStatus(t);
+      const rows = config ? await t.all<LedgerRow>("ledger") : [];
+      const revisionRows = await t.all<RevisionRow>("revisions");
+      const hashes = await t.revisionHashes();
+      const revisions = revisionRows.map((r) => {
+        const sha = hashes.get(`${r.noteId} ${String(r.seq)}`);
+        if (sha === undefined)
+          throw new StorageError("unavailable", "A revision text is missing from the database.");
+        return { noteId: r.noteId, revId: String(r.seq), at: r.at, contentSha256: sha };
+      });
+      const now = this.now();
+      const ledgerId = config?.ledgerId ?? ulid(now);
+      const last = rows.at(-1);
+      let lines = rows.map((r) => r.line);
+      let head: LedgerHead;
+      if (last) head = { seq: last.seq, entryHash: entryHash(last.line) };
+      else {
+        const genesis = genesisLine(ledgerId, now);
+        t.put("ledger", { seq: 0, line: genesis } satisfies LedgerRow);
+        lines = [genesis];
+        head = { seq: 0, entryHash: entryHash(genesis) };
+      }
+      const tail: LedgerTail = { ledgerId, head };
+      const events = planLedgerCatchUp(lines, revisions);
+      this.stageLedger(t, tail, events, now);
+      t.put("meta", { k: LEDGER_CONFIG_KEY, ledgerId, enabled: true } satisfies LedgerConfigRow);
+      const headAt = events.length > 0 || !last ? now : headAtOf(last);
+      return { enabled: true, ledgerId, head: tail.head, headAt };
+    });
+  }
+
+  async readLedger(): Promise<LedgerContents> {
+    return this.run(["meta", "ledger"], "readonly", async (t) => {
+      const config = await t.get<LedgerConfigRow>("meta", LEDGER_CONFIG_KEY);
+      if (!config) throw new StorageError("not-found", "No history ledger yet.");
+      const rows = await t.all<LedgerRow>("ledger");
+      return { ledgerId: config.ledgerId, text: rows.map((r) => `${r.line}\n`).join("") };
+    });
+  }
+
+  private async readLedgerStatus(t: Tx): Promise<LedgerStatus> {
+    const config = await t.get<LedgerConfigRow>("meta", LEDGER_CONFIG_KEY);
+    if (!config) return { enabled: false, ledgerId: null, head: null, headAt: null };
+    const last = await t.lastLedgerRow();
+    return {
+      enabled: config.enabled,
+      ledgerId: config.ledgerId,
+      head: last ? { seq: last.seq, entryHash: entryHash(last.line) } : null,
+      headAt: last ? headAtOf(last) : null,
+    };
   }
 
   // ---- events, lifecycle ----
@@ -1896,11 +2080,44 @@ export class IdbBackend implements StorageBackend {
     t: Tx,
     noteId: string,
     retention: RetentionPolicy | undefined,
+    withHashes: boolean,
   ): Promise<PruneInput | null> {
     if (!retention) return null;
     const rows = await t.all<RevisionRow>("revisions", revisionsOf(noteId));
     const log = await t.get<PruneLogRow>("meta", pruneLogKey(noteId));
-    return { retention, revisions: rows.map(revisionInfo), log: log?.log ?? [] };
+    const hashes = withHashes ? await t.revisionHashes(revisionsOf(noteId)) : null;
+    return { retention, revisions: rows.map(revisionInfo), log: log?.log ?? [], hashes };
+  }
+
+  /**
+   * The enabled ledger's id and head, read before the body stages anything (it writes `meta` and `ledger`); `null`
+   * while the ledger is off or was never turned on.
+   */
+  private async ledgerTail(t: Tx): Promise<LedgerTail | null> {
+    const config = await t.get<LedgerConfigRow>("meta", LEDGER_CONFIG_KEY);
+    if (!config?.enabled) return null;
+    const last = await t.lastLedgerRow();
+    if (!last) throw new StorageError("unavailable", "The history ledger is missing its lines.");
+    return { ledgerId: config.ledgerId, head: { seq: last.seq, entryHash: entryHash(last.line) } };
+  }
+
+  /**
+   * Stages the lines of `events` after `tail` in the body's transaction, so they commit together with the change
+   * they record or not at all (docs/LEDGER.md 4.2). Nothing while the ledger is off.
+   */
+  private stageLedger(
+    t: Tx,
+    tail: LedgerTail | null,
+    events: readonly LedgerEvent[],
+    at: EpochMs = this.now(),
+  ): void {
+    if (!tail || events.length === 0) return;
+    const first = tail.head.seq + 1;
+    const next = appendLedgerLines(tail.head, events, at);
+    next.lines.forEach((line, i) => {
+      t.put("ledger", { seq: first + i, line } satisfies LedgerRow);
+    });
+    tail.head = next.head;
   }
 
   /**
@@ -1981,4 +2198,26 @@ export class IdbBackend implements StorageBackend {
     }
     return resolved;
   }
+}
+
+/** `atMs` of a stored ledger line (`null` when the line cannot be read). */
+function headAtOf(row: LedgerRow): EpochMs | null {
+  const e = parseLedgerLine(row.line);
+  return typeof e === "string" ? null : e.atMs;
+}
+
+/** The `prune` lines of revisions a retention rule removed (their hashes were read by `readHistory`). */
+function pruneEvents(
+  noteId: Ulid,
+  history: PruneInput | null,
+  pruned: readonly RevisionInfo[],
+): LedgerEvent[] {
+  const hashes = history?.hashes;
+  if (!hashes) return [];
+  return pruned.map((r) => {
+    const sha = hashes.get(`${noteId} ${r.id}`);
+    if (sha === undefined)
+      throw new StorageError("unavailable", "A revision text is missing from the database.");
+    return { kind: "prune", noteId, revId: r.id, contentSha256: sha };
+  });
 }

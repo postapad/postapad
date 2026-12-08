@@ -70,4 +70,36 @@ describe("wrapped secret store", () => {
     await other.set("x", "new"); // key 2 stored
     expect(await a.get("x")).toBe("new");
   });
+
+  it("adds a sealed value only when the name is free", async () => {
+    const b = new MemBackend();
+    const s = createWrappedSecretStore(b);
+    expect(await s.add("id", "first")).toBe(true);
+    expect(await s.add("id", "second")).toBe(false);
+    expect(await s.get("id")).toBe("first");
+    const rec = b.m.get("secret:id") as { data: ArrayBuffer };
+    expect(new TextDecoder().decode(rec.data)).not.toContain("first");
+  });
+
+  it("two stores adding at once keep exactly one value", async () => {
+    const b = new MemBackend();
+    const results = await Promise.all([
+      createWrappedSecretStore(b).add("id", "a"),
+      createWrappedSecretStore(b).add("id", "b"),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await createWrappedSecretStore(b).get("id")).toBe(results[0] ? "a" : "b");
+  });
+
+  it("tells absent, unreadable and readable records apart", async () => {
+    const b = new MemBackend();
+    const s = createWrappedSecretStore(b);
+    expect(await s.read("a")).toEqual({ kind: "absent" });
+    await s.set("a", "one");
+    expect(await s.read("a")).toEqual({ kind: "ok", value: "one" });
+    b.m.delete("wrap-key");
+    expect(await createWrappedSecretStore(b).read("a")).toEqual({ kind: "unreadable" });
+    b.m.set("secret:b", "plain text");
+    expect(await s.read("b")).toEqual({ kind: "unreadable" });
+  });
 });

@@ -83,4 +83,17 @@ describe("settings storage", () => {
     expect(ls.dump()).not.toMatch(KEY_SHAPE);
     expect(ls.dump()).toContain("claude-haiku-5-5");
   });
+
+  it("writes only the share fields a patch names, so turning receiving on keeps the relays", () => {
+    setSettings({ share: { relays: [{ url: "wss://relay.example/", enabled: true }] } });
+    setSettings({ share: { receive: true } });
+    expect(getSettings().share).toEqual({
+      relays: [{ url: "wss://relay.example/", enabled: true }],
+      receive: true,
+    });
+    setSettings({ share: { relays: [] } });
+    expect(getSettings().share.receive).toBe(true);
+    resetSettingsStoreForTests();
+    expect(getSettings().share).toEqual({ relays: [], receive: true });
+  });
 });

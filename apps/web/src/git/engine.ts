@@ -7,6 +7,7 @@ import {
   gitSyncFail,
   type Clock,
   type GitSyncEngine,
+  type LedgerHeadInfo,
   type RepoTransport,
   type SyncLock,
   type SyncStateStore,
@@ -78,6 +79,15 @@ async function heldNoteIds(): Promise<ReadonlySet<string>> {
   return out;
 }
 
+/** The head of this device's ledger while it is on and has lines; read in the sync's storage view, never throws. */
+export async function ledgerHeadOf(storage: StorageBackend): Promise<LedgerHeadInfo | null> {
+  if (storage.capabilities.ledger !== true || !storage.ledgerStatus) return null;
+  const s = await storage.ledgerStatus();
+  return s.enabled && s.ledgerId !== null && s.head !== null
+    ? { ledgerId: s.ledgerId, head: s.head }
+    : null;
+}
+
 const clock: Clock = {
   now: () => Date.now(),
   isoNow: () => formatDateTime(Date.now()),
@@ -104,6 +114,7 @@ export function createWebSyncEngine(p: {
     newId: () => ulid(),
     flushSaves: flushAllCompletely,
     heldNoteIds,
+    ledgerHead: () => ledgerHeadOf(storage),
     ...(vaultJsonText ? { vaultJsonText } : {}),
   });
 }

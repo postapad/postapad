@@ -1955,3 +1955,228 @@ fn an_index_of_the_previous_or_next_parser_version_is_discarded() {
         drop(v);
     }
 }
+
+// ---- history ledger (docs/LEDGER.md) ----
+
+#[test]
+fn ledger_records_revision_changes_and_verifies() {
+    use crate::api::{RetentionPolicy, SaveReason, Vault as _};
+    let t = Temp::new();
+    let mut v = open(&t);
+    let mut ev = Events::new(1);
+    let n = v.create(&mut ev, &note(1, "A", "one\n"), "").unwrap();
+    let first = v
+        .save_revision(&mut ev, &n.id, SaveReason::Manual, None, &[])
+        .unwrap();
+    assert_eq!(v.ledger_status().unwrap(), None);
+
+    // A new ledger: genesis, then a backfill line for the existing revision.
+    let on = v.ledger_enable(None).unwrap();
+    assert!(on.created);
+    assert_eq!(on.appended, 2);
+    let ledger_id = on.status.ledger_id.clone();
+    assert!(
+        t.path()
+            .join(".postapad/ledger")
+            .join(format!("{ledger_id}.ledger"))
+            .is_file()
+    );
+
+    let w = v
+        .write(&mut ev, &n.id, &note(1, "A", "two\n"), &n.rev)
+        .unwrap();
+    v.save_revision(&mut ev, &n.id, SaveReason::Manual, None, &[])
+        .unwrap();
+    let r = v
+        .restore_revision(&mut ev, &n.id, &first.revision.id, &w.rev, None, &[])
+        .unwrap();
+    assert!(r.changed);
+    // genesis, backfill, save, restore (the newest revision already held the replaced text).
+    let st = v.ledger_status().unwrap().unwrap();
+    assert_eq!(st.head.seq, 3);
+    let report = v
+        .ledger_verify(std::slice::from_ref(&st.receipt), None)
+        .unwrap();
+    assert!(report.ok, "{}", report.to_json());
+
+    // Retention removes revisions: one prune line each, and the history still verifies.
+    let cur = v.read(&n.id).unwrap().summary.rev;
+    v.write(&mut ev, &n.id, &note(1, "A", "three\n"), &cur)
+        .unwrap();
+    let policy = RetentionPolicy {
+        keep_all_days: 0,
+        daily_days: 0,
+        cap: 1,
+    };
+    let saved = v
+        .save_revision(&mut ev, &n.id, SaveReason::Auto, Some(&policy), &[])
+        .unwrap();
+    assert_eq!(saved.pruned.len(), 3);
+    let st = v.ledger_status().unwrap().unwrap();
+    assert_eq!(st.head.seq, 7);
+    assert!(v.ledger_verify(&[], None).unwrap().ok);
+
+    // An edited revision text is found.
+    let rev_file = t
+        .path()
+        .join(".postapad/revisions")
+        .join(&n.id)
+        .join(format!("{}.md", saved.revision.id));
+    fs::write(&rev_file, "edited\n").unwrap();
+    let report = v.ledger_verify(&[], None).unwrap();
+    assert!(!report.ok);
+    assert_eq!(report.problems[0].code, "content-mismatch");
+
+    // After a reopen the device continues its ledger; a purge is recorded and covers the note.
+    drop(v);
+    let mut v = open(&t);
+    let again = v.ledger_enable(Some(&ledger_id)).unwrap();
+    assert!(!again.created);
+    assert_eq!(again.appended, 0);
+    assert_eq!(again.status.head, st.head);
+    v.trash(&mut ev, &n.id, None).unwrap();
+    v.purge(&mut ev, &n.id, None).unwrap();
+    let report = v
+        .ledger_verify(std::slice::from_ref(&st.receipt), None)
+        .unwrap();
+    assert!(report.ok, "{}", report.to_json());
+    assert_eq!(report.ledgers[0].report.head.as_ref().unwrap().seq, 8);
+
+    // Turned off, nothing more is appended; the file stays.
+    v.ledger_disable().unwrap();
+    let n2 = v.create(&mut ev, &note(2, "B", "b\n"), "").unwrap();
+    v.save_revision(&mut ev, &n2.id, SaveReason::Manual, None, &[])
+        .unwrap();
+    let report = v.ledger_verify(&[], None).unwrap();
+    assert_eq!(report.problems[0].code, "revision-not-recorded");
+    // Turned on again: backfill records it.
+    v.ledger_enable(Some(&ledger_id)).unwrap();
+    assert_eq!(v.ledger_backfill().unwrap().appended, 1);
+    assert!(v.ledger_verify(&[], None).unwrap().ok);
+}
+
+#[test]
+fn turning_the_ledger_off_and_on_again_continues_it() {
+    use crate::api::{SaveReason, Vault as _};
+    let t = Temp::new();
+    let mut v = open(&t);
+    let mut ev = Events::new(1);
+    let n = v.create(&mut ev, &note(1, "A", "one\n"), "").unwrap();
+    assert_eq!(v.ledger_read(None).unwrap_err().code, ErrorCode::NotFound);
+
+    let on = v.ledger_enable(None).unwrap();
+    assert!(on.status.enabled);
+    let id = on.status.ledger_id.clone();
+    // On again without an id: nothing changes.
+    let same = v.ledger_enable(None).unwrap();
+    assert!(!same.created);
+    assert_eq!(same.status, on.status);
+
+    // Off: the status still names the ledger and its head; reading works.
+    v.ledger_disable().unwrap();
+    let off = v.ledger_status().unwrap().unwrap();
+    assert!(!off.enabled);
+    assert_eq!(off.ledger_id, id);
+    assert_eq!(off.head, on.status.head);
+    assert_eq!(off.receipt, on.status.receipt);
+    let stored = v.ledger_read(None).unwrap();
+    assert_eq!(stored.ledger_id, id);
+    let path = t
+        .path()
+        .join(".postapad/ledger")
+        .join(format!("{id}.ledger"));
+    assert_eq!(stored.bytes, fs::read(&path).unwrap());
+    assert_eq!(v.ledger_read(Some(&id)).unwrap(), stored);
+    assert_eq!(
+        v.ledger_read(Some("not-an-id")).unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+
+    // A revision while off is caught up when the same ledger is turned on again.
+    v.save_revision(&mut ev, &n.id, SaveReason::Manual, None, &[])
+        .unwrap();
+    assert_eq!(v.ledger_read(None).unwrap(), stored);
+    let again = v.ledger_enable(None).unwrap();
+    assert!(!again.created);
+    assert_eq!(again.status.ledger_id, id);
+    assert_eq!(v.ledger_backfill().unwrap().appended, 1);
+    assert!(v.ledger_verify(&[], None).unwrap().ok);
+    let ledgers: Vec<_> = fs::read_dir(t.path().join(".postapad/ledger"))
+        .unwrap()
+        .collect();
+    assert_eq!(ledgers.len(), 1, "one ledger, never a second one");
+    // The new lines follow the old ones: nothing before them was rewritten.
+    let after = fs::read(&path).unwrap();
+    assert!(after.starts_with(&stored.bytes));
+
+    // A new session knows no ledger until the client names it.
+    drop(v);
+    let mut v = open(&t);
+    assert_eq!(v.ledger_status().unwrap(), None);
+    assert_eq!(v.ledger_read(Some(&id)).unwrap().bytes, after);
+}
+
+#[test]
+fn a_damaged_ledger_fails_the_revision_change() {
+    use crate::api::{SaveReason, Vault as _};
+    let t = Temp::new();
+    let mut v = open(&t);
+    let mut ev = Events::new(1);
+    let n = v.create(&mut ev, &note(1, "A", "one\n"), "").unwrap();
+    let id = v.ledger_enable(None).unwrap().status.ledger_id;
+    let path = t
+        .path()
+        .join(".postapad/ledger")
+        .join(format!("{id}.ledger"));
+    let mut bytes = fs::read(&path).unwrap();
+    // A whole line that is not a ledger line is damage, not a torn write.
+    bytes.extend_from_slice(b"PL1 1 damaged\n");
+    fs::write(&path, &bytes).unwrap();
+    let err = v
+        .save_revision(&mut ev, &n.id, SaveReason::Manual, None, &[])
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Unavailable);
+    assert!(v.list_revisions(&n.id).unwrap().revisions.is_empty());
+}
+
+#[test]
+fn a_torn_last_line_is_cut_back_and_later_saves_work() {
+    use crate::api::{SaveReason, Vault as _};
+    let t = Temp::new();
+    let mut v = open(&t);
+    let mut ev = Events::new(1);
+    let n = v.create(&mut ev, &note(1, "A", "one\n"), "").unwrap();
+    let id = v.ledger_enable(None).unwrap().status.ledger_id;
+    let path = t
+        .path()
+        .join(".postapad/ledger")
+        .join(format!("{id}.ledger"));
+    let good = fs::read(&path).unwrap();
+    // A crash in the middle of an append leaves a piece of a line without its LF.
+    let mut torn = good.clone();
+    torn.extend_from_slice(b"PL1 1 1767225660000 save 01JFQ1AAAAAAAAAAAA");
+    fs::write(&path, &torn).unwrap();
+    assert!(
+        !v.ledger_verify(&[], None).unwrap().ok,
+        "verify still sees the damage"
+    );
+
+    // Opening the ledger for appending cuts the torn piece back to the last line end.
+    drop(v);
+    let mut v = open(&t);
+    v.ledger_enable(Some(&id)).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), good);
+    v.save_revision(&mut ev, &n.id, SaveReason::Manual, None, &[])
+        .unwrap();
+    let report = v.ledger_verify(&[], None).unwrap();
+    assert!(report.ok, "{}", report.to_json());
+
+    // A torn genesis line leaves nothing to continue: that stays damage.
+    drop(v);
+    fs::write(&path, b"PL1 0 17672256000").unwrap();
+    let mut v = open(&t);
+    assert_eq!(
+        v.ledger_enable(Some(&id)).unwrap_err().code,
+        ErrorCode::Unavailable
+    );
+}

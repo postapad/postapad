@@ -38,6 +38,7 @@ const KNOWN = new Set([
   "ttf",
   "otf",
   "txt",
+  "postapad-plugin",
 ]);
 
 if (!existsSync(join(source, "index.html"))) {

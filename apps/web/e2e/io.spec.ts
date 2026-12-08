@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { readZip } from "../src/io/zip";
+import { readZip } from "@postapad/core";
 
 type Hook = {
   setBody(id: string, body: string): Promise<void>;

@@ -78,6 +78,37 @@ export interface SidecarCapabilities extends StorageCapabilities {
    * sends `manual` (also kept by retention, only labelled differently).
    */
   readonly revisionBeforeAi?: boolean;
+  /** Tamper-evident history (`ledger*` methods, docs/LEDGER.md). Missing in older sidecars. */
+  readonly ledger?: boolean;
+  /**
+   * `readLedger`, and `ledgerStatus` that names the ledger while appending is off. Missing on older sidecars: the
+   * client then fails `readLedger` with `unsupported`, and the folder vault is verified with `ledgerVerify` only.
+   */
+  readonly ledgerRead?: boolean;
+}
+
+/** Head of a history ledger (docs/LEDGER.md section 3.3). */
+export interface LedgerHead {
+  readonly seq: number;
+  readonly entryHash: string;
+}
+/** This device's ledger of a folder vault in this sidecar session: appended to now, or before it was turned off. */
+export interface LedgerStatus {
+  readonly ledgerId: string;
+  /** Appending is on. Missing from older sidecars, which answer only while it is on. */
+  readonly enabled?: boolean;
+  readonly head: LedgerHead;
+  /** Time of the head entry (device clock). */
+  readonly headAt: number;
+  /** "Copy head receipt" line (docs/LEDGER.md section 5.1). */
+  readonly receipt: string;
+}
+export interface LedgerEnableResult {
+  readonly status: LedgerStatus;
+  /** True when a new ledger was started (genesis and backfill). */
+  readonly created: boolean;
+  /** Lines appended by the call. */
+  readonly appended: number;
 }
 export interface SidecarLimits {
   readonly maxFrameBytes: number;
@@ -189,6 +220,14 @@ export interface Methods {
   listForeign: [Record<string, never>, ForeignFile[]];
   readForeign: [{ path: string }, ForeignRecord];
   adoptForeign: [{ path: string; text: string; expectedRev: string }, NoteSummary];
+  ledgerStatus: [Record<string, never>, LedgerStatus | null];
+  ledgerEnable: [{ ledgerId?: string }, LedgerEnableResult];
+  ledgerDisable: [Record<string, never>, null];
+  ledgerBackfill: [Record<string, never>, LedgerEnableResult];
+  /** The result is the vault report of docs/LEDGER.md section 6.6. */
+  ledgerVerify: [{ anchors?: string[]; noteIds?: string[] }, unknown];
+  /** The ledger file as stored (every line followed by LF); needs capability `ledgerRead`. */
+  readLedger: [{ ledgerId?: string }, { ledgerId: string; text: string }];
 }
 export type MethodName = keyof Methods;
 
@@ -228,6 +267,12 @@ export const RENDERER_METHODS: readonly MethodName[] = [
   "listForeign",
   "readForeign",
   "adoptForeign",
+  "ledgerStatus",
+  "ledgerEnable",
+  "ledgerDisable",
+  "ledgerBackfill",
+  "ledgerVerify",
+  "readLedger",
 ];
 
 /** Methods that may be cancelled with `$cancel`. Mutations never are. */
@@ -245,6 +290,8 @@ export interface HostMethods {
   $ping: [Record<string, never>, null];
   $locate: [{ id: string }, { path: string; trashed: boolean }];
   $resolve: [{ path: string }, { id: string | null }];
+  /** The desktop's embedded server (remote access); the shell checks the fields, the sidecar only the shape. */
+  $serve: [Readonly<Record<string, unknown>>, unknown];
 }
 export type HostMethodName = keyof HostMethods;
 
@@ -449,6 +496,12 @@ const SCHEMA: Record<MethodName, Record<string, Kind | `${Kind}?`>> = {
   listForeign: {},
   readForeign: { path: "path" },
   adoptForeign: { path: "path", text: "text", expectedRev: "rev" },
+  ledgerStatus: {},
+  ledgerEnable: { ledgerId: "ulid?" },
+  ledgerDisable: {},
+  ledgerBackfill: {},
+  ledgerVerify: { anchors: "ids?", noteIds: "ids?" },
+  readLedger: { ledgerId: "ulid?" },
 };
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
@@ -670,6 +723,8 @@ function hostParamsValid(method: HostMethodName, p: Record<string, unknown>): bo
       return only(["id"]) && typeof p.id === "string";
     case "$resolve":
       return only(["path"]) && typeof p.path === "string";
+    case "$serve":
+      return typeof p.op === "string";
   }
 }
 
@@ -681,6 +736,7 @@ const HOST_METHODS: readonly string[] = [
   "$ping",
   "$locate",
   "$resolve",
+  "$serve",
 ];
 function isHostMethod(name: string): name is HostMethodName {
   return HOST_METHODS.includes(name);

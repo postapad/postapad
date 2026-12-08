@@ -7,6 +7,7 @@ import {
   type BaseIndex,
   type BlobIdCacheEntry,
   type GitSyncEngine,
+  type LedgerHeadInfo,
   type RequestTimeout,
   type SyncState,
   type SyncStateStore,
@@ -82,6 +83,8 @@ export interface DeviceOptions {
   readonly vaultJsonText?: () => Promise<string | null>;
   /** Web: whether another window edits the note (the engine then holds the remote change back). */
   readonly heldNoteIds?: () => Promise<ReadonlySet<string>>;
+  /** The ledger head committed with each push (a moving head can be returned by a closure). */
+  readonly ledgerHead?: () => Promise<LedgerHeadInfo | null>;
 }
 
 export function makeDevice(o: DeviceOptions): Device {
@@ -136,6 +139,7 @@ export function makeDevice(o: DeviceOptions): Device {
     flushSaves: () => Promise.resolve(),
     ...(o.vaultJsonText ? { vaultJsonText: o.vaultJsonText } : {}),
     ...(o.heldNoteIds ? { heldNoteIds: o.heldNoteIds } : {}),
+    ...(o.ledgerHead ? { ledgerHead: o.ledgerHead } : {}),
   });
   return { storage, store, engine, fake, transport };
 }

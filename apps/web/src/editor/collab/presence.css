@@ -1,0 +1,59 @@
+/* Remote carets and selections in the editor (editor/collab/presence.ts). Colours come from the author tokens:
+   .author-<n> (styles/tokens-author.css) defines --a, --a-fg and --a-soft. */
+
+.cm-remote-sel {
+  background: var(--a-soft);
+  box-shadow: 0 0 0 1px var(--a-soft);
+  border-radius: 2px;
+}
+
+.cm-remote-caret {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1.2em;
+  margin: 0 -1px;
+  border-left: 2px solid var(--a);
+  vertical-align: text-bottom;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+/* A wider invisible hit area so the name flag can be reached with the pointer. */
+.cm-remote-caret::before {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+}
+
+.cm-remote-flag {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  z-index: 5;
+  max-width: 16em;
+  overflow: hidden;
+  padding: 0 5px;
+  border-radius: 3px 3px 3px 0;
+  background: var(--a);
+  color: var(--a-fg);
+  font: 600 11px/16px var(--font-ui, system-ui, sans-serif);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.cm-remote-caret:hover .cm-remote-flag {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cm-remote-flag {
+    transition:
+      opacity 120ms ease,
+      visibility 120ms;
+  }
+}

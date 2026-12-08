@@ -1,0 +1,147 @@
+{
+  "id": "vault-one-ledger-broken",
+  "purpose": "Three ledgers, one broken: its lines do not count, so its prune and its save of B/2 are not seen.",
+  "spec": "6.6",
+  "ledgers": [
+    {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+      "ledger": "01JFQ0A1B2C3D4E5F6G7H8J9KM.ledger",
+      "lineHashes": [
+        "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+        "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+        "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+        "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+      ]
+    },
+    {
+      "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+      "ledger": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN.ledger",
+      "lineHashes": [
+        "edcb1f2ad602bf931be0c341af3950aaaa83aac9e24e58805cab0f80edad4555",
+        "df930552c80d6c38608ec64db6ceb43f56b313e7ea47c3c72473772f3cdf82db",
+        "e01c0d678ff87bdb678d54b539b3fafcf31f6e789a1a6843f93079f0f7d6b884",
+        "d6d6f2cf6c260199d95a5b9f5906c9c5a06a2a2f0241a9816442acf33fb9134d",
+        "06d65eee88e21e66433f445b6f5a1ed7f1056e811eed0bdf117fe385ec41022b",
+        "fdd7d68b5191787c03772cdc0959ac9fa7a2f64367c8c8c4fe5ec87e6fee562d"
+      ]
+    },
+    {
+      "ledgerId": "01JFQ0M3N4P5Q6R7S8T9V0W1XY",
+      "ledger": "01JFQ0M3N4P5Q6R7S8T9V0W1XY.ledger",
+      "lineHashes": [
+        "5fb6de1b8d4815222840e2464f7cf8eb72a6dc41909a25c28f8af0c99acff1a0",
+        "1cce0f2f6cc20bd90748ca41d5175d63e34e113d0ea5ce5c48713f14cd22f5aa",
+        "4b06f1bd073d3575cd87bc686685961a2f6c5f24c9afe4d3b56a87e53eec5780"
+      ]
+    }
+  ],
+  "revisions": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "2",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "1",
+      "text": "﻿---\r\nid: 01JFQ1BBBBBBBBBBBBBBBBBBBB\r\npostapad: 1\r\n---\r\n회의 메모\r\n- 다음 주 화요일"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "2",
+      "text": "Meeting notes, second version.\n"
+    }
+  ],
+  "notes": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "text": "Meeting notes, second version.\n"
+    }
+  ],
+  "report": {
+    "ok": false,
+    "ledgers": [
+      {
+        "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+        "report": {
+          "ok": true,
+          "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+          "lines": 4,
+          "verified": 4,
+          "chain": "intact",
+          "head": {
+            "seq": 3,
+            "entryHash": "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+          },
+          "brokenAt": null,
+          "problems": [],
+          "info": []
+        }
+      },
+      {
+        "ledgerId": "01JFQ0M3N4P5Q6R7S8T9V0W1XY",
+        "report": {
+          "ok": true,
+          "ledgerId": "01JFQ0M3N4P5Q6R7S8T9V0W1XY",
+          "lines": 3,
+          "verified": 3,
+          "chain": "intact",
+          "head": {
+            "seq": 2,
+            "entryHash": "4b06f1bd073d3575cd87bc686685961a2f6c5f24c9afe4d3b56a87e53eec5780"
+          },
+          "brokenAt": null,
+          "problems": [],
+          "info": []
+        }
+      },
+      {
+        "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+        "report": {
+          "ok": false,
+          "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+          "lines": 6,
+          "verified": 3,
+          "chain": "broken",
+          "head": {
+            "seq": 2,
+            "entryHash": "e01c0d678ff87bdb678d54b539b3fafcf31f6e789a1a6843f93079f0f7d6b884"
+          },
+          "brokenAt": {
+            "line": 3,
+            "code": "prev-hash"
+          },
+          "problems": [],
+          "info": []
+        }
+      }
+    ],
+    "broken": [
+      "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN"
+    ],
+    "problems": [
+      {
+        "code": "revision-missing",
+        "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+        "revId": "1",
+        "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+        "seq": 1
+      },
+      {
+        "code": "revision-not-recorded",
+        "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+        "revId": "2"
+      }
+    ],
+    "info": [
+      {
+        "code": "unsnapshotted-edits",
+        "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB"
+      }
+    ]
+  }
+}

@@ -107,6 +107,77 @@ jobs:
           path: apps/web/playwright-report
           retention-days: 7
 
+  # Pairing and sending between two browser contexts through the real relay (a Rust build that records every
+  # frame it carries), then a check that none of the recorded traffic is readable. Own job and Playwright config:
+  # it needs the Rust toolchain, which the Playwright image does not have. The chaos specs (a seeded WebSocket
+  # fault proxy between the browsers and the relay, reloads, offline) run in their own job below, because their
+  # time limits alone add up to about 47 minutes. A change to the relay crates alone also runs this web job
+  # (ci/components.json, component "relay"), since these two jobs are what exercise the real relay.
+  e2e-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: relay-e2e
+          workspaces: ". -> target/e2e-relay"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npx playwright test -c playwright.relay.config.ts share-relay collab-relay-log
+        working-directory: apps/web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report-relay
+          path: apps/web/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The chaos cases (the seeded fault-proxy specs) take far longer than the rest: each case has its own limit, and the
+  # limits add up to about 47 minutes, more than the 30 of the job above. The limit here sits above that sum so a
+  # slow run is not cut off half way; a hung case is still stopped by its own limit.
+  e2e-relay-chaos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: relay-e2e
+          workspaces: ". -> target/e2e-relay"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npx playwright test -c playwright.relay.config.ts share-chaos
+        working-directory: apps/web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report-relay-chaos
+          path: apps/web/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Smoke and contrast run against the downloaded production build, never a rebuild.
   prod-checks:
     needs: build

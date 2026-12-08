@@ -7,7 +7,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { StorageBackend } from "@postapad/core";
 import type { ConformanceHarness } from "@postapad/core/storage/conformance";
-import { SidecarBackend, SidecarLink, type HelloResult } from "../src/index";
+import {
+  SidecarBackend,
+  SidecarLink,
+  type HelloResult,
+  type LedgerMemo,
+  type LedgerMemory,
+} from "../src/index";
 import { NodeStdioTransport } from "./node-transport";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -55,10 +61,20 @@ export async function startSidecar(
   return { dir, transport, link, hello, backends: new Set(), nextConn: 1 };
 }
 
+/** The device's memory of its ledger per vault folder (the app keeps it in its settings); outlives the process. */
+const ledgerMemos = new Map<string, LedgerMemo>();
+const ledgerMemoryOf = (dir: string): LedgerMemory => ({
+  load: () => ledgerMemos.get(dir) ?? null,
+  save: (memo) => {
+    ledgerMemos.set(dir, memo);
+  },
+});
+
 export async function openConnection(proc: SidecarProcess): Promise<SidecarBackend> {
   const conn = proc.nextConn++;
   await proc.link.hostRequest("$open", { conn });
   const backend = new SidecarBackend(proc.link, conn, proc.hello, {
+    ledgerMemory: ledgerMemoryOf(proc.dir),
     onClose: async () => {
       await proc.link.hostRequest("$close", { conn }).catch(() => undefined);
     },
@@ -120,8 +136,10 @@ export function sidecarHarness(bin: string): ConformanceHarness {
         if (p) procs.add(p);
       }
       for (const p of procs) await stopSidecar(p);
-      for (const dir of dirs)
+      for (const dir of dirs) {
+        ledgerMemos.delete(dir);
         await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
       dirs.clear();
       for (const b of backends) owner.delete(b);
     },

@@ -28,7 +28,7 @@ describe("demo seed", () => {
     const p = parseParams(`?scene=board&lang=${lang}&theme=dark`, false);
     const seed = initialLocalStorage(p);
     const s = normalizeSettings(JSON.parse(seed[SETTINGS_KEY]!) as Record<string, unknown>);
-    expect(s).toMatchObject({ lang, theme: "dark", uiStyle: "cubical", cat: false });
+    expect(s).toMatchObject({ lang, theme: "dark", uiStyle: "cubical" });
     const board = parseBoards(seed[BOARD_LAYOUT_KEY]);
     const vault = sampleVault(p);
     expect(Object.keys(board.boards[0]!.items).sort()).toEqual(

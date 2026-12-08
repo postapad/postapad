@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "split-line-break-refused",
+  "description": "A guest update that inserts between the CR and LF of a line break is refused by the hub; the hub text is unchanged.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nb\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "insert",
+      "replica": "a",
+      "index": 2,
+      "text": "x",
+      "forged": true,
+      "update": "AQECAMQBCAEJAXgA"
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub",
+      "refused": "split-character"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nb\r\n"
+    }
+  ]
+}

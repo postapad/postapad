@@ -47,6 +47,7 @@ import { PurgeDialog } from "../sidebar/PurgeDialog";
 import { requestPurge } from "../sidebar/purgeRequest";
 import { NoteBadge, NoteStyleDialog, hasCustomStyle, requestNoteStyle } from "../note-style";
 import { OfflineBadge } from "../pwa/OfflineBadge";
+import { PluginSlots } from "../plugins/slot-host";
 
 const VIEWS: readonly NoteView[] = ["notes", "archive", "trash"];
 
@@ -878,6 +879,7 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
           scope={`${st.view}\n${st.query}\n${st.groupFilter ?? ""}\n${String(st.pinnedOnly)}`}
         />
       )}
+      <PluginSlots slot="sidebar.bottom" />
       <OfflineBadge />
       <MoveNoteDialog />
       <PurgeDialog />

@@ -1,0 +1,158 @@
+/* Pair a device dialog and the Sharing / Devices settings sections. Colours and sizes come from the design tokens. */
+.pair-dialog {
+  width: min(480px, 94vw);
+  max-width: 94vw;
+}
+.pair-options {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.pair-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  padding: 8px 12px;
+  text-align: start;
+}
+.pair-option-title {
+  font-weight: 600;
+}
+.pair-option-hint {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.pair-code {
+  margin: 8px 0;
+  font-family: var(--font-mono, monospace);
+  font-size: calc(var(--fs-base, 1rem) * 2);
+  letter-spacing: 0.06em;
+  text-align: center;
+  user-select: all;
+}
+.pair-show,
+.pair-done,
+.pair-card {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  text-align: center;
+}
+.pair-qr {
+  width: min(100%, 320px);
+  height: auto;
+  image-rendering: pixelated;
+}
+.pair-fingerprint {
+  display: block;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.pair-gate,
+.pair-error {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent-solid);
+  border-radius: var(--radius, 6px);
+}
+.pair-error {
+  border-inline-start-color: var(--danger, var(--accent-solid));
+}
+.pair-gate p,
+.pair-error p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.pair-enter {
+  display: grid;
+  gap: 8px;
+}
+.pair-enter input {
+  font-family: var(--font-mono, monospace);
+  font-size: calc(var(--fs-base, 1rem) * 1.25);
+}
+.pair-mutual {
+  display: grid;
+  gap: 12px;
+}
+
+/* Settings: relays and devices */
+.share-list {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.share-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.share-item-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.share-item-meta {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.share-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+/* The access token of a relay in token mode: its own row under the relay, masked in a plain text field so that
+   password managers leave it alone. */
+.share-item-token {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.share-item-token > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.share-token-input {
+  -webkit-text-security: disc;
+  text-security: disc;
+  font-family: var(--font-mono, monospace);
+}
+.share-token-input::placeholder {
+  -webkit-text-security: none;
+  text-security: none;
+  font-family: var(--font-ui, inherit);
+}
+.share-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 4px;
+}
+.share-rename {
+  display: flex;
+  gap: 6px;
+}
+.share-rename input {
+  min-width: 0;
+  flex: 1 1 auto;
+}

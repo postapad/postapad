@@ -1,5 +1,6 @@
 // A stand-in for `postapad sidecar` used by the host tests: speaks the line protocol with canned behaviour.
-// FAKE_EXIT_AT_START=<code> exits at once; FAKE_HANG=1 never answers anything; FAKE_OPENING=<n> sends n `opening` frames at start; FAKE_ALIVE=<n> sends n count-less `opening` frames (total 0) first; FAKE_API=<n> changes the reported protocol version; FAKE_LOCATE_PATH=<path> sets the path `$locate` answers with.
+// FAKE_EXIT_AT_START=<code> exits at once; FAKE_HANG=1 never answers anything; FAKE_OPENING=<n> sends n `opening` frames at start; FAKE_ALIVE=<n> sends n count-less `opening` frames (total 0) first; FAKE_API=<n> changes the reported protocol version; FAKE_LOCATE_PATH=<path> sets the path `$locate` answers with; FAKE_SERVE_LOG=<file> appends the params of every `$serve` to that file (one JSON line each).
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 if (process.env.FAKE_EXIT_AT_START) process.exit(Number(process.env.FAKE_EXIT_AT_START));
@@ -37,6 +38,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     if (params.id === "00000000000000000000000000")
       out({ t: "res", id, conn, ok: false, error: { code: "not-found", message: "no such note" } });
     else ok(id, 0, { path: process.env.FAKE_LOCATE_PATH ?? "a/b.md", trashed: false });
+  } else if (method === "$serve") {
+    if (process.env.FAKE_SERVE_LOG)
+      appendFileSync(process.env.FAKE_SERVE_LOG, JSON.stringify(params) + "\n");
+    ok(id, 0, { running: params.op === "start", address: null, fingerprint: null });
   } else if (method.startsWith("$")) ok(id, 0, null);
   else if (method === "verify") {
     // never answers: lets tests cancel it or crash while it is in flight; FAKE_VERIFY_PROGRESS=1

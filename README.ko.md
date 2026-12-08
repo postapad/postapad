@@ -76,11 +76,24 @@ Postapad는 노트를 GitHub 저장소에 백업할 수 있습니다. 직접 켜
 
 ## 명령줄 도구
 
-`postapad`는 앱 밖에서 노트를 검사하고 읽습니다. `postapad verify`와 `postapad stats`는 데스크톱 노트 폴더나 내보낸 `.zip`에 쓸 수 있고, `postapad mcp`는 읽기 전용 MCP 서버를 실행합니다. 아직 미리 빌드된 실행 파일은 없으니 Rust로 빌드하세요: `cargo build --release -p postapad-cli`.
+`postapad`는 앱 밖에서 노트를 검사하고 읽습니다. `postapad verify`와 `postapad stats`는 데스크톱 노트 폴더나 내보낸 `.zip`에 쓸 수 있고, `postapad share pack|open|verify`는 공유 묶음을 만들고 살펴보고 검사하며, `postapad ledger verify <폴더>`는 데스크톱 노트 폴더의 변조 확인 기록을 검사하며(바뀐 흔적이 있으면 종료 코드 1), `postapad mcp`는 읽기 전용 MCP 서버를 실행합니다. 아직 미리 빌드된 실행 파일은 없으니 Rust로 빌드하세요: `cargo build --release -p postapad-cli`.
 
 ## 문서
 
 문서는 영어로 되어 있습니다. 목록은 [README.md](README.md#documentation)를 참고하세요.
+
+## 릴레이 직접 운영
+
+릴레이는 두 기기를 서로 연결해 주는 작은 프로그램으로, 노트 내용은 볼 수 없습니다. 주소와 한도는 모두 설정으로 지정하며 내장된 값은 없습니다.
+
+```sh
+docker build -f docker/relay.Dockerfile -t postapad-relay .
+docker run -d --name postapad-relay -p 127.0.0.1:8787:8787 \
+  -v "$PWD/docker/relay.example.toml:/config/relay.toml:ro" \
+  postapad-relay --config /config/relay.toml
+```
+
+앞단에 TLS를 처리하는 리버스 프록시(예: Caddy)를 두고 앱에는 `wss://` 주소를 입력하세요. 설정은 파일, `POSTAPAD_RELAY_*` 환경 변수, 명령줄 옵션 순으로 덮어씁니다(`--help` 참고). 프록시 뒤에서는 `client_ip_header`를 지정하세요. 토큰이 필요하면 허용할 토큰의 SHA-256을 `auth.token_sha256`에 넣고 `auth.mode = "token"`으로 설정합니다.
 
 ## 개발
 

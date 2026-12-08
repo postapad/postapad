@@ -8,6 +8,7 @@ import {
   matchAttachment,
   uniqueAttachmentName,
 } from "./index";
+import { AttachmentNames } from "./names";
 
 const embeds = (body: string) =>
   findEmbeds(body).map((e) => [body.slice(e.from, e.to), e.name, e.block]);
@@ -86,5 +87,35 @@ describe("attachment names", () => {
     expect(matchAttachment("a.txt", ["A.TXT"])).toBe("A.TXT");
     expect(matchAttachment("b.txt", ["A.TXT"])).toBeNull();
     expect(matchAttachment("a|b.txt", ["a|b.txt"])).toBeNull();
+  });
+});
+
+describe("AttachmentNames", () => {
+  it("gives the same names as uniqueAttachmentName, one at a time", () => {
+    const wanted = [
+      "a.txt",
+      "A.TXT",
+      "a (2).txt",
+      "a.txt",
+      "b.png",
+      "b.png",
+      "01JF8Z6Q3W5X7Y9A1B2C3D4E5F",
+    ];
+    const names = new AttachmentNames();
+    const used: string[] = [];
+    for (const w of wanted) {
+      const expected = uniqueAttachmentName(w, used);
+      used.push(expected);
+      expect(names.unique(w)).toBe(expected);
+    }
+  });
+
+  it("stays fast for tens of thousands of equal names", () => {
+    const names = new AttachmentNames();
+    const out = new Set<string>();
+    const t0 = Date.now();
+    for (let i = 0; i < 20000; i++) out.add(names.unique("same.png"));
+    expect(out.size).toBe(20000);
+    expect(Date.now() - t0).toBeLessThan(5000);
   });
 });

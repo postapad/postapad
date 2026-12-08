@@ -136,3 +136,42 @@ describe("connect lock and the AI web search server", () => {
     resetSettingsStoreForTests();
   });
 });
+
+describe("connect lock and plugin network grants", () => {
+  const granted = () => {
+    const store = new Map<string, string>([["postapad:plugin-net", '["https://a.example"]']]);
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  };
+  const desktop = (plugins: boolean) =>
+    vi.stubGlobal("postapadDesktop", {
+      shellApi: 8,
+      os: "windows",
+      backend: {},
+      vault: {},
+      ...(plugins ? { plugins: { declareNet: () => Promise.resolve() } } : {}),
+    });
+
+  it("admits the granted origins on the web", async () => {
+    granted();
+    const { startConnectLock } = await import("../src/net/connect-lock");
+    startConnectLock("web");
+    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example");
+  });
+
+  it("admits them on the desktop only when the shell has plugin support (its filter admits the same)", async () => {
+    granted();
+    const { startConnectLock } = await import("../src/net/connect-lock");
+    desktop(true);
+    startConnectLock("desktop");
+    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example");
+    resetConnectLockForTests();
+    appended = [];
+    desktop(false);
+    startConnectLock("desktop");
+    expect(metas()[0]!.content).toBe("connect-src 'self'");
+  });
+});

@@ -4,6 +4,8 @@
 import { diffLines, foldDiff, lineEnding, type DiffLine } from "@postapad/core";
 import { useMemo, useState } from "preact/hooks";
 import { t } from "../i18n";
+import { AuthorLine } from "./AuthorChips";
+import type { DiffAuthors } from "./authors";
 
 function endingMark(line: DiffLine): string | null {
   if (line.kind === "same") return null;
@@ -50,7 +52,16 @@ export function Line({ line }: { line: DiffLine }) {
   );
 }
 
-export function DiffView({ before, after }: { before: string; after: string }) {
+export function DiffView({
+  before,
+  after,
+  authors = null,
+}: {
+  before: string;
+  after: string;
+  /** Who made the changes shown, when the revisions record it: a "Changed by" line in the header. */
+  authors?: DiffAuthors | null;
+}) {
   const diff = useMemo(() => diffLines(before, after), [before, after]);
   const blocks = useMemo(() => foldDiff(diff.lines), [diff]);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
@@ -62,6 +73,7 @@ export function DiffView({ before, after }: { before: string; after: string }) {
     );
   return (
     <div class="diff" data-testid="history-diff">
+      {authors && <AuthorLine authors={authors} />}
       <p class="diff-stats" data-testid="history-diff-stats">
         {t("history.diff.stats", "{added} lines added, {removed} lines removed", {
           added: diff.added,

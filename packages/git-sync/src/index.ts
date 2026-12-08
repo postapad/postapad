@@ -23,3 +23,4 @@ export * from "./diff3";
 export * from "./local";
 export * from "./views";
 export * from "./sync";
+export * from "./ledger-anchor";

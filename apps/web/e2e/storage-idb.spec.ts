@@ -268,8 +268,17 @@ test("a version 1 database is upgraded to the current version without losing any
     return out;
   }, name);
   expect(schema).toEqual({
-    version: 3,
-    stores: ["blobs", "groups", "meta", "revisionTexts", "revisions", "summaries", "texts"],
+    version: 4,
+    stores: [
+      "blobs",
+      "groups",
+      "ledger",
+      "meta",
+      "revisionTexts",
+      "revisions",
+      "summaries",
+      "texts",
+    ],
   });
 });
 

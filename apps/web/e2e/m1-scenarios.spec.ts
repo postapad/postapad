@@ -3,7 +3,7 @@
 // Finer-grained cases live in the other specs; this file keeps the end-to-end flows together.
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { readZip } from "../src/io/zip";
+import { readZip } from "@postapad/core";
 import { expect, test } from "./fixtures";
 
 /** The pending mirror entry of note `id` (a page's own entry is keyed by its writer id), or null. */

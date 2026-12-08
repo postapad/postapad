@@ -7,8 +7,11 @@ import { DEFAULT_PROFILE_ID, normalizeProfileId } from "./ids";
 /** BroadcastChannel that announces changes of the database `dbName` (one channel per database, never shared). */
 export const storageChannelName = (dbName: string): string => `postapad:storage:${dbName}`;
 
-/** Device-wide IndexedDB database of the remembered AI keys (shared by every profile, like `settings.ai`). */
+/** Device-wide IndexedDB database of the remembered AI keys and this device's sharing keys, all sealed (shared by every profile). */
 export const DEVICE_SECRETS_DB = "postapad-secrets";
+
+/** Device-wide IndexedDB database of the paired devices and this device's name (never exported or synced). */
+export const DEVICE_PAIRS_DB = "postapad-devices";
 
 export interface ProfileStoreNames {
   profileId: string;
@@ -49,6 +52,10 @@ export interface ProfileStoreNames {
   aiDreamDb: string;
   /** BroadcastChannel announcing changes of the chats database. */
   aiChatsChannel: string;
+  /** IndexedDB database holding installed plugin code, grants and plugin data (device only, never exported or synced). */
+  pluginsDb: string;
+  /** localStorage key: the network origins granted to enabled plugins, read by the connect lock at startup. */
+  pluginNetOrigins: string;
   /** Web Lock held by the tab that runs one chat's request. */
   aiChatLock: (chatId: string) => string;
   /** localStorage keys. */
@@ -109,6 +116,8 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
     aiChatsDb: chatsDb,
     aiDreamDb: dreamDb,
     aiChatsChannel: storageChannelName(chatsDb),
+    pluginsDb: isDefault ? "postapad-plugins" : `postapad-p-${id}-plugins`,
+    pluginNetOrigins: `${ls}plugin-net`,
     aiChatLock: (c) => `${ls}ai-chat:${c.toUpperCase()}`,
     pendingPrefix: `${ls}pending:`,
     pendingLabels: `${ls}pending-labels`,

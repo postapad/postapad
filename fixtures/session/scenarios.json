@@ -1,0 +1,2268 @@
+{
+  "about": "Scripts for the session state machine (docs/SESSION.md, L2 and L3). Each scenario starts a fresh machine with session id 'sid' and the default config merged with 'config'; each step runs 'op' at time 'at' (ms) and must produce exactly the actions in 'expect', in order. 'deadline', when present, is the machine's next deadline after the step (null: none). Frames are written decoded (see wire.json); hex 'receive' steps feed raw bytes. An 'open' step may carry 'count' n: it opens the channels '<channel>0' to '<channel><n-1>'. 'error' on an 'open' or 'send' step is the expected failure code.",
+  "sid": "000102030405060708090a0b0c0d0e0f",
+  "defaultConfig": {
+    "window": 64,
+    "rtoBaseMs": 1000,
+    "rtoMaxMs": 16000,
+    "pingMs": 10000,
+    "deadMs": 30000
+  },
+  "scenarios": [
+    {
+      "name": "deliver-in-order",
+      "purpose": "Hello exchange opens the session; data is delivered and acknowledged; automatic and given ids.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": false,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10010,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": true,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            },
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 20,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 0,
+            "id": "",
+            "payload": "68656c6c6f"
+          },
+          "expect": [
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#0",
+                "payload": "68656c6c6f"
+              }
+            },
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 1,
+                    "have": []
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 30,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 1,
+            "id": "note-1",
+            "payload": ""
+          },
+          "deadline": 10030,
+          "expect": [
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "note-1",
+                "payload": ""
+              }
+            },
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 2,
+                    "have": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "reorder",
+      "purpose": "Out-of-order data is buffered, acknowledged selectively and delivered in sequence order.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 2,
+            "id": "",
+            "payload": "02"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 0,
+                    "have": [
+                      2
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 11,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 1,
+            "id": "",
+            "payload": "01"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 0,
+                    "have": [
+                      1,
+                      2
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 12,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 0,
+            "id": "",
+            "payload": "00"
+          },
+          "expect": [
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#0",
+                "payload": "00"
+              }
+            },
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#1",
+                "payload": "01"
+              }
+            },
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#2",
+                "payload": "02"
+              }
+            },
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 3,
+                    "have": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "replay",
+      "purpose": "Repeated data (delivered or buffered) is acknowledged again and never delivered twice; a repeated hello is answered with the receive state.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 0,
+            "id": "",
+            "payload": "aa"
+          },
+          "expect": [
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#0",
+                "payload": "aa"
+              }
+            },
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 1,
+                    "have": []
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 11,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 0,
+            "id": "",
+            "payload": "aa"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 1,
+                    "have": []
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 12,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 2,
+            "id": "",
+            "payload": "cc"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 1,
+                    "have": [
+                      2
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 13,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 2,
+            "id": "",
+            "payload": "cc"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 1,
+                    "have": [
+                      2
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 14,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": false,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": true,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 1,
+                    "have": [
+                      2
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "at": 15,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 1,
+            "id": "",
+            "payload": "bb"
+          },
+          "expect": [
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#1",
+                "payload": "bb"
+              }
+            },
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#2",
+                "payload": "cc"
+              }
+            },
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 3,
+                    "have": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "receive-window-edge",
+      "purpose": "Data up to next + 64 is buffered (the last bit of the map); beyond it is dropped unacknowledged.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 65,
+            "id": "",
+            "payload": ""
+          },
+          "expect": []
+        },
+        {
+          "at": 11,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 64,
+            "id": "",
+            "payload": "40"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 0,
+                    "have": [
+                      64
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dropped-before-hello-or-unopened",
+      "purpose": "Before the peer's hello on a link only hello and close count; data for a channel never opened is dropped unacknowledged.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 0,
+            "id": "",
+            "payload": "01"
+          },
+          "expect": []
+        },
+        {
+          "at": 2,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 0,
+                "have": []
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "at": 3,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 4,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "rtc",
+            "seq": 0,
+            "id": "",
+            "payload": "01"
+          },
+          "expect": []
+        },
+        {
+          "at": 5,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 0,
+            "id": "",
+            "payload": "01"
+          },
+          "expect": [
+            {
+              "deliver": {
+                "channel": "transfer",
+                "id": "#0",
+                "payload": "01"
+              }
+            },
+            {
+              "tx": {
+                "t": "ack",
+                "acks": [
+                  {
+                    "channel": "transfer",
+                    "next": 1,
+                    "have": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bad-frames-ignored",
+      "purpose": "Frames that do not decode are dropped without changing the session.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "receive",
+          "hex": "07",
+          "expect": []
+        },
+        {
+          "at": 2,
+          "op": "receive",
+          "hex": "",
+          "expect": []
+        },
+        {
+          "at": 3,
+          "op": "receive",
+          "hex": "0201",
+          "expect": []
+        },
+        {
+          "at": 4,
+          "op": "receive",
+          "frame": {
+            "t": "ping"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "pong"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "send-retransmit-ack-ping",
+      "purpose": "Queued data goes out when the session opens, is resent with doubling timeouts until acknowledged; idle links ping.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "01",
+          "result": {
+            "id": "#0",
+            "status": "new"
+          },
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 5,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 1005,
+          "expect": [
+            {
+              "state": "open"
+            },
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "01"
+              }
+            }
+          ]
+        },
+        {
+          "at": 1004,
+          "op": "tick",
+          "deadline": 1005,
+          "expect": []
+        },
+        {
+          "at": 1005,
+          "op": "tick",
+          "deadline": 3005,
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "01"
+              }
+            }
+          ]
+        },
+        {
+          "at": 3005,
+          "op": "tick",
+          "deadline": 7005,
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "01"
+              }
+            }
+          ]
+        },
+        {
+          "at": 4000,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 1,
+                "have": []
+              }
+            ]
+          },
+          "deadline": 13005,
+          "expect": [
+            {
+              "acked": {
+                "channel": "transfer",
+                "id": "#0"
+              }
+            }
+          ]
+        },
+        {
+          "at": 13005,
+          "op": "tick",
+          "deadline": 23005,
+          "expect": [
+            {
+              "tx": {
+                "t": "ping"
+              }
+            }
+          ]
+        },
+        {
+          "at": 14000,
+          "op": "receive",
+          "frame": {
+            "t": "pong"
+          },
+          "deadline": 23005,
+          "expect": []
+        },
+        {
+          "at": 15000,
+          "op": "receive",
+          "frame": {
+            "t": "ping"
+          },
+          "deadline": 25000,
+          "expect": [
+            {
+              "tx": {
+                "t": "pong"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "idempotent-ids",
+      "purpose": "A send with an id that is pending or acknowledged is not sent again.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "send",
+          "channel": "transfer",
+          "id": "a",
+          "payload": "01",
+          "result": {
+            "id": "a",
+            "status": "new"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "a",
+                "payload": "01"
+              }
+            }
+          ]
+        },
+        {
+          "at": 11,
+          "op": "send",
+          "channel": "transfer",
+          "id": "a",
+          "payload": "02",
+          "result": {
+            "id": "a",
+            "status": "pending"
+          },
+          "expect": []
+        },
+        {
+          "at": 20,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 1,
+                "have": []
+              }
+            ]
+          },
+          "expect": [
+            {
+              "acked": {
+                "channel": "transfer",
+                "id": "a"
+              }
+            }
+          ]
+        },
+        {
+          "at": 21,
+          "op": "send",
+          "channel": "transfer",
+          "id": "a",
+          "payload": "03",
+          "result": {
+            "id": "a",
+            "status": "done"
+          },
+          "expect": []
+        },
+        {
+          "at": 22,
+          "op": "send",
+          "channel": "transfer",
+          "id": "b",
+          "payload": "04",
+          "result": {
+            "id": "b",
+            "status": "new"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 1,
+                "id": "b",
+                "payload": "04"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "send-window-and-selective-ack",
+      "purpose": "At most 'window' messages are in flight; selectively acknowledged ones are not resent; a cumulative ack opens the window.",
+      "config": {
+        "window": 2
+      },
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "00",
+          "result": {
+            "id": "#0",
+            "status": "new"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "00"
+              }
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "01",
+          "result": {
+            "id": "#1",
+            "status": "new"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 1,
+                "id": "",
+                "payload": "01"
+              }
+            }
+          ]
+        },
+        {
+          "at": 10,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "02",
+          "result": {
+            "id": "#2",
+            "status": "new"
+          },
+          "expect": []
+        },
+        {
+          "at": 20,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 0,
+                "have": [
+                  1
+                ]
+              }
+            ]
+          },
+          "deadline": 1010,
+          "expect": []
+        },
+        {
+          "at": 1010,
+          "op": "tick",
+          "deadline": 3010,
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "00"
+              }
+            }
+          ]
+        },
+        {
+          "at": 1100,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 2,
+                "have": []
+              }
+            ]
+          },
+          "expect": [
+            {
+              "acked": {
+                "channel": "transfer",
+                "id": "#0"
+              }
+            },
+            {
+              "acked": {
+                "channel": "transfer",
+                "id": "#1"
+              }
+            },
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 2,
+                "id": "",
+                "payload": "02"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "acks-ignored-when-impossible",
+      "purpose": "Acknowledgements for unknown channels or for data never sent change nothing.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "00",
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "00"
+              }
+            }
+          ]
+        },
+        {
+          "at": 2,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 5,
+                "have": []
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "at": 3,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "rtc",
+                "next": 1,
+                "have": []
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "at": 4,
+          "op": "receive",
+          "frame": {
+            "t": "ack",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 1,
+                "have": []
+              }
+            ]
+          },
+          "expect": [
+            {
+              "acked": {
+                "channel": "transfer",
+                "id": "#0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-switch-after-loss",
+      "purpose": "After the link is lost, a new link's hello exchange applies the peer's receive state and resends only what it lacks.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 2,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "00",
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "00"
+              }
+            }
+          ]
+        },
+        {
+          "at": 3,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "01",
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 1,
+                "id": "",
+                "payload": "01"
+              }
+            }
+          ]
+        },
+        {
+          "at": 4,
+          "op": "linkDown",
+          "deadline": null,
+          "expect": [
+            {
+              "state": "reconnecting"
+            }
+          ]
+        },
+        {
+          "at": 5,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "02",
+          "result": {
+            "id": "#2",
+            "status": "new"
+          },
+          "expect": []
+        },
+        {
+          "at": 6,
+          "op": "linkUp",
+          "deadline": 1006,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 7,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": false,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": [
+              {
+                "channel": "transfer",
+                "next": 1,
+                "have": []
+              }
+            ]
+          },
+          "expect": [
+            {
+              "acked": {
+                "channel": "transfer",
+                "id": "#0"
+              }
+            },
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": true,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            },
+            {
+              "state": "open"
+            },
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 1,
+                "id": "",
+                "payload": "01"
+              }
+            },
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 2,
+                "id": "",
+                "payload": "02"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "link-switch-direct",
+      "purpose": "A new link replaces the current one without a loss in between; unacknowledged data is resent on it.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 2,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "00",
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "00"
+              }
+            }
+          ]
+        },
+        {
+          "at": 3,
+          "op": "linkUp",
+          "expect": [
+            {
+              "state": "reconnecting"
+            },
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 4,
+          "op": "receive",
+          "frame": {
+            "t": "data",
+            "channel": "transfer",
+            "seq": 0,
+            "id": "",
+            "payload": "ff"
+          },
+          "expect": []
+        },
+        {
+          "at": 5,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": [
+            {
+              "state": "open"
+            },
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": "00"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dead-link",
+      "purpose": "Nothing received for deadMs: the link is declared dead and the session waits for another one.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 10000,
+          "op": "tick",
+          "deadline": 20000,
+          "expect": [
+            {
+              "tx": {
+                "t": "ping"
+              }
+            }
+          ]
+        },
+        {
+          "at": 20000,
+          "op": "tick",
+          "deadline": 30000,
+          "expect": [
+            {
+              "tx": {
+                "t": "ping"
+              }
+            }
+          ]
+        },
+        {
+          "at": 30000,
+          "op": "tick",
+          "deadline": null,
+          "expect": [
+            {
+              "linkDead": true
+            },
+            {
+              "state": "reconnecting"
+            }
+          ]
+        },
+        {
+          "at": 30001,
+          "op": "receive",
+          "frame": {
+            "t": "ping"
+          },
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "hello-resend-backoff",
+      "purpose": "Our hello is resent with doubling timeouts until the peer's hello arrives; a silent link dies.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 999,
+          "op": "tick",
+          "deadline": 1000,
+          "expect": []
+        },
+        {
+          "at": 1000,
+          "op": "tick",
+          "deadline": 3000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 3000,
+          "op": "tick",
+          "deadline": 7000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 7000,
+          "op": "tick",
+          "deadline": 15000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 15000,
+          "op": "tick",
+          "deadline": 30000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 30000,
+          "op": "tick",
+          "deadline": null,
+          "expect": [
+            {
+              "linkDead": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "peer-restarted",
+      "purpose": "A hello with another session id means the peer restarted: the session closes and tells it.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 2,
+          "op": "linkDown",
+          "expect": [
+            {
+              "state": "reconnecting"
+            }
+          ]
+        },
+        {
+          "at": 3,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 4,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": false,
+            "sid": "202122232425262728292a2b2c2d2e2f",
+            "acks": []
+          },
+          "deadline": null,
+          "expect": [
+            {
+              "tx": {
+                "t": "close",
+                "code": 2
+              }
+            },
+            {
+              "closed": "peer-restarted"
+            }
+          ]
+        },
+        {
+          "at": 5,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "00",
+          "error": "closed",
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "bad-version",
+      "purpose": "A hello of another session version closes the session.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 2,
+            "seen": false,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "close",
+                "code": 1
+              }
+            },
+            {
+              "closed": "bad-version"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "peer-close",
+      "purpose": "The peer's close ends the session at any time.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "receive",
+          "frame": {
+            "t": "close",
+            "code": 0
+          },
+          "deadline": null,
+          "expect": [
+            {
+              "closed": "peer-closed"
+            }
+          ]
+        },
+        {
+          "at": 2,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "expect": []
+        }
+      ]
+    },
+    {
+      "name": "local-close",
+      "purpose": "Closing tells the peer when a link is up.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "00",
+          "result": {
+            "id": "#0",
+            "status": "new"
+          },
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "close",
+          "deadline": null,
+          "expect": [
+            {
+              "tx": {
+                "t": "close",
+                "code": 0
+              }
+            },
+            {
+              "closed": "closed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "send-errors",
+      "purpose": "Sends the format cannot carry are refused and change nothing.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "transfer",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "send",
+          "channel": "Bad",
+          "payload": "00",
+          "error": "bad-channel",
+          "expect": []
+        },
+        {
+          "at": 1,
+          "op": "send",
+          "channel": "transfer",
+          "id": "#1",
+          "payload": "00",
+          "error": "bad-id",
+          "expect": []
+        },
+        {
+          "at": 1,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "",
+          "payloadZeros": 16257,
+          "error": "too-large",
+          "expect": []
+        },
+        {
+          "at": 1,
+          "op": "send",
+          "channel": "transfer",
+          "payload": "",
+          "payloadZeros": 0,
+          "result": {
+            "id": "#0",
+            "status": "new"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "transfer",
+                "seq": 0,
+                "id": "",
+                "payload": ""
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "too-many-channels",
+      "purpose": "A session keeps at most 255 channels (a hello lists at most 255 ack entries): a 256th channel is refused on open and on send and changes nothing; the existing channels keep working.",
+      "steps": [
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "c",
+          "count": 255,
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "open",
+          "channel": "one-more",
+          "error": "too-many-channels",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "send",
+          "channel": "another",
+          "payload": "00",
+          "error": "too-many-channels",
+          "expect": []
+        },
+        {
+          "at": 0,
+          "op": "linkUp",
+          "deadline": 1000,
+          "expect": [
+            {
+              "tx": {
+                "t": "hello",
+                "v": 1,
+                "seen": false,
+                "sid": "000102030405060708090a0b0c0d0e0f",
+                "acks": []
+              }
+            }
+          ]
+        },
+        {
+          "at": 0,
+          "op": "receive",
+          "frame": {
+            "t": "hello",
+            "v": 1,
+            "seen": true,
+            "sid": "101112131415161718191a1b1c1d1e1f",
+            "acks": []
+          },
+          "deadline": 10000,
+          "expect": [
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "send",
+          "channel": "c254",
+          "payload": "07",
+          "result": {
+            "id": "#0",
+            "status": "new"
+          },
+          "expect": [
+            {
+              "tx": {
+                "t": "data",
+                "channel": "c254",
+                "seq": 0,
+                "id": "",
+                "payload": "07"
+              }
+            }
+          ]
+        },
+        {
+          "at": 1,
+          "op": "send",
+          "channel": "one-more",
+          "payload": "07",
+          "error": "too-many-channels",
+          "expect": []
+        }
+      ]
+    }
+  ]
+}

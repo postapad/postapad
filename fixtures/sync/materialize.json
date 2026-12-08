@@ -1,0 +1,313 @@
+{
+  "format": 1,
+  "offsetUnit": "utf16",
+  "roundTrip": [
+    {
+      "id": "lf-basic",
+      "file": "---\nid: 01JF0000000000000000000001\ntitle: Hello\n---\nBody line\n",
+      "prefix": "---\nid: 01JF0000000000000000000001\ntitle: Hello\n---\n",
+      "body": "Body line\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "title": "title: Hello\n"
+      }
+    },
+    {
+      "id": "bom-crlf-korean-emoji",
+      "file": "﻿---\r\nid: 01JF0000000000000000000001\r\ntitle: 한글 제목\r\n---\r\n첫 줄 😀\r\n둘째 👩‍💻\r\n",
+      "prefix": "﻿---\r\nid: 01JF0000000000000000000001\r\ntitle: 한글 제목\r\n---\r\n",
+      "body": "첫 줄 😀\r\n둘째 👩‍💻\r\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\r\n",
+        "title": "title: 한글 제목\r\n"
+      }
+    },
+    {
+      "id": "no-frontmatter-mixed-endings",
+      "file": "plain body\r\nline 2\rline 3\nlast",
+      "prefix": "",
+      "body": "plain body\r\nline 2\rline 3\nlast",
+      "fm": {}
+    },
+    {
+      "id": "bom-only",
+      "file": "﻿text",
+      "prefix": "﻿",
+      "body": "text",
+      "fm": {}
+    },
+    {
+      "id": "invalid-frontmatter-duplicate-key",
+      "file": "---\ntitle: a\ntitle: b\n---\nbody\n",
+      "prefix": "---\ntitle: a\ntitle: b\n---\n",
+      "body": "body\n",
+      "fm": null
+    },
+    {
+      "id": "close-at-end-of-file",
+      "file": "---\ntitle: A\n---",
+      "prefix": "---\ntitle: A\n---",
+      "body": "",
+      "fm": {
+        "title": "title: A\n"
+      }
+    },
+    {
+      "id": "leading-comment-block-value-and-dashes-in-body",
+      "file": "---\n# kept\nid: 01JF0000000000000000000001\ntopics:\n  - a\n  - b\nx-custom: keep me\n---\n\n---\nnot frontmatter\n---\n",
+      "prefix": "---\n# kept\nid: 01JF0000000000000000000001\ntopics:\n  - a\n  - b\nx-custom: keep me\n---\n",
+      "body": "\n---\nnot frontmatter\n---\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "topics": "topics:\n  - a\n  - b\n",
+        "x-custom": "x-custom: keep me\n"
+      }
+    }
+  ],
+  "prefix": [
+    {
+      "id": "replace-key-in-place",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\ncolor: blue\n---\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "title": "title: New # c\n",
+        "color": "color: blue\n"
+      },
+      "body": "b\n",
+      "expected": "---\nid: 01JF0000000000000000000001\ntitle: New # c\ncolor: blue\n---\nb\n"
+    },
+    {
+      "id": "missing-key-removed",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\ncolor: blue\n---\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "title": "title: Old\n"
+      },
+      "body": "b\n",
+      "expected": "---\nid: 01JF0000000000000000000001\ntitle: Old\n---\nb\n"
+    },
+    {
+      "id": "known-key-after-closest-preceding",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: T\nx-a: 1\n---\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "title": "title: T\n",
+        "x-a": "x-a: 1\n",
+        "updated": "updated: 2026-12-08T10:00:00+09:00\n"
+      },
+      "body": "",
+      "expected": "---\nid: 01JF0000000000000000000001\nupdated: 2026-12-08T10:00:00+09:00\ntitle: T\nx-a: 1\n---\n"
+    },
+    {
+      "id": "known-key-first-without-preceding",
+      "prefix0": "---\n# c\ntitle: T\n---\n",
+      "fm": {
+        "title": "title: T\n",
+        "id": "id: 01JF0000000000000000000001\n"
+      },
+      "body": "",
+      "expected": "---\nid: 01JF0000000000000000000001\n# c\ntitle: T\n---\n"
+    },
+    {
+      "id": "unknown-keys-after-last-entry-sorted",
+      "prefix0": "---\ntitle: T\n# trailing\n---\n",
+      "fm": {
+        "title": "title: T\n",
+        "zz": "zz: 1\n",
+        "aa": "aa: 2\n"
+      },
+      "body": "",
+      "expected": "---\ntitle: T\naa: 2\nzz: 1\n# trailing\n---\n"
+    },
+    {
+      "id": "known-before-unknown",
+      "prefix0": "---\nx-a: 1\n---\n",
+      "fm": {
+        "x-a": "x-a: 1\n",
+        "zz": "zz: 1\n",
+        "title": "title: T\n"
+      },
+      "body": "",
+      "expected": "---\ntitle: T\nx-a: 1\nzz: 1\n---\n"
+    },
+    {
+      "id": "new-block-after-bom-canonical-order",
+      "prefix0": "﻿",
+      "fm": {
+        "title": "title: T\r\n",
+        "id": "id: 01JF0000000000000000000001\r\n"
+      },
+      "body": "a\r\n",
+      "expected": "﻿---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n"
+    },
+    {
+      "id": "invalid-start-block-ignores-keys",
+      "prefix0": "---\ntitle: a\ntitle: b\n---\n",
+      "fm": {
+        "title": "title: z\n"
+      },
+      "body": "x\n",
+      "expected": "---\ntitle: a\ntitle: b\n---\nx\n"
+    },
+    {
+      "id": "raw-without-line-ending-gets-prefix-ending",
+      "prefix0": "---\r\ntitle: T\r\n---\r\n",
+      "fm": {
+        "title": "title: U"
+      },
+      "body": "",
+      "expected": "---\r\ntitle: U\r\n---\r\n"
+    },
+    {
+      "id": "close-without-line-ending-and-body",
+      "prefix0": "---\ntitle: T\n---",
+      "fm": {
+        "title": "title: T\n"
+      },
+      "body": "x",
+      "expected": "---\ntitle: T\n---\nx"
+    },
+    {
+      "id": "close-without-line-ending-empty-body",
+      "prefix0": "---\ntitle: T\n---",
+      "fm": {
+        "title": "title: T\n"
+      },
+      "body": "",
+      "expected": "---\ntitle: T\n---"
+    },
+    {
+      "id": "block-value-replaced-by-flow",
+      "prefix0": "---\ntopics:\n  - a\n  - b\ntitle: T\n---\n",
+      "fm": {
+        "topics": "topics: [a, c]\n",
+        "title": "title: T\n"
+      },
+      "body": "",
+      "expected": "---\ntopics: [a, c]\ntitle: T\n---\n"
+    },
+    {
+      "id": "all-keys-removed-keeps-block",
+      "prefix0": "---\ntitle: T\n---\n",
+      "fm": {},
+      "body": "b",
+      "expected": "---\n---\nb"
+    }
+  ],
+  "forPrefix": [
+    {
+      "id": "key-change",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\n---\n",
+      "prefix": "---\nid: 01JF0000000000000000000001\ntitle: New\n---\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "title": "title: New\n"
+      }
+    },
+    {
+      "id": "reorder-not-representable",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\n---\n",
+      "prefix": "---\ntitle: Old\nid: 01JF0000000000000000000001\n---\n",
+      "fm": null
+    },
+    {
+      "id": "comment-added-not-representable",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\n---\n",
+      "prefix": "---\nid: 01JF0000000000000000000001\n# hi\ntitle: Old\n---\n",
+      "fm": null
+    },
+    {
+      "id": "bom-added-not-representable",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\n---\n",
+      "prefix": "﻿---\nid: 01JF0000000000000000000001\ntitle: Old\n---\n",
+      "fm": null
+    },
+    {
+      "id": "insert-at-canonical-place",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\n---\n",
+      "prefix": "---\nid: 01JF0000000000000000000001\ncreated: 2026-12-08T10:00:00+09:00\ntitle: Old\n---\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "created": "created: 2026-12-08T10:00:00+09:00\n",
+        "title": "title: Old\n"
+      }
+    },
+    {
+      "id": "insert-elsewhere-not-representable",
+      "prefix0": "---\nid: 01JF0000000000000000000001\ntitle: Old\n---\n",
+      "prefix": "---\nid: 01JF0000000000000000000001\ntitle: Old\ncreated: 2026-12-08T10:00:00+09:00\n---\n",
+      "fm": null
+    },
+    {
+      "id": "invalid-start-unchanged",
+      "prefix0": "---\ntitle: a\ntitle: b\n---\n",
+      "prefix": "---\ntitle: a\ntitle: b\n---\n",
+      "fm": {}
+    },
+    {
+      "id": "invalid-start-changed",
+      "prefix0": "---\ntitle: a\ntitle: b\n---\n",
+      "prefix": "---\ntitle: a\n---\n",
+      "fm": null
+    },
+    {
+      "id": "block-added-to-plain-note",
+      "prefix0": "",
+      "prefix": "---\nid: 01JF0000000000000000000001\ntitle: T\n---\n",
+      "fm": {
+        "id": "id: 01JF0000000000000000000001\n",
+        "title": "title: T\n"
+      }
+    }
+  ],
+  "validRaw": [
+    {
+      "id": "single-line",
+      "key": "title",
+      "raw": "title: Hello\n",
+      "valid": true
+    },
+    {
+      "id": "crlf",
+      "key": "title",
+      "raw": "title: 안녕\r\n",
+      "valid": true
+    },
+    {
+      "id": "lone-cr",
+      "key": "title",
+      "raw": "title: x\r",
+      "valid": true
+    },
+    {
+      "id": "block-sequence",
+      "key": "topics",
+      "raw": "topics:\n  - a\n  - b\n",
+      "valid": true
+    },
+    {
+      "id": "no-line-ending",
+      "key": "title",
+      "raw": "title: Hello",
+      "valid": false
+    },
+    {
+      "id": "two-entries",
+      "key": "title",
+      "raw": "title: a\ntopics: [b]\n",
+      "valid": false
+    },
+    {
+      "id": "other-key",
+      "key": "title",
+      "raw": "name: x\n",
+      "valid": false
+    },
+    {
+      "id": "empty",
+      "key": "title",
+      "raw": "",
+      "valid": false
+    }
+  ]
+}

@@ -26,17 +26,12 @@ import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 import { getPlatform } from "../platform";
 import { AiSettingsSection } from "../ai/AiSettingsSection";
-import { resetCat, setCatEnabled, useCatEnabled } from "../cat";
-import {
-  CAT_ARTS,
-  CAT_COATS,
-  CAT_SIZES,
-  type CatArt,
-  type CatCoat,
-  type CatSize,
-} from "@postapad/core";
 import "../shell/dialogs-cubical.css";
 import { GitBackupSection } from "../git/BackupSection";
+import { DevicesSettingsSection, SharingSettingsSection } from "../share/pairing/SharingSettings";
+import { PluginsSection } from "../plugins/ui/PluginsSection";
+import { RemoteAccessSection } from "./sections/RemoteAccess";
+import { ledgerSupported } from "../revisions/ledger-check";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -132,30 +127,6 @@ function SelectRow<T extends string | number>(p: SelectProps<T>) {
  * control, so Tab / arrow keys / Space work without extra code. Changes apply and persist at once. */
 export function SettingsDialog() {
   const lang = useLang();
-  const catOn = useCatEnabled();
-  const [confirmCatReset, setConfirmCatReset] = useState(false);
-  const catSizeName = (v: CatSize) =>
-    v === "small"
-      ? t("settings.catSize.small", "Small")
-      : v === "large"
-        ? t("settings.catSize.large", "Large")
-        : t("settings.catSize.medium", "Medium");
-  const catArtName = (v: CatArt) =>
-    v === "simple"
-      ? t("settings.catArt.simple", "Simple")
-      : t("settings.catArt.realistic", "Realistic");
-  const catCoatName = (v: CatCoat) =>
-    v === "orange"
-      ? t("settings.catCoat.orange", "Orange")
-      : v === "black"
-        ? t("settings.catCoat.black", "Black")
-        : v === "white"
-          ? t("settings.catCoat.white", "White")
-          : v === "gray"
-            ? t("settings.catCoat.gray", "Gray")
-            : v === "calico"
-              ? t("settings.catCoat.calico", "Calico")
-              : t("settings.catCoat.tabby", "Tabby");
   const [, setN] = useState(0);
   useEffect(() => {
     const offs = [
@@ -274,85 +245,6 @@ export function SettingsDialog() {
                 disabled={!uiScaleAvailable()}
                 onPick={(v) => void setSettings({ uiScale: v })}
               />
-            </section>
-
-            <section aria-labelledby="settings-fun">
-              <h3 id="settings-fun">{t("settings.section.fun", "Fun")}</h3>
-              <div class="settings-row">
-                <label for="settings-cat">{t("settings.cat", "Show the cat")}</label>
-                <input
-                  id="settings-cat"
-                  data-testid="settings-cat"
-                  type="checkbox"
-                  checked={catOn}
-                  onChange={(e) => setCatEnabled(e.currentTarget.checked)}
-                />
-              </div>
-              <SelectRow
-                id="settings-cat-size"
-                label={t("settings.catSize", "Cat size")}
-                value={s.catSize}
-                options={CAT_SIZES}
-                name={catSizeName}
-                disabled={!catOn}
-                onPick={(v) => void setSettings({ catSize: v })}
-              />
-              <SelectRow
-                id="settings-cat-art"
-                label={t("settings.catArt", "Cat look")}
-                value={s.catArt}
-                options={CAT_ARTS}
-                name={catArtName}
-                disabled={!catOn}
-                onPick={(v) => void setSettings({ catArt: v })}
-              />
-              <SelectRow
-                id="settings-cat-coat"
-                label={t("settings.catCoat", "Cat coat")}
-                value={s.catCoat}
-                options={CAT_COATS}
-                name={catCoatName}
-                disabled={!catOn || s.catArt !== "realistic"}
-                onPick={(v) => void setSettings({ catCoat: v })}
-              />
-              <div class="settings-row">
-                <span>{t("settings.catReset", "Reset cat")}</span>
-                {confirmCatReset ? (
-                  <span
-                    role="group"
-                    aria-label={t(
-                      "settings.catResetAsk",
-                      "Reset the cat's needs and remove its bowl?",
-                    )}
-                  >
-                    <span>
-                      {t("settings.catResetAsk", "Reset the cat's needs and remove its bowl?")}{" "}
-                    </span>
-                    <button
-                      type="button"
-                      data-testid="settings-cat-reset-yes"
-                      onClick={() => {
-                        resetCat();
-                        setConfirmCatReset(false);
-                      }}
-                    >
-                      {t("settings.catResetYes", "Reset")}
-                    </button>{" "}
-                    <button type="button" onClick={() => setConfirmCatReset(false)}>
-                      {t("settings.catResetNo", "Cancel")}
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="settings-cat-reset"
-                    disabled={!catOn}
-                    onClick={() => setConfirmCatReset(true)}
-                  >
-                    {t("settings.catReset", "Reset cat")}
-                  </button>
-                )}
-              </div>
             </section>
 
             <section aria-labelledby="settings-language">
@@ -495,6 +387,31 @@ export function SettingsDialog() {
                   "Snapshots are saved on this device 5 minutes after the last change. All are kept for 7 days, then one a day for 90 days, then one a week (at most 200 per note); you are told when old ones are removed. Single notes can be turned on in Notes > Note history.",
                 )}
               </p>
+              {ledgerSupported() && (
+                <>
+                  <div class="settings-row">
+                    <label for="settings-ledger">
+                      {t("settings.tamperEvidentHistory", "Tamper-evident history")}
+                    </label>
+                    <input
+                      id="settings-ledger"
+                      data-testid="settings-ledger"
+                      type="checkbox"
+                      aria-describedby="settings-ledger-note"
+                      checked={s.tamperEvidentHistory}
+                      onChange={(e) =>
+                        void setSettings({ tamperEvidentHistory: e.currentTarget.checked })
+                      }
+                    />
+                  </div>
+                  <p id="settings-ledger-note" class="dialog-note settings-note">
+                    {t(
+                      "settings.tamperEvidentHistory.note",
+                      "Records every snapshot, restore and removal on this device in a chained record, so a later change to the history can be noticed (Notes > Verify history). Snapshots that already exist are recorded when you turn this on. It cannot prove who wrote something, and without a receipt kept outside this device it cannot catch a full rewrite of the record. Turning it off keeps the record.",
+                    )}
+                  </p>
+                </>
+              )}
             </section>
 
             <section aria-labelledby="settings-links">
@@ -548,6 +465,14 @@ export function SettingsDialog() {
             {import.meta.env.VITE_DEMO !== "1" && <AiSettingsSection />}
 
             {import.meta.env.VITE_DEMO !== "1" && <GitBackupSection />}
+
+            {import.meta.env.VITE_DEMO !== "1" && <SharingSettingsSection />}
+
+            {import.meta.env.VITE_DEMO !== "1" && <DevicesSettingsSection />}
+
+            {import.meta.env.VITE_DEMO !== "1" && <RemoteAccessSection />}
+
+            {import.meta.env.VITE_DEMO !== "1" && <PluginsSection />}
 
             {getPlatform().desktop && (
               <section aria-labelledby="settings-updates">

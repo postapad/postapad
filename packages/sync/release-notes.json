@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-08",
+    "en": "New package for live co-editing: the shared note document (exact body text plus frontmatter keys), turning it back into the stored file, taking in edits made outside the app, and the offline fallback merge. No sessions yet.",
+    "ko": "실시간 공동 편집을 위한 새 패키지입니다. 공유 노트 문서(본문 원문 그대로와 프런트매터 키), 저장 파일로 되돌리기, 앱 밖에서 한 편집 반영, 오프라인 대비 병합을 담고 있어요. 아직 세션 기능은 없습니다."
+  }
+]

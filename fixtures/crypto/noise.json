@@ -1,0 +1,254 @@
+{
+  "badSetup": [
+    {
+      "error": "weak-key",
+      "localPrivate": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "remotePublic": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "error": "weak-key",
+      "localPrivate": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "remotePublic": "0100000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "error": "weak-key",
+      "localPrivate": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "remotePublic": "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"
+    },
+    {
+      "error": "bad-input",
+      "localPrivate": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b608",
+      "pattern": "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s",
+      "psk": "a9e87b47a8d64f8fe36ff598e0b1423266615de96e49e4f4c2a8f2cc6ebb2503"
+    },
+    {
+      "error": "bad-input",
+      "localPrivate": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+      "pattern": "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s",
+      "psk": "a9e87b47a8d64f8fe36ff598e0b14232"
+    }
+  ],
+  "failures": [
+    {
+      "initiator": {
+        "ephemeral": "ebe7cdb48b4a6d14f26d24ebd9c3763eaa435fc23ad037b6b456509fa88152d7",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "psk": "a9e87b47a8d64f8fe36ff598e0b1423266615de96e49e4f4c2a8f2cc6ebb2503"
+      },
+      "name": "pair-wrong-code",
+      "pattern": "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "1806ab34dfc908c8446177c580c9072b1ac5c1d871d1ca32585e229d32a77770",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "psk": "dd2dbcd7a5a270cde41da5d845db4117d0278eddc0d00674325f21c6e7587ce9"
+      },
+      "steps": [
+        {
+          "message": "20b0c4e6f320f9d52520eb6b2d5c43a5c06b1bc0b6dfc799f6365d9a65ac1336e4cf6a43d4defea375d836c303397e41",
+          "writer": "initiator"
+        },
+        {
+          "message": "f9b2e5d9c2971f3335ea6a1aa35bf4eb8d397e9abd383a00a260df5d37b4605dc6c1f012a5d3b5d94498583978bbfb0d153d78e8c92795fa66e447256da133d6b9bde056626e2d06eb4dd0f8583f051c2e625708c23a17c409b628a04fad852c",
+          "writer": "responder"
+        },
+        {
+          "message": "fd7856f6582869fa82df32047f5640e616530c59d2e0d26aa5fcd7640b71bee8adcbac27afb864fd05df03a7925a874d6ed6fb627b600827233174a5b1bbdc8e",
+          "readError": "handshake-failed",
+          "writer": "initiator"
+        }
+      ]
+    },
+    {
+      "initiator": {
+        "ephemeral": "ebe7cdb48b4a6d14f26d24ebd9c3763eaa435fc23ad037b6b456509fa88152d7",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "psk": "a9e87b47a8d64f8fe36ff598e0b1423266615de96e49e4f4c2a8f2cc6ebb2503"
+      },
+      "name": "pair-tampered-second-message",
+      "pattern": "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "1806ab34dfc908c8446177c580c9072b1ac5c1d871d1ca32585e229d32a77770",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "psk": "a9e87b47a8d64f8fe36ff598e0b1423266615de96e49e4f4c2a8f2cc6ebb2503"
+      },
+      "steps": [
+        {
+          "message": "20b0c4e6f320f9d52520eb6b2d5c43a5c06b1bc0b6dfc799f6365d9a65ac1336e4cf6a43d4defea375d836c303397e41",
+          "writer": "initiator"
+        },
+        {
+          "flip": 40,
+          "message": "f9b2e5d9c2971f3335ea6a1aa35bf4eb8d397e9abd383a00a260df5d37b4605dc6c1f012a5d3b5d94498583978bbfb0d153d78e8c92795fa66e447256da133d6b9bde056626e2d06eb4dd0f8583f051c2e625708c23a17c409b628a04fad852c",
+          "readError": "handshake-failed",
+          "writer": "responder"
+        }
+      ]
+    },
+    {
+      "initiator": {
+        "ephemeral": "cce97281784648cf8865e0b3ad929a7b88d81dffa1b64f2ee23b7b7733c913a3",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "remotePublic": "1c2a7feb2cba77415834105c48eab9bd152d1a4df76cd7dcdcebf4034bb00e09"
+      },
+      "name": "session-initiator-expects-other-device",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "381e552e8f79bc1e7bbc571a277ac40e9f71fe2df8b8e3c17971fbfa297d07de",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "remotePublic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507"
+      },
+      "steps": [
+        {
+          "message": "c3b5953838c7c1654320e53f56716a180b40191bd7e9a770cc2910499581d407c278550b8d93b5267fc36915100ea102",
+          "readError": "handshake-failed",
+          "writer": "initiator"
+        }
+      ]
+    },
+    {
+      "initiator": {
+        "ephemeral": "cce97281784648cf8865e0b3ad929a7b88d81dffa1b64f2ee23b7b7733c913a3",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "remotePublic": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b"
+      },
+      "name": "session-responder-expects-other-device",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "381e552e8f79bc1e7bbc571a277ac40e9f71fe2df8b8e3c17971fbfa297d07de",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "remotePublic": "1c2a7feb2cba77415834105c48eab9bd152d1a4df76cd7dcdcebf4034bb00e09"
+      },
+      "steps": [
+        {
+          "message": "c3b5953838c7c1654320e53f56716a180b40191bd7e9a770cc2910499581d4078f3e0d1561c849c4bb9cbbddf3c1d450",
+          "readError": "handshake-failed",
+          "writer": "initiator"
+        }
+      ]
+    },
+    {
+      "initiator": {
+        "ephemeral": "cce97281784648cf8865e0b3ad929a7b88d81dffa1b64f2ee23b7b7733c913a3",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "remotePublic": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b"
+      },
+      "name": "session-tampered-first-message",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "381e552e8f79bc1e7bbc571a277ac40e9f71fe2df8b8e3c17971fbfa297d07de",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "remotePublic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507"
+      },
+      "steps": [
+        {
+          "flip": 5,
+          "message": "c3b5953838c7c1654320e53f56716a180b40191bd7e9a770cc2910499581d4078f3e0d1561c849c4bb9cbbddf3c1d450",
+          "readError": "handshake-failed",
+          "writer": "initiator"
+        }
+      ]
+    },
+    {
+      "initiator": {
+        "ephemeral": "cce97281784648cf8865e0b3ad929a7b88d81dffa1b64f2ee23b7b7733c913a3",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "remotePublic": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b"
+      },
+      "name": "session-responder-writes-first",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "381e552e8f79bc1e7bbc571a277ac40e9f71fe2df8b8e3c17971fbfa297d07de",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "remotePublic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507"
+      },
+      "steps": [
+        {
+          "writeError": "bad-state",
+          "writer": "responder"
+        }
+      ]
+    }
+  ],
+  "handshakes": [
+    {
+      "handshakeHash": "81820c5691a30fa47205dde8dade3274db8ce89f1a911d6295fde0163b0ae967",
+      "initiator": {
+        "ephemeral": "ebe7cdb48b4a6d14f26d24ebd9c3763eaa435fc23ad037b6b456509fa88152d7",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "psk": "a9e87b47a8d64f8fe36ff598e0b1423266615de96e49e4f4c2a8f2cc6ebb2503"
+      },
+      "initiatorRemoteStatic": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b",
+      "name": "pair",
+      "pattern": "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "1806ab34dfc908c8446177c580c9072b1ac5c1d871d1ca32585e229d32a77770",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "psk": "a9e87b47a8d64f8fe36ff598e0b1423266615de96e49e4f4c2a8f2cc6ebb2503"
+      },
+      "responderRemoteStatic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507",
+      "steps": [
+        {
+          "message": "20b0c4e6f320f9d52520eb6b2d5c43a5c06b1bc0b6dfc799f6365d9a65ac1336e4cf6a43d4defea375d836c303397e41",
+          "writer": "initiator"
+        },
+        {
+          "message": "f9b2e5d9c2971f3335ea6a1aa35bf4eb8d397e9abd383a00a260df5d37b4605dc6c1f012a5d3b5d94498583978bbfb0d153d78e8c92795fa66e447256da133d6b9bde056626e2d06eb4dd0f8583f051c2e625708c23a17c409b628a04fad852c",
+          "writer": "responder"
+        },
+        {
+          "message": "fd7856f6582869fa82df32047f5640e616530c59d2e0d26aa5fcd7640b71bee8adcbac27afb864fd05df03a7925a874d6ed6fb627b600827233174a5b1bbdc8e",
+          "writer": "initiator"
+        }
+      ]
+    },
+    {
+      "handshakeHash": "5611f266adbd412fa4e82a9e77a84736df2a18a7a85c7e8e7a6d6232591c9b3d",
+      "initiator": {
+        "ephemeral": "cce97281784648cf8865e0b3ad929a7b88d81dffa1b64f2ee23b7b7733c913a3",
+        "label": "alice",
+        "private": "c06ca136852ba8cf10deaac2a8972e1819beea505016d1a7432e409c0df83362",
+        "remotePublic": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b"
+      },
+      "initiatorRemoteStatic": "e95beb89ae14fcbfdf05b5161ea17ce1e60c5559d61fac1520a8b9bfae238d4b",
+      "name": "session",
+      "pattern": "Noise_KK_25519_ChaChaPoly_BLAKE2s",
+      "responder": {
+        "ephemeral": "381e552e8f79bc1e7bbc571a277ac40e9f71fe2df8b8e3c17971fbfa297d07de",
+        "label": "bob",
+        "private": "3f8d08735ba03b9e6fdcbd82807b1bf9dda5736a759f372221d85415b6b60814",
+        "remotePublic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507"
+      },
+      "responderRemoteStatic": "aa3466a19e40bc83ac08bc997ae329d77b72e34539b1d3baa02839d602db7507",
+      "steps": [
+        {
+          "message": "c3b5953838c7c1654320e53f56716a180b40191bd7e9a770cc2910499581d4078f3e0d1561c849c4bb9cbbddf3c1d450",
+          "writer": "initiator"
+        },
+        {
+          "message": "fe2349301341a5169969ed5999978c4d4d49ac20e1ea72855211bfc98336366323958ec626abc287c68c77d213ff688f",
+          "writer": "responder"
+        }
+      ]
+    }
+  ],
+  "pairPrologue": "postapad-noise-v1 pair",
+  "sessionPrologue": "postapad-noise-v1 session",
+  "sessionVersion": 1
+}

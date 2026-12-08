@@ -376,12 +376,30 @@ fn bracket_texts(body: &str) -> Vec<&str> {
 /// already in the note is fine (the two labels merge).
 #[must_use]
 pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
+    rename_label_in(body, from, to, 0, body.len())
+}
+
+/// `rename_label` restricted to the labels that start in `[range_from, range_to)` of `body` (for
+/// example one line): labels outside the range keep their name, and the read-back check expects
+/// exactly that.
+#[must_use]
+pub fn rename_label_in(
+    body: &str,
+    from: &str,
+    to: &str,
+    range_from: usize,
+    range_to: usize,
+) -> LabelRename {
     let nfc = |s: &str| s.nfc().collect::<String>();
+    let in_range = |at: usize| at >= range_from && at < range_to;
     let same = nfc(from) == nfc(to);
-    let matches = if same || !writable_name(to) {
+    let matches: Vec<_> = if same || !writable_name(to) {
         Vec::new()
     } else {
         find_label_matches(body, &[from])
+            .into_iter()
+            .filter(|m| in_range(m.from))
+            .collect()
     };
     let unchanged = || LabelRename {
         text: body.to_string(),
@@ -404,7 +422,11 @@ pub fn rename_label(body: &str, from: &str, to: &str) -> LabelRename {
     let ok = after.len() == before.len()
         && after.iter().zip(&before).all(|(a, b)| {
             let was = nfc(&b.name);
-            let name = if was == from_nfc { &to_nfc } else { &was };
+            let name = if was == from_nfc && in_range(b.from) {
+                &to_nfc
+            } else {
+                &was
+            };
             a.resolved == b.resolved && nfc(&a.name) == *name
         });
     if ok {

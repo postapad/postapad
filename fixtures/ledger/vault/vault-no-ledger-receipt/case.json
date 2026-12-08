@@ -1,0 +1,21 @@
+{
+  "id": "vault-no-ledger-receipt",
+  "purpose": "Every ledger file was deleted and a receipt of one is left: nothing to verify against, and the receipt is a problem.",
+  "spec": "6.6",
+  "ledgers": [],
+  "anchors": [
+    "postapad-ledger 01JFQ0A1B2C3D4E5F6G7H8J9KM 2 fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6 2026-01-01T00:02:00.000Z"
+  ],
+  "report": {
+    "ok": false,
+    "ledgers": [],
+    "broken": [],
+    "problems": [
+      {
+        "code": "anchor-ledger-missing",
+        "anchor": 0
+      }
+    ],
+    "info": []
+  }
+}

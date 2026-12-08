@@ -1,0 +1,248 @@
+name: Release relay
+
+# A tag relay-v<version> builds the relay for self-hosting: native binaries, a container image, the Cloudflare
+# bundle and SHA256SUMS. It then creates a DRAFT GitHub Release and pushes the image, both for the owner to
+# publish by hand. This workflow never creates a tag.
+# A manual run, and a pull request that touches the relay, is a dry run: everything is built and kept as
+# artifacts, nothing is published.
+on:
+  push:
+    tags: ["relay-v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/release-relay.yml"
+      - "crates/postapad-relay-core/**"
+      - "crates/postapad-relay-native/**"
+      - "crates/postapad-relay-cf/**"
+      - "crates/postapad-protocol/**"
+      - "relay-cf/**"
+      - "docker/relay*"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-relay-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    # Fail fast: the tag must equal the relay version and point at a commit that main contains.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Check tag, version and main
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/postapad-relay-native/Cargo.toml | head -n 1)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Cannot read the relay version."; exit 1; }
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "Dry run on ${REF_NAME}: relay version ${version}, no tag checks, nothing is published."
+            exit 0
+          fi
+          if [ "$REF_NAME" != "relay-v${version}" ]; then
+            echo "::error::Tag ${REF_NAME} does not match crates/postapad-relay-native/Cargo.toml version relay-v${version}."
+            exit 1
+          fi
+          # "ahead" or "identical" means main contains the tagged commit.
+          status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...main" --jq .status)"
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::Tagged commit is not on main (compare status: ${status})."
+            exit 1
+          fi
+
+  binaries:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Install pinned toolchain and target
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "$TARGET"
+      - name: Install the musl linker
+        if: contains(matrix.target, 'linux-musl')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+      - run: cargo build --release --locked -p postapad-relay-native --target "$TARGET"
+      - name: Package
+        run: |
+          set -euo pipefail
+          name="postapad-relay-${VERSION}-${TARGET}"
+          mkdir -p "dist/${name}"
+          exe="postapad-relay"
+          case "$TARGET" in *windows*) exe="postapad-relay.exe" ;; esac
+          cp "target/${TARGET}/release/${exe}" "dist/${name}/"
+          cp LICENSE docker/relay.example.toml "dist/${name}/"
+          case "$TARGET" in
+            *windows*) (cd dist && 7z a -tzip "${name}.zip" "${name}" > /dev/null) ;;
+            *) tar -C dist -czf "dist/${name}.tar.gz" "${name}" ;;
+          esac
+          rm -rf "dist/${name}"
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relay-binary-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  cf-bundle:
+    # The wasm is built only by relay-cf/build/build.sh, in its pinned container. Nothing else may produce it.
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Build the wasm in the pinned container
+        run: bash relay-cf/build/build.sh
+      - name: Assemble the bundle
+        run: |
+          set -euo pipefail
+          name="postapad-relay-cf-${VERSION}"
+          mkdir -p "dist/${name}/relay-cf"
+          cp -r relay-cf/src relay-cf/pkg relay-cf/package.json relay-cf/tsconfig.json relay-cf/wrangler.toml.template "dist/${name}/relay-cf/"
+          cp LICENSE "dist/${name}/"
+          # Same bytes for the same input: sorted names, fixed owner and time, no gzip timestamp.
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C dist -cf - "${name}" | gzip -n > "dist/${name}.tar.gz"
+          rm -rf "dist/${name}"
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relay-cf-bundle
+          path: dist/*
+          if-no-files-found: error
+
+  image:
+    # Builds the container image and starts it once. Never pushes; publish-image does that on a tag.
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - run: docker build -f docker/relay.Dockerfile -t postapad-relay:check .
+      - name: Smoke test
+        run: docker run --rm postapad-relay:check --help
+
+  sums:
+    needs: [binaries, cf-bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: relay-*
+          merge-multiple: true
+          path: assets
+      - name: Write SHA256SUMS
+        run: |
+          set -euo pipefail
+          test "$(ls assets | wc -l)" -eq 5
+          (cd assets && sha256sum * > SHA256SUMS)
+          cat assets/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relay-release-assets
+          path: assets/*
+          if-no-files-found: error
+
+  release:
+    # Creates one draft Release; the owner publishes it by hand. Only runs for a relay-v* tag.
+    needs: [verify, sums]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: relay-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: relay-release-assets
+          path: assets
+      - name: Create the draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          ls -l assets
+          printf '%s\n' \
+            "Self-hostable Postapad relay ${VERSION}." \
+            "" \
+            "Native binaries for Linux (x86_64, arm64), macOS (Apple silicon) and Windows (x86_64), the Cloudflare bundle, and the container image ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/postapad-relay:${VERSION}." \
+            "Check your download against SHA256SUMS." > notes.md
+          gh release create "$TAG" --draft --verify-tag \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Postapad relay ${VERSION}" \
+            --notes-file notes.md \
+            assets/*
+
+  publish-image:
+    # Pushes the container image to ghcr. Only runs for a relay-v* tag, after the whole dry-run set built.
+    needs: [verify, sums, image]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: relay-release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/postapad-relay"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -f docker/relay.Dockerfile -t "${repo}:${VERSION}" -t "${repo}:latest" .
+          docker push "${repo}:${VERSION}"
+          docker push "${repo}:latest"

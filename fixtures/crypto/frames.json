@@ -1,0 +1,206 @@
+{
+  "frameLayout": "counter (8 bytes, big-endian) || ChaCha20-Poly1305 ciphertext || tag (16 bytes)",
+  "open": [
+    {
+      "handshake": "session",
+      "name": "in-order",
+      "receiver": "responder",
+      "steps": [
+        {
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f",
+          "plaintext": "68656c6c6f"
+        },
+        {
+          "frame": "0000000000000001802c9668eb25c31f7eabcf0c634db880",
+          "plaintext": ""
+        },
+        {
+          "frame": "0000000000000002371bad56c21691294cb97af98e6863561c8f27be096c3df57d11f892728b39",
+          "plaintext": "ec9588eb8595ed9598ec84b8ec9a94"
+        }
+      ]
+    },
+    {
+      "handshake": "session",
+      "name": "reordered",
+      "receiver": "responder",
+      "steps": [
+        {
+          "frame": "0000000000000002371bad56c21691294cb97af98e6863561c8f27be096c3df57d11f892728b39",
+          "plaintext": "ec9588eb8595ed9598ec84b8ec9a94"
+        },
+        {
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f",
+          "plaintext": "68656c6c6f"
+        },
+        {
+          "frame": "0000000000000001802c9668eb25c31f7eabcf0c634db880",
+          "plaintext": ""
+        }
+      ]
+    },
+    {
+      "handshake": "session",
+      "name": "duplicate",
+      "receiver": "responder",
+      "steps": [
+        {
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f",
+          "plaintext": "68656c6c6f"
+        },
+        {
+          "frame": "0000000000000001802c9668eb25c31f7eabcf0c634db880",
+          "plaintext": ""
+        },
+        {
+          "error": "replay",
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f"
+        }
+      ]
+    },
+    {
+      "handshake": "session",
+      "name": "window",
+      "receiver": "responder",
+      "steps": [
+        {
+          "frame": "000000000000044c8fb7cd3f2da8e26fbb8e81fd25f2027cfe194921d02f77ddf972",
+          "plaintext": "6672616d652031313030"
+        },
+        {
+          "error": "stale",
+          "frame": "000000000000004ca80c0e182ec9a1254c17305c07aafc0da975cb681a4195d7"
+        },
+        {
+          "frame": "000000000000004d22be5c3e77a6aa39ba89614f1c7d7603c22b107b9f9652e4",
+          "plaintext": "6672616d65203737"
+        },
+        {
+          "error": "replay",
+          "frame": "000000000000004d22be5c3e77a6aa39ba89614f1c7d7603c22b107b9f9652e4"
+        },
+        {
+          "frame": "000000000000044b5ebde5bad5966dbc19a407874a6bfe034511d22f15036ab1f205",
+          "plaintext": "6672616d652031303939"
+        },
+        {
+          "error": "replay",
+          "frame": "000000000000044c8fb7cd3f2da8e26fbb8e81fd25f2027cfe194921d02f77ddf972"
+        }
+      ]
+    },
+    {
+      "handshake": "session",
+      "name": "damaged",
+      "receiver": "responder",
+      "steps": [
+        {
+          "error": "bad-frame",
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b6"
+        },
+        {
+          "error": "decrypt",
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb5"
+        },
+        {
+          "error": "decrypt",
+          "frame": "00000000000000002ea22ffdb766600f4c23f5558604b62de351edb52f"
+        },
+        {
+          "error": "decrypt",
+          "frame": "00000000000000012ea2affdb766600f4c23f5558604b62de351edb52f"
+        },
+        {
+          "error": "bad-frame",
+          "frame": "ffffffffffffffff00000000000000000000000000000000"
+        },
+        {
+          "error": "too-large",
+          "zeros": 65537
+        },
+        {
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f",
+          "plaintext": "68656c6c6f"
+        }
+      ]
+    },
+    {
+      "handshake": "session",
+      "name": "wrong-key",
+      "receiver": "responder",
+      "steps": [
+        {
+          "error": "decrypt",
+          "frame": "00000000000000008381181b5d94420051611bfca3213f3c3d9ed07c3f"
+        },
+        {
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f",
+          "plaintext": "68656c6c6f"
+        }
+      ]
+    },
+    {
+      "handshake": "session",
+      "name": "wrong-direction",
+      "receiver": "initiator",
+      "steps": [
+        {
+          "error": "decrypt",
+          "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f"
+        },
+        {
+          "frame": "00000000000000008acea6a150a28bf52c28a5c986d24194ff97396e81a93f998d79656777a1",
+          "plaintext": "66726f6d20726573706f6e646572"
+        }
+      ]
+    }
+  ],
+  "replayWindow": 1024,
+  "seal": [
+    {
+      "counter": 0,
+      "frame": "00000000000000002ea2affdb766600f4c23f5558604b62de351edb52f",
+      "from": "initiator",
+      "handshake": "session",
+      "plaintext": "68656c6c6f"
+    },
+    {
+      "counter": 1,
+      "frame": "0000000000000001802c9668eb25c31f7eabcf0c634db880",
+      "from": "initiator",
+      "handshake": "session",
+      "plaintext": ""
+    },
+    {
+      "counter": 2,
+      "frame": "0000000000000002371bad56c21691294cb97af98e6863561c8f27be096c3df57d11f892728b39",
+      "from": "initiator",
+      "handshake": "session",
+      "plaintext": "ec9588eb8595ed9598ec84b8ec9a94"
+    },
+    {
+      "counter": 0,
+      "frame": "00000000000000008acea6a150a28bf52c28a5c986d24194ff97396e81a93f998d79656777a1",
+      "from": "responder",
+      "handshake": "session",
+      "plaintext": "66726f6d20726573706f6e646572"
+    },
+    {
+      "counter": 0,
+      "frame": "00000000000000008381181b5d94420051611bfca3213f3c3d9ed07c3f",
+      "from": "initiator",
+      "handshake": "pair",
+      "plaintext": "68656c6c6f"
+    }
+  ],
+  "sealLimits": [
+    {
+      "frameLen": 65536,
+      "plaintextZeros": 65512
+    },
+    {
+      "error": "too-large",
+      "plaintextZeros": 65513
+    }
+  ]
+}

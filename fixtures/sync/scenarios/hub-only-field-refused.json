@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "hub-only-field-refused",
+  "description": "A guest may not change the lineage metadata.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "setMeta",
+      "replica": "a",
+      "key": "epoch",
+      "value": "9",
+      "forged": true,
+      "update": "AQECAKgBAwF3ATkBAQEDAQ=="
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub",
+      "refused": "hub-only"
+    },
+    {
+      "op": "expectLineage",
+      "replica": "hub",
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    }
+  ]
+}

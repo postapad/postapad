@@ -21,7 +21,9 @@ use crate::api::{
 use crate::confine::{ensure_dir_chain, map_io, safe_path};
 use crate::folder::{FolderVault, list_dir, normalize_id, summary_of};
 use crate::fsops::{POSTAPAD_DIR, ReplaceError, create_new_atomic, now_ms, replace_atomic};
+use crate::ledger;
 use crate::sha256::sha256;
+use postapad_core::ledger::Kind;
 
 const DAY_MS: i64 = 86_400_000;
 const WEEK_MS: i64 = 7 * DAY_MS;
@@ -344,6 +346,54 @@ fn remove_files(v: &FolderVault, id: &str, removed: &[RevisionInfo]) {
     }
 }
 
+/// Appends the ledger lines of a revision change (when the setting is on): the new revisions, then
+/// one `prune` per removed revision whose text is still on disk. Call before the index that lists
+/// the change is written (see `commit`) and before the removed texts are deleted. A removed
+/// revision whose text cannot be read gets no `prune` line: the failure is logged (no content)
+/// and the verifier reports that revision as recorded but missing.
+fn record_change(
+    v: &mut FolderVault,
+    id: &str,
+    added: &[(Kind, &RevisionInfo, &[u8])],
+    removed: &[RevisionInfo],
+) -> VResult<()> {
+    if v.ledger.is_none() {
+        return Ok(());
+    }
+    let mut events: Vec<_> = added
+        .iter()
+        .map(|(kind, info, bytes)| ledger::content_event(*kind, id, &info.id, bytes))
+        .collect();
+    for r in removed {
+        match revision_bytes(v, id, &r.id) {
+            Ok(bytes) => events.push(ledger::prune_event(id, &r.id, &bytes)),
+            Err(_) => eprintln!(
+                "postapad: could not record the removal of revision {} of note {id} in the history ledger: its text cannot be read",
+                r.id
+            ),
+        }
+    }
+    ledger::record(v, &events)
+}
+
+/// Records the change in the ledger first, then writes the index; when the index write fails, the
+/// lines are cut back, so a failed change leaves neither a recorded nor an unrecorded revision.
+fn commit(
+    v: &mut FolderVault,
+    id: &str,
+    idx: &mut Index,
+    added: &[(Kind, &RevisionInfo, &[u8])],
+    removed: &[RevisionInfo],
+) -> VResult<()> {
+    let mark = ledger::mark(v);
+    record_change(v, id, added, removed)?;
+    if let Err(e) = save_index(v, id, idx) {
+        ledger::rollback(v, mark);
+        return Err(e);
+    }
+    Ok(())
+}
+
 fn emit_saved(ev: &mut Events, id: &str, rev: &RevisionInfo) {
     ev.push(WireEvent::Revision {
         change: RevisionChange::Saved,
@@ -476,9 +526,10 @@ pub(crate) fn save_revision(
         SaveReason::Manual => "manual",
         SaveReason::BeforeAi => "before-ai",
     };
+    ledger::ready(v)?;
     let info = add(v, &id, &mut idx, &bytes, reason, None, &e.rev, authors)?;
     let removed = prune(&mut idx, retention, &[info.id.as_str()]);
-    save_index(v, &id, &mut idx)?;
+    commit(v, &id, &mut idx, &[(Kind::Save, &info, &bytes)], &removed)?;
     remove_files(v, &id, &removed);
     emit_saved(ev, &id, &info);
     emit_pruned(ev, &id, &removed);
@@ -533,6 +584,7 @@ pub(crate) fn restore_revision(
     let text = String::from_utf8(source_bytes.clone())
         .map_err(|_| VaultError::new(ErrorCode::ReadOnly, "The revision is not valid UTF-8."))?;
 
+    ledger::ready(v)?;
     // 1. The text being replaced becomes a before-restore revision, unless the newest one holds it.
     let kept = match idx.revisions.first() {
         Some(l)
@@ -556,7 +608,13 @@ pub(crate) fn restore_revision(
             &e.rev,
             authors,
         )?;
-        save_index(v, &id, &mut idx)?;
+        commit(
+            v,
+            &id,
+            &mut idx,
+            &[(Kind::BeforeRestore, &info, &current)],
+            &[],
+        )?;
         emit_saved(ev, &id, &info);
         info
     };
@@ -580,7 +638,13 @@ pub(crate) fn restore_revision(
         retention,
         &[before.id.as_str(), restored.id.as_str()],
     );
-    save_index(v, &id, &mut idx)?;
+    commit(
+        v,
+        &id,
+        &mut idx,
+        &[(Kind::Restore, &restored, &source_bytes)],
+        &removed,
+    )?;
     remove_files(v, &id, &removed);
     emit_saved(ev, &id, &restored);
     emit_pruned(ev, &id, &removed);

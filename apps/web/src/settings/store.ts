@@ -10,6 +10,7 @@ import {
   joinSettings,
   mergeRaw,
   normalizeAiSettings,
+  normalizeShareSettings,
   normalizeSettings,
   parseRaw,
   splitSettings,
@@ -112,13 +113,35 @@ export function subscribeSettings(fn: Listener): () => void {
   return () => listeners.delete(fn);
 }
 
+/** mergeRaw, except that a share patch keeps the stored share fields it does not name. */
+function mergeWithShare(raw: RawSettings, patch: Partial<Record<string, unknown>>): RawSettings {
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    v !== null && typeof v === "object" && !Array.isArray(v);
+  if (isObj(patch.share) && isObj(raw.share))
+    return mergeRaw(raw, { ...patch, share: { ...raw.share, ...patch.share } });
+  return mergeRaw(raw, patch);
+}
+
 /** Merge a patch into the stored object (unknown keys kept; null deletes a key). Memory-only if storage throws. */
 export function setSettings(input: Partial<Record<string, unknown>>): Settings {
   ensureLoaded();
   // The AI block is rebuilt from its known fields, so a key-shaped extra on a provider is never written to storage.
-  const patch = Object.hasOwn(input, "ai")
-    ? { ...input, ai: normalizeAiSettings(input.ai) }
-    : input;
+  let patch = Object.hasOwn(input, "ai") ? { ...input, ai: normalizeAiSettings(input.ai) } : input;
+  // Likewise the relay list: only well-formed entries are written.
+  // Only the share fields the patch names are written, so setting one never resets another.
+  if (Object.hasOwn(patch, "share")) {
+    const given = patch.share;
+    const clean = normalizeShareSettings(given) as unknown as Record<string, unknown>;
+    const share =
+      given !== null && typeof given === "object"
+        ? Object.fromEntries(
+            Object.keys(clean)
+              .filter((k) => Object.hasOwn(given, k))
+              .map((k) => [k, clean[k]]),
+          )
+        : clean;
+    patch = { ...patch, share };
+  }
   const ls = storage();
   const before = readRawAll(ls);
   const write = (key: string, p: Partial<Record<string, unknown>>): void => {
@@ -126,7 +149,7 @@ export function setSettings(input: Partial<Record<string, unknown>>): Settings {
     const { raw, corrupt } = parseRaw(text);
     if (corrupt && ls && text !== null) backupCorrupt(ls, text);
     try {
-      ls?.setItem(key, JSON.stringify(mergeRaw(raw, p)));
+      ls?.setItem(key, JSON.stringify(mergeWithShare(raw, p)));
     } catch {
       /* keep the change in memory only */
     }
@@ -138,7 +161,7 @@ export function setSettings(input: Partial<Record<string, unknown>>): Settings {
     if (Object.keys(device).length > 0) write(SETTINGS_KEY, device);
     if (Object.keys(profile).length > 0) write(names().settings, profile);
   }
-  const merged = mergeRaw(before, patch); // also right when a write failed (the change stays in memory)
+  const merged = mergeWithShare(before, patch); // also right when a write failed (the change stays in memory)
   publish(normalizeSettings(merged));
   return current;
 }

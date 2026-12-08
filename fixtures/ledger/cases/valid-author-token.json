@@ -1,0 +1,56 @@
+{
+  "id": "valid-author-token",
+  "purpose": "The reserved author column holds a key id token on some lines; readers accept it.",
+  "spec": "3.2",
+  "ledger": "valid-author-token.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "revisions": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "1",
+      "text": "# Groceries\n\n- [ ] milk\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "2",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "3",
+      "text": "# Groceries\n\n- [x] milk\n- [x] eggs\n- [ ] bread\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "4",
+      "text": "# Groceries\n\n- [ ] milk\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "1",
+      "text": "﻿---\r\nid: 01JFQ1BBBBBBBBBBBBBBBBBBBB\r\npostapad: 1\r\n---\r\n회의 메모\r\n- 다음 주 화요일"
+    }
+  ],
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "7e178cb90a5fcfa8b1c7c3cc27d2f8fca71a09a3813cff4feab704fddf4ad958",
+    "3c0cce75714329b65b5f740c060e0b0b01c102c0abe98a8af7596051c47846ae",
+    "7cb783448f17d423d65cbe4f2fd3317d09c24c6576fc47d6a46e35939ce14076",
+    "2fcb9490d4d336a81e63d5df17037ed795678ea47cfd78a9bb13d44edf8faae4",
+    "b989b4afa4caffd97813aa7ed2fce303ca961936842fd4945ba934b3901e3818"
+  ],
+  "report": {
+    "ok": true,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 6,
+    "verified": 6,
+    "chain": "intact",
+    "head": {
+      "seq": 5,
+      "entryHash": "b989b4afa4caffd97813aa7ed2fce303ca961936842fd4945ba934b3901e3818"
+    },
+    "brokenAt": null,
+    "problems": [],
+    "info": []
+  }
+}

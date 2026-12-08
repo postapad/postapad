@@ -4,6 +4,8 @@ import { t, useLang } from "../i18n";
 import { ChatLinkChip } from "../ai/chat/ChatLinkChip";
 import { dismissRecovery, getSession, subscribeSession } from "../notes/session";
 import { postWindows } from "../windows/channel";
+import { getActivePolicy, subscribeActivePolicy } from "../collab/policy-client";
+import { PolicyBanners } from "../collab/policy-ui";
 import {
   getBindingStatus,
   subscribeBinding,
@@ -59,6 +61,7 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
   useLang();
   const st = useExternal(getBindingStatus, subscribeBinding);
   const session = useExternal(getSession, subscribeSession);
+  const policy = useExternal(getActivePolicy, subscribeActivePolicy);
   const out: preact.VNode[] = [];
 
   if (session.volatile)
@@ -306,6 +309,7 @@ export function EditorBanners({ binding }: { binding: NoteBinding | null }) {
         )}
       </div>,
     );
+  if (policy) out.push(<PolicyBanners key="policy" client={policy} />);
   return (
     <>
       {out.length ? <div class="editor-banners">{out}</div> : null}

@@ -14,7 +14,7 @@ function copyCorpus(): { root: string; base: string } {
   tempDirs.push(root);
   const base = join(root, "fixtures", "format");
   cpSync(join(repoRoot, "fixtures", "format"), base, { recursive: true });
-  for (const dir of ["labels", "links"])
+  for (const dir of ["labels", "links", "share"])
     cpSync(join(repoRoot, "fixtures", dir), join(root, "fixtures", dir), { recursive: true });
   return { root, base };
 }
@@ -129,5 +129,34 @@ describe("corpus check", () => {
     expect(checkCorpus(root).join("\n")).toMatch(
       /create-new: output does not match labels\.schema\.json/,
     );
+  });
+
+  it("share: reports an unreferenced archive and an unknown verdict", () => {
+    const { root } = copyCorpus();
+    const share = join(root, "fixtures", "share");
+    writeFileSync(join(share, "bad", "stray.zip"), "x");
+    editJson(join(share, "cases.json"), (j) => {
+      const open = j.open as { expect: { notes?: { verdict: string }[] } }[];
+      open[0]!.expect.notes![0]!.verdict = "fine";
+    });
+    const text = checkCorpus(root).join("\n");
+    expect(text).toMatch(/share\/bad\/stray\.zip: not referenced/);
+    expect(text).toMatch(/share\/open\/basic: unknown verdict fine/);
+  });
+
+  it("share: reports age cases with an unknown code, key or missing plain", () => {
+    const { root } = copyCorpus();
+    const share = join(root, "fixtures", "share");
+    editJson(join(share, "cases.json"), (j) => {
+      type Try = { expect: string; identities?: string[] };
+      const age = j.age as { id: string; plain?: string; tries: Try[] }[];
+      age[0]!.tries[0]!.expect = "fine";
+      age[0]!.tries.push({ expect: "ok", identities: ["mallory"] });
+      delete age[1]!.plain;
+    });
+    const text = checkCorpus(root).join("\n");
+    expect(text).toMatch(/share\/age\/ts-passphrase: unknown expect fine/);
+    expect(text).toMatch(/share\/age\/ts-passphrase: unknown key mallory/);
+    expect(text).toMatch(/share\/age\/rust-passphrase: a try expects ok without plain/);
   });
 });

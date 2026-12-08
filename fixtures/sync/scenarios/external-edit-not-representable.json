@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "external-edit-not-representable",
+  "description": "Reordered frontmatter cannot be expressed per key: the hub reports that a new lineage is needed and changes nothing.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "external",
+      "replica": "hub",
+      "file": "---\r\ntitle: T\r\nid: 01JF0000000000000000000001\r\n---\r\na\r\n",
+      "result": "new-lineage"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n"
+    }
+  ]
+}

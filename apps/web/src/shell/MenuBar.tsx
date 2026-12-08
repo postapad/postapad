@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { LogoMark } from "../brand/LogoMark";
 import { t } from "../i18n";
@@ -22,6 +23,8 @@ import { getSettings } from "../settings";
 export function MenuBar() {
   useCommandState();
   const [open, setOpen] = useState<string | null>(null);
+  // The submenu (a nested list inside the open menu) that is expanded.
+  const [subOpen, setSubOpen] = useState<string | null>(null);
   // Phones: the menu titles live behind one "Menu" button (CSS shows it only there).
   const [phoneOpen, setPhoneOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -29,6 +32,8 @@ export function MenuBar() {
   const hoverOpened = useRef<string | null>(null);
   const mac = isMac();
   const menus = listMenus();
+
+  useEffect(() => setSubOpen(null), [open]);
 
   useEffect(() => {
     if (!open && !phoneOpen) return;
@@ -155,6 +160,39 @@ export function MenuBar() {
     void runCommand(c.id);
   };
 
+  const renderItem = (c: Command, index: number, id: string, hasChecks = false) => {
+    const enabled = isEnabled(c);
+    const specs = shortcutSpecs(c);
+    const checkable = c.checked !== undefined;
+    return (
+      <button
+        type="button"
+        key={c.id}
+        role={checkable ? "menuitemcheckbox" : "menuitem"}
+        aria-checked={checkable ? c.checked!() : undefined}
+        aria-disabled={enabled ? undefined : "true"}
+        aria-keyshortcuts={specs[0] ? formatShortcut(specs[0], mac) : undefined}
+        class="menu-item"
+        title={c.description?.()}
+        data-testid={`cmd-${c.id}`}
+        tabIndex={-1}
+        onClick={() => enabled && activate(c, id)}
+        onKeyDown={(e) => itemKeys(e, index, id)}
+      >
+        {hasChecks && (
+          <span class="menu-check" aria-hidden="true">
+            {c.checked?.() ? "✓" : ""}
+          </span>
+        )}
+        <span class="menu-label">
+          {c.title()}
+          {c.description && <span class="menu-desc">{c.description()}</span>}
+        </span>
+        <span class="menu-key">{specs[0] ? formatShortcut(specs[0], mac) : ""}</span>
+      </button>
+    );
+  };
+
   return (
     <div class="menubar-wrap" ref={rootRef}>
       {/* Hides and shows the sidebar (narrow windows show it as an overlay). */}
@@ -227,40 +265,39 @@ export function MenuBar() {
               {open === m.id && (
                 <div role="menu" class="menu-pop" data-menu={m.id} aria-label={m.title()}>
                   {entries.map((entry, i) => {
+                    const sub = entry.submenu;
+                    if (sub) {
+                      const expanded = subOpen === sub.id;
+                      return (
+                        <Fragment key={`sub-${sub.id}`}>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            aria-haspopup="menu"
+                            aria-expanded={expanded}
+                            class="menu-item menu-submenu"
+                            data-submenu={sub.id}
+                            data-testid={`submenu-${sub.id}`}
+                            tabIndex={-1}
+                            onClick={() => setSubOpen(expanded ? null : sub.id)}
+                            onKeyDown={(e) => itemKeys(e, index, m.id)}
+                          >
+                            <span class="menu-label">{sub.title()}</span>
+                            <span class="menu-key" aria-hidden="true">
+                              {expanded ? "▾" : "▸"}
+                            </span>
+                          </button>
+                          {expanded && (
+                            <div role="group" class="menu-subitems" data-submenu-items={sub.id}>
+                              {sub.items.map((c) => renderItem(c, index, m.id))}
+                            </div>
+                          )}
+                        </Fragment>
+                      );
+                    }
                     const c = entry.command;
                     if (!c) return <div role="separator" class="menu-sep" key={`s${i}`} />;
-                    const enabled = isEnabled(c);
-                    const specs = shortcutSpecs(c);
-                    const checkable = c.checked !== undefined;
-                    return (
-                      <button
-                        type="button"
-                        key={c.id}
-                        role={checkable ? "menuitemcheckbox" : "menuitem"}
-                        aria-checked={checkable ? c.checked!() : undefined}
-                        aria-disabled={enabled ? undefined : "true"}
-                        aria-keyshortcuts={specs[0] ? formatShortcut(specs[0], mac) : undefined}
-                        class="menu-item"
-                        title={c.description?.()}
-                        data-testid={`cmd-${c.id}`}
-                        tabIndex={-1}
-                        onClick={() => enabled && activate(c, m.id)}
-                        onKeyDown={(e) => itemKeys(e, index, m.id)}
-                      >
-                        {hasChecks && (
-                          <span class="menu-check" aria-hidden="true">
-                            {c.checked?.() ? "✓" : ""}
-                          </span>
-                        )}
-                        <span class="menu-label">
-                          {c.title()}
-                          {c.description && <span class="menu-desc">{c.description()}</span>}
-                        </span>
-                        <span class="menu-key">
-                          {specs[0] ? formatShortcut(specs[0], mac) : ""}
-                        </span>
-                      </button>
-                    );
+                    return renderItem(c, index, m.id, hasChecks);
                   })}
                 </div>
               )}

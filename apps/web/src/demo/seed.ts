@@ -15,7 +15,6 @@ export function initialLocalStorage(p: DemoParams): Record<string, string> {
     lang: p.lang,
     theme: p.theme,
     uiStyle: p.style,
-    cat: false,
     sidebarVisible: true,
     editorMode: "formatted",
     // A memory store keeps no vault files, so the label definitions live in the settings (as in session-only use).

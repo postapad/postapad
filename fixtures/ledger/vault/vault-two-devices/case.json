@@ -1,0 +1,98 @@
+{
+  "id": "vault-two-devices",
+  "purpose": "Two intact ledgers: a revision pruned by one device and recorded by the other is accounted for, and a note matching either device's newest revision is not edited.",
+  "spec": "6.6",
+  "ledgers": [
+    {
+      "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+      "ledger": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN.ledger",
+      "lineHashes": [
+        "edcb1f2ad602bf931be0c341af3950aaaa83aac9e24e58805cab0f80edad4555",
+        "df930552c80d6c38608ec64db6ceb43f56b313e7ea47c3c72473772f3cdf82db",
+        "24652882ab4657f36e7441d2c57673f20b21854f6426355cf209ff3d1ddc971c",
+        "d6d6f2cf6c260199d95a5b9f5906c9c5a06a2a2f0241a9816442acf33fb9134d",
+        "06d65eee88e21e66433f445b6f5a1ed7f1056e811eed0bdf117fe385ec41022b",
+        "fdd7d68b5191787c03772cdc0959ac9fa7a2f64367c8c8c4fe5ec87e6fee562d"
+      ]
+    },
+    {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+      "ledger": "01JFQ0A1B2C3D4E5F6G7H8J9KM.ledger",
+      "lineHashes": [
+        "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+        "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+        "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+        "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+      ]
+    }
+  ],
+  "revisions": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "2",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "1",
+      "text": "﻿---\r\nid: 01JFQ1BBBBBBBBBBBBBBBBBBBB\r\npostapad: 1\r\n---\r\n회의 메모\r\n- 다음 주 화요일"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "2",
+      "text": "Meeting notes, second version.\n"
+    }
+  ],
+  "notes": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "text": "Meeting notes, second version.\n"
+    }
+  ],
+  "report": {
+    "ok": true,
+    "ledgers": [
+      {
+        "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+        "report": {
+          "ok": true,
+          "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+          "lines": 4,
+          "verified": 4,
+          "chain": "intact",
+          "head": {
+            "seq": 3,
+            "entryHash": "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+          },
+          "brokenAt": null,
+          "problems": [],
+          "info": []
+        }
+      },
+      {
+        "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+        "report": {
+          "ok": true,
+          "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+          "lines": 6,
+          "verified": 6,
+          "chain": "intact",
+          "head": {
+            "seq": 5,
+            "entryHash": "fdd7d68b5191787c03772cdc0959ac9fa7a2f64367c8c8c4fe5ec87e6fee562d"
+          },
+          "brokenAt": null,
+          "problems": [],
+          "info": []
+        }
+      }
+    ],
+    "broken": [],
+    "problems": [],
+    "info": []
+  }
+}

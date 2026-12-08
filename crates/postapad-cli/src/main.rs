@@ -1,18 +1,27 @@
-//! `postapad` command line tool: `--version`, `verify`, `stats`, `sidecar`, `mcp` and the `debug` subcommands.
+//! `postapad` command line tool: `--version`, `verify`, `stats`, `ledger verify`, `share`, `sidecar`, `mcp`, `serve`,
+//! `chaos-proxy` and the `debug` subcommands.
 #![forbid(unsafe_code)]
 
 mod analyze;
 mod archive;
+mod chaos;
 mod debug;
+mod ledger;
 mod mcp;
+#[cfg(feature = "server")]
+mod serve;
+mod share;
+mod share_age;
 mod sidecar;
+#[cfg(feature = "server")]
+mod sidecar_serve;
 mod stats;
 mod verify;
 
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: postapad --version\n       postapad verify [--json] <dir|zip>\n       postapad stats [--json] <dir|zip>\n       postapad sidecar --vault <absolute dir> [--create] [--cache-dir <absolute dir>] [--no-watch] [--log <error|warn|info|debug>]\n       postapad mcp --vault <dir>            (read-only MCP server on stdio)\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)";
+const USAGE: &str = "usage: postapad --version\n       postapad verify [--json] <dir|zip>\n       postapad stats [--json] <dir|zip>\n       postapad ledger verify [--json] [--receipt <line>]... [--receipts <file>] <vault dir>\n       postapad share pack|open|verify|encrypt|decrypt ...   (share bundles; `postapad share` lists the options)\n       postapad sidecar --vault <absolute dir> [--create] [--cache-dir <absolute dir>] [--no-watch] [--log <error|warn|info|debug>]\n       postapad mcp --vault <dir>            (read-only MCP server on stdio)\n       postapad serve [init|invite] ...      (self-hosted server; see `postapad serve --help`)\n       postapad debug parse --json [--label NAME]... <file|->\n       postapad debug edit --json            (request JSON on stdin)\n       postapad debug batch                  (newline-delimited requests on stdin)\n       postapad chaos-proxy --listen <host:port> --upstream <ws://host[:port][/prefix]> [--seed N] [--profile <clean|standard|flaky> | --config <file.json>] [--log-messages]";
 
 /// Text printed for `postapad --version`.
 fn version_line() -> String {
@@ -78,8 +87,22 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         Some("verify") => verify::run(&args[1..]),
         Some("stats") => stats::run(&args[1..]),
+        Some("share") => share::run(&args[1..]),
+        Some("ledger") => ledger::run(&args[1..]),
         Some("sidecar") => sidecar::run(&args[1..]),
         Some("mcp") => mcp::run(&args[1..]),
+        Some("chaos-proxy") => chaos::run(&args[1..]),
+        #[cfg(feature = "server")]
+        Some("serve") if matches!(args.get(1).map(String::as_str), Some("--help" | "-h")) => {
+            println!("{}", serve::USAGE);
+            Ok(ExitCode::SUCCESS)
+        }
+        #[cfg(feature = "server")]
+        Some("serve") => serve::run(&args[1..]),
+        #[cfg(not(feature = "server"))]
+        Some("serve") => {
+            Err("this build of postapad has no server (build with --features server)".into())
+        }
         Some("debug") => done(match args.get(1).map(String::as_str) {
             Some("parse") => debug_parse(&args[2..]),
             Some("edit") => debug_edit(&args[2..]),

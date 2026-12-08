@@ -1,0 +1,29 @@
+{
+  "id": "wrong-device",
+  "purpose": "The file holds another device's ledger (its genesis names another ledger id).",
+  "spec": "4.1, 6.1",
+  "ledger": "wrong-device.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "edcb1f2ad602bf931be0c341af3950aaaa83aac9e24e58805cab0f80edad4555",
+    "df930552c80d6c38608ec64db6ceb43f56b313e7ea47c3c72473772f3cdf82db",
+    "24652882ab4657f36e7441d2c57673f20b21854f6426355cf209ff3d1ddc971c",
+    "3b25b0e1ad4d9b0fcd49005e2a0e31f1fe208233790b639811339eef2a21802d",
+    "933bb50d97a091a72f04d5c64769fd45494817404a709c69bebe0c80628d1593",
+    "bd8faf9e357adb814b93b25b78fd6217b6dececf39e59a9fd73720a44c7dbd5e"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": "01JFQ0Z9Y8X7W6V5T4S3R2Q1PN",
+    "lines": 6,
+    "verified": 0,
+    "chain": "broken",
+    "head": null,
+    "brokenAt": {
+      "line": 0,
+      "code": "ledger-id"
+    },
+    "problems": [],
+    "info": []
+  }
+}

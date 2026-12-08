@@ -183,6 +183,61 @@ async function autoSnapshot(noteId: string): Promise<void> {
   }
 }
 
+// ---- tamper-evident history (docs/LEDGER.md) ----
+
+/** Ledger changes run one after another, in the order the setting changed (one writer). */
+let ledgerQueue: Promise<void> = Promise.resolve();
+/** The setting value last handed to the queue (`null`: none since the revisions started). */
+let ledgerWanted: boolean | null = null;
+
+/** True while the last attempt to bring the ledger in line with the setting failed (the panel says so). */
+let ledgerFailed = false;
+const ledgerFailureListeners = new Set<() => void>();
+const setLedgerFailed = (failed: boolean): void => {
+  if (failed === ledgerFailed) return;
+  ledgerFailed = failed;
+  for (const fn of [...ledgerFailureListeners]) fn();
+};
+/** Whether the tamper-evident history could not be turned on or off the last time it was tried. */
+export const ledgerApplyFailed = (): boolean => ledgerFailed;
+/** Calls `fn` when `ledgerApplyFailed()` changes. */
+export function subscribeLedgerApply(fn: () => void): () => void {
+  ledgerFailureListeners.add(fn);
+  return () => ledgerFailureListeners.delete(fn);
+}
+
+/**
+ * Brings the backend's ledger in line with the setting: on starts this device's ledger or continues it, off stops
+ * appending and keeps it. A backend without the capability (or a sidecar that does not offer it yet) is left alone.
+ * Only a tab that may write changes it; the backend keeps the state, so other tabs follow.
+ *
+ * Opening a vault again is not a turn-on: a backend that remembers its ledger as on (the folder vault's sidecar
+ * client) resumes it by itself before the first call, and when this function still finds it off, continuing it
+ * writes nothing for what changed while the app was closed. Only a real off-then-on catches up
+ * (docs/LEDGER.md 4.5), and the verifier reports what that catch-up found.
+ */
+export function applyLedgerSetting(): Promise<void> {
+  const b = revisionBackend();
+  if (b?.capabilities.ledger !== true || !b.ledgerStatus || !b.setLedgerEnabled || !canWrite())
+    return ledgerQueue;
+  const want = getSettings().tamperEvidentHistory;
+  if (want === ledgerWanted) return ledgerQueue; // most settings changes are about something else
+  ledgerWanted = want;
+  const status = b.ledgerStatus.bind(b);
+  const set = b.setLedgerEnabled.bind(b);
+  ledgerQueue = ledgerQueue
+    .then(async () => {
+      if ((await status()).enabled !== want) await set(want);
+      setLedgerFailed(false);
+    })
+    .catch((err: unknown) => {
+      ledgerWanted = null; // tried again at the next settings change
+      setLedgerFailed(true);
+      console.warn("could not apply the tamper-evident history setting", err);
+    });
+  return ledgerQueue;
+}
+
 // ---- automatic snapshots ----
 
 let idleMs = DEFAULT_IDLE_MS;
@@ -207,7 +262,11 @@ export function startRevisions(): () => void {
     idleMs: () => idleMs,
   });
   auto = a;
-  const offSettings = subscribeSettings(() => a.retrack());
+  void applyLedgerSetting();
+  const offSettings = subscribeSettings(() => {
+    a.retrack();
+    void applyLedgerSetting();
+  });
   const onHide = () => {
     if (document.visibilityState === "hidden") void a.flushDue();
   };
@@ -217,6 +276,7 @@ export function startRevisions(): () => void {
     offSettings();
     a.dispose();
     auto = null;
+    ledgerWanted = null;
   };
 }
 

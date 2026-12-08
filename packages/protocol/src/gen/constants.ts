@@ -1,0 +1,29 @@
+// Generated from the Rust crate postapad-protocol. Do not edit: run `npm run protocol:gen`.
+
+export const PROTOCOL_V = 1;
+export const MIN_PROTOCOL_V = 1;
+export const MAX_TEXT_FRAME = 32768;
+export const SIGNAL_BODY_MAX = 16384;
+export const FORWARD_PAYLOAD_MAX = 65536;
+export const FORWARD_HEADER_LEN = 21;
+export const FORWARD_FRAME_TYPE = 1;
+export const CLIENT_NAME_MAX = 64;
+export const AUTH_TOKEN_MAX = 256;
+export const ICE_SERVERS_MAX = 8;
+export const ICE_URLS_MAX = 4;
+export const ICE_FIELD_MAX = 256;
+export const DEDUP_WINDOW_SEC = 120;
+export const RESUME_WINDOW_SEC = 60;
+export const QUEUE_MAX_MSGS = 32;
+export const QUEUE_MAX_AGE_SEC = 60;
+export const HELLO_TIMEOUT_MS = 5000;
+export const IDLE_TIMEOUT_MS = 60000;
+export const DEFAULT_ROOM_CAPACITY = 2;
+export const DEFAULT_NAMEPLATE_TTL_SEC = 600;
+export const CONNECT_TIMEOUT_MS = 10000;
+export const REPLY_TIMEOUT_MS = 10000;
+export const PING_INTERVAL_MS = 20000;
+export const BACKOFF_BASE_MS = 500;
+export const BACKOFF_CAP_MS = 30000;
+export const RECONNECT_TRIES = 5;
+export const ACTIVE_RECONNECT_MS = 600000;

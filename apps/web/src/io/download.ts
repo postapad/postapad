@@ -1,4 +1,4 @@
-import type { SaveKind } from "@postapad/core";
+import { AGE_SAVE_SHELL_API, type SaveKind } from "@postapad/core";
 import { getPlatform } from "../platform";
 
 // Saves bytes through a Blob and an anchor (the browser build). No network request is made (blob: URL, same document).
@@ -21,6 +21,7 @@ const SAVE_KINDS: Record<string, SaveKind> = {
   json: "json",
   pdf: "pdf",
   tex: "tex",
+  age: "age",
 };
 
 /**
@@ -30,8 +31,14 @@ const SAVE_KINDS: Record<string, SaveKind> = {
 export async function saveBytes(name: string, bytes: Uint8Array, type: string): Promise<boolean> {
   const desktop = getPlatform().desktop;
   const kind = SAVE_KINDS[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
-  // `tex` joined the shell's save dialog in shell API 5; an older shell would refuse it, so it downloads instead.
-  if (desktop && kind && (kind !== "tex" || desktop.shellApi >= 5)) {
+  // `tex` joined the shell's save dialog in shell API 5 and `age` in 9; an older shell would refuse them, so they
+  // download instead.
+  if (
+    desktop &&
+    kind &&
+    (kind !== "tex" || desktop.shellApi >= 5) &&
+    (kind !== "age" || desktop.shellApi >= AGE_SAVE_SHELL_API)
+  ) {
     return (await desktop.saveFile({ suggestedName: name, bytes, kind })) === "saved";
   }
   downloadBytes(name, bytes, type);

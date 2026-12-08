@@ -15,5 +15,7 @@ pub mod vault_engine;
 pub use engine::{CallCtx, CancelFlag, Engine, HelloInfo, NullEngine, Snapshot};
 pub use params::Params;
 pub use protocol::{OutFrame, RequestFrame, WireError, WireEvent};
-pub use server::{ServeConfig, serve};
+pub use server::{
+    DIRECT_CONN, DirectResult, ExtensionFactory, HostExtension, ServeConfig, WriterHandle, serve,
+};
 pub use vault_engine::VaultEngine;

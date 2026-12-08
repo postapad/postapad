@@ -16,7 +16,7 @@ import {
 import { normalizeTopics, parseNote, type FrontmatterEntry, type ParsedNote } from "./parse";
 import type { DateTimeString, KnownMetadata, NoteKey, ReadOnlyReason, Ulid } from "./types";
 import { isUlid, sameUlid } from "./ulid";
-import { formatYamlString, trailingCommentStart } from "./yaml";
+import { formatYamlString, resolveScalar, trailingCommentStart } from "./yaml";
 
 /** Keys to set; `null` (or a default value, see `formatMetadataValue`) removes the key. */
 export type MetadataPatch = { readonly [K in NoteKey]?: KnownMetadata[K] | null };
@@ -310,6 +310,132 @@ export function removeMetadataKey(
   options?: MetadataEditOptions,
 ): string {
   return updateMetadata(text, { [key]: null }, options);
+}
+
+/** A value of a frontmatter key unknown to the format, as `updateUnknownKeys` writes it. */
+export type UnknownKeyValue = string | number | boolean;
+
+/** Names `updateUnknownKeys` may write: plain YAML keys that never need quoting. */
+const UNKNOWN_KEY_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+/**
+ * The YAML text of an unknown key's scalar value. Numbers are written only where every
+ * implementation prints them the same way (no exponent): safe integers, and other finite numbers
+ * with a magnitude from 1e-6 up to (not including) 1e15. Throws `invalid-value` otherwise.
+ */
+function formatUnknownValue(key: string, value: UnknownKeyValue): string {
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "string") return formatYamlString(value);
+  if (typeof value === "number" && Number.isFinite(value)) {
+    if (Number.isSafeInteger(value)) return String(value === 0 ? 0 : value);
+    const abs = Math.abs(value);
+    if (abs >= 1e-6 && abs < 1e15) return String(value);
+  }
+  throw new MetadataEditError("invalid-value", `${key}: not a writable scalar`);
+}
+
+/** True when an entry value reads back as `want` (a string, number or boolean scalar). */
+function readsAs(entry: FrontmatterEntry, want: UnknownKeyValue): boolean {
+  const v = resolveScalar(entry.value);
+  if (v === null) return false;
+  if (typeof want === "string") return v.type === "str" && v.value === want;
+  if (typeof want === "boolean") return v.type === "bool" && v.value === want;
+  return (v.type === "int" || v.type === "float") && v.value === want;
+}
+
+/**
+ * Sets (or with `null` removes) frontmatter keys the format does not know, as scalars (FORMAT.md
+ * 3.4), in ascending key order: an existing key's lines are replaced in place (a trailing `# comment` on a single-line
+ * value is kept) or removed; a new key is appended as the last YAML line, ending with the file's
+ * first line ending; with no frontmatter, a block is inserted at the top (after a BOM). Known keys,
+ * names that are not plain keys (`UNKNOWN_KEY_NAME`) and unwritable values throw `invalid-value`.
+ * Everything else stays byte-exact; an edit that would not read back throws `unsafe-edit`.
+ */
+export function updateUnknownKeys(
+  text: string,
+  patch: Readonly<Record<string, UnknownKeyValue | null>>,
+): string {
+  const note = parseNote(text);
+  checkEditable(note, {}, {});
+  const formatted = new Map<string, string | null>();
+  const entries = Object.entries(patch).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [key, value] of entries) {
+    if (KNOWN_KEYS.has(key) || !UNKNOWN_KEY_NAME.test(key)) {
+      throw new MetadataEditError("invalid-value", `${key}: not an unknown key name`);
+    }
+    formatted.set(key, value === null ? null : formatUnknownValue(key, value));
+  }
+  let out = text;
+  if (note.metadata.state === "none") {
+    const lines = [...formatted].filter((e): e is [string, string] => e[1] !== null);
+    if (lines.length === 0) return text;
+    const eol = note.lineEnding;
+    out =
+      note.source.bom +
+      FRONTMATTER_DELIMITER +
+      eol +
+      lines.map(([k, v]) => `${k}: ${v}${eol}`).join("") +
+      FRONTMATTER_DELIMITER +
+      eol +
+      note.source.body;
+  } else {
+    for (const [key, value] of formatted) {
+      const cur = parseNote(out);
+      const entry = cur.entries.find((e) => e.key === key);
+      if (entry) {
+        const next = value === null ? "" : replacedLine(out, entry, value);
+        out = out.slice(0, entry.from) + next + out.slice(entry.to);
+      } else if (value !== null) {
+        const fm = cur.source.frontmatter;
+        const at = cur.source.bom.length + (fm ? fm.open.length + fm.yaml.length : 0);
+        out = out.slice(0, at) + `${key}: ${value}${cur.lineEnding}` + out.slice(at);
+      }
+    }
+  }
+  verifyUnknownEdit(note, parseNote(out), patch);
+  return out;
+}
+
+/**
+ * Safety net of `updateUnknownKeys`: same BOM, body and known metadata; every patched key present
+ * iff set, reading back as its value; every other unknown key the same, in the same order.
+ */
+function verifyUnknownEdit(
+  before: ParsedNote,
+  after: ParsedNote,
+  patch: Readonly<Record<string, UnknownKeyValue | null>>,
+): void {
+  const unsafe = (why: string): never => {
+    throw new MetadataEditError("unsafe-edit", `edit cannot be done in place: ${why}`);
+  };
+  if (after.metadata.state !== "valid") unsafe("frontmatter would become invalid");
+  if (after.source.bom !== before.source.bom || after.source.body !== before.source.body) {
+    unsafe("body would change");
+  }
+  const known = (n: ParsedNote) =>
+    JSON.stringify([
+      n.metadata.known,
+      n.metadata.invalidKeys,
+      n.entries.filter((e) => KNOWN_KEYS.has(e.key)).map((e) => e.key),
+    ]);
+  if (known(after) !== known(before)) unsafe("known keys would change");
+  for (const [key, value] of Object.entries(patch)) {
+    const entries = after.entries.filter((e) => e.key === key);
+    if (value === null) {
+      if (entries.length !== 0) unsafe(`${key} would not be removed`);
+    } else if (entries.length !== 1 || !readsAs(entries[0]!, value)) {
+      unsafe(`${key} would not read back`);
+    }
+  }
+  const others = (n: ParsedNote) =>
+    JSON.stringify(
+      n.entries
+        .filter(
+          (e) => !KNOWN_KEYS.has(e.key) && !Object.prototype.hasOwnProperty.call(patch, e.key),
+        )
+        .map((e) => [e.key, e.value, e.trailingBlank]),
+    );
+  if (others(after) !== others(before)) unsafe("other unknown keys would change");
 }
 
 export interface AdoptionInfo {

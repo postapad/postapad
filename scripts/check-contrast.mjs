@@ -120,6 +120,29 @@ for (const s of NOTE_SHAPES) {
 TEXT.push(...NOTE_COLORS.map((c) => [`--note-color-${c}-text`, `--note-color-${c}-bg`]));
 UI.push(...NOTE_COLORS.map((c) => [`--note-color-${c}-border`, "--surface"]));
 
+// Author colours (tokens-author.css): every slot is checked as a caret/outline colour on every surface (UI, 3:1),
+// as the text colour of the name flag on a fill of it (4.5:1) and as the selection tint under normal text (4.5:1).
+// The slot count must equal AUTHOR_COUNT in apps/web/src/editor/collab/authors.ts.
+const authorCss = readFileSync(
+  join(root, "apps", "web", "src", "styles", "tokens-author.css"),
+  "utf8",
+);
+const authorTs = readFileSync(
+  join(root, "apps", "web", "src", "editor", "collab", "authors.ts"),
+  "utf8",
+);
+const AUTHOR_COUNT = Number(/AUTHOR_COUNT = (d+)/.exec(authorTs)?.[1]);
+const AUTHOR_SLOTS = new Set([...authorCss.matchAll(/^ {2}--author-(d+):/gm)].map((m) => m[1]));
+if (!(AUTHOR_COUNT >= 1) || AUTHOR_SLOTS.size !== AUTHOR_COUNT)
+  throw new Error(
+    `author slots in tokens-author.css (${AUTHOR_SLOTS.size}) must equal AUTHOR_COUNT (${AUTHOR_COUNT})`,
+  );
+for (let n = 1; n <= AUTHOR_COUNT; n++) {
+  TEXT.push([`--author-${n}-fg`, `--author-${n}`], ["--text", `--author-${n}-soft`]);
+  for (const surface of ["--surface", "--surface-2", "--surface-3", "--bg"])
+    UI.push([`--author-${n}`, surface]);
+}
+
 const ACCENTS = ["blue", "green", "purple", "orange", "rose", "gray", "mono"];
 const STYLES = ["classic", "cubical"]; // <html data-style>; every style is checked in every mode
 const MODES = [

@@ -12,11 +12,25 @@ name = "postapad"
 path = "src/main.rs"
 
 [dependencies]
-postapad-core = { path = "../postapad-core" }
+postapad-chaos = { path = "../postapad-chaos" }
+postapad-core = { path = "../postapad-core", features = ["age"] }
 postapad-sidecar = { path = "../postapad-sidecar" }
 postapad-vault = { path = "../postapad-vault" }
 miniz_oxide = "0.8"
 serde_json = "1"
+# Only with the `server` feature (`postapad serve`): keeps the plain CLI build small.
+anyhow = { version = "=1.0.104", optional = true }
+postapad-server-core = { path = "../postapad-server-core", optional = true, features = ["net"] }
+serde = { version = "1", optional = true, features = ["derive"] }
+tokio = { version = "=1.54.1", optional = true, features = ["net", "rt-multi-thread"] }
+
+[features]
+# `postapad serve`, `serve init`, `serve invite`: runs the Postapad server; and `$serve` in
+# `postapad sidecar` (the desktop's embedded server for remote access).
+server = ["dep:anyhow", "dep:postapad-server-core", "dep:serde", "dep:tokio"]
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true

@@ -1,0 +1,77 @@
+/* Remote vault UX: the status strip (RemoteBanner.tsx) and the Connect to vault dialog (ConnectVault.tsx). */
+.remote-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: var(--space-1, 4px) var(--space-3, 12px);
+  background: var(--surface-2, transparent);
+  border-bottom: var(--border-w, 1px) solid var(--border, currentColor);
+}
+.remote-bar > span {
+  flex: 1 1 14em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.remote-bar--warn {
+  color: var(--warning-text, inherit);
+}
+.remote-bar--bad {
+  color: var(--danger-text, inherit);
+}
+.connect-dialog {
+  width: min(36em, 94vw);
+}
+.connect-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.connect-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+.connect-hint {
+  color: var(--text-muted, inherit);
+  font-size: var(--fs-sm, 0.9em);
+  margin: 0;
+}
+.connect-fingerprint {
+  font-family: var(--font-mono, monospace);
+  font-size: 1.15em;
+  letter-spacing: 0.04em;
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--border, currentColor);
+  border-radius: var(--radius, 4px);
+  overflow-wrap: anywhere;
+}
+.connect-error {
+  color: var(--danger-text);
+  margin: var(--space-1, 4px) 0;
+}
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  justify-content: flex-end;
+}
+.connect-vaults {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connect-vault {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1, 4px) var(--space-2, 8px);
+  padding: var(--space-1, 4px) 0;
+  border-bottom: 1px solid var(--border);
+}
+.connect-vault-name {
+  flex: 1 1 10em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

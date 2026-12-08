@@ -92,6 +92,11 @@ pub struct FolderVault {
     index_saved: Option<std::time::Instant>,
     // Whether scans may probe the file-system clock: only a writable vault that keeps an index.
     clock_probe: bool,
+    /// The history ledger this device appends to, while the setting is on (none at open).
+    pub(crate) ledger: Option<crate::ledger::Writer>,
+    /// Id of this device's ledger in this session: set when appending is turned on, kept when it
+    /// is turned off (none at open; the client names it again).
+    pub(crate) ledger_id: Option<String>,
     // Declared last so it is dropped after `index`: the folder stays locked until the pending
     // index write has finished.
     _lock: Option<File>,
@@ -281,6 +286,8 @@ impl FolderVault {
                 foreign_files: true,
                 revision_authors: true,
                 revision_before_ai: true,
+                ledger: true,
+                ledger_read: true,
             },
             limits: Limits::standard(),
         };
@@ -306,6 +313,8 @@ impl FolderVault {
             index_fp: scan_index::fingerprint(&prev),
             index_saved: None,
             clock_probe,
+            ledger: None,
+            ledger_id: None,
             root,
             info,
             naming,
@@ -372,6 +381,25 @@ impl FolderVault {
 
     pub(crate) fn entry_path(&self, e: &Entry) -> VResult<PathBuf> {
         self.abs(&e.rel_path())
+    }
+
+    /// Id and stored bytes of every note outside the trash (the ledger's note check).
+    pub(crate) fn live_note_texts(&self) -> VResult<Vec<postapad_core::ledger::NoteInput>> {
+        let mut out = Vec::new();
+        for (id, e) in &self.notes {
+            if e.trashed_at.is_some() {
+                continue;
+            }
+            match fs::read(self.entry_path(e)?) {
+                Ok(text) => out.push(postapad_core::ledger::NoteInput {
+                    note_id: id.clone(),
+                    text,
+                }),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(map_io(&err)),
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn check_expected(e: &Entry, expected: Option<&Rev>) -> VResult<()> {
@@ -1121,6 +1149,9 @@ impl Vault for FolderVault {
             ));
         }
         Self::check_expected(&e, expected)?;
+        // The purge line goes first: a failed removal then reads as "present after removal".
+        crate::ledger::ready(self)?;
+        crate::ledger::record(self, &[crate::ledger::purge_event(&id)])?;
         // Exactly these places, nothing else.
         let targets: [Vec<&str>; 4] = [
             vec![POSTAPAD_DIR, "trash", "notes", &id],
@@ -1512,6 +1543,38 @@ impl Vault for FolderVault {
         authors: &[RevisionAuthor],
     ) -> VResult<RestoreRevisionResult> {
         revisions::restore_revision(self, ev, note, revision, expected, retention, authors)
+    }
+
+    fn ledger_status(&mut self) -> VResult<Option<crate::ledger::LedgerStatus>> {
+        crate::ledger::status(self)
+    }
+
+    fn ledger_enable(
+        &mut self,
+        ledger_id: Option<&str>,
+    ) -> VResult<crate::ledger::LedgerEnableResult> {
+        crate::ledger::enable(self, ledger_id)
+    }
+
+    fn ledger_disable(&mut self) -> VResult<()> {
+        crate::ledger::disable(self);
+        Ok(())
+    }
+
+    fn ledger_read(&mut self, ledger_id: Option<&str>) -> VResult<crate::ledger::LedgerContents> {
+        crate::ledger::read(self, ledger_id)
+    }
+
+    fn ledger_backfill(&mut self) -> VResult<crate::ledger::LedgerEnableResult> {
+        crate::ledger::backfill(self)
+    }
+
+    fn ledger_verify(
+        &mut self,
+        anchors: &[String],
+        note_ids: Option<Vec<String>>,
+    ) -> VResult<postapad_core::ledger::VaultReport> {
+        crate::ledger::verify(self, anchors, note_ids)
     }
 
     fn list_foreign(&mut self, cancel: &CancelFlag) -> VResult<Vec<ForeignFile>> {

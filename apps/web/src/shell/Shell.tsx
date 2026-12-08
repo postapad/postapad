@@ -5,7 +5,6 @@ import { getSettings, SettingsDialog, setSettings } from "../settings";
 import { ManageProfilesDialog } from "../profiles/ManageProfilesDialog";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
-import { Cat } from "../cat";
 import { ViewsPane } from "../views";
 import { DatePicker } from "../dates";
 import { BoardPane } from "../board";
@@ -19,7 +18,11 @@ import { LabelsDialog } from "../labels";
 import { SkillsDialog } from "../ai/skills";
 import { ToastHost } from "./toast";
 import { AboutDialog } from "../about/AboutDialog";
+import { PairingDialog } from "../share/pairing/PairingDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
+import { ShareDialog } from "../share/ShareDialog";
+import { LiveShareHost } from "../collab/live-share";
+import { ReceiveHost } from "../share/receive/ReceiveHost";
 import { HistoryDialog } from "../revisions";
 import { RepoHistoryDialog } from "../git/history";
 import { ConflictDialog, SyncReportDialog } from "../git/conflicts";
@@ -30,6 +33,8 @@ import { LinkTextsDialog } from "../notes/link-texts-ui";
 import { AiDialog, AiPanel } from "../ai/panel";
 import { AiParamsDialog } from "../ai/params/ParamsDialog";
 import { ReopenBar } from "../windows/ReopenBar";
+import { RemoteBanner } from "../collab/RemoteBanner";
+import { ConnectResume, ConnectVaultDialog } from "../collab/ConnectVault";
 import { PublicRepoBar } from "../git/PublicRepoBar";
 import { growingWide, isDetached, subscribeDetached } from "../windows/detach";
 import "../windows/windows.css";
@@ -114,6 +119,7 @@ export function Shell() {
       </header>
       <PublicRepoBar />
       <ReopenBar />
+      <RemoteBanner />
       <div class="shell-main">
         {showSidebar && (
           <>
@@ -185,18 +191,23 @@ export function Shell() {
       </div>
       <ShortcutDialog />
       <AboutDialog />
+      <ShareDialog />
+      <LiveShareHost />
       <UpdateDialog />
       <LabelsDialog />
       <SkillsDialog />
       <SettingsDialog />
+      <PairingDialog />
+      <ReceiveHost />
       <ManageProfilesDialog />
+      <ConnectVaultDialog />
+      <ConnectResume />
       <HistoryDialog />
       <RepoHistoryDialog />
       <ConflictDialog />
       <SyncReportDialog />
       <CommandPalette />
       <ToastHost />
-      <Cat />
       <NotePicker />
       <PrintDialog />
       <LinkTextsDialog />

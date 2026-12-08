@@ -1,0 +1,32 @@
+[
+  {
+    "name": "unknown fields are dropped",
+    "side": "client",
+    "text": "{\"t\":\"ping\",\"id\":\"7ZZZZZZZZZZZZZZZZZZZZZZZZZ\",\"future\":{\"x\":1}}",
+    "canonical": "{\"t\":\"ping\",\"id\":\"7ZZZZZZZZZZZZZZZZZZZZZZZZZ\"}"
+  },
+  {
+    "name": "key order is canonicalized",
+    "side": "client",
+    "text": "{\"body\":\"c3Bha2UyLW1zZy0x\",\"room\":\"nameplate:42\",\"id\":\"01JEX4Q8M5ZZZZZZZZZZZZZZZZ\",\"t\":\"signal\"}",
+    "canonical": "{\"t\":\"signal\",\"id\":\"01JEX4Q8M5ZZZZZZZZZZZZZZZZ\",\"room\":\"nameplate:42\",\"body\":\"c3Bha2UyLW1zZy0x\"}"
+  },
+  {
+    "name": "null optional is absent",
+    "side": "client",
+    "text": "{\"t\":\"join\",\"id\":\"01JEX4Q8M3AB7CDEFGHJKMNPQR\",\"room\":\"nameplate:42\",\"resume\":null}",
+    "canonical": "{\"t\":\"join\",\"id\":\"01JEX4Q8M3AB7CDEFGHJKMNPQR\",\"room\":\"nameplate:42\"}"
+  },
+  {
+    "name": "whitespace",
+    "side": "relay",
+    "text": "{ \"t\" : \"pong\" ,\n \"re\" : \"7ZZZZZZZZZZZZZZZZZZZZZZZZZ\" }",
+    "canonical": "{\"t\":\"pong\",\"re\":\"7ZZZZZZZZZZZZZZZZZZZZZZZZZ\"}"
+  },
+  {
+    "name": "nested key order",
+    "side": "relay",
+    "text": "{\"t\":\"welcome\",\"minClientV\":1,\"forward\":false,\"ice\":[{\"credential\":\"c\",\"urls\":[\"stun:a\"],\"username\":\"u\"}],\"limits\":{\"resumeSec\":60,\"idleSec\":60,\"msgBurst\":60,\"msgRate\":20,\"roomCapacity\":2,\"forwardPayload\":0,\"signalBody\":16384},\"peerId\":1,\"session\":\"s\",\"v\":1}",
+    "canonical": "{\"t\":\"welcome\",\"v\":1,\"session\":\"s\",\"peerId\":1,\"limits\":{\"signalBody\":16384,\"forwardPayload\":0,\"roomCapacity\":2,\"msgRate\":20,\"msgBurst\":60,\"idleSec\":60,\"resumeSec\":60},\"ice\":[{\"urls\":[\"stun:a\"],\"username\":\"u\",\"credential\":\"c\"}],\"forward\":false,\"minClientV\":1}"
+  }
+]

@@ -131,15 +131,20 @@ describe("pins, permissions, timeouts", () => {
     }
   });
 
-  it("grants write permissions only to the deploy path", () => {
+  it("grants write permissions only to the deploy and release paths", () => {
+    const expected: Record<string, string[]> = {
+      "ci.yml:deploy-pwa": ["id-token", "pages"],
+      "_deploy-pwa.yml:deploy": ["id-token", "pages"],
+      "release-shell.yml:release": ["contents"],
+      "release-server.yml:release": ["contents", "packages"],
+      "release-relay.yml:release": ["contents"],
+      "release-relay.yml:publish-image": ["packages"],
+    };
     for (const { f, n, b } of allJobs()) {
       const w = [...b.matchAll(/^ {6}([\w-]+): write$/gm)].map((m) => m[1]);
       if (w.length) {
-        expect(
-          ["ci.yml:deploy-pwa", "_deploy-pwa.yml:deploy", "release-shell.yml:release"],
-          `${f}:${n}`,
-        ).toContain(`${f}:${n}`);
-        expect(w.sort()).toEqual(f === "release-shell.yml" ? ["contents"] : ["id-token", "pages"]);
+        expect(Object.keys(expected), `${f}:${n}`).toContain(`${f}:${n}`);
+        expect(w.sort()).toEqual(expected[`${f}:${n}`]);
       }
     }
   });
@@ -326,7 +331,7 @@ describe("step order", () => {
       /check:release-notes/,
       /privacy:check/,
       /corpus:check/,
-      /typecheck -w @postapad\/core -w @postapad\/sidecar-client -w @postapad\/git-sync -w @postapad\/web$/m,
+      /typecheck -w @postapad\/core -w @postapad\/sidecar-client -w @postapad\/git-sync -w @postapad\/sync -w @postapad\/plugin-api -w @postapad\/web$/m,
     ];
     const nonCritical = [
       /format:check/,
@@ -414,6 +419,141 @@ describe("release-shell", () => {
       const script = s.slice(s.indexOf("run:"));
       expect(script, "no expression inside run scripts").not.toMatch(/\$\{\{/);
     }
+  });
+});
+
+describe("release-relay", () => {
+  const y = all["release-relay.yml"]!;
+  const g = jobs(y);
+
+  it("runs on relay-v* tags, manual dry runs and relay pull requests, never on a schedule", () => {
+    expect(y).toMatch(/^ {4}tags: \["relay-v\*"\]/m);
+    expect(y).toMatch(/^ {2}workflow_dispatch:/m);
+    expect(y).toMatch(/^ {2}pull_request:\n {4}paths:/m);
+    expect(y).not.toMatch(/schedule:|branches:/);
+  });
+
+  it("never creates a tag", () => {
+    // `cargo build --target "$TARGET"` is a compiler flag, not a release target commit.
+    expect(y).not.toMatch(/git tag|git push|gh api [^\n]*git\/refs|--target(?! "\$TARGET")/);
+    expect(y.match(/gh release create/g)).toHaveLength(1);
+  });
+
+  it("builds the wasm only through the pinned container script", () => {
+    expect(y).toMatch(/run: bash relay-cf\/build\/build\.sh/);
+    expect(y).not.toMatch(/wasm32|wasm-bindgen|wasm-pack/);
+  });
+
+  it("writes only in the tag-gated jobs, behind the relay-release environment", () => {
+    for (const n of ["release", "publish-image"]) {
+      const b = g[n]!;
+      expect(b, n).toMatch(/if: github\.event_name == 'push' && github\.ref_type == 'tag'/);
+      expect(b, n).toMatch(/environment: relay-release/);
+    }
+    expect(g["release"]).toMatch(/contents: write/);
+    expect(g["release"]).toMatch(/gh release create "\$TAG" --draft --verify-tag/);
+    expect(g["publish-image"]).toMatch(/packages: write/);
+    for (const n of ["verify", "binaries", "cf-bundle", "image", "sums"]) {
+      expect(g[n], n).not.toMatch(/write|docker push|docker login/);
+    }
+  });
+
+  it("verifies first, builds everything, and publishes only after the sums exist", () => {
+    for (const n of ["binaries", "cf-bundle", "image"]) expect(needsOf(g[n]!)).toEqual(["verify"]);
+    expect(needsOf(g["sums"]!).sort()).toEqual(["binaries", "cf-bundle"]);
+    expect(needsOf(g["release"]!).sort()).toEqual(["sums", "verify"]);
+    expect(needsOf(g["publish-image"]!).sort()).toEqual(["image", "sums", "verify"]);
+    expect(g["verify"]).toMatch(/relay-v\$\{version\}/);
+    expect(g["verify"]).toMatch(/compare\/\$\{GITHUB_SHA\}\.\.\.main/);
+    expect(g["sums"]).toMatch(/sha256sum \* > SHA256SUMS/);
+  });
+
+  it("keeps expressions out of run scripts", () => {
+    // Per job: a step's text runs to the next step, so a whole-file split pulls the next job's header in.
+    for (const b of Object.values(g)) {
+      for (const s of steps(b).filter((x) => /\brun: /.test(x))) {
+        expect(s.slice(s.indexOf("run:")), "no expression inside run scripts").not.toMatch(
+          /\$\{\{/,
+        );
+      }
+    }
+  });
+
+  it("pins every base image by digest", () => {
+    for (const f of ["docker/relay.Dockerfile", "relay-cf/build/Dockerfile"]) {
+      const text = readFileSync(join(ROOT, f), "utf8");
+      for (const m of text.matchAll(/^FROM (\S+)/gm)) {
+        if (m[1] === "scratch") continue;
+        expect(m[1], f).toMatch(/@sha256:[0-9a-f]{64}$/);
+      }
+    }
+  });
+});
+
+describe("release-server", () => {
+  const y = all["release-server.yml"]!;
+  const g = jobs(y);
+
+  it("runs on server-v* tags and manual dry runs only", () => {
+    expect(y).toMatch(/^on:\n {2}push:\n {4}tags: \["server-v\*"\]\n {2}workflow_dispatch:/m);
+    expect(y).not.toMatch(/branches:|pull_request|schedule:/);
+  });
+
+  it("verifies the tag first, builds, then releases", () => {
+    expect(needsOf(g["build"]!)).toEqual(["verify"]);
+    expect(needsOf(g["release"]!).sort()).toEqual(["build", "verify"]);
+    expect(g["verify"]).toMatch(/crates\/postapad-server-core\/Cargo\.toml/);
+    expect(g["verify"]).toMatch(/compare\/\$\{GITHUB_SHA\}\.\.\.main/);
+    expect(g["verify"]!.search(/Dry run on/)).toBeLessThan(g["verify"]!.search(/does not match/));
+  });
+
+  it("pushes and releases only from the tag-gated release job", () => {
+    for (const j of ["verify", "build"]) {
+      expect(g[j], j).not.toMatch(/write|docker push|docker login|gh release/);
+    }
+    const r = g["release"]!;
+    expect(r).toMatch(/if: github\.event_name == 'push' && github\.ref_type == 'tag'/);
+    expect(r).toMatch(/environment: server-release/);
+    expect(r).toMatch(/contents: write/);
+    expect(r).toMatch(/packages: write/);
+    expect(y.match(/docker push/g)).toHaveLength(2);
+    expect(y.match(/gh release create/g)).toHaveLength(1);
+    expect(r).toMatch(/gh release create "\$TAG" --draft --verify-tag/);
+  });
+
+  it("logs in with the workflow token on stdin and uses no expressions in scripts", () => {
+    expect(g["release"]).toMatch(/--password-stdin/);
+    for (const s of steps(y).filter((x) => /\brun: /.test(x))) {
+      const script = s.slice(s.indexOf("run:"));
+      expect(script, "no expression inside run scripts").not.toMatch(/\$\{\{/);
+    }
+  });
+
+  it("builds the image from the repo Dockerfile and smoke-tests init and invite", () => {
+    expect(g["build"]).toMatch(/docker build -f docker\/server\.Dockerfile/);
+    expect(g["build"]).toMatch(/serve init/);
+    expect(g["build"]).toMatch(/serve invite/);
+  });
+});
+
+describe("server Dockerfile", () => {
+  const d = readFileSync(join(ROOT, "docker", "server.Dockerfile"), "utf8").replace(/\r\n/g, "\n");
+
+  it("pins every base image by digest", () => {
+    const froms = [...d.matchAll(/^FROM (\S+)/gm)].map((m) => m[1]!);
+    expect(froms.length).toBeGreaterThan(0);
+    for (const f of froms) expect(f).toMatch(/@sha256:[0-9a-f]{64}$/);
+  });
+
+  it("runs as a non-root user with a data volume and the server feature", () => {
+    expect(d).toMatch(/^USER 65532:65532$/m);
+    expect(d).toMatch(/^VOLUME \["\/data"\]$/m);
+    expect(d).toMatch(/--features server/);
+    expect(d).toMatch(/--locked/);
+  });
+
+  it("hard-codes no public address", () => {
+    expect(d).not.toMatch(/https?:\/\/|wss?:\/\//);
   });
 });
 
@@ -666,6 +806,36 @@ describe("change graph", () => {
     expect(run("deny.toml").jobs.web).toBe(false);
   });
 
+  it("a change to the relay crates alone runs the web job, which holds the real-relay e2e", () => {
+    for (const f of [
+      "crates/postapad-relay-core/src/relay.rs",
+      "crates/postapad-relay-native/src/server.rs",
+      "crates/postapad-protocol/src/lib.rs",
+      "crates/postapad-chaos/src/lib.rs",
+      "scripts/e2e/relay.mjs",
+    ]) {
+      expect(run(f).jobs.web, f).toBe(true);
+      expect(run(f).jobs.rust, f).toBe(true);
+    }
+    // The Cloudflare host is not what that e2e runs against.
+    expect(run("crates/postapad-relay-cf/src/host.rs").jobs.web).toBe(false);
+  });
+
+  it("splits the real-relay e2e so the chaos cases get a job limit above their summed case limits", () => {
+    const y = jobs(all["_web.yml"]!);
+    const minutes = (b: string): number => Number(/^ {4}timeout-minutes: (\d+)$/m.exec(b)?.[1]);
+    expect(y["e2e-relay"]).toMatch(
+      /playwright test -c playwright\.relay\.config\.ts share-relay collab-relay-log/,
+    );
+    expect(y["e2e-relay-chaos"]).toMatch(
+      /playwright test -c playwright\.relay\.config\.ts share-chaos$/m,
+    );
+    expect(y["e2e-relay"]).not.toMatch(/share-chaos/);
+    // The chaos cases' own limits add up to about 47 minutes.
+    expect(minutes(y["e2e-relay-chaos"]!)).toBeGreaterThan(47);
+    expect(minutes(y["e2e-relay"]!)).toBeLessThanOrEqual(30);
+  });
+
   it("a web-only change skips rust and diff but rebuilds the desktop app", () => {
     expect(run("apps/web/src/main.tsx").jobs).toEqual({
       web: true,
@@ -673,6 +843,21 @@ describe("change graph", () => {
       diff: false,
       desktop: true,
     });
+  });
+
+  it("a remote backend change also runs the rust job, which tests it against postapad serve", () => {
+    for (const f of [
+      "apps/web/src/storage/remote-backend.ts",
+      "apps/web/test/remote-conformance.test.ts",
+    ]) {
+      expect(run(f).jobs, f).toEqual({ web: true, rust: true, diff: false, desktop: true });
+    }
+    const rust = jobs(all["_rust.yml"]!)["rust"]!;
+    const serverBuild = rust.search(/cargo build -p postapad-cli --features server/);
+    expect(serverBuild).toBeGreaterThan(-1);
+    expect(
+      rust.search(/vitest\.mjs run .*apps\/web\/test\/remote-conformance\.test\.ts/),
+    ).toBeGreaterThan(serverBuild);
   });
 
   it("an electron-only change runs only the desktop job", () => {

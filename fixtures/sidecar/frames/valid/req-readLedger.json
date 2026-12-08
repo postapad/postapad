@@ -1,0 +1,9 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 65,
+    "conn": 1,
+    "method": "readLedger",
+    "params": {}
+  }
+}

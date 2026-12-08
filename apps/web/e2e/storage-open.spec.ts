@@ -215,6 +215,6 @@ test("an upgrade blocked by another tab asks to close it, then goes on by itself
   await expect(page.getByTestId("banner-upgrade-blocked")).toHaveCount(0);
   await expect(page.getByTestId("banner-volatile")).toHaveCount(0);
   await expect(page.getByTestId("new-note")).toHaveAttribute("aria-disabled", "false");
-  expect((await databaseState(page)).version).toBe(3);
+  expect((await databaseState(page)).version).toBe(4);
   await other.close();
 });

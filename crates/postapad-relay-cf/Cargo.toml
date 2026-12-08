@@ -1,0 +1,25 @@
+[package]
+name = "postapad-relay-cf"
+description = "Cloudflare host of the Postapad relay: relay-core driven by a Durable Object, compiled to wasm"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+postapad-protocol = { path = "../postapad-protocol" }
+postapad-relay-core = { path = "../postapad-relay-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = { version = "0.10", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Pinned: the reproducible-build container installs exactly this wasm-bindgen CLI (relay-cf/build/).
+wasm-bindgen = "=0.2.130"
+
+[lints]
+workspace = true

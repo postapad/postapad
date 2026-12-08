@@ -34,7 +34,7 @@ jobs:
       - run: npm ci
       - name: Build the sidecar
         run: |
-          cargo build --release --locked -p postapad-cli
+          cargo build --release --locked -p postapad-cli --features server
           test -x "$POSTAPAD_BIN"
       - name: Conformance suite
         run: node scripts/vitest.mjs run packages/sidecar-client/test/conformance.test.ts

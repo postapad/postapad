@@ -17,12 +17,14 @@ import {
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir, networkInterfaces, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createBoundary } from "./boundary";
 import { openedFiles } from "./open-files";
 import { sidecarBinaryPath } from "./sidecar/binary";
 import { minimalEnv } from "./sidecar/host";
+import { RemoteAccess } from "./sidecar/remote-access";
+import { remoteQuestion } from "./sidecar/remote-question";
 import { registerIpc } from "./ipc";
 import { createPageDialogs, type Question } from "./page-dialogs";
 import { createKeyRegistry } from "./ai/keys";
@@ -41,10 +43,19 @@ import {
   isFrameNavigationAllowed,
   isNavigationAllowed,
   isPermissionAllowed,
+  requestFrameOf,
   schemeOf,
   shouldCancelRequest,
 } from "./policy";
 import { isAppOrigin, serveLayered } from "./routing";
+import {
+  createPluginNet,
+  downloadPackage,
+  downloadQuestion,
+  frameKeyOf,
+  startUrl,
+  type PluginNet,
+} from "./plugins";
 import { cspHeader } from "../../../web/csp";
 import { createReloadCoordinator, type ReloadCoordinator } from "./web-layer/coordinator";
 import { DEFAULT_WEB_FEED } from "./web-layer/download";
@@ -114,6 +125,8 @@ function start(): void {
 
   let mainWindow: BrowserWindow | null = null;
   const windows = new Map<number, BrowserWindow>();
+  // The origins the main window's page declared for its plugins (the request filter admits exactly those).
+  const pluginNet = createPluginNet();
   const parentOf = (windowId: number | null): BrowserWindow | undefined => {
     const w = windowId === null ? mainWindow : windows.get(windowId);
     return w && !w.isDestroyed() ? w : undefined;
@@ -159,6 +172,8 @@ function start(): void {
       : await dialog.showMessageBox(options);
     return res.response;
   };
+  // The open vault's embedded server; created after the boundary (it serves through it).
+  let remoteAccess: RemoteAccess | null = null;
   const binary = sidecarBinary();
   const gitTokens = createGitTokenStore({
     safe: safeStorage,
@@ -250,6 +265,8 @@ function start(): void {
         await shell.openPath(path);
       },
       vaultChanged: (ref) => {
+        // A vault the user had opened to other devices listens again, as it was confirmed.
+        if (ref !== null) void remoteAccess?.vaultOpened();
         for (const w of windows.values()) {
           // A window still showing the start-up screen loads the app itself once the vault is open.
           if (w.isDestroyed() || !isAppOrigin(w.webContents.getURL())) continue;
@@ -324,6 +341,7 @@ function start(): void {
       }
     });
     win.webContents.on("render-process-gone", () => {
+      pluginNet.forget(id);
       void boundary.close(id);
       pageDialogs.gone(id, false);
       coordinator?.gone(id);
@@ -334,6 +352,7 @@ function start(): void {
       if (isMainFrame && code !== -3 && isAppOrigin(url)) watchdog?.windowFailed(id, "load-failed");
     });
     win.on("closed", () => {
+      pluginNet.forget(id);
       void boundary.close(id);
       windows.delete(id);
       pageDialogs.gone(id, true);
@@ -480,9 +499,57 @@ function start(): void {
 
     // Run folders an earlier session could not remove (it quit during a CLI run).
     sweepRunDirs(tmpdir());
-    installSession(session.defaultSession, log);
+    installSession(session.defaultSession, log, pluginNet);
     if (process.platform !== "darwin") Menu.setApplicationMenu(null);
+    remoteAccess = new RemoteAccess({
+      serve: (params) => boundary.serve(params),
+      currentVaultId: async () => (await boundary.vault.current())?.id ?? null,
+      // In user data, one folder per vault and never inside the vault (it holds the server's private key).
+      dataDir: (vaultId) => join(userData, "remote-access", vaultId),
+      interfaces: () => networkInterfaces(),
+      confirm: async (bind, port) => {
+        if (testConfirm === "ok" || testConfirm === "cancel") {
+          appendFileSync(
+            join(userData, "test-confirm.jsonl"),
+            JSON.stringify({ type: "remote-access", bind, port }) + "\n",
+          );
+          return testConfirm === "ok";
+        }
+        // Always the OS dialog: a yes opens a network port, so the page can never answer it.
+        const q = remoteQuestion(
+          bind,
+          port,
+          app.getLocale().toLowerCase().startsWith("ko") ? "ko" : "en",
+        );
+        const response = await nativeBox(mainWindow ? mainWindow.webContents.id : null, {
+          type: "warning",
+          message: q.message,
+          detail: q.detail,
+          buttons: q.buttons,
+          defaultId: 1,
+          cancelId: 1,
+        });
+        return response === 0;
+      },
+      load: () => readJsonFile(join(userData, "remote-access.json")),
+      save: (value) => writeJsonDurable(join(userData, "remote-access.json"), value),
+      changed: (state) => {
+        for (const w of windows.values()) {
+          if (!w.isDestroyed()) w.webContents.send(CHANNELS.remoteChanged, state);
+        }
+      },
+      log,
+    });
+    const remote = remoteAccess;
+
     registerIpc({
+      remoteAccess: {
+        state: () => remote.state(),
+        start: (config) => remote.start(config),
+        stop: () => remote.stop(),
+        admin: (method, params) => remote.admin(method, params),
+        peer: (call) => remote.peer(call),
+      },
       log,
       boundary,
       windows,
@@ -584,6 +651,36 @@ function start(): void {
         now: () => Date.now(),
       }),
       dialogs: pageDialogs,
+      plugins: {
+        net: pluginNet,
+        // Main's own fetch (no session, so no cookies or saved sign-ins). An unpackaged app also takes a loopback
+        // http server, for the desktop tests.
+        download: (windowId, url) =>
+          downloadPackage(url, {
+            fetch: (u, init) => fetch(u, init),
+            allowLoopbackHttp: !app.isPackaged,
+            confirm: async (u) => {
+              if (testConfirm === "ok" || testConfirm === "cancel") {
+                appendFileSync(
+                  join(userData, "test-confirm.jsonl"),
+                  JSON.stringify({ type: "plugin-download", origin: new URL(u).origin }) + "\n",
+                );
+                return testConfirm === "ok";
+              }
+              // Always the OS dialog: a yes lets the page reach a host its policy does not admit.
+              const q = downloadQuestion(u);
+              const response = await nativeBox(windowId, {
+                type: "question",
+                message: q.message,
+                detail: q.detail,
+                buttons: ["Download", "Cancel"],
+                defaultId: 1,
+                cancelId: 1,
+              });
+              return response === 0;
+            },
+          }),
+      },
     });
 
     setInterval(() => {
@@ -630,7 +727,8 @@ function start(): void {
         if (win.isDestroyed()) return;
       }
     }
-    void win.loadURL(APP_URL);
+    // `--safe-mode` opens the page with the web app's safe-mode address; "Restart normally" in the page drops it.
+    void win.loadURL(startUrl(APP_URL, process.argv));
   }
 
   app.on("before-quit", () => {
@@ -849,12 +947,21 @@ function installGuards(
   });
 }
 
-function installSession(ses: Electron.Session, log: ReturnType<typeof createLogger>): void {
+function installSession(
+  ses: Electron.Session,
+  log: ReturnType<typeof createLogger>,
+  pluginNet: PluginNet,
+): void {
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    callback(isPermissionAllowed(permission, details.requestingUrl));
+    const mediaTypes = "mediaTypes" in details ? (details.mediaTypes ?? []) : [];
+    callback(isPermissionAllowed(permission, details.requestingUrl, mediaTypes));
   });
-  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
-    isPermissionAllowed(permission, requestingOrigin),
+  ses.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) =>
+    isPermissionAllowed(
+      permission,
+      requestingOrigin,
+      "mediaType" in details && details.mediaType ? [details.mediaType] : [],
+    ),
   );
   ses.setDevicePermissionHandler(() => false);
   ses.on("select-hid-device", (event, _d, callback) => {
@@ -882,10 +989,23 @@ function installSession(ses: Electron.Session, log: ReturnType<typeof createLogg
     });
   });
   ses.webRequest.onBeforeRequest((details, callback) => {
+    // A fetch of the main window's page to an origin it declared for its plugins at load; everything else as before.
+    if (
+      pluginNet.admits({
+        url: details.url,
+        resourceType: details.resourceType,
+        webContentsId: details.webContentsId,
+        frame: frameKeyOf(details.frame),
+      })
+    ) {
+      callback({ cancel: false });
+      return;
+    }
     const cancel = shouldCancelRequest({
       url: details.url,
       resourceType: details.resourceType,
       referrer: details.referrer,
+      frame: requestFrameOf(details.frame),
     });
     if (cancel) log.error("request-blocked", { scheme: schemeOf(details.url) });
     callback({ cancel });

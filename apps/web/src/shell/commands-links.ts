@@ -37,6 +37,7 @@ export function registerLinkCommands(): void {
     id: LINK_INSERT,
     title: () => t("cmd.link.insert", "Link to note"),
     shortcut: linkShortcutSpec(),
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     enabled: () => canLink(getActiveEditor()),
     run: () => {

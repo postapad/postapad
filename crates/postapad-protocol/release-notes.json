@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-08",
+    "en": "New crate with the relay protocol: message types, versions, message ids, limits, forwarder frames and the generated TypeScript types. Nothing uses it yet.",
+    "ko": "릴레이 프로토콜 크레이트를 추가했습니다. 메시지 타입, 버전, 메시지 ID, 제한값, 포워더 프레임과 생성된 TypeScript 타입을 담고 있습니다. 아직 이를 사용하는 곳은 없습니다."
+  }
+]

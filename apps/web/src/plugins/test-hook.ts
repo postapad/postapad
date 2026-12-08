@@ -1,0 +1,87 @@
+// Browser-test builds only (VITE_E2E=1, imported behind that flag by main.tsx): installs, enables and runs a test plugin
+// through the real runtime (registry, loader, broker), and reads what it stored. Nothing here exists in normal builds.
+import { fileHash, type JsonValue, type Permission } from "@postapad/plugin-api";
+import { seedFromApp } from "./bundled";
+import { idbPluginDb } from "./idb";
+import { names } from "../profiles/active";
+import { getPluginRuntime } from "./runtime";
+
+const PLUGIN_ID = "e2e-runtime";
+
+export interface RuntimeTestOptions {
+  permissions?: Permission[];
+  /** Local id of a command the plugin handles (it is declared in the manifest). */
+  command?: string;
+  /** Origins for the `net` permission (add "net" to `permissions` too). */
+  net?: string[];
+}
+
+async function runtime() {
+  for (let i = 0; i < 100; i++) {
+    const rt = getPluginRuntime();
+    if (rt) return rt;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("the plugin runtime did not start");
+}
+
+export function installPluginRuntimeTestHook(): void {
+  (window as unknown as Record<string, unknown>).__postapadPlugins = {
+    /** True once the runtime is running (false in safe mode). */
+    running: () => getPluginRuntime() !== null,
+    install: async (source: string, o: RuntimeTestOptions = {}): Promise<string> => {
+      const rt = await runtime();
+      const main = new TextEncoder().encode(source);
+      const manifest = {
+        manifestVersion: 1,
+        id: PLUGIN_ID,
+        name: { en: "Runtime probe" },
+        description: { en: "Browser-test plugin" },
+        version: "1.0.0",
+        api: "1.0",
+        publisher: "e2e",
+        license: "MIT",
+        main: "main.js",
+        permissions: ["storage", ...(o.permissions ?? [])],
+        net: o.net ?? [],
+        contributes: o.command
+          ? { commands: [{ id: o.command, title: { en: "Probe command" } }] }
+          : {},
+        files: { "main.js": await fileHash(main) },
+      };
+      const r = await rt.registry.install({
+        manifest: new TextEncoder().encode(JSON.stringify(manifest)),
+        files: new Map([["main.js", main]]),
+        signerKey: null,
+        signedByPostapad: false,
+      });
+      if (!r.ok) throw new Error(JSON.stringify(r.refusal));
+      await rt.registry.grants.grantAll(r.plugin.manifest);
+      return PLUGIN_ID;
+    },
+    enable: async (id: string): Promise<string> => (await runtime()).registry.enable(id),
+    disable: async (id: string): Promise<boolean> => (await runtime()).registry.disable(id),
+    status: async (id: string): Promise<string> => (await runtime()).loader.statusOf(id).state,
+    data: async (id: string, key: string): Promise<JsonValue | null> =>
+      (await runtime()).storage.get(id, key),
+    /** Installed plugins: id, version, on/off and whether the Postapad key signed them. */
+    installed: async (): Promise<
+      { id: string; version: string; enabled: boolean; signedByPostapad: boolean }[]
+    > =>
+      (await (await runtime()).registry.list()).map((p) => ({
+        id: p.id,
+        version: p.version,
+        enabled: p.enabled,
+        signedByPostapad: p.signedByPostapad,
+      })),
+    uninstall: async (id: string): Promise<boolean> => (await runtime()).registry.uninstall(id),
+    /** Runs the bundled-plugin seeding again, as the next start would; returns what it did per plugin. */
+    reseed: async (): Promise<Record<string, string>> => {
+      const rt = await runtime();
+      return Object.fromEntries(await seedFromApp(rt.registry, idbPluginDb(names().pluginsDb)));
+    },
+    runCommand: async (id: string, local: string): Promise<void> => {
+      await (await runtime()).loader.runCommand(id, local);
+    },
+  };
+}

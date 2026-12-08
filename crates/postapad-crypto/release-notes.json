@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-08",
+    "en": "New crate for pairing devices and encrypting what they send each other: short-code key exchange, Noise handshakes, encrypted frames that survive lost and reordered packets, and device fingerprints. It also builds to WebAssembly for the web app. Nothing uses it yet.",
+    "ko": "기기를 연결하고 기기끼리 주고받는 내용을 암호화하는 크레이트를 추가했습니다. 짧은 코드로 하는 키 교환, Noise 핸드셰이크, 패킷이 사라지거나 순서가 바뀌어도 견디는 암호화 프레임, 기기 지문을 담고 있습니다. 웹 앱용 WebAssembly로도 빌드됩니다. 아직 이를 사용하는 곳은 없습니다."
+  }
+]

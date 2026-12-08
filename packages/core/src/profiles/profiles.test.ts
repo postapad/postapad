@@ -36,6 +36,8 @@ describe("profile store names", () => {
     expect(n.aiPanelLock).toBe("postapad:ai-panel");
     expect(n.aiChatsDb).toBe("postapad-ai-chats");
     expect(n.aiDreamDb).toBe("postapad-ai-dream");
+    expect(n.pluginsDb).toBe("postapad-plugins");
+    expect(n.pluginNetOrigins).toBe("postapad:plugin-net");
     expect(n.aiChatsChannel).toBe("postapad:storage:postapad-ai-chats");
     expect(n.aiChatLock("abc")).toBe("postapad:ai-chat:ABC");
     expect(n.aiPanelWindowName).toBe("postapad-ai-panel");
@@ -66,6 +68,8 @@ describe("profile store names", () => {
     expect(n.aiPanelLock).toBe(`postapad:p:${P}:ai-panel`);
     expect(n.aiChatsDb).toBe(`postapad-p-${P}-ai-chats`);
     expect(n.aiDreamDb).toBe(`postapad-p-${P}-ai-dream`);
+    expect(n.pluginsDb).toBe(`postapad-p-${P}-plugins`);
+    expect(n.pluginNetOrigins).toBe(`postapad:p:${P}:plugin-net`);
     expect(n.aiChatsChannel).toBe(`postapad:storage:postapad-p-${P}-ai-chats`);
     expect(n.aiChatLock("abc")).toBe(`postapad:p:${P}:ai-chat:ABC`);
     expect(n.aiPanelWindowName).toBe(`postapad-ai-panel-${P}`);

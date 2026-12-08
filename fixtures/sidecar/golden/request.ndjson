@@ -55,3 +55,11 @@
 {"id":57,"conn":0,"method":"$close","params":{"conn":2}}
 {"id":58,"conn":2,"method":"list","params":{}}
 {"id":59,"conn":0,"method":"$close","params":{"conn":2}}
+{"id":60,"conn":1,"method":"ledgerStatus","params":{}}
+{"id":61,"conn":1,"method":"ledgerEnable","params":{"ledgerId":"01JFQ0A1B2C3D4E5F6G7H8J9KM"}}
+{"id":62,"conn":1,"method":"ledgerBackfill","params":{}}
+{"id":63,"conn":1,"method":"ledgerVerify","params":{"anchors":["postapad-ledger 01JFQ0A1B2C3D4E5F6G7H8J9KM 3 95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef 2026-01-01T00:03:00.000Z"],"noteIds":["01JFD3QA1B2C3D4E5F6G7H8J9K"]}}
+{"id":64,"conn":1,"method":"ledgerDisable","params":{}}
+{"id":65,"conn":1,"method":"readLedger","params":{}}
+{"id":66,"conn":1,"method":"readLedger","params":{"ledgerId":"01JFQ0A1B2C3D4E5F6G7H8J9KM"}}
+{"id":900,"conn":0,"method":"$serve","params":{"op":"status"}}

@@ -1,0 +1,11 @@
+{
+  "direction": "to-sidecar",
+  "frame": {
+    "id": 66,
+    "conn": 1,
+    "method": "readLedger",
+    "params": {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM"
+    }
+  }
+}

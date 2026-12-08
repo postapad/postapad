@@ -18,8 +18,10 @@ import {
   highlightSpecialChars,
   placeholder,
 } from "@codemirror/view";
-import { indentLess, indentMore, isolateHistory, redo, undo } from "@codemirror/commands";
+import { history, indentLess, indentMore, isolateHistory } from "@codemirror/commands";
 import type { EditorAdapter, EditorMode, Selection } from "./adapter";
+import type { CollabBinder, CollabHost, CollabListener, CollabSession } from "./collab/types";
+import { sessionUndoExtension, undoView } from "./collab/undo";
 import { isLinkUrl, linkEdit, type FormatEdit } from "./formatting";
 import {
   baseExtensions,
@@ -143,6 +145,20 @@ export class CmEditor implements EditorAdapter {
   private readonly modeComp = new Compartment();
   private readonly readOnlyComp = new Compartment();
   private readonly labelComp = new Compartment();
+  /** The editor history, or the session undo while a live session is bound (collab/). */
+  private readonly historyComp = new Compartment();
+  private collab: CollabSession | null = null;
+  private collabListener: CollabListener | null = null;
+  /** Waits COMPOSITION_FALLBACK_MS after the editor lost focus (or the page was hidden) in the middle of a composition. */
+  private blurTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The live session was released from a composition whose `compositionend` never came (see releaseStuckComposition).
+   * Until the next compositionstart, compositionend or focused compositionupdate the session treats the editor as not
+   * composing, even if the browser or CodeMirror still reports a composition.
+   */
+  private compositionReleased = false;
+  /** Read-only by the live session's policy, apart from `readOnly` (the note binding's reasons). */
+  private policyReadOnly = false;
   private readonly resolveButton = labelResolveButton({
     composing: () => this.ctx.composing || maybe(this).view?.composing === true,
     run: () => void runLabelToggle(this),
@@ -195,17 +211,81 @@ export class CmEditor implements EditorAdapter {
     // An address pasted over a selection makes the selection a link (the same edit as Insert link).
     on(this.view.dom, "paste", (e) => this.pasteLink(e), true);
     on(content, "compositionstart", () => {
+      this.cancelBlurRelease();
+      this.compositionReleased = false;
       this.ctx.composing = true;
     });
+    // A composition that goes on after focus came back or while the editor is visible needs no fallback. One the
+    // fallback already released holds the live session's remote edits again.
+    on(content, "compositionupdate", () => {
+      if (!this.view.hasFocus) return;
+      this.cancelBlurRelease();
+      if (this.compositionReleased) {
+        this.compositionReleased = false;
+        this.ctx.composing = true;
+      }
+    });
     on(content, "compositionend", () => {
+      this.cancelBlurRelease();
+      this.compositionReleased = false;
       this.ctx.composing = false;
       // Let CodeMirror read the committed text from the DOM first, then rebuild the decorations.
       setTimeout(() => this.refresh(), 0);
+      // A live session applies what it held back during the composition. CodeMirror's own compositionend handler
+      // ran first (it was registered first) and queued its read of pending DOM changes as a microtask; this one is
+      // queued after it, so the committed text is in the state before any remote change (order, not a delay).
+      if (this.collabListener) queueMicrotask(() => this.collabListener?.compositionEnd());
     });
+    // Leaving a full-mode table cell releases what a live session held back while it was edited.
+    on(this.view.dom, "focusout", (e) => {
+      if (this.collabListener && inTableCell(e.target))
+        queueMicrotask(() => this.collabListener?.compositionEnd());
+      // Some IMEs (Android keyboards, iOS, a few Windows IMEs) move focus without ever sending compositionend.
+      if (this.collabListener) this.armBlurRelease();
+    });
+    on(this.view.dom, "focusin", () => this.cancelBlurRelease());
+    const onVisibility = (): void => {
+      if (document.hidden && this.collabListener) this.armBlurRelease();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    this.cleanup.push(() => document.removeEventListener("visibilitychange", onVisibility));
+    this.cleanup.push(() => this.cancelBlurRelease());
+  }
+
+  private cancelBlurRelease(): void {
+    if (this.blurTimer !== null) clearTimeout(this.blurTimer);
+    this.blurTimer = null;
+  }
+
+  /**
+   * Remote edits wait for the end of a composition, and the end is `compositionend`. When the editor loses focus or the
+   * page is hidden in the middle of one, the browser normally commits it and sends that event. If it has not arrived
+   * COMPOSITION_FALLBACK_MS later (the same 300 ms as commitComposition) and the editor still has no focus, the
+   * composition is over for the live session: CodeMirror first reads whatever the DOM holds (the composed text is
+   * already in the document, so nothing is dropped), then the held updates are applied once, in order. A late
+   * compositionend only drains an empty queue. Focus returning or a new composition cancels the wait.
+   */
+  private armBlurRelease(): void {
+    if (this.blurTimer !== null || this.destroyed) return;
+    if (!(this.ctx.composing || this.view.composing || this.view.compositionStarted)) return;
+    this.blurTimer = setTimeout(() => {
+      this.blurTimer = null;
+      if (this.destroyed || this.compositionReleased) return;
+      if (this.view.hasFocus && !document.hidden) return; // it came back
+      this.releaseStuckComposition();
+    }, COMPOSITION_FALLBACK_MS);
+  }
+
+  private releaseStuckComposition(): void {
+    this.compositionReleased = true;
+    this.ctx.composing = false;
+    this.view.dispatch({}); // CodeMirror reads input it has not handed over yet
+    this.refresh();
+    this.collabListener?.compositionEnd();
   }
 
   private pasteLink(e: ClipboardEvent): void {
-    if (this.destroyed || this.readOnly || this.codeMode || this.ctx.composing) return;
+    if (this.destroyed || this.isReadOnly() || this.codeMode || this.ctx.composing) return;
     if (this.view.composing || inTableCell(e.target) || inEmbed(e.target)) return;
     const sel = this.view.state.selection;
     if (sel.ranges.length !== 1 || sel.main.empty) return;
@@ -279,7 +359,7 @@ export class CmEditor implements EditorAdapter {
       doc,
       extensions: [
         extension, // exact line endings (doc-text.ts)
-        baseExtensions(this.pointerFocus.held),
+        baseExtensions(this.historyComp.of(history()), this.pointerFocus.held),
         this.pointerFocus.extension,
         highlightSpecialChars(), // control characters inside a line stay visible as markers
         highlightActiveLine(),
@@ -299,9 +379,12 @@ export class CmEditor implements EditorAdapter {
           (view) => this.isLinkListOpen() || isEditingChip(view),
         ),
         this.labelComp.of(this.labelExtensions()),
-        this.readOnlyComp.of(this.readOnlyExtensions(this.readOnly)),
+        this.readOnlyComp.of(this.readOnlyExtensions(this.isReadOnly())),
         this.modeComp.of(this.modeExtensions(this.mode)),
         EditorView.updateListener.of((u) => {
+          // A live session writes the editor's changes to its document first (collab/binding.ts).
+          if (this.collabListener && u.transactions.length > 0)
+            this.collabListener.transactions(u.transactions);
           if (u.docChanged) {
             const v = docText(u.state);
             this.changeCbs.forEach((cb) => cb(v));
@@ -381,7 +464,7 @@ export class CmEditor implements EditorAdapter {
   }
 
   applyBodyEdits(bodyStart: number, edits: readonly AiTextEdit[], expected: string): boolean {
-    if (this.destroyed || this.readOnly) return false;
+    if (this.destroyed || this.isReadOnly()) return false;
     const state = this.view.state;
     const text = docText(state);
     const changes = [];
@@ -404,6 +487,7 @@ export class CmEditor implements EditorAdapter {
   }
 
   setValue(text: string): void {
+    this.collab?.detach(); // another document: a bound live session ends first
     this.lockTo = 0;
     this.shownTo = 0; // the new state starts with nothing hidden
     this.view.setState(this.makeState(text)); // fresh state: own line endings, empty undo history
@@ -428,7 +512,7 @@ export class CmEditor implements EditorAdapter {
   }
 
   applyEdit(edit: FormatEdit): void {
-    if (this.readOnly) return;
+    if (this.isReadOnly()) return;
     const state = this.view.state;
     const changes = state.changes(editToChanges(state, edit));
     const len = changes.newLength;
@@ -444,14 +528,14 @@ export class CmEditor implements EditorAdapter {
   }
 
   indentLines(outdent: boolean): void {
-    if (this.readOnly) return;
+    if (this.isReadOnly()) return;
     (outdent ? indentLess : indentMore)(this.view);
     this.view.focus();
   }
 
   /** Insert text at the selection as one undo step (new line breaks take the ending of their region). */
   insertText(text: string): void {
-    if (this.readOnly) return;
+    if (this.isReadOnly()) return;
     const state = this.view.state;
     this.view.dispatch(state.replaceSelection(text), {
       annotations: isolateHistory.of("full"),
@@ -461,7 +545,7 @@ export class CmEditor implements EditorAdapter {
   }
 
   isReadOnly(): boolean {
-    return this.readOnly;
+    return this.readOnly || this.policyReadOnly;
   }
 
   posAtCoords(x: number, y: number): number | null {
@@ -596,9 +680,71 @@ export class CmEditor implements EditorAdapter {
 
   setReadOnly(ro: boolean): void {
     if (ro === this.readOnly || this.destroyed) return;
-    if (ro) this.commitCell(); // still editable: the cell's text is the user's edit
-    this.readOnly = ro;
-    this.view.dispatch({ effects: this.readOnlyComp.reconfigure(this.readOnlyExtensions(ro)) });
+    this.applyReadOnly(() => (this.readOnly = ro));
+  }
+
+  /** Changes one read-only source; the editor is read-only while either one is set. */
+  private applyReadOnly(change: () => void): void {
+    const was = this.isReadOnly();
+    if (!was) this.commitCell(); // still editable: the cell's text is the user's edit
+    change();
+    const now = this.isReadOnly();
+    if (now !== was)
+      this.view.dispatch({ effects: this.readOnlyComp.reconfigure(this.readOnlyExtensions(now)) });
+  }
+
+  // ---- live session (collab/) ----
+
+  attachCollab(binder: CollabBinder): CollabSession {
+    if (this.destroyed) throw new Error("editor destroyed");
+    this.collab?.detach();
+    const host: CollabHost = {
+      state: () => this.view.state,
+      dispatch: (spec) => this.view.dispatch(spec),
+      bodyStart: () => this.lockTo,
+      replacePrefix: (prefix) => this.replacePrefix(prefix),
+      // compositionStarted also covers the start of a composition before its first change (and EditContext).
+      isComposing: () =>
+        !this.compositionReleased && (this.isComposing() || this.view.compositionStarted),
+      // A full-mode table cell being edited holds remote changes too (they would redraw the table under the
+      // caret); leaving the cell releases them (focusout below).
+      holdsRemote: () => {
+        const active = this.view.dom.ownerDocument.activeElement;
+        return (
+          (!this.compositionReleased && (this.isComposing() || this.view.compositionStarted)) ||
+          (inTableCell(active) && this.view.dom.contains(active))
+        );
+      },
+      connect: (listener) => {
+        this.collabListener = listener;
+        return () => {
+          if (this.collabListener !== listener) return;
+          this.collabListener = null;
+          this.collab = null;
+        };
+      },
+      later: (fn) => queueMicrotask(fn),
+      // An empty transaction makes CodeMirror read input it has not handed over yet (Android delays some), so a
+      // remote change never discards it.
+      flushInput: () => {
+        if (!this.destroyed) this.view.dispatch({});
+      },
+      setSessionUndo: (handler) => {
+        if (this.destroyed) return;
+        this.view.dispatch({
+          effects: this.historyComp.reconfigure(
+            handler ? sessionUndoExtension(handler) : history(),
+          ),
+        });
+      },
+      setPolicyReadOnly: (ro) => {
+        if (ro === this.policyReadOnly || this.destroyed) return;
+        this.applyReadOnly(() => (this.policyReadOnly = ro));
+      },
+    };
+    const session = binder.bind(host);
+    this.collab = session;
+    return session;
   }
 
   focus(): void {
@@ -627,6 +773,7 @@ export class CmEditor implements EditorAdapter {
         setTimeout(() => {
           this.ctx.composing = false;
           this.refresh();
+          this.collabListener?.compositionEnd();
           resolve();
         }, 20);
       };
@@ -642,12 +789,12 @@ export class CmEditor implements EditorAdapter {
 
   undo(): void {
     this.view.focus();
-    undo(this.view);
+    undoView(this.view); // the session's undo while one is bound
   }
 
   redo(): void {
     this.view.focus();
-    redo(this.view);
+    undoView(this.view, true);
   }
 
   onChange(cb: (value: string) => void): () => void {
@@ -667,6 +814,7 @@ export class CmEditor implements EditorAdapter {
 
   destroy(): void {
     if (this.destroyed) return;
+    this.collab?.detach();
     this.destroyed = true;
     this.cleanup.forEach((f) => f());
     for (const s of [this.changeCbs, this.selCbs, this.focusCbs, this.codeCbs]) s.clear();

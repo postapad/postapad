@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "nothing-unwritten-file-changed",
+      "note": "The state had nothing the file lacked: the file is reported as an external change.",
+      "saved": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "state": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "file": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nD\n",
+      "result": "external",
+      "text": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "unwritten": false
+    },
+    {
+      "id": "state-ahead-file-as-saved",
+      "note": "The write never landed: the state stays and is written again.",
+      "saved": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "state": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nd\n",
+      "file": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "result": "pending",
+      "text": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nd\n",
+      "unwritten": true
+    },
+    {
+      "id": "state-already-in-file",
+      "note": "The write landed before the state was updated.",
+      "saved": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "state": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nd\n",
+      "file": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nd\n",
+      "result": "external",
+      "text": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nd\n",
+      "unwritten": false
+    },
+    {
+      "id": "disjoint-lines-merged",
+      "note": "Another program edited other lines: both are kept, and the merge is written.",
+      "saved": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "state": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nd\n",
+      "file": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nD\n",
+      "result": "merged",
+      "text": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nD\n",
+      "unwritten": true
+    },
+    {
+      "id": "same-line-conflict",
+      "note": "Overlap: the hub text is handed back to keep as a copy; the file wins.",
+      "saved": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "state": "---\nid: 01JF0000000000000000000001\n---\na\nL\nc\nd\n",
+      "file": "---\nid: 01JF0000000000000000000001\n---\na\nR\nc\nd\n",
+      "result": "conflict",
+      "text": "---\nid: 01JF0000000000000000000001\n---\na\nL\nc\nd\n",
+      "unwritten": false
+    },
+    {
+      "id": "crlf-kept-exact",
+      "note": "Line endings stay exact.",
+      "saved": "x\r\ny\r\nz\r\n",
+      "state": "x\r\ny\r\nz\r\nlocal\n",
+      "file": "remote\r\nx\r\ny\r\nz\r\n",
+      "result": "merged",
+      "text": "remote\r\nx\r\ny\r\nz\r\nlocal\n",
+      "unwritten": true
+    },
+    {
+      "id": "korean-emoji-merged",
+      "note": "Korean text and emoji survive the merge.",
+      "saved": "안녕\n둘째\n셋째\n",
+      "state": "안녕 🙂\n둘째\n셋째\n",
+      "file": "안녕\n둘째\n셋째 끝\n",
+      "result": "merged",
+      "text": "안녕 🙂\n둘째\n셋째 끝\n",
+      "unwritten": true
+    }
+  ]
+}

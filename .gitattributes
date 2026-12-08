@@ -7,3 +7,4 @@ fixtures/** -text
 *.toml text eol=lf
 Cargo.lock text eol=lf
 fixtures/sidecar/** -text
+*.postapad-plugin binary

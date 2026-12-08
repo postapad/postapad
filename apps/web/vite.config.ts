@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import preact from "@preact/preset-vite";
+import { bundledPluginsPlugin } from "./vite-plugin-bundled-plugins.ts";
 import { cspPlugin } from "./vite-plugin-csp.ts";
 import { noticesPlugin } from "./vite-plugin-notices.ts";
 import { normalizeBase, pwaPlugin } from "./vite-plugin-pwa.ts";
@@ -41,6 +42,7 @@ export default defineConfig({
     preact(),
     cspPlugin(demo),
     noticesPlugin(),
+    bundledPluginsPlugin(demo, (process.env.VITE_E2E ?? env.VITE_E2E ?? "") !== ""),
     pwaPlugin(base, demo),
     ...(demo ? [noHostingFile()] : []),
   ],

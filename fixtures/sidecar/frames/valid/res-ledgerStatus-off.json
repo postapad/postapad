@@ -1,0 +1,19 @@
+{
+  "direction": "from-sidecar",
+  "frame": {
+    "t": "res",
+    "id": 60,
+    "conn": 1,
+    "ok": true,
+    "result": {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+      "enabled": false,
+      "head": {
+        "seq": 0,
+        "entryHash": "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638"
+      },
+      "headAt": 1767225600000,
+      "receipt": "postapad-ledger 01JFQ0A1B2C3D4E5F6G7H8J9KM 0 61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638 2026-01-01T00:00:00.000Z"
+    }
+  }
+}

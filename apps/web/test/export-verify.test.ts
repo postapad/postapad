@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { planExport, type ExportNote } from "../src/io/exportPlan";
-import { writeZip, type ZipEntry } from "../src/io/zip";
+import { writeZip, type ZipEntry } from "@postapad/core";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const bin =

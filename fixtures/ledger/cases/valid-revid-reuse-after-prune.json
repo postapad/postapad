@@ -1,0 +1,68 @@
+{
+  "id": "valid-revid-reuse-after-prune",
+  "purpose": "A revision id recorded again after its prune is not a rewrite: the earlier entry no longer stands.",
+  "spec": "6.2",
+  "ledger": "valid-revid-reuse-after-prune.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "revisions": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "1",
+      "text": "# Groceries\n\n- [ ] milk\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "2",
+      "text": "# Groceries\n\n- [x] milk\n- [x] a line added offline\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "3",
+      "text": "# Groceries\n\n- [x] milk\n- [x] eggs\n- [ ] bread\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "4",
+      "text": "# Groceries\n\n- [ ] milk\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "1",
+      "text": "﻿---\r\nid: 01JFQ1BBBBBBBBBBBBBBBBBBBB\r\npostapad: 1\r\n---\r\n회의 메모\r\n- 다음 주 화요일"
+    }
+  ],
+  "notes": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "text": "# Groceries\n\n- [x] milk\n- [x] a line added offline\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "text": "﻿---\r\nid: 01JFQ1BBBBBBBBBBBBBBBBBBBB\r\npostapad: 1\r\n---\r\n회의 메모\r\n- 다음 주 화요일"
+    }
+  ],
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef",
+    "c0d8bdc9f65424e9de839ac2350e1b7ca42d86da92f9214880add4d220562f8d",
+    "ef8321c48345027a8c261a940e68879166b07d21d454ef903b91d0481511eaed",
+    "a69685964635293a2fb0c4bd1ed6fa7ac6d930b2ca6521f131eeb75f006f493e",
+    "74a37ec6108a01c29b6e6e0397d386d741548be77e807481236f3de748eefa96"
+  ],
+  "report": {
+    "ok": true,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 8,
+    "verified": 8,
+    "chain": "intact",
+    "head": {
+      "seq": 7,
+      "entryHash": "74a37ec6108a01c29b6e6e0397d386d741548be77e807481236f3de748eefa96"
+    },
+    "brokenAt": null,
+    "problems": [],
+    "info": []
+  }
+}

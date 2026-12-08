@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { canWrite } from "../notes/store";
 import { importFiles, type ConflictChoice } from "./actions";
 import type { ImportFile, RefusedReason } from "./importPlan";
+import { InteropHost } from "./InteropDialogs";
 import { registerPicker, setIoState, useIoState } from "./state";
 import "./io.css";
 
@@ -139,13 +140,19 @@ export function ImportHost() {
           void runImport(files);
         }}
       />
+      <InteropHost />
       {io.progress !== null && (
         <div class="io-status" role="status" data-testid="io-progress">
           <p>
-            {t("io.progress", "Importing {done} of {total} files...", {
-              done: io.progress.done,
-              total: io.progress.total,
-            })}
+            {io.progress.notes
+              ? t("io.interop.progress", "Storing {done} of {total} notes...", {
+                  done: io.progress.done,
+                  total: io.progress.total,
+                })
+              : t("io.progress", "Importing {done} of {total} files...", {
+                  done: io.progress.done,
+                  total: io.progress.total,
+                })}
           </p>
         </div>
       )}

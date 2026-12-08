@@ -3,22 +3,61 @@
 // a second policy `frame-src 'none'` is added at startup; a document enforces every policy it has, so no frame
 // can load, whatever the app code does. A policy cannot be removed again: turning embeds on in a session that
 // started with them off needs a reload (the UI says so). Turning them off adds the lock at once.
-import { CSP_FRAMES_OFF } from "../../csp";
+import { safeModeTrigger, type SafeModeInput } from "@postapad/plugin-api";
+import { CSP_FRAMES_OFF, CSP_FRAMES_PLUGINS, CSP_PLUGINS_OFF } from "../../csp";
 import { getSettings, subscribeSettings } from "../settings/store";
 
 let locked = false;
+let pluginFramesLocked = false;
+let pluginsOff = false;
 const listeners = new Set<() => void>();
+
+function addPolicy(content: string, name: string): void {
+  const meta = document.createElement("meta");
+  meta.httpEquiv = "Content-Security-Policy";
+  meta.content = content;
+  meta.dataset.postapad = name;
+  document.head.append(meta);
+}
 
 /** Adds the frames-off policy to this document (once; it stays until the page unloads). */
 export function lockFrames(): void {
   if (locked || typeof document === "undefined") return;
-  const meta = document.createElement("meta");
-  meta.httpEquiv = "Content-Security-Policy";
-  meta.content = CSP_FRAMES_OFF;
-  meta.dataset.postapad = "frames-off";
-  document.head.append(meta);
+  addPolicy(CSP_FRAMES_OFF, "frames-off");
   locked = true;
   listeners.forEach((fn) => fn());
+}
+
+/**
+ * Called before the first plugin frame is created. A plugin may navigate its own frame; the frame's parent policy
+ * decides where to. With embeds off the frames-off policy already refuses every URL. With embeds on, a policy without
+ * 'self' is added, so no app page can load into a plugin frame (the plugin frame itself is a srcdoc document, which
+ * frame-src does not govern). Embed origins stay reachable in that case (see docs/PLUGINS.md section 7).
+ */
+export function lockFramesForPlugins(): void {
+  if (pluginFramesLocked || typeof document === "undefined") return;
+  pluginFramesLocked = true;
+  if (!locked) addPolicy(CSP_FRAMES_PLUGINS, "frames-plugins");
+}
+
+/** Takes the plugin sources out of the policy for good (safe mode): no plugin frame can boot in this document. */
+export function lockPlugins(): void {
+  if (pluginsOff || typeof document === "undefined") return;
+  addPolicy(CSP_PLUGINS_OFF, "plugins-off");
+  pluginsOff = true;
+}
+
+/** No plugin may start in this document (safe mode, or a window that never runs plugins). */
+export const pluginsLocked = (): boolean => pluginsOff;
+
+/**
+ * Call at startup, before anything can create a plugin frame: in safe mode (`?safe-mode`, the menu or the desktop
+ * flag, docs/PLUGINS.md section 9) the plugin sources leave the policy. Returns whether safe mode is on.
+ */
+export function startPluginLock(input: SafeModeInput): boolean {
+  const safe = safeModeTrigger(input) !== null;
+  if (safe) lockPlugins();
+  return safe;
 }
 
 /** The frames-off policy is active: no embed can load until the page reloads. */

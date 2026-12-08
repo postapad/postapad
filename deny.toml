@@ -21,6 +21,21 @@ allow-wildcard-paths = true
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+  # curve25519-dalek 4.1.3 (required by spake2 0.4): the flaw is in the AVX-512
+  # backend, which 4.x only enables on a nightly compiler. We build on pinned
+  # stable Rust and the wasm build has no AVX-512. Move to spake2 0.5 when it is
+  # released and drop this entry.
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only; nightly-only in 4.x; we build on stable" },
+  # basic-toml is unmaintained (not a vulnerability). It is a build-time-only
+  # dependency reached through the age crate's translation macros
+  # (age -> i18n-embed-fl -> i18n-config). Drop this entry once age moves off it.
+  { id = "RUSTSEC-2026-0374", reason = "unmaintained, build-time only via age i18n macros" },
+  # smallstr 0.3.1 is unmaintained (not a vulnerability). It reaches us only
+  # through yrs, the CRDT engine for live co-editing; every yrs release so far
+  # depends on it. Drop this entry once yrs moves off smallstr.
+  { id = "RUSTSEC-2026-0215", reason = "unmaintained, only via yrs; no maintained yrs alternative yet" },
+]
 
 [sources]
 unknown-registry = "deny"

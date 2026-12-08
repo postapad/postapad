@@ -92,6 +92,7 @@ fn every_valid_frame_parses_and_serializes_back_to_the_same_json() {
         "listForeign",
         "readForeign",
         "adoptForeign",
+        "readLedger",
         "$hello",
         "$open",
         "$close",

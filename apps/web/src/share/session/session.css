@@ -1,0 +1,53 @@
+/* Live sessions with paired devices: Send to device (Share dialog) and the Receive dialog. */
+.session-badge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.session-badge--direct {
+  border-color: var(--accent-solid);
+  color: var(--text);
+}
+.session-badge--relayed {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.session-question {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent-solid);
+  border-radius: var(--radius-md);
+}
+.session-question p {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.session-progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent-solid);
+}
+.session-section {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.session-section h3 {
+  margin: 0;
+  font-size: var(--fs-base);
+}
+.session-choice {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}

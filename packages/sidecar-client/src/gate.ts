@@ -27,6 +27,8 @@ const WRITE_METHODS: ReadonlySet<string> = new Set([
   "saveRevision",
   "restoreRevision",
   "adoptForeign",
+  "ledgerEnable",
+  "ledgerBackfill",
 ]);
 
 export function isWriteMethod(method: string): boolean {

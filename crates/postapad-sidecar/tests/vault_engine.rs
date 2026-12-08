@@ -72,6 +72,8 @@ impl Vault for Stub {
                 foreign_files: true,
                 revision_authors: true,
                 revision_before_ai: true,
+                ledger: false,
+                ledger_read: false,
             },
             limits: Limits::standard(),
         })

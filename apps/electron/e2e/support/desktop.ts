@@ -71,6 +71,7 @@ async function start(
   vault: string,
   problems: string[],
   extraEnv: Record<string, string>,
+  extraArgs: readonly string[] = [],
 ): Promise<Session> {
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),
@@ -78,7 +79,7 @@ async function start(
     POSTAPAD_USER_DATA: userData,
     POSTAPAD_VAULT: vault,
   };
-  const app = await electron.launch({ args: [appDir], env });
+  const app = await electron.launch({ args: [appDir, ...extraArgs], env });
   const page = await app.firstWindow();
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(`console: ${m.text()}`);
@@ -130,23 +131,26 @@ export const test = base.extend<{
   seedVault: { fill: (dir: string) => void } | null;
   /** Extra environment of the app (for example the loopback GitHub origin). */
   extraEnv: Record<string, string>;
+  /** Extra command-line arguments of the app (for example `--safe-mode`). */
+  extraArgs: string[];
 }>({
   seedVault: [null, { option: true }],
   extraEnv: [{}, { option: true }],
-  desktop: async ({ seedVault, extraEnv }, use) => {
+  extraArgs: [[], { option: true }],
+  desktop: async ({ seedVault, extraEnv, extraArgs }, use) => {
     const userData = mkdtempSync(join(tmpdir(), "postapad-e2e-ud-"));
     const vault = mkdtempSync(join(tmpdir(), "postapad-e2e-vault-"));
     const problems: string[] = [];
     seedVault?.fill(vault);
     const d = { userData, vault, problems } as Desktop;
-    Object.assign(d, await start(userData, vault, problems, extraEnv));
+    Object.assign(d, await start(userData, vault, problems, extraEnv, extraArgs));
     d.hook = (fn, arg) =>
       d.page.evaluate(
         `(${fn.toString()})(globalThis.__postapadTest, ${JSON.stringify(arg ?? null)})`,
       ) as Promise<never>;
     d.relaunch = async () => {
       await d.app.close();
-      Object.assign(d, await start(userData, vault, problems, extraEnv));
+      Object.assign(d, await start(userData, vault, problems, extraEnv, extraArgs));
       return d;
     };
     await use(d);

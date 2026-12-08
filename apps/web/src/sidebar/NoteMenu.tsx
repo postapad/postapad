@@ -10,12 +10,13 @@ import { getPlatform } from "../platform";
 import { revealNote, revealTitle } from "../desktop/reveal";
 import { openNoteInWindow } from "../windows/commands";
 import { windowsAvailable } from "../windows/registry";
+import { requestShare } from "../share/request";
 import { requestMoveNote } from "./moveNote";
 import { onNoteMenuRequest, type NoteMenuRequest } from "./noteMenuRequest";
 import "./sidebar.css";
 
 const MENU_WIDTH = 220;
-const MENU_HEIGHT = 210;
+const MENU_HEIGHT = 240;
 
 export function NoteMenu() {
   useLang();
@@ -74,6 +75,14 @@ export function NoteMenu() {
         void moveNote(req.id, "").catch((err: unknown) => console.warn("note action failed", err)),
       req.group !== "",
       true,
+    ],
+    // Sharing only reads the note, so it works in a read-only window too.
+    [
+      "note-menu-share",
+      t("cmd.share.note", "Share…"),
+      () => requestShare({ noteId: req.id, opener: req.opener }),
+      true,
+      false,
     ],
     // The board is per device, not a change of the note: it works in a read-only window too.
     [

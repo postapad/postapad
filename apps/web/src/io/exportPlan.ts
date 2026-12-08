@@ -7,7 +7,7 @@ import {
   resolveCollision,
   type FilenameStrategy,
 } from "@postapad/core";
-import type { ZipEntry } from "./zip";
+import type { ZipEntry } from "@postapad/core";
 
 export interface ExportNote {
   readonly id: string;

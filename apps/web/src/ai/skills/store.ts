@@ -7,8 +7,10 @@
 import { StorageError, type StorageBackend } from "@postapad/core";
 import { t } from "../../i18n";
 import { getBackend, getNotesState, notesStarting, subscribeNotes } from "../../notes/store";
+import { getPluginRuntime, subscribePluginRuntime } from "../../plugins/runtime";
 import {
   createSkillRegistry,
+  type PluginSkillFile,
   newSkillId,
   parseSkillFile,
   serializeSkillFile,
@@ -261,12 +263,37 @@ const builtinTexts = ORDER.map((id) => files[`./builtin/${id}.md`]!);
 
 let registry: SkillRegistry | null = null;
 
+/** The skills the running plugins contribute (none in safe mode or in a window that runs no plugins). */
+export function pluginSkillFiles(): PluginSkillFile[] {
+  return (getPluginRuntime()?.loader.listSkills() ?? []).map((s) => ({
+    pluginId: s.pluginId,
+    pluginName: s.pluginName,
+    localId: s.id,
+    title: s.title,
+    text: s.text,
+  }));
+}
+
+/** Keeps the registry's plugin skills in line with the plugin loader: disabling or removing a plugin drops its skills. */
+function followPlugins(reg: SkillRegistry): void {
+  let off: (() => void) | null = null;
+  const push = (): void => reg.setPluginSkills(pluginSkillFiles());
+  const attach = (): void => {
+    off?.();
+    off = getPluginRuntime()?.loader.subscribe(push) ?? null;
+    push();
+  };
+  subscribePluginRuntime(attach);
+  attach();
+}
+
 /** The app's skill registry, created and loaded on first use. */
 export function getSkillRegistry(): SkillRegistry {
   if (!registry) {
     const reg = createSkillRegistry(builtinTexts, skillStore);
     registry = reg;
     void reg.load();
+    followPlugins(reg);
     // The vault opens after start-up (and can change): read its skill files again when the backend is there.
     let seen: StorageBackend | null = vaultBackend();
     let unwatch: (() => void) | null = null;

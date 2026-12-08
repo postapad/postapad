@@ -129,6 +129,8 @@ export class SidecarHost {
     number,
     { resolve: (v: unknown) => void; reject: (e: Error) => void }
   >();
+  /** The last `$serve` start that succeeded, repeated after a crash restart (never widened); null when off. */
+  private serving: Readonly<Record<string, unknown>> | null = null;
   private lastFrameAt = 0;
   private pingSentAt: number | null = null;
   private exitWaiters: (() => void)[] = [];
@@ -252,6 +254,18 @@ export class SidecarHost {
     if (wire === undefined || !p || conn === undefined || this.state !== "up") return;
     if (!(CANCELLABLE_METHODS as readonly string[]).includes(p.method)) return;
     void this.hostCall("$cancel", { conn, id: wire }).catch(() => undefined);
+  }
+
+  /**
+   * `$serve` (remote access, docs/SIDECAR.md section 7.3). Rejects with the engine's error code as message. A
+   * successful `start` is repeated as it was when the engine restarts after a crash; `stop` forgets it.
+   */
+  async serve(params: Readonly<Record<string, unknown>>): Promise<unknown> {
+    if (this.state !== "up") throw new Error("unavailable");
+    const result = await this.hostCall("$serve", params);
+    if (params.op === "start") this.serving = { ...params };
+    else if (params.op === "stop") this.serving = null;
+    return result;
   }
 
   locate(noteId: string): Promise<{ path: string; trashed: boolean }> {
@@ -569,6 +583,16 @@ export class SidecarHost {
     this.epoch += 1;
     this.state = "up";
     this.ports.log.info("sidecar-restarted", { epoch: this.epoch });
+    if (this.serving) {
+      // The same address and data folder as before the crash: a restart never widens what the user chose.
+      const params = this.serving;
+      void this.hostCall("$serve", params).catch((e: unknown) => {
+        this.serving = null;
+        this.ports.log.error("sidecar-serve-restart-failed", {
+          code: e instanceof Error ? e.message : "failed",
+        });
+      });
+    }
     this.broadcast({ t: "link", state: "up", epoch: this.epoch });
   }
 

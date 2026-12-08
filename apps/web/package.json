@@ -1,12 +1,13 @@
 {
   "name": "@postapad/web",
-  "version": "0.118.1",
+  "version": "0.119.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
     "build": "vite build",
+    "plugins:lock": "node scripts/plugins-lock.mjs",
     "build:demo": "node scripts/build-demo.mjs",
     "test:e2e": "playwright test",
     "test:e2e:demo": "playwright test -c playwright.demo.config.ts",
@@ -34,10 +35,17 @@
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
     "@postapad/core": "*",
+    "@postapad/crypto-wasm": "*",
     "@postapad/git-sync": "*",
+    "@postapad/plugin-api": "*",
     "@postapad/sidecar-client": "*",
+    "@postapad/sync": "*",
     "preact": "^10.24.0",
-    "style-mod": "^4.1.5"
+    "qrcode-generator": "2.0.4",
+    "style-mod": "^4.1.5",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

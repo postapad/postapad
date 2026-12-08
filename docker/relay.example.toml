@@ -1,0 +1,40 @@
+# Example configuration for postapad-relay. Every key is optional; these are the defaults unless noted.
+# Flags and POSTAPAD_RELAY_* environment variables override this file.
+
+bind = "127.0.0.1:8787"          # the container image sets 0.0.0.0:8787; TLS is done by your reverse proxy
+allowed_origins = []              # e.g. ["https://app.example"]; empty = any browser origin
+client_ip_header = ""             # e.g. "x-forwarded-for" when behind a proxy that overwrites it
+send_queue = 256
+
+[auth]
+mode = "public"                   # "public" or "token"
+token_sha256 = []                 # token mode: hex SHA-256 of each allowed token (never the tokens)
+
+[limits]                          # protocol defaults shown
+# max_rooms = 10000                # session rooms
+# max_pairing_rooms = 2000
+# max_rooms_per_conn = 32
+# max_pairing_rooms_per_conn = 2
+# max_seats_per_ip = 128           # IPv6 addresses count by their /56
+# max_pairing_seats_per_ip = 16
+# max_nameplates_per_conn = 4      # open pairing codes at once
+# max_nameplates_per_ip = 8
+# nameplate_closed_hold_ms = 60000 # how long a used code number stays reserved
+# max_queued_total = 4096          # signals waiting for absent peers, whole relay
+# max_sockets_per_ip = 8
+# allocate_per_min = 10
+# allocate_total_per_min = 120     # new pairing codes per minute over all addresses, once
+# allocate_total_from_reserved = 5000 # ...this many of the 9,999 code numbers are taken (0: always)
+# joins_per_min = 30
+# msg_rate = 20
+# msg_burst = 60
+# room_capacity = 2
+
+[forward]                         # opt-in ciphertext forwarder, off by default
+enabled = false
+
+# [[ice]]                         # STUN/TURN servers sent to clients in "welcome"
+# urls = ["stun:stun.example:3478"]
+
+[log]
+level = "info"                    # error, warn, info, debug; never logs payloads, rooms, tokens or addresses

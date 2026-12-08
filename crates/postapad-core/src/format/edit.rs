@@ -2,6 +2,7 @@
 //! regenerated: a change rewrites only the lines of the key it is about. Output never depends
 //! on the UI language.
 
+use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 
 use super::constants::{
@@ -12,7 +13,7 @@ use super::parse::{
     CodeMode, FrontmatterEntry, ParsedNote, ReadOnlyReason, normalize_topics, parse_note,
 };
 use super::ulid::{is_ulid, same_ulid};
-use super::yaml::{format_yaml_string, trailing_comment_start};
+use super::yaml::{YamlScalarValue, format_yaml_string, resolve_scalar, trailing_comment_start};
 
 /// A value of a known key, as given to an edit.
 #[derive(Debug, Clone, PartialEq)]
@@ -506,6 +507,196 @@ pub fn remove_metadata_key(
     options: EditOptions,
 ) -> Result<String, EditError> {
     set_metadata_value(text, key, None, options)
+}
+
+/// A value of a frontmatter key unknown to the format, as `update_unknown_keys` writes it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UnknownValue {
+    Str(String),
+    Bool(bool),
+    Num(f64),
+}
+
+/// Names `update_unknown_keys` may write: plain YAML keys that never need quoting
+/// (`^[A-Za-z][A-Za-z0-9_-]{0,63}$`).
+fn is_unknown_key_name(key: &str) -> bool {
+    let b = key.as_bytes();
+    !b.is_empty()
+        && b.len() <= 64
+        && b[0].is_ascii_alphabetic()
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
+}
+
+/// The YAML text of a number, written only where every implementation prints it the same way
+/// (no exponent): safe integers, and other finite numbers with a magnitude from 1e-6 up to (not
+/// including) 1e15.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "the value is checked to be a safe integer before the cast"
+)]
+fn format_unknown_number(v: f64) -> Option<String> {
+    if !v.is_finite() {
+        return None;
+    }
+    if v.fract() == 0.0 && v.abs() <= MAX_SAFE_INTEGER as f64 {
+        return Some(format!("{}", v as i64));
+    }
+    let a = v.abs();
+    (1e-6..1e15).contains(&a).then(|| format!("{v}"))
+}
+
+fn format_unknown_value(key: &str, value: &UnknownValue) -> Result<String, EditError> {
+    match value {
+        UnknownValue::Bool(b) => Ok(if *b { "true" } else { "false" }.to_string()),
+        UnknownValue::Str(s) => Ok(format_yaml_string(s, false)),
+        UnknownValue::Num(n) => format_unknown_number(*n).ok_or_else(|| {
+            EditError::new(
+                EditErrorReason::InvalidValue,
+                format!("{key}: not a writable scalar"),
+            )
+        }),
+    }
+}
+
+/// True when an entry value reads back as `want`.
+#[allow(clippy::float_cmp, reason = "exact read-back of the written number")]
+fn reads_as(entry: &FrontmatterEntry, want: &UnknownValue) -> bool {
+    match (resolve_scalar(&entry.value), want) {
+        (Some(YamlScalarValue::Str(s)), UnknownValue::Str(w)) => s == *w,
+        (Some(YamlScalarValue::Bool(b)), UnknownValue::Bool(w)) => b == *w,
+        (Some(YamlScalarValue::Int(n) | YamlScalarValue::Float(n)), UnknownValue::Num(w)) => {
+            n == *w
+        }
+        _ => false,
+    }
+}
+
+/// Sets (or with `None` removes) frontmatter keys the format does not know, as scalars (FORMAT.md
+/// 3.4), in ascending key order: an existing key's lines are replaced in place (a trailing
+/// `# comment` on a single-line value is kept) or removed; a new key is appended as the last YAML
+/// line, ending with the file's first line ending; with no frontmatter, a block is inserted at the
+/// top (after a BOM). Everything else stays byte-exact.
+///
+/// # Errors
+/// `InvalidValue` for a known key, a name that is not a plain key or an unwritable value;
+/// `UnsafeEdit` when the edit would not read back; the errors of `update_metadata` for a note that
+/// may not be edited.
+pub fn update_unknown_keys(
+    text: &str,
+    patch: &BTreeMap<String, Option<UnknownValue>>,
+) -> Result<String, EditError> {
+    let note = parse_note(text);
+    check_editable(&note, &Patch::new(), EditOptions::default())?;
+    let mut formatted: Vec<(&str, Option<String>)> = Vec::new();
+    for (key, value) in patch {
+        if NoteKey::from_name(key).is_some() || !is_unknown_key_name(key) {
+            return Err(EditError::new(
+                EditErrorReason::InvalidValue,
+                format!("{key}: not an unknown key name"),
+            ));
+        }
+        let v = match value {
+            None => None,
+            Some(v) => Some(format_unknown_value(key, v)?),
+        };
+        formatted.push((key.as_str(), v));
+    }
+    let mut out = text.to_string();
+    if note.metadata.state == super::parse::FrontmatterState::None {
+        let lines: Vec<(&str, &String)> = formatted
+            .iter()
+            .filter_map(|(k, v)| v.as_ref().map(|v| (*k, v)))
+            .collect();
+        if lines.is_empty() {
+            return Ok(out);
+        }
+        let eol = note.line_ending;
+        let mut block = format!("{FRONTMATTER_DELIMITER}{eol}");
+        for (k, v) in lines {
+            let _ = write!(block, "{k}: {v}{eol}");
+        }
+        block.push_str(FRONTMATTER_DELIMITER);
+        block.push_str(eol);
+        out = format!("{}{}{}", note.source.bom, block, note.source.body);
+    } else {
+        for (key, value) in &formatted {
+            let cur = parse_note(&out);
+            if let Some(entry) = cur.entries.iter().find(|e| e.key == *key) {
+                let next = value
+                    .as_ref()
+                    .map_or_else(String::new, |v| replaced_line(&out, entry, v));
+                out = format!("{}{}{}", &out[..entry.from], next, &out[entry.to..]);
+            } else if let Some(v) = value {
+                let at = cur.source.bom.len()
+                    + cur
+                        .source
+                        .frontmatter
+                        .as_ref()
+                        .map_or(0, |f| f.open.len() + f.yaml.len());
+                out = format!("{}{key}: {v}{}{}", &out[..at], cur.line_ending, &out[at..]);
+            }
+        }
+    }
+    verify_unknown_edit(&note, &parse_note(&out), patch)?;
+    Ok(out)
+}
+
+/// Safety net of `update_unknown_keys`: same BOM, body and known metadata; every patched key
+/// present iff set, reading back as its value; every other unknown key the same, in order.
+fn verify_unknown_edit(
+    before: &ParsedNote,
+    after: &ParsedNote,
+    patch: &BTreeMap<String, Option<UnknownValue>>,
+) -> Result<(), EditError> {
+    let unsafe_edit = |why: &str| {
+        Err(EditError::new(
+            EditErrorReason::UnsafeEdit,
+            format!("edit cannot be done in place: {why}"),
+        ))
+    };
+    if after.metadata.state != super::parse::FrontmatterState::Valid {
+        return unsafe_edit("frontmatter would become invalid");
+    }
+    if after.source.bom != before.source.bom || after.source.body != before.source.body {
+        return unsafe_edit("body would change");
+    }
+    let known_order = |n: &ParsedNote| -> Vec<String> {
+        n.entries
+            .iter()
+            .filter(|e| NoteKey::from_name(&e.key).is_some())
+            .map(|e| e.key.clone())
+            .collect()
+    };
+    if after.metadata.known != before.metadata.known
+        || after.metadata.invalid_keys != before.metadata.invalid_keys
+        || known_order(after) != known_order(before)
+    {
+        return unsafe_edit("known keys would change");
+    }
+    for (key, value) in patch {
+        let entries: Vec<&FrontmatterEntry> =
+            after.entries.iter().filter(|e| e.key == *key).collect();
+        match value {
+            None if !entries.is_empty() => return unsafe_edit("a key would not be removed"),
+            Some(v) if entries.len() != 1 || !reads_as(entries[0], v) => {
+                return unsafe_edit("a key would not read back");
+            }
+            _ => {}
+        }
+    }
+    let others = |n: &ParsedNote| {
+        n.entries
+            .iter()
+            .filter(|e| NoteKey::from_name(&e.key).is_none() && !patch.contains_key(&e.key))
+            .map(|e| (e.key.clone(), e.value.clone(), e.trailing_blank))
+            .collect::<Vec<_>>()
+    };
+    if others(after) != others(before) {
+        return unsafe_edit("other unknown keys would change");
+    }
+    Ok(())
 }
 
 /// First edit of an unadopted note (4): adds `id`, and `created`, `updated`, `postapad` when

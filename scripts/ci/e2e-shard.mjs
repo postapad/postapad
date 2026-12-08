@@ -25,6 +25,8 @@ const TIMES = join(E2E, "shard-times.json");
 
 // Playwright's default testMatch: **/*.@(spec|test).?(c|m)[jt]s?(x)
 const SPEC = /\.(spec|test)\.[cm]?[jt]sx?$/;
+// Runs against the real relay from its own Playwright config (playwright.relay.config.ts), not in a shard.
+const OWN_CONFIG = new Set(["share-relay.spec.ts"]);
 
 /** Spec files under `dir`, as posix paths relative to `base`, sorted. */
 export function listSpecs(dir = E2E, base = E2E) {
@@ -33,7 +35,8 @@ export function listSpecs(dir = E2E, base = E2E) {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else if (SPEC.test(e.name)) out.push(relative(base, p).split("\\").join("/"));
+      else if (SPEC.test(e.name) && !OWN_CONFIG.has(e.name))
+        out.push(relative(base, p).split("\\").join("/"));
     }
   };
   walk(dir);

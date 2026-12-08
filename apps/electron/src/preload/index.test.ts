@@ -1,4 +1,5 @@
-// The preload's webLayer group: frozen, one fixed channel per member, arguments copied into plain values.
+// The preload's webLayer, dialogs and plugins groups: frozen, one fixed channel per member, arguments copied into plain
+// values.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { CHANNELS, type PostapadDesktop } from "@postapad/core";
 
@@ -163,5 +164,29 @@ describe("preload dialogs", () => {
     h.sent.length = 0;
     dialogs().answer({ valueOf: () => 3 } as unknown as number, "1" as unknown as number);
     expect(h.sent).toEqual([{ channel: CHANNELS.dialogAnswer, args: [3, 1] }]);
+  });
+});
+
+describe("preload plugins", () => {
+  const plugins = (): NonNullable<PostapadDesktop["plugins"]> => {
+    if (!api.plugins) throw new Error("plugins missing");
+    return api.plugins;
+  };
+
+  it("is exposed and frozen, with exactly its two members", () => {
+    expect(Object.isFrozen(plugins())).toBe(true);
+    expect(Object.keys(plugins()).sort()).toEqual(["declareNet", "downloadFromUrl"]);
+  });
+
+  it("sends fresh strings on its own channels", async () => {
+    h.invoked.length = 0;
+    const tricky = { toString: () => "https://b.example" };
+    await plugins().declareNet(["https://a.example", tricky as unknown as string]);
+    await plugins().downloadFromUrl({ toString: () => "https://a.example/p" } as unknown as string);
+    expect(h.invoked).toEqual([
+      { channel: CHANNELS.pluginsDeclareNet, args: [["https://a.example", "https://b.example"]] },
+      { channel: CHANNELS.pluginsDownload, args: ["https://a.example/p"] },
+    ]);
+    expect(typeof (h.invoked[0]?.args[0] as unknown[])[1]).toBe("string");
   });
 });

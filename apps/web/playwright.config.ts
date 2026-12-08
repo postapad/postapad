@@ -5,6 +5,8 @@ const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
   testDir: "./e2e",
+  // Needs the real relay; runs from playwright.relay.config.ts.
+  testIgnore: /(share-(relay|chaos)|collab-relay-log)\.spec\.ts$/,
   forbidOnly: !!process.env.CI,
   // Full-suite load makes WebKit startup (recovery, storage open) routinely exceed the default 5 s for an
   // assertion to turn true; a slow-but-correct app must not fail, a broken one still does.

@@ -11,12 +11,15 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 /** Device-wide literals (not per profile), exact value. */
 const DEVICE_WIDE = new Set([
   "postapad:command-usage",
-  "postapad:cat-pet", // the cat's needs: cosmetic, device-wide
   "postapad:hint:new-note-chord",
   "postapad:print",
   "postapad:persist-asked",
   "postapad:update-rollback-dismissed:", // sessionStorage: the notice is about the installed layer, not a profile
   "postapad:sw",
+  "postapad:remote-vaults", // servers and joined vaults: device-wide, public data only
+  "postapad:peer-vaults", // vaults joined on paired home computers: device-wide like the pairing records, public data only
+  "postapad:remote-open", // sessionStorage: the remote vault this tab runs on (like the tab's profile)
+  "postapad:connect-draft", // sessionStorage: the server address kept over the reload of the connect dialog
   "postapad-trash", // OPFS quarantine folder inside a profile's own database folder
   "postapad-secrets", // remembered-secrets database (device-wide wrapping key)
   "postapad-print-root",
@@ -29,6 +32,13 @@ const DEVICE_WIDE = new Set([
   "postapad:git-token:v1:", // AES-GCM additional data of the wrapped git token (not a store name)
   "postapad", // message namespace tag
   "postapad-demo", // message type of the demo build's bridge to the page around it
+  "postapad-transfers", // received-transfers database: sharing is device-wide, like the paired devices
+  "postapad-transfers-contract-", // test hook: throwaway database of the store contract check
+  "postapad:share-receive", // Web Lock: the one tab that listens for incoming transfers on this device
+  "postapad:test-scan", // E2E-only window event that feeds a scanned pairing code
+  "postapad-e2e", // relay client name of the E2E link hook
+  "postapad-web", // relay client name (and the generator prefix of a share file): not a store name
+  "postapad-web ", // generator string before the version
 ]);
 
 function sources(dir: string, out: string[] = []): string[] {

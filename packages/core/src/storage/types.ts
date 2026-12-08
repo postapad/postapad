@@ -7,6 +7,7 @@
 // read-only summaries.
 
 import type { StorageError } from "./errors";
+import type { LedgerHead } from "../ledger/format";
 import type {
   FrontmatterState,
   GroupPath,
@@ -46,6 +47,11 @@ export interface StorageCapabilities {
   readonly vaultFiles: boolean;
   /** Local revision history (`listRevisions`/`readRevision`/`saveRevision`/`restoreRevision`) is supported. */
   readonly revisions: boolean;
+  /**
+   * Tamper-evident history ledger (`ledgerStatus`/`setLedgerEnabled`/`readLedger`, docs/LEDGER.md). Needs
+   * `revisions`. Optional: absent means not supported.
+   */
+  readonly ledger?: boolean;
 }
 
 /** Read-only view of a stored note, without its text. */
@@ -316,6 +322,26 @@ export interface RestoreRevisionResult {
   readonly pruned: readonly RevisionInfo[];
 }
 
+// ---- history ledger (capability `ledger`, docs/LEDGER.md) ----
+
+/** This device's ledger of the vault. */
+export interface LedgerStatus {
+  /** Revision events are appended now. */
+  readonly enabled: boolean;
+  /** Chosen when the ledger was first turned on; `null` while this device never had a ledger for the vault. */
+  readonly ledgerId: Ulid | null;
+  /** `(seq, entryHash)` of the last stored line; `null` without a ledger. */
+  readonly head: LedgerHead | null;
+  /** `atMs` of the last stored line (for a receipt); `null` without a ledger. */
+  readonly headAt: EpochMs | null;
+}
+
+/** The whole ledger as stored: every line followed by LF (docs/LEDGER.md 3.1). */
+export interface LedgerContents {
+  readonly ledgerId: Ulid;
+  readonly text: string;
+}
+
 /** Where a change came from: this backend instance, or anywhere else. */
 export type ChangeOrigin = "local" | "external";
 
@@ -514,6 +540,21 @@ export interface StorageBackend {
     revisionId: string,
     options: RestoreRevisionOptions,
   ): Promise<RestoreRevisionResult>;
+
+  /**
+   * The ledger's state. Needs `capabilities.ledger`. While it is enabled, `saveRevision`, `restoreRevision`,
+   * retention pruning and `purge` append their lines (docs/LEDGER.md 4.3) in the same step as the change they
+   * record: if the append fails, the change fails.
+   */
+  ledgerStatus?(): Promise<LedgerStatus>;
+  /**
+   * Turns appending on or off. On: a device without a ledger starts one (`genesis`, then a `backfill` line per
+   * existing revision); an existing ledger is continued and caught up (docs/LEDGER.md 4.5). Off: appending stops;
+   * the ledger is kept. The same state again is a no-op.
+   */
+  setLedgerEnabled?(enabled: boolean): Promise<LedgerStatus>;
+  /** The stored ledger. No ledger yet: `not-found`. */
+  readLedger?(): Promise<LedgerContents>;
 
   /** Subscribes to changes. Events of a mutation are delivered before its promise resolves. */
   watch(listener: StorageListener): Unsubscribe;

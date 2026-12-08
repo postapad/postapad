@@ -30,9 +30,6 @@ export const AI_PANEL_TABS = ["tasks", "chat", "ideas"] as const;
 /** Width of the AI panel in the right column (layout px). */
 export const AI_PANEL_WIDTH = { min: 280, max: 720, default: 380 } as const;
 export const NOTE_SORTS = ["modified", "created", "title", "due"] as const; // sidebar order (pinned notes always first)
-export const CAT_SIZES = ["small", "medium", "large"] as const; // cat companion size
-export const CAT_ARTS = ["simple", "realistic"] as const; // cat drawing style
-export const CAT_COATS = ["tabby", "orange", "black", "white", "gray", "calico"] as const; // cat coat (realistic style)
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 /**
  * "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is); "full" = WYSIWYG
@@ -64,15 +61,98 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 export type UiStyle = (typeof UI_STYLES)[number];
 export type AccentId = (typeof ACCENT_IDS)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
-export type CatSize = (typeof CAT_SIZES)[number];
-export type CatArt = (typeof CAT_ARTS)[number];
-export type CatCoat = (typeof CAT_COATS)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 export type EditorModeSetting = (typeof EDITOR_MODES)[number];
 export type ListIndent = (typeof LIST_INDENTS)[number];
 export type AiPanelPosition = (typeof AI_PANEL_POSITIONS)[number];
 export type AiPanelDock = (typeof AI_PANEL_DOCKS)[number];
 export type AiPanelTab = (typeof AI_PANEL_TABS)[number];
+
+/** Most relay servers a device keeps in its list. */
+export const MAX_RELAYS = 8;
+/** Longest relay address kept. */
+export const MAX_RELAY_URL_LENGTH = 512;
+
+/** One relay server the user added. Never holds a token: an access token is a secret and lives in the key store. */
+export interface RelaySetting {
+  /** `wss://...` (or loopback `ws://...`) address; the app checks it again before every connection. */
+  url: string;
+  /** Only enabled relays are contacted. A relay is off until the user turns it on. */
+  enabled: boolean;
+}
+
+/** Sharing settings (device-wide). No relay exists by default, so nothing is contacted until the user adds one. */
+export interface ShareSettings {
+  relays: RelaySetting[];
+  /** Stay reachable for paired devices while the app is open. Off by default: nothing connects until asked. */
+  receive: boolean;
+}
+
+export function newShareSettings(): ShareSettings {
+  return { relays: [], receive: false };
+}
+
+/** Roles the desktop's remote access offers for an invite (the desktop user is the only owner). */
+export const REMOTE_INVITE_ROLES = ["editor", "viewer"] as const;
+export type RemoteInviteRole = (typeof REMOTE_INVITE_ROLES)[number];
+/** Invite lifetimes offered, in minutes (the server's default is 10, its maximum 7 days). */
+export const REMOTE_INVITE_TTLS = [10, 60, 1440] as const;
+
+/**
+ * The defaults of the desktop's Remote access page (device-wide). Only what an invite starts with: whether the server
+ * runs, where it listens and its port are kept by the desktop shell per vault, never here, so importing settings can
+ * never open a network port.
+ */
+export interface RemoteAccessSettings {
+  inviteRole: RemoteInviteRole;
+  inviteTtlMinutes: number;
+  /**
+   * Also listen on the relay rooms of paired devices while remote access runs, so a paired device that is a member
+   * can open the vault without a network address. Off by default (it keeps this app in those rooms).
+   */
+  viaRelay: boolean;
+}
+
+export function newRemoteAccessSettings(): RemoteAccessSettings {
+  return { inviteRole: "editor", inviteTtlMinutes: 10, viaRelay: false };
+}
+
+export function normalizeRemoteAccessSettings(v: unknown): RemoteAccessSettings {
+  const d = newRemoteAccessSettings();
+  const obj = v !== null && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  const role = obj?.inviteRole;
+  const ttl = obj?.inviteTtlMinutes;
+  return {
+    inviteRole: (REMOTE_INVITE_ROLES as readonly unknown[]).includes(role)
+      ? (role as RemoteInviteRole)
+      : d.inviteRole,
+    inviteTtlMinutes: (REMOTE_INVITE_TTLS as readonly unknown[]).includes(ttl)
+      ? (ttl as number)
+      : d.inviteTtlMinutes,
+    viaRelay: obj?.viaRelay === true,
+  };
+}
+
+/** Keeps well-formed relay entries (text address of a sane length, no duplicates, at most MAX_RELAYS). */
+export function normalizeShareSettings(v: unknown): ShareSettings {
+  const out: RelaySetting[] = [];
+  const obj = v !== null && typeof v === "object" ? (v as Record<string, unknown>) : null;
+  const raw = obj ? obj.relays : null;
+  if (Array.isArray(raw)) {
+    const seen = new Set<string>();
+    for (const e of raw) {
+      if (out.length >= MAX_RELAYS) break;
+      if (e === null || typeof e !== "object") continue;
+      const { url, enabled } = e as Record<string, unknown>;
+      if (typeof url !== "string" || url.length === 0 || url.length > MAX_RELAY_URL_LENGTH)
+        continue;
+      if (!/^wss?:\/\//i.test(url) || seen.has(url)) continue;
+      seen.add(url);
+      out.push({ url, enabled: enabled === true });
+    }
+  }
+  return { relays: out, receive: obj?.receive === true };
+}
 
 export interface Settings {
   /** null = follow the browser language. */
@@ -99,14 +179,6 @@ export interface Settings {
   aiPanelWidth: number;
   /** Which panes sit in which slot or in a window of their own, on this device. */
   layout: Layout;
-  /** Show the cat companion (off by default). */
-  cat: boolean;
-  /** Size of the cat companion. */
-  catSize: CatSize;
-  /** Drawing style of the cat: a simple icon or a more realistic illustration. */
-  catArt: CatArt;
-  /** Coat of the realistic cat. */
-  catCoat: CatCoat;
   noteSort: NoteSort;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
@@ -121,6 +193,11 @@ export interface Settings {
   revisionHistory: boolean;
   /** Notes that keep a revision history while `revisionHistory` is off (upper-case ids, no duplicates). */
   revisionNotes: string[];
+  /**
+   * Tamper-evident history: this device appends every revision event of the vault to its hash-chained ledger
+   * (docs/LEDGER.md). Off by default; turning it on records the existing revisions as backfill.
+   */
+  tamperEvidentHistory: boolean;
   /** Show the raw YAML frontmatter block in the editor (off: it is hidden and edited in the properties panel). */
   showFrontmatter: boolean;
   /** Write the time next to a checkbox or label when it is checked or resolved (docs/FORMAT.md 6.4). On by default. */
@@ -132,6 +209,10 @@ export interface Settings {
    * Never holds a key: keys live in the platform key store.
    */
   ai: AiSettings;
+  /** Sharing: the relay servers the user added (device-wide). None by default. */
+  share: ShareSettings;
+  /** Desktop remote access: invite defaults only (device-wide). */
+  remoteAccess: RemoteAccessSettings;
   /** Open the notes dashboard when the app starts. Device-wide; off by default. */
   dashboardOnStart: boolean;
   /** Remind of due dates on this device (off by default; the notified list is device-local, never in notes). */
@@ -161,10 +242,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   aiPanelTab: "tasks",
   aiPanelWidth: AI_PANEL_WIDTH.default,
   layout: DEFAULT_LAYOUT,
-  cat: false,
-  catSize: "medium",
-  catArt: "realistic",
-  catCoat: "tabby",
   noteSort: "modified",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
@@ -173,10 +250,13 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   embeds: false,
   revisionHistory: false,
   revisionNotes: [],
+  tamperEvidentHistory: false,
   showFrontmatter: false,
   resolveStamps: true,
   checkUpdatesOnStart: false,
   ai: newAiSettings(),
+  share: newShareSettings(),
+  remoteAccess: newRemoteAccessSettings(),
   dashboardOnStart: false,
   reminders: false,
   reminderShowText: true,
@@ -282,10 +362,6 @@ export function normalizeSettings(raw: RawSettings): Settings {
     aiPanelTab: oneOf(AI_PANEL_TABS, raw.aiPanelTab) ? raw.aiPanelTab : d.aiPanelTab,
     aiPanelWidth: isNum(raw.aiPanelWidth) ? clampAiPanelWidth(raw.aiPanelWidth) : d.aiPanelWidth,
     layout: normalizeLayout(raw.layout),
-    cat: typeof raw.cat === "boolean" ? raw.cat : d.cat,
-    catSize: oneOf(CAT_SIZES, raw.catSize) ? raw.catSize : d.catSize,
-    catArt: oneOf(CAT_ARTS, raw.catArt) ? raw.catArt : d.catArt,
-    catCoat: oneOf(CAT_COATS, raw.catCoat) ? raw.catCoat : d.catCoat,
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
@@ -298,6 +374,10 @@ export function normalizeSettings(raw: RawSettings): Settings {
     revisionHistory:
       typeof raw.revisionHistory === "boolean" ? raw.revisionHistory : d.revisionHistory,
     revisionNotes: normalizeRevisionNotes(raw.revisionNotes),
+    tamperEvidentHistory:
+      typeof raw.tamperEvidentHistory === "boolean"
+        ? raw.tamperEvidentHistory
+        : d.tamperEvidentHistory,
     showFrontmatter:
       typeof raw.showFrontmatter === "boolean" ? raw.showFrontmatter : d.showFrontmatter,
     resolveStamps: typeof raw.resolveStamps === "boolean" ? raw.resolveStamps : d.resolveStamps,
@@ -306,6 +386,8 @@ export function normalizeSettings(raw: RawSettings): Settings {
         ? raw.checkUpdatesOnStart
         : d.checkUpdatesOnStart,
     ai: normalizeAiSettings(raw.ai),
+    share: normalizeShareSettings(raw.share),
+    remoteAccess: normalizeRemoteAccessSettings(raw.remoteAccess),
     reminders: typeof raw.reminders === "boolean" ? raw.reminders : d.reminders,
     reminderShowText:
       typeof raw.reminderShowText === "boolean" ? raw.reminderShowText : d.reminderShowText,
@@ -349,6 +431,7 @@ export const PROFILE_SETTING_FIELDS = [
   "labels",
   "revisionHistory",
   "revisionNotes",
+  "tamperEvidentHistory",
   "resolveStamps",
   "showFrontmatter",
   "dashboardWeeklyGoal",

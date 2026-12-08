@@ -6,6 +6,7 @@ import {
   isNavigationAllowed,
   isPermissionAllowed,
   isTrustedSender,
+  requestFrameOf,
   shouldCancelRequest,
   validateOpenExternal,
   validateRequestEnvelope,
@@ -80,7 +81,22 @@ describe("navigation", () => {
     ])
       expect(isNavigationAllowed(u), u).toBe(false);
   });
-  it("subframes may also load the embed origins", () => {
+  it("subframes load only a plugin frame's srcdoc document or the embed origins", () => {
+    expect(isFrameNavigationAllowed("about:srcdoc")).toBe(true);
+    // No app page in a frame: a plugin that navigates its own frame cannot load the app next to itself.
+    for (const u of [
+      "app://postapad/",
+      "app://postapad/index.html",
+      "app://postapad/?view=note",
+      "about:blank",
+      "about:srcdoc#x",
+      "ABOUT:SRCDOC",
+      "data:text/html,x",
+      "blob:app://postapad/1",
+      "javascript:alert(1)",
+      "file:///C:/x.html",
+    ])
+      expect(isFrameNavigationAllowed(u), u).toBe(false);
     expect(isFrameNavigationAllowed("https://www.youtube-nocookie.com/embed/x")).toBe(true);
     expect(isFrameNavigationAllowed("https://player.vimeo.com/video/1")).toBe(true);
     expect(isFrameNavigationAllowed("https://evil.example/")).toBe(false);
@@ -119,16 +135,88 @@ describe("permissions and network", () => {
     expect(isPermissionAllowed("clipboard-sanitized-write", "https://player.vimeo.com/")).toBe(
       false,
     );
-    for (const p of [
-      "media",
-      "geolocation",
-      "notifications",
-      "clipboard-read",
-      "midi",
-      "openExternal",
-    ]) {
+    for (const p of ["geolocation", "notifications", "clipboard-read", "midi", "openExternal"]) {
       expect(isPermissionAllowed(p, "app://postapad/"), p).toBe(false);
     }
+  });
+  it("allows the camera (video only) for the app origin and nothing else under media", () => {
+    expect(isPermissionAllowed("media", "app://postapad/", ["video"])).toBe(true);
+    expect(isPermissionAllowed("media", "app://postapad", ["video"])).toBe(true);
+    expect(isPermissionAllowed("media", "app://postapad/", ["audio"])).toBe(false);
+    expect(isPermissionAllowed("media", "app://postapad/", ["video", "audio"])).toBe(false);
+    expect(isPermissionAllowed("media", "app://postapad/", ["unknown"])).toBe(false);
+    expect(isPermissionAllowed("media", "app://postapad/", [])).toBe(false);
+    expect(isPermissionAllowed("media", "app://postapad/")).toBe(false);
+    expect(isPermissionAllowed("media", "https://player.vimeo.com/", ["video"])).toBe(false);
+    expect(isPermissionAllowed("media", "https://example.com/", ["video"])).toBe(false);
+    expect(isPermissionAllowed("display-capture", "app://postapad/", ["video"])).toBe(false);
+  });
+  describe("WebSockets in the network filter", () => {
+    const appPage = { url: "app://postapad/", top: true };
+    const ws = (url: string, frame?: { url: string; top: boolean } | null) =>
+      shouldCancelRequest({ url, resourceType: "webSocket", referrer: "", frame });
+    it("allows wss: and loopback ws: from the app page and its windows", () => {
+      expect(ws("wss://relay.example.com/v1", appPage)).toBe(false);
+      expect(
+        ws("wss://relay.example.com/v1", { url: "app://postapad/?view=note#x", top: true }),
+      ).toBe(false);
+      expect(ws("ws://localhost:8787/", appPage)).toBe(false);
+      expect(ws("ws://127.0.0.1:8787/", appPage)).toBe(false);
+    });
+    it("cancels ws: to hosts other than loopback, even from the app page", () => {
+      expect(ws("ws://relay.example.com/", appPage)).toBe(true);
+      expect(ws("ws://192.168.1.5:8787/", appPage)).toBe(true);
+    });
+    it("cancels WebSockets from an embed player frame", () => {
+      const embed = { url: "https://www.youtube-nocookie.com/embed/abc", top: false };
+      const vimeo = { url: "https://player.vimeo.com/video/1", top: false };
+      expect(ws("wss://relay.example.com/v1", embed)).toBe(true);
+      expect(ws("wss://relay.example.com/v1", vimeo)).toBe(true);
+      expect(ws("ws://localhost:8787/", embed)).toBe(true);
+      expect(ws("ws://127.0.0.1:8787/", vimeo)).toBe(true);
+    });
+    it("cancels WebSockets from a plugin's srcdoc frame", () => {
+      const plugin = { url: "about:srcdoc", top: false };
+      expect(ws("wss://relay.example.com/v1", plugin)).toBe(true);
+      expect(ws("ws://localhost:8787/", plugin)).toBe(true);
+    });
+    it("cancels WebSockets when the frame is unknown or not an app document", () => {
+      expect(ws("wss://relay.example.com/v1")).toBe(true);
+      expect(ws("wss://relay.example.com/v1", null)).toBe(true);
+      expect(ws("ws://localhost:8787/", null)).toBe(true);
+      // An app page in a subframe, another app file, or another app-like origin.
+      expect(ws("wss://relay.example.com/v1", { url: "app://postapad/", top: false })).toBe(true);
+      expect(ws("wss://relay.example.com/v1", { url: "app://postapad/a.html", top: true })).toBe(
+        true,
+      );
+      expect(ws("wss://relay.example.com/v1", { url: "app://evil/", top: true })).toBe(true);
+      expect(ws("wss://relay.example.com/v1", { url: "about:blank", top: true })).toBe(true);
+      expect(ws("wss://relay.example.com/v1", { url: "", top: true })).toBe(true);
+      // The referrer is not trusted for this decision.
+      expect(
+        shouldCancelRequest({
+          url: "wss://relay.example.com/v1",
+          resourceType: "webSocket",
+          referrer: "app://postapad/",
+        }),
+      ).toBe(true);
+    });
+    it("reads the requesting frame defensively", () => {
+      expect(requestFrameOf({ url: "app://postapad/", parent: null })).toEqual(appPage);
+      expect(requestFrameOf({ url: "about:srcdoc", parent: {} })).toEqual({
+        url: "about:srcdoc",
+        top: false,
+      });
+      expect(requestFrameOf(null)).toBeNull();
+      expect(requestFrameOf(undefined)).toBeNull();
+      expect(requestFrameOf({})).toBeNull();
+      const gone = {
+        get url(): string {
+          throw new Error("Render frame was disposed");
+        },
+      };
+      expect(requestFrameOf(gone)).toBeNull();
+    });
   });
   it("cancels requests outside the allowed schemes and https main frames", () => {
     const base = { resourceType: "xhr", referrer: "app://postapad/" };
@@ -145,6 +233,13 @@ describe("permissions and network", () => {
     expect(doc("app://postapad/font-licenses.txt")).toBe(true);
     expect(doc("app://postapad/index.html")).toBe(true);
     expect(shouldCancelRequest({ ...base, url: "app://postapad/font-licenses.txt" })).toBe(false);
+    // No app file is a frame's document.
+    const frame = (url: string) => shouldCancelRequest({ ...base, url, resourceType: "subFrame" });
+    expect(frame("app://postapad/")).toBe(true);
+    expect(frame("app://postapad/index.html")).toBe(true);
+    // A plugin's net origin is not admitted here: only main's plugin filter (plugins.ts) lets those through.
+    expect(shouldCancelRequest({ ...base, url: "https://a.example/x" })).toBe(true);
+    expect(shouldCancelRequest({ ...base, url: "http://127.0.0.1:8080/x" })).toBe(true);
     expect(
       shouldCancelRequest({ ...base, url: "https://example.com/", resourceType: "mainFrame" }),
     ).toBe(true);
@@ -199,6 +294,7 @@ describe("argument validation", () => {
     }
     expect(validateSaveFile({ ...ok, kind: "exe" })).toBeNull();
     expect(validateSaveFile({ ...ok, suggestedName: "deck.tex", kind: "tex" })).not.toBeNull();
+    expect(validateSaveFile({ ...ok, suggestedName: "a.zip.age", kind: "age" })).not.toBeNull();
     expect(validateSaveFile({ ...ok, bytes: [1, 2] })).toBeNull();
     expect(validateSaveFile({ ...ok, extra: 1 })).toBeNull();
     expect(validateSaveFile(null)).toBeNull();

@@ -1,0 +1,506 @@
+{
+  "readme": "README.txt",
+  "pack": [
+    {
+      "id": "basic",
+      "purpose": "Two notes (one in a Korean-named group, CRLF), one attachment, label definitions",
+      "input": {
+        "created": "2026-12-08T10:00:00Z",
+        "generator": "postapad-web 0.0.0",
+        "notes": [
+          { "id": "01JFD3R0000000000000000001", "path": "Shopping ideas.md", "source": "src/shopping.md" },
+          { "id": "01JFD3R0000000000000000002", "path": "work/주간 회의.md", "source": "src/meeting-crlf.md" }
+        ],
+        "attachments": [
+          { "noteId": "01JFD3R0000000000000000001", "path": "attachments/01JFD3R0000000000000000001/sketch.png", "source": "src/sketch.png" }
+        ],
+        "vaultFiles": [{ "path": ".postapad/labels.json", "source": "src/labels.json" }]
+      },
+      "output": "good/basic.zip"
+    },
+    {
+      "id": "minimal",
+      "purpose": "One note with a BOM and a lower-case id; empty attachment and vault file lists; odd seconds in created",
+      "input": {
+        "created": "2026-01-02T03:04:05Z",
+        "generator": "postapad-desktop 0.0.0",
+        "notes": [{ "id": "01jfd3r0000000000000000003", "path": "BOM note.md", "source": "src/bom-lower-id.md" }]
+      },
+      "output": "good/minimal.zip"
+    }
+  ],
+  "open": [
+    {
+      "id": "basic",
+      "file": "good/basic.zip",
+      "expect": {
+        "status": "ok",
+        "kind": "bundle",
+        "created": "2026-12-08T10:00:00Z",
+        "generator": "postapad-web 0.0.0",
+        "notes": [
+          { "path": "Shopping ideas.md", "id": "01JFD3R0000000000000000001", "verdict": "ok" },
+          { "path": "work/주간 회의.md", "id": "01JFD3R0000000000000000002", "verdict": "ok" }
+        ],
+        "attachments": [
+          { "path": "attachments/01JFD3R0000000000000000001/sketch.png", "noteId": "01JFD3R0000000000000000001", "verdict": "ok" }
+        ],
+        "vaultFiles": [{ "path": ".postapad/labels.json", "verdict": "ok" }],
+        "unlisted": []
+      }
+    },
+    {
+      "id": "minimal",
+      "file": "good/minimal.zip",
+      "expect": {
+        "status": "ok",
+        "kind": "bundle",
+        "created": "2026-01-02T03:04:05Z",
+        "generator": "postapad-desktop 0.0.0",
+        "notes": [{ "path": "BOM note.md", "id": "01jfd3r0000000000000000003", "verdict": "ok" }],
+        "attachments": [],
+        "vaultFiles": [],
+        "unlisted": []
+      }
+    },
+    {
+      "id": "unknown-keys",
+      "file": "good/unknown-keys.zip",
+      "purpose": "Unknown manifest keys are ignored; a ZIP entry no item names is reported, never imported",
+      "expect": {
+        "status": "ok",
+        "kind": "bundle",
+        "created": "2026-12-08T10:00:00Z",
+        "generator": "postapad-web 0.0.0",
+        "notes": [{ "path": "Shopping ideas.md", "id": "01JFD3R0000000000000000001", "verdict": "ok" }],
+        "attachments": [],
+        "vaultFiles": [],
+        "unlisted": ["extra.txt"]
+      }
+    },
+    {
+      "id": "plain",
+      "file": "good/plain.zip",
+      "purpose": "A ZIP without a manifest (an ordinary export) is a plain set of files",
+      "expect": { "status": "ok", "kind": "plain", "files": ["Shopping ideas.md", "work/주간 회의.md"] }
+    },
+    { "id": "not-a-zip", "file": "bad/not-a-zip.zip", "expect": { "status": "invalid", "error": "not-a-zip" } },
+    { "id": "truncated", "file": "bad/truncated.zip", "purpose": "End record cut off", "expect": { "status": "invalid", "error": "not-a-zip" } },
+    {
+      "id": "deflated",
+      "file": "bad/deflated.zip",
+      "purpose": "Compressed entry claiming 100 MB from 16 bytes (zip bomb ratio): refused before inflating anything",
+      "expect": { "status": "invalid", "error": "unsupported-zip" }
+    },
+    { "id": "crc-mismatch", "file": "bad/crc-mismatch.zip", "expect": { "status": "invalid", "error": "corrupt-zip" } },
+    {
+      "id": "overlapping",
+      "file": "bad/overlapping.zip",
+      "purpose": "Two central entries share one local entry (overlap amplification)",
+      "expect": { "status": "invalid", "error": "corrupt-zip" }
+    },
+    { "id": "duplicate-entry", "file": "bad/duplicate-entry.zip", "expect": { "status": "invalid", "error": "corrupt-zip" } },
+    { "id": "manifest-not-json", "file": "bad/manifest-not-json.zip", "expect": { "status": "invalid", "error": "invalid-manifest" } },
+    { "id": "manifest-duplicate-key", "file": "bad/manifest-duplicate-key.zip", "expect": { "status": "invalid", "error": "invalid-manifest" } },
+    { "id": "manifest-array", "file": "bad/manifest-array.zip", "expect": { "status": "invalid", "error": "invalid-manifest" } },
+    { "id": "wrong-format", "file": "bad/wrong-format.zip", "expect": { "status": "invalid", "error": "not-a-share-bundle" } },
+    {
+      "id": "newer-version",
+      "file": "bad/newer-version.zip",
+      "purpose": "Version is checked before any other field, so a later layout is refused cleanly",
+      "expect": { "status": "invalid", "error": "newer-version" }
+    },
+    { "id": "version-string", "file": "bad/version-string.zip", "expect": { "status": "invalid", "error": "invalid-manifest" } },
+    { "id": "notes-not-array", "file": "bad/notes-not-array.zip", "expect": { "status": "invalid", "error": "invalid-manifest" } },
+    { "id": "created-missing", "file": "bad/created-missing.zip", "expect": { "status": "invalid", "error": "invalid-manifest" } },
+    {
+      "id": "unsafe-paths",
+      "file": "bad/unsafe-paths.zip",
+      "purpose": "Traversal, absolute, drive, backslash, dot and empty segments, control character",
+      "expect": {
+        "status": "ok",
+        "kind": "bundle",
+        "created": "2026-12-08T10:00:00Z",
+        "generator": "postapad-web 0.0.0",
+        "notes": [
+          { "path": "Shopping ideas.md", "id": "01JFD3R0000000000000000001", "verdict": "ok" },
+          { "path": "../evil.md", "id": "01JFD3R0000000000000000010", "verdict": "unsafe-path" },
+          { "path": "/abs.md", "id": "01JFD3R0000000000000000011", "verdict": "unsafe-path" },
+          { "path": "C:/x.md", "id": "01JFD3R0000000000000000012", "verdict": "unsafe-path" },
+          { "path": "a\\b.md", "id": "01JFD3R0000000000000000013", "verdict": "unsafe-path" },
+          { "path": "./a.md", "id": "01JFD3R0000000000000000014", "verdict": "unsafe-path" },
+          { "path": "a//b.md", "id": "01JFD3R0000000000000000015", "verdict": "unsafe-path" },
+          { "path": "tab\there.md", "id": "01JFD3R0000000000000000016", "verdict": "unsafe-path" }
+        ],
+        "attachments": [],
+        "vaultFiles": [],
+        "unlisted": []
+      }
+    },
+    {
+      "id": "duplicates",
+      "file": "bad/duplicates.zip",
+      "purpose": "Ids compare case-insensitively; paths compare exactly, across all lists; the first one wins",
+      "expect": {
+        "status": "ok",
+        "kind": "bundle",
+        "created": "2026-12-08T10:00:00Z",
+        "generator": "postapad-web 0.0.0",
+        "notes": [
+          { "path": "a.md", "id": "01JFD3R0000000000000000001", "verdict": "ok" },
+          { "path": "b.md", "id": "01jfd3r0000000000000000001", "verdict": "duplicate-id" },
+          { "path": "a.md", "id": "01JFD3R0000000000000000002", "verdict": "duplicate-path" },
+          { "path": "attachments/01JFD3R0000000000000000001/n.md", "id": "01JFD3R0000000000000000003", "verdict": "ok" }
+        ],
+        "attachments": [
+          { "path": "attachments/01JFD3R0000000000000000001/n.md", "noteId": "01JFD3R0000000000000000001", "verdict": "duplicate-path" }
+        ],
+        "vaultFiles": [],
+        "unlisted": []
+      }
+    },
+    {
+      "id": "integrity",
+      "file": "bad/integrity.zip",
+      "purpose": "Size, hash, missing entry, and note bytes whose frontmatter id is not the listed one",
+      "expect": {
+        "status": "ok",
+        "kind": "bundle",
+        "created": "2026-12-08T10:00:00Z",
+        "generator": "postapad-web 0.0.0",
+        "notes": [
+          { "path": "ok.md", "id": "01JFD3R0000000000000000001", "verdict": "ok" },
+          { "path": "size.md", "id": "01JFD3R0000000000000000002", "verdict": "size-mismatch" },
+          { "path": "hash.md", "id": "01JFD3R0000000000000000003", "verdict": "sha256-mismatch" },
+          { "path": "missing.md", "id": "01JFD3R0000000000000000004", "verdict": "missing" },
+          { "path": "other-id.md", "id": "01JFD3R0000000000000000005", "verdict": "id-mismatch" },
+          { "path": "not-utf8.md", "id": "01JFD3R0000000000000000007", "verdict": "id-mismatch" },
+          { "path": "no-id.md", "id": "01JFD3R0000000000000000008", "verdict": "id-mismatch" }
+        ],
+        "attachments": [],
+        "vaultFiles": [],
+        "unlisted": []
+      }
+    },
+    {
+      "id": "entries",
+      "file": "bad/entries.zip",
+      "purpose": "Malformed list elements and misplaced paths refuse only their own item",
+      "expect": {
+        "status": "ok",
+        "kind": "bundle",
+        "created": "2026-12-08T10:00:00Z",
+        "generator": "postapad-web 0.0.0",
+        "notes": [
+          { "path": "ok.md", "id": "01JFD3R0000000000000000001", "verdict": "ok" },
+          { "path": "no-hash.md", "id": null, "verdict": "invalid-entry" },
+          { "path": "size-text.md", "id": null, "verdict": "invalid-entry" },
+          { "path": "upper-hash.md", "id": null, "verdict": "invalid-entry" },
+          { "path": "not-ulid.md", "id": null, "verdict": "invalid-entry" },
+          { "path": null, "id": null, "verdict": "invalid-entry" },
+          { "path": "notes.txt", "id": "01JFD3R0000000000000000005", "verdict": "invalid-path" },
+          { "path": ".hidden/a.md", "id": "01JFD3R0000000000000000006", "verdict": "invalid-path" }
+        ],
+        "attachments": [
+          { "path": "attachments/x.png", "noteId": "01JFD3R0000000000000000001", "verdict": "invalid-path" },
+          { "path": "attachments/01JFD3R0000000000000000002/x.png", "noteId": "01JFD3R0000000000000000001", "verdict": "invalid-path" },
+          { "path": "attachments/01JFD3R0000000000000000009/x.png", "noteId": "01JFD3R0000000000000000009", "verdict": "orphan-attachment" },
+          { "path": "attachments/01JFD3R0000000000000000001/ok.png", "noteId": "01JFD3R0000000000000000001", "verdict": "ok" }
+        ],
+        "vaultFiles": [
+          { "path": "labels.json", "verdict": "invalid-path" },
+          { "path": ".postapad/labels.json", "verdict": "ok" }
+        ],
+        "unlisted": []
+      }
+    }
+  ],
+  "synthetic": [
+    {
+      "id": "manifest-too-large",
+      "purpose": "Built by the test: a ZIP whose only entry is postapad-share.json made of this many space bytes",
+      "manifestBytes": 8388609,
+      "expect": { "status": "invalid", "error": "manifest-too-large" }
+    },
+    {
+      "id": "manifest-at-limit",
+      "purpose": "Same construction at exactly the limit: parsed (and refused as JSON, not for its size)",
+      "manifestBytes": 8388608,
+      "expect": { "status": "invalid", "error": "invalid-manifest" }
+    }
+  ],
+  "import": [
+    {
+      "id": "all-new",
+      "bundle": "good/basic.zip",
+      "existing": [],
+      "choice": "keep-both",
+      "expect": {
+        "conflicts": 0,
+        "notes": [
+          { "path": "Shopping ideas.md", "action": "import" },
+          { "path": "work/주간 회의.md", "action": "import" }
+        ],
+        "attachments": [{ "path": "attachments/01JFD3R0000000000000000001/sketch.png", "action": "import" }],
+        "vaultFiles": [".postapad/labels.json"],
+        "refused": []
+      }
+    },
+    {
+      "id": "identical-and-conflict-keep-both",
+      "bundle": "good/basic.zip",
+      "existing": [
+        { "id": "01JFD3R0000000000000000001", "source": "src/shopping.md" },
+        { "id": "01JFD3R0000000000000000002", "text": "---\nid: 01JFD3R0000000000000000002\n---\nedited here\n" }
+      ],
+      "choice": "keep-both",
+      "expect": {
+        "conflicts": 1,
+        "notes": [
+          { "path": "Shopping ideas.md", "action": "skip-identical" },
+          { "path": "work/주간 회의.md", "action": "import-copy" }
+        ],
+        "attachments": [{ "path": "attachments/01JFD3R0000000000000000001/sketch.png", "action": "skip" }],
+        "vaultFiles": [".postapad/labels.json"],
+        "refused": []
+      }
+    },
+    {
+      "id": "conflict-skip",
+      "bundle": "good/basic.zip",
+      "existing": [{ "id": "01JFD3R0000000000000000001", "text": "---\nid: 01JFD3R0000000000000000001\n---\nmine\n" }],
+      "choice": "skip",
+      "expect": {
+        "conflicts": 1,
+        "notes": [
+          { "path": "Shopping ideas.md", "action": "skip-conflict" },
+          { "path": "work/주간 회의.md", "action": "import" }
+        ],
+        "attachments": [{ "path": "attachments/01JFD3R0000000000000000001/sketch.png", "action": "skip" }],
+        "vaultFiles": [".postapad/labels.json"],
+        "refused": []
+      }
+    },
+    {
+      "id": "lower-case-id-matches",
+      "bundle": "good/minimal.zip",
+      "existing": [{ "id": "01JFD3R0000000000000000003", "source": "src/bom-lower-id.md" }],
+      "choice": "keep-both",
+      "expect": {
+        "conflicts": 0,
+        "notes": [{ "path": "BOM note.md", "action": "skip-identical" }],
+        "attachments": [],
+        "vaultFiles": [],
+        "refused": []
+      }
+    },
+    {
+      "id": "refused-items-listed",
+      "bundle": "bad/entries.zip",
+      "existing": [],
+      "choice": "keep-both",
+      "expect": {
+        "conflicts": 0,
+        "notes": [{ "path": "ok.md", "action": "import" }],
+        "attachments": [{ "path": "attachments/01JFD3R0000000000000000001/ok.png", "action": "import" }],
+        "vaultFiles": [".postapad/labels.json"],
+        "refused": [
+          { "list": "notes", "path": "no-hash.md", "verdict": "invalid-entry" },
+          { "list": "notes", "path": "size-text.md", "verdict": "invalid-entry" },
+          { "list": "notes", "path": "upper-hash.md", "verdict": "invalid-entry" },
+          { "list": "notes", "path": "not-ulid.md", "verdict": "invalid-entry" },
+          { "list": "notes", "path": null, "verdict": "invalid-entry" },
+          { "list": "notes", "path": "notes.txt", "verdict": "invalid-path" },
+          { "list": "notes", "path": ".hidden/a.md", "verdict": "invalid-path" },
+          { "list": "attachments", "path": "attachments/x.png", "verdict": "invalid-path" },
+          { "list": "attachments", "path": "attachments/01JFD3R0000000000000000002/x.png", "verdict": "invalid-path" },
+          { "list": "attachments", "path": "attachments/01JFD3R0000000000000000009/x.png", "verdict": "orphan-attachment" },
+          { "list": "vaultFiles", "path": "labels.json", "verdict": "invalid-path" }
+        ]
+      }
+    }
+  ],
+  "ageKeys": {
+    "alice": {
+      "identity": "AGE-SECRET-KEY-1VJTDZ8RMRU5HM0YP0MTQA37FQRHDTLH2YVQFNGWDGA2THWEZ09EQCNU84E",
+      "recipient": "age18mh7nz2nheu5mwcpsfac8y8s503rpy49sd67aptys7q0qtuzjdes9jr7eg"
+    },
+    "bob": {
+      "identity": "AGE-SECRET-KEY-1A95S762LHVQSSCJ2WLZ646M8U53RS0TFZG69WLFQS8TCR8N29DTQZPTU3J",
+      "recipient": "age12altryg6lm8xdj442mmmvmv8qrsydl865mds0sljnfvnnluljgaqzm9xhs"
+    },
+    "carol": {
+      "identity": "AGE-SECRET-KEY-PQ-1RHCR72YXMR39SP0LTQCSZ5CV4AU34TDUCCPT69JQZHHUJGRDF7SQ7FKYFQ",
+      "recipient": "age1pq1uk99uhurxjgc5xr3hysy2e6xvkdy2zjnd4lrwfwqnqhueda8r4gftcmvyjx9zf624gq4m2z64u558w4rkex4rwny0sqr9yan3a480x0knldffzes0d36heddgwnp2zw8xfl62z4g6e9l3vev5mrelzdzj8ehctghf956lvj65jgq5rajnldav0g8wg4rhgz26hn5yze4nk2qq562tzt85vny98pgzewjrkpw25secqj9y7q5p0fgkptktcccvwymxues2v5mqru32tn69z9cfnnrqfraljuvrhdk9sjveph9yhkpnx4htagq2ldftc6pq7sdyg079g08qur2gxvjhg890c5x4yjvfrxrmygsp53hc08fx48h2lnjvjanzfzuppgqcks28nywylzdh28tlfekjd7rd28gszq2svqprf6kw46qe6n64ecks3s4slkgkkrruzev38pgx6uuqhc5zjzhkuvnwt959964a38h3ux9fyuq6pnwlgmhhs96axym5fh2xvzp7fdx8vqynvxpmye39l6ynrpt2athp2nu6udpjcexhkant3fw2nq4temsyd3u36q8yvkde8kav9gd8dqsuck9sgu28ljn5vte4z226vr0v9f63mt4dsczr2j6hqatlxmt093904rfs7gufshcnftvs7zkkq2k2uw506tnwt8q70zhq0pdwhyccyp4f5p0nj8xscrge6g777e5uas9xls7fp03c74s5xj7lzygen9eclxpy2qsz5mq92zrym6v4fjzks8uervp73edy3c8xpx8daxcxv479zx8ndl08g6sgn5h6a3shnl6z6tma932qq52nprcsg2e57lj9zwygygw0wzfue9rlny4280f58ffe2xr8e6e3ejygsqxxfdme3ftkdqurv7ga3rg07u8s0kljw5f6p02f6xwvv469mkuw6we2kxx0w8lkd7ga47xlxq3xw40274rspnp76nf8wtrgww6r9545xnzdjjjuqmsczcnawwjt9ukrpenx35ma3ppn2p3tfpqnmfhqqr49w9n0xr89m32gudhh0a8dfhlh0xdy546lp4q2a8gns2jctwq2947ff7f4e5ft89j8a778ywfsuf7nrxxq57zuhnqff8eedcu8wxep53qudps9ugmqzck43lqrptfs93uaxgq89lgdy85zj6ggjtn65un6jtfwwhtq482j95r7jrw2x66q79vmdn4ez443ryjcdkqfv6wgfcqtftu5hnus87kced825jn0heyuzy6kmdedv5c6xf5u36qwqmysn8vj7ns4ggddqp4wscw98y2z69cxsznkuma3xng2ajtylueumm3j453gvaas68jufg58kx2rc84wt9syuyt49hg3c5zfsqm3ypvz9n6zpvarp92p55xfvmn50q6rzze2z3rgxm802nkjssjp0hzkymw5d78zsxgeftz9z6vtq5c55qewh2ggs9fvxa59yzv0pcsxtymhnznxy5qd5j0r8fxh2ccwahc407lgcaaekc4rnq3s7cjekexvdz2fx9k5sutcjphn7r5xs8ewh7sp9j5p5k22t34eeyvrqape2jny4z457vz73gqkzvuvmt02maw60y6r39zqmuulnvfvjn4gr6kyvksdujcekuh3s8y48ufymqkwfyjswmv4quxj9wvwzze9fyevrx4j2upyv953k6m4z5xxwmv2ee9uw24l65juahmknvv3ndhyc8ekg6wffjfghhvx8wvr32fgu768z9u40unnn6vg9auspy5wj29eyph24ve8rytsffmhjgalp4r2frvxmw8hx3qz2dn4j9y994fuh8a90a9qhhp70nv7vuh0pp4ktyyuvsg7wn6xnj3gsklenfsugndygmyr08z2686s5ydcl9546ky35mrpcyct6jdtuq0ptrzrpaawcr5hmnn"
+    },
+    "dave": {
+      "identity": "AGE-SECRET-KEY-PQ-18JAQ2JSF2WCKZZDYKAW63N8UTXTH9N28RC6MKGHWXXUGJJPJQ5XQKGZ0V7",
+      "recipient": "age1pq123nqqdyuprtpka7vu55kqf700lahwsgsvncj2kd40dtd2eyvsze88e6gxpxl0dcf7gg535z47eqnnspfnpz0fvpaxfz4nxp9vs9swqrkf4nqzuxymz9npvrkay5r8aazqh66xfr6qu48qj5cs7yfdqqf87qexhrluc3k6zet7nd83xf543pfhrgsrzcx94a4t0rk6nchnvjrwddlwtqgfuqmw29yj2522496c7wjxgty2wppgznh5ymkkgzuk7xtu97ekxth6nr8xdr2kmalwwnp4vqak2fm86my75lxtnnl56qqejqx2f9nm3gn89pf9t8d3qaf6tzfuykr3zv3a6uqdcfdv5ewnt8qyqwqfngs0n4hp5nxwttxs09lw4rrzvmyhfkms7s5rtc5qzsnugyvntvjfgfsfqvypfemnwy6v9tajvsyagghwtagklwn3p98r9txqvrhgsxzz95jkuwadw3r3peamqp6dt5p0tt9sxfwav8vtdpr40urhz8jqce283lkn3fkk25nzt23ea76tkxl5v5usej4lt9380tej9fmwmte8n9cjdfy72dkkm4tu3wmgs99r0v5pqv4jggqwnwvjgrth5hdtx8ux8znk9gw5tfztyy9q7utg30kslxkjgjk6qemhhs5e4vxvdhp6y043353599frs8pddx5prv642hd3l93udyr9zx3s387w6enxehdjm97f3xq8qlhq7y623vtg6ysyd5je82rlampxek0qd9gzj0xc5t9mye3xrcry36g8ye8hya3h569ydzku8arp4flshvjfstwcqdw435nmg69n22ksldygzm8hwdl6pyzky4ztf5mzwuagxghysyc0vfg5kp6ymqqyx79tpg2ptycpgk2xvu4dtskgxykk7v8mxyrjnw8j56yr935kr8pxqssktrtk9yrewdnwj95s5fa92ncmpwgrj4t6nzvs4vmsgtr02cfyzats7u2uktzrnvrdq3ues04lcjl82qg7zs2zjn5j7zz0j9p7udkhanh45e29y40jwqe43mtq73cq3f638l2w32dwxsalx6z0crgjrvgs65mhpmjkpf7w9l6s4q4hcnu8fkfj3mkwk2u2zslfjmp5n22caprdcswp3ewnfsfqz65y3gxmkfv0csa8r6p5sw5tdgugztkuarfjc0xt0agwk0e8jvq7ddp5utthwprscx5qm8ye7qveu9s6nzus802qxehs5vh84g5g9j3zearrq5ar2ql9j39uwrs7nzpuyj3qxt5dj7aqqgtrucqwmgj8yuz993a4v4v93lxfsn8mwmhwz9vx4723djpj4f89ja2r5jyn8rj3re2z74mms2u99g2zxcu7706pmf8pzj3agkv8yyryc5clgmvh0t88fk96gq9wddypu2jmd2cejwtcaja6s08m0xqj2mftxx2ctd0sr5d8gk9wujwx69yuljh8cakg888gyeagvtq4gff668k53kzjegs74mx8ansyc36cyrjxcaecj5urx3hc3m0f72zxn5zd2amqtjpkaglh3syqvqemcms46w30ppm3dwnued4225xqdcf23r5g3kfkuzadgcpwkr82hxvzac88pkzed6uj47tpfznuvas0khhrqv7f9jf2929rg3sytjz5fwyzk5m2dkgeksgaycj9aet9zwtjzpjjvf0lqtej07zm05ks5q8zpmf237ktpnrqws6g2v4q5ggvkv8jvre4uvcdv68c39u9umucrdqxsswjcna9qenh2es5kv84w3hykxd6jgdj74kkzz2pmvhvfv079ndrtyhvmxrd2fftw5fpnk0ed76qarrudslzh2ejvff062lwulnwtdlatuj7t6ma68f902kl08lmpapzyeg9yzmxnpd4g6tznr49n3ng8ff92uhm3tsuujh2rzn8vr8xv6vsgqn"
+    }
+  },
+  "age": [
+    {
+      "id": "ts-passphrase",
+      "purpose": "TypeScript writer, Korean passphrase used as its UTF-8 bytes (the NFD form is a different passphrase)",
+      "file": "age/ts-passphrase.zip.age",
+      "header": { "kind": "passphrase", "logN": 10 },
+      "plain": "good/basic.zip",
+      "tries": [
+        { "passphrase": "주간 회의 비밀번호 2026", "expect": "ok" },
+        { "passphrase": "\u110c\u116e\u1100\u1161\u11ab \u1112\u116c\u110b\u1174 \u1107\u1175\u1106\u1175\u11af\u1107\u1165\u11ab\u1112\u1169 2026", "expect": "wrong-key" },
+        { "passphrase": "주간 회의 비밀번호 2025", "expect": "wrong-key" },
+        { "identities": ["alice"], "expect": "wrong-key" },
+        { "expect": "no-key" }
+      ]
+    },
+    {
+      "id": "rust-passphrase",
+      "purpose": "Rust writer, passphrase in the generated shape; an extra identity does not hurt",
+      "file": "age/rust-passphrase.zip.age",
+      "header": { "kind": "passphrase", "logN": 10 },
+      "plain": "good/minimal.zip",
+      "tries": [
+        { "passphrase": "7k3mq-x9p2d-h4tnv-a8wzc", "expect": "ok" },
+        { "passphrase": "7K3MQ-X9P2D-H4TNV-A8WZC", "expect": "wrong-key" },
+        { "passphrase": "7k3mq-x9p2d-h4tnv-a8wzc", "identities": ["alice"], "expect": "ok" }
+      ]
+    },
+    {
+      "id": "ts-default",
+      "purpose": "TypeScript writer with the default work factor",
+      "file": "age/ts-default.zip.age",
+      "header": { "kind": "passphrase", "logN": 16 },
+      "plain": "good/minimal.zip",
+      "tries": [
+        { "passphrase": "7k3mq-x9p2d-h4tnv-a8wzc", "expect": "ok" }
+      ]
+    },
+    {
+      "id": "ts-x25519",
+      "purpose": "TypeScript writer, two X25519 recipients",
+      "file": "age/ts-x25519.zip.age",
+      "header": { "kind": "recipients", "stanzaTypes": ["X25519", "X25519"] },
+      "plain": "good/basic.zip",
+      "tries": [
+        { "identities": ["alice"], "expect": "ok" },
+        { "identities": ["bob"], "expect": "ok" },
+        { "identities": ["carol", "bob"], "expect": "ok" },
+        { "identities": ["carol"], "expect": "wrong-key" },
+        { "passphrase": "7k3mq-x9p2d-h4tnv-a8wzc", "expect": "wrong-key" },
+        { "identities": ["AGE-SECRET-KEY-1QQQQ"], "expect": "invalid-key" }
+      ]
+    },
+    {
+      "id": "rust-x25519",
+      "purpose": "Rust writer, two X25519 recipients",
+      "file": "age/rust-x25519.zip.age",
+      "header": { "kind": "recipients", "stanzaTypes": ["X25519", "X25519", "H*\\7V-grease"] },
+      "plain": "good/basic.zip",
+      "tries": [
+        { "identities": ["alice"], "expect": "ok" },
+        { "identities": ["bob"], "expect": "ok" },
+        { "identities": ["carol"], "expect": "wrong-key" }
+      ]
+    },
+    {
+      "id": "ts-pq",
+      "purpose": "TypeScript writer, one hybrid post-quantum recipient",
+      "file": "age/ts-pq.zip.age",
+      "header": { "kind": "recipients", "stanzaTypes": ["mlkem768x25519"] },
+      "plain": "good/minimal.zip",
+      "tries": [
+        { "identities": ["carol"], "expect": "ok" },
+        { "identities": ["dave"], "expect": "wrong-key" },
+        { "identities": ["alice"], "expect": "wrong-key" }
+      ]
+    },
+    {
+      "id": "rust-pq",
+      "purpose": "Rust writer, two hybrid post-quantum recipients",
+      "file": "age/rust-pq.zip.age",
+      "header": { "kind": "recipients", "stanzaTypes": ["mlkem768x25519", "mlkem768x25519", "J-grease"] },
+      "plain": "good/basic.zip",
+      "tries": [
+        { "identities": ["carol"], "expect": "ok" },
+        { "identities": ["dave"], "expect": "ok" },
+        { "identities": ["alice"], "expect": "wrong-key" }
+      ]
+    },
+    {
+      "id": "ts-armored",
+      "purpose": "ASCII-armored passphrase file",
+      "file": "age/ts-armored.age",
+      "header": { "kind": "passphrase", "logN": 10 },
+      "plain": "good/minimal.zip",
+      "tries": [
+        { "passphrase": "주간 회의 비밀번호 2026", "expect": "ok" }
+      ]
+    },
+    {
+      "id": "work-factor-too-high",
+      "purpose": "Passphrase stanza with work factor 21: refused before any key is tried",
+      "file": "age/bad-work-factor.zip.age",
+      "header": { "error": "work-factor-too-high" },
+      "tries": [
+        { "passphrase": "7k3mq-x9p2d-h4tnv-a8wzc", "expect": "work-factor-too-high" },
+        { "expect": "work-factor-too-high" }
+      ]
+    },
+    {
+      "id": "mixed",
+      "purpose": "A passphrase stanza next to an X25519 stanza",
+      "file": "age/bad-mixed.zip.age",
+      "header": { "error": "corrupt" },
+      "tries": [
+        { "passphrase": "주간 회의 비밀번호 2026", "expect": "corrupt" },
+        { "identities": ["alice"], "expect": "corrupt" }
+      ]
+    },
+    {
+      "id": "truncated",
+      "purpose": "The last 20 bytes cut off: the header still opens, the payload does not",
+      "file": "age/bad-truncated.zip.age",
+      "header": { "kind": "passphrase", "logN": 10 },
+      "tries": [
+        { "passphrase": "주간 회의 비밀번호 2026", "expect": "corrupt" },
+        { "passphrase": "주간 회의 비밀번호 2025", "expect": "wrong-key" }
+      ]
+    },
+    {
+      "id": "tampered",
+      "purpose": "One payload bit flipped",
+      "file": "age/bad-tampered.zip.age",
+      "header": { "kind": "recipients", "stanzaTypes": ["X25519", "X25519", "H*\\7V-grease"] },
+      "tries": [
+        { "identities": ["alice"], "expect": "corrupt" }
+      ]
+    },
+    {
+      "id": "bad-mac",
+      "purpose": "Header MAC changed",
+      "file": "age/bad-mac.zip.age",
+      "header": { "kind": "passphrase", "logN": 10 },
+      "tries": [
+        { "passphrase": "주간 회의 비밀번호 2026", "expect": "corrupt" }
+      ]
+    },
+    {
+      "id": "newer-age",
+      "purpose": "An age header of another version",
+      "file": "age/bad-v2.age",
+      "header": { "error": "not-age" },
+      "tries": [
+        { "passphrase": "주간 회의 비밀번호 2026", "expect": "not-age" }
+      ]
+    },
+    {
+      "id": "plain-zip",
+      "purpose": "A plain bundle is not an age file",
+      "file": "good/basic.zip",
+      "header": { "error": "not-age" },
+      "tries": [
+        { "passphrase": "주간 회의 비밀번호 2026", "expect": "not-age" }
+      ]
+    }
+  ]
+}

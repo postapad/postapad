@@ -1,0 +1,32 @@
+{
+  "id": "truncated-mid-line",
+  "purpose": "The file ends inside the last line (no final LF).",
+  "spec": "3.1, 6.1",
+  "ledger": "truncated-mid-line.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef",
+    "c0d8bdc9f65424e9de839ac2350e1b7ca42d86da92f9214880add4d220562f8d",
+    "cb9c0c20a6fac0ba26dc2779f76ac0f01f8aa2f962fd13021812cf854f9b1500"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 6,
+    "verified": 5,
+    "chain": "broken",
+    "head": {
+      "seq": 4,
+      "entryHash": "c0d8bdc9f65424e9de839ac2350e1b7ca42d86da92f9214880add4d220562f8d"
+    },
+    "brokenAt": {
+      "line": 5,
+      "code": "incomplete-line"
+    },
+    "problems": [],
+    "info": []
+  }
+}

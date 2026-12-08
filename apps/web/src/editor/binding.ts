@@ -55,7 +55,9 @@ export type ReadOnlyReason =
   | "other-window"
   | "moved"
   | "conflict"
-  | "missing";
+  | "missing"
+  /** A live session's policy gives read access only (view mode, blocked note, another editor in exclusive mode). */
+  | "policy";
 
 export interface ConflictInfo {
   id: string;
@@ -114,6 +116,22 @@ export function subscribeBinding(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+
+/**
+ * Notes this device hosts in a live share. The live session's hub is their only writer: a binding schedules no save
+ * and sets no `updated` stamp for them, and never puts stored text back into the editor (the live document is
+ * newer). When sharing ends the binding catches up with what the hub stored.
+ */
+const liveNotes = new Set<string>();
+const liveListeners = new Set<() => void>();
+export function setLiveNote(id: string, live: boolean): void {
+  const key = id.toUpperCase();
+  if (live === liveNotes.has(key)) return;
+  if (live) liveNotes.add(key);
+  else liveNotes.delete(key);
+  for (const fn of [...liveListeners]) fn();
+}
+export const isLiveNote = (id: string): boolean => liveNotes.has(id.toUpperCase());
 
 interface Known {
   rev: string;
@@ -212,6 +230,9 @@ export class NoteBinding {
     this.offs.push(editor.onFocusChange((focused) => this.onFocus(focused)));
     this.offs.push(subscribeNotes(() => this.onStore()));
     this.offs.push(subscribeSession(() => this.onSession()));
+    // A live share ended: catch up with what its hub stored.
+    liveListeners.add(this.onLive);
+    this.offs.push(() => liveListeners.delete(this.onLive));
     const locks = editLocks();
     this.offs.push(locks.subscribe(() => this.onLock()));
     this.offs.push(locks.onLost((id) => this.onLockLost(id)));
@@ -342,6 +363,10 @@ export class NoteBinding {
   }
 
   // ---- selection ----
+
+  private readonly onLive = (): void => {
+    this.onStore();
+  };
 
   private onStore(): void {
     if (this.disposed) return;
@@ -635,6 +660,7 @@ export class NoteBinding {
   /** The stored text of the open note changed elsewhere. */
   private async reload(id: string): Promise<void> {
     if (id !== this.id || this.scheduler.hasPending(id) || this.conflicts.has(id)) return;
+    if (isLiveNote(id)) return; // the live document is newer than anything stored: never put stored text back
     // Never replace text under an IME composition; look again once it is over.
     if (this.editor.isComposing()) {
       this.soon("store", () => this.onStore());
@@ -707,7 +733,7 @@ export class NoteBinding {
 
   private onEdit(value: string): void {
     const id = this.id;
-    if (this.applying || id === null || this.disposed) return;
+    if (this.applying || id === null || this.disposed || isLiveNote(id)) return;
     const k = this.known.get(id);
     if (!k) return;
     userEdited.add(id.toUpperCase());
@@ -733,7 +759,7 @@ export class NoteBinding {
    * ends at the next flush point after it), unless `now`: the page is hidden or going away, or the editor closes.
    */
   private markStamp(id: string | null, now = false): void {
-    if (id === null || this.disposed || !isVaultWritable()) return;
+    if (id === null || this.disposed || !isVaultWritable() || isLiveNote(id)) return;
     if (this.conflicts.has(id) || this.missing.has(id)) return;
     if (id === this.id && !now && this.editor.isComposing()) return;
     const k = this.known.get(id);

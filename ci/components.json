@@ -2,18 +2,59 @@
   "components": {
     "fixtures": { "paths": ["fixtures/**"], "dependsOn": [] },
     "core-ts": {
-      "paths": ["packages/core/**", "packages/sidecar-client/**", "packages/git-sync/**"],
+      "paths": [
+        "packages/core/**",
+        "packages/sidecar-client/**",
+        "packages/git-sync/**",
+        "packages/protocol/**",
+        "packages/crypto-wasm/**",
+        "packages/sync/**",
+        "packages/plugin-api/**"
+      ],
       "dependsOn": ["fixtures"]
     },
     "core-rs": { "paths": ["crates/postapad-core/**"], "dependsOn": ["fixtures"] },
     "rust": {
-      "paths": ["crates/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "deny.toml"],
+      "paths": [
+        "crates/**",
+        "docker/**",
+        "relay-cf/**",
+        ".dockerignore",
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "deny.toml",
+        "packages/protocol/src/gen/**",
+        "packages/sync/**",
+        "scripts/e2e/**",
+        "packages/crypto-wasm/wasm/**",
+        "scripts/crypto-wasm-build.sh"
+      ],
       "dependsOn": ["core-rs"]
     },
     "web": { "paths": ["apps/web/**", "package-lock.json"], "dependsOn": ["core-ts"] },
+    "relay": {
+      "paths": [
+        "crates/postapad-relay-core/**",
+        "crates/postapad-relay-native/**",
+        "crates/postapad-protocol/**",
+        "crates/postapad-crypto/**",
+        "crates/postapad-chaos/**",
+        "scripts/e2e/**"
+      ],
+      "dependsOn": []
+    },
+    "remote-client": {
+      "paths": [
+        "apps/web/src/storage/remote-backend.ts",
+        "apps/web/test/remote-conformance.test.ts",
+        "apps/web/test/remote-server-harness.ts"
+      ],
+      "dependsOn": []
+    },
     "electron": { "paths": ["apps/electron/**"], "dependsOn": ["web", "rust"] },
     "diff": {
-      "paths": ["scripts/diff-fuzz*", "scripts/debug-parse.mjs"],
+      "paths": ["scripts/diff-fuzz*", "scripts/diff-share.mjs", "scripts/debug-parse.mjs"],
       "dependsOn": ["core-ts", "rust"]
     },
     "docs": {
@@ -22,8 +63,8 @@
     }
   },
   "jobs": {
-    "web": ["web"],
-    "rust": ["rust", "diff"],
+    "web": ["web", "relay"],
+    "rust": ["rust", "diff", "remote-client"],
     "diff": ["diff"],
     "desktop": ["electron"]
   },
@@ -40,6 +81,11 @@
       ".prettierrc.json",
       ".prettierignore"
     ],
-    "except": ["scripts/diff-fuzz*", "scripts/debug-parse.mjs"]
+    "except": [
+      "scripts/diff-fuzz*",
+      "scripts/diff-share.mjs",
+      "scripts/debug-parse.mjs",
+      "scripts/e2e/**"
+    ]
   }
 }

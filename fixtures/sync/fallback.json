@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "guest-unchanged",
+      "base": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "local": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "remote": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nD\n",
+      "result": "unchanged"
+    },
+    {
+      "id": "same-as-hub",
+      "base": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "local": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\ne\n",
+      "remote": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\ne\n",
+      "result": "unchanged"
+    },
+    {
+      "id": "disjoint-lines-clean",
+      "base": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "local": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nd\n",
+      "remote": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nD\n",
+      "result": "clean",
+      "text": "---\nid: 01JF0000000000000000000001\n---\nA\nb\nc\nD\n"
+    },
+    {
+      "id": "crlf-lines-kept-exact",
+      "base": "x\r\ny\r\nz\r\n",
+      "local": "x\r\ny\r\nz\r\nlocal\n",
+      "remote": "remote\r\nx\r\ny\r\nz\r\n",
+      "result": "clean",
+      "text": "remote\r\nx\r\ny\r\nz\r\nlocal\n"
+    },
+    {
+      "id": "same-line-conflict",
+      "base": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "local": "---\nid: 01JF0000000000000000000001\n---\na\nL\nc\nd\n",
+      "remote": "---\nid: 01JF0000000000000000000001\n---\na\nR\nc\nd\n",
+      "result": "conflict",
+      "reason": "overlap"
+    },
+    {
+      "id": "id-changed-conflict",
+      "base": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nd\n",
+      "local": "---\nid: 01JF0000000000000000000002\n---\na\nb\nc\nd\n",
+      "remote": "---\nid: 01JF0000000000000000000001\n---\na\nb\nc\nD\n",
+      "result": "conflict",
+      "reason": "frontmatter"
+    }
+  ]
+}

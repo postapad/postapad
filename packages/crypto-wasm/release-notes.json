@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-08",
+    "en": "New package with the WebAssembly build of the device pairing and encryption code: short-code key exchange, encrypted connections between devices, and device fingerprints. Nothing uses it yet.",
+    "ko": "기기 연결과 암호화 코드를 WebAssembly로 빌드한 패키지를 추가했습니다. 짧은 코드로 하는 키 교환, 기기 간 암호화 연결, 기기 지문을 담고 있습니다. 아직 이를 사용하는 곳은 없습니다."
+  }
+]

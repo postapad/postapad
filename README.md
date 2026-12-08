@@ -76,7 +76,7 @@ See [docs/GIT-SYNC.md](docs/GIT-SYNC.md) for details.
 
 ## Command line tool
 
-`postapad` checks and reads your notes outside the app: `postapad verify` and `postapad stats` work on a desktop vault folder or an exported `.zip`, and `postapad mcp` runs the read-only MCP server. There are no prebuilt binaries yet; build it with Rust: `cargo build --release -p postapad-cli`.
+`postapad` checks and reads your notes outside the app: `postapad verify` and `postapad stats` work on a desktop vault folder or an exported `.zip`, `postapad share pack|open|verify` makes, inspects and checks share bundles, `postapad ledger verify <folder>` checks a desktop vault's tamper-evident history (exit code 1 when it was changed), and `postapad mcp` runs the read-only MCP server. There are no prebuilt binaries yet; build it with Rust: `cargo build --release -p postapad-cli`.
 
 ## Documentation
 
@@ -90,6 +90,19 @@ See [docs/GIT-SYNC.md](docs/GIT-SYNC.md) for details.
 | [docs/BEAMER.md](docs/BEAMER.md)                                                                           | Beamer export                                                                 |
 | [docs/STORAGE.md](docs/STORAGE.md), [docs/SIDECAR.md](docs/SIDECAR.md), [docs/DESKTOP.md](docs/DESKTOP.md) | Storage contract, desktop storage protocol, desktop security (for developers) |
 | [RELEASING.md](RELEASING.md)                                                                               | How releases are made                                                         |
+
+## Self-hosting a relay
+
+The relay is a small program that introduces two devices so they can share notes. It never sees note content. Every address and limit is configuration; nothing is built in.
+
+```sh
+docker build -f docker/relay.Dockerfile -t postapad-relay .
+docker run -d --name postapad-relay -p 127.0.0.1:8787:8787 \
+  -v "$PWD/docker/relay.example.toml:/config/relay.toml:ro" \
+  postapad-relay --config /config/relay.toml
+```
+
+Put a reverse proxy with TLS (for example Caddy) in front and give the app the `wss://` address. Without Docker: `cargo run --release -p postapad-relay-native -- --config docker/relay.example.toml`. Settings come from the file, then `POSTAPAD_RELAY_*` environment variables, then flags (`--help` lists them). Behind a proxy, set `client_ip_header` so per-address limits see real clients. To require a token, put the SHA-256 of each allowed token in `auth.token_sha256` and set `auth.mode = "token"`.
 
 ## Development
 

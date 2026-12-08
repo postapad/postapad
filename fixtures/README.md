@@ -134,6 +134,14 @@ The TypeScript core and the Rust core (`crates/postapad-core/tests/corpus.rs`) b
 
 `corpus:check` checks this corpus without a link parser: the manifest schema, that every file exists and is UTF-8, that no `.md` file is orphaned, that ids are unique, that every `raw` (links and embeds) is the body text at its offsets and items are in body order, that `quotes` lists exactly the links marked `quote`, that every written link starts with `[[` and the upper-case id, that every written embed is `![[...]]`, that every `resolve` backlink and broken offset is a `[[` in a note of the case, and for `noteEmbeds` that every `raw` is the body text at its offsets and each `flatten` root is one of its notes.
 
+## Share bundle corpus (`fixtures/share/`)
+
+Contract: [`docs/SHARE.md`](../docs/SHARE.md) (share bundle version 1). `cases.json` lists archives to write byte for byte (`pack`), archives to open with the expected verdict of every item (`open`, `good/` and `bad/`), size-limit cases built by the test (`synthetic`) and import plans (`import`). See [`share/README.md`](share/README.md). `packages/core/test/share-fixtures.test.ts` runs it.
+
+## Plugin item operations corpus (`fixtures/plugin-ops/`)
+
+Items, fingerprints and guarded item operations of the plugin API ([`docs/PLUGINS.md`](../docs/PLUGINS.md) section 6). `cases.json` is run by `packages/core/test/plugin-ops-fixtures.test.ts` and `crates/postapad-core/tests/plugin_ops.rs`; the case format is in [`plugin-ops/README.md`](plugin-ops/README.md).
+
 ## Export fixtures (`fixtures/export/`)
 
 Small exported vaults for the command line tests (`postapad verify` and `postapad stats`): `good/` is a clean export (two notes in two groups, one attachment, label definitions); `bad/` has duplicate ids, a note without an id, a broken note link and a missing attachment. The tests also pack these folders into ZIP archives.
@@ -142,10 +150,38 @@ Small exported vaults for the command line tests (`postapad verify` and `postapa
 
 Contract: [`docs/SIDECAR.md`](../docs/SIDECAR.md) section 13. `golden/` holds one NDJSON file per frame kind, cut from a real run of `postapad sidecar` over a vault with Korean folder and file names, plus `vocabulary.json` (every frame tag, state, error code, detail, event change and method name). `frames/` holds one small case per shape and the invalid lines with their expected error; `sessions/` holds scripted exchanges run against the real binary. The Rust tests (`crates/postapad-sidecar/tests/`) and the TypeScript tests (`packages/sidecar-client/test/`) both read every file. Lines are byte-exact: never let an editor reformat them.
 
+## Relay protocol fixtures (`fixtures/protocol/`)
+
+Contract: [`docs/PROTOCOL.md`](../docs/PROTOCOL.md). `client.ndjson` and `relay.ndjson` hold one canonical control frame per line, covering every message tag, optional field, peer state and error code; parsing a line and encoding it again must give the same bytes. `lenient.json` holds accepted non-canonical input (unknown fields, other key order, `null` optionals, whitespace) with its canonical encoding; `bad.json` holds rejected frames with the expected error code (`bad-message` or `too-large`); `edge.json` holds frames exactly at a limit. `forward.json` holds room hashes and binary forwarder frames (hex), good and bad. `vocabulary.json` lists every tag, error code and peer state. The Rust tests (`crates/postapad-protocol/tests/golden.rs`) and the TypeScript tests (`packages/protocol/test/golden.test.ts`) both read every file. Lines are byte-exact: never let an editor reformat them.
+
+## Device crypto vectors (`fixtures/crypto/`)
+
+Contract: [`docs/CRYPTO.md`](../docs/CRYPTO.md). Bytes are lower-case hex; errors are the error codes of that document. `derive.json` pins public keys, short-code and invite passwords, the pre-shared key, pair keys, daily rooms and fingerprints, with rejected inputs. `spake2.json` holds SPAKE2 runs from fixed seeds (messages and key), a wrong-digit run (different keys) and rejected messages. `noise.json` holds the pairing (`XXpsk3`) and session (`KK`) handshakes with fixed static and ephemeral keys (every message and the handshake hash) and failing ones (wrong code, other device, tampered byte via `flip`, wrong turn). `frames.json` pins sealed frames and open scenarios on the channels of those handshakes (reordering, duplicates, the replay window, damaged, wrong-key and wrong-direction frames; `zeros: n` stands for n zero bytes). `cacophony.json` is an unmodified copy of the public Noise test vectors for the two patterns, run through the Noise library directly. All files except `cacophony.json` are written by `cargo run -p postapad-crypto --example crypto-vectors` (test keys are `SHA-256("postapad test key " ‖ label)`); a cargo test fails when they are stale. The Rust tests (`crates/postapad-crypto/tests/vectors.rs`) and the TypeScript tests against the WebAssembly build (`packages/crypto-wasm/test/vectors.test.ts`) both read every file.
+
+## Session fixtures (`fixtures/session/`)
+
+Contract: [`docs/SESSION.md`](../docs/SESSION.md). `wire.json` pins the session frames and the secure-link envelope: `good` frames (written decoded, with payloads and session ids in lower-case hex) and their exact bytes in both directions, `bad` bytes with the decode error, `badEncode` frames with the encode error, `envelopes` with how they split; `zeros: n` appends n zero bytes. `scenarios.json` holds scripts for the session state machine: each step is an event at a time in ms (`open`, `send`, `linkUp`, `linkDown`, `receive`, `tick`, `close`) and the exact list of actions it must produce (`tx` with the decoded frame, `deliver`, `acked`, `state`, `closed`, `linkDead`), optionally the next deadline and the expected `error` of an `open` or `send` (an `open` with `count: n` opens `<channel>0` to `<channel><n-1>`). They cover in-order delivery, reordering, replays, the receive and send windows, selective acknowledgement, retransmission backoff, pings, dead links, link switching, restarts, versions, closing and the limit of 255 channels. Expected values are written by hand from the document, never generated by an implementation. The TypeScript tests (`packages/protocol/test/session-wire.test.ts`, `session-core.test.ts`) and the Rust tests (`crates/postapad-protocol/tests/session_wire.rs`, `session_core.rs`) read both files; the secure link is also checked against `fixtures/crypto/` (`session-secure.test.ts`).
+
 ## Git sync scenarios (`fixtures/git-sync/`)
 
 Contract: [`docs/GIT-SYNC.md`](../docs/GIT-SYNC.md) section 10. One JSON scenario per merge rule (base, local and remote trees before a sync; trees, commit and report after it). `packages/git-sync/test/fixtures.test.ts` checks their shape; see [`git-sync/README.md`](git-sync/README.md).
 
+## Live sync corpus (`fixtures/sync/`)
+
+Contract: [`docs/SYNC.md`](../docs/SYNC.md). Materialization and prefix rules, external rebase plans, the offline fallback merge, golden `sync` frame bytes and multi-replica scenarios (including forged updates the hub must refuse). `packages/sync/test/fixtures.test.ts` runs them; the Rust hub runs the same files. See [`sync/README.md`](sync/README.md).
+
 ## Dreaming fixtures (`fixtures/ai/dream/`)
 
 A made-up vault for the AI "Dreaming" pass (`packages/core/src/ai/dream/`). `vault.json` holds the notes (id, title, group, `updated`, `due`, `trashed`, body), the defined labels, the groups, the excluded groups, a fixed `now`, and made-up web results. `candidates.json` lists the candidates deterministic finding must and must not return for that vault (trashed and excluded notes are never candidates). `answers.json` holds one model answer per case with its expected verdict: `ok`, `none` or the drop reason; the test also plans the accept of every kept proposal against the current bodies. Expected verdicts are written by hand, never generated by the code under test. `packages/core/test/dream-fixtures.test.ts` runs them.
+
+## Transfer fixtures (`fixtures/transfer/`)
+
+Contract: [`docs/TRANSFER.md`](../docs/TRANSFER.md). `wire.json` pins the messages of the `transfer` channel: `good` messages (decoded, with data and ids in lower-case hex) and their exact bytes, `bad` bytes with the decode error, the chunk geometry, the canonical ranges of index sets, the chunks missing for a held set, and the transfer id of known bytes; `zeros: n` appends n zero bytes. `scenarios.json` holds receiver scripts (offer, accept, chunks in any order, wrong lengths, hash mismatch, declining, size limit, resume from a stored partial, partial of another device, verified transfer offered again, cancel) with the exact answers, how often the user is asked and what the store holds. Expected values are written by hand from the document, never generated by an implementation. The TypeScript tests (`packages/protocol/test/transfer-wire.test.ts`, `transfer-scenarios.test.ts`) read both files.
+
+## Import/export corpus (`fixtures/interop/`)
+
+Contract: [`docs/IMPORT-EXPORT.md`](../docs/IMPORT-EXPORT.md). Hand-written inputs in the shape of Obsidian, Notion, Google Keep, Evernote (ENEX) and plain Markdown exports, the exact Postapad notes each converter must produce, and export cases with their exact output files. See [`interop/README.md`](interop/README.md). `packages/core/test/interop-fixtures.test.ts` runs them.
+
+## History ledger vectors (`fixtures/ledger/`)
+
+Contract: [`docs/LEDGER.md`](../docs/LEDGER.md) (ledger format version 1). `cases/<id>.ledger` holds the ledger bytes (byte-exact), `cases/<id>.json` the inputs (`ledgerId`, optional `revisions`, `notes`, `anchors`, `noteIds`), the hash of every line and the expected verification report; `vault/<id>/` holds several ledgers of one vault (one `<ledgerId>.ledger` each) and `case.json` with the expected vault report; `manifest.json` lists the cases in order. Valid histories and every tamper case are covered (LEDGER.md section 7). The files are generated by `node scripts/ledger-vectors.mjs`, where every expected report is written by hand; `scripts/ledger-vectors.test.ts` checks the committed files against the generator and runs a reference verifier over every case. Never edit the vectors by hand. The TypeScript and Rust ledger implementations both run every case.

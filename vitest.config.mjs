@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 export default {
   root: dirname(fileURLToPath(import.meta.url)),
   test: {
-    // The tests that drive the real sidecar binary run in the rust job (POSTAPAD_BIN set); CI jobs
+    // The tests that drive the real sidecar or server binary run in the rust job (POSTAPAD_BIN set); CI jobs
     // without a binary leave them out instead of failing. Locally they always run (and skip when no binary is built).
     exclude: [
       "**/node_modules/**",
@@ -17,6 +17,7 @@ export default {
             "packages/sidecar-client/test/sessions.test.ts",
             "packages/sidecar-client/test/sidecar-only.test.ts",
             "apps/web/test/export-verify.test.ts",
+            "apps/web/test/remote-conformance.test.ts",
           ]
         : []),
     ],
@@ -27,6 +28,7 @@ export default {
       "apps/*/src/**/*.test.ts",
       "apps/*/test/**/*.test.ts",
       "scripts/**/*.test.{ts,mjs}",
+      "relay-cf/test/**/*.test.ts",
       "apps/*/scripts/**/*.test.mjs",
     ],
   },

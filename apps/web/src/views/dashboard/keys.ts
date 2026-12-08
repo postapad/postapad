@@ -164,6 +164,7 @@ export function registerDashboardCommands(): void {
     id: PIN_COMMAND,
     title: () => t("cmd.dashboard.pin", "Pin or unpin the notes in the dashboard"),
     shortcut: "S",
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true, // handled by the table, which only has the keyboard while it is focused
     enabled: () => getOpenView() === "dashboard" && canWrite(),
     run: async () => {

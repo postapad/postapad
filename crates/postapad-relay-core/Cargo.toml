@@ -1,0 +1,19 @@
+[package]
+name = "postapad-relay-core"
+description = "Sans-IO state machine of the Postapad relay: rooms, nameplates, queues, resume, limits"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+postapad-protocol = { path = "../postapad-protocol" }
+serde = { version = "1", features = ["derive"] }
+sha2 = { version = "0.10", default-features = false }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

@@ -11,9 +11,12 @@ import {
   type DesktopGitConnectRequest,
   type DesktopBoot,
   type DesktopDialogs,
+  type DesktopPlugins,
+  type DesktopRemoteAccess,
   type DesktopWebLayer,
   type OpenedFile,
   type PostapadDesktop,
+  type RemoteAccessState,
   type SaveFileRequest,
   type SaveKind,
   type ShellQuestion,
@@ -93,6 +96,28 @@ const dialogs: DesktopDialogs = {
   answer: (id, index) => {
     ipcRenderer.send(CHANNELS.dialogAnswer, Number(id), Number(index));
   },
+};
+
+// Plugins: a fresh array of strings and a string are all that cross into main; the reply is plain data.
+const plugins: DesktopPlugins = {
+  declareNet: (origins) => invoke(CHANNELS.pluginsDeclareNet, Array.from(origins, String)),
+  downloadFromUrl: (url) => invoke(CHANNELS.pluginsDownload, String(url)),
+};
+
+// Remote access: a bind name and a port go to main, never an address; admin params are copied as plain JSON.
+const remoteAccess: DesktopRemoteAccess = {
+  state: () => invoke(CHANNELS.remoteState),
+  start: (config) =>
+    invoke(CHANNELS.remoteStart, { bind: String(config.bind), port: Number(config.port) }),
+  stop: () => invoke(CHANNELS.remoteStop),
+  admin: (method, params) =>
+    invoke(CHANNELS.remoteAdmin, {
+      method: String(method),
+      params: JSON.parse(JSON.stringify(params ?? {})) as unknown,
+    }),
+  // A relayed device's session messages: plain JSON copies, checked again in main.
+  peer: (call) => invoke(CHANNELS.remotePeer, JSON.parse(JSON.stringify(call)) as unknown),
+  onState: listener<RemoteAccessState>(CHANNELS.remoteChanged),
 };
 
 const api: PostapadDesktop = {
@@ -217,6 +242,8 @@ const api: PostapadDesktop = {
   },
   webLayer,
   dialogs,
+  plugins,
+  remoteAccess,
 };
 
 // Freezing the objects here freezes the copies; contextBridge hands the page a frozen proxy.
@@ -229,6 +256,8 @@ for (const o of [
   api.github,
   webLayer,
   dialogs,
+  plugins,
+  remoteAccess,
   api.ai?.keys,
   api.ai?.agy,
   api.ai,

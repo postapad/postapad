@@ -1,0 +1,208 @@
+{
+  "format": 1,
+  "id": "exclusive-takeover-ends",
+  "description": "Takeover requests that cannot be asked are answered with an error naming the note (not-exclusive, role-viewer); when the holder leaves, the next editor is picked and a request it made is granted; leaving exclusive mode answers every open request not granted and tells the editor it was put to that it is withdrawn.",
+  "needs": [
+    "hub"
+  ],
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "o",
+      "clientId": 2,
+      "role": "owner"
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 3
+    },
+    {
+      "op": "replica",
+      "replica": "v",
+      "clientId": 4,
+      "role": "viewer"
+    },
+    {
+      "op": "takeoverRequest",
+      "replica": "a",
+      "requestId": "r0",
+      "sends": [
+        {
+          "to": "a",
+          "message": {
+            "t": "error",
+            "noteId": "01JF0000000000000000000001",
+            "request": "takeover-request",
+            "reason": "not-exclusive"
+          }
+        }
+      ]
+    },
+    {
+      "op": "setMode",
+      "mode": "exclusive"
+    },
+    {
+      "op": "takeoverRequest",
+      "replica": "v",
+      "requestId": "r1",
+      "sends": [
+        {
+          "to": "v",
+          "message": {
+            "t": "error",
+            "noteId": "01JF0000000000000000000001",
+            "request": "takeover-request",
+            "reason": "role-viewer"
+          }
+        }
+      ]
+    },
+    {
+      "op": "takeoverRequest",
+      "replica": "a",
+      "requestId": "r2",
+      "sends": [
+        {
+          "to": "o",
+          "message": {
+            "t": "takeover-ask",
+            "noteId": "01JF0000000000000000000001",
+            "requestId": "r2",
+            "from": {
+              "deviceId": "device-a",
+              "name": "a"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "op": "disconnect",
+      "replica": "o",
+      "sends": [
+        {
+          "to": "a",
+          "message": {
+            "t": "state",
+            "noteId": "01JF0000000000000000000001",
+            "mode": "exclusive",
+            "blocked": false,
+            "access": "edit",
+            "editor": "device-a"
+          }
+        },
+        {
+          "to": "v",
+          "message": {
+            "t": "state",
+            "noteId": "01JF0000000000000000000001",
+            "mode": "exclusive",
+            "blocked": false,
+            "access": "read",
+            "editor": "device-a"
+          }
+        },
+        {
+          "to": "a",
+          "message": {
+            "t": "takeover-result",
+            "noteId": "01JF0000000000000000000001",
+            "requestId": "r2",
+            "granted": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "replica",
+      "replica": "b",
+      "clientId": 5
+    },
+    {
+      "op": "takeoverRequest",
+      "replica": "b",
+      "requestId": "r3",
+      "sends": [
+        {
+          "to": "a",
+          "message": {
+            "t": "takeover-ask",
+            "noteId": "01JF0000000000000000000001",
+            "requestId": "r3",
+            "from": {
+              "deviceId": "device-b",
+              "name": "b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "op": "setMode",
+      "mode": "co-edit",
+      "sends": [
+        {
+          "to": "a",
+          "message": {
+            "t": "state",
+            "noteId": "01JF0000000000000000000001",
+            "mode": "co-edit",
+            "blocked": false,
+            "access": "edit",
+            "editor": null
+          }
+        },
+        {
+          "to": "v",
+          "message": {
+            "t": "state",
+            "noteId": "01JF0000000000000000000001",
+            "mode": "co-edit",
+            "blocked": false,
+            "access": "read",
+            "editor": null
+          }
+        },
+        {
+          "to": "b",
+          "message": {
+            "t": "state",
+            "noteId": "01JF0000000000000000000001",
+            "mode": "co-edit",
+            "blocked": false,
+            "access": "edit",
+            "editor": null
+          }
+        },
+        {
+          "to": "b",
+          "message": {
+            "t": "takeover-result",
+            "noteId": "01JF0000000000000000000001",
+            "requestId": "r3",
+            "granted": false
+          }
+        },
+        {
+          "to": "a",
+          "message": {
+            "t": "takeover-withdrawn",
+            "noteId": "01JF0000000000000000000001",
+            "requestId": "r3"
+          }
+        }
+      ]
+    }
+  ]
+}

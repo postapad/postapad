@@ -1,6 +1,6 @@
 [package]
 name = "postapad-server-core"
-description = "Storage and access control for the Postapad server (no networking)"
+description = "Storage, access control and (with the `net` feature) the network endpoint of the Postapad server"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,13 +9,47 @@ publish.workspace = true
 
 [dependencies]
 getrandom = "0.4"
+postapad-core = { path = "../postapad-core" }
 postapad-vault = { path = "../postapad-vault" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
+# Only with the `net` feature: the WebSocket endpoint, the session layers and the live-sync hubs.
+# Pinned exactly (new runtime dependencies of the server).
+axum = { version = "=0.8.9", optional = true, default-features = false, features = ["http1", "json", "tokio", "ws"] }
+# The HTTP/1 connection with a header timeout (both already used by axum; pinned to the same versions).
+hyper = { version = "=1.13.1", optional = true, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.21", optional = true, features = ["service", "tokio"] }
+postapad-crypto = { path = "../postapad-crypto", optional = true }
+postapad-protocol = { path = "../postapad-protocol", optional = true, features = ["crypto"] }
+postapad-sidecar = { path = "../postapad-sidecar", optional = true }
+postapad-sync = { path = "../postapad-sync", optional = true }
+tokio = { version = "=1.54.1", optional = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+# Only with the `client` feature: the in-process client (tests and tools).
+futures-util = { version = "=0.3.34", optional = true, default-features = false, features = ["sink"] }
+tokio-tungstenite = { version = "=0.29.0", optional = true, default-features = false, features = ["connect", "handshake"] }
+
+[features]
+# The network endpoint: `GET /v1/info`, `GET /v1/ws` (secure link, session, channels).
+net = [
+  "dep:axum",
+  "dep:hyper",
+  "dep:hyper-util",
+  "dep:postapad-crypto",
+  "dep:postapad-protocol",
+  "dep:postapad-sidecar",
+  "dep:postapad-sync",
+  "dep:tokio",
+]
+# A Rust client of the endpoint (integration tests, smoke tools).
+client = ["net", "dep:futures-util", "dep:tokio-tungstenite"]
 
 [dev-dependencies]
 tempfile = "3"
+
+[[test]]
+name = "net"
+required-features = ["client"]
 
 [lints]
 workspace = true

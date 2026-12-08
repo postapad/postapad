@@ -1,0 +1,87 @@
+{
+  "badInbound": [
+    {
+      "error": "pake-failed",
+      "inbound": "536175974e2892711280bf6bfff3bdbc27abd23646b84a9354552cf572eeecd3",
+      "name": "short",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "seed": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8"
+    },
+    {
+      "error": "pake-failed",
+      "inbound": "536175974e2892711280bf6bfff3bdbc27abd23646b84a9354552cf572eeecd35f00",
+      "name": "long",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "seed": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8"
+    },
+    {
+      "error": "pake-failed",
+      "inbound": "416175974e2892711280bf6bfff3bdbc27abd23646b84a9354552cf572eeecd35f",
+      "name": "wrong-side",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "seed": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8"
+    },
+    {
+      "error": "pake-failed",
+      "inbound": "533ff53f22db9c78dab47d5df693c6f8f38b07ac524f0e65317e77ff8774c22d6a",
+      "name": "reflected",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "seed": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8"
+    },
+    {
+      "error": "pake-failed",
+      "inbound": "530202020202020202020202020202020202020202020202020202020202020202",
+      "name": "not-a-point",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "seed": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8"
+    }
+  ],
+  "badStart": [
+    {
+      "error": "bad-input",
+      "name": "empty-password",
+      "password": "",
+      "seed": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8"
+    },
+    {
+      "error": "bad-input",
+      "name": "short-seed",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "seed": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5"
+    }
+  ],
+  "cases": [
+    {
+      "key": "5f6dde1e0b056e8612ef1d38293c759d94e36389c68eaf6e58d67aa16276a397",
+      "messageA": "533ff53f22db9c78dab47d5df693c6f8f38b07ac524f0e65317e77ff8774c22d6a",
+      "messageB": "536175974e2892711280bf6bfff3bdbc27abd23646b84a9354552cf572eeecd35f",
+      "name": "code",
+      "password": "706f7374617061642d636f64652d76312034322d313233343536",
+      "seedA": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8",
+      "seedB": "fec6ef7ee3dd20c89a959702ea15cc47f1c3f3b84650e2fbd91efa9b67e33cbb"
+    },
+    {
+      "key": "00b6181b2d075b431dc720d03b5f6b38e1814e1f4c96f21c7f85333990bf9dcc",
+      "messageA": "535c8e69a5c1a426f7c59d2d200595a2d981f33dc05182d92e7ec7b63c72432ef5",
+      "messageB": "53e6b6129affc68496462043e3f800d6e858daf2f01b985767f30abf66c69f29a0",
+      "name": "invite",
+      "password": "706f7374617061642d696e766974652d76312034322d3030303130323033303430353036303730383039306130623063306430653066",
+      "seedA": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8",
+      "seedB": "fec6ef7ee3dd20c89a959702ea15cc47f1c3f3b84650e2fbd91efa9b67e33cbb"
+    }
+  ],
+  "identity": "postapad-pake-v1",
+  "mismatch": [
+    {
+      "keyA": "e179b3a7705505041b9a71963f118b4dd0f6303dcb6a56f997d3d950eb7f3230",
+      "keyB": "41eeb75de71139ee1cdfc1ed257d48416fc52c9534c333a5bb184ba375ef030e",
+      "messageA": "533ff53f22db9c78dab47d5df693c6f8f38b07ac524f0e65317e77ff8774c22d6a",
+      "messageB": "5323e72f63a9e2916317b80cddd3fc04d9f44852f2f536c4d2b5704ad934e45a1c",
+      "name": "wrong-digit",
+      "passwordA": "706f7374617061642d636f64652d76312034322d313233343536",
+      "passwordB": "706f7374617061642d636f64652d76312034322d313233343537",
+      "seedA": "8602d79ba2c6854d3eba2f9a50cf83562aa1641abffe2fa63780873db169d5a8",
+      "seedB": "fec6ef7ee3dd20c89a959702ea15cc47f1c3f3b84650e2fbd91efa9b67e33cbb"
+    }
+  ]
+}

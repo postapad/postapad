@@ -1,5 +1,5 @@
-//! Storage and access control for the Postapad server. No networking: the server and the embedded server
-//! build their sockets on top of this crate.
+//! Storage and access control for the Postapad server, and with the `net` feature its network endpoint
+//! (`net`: `/v1/info` and the `/v1/ws` device sessions, see `docs/SERVER.md`).
 //!
 //! Layout on disk (see `DataDir`): `server.toml`, `members.json`, `invites.json`, `vaults/<id>/` (a plain
 //! folder vault), `state/<id>/policy.json`, `archive/` (everything that was "removed"; nothing is ever deleted).
@@ -10,6 +10,8 @@ pub mod config;
 pub mod data;
 pub mod invites;
 pub mod members;
+#[cfg(feature = "net")]
+pub mod net;
 pub mod policy;
 
 use std::fmt;
@@ -69,6 +71,25 @@ pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N]> {
     let mut b = [0u8; N];
     getrandom::fill(&mut b).map_err(|_| Error::Io(std::io::Error::other("no OS randomness")))?;
     Ok(b)
+}
+
+/// HMAC-SHA256 (RFC 2104) over the vault crate's SHA-256.
+pub(crate) fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    use postapad_vault::sha256::sha256;
+    const BLOCK: usize = 64;
+    let mut k = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        k[..32].copy_from_slice(&sha256(key));
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Vec::with_capacity(BLOCK + msg.len());
+    inner.extend(k.iter().map(|b| b ^ 0x36));
+    inner.extend_from_slice(msg);
+    let mut outer = Vec::with_capacity(BLOCK + 32);
+    outer.extend(k.iter().map(|b| b ^ 0x5c));
+    outer.extend_from_slice(&sha256(&inner));
+    sha256(&outer)
 }
 
 /// Compares two byte strings without an early exit on the first difference.

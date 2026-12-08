@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const SHIPPED_ROOT = "postapad-cli";
 export const SHIPPED_TARGET = "x86_64-pc-windows-msvc";
+// The features the desktop builds the binary with (the embedded server for remote access).
+export const SHIPPED_FEATURES = "postapad-cli/server";
 const LICENSE_FILE = /^(licen[cs]e|copying|unlicense|notice)([-_.].*)?$/i;
 
 function cargo(args) {
@@ -101,7 +103,16 @@ export function treeCrates(treeOutput) {
 
 function load() {
   const metadata = JSON.parse(
-    cargo(["metadata", "--format-version", "1", "--locked", "--filter-platform", SHIPPED_TARGET]),
+    cargo([
+      "metadata",
+      "--format-version",
+      "1",
+      "--locked",
+      "--features",
+      SHIPPED_FEATURES,
+      "--filter-platform",
+      SHIPPED_TARGET,
+    ]),
   );
   const crates = shippedCrates(metadata).map((c) => ({ ...c, texts: licenseTexts(c.dir) }));
   return crates;
@@ -124,6 +135,8 @@ function main() {
         "tree",
         "-p",
         SHIPPED_ROOT,
+        "--features",
+        SHIPPED_FEATURES,
         "-e",
         "normal",
         "--target",

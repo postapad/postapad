@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "labels": [
+    { "name": "안건", "color": "blue" }
+  ]
+}

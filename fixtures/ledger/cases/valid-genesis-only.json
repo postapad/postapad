@@ -1,0 +1,24 @@
+{
+  "id": "valid-genesis-only",
+  "purpose": "A new ledger with only its genesis line.",
+  "spec": "3, 4",
+  "ledger": "valid-genesis-only.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638"
+  ],
+  "report": {
+    "ok": true,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 1,
+    "verified": 1,
+    "chain": "intact",
+    "head": {
+      "seq": 0,
+      "entryHash": "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638"
+    },
+    "brokenAt": null,
+    "problems": [],
+    "info": []
+  }
+}

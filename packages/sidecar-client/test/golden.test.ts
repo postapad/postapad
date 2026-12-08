@@ -90,6 +90,7 @@ const HOST_METHODS: Record<HostMethodName, true> = {
   $ping: true,
   $locate: true,
   $resolve: true,
+  $serve: true,
 };
 const TAGS: Record<SidecarFrame["t"], true> = {
   res: true,

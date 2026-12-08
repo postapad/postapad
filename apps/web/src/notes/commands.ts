@@ -36,24 +36,39 @@ function onSelected(fn: (id: string) => Promise<unknown>): () => Promise<void> {
   };
 }
 
+/** Focus is in a field or dialog outside the editor (`start`: where it was when the note was created). */
+function typingElsewhere(start: Element | null): boolean {
+  const a = document.activeElement;
+  if (!a || a === start || a === document.body || getActiveEditor()?.hasFocus()) return false;
+  return (
+    a.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])") ||
+    a.closest("dialog[open]") !== null
+  );
+}
+
 /**
  * The editor takes the new note asynchronously and is read-only until then (focus cannot land earlier): focus it
- * once it is bound and editable. Gives up after a moment so a stalled load never steals focus later.
+ * once it is bound and editable. Gives up after a moment so a stalled load never steals focus later, and gives up
+ * at once when another note is selected meanwhile or the user went on in another field: a late focus would move the
+ * caret of a note opened since (a roll-up's line) or take the keyboard from that field.
  */
 function focusEditorWhenReady(id: string): void {
+  const start = document.activeElement;
+  const mine = () => selectedId()?.toUpperCase() === id.toUpperCase();
   const ready = () => {
     const st = getBindingStatus();
     return st.id === id && st.readOnly === null;
   };
-  // The status changes just before the editor itself becomes editable: focus on the next turn.
+  // The status changes just before the editor itself becomes editable, in the same synchronous step: a microtask
+  // runs once that step is over (an order, not a delay), before any later input can reach the editor.
   const focus = () =>
-    void setTimeout(() => {
+    queueMicrotask(() => {
       const ed = getActiveEditor();
-      if (!ed) return;
+      if (!ed || ed.isReadOnly() || !mine() || typingElsewhere(start)) return;
       const end = ed.getValue().length; // a new note is only its locked header: start after it
       ed.setSelection(end, end);
       ed.focus();
-    }, 0);
+    });
   if (ready()) {
     focus();
     return;
@@ -65,6 +80,10 @@ function focusEditorWhenReady(id: string): void {
   };
   const timer = setTimeout(done, 3000);
   off = subscribeBinding(() => {
+    if (!mine()) {
+      done();
+      return;
+    }
     if (!ready()) return;
     done();
     focus();
@@ -144,6 +163,7 @@ export function registerNoteCommands(): void {
     // A browser tab keeps Ctrl/Cmd+N for a new window and never passes it on: it gets Alt+N (Ctrl+Option+N on a
     // Mac, where plain Option+N is a dead key) instead. Matched by key code, so Korean layouts work too.
     shortcut: isAppWindow() ? "Mod+N" : isMac() ? "Ctrl+Alt+N" : "Alt+N",
+    noForward: true, // a plugin frame may not trigger this shortcut
     run: async () => {
       focusEditorWhenReady(await createNote());
       hintNewNoteChord();
@@ -155,6 +175,7 @@ export function registerNoteCommands(): void {
     title: () => t("cmd.file.newNoteWindow", "New note in a new window"),
     // Ctrl+Alt+N (Cmd+Option+N on a Mac) works in a browser tab too: only the plain Ctrl/Cmd+N is the browser's.
     shortcut: "Mod+Alt+N",
+    noForward: true, // a plugin frame may not trigger this shortcut
     run: async () => {
       // The note is made without leaving the one shown here. A browser lets only the click itself open a window, so
       // on the web an empty window opens now and shows the note once it exists; the desktop app needs no click.
@@ -213,6 +234,7 @@ export function registerNoteCommands(): void {
     id: "note.delete",
     title: () => t("cmd.note.delete", "Move note to trash"),
     shortcut: "Delete", // acts in the note list only (handled there)
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     run: onSelected(trashWithUndo),
     enabled: live,
@@ -227,6 +249,7 @@ export function registerNoteCommands(): void {
     id: "note.archive",
     title: () => t("cmd.note.archive", "Archive note"),
     shortcut: "A",
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     run: onSelected(archiveWithUndo),
     enabled: () => live() && !selectedEntry()!.archived && !selectedEntry()!.readOnly,
@@ -235,6 +258,7 @@ export function registerNoteCommands(): void {
     id: "note.unarchive",
     title: () => t("cmd.note.unarchive", "Unarchive note"),
     shortcut: "A",
+    noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     run: onSelected(unarchiveWithUndo),
     enabled: () => live() && selectedEntry()!.archived && !selectedEntry()!.readOnly,

@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
@@ -194,6 +196,40 @@ describe("sidecar host", () => {
     r.host.request(1, { id: 8, method: "list", params: {} });
     await r.waitFor(1, isRes(8));
     expect(r.frames.get(1)!.at(-1)).toMatchObject({ id: 8, conn: s.conn, ok: true });
+    await r.host.stop();
+  });
+
+  it("starts the embedded server again, unchanged, after a crash restart, and not after a stop", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pp-serve-"));
+    const log = join(dir, "serve.jsonl");
+    const read = (): Record<string, unknown>[] =>
+      existsSync(log)
+        ? readFileSync(log, "utf8")
+            .trim()
+            .split("\n")
+            .map((l) => JSON.parse(l) as Record<string, unknown>)
+        : [];
+    const r = rig({ FAKE_SERVE_LOG: log });
+    await expect(r.host.serve({ op: "status" })).rejects.toThrow("unavailable");
+    await r.host.start("/v", false);
+    await r.host.open(1);
+    const start = { op: "start", bind: "127.0.0.1:8787", dataDir: "/data/v1" };
+    await r.host.serve(start);
+    r.host.request(1, { id: 5, method: "create", params: { text: "CRASH" } });
+    await r.waitFor(1, (f) => f.t === "link");
+    r.timers[0]!.fn();
+    await r.waitFor(1, (f) => f.t === "link" && f.state === "up");
+    // The repeat goes out after the restart's handshake; a status round trip orders the check after it.
+    await r.host.serve({ op: "status" });
+    expect(read()).toEqual([start, start, { op: "status" }]);
+    // After a stop, a crash restart does not listen again.
+    await r.host.serve({ op: "stop" });
+    r.host.request(1, { id: 6, method: "create", params: { text: "CRASH" } });
+    await r.waitFor(1, (f) => f.t === "link" && f.state === "down" && f.epoch === 2);
+    r.timers.at(-1)!.fn();
+    await r.waitFor(1, (f) => f.t === "link" && f.state === "up" && f.epoch === 3);
+    await r.host.serve({ op: "status" });
+    expect(read().map((p) => p.op)).toEqual(["start", "start", "status", "stop", "status"]);
     await r.host.stop();
   });
 

@@ -301,6 +301,10 @@ pub struct Capabilities {
     pub revision_authors: bool,
     /// `saveRevision` takes `reason: "before-ai"` (protocol-only flag).
     pub revision_before_ai: bool,
+    /// Tamper-evident history (`ledger*` methods, docs/LEDGER.md).
+    pub ledger: bool,
+    /// `readLedger` (protocol-only flag; needs `ledger`).
+    pub ledger_read: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -616,7 +620,8 @@ impl Capabilities {
             "fileNames": self.file_names, "blobs": self.blobs, "externalChanges": self.external_changes,
             "vaultFiles": self.vault_files, "revisions": self.revisions, "textSearch": self.text_search,
             "foreignFiles": self.foreign_files, "revisionAuthors": self.revision_authors,
-            "revisionBeforeAi": self.revision_before_ai,
+            "revisionBeforeAi": self.revision_before_ai, "ledger": self.ledger,
+            "ledgerRead": self.ledger_read,
         })
     }
 }
@@ -991,6 +996,43 @@ pub trait Vault {
         authors: &[RevisionAuthor],
     ) -> VResult<RestoreRevisionResult>;
 
+    /// This device's ledger in this session (appending on or off), `None` while the session never
+    /// had one.
+    fn ledger_status(&mut self) -> VResult<Option<crate::ledger::LedgerStatus>> {
+        Err(ledger_unsupported())
+    }
+    /// Turns ledger appending on: continues `ledger_id`, or without it the session's ledger, or
+    /// starts a new ledger (genesis and backfill) when the session has none.
+    fn ledger_enable(
+        &mut self,
+        ledger_id: Option<&str>,
+    ) -> VResult<crate::ledger::LedgerEnableResult> {
+        let _ = ledger_id;
+        Err(ledger_unsupported())
+    }
+    /// Stops appending; the ledger file stays.
+    fn ledger_disable(&mut self) -> VResult<()> {
+        Err(ledger_unsupported())
+    }
+    /// The stored ledger `ledger_id`, or this session's ledger when it is `None`.
+    fn ledger_read(&mut self, ledger_id: Option<&str>) -> VResult<crate::ledger::LedgerContents> {
+        let _ = ledger_id;
+        Err(ledger_unsupported())
+    }
+    /// Records revisions and removals that happened while appending was off.
+    fn ledger_backfill(&mut self) -> VResult<crate::ledger::LedgerEnableResult> {
+        Err(ledger_unsupported())
+    }
+    /// Verifies every ledger of the vault (`verifyVault`), with the receipts the user gave.
+    fn ledger_verify(
+        &mut self,
+        anchors: &[String],
+        note_ids: Option<Vec<String>>,
+    ) -> VResult<postapad_core::ledger::VaultReport> {
+        let _ = (anchors, note_ids);
+        Err(ledger_unsupported())
+    }
+
     fn list_foreign(&mut self, cancel: &CancelFlag) -> VResult<Vec<ForeignFile>>;
     fn read_foreign(&mut self, path: &str) -> VResult<ForeignRecord>;
     fn adopt_foreign(
@@ -1011,6 +1053,13 @@ pub trait Vault {
 
     /// A read-only handle for work that runs off the writer thread.
     fn snapshot(&self) -> Box<dyn VaultSnapshot>;
+}
+
+fn ledger_unsupported() -> VaultError {
+    VaultError::new(
+        ErrorCode::Unsupported,
+        "This vault keeps no tamper-evident history.",
+    )
 }
 
 /// Read-only work that runs off the writer thread.

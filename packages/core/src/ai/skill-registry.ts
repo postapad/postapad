@@ -4,7 +4,7 @@
 import { isReservedFileStem } from "../storage/validate";
 import { isAiId } from "./config";
 import { chainProblems, type ChainProblem } from "./skill-chain";
-import { parseSkillFile, serializeSkillFile } from "./skill-file";
+import { parseSkillFile, serializeSkillFile, SKILL_LIMITS } from "./skill-file";
 import type { AiSkillDef } from "./types";
 
 /** One stored skill file. */
@@ -23,13 +23,29 @@ export interface SkillStore {
   trash(id: string): Promise<void>;
 }
 
-export type SkillSource = "builtin" | "override" | "user";
+export type SkillSource = "builtin" | "override" | "user" | "plugin";
+
+/** Largest skill file text a plugin may contribute, in UTF-16 code units (the file's prompt has its own, lower limit). */
+export const PLUGIN_SKILL_MAX_CHARS = 64 * 1024;
+
+/** A skill file a plugin contributes. The text is data: it is parsed like any skill file and never run as code. */
+export interface PluginSkillFile {
+  pluginId: string;
+  pluginName: string;
+  /** The id the plugin gave the contribution in its manifest. */
+  localId: string;
+  /** The title from the manifest, in the UI language. */
+  title: string;
+  text: string;
+}
 
 export interface SkillEntry {
   skill: AiSkillDef;
   source: SkillSource;
   /** The built-in this entry overrides (or is); null for a user skill. */
   builtin: AiSkillDef | null;
+  /** Set for a plugin skill: read-only, listed under the plugin's name. */
+  plugin?: { id: string; name: string };
 }
 
 /** Editable fields, for per-field reset. */
@@ -52,6 +68,10 @@ export interface SkillRegistry {
   /** Sets one field back to the built-in value (saves, or resets when nothing differs any more). */
   resetField(id: string, field: SkillField): Promise<void>;
   onChange(fn: () => void): () => void;
+  /** Replaces the skills plugins contribute (pass an empty list when a plugin is disabled or removed). */
+  setPluginSkills(files: readonly PluginSkillFile[]): void;
+  /** Saves a copy of a plugin skill as a user skill under a free id (never overwrites); resolves to the new id. */
+  copyPluginSkill(id: string): Promise<string>;
 }
 
 export const sameSkill = (a: AiSkillDef, b: AiSkillDef): boolean =>
@@ -87,6 +107,22 @@ export function newSkillId(name: string, taken: ReadonlySet<string>): string {
   return id;
 }
 
+function hash32(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
+/** The registry id of a plugin skill: `p-<plugin>-<local id>` made of `[a-z0-9-]`, at most 40 characters. */
+export function pluginSkillId(pluginId: string, localId: string): string {
+  const slug = `p-${pluginId}-${localId}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-+$/g, "");
+  if (slug.length <= 40) return slug;
+  return `${slug.slice(0, 31).replace(/-+$/g, "")}-${hash32(`${pluginId}:${localId}`).slice(0, 8)}`;
+}
+
 export function createSkillRegistry(
   builtinTexts: readonly string[],
   store: SkillStore,
@@ -101,6 +137,8 @@ export function createSkillRegistry(
     source: "builtin",
     builtin: skill,
   }));
+  let userEntries: SkillEntry[] = entries;
+  let pluginFiles: readonly PluginSkillFile[] = [];
   let invalid: string[] = [];
   let problems = new Map<string, ChainProblem>();
   const listeners = new Set<() => void>();
@@ -131,13 +169,43 @@ export function createSkillRegistry(
       merged.set(f.id, { skill: r.skill, source: builtin ? "override" : "user", builtin });
     }
     const builtinOrder = [...builtins.keys()];
-    entries = [...merged.values()].sort((a, b) => {
+    userEntries = [...merged.values()].sort((a, b) => {
       const ia = builtinOrder.indexOf(a.skill.id);
       const ib = builtinOrder.indexOf(b.skill.id);
       if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
       return a.skill.id < b.skill.id ? -1 : 1;
     });
     invalid = bad;
+    recompose();
+  };
+
+  /** Plugin skills follow the built-in and user ones; a plugin never replaces a skill with the same id. */
+  const recompose = (): void => {
+    const taken = new Set(userEntries.map((e) => e.skill.id));
+    const plugin: SkillEntry[] = [];
+    for (const f of pluginFiles) {
+      if (f.text.length > PLUGIN_SKILL_MAX_CHARS) continue;
+      const r = parseSkillFile(f.text);
+      // A plugin skill is one step on its own: no chain keys, no reading "the answer before". It never searches the
+      // web either (`web` is dropped): the skills window shows no web choice for a read-only skill, so the user could
+      // not see it. A copy in the user's skills can turn web search on.
+      if (!r.ok || r.skill.input === "previous") continue;
+      const skill: AiSkillDef = { ...r.skill, then: [], role: "transform", retry: 0 };
+      delete skill.web;
+      const base = pluginSkillId(f.pluginId, f.localId);
+      let id = base;
+      for (let n = 2; taken.has(id); n++) id = `${base.slice(0, 36)}-${String(n)}`;
+      taken.add(id);
+      const name =
+        f.title.trim() === "" ? r.skill.name : f.title.trim().slice(0, SKILL_LIMITS.name);
+      plugin.push({
+        skill: { ...skill, id, name },
+        source: "plugin",
+        builtin: null,
+        plugin: { id: f.pluginId, name: f.pluginName },
+      });
+    }
+    entries = [...userEntries, ...plugin];
     problems = chainProblems(entries.map((e) => e.skill));
     emit();
   };
@@ -166,6 +234,21 @@ export function createSkillRegistry(
       const e = reg.getSkill(id);
       if (!e?.builtin) return;
       await reg.saveOverride({ ...e.skill, [field]: e.builtin[field] });
+    },
+    setPluginSkills(files) {
+      pluginFiles = files;
+      recompose();
+    },
+    async copyPluginSkill(id) {
+      const e = entries.find((x) => x.skill.id === id && x.source === "plugin");
+      if (!e) throw new Error("not a plugin skill");
+      // Re-read the store first so an id taken by another window is not reused.
+      const stored = await store.list();
+      const taken = new Set([...entries.map((x) => x.skill.id), ...stored.map((f) => f.id)]);
+      const newId = newSkillId(e.skill.name, taken);
+      await store.write(newId, serializeSkillFile({ ...e.skill, id: newId }));
+      await load();
+      return newId;
     },
     onChange(fn) {
       listeners.add(fn);

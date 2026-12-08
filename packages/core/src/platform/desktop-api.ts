@@ -8,7 +8,20 @@ export const DESKTOP_GLOBAL = "postapadDesktop";
 // Optional members older shells lack (the web app feature-detects them): ai.agy.check and ai.agy.confirm.
 // From 8 the shell also opens pane windows (`?view=pane`) and admits one more AI origin, reserved for the opt-in web
 // search server; the web app checks `shellApi >= PANE_WINDOWS_SHELL_API` / `WEB_SEARCH_ORIGIN_SHELL_API` for them.
-export const SHELL_API = 8;
+// From 9 the shell also lets the app's page open relay WebSocket connections (wss:, loopback ws:) and use the camera
+// (video only); the web app checks `shellApi >= RELAY_SHELL_API` / `CAMERA_SHELL_API` and hides sharing and QR
+// scanning on an older shell.
+// From 10 the shell has the `remoteAccess` group (the embedded server, off by default); the web app checks
+// `shellApi >= REMOTE_ACCESS_SHELL_API` and the group's presence, and hides the Remote access page without them.
+export const SHELL_API = 10;
+/** First SHELL_API whose shell has the `remoteAccess` group (the desktop's embedded server). */
+export const REMOTE_ACCESS_SHELL_API = 10;
+/** First SHELL_API whose shell lets the page connect to a sharing relay (CSP header and network filter admit wss:). */
+export const RELAY_SHELL_API = 9;
+/** First SHELL_API whose save dialog knows the `age` kind (encrypted share bundles, `.zip.age`). */
+export const AGE_SAVE_SHELL_API = 9;
+/** First SHELL_API whose shell grants the page the camera (video only) for scanning a pairing QR code. */
+export const CAMERA_SHELL_API = 9;
 /** First SHELL_API whose shell opens pane windows (`?view=pane`, the group view in its own window). */
 export const PANE_WINDOWS_SHELL_API = 8;
 /** First SHELL_API whose shell admits the web search server's origin on top of one origin per AI provider. */
@@ -19,6 +32,9 @@ export const WEB_SEARCH_ORIGIN_SHELL_API = 8;
  * shell, so raising SHELL_API alone must never lock one out).
  */
 export const MIN_SHELL = 4;
+// Plugin support (the optional `plugins` group: the main window's network grants for plugins, and plugin packages
+// downloaded from a URL) is detected by the group's presence, not by a SHELL_API number, so it combines with any other
+// shell change that raises SHELL_API.
 
 export type DesktopOs = "windows" | "macos" | "linux";
 
@@ -86,7 +102,7 @@ export type UpdateState =
   | { readonly state: "ready"; readonly version: string }
   | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
 
-export type SaveKind = "zip" | "md" | "pdf" | "json" | "tex";
+export type SaveKind = "zip" | "md" | "pdf" | "json" | "tex" | "age";
 /** Why a web-layer check or download failed. */
 export type WebLayerError =
   | "offline"
@@ -315,6 +331,199 @@ export type DesktopGitReply<T> =
 export type DesktopSyncStateOp =
   "load" | "save" | "loadBaseIndex" | "saveBaseIndex" | "getBlobIds" | "putBlobIds" | "clear";
 
+/** Why `plugins.downloadFromUrl` returned no package. */
+export type DesktopPluginDownloadError =
+  /** The user said no in main's question, or the window closed meanwhile. */
+  | "cancelled"
+  /** Not an https URL main may fetch (no user name or password, at most 2048 characters). */
+  | "invalid-url"
+  /** Larger than the package size cap. */
+  | "too-large"
+  /** The server answered with something other than 200 (also: too many or insecure redirects). */
+  | "http"
+  | "network"
+  | "timeout"
+  /** This window has a download running already. */
+  | "busy";
+
+/** A plugin package main downloaded: the raw bytes (the page verifies them as it does a picked file) and a file name. */
+export type DesktopPluginDownload =
+  | { readonly ok: true; readonly bytes: Uint8Array; readonly name: string }
+  | { readonly ok: false; readonly error: DesktopPluginDownloadError };
+
+/**
+ * The `plugins` group (optional: older shells lack it, and the web app feature-detects it). Plugin frames never reach
+ * it: the preload is attached to the top frame only, and main accepts these calls from the main window's page only.
+ */
+export interface DesktopPlugins {
+  /**
+   * Once per page load, at startup: the network origins granted to enabled plugins (the same list the page's connect
+   * lock admits). Main's request filter lets this page's own fetches reach exactly these origins until it loads again,
+   * and refuses a second declaration. Rejects `not-main-window` in any other window.
+   */
+  declareNet(origins: readonly string[]): Promise<void>;
+  /**
+   * Main asks the user (an OS dialog naming the address), then downloads the package over https without cookies,
+   * with a size cap and a time limit. The bytes are not trusted: the page checks them like a file the user picked.
+   */
+  downloadFromUrl(url: string): Promise<DesktopPluginDownload>;
+}
+
+/**
+ * Where the desktop's embedded server listens. `loopback` (the default) is this computer only (also the target of
+ * `tailscale serve`); `lan` is every network interface; `tailscale` is this computer's Tailscale address. Both others
+ * need a confirmation in main, and devices reach them only with HTTPS in front.
+ */
+export type RemoteBind = "loopback" | "lan" | "tailscale";
+export const REMOTE_BINDS: readonly RemoteBind[] = ["loopback", "lan", "tailscale"];
+/** The port when the user has not chosen one. Configuration, not an address: the host is the bind choice. */
+export const DEFAULT_REMOTE_PORT = 8787;
+/** Ports the user may choose (no privileged ports). */
+export const REMOTE_PORT_MIN = 1024;
+export const REMOTE_PORT_MAX = 65535;
+
+export interface RemoteAccessConfig {
+  readonly bind: RemoteBind;
+  readonly port: number;
+}
+
+/** A well-formed config: a known bind and a whole port in range, nothing else. */
+export function isRemoteAccessConfig(v: unknown): v is RemoteAccessConfig {
+  if (v === null || typeof v !== "object") return false;
+  const o = v as Record<string, unknown>;
+  return (
+    Object.keys(o).every((k) => k === "bind" || k === "port") &&
+    (REMOTE_BINDS as readonly unknown[]).includes(o.bind) &&
+    Number.isSafeInteger(o.port) &&
+    (o.port as number) >= REMOTE_PORT_MIN &&
+    (o.port as number) <= REMOTE_PORT_MAX
+  );
+}
+
+/** Why remote access is not running as asked. */
+export type RemoteAccessError =
+  /** This build's storage engine has no server. */
+  | "unsupported"
+  /** No vault is open. */
+  | "no-vault"
+  /** The port is taken by another program. */
+  | "port-in-use"
+  /** The `tailscale` bind was chosen but this computer has no Tailscale address. */
+  | "no-tailscale"
+  /** The user said no to main's question about listening beyond this computer. */
+  | "declined"
+  | "failed";
+
+/** The embedded server of the open vault, as main reports it. */
+export interface RemoteAccessState {
+  /** The storage engine can serve (built with the server). */
+  readonly available: boolean;
+  /** The user turned it on for this vault (main starts it again when the vault opens). */
+  readonly enabled: boolean;
+  readonly running: boolean;
+  /** The last chosen (or default) bind and port. */
+  readonly config: RemoteAccessConfig;
+  /** Where it listens (`host:port`) while running. */
+  readonly address: string | null;
+  /** The server key's fingerprint, which devices compare when they join. */
+  readonly fingerprint: string | null;
+  readonly error: RemoteAccessError | null;
+}
+
+/** The owner methods of the embedded vault (docs/SERVER.md section 5.4), run by main for the desktop user. */
+export type RemoteAdminMethod =
+  | "invites.create"
+  | "invites.list"
+  | "invites.revoke"
+  | "members.list"
+  | "members.setRole"
+  | "members.remove";
+export const REMOTE_ADMIN_METHODS: readonly RemoteAdminMethod[] = [
+  "invites.create",
+  "invites.list",
+  "invites.revoke",
+  "members.list",
+  "members.setRole",
+  "members.remove",
+];
+
+/** A result, or the server's error code (`denied`, `not-found`, `unavailable`, `bad-params`, ...). */
+export type RemoteAdminReply =
+  { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly code: string };
+
+/** The channels of a relayed device's session with the embedded server. */
+export const REMOTE_PEER_CHANNELS = ["rpc", "sync", "awareness", "policy"] as const;
+export type RemotePeerChannel = (typeof REMOTE_PEER_CHANNELS)[number];
+
+/**
+ * A relayed device's session with the embedded server (the page authenticated the device's Noise key against the
+ * pairing record and carries its session messages; the server applies the device's membership and role).
+ * `data` is base64 of one session message.
+ */
+export type RemotePeerCall =
+  | { readonly op: "open"; readonly peer: string }
+  | {
+      readonly op: "send";
+      readonly session: number;
+      readonly channel: RemotePeerChannel;
+      readonly data: string;
+    }
+  | { readonly op: "poll"; readonly session: number; readonly waitMs?: number }
+  | { readonly op: "close"; readonly session: number };
+
+/** The shape main checks a peer call against before the engine sees it; null when it is not one. */
+export function checkRemotePeerCall(v: unknown): RemotePeerCall | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const keys = Object.keys(o).sort().join(",");
+  const session = o.session;
+  const okSession = typeof session === "number" && Number.isSafeInteger(session) && session > 0;
+  switch (o.op) {
+    case "open":
+      return keys === "op,peer" && typeof o.peer === "string" && /^[0-9a-f]{64}$/.test(o.peer)
+        ? { op: "open", peer: o.peer }
+        : null;
+    case "send":
+      return keys === "channel,data,op,session" &&
+        okSession &&
+        (REMOTE_PEER_CHANNELS as readonly unknown[]).includes(o.channel) &&
+        typeof o.data === "string" &&
+        o.data.length <= 1_500_000
+        ? { op: "send", session, channel: o.channel as RemotePeerChannel, data: o.data }
+        : null;
+    case "poll": {
+      const w = o.waitMs;
+      const wOk = w === undefined || (typeof w === "number" && Number.isInteger(w) && w >= 0);
+      return (keys === "op,session" || keys === "op,session,waitMs") && okSession && wOk
+        ? { op: "poll", session, ...(w === undefined ? {} : { waitMs: Math.min(w, 2000) }) }
+        : null;
+    }
+    case "close":
+      return keys === "op,session" && okSession ? { op: "close", session } : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The `remoteAccess` group (shells from SHELL_API 10; the web app feature-detects it). Main window only. The server
+ * runs in the storage engine; nothing listens until `start`, and main asks the user (an OS dialog) before it listens
+ * beyond this computer.
+ */
+export interface DesktopRemoteAccess {
+  state(): Promise<RemoteAccessState>;
+  start(config: RemoteAccessConfig): Promise<RemoteAccessState>;
+  /** Stops listening after the live edits are written; the vault keeps its data, members and keys. */
+  stop(): Promise<RemoteAccessState>;
+  admin(
+    method: RemoteAdminMethod,
+    params: Readonly<Record<string, unknown>>,
+  ): Promise<RemoteAdminReply>;
+  /** Relayed devices (optional: only shells that carry them have it). Fails with `unavailable` while off. */
+  peer?(call: RemotePeerCall): Promise<RemoteAdminReply>;
+  onState(cb: (state: RemoteAccessState) => void): Unsubscribe;
+}
+
 export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly shellApi: number;
   readonly os: DesktopOs;
@@ -425,6 +634,10 @@ export interface PostapadDesktop<Frame = unknown, Hello = unknown> {
   readonly webLayer?: DesktopWebLayer;
   /** Main's messages as in-app modals. Optional: older shells lack it. */
   readonly dialogs?: DesktopDialogs;
+  /** Plugin support. Optional: older shells lack it; detected by presence, not by `shellApi`. */
+  readonly plugins?: DesktopPlugins;
+  /** The embedded server (remote access). Optional: shells before SHELL_API 10 lack it. */
+  readonly remoteAccess?: DesktopRemoteAccess;
 }
 
 /** Fixed channel names; preload and main both import this table. */
@@ -492,6 +705,14 @@ export const CHANNELS = {
   /** The page listens for `dialogAsk`: main shows its messages there from now on. */
   dialogReady: "pp:dialog:ready",
   dialogAnswer: "pp:dialog:answer",
+  pluginsDeclareNet: "pp:plugins:declare-net",
+  pluginsDownload: "pp:plugins:download",
+  remoteState: "pp:remote:state",
+  remoteStart: "pp:remote:start",
+  remoteStop: "pp:remote:stop",
+  remoteAdmin: "pp:remote:admin",
+  remotePeer: "pp:remote:peer",
+  remoteChanged: "pp:remote:changed",
 } as const;
 
 export type DesktopChannel = (typeof CHANNELS)[keyof typeof CHANNELS];
@@ -565,4 +786,12 @@ export const CHANNEL_KINDS: {
   dialogAsk: "push",
   dialogReady: "send",
   dialogAnswer: "send",
+  pluginsDeclareNet: "invoke",
+  pluginsDownload: "invoke",
+  remoteState: "invoke",
+  remoteStart: "invoke",
+  remoteStop: "invoke",
+  remoteAdmin: "invoke",
+  remotePeer: "invoke",
+  remoteChanged: "push",
 };

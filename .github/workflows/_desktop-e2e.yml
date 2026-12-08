@@ -43,7 +43,7 @@ jobs:
       - run: npm ci
       - name: Build the sidecar
         run: |
-          cargo build --release --locked -p postapad-cli
+          cargo build --release --locked -p postapad-cli --features server
           test -x "$POSTAPAD_BIN"
       # The end-to-end build has the test hook compiled in (inert unless a test switches it on).
       - run: npm run build -w @postapad/web

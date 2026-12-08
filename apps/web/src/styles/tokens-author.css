@@ -1,0 +1,224 @@
+/* Author colours: one per participant of a live note, also used for revision authors in the history dialog.
+   Imported right after tokens-note.css in main.tsx. Eight slots, picked by hash of the device id (see
+   apps/web/src/editor/collab/authors.ts, AUTHOR_COUNT must equal the number of slots here). Three roles per slot:
+     --author-<n>       the colour itself: caret, selection edge, participant dot, history chip outline
+                        (>= 3:1 against every surface, WCAG 1.4.11)
+     --author-<n>-fg    text on a fill of that colour, e.g. the name flag at a remote caret (>= 4.5:1)
+     --author-<n>-soft  translucent tint of the colour for a remote selection; --text on it, over any surface, is >= 4.5:1
+   Use them as var(--author-3) etc.; never hard-code an author colour. Colour alone never identifies a person:
+   a name is always shown next to it.
+   Cascade mirrors tokens-note.css: light -> high-contrast light -> dark (explicit) -> dark (prefers-color-scheme)
+   -> high-contrast dark (both forms). The two dark blocks and the two high-contrast dark blocks MUST stay identical.
+   scripts/check-contrast.mjs checks every slot in every theme, accent and style, and fails if a token is missing. */
+
+:root {
+  /* Light */
+  --author-1: #1d4ed8;
+  --author-1-fg: #fff;
+  --author-1-soft: color-mix(in srgb, var(--author-1) 22%, transparent);
+  --author-2: #c2410c;
+  --author-2-fg: #fff;
+  --author-2-soft: color-mix(in srgb, var(--author-2) 22%, transparent);
+  --author-3: #15803d;
+  --author-3-fg: #fff;
+  --author-3-soft: color-mix(in srgb, var(--author-3) 22%, transparent);
+  --author-4: #7e22ce;
+  --author-4-fg: #fff;
+  --author-4-soft: color-mix(in srgb, var(--author-4) 22%, transparent);
+  --author-5: #a16207;
+  --author-5-fg: #fff;
+  --author-5-soft: color-mix(in srgb, var(--author-5) 22%, transparent);
+  --author-6: #be185d;
+  --author-6-fg: #fff;
+  --author-6-soft: color-mix(in srgb, var(--author-6) 22%, transparent);
+  --author-7: #0e7490;
+  --author-7-fg: #fff;
+  --author-7-soft: color-mix(in srgb, var(--author-7) 22%, transparent);
+  --author-8: #475569;
+  --author-8-fg: #fff;
+  --author-8-soft: color-mix(in srgb, var(--author-8) 22%, transparent);
+}
+
+:root[data-contrast="high"] {
+  /* High contrast, light */
+  --author-1: #0b2fa0;
+  --author-1-fg: #fff;
+  --author-1-soft: color-mix(in srgb, var(--author-1) 24%, transparent);
+  --author-2: #8f2a00;
+  --author-2-fg: #fff;
+  --author-2-soft: color-mix(in srgb, var(--author-2) 24%, transparent);
+  --author-3: #0b5a26;
+  --author-3-fg: #fff;
+  --author-3-soft: color-mix(in srgb, var(--author-3) 24%, transparent);
+  --author-4: #5b13a0;
+  --author-4-fg: #fff;
+  --author-4-soft: color-mix(in srgb, var(--author-4) 24%, transparent);
+  --author-5: #6e4400;
+  --author-5-fg: #fff;
+  --author-5-soft: color-mix(in srgb, var(--author-5) 24%, transparent);
+  --author-6: #8f0f48;
+  --author-6-fg: #fff;
+  --author-6-soft: color-mix(in srgb, var(--author-6) 24%, transparent);
+  --author-7: #0a5566;
+  --author-7-fg: #fff;
+  --author-7-soft: color-mix(in srgb, var(--author-7) 24%, transparent);
+  --author-8: #333b47;
+  --author-8-fg: #fff;
+  --author-8-soft: color-mix(in srgb, var(--author-8) 24%, transparent);
+}
+
+:root[data-theme="dark"] {
+  /* Dark (explicit) */
+  --author-1: #7aa7ff;
+  --author-1-fg: #0b0d10;
+  --author-1-soft: color-mix(in srgb, var(--author-1) 30%, transparent);
+  --author-2: #ff9a62;
+  --author-2-fg: #0b0d10;
+  --author-2-soft: color-mix(in srgb, var(--author-2) 30%, transparent);
+  --author-3: #4ade80;
+  --author-3-fg: #0b0d10;
+  --author-3-soft: color-mix(in srgb, var(--author-3) 30%, transparent);
+  --author-4: #c490ff;
+  --author-4-fg: #0b0d10;
+  --author-4-soft: color-mix(in srgb, var(--author-4) 30%, transparent);
+  --author-5: #f5c542;
+  --author-5-fg: #0b0d10;
+  --author-5-soft: color-mix(in srgb, var(--author-5) 30%, transparent);
+  --author-6: #ff7eb6;
+  --author-6-fg: #0b0d10;
+  --author-6-soft: color-mix(in srgb, var(--author-6) 30%, transparent);
+  --author-7: #3dd9d6;
+  --author-7-fg: #0b0d10;
+  --author-7-soft: color-mix(in srgb, var(--author-7) 30%, transparent);
+  --author-8: #b4bccb;
+  --author-8-fg: #0b0d10;
+  --author-8-soft: color-mix(in srgb, var(--author-8) 30%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --author-1: #7aa7ff;
+    --author-1-fg: #0b0d10;
+    --author-1-soft: color-mix(in srgb, var(--author-1) 30%, transparent);
+    --author-2: #ff9a62;
+    --author-2-fg: #0b0d10;
+    --author-2-soft: color-mix(in srgb, var(--author-2) 30%, transparent);
+    --author-3: #4ade80;
+    --author-3-fg: #0b0d10;
+    --author-3-soft: color-mix(in srgb, var(--author-3) 30%, transparent);
+    --author-4: #c490ff;
+    --author-4-fg: #0b0d10;
+    --author-4-soft: color-mix(in srgb, var(--author-4) 30%, transparent);
+    --author-5: #f5c542;
+    --author-5-fg: #0b0d10;
+    --author-5-soft: color-mix(in srgb, var(--author-5) 30%, transparent);
+    --author-6: #ff7eb6;
+    --author-6-fg: #0b0d10;
+    --author-6-soft: color-mix(in srgb, var(--author-6) 30%, transparent);
+    --author-7: #3dd9d6;
+    --author-7-fg: #0b0d10;
+    --author-7-soft: color-mix(in srgb, var(--author-7) 30%, transparent);
+    --author-8: #b4bccb;
+    --author-8-fg: #0b0d10;
+    --author-8-soft: color-mix(in srgb, var(--author-8) 30%, transparent);
+  }
+}
+
+:root[data-theme="dark"][data-contrast="high"] {
+  /* High contrast, dark */
+  --author-1: #9dbdff;
+  --author-1-fg: #000;
+  --author-1-soft: color-mix(in srgb, var(--author-1) 30%, transparent);
+  --author-2: #ffb085;
+  --author-2-fg: #000;
+  --author-2-soft: color-mix(in srgb, var(--author-2) 30%, transparent);
+  --author-3: #6ff0a0;
+  --author-3-fg: #000;
+  --author-3-soft: color-mix(in srgb, var(--author-3) 30%, transparent);
+  --author-4: #d8b5ff;
+  --author-4-fg: #000;
+  --author-4-soft: color-mix(in srgb, var(--author-4) 30%, transparent);
+  --author-5: #ffd75e;
+  --author-5-fg: #000;
+  --author-5-soft: color-mix(in srgb, var(--author-5) 30%, transparent);
+  --author-6: #ffa0cc;
+  --author-6-fg: #000;
+  --author-6-soft: color-mix(in srgb, var(--author-6) 30%, transparent);
+  --author-7: #69efe9;
+  --author-7-fg: #000;
+  --author-7-soft: color-mix(in srgb, var(--author-7) 30%, transparent);
+  --author-8: #d3d9e3;
+  --author-8-fg: #000;
+  --author-8-soft: color-mix(in srgb, var(--author-8) 30%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-contrast="high"] {
+    --author-1: #9dbdff;
+    --author-1-fg: #000;
+    --author-1-soft: color-mix(in srgb, var(--author-1) 30%, transparent);
+    --author-2: #ffb085;
+    --author-2-fg: #000;
+    --author-2-soft: color-mix(in srgb, var(--author-2) 30%, transparent);
+    --author-3: #6ff0a0;
+    --author-3-fg: #000;
+    --author-3-soft: color-mix(in srgb, var(--author-3) 30%, transparent);
+    --author-4: #d8b5ff;
+    --author-4-fg: #000;
+    --author-4-soft: color-mix(in srgb, var(--author-4) 30%, transparent);
+    --author-5: #ffd75e;
+    --author-5-fg: #000;
+    --author-5-soft: color-mix(in srgb, var(--author-5) 30%, transparent);
+    --author-6: #ffa0cc;
+    --author-6-fg: #000;
+    --author-6-soft: color-mix(in srgb, var(--author-6) 30%, transparent);
+    --author-7: #69efe9;
+    --author-7-fg: #000;
+    --author-7-soft: color-mix(in srgb, var(--author-7) 30%, transparent);
+    --author-8: #d3d9e3;
+    --author-8-fg: #000;
+    --author-8-soft: color-mix(in srgb, var(--author-8) 30%, transparent);
+  }
+}
+
+/* Slot classes: put one on an element and use var(--a) / var(--a-fg) / var(--a-soft) inside it. */
+.author-1 {
+  --a: var(--author-1);
+  --a-fg: var(--author-1-fg);
+  --a-soft: var(--author-1-soft);
+}
+.author-2 {
+  --a: var(--author-2);
+  --a-fg: var(--author-2-fg);
+  --a-soft: var(--author-2-soft);
+}
+.author-3 {
+  --a: var(--author-3);
+  --a-fg: var(--author-3-fg);
+  --a-soft: var(--author-3-soft);
+}
+.author-4 {
+  --a: var(--author-4);
+  --a-fg: var(--author-4-fg);
+  --a-soft: var(--author-4-soft);
+}
+.author-5 {
+  --a: var(--author-5);
+  --a-fg: var(--author-5-fg);
+  --a-soft: var(--author-5-soft);
+}
+.author-6 {
+  --a: var(--author-6);
+  --a-fg: var(--author-6-fg);
+  --a-soft: var(--author-6-soft);
+}
+.author-7 {
+  --a: var(--author-7);
+  --a-fg: var(--author-7-fg);
+  --a-soft: var(--author-7-soft);
+}
+.author-8 {
+  --a: var(--author-8);
+  --a-fg: var(--author-8-fg);
+  --a-soft: var(--author-8-soft);
+}

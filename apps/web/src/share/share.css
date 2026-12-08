@@ -1,0 +1,44 @@
+.share-fieldset {
+  margin: var(--space-2) 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.share-fieldset legend {
+  padding: 0 4px;
+  color: var(--text-muted);
+}
+.share-radio {
+  display: block;
+  margin: 2px 0;
+}
+.share-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3, 12px);
+  margin: var(--space-2) 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.share-pass-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-1) 0;
+}
+.share-pass-field {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, monospace);
+}
+.share-pass-count {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.share-note {
+  margin: var(--space-1) 0;
+  color: var(--text-muted);
+}
+.share-saved {
+  margin: var(--space-2) 0 0;
+}

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "plugins": [
+    {
+      "id": "cat",
+      "version": "0.1.0",
+      "sha256": "ccf4621e147d12a4663f80565c5a2d9904625a31196af60462f130fdad59da52",
+      "source": "cat-0.1.0.postapad-plugin"
+    },
+    {
+      "id": "kanban",
+      "version": "1.0.0",
+      "sha256": "ecddb37c687f5167e5c6a0382ca4f69d396b82883bfeb1adabadc0adfc568409",
+      "source": "kanban-1.0.0.postapad-plugin"
+    },
+    {
+      "id": "gantt",
+      "version": "0.1.0",
+      "sha256": "661f87c005e06fa68c174e3ed7de48123f22e4ed36be4fa37bf0074eb3f1083e",
+      "source": "gantt-0.1.0.postapad-plugin"
+    },
+    {
+      "id": "stickies",
+      "version": "0.1.0",
+      "sha256": "c7edde7089f20ce62d3e4c9ef0c5e49c23b49c24d6dae64b6b67abb1ac577adb",
+      "source": "stickies-0.1.0.postapad-plugin"
+    }
+  ]
+}

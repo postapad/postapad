@@ -66,6 +66,7 @@ export function registerBoardCommands(): void {
     id: "board.group",
     title: () => t("cmd.board.group", "Group selected stickers"),
     shortcut: GROUP_SHORTCUT,
+    noForward: true, // a plugin frame may not trigger this shortcut
     enabled: () => isBoardVisible() && visibleSelection().size >= 2,
     run: () => groupSelection(visibleSelection()),
   });
@@ -73,6 +74,7 @@ export function registerBoardCommands(): void {
     id: "board.ungroup",
     title: () => t("cmd.board.ungroup", "Ungroup selected stickers"),
     shortcut: UNGROUP_SHORTCUT,
+    noForward: true, // a plugin frame may not trigger this shortcut
     enabled: () => isBoardVisible() && visibleSelection().size > 0,
     run: ungroupSelection,
   });

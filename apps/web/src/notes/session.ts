@@ -24,6 +24,7 @@ import { setBackendHooks } from "./backend";
 import { getPlatform } from "../platform";
 import { recoverNotes, type RecoveryResult } from "./recovery";
 import { names } from "../profiles/active";
+import { remoteBlocksWrites, subscribeRemoteStatus } from "../collab/remote-status";
 
 export const VAULT_LOCK = names().vaultLock;
 
@@ -221,7 +222,9 @@ function installHooks(): void {
       set({ needsReload: true });
     },
   });
-  setWriteCheck(isVaultWritable);
+  // A remote vault is also closed to writes while it is read-only for this device or the server cannot be reached.
+  setWriteCheck(() => isVaultWritable() && !remoteBlocksWrites());
+  subscribeRemoteStatus(refreshAccess);
 }
 
 /** Startup: lock, open storage, recover leftovers (lock holder only). */

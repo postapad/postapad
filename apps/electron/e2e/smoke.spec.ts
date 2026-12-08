@@ -55,11 +55,42 @@ test("shows the web app on app://postapad with the CSP header", async () => {
   expect(res.status).toBe(200);
   expect(res.csp).toContain("default-src 'self'");
   expect(res.csp).toContain("frame-ancestors 'none'");
+  // The header keeps the meta tag's connect-src: the page holds the sharing relay connection (wss:, loopback ws:) and
+  // makes the plugins' brokered requests (https:, loopback http). The connect lock and main's request filter narrow it.
+  expect(res.csp).toContain(
+    "connect-src 'self' https: http://localhost:* http://127.0.0.1:* wss: ws://localhost:* ws://127.0.0.1:*;",
+  );
+  // With no relay enabled and no plugin granted an origin, the page's own lock admits nothing outside the app.
+  const lock = await page.evaluate(() =>
+    document.querySelector('meta[data-postapad="connect-lock"]')?.getAttribute("content"),
+  );
+  expect(lock).toBe("connect-src 'self'");
   expect(res.nosniff).toBe("nosniff");
   const sw = await page.evaluate(async () => (await fetch("/sw.js")).status);
   expect(sw).toBe(404);
   const bad = await page.evaluate(async () => (await fetch("/a%5cb")).status);
   expect(bad).toBe(400);
+});
+
+test("camera permission is video only: audio is refused, video is not", async () => {
+  const outcome = (constraints: { audio?: boolean; video?: boolean }) =>
+    page.evaluate(async (c) => {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia(c);
+        for (const t of s.getTracks()) t.stop();
+        return "granted";
+      } catch (e) {
+        return (e as DOMException).name;
+      }
+    }, constraints);
+  // Refused outright for audio (permission denied); with video the permission passes, so the result is a granted
+  // stream or, on a machine without a camera, NotFoundError - never NotAllowedError.
+  const audio = await outcome({ audio: true });
+  const both = await outcome({ audio: true, video: true });
+  const video = await outcome({ video: true });
+  expect(audio).toBe("NotAllowedError");
+  expect(both).toBe("NotAllowedError");
+  expect(["granted", "NotFoundError"]).toContain(video);
 });
 
 test("page has no Node and a frozen, narrow desktop API", async () => {
@@ -81,6 +112,10 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       webLayerKeys: Object.keys(d.webLayer as Record<string, unknown>).sort(),
       dialogsFrozen: Object.isFrozen(d.dialogs),
       dialogsKeys: Object.keys(d.dialogs as Record<string, unknown>).sort(),
+      pluginsFrozen: Object.isFrozen(d.plugins),
+      pluginsKeys: Object.keys(d.plugins as Record<string, unknown>).sort(),
+      remoteFrozen: Object.isFrozen(d.remoteAccess),
+      remoteKeys: Object.keys(d.remoteAccess as Record<string, unknown>).sort(),
       shellApi: d.shellApi,
     };
   });
@@ -98,6 +133,8 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
       "info",
       "openExternal",
       "os",
+      "plugins",
+      "remoteAccess",
       "saveFile",
       "shellApi",
       "update",
@@ -107,6 +144,12 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
     ].sort(),
   );
   // Members of the nested window object, as documented in docs/DESKTOP.md section 6.
+  // Plugins: a network declaration and a confirmed download; nothing that runs or installs code (section 17).
+  expect(r.pluginsFrozen).toBe(true);
+  expect(r.pluginsKeys).toEqual(["declareNet", "downloadFromUrl"]);
+  // Remote access: the embedded server's switch and the owner methods; no address or path crosses.
+  expect(r.remoteFrozen).toBe(true);
+  expect(r.remoteKeys).toEqual(["admin", "onState", "peer", "start", "state", "stop"]);
   expect(r.windowFrozen).toBe(true);
   expect(r.windowKeys).toEqual(["focus", "isAlwaysOnTop", "setAlwaysOnTop", "setTitleBarColor"]);
   expect(r.vaultKeys).toEqual(
@@ -142,8 +185,8 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   );
   expect(r.dialogsFrozen).toBe(true);
   expect(r.dialogsKeys).toEqual(["answer", "onAsk"]);
-  // SHELL_API = 8 in packages/core, as documented in docs/DESKTOP.md section 6.
-  expect(r.shellApi).toBe(8);
+  // SHELL_API = 10 in packages/core, as documented in docs/DESKTOP.md section 6.
+  expect(r.shellApi).toBe(10);
 });
 
 test("navigation away from the app is blocked", async () => {

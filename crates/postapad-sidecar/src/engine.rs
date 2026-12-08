@@ -185,7 +185,8 @@ impl Engine for NullEngine {
             capabilities: json!({"kind": "none", "persistent": false, "folders": false, "fileNames": false,
                 "blobs": false, "externalChanges": false, "vaultFiles": false, "revisions": false,
                 "textSearch": false, "foreignFiles": false, "revisionAuthors": false,
-                "revisionBeforeAi": false}),
+                "revisionBeforeAi": false, "ledger": false,
+                "ledgerRead": false}),
             limits: Limits::default(),
             status: (VaultState::ReadOnly, WatcherState::Off),
         }

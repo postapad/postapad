@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "concurrent-line-break-split-accepted",
+  "description": "One guest completes a lone CR to CRLF while another types after the CR: neither names both halves of a line break, so both are accepted and every replica converges.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "replica",
+      "replica": "b",
+      "clientId": 3
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "b"
+    },
+    {
+      "op": "insert",
+      "replica": "a",
+      "index": 2,
+      "text": "\n"
+    },
+    {
+      "op": "insert",
+      "replica": "b",
+      "index": 2,
+      "text": "x"
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub"
+    },
+    {
+      "op": "sync",
+      "from": "b",
+      "to": "hub"
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "b"
+    },
+    {
+      "op": "expectConverged"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "oneOf": [
+        "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nx",
+        "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\rx\n"
+      ]
+    }
+  ]
+}

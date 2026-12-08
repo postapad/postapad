@@ -4,7 +4,9 @@
 // (Vitest, Mocha, node:test, ...), and `runStorageConformance` runs them directly.
 // Pure TypeScript: no DOM, Node or Electron APIs; no test framework import.
 
-import { ulid } from "../format/ulid";
+import { isUlid, ulid } from "../format/ulid";
+import { contentHash, parseLedgerLine } from "../ledger/format";
+import { verifyBackendLedger } from "../ledger/writer";
 import { StorageError, isStorageError, type StorageErrorCode } from "./errors";
 import type {
   NoteSummary,
@@ -102,9 +104,18 @@ function same<T>(actual: T, expected: T, what: string): void {
     fail(`${what}: expected ${show(expected)}, got ${show(actual)}`);
 }
 
+/** JSON text with object keys in sorted order: the order a backend happens to build an object in is not part of it. */
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
+      : v,
+  );
+}
+
 function sameJson(actual: unknown, expected: unknown, what: string): void {
-  const a = JSON.stringify(actual);
-  const e = JSON.stringify(expected);
+  const a = canonicalJson(actual);
+  const e = canonicalJson(expected);
   if (a !== e) fail(`${what}: expected ${e}, got ${a}`);
 }
 
@@ -2215,6 +2226,225 @@ test("revisions", "invalid revision authors are rejected before anything is save
     })),
   });
   same(edge.revision.authors?.length, 64, "64 authors at the size limits");
+});
+
+// ---- history ledger (capability `ledger`, docs/LEDGER.md)
+
+/** `kind noteId revId` of every ledger line after `from` (`revId` `-` for genesis and purge). */
+async function ledgerKinds(backend: StorageBackend, from = 0): Promise<string[]> {
+  const { text } = await backend.readLedger!();
+  check(text === "" || text.endsWith("\n"), "the ledger ends with LF");
+  return text
+    .split("\n")
+    .slice(0, -1)
+    .slice(from)
+    .map((line) => {
+      const e = parseLedgerLine(line);
+      if (typeof e === "string") fail(`unreadable ledger line ${show(line)} (${e})`);
+      return `${e.kind} ${e.noteId} ${e.revId ?? "-"}`;
+    });
+}
+
+async function ledgerLength(backend: StorageBackend): Promise<number> {
+  return (await backend.readLedger!()).text.split("\n").length - 1;
+}
+
+/** Verifies the backend's ledger against its revisions and notes; it must be intact with no problems. */
+async function verifiedOk(backend: StorageBackend, what: string): Promise<void> {
+  const report = await verifyBackendLedger(backend);
+  check(report !== null, `${what}: a ledger to verify`);
+  if (!report.ok) fail(`${what}: ledger report not ok: ${JSON.stringify(report)}`);
+}
+
+const hasLedger = (backend: StorageBackend): boolean =>
+  backend.capabilities.ledger === true && backend.capabilities.revisions;
+
+test("ledger", "the capability comes with its calls", async ({ backend }) => {
+  if (backend.capabilities.ledger !== true) return;
+  check(backend.capabilities.revisions, "ledger needs revisions");
+  check(typeof backend.ledgerStatus === "function", "ledgerStatus");
+  check(typeof backend.setLedgerEnabled === "function", "setLedgerEnabled");
+  check(typeof backend.readLedger === "function", "readLedger");
+});
+
+test(
+  "ledger",
+  "off by default: no ledger, revision changes append nothing",
+  async ({ backend }) => {
+    if (!hasLedger(backend)) return;
+    sameJson(
+      await backend.ledgerStatus!(),
+      { enabled: false, ledgerId: null, head: null, headAt: null },
+      "status of a new vault",
+    );
+    const { id } = await createNote(backend);
+    await backend.saveRevision(id);
+    await rejects(backend.readLedger!(), "not-found", "readLedger without a ledger");
+    same((await backend.ledgerStatus!()).ledgerId, null, "still no ledger");
+  },
+);
+
+test(
+  "ledger",
+  "turning on writes genesis and backfills existing revisions",
+  async ({ backend }) => {
+    if (!hasLedger(backend)) return;
+    const a = await createNote(backend, "a1\n");
+    const b = await createNote(backend, "b1\n");
+    const a1 = await backend.saveRevision(a.id);
+    const b1 = await backend.saveRevision(b.id);
+    await backend.write(a.id, noteText(a.id, "a2\n"), { expectedRev: a.summary.rev });
+    const a2 = await backend.saveRevision(a.id);
+    const status = await backend.setLedgerEnabled!(true);
+    check(status.enabled, "enabled");
+    check(isUlid(status.ledgerId) && status.ledgerId === status.ledgerId.toUpperCase(), "ULID id");
+    const [first, second] = [a.id, b.id].map((x) => x.toUpperCase()).sort();
+    const revsOf = (note: string): string[] =>
+      note === a.id.toUpperCase() ? [a1.revision.id, a2.revision.id] : [b1.revision.id];
+    sameJson(
+      await ledgerKinds(backend),
+      [
+        `genesis ${status.ledgerId} -`,
+        ...revsOf(first!).map((r) => `backfill ${first} ${r}`),
+        ...revsOf(second!).map((r) => `backfill ${second} ${r}`),
+      ],
+      "genesis, then backfill in note id order, oldest revision first",
+    );
+    same(status.head?.seq, 3, "head seq");
+    sameJson(await backend.setLedgerEnabled!(true), status, "turning on again is a no-op");
+    await verifiedOk(backend, "after backfill");
+  },
+);
+
+test("ledger", "save, restore, retention and purge append their lines", async ({ backend }) => {
+  if (!hasLedger(backend)) return;
+  const { id, summary } = await createNote(backend, "0\n");
+  const note = summary.id;
+  await backend.setLedgerEnabled!(true);
+  const base = await ledgerLength(backend);
+  same(base, 1, "a vault without revisions: only genesis");
+
+  const s0 = await backend.saveRevision(id, { reason: "manual" });
+  same((await backend.saveRevision(id)).created, false, "unchanged");
+  sameJson(await ledgerKinds(backend, base), [`save ${note} ${s0.revision.id}`], "one save");
+
+  let rev = summary.rev;
+  const autos: string[] = [];
+  const pruned: string[] = [];
+  for (let i = 1; i <= 4; i++) {
+    rev = (await backend.write(id, noteText(id, `${i}\n`), { expectedRev: rev })).rev;
+    const r = await backend.saveRevision(id, { retention: CAP3 });
+    autos.push(r.revision.id);
+    pruned.push(...r.pruned.map((p) => p.id));
+  }
+  check(pruned.length > 0, "the cap pruned something");
+  const kinds = await ledgerKinds(backend, base + 1);
+  same(kinds.filter((k) => k.startsWith("save ")).length, 4, "four saves");
+  sameJson(
+    kinds.filter((k) => k.startsWith("prune ")),
+    pruned.map((p) => `prune ${note} ${p}`),
+    "one prune per removed revision",
+  );
+
+  const before = await ledgerLength(backend);
+  const r = await backend.restoreRevision(id, s0.revision.id, { expectedRev: rev });
+  check(r.changed && r.restored !== null && r.before !== null, "restored");
+  // The note's text equalled its newest revision: no before-restore revision, so no line for one.
+  sameJson(
+    await ledgerKinds(backend, before),
+    [`restore ${note} ${r.restored.id}`],
+    "restore of a snapshotted text",
+  );
+  const mid = await ledgerLength(backend);
+  const w = await backend.write(id, noteText(id, "unsaved\n"), { expectedRev: r.summary.rev });
+  const r2 = await backend.restoreRevision(id, autos[3]!, { expectedRev: w.rev });
+  check(r2.before !== null && r2.restored !== null, "restored again");
+  sameJson(
+    await ledgerKinds(backend, mid),
+    [`before-restore ${note} ${r2.before.id}`, `restore ${note} ${r2.restored.id}`],
+    "restore over unsaved text",
+  );
+  await verifiedOk(backend, "after save and restore");
+
+  const t = await backend.trash(id);
+  const end = await ledgerLength(backend);
+  same(end, mid + 2, "trash appends nothing");
+  await backend.purge(id, { expectedRev: t.rev });
+  sameJson(await ledgerKinds(backend, end), [`purge ${note} -`], "purge");
+  await verifiedOk(backend, "after purge");
+});
+
+test("ledger", "every line records the hash of the revision text", async ({ backend }) => {
+  if (!hasLedger(backend)) return;
+  await backend.setLedgerEnabled!(true);
+  for (const sample of SAMPLES.slice(0, 7)) {
+    const id = newId();
+    const text = sample.text(id);
+    await backend.create(text);
+    await backend.saveRevision(id);
+    const { text: ledger } = await backend.readLedger!();
+    const e = parseLedgerLine(ledger.split("\n").at(-2)!);
+    check(typeof e !== "string", `${sample.name}: readable line`);
+    same(e.contentSha256, contentHash(text), `${sample.name}: content hash`);
+  }
+  await verifiedOk(backend, "samples");
+});
+
+test(
+  "ledger",
+  "off stops appending; on again catches up what changed meanwhile",
+  async ({ backend }) => {
+    if (!hasLedger(backend)) return;
+    const a = await createNote(backend, "a\n");
+    const b = await createNote(backend, "b\n");
+    await backend.saveRevision(a.id);
+    const b1 = await backend.saveRevision(b.id);
+    const on = await backend.setLedgerEnabled!(true);
+    const off = await backend.setLedgerEnabled!(false);
+    same(off.enabled, false, "off");
+    same(off.ledgerId, on.ledgerId, "the ledger is kept");
+    sameJson(off.head, on.head, "nothing appended by turning off");
+    await backend.write(a.id, noteText(a.id, "a2\n"), { expectedRev: a.summary.rev });
+    const a2 = await backend.saveRevision(a.id);
+    const t = await backend.trash(b.id);
+    await backend.purge(b.id, { expectedRev: t.rev });
+    sameJson((await backend.ledgerStatus!()).head, on.head, "nothing appended while off");
+    const again = await backend.setLedgerEnabled!(true);
+    same(again.ledgerId, on.ledgerId, "the same ledger continues");
+    const kinds = await ledgerKinds(backend, on.head!.seq + 1);
+    const A = a.summary.id;
+    const B = b.summary.id;
+    const expected = [`backfill ${A} ${a2.revision.id}`];
+    const purgeLine = `purge ${B} -`;
+    sameJson(
+      kinds,
+      A < B ? [...expected, purgeLine] : [purgeLine, ...expected],
+      "backfill of the new revision and purge of the gone note, in note order",
+    );
+    check(!kinds.includes(`backfill ${B} ${b1.revision.id}`), "no duplicate");
+    await verifiedOk(backend, "after catching up");
+  },
+);
+
+test("ledger", "the ledger survives reopening and is shared with a peer", async (ctx) => {
+  const { backend } = ctx;
+  if (!hasLedger(backend)) return;
+  const { id } = await createNote(backend);
+  const on = await backend.setLedgerEnabled!(true);
+  await backend.saveRevision(id);
+  const peer = await ctx.peer();
+  if (peer) {
+    const status = await peer.ledgerStatus!();
+    same(status.enabled, true, "peer sees it on");
+    same(status.ledgerId, on.ledgerId, "peer sees the same ledger");
+    same(status.head?.seq, 1, "peer sees the appended line");
+  }
+  const text = (await backend.readLedger!()).text;
+  const again = await ctx.reopen(backend);
+  if (!again) return;
+  sameText((await again.readLedger!()).text, text, "ledger after reopen");
+  same((await again.ledgerStatus!()).enabled, true, "still on after reopen");
+  await verifiedOk(again, "after reopen");
 });
 
 // ---------------------------------------------------------------------------

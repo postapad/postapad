@@ -11,5 +11,11 @@ export {
   type RequestOptions,
   type VaultStatus,
 } from "./link";
-export { SidecarBackend, type CancellableOptions, type SidecarBackendOptions } from "./backend";
+export {
+  SidecarBackend,
+  type CancellableOptions,
+  type LedgerMemo,
+  type LedgerMemory,
+  type SidecarBackendOptions,
+} from "./backend";
 export { CallGate, isBusy, isWriteMethod, type GateOptions } from "./gate";

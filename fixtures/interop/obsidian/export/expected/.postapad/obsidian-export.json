@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "notes": {
+    "Work/Plan.md": {
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B11",
+      "tags": true,
+      "links": [
+        [
+          "[[Budget|the budget]]",
+          "[[01JFD3Q8ZK7W2N5V9XGMRT4B12|the budget]]"
+        ],
+        [
+          "[[Budget]]",
+          "[[01jfd3q8zk7w2n5v9xgmrt4b12]]"
+        ]
+      ]
+    },
+    "Budget.md": {
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B12",
+      "tags": false,
+      "links": []
+    }
+  }
+}

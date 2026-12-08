@@ -14,7 +14,7 @@
 
 import { optionalGlobal } from "../optional-env";
 import { names } from "../profiles/active";
-import { scopedPrefix } from "./mirror-scope";
+import { mirrorScope, scopedPrefix } from "./mirror-scope";
 
 /** The unscoped prefix (the browser); the desktop app adds the vault id, see `pendingPrefix()`. */
 export const PENDING_PREFIX = names().pendingPrefix;
@@ -60,6 +60,8 @@ export const pendingKey = (id: string, writer?: string): string =>
 export function parsePendingKey(key: string): { id: string; writer?: string } | null {
   if (!key.startsWith(pendingPrefix())) return null;
   const rest = key.slice(pendingPrefix().length);
+  // The unscoped (local) mirror must not pick up the entries of a scoped vault, which live under `v-<scope>:`.
+  if (mirrorScope() === "" && rest.startsWith("v-")) return null;
   const m = /^([A-Za-z0-9-]{8,64}):([^:]+)$/.exec(rest);
   if (m) return { writer: m[1]!, id: m[2]! };
   return rest.length > 0 && !rest.includes(":") ? { id: rest } : null;

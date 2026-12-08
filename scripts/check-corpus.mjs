@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks the language-neutral golden corpora in fixtures/format/, fixtures/labels/ and
-// fixtures/links/ (contract: fixtures/README.md).
+// Checks the language-neutral golden corpora in fixtures/format/, fixtures/labels/,
+// fixtures/links/ and fixtures/share/ (contract: fixtures/README.md).
 // It does not parse notes: it validates the manifest and expectation files against their
 // JSON Schemas, checks that every listed file exists, that no fixture file is orphaned,
 // and that byte-level facts (BOM, line ending, final newline, segment lengths) match the files.
@@ -217,7 +217,7 @@ function listMarkdown(dir, prefix = "") {
 }
 
 /**
- * Checks fixtures/format/, fixtures/labels/ and fixtures/links/ under `repoRoot`.
+ * Checks fixtures/format/, fixtures/labels/, fixtures/links/ and fixtures/share/ under `repoRoot`.
  * @returns {string[]} problems; empty when the corpora are consistent
  */
 export function checkCorpus(repoRoot) {
@@ -225,7 +225,157 @@ export function checkCorpus(repoRoot) {
     ...checkFormatCorpus(repoRoot),
     ...checkLabelsCorpus(repoRoot),
     ...checkLinksCorpus(repoRoot),
+    ...checkShareCorpus(repoRoot),
   ];
+}
+
+const SHARE_ERRORS = new Set([
+  "not-a-zip",
+  "unsupported-zip",
+  "corrupt-zip",
+  "manifest-too-large",
+  "invalid-manifest",
+  "not-a-share-bundle",
+  "newer-version",
+]);
+const SHARE_VERDICTS = new Set([
+  "ok",
+  "invalid-entry",
+  "unsafe-path",
+  "invalid-path",
+  "duplicate-path",
+  "duplicate-id",
+  "orphan-attachment",
+  "missing",
+  "size-mismatch",
+  "sha256-mismatch",
+  "id-mismatch",
+]);
+const SHARE_ACTIONS = new Set(["import", "import-copy", "skip-identical", "skip-conflict", "skip"]);
+
+const SHARE_AGE_ERRORS = new Set([
+  "not-age",
+  "corrupt",
+  "work-factor-too-high",
+  "no-key",
+  "wrong-key",
+  "invalid-key",
+]);
+
+/**
+ * The optional `age` section (encrypted bundles): files exist, ids are unique, every header has a known shape,
+ * every try expects `ok` (only when the case names its `plain` bundle) or a known error, and every identity is a
+ * name in `ageKeys` or a literal `AGE-SECRET-KEY-…` string.
+ */
+function checkShareAgeCases(cases, need, ids, problems) {
+  if (cases.age === undefined) return;
+  if (!Array.isArray(cases.age)) {
+    problems.push("share/cases.json: age must be an array");
+    return;
+  }
+  ids("age");
+  const keys = cases.ageKeys ?? {};
+  for (const c of cases.age) {
+    const label = `age/${c.id}`;
+    need(c.file, label);
+    if (c.plain !== undefined) need(c.plain, label);
+    const h = c.header;
+    const known =
+      h?.kind === "passphrase"
+        ? Number.isInteger(h.logN)
+        : h?.kind === "recipients"
+          ? Array.isArray(h.stanzaTypes)
+          : SHARE_AGE_ERRORS.has(h?.error);
+    if (!known) problems.push(`share/${label}: header has no known shape`);
+    for (const t of c.tries ?? []) {
+      if (t.expect === "ok") {
+        if (c.plain === undefined) problems.push(`share/${label}: a try expects ok without plain`);
+      } else if (!SHARE_AGE_ERRORS.has(t.expect)) {
+        problems.push(`share/${label}: unknown expect ${t.expect}`);
+      }
+      for (const name of t.identities ?? [])
+        if (!(name in keys) && !String(name).startsWith("AGE-SECRET-KEY-"))
+          problems.push(`share/${label}: unknown key ${name}`);
+    }
+  }
+}
+
+/**
+ * Checks fixtures/share/ (share bundle v1, docs/SHARE.md) without a bundle reader: every file cases.json names
+ * exists and every file is named, case ids are unique per section, every pack output is also an open case, every
+ * import bundle is an open case of kind `bundle`, and all errors, verdicts and actions are known codes.
+ */
+export function checkShareCorpus(repoRoot) {
+  const base = join(repoRoot, "fixtures", "share");
+  const problems = [];
+  const cases = readJson(join(base, "cases.json"), problems, "share/cases.json");
+  if (!cases) return problems;
+  const used = new Set(["cases.json", "README.md"]);
+  const need = (rel, label) => {
+    if (typeof rel !== "string" || !existsSync(join(base, rel)))
+      problems.push(`share/${label}: file ${String(rel)} is missing`);
+    else used.add(rel);
+  };
+  const ids = (section) => {
+    const seen = new Set();
+    for (const c of cases[section] ?? []) {
+      if (seen.has(c.id)) problems.push(`share: duplicate case id ${section}/${c.id}`);
+      seen.add(c.id);
+    }
+  };
+  for (const s of ["pack", "open", "synthetic", "import"]) {
+    if (!Array.isArray(cases[s])) problems.push(`share/cases.json: ${s} must be an array`);
+    else ids(s);
+  }
+  need(cases.readme, "readme");
+  const opened = new Map();
+  for (const c of cases.open ?? []) {
+    need(c.file, `open/${c.id}`);
+    opened.set(c.file, c.expect);
+  }
+  const checkExpect = (e, label) => {
+    if (e?.status === "invalid") {
+      if (!SHARE_ERRORS.has(e.error)) problems.push(`share/${label}: unknown error ${e.error}`);
+    } else if (e?.status === "ok" && e.kind === "bundle") {
+      for (const list of ["notes", "attachments", "vaultFiles"])
+        for (const it of e[list] ?? [])
+          if (!SHARE_VERDICTS.has(it.verdict))
+            problems.push(`share/${label}: unknown verdict ${it.verdict}`);
+    } else if (!(e?.status === "ok" && e.kind === "plain" && Array.isArray(e.files))) {
+      problems.push(`share/${label}: expect has no known shape`);
+    }
+  };
+  for (const c of cases.open ?? []) checkExpect(c.expect, `open/${c.id}`);
+  for (const c of cases.synthetic ?? []) {
+    checkExpect(c.expect, `synthetic/${c.id}`);
+    if (!Number.isInteger(c.manifestBytes) || c.manifestBytes < 0)
+      problems.push(`share/synthetic/${c.id}: manifestBytes must be a non-negative integer`);
+  }
+  for (const c of cases.pack ?? []) {
+    const label = `pack/${c.id}`;
+    for (const list of ["notes", "attachments", "vaultFiles"])
+      for (const it of c.input?.[list] ?? []) need(it.source, label);
+    need(c.output, label);
+    if (!opened.has(c.output)) problems.push(`share/${label}: output ${c.output} has no open case`);
+  }
+  for (const c of cases.import ?? []) {
+    const label = `import/${c.id}`;
+    if (opened.get(c.bundle)?.kind !== "bundle")
+      problems.push(`share/${label}: bundle ${c.bundle} is not an open case of kind bundle`);
+    for (const e of c.existing ?? []) if (e.source !== undefined) need(e.source, label);
+    for (const n of [...(c.expect?.notes ?? []), ...(c.expect?.attachments ?? [])])
+      if (!SHARE_ACTIONS.has(n.action)) problems.push(`share/${label}: unknown action ${n.action}`);
+    for (const r of c.expect?.refused ?? [])
+      if (!SHARE_VERDICTS.has(r.verdict) || r.verdict === "ok")
+        problems.push(`share/${label}: refused item has verdict ${r.verdict}`);
+  }
+  checkShareAgeCases(cases, need, ids, problems);
+  for (const rel of listFiles(base, "")) {
+    // qr/ is the QR frame codec corpus (its own README; scripts/qr-fixtures.test.ts runs it), not a bundle case.
+    if (rel.startsWith("qr/")) continue;
+    if (!used.has(rel)) problems.push(`share/${rel}: not referenced by cases.json`);
+  }
+  return problems;
 }
 
 const DELIMITER = /^---[ \t]*(\r\n|\n|\r|$)/;
@@ -709,5 +859,7 @@ if (isMain) {
     for (const p of problems) console.error(`  - ${p}`);
     process.exit(1);
   }
-  console.log("corpus:check: fixtures/format, fixtures/labels and fixtures/links are consistent.");
+  console.log(
+    "corpus:check: fixtures/format, fixtures/labels, fixtures/links and fixtures/share are consistent.",
+  );
 }

@@ -1,0 +1,24 @@
+{
+  "id": "genesis-not-first",
+  "purpose": "The first line is not a genesis line.",
+  "spec": "3.3, 6.1",
+  "ledger": "genesis-not-first.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "b3830afaa50c50b1c7487ccb10d5715d9fe40df71648217c90985a91a2132d7e"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": null,
+    "lines": 1,
+    "verified": 0,
+    "chain": "broken",
+    "head": null,
+    "brokenAt": {
+      "line": 0,
+      "code": "genesis"
+    },
+    "problems": [],
+    "info": []
+  }
+}

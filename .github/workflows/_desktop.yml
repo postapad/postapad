@@ -30,9 +30,9 @@ jobs:
           shared-key: rust-desktop
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
-      - run: cargo build --release --locked -p postapad-cli
+      - run: cargo build --release --locked -p postapad-cli --features server
       # The Windows Rust tests (vault paths, sidecar) and the sidecar client tests against the release binary.
-      - run: cargo test --release --locked -p postapad-vault -p postapad-sidecar -p postapad-cli
+      - run: cargo test --release --locked -p postapad-vault -p postapad-sidecar -p postapad-cli --features postapad-cli/server
       - run: node scripts/vitest.mjs run packages/sidecar-client/test
         env:
           POSTAPAD_BIN: ${{ github.workspace }}/target/release/postapad.exe

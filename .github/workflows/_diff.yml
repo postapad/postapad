@@ -31,3 +31,5 @@ jobs:
       - run: chmod +x bin/postapad
       # The failing seed is printed; reproduce with `npm run diff:fuzz -- --seed <seed> --only <case>`.
       - run: npm run diff:fuzz -- --bin bin/postapad --cases 2000 --budget 45
+      # Share bundles: both writers give the corpus bytes, both readers the same verdicts.
+      - run: node scripts/diff-share.mjs --bin bin/postapad

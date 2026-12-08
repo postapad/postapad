@@ -1,0 +1,68 @@
+{
+  "id": "valid-revid-reuse-after-purge",
+  "purpose": "After a purge the same note id comes back and its revision ids start again; the newest entry wins.",
+  "spec": "4.3, 6.3",
+  "ledger": "valid-revid-reuse-after-purge.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "revisions": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "1",
+      "text": "# Groceries\n\n- [ ] milk\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "2",
+      "text": "# Groceries\n\n- [x] milk\n- [ ] eggs\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "3",
+      "text": "# Groceries\n\n- [x] milk\n- [x] eggs\n- [ ] bread\n"
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "4",
+      "text": "# Groceries\n\n- [ ] milk\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "revId": "1",
+      "text": "Imported again after the purge.\n"
+    }
+  ],
+  "notes": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "text": "# Groceries\n\n- [ ] milk\n"
+    },
+    {
+      "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+      "text": "Imported again after the purge.\n"
+    }
+  ],
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef",
+    "c0d8bdc9f65424e9de839ac2350e1b7ca42d86da92f9214880add4d220562f8d",
+    "ef8321c48345027a8c261a940e68879166b07d21d454ef903b91d0481511eaed",
+    "0c4e1894781105a052c2941bdd5f351da44e803eb4b06683f4407faa9177325f",
+    "7a9793639dc790c3b6d3c62c8491544ebd9d3f3c9888d9d1449950899eacf813"
+  ],
+  "report": {
+    "ok": true,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 8,
+    "verified": 8,
+    "chain": "intact",
+    "head": {
+      "seq": 7,
+      "entryHash": "7a9793639dc790c3b6d3c62c8491544ebd9d3f3c9888d9d1449950899eacf813"
+    },
+    "brokenAt": null,
+    "problems": [],
+    "info": []
+  }
+}

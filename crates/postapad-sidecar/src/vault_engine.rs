@@ -10,9 +10,11 @@ use postapad_vault::watch::Batch;
 use serde_json::{Value, json};
 
 use crate::base64;
-use crate::engine::{CallCtx, Engine, HelloInfo, Snapshot};
+use crate::engine::{CallCtx, CancelFlag, Engine, FrameSink, HelloInfo, Snapshot};
 use crate::params::{self, Params};
-use crate::protocol::{HelloVault, Limits, VaultState, WatcherState, WireError, WireEvent};
+use crate::protocol::{
+    HelloVault, Limits, OutFrame, VaultState, WatcherState, WireError, WireEvent,
+};
 
 /// Runs protocol requests against a [`Vault`]. Lives on the writer thread.
 pub struct VaultEngine<V: Vault + Send> {
@@ -22,6 +24,48 @@ pub struct VaultEngine<V: Vault + Send> {
 impl<V: Vault + Send> VaultEngine<V> {
     pub fn new(vault: V) -> Self {
         Self { vault }
+    }
+
+    /// Runs one request outside the serve loop (remote access over a network session, which
+    /// orders its own calls). Returns the result and the storage events the request caused, in
+    /// order, each with the connection that caused it (`0` for a change it only noticed).
+    /// Progress frames are dropped; `verify` and `searchCandidates` are not served here.
+    pub fn call_direct(
+        &mut self,
+        conn: u32,
+        params: Params,
+    ) -> (Result<Value, WireError>, Vec<(u32, WireEvent)>) {
+        let sink = Arc::new(Collector::default());
+        let mut ctx = CallCtx::new(0, conn, CancelFlag::default(), sink.clone());
+        let result = self.call(&mut ctx, params);
+        ctx.flush();
+        let frames = std::mem::take(
+            &mut *sink
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        let events = frames
+            .into_iter()
+            .filter_map(|f| match f {
+                OutFrame::Evt { cause, event } => Some((cause, event)),
+                _ => None,
+            })
+            .collect();
+        (result, events)
+    }
+}
+
+/// Collects the frames of one direct call.
+#[derive(Default)]
+struct Collector(Mutex<Vec<OutFrame>>);
+
+impl FrameSink for Collector {
+    fn send(&self, frame: OutFrame) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(frame);
     }
 }
 
@@ -371,6 +415,27 @@ impl<V: Vault + Send> VaultEngine<V> {
                 json!({"path": path, "trashed": trashed})
             }
             Params::Resolve(p) => json!({"id": v.resolve(&p.path).map_err(map)?}),
+            Params::LedgerStatus(_) => v
+                .ledger_status()
+                .map_err(map)?
+                .map_or(Value::Null, |s| s.to_json()),
+            Params::LedgerEnable(p) => v
+                .ledger_enable(p.ledger_id.as_deref())
+                .map_err(map)?
+                .to_json(),
+            Params::LedgerDisable(_) => {
+                v.ledger_disable().map_err(map)?;
+                Value::Null
+            }
+            Params::LedgerBackfill(_) => v.ledger_backfill().map_err(map)?.to_json(),
+            Params::LedgerVerify(p) => v
+                .ledger_verify(&p.anchors.unwrap_or_default(), p.note_ids)
+                .map_err(map)?
+                .to_json(),
+            Params::ReadLedger(p) => v
+                .ledger_read(p.ledger_id.as_deref())
+                .map_err(map)?
+                .to_json(),
             // Handled by the reader or off the writer thread; never routed here.
             Params::Verify(_)
             | Params::SearchCandidates(_)
@@ -378,7 +443,8 @@ impl<V: Vault + Send> VaultEngine<V> {
             | Params::Open(_)
             | Params::Close(_)
             | Params::Cancel(_)
-            | Params::Ping(_) => return Err(WireError::internal()),
+            | Params::Ping(_)
+            | Params::Serve(_) => return Err(WireError::internal()),
         })
     }
 }

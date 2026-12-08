@@ -1,0 +1,33 @@
+{
+  "id": "forked-duplicate-seq",
+  "purpose": "Two different lines with seq 3, both pointing at seq 2.",
+  "spec": "6.1",
+  "ledger": "forked-duplicate-seq.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef",
+    "f68102abd8b6b9c68aa88737bfcfb105dd7c3540f063b5d0e0f86526f355b573",
+    "c0d8bdc9f65424e9de839ac2350e1b7ca42d86da92f9214880add4d220562f8d",
+    "ef8321c48345027a8c261a940e68879166b07d21d454ef903b91d0481511eaed"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 7,
+    "verified": 4,
+    "chain": "broken",
+    "head": {
+      "seq": 3,
+      "entryHash": "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef"
+    },
+    "brokenAt": {
+      "line": 4,
+      "code": "seq"
+    },
+    "problems": [],
+    "info": []
+  }
+}

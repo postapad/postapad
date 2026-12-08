@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "malformed-frontmatter-value-refused",
+  "description": "A frontmatter value must be exactly one entry for its key.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "setFm",
+      "replica": "a",
+      "key": "title",
+      "raw": "title: a\r\ntopics: [b]\r\n",
+      "forged": true,
+      "update": "AQECAKgBBgF3F3RpdGxlOiBhDQp0b3BpY3M6IFtiXQ0KAQEBBgE="
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub",
+      "refused": "invalid-frontmatter"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n"
+    }
+  ]
+}

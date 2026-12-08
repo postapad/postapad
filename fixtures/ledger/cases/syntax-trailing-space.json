@@ -1,0 +1,32 @@
+{
+  "id": "syntax-trailing-space",
+  "purpose": "A space at the end of the line.",
+  "spec": "3.2, 6.1",
+  "ledger": "syntax-trailing-space.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "818bb79cac4a548b67d3259356d60932119efde86e31ac3f252f1d7ada3b8383",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef",
+    "c0d8bdc9f65424e9de839ac2350e1b7ca42d86da92f9214880add4d220562f8d",
+    "ef8321c48345027a8c261a940e68879166b07d21d454ef903b91d0481511eaed"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 6,
+    "verified": 2,
+    "chain": "broken",
+    "head": {
+      "seq": 1,
+      "entryHash": "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e"
+    },
+    "brokenAt": {
+      "line": 2,
+      "code": "syntax"
+    },
+    "problems": [],
+    "info": []
+  }
+}

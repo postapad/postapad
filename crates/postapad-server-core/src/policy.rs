@@ -16,7 +16,7 @@ pub enum Mode {
     CoEdit,
     /// One editor at a time; the others read (the handover itself is a session concern).
     Exclusive,
-    /// Nobody writes; the vault is read-only for the session.
+    /// Only owners write; the vault is read-only for everyone else.
     View,
 }
 
@@ -43,6 +43,12 @@ impl VaultPolicy {
         self.mode.unwrap_or(default)
     }
 
+    /// Whether `note` is blocked. Note ids compare case-insensitively (they are stored upper case).
+    #[must_use]
+    pub fn is_blocked(&self, note: &str) -> bool {
+        self.blocks.contains_key(&note.to_ascii_uppercase())
+    }
+
     /// Decides whether a member with `role` may use `action` on `note` (None = not note specific).
     /// Reads are never restricted by policy. The role matrix is checked first.
     pub fn check(
@@ -55,11 +61,13 @@ impl VaultPolicy {
         if !role.allows(action) {
             return Err(Error::Denied);
         }
-        if matches!(action, Action::Write | Action::Trash) {
+        // Owners always write: `view` means "only the owner edits" and blocks stop others' edits
+        // (the live-sync hub applies the same rule).
+        if matches!(action, Action::Write | Action::Trash) && role != Role::Owner {
             if self.effective_mode(default) == Mode::View {
                 return Err(Error::Denied);
             }
-            if role != Role::Owner && note.is_some_and(|n| self.blocks.contains_key(n)) {
+            if note.is_some_and(|n| self.is_blocked(n)) {
                 return Err(Error::Denied);
             }
         }
@@ -111,12 +119,13 @@ impl PolicyStore {
     }
 
     pub fn block(&self, note_id: &str, by: &str, now_ms: i64) -> Result<()> {
-        if !data::is_valid_note_id(note_id) {
+        let note_id = note_id.to_ascii_uppercase();
+        if !data::is_valid_note_id(&note_id) {
             return Err(Error::Invalid("invalid note id"));
         }
         self.with(|p| {
             p.blocks.insert(
-                note_id.to_string(),
+                note_id,
                 Block {
                     by: by.to_string(),
                     at: now_ms,
@@ -128,7 +137,7 @@ impl PolicyStore {
 
     pub fn unblock(&self, note_id: &str) -> Result<()> {
         self.with(|p| {
-            p.blocks.remove(note_id);
+            p.blocks.remove(&note_id.to_ascii_uppercase());
             Ok(())
         })
     }

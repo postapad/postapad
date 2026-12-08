@@ -46,9 +46,13 @@ export function isNavigationAllowed(url: string): boolean {
   }
 }
 
-/** Subframe navigation: the app origin or an https embed origin. */
+/**
+ * Subframe navigation: a plugin frame's own `srcdoc` document, or an https embed origin. Nothing else, the app's own
+ * pages included: a plugin may navigate its sandboxed frame, and an app page loaded there would run the app's code
+ * next to the plugin (the page's CSP refuses that too; this is the second layer).
+ */
 export function isFrameNavigationAllowed(url: string): boolean {
-  if (isAppOrigin(url)) return true;
+  if (url === "about:srcdoc") return true;
   try {
     const u = new URL(url);
     return u.protocol === "https:" && (EMBED_FRAME_ORIGINS as readonly string[]).includes(u.origin);
@@ -83,8 +87,21 @@ export function validateOpenExternal(value: unknown): string | null {
 
 const ALLOWED_PERMISSIONS_APP = new Set(["clipboard-sanitized-write", "fullscreen"]);
 
-/** Permission requests: clipboard write and fullscreen for the app, fullscreen for embed origins, else deny. */
-export function isPermissionAllowed(permission: string, requestingUrl: string): boolean {
+/**
+ * Permission requests: clipboard write and fullscreen for the app, fullscreen for embed origins, the camera (video
+ * only, never audio) for the app, else deny. `mediaTypes` is what the request asks for (`details.mediaTypes` of the
+ * request handler, or the single `details.mediaType` of the check handler); `media` without exactly video is denied.
+ */
+export function isPermissionAllowed(
+  permission: string,
+  requestingUrl: string,
+  mediaTypes: readonly string[] = [],
+): boolean {
+  if (permission === "media") {
+    return (
+      isAppOrigin(requestingUrl) && mediaTypes.length > 0 && mediaTypes.every((m) => m === "video")
+    );
+  }
   if (!ALLOWED_PERMISSIONS_APP.has(permission)) return false;
   if (isAppOrigin(requestingUrl)) return true;
   if (permission !== "fullscreen") return false;
@@ -95,13 +112,44 @@ export function isPermissionAllowed(permission: string, requestingUrl: string): 
   }
 }
 
+// ws:/wss: are handled before this table (app documents only), the rest by scheme.
 const NETWORK_OK_SCHEMES = new Set(["app:", "blob:", "data:", "devtools:", "https:"]);
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/** What the filter knows about the frame that made a request: its document URL and whether it is a top frame. */
+export interface RequestFrame {
+  url: string;
+  top: boolean;
+}
+
+/**
+ * The requesting frame of a webRequest listener (`details.frame`, a WebFrameMain), read defensively: null when there
+ * is none (a worker, a request the browser started) or the frame is already gone (its getters throw).
+ */
+export function requestFrameOf(frame: unknown): RequestFrame | null {
+  try {
+    const f = frame as { url?: unknown; parent?: unknown } | null | undefined;
+    if (!f || typeof f.url !== "string") return null;
+    return { url: f.url, top: f.parent === null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when the frame is one of the app's own documents: the app page (`/`) in a top frame. Plugin frames
+ * (`about:srcdoc`), embed players (https) and any frame the filter cannot identify are not.
+ */
+function isAppDocumentFrame(frame: RequestFrame | null | undefined): boolean {
+  return !!frame && frame.top && isNavigationAllowed(frame.url);
+}
 
 /** Defence in depth on the default session: true means cancel the request. */
 export function shouldCancelRequest(req: {
   url: string;
   resourceType: string;
   referrer: string;
+  frame?: RequestFrame | null;
 }): boolean {
   let u: URL;
   try {
@@ -109,11 +157,20 @@ export function shouldCancelRequest(req: {
   } catch {
     return true;
   }
+  // WebSockets: the sharing relay (wss:) or a local development relay (ws: to loopback only), and only from the app's
+  // own documents, whose CSP and connect lock narrow them to the relays the user enabled. Never from an embed player
+  // or a plugin frame (their content is not under the page's CSP), nor when the frame is unknown.
+  if (u.protocol === "ws:" || u.protocol === "wss:") {
+    if (!isAppDocumentFrame(req.frame)) return true;
+    return u.protocol === "ws:" && !LOOPBACK_HOSTS.has(u.hostname);
+  }
   if (!NETWORK_OK_SCHEMES.has(u.protocol)) return true;
   // A window's document is only ever the app page `/`. Another path, reached by `history.pushState` and a reload or a
   // history step (no will-navigate for those), would be an app-origin page with the desktop API but without the
   // app's start-up code. (The app:// handler cannot tell documents apart: no fetch metadata for this scheme.)
   if (u.protocol === "app:" && req.resourceType === "mainFrame") return u.pathname !== "/";
+  // No app file is ever a frame's document (plugin frames are srcdoc documents, embeds are https players).
+  if (u.protocol === "app:" && req.resourceType === "subFrame") return true;
   if (u.protocol !== "https:") return false;
   if (req.resourceType === "mainFrame") return true;
   const embeds = EMBED_FRAME_ORIGINS as readonly string[];
@@ -134,7 +191,7 @@ export function isDownloadAllowed(url: string, initiatorUrl = ""): boolean {
 
 // ---- IPC argument validation -------------------------------------------------------------------------------
 
-const SAVE_KINDS: readonly SaveKind[] = ["zip", "md", "pdf", "json", "tex"];
+const SAVE_KINDS: readonly SaveKind[] = ["zip", "md", "pdf", "json", "tex", "age"];
 const MAX_SAVE_BYTES = 512 * 1024 * 1024;
 // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
 const BAD_FILE_NAME = /[/\\:*?"<>|\u0000-\u001f\u007f]/;

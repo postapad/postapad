@@ -71,6 +71,7 @@ const HIDDEN_IDS: ReadonlySet<string> = new Set([
   "file.exportNoteInline",
   "file.exportNoteBeamer",
   "file.exportAll",
+  "share.open",
   "file.save",
   "file.print",
 ]);

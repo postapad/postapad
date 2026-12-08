@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, mergeIntoRawText, normalizeSettings, parseRaw } from "./schema";
+import {
+  DEFAULT_SETTINGS,
+  MAX_RELAYS,
+  isProfileSettingField,
+  mergeIntoRawText,
+  normalizeSettings,
+  parseRaw,
+} from "./schema";
 
 describe("schema", () => {
   it("defaults for empty/missing/corrupt input", () => {
@@ -90,20 +97,6 @@ describe("schema", () => {
     expect(normalizeSettings({ uiStyle: "neon" }).uiStyle).toBe("cubical");
     expect(normalizeSettings({ highContrast: true }).highContrast).toBe(true);
     expect(normalizeSettings({ highContrast: "yes" }).highContrast).toBe(false);
-    expect(normalizeSettings({}).cat).toBe(false);
-    expect(normalizeSettings({ cat: true }).cat).toBe(true);
-    expect(normalizeSettings({ cat: "yes" }).cat).toBe(false);
-    expect(normalizeSettings({}).catSize).toBe("medium");
-    expect(normalizeSettings({ catSize: "large" }).catSize).toBe("large");
-    expect(normalizeSettings({ catSize: "huge" }).catSize).toBe("medium");
-    expect(normalizeSettings({ catSize: 3 }).catSize).toBe("medium");
-    expect(normalizeSettings({}).catArt).toBe("realistic");
-    expect(normalizeSettings({ catArt: "simple" }).catArt).toBe("simple");
-    expect(normalizeSettings({ catArt: "cartoon" }).catArt).toBe("realistic");
-    expect(normalizeSettings({}).catCoat).toBe("tabby");
-    expect(normalizeSettings({ catCoat: "calico" }).catCoat).toBe("calico");
-    expect(normalizeSettings({ catCoat: "purple" }).catCoat).toBe("tabby");
-    expect(normalizeSettings({ catCoat: 1 }).catCoat).toBe("tabby");
     expect(normalizeSettings({ fontScale: 1.25 }).fontScale).toBe(1.25);
     expect(normalizeSettings({ fontScale: 0.8 }).fontScale).toBe(0.8);
     expect(normalizeSettings({ fontScale: 2 }).fontScale).toBe(2);
@@ -132,6 +125,10 @@ describe("revision history settings", () => {
     expect(DEFAULT_SETTINGS.revisionNotes).toEqual([]);
     expect(normalizeSettings({ revisionHistory: "yes" }).revisionHistory).toBe(false);
     expect(normalizeSettings({ revisionHistory: true }).revisionHistory).toBe(true);
+    expect(DEFAULT_SETTINGS.tamperEvidentHistory).toBe(false);
+    expect(normalizeSettings({ tamperEvidentHistory: 1 }).tamperEvidentHistory).toBe(false);
+    expect(normalizeSettings({ tamperEvidentHistory: true }).tamperEvidentHistory).toBe(true);
+    expect(isProfileSettingField("tamperEvidentHistory")).toBe(true);
     const id = "01JEXAMPLE0000000000000000".slice(0, 26);
     const good = "01HZY3J5Q4X7M9N2P8R6S0T1V2";
     expect(
@@ -179,5 +176,47 @@ describe("settings split", () => {
       theme: "dark",
       noteSort: "title",
     });
+  });
+});
+
+describe("share settings", () => {
+  it("has no relay by default", () => {
+    expect(DEFAULT_SETTINGS.share).toEqual({ relays: [], receive: false });
+    expect(normalizeSettings({}).share.relays).toEqual([]);
+  });
+
+  it("keeps well-formed relays, drops junk and duplicates, and treats a missing flag as off", () => {
+    const s = normalizeSettings({
+      share: {
+        relays: [
+          { url: "wss://relay.example.com/", enabled: true },
+          { url: "wss://relay.example.com/", enabled: false },
+          { url: "https://not-a-relay.example", enabled: true },
+          { url: "ws://localhost:8787" },
+          { url: 7, enabled: true },
+          null,
+          { url: "x".repeat(600), enabled: true },
+        ],
+      },
+    });
+    expect(s.share.relays).toEqual([
+      { url: "wss://relay.example.com/", enabled: true },
+      { url: "ws://localhost:8787", enabled: false },
+    ]);
+  });
+
+  it("keeps at most MAX_RELAYS and survives a non-object value", () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      url: `wss://r${i}.example`,
+      enabled: true,
+    }));
+    expect(normalizeSettings({ share: { relays: many } }).share.relays).toHaveLength(MAX_RELAYS);
+    expect(normalizeSettings({ share: "nope" }).share).toEqual({ relays: [], receive: false });
+  });
+
+  it("keeps receiving off unless it is exactly true", () => {
+    expect(normalizeSettings({ share: { receive: true } }).share.receive).toBe(true);
+    for (const v of ["true", 1, null, undefined, {}])
+      expect(normalizeSettings({ share: { receive: v } }).share.receive).toBe(false);
   });
 });

@@ -1,0 +1,31 @@
+# Template: copy to wrangler.toml and edit. Nothing here is a built-in address; routes and names are yours.
+name = "postapad-relay"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+
+# Free `*.workers.dev` address. Set to false when you use your own route below.
+workers_dev = true
+
+# Your own hostname (optional). Uncomment and replace; the zone must be on your Cloudflare account.
+# routes = [{ pattern = "relay.example.com", custom_domain = true }]
+
+[durable_objects]
+bindings = [{ name = "RELAY", class_name = "RelayDO" }]
+
+# SQLite-backed Durable Object (the only kind the free plan has).
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayDO"]
+
+[vars]
+# Relay settings as one JSON string; every field is optional (see crates/postapad-relay-cf/src/config.rs).
+# Examples: '{"auth":"token"}', '{"roomCapacity":2,"forward":{}}' (forward = ciphertext forwarder on).
+RELAY_CONFIG = "{}"
+# RELAY_PATH = "/"
+# Only let web pages from these origins open a socket (comma separated). Unset = any page. Programs that send no
+# Origin header always pass, so this keeps other sites from spending your free quota; it is not authentication.
+# RELAY_ALLOWED_ORIGINS = "https://app.example"
+
+# Token mode ("auth":"token"): store the SHA-256 hashes of the accepted tokens as a secret, never the tokens:
+#   npx wrangler secret put RELAY_TOKEN_HASHES
+# (hex hashes separated by commas or new lines)

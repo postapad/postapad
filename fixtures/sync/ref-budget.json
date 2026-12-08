@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "description": "The hub's budget on the ids an update names outside itself (origins, right origins and the ends of deleted ranges), at its default and lowered values. Each case opens a hub on `prefix` plus `line` repeated `lines` times; a guest (peer 2, client id 102, editor) joins and syncs. A step either applies its `edits` to the guest in one transaction, offline, and sends what the hub lacks as one update message, or sends `deleteRanges`: an update with no structs whose delete set holds `count` ranges of `length` units of client `client`, the i-th starting at clock i x (`length` + `gap`), or sends `update`, a v1 update as hex bytes separated by spaces, after which the body is `body`. The hub refuses the update with `refused` or accepts it (`null`); after an accepted step the hub's text is the file with the same edits applied. A refused step is the last of its case. An edit is `at`, `delete` (default 0), `insert` (default empty), repeated `times` (default 1) at `at` + k x `stride`, each position in the text as the edits before it left it.",
+  "prefix": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n",
+  "line": "The quick brown fox jumps over the lazy dog 0123456789.\r\n",
+  "cases": [
+    {
+      "id": "large-note-offline-merge-is-accepted",
+      "description": "A note of about a million units (one struct, opened from its file). A guest edits offline in many places, in one session: 40 replaced words spread over the note, 3 new lines in the middle and 10 lines deleted near the end, about 170 ids of the note in all. It reconnects and its update is accepted.",
+      "lines": 17544,
+      "steps": [
+        {
+          "edits": [
+            {
+              "at": 4,
+              "delete": 5,
+              "insert": "QUICK",
+              "times": 40,
+              "stride": 24966
+            },
+            {
+              "at": 513000,
+              "insert": "A line typed offline.\r\n",
+              "times": 3,
+              "stride": 5700
+            },
+            {
+              "at": 912000,
+              "delete": 570
+            }
+          ],
+          "refused": null
+        }
+      ]
+    },
+    {
+      "id": "very-large-note-single-insert-is-accepted",
+      "description": "A note of about 4.6 million units: one word typed in the middle is accepted.",
+      "lines": 80000,
+      "steps": [
+        {
+          "edits": [
+            {
+              "at": 2280010,
+              "insert": "word "
+            }
+          ],
+          "refused": null
+        }
+      ]
+    },
+    {
+      "id": "ref-flood-is-refused",
+      "description": "An update whose delete set holds 32,769 separate two-unit ranges of the note's client names 65,538 ids, over the cap of 65,536 ids per update: refused as malformed before anything is applied.",
+      "lines": 2000,
+      "steps": [
+        {
+          "deleteRanges": {
+            "client": 1,
+            "count": 32769,
+            "length": 2,
+            "gap": 1
+          },
+          "refused": "malformed"
+        }
+      ]
+    },
+    {
+      "id": "ids-within-a-lowered-work-budget-are-accepted",
+      "description": "A guest types 1,000 separate runs (1,000 structs of its client), then deletes the first unit of 400 of them: 400 ids of a client with 1,000 structs, work 400 x (1,000 + 400) = 560,000, within a budget lowered to 700,000.",
+      "lines": 20,
+      "maxRefWork": 700000,
+      "steps": [
+        {
+          "edits": [
+            {
+              "at": 0,
+              "insert": "ab",
+              "times": 1000,
+              "stride": 0
+            }
+          ],
+          "refused": null
+        },
+        {
+          "edits": [
+            {
+              "at": 0,
+              "delete": 1,
+              "times": 400,
+              "stride": 1
+            }
+          ],
+          "refused": null
+        }
+      ]
+    },
+    {
+      "id": "ids-over-a-lowered-work-budget-are-refused",
+      "description": "The same with 500 deletions: work 500 x (1,000 + 500) = 750,000, over the lowered budget of 700,000: refused as malformed.",
+      "lines": 20,
+      "maxRefWork": 700000,
+      "steps": [
+        {
+          "edits": [
+            {
+              "at": 0,
+              "insert": "ab",
+              "times": 1000,
+              "stride": 0
+            }
+          ],
+          "refused": null
+        },
+        {
+          "edits": [
+            {
+              "at": 0,
+              "delete": 1,
+              "times": 500,
+              "stride": 1
+            }
+          ],
+          "refused": "malformed"
+        }
+      ]
+    },
+    {
+      "id": "split-block-at-exactly-the-work-budget-is-accepted",
+      "description": "Struct counts are counted by one rule in both twins (docs/SYNC.md 5.4), not by each library's block layout. On an empty body, client 101 types \"a\", then \"b\" after it, then \"Q\" before it; client 102, which saw only \"a\", types \"z\" after \"a\" (the ids each name stay within the budget). Yjs merges 101's \"ab\" back into one block after \"z\" splits it and yrs keeps two, but the rule counts 3 runs for client 101 in both: \"b\" does not continue \"a\" because \"z\" also names \"a\" as its origin. Then one update deletes \"a\" and \"Q\": 2 ids of client 101, work 2 x (3 + 2) = 10, exactly the budget of 10: accepted.",
+      "lines": 0,
+      "maxRefWork": 10,
+      "steps": [
+        {
+          "update": "01 01 65 00 04 01 04 62 6f 64 79 01 61 00",
+          "body": "a",
+          "refused": null
+        },
+        {
+          "update": "01 01 65 01 84 65 00 01 62 00",
+          "body": "ab",
+          "refused": null
+        },
+        {
+          "update": "01 01 65 02 44 65 00 01 51 00",
+          "body": "Qab",
+          "refused": null
+        },
+        {
+          "update": "01 01 66 00 84 65 00 01 7a 00",
+          "body": "Qabz",
+          "refused": null
+        },
+        {
+          "update": "00 01 65 02 00 01 02 01",
+          "body": "bz",
+          "refused": null
+        }
+      ]
+    },
+    {
+      "id": "split-block-one-over-the-work-budget-is-refused",
+      "description": "Struct counts are counted by one rule in both twins (docs/SYNC.md 5.4), not by each library's block layout. On an empty body, client 101 types \"a\", then \"b\" after it, then \"Q\" before it; client 102, which saw only \"a\", types \"z\" after \"a\" (the ids each name stay within the budget). Yjs merges 101's \"ab\" back into one block after \"z\" splits it and yrs keeps two, but the rule counts 3 runs for client 101 in both: \"b\" does not continue \"a\" because \"z\" also names \"a\" as its origin. Then one update deletes \"a\" and \"Q\": 2 ids of client 101, work 2 x (3 + 2) = 10, one over a budget of 9: refused as malformed (by Yjs' own layout of 2 blocks it would be 8 and accepted).",
+      "lines": 0,
+      "maxRefWork": 9,
+      "steps": [
+        {
+          "update": "01 01 65 00 04 01 04 62 6f 64 79 01 61 00",
+          "body": "a",
+          "refused": null
+        },
+        {
+          "update": "01 01 65 01 84 65 00 01 62 00",
+          "body": "ab",
+          "refused": null
+        },
+        {
+          "update": "01 01 65 02 44 65 00 01 51 00",
+          "body": "Qab",
+          "refused": null
+        },
+        {
+          "update": "01 01 66 00 84 65 00 01 7a 00",
+          "body": "Qabz",
+          "refused": null
+        },
+        {
+          "update": "00 01 65 02 00 01 02 01",
+          "refused": "malformed"
+        }
+      ]
+    }
+  ]
+}

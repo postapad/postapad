@@ -1,4 +1,4 @@
-//! Postapad note format core: the Rust twin of `packages/core` (format and content).
+//! Postapad note format core: the Rust twin of `packages/core` (format, content and share bundles).
 //!
 //! The contract is `docs/FORMAT.md`; the shared golden corpus in `fixtures/format/` is the
 //! oracle both implementations must pass. No I/O: everything works on text.
@@ -9,7 +9,11 @@
 
 pub mod content;
 pub mod format;
+pub mod ledger;
 pub mod links;
+pub mod merge;
+pub mod sha256;
+pub mod share;
 pub mod vault;
 
 /// Crate name, used by tools that report which core is in use.

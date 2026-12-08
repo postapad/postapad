@@ -1,0 +1,31 @@
+{
+  "id": "deleted-line-renumbered",
+  "purpose": "Seq 2 was removed and the later lines renumbered, without rehashing.",
+  "spec": "6.1",
+  "ledger": "deleted-line-renumbered.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+    "0911e4d4fef2ed2f6c79b910db4c2444821409d3f8134e9c24ed87bbc8727d02",
+    "af2f1b4060249b286aeff950d16746f02d2b215502bdab4d74a2ec4824e399e2",
+    "91df4b28fa53e2445c35e48763403efedaaa738b00a059a6c2c69d7c44bc2329"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 5,
+    "verified": 2,
+    "chain": "broken",
+    "head": {
+      "seq": 1,
+      "entryHash": "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e"
+    },
+    "brokenAt": {
+      "line": 2,
+      "code": "prev-hash"
+    },
+    "problems": [],
+    "info": []
+  }
+}

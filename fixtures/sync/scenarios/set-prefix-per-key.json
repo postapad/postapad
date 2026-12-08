@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "set-prefix-per-key",
+  "description": "A writer passes a whole new prefix; only per-key changes are accepted.",
+  "steps": [
+    {
+      "op": "create",
+      "file": "---\nid: 01JF0000000000000000000001\ntitle: T\n---\nb\n",
+      "replica": "hub",
+      "clientId": 1,
+      "noteId": "01JF0000000000000000000001",
+      "lineage": "01JF00000000000000000000A1",
+      "epoch": 1
+    },
+    {
+      "op": "replica",
+      "replica": "a",
+      "clientId": 2
+    },
+    {
+      "op": "sync",
+      "from": "hub",
+      "to": "a"
+    },
+    {
+      "op": "setPrefix",
+      "replica": "a",
+      "prefix": "---\nid: 01JF0000000000000000000001\ncreated: 2026-12-08T10:00:00+09:00\ntitle: T\n---\n",
+      "ok": true
+    },
+    {
+      "op": "setPrefix",
+      "replica": "a",
+      "prefix": "---\ntitle: T\nid: 01JF0000000000000000000001\n---\n",
+      "ok": false
+    },
+    {
+      "op": "sync",
+      "from": "a",
+      "to": "hub"
+    },
+    {
+      "op": "expect",
+      "replica": "hub",
+      "text": "---\nid: 01JF0000000000000000000001\ncreated: 2026-12-08T10:00:00+09:00\ntitle: T\n---\nb\n"
+    }
+  ]
+}

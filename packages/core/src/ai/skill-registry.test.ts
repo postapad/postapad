@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   createSkillRegistry,
   newSkillId,
+  pluginSkillId,
+  PLUGIN_SKILL_MAX_CHARS,
+  type PluginSkillFile,
   type SkillFileEntry,
   type SkillStore,
 } from "./skill-registry";
@@ -141,5 +144,122 @@ describe("overlapping loads", () => {
     lists[0]!([{ id: "old-one", text: serializeSkillFile(def("old-one")) }]);
     await Promise.all([first, second]);
     expect(reg.listSkills().map((e) => e.skill.id)).toEqual(["new-one"]);
+  });
+});
+
+describe("plugin skills", () => {
+  const pf = (over: Partial<PluginSkillFile> = {}): PluginSkillFile => ({
+    pluginId: "kanban",
+    pluginName: "Kanban",
+    localId: "cards",
+    title: "Make cards",
+    text: serializeSkillFile(def("whatever", { name: "Inner name" })),
+    ...over,
+  });
+
+  it("lists plugin skills after the others, read-only and marked with the plugin", async () => {
+    const m = memStore();
+    m.files.set("mine", serializeSkillFile(def("mine")));
+    const reg = createSkillRegistry(builtins, m.store);
+    reg.setPluginSkills([pf()]);
+    await reg.load();
+    const list = reg.listSkills();
+    expect(list.map((e) => [e.skill.id, e.source])).toEqual([
+      ["organize", "builtin"],
+      ["restyle", "builtin"],
+      ["mine", "user"],
+      ["p-kanban-cards", "plugin"],
+    ]);
+    const p = list[3]!;
+    expect(p.plugin).toEqual({ id: "kanban", name: "Kanban" });
+    expect(p.skill.name).toBe("Make cards");
+    expect(p.builtin).toBeNull();
+  });
+
+  it("removes the plugin's skills when the list is emptied and keeps copies", async () => {
+    const m = memStore();
+    const reg = createSkillRegistry(builtins, m.store);
+    reg.setPluginSkills([pf()]);
+    await reg.load();
+    const copy = await reg.copyPluginSkill("p-kanban-cards");
+    reg.setPluginSkills([]);
+    expect(reg.listSkills().map((e) => e.skill.id)).toEqual(["organize", "restyle", copy]);
+    expect(reg.getSkill(copy)?.source).toBe("user");
+  });
+
+  it("copies without overwriting: a taken id gets a new one", async () => {
+    const m = memStore();
+    m.files.set("make-cards", serializeSkillFile(def("make-cards", { prompt: "Mine" })));
+    const reg = createSkillRegistry(builtins, m.store);
+    reg.setPluginSkills([pf()]);
+    await reg.load();
+    const a = await reg.copyPluginSkill("p-kanban-cards");
+    const b = await reg.copyPluginSkill("p-kanban-cards");
+    expect([a, b]).toEqual(["make-cards-2", "make-cards-3"]);
+    expect(m.files.get("make-cards")).toContain("Mine");
+    expect(reg.getSkill(a)?.skill.prompt).toBe("Prompt whatever");
+  });
+
+  it("refuses to copy something that is not a plugin skill", async () => {
+    const reg = createSkillRegistry(builtins, memStore().store);
+    await reg.load();
+    await expect(reg.copyPluginSkill("organize")).rejects.toThrow();
+  });
+
+  it("ignores invalid, oversized and chain-only plugin text; never overrides a built-in", async () => {
+    const reg = createSkillRegistry(builtins, memStore().store);
+    reg.setPluginSkills([
+      pf({ localId: "bad", text: "no header" }),
+      pf({ localId: "big", text: "x".repeat(PLUGIN_SKILL_MAX_CHARS + 1) }),
+      pf({ localId: "prev", text: serializeSkillFile(def("prev", { input: "previous" })) }),
+      pf({
+        localId: "chain",
+        text: serializeSkillFile(def("chain", { then: ["restyle"], role: "check", retry: 1 })),
+      }),
+      pf({ pluginId: "x", localId: "organize", text: serializeSkillFile(def("organize")) }),
+    ]);
+    await reg.load();
+    const ids = reg.listSkills().map((e) => e.skill.id);
+    expect(ids).toEqual(["organize", "restyle", "p-kanban-chain", "p-x-organize"]);
+    const chain = reg.getSkill("p-kanban-chain")!.skill;
+    expect([chain.then, chain.role, chain.retry]).toEqual([[], "transform", 0]);
+    expect(reg.getSkill("organize")?.source).toBe("builtin");
+  });
+
+  it("never lets a plugin skill search the web; a copy starts with web search off", async () => {
+    const m = memStore();
+    const reg = createSkillRegistry(builtins, m.store);
+    const text = serializeSkillFile(def("w", { web: true, explore: true }));
+    expect(text).toContain("web: true");
+    reg.setPluginSkills([pf({ text })]);
+    await reg.load();
+    const p = reg.getSkill("p-kanban-cards")!.skill;
+    expect(p.web).toBeUndefined();
+    expect(p.explore).toBe(true);
+    const copy = await reg.copyPluginSkill("p-kanban-cards");
+    expect(m.files.get(copy)).not.toContain("web: true");
+    expect(reg.getSkill(copy)?.skill.web).toBeUndefined();
+  });
+
+  it("keeps plugin ids valid, unique and at most 40 characters", () => {
+    const long = pluginSkillId("a".repeat(40), "Some.Long_Local-Id");
+    expect(long).toMatch(/^[a-z0-9][a-z0-9-]{0,39}$/);
+    expect(long).not.toBe(pluginSkillId("a".repeat(40), "Some.Long_Local-Id2"));
+    expect(pluginSkillId("kanban", "Cards.v2")).toBe("p-kanban-cards-v2");
+  });
+
+  it("does not run anything: plugin text with code-looking content stays plain prompt text", async () => {
+    const reg = createSkillRegistry([], memStore().store);
+    reg.setPluginSkills([
+      pf({
+        text: serializeSkillFile(
+          def("x", { prompt: "<script>alert(1)</script> ${process.exit()}" }),
+        ),
+      }),
+    ]);
+    await reg.load();
+    expect(reg.getSkill("p-kanban-cards")?.skill.prompt).toBe(
+      "<script>alert(1)</script> ${process.exit()}",
+    );
   });
 });

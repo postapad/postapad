@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "echo-is-same",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "external": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "result": "same"
+    },
+    {
+      "id": "body-line-crlf",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nb\r\nc\r\n",
+      "external": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nB 바뀜 😀\r\nc\r\n",
+      "result": "applied"
+    },
+    {
+      "id": "title-key",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "external": "---\r\nid: 01JF0000000000000000000001\r\ntitle: New\r\n---\r\na\r\n",
+      "result": "applied"
+    },
+    {
+      "id": "key-and-body",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "external": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\ncolor: blue\r\n---\r\na\r\nb\r\n",
+      "result": "applied"
+    },
+    {
+      "id": "final-newline-added",
+      "file": "---\nid: 01JF0000000000000000000001\n---\nbody",
+      "external": "---\nid: 01JF0000000000000000000001\n---\nbody\n",
+      "result": "applied"
+    },
+    {
+      "id": "keys-reordered-needs-new-lineage",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "external": "---\r\ntitle: T\r\nid: 01JF0000000000000000000001\r\n---\r\na\r\n",
+      "result": "new-lineage"
+    },
+    {
+      "id": "bom-added-needs-new-lineage",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "external": "﻿---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\n",
+      "result": "new-lineage"
+    },
+    {
+      "id": "close-at-eof-gets-body",
+      "file": "---\ntitle: T\n---",
+      "external": "---\ntitle: T\n---\nnew",
+      "result": "applied"
+    },
+    {
+      "id": "close-at-eof-gets-line-ending-only",
+      "file": "---\ntitle: T\n---",
+      "external": "---\ntitle: T\n---\n",
+      "result": "new-lineage"
+    },
+    {
+      "id": "invalid-frontmatter-body-change",
+      "file": "---\ntitle: a\ntitle: b\n---\nx\n",
+      "external": "---\ntitle: a\ntitle: b\n---\ny\n",
+      "result": "applied"
+    },
+    {
+      "id": "invalid-frontmatter-fixed",
+      "file": "---\ntitle: a\ntitle: b\n---\nx\n",
+      "external": "---\ntitle: a\n---\nx\n",
+      "result": "new-lineage"
+    },
+    {
+      "id": "frontmatter-added-to-plain-note",
+      "file": "a\n",
+      "external": "---\nid: 01JF0000000000000000000001\n---\na\n",
+      "result": "applied"
+    },
+    {
+      "id": "body-emptied",
+      "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\na\r\nb",
+      "external": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\n",
+      "result": "applied"
+    }
+  ]
+}

@@ -116,6 +116,7 @@ describe("purgeProfile", () => {
       names.gitSecretsDb,
       names.aiChatsDb,
       names.aiDreamDb,
+      names.pluginsDb,
     ]);
     expect(names.gitSecretsDb.startsWith("postapad-")).toBe(true);
   });

@@ -1,0 +1,49 @@
+{
+  "protocolV": 1,
+  "minProtocolV": 1,
+  "clientTags": [
+    "hello",
+    "allocate",
+    "join",
+    "signal",
+    "close-nameplate",
+    "leave",
+    "ping"
+  ],
+  "relayTags": [
+    "welcome",
+    "allocated",
+    "joined",
+    "ack",
+    "signal",
+    "pong",
+    "peer",
+    "error"
+  ],
+  "errorCodes": [
+    "bad-version",
+    "auth-required",
+    "auth-failed",
+    "rate-limited",
+    "too-large",
+    "room-full",
+    "unknown-room",
+    "unknown-peer",
+    "nameplate-expired",
+    "forward-disabled",
+    "quota-exceeded",
+    "bad-message",
+    "internal"
+  ],
+  "fatalErrorCodes": [
+    "bad-version",
+    "auth-required",
+    "auth-failed"
+  ],
+  "peerStates": [
+    "joined",
+    "away",
+    "resumed",
+    "left"
+  ]
+}

@@ -1,0 +1,63 @@
+/* Live note shares (collab/live-share.tsx): the host's strip, invitations and the guest's live note window. */
+.live-strip,
+.live-invites,
+.live-questions {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.live-strip {
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.live-invites {
+  bottom: 72px;
+}
+
+.live-questions {
+  bottom: 128px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.live-invite {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.live-invite p {
+  margin: 0 0 8px;
+}
+
+.live-invite-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.live-guest {
+  width: min(900px, calc(100vw - 32px));
+}
+
+.live-guest-editor {
+  min-height: 240px;
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}

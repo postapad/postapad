@@ -6,6 +6,7 @@ import { EDITOR_MODES as MODES, type EditorModeSetting } from "@postapad/core";
 import type { AiTextEdit } from "@postapad/core";
 import type { FormatEdit } from "./formatting";
 import type { InlineSuggestion, SuggestionHost } from "./suggestion-extension";
+import type { CollabBinder, CollabSession } from "./collab/types";
 
 /**
  * "markdown" = plain Markdown source (syntax colouring only); "formatted" = live preview (semi-WYSIWYG: markers
@@ -59,7 +60,7 @@ export interface EditorAdapter {
   /** Formatted mode: width of one list nesting level in em, or null for the whitespace as typed (display only). */
   setListIndent(em: number | null): void;
   setReadOnly(readOnly: boolean): void;
-  /** The editor refuses edits (a locked note). */
+  /** The editor refuses edits (a locked note, or a live session's policy). */
   isReadOnly(): boolean;
   /** The line-view offset under a screen point, or null when the point is not over the text. */
   posAtCoords(x: number, y: number): number | null;
@@ -115,6 +116,15 @@ export interface EditorAdapter {
    * arrive within `timeoutMs` (default 300 ms). Commands call this before editing.
    */
   commitComposition(timeoutMs?: number): Promise<void>;
+  /**
+   * Live co-editing: bind the editor to a live note document. `binder` comes from the lazily loaded session code
+   * (`collab/binding.ts` `collabBinder(doc)`), so the editor itself never loads the CRDT library. Bind only after
+   * the document holds the note (the hub created it, or a guest finished its first sync): from then on the editor
+   * shows exactly the document (prefix and body), its edits go to the document, remote edits are applied (never
+   * during an IME composition), and undo/redo undo only this participant's changes. setValue() and destroy() end
+   * the session; `detach()` ends it and gives the editor a fresh history.
+   */
+  attachCollab(binder: CollabBinder): CollabSession;
   undo(): void;
   redo(): void;
   /** Called after every document change with the stored text. Returns an unsubscribe function. */

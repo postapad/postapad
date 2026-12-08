@@ -26,12 +26,8 @@ export const MERGE_ROWS = [
 
 export type MergeRow = (typeof MERGE_ROWS)[number];
 
-/** Input of the line-based three-way merge. Texts are exact (no line-ending normalization). */
-export interface Diff3Input {
-  readonly base: string;
-  readonly local: string;
-  readonly remote: string;
-}
+/** Input of the line-based three-way merge (defined in core). */
+export type { Diff3Input } from "@postapad/core";
 
 /**
  * Result of merging one note text. `clean` is accepted only when `text` has valid frontmatter with the

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">
+<en-export export-date="20261207T120000Z" application="Evernote" version="10.0">
+  <note>
+    <title>Trip plan</title>
+    <content>
+      <![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd">
+<en-note><h2>Day 1</h2><div>Fly to <b>Jeju</b> &amp; rent a car_now</div><div><en-todo checked="true"/>book flight</div><div><en-todo checked="false"/>pack <i>light</i><br/></div><ul><li>beach</li><li>museum<ul><li>tickets</li></ul></li></ul><div><s>[maybe] hike</s></div><div><span style="color:#ff0000;">See</span> <a href="https://example.com/jeju">the guide</a></div><div><en-media hash="f6bee29896a34aee64baeee29bcb0919" type="image/png"/></div><table><tr><td>Day</td><td>Cost</td></tr><tr><td>1</td><td>120</td></tr></table><script>alert(1)</script></en-note>]]>
+    </content>
+    <created>20261201T010000Z</created>
+    <updated>20261202T033000Z</updated>
+    <tag>travel</tag>
+    <tag>2027</tag>
+    <note-attributes>
+      <author>Mina</author>
+      <source-url>https://example.com/jeju</source-url>
+      <reminder-time>20261215T000000Z</reminder-time>
+    </note-attributes>
+    <resource>
+      <data encoding="base64">
+c3ludGhldGljIG1hcCBpbWFnZQo=
+      </data>
+      <mime>image/png</mime>
+      <resource-attributes>
+        <file-name>map.png</file-name>
+      </resource-attributes>
+    </resource>
+  </note>
+  <note>
+    <title>Locked</title>
+    <content><![CDATA[<en-note><div>Door code below</div><en-crypt hint="the usual" cipher="AES" length="128">U2FsdGVkX1+synthetic</en-crypt><div><u>done</u> &lt;soon&gt;</div></en-note>]]></content>
+  </note>
+</en-export>

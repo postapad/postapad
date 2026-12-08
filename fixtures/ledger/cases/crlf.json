@@ -1,0 +1,29 @@
+{
+  "id": "crlf",
+  "purpose": "Line endings converted to CRLF (for example by a git setting).",
+  "spec": "3.1, 6.1",
+  "ledger": "crlf.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "c9d7c9c37156754c827eb87bf5a0c3c902cb3210ab5cdea5f3e5fef9ce754075",
+    "26836d2ccac62269204ce2cfd0b6a18159abae60db71a7934228c9b2a506343a",
+    "840b1d92b15c335f78e647210310454df5be24a0b0b1acd455e20d2fae9064ca",
+    "f59af281d16bf3af0e6b2712e439bcf25010ef60e4f35fad858a561613499b87",
+    "f5293d8817aa06d11f3f143fb553295df67963ef8ee4f6bb46f489a669485eda",
+    "6af4b6bedc91825b4689536894ce2584fbb7d73b03bed2c5e78b640ab12bbb3b"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": null,
+    "lines": 6,
+    "verified": 0,
+    "chain": "broken",
+    "head": null,
+    "brokenAt": {
+      "line": 0,
+      "code": "bad-bytes"
+    },
+    "problems": [],
+    "info": []
+  }
+}

@@ -81,8 +81,14 @@
     "searchCandidates",
     "listForeign",
     "readForeign",
-    "adoptForeign"
+    "adoptForeign",
+    "ledgerStatus",
+    "ledgerEnable",
+    "ledgerDisable",
+    "ledgerBackfill",
+    "ledgerVerify",
+    "readLedger"
   ],
-  "hostMethods": ["$hello", "$open", "$close", "$cancel", "$ping", "$locate", "$resolve"],
+  "hostMethods": ["$hello", "$open", "$close", "$cancel", "$ping", "$locate", "$resolve", "$serve"],
   "cancellableMethods": ["verify", "searchCandidates", "listForeign"]
 }

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readZip } from "../../web/src/io/zip";
+import { readZip } from "@postapad/core";
 import {
   allMd,
   edSet,

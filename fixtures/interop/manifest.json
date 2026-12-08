@@ -1,0 +1,235 @@
+{
+  "version": 1,
+  "context": { "now": 1796691600000, "offsetMinutes": 540 },
+  "imports": [
+    {
+      "id": "obsidian-basic",
+      "app": "obsidian",
+      "purpose": "Vault with tags, inline tags, stem titles, sized embed, note embed, ignored folders and an unreferenced canvas",
+      "input": "obsidian/basic/input",
+      "lastModified": { "Inbox.md": 1795997700000, "Projects/Plan.md": 1796118000000 },
+      "ids": ["01JFD3Q8ZK7W2N5V9XGMRT4B01", "01JFD3Q8ZK7W2N5V9XGMRT4B02", "01JFD3Q8ZK7W2N5V9XGMRT4B03"],
+      "notes": [
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B01", "sourcePath": "Inbox.md", "group": "", "trashed": false, "text": "obsidian/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B01.md", "attachments": [] },
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B02",
+          "sourcePath": "Projects/Plan.md",
+          "group": "Projects",
+          "trashed": false,
+          "text": "obsidian/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B02.md",
+          "attachments": [{ "name": "diagram.png", "sourcePath": "attachments/diagram.png", "file": "obsidian/basic/input/attachments/diagram.png" }]
+        },
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B03",
+          "sourcePath": "",
+          "group": "",
+          "trashed": false,
+          "text": "obsidian/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B03.md",
+          "attachments": [{ "name": "Board.canvas", "sourcePath": "Board.canvas", "file": "obsidian/basic/input/Board.canvas" }]
+        }
+      ],
+      "lossy": { "embed-rewritten": 1, "unreferenced-attachment": 1 },
+      "skipped": [
+        { "path": ".obsidian/app.json", "reason": "ignored-folder" },
+        { "path": ".trash/Old.md", "reason": "ignored-folder" }
+      ],
+      "fields": []
+    },
+    {
+      "id": "notion-basic",
+      "app": "notion",
+      "purpose": "Pages with hex ids, nested folders, page links (resolved and not), an image, a database CSV with a row page and a row without one, date range with time, checkbox, relation",
+      "input": "notion/basic/input",
+      "lastModified": {},
+      "ids": ["01JFD3Q8ZK7W2N5V9XGMRT4B21", "01JFD3Q8ZK7W2N5V9XGMRT4B22", "01JFD3Q8ZK7W2N5V9XGMRT4B23", "01JFD3Q8ZK7W2N5V9XGMRT4B24"],
+      "notes": [
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B21",
+          "sourcePath": "Team Wiki 0123456789abcdef0123456789abcdef.md",
+          "group": "",
+          "trashed": false,
+          "text": "notion/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B21.md",
+          "attachments": [
+            {
+              "name": "logo.png",
+              "sourcePath": "Team Wiki 0123456789abcdef0123456789abcdef/logo.png",
+              "file": "notion/basic/input/Team Wiki 0123456789abcdef0123456789abcdef/logo.png"
+            }
+          ]
+        },
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B22",
+          "sourcePath": "Team Wiki 0123456789abcdef0123456789abcdef/Roadmap fedcba9876543210fedcba9876543210.md",
+          "group": "Team Wiki",
+          "trashed": false,
+          "text": "notion/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B22.md",
+          "attachments": []
+        },
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B23",
+          "sourcePath": "Team Wiki 0123456789abcdef0123456789abcdef/Tasks 00112233445566778899aabbccddeeff/Write intro a1b2c3d4e5f60718293a4b5c6d7e8f90.md",
+          "group": "Team Wiki/Tasks",
+          "trashed": false,
+          "text": "notion/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B23.md",
+          "attachments": []
+        },
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B24",
+          "sourcePath": "Team Wiki 0123456789abcdef0123456789abcdef/Tasks 00112233445566778899aabbccddeeff.csv#row-2",
+          "group": "Team Wiki/Tasks",
+          "trashed": false,
+          "text": "notion/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B24.md",
+          "attachments": []
+        }
+      ],
+      "lossy": { "notion-link-unresolved": 1, "notion-relation-as-text": 1 },
+      "skipped": [],
+      "fields": []
+    },
+    {
+      "id": "keep-basic",
+      "app": "keep",
+      "purpose": "Text note with a non-exact colour, archive, attachment, web link and sharees; trashed note; checklist with labels and pin; html twin and Labels.txt ignored",
+      "input": "keep/basic/input",
+      "lastModified": {},
+      "ids": ["01JFD3Q8ZK7W2N5V9XGMRT4B31", "01JFD3Q8ZK7W2N5V9XGMRT4B32", "01JFD3Q8ZK7W2N5V9XGMRT4B33"],
+      "notes": [
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B31",
+          "sourcePath": "Takeout/Keep/Idea.json",
+          "group": "",
+          "trashed": false,
+          "text": "keep/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B31.md",
+          "attachments": [{ "name": "sketch.png", "sourcePath": "Takeout/Keep/sketch.png", "file": "keep/basic/input/Takeout/Keep/sketch.png" }]
+        },
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B32", "sourcePath": "Takeout/Keep/Old.json", "group": "", "trashed": true, "text": "keep/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B32.md", "attachments": [] },
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B33", "sourcePath": "Takeout/Keep/Shopping.json", "group": "", "trashed": false, "text": "keep/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B33.md", "attachments": [] }
+      ],
+      "lossy": { "metadata-in-report": 1 },
+      "skipped": [
+        { "path": "Takeout/Keep/Idea.html", "reason": "html-twin" },
+        { "path": "Takeout/Keep/Labels.txt", "reason": "unsupported-type" }
+      ],
+      "fields": [
+        { "noteId": "01JFD3Q8ZK7W2N5V9XGMRT4B31", "key": "keep-sharees", "value": "[{\"isOwner\":true,\"type\":\"WRITER\",\"email\":\"owner@example.com\"}]" }
+      ]
+    },
+    {
+      "id": "enex-basic",
+      "app": "enex",
+      "purpose": "ENML blocks, inline marks, todos, nested lists, struck label, dropped formatting, media by MD5, GFM table, script dropped, encrypted section, reminder as due",
+      "input": "enex/basic/input",
+      "lastModified": {},
+      "ids": ["01JFD3Q8ZK7W2N5V9XGMRT4B41", "01JFD3Q8ZK7W2N5V9XGMRT4B42"],
+      "notes": [
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B41",
+          "sourcePath": "Travel.enex#note-1",
+          "group": "",
+          "trashed": false,
+          "text": "enex/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B41.md",
+          "attachments": [{ "name": "map.png", "sourcePath": "Travel.enex#resource-1", "file": "enex/basic/map.png" }]
+        },
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B42",
+          "sourcePath": "Travel.enex#note-2",
+          "group": "",
+          "trashed": false,
+          "text": "enex/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B42.md",
+          "attachments": [{ "name": "encrypted-1.enc", "sourcePath": "Travel.enex#note-2", "file": "enex/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B42/encrypted-1.enc" }]
+        }
+      ],
+      "lossy": { "formatting-dropped": 2, "unknown-element": 1, "encrypted-section": 1 },
+      "skipped": [],
+      "fields": []
+    },
+    {
+      "id": "markdown-basic",
+      "app": "markdown",
+      "purpose": "Folder with frontmatter tags, a non-RFC 3339 created value, a relative image, a CRLF text file and an existing Postapad note kept byte for byte",
+      "input": "markdown/basic/input",
+      "lastModified": { "Journal/Monday.md": 1796126700000, "Kept.md": 1796162400000 },
+      "ids": ["01JFD3Q8ZK7W2N5V9XGMRT4B51", "01JFD3Q8ZK7W2N5V9XGMRT4B52"],
+      "notes": [
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B51",
+          "sourcePath": "Journal/Monday.md",
+          "group": "Journal",
+          "trashed": false,
+          "text": "markdown/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B51.md",
+          "attachments": [{ "name": "walk.jpg", "sourcePath": "Journal/walk.jpg", "file": "markdown/basic/input/Journal/walk.jpg" }]
+        },
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B59", "sourcePath": "Kept.md", "group": "", "trashed": false, "text": "markdown/basic/input/Kept.md", "attachments": [] },
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B52", "sourcePath": "todo.txt", "group": "", "trashed": false, "text": "markdown/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B52.md", "attachments": [] }
+      ],
+      "lossy": { "invalid-date": 1 },
+      "skipped": [],
+      "fields": []
+    },
+    {
+      "id": "flagmark-basic",
+      "app": "flagmark",
+      "purpose": "Two review files (one with CRLF, a Korean name and no reviewer names) kept byte for byte as bodies, a Markdown file that is not a review and a stray image skipped",
+      "input": "flagmark/basic/input",
+      "lastModified": { "Quarterly review.md": 1796126700000, "한글 보고서.md": 1796162400000 },
+      "ids": ["01JFD3Q8ZK7W2N5V9XGMRT4B71", "01JFD3Q8ZK7W2N5V9XGMRT4B72"],
+      "notes": [
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B71", "sourcePath": "Quarterly review.md", "group": "", "trashed": false, "text": "flagmark/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B71.md", "attachments": [] },
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B72", "sourcePath": "한글 보고서.md", "group": "", "trashed": false, "text": "flagmark/basic/expected/01JFD3Q8ZK7W2N5V9XGMRT4B72.md", "attachments": [] }
+      ],
+      "lossy": {},
+      "skipped": [
+        { "path": "notes-from-class.md", "reason": "not-a-review" },
+        { "path": "scan.png", "reason": "unsupported-type" }
+      ],
+      "fields": []
+    }
+  ],
+  "exports": [
+    {
+      "id": "obsidian-export",
+      "app": "obsidian",
+      "purpose": "Id links (with text, without text, lower case) and a title link, topics as tags, an attachment, the restore map; re-importing the output gives the input notes back",
+      "notes": [
+        {
+          "id": "01JFD3Q8ZK7W2N5V9XGMRT4B11",
+          "group": "Work",
+          "fileName": "Plan.md",
+          "file": "obsidian/export/input/Work/Plan.md",
+          "attachments": [{ "name": "chart.txt", "file": "obsidian/export/input/attachments/01JFD3Q8ZK7W2N5V9XGMRT4B11/chart.txt" }]
+        },
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B12", "group": "", "fileName": "Budget.md", "file": "obsidian/export/input/Budget.md", "attachments": [] }
+      ],
+      "files": [
+        { "path": "Work/Plan.md", "file": "obsidian/export/expected/Work/Plan.md" },
+        { "path": "Budget.md", "file": "obsidian/export/expected/Budget.md" },
+        { "path": "attachments/01JFD3Q8ZK7W2N5V9XGMRT4B11/chart.txt", "file": "obsidian/export/expected/attachments/01JFD3Q8ZK7W2N5V9XGMRT4B11/chart.txt" },
+        { "path": ".postapad/obsidian-export.json", "file": "obsidian/export/expected/.postapad/obsidian-export.json" }
+      ],
+      "lossy": {},
+      "roundTrip": true
+    },
+    {
+      "id": "enex-export",
+      "app": "enex",
+      "purpose": "Heading, blank lines, bold, link with an ampersand, inline HTML as text, tasks with a date mark and a stamp, label and note link as text, due as reminder, colour dropped",
+      "notes": [
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B61", "group": "", "fileName": "Budget & plan.md", "file": "enex/export/input/Budget.md", "attachments": [] }
+      ],
+      "files": [{ "path": "postapad-2026-12-08.enex", "file": "enex/export/expected/postapad-2026-12-08.enex" }],
+      "lossy": { "labels-as-text": 1, "dates-as-text": 1, "note-links-as-text": 1, "metadata-dropped": 1 },
+      "roundTrip": false
+    },
+    {
+      "id": "flagmark-export",
+      "app": "flagmark",
+      "purpose": "A review note with a topic and a colour: only the body is written, byte for byte, and the two keys Flagmark cannot hold are counted",
+      "notes": [
+        { "id": "01JFD3Q8ZK7W2N5V9XGMRT4B73", "group": "", "fileName": "Quarterly review.md", "file": "flagmark/export/input/Quarterly review.md", "attachments": [] }
+      ],
+      "files": [{ "path": "Quarterly review.md", "file": "flagmark/export/expected/Quarterly review.md" }],
+      "lossy": { "metadata-dropped": 2 },
+      "roundTrip": false
+    }
+  ]
+}

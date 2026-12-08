@@ -1,0 +1,32 @@
+{
+  "id": "edited-line-time",
+  "purpose": "The time of seq 1 was edited.",
+  "spec": "6.1",
+  "ledger": "edited-line-time.ledger",
+  "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+  "lineHashes": [
+    "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+    "d4f1cd6b6e0677fdf6130241f05bf3d0b5719e8f9bf782a9f946ffd93c46ebd1",
+    "fd1720d59105c77a7d944eb3fd1ca57b2e0864e2dea8f7c1a80b860c2439f2d6",
+    "95cb7a57eddb6b65977225aae12985afa19a25700c86d2dceceefcde935c46ef",
+    "c0d8bdc9f65424e9de839ac2350e1b7ca42d86da92f9214880add4d220562f8d",
+    "ef8321c48345027a8c261a940e68879166b07d21d454ef903b91d0481511eaed"
+  ],
+  "report": {
+    "ok": false,
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "lines": 6,
+    "verified": 2,
+    "chain": "broken",
+    "head": {
+      "seq": 1,
+      "entryHash": "d4f1cd6b6e0677fdf6130241f05bf3d0b5719e8f9bf782a9f946ffd93c46ebd1"
+    },
+    "brokenAt": {
+      "line": 2,
+      "code": "prev-hash"
+    },
+    "problems": [],
+    "info": []
+  }
+}

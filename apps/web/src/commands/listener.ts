@@ -1,6 +1,7 @@
 // DOM wiring of the keymap: composition tracking and the global keydown handlers.
 import { createCompositionTracker, resolveBinding, resolveDeferredBinding } from "./keymap";
-import { activeKeyBindings, runCommand } from "./registry";
+import { activeKeyBindings, getCommand, runCommand } from "./registry";
+import { isForwardedKeyEvent } from "../plugins/sandbox/keys";
 import { isMac } from "./platform";
 
 export function isEditableTarget(t: EventTarget | null): boolean {
@@ -66,14 +67,17 @@ export function installShortcutLayer(win: Window = window): () => void {
       dialogOpen: !!win.document.querySelector("dialog[open]"),
       composition,
     };
+    const forwarded = isForwardedKeyEvent(e);
     const later = resolveDeferredBinding(e, bindings, ctx);
     if (later) {
+      if (forwarded && getCommand(later.id)?.noForward) return;
       e.preventDefault(); // not stopPropagation: the editor still sees the key for its IME bookkeeping
       defer(later.id);
       return;
     }
     const hit = resolveBinding(e, bindings, ctx);
     if (!hit) return;
+    if (forwarded && getCommand(hit.id)?.noForward) return; // a plugin frame may not reach this command
     e.preventDefault();
     if (phase === "capture") e.stopPropagation();
     void runCommand(hit.id);

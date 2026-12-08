@@ -26,3 +26,20 @@ similar_names = "allow"
 # - cast_possible_truncation: the cast values are byte offsets and counts bounded by the size of one note (or one
 #   archive entry, which is range-checked first), far below 4 GiB. The one cast of an untrusted ZIP size uses try_from.
 cast_possible_truncation = "allow"
+
+# WebAssembly build of postapad-crypto (scripts/crypto-wasm-build.sh): small, no unwinding, no
+# symbol names. Only that script uses this profile.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# scrypt is ~50x slower unoptimised; the encrypted share bundle tests run it at work factor 10 to 16.
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3

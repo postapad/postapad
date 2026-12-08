@@ -10,6 +10,21 @@ export function setMirrorScope(vaultId: string | null): void {
   scope = vaultId === null ? "" : vaultId.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
+// A short stable hash, so two different addresses never share a scope after the readable part is flattened.
+function shortHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(36);
+}
+
+/** The mirror scope of a vault on a Postapad server: pending text of another vault, or of local notes, never mixes in. */
+export const remoteMirrorScope = (url: string, vault: string): string =>
+  `remote-${shortHash(`${url}|${vault}`)}-${vault}`;
+
+/** The mirror scope of a vault on a paired home computer. */
+export const peerMirrorScope = (deviceId: string, vault: string): string =>
+  `peer-${shortHash(`${deviceId}|${vault}`)}-${vault}`;
+
 export const mirrorScope = (): string => scope;
 
 /** A key prefix (ends with a separator) of the current vault's mirror. */

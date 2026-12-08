@@ -7,10 +7,15 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./storage/conformance": "./src/storage/conformance.ts"
+    "./storage/conformance": "./src/storage/conformance.ts",
+    "./share/qr": "./src/share/qr/index.ts",
+    "./share/age": "./src/share/age.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "age-encryption": "0.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.4"

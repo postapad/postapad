@@ -1,0 +1,578 @@
+// The loader: turns enabled, consented, integrity-checked plugins into running contributions. Nothing runs at
+// activation except registration: a command, view, slot, importer or exporter is a name and a title until it is used,
+// and only then does a sandboxed frame start (a view's frame when the view opens, one hidden frame for commands,
+// importers and exporters). A plugin that stops is marked, never restarted on its own.
+import {
+  LIMITS,
+  namespacedId,
+  RpcFailure,
+  type HelloResult,
+  type LocalizedString,
+  type NewNote,
+  type PluginManifest,
+  type Surface,
+  type Theme,
+} from "@postapad/plugin-api";
+import { h } from "preact";
+import { registerCommand, registerMenuItems } from "../commands/registry";
+import { getLang, subscribeLang, t } from "../i18n";
+import { registerView, type ViewContext } from "../views/registry";
+import { openView } from "../views/store";
+import type { WriteResult } from "../views/writeback";
+import { compatibility, type PluginRegistry } from "./registry";
+import { accessFor, consentNeeded, type PluginAccess } from "./permissions";
+import type { StoredPlugin } from "./idb";
+import type { Broker } from "./broker";
+import { createPluginFrame, PluginsLockedError, type PluginFrame } from "./sandbox/frame";
+import type { StopReason } from "./sandbox/transport";
+import { pluginsLocked } from "../embeds/frame-lock";
+import { PluginViewSurface } from "./view-surface";
+
+export type PluginStatus =
+  | { state: "active" }
+  /** Turned off by the user (or never enabled). */
+  | { state: "off" }
+  | { state: "incompatible"; reason: "host-too-old" | "host-too-new" | "malformed" }
+  | { state: "needs-consent" }
+  /** The stored code does not match its hashes, or is missing. Nothing runs. */
+  | { state: "damaged"; reason: "integrity" | "missing-code" }
+  /** A frame of the plugin ended without the host asking for it. */
+  | { state: "stopped"; reason: StopReason };
+
+export interface OpenHooks {
+  onStop?(reason: StopReason): void;
+  /** The outcome of every `items.apply` the plugin made through this frame. */
+  report?(result: WriteResult): void;
+  onReady?(hello: HelloResult): void;
+}
+
+export interface LoaderDeps {
+  registry: PluginRegistry;
+  broker: Broker;
+  /** Frame factory (tests replace it). */
+  createFrame?: typeof createPluginFrame;
+  /** Creates notes for an importer's result in a new group. */
+  createNotes(
+    plugin: PluginManifest,
+    notes: readonly NewNote[],
+  ): Promise<{ group: string; ids: string[] }>;
+  /** A short notice for the user (a command or import that failed). */
+  notify?(message: string): void;
+  /** CSS custom property names to hand plugins (read from the app's style sheets when omitted). */
+  themeTokens?(): Record<string, string>;
+  hostApi?: string;
+}
+
+interface Active {
+  plugin: StoredPlugin;
+  access: PluginAccess;
+  /** The verified bytes of the `main` file. */
+  main: Uint8Array;
+  files: Map<string, Uint8Array>;
+  off: (() => void)[];
+  frames: Set<PluginFrame>;
+  background: Promise<PluginFrame> | null;
+}
+
+export const localized = (s: LocalizedString, lang: string = getLang()): string =>
+  s[lang] ?? s[lang.split("-")[0]!] ?? s.en;
+
+const BACKGROUND_READY_MS = 10_000;
+
+export interface ImporterInfo {
+  pluginId: string;
+  id: string;
+  title: string;
+  extensions: string[];
+}
+export interface ExporterInfo {
+  pluginId: string;
+  id: string;
+  title: string;
+  extension: string;
+}
+export interface SlotInfo {
+  pluginId: string;
+  id: string;
+  slot: string;
+  title: string;
+}
+export interface SkillInfo {
+  pluginId: string;
+  pluginName: string;
+  id: string;
+  title: string;
+  text: string;
+}
+
+/** Theme tokens: every custom property named in the app's own style sheets, with its computed value. */
+function readTheme(): Theme {
+  const root = document.documentElement;
+  const cs = getComputedStyle(root);
+  const names = new Set<string>();
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue; // a sheet from another origin: not the app's
+    }
+    for (const rule of Array.from(rules)) {
+      if (!(rule instanceof CSSStyleRule)) continue;
+      if (!/(^|,)\s*(:root|html)\b/.test(rule.selectorText)) continue;
+      for (const prop of Array.from(rule.style)) if (prop.startsWith("--")) names.add(prop);
+    }
+  }
+  const tokens: Record<string, string> = {};
+  for (const n of names) {
+    const v = cs.getPropertyValue(n).trim();
+    if (v !== "") tokens[n] = v;
+  }
+  return { scheme: cs.colorScheme.includes("dark") ? "dark" : "light", tokens };
+}
+
+export class PluginLoader {
+  private readonly active = new Map<string, Active>();
+  private readonly status = new Map<string, PluginStatus>();
+  private readonly listeners = new Set<() => void>();
+  private offRegistry: (() => void) | null = null;
+  private offLang: (() => void) | null = null;
+  private themeObserver: MutationObserver | null = null;
+  private generation = 0;
+  private importers: ImporterInfo[] = [];
+  private exporters: ExporterInfo[] = [];
+  private slots: SlotInfo[] = [];
+  private skills: SkillInfo[] = [];
+
+  constructor(private readonly deps: LoaderDeps) {}
+
+  // ---- state
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  private changed(): void {
+    this.listeners.forEach((fn) => fn());
+  }
+  statusOf(id: string): PluginStatus {
+    return this.status.get(id) ?? { state: "off" };
+  }
+  listImporters = (): readonly ImporterInfo[] => this.importers;
+  listExporters = (): readonly ExporterInfo[] => this.exporters;
+  listSlots = (): readonly SlotInfo[] => this.slots;
+  listSkills = (): readonly SkillInfo[] => this.skills;
+
+  // ---- lifecycle
+
+  /** Activates every enabled plugin and follows the registry from now on. Does nothing in safe mode. */
+  async start(): Promise<void> {
+    if (pluginsLocked()) return;
+    this.offRegistry ??= this.deps.registry.subscribe(() => {
+      void this.sync();
+    });
+    this.offLang ??= subscribeLang(() => {
+      this.broadcast("locale", { locale: getLang() });
+    });
+    if (typeof MutationObserver !== "undefined" && !this.themeObserver) {
+      this.themeObserver = new MutationObserver(() => {
+        this.broadcast("theme", this.theme());
+      });
+      this.themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme", "data-accent", "data-style", "data-contrast", "style"],
+      });
+    }
+    await this.sync();
+  }
+
+  /** Stops everything (frames closed, contributions removed). */
+  stopAll(): void {
+    this.generation++;
+    this.offRegistry?.();
+    this.offRegistry = null;
+    this.offLang?.();
+    this.offLang = null;
+    this.themeObserver?.disconnect();
+    this.themeObserver = null;
+    for (const id of [...this.active.keys()]) this.deactivate(id);
+    this.status.clear();
+    this.rebuildLists();
+    this.changed();
+  }
+
+  /** Brings the running set in line with the registry: new and updated plugins start, disabled ones stop. */
+  private async sync(): Promise<void> {
+    const gen = ++this.generation;
+    const plugins = await this.deps.registry.list();
+    if (gen !== this.generation || pluginsLocked()) return;
+    const ids = new Set(plugins.map((p) => p.id));
+    for (const id of [...this.active.keys()]) {
+      const p = plugins.find((x) => x.id === id);
+      // Updated (version or manifest changed) or disabled: stop; an enabled one is started again below.
+      if (!p || !p.enabled || p.version !== this.active.get(id)!.plugin.version)
+        this.deactivate(id);
+    }
+    for (const id of [...this.status.keys()]) if (!ids.has(id)) this.status.delete(id);
+    for (const p of plugins) {
+      if (gen !== this.generation) return;
+      if (!p.enabled) {
+        if (!this.active.has(p.id)) this.status.set(p.id, { state: "off" });
+        continue;
+      }
+      if (!this.active.has(p.id)) await this.activate(p, gen);
+    }
+    this.rebuildLists();
+    this.changed();
+  }
+
+  private async activate(plugin: StoredPlugin, gen: number): Promise<void> {
+    const id = plugin.id;
+    const compat = compatibility(plugin.manifest, this.deps.hostApi);
+    if (compat !== "ok") {
+      this.status.set(id, { state: "incompatible", reason: compat });
+      return;
+    }
+    const access = accessFor(plugin.manifest, await this.deps.registry.grants.get(id));
+    if (consentNeeded(access.consent)) {
+      this.status.set(id, { state: "needs-consent" });
+      return;
+    }
+    const bundle = await this.deps.registry.readBundle(id);
+    if (gen !== this.generation) return;
+    if (!bundle.ok) {
+      this.status.set(id, {
+        state: "damaged",
+        reason: bundle.reason === "missing-code" ? "missing-code" : "integrity",
+      });
+      return;
+    }
+    const a: Active = {
+      plugin: bundle.plugin,
+      access,
+      main: bundle.main,
+      files: bundle.files,
+      off: [],
+      frames: new Set(),
+      background: null,
+    };
+    this.active.set(id, a);
+    this.register(a);
+    this.status.set(id, { state: "active" });
+  }
+
+  private deactivate(id: string): void {
+    const a = this.active.get(id);
+    if (!a) return;
+    this.active.delete(id);
+    for (const off of a.off) off();
+    for (const f of [...a.frames]) f.close();
+    a.frames.clear();
+    this.status.set(id, { state: "off" });
+  }
+
+  /** Turns a plugin off (the registry stops it through `sync`). */
+  async disable(id: string): Promise<void> {
+    await this.deps.registry.disable(id);
+  }
+
+  /** The user restarts a plugin that stopped: its frames are created again the next time they are needed. */
+  restart(id: string): void {
+    const a = this.active.get(id);
+    if (!a) return;
+    a.background = null;
+    this.status.set(id, { state: "active" });
+    this.changed();
+  }
+
+  /** Network origins in force for the plugins running now (the connect lock admits them at the next start). */
+  netOrigins(): string[] {
+    const all = new Set<string>();
+    for (const a of this.active.values()) for (const o of a.access.net) all.add(o);
+    return [...all].sort();
+  }
+
+  // ---- contributions
+
+  private register(a: Active): void {
+    const m = a.plugin.manifest;
+    const c = m.contributes;
+    for (const cmd of c.commands) {
+      const id = namespacedId(m.id, cmd.id);
+      a.off.push(
+        registerCommand({
+          id,
+          title: () => localized(cmd.title),
+          run: () => this.runCommand(m.id, cmd.id),
+        }),
+      );
+      if (cmd.menu) a.off.push(registerMenuItems(cmd.menu, [id]));
+    }
+    for (const view of c.views) {
+      const id = namespacedId(m.id, view.id);
+      a.off.push(
+        registerView({
+          id,
+          title: () => localized(view.title),
+          placement: view.placement,
+          mount: (ctx: ViewContext) =>
+            h(PluginViewSurface, {
+              loader: this,
+              pluginId: m.id,
+              viewId: view.id,
+              placements: view.placement,
+              report: ctx.report,
+              title: localized(view.title),
+            }),
+        }),
+      );
+      const open = `${id}.open`;
+      a.off.push(
+        registerCommand({
+          id: open,
+          title: () => localized(view.title),
+          run: () => {
+            openView(id, view.placement.includes("side") ? {} : { expanded: true });
+          },
+        }),
+      );
+      a.off.push(registerMenuItems("view", [open]));
+    }
+  }
+
+  private rebuildLists(): void {
+    const importers: ImporterInfo[] = [];
+    const exporters: ExporterInfo[] = [];
+    const slots: SlotInfo[] = [];
+    const skills: SkillInfo[] = [];
+    // Skill files are data: strict UTF-8, capped in size, handed on as text only.
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    for (const a of this.active.values()) {
+      const m = a.plugin.manifest;
+      for (const i of m.contributes.importers) {
+        importers.push({
+          pluginId: m.id,
+          id: i.id,
+          title: localized(i.title),
+          extensions: i.extensions,
+        });
+      }
+      for (const e of m.contributes.exporters) {
+        exporters.push({
+          pluginId: m.id,
+          id: e.id,
+          title: localized(e.title),
+          extension: e.extension,
+        });
+      }
+      for (const s of m.contributes.slots) {
+        slots.push({ pluginId: m.id, id: s.id, slot: s.slot, title: localized(s.title) });
+      }
+      for (const s of m.contributes.skills) {
+        const bytes = a.files.get(s.file);
+        if (!bytes || bytes.byteLength > LIMITS.skillBytes) continue;
+        try {
+          skills.push({
+            pluginId: m.id,
+            pluginName: localized(m.name),
+            id: s.id,
+            title: localized(s.title),
+            text: decoder.decode(bytes),
+          });
+        } catch {
+          // not valid UTF-8: this skill is left out
+        }
+      }
+    }
+    this.importers = importers;
+    this.exporters = exporters;
+    this.slots = slots;
+    this.skills = skills;
+  }
+
+  // ---- frames
+
+  private theme(): Theme {
+    return this.deps.themeTokens
+      ? { scheme: readTheme().scheme, tokens: this.deps.themeTokens() }
+      : readTheme();
+  }
+
+  private broadcast<E extends "theme" | "locale">(
+    event: E,
+    data: E extends "theme" ? Theme : { locale: string },
+  ): void {
+    for (const a of this.active.values()) {
+      for (const f of a.frames) {
+        (f.connection.emit as (e: string, d: unknown) => boolean)(event, data);
+      }
+    }
+  }
+
+  /**
+   * Creates a frame for a surface of an active plugin, inside `container`. Throws when plugins are off in this window
+   * (safe mode) or the plugin is not active.
+   */
+  openFrame(
+    pluginId: string,
+    surface: Surface,
+    container: HTMLElement,
+    hooks: OpenHooks = {},
+    title?: string,
+  ): PluginFrame {
+    if (pluginsLocked()) throw new PluginsLockedError();
+    const a = this.active.get(pluginId);
+    if (!a) throw new Error(`plugin ${pluginId} is not active`);
+    const manifest = a.plugin.manifest;
+    const session = this.deps.broker.session({
+      manifest,
+      permissions: a.access.permissions,
+      net: a.access.net,
+    });
+    const create = this.deps.createFrame ?? createPluginFrame;
+    const frame = create({
+      manifest,
+      permissions: a.access.permissions,
+      net: a.access.net,
+      surface,
+      code: a.main,
+      container,
+      title: title ?? localized(manifest.name),
+      locale: () => getLang(),
+      theme: () => this.theme(),
+      ...(this.deps.hostApi ? { hostApi: this.deps.hostApi } : {}),
+      handle: async (method, params) => {
+        const result = await session.handle(method, params);
+        if (method === "items.apply") {
+          hooks.report?.((result as { status: WriteResult }).status);
+        }
+        return result;
+      },
+      onReady: (hello) => {
+        hooks.onReady?.(hello);
+      },
+      onStop: (reason) => {
+        session.dispose();
+        a.frames.delete(frame);
+        if (a.background && surface.kind === "background") a.background = null;
+        if (reason !== "closed" && this.active.get(pluginId) === a) {
+          this.status.set(pluginId, { state: "stopped", reason });
+          this.changed();
+        }
+        hooks.onStop?.(reason);
+      },
+    });
+    a.frames.add(frame);
+    session.attach((event, data) => frame.connection.emit(event, data));
+    return frame;
+  }
+
+  /** Mounts a slot contribution (a strip in a host slot) of an active plugin. */
+  mountSlot(
+    pluginId: string,
+    slotId: string,
+    container: HTMLElement,
+    hooks?: OpenHooks,
+  ): PluginFrame {
+    const slot = this.active
+      .get(pluginId)
+      ?.plugin.manifest.contributes.slots.find((s) => s.id === slotId);
+    if (!slot) throw new Error(`plugin ${pluginId} has no slot ${slotId}`);
+    return this.openFrame(
+      pluginId,
+      { kind: "slot", id: slot.id, slot: slot.slot },
+      container,
+      hooks,
+      localized(slot.title),
+    );
+  }
+
+  /** The plugin's hidden frame (commands, importers, exporters), started on first use and ready when it says hello. */
+  private background(pluginId: string): Promise<PluginFrame> {
+    const a = this.active.get(pluginId);
+    if (!a) return Promise.reject(new RpcFailure("unavailable", "plugin is not active"));
+    if (a.background) return a.background;
+    const promise = new Promise<PluginFrame>((resolve, reject) => {
+      const holder = document.createElement("div");
+      holder.hidden = true;
+      holder.dataset.pluginHolder = pluginId;
+      document.body.append(holder);
+      const timer = setTimeout(() => {
+        frame.close();
+        reject(new RpcFailure("unavailable", "the plugin did not start"));
+      }, BACKGROUND_READY_MS);
+      const frame = this.openFrame(pluginId, { kind: "background" }, holder, {
+        onReady: () => {
+          clearTimeout(timer);
+          resolve(frame);
+        },
+        onStop: (reason) => {
+          clearTimeout(timer);
+          holder.remove();
+          reject(new RpcFailure("closed", reason));
+        },
+      });
+    });
+    a.background = promise;
+    promise.catch(() => {
+      if (a.background === promise) a.background = null;
+    });
+    return promise;
+  }
+
+  // ---- running contributions
+
+  /** Runs a plugin command (`command.run` in its hidden frame). Failures are shown as a notice. */
+  async runCommand(pluginId: string, localId: string): Promise<void> {
+    try {
+      const frame = await this.background(pluginId);
+      await frame.connection.request("command.run", { id: localId });
+    } catch (e) {
+      this.deps.notify?.(this.describeFailure(pluginId, e));
+    }
+  }
+
+  /** Runs an importer on files; the notes it returns are created in a new group. Throws on failure. */
+  async runImporter(
+    pluginId: string,
+    importerId: string,
+    files: { name: string; bytes: Uint8Array }[],
+  ): Promise<{ group: string; ids: string[] }> {
+    const a = this.active.get(pluginId);
+    if (!a?.plugin.manifest.permissions.includes("notes.create")) {
+      throw new RpcFailure("permission", "notes.create");
+    }
+    if (!a.access.permissions.has("notes.create"))
+      throw new RpcFailure("permission", "notes.create");
+    const frame = await this.background(pluginId);
+    const { notes } = await frame.connection.request("import.run", { importerId, files });
+    return this.deps.createNotes(a.plugin.manifest, notes);
+  }
+
+  /** Runs an exporter on exactly the notes the user chose; returns the files the plugin made. */
+  async runExporter(
+    pluginId: string,
+    exporterId: string,
+    notes: { id: string; title: string; text: string }[],
+  ): Promise<{ name: string; bytes: Uint8Array }[]> {
+    // The notes carry their text, so this is a read of note text like any other: it needs the permission, granted.
+    const a = this.active.get(pluginId);
+    if (
+      !a?.plugin.manifest.permissions.includes("notes.read.text") ||
+      !a.access.permissions.has("notes.read.text")
+    ) {
+      throw new RpcFailure("permission", "notes.read.text");
+    }
+    const frame = await this.background(pluginId);
+    const { files } = await frame.connection.request("export.run", { exporterId, notes });
+    return files;
+  }
+
+  private describeFailure(pluginId: string, e: unknown): string {
+    const name = this.active.get(pluginId)?.plugin.manifest.name;
+    const label = name ? localized(name) : pluginId;
+    return e instanceof RpcFailure && e.code === "permission"
+      ? t("plugins.noPermission", "{name} is not allowed to do that.", { name: label })
+      : t("plugins.failed", "{name} did not respond.", { name: label });
+  }
+}

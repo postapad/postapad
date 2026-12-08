@@ -1,0 +1,88 @@
+{
+  "id": "vault-catch-up",
+  "purpose": "A ledger turned on again after a pause: per note in id order, a prune per vanished revision (seq order), then the backfill of the new one; a purge for the note with no revision left. Its prune and purge lines carry the author token late and are reported as information. Re-planning the catch-up over the first five lines gives exactly the rest.",
+  "spec": "4.5, 6.6",
+  "ledgers": [
+    {
+      "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+      "ledger": "01JFQ0A1B2C3D4E5F6G7H8J9KM.ledger",
+      "lineHashes": [
+        "61bfe63ef9e5f42332a1060a7f2a688ff2c8aa36add46f7d638cc24627ca6638",
+        "b73b2f661fb58f56566553dd433042e17cc012e25d7738314b22220681885c2e",
+        "6a6de06546afd9b407b489d0cf43dfd6b3e8b3d952c8ea0b5c3728b4cf7b5637",
+        "5104c792aaff2cc19d3ca31aafcf2e5f1b7a07c3616e07320b6087f505775080",
+        "4f4920084844e3b5288ad5fa713275ad1decab44dd34d6d62f10513d7a8cacef",
+        "ab3589335312758635dab9e98cc95983e5a95b3ef6820f576b0dc480fb571dce",
+        "5f31a8e959579a66067381d87faa1d6438ad3d39d6eecaebfc0ce369f15a9100",
+        "ae69f4e0ad5e9a712dc248e64e290ff55a0fb1bcae3292204ca3eccce4ac36bb",
+        "6387676d54a3f6c47831cdfdb7e4db2511956080943ad6933f94db6a3560df14"
+      ]
+    }
+  ],
+  "revisions": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "5",
+      "text": "# Groceries\n\n- [ ] milk\n- [ ] tea\n",
+      "at": 1767226140000
+    },
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "revId": "3",
+      "text": "# Groceries\n\n- [x] milk\n- [x] eggs\n- [ ] bread\n",
+      "at": 1767225720000
+    }
+  ],
+  "notes": [
+    {
+      "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+      "text": "# Groceries\n\n- [ ] milk\n- [ ] tea\n"
+    }
+  ],
+  "catchUp": {
+    "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+    "from": 5,
+    "atMs": 1767226200000
+  },
+  "report": {
+    "ok": true,
+    "ledgers": [
+      {
+        "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+        "report": {
+          "ok": true,
+          "ledgerId": "01JFQ0A1B2C3D4E5F6G7H8J9KM",
+          "lines": 9,
+          "verified": 9,
+          "chain": "intact",
+          "head": {
+            "seq": 8,
+            "entryHash": "6387676d54a3f6c47831cdfdb7e4db2511956080943ad6933f94db6a3560df14"
+          },
+          "brokenAt": null,
+          "problems": [],
+          "info": [
+            {
+              "code": "disappeared-while-not-recording",
+              "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+              "seq": 5
+            },
+            {
+              "code": "disappeared-while-not-recording",
+              "noteId": "01JFQ1AAAAAAAAAAAAAAAAAAAA",
+              "seq": 6
+            },
+            {
+              "code": "disappeared-while-not-recording",
+              "noteId": "01JFQ1BBBBBBBBBBBBBBBBBBBB",
+              "seq": 8
+            }
+          ]
+        }
+      }
+    ],
+    "broken": [],
+    "problems": [],
+    "info": []
+  }
+}

@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.0.0",
+    "date": "2026-12-08",
+    "en": "Initial live sync crate: note document model, file materialization and a session hub skeleton. No visible change in the app.",
+    "ko": "실시간 동기화 크레이트의 첫 골격입니다. 노트 문서 모델, 파일 만들기, 세션 허브 뼈대를 담았습니다. 앱에서 보이는 변화는 없습니다."
+  }
+]

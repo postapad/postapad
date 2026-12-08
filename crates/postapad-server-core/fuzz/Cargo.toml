@@ -1,0 +1,61 @@
+# cargo-fuzz targets for the server's network input (`cargo +nightly fuzz run <target>` in this
+# folder). Its own workspace with its own lock file, so the main workspace and its `--locked`
+# builds never see libFuzzer.
+[package]
+name = "postapad-server-core-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+postapad-protocol = { path = "../../postapad-protocol" }
+postapad-server-core = { path = "..", features = ["net"] }
+postapad-sidecar = { path = "../../postapad-sidecar" }
+postapad-sync = { path = "../../postapad-sync" }
+serde_json = "1"
+
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "session_frame"
+path = "fuzz_targets/session_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sync_input"
+path = "fuzz_targets/sync_input.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rpc_request"
+path = "fuzz_targets/rpc_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "invite_redeem"
+path = "fuzz_targets/invite_redeem.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_id"
+path = "fuzz_targets/vault_id.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-08",
+    "en": "New self-hostable relay program for pairing and sharing between devices. It runs from a config file, enforces the relay's limits, and ships with a Dockerfile. Nothing in the app uses it yet.",
+    "ko": "기기 간 페어링과 공유를 위한 직접 운영형 릴레이 프로그램을 추가했습니다. 설정 파일로 실행하고 릴레이 한도를 적용하며 Dockerfile을 포함합니다. 아직 앱에서 사용하는 곳은 없습니다."
+  }
+]

@@ -48,7 +48,7 @@ jobs:
       - if: inputs.tier == 'pwa-critical'
         run: npm run corpus:check
       - if: inputs.tier == 'pwa-critical'
-        run: npm run typecheck -w @postapad/core -w @postapad/sidecar-client -w @postapad/git-sync -w @postapad/web
+        run: npm run typecheck -w @postapad/core -w @postapad/sidecar-client -w @postapad/git-sync -w @postapad/sync -w @postapad/plugin-api -w @postapad/web
       # non-critical
       - if: inputs.tier == 'non-critical'
         run: npm run format:check

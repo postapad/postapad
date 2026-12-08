@@ -39,6 +39,10 @@ export interface PostapadTestHook {
   /** Replaces a note's whole stored text, frontmatter included (as another writer would). */
   setText(id: string, text: string): Promise<void>;
   ids(): string[];
+  /** Stores a note with exactly this text in a group (`""` = root); returns its id. */
+  createRaw(text: string, group: string): Promise<string>;
+  /** Every stored note (trash included) with its group, read from storage. */
+  stored(): Promise<{ id: string; group: string; trashed: boolean }[]>;
   /** Every note text is in the search index (the background read after loading finished). */
   indexed(): boolean;
   text(id: string): Promise<string>;
@@ -90,6 +94,20 @@ export function installTestHook(): void {
       await rawWrite(id, text, rev);
     },
     ids: () => allEntries().map((e) => e.id),
+    createRaw: async (text, group) => {
+      await startNotes();
+      return (await getBackend().create(text, { group })).id;
+    },
+    stored: async () => {
+      await startNotes();
+      const b = getBackend();
+      const live = await b.list();
+      const gone = await b.list({ in: "trash" });
+      return [
+        ...live.map((n) => ({ id: n.id, group: n.group, trashed: false })),
+        ...gone.map((n) => ({ id: n.id, group: n.group, trashed: true })),
+      ];
+    },
     indexed: () => getNotesState().indexed,
     text: async (id) => {
       await startNotes();

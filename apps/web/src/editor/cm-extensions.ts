@@ -371,13 +371,18 @@ export function pointerFocusGate(): { held: () => boolean; extension: Extension 
 
 /**
  * Extensions every editable instance shares (history, keymaps, language, input filters, focus tracking).
+ * `undoHistory` replaces the editor history (the editor puts it in a compartment: a live session swaps it for the
+ * session's undo, collab/undo.ts).
  * `focusHeld`: while true a gained focus is not reported to the decorations yet (see pointerFocusGate).
  */
-export function baseExtensions(focusHeld: () => boolean = () => false): Extension[] {
+export function baseExtensions(
+  undoHistory: Extension = history(),
+  focusHeld: () => boolean = () => false,
+): Extension[] {
   return [
     // Enter = bare newline (no auto-indent). List continuation is done by the typing-key handler, before CM.
     Prec.high(keymap.of([{ key: "Enter", run: insertNewline, shift: insertNewline }])),
-    history(),
+    undoHistory,
     searchExtension(),
     keymap.of([...editorKeymap, ...historyKeymap, ...redoKeymap]),
     markdownLanguage,

@@ -1,0 +1,132 @@
+name: Release server
+
+# A tag server-v<version> builds the server image and a Linux binary, pushes the image to the GitHub
+# container registry and creates a DRAFT GitHub Release for the owner to publish by hand. A manual run is
+# a dry run: it builds and smoke-tests the image and keeps the binary as an artifact; nothing is pushed.
+on:
+  push:
+    tags: ["server-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-server-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    # Fail fast: the tag must equal the server crate version and point at a commit that main contains.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Check tag, version and main
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' crates/postapad-server-core/Cargo.toml | head -n 1)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "Dry run on ${REF_NAME}: server version ${version}, no tag checks."
+            exit 0
+          fi
+          if [ "$REF_NAME" != "server-v${version}" ]; then
+            echo "::error::Tag ${REF_NAME} does not match crates/postapad-server-core/Cargo.toml version server-v${version}."
+            exit 1
+          fi
+          # "ahead" or "identical" means main contains the tagged commit.
+          status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...main" --jq .status)"
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::Tagged commit is not on main (compare status: ${status})."
+            exit 1
+          fi
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Build the image
+        run: docker build -f docker/server.Dockerfile -t postapad-server:build .
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint postapad postapad-server:build --version
+          # init puts its files into the volume as the non-root user, and the config holds no public URL
+          docker volume create smoke-data
+          docker run --rm -v smoke-data:/data postapad-server:build serve init --bind 0.0.0.0:8787
+          docker run --rm -v smoke-data:/data postapad-server:build serve invite --vault smoke | grep -q "Invite code:"
+      - name: Collect the binary and the image
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          id="$(docker create postapad-server:build)"
+          docker cp "${id}:/usr/local/bin/postapad" out/postapad
+          docker rm "${id}"
+          (cd out && tar -czf postapad-server-linux-x86_64.tar.gz postapad && rm postapad)
+          docker save postapad-server:build | gzip > out/image.tar.gz
+          (cd out && sha256sum postapad-server-linux-x86_64.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postapad-server
+          path: out
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    # The only job with write access: pushes the image and creates one draft Release.
+    needs: [verify, build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: server-release
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: postapad-server
+          path: out
+      - name: Push the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${OWNER,,}/server"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          gunzip -c out/image.tar.gz | docker load
+          docker tag postapad-server:build "${image}:${VERSION}"
+          docker tag postapad-server:build "${image}:latest"
+          docker push "${image}:${VERSION}"
+          docker push "${image}:latest"
+      - name: Create the draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat out/SHA256SUMS.txt
+          gh release create "$TAG" --draft --verify-tag \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Postapad server ${VERSION}" \
+            --notes "Postapad server ${VERSION}. Container image: ghcr.io/postapad/server:${VERSION}. Setup guide: https://github.com/postapad/postapad-server" \
+            out/postapad-server-linux-x86_64.tar.gz out/SHA256SUMS.txt
