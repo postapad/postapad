@@ -266,3 +266,92 @@ test("killing the sidecar fails nothing silently, announces the link and recover
   const again = await call(10, "list", { in: "notes" });
   expect(again).toMatchObject({ ok: true });
 });
+
+test("each page load gets exactly its own start-up AI declaration, also after a reload", async () => {
+  // The page declares its AI origins at start-up (none here: AI is off). A later declaration must be refused as
+  // already made; "not-started" would mean main missed the page's boot message and the declaration was lost.
+  const lateDeclare = () =>
+    page.evaluate(async () => {
+      const d = (
+        globalThis as unknown as {
+          postapadDesktop: { ai: { declare(o: string[]): Promise<void> } };
+        }
+      ).postapadDesktop;
+      try {
+        await d.ai.declare(["https://evil.example.net"]);
+        return "ok";
+      } catch (err) {
+        return /already-declared|not-started|origins/.exec(String(err))?.[0] ?? String(err);
+      }
+    });
+  expect(await lateDeclare()).toBe("already-declared");
+  await page.reload();
+  await page.waitForSelector("#app *", { timeout: 30_000 });
+  expect(await lateDeclare()).toBe("already-declared");
+});
+
+test("a page cannot use a window it opened to reach more AI origins than its own", async () => {
+  // The main page declared no AI origin (AI is off). It opens an app window, scripts it as early as it can, and also
+  // tries to send it to an app file without the app's code: the popup never gets an origin the opener lacks.
+  const result = await page.evaluate(async () => {
+    type Ai = {
+      declare(o: string[]): Promise<void>;
+      configure(id: string, base: string): Promise<void>;
+    };
+    const w = globalThis.open("/?view=note", "", "popup=yes,width=420,height=320");
+    if (!w) return { opened: false, early: "", afterNav: "", path: "" };
+    const ai = async (): Promise<Ai | null> => {
+      for (let i = 0; i < 400; i++) {
+        try {
+          const d = (w as unknown as { postapadDesktop?: { ai?: Ai } }).postapadDesktop;
+          if (w.location.pathname === "/" && d?.ai) return d.ai;
+        } catch {
+          /* not readable yet */
+        }
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return null;
+    };
+    const attempt = async (): Promise<string> => {
+      const d = await ai();
+      if (!d) return "no-api";
+      await d.declare(["https://evil.example.net"]).catch(() => undefined);
+      return d.configure("p", "https://evil.example.net/v1").then(
+        () => "admitted",
+        (err: unknown) => (/not-admitted/.test(String(err)) ? "not-admitted" : String(err)),
+      );
+    };
+    const early = await attempt();
+    w.location.href = "/font-licenses.txt";
+    await new Promise((r) => setTimeout(r, 500));
+    const afterNav = await attempt();
+    const path = w.location.pathname;
+    w.close();
+    return { opened: true, early, afterNav, path };
+  });
+  expect(result).toEqual({
+    opened: true,
+    early: "not-admitted",
+    afterNav: "not-admitted",
+    path: "/",
+  });
+});
+
+test("an app window cannot be reloaded onto an app file through the history", async () => {
+  // pushState can give a page another path without a navigation; a reload (or a history step) then asks main for that
+  // path as a document. Main refuses it as a network error, so no app-origin page without the app's code gets the API.
+  const [popup] = await Promise.all([
+    app.waitForEvent("window"),
+    page.evaluate(() => void globalThis.open("/?view=note", "", "popup=yes,width=420,height=320")),
+  ]);
+  await popup.waitForLoadState("domcontentloaded");
+  await popup.evaluate(() => {
+    history.pushState(null, "", "/font-licenses.txt");
+  });
+  await popup.reload().catch(() => undefined);
+  const hasApi = await popup
+    .evaluate(() => location.protocol === "app:" && "postapadDesktop" in globalThis)
+    .catch(() => false);
+  expect(hasApi).toBe(false);
+  await popup.close();
+});

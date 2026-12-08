@@ -4,6 +4,7 @@
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import {
   CHANNELS,
+  checkEndpoint,
   isAiId,
   type AgyEvent,
   type AgyStatus,
@@ -12,7 +13,13 @@ import {
 } from "@postapad/core";
 import { AGY_MAX_PROMPT_BYTES, type AgyRunner } from "./agy";
 import { isValidKey, type KeyRegistry } from "./keys";
-import { createAiProxy, MAX_BODY_BYTES, MAX_URL_LENGTH, type AiFetch } from "./proxy";
+import {
+  createAiProxy,
+  MAX_BODY_BYTES,
+  MAX_URL_LENGTH,
+  type AiFetch,
+  type DeclareResult,
+} from "./proxy";
 
 /** The Antigravity CLI as the IPC layer sees it: a runner and the executable choice, both owned by main. */
 export interface AgyService {
@@ -38,6 +45,8 @@ export interface AiIpcDeps {
   keys: KeyRegistry;
   fetch: AiFetch;
   log: { error(event: string, fields?: Record<string, unknown>): void };
+  /** The window that opened `owner`, or null for a window main created (see `AiProxyDeps.openerOf`). */
+  openerOf?(owner: number): number | null;
 }
 
 const MAX_HEADERS = 64;
@@ -82,10 +91,27 @@ interface Sender {
     event: "did-start-navigation",
     cb: (details: { isMainFrame: boolean; isSameDocument: boolean }) => void,
   ): unknown;
-  on(event: "did-navigate", cb: () => void): unknown;
+  on(event: "render-process-gone", cb: () => void): unknown;
 }
 
-export function registerAiIpc(deps: AiIpcDeps): void {
+export interface AiIpc {
+  /**
+   * The preload's boot message of a new document in `sender`'s top frame. It is the document's first IPC message, so
+   * it marks the page load in the same ordered stream as the page's declaration (see `AiProxy.pageStarted`). `trusted`
+   * is the sender check of that message; an untrusted boot only drops the old page's state.
+   */
+  pageStarted(e: { sender: unknown; senderFrame: unknown }, trusted: boolean): void;
+}
+
+/** The identity of a frame (render process and frame routing id): a document after a process swap has another. */
+function frameKey(frame: unknown): string | null {
+  const f = frame as { processId?: unknown; routingId?: unknown } | null;
+  return f !== null && typeof f.processId === "number" && typeof f.routingId === "number"
+    ? `${String(f.processId)}:${String(f.routingId)}`
+    : null;
+}
+
+export function registerAiIpc(deps: AiIpcDeps): AiIpc {
   const { handle, listen, reject, oneArg, keys } = deps;
   const senders = new Map<number, Sender>();
   const agy = deps.agy.attach((owner, event) => {
@@ -98,7 +124,18 @@ export function registerAiIpc(deps: AiIpcDeps): void {
     }
   });
 
+  /**
+   * The frame each window's current page booted in. The declaration, scopes and requests belong to that page: a message
+   * from another frame of the window (an old document still unloading in its process after a swap) is refused.
+   */
+  const bootFrames = new Map<number, string>();
+  const fromBootFrame = (e: { sender: { id: number }; senderFrame: unknown }): boolean => {
+    const key = frameKey(e.senderFrame);
+    return key !== null && bootFrames.get(e.sender.id) === key;
+  };
+
   const proxy = createAiProxy({
+    ...(deps.openerOf ? { openerOf: deps.openerOf } : {}),
     fetch: deps.fetch,
     keys,
     log: deps.log,
@@ -114,14 +151,17 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   });
 
   /**
-   * Remembers the window: its requests are aborted when a navigation starts, and its declaration is dropped only when
-   * a new page has committed (a navigation that is then blocked must not reopen the declaration for the old page).
+   * Remembers the window: its requests are aborted when a navigation starts (the declaration stays: a navigation that
+   * is then blocked keeps the old page). The declaration is replaced only at the next page's boot message, and dropped
+   * with the renderer or the window. No navigation event changes it, so their timing against the page's IPC does not
+   * matter.
    */
   const watch = (sender: Sender): void => {
     if (senders.has(sender.id)) return;
     senders.set(sender.id, sender);
     const id = sender.id;
     sender.once("destroyed", () => {
+      bootFrames.delete(id);
       proxy.forgetOwner(id);
       agy.closeOwner(id);
       senders.delete(id);
@@ -132,8 +172,10 @@ export function registerAiIpc(deps: AiIpcDeps): void {
         agy.closeOwner(id);
       }
     });
-    sender.on("did-navigate", () => {
+    sender.on("render-process-gone", () => {
+      bootFrames.delete(id);
       proxy.forgetOwner(id);
+      agy.closeOwner(id);
     });
   };
 
@@ -160,14 +202,15 @@ export function registerAiIpc(deps: AiIpcDeps): void {
     const key = a[1];
     if (!isValidKey(key)) return reject(CHANNELS.aiKeysSet, "key");
     // The key is bound to the base origin this window configured; without one there is nothing to bind it to.
-    const origin = proxy.originOf(e.sender.id, id);
+    const origin = fromBootFrame(e) ? proxy.originOf(e.sender.id, id) : null;
     if (origin === null) throw new Error("not-configured");
     storeCall(() => {
       keys.set(id, key, origin);
     });
   });
-  handle(CHANNELS.aiKeysRemove, (_e, ...a) => {
+  handle(CHANNELS.aiKeysRemove, (e, ...a) => {
     const id = providerArg(CHANNELS.aiKeysRemove, oneArg(CHANNELS.aiKeysRemove, a));
+    if (!fromBootFrame(e)) throw new Error("not-started"); // only the window's current page manages keys
     storeCall(() => {
       keys.remove(id);
     });
@@ -175,14 +218,30 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   handle(CHANNELS.aiDeclare, (e, ...a) => {
     const origins = oneArg(CHANNELS.aiDeclare, a);
     watch(e.sender as unknown as Sender);
+    if (!fromBootFrame(e)) return reject(CHANNELS.aiDeclare, "not-started");
+    const finish = (res: DeclareResult): void => {
+      if (res === "ok") return;
+      if (res === "opener-gone") {
+        // Not a malformed call: the window that opened this one is closed. The UI says to open it again from there.
+        deps.log.error("ai-opener-gone", {});
+        throw new Error("opener-gone");
+      }
+      reject(CHANNELS.aiDeclare, res === "invalid" ? "origins" : res);
+    };
+    // A popup's answer may wait for its opener's declaration (see `AiProxy.declare`).
     const res = proxy.declare(e.sender.id, origins);
-    if (res !== "ok") return reject(CHANNELS.aiDeclare, res === "invalid" ? "origins" : res);
+    return res instanceof Promise ? res.then(finish) : finish(res);
   });
   handle(CHANNELS.aiConfigure, (e, ...a) => {
     if (a.length !== 2) return reject(CHANNELS.aiConfigure, "two-arguments");
     const id = providerArg(CHANNELS.aiConfigure, a[0]);
     if (typeof a[1] !== "string") return reject(CHANNELS.aiConfigure, "endpoint");
-    const res = proxy.configure(e.sender.id, id, a[1]);
+    // A malformed endpoint is refused as such; a good one from a frame other than the page's own is not admitted.
+    const res = fromBootFrame(e)
+      ? proxy.configure(e.sender.id, id, a[1])
+      : checkEndpoint(a[1], "desktop").ok
+        ? "not-admitted"
+        : "endpoint";
     if (res === "endpoint") return reject(CHANNELS.aiConfigure, "endpoint");
     if (res === "not-admitted") {
       // Not a malformed call: the page added this endpoint after it loaded (or AI was off then). It needs a reload.
@@ -208,6 +267,15 @@ export function registerAiIpc(deps: AiIpcDeps): void {
       return;
     }
     watch(e.sender as unknown as Sender);
+    if (!fromBootFrame(e)) {
+      e.sender.send(CHANNELS.aiEvent, {
+        id: req.id,
+        t: "error",
+        kind: "config",
+        message: "The provider is not configured.",
+      } satisfies AiProxyEvent);
+      return;
+    }
     proxy.request(e.sender.id, req);
   });
   handle(CHANNELS.aiAgyStatus, (_e, ...a) => {
@@ -249,6 +317,15 @@ export function registerAiIpc(deps: AiIpcDeps): void {
       return;
     }
     watch(e.sender as unknown as Sender);
+    if (!fromBootFrame(e)) {
+      e.sender.send(CHANNELS.aiAgyEvent, {
+        id: raw.id as number,
+        t: "error",
+        kind: "config",
+        message: "The window's page changed. Try again.",
+      } satisfies AgyEvent);
+      return;
+    }
     agy.run(e.sender.id, { id: raw.id as number, prompt: raw.prompt as string });
   });
   listen(CHANNELS.aiAgyAbort, (e, ...a) => {
@@ -267,4 +344,20 @@ export function registerAiIpc(deps: AiIpcDeps): void {
     }
     proxy.abort(e.sender.id, id);
   });
+
+  return {
+    pageStarted(e, trusted) {
+      const sender = e.sender as Sender;
+      const key = frameKey(e.senderFrame);
+      agy.closeOwner(sender.id);
+      if (!trusted || key === null) {
+        bootFrames.delete(sender.id);
+        proxy.forgetOwner(sender.id);
+        return;
+      }
+      watch(sender);
+      bootFrames.set(sender.id, key);
+      proxy.pageStarted(sender.id);
+    },
+  };
 }

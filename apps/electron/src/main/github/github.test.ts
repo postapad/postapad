@@ -435,6 +435,7 @@ describe("the renderer cannot read the desktop token", () => {
   it("no IPC reply and no log line contains it, through every github channel", async () => {
     const r = rig();
     registerIpc({
+      openerOf: () => null,
       log: r.log,
       boundary: {} as never,
       windows: new Map([[7, {} as never]]),

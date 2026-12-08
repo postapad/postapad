@@ -32,9 +32,18 @@ export function decideWindowOpen(url: string): WindowOpenDecision {
   return external ? { action: "external", url: external } : { action: "deny" };
 }
 
-/** Top-frame navigation: only the app origin. */
+/**
+ * Top-frame navigation: only the app page itself (`app://postapad/`, any query or hash). A page could otherwise send a
+ * window it opened (same origin, so scriptable) to an app file without the app's code, such as a licence text: that
+ * document still gets the desktop API, and the opener could drive it before any start-up code of the app ran.
+ */
 export function isNavigationAllowed(url: string): boolean {
-  return isAppOrigin(url);
+  if (!isAppOrigin(url)) return false;
+  try {
+    return new URL(url).pathname === "/";
+  } catch {
+    return false;
+  }
 }
 
 /** Subframe navigation: the app origin or an https embed origin. */
@@ -101,6 +110,10 @@ export function shouldCancelRequest(req: {
     return true;
   }
   if (!NETWORK_OK_SCHEMES.has(u.protocol)) return true;
+  // A window's document is only ever the app page `/`. Another path, reached by `history.pushState` and a reload or a
+  // history step (no will-navigate for those), would be an app-origin page with the desktop API but without the
+  // app's start-up code. (The app:// handler cannot tell documents apart: no fetch metadata for this scheme.)
+  if (u.protocol === "app:" && req.resourceType === "mainFrame") return u.pathname !== "/";
   if (u.protocol !== "https:") return false;
   if (req.resourceType === "mainFrame") return true;
   const embeds = EMBED_FRAME_ORIGINS as readonly string[];

@@ -68,6 +68,18 @@ describe("navigation", () => {
     expect(isNavigationAllowed("https://example.com")).toBe(false);
     expect(isNavigationAllowed("file:///C:/")).toBe(false);
   });
+  it("top frame loads only the app page, never another app file", () => {
+    expect(isNavigationAllowed("app://postapad/")).toBe(true);
+    expect(isNavigationAllowed("app://postapad/?profile=work#x")).toBe(true);
+    for (const u of [
+      "app://postapad/font-licenses.txt",
+      "app://postapad/index.html",
+      "app://postapad/assets/x.js",
+      "app://postapad//",
+      "app://other/",
+    ])
+      expect(isNavigationAllowed(u), u).toBe(false);
+  });
   it("subframes may also load the embed origins", () => {
     expect(isFrameNavigationAllowed("https://www.youtube-nocookie.com/embed/x")).toBe(true);
     expect(isFrameNavigationAllowed("https://player.vimeo.com/video/1")).toBe(true);
@@ -126,6 +138,13 @@ describe("permissions and network", () => {
     expect(shouldCancelRequest({ ...base, url: "http://example.com/" })).toBe(true);
     expect(shouldCancelRequest({ ...base, url: "ws://example.com/" })).toBe(true);
     expect(shouldCancelRequest({ ...base, url: "file:///C:/x" })).toBe(true);
+    // A window's document is only the app page itself (pushState + reload cannot load another app file as a page).
+    const doc = (url: string) => shouldCancelRequest({ ...base, url, resourceType: "mainFrame" });
+    expect(doc("app://postapad/")).toBe(false);
+    expect(doc("app://postapad/?view=note#x")).toBe(false);
+    expect(doc("app://postapad/font-licenses.txt")).toBe(true);
+    expect(doc("app://postapad/index.html")).toBe(true);
+    expect(shouldCancelRequest({ ...base, url: "app://postapad/font-licenses.txt" })).toBe(false);
     expect(
       shouldCancelRequest({ ...base, url: "https://example.com/", resourceType: "mainFrame" }),
     ).toBe(true);

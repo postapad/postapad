@@ -137,6 +137,8 @@
   "ai.chat.webNative": "The provider searches the web on its own side; you will see the searches after the answer.",
   "ai.chat.webNo": "Not available for this provider: set a search server in the AI settings.",
   "ai.chat.webSearched": "Searched the web ({n})",
+  "ai.desktop.openerGone": "The window this one was opened from is closed. Open this window again from there to use AI.",
+  "ai.desktop.reloadHint": "This address was added after the window opened. Reload the window to use it.",
   "ai.dialog.cancel": "Cancel",
   "ai.disclosure": "Only the content you choose is sent to the provider you set up.",
   "ai.dream.accept": "Accept",

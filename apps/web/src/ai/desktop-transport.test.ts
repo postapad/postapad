@@ -253,6 +253,22 @@ describe("desktop transport", () => {
       message: expect.stringContaining("Reload") as string,
     });
   });
+
+  it("a window whose opener is closed says to open it again from the main window, not to reload", async () => {
+    const t = rig();
+    const ai = {
+      ...t.ai,
+      declare: () => Promise.reject(new Error("Error invoking remote method: Error: opener-gone")),
+      configure: () =>
+        Promise.reject(new Error("Error invoking remote method: Error: not-admitted")),
+    };
+    await declareDesktopAiOrigins(ai, { ...newAiSettings(), enabled: true });
+    const transport = createDesktopTransport(ai, () => "https://api.example.com/v1");
+    await expect(transport(REQ, new AbortController().signal)).rejects.toMatchObject({
+      kind: "config",
+      message: expect.stringContaining("Open this window again from there") as string,
+    });
+  });
 });
 
 describe("startup declaration", () => {

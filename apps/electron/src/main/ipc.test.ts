@@ -108,6 +108,7 @@ function rig() {
   };
   const errors: { event: string; rule: unknown }[] = [];
   registerIpc({
+    openerOf: () => null,
     log: {
       info: () => undefined,
       error: (event, fields) => errors.push({ event, rule: fields?.rule }),
@@ -152,7 +153,7 @@ function rig() {
 }
 
 interface FakeEvent {
-  senderFrame: { url: string } | null;
+  senderFrame: { url: string; processId: number; routingId: number } | null;
   sender: {
     id: number;
     mainFrame: unknown;
@@ -167,10 +168,14 @@ interface FakeEvent {
 function event(
   opts: { url?: string; subframe?: boolean; windowId?: number; noFrame?: boolean } = {},
 ): FakeEvent {
-  const top = { url: opts.url ?? "app://postapad/" };
+  const top = { url: opts.url ?? "app://postapad/", processId: 1, routingId: 1 };
   const sent: FakeEvent["sent"] = [];
   return {
-    senderFrame: opts.noFrame ? null : opts.subframe ? { url: top.url } : top,
+    senderFrame: opts.noFrame
+      ? null
+      : opts.subframe
+        ? { url: top.url, processId: 1, routingId: 2 }
+        : top,
     sender: {
       id: opts.windowId ?? KNOWN_WINDOW,
       mainFrame: top,
@@ -516,6 +521,17 @@ describe("IPC sender check", () => {
     expect(r.errors.every((x) => x.event === "ipc-rejected")).toBe(true);
   });
 
+  it("boot starts a new AI declaration for its top frame only; a refused boot leaves nothing to declare", async () => {
+    const declare = () => call(CHANNELS.aiDeclare, event(), [["https://api.example.com"]]);
+    expect(await declare()).toEqual({ ok: false, error: "invalid-argument:not-started" });
+    await call(CHANNELS.boot, event({ subframe: true }), []);
+    expect(await declare()).toEqual({ ok: false, error: "invalid-argument:not-started" });
+    await call(CHANNELS.boot, event(), []);
+    expect(await declare()).toEqual({ ok: true, value: undefined });
+    await call(CHANNELS.boot, event({ url: "https://evil.example.net/" }), []);
+    expect(await declare()).toEqual({ ok: false, error: "invalid-argument:not-started" });
+  });
+
   it("boot accepts the empty URL of a frame that has not committed yet, and only boot does", async () => {
     const e = event({ url: "" });
     await call(CHANNELS.boot, e, []);
@@ -566,7 +582,18 @@ describe("IPC argument validation", () => {
   });
 
   it.each(Object.entries(VALID))("%s accepts well-formed arguments", async (channel, args) => {
-    // The page declares its origins at startup; a key is bound to the base origin known when it is set.
+    // The page declares its origins at startup (after its preload's boot message); a key is bound to the base origin
+    // known when it is set.
+    if (
+      [
+        CHANNELS.aiDeclare,
+        CHANNELS.aiConfigure,
+        CHANNELS.aiKeysSet,
+        CHANNELS.aiKeysRemove,
+        CHANNELS.aiAgyRun,
+      ].some((c) => c === channel)
+    )
+      await call(CHANNELS.boot, event(), []);
     if (channel === CHANNELS.aiConfigure || channel === CHANNELS.aiKeysSet)
       await call(CHANNELS.aiDeclare, event(), [["https://api.example.com"]]);
     if (channel === CHANNELS.aiKeysSet)
