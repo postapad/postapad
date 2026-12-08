@@ -2,8 +2,8 @@
   {
     "version": "0.6.0",
     "date": "2026-12-08",
-    "en": "Edited AI skills are now stored in your vault folder as .postapad/skills/<id>.md files. Keep window on top now takes effect reliably instead of sometimes doing nothing on Windows. The desktop app also ties the list of AI providers a window may reach more firmly to the page that is open, so a reload or navigation can never leave a window with an old list or let a later script set a new one.",
-    "ko": "고친 AI 스킬이 이제 보관함 폴더의 .postapad/skills/<id>.md 파일로 저장돼요. Windows에서 \"창을 항상 위에\"가 가끔 적용되지 않던 문제도 고쳤어요. 또 창이 연결할 수 있는 AI 제공자 목록을 지금 열린 페이지에 더 확실하게 묶어서, 새로 고침이나 페이지 이동 뒤에 예전 목록이 남거나 나중에 실행된 스크립트가 목록을 새로 정하는 일이 없어요."
+    "en": "Edited AI skills are now stored in your vault folder as .postapad/skills/<id>.md files. Keep window on top now takes effect reliably instead of sometimes doing nothing on Windows. AI requests in the desktop app are now more strictly limited to the servers you set up, even across reloads and pop-up windows.",
+    "ko": "고친 AI 스킬이 이제 보관함 폴더의 .postapad/skills/<id>.md 파일로 저장돼요. Windows에서 \"창을 항상 위에\"가 가끔 적용되지 않던 문제도 고쳤어요. 데스크톱 앱의 AI 요청은 새로 고침이나 팝업 창에서도 직접 설정한 서버로만 더 엄격하게 제한돼요."
   },
   {
     "version": "0.5.0",
