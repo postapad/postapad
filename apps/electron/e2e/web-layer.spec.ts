@@ -187,9 +187,13 @@ test.describe("signed web-layer updates", () => {
     expect(startVersion).not.toBe("999.0.0");
 
     // A note window next to the main window; both must reload.
+    // The new note opens once storage created it; keys sent to the read-only editor before that are dropped.
     await s.page.getByTestId("new-note").click();
+    await expect(editor(s.page)).toHaveAttribute("contenteditable", "true", { timeout: 30_000 });
     await editor(s.page).click();
+    await expect(editor(s.page)).toBeFocused();
     await s.page.keyboard.type("Typed before the update", { delay: 10 });
+    await expect(editor(s.page)).toContainText("Typed before the update");
     const opened = s.app.waitForEvent("window");
     await s.page.getByRole("menuitem", { name: "Window", exact: true }).click();
     await s.page.getByRole("menuitem", { name: "Open note in new window" }).click();
