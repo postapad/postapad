@@ -444,6 +444,19 @@ describe("release-relay", () => {
     expect(y).not.toMatch(/wasm32|wasm-bindgen|wasm-pack/);
   });
 
+  it("installs the repository's exact toolchain, with the wasm target, in the build container", () => {
+    // cargo in /src follows rust-toolchain.toml; if the image lacks that exact toolchain, rustup
+    // fetches it at build time without the wasm target and the build fails.
+    const channel = /^channel = "([^"]+)"$/m.exec(
+      readFileSync(join(ROOT, "rust-toolchain.toml"), "utf8"),
+    )?.[1];
+    const docker = readFileSync(join(ROOT, "relay-cf/build/Dockerfile"), "utf8");
+    expect(channel).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(docker).toContain(
+      `rustup toolchain install ${channel} --profile minimal --target wasm32-unknown-unknown`,
+    );
+  });
+
   it("writes only in the tag-gated jobs, behind the relay-release environment", () => {
     for (const n of ["release", "publish-image"]) {
       const b = g[n]!;
