@@ -2,7 +2,7 @@
 // own, or close it. Every entry runs a registered command (the Panes menu and the palette run the same ones). A
 // narrow window ignores the placements, so it shows no menu there.
 import { PANE_SLOTS, WINDOWABLE_PANES, paneSlot, type PaneId } from "@postapad/core";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import { t, useLang } from "../i18n";
 import { IconButton } from "../icons/IconButton";
@@ -46,7 +46,9 @@ export function PaneMenuButton({ pane }: { pane: PaneId }) {
   const wrap = useRef<HTMLSpanElement>(null);
   const button = () => wrap.current?.querySelector<HTMLElement>("button") ?? null;
   const menu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // A layout effect, not useEffect: that one runs only after the next paint, so a key pressed as soon as the menu
+  // shows (Escape right after the click) found no listener yet and the focus still on the button.
+  useLayoutEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
     const away = (e: Event) => {

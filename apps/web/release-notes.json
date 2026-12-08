@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.118.1",
+    "date": "2026-12-08",
+    "en": "Pressing Escape right after opening a side panel's menu now closes it.",
+    "ko": "사이드 패널 메뉴를 연 직후에 Esc를 눌러도 이제 메뉴가 닫혀요."
+  },
+  {
     "version": "0.118.0",
     "date": "2026-12-08",
     "en": "Get reminders for due dates: turn them on in Settings and a task reminds you at 9:00 on its date, or at its time, and tasks marked 🔁 every week (or day, month, year, …) add the next one when you check them off. AI skills and Ask AI can search the web when you allow it, three built-in skills arrive (Kanban from this note, Find dates, Review to tasks), skills a sync removed can be brought back from a new Removed skills list, and accepting a Dreaming change saves a restore point first. Side panels have a header menu to move, reorder, pop out or close them, and the lines between them resize with the arrow keys. Right-click a [word] and choose Make label, labels and links show as chips inside tables, and Tab indents whole lines in code notes. Link to note is now Alt+K (Cmd+Shift+K on a Mac). Korean typing is steadier: format shortcuts pressed mid-syllable now apply, and the first click puts the caret where you clicked. Tables and resolved labels now read the way GitHub shows them. The trash button offers Undo, the Attachments view handles files of trashed notes, the update dialog shows fewer false errors, and the website demo can attach files.",

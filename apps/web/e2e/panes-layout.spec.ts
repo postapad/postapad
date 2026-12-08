@@ -147,6 +147,7 @@ test("a pane's header menu moves it, reorders it and closes it", async ({ page }
     .toEqual(["properties", "backlinks", "outline"]);
   // The menu is keyboard operable: Escape closes it and gives the focus back to its button.
   await page.getByTestId("pane-menu-outline").click();
+  await expect(page.getByTestId("pane-menu-list-outline")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("pane-menu-list-outline")).toHaveCount(0);
   await expect(page.getByTestId("pane-menu-outline")).toBeFocused();
