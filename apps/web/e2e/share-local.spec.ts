@@ -130,6 +130,12 @@ test("the Share dialog shows the notes as QR codes, without attachments by defau
   await expect(page.getByTestId("share-qr-plain-note")).toBeVisible();
   await page.getByTestId("share-dialog-confirm").click();
   await expect(page.getByTestId("qr-canvas")).toBeVisible();
+  // The code fits inside the dialog (it used to be wider than the 560px dialog).
+  const dialogBox = (await page.getByTestId("share-dialog").boundingBox())!;
+  const qrBox = (await page.getByTestId("qr-canvas").boundingBox())!;
+  expect(qrBox.x).toBeGreaterThanOrEqual(dialogBox.x);
+  expect(qrBox.x + qrBox.width).toBeLessThanOrEqual(dialogBox.x + dialogBox.width);
+  expect(Math.abs(qrBox.width - qrBox.height)).toBeLessThan(1);
   await page.getByTestId("qr-send-close").click();
   await expect(page.getByTestId("share-dialog")).toBeHidden();
 });

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.119.5",
+    "date": "2026-12-08",
+    "en": "The QR code for sending notes now fits inside the Share window instead of spilling past its edge.",
+    "ko": "메모를 보낼 때 나오는 QR 코드가 이제 공유 창 밖으로 넘치지 않고 창 안에 맞게 표시됩니다."
+  },
+  {
     "version": "0.119.4",
     "date": "2026-12-08",
     "en": "Live co-editing checks edits from other people more strictly before it uses them, and refuses more kinds of malformed or unsupported data up front.",

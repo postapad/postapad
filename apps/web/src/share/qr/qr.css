@@ -1,20 +1,27 @@
+/* The views sit inside dialogs (max 560px wide, 80vh tall): every block is capped by the
+   parent's width, and the square code also by the viewport height, so it never overflows. */
 .qr-view {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 0;
   color: var(--text);
 }
 .qr-canvas {
-  width: min(88vmin, 640px);
-  height: min(88vmin, 640px);
+  display: block;
+  width: min(100%, 640px, 60vh);
+  height: auto;
+  aspect-ratio: 1;
   image-rendering: pixelated;
   background: #fff;
 }
 .qr-video {
-  width: min(88vmin, 640px);
-  max-height: 60vh;
+  width: min(100%, 640px);
+  max-height: 50vh;
   background: #000;
   object-fit: contain;
 }
@@ -22,15 +29,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 12px;
+  max-width: 100%;
 }
 .qr-controls label {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+.qr-controls input[type="range"] {
+  min-width: 0;
+  max-width: 100%;
 }
 .qr-progress {
-  width: min(88vmin, 640px);
+  width: min(100%, 640px);
 }
 .qr-status {
   margin: 0;

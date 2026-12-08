@@ -1,6 +1,6 @@
 {
   "name": "@postapad/web",
-  "version": "0.119.4",
+  "version": "0.119.5",
   "private": true,
   "type": "module",
   "scripts": {
