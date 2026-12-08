@@ -249,6 +249,18 @@ describe("guest updates", () => {
     expect(hub.text()).toBe(FILE.replace("line1", "Aline1"));
   });
 
+  it("refuses an item the hub holds in part when the rest would start inside a surrogate pair", () => {
+    const hub = open();
+    const a = join(hub, 2);
+    const u = type(a, 0, "A");
+    expect(hub.handleFrame(2, updateFrame(u)).refused).toBeUndefined();
+    // The same id with "😀" (2 units): the hub knows its first unit, so both libraries cut the pair.
+    expect(Array.from(u.slice(-3))).toEqual([1, 0x41, 0]);
+    const pair = new Uint8Array([...u.slice(0, -3), 4, 0xf0, 0x9f, 0x98, 0x80, 0]);
+    expect(hub.handleFrame(2, updateFrame(pair)).refused).toBe("split-character");
+    expect(hub.text()).toBe(FILE.replace("line1", "Aline1"));
+  });
+
   it("refuses a client id another connection uses", () => {
     const hub = open();
     const a = join(hub, 2);

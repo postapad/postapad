@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.119.4",
+    "date": "2026-12-08",
+    "en": "Live co-editing checks edits from other people more strictly before it uses them, and refuses more kinds of malformed or unsupported data up front.",
+    "ko": "실시간 함께 편집에서 다른 사람의 편집을 쓰기 전에 더 꼼꼼히 확인하고, 형식이 잘못되었거나 지원하지 않는 데이터를 더 많이 처음부터 거절해요."
+  },
+  {
     "version": "0.119.3",
     "date": "2026-12-08",
     "en": "A send to another device through a relay now picks up again after the connection has been gone for a minute or more. Before, the two devices could keep missing each other and the send stayed at \"Waiting for …\", and a send over a very shaky connection could give up with \"No connection could be made\" although the relay was fine; it now keeps trying until it gets through or you stop it.",

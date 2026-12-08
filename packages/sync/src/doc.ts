@@ -522,7 +522,12 @@ export function checkGuestUpdate(doc: Y.Doc, update: Uint8Array): UpdateCheck {
     if (hubOnlyState(probe) !== hubOnlyBefore) return refuse("hub-only");
 
     const delta = bodyOf(probe).toDelta() as readonly { insert?: unknown; attributes?: unknown }[];
-    if (delta.some((op) => typeof op.insert !== "string" || op.attributes !== undefined)) {
+    // Other countable content (`Any`, binary) takes positions in the text but appears in neither its string nor
+    // its delta.
+    if (
+      bodyOf(probe).length !== bodyString(probe).length ||
+      delta.some((op) => typeof op.insert !== "string" || op.attributes !== undefined)
+    ) {
       return refuse("invalid-content");
     }
     const before = countBrokenChars(bodyString(doc));

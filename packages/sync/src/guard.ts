@@ -3,9 +3,10 @@
 //
 // What it refuses, as `malformed`: a count the remaining bytes cannot hold, a string that is not UTF-8 (Yjs would
 // repair it silently, Rust refuses it), `Any` values nested deeper than `ANY_DEPTH_MAX`, item kinds a note never
-// uses (moves, weak links), empty structs, client ids past 53 bits, clocks past 32 bits (a delete range's end
-// included), and an update with more than `ITEMS_PER_UPDATE_MAX` structs or `DELETE_RANGES_MAX` delete ranges, so
-// no later step works over an unbounded list.
+// uses (nested types, subdocuments, JSON, moves), empty structs, a client with two entries, an item naming a later
+// unit of its own client, client ids and integers past 53 bits, struct clocks past 31 bits and other numbers past 32
+// bits, and an update with more than `ITEMS_PER_UPDATE_MAX` structs or `DELETE_RANGES_MAX` delete ranges, so no
+// later step works over an unbounded list.
 
 /** Deepest nesting of `Any` arrays and maps an update may carry. */
 export const ANY_DEPTH_MAX = 64;
@@ -15,22 +16,19 @@ export const ITEMS_PER_UPDATE_MAX = 65_536;
 export const DELETE_RANGES_MAX = 65_536;
 
 const U32_MAX = 0xffff_ffff;
+/** Largest clock a struct may end at: yrs takes the distance between a client's state and a struct's clock as an i32. */
+const CLOCK_MAX = 0x7fff_ffff;
 const BLOCK_GC = 0;
 const BLOCK_DELETED = 1;
-const BLOCK_JSON = 2;
 const BLOCK_BINARY = 3;
 const BLOCK_STRING = 4;
 const BLOCK_EMBED = 5;
 const BLOCK_FORMAT = 6;
-const BLOCK_TYPE = 7;
 const BLOCK_ANY = 8;
-const BLOCK_DOC = 9;
 const BLOCK_SKIP = 10;
 const HAS_ORIGIN = 0x80;
 const HAS_RIGHT_ORIGIN = 0x40;
 const HAS_PARENT_SUB = 0x20;
-/** The type ref of an XML element, the only one followed by more bytes (a name). */
-const TYPE_REF_XML_ELEMENT = 3;
 
 /**
  * The length in UTF-16 units of `bytes` read as UTF-8, or -1 when they are not valid UTF-8 (overlong forms,
@@ -118,6 +116,24 @@ class Check {
     return n;
   }
 
+  /**
+   * An `Any` integer (a signed LEB128 number, the sign in the first byte): at most 10 bytes (yrs shifts past 64 bits
+   * on the 11th) and a safe integer, as Yjs reads it.
+   */
+  integer(): void {
+    let b = this.byte();
+    let n = b & 0x3f;
+    let scale = 64;
+    let bytes = 1;
+    while (b & 0x80) {
+      b = this.byte();
+      if (++bytes > 10) bad("integer too long");
+      n += (b & 0x7f) * scale;
+      scale *= 128;
+    }
+    if (n > Number.MAX_SAFE_INTEGER) bad("integer over 53 bits");
+  }
+
   /** A client id: at most 53 bits (yrs keeps 53 bits of one, Yjs reads it as a safe integer). */
   client(): number {
     const n = this.varint();
@@ -161,7 +177,7 @@ class Check {
       case 120: // false
         return;
       case 125: // integer
-        this.varint();
+        this.integer();
         return;
       case 124: // float32
         this.skip(4);
@@ -200,12 +216,6 @@ class Check {
     switch (info & 0b1111) {
       case BLOCK_DELETED:
         return this.u32();
-      case BLOCK_JSON: {
-        const n = this.count(1);
-        if (n >= 2 ** 31) bad("count over the input size");
-        for (let i = 0; i <= n; i++) this.string();
-        return n + 1;
-      }
       case BLOCK_BINARY:
         this.buf();
         return 1;
@@ -218,23 +228,11 @@ class Check {
         this.string();
         this.string();
         return 1;
-      case BLOCK_TYPE: {
-        const ref = this.byte();
-        if (ref === TYPE_REF_XML_ELEMENT) this.string();
-        else if (!((ref >= 0 && ref <= 2) || (ref >= 4 && ref <= 6) || ref === 9 || ref === 15)) {
-          bad("unsupported type");
-        }
-        return 1;
-      }
       case BLOCK_ANY: {
         const n = this.count(1);
         for (let i = 0; i < n; i++) this.any(0);
         return n;
       }
-      case BLOCK_DOC:
-        this.string();
-        this.any(0);
-        return 1;
       default:
         return bad("unsupported content");
     }
@@ -275,14 +273,26 @@ export function isSafeUpdate(update: Uint8Array): boolean {
     // A client entry is at least a struct count, a client id and a clock.
     if (clients > Math.floor(c.left / 3)) bad("count over the input size");
     let itemsLeft = ITEMS_PER_UPDATE_MAX;
+    const seen = new Set<number>();
     if (clients > itemsLeft) bad("too many items");
     itemsLeft -= clients;
     for (let i = 0; i < clients; i++) {
       const count = c.u32();
       itemsLeft -= count;
       if (itemsLeft < 0) bad("too many items");
-      c.client();
+      const client = c.client();
+      // Yjs and yrs write each client once. Read twice, Yjs keeps the last entry and yrs both, in order, so the two
+      // would integrate different content.
+      if (seen.has(client)) bad("a client has two entries");
+      seen.add(client);
       let clock = c.u32();
+      // An item can only name units of its own client that came before it: Yjs and yrs take such a reference as
+      // already integrated without checking, and yrs indexes past its block list when it is not.
+      const ref = (): void => {
+        const refClient = c.client();
+        if (c.u32() >= clock && refClient === client)
+          bad("an item names a later unit of its own client");
+      };
       // A struct is at least its info byte.
       if (count > c.left) bad("count over the input size");
       for (let s = 0; s < count; s++) {
@@ -291,20 +301,14 @@ export function isSafeUpdate(update: Uint8Array): boolean {
         if (info === BLOCK_SKIP || info === BLOCK_GC) {
           len = c.u32();
         } else {
-          if (info & HAS_ORIGIN) {
-            c.client();
-            c.u32();
-          }
-          if (info & HAS_RIGHT_ORIGIN) {
-            c.client();
-            c.u32();
-          }
+          if (info & HAS_ORIGIN) ref();
+          if (info & HAS_RIGHT_ORIGIN) ref();
           if ((info & (HAS_ORIGIN | HAS_RIGHT_ORIGIN)) === 0) {
-            if (c.varint() === 1) {
+            // Yjs and yrs read a parent name when this is 1 and an id otherwise.
+            if (c.u32() === 1) {
               c.string();
             } else {
-              c.client();
-              c.u32();
+              ref();
             }
             if (info & HAS_PARENT_SUB) c.string();
           }
@@ -313,7 +317,7 @@ export function isSafeUpdate(update: Uint8Array): boolean {
         // Yjs and yrs never write an empty struct, and yrs computes the last clock of one as `clock + len - 1`.
         if (len === 0) bad("empty struct");
         clock += len;
-        if (clock > U32_MAX) bad("clock overflow");
+        if (clock > CLOCK_MAX) bad("clock overflow");
       }
     }
     c.deleteSet();
@@ -328,7 +332,7 @@ export function isSafeStateVector(stateVector: Uint8Array): boolean {
     const n = c.count(2);
     for (let i = 0; i < n; i++) {
       c.client();
-      c.varint();
+      c.u32();
     }
   });
 }

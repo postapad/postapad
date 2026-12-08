@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "Hostile input both implementations must refuse as `malformed` (or accept, for the controls) before decoding it: counts the bytes cannot hold, strings that are not UTF-8, deep nesting, item kinds a note never uses, empty structs, client ids past 53 bits, clocks past 32 bits, updates over the cap on structs or delete ranges, and the budget on ids named outside the update; a case may set `maxRefs` and `maxRefWork` (defaults as in the hub's limits). `target` `update` sends the bytes as an update message, `step1` as a state vector, from an editor of a note whose file is `file`. `parts` are hex bytes, each repeated `times` times (default 1).",
+  "description": "Hostile input both implementations must refuse as `malformed` (or accept, for the controls) before decoding it: counts the bytes cannot hold, strings that are not UTF-8, deep nesting, item kinds a note never uses (nested types included), empty structs, a client with two entries, an item naming a later unit of its own client, client ids and integers past 53 bits, clocks past 31 or 32 bits, updates over the cap on structs or delete ranges, and the budget on ids named outside the update; a case may set `maxRefs` and `maxRefWork` (defaults as in the hub's limits). `target` `update` sends the bytes as an update message, `step1` as a state vector, from an editor of a note whose file is `file`. `parts` are hex bytes, each repeated `times` times (default 1).",
   "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\nhello\r\n",
   "cases": [
     {
@@ -222,6 +222,116 @@
         }
       ],
       "refused": "malformed"
+    },
+    {
+      "id": "item-names-a-later-unit-of-its-own-client",
+      "description": "Found by fuzzing: an item of client 1 at clock 4 whose parent is its own unit at clock 124. Yjs and yrs take a reference to the item's own client as already integrated, and yrs indexes past its block list when it is not.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 01 04 01 24 01 fc 00 bc 01 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "client-with-two-entries",
+      "description": "Found by fuzzing: client 2 written twice, both at clock 0. Yjs keeps the last entry and yrs both, so they would integrate different content.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "02 01 02 00 c3 01 05 01 04 01 3e 01 02 00 84 01 08 04 f0 9f 98 80 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "struct-clock-past-31-bits",
+      "description": "A GC struct that ends at clock 2^31: yrs takes the distance between a client's state and a struct's clock as a signed 32-bit number.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 ff ff ff ff 07 00 01 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "struct-clock-past-32-bits",
+      "description": "A struct at clock 2^32, which yrs would read as 0.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 80 80 80 80 10 00 01 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "any-integer-too-long",
+      "description": "An Any integer of 11 bytes: yrs shifts past 64 bits on the 11th.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 00 08 01 04 6d 65 74 61 01 7d 80 80 80 80 80 80 80 80 80 80 00 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "any-integer-past-53-bits",
+      "description": "An Any integer of 2^53, which Yjs cannot read.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 00 08 01 04 6d 65 74 61 01 7d 80 80 80 80 80 80 80 20 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "nested-array-holding-a-surrogate-pair",
+      "description": "Found by fuzzing: an array nested in a hub-only map holding the string \"😀\"; yrs loops forever reading it. A note has root types only, so nested types are refused.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 02 07 00 87 01 02 00 04 00 07 00 04 f0 9f 98 80 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "json-content",
+      "description": "A JSON item (a legacy kind no note uses): Yjs reads `count` strings of it and yrs `count + 1`, so the two read different updates (and yrs does not read back its own encoding of one).",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 00 02 01 04 62 6f 64 79 00 01 31 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "any-content-in-the-body",
+      "description": "An Any item in the body: it takes a position in the text but is in neither its string nor its diff.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 00 08 01 04 62 6f 64 79 01 7d 01 00"
+        }
+      ],
+      "refused": "invalid-content"
+    },
+    {
+      "id": "binary-content-in-the-body",
+      "description": "A binary item in the body, invisible like Any.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 00 03 01 04 62 6f 64 79 01 ff 00"
+        }
+      ],
+      "refused": "invalid-content"
     },
     {
       "id": "too-many-items",

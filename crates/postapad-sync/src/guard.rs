@@ -17,12 +17,14 @@
 //!
 //! The scan is also the hub's input check for yrs' decoder, which trusts its input in ways a hub
 //! cannot afford: it reserves memory for a count before reading the items, decodes nested values
-//! recursively and takes strings as UTF-8 without checking. So before yrs decodes any part of a
-//! guest's bytes, the scan checks that every count fits the bytes that are left, every string is
-//! UTF-8 and `Any` values nest at most [`ANY_DEPTH_MAX`] deep, and refuses item kinds a note never
-//! uses (moves, weak links), empty structs, client ids past 53 bits and clocks past 32 bits (yrs
-//! asserts the first and does clock arithmetic in `u32` without checking). [`check_state_vector`]
-//! does the same for a step 1 state vector.
+//! recursively, takes strings as UTF-8 without checking, wraps numbers past their type, asserts
+//! that client ids fit 53 bits and does clock arithmetic in `u32` and `i32` without checking. So
+//! before yrs decodes any part of a guest's bytes, the scan checks that every count fits the bytes
+//! that are left, every string is UTF-8 and `Any` values nest at most [`ANY_DEPTH_MAX`] deep, and
+//! refuses item kinds a note never uses (nested types, subdocuments, JSON, moves), empty
+//! structs, a client with two entries, an item naming a later unit of its own client, client ids
+//! and integers past 53 bits, struct clocks past 31 bits and other numbers past 32 bits.
+//! [`check_state_vector`] does the same for a step 1 state vector.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -73,7 +75,7 @@ struct ParsedItem {
 /// A decoded update: structs per client in encoding order, and the delete set.
 pub struct UpdateScan {
     clients: Vec<(u64, Vec<ParsedItem>)>,
-    /// Client id to its (first) entry in `clients`, so an id resolves without scanning every item.
+    /// Client id to its entry in `clients`, so an id resolves without scanning every item.
     index: HashMap<u64, usize>,
     delete_set: IdSet,
 }
@@ -93,26 +95,46 @@ pub const ITEMS_PER_UPDATE_MAX: usize = 65_536;
 /// Most delete ranges one update may carry (the same bound, for the same reason).
 pub const DELETE_RANGES_MAX: usize = 65_536;
 
-/// yrs' type ref of an XML element, the only type ref followed by more bytes (a name).
-const TYPE_REF_XML_ELEMENT: u8 = 3;
+/// Largest JavaScript safe integer: the largest client id (yrs keeps 53 bits of one and asserts the
+/// rest are zero) and `Any` integer Yjs reads.
+const SAFE_INTEGER_MAX: u64 = (1 << 53) - 1;
 
-/// Largest client id: yrs keeps 53 bits of one (and asserts the rest are zero), and Yjs reads it
-/// as a JavaScript safe integer.
-const CLIENT_MAX: u64 = (1 << 53) - 1;
+/// Largest clock a struct may end at: yrs takes the distance between a client's state and a
+/// struct's clock as an `i32`. No client makes 2^31 changes to one note.
+const CLOCK_MAX: u32 = i32::MAX as u32;
 
-/// A client id read from a guest's bytes, refused past [`CLIENT_MAX`].
+/// A client id read from a guest's bytes, refused past [`SAFE_INTEGER_MAX`].
 fn client_id(n: u64) -> Result<ClientID, Malformed> {
-    if n > CLIENT_MAX {
+    if n > SAFE_INTEGER_MAX {
         return Err(malformed("client id over 53 bits"));
     }
     Ok(ClientID::new(n))
 }
 
-/// An id (client and clock) read through yrs' decoder, its client checked before yrs makes a
-/// [`ClientID`] of it.
-fn read_id(d: &mut DecoderV1<'_>) -> Result<ID, Malformed> {
-    let client = client_id(d.read_var().map_err(malformed)?)?;
-    Ok(ID::new(client, d.read_var().map_err(malformed)?))
+/// A number read through yrs' decoder. yrs wraps a number past its type silently (and Yjs does
+/// not), so the number is first read by [`Check`], which saturates.
+fn var64(d: &mut DecoderV1<'_>) -> Result<u64, Malformed> {
+    let n = Check::new(d.read_to_end().map_err(malformed)?).var()?;
+    d.read_var::<u64>().map_err(malformed)?;
+    Ok(n)
+}
+
+/// A 32-bit number read through yrs' decoder (as [`var64`]), refused past 32 bits.
+fn var32(d: &mut DecoderV1<'_>) -> Result<u32, Malformed> {
+    u32::try_from(var64(d)?).map_err(|_| malformed("number over 32 bits"))
+}
+
+/// An id (client and clock) that the item `own` names as its origin, right origin or parent, read
+/// through yrs' decoder, its client checked before yrs makes a [`ClientID`] of it. An item can only
+/// name units of its own client that came before it: Yjs and yrs take such a reference as already
+/// integrated without checking, and yrs indexes past its block list when it is not.
+fn read_id(d: &mut DecoderV1<'_>, own: ID) -> Result<ID, Malformed> {
+    let client = client_id(var64(d)?)?;
+    let id = ID::new(client, var32(d)?);
+    if id.client == own.client && id.clock >= own.clock {
+        return Err(malformed("an item names a later unit of its own client"));
+    }
+    Ok(id)
 }
 
 /// A bounds-checked reader of the lib0 v1 encoding, used only to check bytes before yrs decodes
@@ -163,7 +185,43 @@ impl<'a> Check<'a> {
         }
     }
 
-    /// A client id, at most [`CLIENT_MAX`].
+    /// An `Any` integer (a signed LEB128 number, the sign in the first byte): at most 10 bytes
+    /// (yrs shifts past 64 bits on the 11th) and a safe integer, as Yjs reads it.
+    fn integer(&mut self) -> Result<(), Malformed> {
+        let mut b = self.byte()?;
+        let mut n = u64::from(b & 0x3f);
+        let mut shift = 6u32;
+        let mut bytes = 1;
+        while b & 0x80 != 0 {
+            b = self.byte()?;
+            bytes += 1;
+            if bytes > 10 {
+                return Err(malformed("integer too long"));
+            }
+            let part = u64::from(b & 0x7f);
+            n = if part.leading_zeros() < shift {
+                u64::MAX
+            } else {
+                n | (part << shift)
+            };
+            shift += 7;
+        }
+        if n > SAFE_INTEGER_MAX {
+            return Err(malformed("integer over 53 bits"));
+        }
+        Ok(())
+    }
+
+    /// A number of at most 32 bits (yrs wraps a larger one).
+    fn u32(&mut self) -> Result<u64, Malformed> {
+        let n = self.var()?;
+        if n > u64::from(u32::MAX) {
+            return Err(malformed("number over 32 bits"));
+        }
+        Ok(n)
+    }
+
+    /// A client id, at most [`SAFE_INTEGER_MAX`].
     fn client(&mut self) -> Result<(), Malformed> {
         client_id(self.var()?).map(|_| ())
     }
@@ -215,8 +273,7 @@ impl<'a> Check<'a> {
         match self.byte()? {
             // undefined, null, true, false
             127 | 126 | 121 | 120 => Ok(()),
-            // integer (signed varint)
-            125 => self.var().map(|_| ()),
+            125 => self.integer(),
             // float32
             124 => self.skip(4),
             // float64, bigint
@@ -247,18 +304,7 @@ impl<'a> Check<'a> {
     /// `ItemContent::decode` reads it. Returns its length in clock units (UTF-16 for strings).
     fn content(&mut self, info: u8) -> Result<u64, Malformed> {
         match info & 0b1111 {
-            BLOCK_ITEM_DELETED_REF_NUMBER => self.var(),
-            BLOCK_ITEM_JSON_REF_NUMBER => {
-                // yrs reads the count as a 32-bit signed number and then count + 1 strings.
-                let n = self.count(1)?;
-                if n >= 1 << 31 {
-                    return Err(malformed("count over the input size"));
-                }
-                for _ in 0..=n {
-                    self.string()?;
-                }
-                Ok(n + 1)
-            }
+            BLOCK_ITEM_DELETED_REF_NUMBER => self.u32(),
             BLOCK_ITEM_BINARY_REF_NUMBER => self.buf().map(|_| 1),
             BLOCK_ITEM_STRING_REF_NUMBER => self.string_units(),
             BLOCK_ITEM_EMBED_REF_NUMBER => self.string().map(|()| 1),
@@ -266,23 +312,18 @@ impl<'a> Check<'a> {
                 self.string()?;
                 self.string().map(|()| 1)
             }
-            BLOCK_ITEM_TYPE_REF_NUMBER => match self.byte()? {
-                TYPE_REF_XML_ELEMENT => self.string().map(|()| 1),
-                // Array, map, text, XML fragment/hook/text, subdocument, undefined: nothing more.
-                0..=2 | 4..=6 | 9 | 15 => Ok(1),
-                // Weak links (and unknown refs): not part of a note.
-                _ => Err(malformed("unsupported type")),
-            },
+            // Nested types and subdocuments: a note is root types only (and yrs loops forever
+            // reading an array that holds a string of a surrogate pair). JSON, a legacy kind no
+            // note uses: Yjs reads `count` strings of it and yrs `count + 1`.
+            BLOCK_ITEM_TYPE_REF_NUMBER | BLOCK_ITEM_DOC_REF_NUMBER | BLOCK_ITEM_JSON_REF_NUMBER => {
+                Err(malformed("unsupported content"))
+            }
             BLOCK_ITEM_ANY_REF_NUMBER => {
                 let n = self.count(1)?;
                 for _ in 0..n {
                     self.any(0)?;
                 }
                 Ok(n)
-            }
-            BLOCK_ITEM_DOC_REF_NUMBER => {
-                self.string()?;
-                self.any(0).map(|()| 1)
             }
             // Moves (a yrs-only kind that Yjs cannot read either) and unknown kinds.
             _ => Err(malformed("unsupported content")),
@@ -327,7 +368,7 @@ pub fn check_state_vector(state_vector: &[u8]) -> Result<(), Malformed> {
     // An entry is a client id and a clock.
     for _ in 0..c.count(2)? {
         c.client()?;
-        c.var()?;
+        c.u32()?;
     }
     Ok(())
 }
@@ -503,7 +544,7 @@ fn checked_string(d: &mut DecoderV1<'_>) -> Result<(), Malformed> {
 /// `Malformed` when the bytes do not decode as a v1 update.
 pub fn scan_update(update: &[u8]) -> Result<UpdateScan, Malformed> {
     let mut d = DecoderV1::new(Cursor::new(update));
-    let clients: u32 = d.read_var().map_err(malformed)?;
+    let clients = var32(&mut d)?;
     // A client entry is at least a struct count, a client id and a clock.
     check_count(&mut d, u64::from(clients), 3)?;
     let mut items_left = ITEMS_PER_UPDATE_MAX;
@@ -513,38 +554,37 @@ pub fn scan_update(update: &[u8]) -> Result<UpdateScan, Malformed> {
     items_left -= clients as usize;
     let mut out: Vec<(u64, Vec<ParsedItem>)> = Vec::new();
     for _ in 0..clients {
-        let count: u32 = d.read_var().map_err(malformed)?;
+        let count = var32(&mut d)?;
         items_left = items_left
             .checked_sub(count as usize)
             .ok_or_else(|| malformed("too many items"))?;
-        let client = client_id(d.read_var().map_err(malformed)?)?;
-        let mut clock: u32 = d.read_var().map_err(malformed)?;
+        let client = client_id(var64(&mut d)?)?;
+        let mut clock = var32(&mut d)?;
         // A struct is at least its info byte.
         check_count(&mut d, u64::from(count), 1)?;
         let mut list = Vec::new();
         for _ in 0..count {
             let info = d.read_info().map_err(malformed)?;
             let (len, units, origin, right_origin) = match info {
-                BLOCK_SKIP_REF_NUMBER => {
-                    (d.read_var::<u32>().map_err(malformed)?, None, None, None)
-                }
-                BLOCK_GC_REF_NUMBER => (d.read_len().map_err(malformed)?, None, None, None),
+                BLOCK_SKIP_REF_NUMBER | BLOCK_GC_REF_NUMBER => (var32(&mut d)?, None, None, None),
                 info => {
+                    let own = ID::new(client, clock);
                     let origin = if info & HAS_ORIGIN != 0 {
-                        Some(read_id(&mut d)?)
+                        Some(read_id(&mut d, own)?)
                     } else {
                         None
                     };
                     let right_origin = if info & HAS_RIGHT_ORIGIN != 0 {
-                        Some(read_id(&mut d)?)
+                        Some(read_id(&mut d, own)?)
                     } else {
                         None
                     };
                     if info & (HAS_ORIGIN | HAS_RIGHT_ORIGIN) == 0 {
-                        if d.read_parent_info().map_err(malformed)? {
+                        // yrs and Yjs read a parent name when this is 1 and an id otherwise.
+                        if var32(&mut d)? == 1 {
                             checked_string(&mut d)?;
                         } else {
-                            read_id(&mut d)?;
+                            read_id(&mut d, own)?;
                         }
                         if info & HAS_PARENT_SUB != 0 {
                             checked_string(&mut d)?;
@@ -575,15 +615,20 @@ pub fn scan_update(update: &[u8]) -> Result<UpdateScan, Malformed> {
             });
             clock = clock
                 .checked_add(len)
+                .filter(|end| *end <= CLOCK_MAX)
                 .ok_or_else(|| malformed("clock overflow"))?;
         }
         out.push((client.get(), list));
     }
     Check::new(d.read_to_end().map_err(malformed)?).delete_set()?;
     let delete_set = IdSet::decode(&mut d).map_err(malformed)?;
+    // Yjs and yrs write each client once. Read twice, Yjs keeps the last entry and yrs both, in
+    // order, so the two would integrate different content.
     let mut index = HashMap::new();
     for (i, (client, _)) in out.iter().enumerate() {
-        index.entry(*client).or_insert(i);
+        if index.insert(*client, i).is_some() {
+            return Err(malformed("a client has two entries"));
+        }
     }
     Ok(UpdateScan {
         clients: out,
@@ -743,14 +788,32 @@ impl UpdateScan {
 
     /// The first explicit split the update makes against the hub document `doc` (before applying
     /// it): an item whose origin is a high surrogate or whose right origin is a low surrogate, an
-    /// item placed between an adjacent `\r` and `\n`, or a deletion that starts on a low or ends on
-    /// a high surrogate.
+    /// item placed between an adjacent `\r` and `\n`, a deletion that starts on a low or ends on a
+    /// high surrogate, or a string item the hub already holds in part whose rest starts on a low
+    /// surrogate (both libraries cut such an item where the hub's clock ends: Yjs replaces the
+    /// halves with U+FFFD, and yrs keeps the pair whole, so its block list no longer adds up).
     ///
     /// # Errors
     /// `Malformed` when the update names an id outside itself and the hub's body cannot be
     /// indexed (it holds content other than text, which the guest checks never let in): the hub
     /// refuses such an update rather than resolving each id with a walk of its own.
     pub fn explicit_split(&self, doc: &NoteDoc) -> Result<Option<Split>, Malformed> {
+        let state = doc.state_vector();
+        for (client, list) in &self.clients {
+            let known = state.get(&ClientID::new(*client));
+            for it in list {
+                if let Some(units) = &it.units
+                    && it.clock < known
+                    && known < it.clock + it.len
+                    && units
+                        .get((known - it.clock) as usize)
+                        .copied()
+                        .is_some_and(is_low_surrogate)
+                {
+                    return Ok(Some(Split::SurrogatePair));
+                }
+            }
+        }
         let mut hub = HubLookup::new(doc);
         let cr = u16::from(b'\r');
         let lf = u16::from(b'\n');

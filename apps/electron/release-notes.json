@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.7.2",
+    "date": "2026-12-08",
+    "en": "When you share your vault through Remote access, the desktop app checks edits from other devices more strictly and refuses more kinds of malformed data before applying anything.",
+    "ko": "원격 접속으로 보관함을 공유할 때, 데스크톱 앱이 다른 기기에서 온 편집을 더 꼼꼼히 확인하고 형식이 잘못된 데이터를 더 많이 적용하기 전에 거절해요."
+  },
+  {
     "version": "0.7.1",
     "date": "2026-12-08",
     "en": "When you share your vault through Remote access, the desktop app now refuses a few kinds of malformed edit data from other devices before applying anything.",

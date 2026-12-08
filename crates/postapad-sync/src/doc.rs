@@ -563,6 +563,12 @@ impl NoteDoc {
     /// Whether the body holds only plain text (no embeds, nested types or formatting).
     fn body_is_plain_text(&self) -> bool {
         let txn = self.doc.transact();
+        // Other countable content (`Any`, binary) takes positions in the text but appears in
+        // neither its string nor its diff.
+        let units = self.body.get_string(&txn).encode_utf16().count();
+        if self.body.len(&txn) as usize != units {
+            return false;
+        }
         self.body.diff(&txn, YChange::identity).iter().all(|d| {
             matches!(d.insert, Out::Any(Any::String(_)))
                 && d.attributes.as_ref().is_none_or(|a| a.is_empty())

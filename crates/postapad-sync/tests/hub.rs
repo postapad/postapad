@@ -180,6 +180,69 @@ fn empty_structs_and_out_of_range_ids_are_refused_before_yrs_does_arithmetic_on_
 }
 
 #[test]
+fn updates_found_by_fuzzing_that_yrs_cannot_integrate_are_refused() {
+    let mut hub = open(FILE);
+    join(&mut hub, 2, Role::Editor);
+    for bad in [
+        // An item of client 1 at clock 4 whose parent is its own unit at clock 124 (yrs indexes
+        // past its block list).
+        "01 01 01 04 01 24 01 fc 00 bc 01 00",
+        // Client 2 written twice at clock 0 (yrs integrates both, Yjs the last).
+        "02 01 02 00 c3 01 05 01 04 01 3e 01 02 00 84 01 08 04 f0 9f 98 80 00",
+        // A struct ending at clock 2^31 (yrs subtracts clocks as i32) and one at 2^32.
+        "01 01 07 ff ff ff ff 07 00 01 00",
+        "01 01 07 80 80 80 80 10 00 01 00",
+        // An Any integer of 11 bytes (yrs shifts past 64 bits) and one of 2^53.
+        "01 01 07 00 08 01 04 6d 65 74 61 01 7d 80 80 80 80 80 80 80 80 80 80 00 00",
+        "01 01 07 00 08 01 04 6d 65 74 61 01 7d 80 80 80 80 80 80 80 20 00",
+        // A nested array holding "😀" (yrs loops forever reading it).
+        "01 02 07 00 87 01 02 00 04 00 07 00 04 f0 9f 98 80 00",
+        // JSON items, which Yjs and yrs read differently: once one was applied, yrs could not read
+        // the hub's state back (a string cut inside a UTF-8 sequence) or divided by zero walking
+        // the body.
+        "01 01 07 00 02 01 04 62 6f 64 79 00 01 31 00",
+        "02 02 03 00 26 01 02 66 6d 04 62 6f 64 79 04 f0 9f 98 80 02 7b 7d 42 01 07 01 01 62 01          0a 01 02 00 08 01 02 66 6d 01 7c 00 00 80 3f 01 01 00",
+        "01 03 02 00 02 01 02 66 6d 00 04 62 6f 64 79 04 01 04 62 6f 64 79 02 0d 0a 02 01 04 6d          65 74 61 01 04 f0 9f 98 80 01 0a 00",
+    ] {
+        let out = hub.handle_frame(2, &update_frame(common::from_hex(bad)));
+        assert_eq!(code(&out), Some("malformed"), "{bad}");
+    }
+    assert_eq!(hub.text(), FILE);
+}
+
+#[test]
+fn countable_content_other_than_text_in_the_body_is_refused() {
+    let mut hub = open(FILE);
+    join(&mut hub, 2, Role::Editor);
+    for bad in [
+        // Any and binary items in the body: they take positions in the text, yet the text's
+        // string and diff skip them.
+        "01 01 07 00 08 01 04 62 6f 64 79 01 7d 01 00",
+        "01 01 07 00 03 01 04 62 6f 64 79 01 ff 00",
+    ] {
+        let out = hub.handle_frame(2, &update_frame(common::from_hex(bad)));
+        assert_eq!(code(&out), Some("invalid-content"), "{bad}");
+    }
+    assert_eq!(hub.text(), FILE);
+}
+
+#[test]
+fn an_item_the_hub_holds_in_part_may_not_be_cut_inside_a_surrogate_pair() {
+    let mut hub = open(FILE);
+    let a = join(&mut hub, 2, Role::Editor);
+    let u = type_text(&a, 0, "A");
+    assert_eq!(code(&hub.handle_frame(2, &update_frame(u.clone()))), None);
+    // The same id with "😀" (2 units): the hub knows its first unit, so both libraries would cut
+    // the pair there.
+    assert_eq!(u[u.len() - 3..], [1, b'A', 0]);
+    let mut pair = u[..u.len() - 3].to_vec();
+    pair.extend_from_slice(&[4, 0xf0, 0x9f, 0x98, 0x80, 0]);
+    let out = hub.handle_frame(2, &update_frame(pair));
+    assert_eq!(code(&out), Some("split-character"));
+    assert_eq!(hub.text(), FILE.replace("line1", "Aline1"));
+}
+
+#[test]
 fn viewer_reads_and_may_send_an_empty_step2() {
     let mut hub = open(FILE);
     let viewer = join(&mut hub, 2, Role::Viewer);
