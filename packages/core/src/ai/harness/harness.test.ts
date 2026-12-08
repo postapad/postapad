@@ -227,6 +227,14 @@ describe("citations", () => {
     );
     expect(c2[0]!.quote).toBeNull();
   });
+
+  it("never lets a trailing quote swallow the next citation tag", () => {
+    const seen = (id: string) =>
+      id === ID_A || id === ID_B ? { title: "T", shownText: "foo [cite:x] bar" } : undefined;
+    const c = verifyCitations(`[cite:${ID_A}] "foo [cite:${ID_B}] bar"`, seen);
+    expect(c[0]!.quote).toBeNull();
+    expect(c[0]!.to).toBeLessThanOrEqual(c[1]!.from);
+  });
 });
 
 describe("vault tool session", () => {
