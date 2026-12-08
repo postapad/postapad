@@ -15,11 +15,14 @@ unicode-segmentation = "1"
 # age v1 encryption of share bundles (`docs/SHARE.md`), behind the `age` feature. `legacy` keeps
 # reading and writing X25519 recipients, which age 0.13 calls "classic" next to the post-quantum ones.
 age = { version = "=0.13.0", default-features = false, features = ["armor", "legacy"], optional = true }
+# age loads its message texts through rust-embed, which reads them from the crate source folder at run time in
+# debug builds. debug-embed puts them in the binary in every build, so a debug binary also works on another machine.
+rust-embed = { version = "8", features = ["debug-embed"], optional = true }
 # Ledger reports (docs/LEDGER.md section 6.5) are JSON values.
 serde_json = "1"
 
 [features]
-age = ["dep:age"]
+age = ["dep:age", "dep:rust-embed"]
 
 [[test]]
 name = "corpus"

@@ -131,8 +131,8 @@ const authorTs = readFileSync(
   join(root, "apps", "web", "src", "editor", "collab", "authors.ts"),
   "utf8",
 );
-const AUTHOR_COUNT = Number(/AUTHOR_COUNT = (d+)/.exec(authorTs)?.[1]);
-const AUTHOR_SLOTS = new Set([...authorCss.matchAll(/^ {2}--author-(d+):/gm)].map((m) => m[1]));
+const AUTHOR_COUNT = Number(/AUTHOR_COUNT = (\d+)/.exec(authorTs)?.[1]);
+const AUTHOR_SLOTS = new Set([...authorCss.matchAll(/^ {2}--author-(\d+):/gm)].map((m) => m[1]));
 if (!(AUTHOR_COUNT >= 1) || AUTHOR_SLOTS.size !== AUTHOR_COUNT)
   throw new Error(
     `author slots in tokens-author.css (${AUTHOR_SLOTS.size}) must equal AUTHOR_COUNT (${AUTHOR_COUNT})`,

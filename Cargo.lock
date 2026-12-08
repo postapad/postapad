@@ -1649,6 +1649,7 @@ name = "postapad-core"
 version = "0.10.0"
 dependencies = [
  "age",
+ "rust-embed",
  "serde_json",
  "unicode-normalization",
  "unicode-segmentation",
