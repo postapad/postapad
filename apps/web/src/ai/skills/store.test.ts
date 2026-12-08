@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MemoryBackend,
   MemoryStore,
+  StorageError,
   createSkillRegistry,
   resolveChain,
   serializeSkillFile,
@@ -174,6 +175,16 @@ describe("vault skill store", () => {
     await expect(skillStore.write("my-skill", text)).rejects.toThrow();
     await setRemoteSkillFiles([]);
     expect(getSkillRegistry().getSkill("my-skill")).toBeUndefined();
+  });
+  it("closed or unavailable storage lists nothing; other errors still surface", async () => {
+    const failing = (error: Error) => ({
+      capabilities: { vaultFiles: true },
+      listVaultFiles: () => Promise.reject(error),
+    });
+    hoisted.backend = failing(new StorageError("unavailable", "The storage is closed."));
+    expect(await skillStore.list()).toEqual([]);
+    hoisted.backend = failing(new Error("boom"));
+    await expect(skillStore.list()).rejects.toThrow("boom");
   });
   it("trashing an id it never listed is an error, not a silent no-op", async () => {
     await skillStore.list();
