@@ -7,7 +7,18 @@ import { FakeRelay } from "./fake-relay";
 import type { LinkTestResult } from "../src/net/link-test-hook";
 
 // Chromium hides local addresses behind mDNS names that two contexts of a headless browser cannot always resolve.
-test.use({ launchOptions: { args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] } });
+// The switch is Chromium's own: WebKit on Linux refuses to start with an option it does not know.
+test.use({
+  launchOptions: [
+    async ({ browserName }, use) =>
+      use(
+        browserName === "chromium"
+          ? { args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] }
+          : {},
+      ),
+    { scope: "worker" },
+  ],
+});
 
 const RELAY = "ws://127.0.0.1:47999/";
 const ROOM = `pair:${"A".repeat(43)}`;
@@ -24,7 +35,14 @@ interface Hook {
 }
 
 for (const mode of ["direct", "forward"] as const) {
-  test(`two contexts exchange frames over the ${mode} link`, async ({ browser }) => {
+  test(`two contexts exchange frames over the ${mode} link`, async ({ browser, browserName }) => {
+    // Playwright's WebKit on Linux offers only mDNS (.local) host candidates, which nothing in the headless run
+    // resolves, and it has no switch like Chromium's above to offer the address itself: there even two peer
+    // connections in one page stay in "new". The forward case below still runs there.
+    test.skip(
+      mode === "direct" && browserName === "webkit" && process.platform === "linux",
+      "Playwright's WebKit on Linux cannot connect two peers here (mDNS-only host candidates)",
+    );
     const relay = new FakeRelay({ forward: true });
     const ctxA = await browser.newContext();
     const ctxB = await browser.newContext();

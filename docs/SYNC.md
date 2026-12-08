@@ -141,7 +141,7 @@ After the rate, size and policy steps of 5.2, a guest update is applied to a pro
 
 | Reason | Rule |
 | --- | --- |
-| `malformed` | The bytes do not decode as a v1 update. |
+| `malformed` | The bytes do not decode as a v1 update, or hold a struct of length zero, a client id past 53 bits or a clock (a deleted range's end included) past 32 bits. |
 | `incomplete` | After applying, the probe has pending structs or a pending delete set: the update depends on changes the hub does not have. The guest resyncs (section 10.3). |
 | `hub-only` | The update creates or changes any root type other than `body` and `fm`, or changes `fm0`, `meta` or `authors`. |
 | `invalid-content` | The body would contain formatting attributes, embeds or anything that is not plain text. |

@@ -63,15 +63,23 @@ export function demoParams(): DemoParams {
  * Commands that end in a network call, a new window, a download or a dead end in a page that keeps nothing.
  * Attachments are not among them: the memory backend holds the files, and they are gone with the page.
  */
-const HIDDEN_PREFIXES = ["ai.", "git.", "profile.", "window."] as const;
+const HIDDEN_PREFIXES = [
+  "ai.",
+  "git.",
+  "profile.",
+  "window.",
+  // Every export ends in a download.
+  "file.export",
+  // Sending to and receiving from paired devices, and live co-editing, go through the relay (or the camera).
+  "share.",
+  "collab.",
+  // Restarting in or out of safe mode reloads the page, which empties the demo.
+  "plugins.",
+] as const;
 const HIDDEN_IDS: ReadonlySet<string> = new Set([
   "help.checkUpdates",
   "app.reload",
-  "file.exportNote",
-  "file.exportNoteInline",
-  "file.exportNoteBeamer",
-  "file.exportAll",
-  "share.open",
+  "file.open.flagmark", // opens another website
   "file.save",
   "file.print",
 ]);

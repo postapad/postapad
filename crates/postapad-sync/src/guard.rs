@@ -20,7 +20,9 @@
 //! recursively and takes strings as UTF-8 without checking. So before yrs decodes any part of a
 //! guest's bytes, the scan checks that every count fits the bytes that are left, every string is
 //! UTF-8 and `Any` values nest at most [`ANY_DEPTH_MAX`] deep, and refuses item kinds a note never
-//! uses (moves, weak links). [`check_state_vector`] does the same for a step 1 state vector.
+//! uses (moves, weak links), empty structs, client ids past 53 bits and clocks past 32 bits (yrs
+//! asserts the first and does clock arithmetic in `u32` without checking). [`check_state_vector`]
+//! does the same for a step 1 state vector.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -94,6 +96,25 @@ pub const DELETE_RANGES_MAX: usize = 65_536;
 /// yrs' type ref of an XML element, the only type ref followed by more bytes (a name).
 const TYPE_REF_XML_ELEMENT: u8 = 3;
 
+/// Largest client id: yrs keeps 53 bits of one (and asserts the rest are zero), and Yjs reads it
+/// as a JavaScript safe integer.
+const CLIENT_MAX: u64 = (1 << 53) - 1;
+
+/// A client id read from a guest's bytes, refused past [`CLIENT_MAX`].
+fn client_id(n: u64) -> Result<ClientID, Malformed> {
+    if n > CLIENT_MAX {
+        return Err(malformed("client id over 53 bits"));
+    }
+    Ok(ClientID::new(n))
+}
+
+/// An id (client and clock) read through yrs' decoder, its client checked before yrs makes a
+/// [`ClientID`] of it.
+fn read_id(d: &mut DecoderV1<'_>) -> Result<ID, Malformed> {
+    let client = client_id(d.read_var().map_err(malformed)?)?;
+    Ok(ID::new(client, d.read_var().map_err(malformed)?))
+}
+
 /// A bounds-checked reader of the lib0 v1 encoding, used only to check bytes before yrs decodes
 /// them. Every read either consumes at least one byte or fails, so a loop over a count read from
 /// the input ends when the input does.
@@ -140,6 +161,11 @@ impl<'a> Check<'a> {
             }
             shift = shift.saturating_add(7);
         }
+    }
+
+    /// A client id, at most [`CLIENT_MAX`].
+    fn client(&mut self) -> Result<(), Malformed> {
+        client_id(self.var()?).map(|_| ())
     }
 
     /// A count of items that each take at least `min_bytes` bytes: refused when the rest cannot
@@ -272,7 +298,7 @@ impl<'a> Check<'a> {
             return Err(malformed("too many delete ranges"));
         }
         for _ in 0..clients {
-            self.var()?;
+            self.client()?;
             // A range is a clock and a length.
             let n = self.count(2)?;
             ranges = ranges.saturating_add(usize::try_from(n).unwrap_or(usize::MAX));
@@ -280,8 +306,11 @@ impl<'a> Check<'a> {
                 return Err(malformed("too many delete ranges"));
             }
             for _ in 0..n {
-                self.var()?;
-                self.var()?;
+                // yrs adds the length to the clock in 32 bits.
+                let clock = self.var()?;
+                if clock.saturating_add(self.var()?) > u64::from(u32::MAX) {
+                    return Err(malformed("clock overflow"));
+                }
             }
         }
         Ok(())
@@ -297,7 +326,7 @@ pub fn check_state_vector(state_vector: &[u8]) -> Result<(), Malformed> {
     let mut c = Check::new(state_vector);
     // An entry is a client id and a clock.
     for _ in 0..c.count(2)? {
-        c.var()?;
+        c.client()?;
         c.var()?;
     }
     Ok(())
@@ -488,7 +517,7 @@ pub fn scan_update(update: &[u8]) -> Result<UpdateScan, Malformed> {
         items_left = items_left
             .checked_sub(count as usize)
             .ok_or_else(|| malformed("too many items"))?;
-        let client = d.read_client().map_err(malformed)?;
+        let client = client_id(d.read_var().map_err(malformed)?)?;
         let mut clock: u32 = d.read_var().map_err(malformed)?;
         // A struct is at least its info byte.
         check_count(&mut d, u64::from(count), 1)?;
@@ -502,12 +531,12 @@ pub fn scan_update(update: &[u8]) -> Result<UpdateScan, Malformed> {
                 BLOCK_GC_REF_NUMBER => (d.read_len().map_err(malformed)?, None, None, None),
                 info => {
                     let origin = if info & HAS_ORIGIN != 0 {
-                        Some(d.read_left_id().map_err(malformed)?)
+                        Some(read_id(&mut d)?)
                     } else {
                         None
                     };
                     let right_origin = if info & HAS_RIGHT_ORIGIN != 0 {
-                        Some(d.read_right_id().map_err(malformed)?)
+                        Some(read_id(&mut d)?)
                     } else {
                         None
                     };
@@ -515,7 +544,7 @@ pub fn scan_update(update: &[u8]) -> Result<UpdateScan, Malformed> {
                         if d.read_parent_info().map_err(malformed)? {
                             checked_string(&mut d)?;
                         } else {
-                            d.read_left_id().map_err(malformed)?;
+                            read_id(&mut d)?;
                         }
                         if info & HAS_PARENT_SUB != 0 {
                             checked_string(&mut d)?;
@@ -532,6 +561,11 @@ pub fn scan_update(update: &[u8]) -> Result<UpdateScan, Malformed> {
                     (len, units, origin, right_origin)
                 }
             };
+            // Yjs and yrs never write an empty struct, and yrs computes the last clock of one as
+            // `clock + len - 1` (an empty GC at clock 0 overflows when it is integrated).
+            if len == 0 {
+                return Err(malformed("empty struct"));
+            }
             list.push(ParsedItem {
                 clock,
                 len,

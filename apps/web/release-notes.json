@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.119.2",
+    "date": "2026-12-08",
+    "en": "Live co-editing now refuses a few kinds of malformed edit data up front instead of passing them on. The website demo no longer shows sharing, live co-editing, exports to other apps or safe mode, since they can't work there.",
+    "ko": "실시간 함께 편집에서 형식이 잘못된 편집 데이터 몇 가지를 그대로 넘기지 않고 처음부터 거절해요. 웹사이트 데모에서는 동작할 수 없는 공유, 실시간 함께 편집, 다른 앱으로 내보내기, 안전 모드가 보이지 않아요."
+  },
+  {
     "version": "0.119.1",
     "date": "2026-12-08",
     "en": "The open-source notices in the About window now include the QR code library used for sharing.",

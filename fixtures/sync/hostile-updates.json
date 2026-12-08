@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "Hostile input both implementations must refuse as `malformed` (or accept, for the controls) before decoding it: counts the bytes cannot hold, strings that are not UTF-8, deep nesting, item kinds a note never uses, updates over the cap on structs or delete ranges, and the budget on ids named outside the update; a case may set `maxRefs` and `maxRefWork` (defaults as in the hub's limits). `target` `update` sends the bytes as an update message, `step1` as a state vector, from an editor of a note whose file is `file`. `parts` are hex bytes, each repeated `times` times (default 1).",
+  "description": "Hostile input both implementations must refuse as `malformed` (or accept, for the controls) before decoding it: counts the bytes cannot hold, strings that are not UTF-8, deep nesting, item kinds a note never uses, empty structs, client ids past 53 bits, clocks past 32 bits, updates over the cap on structs or delete ranges, and the budget on ids named outside the update; a case may set `maxRefs` and `maxRefWork` (defaults as in the hub's limits). `target` `update` sends the bytes as an update message, `step1` as a state vector, from an editor of a note whose file is `file`. `parts` are hex bytes, each repeated `times` times (default 1).",
   "file": "---\r\nid: 01JF0000000000000000000001\r\ntitle: T\r\n---\r\nhello\r\n",
   "cases": [
     {
@@ -164,6 +164,61 @@
       "parts": [
         {
           "hex": "01 01 07 00 04 01 04 62"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "gc-of-length-zero",
+      "description": "A GC struct of length zero at clock 0 (found by fuzzing: yrs computes its last clock as clock + length - 1 and overflows). Neither library writes an empty struct.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 00 00 00 00 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "string-item-of-length-zero",
+      "description": "A string item of no characters in body.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 07 00 04 01 04 62 6f 64 79 00 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "delete-range-end-past-32-bits",
+      "description": "A deleted range at clock 2^32-1 of length 5: its end does not fit the 32-bit clock.",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "00 01 07 01 ff ff ff ff 0f 05"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "client-id-past-53-bits",
+      "description": "A struct of client 2^53 (yrs keeps 53 bits of a client id, Yjs reads it as a safe integer).",
+      "target": "update",
+      "parts": [
+        {
+          "hex": "01 01 80 80 80 80 80 80 80 10 00 00 01 00"
+        }
+      ],
+      "refused": "malformed"
+    },
+    {
+      "id": "state-vector-client-id-past-53-bits",
+      "description": "A state vector entry of client 2^53.",
+      "target": "step1",
+      "parts": [
+        {
+          "hex": "01 80 80 80 80 80 80 80 10 00"
         }
       ],
       "refused": "malformed"

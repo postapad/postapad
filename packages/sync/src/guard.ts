@@ -3,8 +3,9 @@
 //
 // What it refuses, as `malformed`: a count the remaining bytes cannot hold, a string that is not UTF-8 (Yjs would
 // repair it silently, Rust refuses it), `Any` values nested deeper than `ANY_DEPTH_MAX`, item kinds a note never
-// uses (moves, weak links), clocks past 32 bits, and an update with more than `ITEMS_PER_UPDATE_MAX` structs or
-// `DELETE_RANGES_MAX` delete ranges, so no later step works over an unbounded list.
+// uses (moves, weak links), empty structs, client ids past 53 bits, clocks past 32 bits (a delete range's end
+// included), and an update with more than `ITEMS_PER_UPDATE_MAX` structs or `DELETE_RANGES_MAX` delete ranges, so
+// no later step works over an unbounded list.
 
 /** Deepest nesting of `Any` arrays and maps an update may carry. */
 export const ANY_DEPTH_MAX = 64;
@@ -114,6 +115,13 @@ class Check {
   u32(): number {
     const n = this.varint();
     if (n > U32_MAX) return bad("number over 32 bits");
+    return n;
+  }
+
+  /** A client id: at most 53 bits (yrs keeps 53 bits of one, Yjs reads it as a safe integer). */
+  client(): number {
+    const n = this.varint();
+    if (n > Number.MAX_SAFE_INTEGER) return bad("client id over 53 bits");
     return n;
   }
 
@@ -237,13 +245,13 @@ class Check {
     const clients = this.count(2);
     if (clients > DELETE_RANGES_MAX) bad("too many delete ranges");
     for (let i = 0; i < clients; i++) {
-      this.varint();
+      this.client();
       const n = this.count(2);
       ranges += n;
       if (ranges > DELETE_RANGES_MAX) bad("too many delete ranges");
       for (let j = 0; j < n; j++) {
-        this.u32();
-        this.u32();
+        // yrs adds the length to the clock in 32 bits.
+        if (this.u32() + this.u32() > U32_MAX) bad("clock overflow");
       }
     }
   }
@@ -273,7 +281,7 @@ export function isSafeUpdate(update: Uint8Array): boolean {
       const count = c.u32();
       itemsLeft -= count;
       if (itemsLeft < 0) bad("too many items");
-      c.varint();
+      c.client();
       let clock = c.u32();
       // A struct is at least its info byte.
       if (count > c.left) bad("count over the input size");
@@ -284,24 +292,26 @@ export function isSafeUpdate(update: Uint8Array): boolean {
           len = c.u32();
         } else {
           if (info & HAS_ORIGIN) {
-            c.varint();
+            c.client();
             c.u32();
           }
           if (info & HAS_RIGHT_ORIGIN) {
-            c.varint();
+            c.client();
             c.u32();
           }
           if ((info & (HAS_ORIGIN | HAS_RIGHT_ORIGIN)) === 0) {
             if (c.varint() === 1) {
               c.string();
             } else {
-              c.varint();
+              c.client();
               c.u32();
             }
             if (info & HAS_PARENT_SUB) c.string();
           }
           len = c.content(info);
         }
+        // Yjs and yrs never write an empty struct, and yrs computes the last clock of one as `clock + len - 1`.
+        if (len === 0) bad("empty struct");
         clock += len;
         if (clock > U32_MAX) bad("clock overflow");
       }
@@ -317,7 +327,7 @@ export function isSafeStateVector(stateVector: Uint8Array): boolean {
     // An entry is a client id and a clock.
     const n = c.count(2);
     for (let i = 0; i < n; i++) {
-      c.varint();
+      c.client();
       c.varint();
     }
   });

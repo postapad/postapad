@@ -24,7 +24,10 @@ test.beforeAll(async () => {
   userData = mkdtempSync(join(tmpdir(), "postapad-e2e-"));
   vaultDir = mkdtempSync(join(tmpdir(), "postapad-e2e-vault-"));
   app = await electron.launch({
-    args: [appDir],
+    // A fake camera and microphone, so the camera test does not depend on the machine's devices: without a
+    // microphone (CI runners) Chromium fails an audio request with NotFoundError before asking the app's permission
+    // handler. Only the devices are fake; the permission handler still decides every request.
+    args: [appDir, "--use-fake-device-for-media-stream"],
     env: { ...process.env, POSTAPAD_USER_DATA: userData, POSTAPAD_VAULT: vaultDir },
   });
   page = await app.firstWindow();
@@ -83,14 +86,14 @@ test("camera permission is video only: audio is refused, video is not", async ()
         return (e as DOMException).name;
       }
     }, constraints);
-  // Refused outright for audio (permission denied); with video the permission passes, so the result is a granted
-  // stream or, on a machine without a camera, NotFoundError - never NotAllowedError.
+  // Both devices exist (fake ones, see the launch), so each answer is the permission handler's: audio is refused
+  // outright, also together with video, and video alone is granted.
   const audio = await outcome({ audio: true });
   const both = await outcome({ audio: true, video: true });
   const video = await outcome({ video: true });
   expect(audio).toBe("NotAllowedError");
   expect(both).toBe("NotAllowedError");
-  expect(["granted", "NotFoundError"]).toContain(video);
+  expect(video).toBe("granted");
 });
 
 test("page has no Node and a frozen, narrow desktop API", async () => {

@@ -113,12 +113,20 @@ test("a corrupted frame is ignored and progress is shown", async ({ page }) => {
 
 test("the camera is read end to end: the receiver scans the sender's animation", async ({
   page,
+  browserName,
 }) => {
   // The fake camera streams the sender's canvas; some browser builds have no media streams at all (Playwright's
   // WebKit on Windows), and there the receiver rightly reports that the camera could not be started.
   test.skip(
     !(await page.evaluate(() => typeof HTMLCanvasElement.prototype.captureStream === "function")),
     "this browser build has no media streams",
+  );
+  // Playwright's WebKit on Linux (headless WPE, no GL video sink) has captureStream, but a <video> playing a canvas
+  // stream often never starts: play() stays pending at readyState 0, also on about:blank without any app code, so
+  // the receiver waits in "starting". Chromium runs this case on every OS.
+  test.skip(
+    browserName === "webkit" && process.platform === "linux",
+    "Playwright's WebKit on Linux does not reliably play a canvas stream in a video element",
   );
   const data = sample(2500);
   await page.evaluate(() => (window.__useSenderStream = true));

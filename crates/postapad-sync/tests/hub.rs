@@ -131,6 +131,55 @@ fn hostile_counts_and_strings_are_refused_without_reaching_yrs() {
 }
 
 #[test]
+fn empty_structs_and_out_of_range_ids_are_refused_before_yrs_does_arithmetic_on_them() {
+    let mut hub = open(FILE);
+    join(&mut hub, 2, Role::Editor);
+    for (target, bad) in [
+        // Found by fuzzing: a GC struct of length 0 at clock 0 (yrs computes its last clock as
+        // clock + length - 1).
+        (SyncMessageType::Update, vec![1, 1, 0, 0, 0, 0, 0]),
+        // A skip and a string item of length 0.
+        (SyncMessageType::Update, vec![1, 1, 0, 0, 10, 0, 0]),
+        (
+            SyncMessageType::Update,
+            vec![1, 1, 7, 0, 4, 1, 4, b'b', b'o', b'd', b'y', 0, 0],
+        ),
+        // A deleted range whose end is past the 32-bit clock.
+        (
+            SyncMessageType::Update,
+            vec![0, 1, 7, 1, 0xff, 0xff, 0xff, 0xff, 0x0f, 5],
+        ),
+        // Client 2^53 in a struct, an origin, the delete set and a state vector.
+        (
+            SyncMessageType::Update,
+            vec![
+                1, 1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0, 0, 1, 0,
+            ],
+        ),
+        (
+            SyncMessageType::Update,
+            vec![
+                1, 1, 7, 0, 0x84, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0, 1, b'a', 0,
+            ],
+        ),
+        (
+            SyncMessageType::Update,
+            vec![
+                0, 1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 1, 0, 1,
+            ],
+        ),
+        (
+            SyncMessageType::Step1,
+            vec![1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0],
+        ),
+    ] {
+        let out = hub.handle_frame(2, &y_frame(target, bad.clone()));
+        assert_eq!(code(&out), Some("malformed"), "{bad:02x?}");
+    }
+    assert_eq!(hub.text(), FILE);
+}
+
+#[test]
 fn viewer_reads_and_may_send_an_empty_step2() {
     let mut hub = open(FILE);
     let viewer = join(&mut hub, 2, Role::Viewer);

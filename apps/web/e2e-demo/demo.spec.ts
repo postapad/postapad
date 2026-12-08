@@ -144,37 +144,48 @@ test("nothing that needs the network, another window or a download is reachable"
   await page.goto(url("editor", "en"));
   await expect(page.getByTestId("note-row")).toHaveCount(8);
   const ids = new Set<string>();
-  for (const menu of await page.locator('[data-testid^="menu-"]:visible').all()) {
-    await menu.click();
+  const collect = async (): Promise<void> => {
     for (const item of await page.locator('[data-testid^="cmd-"]').all())
       ids.add((await item.getAttribute("data-testid"))!.slice(4));
+  };
+  for (const menu of await page.locator('[data-testid^="menu-"]:visible').all()) {
+    await menu.click();
+    await collect();
+    // A submenu (Import from, Export to) shows its commands only when expanded.
+    for (const sub of await page.locator('[data-testid^="submenu-"]').all()) {
+      await sub.click();
+      await collect();
+    }
     await page.keyboard.press("Escape");
   }
   expect(ids.size).toBeGreaterThan(10);
-  const hidden = [...ids].filter(
-    (id) =>
-      /^(ai|git|profile|window)\./.test(id) ||
-      /window/i.test(id) ||
-      [
-        "help.checkUpdates",
-        "app.reload",
-        "file.exportNote",
-        "file.exportNoteInline",
-        "file.exportNoteBeamer",
-        "file.exportAll",
-        "file.save",
-        "file.print",
-      ].includes(id),
-  );
-  expect(hidden).toEqual([]);
-  // The palette finds none of them either.
+  // Downloads, other windows and websites, the relay or the camera (device sharing, live co-editing), reloads.
+  const leaks = (id: string): boolean =>
+    /^(ai|git|profile|window|share|collab|plugins)\./.test(id) ||
+    id.startsWith("file.export") ||
+    /window/i.test(id) ||
+    ["help.checkUpdates", "app.reload", "file.open.flagmark", "file.save", "file.print"].includes(
+      id,
+    );
+  expect([...ids].filter(leaks)).toEqual([]);
+  // The palette finds none of them either, by command or by name.
   await page.keyboard.press("Control+k");
   const input = page.getByTestId("command-palette").getByRole("combobox");
-  for (const q of ["export", "print", "update", "profile", "window", "git"]) {
+  for (const q of ["export", "print", "update", "profile", "window", "git", "share", "scan"]) {
     await input.fill(q);
-    const rows = await page.getByTestId("palette-item").allInnerTexts();
+    const rows = page.getByTestId("palette-item");
+    const commands = await rows.evaluateAll((els) =>
+      els.map((e) => e.getAttribute("data-command") ?? ""),
+    );
+    expect(commands.filter(leaks), q).toEqual([]);
+    // An import names the kind of file it reads ("Notion export (.zip)…"), and it reads a local file only.
+    const names = await rows.evaluateAll((els) =>
+      els
+        .filter((e) => !(e.getAttribute("data-command") ?? "").startsWith("file.import."))
+        .map((e) => (e as HTMLElement).innerText),
+    );
     expect(
-      rows.filter((r) => /export|print|update|profile|window|git|attach|\bAI\b/i.test(r)),
+      names.filter((r) => /export|print|update|profile|window|git|attach|share|\bAI\b/i.test(r)),
       q,
     ).toEqual([]);
   }
