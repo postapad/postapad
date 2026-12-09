@@ -264,9 +264,9 @@ kbd {
 /* Form fields. Zero-specificity defaults (:where) so any component rule still wins. Selects are one shared shape in
    both styles: native control and keyboard behaviour kept, arrow drawn as two gradients (no image, no CSP entry),
    same height as text fields, width = longest option, the current value is never clipped. */
-/* Every text field keeps its text off the border, also outside dialogs (e.g. the Files view search). */
+/* Every one-line text field keeps its text off the border, also outside dialogs (e.g. the Files view search).
+   Textareas keep their own sizing (the chat box is sized by its rows). */
 :where(
-  textarea,
   input:not(
     [type="checkbox"],
     [type="radio"],
