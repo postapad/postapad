@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.121.0",
+    "date": "2026-12-09",
+    "en": "The sidebar can now have its own window: choose Window > Open sidebar in its own window, or the new button next to New note. The main window keeps just the editor, and a note you pick in the sidebar window opens there. Close the sidebar window, or choose Put the sidebar back, to bring it home.",
+    "ko": "이제 사이드바를 별도 창으로 분리할 수 있어요. 창 > 사이드바를 새 창으로 분리를 고르거나, 새 노트 버튼 옆의 새 버튼을 누르세요. 메인 창에는 편집기만 남고, 사이드바 창에서 고른 노트는 메인 창에 열려요. 사이드바 창을 닫거나 '사이드바를 이 창으로 되돌리기'를 고르면 원래대로 돌아와요."
+  },
+  {
     "version": "0.120.1",
     "date": "2026-12-09",
     "en": "Tidier layouts at any width. In the sidebar, the Pinned button and the sort menu stay together on the right, and group counts line up at the right edge. The formatting toolbar is either one row or a neat two-row layout, never a ragged wrap. The Add provider form in AI settings fits its column, the AI skills instructions box no longer covers the fields below it, and search boxes have room before the text.",

@@ -137,3 +137,17 @@
   max-height: none;
   min-height: 0;
 }
+
+/* The sidebar in its own window (windows/sidebar-window.tsx): the title bar is the drag region, the sidebar fills the
+   rest at the window's full width and its note list scrolls inside. Also when the window is narrow, where the main
+   window's sidebar would be an overlay (shell.css). */
+.sidebar-window > .sidebar {
+  position: static;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: auto;
+  max-width: none;
+  border-right: 0;
+  box-shadow: none;
+  animation: none;
+}

@@ -38,6 +38,7 @@ import type { GroupTreeData } from "./group-source";
 import { renameExpanded } from "./groups";
 import { setExpanded } from "./expanded-store";
 import { showNoteInEditor } from "./showNote";
+import { isSidebarWindow } from "../windows/sidebar-mode";
 
 const post = (msg: GroupsMessage): void => postWindows({ type: "pane", pane: GROUPS_PANE, msg });
 
@@ -203,7 +204,7 @@ const shellOpensPaneWindows = (): boolean => {
   return !desktop || desktop.shellApi >= PANE_WINDOWS_SHELL_API;
 };
 export const groupsWindowAvailable = (): boolean =>
-  paneWindowAvailable() && !narrow() && shellOpensPaneWindows();
+  !isSidebarWindow() && paneWindowAvailable() && !narrow() && shellOpensPaneWindows();
 
 /** Shows or refuses the pop-up message; the browser lets only a click open a window. */
 function blocked(): void {

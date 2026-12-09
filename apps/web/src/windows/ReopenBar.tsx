@@ -8,6 +8,7 @@ import {
   useGroupsWindowState,
 } from "../sidebar/groups-host";
 import { reopenSavedWindows } from "./commands";
+import { dismissSidebarWindow, openSidebarWindow, useSidebarWindowState } from "./sidebar-host";
 import {
   forgetWindow,
   reopenable,
@@ -44,6 +45,34 @@ function GroupsReopen() {
   );
 }
 
+/** After a restart: the sidebar was in its own window last time; a click opens it again at its place. */
+function SidebarReopen() {
+  useLang();
+  const { offer } = useSidebarWindowState();
+  if (!offer) return null;
+  return (
+    <div class="reopen-bar" role="status" data-testid="reopen-sidebar-bar">
+      <span>{t("sidebar.reopen.text", "The sidebar was in its own window last time.")}</span>
+      <button
+        type="button"
+        class="btn btn--sm"
+        data-testid="reopen-sidebar"
+        onClick={() => void openSidebarWindow()}
+      >
+        {t("sidebar.reopen.button", "Reopen sidebar window")}
+      </button>
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        data-testid="reopen-sidebar-dismiss"
+        onClick={() => dismissSidebarWindow()}
+      >
+        {t("window.reopen.dismiss", "Dismiss")}
+      </button>
+    </div>
+  );
+}
+
 export function ReopenBar() {
   useLang();
   const [ready, setReady] = useState(false);
@@ -59,9 +88,16 @@ export function ReopenBar() {
   }, []);
   if (!ready || !windowsAvailable()) return null;
   const list = reopenable();
-  if (list.length === 0) return <GroupsReopen />;
+  if (list.length === 0)
+    return (
+      <>
+        <SidebarReopen />
+        <GroupsReopen />
+      </>
+    );
   return (
     <>
+      <SidebarReopen />
       <GroupsReopen />
       <div class="reopen-bar" role="status" data-testid="reopen-bar">
         <span>

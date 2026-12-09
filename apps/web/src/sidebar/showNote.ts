@@ -6,7 +6,14 @@ import { openNote } from "../notes/store";
 import { closeViews } from "../views/store";
 import { expandMain } from "../windows/detach";
 
+/** In the sidebar's own window the note opens in the main window instead (windows/sidebar-window.tsx). */
+let redirect: ((id: string) => boolean) | null = null;
+export function setShowNoteRedirect(fn: (id: string) => boolean): void {
+  redirect = fn;
+}
+
 export function showNoteInEditor(id: string): void {
+  if (redirect?.(id)) return;
   expandMain(); // a main window left with only the sidebar widens again to show the note
   closeViews();
   setBoardVisible(false);

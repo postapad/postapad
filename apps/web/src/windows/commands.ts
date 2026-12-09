@@ -20,6 +20,12 @@ import {
   isGroupsWindowOpen,
   openGroupsWindow,
 } from "../sidebar/groups-host";
+import {
+  closeSidebarWindow,
+  isSidebarWindowOpen,
+  openSidebarWindow,
+  sidebarWindowAvailable,
+} from "./sidebar-host";
 
 export const WINDOW_MENU = "window";
 
@@ -113,9 +119,28 @@ export function registerWindowCommands(): void {
     run: () => closeGroupsWindow(),
     enabled: () => isGroupsWindowOpen(),
   });
+  registerCommand({
+    id: "window.detachSidebar",
+    title: () => t("cmd.window.detachSidebar", "Open sidebar in its own window"),
+    description: () =>
+      t(
+        "cmd.window.detachSidebar.hint",
+        "This window keeps the editor; a note picked in the sidebar window opens here",
+      ),
+    run: () => void openSidebarWindow(), // synchronous: the browser lets a click open a window only straight away
+    enabled: () => sidebarWindowAvailable() && !isSidebarWindowOpen(),
+  });
+  registerCommand({
+    id: "window.attachSidebar",
+    title: () => t("cmd.window.attachSidebar", "Put the sidebar back in this window"),
+    run: () => closeSidebarWindow(),
+    enabled: () => isSidebarWindowOpen(),
+  });
   registerMenuItems(WINDOW_MENU, [
     "window.openNote",
     "window.detach",
+    "window.detachSidebar",
+    "window.attachSidebar",
     "window.detachGroups",
     "window.attachGroups",
     "window.gather",

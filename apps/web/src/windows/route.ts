@@ -70,6 +70,15 @@ export function parsePaneWindowSearch(search: string): PaneId | null {
   return WINDOWABLE_PANES.find((id) => id === pane) ?? null;
 }
 
+/** The whole sidebar (note list and groups) in a window of its own uses the note list's pane id in its address. */
+export const SIDEBAR_PANE = "notes" satisfies PaneId;
+
+/** Whether the address asks for the sidebar's own window (`?view=pane&pane=notes`). */
+export function isSidebarWindowSearch(search: string): boolean {
+  const p = new URLSearchParams(search);
+  return p.get("view") === "pane" && p.get("pane") === SIDEBAR_PANE;
+}
+
 /** The address of a pane window, relative to the app's base address `base`. */
 export function paneWindowUrl(base: string, pane: PaneId): string {
   const u = new URL(base);
@@ -251,7 +260,22 @@ export type WindowsMessage =
   /** Between the main window and the AI panel's own window (ai/panel/detach-protocol.ts). */
   | { type: "ai-panel"; msg: AiPanelMessage }
   /** Between the main window and the own window of a pane (sidebar/groups-protocol.ts). */
-  | { type: "pane"; pane: "groups"; msg: GroupsMessage };
+  | { type: "pane"; pane: "groups"; msg: GroupsMessage }
+  /** Between the main window and the sidebar's own window (windows/sidebar-host.tsx, windows/sidebar-window.tsx). */
+  | { type: "sidebar"; msg: SidebarMessage };
+
+/**
+ * The sidebar's window says "hello" once it holds its lock. The main window says "main-here" when it follows the
+ * window (also after a reload), "selected" with the note it shows, "main-gone" before it goes away, and asks the window
+ * to "focus" or "close". A note picked in the window travels as the common "show" message.
+ */
+export type SidebarMessage =
+  | { kind: "hello" }
+  | { kind: "main-here" }
+  | { kind: "main-gone" }
+  | { kind: "focus" }
+  | { kind: "close" }
+  | { kind: "selected"; noteId: string | null };
 
 export function parseWindowsMessage(v: unknown): WindowsMessage | null {
   if (typeof v !== "object" || v === null) return null;
@@ -324,6 +348,27 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
     case "ai-panel": {
       const msg = parseAiPanelMessage(o.msg);
       return msg ? { type: "ai-panel", msg } : null;
+    }
+    case "sidebar": {
+      const m = o.msg as Record<string, unknown> | null;
+      if (typeof m !== "object" || m === null) return null;
+      switch (m.kind) {
+        case "hello":
+        case "main-here":
+        case "main-gone":
+        case "focus":
+        case "close":
+          return { type: "sidebar", msg: { kind: m.kind } };
+        case "selected": {
+          if (m.noteId === null)
+            return { type: "sidebar", msg: { kind: "selected", noteId: null } };
+          return typeof m.noteId === "string" && ULID.test(m.noteId)
+            ? { type: "sidebar", msg: { kind: "selected", noteId: m.noteId.toUpperCase() } }
+            : null;
+        }
+        default:
+          return null;
+      }
     }
     case "pane": {
       if (o.pane !== "groups") return null;

@@ -24,7 +24,13 @@ import { registerEditorCommands } from "./editor/commands";
 import { registerEmbedCommands } from "./editor/embed/embed-commands";
 import { registerAttachmentCommands } from "./attachments";
 import { isViewerSearch } from "./viewer/route";
-import { isNoteWindowSearch, isPaneWindowSearch, parsePaneWindowSearch } from "./windows/route";
+import {
+  isNoteWindowSearch,
+  isPaneWindowSearch,
+  isSidebarWindowSearch,
+  parsePaneWindowSearch,
+} from "./windows/route";
+import { startSidebarWindowHost } from "./windows/sidebar-host";
 import { t } from "./i18n";
 import { isAiPanelWindowSearch } from "./ai/panel/detach-protocol";
 import { startGroupsWindowHost } from "./sidebar/groups-host";
@@ -151,6 +157,12 @@ function boot(): void {
       (m) => m.startAiPanelWindow(document.getElementById("app")!),
       showStartFailure,
     );
+  } else if (isSidebarWindowSearch(window.location.search)) {
+    // The sidebar in its own window: the note list with its own note session (no vault lock); picks open in main.
+    import("./windows/sidebar-window").then(
+      (m) => m.startSidebarWindow(document.getElementById("app")!),
+      showStartFailure,
+    );
   } else if (isPaneWindowSearch(window.location.search)) {
     // A pane in its own window: a view of the main window's state; the main window keeps running it.
     if (parsePaneWindowSearch(window.location.search) === "groups")
@@ -248,6 +260,7 @@ function startMain(): void {
     subscribeSession(paneHostingChanged);
     startAiPanelDetach();
     startGroupsWindowHost();
+    startSidebarWindowHost();
     if (platform.desktop) startDesktopUi(platform.desktop, started);
     registerReportCommands();
     registerSafeModeCommands();

@@ -10,6 +10,7 @@ import { getPlatform } from "../platform";
 import { revealNote, revealTitle } from "../desktop/reveal";
 import { openNoteInWindow } from "../windows/commands";
 import { windowsAvailable } from "../windows/registry";
+import { isSidebarWindow } from "../windows/sidebar-mode";
 import { requestShare } from "../share/request";
 import { requestMoveNote } from "./moveNote";
 import { onNoteMenuRequest, type NoteMenuRequest } from "./noteMenuRequest";
@@ -81,7 +82,7 @@ export function NoteMenu() {
       "note-menu-share",
       t("cmd.share.note", "Share…"),
       () => requestShare({ noteId: req.id, opener: req.opener }),
-      true,
+      !isSidebarWindow(), // the Share dialog is the main window's
       false,
     ],
     // The board is per device, not a change of the note: it works in a read-only window too.

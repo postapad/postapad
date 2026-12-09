@@ -105,7 +105,7 @@ test.describe("command palette", () => {
     // disabled commands are not listed (no note is selected)
     await expect(palette.getByText("Move note to trash")).toHaveCount(0);
 
-    await input.fill("sidebar");
+    await input.fill("show sidebar");
     const items = palette.getByTestId("palette-item");
     await expect(items).toHaveCount(1);
     await expect(items.first()).toContainText("Show sidebar");

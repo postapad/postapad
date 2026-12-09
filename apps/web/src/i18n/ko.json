@@ -2655,5 +2655,15 @@
   "receive.partials": "끝나지 않은 전송",
   "receive.partials.note": "끝까지 도착하지 못한 묶음이라 이 기기의 저장 공간만 차지하고 있어요. 버려도 노트는 하나도 사라지지 않고, 보낸 기기에서 다시 보내면 돼요. 끝나지 않은 전송은 7일 뒤에 저절로 지워져요.",
   "receive.toast.noSpace": "{device}에서 온 전송을 저장하지 못했어요. 저장 공간이 가득 찼을 수 있어요. 공간을 비운 뒤 다시 요청하세요.",
-  "receive.error.importFile": "묶음을 가져오지 못했어요. 바뀐 것은 없어요."
+  "receive.error.importFile": "묶음을 가져오지 못했어요. 바뀐 것은 없어요.",
+  "cmd.window.detachSidebar": "사이드바를 새 창으로 분리",
+  "cmd.window.detachSidebar.hint": "이 창에는 편집기만 남고, 사이드바 창에서 고른 노트가 여기에 열려요",
+  "cmd.window.attachSidebar": "사이드바를 이 창으로 되돌리기",
+  "sidebar.window.attachBack": "다시 붙이기",
+  "sidebar.window.attachHint": "사이드바를 메인 창으로 되돌려요",
+  "sidebar.window.blocked": "사이드바 창을 열려면 이 사이트의 팝업을 허용하세요.",
+  "sidebar.window.connecting": "메인 창에 연결하는 중…",
+  "sidebar.window.waiting": "메인 창이 닫혔거나 새로 고치는 중이에요. 돌아오면 여기서 고른 노트가 그 창에 열려요.",
+  "sidebar.reopen.text": "지난번에 사이드바가 별도 창에 있었어요.",
+  "sidebar.reopen.button": "사이드바 창 다시 열기"
 }

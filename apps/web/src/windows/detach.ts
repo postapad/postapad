@@ -20,6 +20,14 @@ const GROW_MS = 280;
 const GROW_DELAY_MS = 160;
 
 let detached = false;
+/**
+ * Where this window has no sidebar to fall back to (the sidebar's own window), or its sidebar is in that window, a
+ * detach only opens the note's window: nothing here shrinks to a sidebar.
+ */
+let opensOnly: () => boolean = () => false;
+export function setDetachOpensOnly(fn: () => boolean): void {
+  opensOnly = fn;
+}
 const listeners = new Set<() => void>();
 /** The window size before it was shrunk to the sidebar (outer px), or null when it was not shrunk. */
 let before: { w: number; h: number } | null = null;
@@ -127,6 +135,7 @@ export function canDetach(noteId: string | null): boolean {
  * click, key or menu handler (the browser opens a window only inside the user's gesture). False when refused.
  */
 export function detachNote(noteId: string): boolean {
+  if (opensOnly()) return openNoteInWindow(noteId);
   if (!openNoteInWindow(noteId)) return false;
   followShowing();
   movedOut = noteId.toUpperCase();

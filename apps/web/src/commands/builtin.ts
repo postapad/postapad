@@ -1,4 +1,5 @@
 // Built-in commands and menus for the app shell. Features register their own commands where they live.
+import { sidebarToggleElsewhere } from "../windows/sidebar-mode";
 import { t } from "../i18n";
 import { getSettings, setSettings, uiScaleAvailable } from "../settings";
 import { resetZoomIfBoardFocused } from "../board/store";
@@ -51,6 +52,8 @@ export function registerBuiltinCommands(): void {
     shortcut: "Mod+\\",
     checked: () => getSettings().sidebarVisible,
     run: () => {
+      // The sidebar is in its own window: the toggle brings that window forward.
+      if (sidebarToggleElsewhere()) return;
       // Only the sidebar is left (the note moved into its own window): the toggle brings the rest back instead.
       if (isDetached()) {
         expandMain();

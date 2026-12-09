@@ -35,6 +35,7 @@ import { useListMotion } from "../motion-content/motion";
 import { TopicChips } from "../topics/TopicChips";
 import { ImportHost } from "../io";
 import { showNoteInEditor } from "../sidebar/showNote";
+import { SidebarDetachButton } from "../windows/sidebar-host";
 import { canDetach, detachNote } from "../windows/detach";
 import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
 import { hasNoteDrag } from "../sidebar/note-drag";
@@ -795,6 +796,7 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
           aria-disabled={!canWrite()}
           onClick={() => void runCommand("file.newNote")}
         />
+        <SidebarDetachButton />
       </div>
       {helpOpen && <SearchHelp anchor={helpBtn.current} onClose={() => setHelpOpen(false)} />}
       <div class="sidebar-bar">

@@ -37,6 +37,7 @@ import { RemoteBanner } from "../collab/RemoteBanner";
 import { ConnectResume, ConnectVaultDialog } from "../collab/ConnectVault";
 import { PublicRepoBar } from "../git/PublicRepoBar";
 import { growingWide, isDetached, subscribeDetached } from "../windows/detach";
+import { useSidebarWindowState } from "../windows/sidebar-host";
 import "../windows/windows.css";
 
 const STEP = 16;
@@ -56,7 +57,9 @@ export function Shell() {
   // The open note moved into its own window: this window shows only the sidebar until a note is picked again.
   const [detached, setDetached] = useState(isDetached);
   useEffect(() => subscribeDetached(() => setDetached(isDetached())), []);
-  const showSidebar = s.sidebarVisible || detached;
+  // The sidebar in its own window: this window shows only the editor (a note picked there opens here).
+  const sidebarAway = useSidebarWindowState().open;
+  const showSidebar = (s.sidebarVisible || detached) && !sidebarAway;
 
   const onPointerDown = (e: PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -111,7 +114,8 @@ export function Shell() {
   return (
     <div
       class="shell"
-      data-detached={detached ? "true" : undefined}
+      data-detached={detached && !sidebarAway ? "true" : undefined}
+      data-sidebar-window={sidebarAway ? "true" : undefined}
       style={{ "--sidebar-w": `${width}px` }}
     >
       <header class="shell-top">
