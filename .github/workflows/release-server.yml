@@ -110,7 +110,7 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           set -euo pipefail
-          image="ghcr.io/${OWNER,,}/server"
+          image="ghcr.io/${OWNER,,}/postapad-server"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           gunzip -c out/image.tar.gz | docker load
           docker tag postapad-server:build "${image}:${VERSION}"
@@ -128,5 +128,5 @@ jobs:
           gh release create "$TAG" --draft --verify-tag \
             --repo "$GITHUB_REPOSITORY" \
             --title "Postapad server ${VERSION}" \
-            --notes "Postapad server ${VERSION}. Container image: ghcr.io/postapad/server:${VERSION}. Setup guide: https://github.com/postapad/postapad-server" \
+            --notes "Postapad server ${VERSION}. Container image: ghcr.io/postapad/postapad-server:${VERSION}. Setup guide: https://github.com/postapad/postapad-server" \
             out/postapad-server-linux-x86_64.tar.gz out/SHA256SUMS.txt

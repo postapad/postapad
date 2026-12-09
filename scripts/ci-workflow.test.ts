@@ -534,6 +534,11 @@ describe("release-server", () => {
     expect(r).toMatch(/gh release create "\$TAG" --draft --verify-tag/);
   });
 
+  it("names the image postapad-server, like postapad-relay", () => {
+    expect(y).toMatch(/image="ghcr\.io\/\$\{OWNER,,\}\/postapad-server"/);
+    expect(y).not.toMatch(/ghcr\.io\/[^"\s]*\/server\b/);
+  });
+
   it("logs in with the workflow token on stdin and uses no expressions in scripts", () => {
     expect(g["release"]).toMatch(/--password-stdin/);
     for (const s of steps(y).filter((x) => /\brun: /.test(x))) {

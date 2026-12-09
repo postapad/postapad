@@ -211,7 +211,7 @@ The endpoint logs nothing about traffic: no payloads, note text, keys, invite co
 
 ## 9. Running the server
 
-The `postapad` command line tool runs the server when it is built with the `server` feature (`cargo build --release -p postapad-cli --features server`); the container image `ghcr.io/postapad/server` is that build. A ready-made Docker setup with HTTPS (Caddy) or Tailscale is in the `postapad-server` repository.
+The `postapad` command line tool runs the server when it is built with the `server` feature (`cargo build --release -p postapad-cli --features server`); the container image `ghcr.io/postapad/postapad-server` is that build. A ready-made Docker setup with HTTPS (Caddy) or Tailscale is in the `postapad-server` repository.
 
 ```
 postapad serve init [--data DIR] [--bind ADDR] [--public-url URL]
