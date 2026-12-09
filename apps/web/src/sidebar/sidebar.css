@@ -12,6 +12,8 @@
   outline-offset: -2px;
 }
 .group-heading {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   padding: 0 var(--space-2);
   font-size: var(--fs-xs);
@@ -39,6 +41,7 @@
   position: static;
 }
 .group-row-inner {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -67,12 +70,21 @@
 .group-twisty[data-open="true"] .icon {
   transform: rotate(90deg);
 }
+/* The "…" button takes no room: it sits over the count at the row's right edge and replaces it on hover/focus,
+   so every count lines up at the right edge (like "No group" below the list). */
 .group-more {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  transform: translateY(-50%);
   visibility: hidden;
 }
 .group-row:hover .group-more,
 .group-row:focus-within .group-more {
   visibility: visible;
+}
+.group-row:is(:hover, :focus-within) .group-row-inner:has(.group-more) .group-count {
+  visibility: hidden;
 }
 .group-name {
   display: flex;

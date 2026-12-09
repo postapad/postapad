@@ -225,6 +225,18 @@ html:lang(ko) .ai-params-dialog :is(.ai-param-help, .ai-params-item-name, .dialo
 .ai-params-addprovider {
   margin-block: 0.5rem;
 }
+/* The provider column is narrow (10-13rem): each label sits above its field, and the field fits the column. */
+/* The <summary> already says "Add a provider"; the form's own heading would repeat it right below. */
+.ai-params-addprovider [data-testid="ai-add-provider"] > h4 {
+  display: none;
+}
+.ai-params-addprovider .settings-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ai-params-addprovider .settings-row > :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
 .ai-params-manage > summary,
 .ai-params-addprovider > summary {
   cursor: pointer;

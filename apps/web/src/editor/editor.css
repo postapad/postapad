@@ -700,3 +700,67 @@
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
+
+/* Formatting buttons (all groups) are one block: on the toolbar's single row, or as the whole second row when the
+   toolbar is split (editor/toolbar-split.ts sets data-split when one row does not fit). */
+.editor-toolbar-format {
+  display: flex;
+  flex: none;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+@media (min-width: 701px) {
+  .editor-toolbar[data-split] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "mode end"
+      "fmt fmt";
+    align-items: center;
+  }
+  .editor-toolbar[data-split] > .seg {
+    grid-area: mode;
+    justify-self: start;
+  }
+  .editor-toolbar[data-split] > .editor-toolbar-end {
+    grid-area: end;
+    justify-self: end;
+    max-width: 100%;
+    margin-inline-start: 0;
+  }
+  /* A pane too narrow even for the buttons alone scrolls this row sideways; it never wraps. */
+  .editor-toolbar[data-split] > .editor-toolbar-format {
+    grid-area: fmt;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-block: 3px; /* room for the focus ring inside the scrolling row */
+    margin-block: -3px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  @media (min-width: 701px) {
+    /* Same right-edge fade as the narrow-window toolbar (shell.css), while this row can still scroll. */
+    .editor-toolbar[data-split] > .editor-toolbar-format {
+      -webkit-mask-image: linear-gradient(
+        to right,
+        #000 calc(100% - var(--toolbar-fade)),
+        transparent
+      );
+      mask-image: linear-gradient(to right, #000 calc(100% - var(--toolbar-fade)), transparent);
+      animation: toolbar-format-fade linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+}
+@keyframes toolbar-format-fade {
+  from {
+    --toolbar-fade: 32px;
+  }
+  90% {
+    --toolbar-fade: 32px;
+  }
+  to {
+    --toolbar-fade: 0px;
+  }
+}

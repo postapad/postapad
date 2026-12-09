@@ -15,6 +15,7 @@ import { RevisionNotices } from "../revisions";
 import { ConflictBar } from "../git/conflicts";
 import { BackToBoard } from "../board";
 import { Breadcrumb } from "./Breadcrumb";
+import { watchToolbarSplit } from "./toolbar-split";
 import { LinkTrail } from "./LinkTrail";
 import type { EditorAdapter, EditorMode } from "./adapter";
 import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
@@ -130,6 +131,8 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
   useEffect(() => subscribeProperties(() => bumpProps((n) => n + 1)), []);
   const propsShown = isPropertiesVisible();
   const host = useRef<HTMLDivElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
+  useEffect(() => (toolbar.current ? watchToolbarSplit(toolbar.current) : undefined), []);
   const [editor, setEditor] = useState<EditorAdapter | null>(null);
   const [failed, setFailed] = useState(false);
   const [pressed, setPressed] = useState<ReadonlySet<FormatKind>>(new Set());
@@ -327,6 +330,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
       <TitleBar />
       <ConflictBar />
       <div
+        ref={toolbar}
         class="editor-toolbar"
         role="toolbar"
         aria-label={t("editor.toolbar", "Formatting")}
@@ -337,55 +341,57 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
           {modeButton("formatted", t("editor.mode.formatted", "Formatted"))}
           {modeButton("full", t("editor.mode.full", "Rich text"))}
         </div>
-        {TOOLBAR_GROUPS.map((group) => (
-          <div key={group[0]![0]} class="editor-toolbar-group" role="presentation">
-            {group.map(([kind, icon]) => {
-              const title = formatTitle(kind);
-              const sc = FORMAT_SHORTCUTS[kind];
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  class={`btn btn--ghost btn--sm fmt-btn fmt-${kind}`}
-                  aria-label={title}
-                  title={sc ? `${title} (${formatShortcut(sc, mac)})` : title}
-                  aria-pressed={pressed.has(kind)}
-                  disabled={!editor || codeNote}
-                  data-testid={`fmt-${kind}`}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => editor && void runFormat(editor, kind)}
-                >
-                  <Icon name={icon} />
-                </button>
-              );
-            })}
+        <div class="editor-toolbar-format" role="presentation">
+          {TOOLBAR_GROUPS.map((group) => (
+            <div key={group[0]![0]} class="editor-toolbar-group" role="presentation">
+              {group.map(([kind, icon]) => {
+                const title = formatTitle(kind);
+                const sc = FORMAT_SHORTCUTS[kind];
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    class={`btn btn--ghost btn--sm fmt-btn fmt-${kind}`}
+                    aria-label={title}
+                    title={sc ? `${title} (${formatShortcut(sc, mac)})` : title}
+                    aria-pressed={pressed.has(kind)}
+                    disabled={!editor || codeNote}
+                    data-testid={`fmt-${kind}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => editor && void runFormat(editor, kind)}
+                  >
+                    <Icon name={icon} />
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          <div class="editor-toolbar-group" role="presentation">
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm fmt-btn fmt-link"
+              aria-label={t("cmd.link.insert", "Link to note")}
+              title={`${t("cmd.link.insert", "Link to note")} (${formatShortcut(linkShortcutSpec(), mac)})`}
+              disabled={!editor || codeNote}
+              data-testid="link-note"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => editor && void runInsertLink(editor)}
+            >
+              <Icon name="notelink" />
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              aria-label={t("cmd.insert.attachFile", "Attach file…")}
+              title={t("cmd.insert.attachFile", "Attach file…")}
+              disabled={!editor || !attachEnabled}
+              data-testid="attach-file"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void runCommand(ATTACH_COMMAND)}
+            >
+              <Icon name="paperclip" size="sm" />
+            </button>
           </div>
-        ))}
-        <div class="editor-toolbar-group" role="presentation">
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm fmt-btn fmt-link"
-            aria-label={t("cmd.link.insert", "Link to note")}
-            title={`${t("cmd.link.insert", "Link to note")} (${formatShortcut(linkShortcutSpec(), mac)})`}
-            disabled={!editor || codeNote}
-            data-testid="link-note"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => editor && void runInsertLink(editor)}
-          >
-            <Icon name="notelink" />
-          </button>
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm"
-            aria-label={t("cmd.insert.attachFile", "Attach file…")}
-            title={t("cmd.insert.attachFile", "Attach file…")}
-            disabled={!editor || !attachEnabled}
-            data-testid="attach-file"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void runCommand(ATTACH_COMMAND)}
-          >
-            <Icon name="paperclip" size="sm" />
-          </button>
         </div>
         <div class="editor-toolbar-end" role="presentation">
           <Breadcrumb />

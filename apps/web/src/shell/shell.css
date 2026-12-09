@@ -114,6 +114,17 @@ html:has(> body .shell) {
   display: flex;
   gap: 2px;
 }
+/* Pin filter + sort stay together at the right edge: beside the view tabs when they fit, else on their own row,
+   still right-aligned. They never split or land on the left. */
+.sidebar-tools {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap; /* only at the minimum sidebar width, where even the pair is wider than the bar */
+  gap: var(--space-1);
+  min-width: 0;
+}
 .view-tab {
   font: inherit;
   font-size: var(--fs-sm);

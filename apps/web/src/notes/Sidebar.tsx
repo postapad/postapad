@@ -813,28 +813,30 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          class="view-tab pinned-filter"
-          data-testid="pinned-filter"
-          aria-pressed={st.pinnedOnly}
-          onClick={() => setPinnedOnly(!st.pinnedOnly)}
-        >
-          <Icon name="pin" size="sm" /> {t("sidebar.pinnedOnly", "Pinned")}
-        </button>
-        <select
-          class="sidebar-sort"
-          data-testid="note-sort"
-          aria-label={t("sidebar.sort.label", "Sort by")}
-          value={sort}
-          onChange={(e) => setSort(e.currentTarget.value as NoteSort)}
-        >
-          {NOTE_SORTS.map((s) => (
-            <option key={s} value={s}>
-              {sortLabel(s)}
-            </option>
-          ))}
-        </select>
+        <div class="sidebar-tools">
+          <button
+            type="button"
+            class="view-tab pinned-filter"
+            data-testid="pinned-filter"
+            aria-pressed={st.pinnedOnly}
+            onClick={() => setPinnedOnly(!st.pinnedOnly)}
+          >
+            <Icon name="pin" size="sm" /> {t("sidebar.pinnedOnly", "Pinned")}
+          </button>
+          <select
+            class="sidebar-sort"
+            data-testid="note-sort"
+            aria-label={t("sidebar.sort.label", "Sort by")}
+            value={sort}
+            onChange={(e) => setSort(e.currentTarget.value as NoteSort)}
+          >
+            {NOTE_SORTS.map((s) => (
+              <option key={s} value={s}>
+                {sortLabel(s)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       <TopicChips />
       {groupsHere && <GroupList view={st.view} />}

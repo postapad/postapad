@@ -49,9 +49,10 @@
   gap: 0.5rem;
   min-width: 0;
 }
+/* The instructions field takes the spare height but never shrinks below its textarea: on a short window the editor
+   column scrolls instead of the fields below sliding under the textarea. */
 .skills-field:has(textarea) {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 .skills-field {
   display: flex;

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.120.1",
+    "date": "2026-12-09",
+    "en": "Tidier layouts at any width. In the sidebar, the Pinned button and the sort menu stay together on the right, and group counts line up at the right edge. The formatting toolbar is either one row or a neat two-row layout, never a ragged wrap. The Add provider form in AI settings fits its column, the AI skills instructions box no longer covers the fields below it, and search boxes have room before the text.",
+    "ko": "창 너비가 바뀌어도 화면이 깔끔하게 정리돼요. 사이드바의 고정 버튼과 정렬 메뉴는 함께 오른쪽에 붙고, 그룹 개수는 오른쪽 끝에 맞춰 정렬돼요. 서식 툴바는 한 줄이거나 깔끔한 두 줄 중 하나로만 바뀌고, 들쭉날쭉하게 줄바꿈되지 않아요. AI 설정의 제공자 추가 칸이 너비를 넘지 않고, AI 스킬의 지침 입력란이 아래 칸을 가리지 않으며, 검색창 글자 앞에도 여백이 생겼어요."
+  },
+  {
     "version": "0.120.0",
     "date": "2026-12-09",
     "en": "The cat, Kanban, Gantt and Stickies are back, now as plugins that come built in and signed by Postapad. They start turned off: switch on the ones you want in Settings > Plugins, and each asks for what it needs the first time.",
