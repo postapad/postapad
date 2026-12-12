@@ -222,6 +222,13 @@ export interface Settings {
   remoteAccess: RemoteAccessSettings;
   /** Open the notes dashboard when the app starts. Device-wide; off by default. */
   dashboardOnStart: boolean;
+  /**
+   * Remove a new note of the main window that was never typed into when the user moves on to another note
+   * (on by default; device-wide). Only a note with no content, history, attachments or links ever goes.
+   */
+  discardUntouchedNewNotes: boolean;
+  /** Move notes that never had any content to the Trash when the app starts (off by default; device-wide). */
+  pruneEmptyNotes: boolean;
   /** Remind of due dates on this device (off by default; the notified list is device-local, never in notes). */
   reminders: boolean;
   /** Show the item text in a reminder notification (off: a generic line). */
@@ -273,6 +280,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   remoteAccess: newRemoteAccessSettings(),
   dashboardOnStart: false,
   windowsShareNotes: false,
+  discardUntouchedNewNotes: true,
+  pruneEmptyNotes: false,
   reminders: false,
   reminderShowText: true,
   dashboardWeeklyGoal: null,
@@ -414,6 +423,12 @@ export function normalizeSettings(raw: RawSettings): Settings {
       typeof raw.dashboardOnStart === "boolean" ? raw.dashboardOnStart : d.dashboardOnStart,
     windowsShareNotes:
       typeof raw.windowsShareNotes === "boolean" ? raw.windowsShareNotes : d.windowsShareNotes,
+    pruneEmptyNotes:
+      typeof raw.pruneEmptyNotes === "boolean" ? raw.pruneEmptyNotes : d.pruneEmptyNotes,
+    discardUntouchedNewNotes:
+      typeof raw.discardUntouchedNewNotes === "boolean"
+        ? raw.discardUntouchedNewNotes
+        : d.discardUntouchedNewNotes,
     dashboardWeeklyGoal:
       isNum(raw.dashboardWeeklyGoal) &&
       Number.isInteger(raw.dashboardWeeklyGoal) &&

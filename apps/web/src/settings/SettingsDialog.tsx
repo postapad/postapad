@@ -343,6 +343,46 @@ export function SettingsDialog() {
                 )}
               </p>
               <div class="settings-row">
+                <label for="settings-discard-new">
+                  {t("settings.discardNew", "Remove new notes you never typed into")}
+                </label>
+                <input
+                  id="settings-discard-new"
+                  data-testid="settings-discard-new"
+                  type="checkbox"
+                  aria-describedby="settings-discard-new-note"
+                  checked={s.discardUntouchedNewNotes}
+                  onChange={(e) =>
+                    void setSettings({ discardUntouchedNewNotes: e.currentTarget.checked })
+                  }
+                />
+              </div>
+              <p id="settings-discard-new-note" class="dialog-note settings-note">
+                {t(
+                  "settings.discardNew.note",
+                  "When you create a note in the main window, type nothing and open another note, the empty note is removed instead of piling up as Untitled. Notes opened in their own window, and notes with any text, history, attachments or links to them, are never removed this way. If you only typed spaces or line breaks, the note goes to the trash.",
+                )}
+              </p>
+              <div class="settings-row">
+                <label for="settings-prune-empty">
+                  {t("settings.pruneEmpty", "Move empty notes to the trash on start")}
+                </label>
+                <input
+                  id="settings-prune-empty"
+                  data-testid="settings-prune-empty"
+                  type="checkbox"
+                  aria-describedby="settings-prune-empty-note"
+                  checked={s.pruneEmptyNotes}
+                  onChange={(e) => void setSettings({ pruneEmptyNotes: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-prune-empty-note" class="dialog-note settings-note">
+                {t(
+                  "settings.pruneEmpty.note",
+                  "When Postapad starts, notes that never had any text, history, attachments or links to them are moved to the trash, and a notice lets you undo it. You can also run Notes > Clean up empty notes at any time.",
+                )}
+              </p>
+              <div class="settings-row">
                 <label for="settings-reminders">
                   {t("settings.reminders", "Remind me of due dates")}
                 </label>

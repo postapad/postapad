@@ -13,6 +13,7 @@ export {
   type LabelSet,
 } from "./labels";
 export { markdownBody } from "./markdown-body";
+export { isBlankText, isPristine } from "./pristine";
 export { isTableStart } from "./scan";
 export { isPunctuation } from "./punctuation";
 export { isCjk } from "./cjk";
