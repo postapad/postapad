@@ -5,7 +5,13 @@ import { createCompositionTracker, formatShortcut } from "../commands/keymap";
 import { moveIndex, rankItems } from "../commands/palette";
 import { isMac, useCommandState } from "../commands/platform";
 import { isEnabled, listCommands, runCommand, shortcutSpecs } from "../commands/registry";
-import { getPaletteMode, setPaletteMounted, setPaletteOpen, usePaletteOpen } from "../commands/ui";
+import {
+  getPaletteMode,
+  isPaletteOpen,
+  setPaletteMounted,
+  setPaletteOpen,
+  usePaletteOpen,
+} from "../commands/ui";
 import { readUsage } from "../commands/usage";
 import { rankCandidates } from "../editor/links/candidates";
 import { allEntries } from "../notes";
@@ -139,6 +145,20 @@ export function CommandPalette() {
     else if (row?.kind === "note") queueMicrotask(() => showNoteInEditor(row.id));
     else if (row?.kind === "window") queueMicrotask(() => focusWindowRow(row.id));
   };
+
+  // Esc closes the palette also when the focus is not in the input (WebKit leaves it on the page body while another
+  // window of the app is open, and then sends the dialog no cancel). Listens for the life of the page.
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || !isPaletteOpen()) return; // Esc ends a composition, it closes nothing
+      e.preventDefault();
+      finishRef.current(null);
+    };
+    window.addEventListener("keydown", onEsc, true);
+    return () => window.removeEventListener("keydown", onEsc, true);
+  }, []);
 
   const onKeyDown = (e: KeyboardEvent) => {
     // Enter/arrows that belong to an IME composition must never act (Safari: keyCode 229 after compositionend).
