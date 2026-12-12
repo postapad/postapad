@@ -25,7 +25,13 @@ import {
   setPreviewOptionsEffect,
   type PreviewCtx,
 } from "../cm-extensions";
-import { leavesReveal, mathDeco, mathRevealField, revealMathEffect } from "../math-widget";
+import {
+  leavesReveal,
+  mathDeco,
+  mathRevealField,
+  revealMathEffect,
+  type MathRange,
+} from "../math-widget";
 import { viewText } from "../doc-text";
 import { fenceFreeze } from "../fence-typing";
 import { t } from "../../i18n";
@@ -94,6 +100,8 @@ export interface FullValue {
   tables: readonly TableModel[];
   /** Per table: its last drawn height, handed on to the table's next widget (see TableWidget.estimatedHeight). */
   sizes: readonly TableSize[];
+  /** The formulas drawn as widgets, for the keyboard reveal (ArrowLeft / ArrowRight beside one, Enter on one). */
+  math: readonly MathRange[];
 }
 
 const bulletDeco = Decoration.replace({ widget: new BulletWidget() });
@@ -128,6 +136,7 @@ function build(
   const out: Range<Decoration>[] = [];
   const tables: TableModel[] = [];
   const sizes: TableSize[] = [];
+  const math: MathRange[] = [];
   const known = new Map<number, TableSize>();
   prev?.value.tables.forEach((t, i) => {
     const size = prev.value.sizes[i];
@@ -149,11 +158,12 @@ function build(
     else if (s.type === "rule") out.push(ruleDeco.range(s.from, s.to));
     else if (s.type === "image") out.push(imageDeco.range(s.from, s.to));
     else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
-    else if (s.type === "math")
+    else if (s.type === "math") {
+      math.push({ from: s.from, to: s.to });
       out.push(
         mathDeco(s.tex, state.sliceDoc(s.from, s.to), s.display, s.block).range(s.from, s.to),
       );
-    else if (s.type === "chiptext")
+    } else if (s.type === "chiptext")
       out.push(
         Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls, s.title) }).range(
           s.from,
@@ -168,7 +178,17 @@ function build(
   }
   const atomic = new RangeSetBuilder<Decoration>();
   for (const r of atomicRanges(specs)) atomic.add(r.from, r.to, atomicMark);
-  return { deco: Decoration.set(out, true), atomic: atomic.finish(), tables, sizes };
+  return { deco: Decoration.set(out, true), atomic: atomic.finish(), tables, sizes, math };
+}
+
+/** The value carried through a change without rebuilding (composition, a fence being typed). */
+function mapOnly(v: FullValue, changes: ChangeDesc): FullValue {
+  return {
+    ...v,
+    deco: v.deco.map(changes),
+    atomic: v.atomic.map(changes),
+    math: v.math.map((r) => ({ from: changes.mapPos(r.from, 1), to: changes.mapPos(r.to, -1) })),
+  };
 }
 
 /**
@@ -187,14 +207,14 @@ export function fullModeField(ctx: PreviewCtx): StateField<FullValue> {
       if ((ctx.composing && !tableEdit) || tr.isUserEvent("input.type.compose")) {
         // Map only: rebuilding around an active composition drops or doubles characters.
         if (!tr.docChanged) return v;
-        return { ...v, deco: v.deco.map(tr.changes), atomic: v.atomic.map(tr.changes) };
+        return mapOnly(v, tr.changes);
       }
       // An opening code fence being typed (fence-typing.ts): map only, so the rest of the note does not flash as
       // code; rebuilt once Enter or leaving the line decides on it.
       const fence = fenceFreeze(tr);
       if (fence.map) {
         if (!tr.docChanged) return v;
-        return { ...v, deco: v.deco.map(tr.changes), atomic: v.atomic.map(tr.changes) };
+        return mapOnly(v, tr.changes);
       }
       // The formula being edited shows its source until the caret leaves it (math-widget.ts).
       const reveal = tr.startState.field(mathRevealField, false) ?? null;
@@ -217,6 +237,33 @@ export function fullModeField(ctx: PreviewCtx): StateField<FullValue> {
     ],
   });
   return field;
+}
+
+/**
+ * Keyboard way into a formula (a click does the same, math-widget.ts): ArrowLeft right after a formula or ArrowRight
+ * right before one shows its source with the caret at that edge; Enter with a formula selected (Shift+arrows) shows it
+ * with the caret at its end. Never during a composition, never read-only; any other Enter stays a line break.
+ */
+function revealFormula(field: StateField<FullValue>, key: "ArrowLeft" | "ArrowRight" | "Enter") {
+  return (view: EditorView): boolean => {
+    const sel = view.state.selection.main;
+    if (view.composing || view.state.readOnly) return false;
+    const math = view.state.field(field, false)?.math ?? [];
+    const hit =
+      key === "Enter"
+        ? math.find((r) => r.from === sel.from && r.to === sel.to && !sel.empty)
+        : sel.empty
+          ? math.find((r) => (key === "ArrowLeft" ? r.to : r.from) === sel.head)
+          : undefined;
+    if (!hit) return false;
+    view.dispatch({
+      selection: { anchor: key === "ArrowRight" ? hit.from : hit.to },
+      effects: revealMathEffect.of(hit),
+      userEvent: "select",
+      scrollIntoView: true,
+    });
+    return true;
+  };
 }
 
 type ArrowKey = "ArrowDown" | "ArrowUp" | "ArrowRight" | "ArrowLeft";
@@ -255,5 +302,13 @@ export function fullModeExtensions(field: StateField<FullValue>): Extension {
     mathRevealField,
     EditorView.editorAttributes.of({ class: FULL_MODE_CLASS }),
     Prec.high(keymap.of(keys.map((key) => ({ key, run: enterTable(field, key) })))),
+    Prec.high(
+      keymap.of(
+        (["ArrowLeft", "ArrowRight", "Enter"] as const).map((key) => ({
+          key,
+          run: revealFormula(field, key),
+        })),
+      ),
+    ),
   ];
 }

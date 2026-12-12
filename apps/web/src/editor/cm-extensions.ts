@@ -34,7 +34,7 @@ import {
   type SelRange,
 } from "./live-preview";
 import { localLabelsOfText, sameNames } from "../labels/local";
-import { markdownParser } from "./markdown";
+import { markdownParser, markdownParserNoMath } from "./markdown";
 import { mathDeco } from "./math-widget";
 import { viewText } from "./doc-text";
 import { fenceFreeze } from "./fence-typing";
@@ -51,6 +51,13 @@ const markdownData = defineLanguageFacet({
 export const markdownLanguage = new Language(
   markdownData,
   markdownParser.configure({ props: [languageDataProp.add({ Document: markdownData })] }),
+  [],
+  "markdown",
+);
+/** The editor language with math parsing off (the mathRendering setting). */
+export const markdownLanguageNoMath = new Language(
+  markdownData,
+  markdownParserNoMath.configure({ props: [languageDataProp.add({ Document: markdownData })] }),
   [],
   "markdown",
 );
@@ -392,6 +399,7 @@ export function pointerFocusGate(): { held: () => boolean; extension: Extension 
 export function baseExtensions(
   undoHistory: Extension = history(),
   focusHeld: () => boolean = () => false,
+  language: Extension = markdownLanguage,
 ): Extension[] {
   return [
     // Enter = bare newline (no auto-indent). List continuation is done by the typing-key handler, before CM.
@@ -399,7 +407,7 @@ export function baseExtensions(
     undoHistory,
     searchExtension(),
     keymap.of([...editorKeymap, ...historyKeymap, ...redoKeymap]),
-    markdownLanguage,
+    language,
     syntaxHighlighting(markdownHighlighter),
     focusField,
     EditorView.focusChangeEffect.of((_s, focusing) =>

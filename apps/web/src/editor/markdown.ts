@@ -8,11 +8,10 @@ import { GfmStrikethrough } from "./markdown-strike";
 import { CjkEmphasis } from "./markdown-emphasis";
 import { MathSyntax } from "./markdown-math";
 
-export const markdownParser = parser.configure([
-  GfmTable,
-  TaskList,
-  GfmStrikethrough,
-  Autolink,
-  CjkEmphasis,
-  MathSyntax,
-]);
+const base = [GfmTable, TaskList, GfmStrikethrough, Autolink, CjkEmphasis];
+
+/** The parser with math spans (`InlineMath`, `BlockMath`): the default. */
+export const markdownParser = parser.configure([...base, MathSyntax]);
+
+/** The same parser without math, for when the mathRendering setting is off: `$a *b* c$` is then plain Markdown. */
+export const markdownParserNoMath = parser.configure(base);

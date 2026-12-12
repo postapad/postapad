@@ -3,10 +3,32 @@
 // so the editor, the read-only renderer and the Beamer export agree. The syntax tree only names the spans; the text
 // is never changed, and the nodes inside a span are not parsed (no emphasis or labels inside math). DOM-free.
 import { InlineContext, type BlockContext, type Line, type MarkdownConfig } from "@lezer/markdown";
-import { MAX_INLINE_MATH, findMathBlockEnd, inLinkContext, matchInlineMath } from "@postapad/core";
+import {
+  MATH_FENCE_LINE,
+  MAX_INLINE_MATH,
+  findMathBlockEnd,
+  inLinkContext,
+  matchInlineMath,
+} from "@postapad/core";
 
 const DOLLAR = 36;
-const OPEN_LINE = /^\$\$[ \t]*$/;
+
+/**
+ * The text from `start` to the first blank line after the opening line (plus the line that follows it), read in
+ * growing chunks so a stray `$$` costs no more than the paragraph after it. Null when the opener is the last line.
+ */
+function readBlock(input: Reader, start: number, openLen: number): string | null {
+  let size = 2048;
+  for (;;) {
+    const end = Math.min(input.length, start + size);
+    let text = input.read(start, end);
+    if (end < input.length) text = text.slice(0, Math.max(0, text.lastIndexOf("\n"))); // drop a cut line
+    const rest = text.slice(openLen);
+    if (end >= input.length || /\n[ \t]*\n/.test(rest) || /\n *\$\$[ \t]*(\n|$)/.test(rest))
+      return text;
+    size *= 2;
+  }
+}
 
 interface Reader {
   read(from: number, to: number): string;
@@ -44,14 +66,16 @@ export const MathSyntax: MarkdownConfig = {
       name: "BlockMath",
       before: "FencedCode",
       parse(cx: BlockContext, line: Line) {
-        if (line.next !== DOLLAR || line.indent - line.baseIndent >= 4) return false;
-        if (!OPEN_LINE.test(line.text.slice(line.pos))) return false;
+        // The block form is a top-level one (FORMAT.md 6.10): not inside a quote or a list item, where
+        // `$$ ... $$` is read as the inline display form instead.
+        if (line.next !== DOLLAR || cx.depth !== 1 || !MATH_FENCE_LINE.test(line.text))
+          return false;
         const input = (cx as unknown as { input?: Reader }).input;
         if (!input) return false;
         const lineEnd = cx.lineStart + line.text.length;
-        const rest = input.read(cx.lineStart, input.length);
-        const closeEnd = findMathBlockEnd(rest, line.text.length);
-        if (closeEnd < 0) return false;
+        const rest = readBlock(input, cx.lineStart, line.text.length);
+        const closeEnd = rest === null ? -1 : findMathBlockEnd(rest, line.text.length);
+        if (closeEnd < 0 || rest === null) return false;
         const from = cx.lineStart + line.pos;
         const marks = [cx.elt("MathMark", from, from + 2)];
         let to = lineEnd;

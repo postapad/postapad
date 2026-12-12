@@ -15,7 +15,7 @@ import {
   isOpenableUrl,
   type NoteLinkTarget,
 } from "@postapad/core";
-import { markdownParser } from "../editor/markdown";
+import { markdownParser, markdownParserNoMath } from "../editor/markdown";
 
 /** What clicking an element asks the host to do. */
 export type RenderAction =
@@ -164,7 +164,7 @@ function collectSpans(src: string, opts: RenderOptions): Span[] {
 
 /** The Markdown source rendered as a tree. Never throws; text the parser does not know is drawn as text. */
 export function markdownToTree(src: string, opts: RenderOptions = {}): RenderNode[] {
-  const tree = markdownParser.parse(src);
+  const tree = (opts.math === true ? markdownParser : markdownParserNoMath).parse(src);
   const spans = collectSpans(src, opts);
   const MARKS = new Set([
     "EmphasisMark",
