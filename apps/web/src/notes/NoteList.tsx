@@ -19,7 +19,6 @@ import { getNotesState, getSearchLabelNames } from "./store";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { useListMotion } from "../motion-content/motion";
 import { openNoteOnDoubleClick, showNoteInEditor } from "../sidebar/showNote";
-import { cancelSingleClick, singleClick } from "../sidebar/click-gesture";
 import { clearPicked, isPicked, pickByClick, startDrag, usePicked } from "../sidebar/multi-select";
 import { useFlat } from "../sidebar/flat-view";
 import { requestMoveNote } from "../sidebar/moveNote";
@@ -107,14 +106,13 @@ export function Row({
           if (ev.shiftKey) ev.preventDefault(); // Shift+click picks a range, it does not select text
         }}
         onClick={(ev) => {
-          // Ctrl/Cmd+click and Shift+click pick notes; a plain click opens the note after a moment, unless it is
-          // the first half of a double click (which gives the note its own window and leaves the open note alone).
+          // Ctrl/Cmd+click and Shift+click pick notes; a plain click opens the note at once. The second click of a
+          // double click does nothing: the dblclick that follows gives the note its own window.
           if (pickByClick(ev, e.id, order, getNotesState().selectedId)) return;
-          singleClick(ev, e.id, () => showNoteInEditor(e.id));
+          if (ev.detail < 2) showNoteInEditor(e.id);
         }}
         onDblClick={(ev) => {
           if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-          cancelSingleClick();
           // Straight from the gesture, or the browser blocks the window.
           openNoteOnDoubleClick(e.id);
         }}

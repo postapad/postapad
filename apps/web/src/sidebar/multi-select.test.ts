@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cancelSingleClick, DOUBLE_CLICK_MS, singleClick } from "./click-gesture";
+import { afterEach, describe, expect, it } from "vitest";
 import { clearPicked, isPicked, pickByClick, pickedCount } from "./multi-select";
 
 const plain = { ctrlKey: false, metaKey: false, shiftKey: false };
@@ -7,8 +6,6 @@ const order = ["A", "B", "C", "D"];
 
 afterEach(() => {
   clearPicked();
-  cancelSingleClick();
-  vi.useRealTimers();
 });
 
 describe("picking notes", () => {
@@ -24,22 +21,5 @@ describe("picking notes", () => {
   it("the first Ctrl+click also takes the open note", () => {
     pickByClick({ ...plain, ctrlKey: true }, "C", order, "A");
     expect([...order].filter(isPicked)).toEqual(["A", "C"]);
-  });
-});
-
-describe("single click vs double click", () => {
-  it("waits for a second click; a keyboard click acts at once", () => {
-    vi.useFakeTimers();
-    const run = vi.fn();
-    singleClick({ detail: 1 }, "x", run);
-    expect(run).not.toHaveBeenCalled();
-    singleClick({ detail: 2 }, "x", run); // the second click of a double click
-    vi.advanceTimersByTime(DOUBLE_CLICK_MS + 10);
-    expect(run).not.toHaveBeenCalled();
-    singleClick({ detail: 1 }, "x", run);
-    vi.advanceTimersByTime(DOUBLE_CLICK_MS + 10);
-    expect(run).toHaveBeenCalledTimes(1);
-    singleClick({ detail: 0 }, "x", run);
-    expect(run).toHaveBeenCalledTimes(2);
   });
 });

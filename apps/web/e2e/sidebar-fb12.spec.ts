@@ -36,7 +36,7 @@ test("a double click opens the note's own window and leaves the open note alone"
   const popup = context.waitForEvent("page");
   await row(page, "Beta").locator(".note-open").dblclick();
   const win = await popup;
-  await page.waitForTimeout(600); // longer than the wait of a single click
+  await page.waitForTimeout(400); // the open note is put back once the first click's open has finished
   await expect(row(page, "Alpha")).toHaveAttribute("data-selected", "true");
   await expect(row(page, "Beta")).not.toHaveAttribute("data-selected", "true");
   await win.close();

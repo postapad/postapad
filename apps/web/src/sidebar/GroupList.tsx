@@ -5,7 +5,6 @@
 // group onto another group. Only the rows in view are in the DOM. In the trash, groups that were deleted
 // together are listed with "Restore group".
 import { NOTE_MIME } from "./note-drag";
-import { cancelSingleClick, singleClick } from "./click-gesture";
 import { moveMany } from "./multi-move";
 import { clearPicked, droppedIds, pickByClick, startDrag, usePicked } from "./multi-select";
 import { isImeProcessKey } from "../ime-key";
@@ -705,15 +704,14 @@ export function Tree({
                   onClick={(e) => {
                     focusRow(g.path);
                     // Ctrl/Cmd+click and Shift+click pick notes (a move or a drag then takes them all); a plain click
-                    // opens the note after a moment, unless it is the first half of a double click.
+                    // opens the note at once (the second click of a double click does nothing).
                     if (pickByClick(e, g.id!, noteOrder, selectedId)) return;
-                    singleClick(e, g.id!, () => ops.showNote(g.id!));
+                    if (e.detail < 2) ops.showNote(g.id!);
                   }}
                   onDblClick={(e) => {
                     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-                    // Double click: the note moves into its own window (straight from the gesture); the click's
-                    // own opening is cancelled, so the note that is open stays.
-                    cancelSingleClick();
+                    // Double click: the note moves into its own window (straight from the gesture) and the note
+                    // that was open before the first click is put back.
                     ops.detachNote(g.id!);
                   }}
                   onContextMenu={(e) => {
