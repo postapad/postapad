@@ -220,3 +220,11 @@ describe("share settings", () => {
       expect(normalizeSettings({ share: { receive: v } }).share.receive).toBe(false);
   });
 });
+
+describe("noteWindowMode", () => {
+  it("defaults to several windows and keeps only known values", () => {
+    expect(normalizeSettings({}).noteWindowMode).toBe("several");
+    expect(normalizeSettings({ noteWindowMode: "reuse" }).noteWindowMode).toBe("reuse");
+    expect(normalizeSettings({ noteWindowMode: "none" }).noteWindowMode).toBe("several");
+  });
+});

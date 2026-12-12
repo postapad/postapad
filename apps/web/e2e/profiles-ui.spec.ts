@@ -16,14 +16,27 @@ async function createProfile(page: Page, name: string, switchNow: boolean): Prom
   await page.getByTestId("profile-new-create").click();
 }
 
-test("chip is always visible and Mod+Alt+P opens the profile menu", async ({ page }) => {
+test("chip is always visible; its menu opens from the chip and the Switch profile command", async ({
+  page,
+}) => {
   await page.goto("/");
   await expect(chip(page)).toContainText("Default");
   await expect(page).toHaveTitle("Postapad");
-  await page.keyboard.press("Control+Alt+KeyP");
+  await chip(page).click();
   await expect(page.getByTestId("profile-menu")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("profile-menu")).toHaveCount(0);
+  // The old chord now lists the open windows, not the profiles.
+  await page.keyboard.press("Control+Alt+KeyP");
+  await expect(page.getByTestId("command-palette")).toBeVisible();
+  await expect(page.getByTestId("profile-menu")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // The palette command opens the profile menu.
+  await page.keyboard.press("Control+Shift+KeyP");
+  await page.getByTestId("command-palette").getByRole("combobox").fill(">Switch profile");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("profile-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("create, rename, recolour, trash, restore and delete a profile", async ({ page }) => {

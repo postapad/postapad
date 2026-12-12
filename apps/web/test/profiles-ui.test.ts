@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { isReservedChord, matchShortcut, type KeyLike } from "../src/commands/keymap";
-import { PROFILE_SHORTCUT } from "../src/profiles/commands";
 import { exportArchiveName, profileFileSlug } from "../src/io/exportPlan";
 
 const ev = (o: Partial<KeyLike>): KeyLike => ({
@@ -13,10 +12,13 @@ const ev = (o: Partial<KeyLike>): KeyLike => ({
   ...o,
 });
 
-describe("profile shortcut", () => {
-  it("is not reserved", () => {
-    expect(isReservedChord(PROFILE_SHORTCUT, false)).toBe(false);
-    expect(isReservedChord(PROFILE_SHORTCUT, true)).toBe(false);
+// The window finder took the chord the profile menu used to have; profiles have no shortcut of their own now.
+const PROFILE_SHORTCUT = "Mod+Alt+P";
+
+describe("window finder shortcut", () => {
+  it("is reserved for the window finder", () => {
+    expect(isReservedChord(PROFILE_SHORTCUT, false)).toBe(true);
+    expect(isReservedChord(PROFILE_SHORTCUT, true)).toBe(true);
   });
   it("matches by key position, also with a Korean layout or a Mac Option symbol", () => {
     expect(

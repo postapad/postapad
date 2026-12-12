@@ -5,12 +5,33 @@ import { createCompositionTracker, formatShortcut } from "../commands/keymap";
 import { moveIndex, rankItems } from "../commands/palette";
 import { isMac, useCommandState } from "../commands/platform";
 import { isEnabled, listCommands, runCommand, shortcutSpecs } from "../commands/registry";
-import { setPaletteOpen, usePaletteOpen } from "../commands/ui";
+import { getPaletteMode, setPaletteMounted, setPaletteOpen, usePaletteOpen } from "../commands/ui";
 import { readUsage } from "../commands/usage";
+import { rankCandidates } from "../editor/links/candidates";
+import { allEntries } from "../notes";
+import { showNoteInEditor } from "../sidebar/showNote";
+import { focusWindowRow, listWindows } from "../windows/list";
 
 const PALETTE_COMMAND = "view.commandPalette";
 
-/** Command palette (Mod+Shift+P; Mod+K outside the editor): fuzzy filter over enabled commands, in a native modal <dialog>. */
+/** What a row does when picked. */
+type RowKind = "command" | "note" | "window";
+interface Row {
+  id: string;
+  title: string;
+  desc?: string;
+  specs: readonly string[];
+  kind: RowKind;
+}
+
+const NOTE_LIMIT = 50;
+
+/**
+ * Quick open and command palette in one native modal <dialog>, like VS Code: Mod+P lists notes; a leading ">"
+ * switches to commands (Mod+Shift+P, and Mod+K outside the editor, open it with the ">" already typed); Mod+Alt+P
+ * lists the open windows of this profile. A palette opened as the command palette stays one even when the ">" is
+ * deleted.
+ */
 export function CommandPalette() {
   const rev = useCommandState();
   const open = usePaletteOpen();
@@ -21,25 +42,50 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const mac = isMac();
+  useEffect(() => {
+    setPaletteMounted(true);
+    return () => setPaletteMounted(false);
+  }, []);
+  const openMode = open ? getPaletteMode() : "notes";
+  const lastMode = useRef(openMode);
+  const mode: "notes" | "commands" | "windows" =
+    openMode === "windows"
+      ? "windows"
+      : openMode === "commands" || query.startsWith(">")
+        ? "commands"
+        : "notes";
 
-  const items = useMemo(
-    () =>
-      open
-        ? rankItems(
-            listCommands()
-              .filter((c) => c.id !== PALETTE_COMMAND && isEnabled(c))
-              .map((c) => ({
-                id: c.id,
-                title: c.title(),
-                desc: c.description?.(),
-                specs: shortcutSpecs(c),
-              })),
-            query,
-            readUsage(),
-          )
-        : [],
-    [open, query, rev],
-  );
+  const items = useMemo((): Row[] => {
+    if (!open) return [];
+    if (mode === "windows")
+      return rankItems(
+        listWindows().map((w) => ({
+          id: w.id,
+          title: w.title,
+          specs: [],
+          kind: "window" as const,
+        })),
+        query,
+        {},
+      );
+    if (mode === "commands")
+      return rankItems(
+        listCommands()
+          .filter((c) => c.id !== PALETTE_COMMAND && isEnabled(c))
+          .map((c) => ({
+            id: c.id,
+            title: c.title(),
+            desc: c.description?.(),
+            specs: shortcutSpecs(c),
+            kind: "command" as const,
+          })),
+        query.startsWith(">") ? query.slice(1) : query,
+        readUsage(),
+      );
+    return rankCandidates(allEntries(), query, NOTE_LIMIT, t("sidebar.untitled", "Untitled")).map(
+      (n) => ({ id: n.id, title: n.label, specs: [], kind: "note" as const }),
+    );
+  }, [open, query, rev, mode]);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -47,11 +93,17 @@ export function CommandPalette() {
     if (open && !el.open) {
       const a = document.activeElement;
       returnFocus.current = a instanceof HTMLElement && a !== document.body ? a : null;
-      setQuery("");
+      setQuery(openMode === "commands" ? ">" : "");
       setActive(0);
+      lastMode.current = openMode;
       composition.current.end();
       el.showModal();
       inputRef.current?.focus();
+    } else if (open && openMode !== lastMode.current) {
+      // Opened again in another mode while showing (Mod+P, then Mod+Shift+P): the list switches.
+      lastMode.current = openMode;
+      setQuery(openMode === "commands" ? ">" : "");
+      setActive(0);
     }
     if (!open && el.open) el.close();
   }); // every render: a close+reopen within one frame leaves `open` unchanged but the dialog closed
@@ -75,7 +127,7 @@ export function CommandPalette() {
     maybe(document.getElementById(`palette-opt-${active}`))?.scrollIntoView?.({ block: "nearest" });
   }, [active, items]);
 
-  const finish = (id: string | null) => {
+  const finish = (row: Row | null) => {
     setPaletteOpen(false);
     const el = dialogRef.current;
     if (el?.open) el.close();
@@ -83,7 +135,9 @@ export function CommandPalette() {
     returnFocus.current = null;
     if (back?.isConnected) back.focus();
     // Run after the dialog is closed so the command can open its own dialog or move focus.
-    if (id) queueMicrotask(() => void runCommand(id));
+    if (row?.kind === "command") queueMicrotask(() => void runCommand(row.id));
+    else if (row?.kind === "note") queueMicrotask(() => showNoteInEditor(row.id));
+    else if (row?.kind === "window") queueMicrotask(() => focusWindowRow(row.id));
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -95,17 +149,28 @@ export function CommandPalette() {
     else if (e.key === "End" && items.length) setActive(items.length - 1);
     else if (e.key === "Enter") {
       const item = items[active];
-      if (item) finish(item.id);
+      if (item) finish(item);
     } else return;
     e.preventDefault();
   };
+
+  const placeholder =
+    mode === "windows"
+      ? t("dialog.palette.windowsPlaceholder", "Find a window")
+      : mode === "commands"
+        ? t("dialog.palette.placeholder", "Type a command")
+        : t("dialog.palette.notesPlaceholder", "Search notes by title (type > for commands)");
 
   return (
     <dialog
       ref={dialogRef}
       class="dialog palette"
       data-testid="command-palette"
-      aria-label={t("dialog.palette.title", "Command palette")}
+      aria-label={
+        mode === "windows"
+          ? t("dialog.palette.windowsTitle", "Windows")
+          : t("dialog.palette.title", "Command palette")
+      }
       onCancel={(e) => {
         // Esc: close synchronously so state never lags behind the dialog (a quick Ctrl+K afterwards must reopen it).
         e.preventDefault();
@@ -125,8 +190,8 @@ export function CommandPalette() {
             aria-autocomplete="list"
             autocomplete="off"
             spellcheck={false}
-            placeholder={t("dialog.palette.placeholder", "Type a command")}
-            aria-label={t("dialog.palette.placeholder", "Type a command")}
+            placeholder={placeholder}
+            aria-label={placeholder}
             value={query}
             onInput={(e) => {
               setQuery(e.currentTarget.value);
@@ -144,11 +209,13 @@ export function CommandPalette() {
                   role="option"
                   class="palette-item"
                   data-testid="palette-item"
-                  data-command={it.id}
+                  data-command={it.kind === "command" ? it.id : undefined}
+                  data-note={it.kind === "note" ? it.id : undefined}
+                  data-window={it.kind === "window" ? it.id : undefined}
                   title={it.desc}
                   aria-selected={i === active}
                   onMouseMove={() => i !== active && setActive(i)}
-                  onClick={() => finish(it.id)}
+                  onClick={() => finish(it)}
                 >
                   <span>{it.title}</span>
                   {it.specs.length > 0 && (
@@ -159,7 +226,11 @@ export function CommandPalette() {
             </ul>
           ) : (
             <p class="palette-empty" role="status">
-              {t("dialog.palette.empty", "No matching commands")}
+              {mode === "windows"
+                ? t("dialog.palette.emptyWindows", "No matching windows")
+                : mode === "commands"
+                  ? t("dialog.palette.empty", "No matching commands")
+                  : t("dialog.palette.emptyNotes", "No matching notes")}
             </p>
           )}
         </div>

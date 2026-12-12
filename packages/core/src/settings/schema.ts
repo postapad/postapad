@@ -30,6 +30,8 @@ export const AI_PANEL_TABS = ["tasks", "chat", "ideas"] as const;
 /** Width of the AI panel in the right column (layout px). */
 export const AI_PANEL_WIDTH = { min: 280, max: 720, default: 380 } as const;
 export const NOTE_SORTS = ["modified", "created", "title", "due"] as const; // sidebar order (pinned notes always first)
+/** Detached note windows: "reuse" shows the next note in the window that is already open, "several" opens one window per note. */
+export const NOTE_WINDOW_MODES = ["reuse", "several"] as const;
 export const FILENAME_MODES = ["title", "title-id", "date-title", "id"] as const; // docs/FORMAT.md
 /**
  * "markdown" = Markdown source; "formatted" = live preview (markers shown only where the cursor is); "full" = WYSIWYG
@@ -61,6 +63,7 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 export type UiStyle = (typeof UI_STYLES)[number];
 export type AccentId = (typeof ACCENT_IDS)[number];
 export type NoteSort = (typeof NOTE_SORTS)[number];
+export type NoteWindowMode = (typeof NOTE_WINDOW_MODES)[number];
 export type FilenameMode = (typeof FILENAME_MODES)[number];
 export type EditorModeSetting = (typeof EDITOR_MODES)[number];
 export type ListIndent = (typeof LIST_INDENTS)[number];
@@ -169,6 +172,8 @@ export interface Settings {
   uiScale: number;
   sidebarWidth: number;
   sidebarVisible: boolean;
+  /** How "open in a new window" treats note windows that are already open. */
+  noteWindowMode: NoteWindowMode;
   /** Where the AI panel is shown on this device. */
   aiPanelPosition: AiPanelPosition;
   /** The docked place the AI panel goes back to when its own window closes. */
@@ -239,6 +244,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   uiScale: 1,
   sidebarWidth: SIDEBAR_WIDTH.default,
   sidebarVisible: true,
+  noteWindowMode: "several",
   aiPanelPosition: "bottom",
   aiPanelDock: "bottom",
   aiPanelTab: "tasks",
@@ -358,6 +364,9 @@ export function normalizeSettings(raw: RawSettings): Settings {
         : d.uiScale,
     sidebarWidth: isNum(raw.sidebarWidth) ? clampSidebarWidth(raw.sidebarWidth) : d.sidebarWidth,
     sidebarVisible: typeof raw.sidebarVisible === "boolean" ? raw.sidebarVisible : d.sidebarVisible,
+    noteWindowMode: oneOf(NOTE_WINDOW_MODES, raw.noteWindowMode)
+      ? raw.noteWindowMode
+      : d.noteWindowMode,
     aiPanelPosition: oneOf(AI_PANEL_POSITIONS, raw.aiPanelPosition)
       ? raw.aiPanelPosition
       : d.aiPanelPosition,

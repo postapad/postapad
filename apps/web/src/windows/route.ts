@@ -247,6 +247,8 @@ export type WindowsMessage =
   | { type: "idle-reply"; noteId: string; to: string; status: IdleStatus }
   /** Every note window moves next to the main window, to the given bounds. */
   | { type: "gather"; slots: Readonly<Record<string, WindowBounds>> }
+  /** Every other window of this profile brings itself to the front (Gather windows). */
+  | { type: "raise" }
   /** Bring the window of a note to the front. */
   | { type: "focus"; noteId: string }
   /** A note window asks the main window to show a note (a link clicked inside it). */
@@ -345,6 +347,8 @@ export function parseWindowsMessage(v: unknown): WindowsMessage | null {
     }
     case "close":
       return { type: "close" };
+    case "raise":
+      return { type: "raise" };
     case "ai-panel": {
       const msg = parseAiPanelMessage(o.msg);
       return msg ? { type: "ai-panel", msg } : null;

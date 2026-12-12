@@ -7,6 +7,8 @@
 import { openNote } from "../notes/store";
 import { onWindowsMessage, postWindows } from "./channel";
 import { expandMain } from "./detach";
+import { raiseThisWindow } from "./raise";
+import { getSettings } from "../settings/store";
 import {
   DEFAULT_WINDOW,
   WINDOW_KEY_PREFIX,
@@ -86,7 +88,7 @@ export function startWindowRegistry(): void {
     else if (m.type === "show") {
       expandMain(); // a link clicked in a note window shows its note here, even when only the sidebar was left
       void openNote(m.noteId);
-      window.focus();
+      raiseThisWindow();
     }
   });
   const locks = locksApi();
@@ -173,12 +175,40 @@ export function openNoteWindow(noteId: string, at?: WindowBounds): boolean {
     return true;
   }
   const base = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+  const reuse = reusableWindow(id);
+  if (reuse) {
+    showNoteIn(reuse.window, reuse.id, id, base);
+    handles.delete(reuse.id);
+    handles.set(id, reuse.window);
+    reuse.window.focus();
+    return true;
+  }
   const size = at ?? { x: window.screenX + 48, y: window.screenY + 48, ...DEFAULT_WINDOW };
   const features = `popup=yes,left=${Math.round(size.x)},top=${Math.round(size.y)},width=${Math.round(size.w)},height=${Math.round(size.h)}`;
   const w = window.open(noteWindowUrl(base, { noteId: id }), noteWindowName(id), features);
   if (!w) return false;
   handles.set(id, w);
   return true;
+}
+
+/** Loads a note's window address into an existing window of this app (it saves and lets go of its old note first). */
+function showNoteIn(w: Window, oldId: string, id: string, base: string): void {
+  forgetWindow(oldId); // the window no longer shows that note: it is not offered for "reopen"
+  w.name = noteWindowName(id); // opening this note again addresses the same window
+  w.location.replace(noteWindowUrl(base, { noteId: id }));
+}
+
+/**
+ * With "Reuse one window" a note that opens in its own window takes the window that is open already instead of
+ * making another. Only a window this page opened can be reused (it holds the handle); with none, a new one opens.
+ */
+function reusableWindow(except: string): { id: string; window: Window } | null {
+  if (getSettings().noteWindowMode !== "reuse") return null;
+  let found: { id: string; window: Window } | null = null;
+  for (const [id, w] of handles) {
+    if (id !== except && !w.closed) found = { id, window: w }; // the most recently opened one
+  }
+  return found;
 }
 
 /** An empty window kept for a note that is being created (see `reserveNoteWindow`). */
@@ -194,6 +224,25 @@ export interface NoteWindowSlot {
  * click open a window. `show` then loads the note's own window address into it. Null when the browser refused it.
  */
 export function reserveNoteWindow(): NoteWindowSlot | null {
+  const reuse = reusableWindow("");
+  if (reuse) {
+    let used = false;
+    return {
+      show(noteId) {
+        const id = noteId.toUpperCase();
+        if (used || reuse.window.closed) return;
+        used = true;
+        const base = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
+        showNoteIn(reuse.window, reuse.id, id, base);
+        handles.delete(reuse.id);
+        handles.set(id, reuse.window);
+        reuse.window.focus();
+      },
+      cancel() {
+        // nothing was opened
+      },
+    };
+  }
   const size = { x: window.screenX + 48, y: window.screenY + 48, ...DEFAULT_WINDOW };
   const features = `popup=yes,left=${Math.round(size.x)},top=${Math.round(size.y)},width=${Math.round(size.w)},height=${Math.round(size.h)}`;
   const w = window.open("about:blank", "", features);
@@ -228,11 +277,29 @@ function screenArea(): WindowBounds {
   return { x: s.availLeft ?? 0, y: s.availTop ?? 0, w: s.availWidth, h: s.availHeight };
 }
 
+/**
+ * Brings every window of this profile to the front: the desktop app raises each one above other apps' windows (each
+ * asks its own shell); a browser lets only a window this page opened (and only from the user's click) take the focus,
+ * so there it is best effort and the operating system may leave a window where it is.
+ */
+function raiseAll(): void {
+  postWindows({ type: "raise" });
+  for (const w of handles.values()) {
+    try {
+      if (!w.closed) w.focus();
+    } catch {
+      // a window the browser does not let a script focus
+    }
+  }
+  raiseThisWindow();
+}
+
 /** Moves every note window of this session next to this window. Returns how many windows were asked to move. */
 export function gatherWindows(): number {
+  raiseAll();
   const saved = new Map(readSavedWindows().map((w) => [w.noteId, w]));
   const ids = openWindowIds().sort();
-  if (ids.length === 0) return 0;
+  if (ids.length === 0) return 0; // the raise above already reached the sidebar and group windows
   const sizes = ids.map((id) => {
     const s = saved.get(id);
     return { w: s?.w ?? DEFAULT_WINDOW.w, h: s?.h ?? DEFAULT_WINDOW.h };

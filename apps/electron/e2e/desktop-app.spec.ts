@@ -185,9 +185,10 @@ test.describe("with a vault folder", () => {
     await expect(page.getByRole("menuitem", { name: "Open vault folder…" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: /profile/i })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    // Mod+Alt+P (matched by key position) opens nothing.
+    // Mod+Alt+P (matched by key position) lists the windows; it never opens a profile menu.
     await page.keyboard.press("Control+Alt+KeyP");
     await expect(page.getByTestId("profile-menu")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     // The page resolves to the default profile whatever the address asks for.
     const profile = await page.evaluate(() => sessionStorage.getItem("postapad:profile"));
     expect(profile).toBe("default");

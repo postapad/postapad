@@ -91,9 +91,15 @@ export function registerWindowCommands(): void {
   registerCommand({
     id: "window.gather",
     title: () => t("cmd.window.gather", "Gather windows"),
-    description: () => t("cmd.window.gather.hint", "Move every note window next to this one"),
+    description: () =>
+      t(
+        "cmd.window.gather.hint",
+        "Move every note window next to this one and bring all windows to the front",
+      ),
     run: () => void gatherWindows(),
-    enabled: () => windowsAvailable() && openWindowCount() > 0,
+    enabled: () =>
+      windowsAvailable() &&
+      (openWindowCount() > 0 || isSidebarWindowOpen() || isGroupsWindowOpen()),
   });
   registerCommand({
     id: "window.reopen",

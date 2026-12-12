@@ -8,7 +8,7 @@ import { registerCommand, registerMenu, registerMenuItems } from "./registry";
 import { showToast } from "../shell/toast";
 import { reloadApp } from "../windows/save-all";
 import { isSettingsDialogOpen } from "../settings/ui";
-import { setPaletteOpen, setShortcutsOpen } from "./ui";
+import { isPaletteMounted, openPalette, setShortcutsOpen } from "./ui";
 import { expandMain, isDetached } from "../windows/detach";
 
 export const MENU = { file: "file", edit: "edit", view: "view", help: "help" } as const;
@@ -44,7 +44,29 @@ export function registerBuiltinCommands(): void {
     title: () => t("cmd.view.commandPalette", "Command palette"),
     // Mod+K stays the palette outside the editor; inside it Mod+K inserts a link (editor/keys.ts).
     shortcut: ["Mod+Shift+P", "Mod+K"],
-    run: () => setPaletteOpen(true),
+    run: () => openPalette("commands"), // the list opens with ">" typed, as quick open does for a ">" prefix
+  });
+  // Quick open and the window finder live in the main window's palette; other windows leave their keys alone.
+  registerCommand({
+    id: "view.quickOpen",
+    title: () => t("cmd.view.quickOpen", "Go to note…"),
+    description: () => t("cmd.view.quickOpen.hint", "Find a note by title; type > for commands"),
+    shortcut: "Mod+P",
+    capture: true, // also from the editor and dialogs: the browser's own print would print the whole app
+    fallThroughWhenDisabled: true,
+    enabled: isPaletteMounted,
+    run: () => openPalette("notes"),
+  });
+  registerCommand({
+    id: "view.windowList",
+    title: () => t("cmd.view.windowList", "Go to window…"),
+    description: () =>
+      t("cmd.view.windowList.hint", "List the open windows and bring one to the front"),
+    shortcut: "Mod+Alt+P",
+    capture: true,
+    fallThroughWhenDisabled: true,
+    enabled: isPaletteMounted,
+    run: () => openPalette("windows"),
   });
   registerCommand({
     id: "view.toggleSidebar",
@@ -110,7 +132,9 @@ export function registerBuiltinCommands(): void {
 
   registerMenuItems(MENU.edit, ["edit.undo", "edit.redo"]);
   registerMenuItems(MENU.view, [
+    "view.quickOpen",
     "view.commandPalette",
+    "view.windowList",
     "-",
     "view.toggleSidebar",
     "-",

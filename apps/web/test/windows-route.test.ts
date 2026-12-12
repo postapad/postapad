@@ -103,3 +103,10 @@ describe("windows messages", () => {
     expect(parseWindowsMessage("hi")).toBeNull();
   });
 });
+
+describe("raise message", () => {
+  it("is parsed without a payload", async () => {
+    const { parseWindowsMessage } = await import("../src/windows/route");
+    expect(parseWindowsMessage({ type: "raise" })).toEqual({ type: "raise" });
+  });
+});

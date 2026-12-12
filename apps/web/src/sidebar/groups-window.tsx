@@ -19,6 +19,7 @@ import { windowTitle } from "../profiles/view";
 import { startSettingsEffects } from "../settings";
 import { ToastHost } from "../shell/toast";
 import { onWindowsMessage, postWindows } from "../windows/channel";
+import { raiseThisWindow, startRaiseListener } from "../windows/raise";
 import { holdPaneLock, watchPaneBounds } from "../windows/pane-host";
 import { openNoteWindow } from "../windows/registry";
 import "../windows/windows.css";
@@ -116,7 +117,7 @@ function onMessage(m: GroupsMessage): void {
       window.close();
       return;
     case "focus":
-      window.focus();
+      raiseThisWindow();
       return;
     default:
       return; // messages for the main window
@@ -225,6 +226,7 @@ export function startGroupsWindow(root: HTMLElement): void {
   startSettingsEffects();
   registerBuiltinCommands();
   installShortcutLayer();
+  startRaiseListener();
   onWindowsMessage((m) => {
     if (m.type === "pane") onMessage(m.msg);
   });
