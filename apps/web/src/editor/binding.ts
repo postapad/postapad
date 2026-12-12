@@ -112,6 +112,14 @@ export const clearUserEdited = (id: string): void => void userEdited.delete(id.t
 /** The binding of the main editor pane (the "Take over editing" command and banner act on it). */
 let primaryTakeOver: (() => Promise<void>) | null = null;
 export const takeOverShown = (): Promise<void> => primaryTakeOver?.() ?? Promise.resolve();
+/** The main editor pane's binding: the stored text its editor's text of `id` is based on (see shownBase). */
+let primaryBase: ((id: string) => string | null) | null = null;
+/**
+ * The stored text (as this window last loaded or saved it) that the main editor's text of note `id` is based on;
+ * null when the main editor does not show that note. Not the file as it is now: a change made outside the app that
+ * the editor has not reloaded yet is not part of it, so a diff against this base is only what was typed here.
+ */
+export const shownBase = (id: string): string | null => primaryBase?.(id.toUpperCase()) ?? null;
 export function subscribeBinding(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -295,8 +303,11 @@ export class NoteBinding {
     if (this.primary) {
       const mine = (): Promise<void> => this.takeOver();
       primaryTakeOver = mine;
+      const base = (id: string): string | null => this.baseOf(id);
+      primaryBase = base;
       this.offs.push(() => {
         if (primaryTakeOver === mine) primaryTakeOver = null;
+        if (primaryBase === base) primaryBase = null;
       });
       setSaveNow(() => this.flush()); // an explicit save also ends the edit session
       this.offs.push(() => setSaveNow(null));
@@ -690,6 +701,13 @@ export class NoteBinding {
     const reason = this.computeReadOnly(rec);
     this.editor.setReadOnly(reason !== null);
     if (reason !== this.own.readOnly) this.setStatus({ readOnly: reason });
+  }
+
+  /** The stored text the editor's text of `id` is based on (null: another note is shown, or none known). */
+  private baseOf(id: string): string | null {
+    if (this.id?.toUpperCase() !== id) return null;
+    const k = this.known.get(this.id);
+    return k ? joinNote(k.prefix, k.body) : null;
   }
 
   /** The body currently in the editor. */

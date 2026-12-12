@@ -32,6 +32,7 @@ import {
   PartJoiner,
   Pump,
   carryText,
+  carryTyped,
   connectLocal,
   withCarriedState,
   decodeAwarenessFrame,
@@ -824,6 +825,42 @@ describe("a window that takes over hosting", () => {
     // Typed where the hub's line went in: an overlap.
     expect(carryText(doc, FILE, FILE.replace("line1\n", "from me\nline1\n"))).toBe(false);
     expect(bodyOf(doc).toJSON()).toBe(before);
+  });
+});
+
+describe("what the host's editor typed while sharing started", () => {
+  /** The hub opened with the file as it is now: an outside change the editor has not reloaded is in it. */
+  const hubDoc = (file: string) => {
+    const doc = newNoteDoc(60);
+    Y.applyUpdate(doc, NoteHub.open(file, INFO, { host: HOST, clientId: 61 }).encodeState());
+    return doc;
+  };
+  const outside = FILE.replace("line2\n", "line2 changed outside\n");
+
+  it("an outside change the editor has not reloaded is kept when nothing was typed", () => {
+    const doc = hubDoc(outside);
+    // The editor still shows what the binding loaded; that is the base, not the file just read.
+    expect(carryTyped(doc, FILE, FILE)).toBeNull();
+    expect(materialize(doc)).toBe(outside);
+  });
+
+  it("typed text goes in on top of the outside change", () => {
+    const doc = hubDoc(outside);
+    expect(carryTyped(doc, FILE, `${FILE}typed\n`)).toBeNull();
+    expect(materialize(doc)).toBe(`${outside}typed\n`);
+  });
+
+  it("taking the file just read as the base would undo the outside change (the race this avoids)", () => {
+    const doc = hubDoc(outside);
+    expect(carryTyped(doc, outside, FILE)).toBeNull();
+    expect(materialize(doc)).toBe(FILE);
+  });
+
+  it("typing over the line changed outside is an overlap: not applied, returned for a Conflict copy", () => {
+    const doc = hubDoc(outside);
+    const mine = FILE.replace("line2\n", "line2 mine\n");
+    expect(carryTyped(doc, FILE, mine)).toBe(mine);
+    expect(materialize(doc)).toBe(outside);
   });
 });
 
