@@ -249,7 +249,7 @@ test("IME guard: S, A and Delete do nothing while composing", async ({ page, bro
       selectionEnd: 1,
     });
     await client.send("Input.insertText", { text: "소" });
-    await expect(search).toHaveValue("소");
+    await expect(search).toHaveValue(">소"); // the command palette opens with ">" typed
     await expect(pinned(page)).toHaveCount(0);
 
     // Outside composition the same key works.

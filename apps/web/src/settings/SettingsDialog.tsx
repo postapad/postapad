@@ -5,6 +5,7 @@ import {
   EDITOR_MODES,
   LIST_INDENTS,
   FILENAME_MODES,
+  NOTE_WINDOW_MODES,
   FONT_SCALE_STEPS,
   NOTE_SORTS,
   THEME_MODES,
@@ -13,6 +14,7 @@ import {
   type AccentId,
   type EditorModeSetting,
   type FilenameMode,
+  type NoteWindowMode,
   type NoteSort,
   type ThemeMode,
   type UiStyle,
@@ -76,6 +78,10 @@ const editorName = (v: EditorModeSetting): string =>
     : v === "formatted"
       ? t("settings.editor.formatted", "Formatted (live preview)")
       : t("settings.editor.markdown", "Markdown source");
+const noteWindowName = (v: NoteWindowMode): string =>
+  v === "reuse"
+    ? t("settings.noteWindow.reuse", "Reuse one window")
+    : t("settings.noteWindow.several", "Open several windows");
 const filenameName = (v: FilenameMode): string => {
   switch (v) {
     case "title":
@@ -288,6 +294,14 @@ export function SettingsDialog() {
                     : t("settings.listIndent.em", "{n} characters per level", { n: String(v) })
                 }
                 onPick={(v) => void setSettings({ listIndent: v })}
+              />
+              <SelectRow
+                id="settings-note-window"
+                label={t("settings.noteWindow", "Notes in their own window")}
+                value={s.noteWindowMode}
+                options={NOTE_WINDOW_MODES}
+                name={noteWindowName}
+                onPick={(v) => void setSettings({ noteWindowMode: v })}
               />
               <SelectRow
                 id="settings-filename"

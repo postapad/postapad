@@ -1,4 +1,4 @@
-// The profile chip in the app bar: colour dot and name, always visible. Opens the profile menu (also Mod+Alt+P).
+// The profile chip in the app bar: colour dot and name, always visible. Opens the profile menu (also the "Switch profile" command).
 import { activeProfiles } from "@postapad/core";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { setConnectOpen, vaultLabel } from "../collab/ConnectVault";

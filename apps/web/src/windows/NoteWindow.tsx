@@ -16,6 +16,7 @@ import { PrintDialog } from "../print/PrintDialog";
 import { setPrintOpen } from "../print/state";
 import { ToastHost } from "../shell/toast";
 import { onWindowsMessage, postWindows } from "./channel";
+import { raiseThisWindow } from "./raise";
 import { answerSaveAll } from "./save-all";
 import { forgetWindow, saveWindowBounds } from "./registry";
 import { editLocks } from "./edit-lock-page";
@@ -23,7 +24,7 @@ import type { Claim, TakeoverFailure } from "./edit-lock";
 import { takeoverMessage } from "../editor/EditorBanners";
 import { getPlatform } from "../platform";
 import { keepOnTopSupported, openKeepOnTop } from "./pip";
-import { noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
+import { noteWindowName, noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
 import { windowTitle } from "../profiles/view";
 import "./windows.css";
 
@@ -118,7 +119,7 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
       onWindowsMessage((m) => {
         if (m.type === "close") void closeRef.current(true);
         else if (m.type === "save-all") answerSaveAll(m.token, noteId);
-        else if (m.type === "focus" && m.noteId === noteId) window.focus();
+        else if (m.type === "focus" && m.noteId === noteId) raiseThisWindow();
         else if (m.type === "gather") {
           const b = m.slots[noteId];
           if (!b) return;
@@ -153,7 +154,11 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
   // event that follows a move or resize, and when the window goes away).
   useEffect(() => {
     if (target.pip || phase !== "ready") return;
-    const save = () => saveWindowBounds(noteId, boundsNow());
+    // A window the main window reused for another note has been renamed: it is no longer this note's place.
+    const save = () => {
+      if (window.name === "" || window.name === noteWindowName(noteId))
+        saveWindowBounds(noteId, boundsNow());
+    };
     save();
     const events: [EventTarget, string][] = [
       [window, "resize"],

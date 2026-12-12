@@ -205,6 +205,8 @@ describe("UI scale", () => {
   });
 });
 
+const PALETTE_COMMANDS = new Set(["view.commandPalette", "view.quickOpen", "view.windowList"]);
+
 describe("registry and built-in commands", () => {
   beforeEach(() => resetRegistryForTests());
 
@@ -212,7 +214,7 @@ describe("registry and built-in commands", () => {
     registerBuiltinCommands();
     for (const c of listCommands())
       for (const s of shortcutSpecs(c)) {
-        if (c.id === "view.commandPalette") continue; // Mod+K is reserved for exactly this command
+        if (PALETTE_COMMANDS.has(c.id)) continue; // reserved for exactly these commands
         expect(isReservedChord(s, false), `${c.id} ${s}`).toBe(false);
         expect(isReservedChord(s, true), `${c.id} ${s} (mac)`).toBe(false);
       }
@@ -233,7 +235,7 @@ describe("registry and built-in commands", () => {
     const seen = new Map<string, string>();
     for (const c of listCommands())
       for (const s of shortcutSpecs(c)) {
-        if (c.id === "view.commandPalette") continue;
+        if (PALETTE_COMMANDS.has(c.id)) continue;
         expect(isReservedChord(s, false), `${c.id} ${s}`).toBe(false);
         expect(isReservedChord(s, true), `${c.id} ${s} (mac)`).toBe(false);
         const k = JSON.stringify(parseShortcut(s));
@@ -265,7 +267,7 @@ describe("registry and built-in commands", () => {
     const seen = new Map<string, string>();
     for (const c of listCommands())
       for (const s of shortcutSpecs(c)) {
-        if (c.id === "view.commandPalette") continue; // Mod+K is reserved for exactly this command
+        if (PALETTE_COMMANDS.has(c.id)) continue; // reserved for exactly these commands
         const k = JSON.stringify(parseShortcut(s));
         expect(seen.get(k), `${c.id} duplicates ${seen.get(k)}`).toBeUndefined();
         seen.set(k, c.id);

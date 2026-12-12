@@ -1,4 +1,4 @@
-// Profile commands: the chip menu (Mod+Alt+P), switching, creating and managing profiles. A profile is a separate vault
+// Profile commands: the chip menu, switching, creating and managing profiles. A profile is a separate vault
 // on this device (its notes never show up in another profile). Switching reloads the page into the chosen profile after
 // everything is saved.
 import {
@@ -30,8 +30,7 @@ import { profileLabel } from "./view";
 export const PROFILE_CHIP = "profile.chip";
 export const PROFILE_NEW = "profile.new";
 export const PROFILE_MANAGE = "profile.manage";
-/** Opens the profile menu in the app bar. Matched by key position, so a Korean layout works too. */
-export const PROFILE_SHORTCUT = "Mod+Alt+P";
+export const PROFILE_SWITCH = "profile.switch";
 export const openWindowId = (id: string): string => `profile.openWindow.${id}`;
 export const switchId = (id: string): string => `profile.switch.${id}`;
 
@@ -133,7 +132,11 @@ export function registerProfileCommands(): void {
   registerCommand({
     id: PROFILE_CHIP,
     title: () => t("profile.menu", "Profile menu"),
-    shortcut: PROFILE_SHORTCUT,
+    run: requestOpenMenu,
+  });
+  registerCommand({
+    id: PROFILE_SWITCH,
+    title: () => t("profile.switch", "Switch profile"),
     run: requestOpenMenu,
   });
   registerCommand({

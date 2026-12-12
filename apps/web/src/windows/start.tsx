@@ -12,6 +12,8 @@ import { startNoteWindowSession } from "../notes/session";
 import { startSettingsEffects } from "../settings";
 import { startFrameLock } from "../embeds/frame-lock";
 import { NoteWindow } from "./NoteWindow";
+import { registerNoteWindowCommands } from "./new-note";
+import { startRaiseListener } from "./raise";
 import { parseNoteWindowSearch } from "./route";
 import { t } from "../i18n";
 import { reportBooted } from "../desktop/update";
@@ -49,6 +51,8 @@ export function startNoteWindow(root: HTMLElement): void {
   registerPrintCommands();
   installShortcutLayer();
   installBackdropClose();
+  startRaiseListener();
+  registerNoteWindowCommands();
   void startNoteWindowSession().then(
     () => {
       render(<NoteWindow target={target} />, root);

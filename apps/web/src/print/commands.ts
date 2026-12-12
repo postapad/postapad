@@ -10,8 +10,6 @@ export function registerPrintCommands(): void {
   registerCommand({
     id: PRINT_COMMAND,
     title: () => t("cmd.file.print", "Print…"),
-    shortcut: "Mod+P",
-    capture: true, // also from the editor and from dialogs: the browser's own print would print the whole app
     run: () => setPrintOpen(true),
     enabled: () => selectedEntry() !== undefined,
   });

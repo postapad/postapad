@@ -25,6 +25,7 @@ import { startSettingsEffects } from "../settings";
 import { ToastHost } from "../shell/toast";
 import { setShowNoteRedirect } from "../sidebar/showNote";
 import { onWindowsMessage, postWindows } from "./channel";
+import { raiseThisWindow, startRaiseListener } from "./raise";
 import { setDetachOpensOnly } from "./detach";
 import { holdPaneLock, watchPaneBounds } from "./pane-host";
 import { SIDEBAR_PANE, type SidebarMessage } from "./route";
@@ -89,7 +90,7 @@ function onMessage(m: SidebarMessage): void {
       return;
     }
     case "focus":
-      window.focus();
+      raiseThisWindow();
       return;
     case "close":
       stopBounds(); // the main window forgot this window's place: closing must not write it again
@@ -170,6 +171,7 @@ export function startSidebarWindow(root: HTMLElement): void {
   registerNoteCommands();
   installShortcutLayer();
   installBackdropClose();
+  startRaiseListener();
   // A note picked here opens in the main window; a double click still gives it its own window (nothing shrinks here).
   setShowNoteRedirect((id) => {
     showInMain(id);

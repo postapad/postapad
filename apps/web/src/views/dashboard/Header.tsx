@@ -25,7 +25,7 @@ export function Header() {
         size="sm"
         label={t("dash.search", "Search")}
         data-testid="dash-search"
-        onClick={() => void runCommand("view.commandPalette")}
+        onClick={() => void runCommand("view.quickOpen")}
       />
     </header>
   );

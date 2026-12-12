@@ -6,9 +6,8 @@ import { getBindingStatus, subscribeBinding } from "../editor/binding";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
 import { showToast } from "../shell/toast";
-import { openNoteInWindow } from "../windows/commands";
-import { reserveNoteWindow, windowsAvailable } from "../windows/registry";
-import { getPlatform } from "../platform";
+import { windowsAvailable } from "../windows/registry";
+import { newNoteInNewWindow } from "../windows/new-note";
 import { setSettings, getSettings } from "../settings";
 import { requestNoteSearchFocus } from "./search-focus";
 import { openFindInEditor } from "../editor/search-extension";
@@ -176,23 +175,7 @@ export function registerNoteCommands(): void {
     // Ctrl+Alt+N (Cmd+Option+N on a Mac) works in a browser tab too: only the plain Ctrl/Cmd+N is the browser's.
     shortcut: "Mod+Alt+N",
     noForward: true, // a plugin frame may not trigger this shortcut
-    run: async () => {
-      // The note is made without leaving the one shown here. A browser lets only the click itself open a window, so
-      // on the web an empty window opens now and shows the note once it exists; the desktop app needs no click.
-      const slot = getPlatform().desktop ? null : reserveNoteWindow();
-      if (!slot) {
-        openNoteInWindow(await createNote("", { open: false })); // reports a refused pop-up
-        return;
-      }
-      let id: string;
-      try {
-        id = await createNote("", { open: false });
-      } catch (err) {
-        slot.cancel();
-        throw err;
-      }
-      slot.show(id);
-    },
+    run: newNoteInNewWindow,
     enabled: () => canWrite() && windowsAvailable(),
   });
   registerCommand({
