@@ -188,6 +188,40 @@ export function visibleNotes(): NoteEntry[] {
   cache = { key, list };
   return list;
 }
+let paneCache: { revision: number; lists: Map<string, NoteEntry[]> } | null = null;
+/**
+ * A list for one pane of the wide sidebar: the current view and search, its own sort, optionally limited to a group
+ * (`group`: null = every note) and to pinned notes. Memoized per state revision.
+ */
+export function notesFor(
+  sort: NoteSort,
+  reverse: boolean,
+  group: string | null,
+  pinnedOnly: boolean,
+): NoteEntry[] {
+  if (paneCache?.revision !== state.revision)
+    paneCache = { revision: state.revision, lists: new Map() };
+  const key = `${sort}|${String(reverse)}|${group ?? "\u0000"}|${String(pinnedOnly)}`;
+  const hit = paneCache.lists.get(key);
+  if (hit) return hit;
+  const all = selectNotes(
+    entries.values(),
+    state.view,
+    sort,
+    state.query,
+    pinnedOnly || state.pinnedOnly,
+    labelSet,
+    reverse,
+  );
+  const list =
+    group === null
+      ? all
+      : group === ""
+        ? all.filter((e) => e.group === "")
+        : all.filter((e) => isInGroup(e.group, group));
+  paneCache.lists.set(key, list);
+  return list;
+}
 let overdueCache: { key: string; n: number } | null = null;
 /** The number of overdue items across the notes (the badge of the Calendar and Due entries). */
 export function overdueCount(): number {

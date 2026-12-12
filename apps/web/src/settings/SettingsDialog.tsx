@@ -8,7 +8,12 @@ import {
   NOTE_WINDOW_MODES,
   FONT_SCALE_STEPS,
   GROUP_NOTE_SORTS,
+  NOTE_LIST_DUAL,
+  NOTE_LIST_FIELDS,
   NOTE_ROW_MODES,
+  PANE_KINDS,
+  type NoteListField,
+  type PaneKind,
   NOTE_SORTS,
   type GroupNoteSort,
   THEME_MODES,
@@ -122,6 +127,24 @@ interface SelectProps<T extends string | number> {
   onPick: (v: T) => void;
   disabled?: boolean;
 }
+const paneName = (k: PaneKind): string =>
+  k === "group"
+    ? t("settings.pane.group", "Group picker and its notes")
+    : k === "all"
+      ? t("settings.pane.all", "All notes")
+      : k === "recent"
+        ? t("settings.pane.recent", "Recent notes")
+        : t("settings.pane.pinned", "Pinned notes");
+
+const fieldName = (f: NoteListField): string =>
+  f === "group"
+    ? t("settings.field.group", "Group")
+    : f === "modified"
+      ? t("settings.field.modified", "Modified")
+      : f === "created"
+        ? t("settings.field.created", "Created")
+        : t("settings.field.labels", "Labels");
+
 function SelectRow<T extends string | number>(p: SelectProps<T>) {
   return (
     <div class="settings-row">
@@ -313,6 +336,65 @@ export function SettingsDialog() {
                 }
                 onPick={(v) => void setSettings({ noteRowMode: v })}
               />
+              <SelectRow
+                id="settings-list-dual"
+                label={t("settings.noteListDual", "Two note lists in a wide sidebar")}
+                value={s.noteListDual}
+                options={NOTE_LIST_DUAL}
+                name={(v) =>
+                  v === "auto"
+                    ? t("settings.noteListDual.auto", "When wide enough (560 px)")
+                    : t("settings.noteListDual.off", "Never")
+                }
+                onPick={(v) => void setSettings({ noteListDual: v })}
+              />
+              <SelectRow
+                id="settings-pane-left"
+                label={t("settings.paneLeft", "Left list")}
+                value={s.noteListPanes.left}
+                options={PANE_KINDS}
+                name={paneName}
+                onPick={(v) => void setSettings({ noteListPanes: { ...s.noteListPanes, left: v } })}
+              />
+              <SelectRow
+                id="settings-pane-right"
+                label={t("settings.paneRight", "Right list")}
+                value={s.noteListPanes.right}
+                options={PANE_KINDS}
+                name={paneName}
+                onPick={(v) =>
+                  void setSettings({ noteListPanes: { ...s.noteListPanes, right: v } })
+                }
+              />
+              <div
+                class="settings-row settings-fields"
+                role="group"
+                aria-labelledby="settings-fields-label"
+                data-testid="settings-list-fields"
+              >
+                <span id="settings-fields-label">
+                  {t("settings.noteListFields", "Shown under each note in the lists")}
+                </span>
+                <div class="settings-field-list">
+                  {NOTE_LIST_FIELDS.map((f) => (
+                    <label key={f} class="settings-field">
+                      <input
+                        type="checkbox"
+                        data-testid={`settings-field-${f}`}
+                        checked={s.noteListFields.includes(f)}
+                        onChange={(e) => {
+                          const on = e.currentTarget.checked;
+                          const next = NOTE_LIST_FIELDS.filter((x) =>
+                            x === f ? on : s.noteListFields.includes(x),
+                          );
+                          void setSettings({ noteListFields: next });
+                        }}
+                      />{" "}
+                      {fieldName(f)}
+                    </label>
+                  ))}
+                </div>
+              </div>
               <SelectRow
                 id="settings-editor"
                 label={t("settings.editorMode", "Editor view")}

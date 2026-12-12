@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "en": "Widen the sidebar and the note list splits into two. By default the left side picks a group and lists its notes, and the right side lists every note with its group and last edit time under each title. It works in the sidebar next to the editor, in the sidebar's own window, and in a main window that shows only the sidebar. Each side has its own sort buttons, and in Settings you can choose what each side shows (group notes, all notes, recent or pinned notes) and which details appear under a note. F6 jumps between the two sides. The sidebar can now be dragged wider than before.",
+  "ko": "사이드바를 넓히면 노트 목록이 둘로 나뉘어요. 기본은 왼쪽에서 그룹을 골라 그 그룹의 노트를 보고, 오른쪽에서는 모든 노트를 제목 아래에 그룹과 마지막 수정 시간과 함께 볼 수 있어요. 에디터 옆 사이드바, 따로 띄운 사이드바 창, 사이드바만 있는 메인 창에서 모두 쓸 수 있어요. 양쪽은 각각 정렬 버튼이 있고, 설정에서 양쪽에 무엇을 보여줄지(그룹 노트, 모든 노트, 최근 노트, 고정한 노트)와 노트 아래에 어떤 정보를 보일지 고를 수 있어요. F6으로 양쪽을 오갈 수 있고, 사이드바는 이전보다 더 넓게 끌 수 있어요."
+}

@@ -19,7 +19,9 @@ const seed = async (page: Page, notes: [string, string][]) => {
   await expect(page.getByTestId("note-row")).toHaveCount(notes.length);
 };
 
-const row = (page: Page, title: string) => page.getByTestId("note-row").filter({ hasText: title });
+// The first list only: a main window left with just the sidebar (after a note got its own window) is wide enough for two.
+const row = (page: Page, title: string) =>
+  page.getByTestId("note-list").getByTestId("note-row").filter({ hasText: title });
 
 test("a double click opens the note's own window and leaves the open note alone", async ({
   page,
