@@ -19,6 +19,18 @@ export const test = base.extend<{
     async ({ page }, use, testInfo) => {
       const problems: Problems = { csp: [], console: [], pageErrors: [] };
       await page.exposeFunction("__reportCsp", (msg: string) => problems.csp.push(msg));
+      // Most specs make a new note and open another before typing; the app would remove the untouched one. Off unless
+      // a spec sets it (prune-empty.spec.ts turns it on).
+      await page.addInitScript(() => {
+        try {
+          const k = "postapad:settings";
+          const cur = JSON.parse(localStorage.getItem(k) ?? "{}") as Record<string, unknown>;
+          if (!("discardUntouchedNewNotes" in cur))
+            localStorage.setItem(k, JSON.stringify({ ...cur, discardUntouchedNewNotes: false }));
+        } catch {
+          /* no storage */
+        }
+      });
       await page.addInitScript(() => {
         document.addEventListener("securitypolicyviolation", (e) => {
           (window as unknown as { __reportCsp: (m: string) => void }).__reportCsp(

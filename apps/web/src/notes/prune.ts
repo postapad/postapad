@@ -84,6 +84,9 @@ export function liveFacts(backend: StorageBackend = getBackend()): PruneFacts {
       if (!backend.capabilities.blobs) return false;
       return (await backend.listBlobs(id, { includeTrashed: true })).length > 0;
     },
+    // Gap: on a vault backed up to git, an older commit may hold text the note once had; only the local revision
+    // history is checked here (a note that was never typed into has no such commit content in practice, and the
+    // permanent delete needs the stored rev to be the one created).
     async history(id) {
       if (!backend.capabilities.revisions) return "none";
       const { revisions } = await backend.listRevisions(id);
@@ -149,11 +152,18 @@ export function trackNewNote(id: string): void {
   writeRecord(tracked);
 }
 
+/** The note is selected or bound to an editor again (checked right before and during the change itself). */
+function shownAgain(id: string): boolean {
+  const k = id.toUpperCase();
+  return selectedId()?.toUpperCase() === k || getBindingStatus().id?.toUpperCase() === k;
+}
+
 /** Runs the decision for one note and acts on it. True when the note was removed (either way). */
 export async function pruneNote(
   id: string,
   createdRev: string,
   facts: PruneFacts = liveFacts(),
+  cameBack: (id: string) => boolean = shownAgain,
 ): Promise<PruneOutcome> {
   await flushPending(id); // text typed just before is saved first, so it counts
   const outcome = await decidePrune(facts, id, createdRev);
@@ -162,12 +172,14 @@ export async function pruneNote(
       // Only the rev that was read counts: a write that lands in between makes this fail and the note stays.
       const rec = await readNote(id);
       if (rec?.rev !== createdRev) return "keep";
-      return (await discardNewNote(id, createdRev)) ? "delete" : "keep";
+      return (await discardNewNote(id, createdRev, () => cameBack(id))) ? "delete" : "keep";
     }
     if (outcome === "trash") {
       const rec = await readNote(id);
       if (!rec) return "keep";
-      return (await trashNote(id, { expectedRev: rec.rev })) ? "trash" : "keep";
+      return (await trashNote(id, { expectedRev: rec.rev, abortIf: () => cameBack(id) }))
+        ? "trash"
+        : "keep";
     }
   } catch (err) {
     console.warn("pruning an empty note stopped", err); // a conflict or a vault problem: the note stays
@@ -273,7 +285,8 @@ export async function sweepEmptyNotes(
       const rec = await readNote(e.id);
       if (rec?.trashedAt !== null) continue;
       if ((await decidePrune(facts, e.id, "")) !== "trash") continue;
-      if (await trashNote(e.id, { expectedRev: rec.rev })) moved.push(e.id);
+      if (await trashNote(e.id, { expectedRev: rec.rev, abortIf: () => shownAgain(e.id) }))
+        moved.push(e.id);
     } catch (err) {
       console.warn("cleaning up an empty note stopped", err); // the note stays
     }

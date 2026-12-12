@@ -549,12 +549,20 @@ export interface CreateNoteOptions {
  * into the note, so it ends up in the trashed note and not in a copy). False when that window did not: nothing
  * changed, and a notice with Retry was shown.
  */
-export async function trashNote(id: string, opts: { expectedRev?: string } = {}): Promise<boolean> {
+export async function trashNote(
+  id: string,
+  opts: { expectedRev?: string; abortIf?: () => boolean } = {},
+): Promise<boolean> {
   writableBackend();
+  let aborted = false;
   const r = await withNotesHandedOver(
     [id],
     async () => {
       await settle(id); // text typed just before is saved into the note, not left to become a copy
+      if (opts.abortIf?.()) {
+        aborted = true;
+        return;
+      } // the user came back to the note meanwhile: nothing changes
       const sum = await writableBackend().trash(
         id,
         opts.expectedRev === undefined ? {} : { expectedRev: opts.expectedRev },
@@ -564,7 +572,7 @@ export async function trashNote(id: string, opts: { expectedRev?: string } = {})
     },
     () => void trashNote(id, opts).catch((err: unknown) => console.warn("trash failed", err)),
   );
-  return r.ok;
+  return r.ok && !aborted;
 }
 
 /**
@@ -574,16 +582,25 @@ export async function trashNote(id: string, opts: { expectedRev?: string } = {})
  * with the rev of that step: a write that lands in between makes either step fail with `conflict` and the note
  * stays (in the Trash at worst). Returns false when another window kept the note or the rev no longer matched.
  */
-export async function discardNewNote(id: string, expectedRev: string): Promise<boolean> {
+export async function discardNewNote(
+  id: string,
+  expectedRev: string,
+  abortIf: () => boolean = () => false,
+): Promise<boolean> {
   const b = writableBackend();
   let done = false;
   const r = await withNotesHandedOver(
     [id],
     async () => {
       await settle(id);
+      if (abortIf()) return; // the user came back to the note meanwhile: it stays
       const trashed = await b.trash(id, { expectedRev });
       await refreshOne(trashed.id);
-      if (state.selectedId === id.toUpperCase()) publish({ selectedId: null });
+      if (abortIf()) {
+        // Came back during the step: put it back as it was; it is never purged.
+        await refreshOne((await b.restore(trashed.id)).id);
+        return;
+      }
       await b.purge(trashed.id, { expectedRev: trashed.rev });
       entries.delete(trashed.id);
       dropLinks(trashed.id);
