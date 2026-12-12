@@ -22,7 +22,7 @@ import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./
 import { activeFormats, type FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
-import { openLink } from "./open-link";
+import { openLink, openLinkInWindow } from "./open-link";
 import { registerBeforeReload } from "../update";
 import { linkCompleteOptions, resolveLinkState, runInsertLink } from "./links/app-links";
 import { setLinkResolver } from "./links/link-resolver";
@@ -156,6 +156,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
           onOpenLink: (hit) => {
             openLink(hit, { trail: true });
           },
+          onOpenLinkInWindow: openLinkInWindow,
           openLinkLabel: () => t("link.open", "Open"),
           isMac,
           linkComplete: linkCompleteOptions,

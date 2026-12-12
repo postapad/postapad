@@ -673,3 +673,34 @@ export function activeFormats(text: string, sel: Sel): Set<FormatKind> {
   }
   return out;
 }
+
+const HEADING_LINE = /^(#{1,6})(?=[ \t]|$)/;
+
+/**
+ * Tab / Shift+Tab with an empty selection on an ATX heading line (`#` .. `######`, outside fenced code and other
+ * locked lines): one more / one fewer `#`; Shift+Tab on a single `#` removes the heading marker and its space.
+ * Returns null when the caret is not on a heading line (the normal indent rules apply); `{ edit: null }` when it is
+ * one but nothing changes (Tab on level 6), so the key is still consumed.
+ */
+export function headingLevelEdit(
+  text: string,
+  sel: Sel,
+  outdent: boolean,
+): { edit: FormatEdit | null } | null {
+  const { from, to } = clampSel(text, sel);
+  if (from !== to) return null;
+  const info = new LineInfo(text);
+  const l = info.lineOf(from);
+  if (info.isLocked(l)) return null;
+  const m = HEADING_LINE.exec(info.line(l));
+  if (!m) return null;
+  const level = m[1]!.length;
+  const start = info.start(l);
+  if (!outdent) {
+    if (level >= 6) return { edit: null };
+    return { edit: { from: start, to: start, insert: "#", selFrom: from + 1, selTo: from + 1 } };
+  }
+  const n = level > 1 ? 1 : info.line(l).charAt(1) === " " ? 2 : 1;
+  const at = Math.max(start, from - n);
+  return { edit: { from: start, to: start + n, insert: "", selFrom: at, selTo: at } };
+}

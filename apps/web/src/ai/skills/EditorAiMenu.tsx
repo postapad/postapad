@@ -13,6 +13,9 @@ import { useAiAvailable } from "../gate";
 import { SKILL_COMMANDS } from "./commands";
 import { bracketAtCaret } from "../../labels/promote";
 import { editorLabelNames, runMakeLabel } from "../../labels/run";
+import type { LinkHit } from "../../editor/full/full-links";
+import { openLink, openLinkInWindow } from "../../editor/open-link";
+import { windowsAvailable } from "../../windows/registry";
 
 const MENU_WIDTH = 280;
 const MENU_HEIGHT = 330;
@@ -74,6 +77,7 @@ export function EditorAiMenu() {
     y: number;
     ai: boolean;
     bracket: string | null;
+    link: LinkHit | null;
   } | null>(null);
   const aiRef = useRef(available);
   aiRef.current = available;
@@ -97,10 +101,15 @@ export function EditorAiMenu() {
         ed && !ed.isCodeMode() && !ed.isReadOnly() && !ed.isComposing()
           ? bracketAtCaret(ed.getLineView(), ed.getSelection(), editorLabelNames(ed))
           : null;
-      if (!ai && !b) return;
+      // A right click on a note-link chip offers Open / Open in new window (also with AI off).
+      const link =
+        ed && !ed.isCodeMode() && e.target instanceof Element
+          ? ed.noteLinkAtPoint(e.clientX, e.clientY, e.target)
+          : null;
+      if (!ai && !b && !link) return;
       e.preventDefault();
       sel.current = ed?.getSelection() ?? null;
-      setAt({ x: e.clientX, y: e.clientY, ai, bracket: b?.name ?? null });
+      setAt({ x: e.clientX, y: e.clientY, ai, bracket: b?.name ?? null, link });
     };
     document.addEventListener("contextmenu", onCtx);
     return () => document.removeEventListener("contextmenu", onCtx);
@@ -150,6 +159,39 @@ export function EditorAiMenu() {
         }
       }}
     >
+      {at.link !== null && (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="editor-link-open"
+            onClick={() => {
+              const hit = at.link;
+              setAt(null);
+              if (hit) openLink(hit, { trail: true });
+            }}
+          >
+            <span class="menu-label">{t("link.open", "Open")}</span>
+          </button>
+          {windowsAvailable() && (
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item"
+              data-testid="editor-link-open-window"
+              onClick={() => {
+                const hit = at.link;
+                setAt(null);
+                if (hit) openLinkInWindow(hit); // straight from the click: the browser allows the pop-up
+              }}
+            >
+              <span class="menu-label">{t("link.openWindow", "Open in new window")}</span>
+            </button>
+          )}
+          <div role="separator" class="menu-sep" />
+        </>
+      )}
       {EDIT_ACTIONS.map((a) => (
         <button
           key={a.id}

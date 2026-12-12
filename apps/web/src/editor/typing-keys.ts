@@ -6,6 +6,7 @@ import type { EditorAdapter } from "./adapter";
 import {
   applyFormat,
   continueList,
+  headingLevelEdit,
   INLINE_FORMATS,
   type FormatKind,
   type InlineFormat,
@@ -59,6 +60,12 @@ async function runIndent(ed: EditorAdapter, outdent: boolean): Promise<void> {
   if (ed.isComposing()) await ed.commitComposition();
   if (ed.isCodeMode()) {
     ed.indentLines(outdent); // source code: plain line indent, no list or quote rules
+    return;
+  }
+  // Caret on a heading line: Tab / Shift+Tab change the heading level instead of indenting.
+  const heading = headingLevelEdit(ed.getLineView(), ed.getSelection(), outdent);
+  if (heading) {
+    if (heading.edit) ed.applyEdit(heading.edit);
     return;
   }
   const edit = indentEdit(ed.getLineView(), ed.getSelection(), TAB_SIZE, outdent);

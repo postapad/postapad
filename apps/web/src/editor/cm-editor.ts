@@ -59,6 +59,9 @@ import {
 import { fullModeExtensions, fullModeField } from "./full/full-extension";
 import { chipObjects, isEditingChip } from "./chip-objects";
 import { linkClicks, type OpenLink } from "./links/link-clicks";
+import { linkChipClipboard } from "./links/link-clipboard";
+import type { LinkHit } from "./full/full-links";
+import { linkHitAtPoint } from "./links/link-point";
 import {
   noteLinkComplete,
   type NoteLinkComplete,
@@ -92,6 +95,8 @@ export interface CmEditorOptions {
    * or the outside page).
    */
   onOpenLink?: OpenLink;
+  /** A note-link chip was middle-clicked, Ctrl/Cmd+Alt+clicked or picked "Open in new window" (a note window). */
+  onOpenLinkInWindow?: OpenLink;
   /** The text of the "Open" button beside a selected note-link chip (UI language). */
   openLinkLabel?: () => string;
   /** The platform uses Cmd (not Ctrl) as the command key. */
@@ -340,9 +345,12 @@ export class CmEditor implements EditorAdapter {
 
   /** Ctrl/Cmd+click opens a link and `[[` completes note titles, in every mode (a code note has neither). */
   private linkExtensions(plainClick = false) {
-    const { onOpenLink, isMac } = this.opts;
+    const { onOpenLink, onOpenLinkInWindow, isMac } = this.opts;
     return [
-      onOpenLink ? linkClicks(onOpenLink, isMac ?? (() => false), plainClick) : [],
+      onOpenLink
+        ? linkClicks(onOpenLink, isMac ?? (() => false), plainClick, onOpenLinkInWindow)
+        : [],
+      linkChipClipboard(),
       this.complete?.extension ?? [],
     ];
   }
@@ -435,6 +443,10 @@ export class CmEditor implements EditorAdapter {
     else this.view.dom.style.setProperty("--md-list-indent", `${String(em)}em`);
     if ((was === null) !== (em === null))
       this.view.dispatch({ effects: setPreviewOptionsEffect.of({ listIndent: em !== null }) });
+  }
+
+  noteLinkAtPoint(x: number, y: number, target: Element): LinkHit | null {
+    return this.destroyed ? null : linkHitAtPoint(this.view, x, y, target);
   }
 
   isLinkListOpen(): boolean {

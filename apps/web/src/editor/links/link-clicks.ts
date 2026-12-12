@@ -29,10 +29,42 @@ function plainHit(e: MouseEvent, view: EditorView): LinkHit | null {
   return hit?.kind === "url" ? hit : null;
 }
 
-/** `plain`: a plain click on a drawn outside link opens it (Formatted and WYSIWYG modes). */
-export function linkClicks(openLink: OpenLink, mac: () => boolean, plain = false): Extension {
+/** The note link under a click on a drawn note-link chip, or null. */
+function noteChipHit(e: MouseEvent, view: EditorView): LinkHit | null {
+  const target = e.target;
+  if (view.composing || !(target instanceof Element) || !target.closest(".cm-md-notelink"))
+    return null;
+  if (target.closest(`.${TABLE_CELL_CLASS}, .${TABLE_WRAP_CLASS}`)) return null;
+  const pos = view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+  const hit = linkAt(view.state, pos, true);
+  return hit?.kind === "note" ? hit : null;
+}
+
+/**
+ * `plain`: a plain click on a drawn outside link opens it (Formatted and WYSIWYG modes).
+ * `openInWindow`: a middle click, or Ctrl/Cmd+Alt+click, on a note-link chip opens that note in its own window.
+ */
+export function linkClicks(
+  openLink: OpenLink,
+  mac: () => boolean,
+  plain = false,
+  openInWindow?: OpenLink,
+): Extension {
   return EditorView.domEventHandlers({
+    auxclick(e, view) {
+      if (!openInWindow || e.button !== 1) return false;
+      const hit = noteChipHit(e, view);
+      if (!hit) return false;
+      e.preventDefault();
+      openInWindow(hit);
+      return true;
+    },
     mousedown(e, view) {
+      // Middle button: no autoscroll or paste over the chip (the auxclick opens it).
+      if (openInWindow && e.button === 1 && noteChipHit(e, view)) {
+        e.preventDefault();
+        return true;
+      }
       // The caret stays where it is: placing it on the link would show the link as typed under the pointer.
       if (!plain || !plainHit(e, view)) return false;
       e.preventDefault();
@@ -49,11 +81,12 @@ export function linkClicks(openLink: OpenLink, mac: () => boolean, plain = false
       }
       const target = e.target;
       const modifier = mac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      const inWindow = openInWindow !== undefined && e.altKey;
       if (
         e.button !== 0 ||
         !modifier ||
         e.shiftKey ||
-        e.altKey ||
+        (e.altKey && !inWindow) ||
         view.composing ||
         !(target instanceof Element)
       )
@@ -64,6 +97,10 @@ export function linkClicks(openLink: OpenLink, mac: () => boolean, plain = false
       const hit = linkAt(view.state, pos, target.closest(LINK_ELEMENTS) !== null);
       if (!hit) return false;
       e.preventDefault();
+      if (inWindow) {
+        if (hit.kind === "note") openInWindow(hit);
+        return true;
+      }
       openLink(hit);
       return true;
     },
