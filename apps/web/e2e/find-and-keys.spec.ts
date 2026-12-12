@@ -16,6 +16,11 @@ test.beforeEach(async ({ page }) => {
   await page.locator(".cm-content").waitFor();
   // The editor turns editable a moment after it appears; a click before that loses its focus again.
   await expect(page.locator(".cm-content")).toHaveAttribute("contenteditable", "true");
+  await expect(page.getByTestId("note-row").filter({ hasText: "Alpha" })).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect(page.locator(".cm-content")).toContainText("apple banana apple");
 });
 
 for (const mode of ["Markdown", "Formatted"] as const) {
