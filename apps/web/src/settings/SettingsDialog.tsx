@@ -395,6 +395,17 @@ export function SettingsDialog() {
                   ))}
                 </div>
               </div>
+              <label class="settings-row">
+                <span>{t("settings.groupOverviewFirst", "Show a group's overview first")}</span>
+                <input
+                  type="checkbox"
+                  data-testid="settings-overview-first"
+                  checked={s.groupOverviewFirst}
+                  onChange={(e) =>
+                    void setSettings({ groupOverviewFirst: e.currentTarget.checked })
+                  }
+                />
+              </label>
               <SelectRow
                 id="settings-editor"
                 label={t("settings.editorMode", "Editor view")}

@@ -225,6 +225,10 @@ export interface Settings {
   /** Sort of the right pane (the left pane uses `noteSort`). */
   noteSortRight: NoteSort;
   noteSortRightReverse: boolean;
+  /** Group overview pages: list the overview note first in its group; sort of its "Notes in this group" list. */
+  groupOverviewFirst: boolean;
+  overviewNotesSort: NoteSort;
+  overviewNotesSortReverse: boolean;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
   editorMode: EditorModeSetting;
@@ -325,6 +329,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   noteListDual: "auto",
   noteSortRight: "modified",
   noteSortRightReverse: false,
+  groupOverviewFirst: true,
+  overviewNotesSort: "modified",
+  overviewNotesSortReverse: false,
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
   listIndent: 0,
@@ -466,6 +473,11 @@ export function normalizeSettings(raw: RawSettings): Settings {
     noteSortRight: oneOf(NOTE_SORTS, raw.noteSortRight) ? raw.noteSortRight : d.noteSortRight,
     noteSortRightReverse:
       typeof raw.noteSortRightReverse === "boolean" ? raw.noteSortRightReverse : false,
+    groupOverviewFirst: raw.groupOverviewFirst !== false,
+    overviewNotesSort: oneOf(NOTE_SORTS, raw.overviewNotesSort)
+      ? raw.overviewNotesSort
+      : d.overviewNotesSort,
+    overviewNotesSortReverse: raw.overviewNotesSortReverse === true,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
     listIndent:
@@ -553,6 +565,9 @@ export const PROFILE_SETTING_FIELDS = [
   "noteListDual",
   "noteSortRight",
   "noteSortRightReverse",
+  "groupOverviewFirst",
+  "overviewNotesSort",
+  "overviewNotesSortReverse",
   "labels",
   "revisionHistory",
   "revisionNotes",

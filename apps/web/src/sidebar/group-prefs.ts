@@ -35,6 +35,7 @@ export function prefsFromSettings(s: Settings): TreePrefs {
     pins: s.groupPins,
     low: new Set(s.groupLowNotes),
     order: s.groupNoteOrder,
+    overviewFirst: s.groupOverviewFirst,
   };
 }
 

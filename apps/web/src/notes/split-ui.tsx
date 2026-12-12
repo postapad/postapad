@@ -7,7 +7,13 @@ import { FormDialog } from "../sidebar/dialogs";
 import { showToast } from "../shell/toast";
 import { planSplit } from "../views/split/plan";
 import { readNote } from "./store";
-import { runSplit, type SplitMode } from "./split-command";
+import {
+  applyRepoint,
+  runSplit,
+  type RepointPlan,
+  type SplitMode,
+  type SplitWhere,
+} from "./split-command";
 
 interface Shown {
   id: string;
@@ -20,6 +26,13 @@ const listeners = new Set<() => void>();
 const setShown = (s: Shown | null): void => {
   shown = s;
   listeners.forEach((fn) => fn());
+};
+
+let repoint: RepointPlan | null = null;
+const repointListeners = new Set<() => void>();
+const setRepoint = (p: RepointPlan | null): void => {
+  repoint = p;
+  repointListeners.forEach((fn) => fn());
 };
 
 /** Reads the open note (after its pending text is saved) and opens the dialog, or says why it cannot. */
@@ -51,12 +64,16 @@ export function SplitNoteDialog() {
   const [level, setLevel] = useState(0);
   const [off, setOff] = useState<ReadonlySet<number>>(new Set());
   const [mode, setMode] = useState<SplitMode>("inline");
+  const [where, setWhere] = useState<SplitWhere>("same");
+  const [topics, setTopics] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const fn = () => {
       setLevel(0);
       setOff(new Set());
       setMode("inline");
+      setWhere("same");
+      setTopics(false);
       setError(null);
       bump((n) => n + 1);
     };
@@ -76,10 +93,13 @@ export function SplitNoteDialog() {
       level: plan!.level,
       picked,
       mode,
+      where,
+      topics,
     });
     setBusy(false);
     if (r.ok) {
       setShown(null);
+      if (r.repoint) setRepoint(r.repoint);
       return;
     }
     if (r.reason === "kept") {
@@ -177,6 +197,114 @@ export function SplitNoteDialog() {
               {t("split.dialog.link", "Link to the notes")}
             </label>
           </div>
+          <div role="radiogroup" aria-label={t("split.dialog.where", "Put the new notes")}>
+            <label class="dialog-row">
+              <input
+                type="radio"
+                name="split-where"
+                data-testid="split-where-same"
+                checked={where === "same"}
+                onChange={() => setWhere("same")}
+              />{" "}
+              {t("split.dialog.sameGroup", "In the same group")}
+            </label>
+            <label class="dialog-row">
+              <input
+                type="radio"
+                name="split-where"
+                data-testid="split-where-subgroup"
+                checked={where === "subgroup"}
+                onChange={() => setWhere("subgroup")}
+              />{" "}
+              {t("split.dialog.subgroup", "In a new subgroup named after this note")}
+            </label>
+          </div>
+          <label class="dialog-row">
+            <input
+              type="checkbox"
+              data-testid="split-topics"
+              checked={topics}
+              onChange={(e) => setTopics((e.target as HTMLInputElement).checked)}
+            />{" "}
+            {t("split.dialog.topics", "Give the new notes this note's topics")}
+          </label>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+/** After a split: offers to point `[[Note#Heading]]` links of other notes at the notes the headings moved to. */
+export function RepointLinksDialog() {
+  useLang();
+  const [, bump] = useState(0);
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const fn = () => {
+      setOff(new Set());
+      bump((n) => n + 1);
+    };
+    repointListeners.add(fn);
+    return () => void repointListeners.delete(fn);
+  }, []);
+  const plan = repoint;
+  const run = async (): Promise<void> => {
+    if (!plan || busy) return;
+    setBusy(true);
+    const only = new Set(plan.notes.filter((n) => !off.has(n.id)).map((n) => n.id));
+    try {
+      const r = await applyRepoint(plan, only);
+      showToast(
+        t("split.repoint.done", "Pointed {n} links at the new notes.", { n: r.links }),
+        undefined,
+        4000,
+      );
+    } catch (err) {
+      console.warn("split: repointing links failed", err);
+    }
+    setBusy(false);
+    setRepoint(null);
+  };
+  return (
+    <FormDialog
+      open={plan !== null}
+      testid="split-repoint-dialog"
+      title={t("split.repoint.title", "Point links to the new notes")}
+      confirm={t("split.repoint.confirm", "Point links")}
+      confirmDisabled={busy || !plan || plan.notes.every((n) => off.has(n.id))}
+      error={null}
+      onCancel={() => setRepoint(null)}
+      onSubmit={() => void run()}
+    >
+      {plan && (
+        <>
+          <p class="dialog-note">
+            {t(
+              "split.repoint.note",
+              "These notes link to headings that now live in the new notes. Checked notes get their links changed to the new notes; the link text stays as written.",
+            )}
+          </p>
+          <ul class="linktexts-list" data-testid="split-repoint-list">
+            {plan.notes.map((n) => (
+              <li key={n.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    data-testid="split-repoint-note"
+                    checked={!off.has(n.id)}
+                    onChange={(e) => {
+                      const next = new Set(off);
+                      if ((e.target as HTMLInputElement).checked) next.delete(n.id);
+                      else next.add(n.id);
+                      setOff(next);
+                    }}
+                  />{" "}
+                  {n.title || t("sidebar.untitled", "Untitled")} ({n.count})
+                </label>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </FormDialog>

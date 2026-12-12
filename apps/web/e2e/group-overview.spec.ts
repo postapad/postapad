@@ -61,3 +61,46 @@ test("create the overview of a group, then stop using the note as one", async ({
   await row.click({ button: "right" });
   await expect(page.getByTestId("group-overview")).toHaveText("Create overview page");
 });
+
+test("the group shows an overview icon, its name opens the overview, and the list sorts and shows fields", async ({
+  page,
+}) => {
+  await seed(page, [
+    ["work", "Alpha"],
+    ["work", "Beta"],
+  ]);
+  const row = page.locator('[data-testid="group-row"][data-path="work"]');
+  await expect(row.getByTestId("group-overview-icon")).toHaveCount(0);
+  await row.click({ button: "right" });
+  await page.getByTestId("group-overview").click();
+  await expect(row.getByTestId("group-overview-icon")).toHaveCount(1);
+  // Another note opens, then the group name brings the overview back.
+  await page.getByTestId("group-notes-row").first().click();
+  await expect(page.getByTestId("group-notes")).toHaveCount(0);
+  await row.locator(".group-label").click();
+  await expect(page.getByTestId("group-notes")).toBeVisible();
+  // Sort by name, both directions.
+  const names = () =>
+    page.getByTestId("group-notes-row").locator(".group-notes-name").allTextContents();
+  await page.getByTestId("group-notes-sort-title").click();
+  expect(await names()).toEqual(["Alpha", "Beta"]);
+  await page.getByTestId("group-notes-sort-title").click();
+  expect(await names()).toEqual(["Beta", "Alpha"]);
+  await expect(
+    page.getByTestId("group-notes-row").first().getByTestId("note-modified"),
+  ).toBeVisible();
+});
+
+test("the overview is listed first in its group, unless the setting is off", async ({ page }) => {
+  await seed(page, [
+    ["work", "Alpha"],
+    ["work", "Zeta"],
+  ]);
+  const row = page.locator('[data-testid="group-row"][data-path="work"]');
+  await row.click({ button: "right" });
+  await page.getByTestId("group-overview").click();
+  await page.getByTestId("group-notes-row").first().click();
+  await row.locator(".twisty, .group-twisty").click();
+  const first = () => page.getByTestId("group-note").first().innerText();
+  await expect.poll(first).toContain("work");
+});

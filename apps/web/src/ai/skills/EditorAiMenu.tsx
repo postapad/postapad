@@ -18,6 +18,13 @@ import { openLink, openLinkInWindow } from "../../editor/open-link";
 import { windowsAvailable } from "../../windows/registry";
 
 const MENU_WIDTH = 280;
+
+/** Whether the line of `view` that holds offset `pos` is an ATX heading line. */
+function isHeadingLine(view: string, pos: number): boolean {
+  const start = view.lastIndexOf("\n", pos - 1) + 1;
+  const end = view.indexOf("\n", pos);
+  return /^ {0,3}#{1,6}(?:[ \t]|$)/.test(view.slice(start, end < 0 ? view.length : end));
+}
 const MENU_HEIGHT = 330;
 
 type EditAction = "cut" | "copy" | "paste" | "selectAll";
@@ -78,6 +85,7 @@ export function EditorAiMenu() {
     ai: boolean;
     bracket: string | null;
     link: LinkHit | null;
+    split: boolean;
   } | null>(null);
   const aiRef = useRef(available);
   aiRef.current = available;
@@ -106,10 +114,14 @@ export function EditorAiMenu() {
         ed && !ed.isCodeMode() && e.target instanceof Element
           ? ed.noteLinkAtPoint(e.clientX, e.clientY, e.target)
           : null;
-      if (!ai && !b && !link) return;
+      // A right click on a heading line offers "Split into notes…" (also with AI off).
+      const pos =
+        ed && !ed.isCodeMode() && !ed.isReadOnly() ? ed.posAtCoords(e.clientX, e.clientY) : null;
+      const split = pos !== null && isHeadingLine(ed!.getLineView(), pos);
+      if (!ai && !b && !link && !split) return;
       e.preventDefault();
       sel.current = ed?.getSelection() ?? null;
-      setAt({ x: e.clientX, y: e.clientY, ai, bracket: b?.name ?? null, link });
+      setAt({ x: e.clientX, y: e.clientY, ai, bracket: b?.name ?? null, link, split });
     };
     document.addEventListener("contextmenu", onCtx);
     return () => document.removeEventListener("contextmenu", onCtx);
@@ -208,6 +220,23 @@ export function EditorAiMenu() {
           <span class="menu-label">{a.label()}</span>
         </button>
       ))}
+      {at.split && (
+        <>
+          <div role="separator" class="menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            class="menu-item"
+            data-testid="editor-menu-split"
+            onClick={() => {
+              setAt(null);
+              void runCommand("note.split");
+            }}
+          >
+            <span class="menu-label">{t("cmd.note.split", "Split into notes…")}</span>
+          </button>
+        </>
+      )}
       {at.bracket !== null && (
         <>
           <div role="separator" class="menu-sep" />

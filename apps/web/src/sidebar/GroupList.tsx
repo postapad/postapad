@@ -98,6 +98,7 @@ function useGroupData(revision: number, ready: boolean): Data {
               title: n.title ?? t("sidebar.untitled", "Untitled"),
               created: toTime(n.metadata.created, n.modifiedAt),
               modified: n.modifiedAt,
+              ...(n.metadata.overview === true ? { overview: true } : {}),
             });
             notes.set(n.group, list);
           }
@@ -370,9 +371,12 @@ export function Tree({
     e.preventDefault();
     e.stopPropagation();
     const group = g.parent;
-    const shown = sortGroupNotes(data.notes.get(group) ?? [], prefs.sort, prefs.order[group]).map(
-      (n) => n.id,
-    );
+    const shown = sortGroupNotes(
+      data.notes.get(group) ?? [],
+      prefs.sort,
+      prefs.order[group],
+      prefs.overviewFirst === true,
+    ).map((n) => n.id);
     const ids = reorderIds(shown, id, g.id!);
     const inGroup = shown.some((x) => x.toUpperCase() === id.toUpperCase());
     void run(async () => {
@@ -807,6 +811,16 @@ export function Tree({
                   if ((e.target as HTMLElement).closest(".group-more")) return;
                   focusRow(g.path);
                   if (pickOnClick) ops.setFilter(g.path);
+                  // The name of a group with an overview page opens it; the twisty and the rest of the row
+                  // still fold and unfold the group.
+                  if (
+                    ops.openOverview &&
+                    ops.hasOverview?.(g.path) === true &&
+                    (e.target as HTMLElement).closest(".group-label, .group-overview")
+                  ) {
+                    void run(() => ops.openOverview!(g.path));
+                    return;
+                  }
                   if (g.hasChildren) setOpen(g.path, !g.expanded);
                 }}
                 onDblClick={(e) => {
@@ -839,6 +853,15 @@ export function Tree({
                   </span>
                   <span class="group-name" data-testid="group-name">
                     <span class="group-label">{g.name}</span>
+                    {ops.hasOverview?.(g.path) === true && (
+                      <span
+                        class="group-overview"
+                        data-testid="group-overview-icon"
+                        title={t("group.overview.open", "Open overview page")}
+                      >
+                        <Icon name="overview" size="sm" />
+                      </span>
+                    )}
                     {g.pin !== undefined && (
                       <span
                         class="group-pin"

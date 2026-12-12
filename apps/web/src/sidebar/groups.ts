@@ -94,6 +94,8 @@ export interface TreeNote {
   /** Epoch ms; absent in an older snapshot (the time sorts then keep the title order). */
   created?: number;
   modified?: number;
+  /** The note is its group's overview page. */
+  overview?: boolean;
 }
 
 /** What orders and folds the tree: set by the user in the settings (the note files are untouched). */
@@ -105,6 +107,8 @@ export interface TreePrefs {
   low: ReadonlySet<string>;
   /** The user's own order per group (upper-case ids), used by the `manual` sort. */
   order: Readonly<Record<string, string[]>>;
+  /** List a group's overview page before its other notes. */
+  overviewFirst?: boolean;
 }
 
 export const NO_PREFS: TreePrefs = { sort: "title-asc", pins: {}, low: new Set(), order: {} };
@@ -113,7 +117,7 @@ const byTitle = (a: TreeNote, b: TreeNote): number =>
   a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1);
 
 /** The notes of one group in the order `sort` asks for (a new array). Manual: listed ids first, the rest by title. */
-export function sortGroupNotes(
+function sortGroupNotesBase(
   notes: readonly TreeNote[],
   sort: GroupNoteSort,
   manual: readonly string[] = [],
@@ -145,6 +149,18 @@ export function sortGroupNotes(
     default:
       return list.sort(byTitle);
   }
+}
+
+/** The notes of one group in the order `sort` asks for; with `overviewFirst` the group's overview page leads. */
+export function sortGroupNotes(
+  notes: readonly TreeNote[],
+  sort: GroupNoteSort,
+  manual: readonly string[] = [],
+  overviewFirst = false,
+): TreeNote[] {
+  const list = sortGroupNotesBase(notes, sort, manual);
+  if (!overviewFirst) return list;
+  return [...list.filter((n) => n.overview === true), ...list.filter((n) => n.overview !== true)];
 }
 
 /** Siblings with the pinned groups first (a higher priority first), the rest in their given order. */
@@ -211,7 +227,12 @@ export function treeRows(
   const emit = (path: string, parent: GroupPath, posinset: number, setsize: number) => {
     const r = byPath.get(path)!;
     const subs = orderByPin(children.get(path) ?? [], prefs.pins);
-    const own = sortGroupNotes(notes.get(path) ?? [], prefs.sort, prefs.order[path]);
+    const own = sortGroupNotes(
+      notes.get(path) ?? [],
+      prefs.sort,
+      prefs.order[path],
+      prefs.overviewFirst === true,
+    );
     const hasChildren = subs.length + own.length > 0;
     const isOpen = hasChildren && expanded.has(path);
     const pin = prefs.pins[path];

@@ -519,6 +519,7 @@ export async function createNote(body = "", opts: CreateNoteOptions = {}): Promi
       ...(opts.overview ? { overview: true } : {}),
       ...(opts.aiChat !== undefined ? { "ai-chat": opts.aiChat as Ulid } : {}),
       ...(opts.labels && opts.labels.length > 0 ? { labels: opts.labels } : {}),
+      ...(opts.topics && opts.topics.length > 0 ? { topics: opts.topics } : {}),
     },
     body,
   );
@@ -536,6 +537,8 @@ export interface CreateNoteOptions {
   aiChat?: string;
   /** Note-local labels the note starts with (the `labels` key). */
   labels?: readonly string[];
+  /** Topics the note starts with (the `topics` key). */
+  topics?: readonly string[];
   /** The group the note starts in. */
   group?: GroupPath;
   /** Mark the note as its group's overview page (the `overview` key). */
