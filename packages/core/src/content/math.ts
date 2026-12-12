@@ -70,22 +70,18 @@ export function inLinkContext(s: string, i: number): boolean {
 
 /**
  * The closing line of a `$$` block whose opening line ends at `openEnd` (the offset of its line break, or the text
- * end): the offset just after the closing `$$`, or -1 when there is none before a blank line. `strip` removes a
- * line's container prefix (quote markers, indentation); the default drops leading blanks and `>`.
+ * end): the offset just after the closing `$$` line (at most 3 spaces of indent, like the opening one), or -1 when
+ * there is none before a blank line. The block form is a top-level one: no quote or list prefix is understood.
  */
-export function findMathBlockEnd(
-  s: string,
-  openEnd: number,
-  strip: (line: string) => string = (l) => l.replace(/^[\s>]*/, ""),
-): number {
+export function findMathBlockEnd(s: string, openEnd: number): number {
   let pos = openEnd;
   while (pos < s.length) {
     const lineFrom = pos + 1;
     let lineTo = s.indexOf("\n", lineFrom);
     if (lineTo < 0) lineTo = s.length;
-    const text = strip(s.slice(lineFrom, lineTo));
+    const text = s.slice(lineFrom, lineTo);
     if (text.trim() === "") return -1;
-    if (/^\$\$[ \t]*$/.test(text)) return lineTo;
+    if (MATH_FENCE_LINE.test(text)) return lineTo;
     pos = lineTo;
     if (lineTo >= s.length) break;
   }

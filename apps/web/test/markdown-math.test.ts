@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markdownParser } from "../src/editor/markdown";
+import { markdownParser, markdownParserNoMath } from "../src/editor/markdown";
 
 interface Found {
   name: string;
@@ -39,5 +39,22 @@ describe("math syntax", () => {
     ]);
     expect(nodes("$$\na\n=\nb\n$$", "BlockMath")).toHaveLength(1);
     expect(nodes("$$\nx\n\ny", "BlockMath")).toEqual([]);
+  });
+  it("reads the block form at the top level only", () => {
+    expect(nodes("> $$\n> x\n> $$", "BlockMath")).toEqual([]);
+    expect(nodes("- a\n  $$\n  x\n  $$", "BlockMath")).toEqual([]);
+    expect(nodes("   $$\nx\n   $$", "BlockMath")).toHaveLength(1);
+    expect(nodes("$$\nx\n    $$", "BlockMath")).toEqual([]);
+  });
+  it("finds the closing line of a long block without reading the whole note", () => {
+    const body = `$$\n${"x\n".repeat(3000)}$$\n\n${"y\n\n".repeat(5000)}`;
+    expect(nodes(body, "BlockMath")).toHaveLength(1);
+    expect(nodes(`$$\n${"y\n\n".repeat(5000)}`, "BlockMath")).toEqual([]);
+  });
+  it("has no math nodes in the no-math parser", () => {
+    const names: string[] = [];
+    markdownParserNoMath.parse("$a *b* c$").iterate({ enter: (n) => void names.push(n.name) });
+    expect(names).toContain("Emphasis");
+    expect(names).not.toContain("InlineMath");
   });
 });

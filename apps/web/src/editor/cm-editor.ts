@@ -25,6 +25,8 @@ import { sessionUndoExtension, undoView } from "./collab/undo";
 import { isLinkUrl, linkEdit, type FormatEdit } from "./formatting";
 import {
   baseExtensions,
+  markdownLanguage,
+  markdownLanguageNoMath,
   focusEffect,
   labelDefsOf,
   pointerFocusGate,
@@ -186,6 +188,7 @@ export class CmEditor implements EditorAdapter {
   /** Formatted mode: width per list level in em, or null for the whitespace as typed. */
   private listIndent: number | null = null;
   private math = true;
+  private readonly langComp = new Compartment();
   private destroyed = false;
   private suggestionHost: SuggestionHost | null = null;
   private readonly changeCbs = new Set<(v: string) => void>();
@@ -387,7 +390,11 @@ export class CmEditor implements EditorAdapter {
       doc,
       extensions: [
         extension, // exact line endings (doc-text.ts)
-        baseExtensions(this.historyComp.of(history()), this.pointerFocus.held),
+        baseExtensions(
+          this.historyComp.of(history()),
+          this.pointerFocus.held,
+          this.langComp.of(this.math ? markdownLanguage : markdownLanguageNoMath),
+        ),
         this.pointerFocus.extension,
         highlightSpecialChars(), // control characters inside a line stay visible as markers
         highlightActiveLine(),
@@ -473,8 +480,12 @@ export class CmEditor implements EditorAdapter {
   setMath(on: boolean): void {
     if (this.destroyed || on === this.math) return;
     this.math = on;
+    // The parser follows the setting: with math off, `$a *b* c$` is ordinary Markdown again.
     this.view.dispatch({
-      effects: setPreviewOptionsEffect.of({ listIndent: this.listIndent !== null, math: on }),
+      effects: [
+        this.langComp.reconfigure(on ? markdownLanguage : markdownLanguageNoMath),
+        setPreviewOptionsEffect.of({ listIndent: this.listIndent !== null, math: on }),
+      ],
     });
   }
 

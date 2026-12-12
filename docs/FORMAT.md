@@ -628,10 +628,10 @@ Version 1 gives no special meaning to any other syntax. In particular, other tas
 
 ### 6.10 Math (display convention)
 
-Postapad draws `$...$` and `$$...$$` as math. This is a display convention only: the stored text is the formula as written, nothing in the file marks it, and other readers show the dollar signs. A setting turns the drawing off.
+Postapad draws `$...$` and `$$...$$` as math. This is a display convention only: the stored text is the formula as written, nothing in the file marks it, and other readers show the dollar signs. A setting turns the drawing off; the text between dollar signs is then read as ordinary Markdown (emphasis, links).
 
-- Inline `$x$`: the opening `$` is not followed by whitespace; the closing `$` is not preceded by whitespace and not followed by an ASCII digit; the content is not empty and holds no blank line or backtick. So `$5 and $6` and `$5/$6` are text, `$x$이다` is math. `\$` is a literal dollar sign, inside and outside a formula. `$$` is not an inline opener.
-- Display: `$$x$$` inside a paragraph, or a block of two lines that hold only `$$` (at most 3 spaces of indent) with the formula between them and no blank line. A `$$` line that is never closed is text.
+- Inline `$x$` and `$$x$$`: the content is not empty or only blanks, holds no blank line or backtick, and is at most 4000 characters. For `$x$` the opening `$` is not followed by whitespace, and the closing `$` is not preceded by whitespace and not followed by an ASCII digit; `$$x$$` has no spacing rule (it is drawn display-style). So `$5 and $6` and `$5/$6` are text, `$x$이다` is math. `\$` is a literal dollar sign, inside and outside a formula. `$$` is not an inline opener.
+- Block: two lines that hold only `$$` (at most 3 spaces of indent each), at the top level of the note, with the formula between them and no blank line. Inside a quote or a list item there is no block form: `$$ ... $$` there is the inline form above, so it must not hold a blank line either. A `$$` line that is never closed is text.
 - Never math: code spans and code blocks, HTML, link destinations, autolinks, bare addresses, note links and embeds, and the frontmatter.
 - The label, link and date rules of the other sections still read the text as it is, so a `[label]` written inside a formula counts as a label.
 - A formula the renderer cannot read is shown as its source. Links and raw HTML in a formula (`\href`, `\url`, `\html...`) are not followed.

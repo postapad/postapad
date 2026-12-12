@@ -140,3 +140,30 @@ test("the setting turns math drawing off", async ({ page }) => {
   await expect(host.locator(".katex")).toHaveCount(0);
   await expect(host.locator(".cm-content")).toContainText("$a+b$");
 });
+
+test("Rich text view: an arrow key beside a formula shows its source", async ({ page }) => {
+  const id = await start(page, "Say $a+b$ now\n");
+  await page.getByTestId("mode-full").click();
+  const host = page.locator(".editor-host");
+  await expect(host.locator(".katex")).toHaveCount(1);
+  await host.locator(".cm-content").click();
+  await page.keyboard.press("Control+Home");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight"); // "Say " -> in front of the formula
+  await page.keyboard.press("ArrowRight");
+  await expect(host.locator(".katex")).toHaveCount(0);
+  await expect(host.locator(".cm-content")).toContainText("$a+b$");
+  await page.keyboard.press("End");
+  await expect(host.locator(".katex")).toHaveCount(1);
+  await page.keyboard.press("ArrowLeft");
+  expect(await textOf(page, id)).toContain("Say $a+b$ now\n");
+});
+
+test("with math off, $...$ is ordinary Markdown", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("postapad:settings", JSON.stringify({ mathRendering: false }));
+  });
+  await start(page, "Say $a *b* c$ now\n");
+  const host = page.locator(".editor-host");
+  await expect(host.locator(".cm-md-em")).toHaveCount(1);
+  await expect(host.locator(".katex")).toHaveCount(0);
+});

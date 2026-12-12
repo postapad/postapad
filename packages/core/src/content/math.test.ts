@@ -52,5 +52,9 @@ describe("helpers", () => {
   it("finds a block end", () => {
     expect(findMathBlockEnd("$$\nx\n$$", 2)).toBe(7);
     expect(findMathBlockEnd("$$\nx\n", 2)).toBe(-1);
+    expect(findMathBlockEnd("$$\nx\n    $$", 2)).toBe(-1);
+    expect(findMathBlockEnd("$$\nx\n> $$", 2)).toBe(-1);
+    expect(matchInlineMath("$$a`b$$", 0)).toBeNull();
+    expect(matchInlineMath("$$ $$", 0)).toBeNull();
   });
 });
