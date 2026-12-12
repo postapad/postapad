@@ -12,7 +12,7 @@
 // This module stays small and loads nothing of the CRDT stack; local-share-runtime.ts is loaded only once a second
 // window shows the note.
 import { getSettings, subscribeSettings } from "../settings/store";
-import { getBindingStatus, subscribeBinding } from "../editor/binding";
+import { getBindingStatus, isLiveNote, subscribeBinding } from "../editor/binding";
 import { saveNow } from "../editor/save-now";
 import { editLocks } from "../windows/edit-lock-page";
 import { NOTE_LOCK_PREFIX, isNoteWindowSearch } from "../windows/route";
@@ -52,6 +52,8 @@ interface Current {
   /** The window whose hub the guest joined. */
   hostWindow: string | null;
   epoch: number;
+  /** The guest joined a host at least once (only such a guest takes over hosting when it gets the lock). */
+  joined: boolean;
   ended: boolean;
   /** Messages handled one after another (each may wait for the runtime). */
   queue: Promise<void>;
@@ -165,7 +167,7 @@ function ensureHost(c: Current): Promise<LocalHostHandle> {
 }
 
 function ensureGuest(c: Current): Promise<LocalGuestHandle> {
-  c.guest ??= runtime().then((rt) => rt.startGuest(c.noteId, () => undefined));
+  c.guest ??= runtime().then((rt) => rt.startGuest(c.noteId, () => askFlush(c)));
   return c.guest;
 }
 
@@ -195,6 +197,9 @@ function onMessage(c: Current, m: LocalMessage): void {
         if (!holds(c.noteId) && !c.host) {
           return;
         }
+        // The note is shared live with other devices from this window: its hub is the only one; local windows stay
+        // read-only (take over as with the option off).
+        if (!c.host && !c.guest && isLiveNote(c.noteId)) return;
         const h = await ensureHost(c);
         h.addGuest(m.from, c.link.linkTo(m.from));
         c.link.post({ t: "host", epoch: h.epoch });
@@ -209,6 +214,8 @@ function onMessage(c: Current, m: LocalMessage): void {
           return;
         }
         if (c.hostWindow === m.from && m.epoch === c.epoch) return; // joined already
+        c.joined = true;
+        if (c.hostWindow !== m.from) failFlushes();
         c.hostWindow = m.from;
         c.epoch = m.epoch;
         g.join(c.link.linkTo(m.from));
@@ -237,6 +244,7 @@ function onMessage(c: Current, m: LocalMessage): void {
           if (h.guests() === 0) await stopHosting(c);
         } else if (c.guest && m.from === c.hostWindow) {
           c.hostWindow = null;
+          failFlushes();
           (await c.guest).leave(); // the next holder of the lock (maybe this window) hosts
         }
         return;
@@ -261,6 +269,11 @@ async function stopHosting(c: Current): Promise<void> {
 
 let flushSeq = 0;
 const flushWaits = new Map<number, (ok: boolean) => void>();
+/** The host went away (or a new one took over): questions it will never answer are answered "not stored". */
+function failFlushes(): void {
+  for (const done of flushWaits.values()) done(false);
+  flushWaits.clear();
+}
 
 /** A guest asks its host to confirm that everything it sent is stored (in the order it was sent). */
 function askFlush(c: Current): Promise<boolean> {
@@ -283,6 +296,7 @@ function start(noteId: string): void {
     guest: null,
     hostWindow: null,
     epoch: 0,
+    joined: false,
     ended: false,
     queue: Promise.resolve(),
   };
@@ -321,19 +335,23 @@ async function stop(c: Current, urgent = false): Promise<void> {
   others = [];
   notify();
   c.dropView();
-  if (!urgent && c.guest && c.hostWindow) {
+  if (!urgent && c.guest) {
+    // A guest leaves before saying bye: what it typed is confirmed stored by the host first (else it stays mirrored).
     await c.queue;
-    await askFlush(c);
+    const g = await c.guest.catch(() => null);
+    c.guest = null;
+    await g?.close();
   }
   c.link.post({ t: "bye" });
   c.link.post({ t: "views" });
   if (urgent) {
+    failFlushes();
     c.link.close();
     return;
   }
   await c.queue;
-  if (c.guest) await (await c.guest.catch(() => null))?.close();
   await stopHosting(c).catch(() => undefined);
+  failFlushes();
   c.link.close();
 }
 
@@ -343,7 +361,16 @@ function onLock(): void {
   if (!c || c.ended) return;
   const state = editLocks().state(c.noteId);
   if (state === "held" && !c.host) {
-    if (c.guest) {
+    if (c.guest && !c.joined) {
+      // Never joined a host (the holder did not share, e.g. a live share ran there) and took the note over: it edits
+      // on its own, as with the option off.
+      enqueue(c, async () => {
+        const g = await c.guest?.catch(() => null);
+        c.guest = null;
+        await g?.close();
+        c.link.post({ t: "holder" });
+      });
+    } else if (c.guest) {
       // A guest got the lock (its host went away): it hosts now, and stops at once when nobody else is left.
       enqueue(c, async () => {
         await ensureHost(c);
@@ -387,6 +414,14 @@ async function closeThisWindow(): Promise<void> {
   }
   closeNote();
   openView("dashboard", { expanded: true });
+}
+
+/** This window hosts the note for other windows or is a guest of another window's (no live share may start). */
+export function isSharedBetweenWindows(noteId: string | null): boolean {
+  const c = current;
+  return (
+    noteId !== null && c?.noteId === noteId.toUpperCase() && (c.host !== null || c.guest !== null)
+  );
 }
 
 /** Asks window `id` to come to the front. */

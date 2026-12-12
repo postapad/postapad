@@ -2676,5 +2676,6 @@
   "windows.shared.list": "이 노트가 열린 다른 창",
   "windows.shared.many": "다른 창 {n}개에서도 열려 있음",
   "windows.shared.one": "다른 창 1개에서도 열려 있음",
-  "windows.shared.show": "보기"
+  "windows.shared.show": "보기",
+  "collab.live.sharedWindows": "이 노트가 이 기기의 다른 창에도 열려 있습니다. 실시간으로 공유하려면 다른 창을 닫으세요."
 }

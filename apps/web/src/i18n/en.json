@@ -812,6 +812,7 @@
   "collab.live.offline": "Offline. Your changes are kept and sent when you're back.",
   "collab.live.pairFirst": "Pair a device first to share a note live.",
   "collab.live.saveCopy": "Save a copy",
+  "collab.live.sharedWindows": "This note is open in other windows of this device. Close them to share it live.",
   "collab.live.startFailed": "Live sharing could not start.",
   "collab.live.waiting": "Waiting for the shared note…",
   "collab.participantTyping": "{name} is typing",

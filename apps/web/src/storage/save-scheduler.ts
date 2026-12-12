@@ -106,6 +106,10 @@ function encode(
   return JSON.stringify(entry);
 }
 
+/** A mirror entry as this module writes it (for other writers of a page's own entries, collab/guest-mirror.ts). */
+export const encodePending = (text: string, at: number, base: string | null | undefined): string =>
+  encode(text, at, base);
+
 function decode(id: string, raw: string | null, writer?: string): PendingEntry | null {
   if (raw === null) return null;
   try {

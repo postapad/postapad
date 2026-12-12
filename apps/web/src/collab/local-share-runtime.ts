@@ -7,6 +7,7 @@
 import { CONFLICT_COPY_TITLE_PREFIX, StorageError, copyTitle, ulid } from "@postapad/core";
 import {
   IndexedDbYDocStore,
+  ORIGIN,
   openNoteHub,
   splitPrefix,
   type IdbFactoryLike,
@@ -14,6 +15,9 @@ import {
   type YDocStore,
 } from "@postapad/sync";
 import type * as Y from "yjs";
+import { WRITER_ID } from "../storage/writer-liveness";
+import { pendingKey, type PendingStorage } from "../storage/save-scheduler";
+import { GuestMirror } from "./guest-mirror";
 import { t } from "../i18n";
 import { getBackend, getEntry, readNote, saveText, subscribeNotes } from "../notes/store";
 import { createCopy } from "../notes/recovery";
@@ -36,6 +40,14 @@ import {
   type ReplicaSink,
   type ReplicaView,
 } from "./session";
+
+function pendingStorage(): PendingStorage | null {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 let ydocs: YDocStore | null = null;
 function ydocStore(): YDocStore {
@@ -285,13 +297,17 @@ export async function startHost(
   }
 }
 
-/** Shows the note as a guest of the window that hosts it; `state` follows the join. */
+/**
+ * Shows the note as a guest of the window that hosts it. What it types is mirrored until the host confirmed it is
+ * stored (`flush`, guest-mirror.ts).
+ */
 export async function startGuest(
   noteId: string,
-  onLive: (live: boolean) => void,
+  flush: () => Promise<boolean>,
 ): Promise<LocalGuestHandle> {
   const id = noteId.toUpperCase();
   setLiveNote(id, true); // the host's hub is the only writer; this window saves nothing of the note
+  const box: { mirror: GuestMirror | null } = { mirror: null };
   const replica = await GuestReplica.open({
     noteId: id,
     hub: activeProfileId(),
@@ -299,13 +315,41 @@ export async function startGuest(
     events: {
       conflict: (text) => void keepAsConflict(text),
       state: (s) => {
-        if (s === "live") setLocalGuest(id, true);
-        onLive(s === "live");
+        if (s !== "live") return;
+        setLocalGuest(id, true);
+        watchDoc();
+        box.mirror?.resume();
       },
     },
   });
+  const mirror = new GuestMirror({
+    storage: pendingStorage(),
+    key: pendingKey(id, WRITER_ID),
+    text: () => replica.text(),
+    base: () => getEntry(id)?.rev,
+    live: () => replica.isLive(),
+    flush,
+  });
+  box.mirror = mirror;
+  // Local changes of the replica (a carried-over replica is a new document: watched again on the next join).
+  let watched: Y.Doc | null = null;
+  const onUpdate = (_u: Uint8Array, origin: unknown): void => {
+    if (origin !== ORIGIN.remote) mirror.changed();
+  };
+  function watchDoc(): void {
+    const doc = replica.ydoc;
+    if (doc === watched) return;
+    watched?.off("update", onUpdate);
+    watched = doc;
+    doc.on("update", onUpdate);
+  }
+  watchDoc();
   let unfollow: (() => void) | null = followEditor(id, replica);
   let closed = false;
+  const unwatch = (): void => {
+    watched?.off("update", onUpdate);
+    watched = null;
+  };
   return {
     join(link) {
       replica.detachLink();
@@ -322,13 +366,21 @@ export async function startGuest(
       const keep = unfollow ?? undefined;
       unfollow = null;
       closed = true;
+      unwatch();
       const h = await startHost(id, epoch, replica, keep);
       setLocalGuest(id, false); // holds the lock now
+      // The replica (with whatever the old host never received) is the new hub's own: once that is in the file the
+      // mirror entry is not needed any more.
+      if (await h.settle()) mirror.stored();
+      mirror.close();
       return h;
     },
     async close() {
       if (closed) return;
       closed = true;
+      unwatch();
+      await mirror.confirm(); // an entry the host could not confirm stays for recovery
+      mirror.close();
       unfollow?.();
       unfollow = null;
       await replica.close();
