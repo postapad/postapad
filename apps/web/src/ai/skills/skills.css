@@ -38,6 +38,17 @@
 .skills-list button {
   text-align: start;
 }
+/* Bottom bar: "New skill" and "Deleted skills", one half of the dialog width each. */
+.skills-bottom {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.skills-bottom > button {
+  width: 100%;
+}
 .skills-list button[aria-current="true"] {
   font-weight: 600;
 }
