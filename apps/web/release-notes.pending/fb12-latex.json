@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "Formulas now show up as math. Write $E=mc^2$ in a line, or put a formula between two $$ lines, and it is drawn as a proper formula in the editor, in print and in embedded notes. Prices like $5 and $6 stay plain text. Click a formula to edit it. The note text is not changed, and you can turn this off in Settings.",
-  "ko": "수식이 이제 수식으로 보여요. 문장 안에 $E=mc^2$ 처럼 쓰거나 $$ 줄 두 개 사이에 수식을 넣으면, 편집기와 인쇄, 포함된 노트에서 제대로 된 수식으로 그려져요. $5 와 $6 같은 가격은 그대로 글자로 남아요. 수식을 클릭하면 고쳐 쓸 수 있고, 노트 본문은 바뀌지 않으며, 설정에서 끌 수도 있어요."
-}

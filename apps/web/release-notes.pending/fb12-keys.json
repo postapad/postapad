@@ -1,5 +1,0 @@
-{
-  "kind": "fix",
-  "en": "With \"Edit one note in several windows at once\" turned on, what you typed while another window was opening the same note could disappear. Every keystroke now stays.",
-  "ko": "\"한 노트를 여러 창에서 동시에 편집\"을 켜 두었을 때, 다른 창이 같은 노트를 여는 동안 입력한 글자가 사라질 수 있었어요. 이제 입력한 글자가 모두 그대로 남아요."
-}

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.123.0",
+    "date": "2026-12-12",
+    "en": "Formulas now show up as math: write $E=mc^2$ in a line, or put a formula between two $$ lines, and it is drawn as a proper formula in the editor, in print and in embedded notes. Prices like $5 stay plain text, and you can turn this off in Settings.\n\nThe groups window can pick several notes (Ctrl/Shift click) and move them together, and it has the flat list, a Low attention switch and overview pages. In the sidebar lists you can pick notes from the keyboard: Shift+Up/Down extends, Ctrl+Space toggles, Esc clears.\n\nSplitting a note can put the new notes in a subgroup, copy the topics, and offer to point links at the new notes. Group overviews got an icon, an option to list them first, and sorting for their notes.\n\nWith one note edited in several windows, what you typed while another window was opening it no longer disappears.\n\nThe update dialog now says when GitHub is limiting update checks instead of blaming your connection.",
+    "ko": "수식이 이제 수학 기호로 보여요. 줄 안에 $E=mc^2$ 를 쓰거나 $$ 두 줄 사이에 수식을 넣으면 편집기, 인쇄, 포함된 노트에서 수식으로 그려져요. $5 같은 금액은 그대로 글자로 남고, 설정에서 끌 수 있어요.\n\n그룹 창에서 노트를 여러 개(Ctrl/Shift+클릭) 골라 함께 옮길 수 있고, 평면 목록, 낮은 주의 스위치, 개요 페이지도 쓸 수 있어요. 사이드바 목록에서는 키보드로 노트를 고를 수 있어요. Shift+위/아래로 넓히고, Ctrl+Space로 토글하고, Esc로 해제해요.\n\n노트를 나눌 때 새 노트를 하위 그룹에 넣고 주제를 복사할 수 있고, 링크를 새 노트로 바꿀지 물어봐요. 그룹 개요에는 아이콘, 맨 위에 표시하는 옵션, 노트 정렬이 생겼어요.\n\n한 노트를 여러 창에서 편집할 때, 다른 창이 그 노트를 여는 동안 입력한 내용이 사라지던 문제를 고쳤어요.\n\n업데이트 창이 GitHub가 업데이트 확인을 제한할 때 연결 탓으로 돌리지 않고 그 사실을 알려줘요."
+  },
+  {
     "version": "0.122.1",
     "date": "2026-12-12",
     "en": "Clicking a note in the sidebar opens it right away again, so you can start typing at once. Double-clicking a note still opens it in its own window, and the note you had open stays open.",

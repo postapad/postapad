@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.7.3",
+    "date": "2026-12-12",
+    "en": "When GitHub limits update checks, the desktop app now still finds new versions, and says so plainly if it cannot.",
+    "ko": "GitHub가 업데이트 확인을 제한해도 데스크톱 앱이 새 버전을 찾고, 찾지 못하면 그 사실을 분명히 알려줘요."
+  },
+  {
     "version": "0.7.2",
     "date": "2026-12-08",
     "en": "When you share your vault through Remote access, the desktop app checks edits from other devices more strictly and refuses more kinds of malformed data before applying anything.",

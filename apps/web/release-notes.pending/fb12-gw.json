@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "The groups window now picks several notes (Ctrl/Shift click) and moves them together from the note menu or by dragging, and has the flat list, a \"Low attention\" switch in the note menu and \"Create/Open overview page\" in the group menu. In the sidebar lists you can also pick notes from the keyboard: Shift+Up/Down extends, Ctrl+Space toggles, Esc clears.",
-  "ko": "그룹 창에서도 Ctrl/Shift 클릭으로 노트를 여러 개 골라 노트 메뉴나 끌어서 한꺼번에 옮길 수 있고, 평면 목록, 노트 메뉴의 '낮은 관심' 전환, 그룹 메뉴의 '개요 페이지 만들기/열기'를 쓸 수 있습니다. 사이드바 목록에서는 키보드만으로도 노트를 고를 수 있습니다: Shift+위/아래로 넓히고, Ctrl+Space로 하나씩 고르고, Esc로 해제합니다."
-}
