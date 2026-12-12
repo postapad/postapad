@@ -133,7 +133,7 @@ describe("pruning in the store", () => {
     trackNewNote(id);
     return { id, rev: getEntry(id)?.rev ?? "" };
   }
-  const prune = (n: { id: string; rev: string }) => pruneNote(n.id, n.rev, liveFacts(backend));
+  const prune = (n: { id: string; rev: string }) => pruneNote(n.id, n.rev, liveFacts(backend), () => false);
 
   it("deletes a new note nobody touched, for good", async () => {
     const n = await newNote();
@@ -200,6 +200,29 @@ describe("pruning in the store", () => {
     const cur = await backend.read(n.id);
     await saveText(n.id, cur.text.replace("---\n", `---\ntitle: Plan\n`), cur.rev);
     expect(await prune(n)).toBe("keep");
+  });
+
+  it("keeps a note the user came back to while it was being judged", async () => {
+    const n = await newNote();
+    expect(await pruneNote(n.id, n.rev, liveFacts(backend), () => true)).toBe("keep");
+    expect(await backend.read(n.id)).toBeTruthy();
+    expect((await backend.read(n.id)).trashedAt).toBeNull();
+    const w = await newNote();
+    const cur = await backend.read(w.id);
+    await saveText(w.id, cur.text + "  \n", cur.rev);
+    expect(await pruneNote(w.id, w.rev, liveFacts(backend), () => true)).toBe("keep");
+    expect((await backend.read(w.id)).trashedAt).toBeNull();
+  });
+
+  it("puts a note back when the user returns between the trash step and the delete", async () => {
+    const n = await newNote();
+    let calls = 0;
+    const out = await pruneNote(n.id, n.rev, liveFacts(backend), () => ++calls > 1);
+    expect(out).toBe("keep");
+    expect(calls).toBeGreaterThan(1);
+    const rec = await backend.read(n.id);
+    expect(rec.trashedAt).toBeNull();
+    expect(getEntry(n.id)?.trashedAt).toBeNull();
   });
 
   it("keeps a note whose rev changed under the decision (another write wins)", async () => {

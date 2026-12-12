@@ -27,13 +27,15 @@ const state = async (page: Page, id: string): Promise<"gone" | "live" | "trash">
 
 async function start(page: Page, settings: Record<string, unknown> = {}): Promise<void> {
   await stampsOff(page);
-  await page.addInitScript((s) => {
-    (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
-    if (Object.keys(s).length === 0) return;
-    const key = "postapad:settings";
-    const cur = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
-    localStorage.setItem(key, JSON.stringify({ ...cur, ...s }));
-  }, settings);
+  await page.addInitScript(
+    (s) => {
+      (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
+      const key = "postapad:settings";
+      const cur = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
+      localStorage.setItem(key, JSON.stringify({ ...cur, ...s }));
+    },
+    { discardUntouchedNewNotes: true, ...settings },
+  );
   await page.goto("/");
   await page.waitForFunction(
     () =>
