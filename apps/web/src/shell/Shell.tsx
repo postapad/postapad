@@ -30,6 +30,7 @@ import { UpdateDialog } from "../update";
 import { NotePicker } from "../editor/links/NotePicker";
 import { PrintDialog } from "../print/PrintDialog";
 import { LinkTextsDialog } from "../notes/link-texts-ui";
+import { SplitNoteDialog } from "../notes/split-ui";
 import { AiDialog, AiPanel } from "../ai/panel";
 import { AiParamsDialog } from "../ai/params/ParamsDialog";
 import { ReopenBar } from "../windows/ReopenBar";
@@ -215,6 +216,7 @@ export function Shell() {
       <NotePicker />
       <PrintDialog />
       <LinkTextsDialog />
+      <SplitNoteDialog />
       <AiDialog />
       <AiParamsDialog />
       <DatePicker />

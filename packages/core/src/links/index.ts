@@ -23,6 +23,7 @@ export {
   flattenBody,
   flattenNote,
   noteSection,
+  noteSectionRange,
   type EmbedSkipReason,
   type FlattenNote,
   type FlattenResult,

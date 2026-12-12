@@ -4,14 +4,30 @@
 // markers). The note text is never changed by drawing.
 // IME rule (as in the other fields): while a composition is active the decorations are only mapped, never rebuilt;
 // compositionend refreshes. Rebuilds also skip when nothing the field draws changed.
-import { Prec, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import {
+  Facet,
+  Prec,
+  StateField,
+  type EditorState,
+  type Extension,
+  type Range,
+} from "@codemirror/state";
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
 import { focusEffect, focusField, refreshEffect, type PreviewCtx } from "../cm-extensions";
 import { viewText } from "../doc-text";
+import { getNoteEmbedDisplay } from "./display";
 import { getNoteEmbedHost } from "./host";
 import { noteEmbedBlocks } from "./note-embed-model";
 import "./note-embed.css";
+import { NoteEmbedChipWidget } from "./note-embed-chip";
 import { NoteEmbedWidget } from "./note-embed-widget";
+import { NoteEmbedEditWidget } from "./note-embed-edit-widget";
+import { getNoteEmbedEdit } from "./inline-edit";
+
+/** Set in an inner editor ("edit inline"): its own note embeds stay read-only boxes (one level of editing only). */
+export const nestedNoteEditor = Facet.define<boolean, boolean>({
+  combine: (values) => values.some(Boolean),
+});
 
 interface Value {
   deco: DecorationSet;
@@ -27,15 +43,26 @@ function build(state: EditorState): Value {
   const focused = state.field(focusField, false) === true;
   const rootId = host.rootId();
   const out: Range<Decoration>[] = [];
-  let key = `${rootId ?? ""}|${state.readOnly ? 1 : 0}`;
+  const display = getNoteEmbedDisplay();
+  // "Edit inline": boxes become editors of the embedded note, one level deep (an inner editor draws read-only boxes).
+  const edit = display === "inline" && getNoteEmbedEdit() && !state.facet(nestedNoteEditor);
+  let key = `${rootId ?? ""}|${state.readOnly ? 1 : 0}|${display}|${edit ? 1 : 0}`;
   for (const b of blocks) {
     const touched =
       focused && state.selection.ranges.some((r) => r.from <= b.lineTo && r.to >= b.lineFrom);
     key += `|${b.lineFrom}:${b.lineTo}:${touched ? 1 : 0}:${b.source}`;
     if (touched) continue;
+    // How a block embed is drawn: a one-line link ("show as links"), an editor of the embedded note ("edit inline"),
+    // or the read-only box (view settings `noteEmbedDisplay`, `noteEmbedEdit`).
+    const widget =
+      display === "link"
+        ? new NoteEmbedChipWidget(b.id, b.anchor, b.source, b.text, rootId)
+        : edit
+          ? new NoteEmbedEditWidget(b.id, b.anchor, b.source, b.text, rootId)
+          : new NoteEmbedWidget(b.id, b.anchor, b.source, b.text, rootId);
     out.push(
       Decoration.replace({
-        widget: new NoteEmbedWidget(b.id, b.anchor, b.source, b.text, rootId),
+        widget,
         block: true,
       }).range(b.lineFrom, b.lineTo),
     );

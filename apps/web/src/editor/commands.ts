@@ -27,6 +27,22 @@ export function subscribeActiveEditor(fn: () => void): () => void {
 }
 export const getActiveEditor = (): EditorAdapter | null => active;
 
+/** Inner editors of note embeds edited inline (note-embed/inline-editor.ts) in this window. */
+const inner = new Set<EditorAdapter>();
+/** Register an inner editor; returns the function that removes it. */
+export function addInnerEditor(ed: EditorAdapter): () => void {
+  inner.add(ed);
+  return () => void inner.delete(ed);
+}
+/**
+ * The editor that format commands, the toolbar and undo act on: an inner editor that has the focus (toolbar buttons
+ * keep the focus where it is), else the pane's editor.
+ */
+export function getFormatTarget(): EditorAdapter | null {
+  for (const ed of inner) if (ed.hasFocus()) return ed;
+  return active;
+}
+
 export const FORMAT_MENU = "format";
 
 /** Command id for a format kind. */
@@ -50,7 +66,10 @@ export const formatTitle = (kind: FormatKind): string => TITLES[kind]();
 
 const editable = () => !!active;
 /** Format commands apply to Markdown notes only (a code note has none). */
-const formattable = () => !!active && !active.isCodeMode();
+const formattable = () => {
+  const ed = getFormatTarget();
+  return !!ed && !ed.isCodeMode();
+};
 
 /** Switch the editor mode (persisted). Any IME composition is committed first. */
 export async function setEditorMode(mode: EditorMode): Promise<void> {
@@ -69,7 +88,10 @@ export function registerEditorCommands(): void {
       title: TITLES[kind],
       ...(shortcut ? { shortcut, displayOnly: true } : {}),
       enabled: formattable,
-      run: () => (active ? runFormat(active, kind) : undefined),
+      run: () => {
+        const ed = getFormatTarget();
+        return ed ? runFormat(ed, kind) : undefined;
+      },
     });
   }
   registerMenuItems(FORMAT_MENU, [
@@ -113,7 +135,7 @@ export function registerEditorCommands(): void {
     noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     enabled: editable,
-    run: () => active?.undo(),
+    run: () => getFormatTarget()?.undo(),
   });
   registerCommand({
     id: "edit.redo",
@@ -122,6 +144,6 @@ export function registerEditorCommands(): void {
     noForward: true, // a plugin frame may not trigger this shortcut
     displayOnly: true,
     enabled: editable,
-    run: () => active?.redo(),
+    run: () => getFormatTarget()?.redo(),
   });
 }

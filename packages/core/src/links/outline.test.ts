@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createNoteText } from "../format/edit";
-import { noteSection } from "./flatten";
+import { noteSection, noteSectionRange } from "./flatten";
 import { noteOutline } from "./outline";
 
 const fm = createNoteText({
@@ -54,5 +54,25 @@ describe("noteOutline", () => {
   it("returns nothing for a note without headings", () => {
     expect(noteOutline("")).toEqual([]);
     expect(noteOutline("just text\n")).toEqual([]);
+  });
+});
+
+describe("noteSectionRange", () => {
+  const body = "intro\n\n## One\nfirst\n\n### Sub\nx\n\n## Two\nsecond\n";
+  it("runs from the heading line to the next heading of the same or a higher level", () => {
+    const r = noteSectionRange(body, "One")!;
+    expect(body.slice(r.from, r.to)).toBe("## One\nfirst\n\n### Sub\nx\n\n");
+    expect(body.slice(r.from, r.to)).toBe(noteSection(body, "One"));
+  });
+  it("reaches the end for the last section and is null for an unknown heading", () => {
+    const r = noteSectionRange(body, "two")!;
+    expect(r.to).toBe(body.length);
+    expect(noteSectionRange(body, "Three")).toBeNull();
+  });
+  it("ignores headings inside fenced code", () => {
+    const b = "## A\n```\n## B\n```\n## C\n";
+    expect(noteSectionRange(b, "B")).toBeNull();
+    const a = noteSectionRange(b, "A")!;
+    expect(b.slice(a.from, a.to)).toBe("## A\n```\n## B\n```\n");
   });
 });
