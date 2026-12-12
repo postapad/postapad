@@ -61,20 +61,25 @@ test("the command palette shortcut opens with > typed", async ({ page }) => {
   await expect(page.getByTestId("command-palette").locator("[data-command]").first()).toBeVisible();
 });
 
-test("Ctrl+Alt+P lists the open windows and the dashboard search opens note search", async ({
-  page,
-}) => {
+test("Ctrl+Alt+P lists the open windows", async ({ page }) => {
   await newNote(page, "Gamma note\nbody");
   const w = await detach(page, "Gamma");
+  // The popup took the focus; the keys go to the main window only once it has it back.
+  await page.bringToFront();
   await page.keyboard.press("Control+Alt+KeyP");
   const palette = page.getByTestId("command-palette");
   await expect(palette.locator("[data-window]")).toHaveCount(2);
   await expect(palette.locator("[data-window^='note:']")).toContainText("Gamma");
   await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
   await w.close();
-  await page.evaluate(() => void 0);
+});
+
+test("the dashboard search button opens note search", async ({ page }) => {
+  await newNote(page, "Gamma note\nbody");
   await page.getByTestId("open-dashboard").click();
   await page.getByTestId("dash-search").click();
+  const palette = page.getByTestId("command-palette");
   await expect(palette.locator("[data-note]").first()).toBeVisible();
   await expect(palette.getByRole("combobox")).toHaveValue("");
 });
