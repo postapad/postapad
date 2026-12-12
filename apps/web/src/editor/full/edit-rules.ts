@@ -13,12 +13,15 @@
 //        whose text is deleted loses its markers too.
 //   E-4  table cells: cellChange in table.ts.
 //   E-5  commands: formatting.ts, identical in every mode (nothing here).
-//   E-6  typedInsert: a typed character that would create or alter Markdown syntax is inserted escaped.
+//   E-6  typedInsert: a typed character that would create or alter Markdown syntax is inserted escaped; an opening
+//        code fence being typed stays pending (fence-typing.ts decides it).
+//   E-7  typedClosingFence: a closing fence typed right above the closing fence Enter inserted joins it.
 import { TreeFragment, type SyntaxNode, type Tree } from "@lezer/common";
 import { findClusterBreak } from "@codemirror/state";
 import { markdownParser } from "../markdown";
 import type { InlineFormat } from "../formatting";
 import { bodyStart } from "./full-model";
+import { fenceOpenOf } from "../fences";
 
 export interface TextChange {
   from: number;
@@ -471,13 +474,27 @@ export const SYNTAX_CHARS = "\\`*_~[!<>#-+=.)|";
  */
 const PENDING_RE = /^([ \t]*(?:>[ \t]?)*)([-+*]|#{1,6}|\d{1,9}[.)]|>)$/;
 
-/** A line-start marker typed as is because the next key may complete a shortcut ("- ", "1. ", "# ", "> "). */
+/**
+ * A line-start marker typed as is because the next key may complete a shortcut ("- ", "1. ", "# ", "> "), or
+ * (kind "fence") the run of an opening code fence typed as is, which Enter keeps and leaving the line escapes.
+ */
 export interface PendingMarker {
   /** Where a backslash goes if the marker turns out not to be a shortcut. */
   at: number;
   /** The caret position right after the marker. */
   end: number;
+  kind?: "block" | "fence";
+  /** The fence run (kind "fence"). */
+  run?: Span & { ch: string };
 }
+
+/** One backslash before every character of [from, to): a run escaped as a whole, so no part of it pairs later. */
+export const escapeRun = (from: number, to: number): TextChange[] =>
+  Array.from({ length: Math.max(0, to - from) }, (_, i) => ({
+    from: from + i,
+    to: from + i,
+    insert: "\\",
+  }));
 
 export interface TypedResult {
   changes: TextChange[];
@@ -595,16 +612,45 @@ function escapedByUser(text: string, pos: number): boolean {
  *     whose opening marker was plain text; a character right after an unescaped backslash;
  *   * the character typed right after a pending marker decides on it: a space or tab keeps the shortcut; any
  *     other character with which the marker would still be syntax (`>5` is a quote) escapes the marker.
+ *   * code fences: the backtick or tilde that makes the line (after indentation and quote markers) a run of 3
+ *     with nothing after the caret, outside a code block, goes in as typed and is pending (kind "fence"); more
+ *     run characters and an info string keep it pending; a backtick in a backtick fence's info string escapes the
+ *     whole run, then is decided as usual. Enter or leaving the line decides on the run (fence-typing.ts).
+ *   * a backtick that is escaped escapes the plain backticks right before it too, so no part of the run pairs.
  */
 export function typedInsert(
   text: string,
   from: number,
   to: number,
   ch: string,
-  pending: PendingMarker | null = null,
+  pendingIn: PendingMarker | null = null,
   tree?: Tree,
 ): TypedResult | null {
   if (ch.length !== 1 || from < bodyStart(text)) return null;
+  const fenceRun = pendingIn?.kind === "fence" ? pendingIn.run : undefined;
+  if (fenceRun && pendingIn && from === to && pendingIn.end === from) {
+    if (ch === fenceRun.ch && from === fenceRun.to)
+      return {
+        changes: [{ from, to, insert: ch }],
+        cursor: from + 1,
+        pending: { ...pendingIn, end: from + 1, run: { ...fenceRun, to: from + 1 } },
+      };
+    if (ch === "`" && fenceRun.ch === "`") {
+      // No fence after all: the run is escaped as a whole, then the backtick is decided on that text.
+      const esc = escapeRun(fenceRun.from, fenceRun.to);
+      const n = esc.length;
+      const escText =
+        text.slice(0, fenceRun.from) +
+        text.slice(fenceRun.from, fenceRun.to).replace(/./g, "\\$&") +
+        text.slice(fenceRun.to);
+      const r = typedInsert(escText, from + n, from + n, ch);
+      const rest = r
+        ? r.changes.map((c) => ({ from: c.from - n, to: c.to - n, insert: c.insert }))
+        : [{ from, to, insert: ch }];
+      return { changes: [...esc, ...rest], cursor: r ? r.cursor : from + n + 1, pending: null };
+    }
+  }
+  const pending = pendingIn?.kind === "fence" ? null : pendingIn;
   const base = text.slice(0, from) + text.slice(to);
   const lineSoFar = (s: string, p: number) => s.slice(lineStartOf(s, p), p) + ch;
   const typed: TextChange = { from, to, insert: ch };
@@ -634,6 +680,7 @@ export function typedInsert(
 
   let escape = false;
   let next: PendingMarker | null = null;
+  const runEsc: TextChange[] = [];
   if (SYNTAX_CHARS.includes(ch)) {
     const m = PENDING_RE.exec(lineSoFar(cur, pos));
     const plain = () => variant(text, tree, [...marker, typed]);
@@ -651,14 +698,81 @@ export function typedInsert(
       const escaped = variant(text, tree, [...marker, { from, to, insert: "\\" + ch }]);
       const p = plain();
       if (!escapeIsNeutral(p, escaped, pos)) {
+        const lineStart = lineStartOf(cur, pos);
+        const fence =
+          (ch === "`" || ch === "~") && cur.slice(pos, lineEndOf(cur, pos)) === ""
+            ? fenceOpenOf(lineSoFar(cur, pos))
+            : null;
+        if (fence?.info === "" && fence.len === 3) {
+          // An opening code fence: as typed, pending until Enter or leaving the line decides on it.
+          const runFrom = lineStart + fence.runAt;
+          return {
+            changes: [...marker, typed],
+            cursor: pos + 1,
+            pending: {
+              at: runFrom,
+              end: pos + 1,
+              kind: "fence",
+              run: { from: runFrom, to: pos + 1, ch },
+            },
+          };
+        }
         const before = variant(text, tree, [...marker, { from, to, insert: "" }]);
         escape = !closesPair(p, before, pos);
+        // The plain backticks right before an escaped one are escaped with it (never a code mark).
+        if (escape && ch === "`")
+          for (let q = pos - 1; q >= lineStart && cur.charAt(q) === "`"; q--) {
+            if (escapedByUser(cur, q) || before.tree.resolveInner(q, 1).name === "CodeMark") break;
+            runEsc.push({ from: q - shift, to: q - shift, insert: "\\" });
+          }
       }
     }
   }
   if (marker.length === 0 && !escape && !next) return null;
-  const changes: TextChange[] = [...marker, { from, to, insert: (escape ? "\\" : "") + ch }];
-  return { changes, cursor: pos + (escape ? 2 : 1), pending: next };
+  const changes: TextChange[] = [
+    ...marker,
+    ...runEsc.reverse(),
+    { from, to, insert: (escape ? "\\" : "") + ch },
+  ];
+  return { changes, cursor: pos + (escape ? 2 : 1) + runEsc.length, pending: next };
+}
+
+// ---- E-7: a closing fence typed right above the one Enter inserted ----------------------------------------------
+
+/**
+ * E-7. Inside a fenced code block whose closing fence Enter inserted (`closers`: the line starts of such fences),
+ * the typed backtick or tilde that makes the caret's line a fence run at least as long as that closing fence,
+ * with nothing after the caret, when the next line is that closing fence: instead of a second fence, the typed run
+ * and the line break before it are removed and the caret goes to the end of the closing fence, so the block is
+ * closed exactly once. Returns null when this does not apply.
+ */
+export function typedClosingFence(
+  text: string,
+  from: number,
+  to: number,
+  ch: string,
+  closers: readonly number[],
+): TypedResult | null {
+  if (from !== to || (ch !== "`" && ch !== "~") || from < bodyStart(text)) return null;
+  const lineStart = lineStartOf(text, from);
+  const lineEnd = lineEndOf(text, from);
+  if (lineEnd !== from || lineEnd >= text.length || lineStart === 0) return null;
+  const next = lineEnd + 1;
+  if (!closers.includes(next)) return null;
+  const closeLine = text.slice(next, lineEndOf(text, next));
+  const close = fenceOpenOf(closeLine);
+  if (close?.ch !== ch || close.info.trim() !== "") return null;
+  const typed = text.slice(lineStart, from) + ch;
+  const quote = closeLine.slice(0, close.quote.length);
+  if (!typed.startsWith(quote)) return null;
+  const run = /^ {0,3}([`~]+)$/.exec(typed.slice(quote.length))?.[1] ?? "";
+  if (run.length < close.len || !run.startsWith(ch) || run.replaceAll(ch, "") !== "") return null;
+  const removed = from - (lineStart - 1);
+  return {
+    changes: [{ from: lineStart - 1, to: from, insert: "" }],
+    cursor: lineEndOf(text, next) - removed,
+    pending: null,
+  };
 }
 
 /** `isHidden` for adjustDeletion from a list of hidden ranges. */

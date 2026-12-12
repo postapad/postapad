@@ -18,6 +18,7 @@ import {
   toggleCheckboxChanges,
   type TextChange,
 } from "@postapad/core";
+import { fenceCloseEdit } from "./fences";
 
 /** Quote markers at the start of a line (up to 3 spaces of indent, each `>` with one optional blank). */
 const QUOTE_PREFIX = /^ {0,3}(?:>[ \t]?)+/;
@@ -543,11 +544,14 @@ export function applyFormat(
  * Enter on a list item (plain Enter only): continue the list on the next line ("- " / "2. ", a task box comes
  * back unchecked) and renumber the numbered items that follow. Enter on an item with no content ends the list
  * instead: the marker is removed and no line is added. "> " / "| " quote lines continue the same way.
+ * Enter at the end of a line opening a code fence that has no closing fence closes it (fences.ts).
  * Returns null when Enter should just insert a newline (not a list line, caret inside the marker, a multi-line
  * selection, fenced code / locked line).
  */
 export function continueList(text: string, sel: Sel): FormatEdit | null {
   const { from, to } = clampSel(text, sel);
+  const fence = fenceCloseEdit(text, { from, to });
+  if (fence) return fence;
   const info = new LineInfo(text);
   const l = info.lineOf(from);
   if (info.isLocked(l) || info.lineOf(to) !== l) return null;

@@ -1,0 +1,5 @@
+{
+  "kind": "fix",
+  "en": "Code blocks now work when you type them in Rich text mode. Type ``` (with a language name if you like) and press Enter: the block opens with its closing fence already in place, and your code goes in between. Typing ``` on the last line closes the block once, instead of leaving stray backticks. If you move away without pressing Enter, the backticks stay as plain text. Enter after ``` adds the closing fence in Markdown and Formatted mode too.",
+  "ko": "문서 모드에서 코드 블록을 직접 입력할 수 있게 됐어요. ```(원하면 언어 이름도)를 입력하고 Enter를 누르면 닫는 ```까지 함께 만들어지고, 그 사이에 코드를 쓰면 돼요. 마지막 줄에서 ```를 입력하면 블록이 한 번만 깔끔하게 닫히고, 백틱이 엉뚱하게 남지 않아요. Enter를 누르지 않고 다른 곳으로 옮기면 백틱은 그냥 글자로 남아요. 마크다운과 서식 모드에서도 ``` 뒤에 Enter를 누르면 닫는 ```가 함께 들어가요."
+}

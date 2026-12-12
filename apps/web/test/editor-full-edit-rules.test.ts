@@ -378,7 +378,8 @@ describe("E-6 typed punctuation that would become syntax is escaped", () => {
     ["", 0, "1.5", "1.5"],
     ["", 0, "---", "--\\-"], // a rule is not a typed shortcut
     ["", 0, "***", "**\\*"],
-    ["", 0, "```", "``\\`"], // nor a code fence
+    ["", 0, "```", "```"], // an opening code fence stays as typed (pending, see editor-fences.test.ts)
+    ["``x```", 2, "`", "\\`\\`\\`x```"], // an escaped backtick escapes the run before it
     ["앞\n", 2, "==", "앞\n\\=="], // nor a setext underline
     ["앞\n", 2, "--", "앞\n\\--"],
     ["", 0, "[링크](https://e.com)", "[링크](https://e.com\\)"],

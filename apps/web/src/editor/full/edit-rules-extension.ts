@@ -20,7 +20,15 @@ import {
 import { EditorView, keymap } from "@codemirror/view";
 import { ensureSyntaxTree } from "@codemirror/language";
 import type { Tree } from "@lezer/common";
-import type { PreviewCtx } from "../cm-extensions";
+import { focusEffect, type PreviewCtx } from "../cm-extensions";
+import { isolateHistory } from "@codemirror/commands";
+import {
+  autoClosers,
+  fenceDecided,
+  fencePending,
+  fenceTyping,
+  type FencePending,
+} from "../fence-typing";
 import { viewText } from "../doc-text";
 import type { FullValue } from "./full-extension";
 import { clipLinkDeletions } from "../links/link-atomic";
@@ -30,6 +38,8 @@ import {
   backspaceBlockPrefix,
   caretTarget,
   deleteTarget,
+  escapeRun,
+  typedClosingFence,
   typedInsert,
   type PendingMarker,
   type Span,
@@ -212,15 +222,82 @@ export function typedSpec(
   text: string,
 ): TransactionSpec | null {
   if (state.readOnly || state.selection.ranges.length > 1) return null;
-  const pending = state.field(pendingField, false) ?? null;
-  const r = typedInsert(viewText(state), from, to, text, pending, treeOf(state));
+  const view = viewText(state);
+  const close = typedClosingFence(view, from, to, text, autoClosers(state));
+  if (close)
+    return {
+      changes: close.changes,
+      selection: EditorSelection.cursor(close.cursor),
+      annotations: isolateHistory.of("full"), // one undo step brings the typed run back
+      userEvent: "input.format.fence",
+      scrollIntoView: true,
+    };
+  const fence = fencePending(state);
+  const pending: PendingMarker | null = fence
+    ? {
+        at: fence.runFrom,
+        end: state.selection.main.head,
+        kind: "fence",
+        run: { from: fence.runFrom, to: fence.runTo, ch: fence.ch },
+      }
+    : (state.field(pendingField, false) ?? null);
+  const r = typedInsert(view, from, to, text, pending, treeOf(state));
   if (!r) return null;
   return {
     changes: r.changes,
     selection: EditorSelection.cursor(r.cursor),
-    effects: setPending.of(r.pending),
+    effects: setPending.of(r.pending?.kind === "fence" ? null : r.pending), // a fence: fence-typing.ts
     userEvent: "input.type",
     scrollIntoView: true,
+  };
+}
+
+/** The run of a pending fence in `state`, if it is still there. */
+function pendingRun(state: EditorState, p: FencePending): Span | null {
+  const run = state.doc.sliceString(p.runFrom, p.runTo);
+  return run.length === p.runTo - p.runFrom && run === p.ch.repeat(run.length)
+    ? { from: p.runFrom, to: p.runTo }
+    : null;
+}
+
+/**
+ * Rich text: a pending opening fence that is left undecided (the caret leaves its line, the editor loses focus,
+ * the mode changes) has its whole run escaped, so it reads as backticks and no part of it pairs later. Enter
+ * decides it (it stays a fence). Never during a composition.
+ */
+export function fenceLeaveFilter(composing: () => boolean, field: FullField): Extension {
+  return EditorState.transactionFilter.of((tr) => {
+    const p = fencePending(tr.startState);
+    if (!p || composing() || tr.isUserEvent("input.type.compose") || fenceDecided(tr, p)) return tr;
+    const lost = tr.effects.some((e) => e.is(focusEffect) && !e.value);
+    const modeOff = tr.reconfigured && tr.state.field(field, false) === undefined;
+    if (!lost && !modeOff && fencePending(tr.state)) return tr;
+    // Still on the line (it is no longer a fence: Backspace, undo): nothing to decide.
+    const line = tr.changes.mapPos(p.line, -1);
+    if (!lost && !modeOff && tr.state.doc.lineAt(tr.state.selection.main.head).from === line)
+      return tr;
+    const mapped = {
+      ...p,
+      runFrom: tr.changes.mapPos(p.runFrom, 1),
+      runTo: tr.changes.mapPos(p.runTo, -1),
+    };
+    const run = pendingRun(tr.state, mapped);
+    if (!run) return tr;
+    return [tr, { changes: escapeRun(run.from, run.to), sequential: true }];
+  });
+}
+
+/** Esc on a pending opening fence leaves it undecided: its run is escaped (Rich text). */
+export function fenceEscapeSpec(state: EditorState): TransactionSpec | null {
+  const p = fencePending(state);
+  if (!p || state.readOnly) return null;
+  const run = pendingRun(state, p);
+  if (!run) return null;
+  const changes = state.changes(escapeRun(run.from, run.to));
+  return {
+    changes,
+    selection: state.selection.map(changes, 1),
+    userEvent: "input.type",
   };
 }
 
@@ -239,6 +316,8 @@ export function fullEditRules(ctx: PreviewCtx, field: FullField): Extension {
   };
   return [
     pendingField,
+    fenceTyping,
+    fenceLeaveFilter(composing, field),
     caretSideFilter(composing),
     linkDeletionFilter(composing, field),
     deletionFilter(composing, field),
@@ -247,6 +326,15 @@ export function fullEditRules(ctx: PreviewCtx, field: FullField): Extension {
       keymap.of([
         { key: "Backspace", run: key(false) },
         { key: "Delete", run: key(true) },
+        {
+          key: "Escape",
+          run: (view) => {
+            if (view.composing || ctx.composing) return false;
+            const spec = fenceEscapeSpec(view.state);
+            if (spec) view.dispatch(spec);
+            return false; // Esc keeps its other meanings
+          },
+        },
       ]),
     ),
     EditorView.inputHandler.of((view, from, to, text) => {
