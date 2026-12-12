@@ -52,6 +52,7 @@ describe("profile store names", () => {
     expect(n.viewsHideResolved).toBe("postapad:views-hide-resolved");
     expect(n.viewsResolvedOrder).toBe("postapad:views-resolved-order");
     expect(n.groupExpanded).toBe("postapad:group-expanded");
+    expect(n.sidebarFlat).toBe("postapad:sidebar-flat");
     expect(n.windowKeyPrefix).toBe("postapad:window:");
     expect(n.blobSweep).toBe("postapad:blobSweep");
     expect(n.newNotePrefix).toBe("postapad:new-note-");

@@ -73,6 +73,8 @@ export interface ProfileStoreNames {
   remindersTag: string;
   viewsResolvedOrder: string;
   groupExpanded: string;
+  /** Sidebar "flat list" view choice. */
+  sidebarFlat: string;
   windowKeyPrefix: string;
   blobSweep: string;
   /** Which notes the automatic title mode already asked about (device memory: note ids and numbers only). */
@@ -132,6 +134,7 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
     remindersTag: isDefault ? "postapad-reminders" : `postapad-p-${id}-reminders`,
     viewsResolvedOrder: `${ls}views-resolved-order`,
     groupExpanded: `${ls}group-expanded`,
+    sidebarFlat: `${ls}sidebar-flat`,
     windowKeyPrefix: `${ls}window:`,
     blobSweep: `${ls}blobSweep`,
     aiTitleAsked: `${ls}ai-title-asked`,

@@ -1,8 +1,9 @@
 // "Flat list": the note list alone, every note (grouped ones too) in one list with its group name on each row,
 // without the group tree above it. A per-device view choice, kept in localStorage.
 import { useEffect, useState } from "preact/hooks";
+import { names } from "../profiles/active";
 
-const KEY = "postapad.sidebar.flat";
+const KEY = names().sidebarFlat;
 let flat = false;
 try {
   flat = localStorage.getItem(KEY) === "1";
