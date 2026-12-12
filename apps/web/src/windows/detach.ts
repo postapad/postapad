@@ -38,6 +38,8 @@ let following = false;
 let growTo: number | null = null;
 /** The note that moved out last: its own (late) selection in this window does not bring the window back. */
 let movedOut: string | null = null;
+/** The note put back in this window after the double click that moved another one out: its selection does not bring the window back either. */
+let putBack: string | null = null;
 
 const notify = (): void => listeners.forEach((fn) => fn());
 export const isDetached = (): boolean => detached;
@@ -134,11 +136,12 @@ export function canDetach(noteId: string | null): boolean {
  * Moves a note into its own window and leaves the main window with only the sidebar. Call it straight from the
  * click, key or menu handler (the browser opens a window only inside the user's gesture). False when refused.
  */
-export function detachNote(noteId: string): boolean {
+export function detachNote(noteId: string, restore: string | null = null): boolean {
   if (opensOnly()) return openNoteInWindow(noteId);
   if (!openNoteInWindow(noteId)) return false;
   followShowing();
   movedOut = noteId.toUpperCase();
+  putBack = restore?.toUpperCase() ?? null;
   if (!detached) {
     detached = true;
     notify();
@@ -185,7 +188,7 @@ function followShowing(): void {
     const id = selectedId();
     if (id === note) return;
     note = id;
-    if (id !== null && id.toUpperCase() !== movedOut) expandMain();
+    if (id !== null && id.toUpperCase() !== movedOut && id.toUpperCase() !== putBack) expandMain();
   });
   subscribeBoard(() => {
     const v = isBoardVisible();

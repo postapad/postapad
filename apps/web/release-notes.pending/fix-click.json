@@ -1,0 +1,5 @@
+{
+  "kind": "fix",
+  "en": "Clicking a note in the sidebar opens it right away again, so you can start typing at once. Double-clicking a note still opens it in its own window, and the note you had open stays open.",
+  "ko": "사이드바에서 노트를 클릭하면 다시 바로 열려서, 곧장 입력을 시작할 수 있어요. 노트를 더블클릭하면 예전처럼 새 창으로 열리고, 열어 두었던 노트도 그대로 남아 있어요."
+}
