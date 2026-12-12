@@ -2,6 +2,7 @@
 // moves on; whitespace only goes to the trash; anything with content stays. Chromium only.
 import type { Page } from "@playwright/test";
 import { expect, stampsOff, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 interface Hook {
   ids(): string[];
@@ -176,6 +177,7 @@ test("the setting is in Settings with its explanation and can be turned off", as
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "notes");
   const box = page.getByTestId("settings-discard-new");
   await expect(box).toBeChecked();
   await expect(page.locator("#settings-discard-new-note")).toContainText("removed");

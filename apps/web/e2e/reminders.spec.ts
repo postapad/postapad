@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { ulid } from "@postapad/core";
 import { expect, stampsOff, test } from "./fixtures";
 import { seedNotes } from "./support/seed";
+import { openSettingsCategory } from "./support/settings";
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "Chromium only");
@@ -143,6 +144,7 @@ test("turning reminders on asks for permission", async ({ page }) => {
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "notes");
   expect(await page.evaluate(() => (globalThis as unknown as { __asked: number }).__asked)).toBe(0);
   await page.getByTestId("settings-reminders").check();
   await expect

@@ -10,6 +10,7 @@ import {
   setVisibility,
   type Hold,
 } from "./support/github-route";
+import { openSettingsCategory } from "./support/settings";
 
 test.use({ serviceWorkers: "block" });
 
@@ -40,6 +41,7 @@ async function openSettings(page: Page) {
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
   await expect(dialog).toBeVisible();
+  await openSettingsCategory(page, "git");
   return dialog;
 }
 

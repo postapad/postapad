@@ -3,6 +3,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import type { FakeRelay } from "./fake-relay";
+import { openSettingsCategory } from "./support/settings";
 
 interface NotesHook {
   setBody(id: string, body: string): Promise<void>;
@@ -89,6 +90,7 @@ async function openSettings(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
+  await openSettingsCategory(page, "sharing");
 }
 
 /** Pairs `a` (shows the code) with `b` (enters it). */

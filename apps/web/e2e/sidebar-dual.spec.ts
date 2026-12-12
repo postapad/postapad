@@ -2,6 +2,7 @@
 // selection, a sort per pane, F6, the choice of what each pane shows (Settings), and the sidebar's own window.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 declare global {
   interface Window {
@@ -137,6 +138,7 @@ test("Settings choose what each pane shows and the facts under a note, live", as
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
   await expect(dialog).toBeVisible();
+  await openSettingsCategory(page, "lists");
   await dialog.getByTestId("settings-pane-right").selectOption("recent");
   await expect(right(page)).toHaveAttribute("data-kind", "recent");
   await dialog.getByTestId("settings-pane-left").selectOption("all");

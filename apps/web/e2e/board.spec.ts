@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { dragTo } from "./drag";
+import { openSettingsCategory } from "./support/settings";
 
 type Hook = {
   createInGroup(group: string, title: string): Promise<string>;
@@ -429,6 +430,7 @@ test("in cubical, the stickers and links of the board being left fade out as cop
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const settings = page.getByTestId("settings-dialog");
+  await openSettingsCategory(page, "appearance");
   await settings.getByLabel("Style").selectOption("cubical");
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();

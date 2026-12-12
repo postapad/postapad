@@ -3,6 +3,7 @@
 // Third-party players are stubbed so the tests stay offline.
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 const KEY = "postapad:settings";
 const VIDEO_ID = "dQw4w9WgXcQ";
@@ -87,6 +88,7 @@ test("defaults: no cards, no frames, frames blocked by CSP, no external request"
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "links");
   await expect(page.getByTestId("settings-embeds")).not.toBeChecked();
   await expect(page.getByTestId("settings-link-preview")).not.toBeChecked();
   await page.keyboard.press("Escape");
@@ -185,6 +187,7 @@ test("turning embeds on needs a reload; turning them off removes players at once
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
+  await openSettingsCategory(page, "links");
   await dialog.getByLabel("Allow video embeds").check();
   await expect(dialog.getByTestId("settings-embeds-reload")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -202,6 +205,7 @@ test("turning embeds on needs a reload; turning them off removes players at once
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "links");
   await page.getByTestId("settings-dialog").getByLabel("Allow video embeds").uncheck();
   await expect(page.locator("iframe")).toHaveCount(0);
   await expect(framesOffMeta(page)).toHaveCount(1);

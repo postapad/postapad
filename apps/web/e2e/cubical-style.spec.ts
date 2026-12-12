@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 test("switching Style to Cubical sets data-style, shapes the editor sheet and keeps the menubar usable", async ({
   page,
@@ -23,6 +24,7 @@ test("switching Style to Cubical sets data-style, shapes the editor sheet and ke
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
   await expect(dialog).toBeVisible();
+  await openSettingsCategory(page, "appearance");
   await dialog.getByLabel("Style").selectOption("cubical");
   await expect(html).toHaveAttribute("data-style", "cubical");
   await page.keyboard.press("Escape");

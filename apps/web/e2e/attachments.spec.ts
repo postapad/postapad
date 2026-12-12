@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 // Binary attachments: attach through the Insert menu, the toolbar button and a drop on the editor; the file shows as a
 // chip (never inline); the bytes are stored exactly; double-click, Enter and the context menu open a viewer window
@@ -340,6 +341,7 @@ test("an image attachment shows its picture in the note; the setting turns it of
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "editor");
   await page.getByTestId("settings-image-preview").uncheck();
   await expect(page.getByTestId("attachment-preview")).toHaveCount(0);
   await expect(page.getByTestId("attachment-chip")).toHaveCount(1);

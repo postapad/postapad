@@ -2,6 +2,7 @@
 // provider (stubbed at the context, no real network) answers list-models and test-connection. Chromium only.
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 const KEY = "postapad:settings";
 const HOST = "https://llm.example.test";
@@ -15,6 +16,7 @@ async function openSettings(page: Page) {
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "ai");
   await expect(page.getByTestId("settings-ai")).toBeVisible();
 }
 

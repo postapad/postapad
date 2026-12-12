@@ -6,6 +6,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { FakeRelay, RELAY_URL } from "./fake-relay";
+import { openSettingsCategory } from "./support/settings";
 
 // Chromium hides local addresses behind mDNS names that two contexts of a headless browser cannot always resolve.
 // (Chromium flag only: the WebKit run of the store contract launches as usual.)
@@ -89,6 +90,7 @@ async function openSettings(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
+  await openSettingsCategory(page, "sharing");
 }
 
 /** Pairs two pages with a code and leaves both with no dialog open. */

@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeGitHub } from "../../../packages/git-sync/test/support/fake-github";
 import { allMd, expect, newNote, settled, test as base } from "./support/desktop";
+import { openSettingsCategory } from "../../web/e2e/support/settings";
 import { startFakeGitHub, type FakeGitHubServer } from "./support/fake-github-server";
 
 const TOKEN = "github_pat_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4";
@@ -43,6 +44,7 @@ test("connects with a token, pushes a backup, and keeps an edit made on disk dur
 
   await page.getByRole("menuitem", { name: "File", exact: true }).click();
   await page.getByTestId("cmd-app.settings").click();
+  await openSettingsCategory(page, "git");
   await page.getByTestId("git-repo-input").fill("alice/notes");
   await page.getByTestId("git-token-input").fill(TOKEN);
   await page.getByTestId("git-connect").click();

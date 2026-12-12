@@ -5,6 +5,7 @@ import type { Browser, Page } from "@playwright/test";
 import type { FakeGitHub } from "../../../packages/git-sync/test/support/fake-github";
 import { expect, test } from "./fixtures";
 import { E2E_TOKEN, makeFake, routeGithub } from "./support/github-route";
+import { openSettingsCategory } from "./support/settings";
 
 test.use({ serviceWorkers: "block" });
 // Every test here runs two or three browser contexts and several syncs: under a loaded run (WebKit, many workers) that
@@ -52,6 +53,7 @@ async function sync(page: Page): Promise<Report> {
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
   await expect(dialog).toBeVisible();
+  await openSettingsCategory(page, "git");
   if (await dialog.getByTestId("git-form").isVisible()) {
     await dialog.getByTestId("git-repo-input").fill("octo/notes");
     await dialog.getByTestId("git-token-input").fill(E2E_TOKEN);

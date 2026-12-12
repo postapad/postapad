@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { byteSpellings, findAny, findBytes, spellings } from "./relay-canary";
+import { openSettingsCategory } from "./support/settings";
 
 // Chromium hides local addresses behind mDNS names that two contexts of a headless browser cannot always resolve.
 test.use({ launchOptions: { args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] } });
@@ -147,6 +148,7 @@ async function openSettings(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
+  await openSettingsCategory(page, "sharing");
 }
 
 /** Pairs two pages with a code and leaves both with no dialog open. Returns the code as shown. */

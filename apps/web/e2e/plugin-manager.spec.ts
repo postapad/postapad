@@ -4,6 +4,7 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 const MAIN = String.raw`
 export async function activate(port) {
@@ -144,6 +145,7 @@ async function openSettings(page: Page): Promise<Locator> {
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
   await expect(dialog).toBeVisible();
+  await openSettingsCategory(page, "plugins");
   const section = dialog.getByTestId("plugins-section");
   await section.scrollIntoViewIfNeeded();
   return section;

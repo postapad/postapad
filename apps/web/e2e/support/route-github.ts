@@ -7,6 +7,7 @@ import {
   FakeGitHub,
   type FakeGitHubOptions,
 } from "../../../../packages/git-sync/test/support/fake-github";
+import { openSettingsCategory } from "./settings";
 import { expect } from "../fixtures";
 
 const CORS = {
@@ -71,6 +72,7 @@ export async function openSettings(page: Page) {
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
   await expect(dialog).toBeVisible();
+  await openSettingsCategory(page, "git");
   return dialog;
 }
 

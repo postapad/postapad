@@ -456,18 +456,21 @@
     animation: cubical-spin-b 300ms var(--ease-spring);
   }
 
-  /* Settings: sections settle in one after another. */
-  :root[data-style="cubical"] .settings-dialog section {
+  /* Settings: the sections of the visible category settle in one after another. */
+  :root[data-style="cubical"] .settings-dialog .settings-panel:not([hidden]) > section {
     animation: cubical-stagger 220ms var(--ease-soft) backwards;
   }
-  :root[data-style="cubical"] .settings-dialog section:nth-of-type(2) {
+  :root[data-style="cubical"]
+    .settings-dialog
+    .settings-panel:not([hidden])
+    > section:nth-of-type(2) {
     animation-delay: 40ms;
   }
-  :root[data-style="cubical"] .settings-dialog section:nth-of-type(3) {
+  :root[data-style="cubical"]
+    .settings-dialog
+    .settings-panel:not([hidden])
+    > section:nth-of-type(3) {
     animation-delay: 80ms;
-  }
-  :root[data-style="cubical"] .settings-dialog section:nth-of-type(4) {
-    animation-delay: 120ms;
   }
 
   /* A new update badge pulses once; the profile chip eases on hover. */

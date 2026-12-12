@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startFakeWebHost, type FakeWebHost } from "./support/fake-web-host";
+import { openSettingsCategory } from "../../web/e2e/support/settings";
 
 // Cross-shell boot check: this branch's web build, delivered as a signed web-layer update, must boot cleanly on an
 // older installer shell (one without the newest desktop bridge members), keep AI closed there and say why.
@@ -121,6 +122,7 @@ test.describe("this web build on an older shell", () => {
       ).toHaveCount(0);
       await palette.getByRole("combobox").fill("settings");
       await page.keyboard.press("Enter");
+      await openSettingsCategory(page, "ai");
       await expect(page.getByTestId("settings-ai-update")).toBeVisible();
       await expect(page.getByTestId("settings-ai-update")).toContainText("Update the desktop app");
       expect(problems).toEqual([]);

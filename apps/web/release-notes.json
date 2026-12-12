@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.124.0",
+    "date": "2026-12-13",
+    "en": "Settings now open in a wider window with categories on the left, so each setting is easier to find.",
+    "ko": "설정 창이 더 넓어지고 왼쪽에서 카테고리를 고를 수 있어, 원하는 설정을 더 쉽게 찾을 수 있어요."
+  },
+  {
     "version": "0.123.3",
     "date": "2026-12-13",
     "en": "The \"Flat list\" button at the top of the sidebar is now called \"Hide groups\", which says what it does: it hides the group tree and lists all your notes together, each with its group name.",

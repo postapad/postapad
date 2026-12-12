@@ -10,6 +10,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { openSettingsCategory } from "../../web/e2e/support/settings";
 
 // Installer update check of the desktop app against a local fake GitHub Releases API. The test feed address is an
 // environment override that only an unpackaged app honours. Needs `npm run build` and `npm run build:web` first.
@@ -189,6 +190,7 @@ test.describe("installer update check", () => {
   test("the opt-in setting checks at the next start", async () => {
     await page.getByRole("menuitem", { name: "File", exact: true }).click();
     await page.getByTestId("cmd-app.settings").click();
+    await openSettingsCategory(page, "general");
     const toggle = page.getByTestId("settings-check-updates");
     await expect(toggle).not.toBeChecked();
     await toggle.check();

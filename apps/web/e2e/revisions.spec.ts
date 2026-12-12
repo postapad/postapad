@@ -2,6 +2,7 @@
 // switch and a read-only second tab.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 interface Store {
   ids(): string[];
@@ -173,6 +174,7 @@ test("automatic snapshots follow the per-note switch and the settings switch", a
   await page.getByTestId("menu-file").click();
   await page.getByRole("menuitem", { name: "Settings..." }).click();
   const settings = page.getByTestId("settings-dialog");
+  await openSettingsCategory(page, "history");
   await settings.getByTestId("settings-history").check();
   const raw = await page.evaluate(() => localStorage.getItem("postapad:settings"));
   expect(JSON.parse(raw!)).toMatchObject({ revisionHistory: true, revisionNotes: [id] });

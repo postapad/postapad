@@ -792,8 +792,182 @@ html:has(> body .shell) {
   color: var(--text-muted);
 }
 .settings-dialog {
-  width: min(620px, 94vw);
+  width: min(960px, 94vw);
+  height: min(720px, 88vh);
   max-width: 94vw;
+  max-height: 88vh;
+}
+/* Two panes: the category list on the left, the chosen category's settings on the right. Both scroll on their own. */
+.settings-layout {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+/* The rail grows with the text size so a label never runs out of it; long labels wrap instead of overflowing. */
+.settings-cats {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: clamp(180px, calc(200px * var(--font-scale)), 320px);
+  padding: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+}
+.settings-cat {
+  position: relative;
+  flex: none;
+  min-height: var(--control-h);
+  padding: 6px 12px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+}
+.settings-cat:hover {
+  background: var(--hover);
+}
+.settings-cat:focus-visible {
+  outline: var(--focus-w, 2px) solid var(--focus);
+  outline-offset: -2px;
+}
+.settings-cat[aria-selected="true"] {
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+/* A straight bar inside the tab (not a border, so it never bends around the rounded corner). */
+.settings-cat[aria-selected="true"]::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 3px;
+  width: 3px;
+  content: "";
+  background: var(--accent);
+  border-radius: 2px;
+}
+@media (pointer: coarse) {
+  .settings-cat {
+    min-height: 44px;
+  }
+}
+.settings-layout > .settings-panels {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.settings-panel[hidden] {
+  display: none;
+}
+/* Short labels stay near their fields: the content column is capped and left-aligned. Rows stack by the width of
+   this column (a container query), not by the window, so a window with the side list still has room for labels. */
+.settings-panel {
+  max-width: 640px;
+  container-type: inline-size;
+  container-name: settings-panel;
+}
+/* The category title is the panel's main heading; headings inside it are smaller. */
+.settings-panel > section:first-of-type > h3 {
+  margin: 4px 0 8px;
+  padding-top: 0;
+  font-size: calc(15px * var(--font-scale));
+  font-weight: 600;
+  color: var(--text);
+  border-top: 0;
+}
+.settings-subhead {
+  margin: 16px 0 4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.settings-panel h4 {
+  font-size: var(--fs-md);
+}
+.settings-row--sub {
+  padding-left: 20px;
+}
+label.settings-row {
+  cursor: pointer;
+}
+.settings-row:has(> input:disabled) > :is(label, span) {
+  color: var(--text-muted);
+}
+.settings-row:has(> input:disabled) {
+  cursor: default;
+}
+/* Narrow windows: the dialog is a full-bleed sheet and the categories are a row of tabs that scrolls sideways;
+   the edge that has more tabs fades out. */
+@media (max-width: 640px) {
+  .settings-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    min-width: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .settings-dialog .dialog-actions {
+    padding-right: calc(var(--dialog-pad) + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(var(--dialog-pad) + env(safe-area-inset-left, 0px));
+  }
+  .settings-layout {
+    flex-direction: column;
+  }
+  .settings-cats {
+    flex-direction: row;
+    gap: 0;
+    width: auto;
+    padding: 0 8px;
+    overflow: auto hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+  }
+  .settings-cats::-webkit-scrollbar {
+    display: none;
+  }
+  .settings-cats[data-fade="end"] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+  .settings-cats[data-fade="start"] {
+    mask-image: linear-gradient(to right, transparent, #000 28px);
+  }
+  .settings-cats[data-fade="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 28px,
+      #000 calc(100% - 28px),
+      transparent
+    );
+  }
+  .settings-cat {
+    padding: 8px 12px;
+    white-space: nowrap;
+    border-radius: var(--radius-sm, 4px) var(--radius-sm, 4px) 0 0;
+  }
+  .settings-cat[aria-selected="true"] {
+    background: transparent;
+  }
+  /* The underline sits on the row's divider. */
+  .settings-cat[aria-selected="true"]::before {
+    top: auto;
+    right: 8px;
+    bottom: 0;
+    left: 8px;
+    width: auto;
+    height: 3px;
+  }
 }
 /* Settings form grid: label column + one shared field column, so every select ends at the same edge. */
 .settings-row {
@@ -804,7 +978,7 @@ html:has(> body .shell) {
   row-gap: 4px;
   padding: 4px 0;
 }
-.settings-row > label {
+.settings-row > :is(label, span) {
   min-width: 0;
   overflow-wrap: break-word;
 }
@@ -829,10 +1003,21 @@ html:has(> body .shell) {
 .dialog h3 {
   word-break: keep-all;
 }
-html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
+html:lang(ko) .dialog :is(label, span, h2, h3, h4, button, .settings-note) {
   word-break: keep-all;
 }
 @media (max-width: 560px) {
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-row:has(> input[type="checkbox"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .settings-row:has(> input[type="checkbox"]) > input {
+    justify-self: end;
+  }
+}
+@container settings-panel (max-width: 520px) {
   .settings-row {
     grid-template-columns: minmax(0, 1fr);
   }

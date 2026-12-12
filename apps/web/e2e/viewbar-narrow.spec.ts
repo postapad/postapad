@@ -2,6 +2,7 @@
 // hidden (overflowed) tab used to take its width from the strip, so the number of tabs that fit flipped between
 // two values forever and the page hung.
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 type Hook = { createInGroup(group: string, title: string): Promise<string> };
 
@@ -23,6 +24,7 @@ for (const style of ["cubical", "classic"]) {
     };
     await palette("settings");
     const dialog = page.getByTestId("settings-dialog");
+    await openSettingsCategory(page, "appearance");
     await dialog.getByLabel("Style").selectOption(style);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

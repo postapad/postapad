@@ -13,6 +13,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { appDir, expect, readAll, test, type Desktop } from "./support/desktop";
+import { openSettingsCategory } from "../../web/e2e/support/settings";
 
 test.use({ actionTimeout: 15_000 });
 test.setTimeout(120_000);
@@ -125,6 +126,7 @@ async function hookReady(page: Page): Promise<void> {
 async function openRemoteSettings(d: Desktop): Promise<void> {
   await d.page.getByRole("menuitem", { name: "File", exact: true }).click();
   await d.page.getByTestId("cmd-app.settings").click();
+  await openSettingsCategory(d.page, "remote");
   await expect(d.page.getByTestId("settings-remote")).toBeVisible();
 }
 

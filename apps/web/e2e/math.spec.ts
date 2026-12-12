@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 // Math ($x$, $$x$$): drawn in Formatted and Rich text views and in print, never for prices, links or code; the saved
 // text is untouched; KaTeX loads lazily from the app's own origin; links inside a formula are not followed; the
@@ -133,6 +134,7 @@ test("the setting turns math drawing off", async ({ page }) => {
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "editor");
   const box = page.getByTestId("settings-math");
   await box.scrollIntoViewIfNeeded();
   await box.uncheck();

@@ -2,6 +2,7 @@
 // reopening removes it, the views show it, and the setting turns the writing off.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 interface Hook {
   getValue(): string;
@@ -116,6 +117,7 @@ test("the setting turns writing off, is kept after a reload, and unchecking stil
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
+  await openSettingsCategory(page, "editor");
   await dialog.getByLabel("Record resolve time").uncheck();
   await page.keyboard.press("Escape");
   await page.reload();

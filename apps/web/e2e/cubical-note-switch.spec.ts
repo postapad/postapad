@@ -1,6 +1,7 @@
 // Cubical: opening another note eases the editor in from a few px below. That must not flash a scrollbar on the
 // stage around the editor. Classic (space-taking) scrollbars are needed to see this, so Chromium only.
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 type Hook = { createInGroup(group: string, title: string): Promise<string> };
 
@@ -26,6 +27,7 @@ test("opening another note in cubical shows no scrollbar on the editor stage", a
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("settings-dialog");
+  await openSettingsCategory(page, "appearance");
   await dialog.getByLabel("Style").selectOption("cubical");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

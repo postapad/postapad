@@ -3,6 +3,7 @@
 // sends them in Ollama's `options`.
 import type { BrowserContext, CDPSession, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 const KEY = "postapad:settings";
 const HOST = "https://ollama.example.test";
@@ -303,6 +304,7 @@ test("Settings > AI > Open shows the AI settings window and Esc returns to Setti
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "ai");
   await page.getByTestId("settings-ai-open").click();
   const dialog = page.getByTestId("ai-params");
   await expect(dialog).toBeVisible();
@@ -322,6 +324,7 @@ test("Settings > AI only points to the AI settings window; providers are managed
   await page.keyboard.press("Control+Shift+P");
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "ai");
   const section = page.getByTestId("settings-ai");
   await expect(section).toBeVisible();
   await expect(section.getByTestId("settings-ai-enabled")).toBeChecked();

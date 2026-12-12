@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { FakeRelay, RELAY_URL } from "../../web/e2e/fake-relay";
 import { appDir, expect, readAll, test, type Desktop } from "./support/desktop";
+import { openSettingsCategory } from "../../web/e2e/support/settings";
 
 test.use({ actionTimeout: 20_000 });
 test.setTimeout(240_000);
@@ -141,6 +142,7 @@ async function openSettingsByPalette(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
+  await openSettingsCategory(page, "sharing");
 }
 
 async function pair(a: Page, b: Page): Promise<void> {

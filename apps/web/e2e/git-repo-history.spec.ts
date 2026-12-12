@@ -3,6 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { connectGit, makeFake, routeGithub } from "./support/route-github";
+import { openSettingsCategory } from "./support/settings";
 
 test.use({ serviceWorkers: "block" });
 
@@ -40,6 +41,7 @@ async function newNote(page: Page, body: string): Promise<string> {
 async function syncNow(page: Page, fake: ReturnType<typeof makeFake>) {
   const before = fake.head();
   const dialog = page.getByTestId("settings-dialog");
+  await openSettingsCategory(page, "git");
   await dialog.getByTestId("git-sync").click();
   await expect.poll(() => fake.head()).not.toBe(before);
   await expect(dialog.getByTestId("git-report")).toContainText("Synced");

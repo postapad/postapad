@@ -23,3 +23,57 @@
 :root[data-style="cubical"] .dialog.settings-dialog h3 {
   border-top-color: var(--glass-border-inner);
 }
+:root[data-style="cubical"] .dialog.settings-dialog .settings-layout {
+  border-top: 0;
+}
+/* Settings is a big, content-heavy dialog: an opaque surface, so nothing of the page shows through the panel. */
+:root[data-style="cubical"]:not([data-contrast="high"]) .dialog.settings-dialog {
+  background: var(--surface-raised);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-style="cubical"] .dialog.settings-dialog .settings-cats {
+  padding: 10px 12px;
+  border-right-color: var(--glass-border-inner);
+  border-bottom-color: var(--glass-border-inner);
+}
+:root[data-style="cubical"] .dialog.settings-dialog .settings-cat {
+  min-height: var(--control-h-touch);
+  border-radius: var(--radius-md);
+  transition: background-color 120ms var(--ease-soft, ease);
+}
+:root[data-style="cubical"] .dialog.settings-dialog .settings-panel > section:first-of-type > h3 {
+  margin: 4px 0 8px;
+  padding-top: 0;
+  font-size: calc(15px * var(--font-scale));
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+  border-top: 0;
+}
+:root[data-style="cubical"] .dialog.settings-dialog .settings-subhead {
+  text-transform: none;
+}
+@media (pointer: coarse) {
+  :root[data-style="cubical"] .dialog.settings-dialog .settings-cat {
+    min-height: 44px;
+  }
+}
+@media (max-width: 640px) {
+  :root[data-style="cubical"]:not([data-contrast="high"]) .dialog.settings-dialog {
+    border: 0;
+    border-radius: 0;
+  }
+  :root[data-style="cubical"] .dialog.settings-dialog .settings-cats {
+    padding: 0 8px;
+  }
+  :root[data-style="cubical"] .dialog.settings-dialog .settings-cat {
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+  :root[data-style="cubical"] .dialog.settings-dialog .dialog-actions {
+    padding-right: calc(var(--dialog-pad) + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(var(--dialog-pad) + env(safe-area-inset-left, 0px));
+  }
+}

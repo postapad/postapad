@@ -519,16 +519,22 @@ const SHOTS = [
     cleanup: (c) => openNote(c.page, "Project plan"),
   },
   ...[
-    ["09-settings-appearance", "settings-theme", "Settings dialog, Appearance section"],
-    ["09-settings-notes", "settings-sort", "Settings dialog scrolled to the Notes section"],
-    ["09-settings-bottom", "settings-embeds", "Settings dialog scrolled to its end"],
-  ].map(([name, anchor, surface]) => ({
+    [
+      "09-settings-appearance",
+      "appearance",
+      "settings-theme",
+      "Settings dialog, Appearance category",
+    ],
+    ["09-settings-lists", "lists", "settings-sort", "Settings dialog, Note lists category"],
+    ["09-settings-links", "links", "settings-embeds", "Settings dialog, Links and embeds category"],
+  ].map(([name, category, anchor, surface]) => ({
     name,
     viewport: "desktop",
     surface,
     run: async (c) => {
       await menu(c.page, "file", "app.settings");
       const dialog = c.page.getByTestId("settings-dialog");
+      await dialog.getByTestId(`settings-cat-${category}`).click({ timeout: T });
       await dialog.getByTestId(anchor).scrollIntoViewIfNeeded({ timeout: T });
       await c.page.waitForTimeout(600);
       await c.snap();

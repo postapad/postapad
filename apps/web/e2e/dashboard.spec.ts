@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, stampsOff, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 // End-to-end flows of the notes dashboard: opening, tabs, sort, filters, export, bulk actions with Undo, keyboard,
 // the IME guard, open on start, the revision-dependent edits column and the phone layout.
@@ -280,6 +281,7 @@ test("toggling revision history while the dashboard is open updates the Edits so
   await page.getByTestId("dash-foot-settings").click();
   const dialog = page.getByTestId("settings-dialog");
   await expect(dialog).toBeVisible();
+  await openSettingsCategory(page, "history");
   await dialog.getByLabel(/revision history/i).check();
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();

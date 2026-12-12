@@ -4,6 +4,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { FakeRelay, RELAY_URL } from "./fake-relay";
+import { openSettingsCategory } from "./support/settings";
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "Chromium only");
@@ -62,6 +63,7 @@ async function openSettings(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
+  await openSettingsCategory(page, "sharing");
 }
 
 async function openPair(page: Page, option?: string): Promise<void> {

@@ -2,6 +2,7 @@
 // a pasted receipt that does not match. Chromium only (clipboard permissions).
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
 
 interface Store {
   ids(): string[];
@@ -55,6 +56,7 @@ test("verify one note and all history, copy a receipt, catch a receipt that does
   await page.getByTestId("menu-file").click();
   await page.getByRole("menuitem", { name: "Settings..." }).click();
   const settings = page.getByTestId("settings-dialog");
+  await openSettingsCategory(page, "history");
   const toggle = settings.getByTestId("settings-ledger");
   await expect(toggle).not.toBeChecked();
   await toggle.check();

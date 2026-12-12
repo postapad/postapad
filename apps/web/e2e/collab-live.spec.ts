@@ -6,6 +6,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { FakeRelay, RELAY_URL } from "./fake-relay";
+import { openSettingsCategory } from "./support/settings";
 
 test.use({
   launchOptions: async ({ browserName }, use) => {
@@ -81,6 +82,7 @@ async function openSettings(page: Page): Promise<void> {
   await page.getByRole("dialog").getByRole("combobox").fill("settings");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-dialog")).toBeVisible();
+  await openSettingsCategory(page, "sharing");
 }
 
 async function pair(a: Page, b: Page): Promise<void> {
