@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "The sidebar is easier to work in. Double-clicking a note now opens it in its own window without closing the note you had open (and closes the dashboard or any other view first), and the right-click menu appears right at the pointer. Pick several notes with Ctrl/Cmd+click or Shift+click, then drag them onto a group or use \"Move to group…\" in the menu. A drop now counts anywhere on a group's block, its title or the notes listed under it, and the whole block lights up. When you search inside a group, the sidebar says so and offers \"Search all notes\". A new \"Flat list\" button shows every note, grouped ones too, in one list with each note's group name.",
-  "ko": "사이드바가 더 편해졌어요. 노트를 더블클릭하면 열려 있던 노트를 닫지 않고 새 창으로 열리고(대시보드 같은 다른 화면은 먼저 닫혀요), 오른쪽 클릭 메뉴는 마우스 위치에 바로 나타나요. Ctrl/Cmd+클릭이나 Shift+클릭으로 노트를 여러 개 고른 뒤 그룹으로 끌어다 놓거나 메뉴의 \"그룹으로 이동…\"을 쓸 수 있어요. 그룹 위로 끌 때는 그룹 제목뿐 아니라 그 아래 나열된 노트 위에 놓아도 되고, 그룹 전체가 강조돼요. 그룹 안에서 검색하면 그렇다고 알려 주고 \"모든 노트에서 검색\" 버튼이 나와요. 새 \"평면 목록\" 버튼은 그룹에 있는 노트까지 모두 한 목록으로 보여 주고 각 노트의 그룹 이름을 표시해요."
-}

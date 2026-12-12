@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "Linked notes shown inline can now be edited right where they appear. Turn on Edit inline next to Inline notes (or in the View menu) and type into the box: the changes are saved to that note itself, with its own undo, and the note around it is left as it was. A note that is open for editing in another window stays read-only in the box until you take over editing.",
-  "ko": "본문에 펼쳐 보이는 연결된 노트를 이제 그 자리에서 바로 고칠 수 있어요. '펼친 노트' 옆의 '바로 고치기'(보기 메뉴에도 있음)를 켜고 상자 안에 입력하면, 고친 내용은 그 노트 자체에 저장되고 되돌리기도 따로 돼요. 바깥 노트는 그대로예요. 다른 창에서 편집 중인 노트는 편집을 가져오기 전까지 상자 안에서 읽기 전용으로 보여요."
-}

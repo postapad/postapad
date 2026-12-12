@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "You can now edit one note in several windows at the same time. Turn on \"Edit one note in several windows at once\" in Settings: every window with the note open can type into it and sees the others' changes right away. The toolbar shows how many other windows have the note open, and lets you bring one to the front or close it. It is off by default, so nothing changes unless you turn it on.",
-  "ko": "이제 한 노트를 여러 창에서 동시에 편집할 수 있습니다. 설정에서 \"한 노트를 여러 창에서 동시에 편집\"을 켜면, 노트가 열린 모든 창에서 입력할 수 있고 다른 창에서 바꾼 내용도 바로 보입니다. 도구 모음에는 같은 노트가 열린 다른 창의 수가 표시되고, 그 창을 앞으로 가져오거나 닫을 수 있습니다. 기본값은 꺼짐이라 켜기 전까지는 달라지는 것이 없습니다."
-}

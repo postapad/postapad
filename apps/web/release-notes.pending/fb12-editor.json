@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "Editor shortcuts and links got a few upgrades. Tab and Shift+Tab on a heading line raise or lower its level. A note-link chip now has Open in new window in its right-click menu (also on a middle click, or Ctrl/Cmd+Alt+click). Copying or cutting a selected note-link chip puts the link itself on the clipboard so it pastes as the same link. For troubleshooting, the command palette can show a small keystroke overlay. Bold and italic text that is followed straight by a Korean, Japanese or Chinese character, like **ITP(약어)**이자, is now drawn bold or italic.",
-  "ko": "편집기 단축키와 링크가 조금 좋아졌어요. 제목 줄에서 Tab, Shift+Tab을 누르면 제목 단계가 올라가고 내려가요. 노트 링크 칩을 오른쪽 클릭하면 '새 창에서 열기'가 나오고, 가운데 버튼 클릭이나 Ctrl/Cmd+Alt+클릭으로도 열려요. 선택한 노트 링크 칩을 복사하거나 잘라 내면 링크 그대로 클립보드에 들어가서 다른 곳에 붙여넣어도 같은 링크가 돼요. 문제를 살펴볼 때 쓸 수 있도록 명령 팔레트에서 키 입력 표시 창도 켤 수 있어요. **ITP(약어)**이자 처럼 굵게·기울임 표시 바로 뒤에 한글, 일본어, 중국어 글자가 붙어 있어도 이제 제대로 굵게·기울임으로 보여요."
-}
