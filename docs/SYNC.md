@@ -33,7 +33,20 @@ Engines: [Yjs](https://github.com/yjs/yjs) 13.6.x in TypeScript and [yrs](https:
 - Guests never connect to each other. One choke point keeps permissions enforceable: a guest cannot inject an update the hub refused.
 - The hub is the only writer of the note file. Guests never write storage; a guest keeps its unsent updates in its own CRDT cache (section 9).
 - Vault structure is not part of live sync: create, move, rename, trash, labels and attachments are storage calls with an expected revision (remote access `rpc`), not CRDT operations. Only the text of an open note is live.
-- On one device, the per-note edit lock still decides which window holds the editor; other windows of that device stay read-only.
+- On one device, the per-note edit lock decides which window holds the editor. By default the other windows of that device stay read-only until one takes the note over. With the option **Edit one note in several windows at once** (off by default) they edit it too, as local guests of the window that holds the lock (2.1).
+
+### 2.1 Local windows
+
+With the option on, the windows of one device (main window, note windows) that show the same note share it live:
+
+- **Host = lock holder.** The window that holds the note's edit lock (`postapad[:p:<profile>]:note-<ID>`) is the note's hub on this device, the only writer of its file. It starts the hub only once a second window shows the note (a note in one window never loads the CRDT stack), and its own editor is bound to an in-process replica, as the host of a live share is.
+- **Guests.** Every other window showing the note joins the host as a guest with role `editor` and this device's own identity (one author). A local guest keeps its replica in memory only: the stored hub state of this device belongs to the host. It never writes the note file.
+- **Link.** A BroadcastChannel per note, `postapad[:p:<profile>]:note-live-<ID>`. Messages carry the sender's page id; frames carry the receiver's id and a sequence number per sender and receiver. A BroadcastChannel keeps each sender's order; a sequence gap (a receiver that started listening late) makes the guest join again (10.3 Reconnect), which carries what was missed. Frames are not split into parts.
+- **Host change.** A host that stops showing the note writes everything (the hub's queue), then lets the lock go. Guests wait for the lock in the Web Locks queue (no polling, no timer, also windows in the back); the first one granted becomes the host: it opens the hub from the stored state (same lineage: the others join again and resume) or from the file (new lineage: the others run the fallback, section 8), with its own replica as the host's. When no other window shows the note any more, the hub stops and the window saves on its own again.
+- **Leaving.** A guest that leaves the note asks the host to confirm that everything it sent is stored (a `flush` answered after the host's writes, in link order), then says `bye`. A window that goes away without that (closed, crashed) has already posted each change to the host as it was made; the host applies what was posted.
+- **Window list.** Each window showing the note holds a shared Web Lock `postapad[:p:<profile>]:note-view-<ID>:<main|note>:<page id>`; a query of the held locks lists the windows (a closed or crashed window's lock is gone). The editor toolbar shows "Also open in N other windows" with Show and Close for each; Close on a note window stores and closes it, on the main window it leaves the note.
+- Undo is per window (each participant undoes its own changes, section 11); remote changes never land in an IME composition (section 11).
+- Not covered in version 1: a sticker editor of a note that is live in its window (host or guest) is read-only; edit it in the note's editor.
 
 ## 3. Document model
 

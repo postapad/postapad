@@ -199,6 +199,8 @@ const NOT_FREE = Symbol("not free");
 export class EditLocks {
   private readonly entries = new Map<string, Entry>();
   private remote: ((noteId: string) => TakeoverPolicy | null) | null = null;
+  /** Notes this window waits for as a guest of a shared note (collab/local-share.ts): taken when free, in the back too. */
+  private eager: ((noteId: string) => boolean) | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly lostListeners = new Set<(id: string) => void>();
   private readonly hooks = new Set<YieldHook>();
@@ -404,8 +406,10 @@ export class EditLocks {
       .then(async () => {
         if (ac.signal.aborted || !this.live(e) || e.state === "held") return;
         e.watch = null;
-        // Only a window in the front takes the note: several windows waiting for it never race for it.
-        if (this.deps.hasFocus && !this.deps.hasFocus()) {
+        // Only a window in the front takes the note: several windows waiting for it never race for it. A guest of a
+        // shared note takes it in the back too: the windows still showing it need a host, and the Web Lock lets only
+        // one of them have it (the others keep waiting behind it).
+        if (this.deps.hasFocus && !this.deps.hasFocus() && !this.eager?.(e.id)) {
           e.idle = true;
           return;
         }
@@ -579,6 +583,22 @@ export class EditLocks {
    */
   setRemote(fn: ((noteId: string) => TakeoverPolicy | null) | null): void {
     this.remote = fn;
+  }
+
+  /**
+   * Notes shared between the windows of this device (`fn` true): a window that waits for one takes its lock as soon
+   * as it frees, whether or not it is in the front, and becomes the note's host. Null removes the hook.
+   */
+  setEager(fn: ((noteId: string) => boolean) | null): void {
+    this.eager = fn;
+    if (!fn) return;
+    for (const e of this.entries.values()) {
+      if (!e.idle || e.dead || !fn(e.id)) continue;
+      e.idle = false;
+      void this.tryFree(e).then((got) => {
+        if (!got && this.live(e) && !e.watch) this.watchFree(e);
+      });
+    }
   }
 
   takeOver(noteId: string): Promise<TakeoverResult> {

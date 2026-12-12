@@ -4,6 +4,7 @@
 // A note window holds the Web Lock `postapad:note-<id>` for as long as it lives, so the lock itself is the truth about
 // "open": the main window learns of a new window from a message and then waits for that lock; the wait ends exactly
 // when the window is gone (closed, crashed or the browser quit). Nothing is polled and no timer orders anything.
+import { getSettings } from "../settings/store";
 import { openNote } from "../notes/store";
 import { onWindowsMessage, postWindows } from "./channel";
 import { expandMain } from "./detach";
@@ -164,20 +165,24 @@ export const reopenable = (): SavedWindow[] =>
 export function openNoteWindow(noteId: string, at?: WindowBounds): boolean {
   const id = noteId.toUpperCase();
   const known = handles.get(id);
-  if (known && !known.closed) {
+  // With "edit one note in several windows" on, a note already in a window gets one more window (it joins the first).
+  const another =
+    getSettings().windowsShareNotes && ((known !== undefined && !known.closed) || open.has(id));
+  if (!another && known && !known.closed) {
     known.focus();
     return true;
   }
-  if (open.has(id)) {
+  if (!another && open.has(id)) {
     postWindows({ type: "focus", noteId: id }); // opened by an earlier page load: it brings itself forward
     return true;
   }
   const base = new URL(import.meta.env.BASE_URL, window.location.origin).toString();
   const size = at ?? { x: window.screenX + 48, y: window.screenY + 48, ...DEFAULT_WINDOW };
   const features = `popup=yes,left=${Math.round(size.x)},top=${Math.round(size.y)},width=${Math.round(size.w)},height=${Math.round(size.h)}`;
-  const w = window.open(noteWindowUrl(base, { noteId: id }), noteWindowName(id), features);
+  const name = another ? `${noteWindowName(id)}-${String(Date.now())}` : noteWindowName(id);
+  const w = window.open(noteWindowUrl(base, { noteId: id }), name, features);
   if (!w) return false;
-  handles.set(id, w);
+  if (!another) handles.set(id, w);
   return true;
 }
 

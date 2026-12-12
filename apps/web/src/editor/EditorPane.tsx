@@ -37,6 +37,7 @@ import { getCommand, isEnabled, runCommand } from "../commands/registry";
 import { findCodeLanguage } from "./code-languages";
 import { codeModeAvailable, toggleCodeMode } from "./code-mode-commands";
 import { DetachButton } from "../windows/DetachButton";
+import { SharedWindowsChip } from "../collab/SharedWindowsChip";
 import { EditorAiMenu } from "../ai/skills/EditorAiMenu";
 import { TitleBar } from "../ai/title/TitleBar";
 import "./editor.css";
@@ -406,6 +407,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
           >
             {t("properties.title", "Properties")}
           </button>
+          <SharedWindowsChip />
           <DetachButton />
         </div>
       </div>
