@@ -63,7 +63,7 @@ test("a browser tab says once which chord makes a new note", async ({ page }) =>
   await expect(page.getByTestId("toast")).toBeHidden({ timeout: 15_000 });
   await page.getByTestId("menu-file").click();
   await page.getByTestId("cmd-file.newNote").click();
-  // The empty notes the two commands made are cleaned up as the next one is made, so rows are not counted.
+  await expect(page.getByTestId("note-row")).toHaveCount(3);
   await expect(page.getByTestId("toast")).toBeHidden();
 });
 

@@ -27,9 +27,14 @@ function onKeyDown(ev: KeyboardEvent): void {
   if (!MODIFIERS.has(ev.key)) flushSingleClick();
 }
 function watch(on: boolean): void {
-  const f = on ? document.addEventListener : document.removeEventListener;
-  f.call(document, "pointerdown", onPointerDown, true);
-  f.call(document, "keydown", onKeyDown, true);
+  if (typeof document === "undefined") return;
+  if (on) {
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+  } else {
+    document.removeEventListener("pointerdown", onPointerDown, true);
+    document.removeEventListener("keydown", onKeyDown, true);
+  }
 }
 
 function clear(): Pending | null {
@@ -72,7 +77,8 @@ export function singleClick(
     clear();
     run();
   }, DOUBLE_CLICK_MS);
-  const row = e.currentTarget instanceof Element ? e.currentTarget : null;
+  const row =
+    typeof Element !== "undefined" && e.currentTarget instanceof Element ? e.currentTarget : null;
   pending = { key, timer, run, row };
   watch(true);
 }

@@ -133,7 +133,8 @@ describe("pruning in the store", () => {
     trackNewNote(id);
     return { id, rev: getEntry(id)?.rev ?? "" };
   }
-  const prune = (n: { id: string; rev: string }) => pruneNote(n.id, n.rev, liveFacts(backend), () => false);
+  const prune = (n: { id: string; rev: string }) =>
+    pruneNote(n.id, n.rev, liveFacts(backend), () => false);
 
   it("deletes a new note nobody touched, for good", async () => {
     const n = await newNote();
