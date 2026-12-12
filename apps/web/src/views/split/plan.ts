@@ -121,9 +121,11 @@ export function movedAnchors(
     at += p.text.length;
   });
   const out = new Map<string, string>();
+  const seen = new Set<string>();
   for (const h of noteOutline(original)) {
     const key = h.anchor.normalize("NFC");
-    if (out.has(key)) continue;
+    if (seen.has(key)) continue;
+    seen.add(key); // the first heading of an anchor decides, whether or not it moved
     const o = owner.find((x) => h.from >= x.from && h.from < x.to);
     if (o) out.set(key, o.id);
   }

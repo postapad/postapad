@@ -77,3 +77,17 @@ describe("repointing links to moved headings", () => {
     expect(r.text).toBe(`x [[${B}#B|see B]] and [[${A}#Sub]] and [[${P}]] and [[${P}#Gone|g]] end`);
   });
 });
+
+describe("duplicate heading names", () => {
+  it("does not repoint when the first heading of the name stays in the parent", () => {
+    const text = fm() + "## X\nkeep\n## Y\ny\n## X\nmoved\n";
+    const plan = planSplit(text, 2, [planSplit(text, 2).candidates[2]!]);
+    expect([...movedAnchors(text, plan, [A])]).toEqual([]);
+  });
+
+  it("repoints when the first heading of the name is the one that moved", () => {
+    const text = fm() + "## X\nmoved\n## Y\ny\n## X\nkeep\n";
+    const plan = planSplit(text, 2, [planSplit(text, 2).candidates[0]!]);
+    expect([...movedAnchors(text, plan, [A])]).toEqual([["X", A]]);
+  });
+});
