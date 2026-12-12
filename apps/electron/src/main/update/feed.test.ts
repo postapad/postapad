@@ -37,7 +37,11 @@ describe("releases.atom parser", () => {
 
   it("skips a bare tag and a title that is not the Release title", () => {
     const r = parseAtomFeed(
-      feed(entry("v1.0.0", undefined, "v1.0.0"), entry("v1.1.0", undefined, "Postapad 9.9.9"), entry("v1.2.0")),
+      feed(
+        entry("v1.0.0", undefined, "v1.0.0"),
+        entry("v1.1.0", undefined, "Postapad 9.9.9"),
+        entry("v1.2.0"),
+      ),
     );
     expect(r.ok && r.releases.map((x) => x.tag)).toEqual(["v1.2.0"]);
   });

@@ -6,7 +6,8 @@ import { MAX_RELEASES, releasePageUrl, type ReleaseInfo } from "./release";
 import { formatSemver, parseReleaseTag } from "./version";
 
 export const ATOM_FEED_URL = "https://github.com/postapad/postapad/releases.atom";
-const TAG_LINK = /^https:\/\/github\.com\/postapad\/postapad\/releases\/tag\/([^/?#"'<>\s]{1,100})$/;
+const TAG_LINK =
+  /^https:\/\/github\.com\/postapad\/postapad\/releases\/tag\/([^/?#"'<>\s]{1,100})$/;
 const MAX_ENTRY_BYTES = 200_000;
 
 export type ParsedFeed =

@@ -404,7 +404,9 @@ describe("rate-limit fallback", () => {
 
   it("allows github.com for the feed path only", () => {
     expect(isAllowedFallbackUrl(DEFAULT_FALLBACK_URL, false)).toBe(true);
-    expect(isAllowedFallbackUrl("https://github.com/postapad/postapad/releases", false)).toBe(false);
+    expect(isAllowedFallbackUrl("https://github.com/postapad/postapad/releases", false)).toBe(
+      false,
+    );
     expect(isAllowedFallbackUrl("https://api.github.com/x", true)).toBe(false);
     expect(isAllowedFeedUrl(DEFAULT_FALLBACK_URL, false)).toBe(false);
   });
@@ -438,7 +440,10 @@ describe("rate-limit fallback", () => {
       releasesUrl: RELEASES_PAGE,
       resetAt: reset * 1000,
     });
-    const g = harness([limited(reset), { throws: true }, { throws: true }, { throws: true }], over());
+    const g = harness(
+      [limited(reset), { throws: true }, { throws: true }, { throws: true }],
+      over(),
+    );
     expect(await g.updater.check()).toMatchObject({ message: "rate-limited" });
   });
 

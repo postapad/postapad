@@ -4,7 +4,13 @@
 import type { UpdateState } from "@postapad/core";
 import { plainContentLength } from "../http-length";
 import { ATOM_FEED_URL, isAtomFeedUrl, parseAtomFeed, type ParsedFeed } from "./feed";
-import { parseReleaseList, pickUpdate, RELEASES_PAGE, type ParsedReleases, type ReleaseInfo } from "./release";
+import {
+  parseReleaseList,
+  pickUpdate,
+  RELEASES_PAGE,
+  type ParsedReleases,
+  type ReleaseInfo,
+} from "./release";
 
 export const DEFAULT_FEED_URL =
   "https://api.github.com/repos/postapad/postapad/releases?per_page=30";
@@ -43,7 +49,9 @@ export function isAllowedFeedUrl(url: string, allowLocal: boolean): boolean {
  * callers for an hour, the feed answers while it does). A loopback test server only when `allowLocal` is set.
  */
 export function isAllowedFallbackUrl(url: string, allowLocal: boolean): boolean {
-  return isAtomFeedUrl(url) || (allowLocal && isAllowedFeedUrl(url, true) && !url.includes("//api."));
+  return (
+    isAtomFeedUrl(url) || (allowLocal && isAllowedFeedUrl(url, true) && !url.includes("//api."))
+  );
 }
 
 export type FetchLike = (

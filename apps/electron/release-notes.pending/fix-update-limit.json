@@ -1,1 +1,5 @@
-{"kind":"fix","en":"When GitHub limits update checks, the desktop app now still finds new versions, and says so plainly if it cannot.","ko":"GitHub가 업데이트 확인을 제한해도 데스크톱 앱이 새 버전을 계속 찾고, 찾지 못하면 그 이유를 알려 줍니다."}
+{
+  "kind": "fix",
+  "en": "When GitHub limits update checks, the desktop app now still finds new versions, and says so plainly if it cannot.",
+  "ko": "GitHub가 업데이트 확인을 제한해도 데스크톱 앱이 새 버전을 계속 찾고, 찾지 못하면 그 이유를 알려 줍니다."
+}
