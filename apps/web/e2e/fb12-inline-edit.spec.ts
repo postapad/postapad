@@ -108,7 +108,12 @@ test("a section embed shows and edits only its section", async ({ page }) => {
   expect(await textOf(page, host)).toBe(hostText);
 });
 
-test("composing Korean in the box neither drops nor duplicates text", async ({ page }) => {
+test("composing Korean in the box neither drops nor duplicates text", async ({
+  page,
+  browserName,
+}) => {
+  // The section lock and the box kept through a composition are unit-tested (note-embed-inline-edit.test.ts).
+  test.skip(browserName !== "chromium", "IME events are driven through the Chromium protocol");
   await open(page);
   const { target, box, host, hostText, outer } = await setup(page, "# Target\n\nx\n");
   await line(box, "x").click();
