@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { formatEmbed } from "@postapad/core";
 import { EditorState } from "@codemirror/state";
+import { Decoration } from "@codemirror/view";
+import { mapValue } from "../src/editor/embed/embed-extension";
 import {
   blockEmbeds,
   decodeAttachmentText,
@@ -104,5 +106,21 @@ describe("attached text round trip", () => {
   it("refuses bytes that are not UTF-8", () => {
     expect(decodeAttachmentText(new Uint8Array([0x61, 0xff, 0x62]))).toBeNull();
     expect(decodeAttachmentText(new Uint8Array([0xed, 0xa0, 0x80]))).toBeNull(); // a surrogate
+  });
+});
+
+describe("block positions while composing", () => {
+  it("move with the text, so the Backspace guard never acts on a line that is not after a box", () => {
+    const v = "intro\n![[a.png]]\nafter\n";
+    const [b] = blockEmbeds(v);
+    const value = { deco: Decoration.none, blocks: [b!], replaced: new Set([b!.lineFrom]) };
+    // Composed text before the box: everything after it moves on.
+    const state = EditorState.create({ doc: v });
+    const changes = state.changes({ from: 5, insert: "한글" });
+    const next = mapValue(value, changes);
+    const text = changes.apply(state.doc).toString();
+    expect(next.blocks).toEqual(blockEmbeds(text));
+    expect([...next.replaced]).toEqual([blockEmbeds(text)[0]!.lineFrom]);
+    expect(text.slice(next.blocks[0]!.lineTo + 1)).toBe("after\n");
   });
 });

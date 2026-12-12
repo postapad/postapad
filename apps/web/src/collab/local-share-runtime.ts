@@ -28,6 +28,7 @@ import { showToast } from "../shell/toast";
 import { getBindingStatus, setLiveNote, setLocalGuest, subscribeBinding } from "../editor/binding";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
+import { joinNote, splitForEditor } from "../editor/note-split";
 import { editLocks } from "../windows/edit-lock-page";
 import type { EditorAdapter } from "../editor/adapter";
 import type { CollabSession } from "../editor/collab/types";
@@ -98,11 +99,41 @@ const shownNote = (): string | null => {
   return st.readOnly === "loading" || st.readOnly === "none-selected" ? null : st.id;
 };
 
-/** Binds this window's editor to `replica` while it shows the note (its own undo; remote changes wait for IME). */
-function followEditor(noteId: string, replica: GuestReplica): () => void {
+/** The body of the note an editor shows (its locked prefix left out). */
+const editorBodyOf = (ed: EditorAdapter): string => splitForEditor(ed.getValue()).body;
+
+/**
+ * Binds this window's editor to `replica` while it shows the note (its own undo; remote changes wait for IME).
+ *
+ * `base`: the note text this window's own text is based on (the file the hub opened, or what a guest taking over
+ * carried into it); null = the editor's text now. The window stopped saving the note on its own before the replica
+ * was ready, and binding shows the replica's text in the editor: what was typed in between (the editor's body, if
+ * it is no longer `base`'s) first goes into the replica as an edit of this window, merged by lines like a carried
+ * text, so no keystroke typed while sharing starts is dropped. Only for the editor that showed the note from the start
+ * and kept showing it; an overlap with what the hub has is kept as a `Conflict:` copy.
+ */
+function followEditor(noteId: string, replica: GuestReplica, base: string | null): () => void {
   let bound: EditorAdapter | null = null;
   let session: CollabSession | null = null;
   let seq = 0;
+  const first = shownNote()?.toUpperCase() === noteId ? getActiveEditor() : null;
+  let carry: { ed: EditorAdapter; base: string } | null = first
+    ? {
+        ed: first,
+        base: base ?? joinNote(splitForEditor(first.getValue()).prefix, editorBodyOf(first)),
+      }
+    : null;
+  /** Puts what `ed` typed since `carry.base` into `doc` before the editor is bound to it (once). */
+  const carryTyped = (ed: EditorAdapter, doc: Y.Doc): void => {
+    const c = carry;
+    carry = null;
+    if (c?.ed !== ed) return;
+    const { prefix, body } = splitForEditor(c.base);
+    const now = editorBodyOf(ed);
+    if (now === body) return;
+    const typed = joinNote(prefix, now);
+    if (!carryText(doc, c.base, typed)) void keepAsConflict(typed);
+  };
   const unbind = (): void => {
     replica.setView(null);
     const s = session;
@@ -116,11 +147,14 @@ function followEditor(noteId: string, replica: GuestReplica): () => void {
     const mine = ++seq;
     unbind();
     bound = want;
+    // Another editor, or the note left and shown again: its text is the binding's, not typed meanwhile.
+    if (!want || want !== carry?.ed) carry = null;
     if (!want) return;
     void import("../editor/collab/binding").then(({ collabBinder }) => {
       if (mine !== seq) return;
       const view: ReplicaView = {
         bind: (doc: Y.Doc): ReplicaSink => {
+          carryTyped(want, doc);
           session?.detach();
           const s = want.attachCollab(collabBinder(doc, { access: "edit" }));
           session = s;
@@ -248,7 +282,7 @@ export async function startHost(
     const carried = carry?.text();
     carry?.release();
     const disconnectOwn = connectLocal(host, own, self, "owner");
-    const unfollow = followEditor(id, own);
+    const unfollow = followEditor(id, own, carried ?? rec.text);
     if (carried !== undefined && snap) {
       // The hub took the replica's state: only what was typed since goes in. Else the offline fallback, from the
       // replica's last caught-up text (a newer outside change in the hub is merged, never overwritten).
@@ -409,7 +443,7 @@ export async function startGuest(
     doc.on("update", onUpdate);
   }
   watchDoc();
-  let unfollow: (() => void) | null = followEditor(id, replica);
+  let unfollow: (() => void) | null = followEditor(id, replica, null);
   let closed = false;
   const unwatch = (): void => {
     watched?.off("update", onUpdate);

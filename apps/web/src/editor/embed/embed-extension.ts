@@ -6,7 +6,14 @@
 // remove button), each one minimal change and one undo step. Typing inside the box edits the attachment, not the note.
 // IME rule (as in the other fields): while a composition is active the decorations are only mapped, never rebuilt.
 import { isolateHistory } from "@codemirror/commands";
-import { Prec, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import {
+  Prec,
+  StateField,
+  type ChangeDesc,
+  type EditorState,
+  type Extension,
+  type Range,
+} from "@codemirror/state";
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
 import { refreshEffect, type PreviewCtx } from "../cm-extensions";
 import { editToChanges, viewText } from "../doc-text";
@@ -16,11 +23,25 @@ import { EmbedWidget, focusEmbedAt, type EmbedHost } from "./embed-widget";
 
 export type EmbedMode = "formatted" | "full";
 
-interface EmbedValue {
+export interface EmbedValue {
   deco: DecorationSet;
   blocks: readonly EmbedBlock[];
   /** Blocks (by lineFrom) whose line is replaced by the box; the others keep their text and the box sits below. */
   replaced: ReadonlySet<number>;
+}
+
+/**
+ * The value moved through `changes` without a rebuild (during a composition). The block positions move too: the
+ * Backspace / Delete guard below reads them, and positions left behind would make it swallow a key on another line.
+ */
+export function mapValue(v: EmbedValue, changes: ChangeDesc): EmbedValue {
+  const from = (p: number) => changes.mapPos(p, 1);
+  const to = (p: number) => changes.mapPos(p, -1);
+  return {
+    deco: v.deco.map(changes),
+    blocks: v.blocks.map((b) => ({ ...b, lineFrom: from(b.lineFrom), lineTo: to(b.lineTo) })),
+    replaced: new Set([...v.replaced].map(from)),
+  };
 }
 
 const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
@@ -126,8 +147,8 @@ export function embedExtensions(mode: EmbedMode, ctx: PreviewCtx, host: EmbedHos
     update(v, tr) {
       if (ctx.composing || tr.isUserEvent("input.type.compose")) {
         if (!tr.docChanged) return v;
-        // Map only. Block positions are re-read on the next rebuild (compositionend refreshes).
-        return { ...v, deco: v.deco.map(tr.changes) };
+        // Map only (the keys read the block positions until the next rebuild; compositionend refreshes).
+        return mapValue(v, tr.changes);
       }
       const force = tr.effects.some((e) => e.is(refreshEffect));
       const moved = mode === "formatted" && tr.selection !== undefined;
