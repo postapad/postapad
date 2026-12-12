@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "en": "You can now split a note into separate notes. Notes > Split into notes cuts the note at its headings, makes a note for each part and leaves a line for each one in the original, shown inline or as a link. There is also a new Inline notes button in the editor toolbar (and a View menu item) to show embedded notes in full or as simple links.",
+  "ko": "이제 노트를 여러 노트로 나눌 수 있어요. 노트 메뉴의 '노트 나누기'는 제목을 기준으로 부분마다 새 노트를 만들고, 원래 노트에는 각각을 가리키는 줄(본문에 펼쳐 보기 또는 링크)을 남깁니다. 편집기 도구 모음의 '펼친 노트' 버튼(보기 메뉴에도 있음)으로 끼워 넣은 노트를 펼쳐서 보거나 링크로만 볼 수도 있어요."
+}

@@ -8,9 +8,11 @@ import { Prec, StateField, type EditorState, type Extension, type Range } from "
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
 import { focusEffect, focusField, refreshEffect, type PreviewCtx } from "../cm-extensions";
 import { viewText } from "../doc-text";
+import { getNoteEmbedDisplay } from "./display";
 import { getNoteEmbedHost } from "./host";
 import { noteEmbedBlocks } from "./note-embed-model";
 import "./note-embed.css";
+import { NoteEmbedChipWidget } from "./note-embed-chip";
 import { NoteEmbedWidget } from "./note-embed-widget";
 
 interface Value {
@@ -27,15 +29,22 @@ function build(state: EditorState): Value {
   const focused = state.field(focusField, false) === true;
   const rootId = host.rootId();
   const out: Range<Decoration>[] = [];
-  let key = `${rootId ?? ""}|${state.readOnly ? 1 : 0}`;
+  const display = getNoteEmbedDisplay();
+  let key = `${rootId ?? ""}|${state.readOnly ? 1 : 0}|${display}`;
   for (const b of blocks) {
     const touched =
       focused && state.selection.ranges.some((r) => r.from <= b.lineTo && r.to >= b.lineFrom);
     key += `|${b.lineFrom}:${b.lineTo}:${touched ? 1 : 0}:${b.source}`;
     if (touched) continue;
+    // The place to choose another drawing of a block embed: a one-line link ("show as links"), the read-only box, and
+    // later an editable box of the target note (see the view setting `noteEmbedDisplay`).
+    const widget =
+      display === "link"
+        ? new NoteEmbedChipWidget(b.id, b.anchor, b.source, b.text, rootId)
+        : new NoteEmbedWidget(b.id, b.anchor, b.source, b.text, rootId);
     out.push(
       Decoration.replace({
-        widget: new NoteEmbedWidget(b.id, b.anchor, b.source, b.text, rootId),
+        widget,
         block: true,
       }).range(b.lineFrom, b.lineTo),
     );

@@ -79,6 +79,12 @@ describe("schema", () => {
     expect(normalizeSettings({ resolveStamps: false }).resolveStamps).toBe(false);
     expect(normalizeSettings({ resolveStamps: "no" }).resolveStamps).toBe(true);
   });
+  it("noteEmbedDisplay defaults to inline and accepts only link or inline", () => {
+    expect(DEFAULT_SETTINGS.noteEmbedDisplay).toBe("inline");
+    expect(normalizeSettings({ noteEmbedDisplay: "link" }).noteEmbedDisplay).toBe("link");
+    expect(normalizeSettings({ noteEmbedDisplay: "box" }).noteEmbedDisplay).toBe("inline");
+  });
+
   it("showFrontmatter defaults to off and is validated", () => {
     expect(DEFAULT_SETTINGS.showFrontmatter).toBe(false);
     expect(normalizeSettings({ showFrontmatter: true }).showFrontmatter).toBe(true);

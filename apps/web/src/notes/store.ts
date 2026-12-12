@@ -482,6 +482,7 @@ export async function createNote(body = "", opts: CreateNoteOptions = {}): Promi
       updated: now,
       ...(opts.title !== undefined ? { title: opts.title } : {}),
       ...(opts.aiChat !== undefined ? { "ai-chat": opts.aiChat as Ulid } : {}),
+      ...(opts.labels && opts.labels.length > 0 ? { labels: opts.labels } : {}),
     },
     body,
   );
@@ -497,6 +498,8 @@ export interface CreateNoteOptions {
   title?: string;
   /** The AI chat the note was saved from (the `ai-chat` key). */
   aiChat?: string;
+  /** Note-local labels the note starts with (the `labels` key). */
+  labels?: readonly string[];
   /** The group the note starts in. */
   group?: GroupPath;
   /** Show the new note (default). False keeps the current note open. */

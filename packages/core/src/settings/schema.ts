@@ -198,6 +198,11 @@ export interface Settings {
    * (docs/LEDGER.md). Off by default; turning it on records the existing revisions as backfill.
    */
   tamperEvidentHistory: boolean;
+  /**
+   * How block note embeds (`![[ID|text]]`) are drawn in the editor: `inline` shows the other note in a box, `link`
+   * shows a one-line link. A view setting of this device only; the note text is never changed.
+   */
+  noteEmbedDisplay: "inline" | "link";
   /** Show the raw YAML frontmatter block in the editor (off: it is hidden and edited in the properties panel). */
   showFrontmatter: boolean;
   /** Write the time next to a checkbox or label when it is checked or resolved (docs/FORMAT.md 6.4). On by default. */
@@ -251,6 +256,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   revisionHistory: false,
   revisionNotes: [],
   tamperEvidentHistory: false,
+  noteEmbedDisplay: "inline",
   showFrontmatter: false,
   resolveStamps: true,
   checkUpdatesOnStart: false,
@@ -378,6 +384,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
       typeof raw.tamperEvidentHistory === "boolean"
         ? raw.tamperEvidentHistory
         : d.tamperEvidentHistory,
+    noteEmbedDisplay: raw.noteEmbedDisplay === "link" ? "link" : "inline",
     showFrontmatter:
       typeof raw.showFrontmatter === "boolean" ? raw.showFrontmatter : d.showFrontmatter,
     resolveStamps: typeof raw.resolveStamps === "boolean" ? raw.resolveStamps : d.resolveStamps,

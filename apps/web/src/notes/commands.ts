@@ -1,5 +1,6 @@
 // Note commands in the shared registry (menu, palette, shortcuts). They act on the selected note.
 import { t } from "../i18n";
+import { MENU } from "../commands/builtin";
 import { registerCommand, registerMenu, registerMenuItems } from "../commands/registry";
 import { isAppWindow, isMac } from "../commands/platform";
 import { getBindingStatus, subscribeBinding } from "../editor/binding";
@@ -11,6 +12,7 @@ import { reserveNoteWindow, windowsAvailable } from "../windows/registry";
 import { getPlatform } from "../platform";
 import { setSettings, getSettings } from "../settings";
 import { requestNoteSearchFocus } from "./search-focus";
+import { requestSplit } from "./split-ui";
 import { openFindInEditor } from "../editor/search-extension";
 import {
   allEntries,
@@ -264,6 +266,15 @@ export function registerNoteCommands(): void {
     enabled: () => live() && selectedEntry()!.archived && !selectedEntry()!.readOnly,
   });
   registerCommand({
+    id: "note.split",
+    title: () => t("cmd.note.split", "Split into notes…"),
+    run: async () => {
+      const id = selectedId();
+      if (id) await requestSplit(id);
+    },
+    enabled: () => live() && !selectedEntry()!.readOnly,
+  });
+  registerCommand({
     id: "note.pin",
     title: () =>
       selectedEntry()?.pinned ? t("cmd.note.unpin", "Unpin note") : t("cmd.note.pin", "Pin note"),
@@ -281,12 +292,24 @@ export function registerNoteCommands(): void {
     },
   });
 
+  registerCommand({
+    id: "view.toggleNoteEmbeds",
+    title: () => t("cmd.view.toggleNoteEmbeds", "Show linked notes inline"),
+    checked: () => getSettings().noteEmbedDisplay === "inline",
+    run: () =>
+      void setSettings({
+        noteEmbedDisplay: getSettings().noteEmbedDisplay === "inline" ? "link" : "inline",
+      }),
+  });
+
   registerMenuItems("file", ["file.newNote", "file.newNoteWindow", "file.save"]);
   registerMenuItems("edit", ["-", "edit.find", "notes.searchAll"]);
+  registerMenuItems(MENU.view, ["-", "view.toggleNoteEmbeds"]);
   registerMenuItems(NOTES_MENU, [
     "notes.random",
     "-",
     "note.pin",
+    "note.split",
     "note.archive",
     "note.unarchive",
     "-",

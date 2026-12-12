@@ -445,6 +445,8 @@ Split and merge are **views**; they add no syntax and never change files.
 - **Split view** shows one note as several parts, cut before each heading up to a chosen level (outside code blocks). Editing a part edits that range of the one file.
 - **Merge view** shows several notes as one scrolling document, in the order of a selection or of the note links of one note. Each part stays its own file and an edit is saved to that file. Which notes are merged is device-local view state, never stored in notes.
 
+The "Split into notes" command is not a view: it writes ordinary notes (one per chosen part, heading kept) and replaces each moved part in the original by a note embed or note link line (§6.3.3, §6.6). Nothing new is stored.
+
 ### 6.4 Resolve stamps
 
 When a checkbox is checked (§6.1) or a label is resolved (§6.2) with a Postapad command, Postapad records when, as a **stamp** right next to the item. A stamp is ordinary text: other apps show it as written, and nothing about the item depends on it.

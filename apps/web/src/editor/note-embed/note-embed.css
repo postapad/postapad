@@ -48,3 +48,18 @@
 .cm-noteembed:not([data-state="ready"]) .cm-noteembed-body {
   display: none;
 }
+
+/* "Show as links": a block note embed drawn as one line. */
+.cm-noteembed-chip {
+  display: block;
+  margin: 0 var(--space-2, 8px);
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--link, var(--accent, inherit));
+  cursor: pointer;
+  text-decoration: underline;
+}
+.cm-noteembed-chip:focus-visible {
+  outline: 2px solid var(--focus-ring, currentColor);
+  outline-offset: -2px;
+}

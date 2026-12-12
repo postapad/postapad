@@ -6,7 +6,7 @@ import { t, useLang } from "../i18n";
 import { Icon, type IconName } from "../icons/Icon";
 import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
-import { getSettings } from "../settings";
+import { getSettings, setSettings } from "../settings";
 import { isPropertiesVisible, subscribeProperties, toggleProperties } from "../properties/store";
 import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
@@ -26,6 +26,7 @@ import { openLink } from "./open-link";
 import { registerBeforeReload } from "../update";
 import { linkCompleteOptions, resolveLinkState, runInsertLink } from "./links/app-links";
 import { setLinkResolver } from "./links/link-resolver";
+import { setNoteEmbedDisplay } from "./note-embed/display";
 import { setNoteEmbedHost } from "./note-embed/host";
 import { appNoteEmbedHost } from "../note-embed/app-host";
 import { allEntries, canWrite, getNotesState, selectedId, subscribeNotes } from "../notes";
@@ -127,6 +128,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
   const mode = getSettings().editorMode;
   const showFrontmatter = getSettings().showFrontmatter;
   const listIndent = getSettings().listIndent;
+  const embedDisplay = getSettings().noteEmbedDisplay;
   const [, bumpProps] = useState(0);
   useEffect(() => subscribeProperties(() => bumpProps((n) => n + 1)), []);
   const propsShown = isPropertiesVisible();
@@ -211,6 +213,12 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
       );
     });
   }, []);
+
+  // "Show inline / as links": the editor draws block note embeds as boxes or as one-line links (view only).
+  useEffect(() => {
+    setNoteEmbedDisplay(embedDisplay);
+    editor?.refresh();
+  }, [editor, embedDisplay]);
 
   // Link chips show what each link points at: draw them again when the notes change (never mid-composition).
   useEffect(() => {
@@ -406,6 +414,27 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
           >
             {t("properties.title", "Properties")}
           </button>
+          {mode !== "markdown" && (
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              aria-pressed={embedDisplay === "inline"}
+              data-testid="embed-display-toggle"
+              title={
+                embedDisplay === "inline"
+                  ? t("cmd.view.embedAsLinks", "Show linked notes as links")
+                  : t("cmd.view.embedInline", "Show linked notes inline")
+              }
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                void setSettings({
+                  noteEmbedDisplay: embedDisplay === "inline" ? "link" : "inline",
+                })
+              }
+            >
+              {t("editor.embedDisplay", "Inline notes")}
+            </button>
+          )}
           <DetachButton />
         </div>
       </div>
