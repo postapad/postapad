@@ -86,7 +86,9 @@ export function EditorAiMenu() {
   useEffect(() => {
     const onCtx = (e: MouseEvent): void => {
       const inEditor = (e.target as HTMLElement | null)?.closest(".editor-host .cm-content");
-      if (!inEditor || e.shiftKey) return;
+      if (!inEditor || e.shiftKey || e.defaultPrevented) return;
+      // A file chip has its own menu.
+      if ((e.target as HTMLElement).closest(".att-chip")) return;
       // The "Show AI in the note context menu" setting off: leave the browser's own menu alone, unless the caret is
       // on bracket text that is not a label yet.
       const ai = aiRef.current && getSettings().ai.quickAccess.contextMenu;

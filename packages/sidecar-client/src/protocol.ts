@@ -505,7 +505,22 @@ const SCHEMA: Record<MethodName, Record<string, Kind | `${Kind}?`>> = {
 };
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+/**
+ * Padded standard base64. A loop, not one regular expression over the whole text: `(?:[A-Za-z0-9+/]{4})*` overflows
+ * the engine's stack on a few MB (a photo), which made every large attachment fail.
+ */
+function isBase64(v: string): boolean {
+  const n = v.length;
+  if (n % 4 !== 0) return false;
+  const pad = n > 0 && v.charCodeAt(n - 1) === 61 ? (v.charCodeAt(n - 2) === 61 ? 2 : 1) : 0;
+  for (let i = 0; i < n - pad; i++) {
+    const c = v.charCodeAt(i);
+    const ok =
+      (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 47;
+    if (!ok) return false;
+  }
+  return true;
+}
 function hasControl(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
@@ -578,7 +593,7 @@ function checkKind(kind: Kind, v: unknown, limits: SidecarLimits): string | null
         ? null
         : "invalid item";
     case "base64":
-      if (typeof v !== "string" || !BASE64.test(v)) return "expected base64";
+      if (typeof v !== "string" || !isBase64(v)) return "expected base64";
       return (v.length / 4) * 3 <= limits.maxBlobBytes + 3 ? null : "attachment too large";
     case "vaultFile":
       return v === "labels.json" || (typeof v === "string" && SKILL_FILE_NAME.test(v))

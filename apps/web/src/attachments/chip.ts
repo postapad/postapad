@@ -160,6 +160,7 @@ export function createChip(
   });
   el.addEventListener("contextmenu", (e) => {
     e.preventDefault();
+    e.stopPropagation(); // the chip's menu only: the editor's text menu must not open as well
     showMenu(doc, el, { x: e.clientX, y: e.clientY }, menuItems());
   });
   return { el, destroy: closeChipMenu };

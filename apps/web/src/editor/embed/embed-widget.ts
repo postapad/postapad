@@ -62,6 +62,10 @@ export interface EmbedHost {
   backend(): StorageBackend | null;
   /** The chip renderer for this attachment, or null when the box should try to show it as text. */
   chipFor?(name: string, size: number, type: string, binary: boolean): ChipRender | null;
+  /** The inline picture drawn under the chip of an image attachment, or null when there is none (or it is off). */
+  previewFor?(name: string): ChipRender | null;
+  /** Calls `fn` when the picture setting changes; returns the unsubscribe. */
+  onPreviewChange?(fn: () => void): () => void;
 }
 
 /** Called by the box's remove button: removes the embed line at `pos` (the box's position) from the note. */
@@ -104,6 +108,7 @@ class EmbedBox {
   private type = "";
   private size = 0;
   private chip: { destroy: () => void } | null = null;
+  private preview: { destroy: () => void } | null = null;
   /** Text as last read or written. */
   private saved = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -170,6 +175,10 @@ class EmbedBox {
         doc.removeEventListener("visibilitychange", vis);
       });
     }
+    const offPreview = host.onPreviewChange?.(() => {
+      if (!this.destroyed && this.chip) void this.load();
+    });
+    if (offPreview) this.offs.push(offPreview);
     void this.load();
   }
 
@@ -254,17 +263,22 @@ class EmbedBox {
     this.dropEditor();
     this.clearChip();
     const doc = this.dom.ownerDocument;
-    const chip = render(
-      doc,
-      { noteId: id, name: stored, size: this.size },
-      { backend: () => this.host.backend() },
-    );
+    const file = { noteId: id, name: stored, size: this.size };
+    const backendOf = { backend: () => this.host.backend() };
+    const chip = render(doc, file, backendOf);
     this.body.replaceChildren(chip.el);
     this.chip = chip;
+    const shot = this.host.previewFor?.(stored)?.(doc, file, backendOf);
+    if (shot) {
+      this.body.append(shot.el);
+      this.preview = shot;
+    }
     this.setStatus("file");
   }
 
   private clearChip(): void {
+    this.preview?.destroy();
+    this.preview = null;
     if (!this.chip) return;
     this.chip.destroy();
     this.chip = null;
@@ -436,6 +450,7 @@ class EmbedBox {
     void this.flush(true);
     this.destroyed = true;
     this.offs.forEach((f) => f());
+    this.preview?.destroy();
     this.chip?.destroy();
     this.editor?.destroy();
     this.editor = null;

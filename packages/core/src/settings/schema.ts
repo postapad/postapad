@@ -189,6 +189,8 @@ export interface Settings {
   linkPreview: boolean;
   /** Click-to-load video players for allowlisted sites. Off by default (opt-in; loading one contacts that site). */
   embeds: boolean;
+  /** Show an image attachment as a picture under its file chip (Formatted and Document modes). */
+  imagePreview: boolean;
   /** Local revision history for every note of this vault (off by default; docs/STORAGE.md §3 Revisions). */
   revisionHistory: boolean;
   /** Notes that keep a revision history while `revisionHistory` is off (upper-case ids, no duplicates). */
@@ -248,6 +250,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   listIndent: 0,
   linkPreview: false,
   embeds: false,
+  imagePreview: true,
   revisionHistory: false,
   revisionNotes: [],
   tamperEvidentHistory: false,
@@ -371,6 +374,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
         : d.listIndent,
     linkPreview: typeof raw.linkPreview === "boolean" ? raw.linkPreview : d.linkPreview,
     embeds: typeof raw.embeds === "boolean" ? raw.embeds : d.embeds,
+    imagePreview: typeof raw.imagePreview === "boolean" ? raw.imagePreview : d.imagePreview,
     revisionHistory:
       typeof raw.revisionHistory === "boolean" ? raw.revisionHistory : d.revisionHistory,
     revisionNotes: normalizeRevisionNotes(raw.revisionNotes),
