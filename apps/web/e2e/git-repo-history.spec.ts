@@ -148,13 +148,17 @@ test("the earlier-history line shows for a note created before the connection, n
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  await page.getByTestId("note-row").filter({ hasText: "Old note" }).click();
+  const row = page.getByTestId("note-row").filter({ hasText: "Old note" });
+  await row.click();
+  await expect(row).toHaveAttribute("data-selected", "true"); // opening a note is asynchronous; the command acts on the selected one
   await palette(page, "repository history of note");
   await expect(page.getByTestId("repohistory-item-0")).toBeVisible();
   await expect(page.getByTestId("repohistory-earlier")).toContainText("not in the repository");
   await page.getByTestId("repohistory-close").click();
 
-  await page.getByTestId("note-row").filter({ hasText: "Fresh note" }).click();
+  const fresh = page.getByTestId("note-row").filter({ hasText: "Fresh note" });
+  await fresh.click();
+  await expect(fresh).toHaveAttribute("data-selected", "true");
   await palette(page, "repository history of note");
   await expect(page.getByTestId("repohistory-item-0")).toBeVisible();
   await expect(page.getByTestId("repohistory-earlier")).toHaveCount(0);
