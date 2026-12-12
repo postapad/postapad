@@ -32,6 +32,11 @@ import {
   type GroupsSnapshot,
 } from "./groups-protocol";
 import { Tree } from "./GroupList";
+import { IconButton } from "../icons/IconButton";
+import { createFlatChoice } from "./flat-view";
+import { MoveNoteDialog, type MoveNoteSource } from "./MoveNoteDialog";
+import { NoteMenu, type NoteMenuRemote } from "./NoteMenu";
+import { requestNoteMenu } from "./noteMenuRequest";
 import { NO_PREFS, type TreePrefs } from "./groups";
 
 /** "connecting": no snapshot yet; "waiting": the main window went away (reload or close). */
@@ -83,7 +88,21 @@ const actions: GroupActions = {
   detachNote: (noteId) => {
     openNoteWindow(noteId); // straight from the double click; the note's own window takes its edit lock
   },
+  // The main window creates the page when the group has none and shows it in its editor.
+  openOverview: async (path) => {
+    await change({ op: "overview", path });
+    focusMain();
+  },
+  hasOverview: (path) => snapshot?.overviews.includes(path) ?? false,
+  noteMenu: requestNoteMenu,
 };
+
+/** The note menu and the "Move to group..." dialog read the groups from the snapshot and send their changes on. */
+const moveSource: MoveNoteSource = {
+  groups: () => Promise.resolve(snapshot?.groups ?? []),
+  move: (id, dest) => change({ op: "move-note", noteId: id, dest }),
+};
+const flatChoice = createFlatChoice(`${names().sidebarFlat}-groups-window`);
 
 function onMessage(m: GroupsMessage): void {
   switch (m.kind) {
@@ -180,6 +199,13 @@ export function GroupsWindow() {
     [snap],
   );
   const live = s.link === "live";
+  const flat = flatChoice.use();
+  const remote: NoteMenuRemote = {
+    writable: live && (snap?.writable ?? false),
+    low: treePrefs.low,
+    moveNote: (id, dest) => change({ op: "move-note", noteId: id, dest }),
+    setPrefs: (patch) => actions.setPrefs(patch),
+  };
   const status =
     s.link === "connecting"
       ? t("groups.window.connecting", "Connecting to the main window…")
@@ -229,8 +255,24 @@ export function GroupsWindow() {
             post({ kind: "expand", paths: [...next] });
           }}
           writable={live && (snap?.writable ?? false)}
+          flat={flat}
+          head={
+            <IconButton
+              icon="list"
+              size="sm"
+              label={t(
+                "sidebar.flat.hint",
+                "One list of all notes, grouped ones too, each row with its group name",
+              )}
+              data-testid="groups-flat-toggle"
+              aria-pressed={flat}
+              onClick={() => flatChoice.set(!flat)}
+            />
+          }
         />
       </div>
+      <MoveNoteDialog source={moveSource} />
+      <NoteMenu remote={remote} />
       <ToastHost />
     </div>
   );

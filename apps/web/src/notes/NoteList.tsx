@@ -19,7 +19,15 @@ import { getNotesState, getSearchLabelNames } from "./store";
 import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { useListMotion } from "../motion-content/motion";
 import { openNoteOnDoubleClick, showNoteInEditor } from "../sidebar/showNote";
-import { clearPicked, isPicked, pickByClick, startDrag, usePicked } from "../sidebar/multi-select";
+import {
+  clearPicked,
+  isPicked,
+  pickByClick,
+  pickExtendByKey,
+  pickToggleByKey,
+  startDrag,
+  usePicked,
+} from "../sidebar/multi-select";
 import { useFlat } from "../sidebar/flat-view";
 import { requestMoveNote } from "../sidebar/moveNote";
 import { requestNoteMenu } from "../sidebar/noteMenuRequest";
@@ -523,6 +531,31 @@ export function NoteList({
       clearPicked();
       return;
     }
+    // Keyboard-only multi-select: Shift+Up/Down extends from the anchor, Ctrl/Cmd+Space picks the row.
+    if (!e.isComposing && !e.altKey && !isImeProcessKey(e)) {
+      const at = indexOf(e.target);
+      const entry = at === null ? undefined : list[at];
+      if (entry && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === " ") {
+        e.preventDefault();
+        pickToggleByKey(entry.id, getNotesState().selectedId);
+        return;
+      }
+      if (
+        entry &&
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key === "ArrowDown" || e.key === "ArrowUp")
+      ) {
+        const to = Math.max(0, Math.min(count - 1, at! + (e.key === "ArrowDown" ? 1 : -1)));
+        e.preventDefault();
+        pickExtendByKey(order, entry.id, list[to]!.id);
+        pendingFocus.current = to;
+        setFocused(to);
+        scrollTo(to);
+        return;
+      }
+    }
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const from = indexOf(e.target);
     if (from === null) return;
@@ -566,6 +599,10 @@ export function NoteList({
           "--motion-sel-h": `${rowHeight}px`,
         }}
         onKeyDown={onKeyDown}
+        onKeyUp={(e) => {
+          // A button would click on the key-up of Space: Ctrl/Cmd+Space only picks (handled on key-down).
+          if (e.key === " " && (e.ctrlKey || e.metaKey)) e.preventDefault();
+        }}
         onFocusIn={(e) => setFocused(indexOf(e.target))}
         onFocusOut={(e) => {
           const next = (e as FocusEvent).relatedTarget as Node | null;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NO_PREFS,
+  flatRows,
   canMoveGroup,
   groupChoices,
   groupRows,
@@ -241,5 +242,22 @@ describe("note order, pins and low-attention notes", () => {
       ["note", true],
     ]);
     expect(open[4]!.id).toBe(B);
+  });
+});
+
+describe("flatRows", () => {
+  it("lists every note once, with its group name, in the sort order", () => {
+    const notes = new Map([
+      ["A", [{ id: "01", title: "Beta" }]],
+      ["A/B", [{ id: "02", title: "Alpha" }]],
+      ["", [{ id: "03", title: "Gamma" }]],
+    ]);
+    const rows = flatRows(notes, { ...NO_PREFS, low: new Set(["03"]) });
+    expect(rows.map((r) => [r.name, r.groupName, r.parent, r.depth, !!r.low])).toEqual([
+      ["Alpha", "A/B", "A/B", 0, false],
+      ["Beta", "A", "A", 0, false],
+      ["Gamma", "", "", 0, true],
+    ]);
+    expect(rows.map((r) => r.posinset)).toEqual([1, 2, 3]);
   });
 });

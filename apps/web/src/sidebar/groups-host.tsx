@@ -2,7 +2,7 @@
 // change and the note list's filter; the window shows a snapshot and sends the user's clicks back as intents, which run
 // here through the same store functions as the sidebar's own tree. The window's Web Lock tells whether it is open
 // (windows/pane-host.ts); while it is open the sidebar shows a short note instead of the tree.
-import { PANE_WINDOWS_SHELL_API, StorageError, withPaneWindow } from "@postapad/core";
+import { PANE_WINDOWS_SHELL_API, StorageError, groupKey, withPaneWindow } from "@postapad/core";
 import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { IconButton } from "../icons/IconButton";
@@ -10,6 +10,7 @@ import { HandoverRefused } from "../notes/handover";
 import {
   createNote,
   createGroup,
+  allEntries,
   getNotesState,
   moveNote,
   renameGroup,
@@ -35,12 +36,31 @@ import {
   type GroupsOp,
   type GroupsSnapshot,
 } from "./groups-protocol";
-import type { GroupTreeData } from "./group-source";
+import { localGroupActions, type GroupTreeData } from "./group-source";
 import { renameExpanded, type TreePrefs } from "./groups";
 import { applyPrefsPatch, cleanPatch } from "./group-prefs";
 import { setExpanded } from "./expanded-store";
 import { showNoteInEditor } from "./showNote";
+import { allOverviews } from "../notes/overview";
 import { isSidebarWindow } from "../windows/sidebar-mode";
+
+/** Of `groups`, the ones that have an overview page. */
+function overviewGroups(groups: readonly string[]): string[] {
+  const have = allOverviews();
+  return groups.filter((g) => have.has(groupKey(g)));
+}
+
+/**
+ * The notes in no group, as the entry `""` of the snapshot: the tree never lists them, the window's flat list does.
+ */
+function looseNotes(): [string, GroupsSnapshot["notes"][number][1]] {
+  return [
+    "",
+    allEntries()
+      .filter((e) => e.group === "" && e.trashedAt === null && !e.archived)
+      .map((e) => ({ id: e.id, title: e.title, created: e.created, modified: e.modified })),
+  ];
+}
 
 const post = (msg: GroupsMessage): void => postWindows({ type: "pane", pane: GROUPS_PANE, msg });
 
@@ -153,6 +173,9 @@ async function runChange(c: GroupsOp): Promise<void> {
     case "prefs":
       applyPrefsPatch(cleanPatch(c.patch));
       return;
+    case "overview":
+      // Opens in this (the main) window; the window's menu item reads the result from the next snapshot.
+      return localGroupActions.openOverview!(c.path);
   }
 }
 
@@ -311,12 +334,13 @@ export function useGroupsWindowHost(s: {
     latest = {
       rows: data.rows,
       groups: data.groups,
-      notes: [...data.notes.entries()],
+      notes: [...data.notes.entries(), looseNotes()],
       loose: data.loose,
       filter,
       selectedId,
       writable,
       expanded: [...expanded],
+      overviews: overviewGroups(data.groups),
       prefs: {
         sort: prefs.sort,
         pins: { ...prefs.pins },

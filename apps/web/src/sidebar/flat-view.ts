@@ -3,32 +3,46 @@
 import { useEffect, useState } from "preact/hooks";
 import { names } from "../profiles/active";
 
-const KEY = names().sidebarFlat;
-let flat = false;
-try {
-  flat = localStorage.getItem(KEY) === "1";
-} catch {
-  /* storage blocked: the choice lasts for this session only */
+export interface FlatChoice {
+  is(): boolean;
+  set(on: boolean): void;
+  use(): boolean;
 }
-const listeners = new Set<() => void>();
 
-export const isFlat = (): boolean => flat;
-export function setFlat(on: boolean): void {
-  if (on === flat) return;
-  flat = on;
+/** One flat-list choice kept under a localStorage key (the sidebar and the groups window each have their own). */
+export function createFlatChoice(key: string): FlatChoice {
+  let flat = false;
   try {
-    localStorage.setItem(KEY, on ? "1" : "0");
+    flat = localStorage.getItem(key) === "1";
   } catch {
-    /* ignore */
+    /* storage blocked: the choice lasts for this session only */
   }
-  listeners.forEach((fn) => fn());
+  const listeners = new Set<() => void>();
+  return {
+    is: () => flat,
+    set(on) {
+      if (on === flat) return;
+      flat = on;
+      try {
+        localStorage.setItem(key, on ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      listeners.forEach((fn) => fn());
+    },
+    use() {
+      const [, bump] = useState(0);
+      useEffect(() => {
+        const fn = () => bump((n) => n + 1);
+        listeners.add(fn);
+        return () => void listeners.delete(fn);
+      }, []);
+      return flat;
+    },
+  };
 }
-export function useFlat(): boolean {
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const fn = () => bump((n) => n + 1);
-    listeners.add(fn);
-    return () => void listeners.delete(fn);
-  }, []);
-  return flat;
-}
+
+const sidebarChoice = createFlatChoice(names().sidebarFlat);
+export const isFlat = (): boolean => sidebarChoice.is();
+export const setFlat = (on: boolean): void => sidebarChoice.set(on);
+export const useFlat = (): boolean => sidebarChoice.use();

@@ -9,7 +9,18 @@ import { moveMany } from "./multi-move";
 import { onMoveNoteRequest, type MoveNoteRequest } from "./moveNote";
 import "./sidebar.css";
 
-export function MoveNoteDialog() {
+/** Where the dialog reads the groups from and how it moves a note (the groups window asks the main window). */
+export interface MoveNoteSource {
+  groups: () => Promise<readonly GroupPath[]>;
+  move: (id: string, dest: GroupPath) => Promise<unknown>;
+}
+
+const localSource: MoveNoteSource = {
+  groups: () => getBackend().listGroups(),
+  move: moveNote,
+};
+
+export function MoveNoteDialog({ source = localSource }: { source?: MoveNoteSource }) {
   useLang();
   const [req, setReq] = useState<MoveNoteRequest | null>(null);
   const [choices, setChoices] = useState<GroupChoice[]>([]);
@@ -21,8 +32,8 @@ export function MoveNoteDialog() {
       setError(null);
       setTarget(r.group);
       setReq(r);
-      void getBackend()
-        .listGroups()
+      void source
+        .groups()
         .then((g) => setChoices(groupChoices(g)))
         .catch((err: unknown) => console.warn("could not read the groups", err));
     });
@@ -54,7 +65,7 @@ export function MoveNoteDialog() {
           return;
         }
         const ids = many > 1 ? [...req.ids!] : [req.id];
-        moveMany(ids, (id) => moveNote(id, target)).then(close, (err: unknown) => {
+        moveMany(ids, (id) => source.move(id, target)).then(close, (err: unknown) => {
           console.warn("could not move the note", err);
           setError(groupErrorText(err));
         });
