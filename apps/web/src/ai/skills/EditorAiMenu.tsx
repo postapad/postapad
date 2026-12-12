@@ -110,13 +110,16 @@ export function EditorAiMenu() {
           ? bracketAtCaret(ed.getLineView(), ed.getSelection(), editorLabelNames(ed))
           : null;
       // A right click on a note-link chip offers Open / Open in new window (also with AI off).
+      const finitePoint = Number.isFinite(e.clientX) && Number.isFinite(e.clientY);
       const link =
-        ed && !ed.isCodeMode() && e.target instanceof Element
+        ed && finitePoint && !ed.isCodeMode() && e.target instanceof Element
           ? ed.noteLinkAtPoint(e.clientX, e.clientY, e.target)
           : null;
       // A right click on a heading line offers "Split into notes…" (also with AI off).
       const pos =
-        ed && !ed.isCodeMode() && !ed.isReadOnly() ? ed.posAtCoords(e.clientX, e.clientY) : null;
+        ed && finitePoint && !ed.isCodeMode() && !ed.isReadOnly()
+          ? ed.posAtCoords(e.clientX, e.clientY)
+          : null;
       const split = pos !== null && isHeadingLine(ed!.getLineView(), pos);
       if (!ai && !b && !link && !split) return;
       e.preventDefault();
