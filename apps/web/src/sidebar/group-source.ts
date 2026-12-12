@@ -10,9 +10,8 @@ import {
   setGroupFilter,
   trashGroup,
 } from "../notes/store";
-import { canDetach, detachNote } from "../windows/detach";
 import { requestNoteMenu, type NoteMenuRequest } from "./noteMenuRequest";
-import { showNoteInEditor } from "./showNote";
+import { openNoteOnDoubleClick, showNoteInEditor } from "./showNote";
 import { applyPrefsPatch, type PrefsPatch } from "./group-prefs";
 import type { GroupRow, TreeNote } from "./groups";
 
@@ -61,8 +60,6 @@ export const localGroupActions: GroupActions = {
   setPrefs: applyPrefsPatch,
   setFilter: setGroupFilter,
   showNote: showNoteInEditor,
-  detachNote: (id) => {
-    if (canDetach(id)) detachNote(id);
-  },
+  detachNote: openNoteOnDoubleClick,
   noteMenu: requestNoteMenu,
 };

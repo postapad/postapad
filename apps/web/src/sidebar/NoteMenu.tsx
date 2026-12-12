@@ -14,6 +14,8 @@ import { isSidebarWindow } from "../windows/sidebar-mode";
 import { requestShare } from "../share/request";
 import { applyPrefsPatch, currentTreePrefs, withLow } from "./group-prefs";
 import { requestMoveNote } from "./moveNote";
+import { isPicked, pickedCount, pickedIds } from "./multi-select";
+import { moveMany } from "./multi-move";
 import { onNoteMenuRequest, type NoteMenuRequest } from "./noteMenuRequest";
 import "./sidebar.css";
 
@@ -53,20 +55,29 @@ export function NoteMenu() {
   };
   // [test id, label, action, shown, needs a writable note]
   const desktop = getPlatform().desktop;
-  // Opens just below the row (not on the pointer), so it does not slice the row's own buttons.
-  const rowBottom = req.opener?.closest<HTMLElement>(".note-row")?.getBoundingClientRect().bottom;
-  const menuY = rowBottom !== undefined ? Math.max(req.y, rowBottom + 2) : req.y;
+  // Opens at the pointer (a key press passes the row's lower edge instead), inside the window. The menu sits in
+  // the zoomed page, so the window's pixels are divided by the interface scale.
+  const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+  const viewW = window.innerWidth / zoom;
+  const viewH = window.innerHeight / zoom;
+  const x = req.x / zoom;
+  const y = req.y / zoom;
+  // The picked notes when this one is among them: the menu then acts on all of them.
+  const ids = isPicked(req.id) && pickedCount() > 1 ? [...pickedIds()] : null;
   const onBoard = positionStore().has(req.id);
   const lowSet = currentTreePrefs().low;
   const isLow = lowSet.has(req.id.toUpperCase());
   const items: [string, string, () => void, boolean, boolean][] = [
     [
       "note-menu-move",
-      t("group.moveNote", "Move note to group…"),
+      ids
+        ? t("group.moveNotes", "Move {count} notes to group…", { count: ids.length })
+        : t("group.moveNote", "Move note to group…"),
       () =>
         requestMoveNote({
           id: req.id,
           group: req.group,
+          ...(ids ? { ids } : {}),
           opener: req.opener,
         }),
       true,
@@ -76,8 +87,10 @@ export function NoteMenu() {
       "note-menu-ungroup",
       t("group.removeFromGroup", "Remove from group"),
       () =>
-        void moveNote(req.id, "").catch((err: unknown) => console.warn("note action failed", err)),
-      req.group !== "",
+        void moveMany(ids ?? [req.id], (id) => moveNote(id, "")).catch((err: unknown) =>
+          console.warn("note action failed", err),
+        ),
+      req.group !== "" || ids !== null,
       true,
     ],
     // A folded note stays in its group but sits behind the group's "more" row (a view setting, not a note change).
@@ -87,7 +100,7 @@ export function NoteMenu() {
         ? t("group.low.off", "Show normally in the group")
         : t("group.low.on", "Low attention (fold away in the group)"),
       () => applyPrefsPatch({ groupLowNotes: withLow(lowSet, req.id, !isLow) }),
-      req.group !== "",
+      req.group !== "" && !ids,
       false,
     ],
     // Sharing only reads the note, so it works in a read-only window too.
@@ -95,7 +108,7 @@ export function NoteMenu() {
       "note-menu-share",
       t("cmd.share.note", "Share…"),
       () => requestShare({ noteId: req.id, opener: req.opener }),
-      !isSidebarWindow(), // the Share dialog is the main window's
+      !isSidebarWindow() && !ids, // the Share dialog is the main window's
       false,
     ],
     // The board is per device, not a change of the note: it works in a read-only window too.
@@ -105,7 +118,7 @@ export function NoteMenu() {
         ? t("cmd.note.removeFromBoard", "Remove from board")
         : t("cmd.note.addToBoard", "Add to board"),
       () => (onBoard ? removeFromBoard(req.id) : addToBoard(req.id)),
-      boardAvailable(),
+      boardAvailable() && !ids,
       false,
     ],
     // Straight from the click: the browser opens a window only inside the user's gesture.
@@ -113,7 +126,7 @@ export function NoteMenu() {
       "note-menu-window",
       t("cmd.window.openNote", "Open note in new window"),
       () => openNoteInWindow(req.id),
-      windowsAvailable() && !req.readOnly,
+      windowsAvailable() && !req.readOnly && !ids,
       false,
     ],
     // Desktop only: the page sends the note id, the shell resolves the file.
@@ -123,7 +136,7 @@ export function NoteMenu() {
             "note-menu-reveal",
             revealTitle(desktop),
             () => void revealNote(desktop, req.id),
-            true,
+            !ids,
             false,
           ],
         ] as [string, string, () => void, boolean, boolean][])
@@ -136,8 +149,8 @@ export function NoteMenu() {
       data-testid="note-menu"
       ref={el}
       style={{
-        left: `${Math.max(0, Math.min(req.x, window.innerWidth - MENU_WIDTH))}px`,
-        top: `${menuY + MENU_HEIGHT > window.innerHeight ? Math.max(0, req.y - MENU_HEIGHT) : menuY}px`,
+        left: `${Math.max(0, Math.min(x, viewW - MENU_WIDTH))}px`,
+        top: `${y + MENU_HEIGHT > viewH ? Math.max(0, y - MENU_HEIGHT) : y}px`,
       }}
       onKeyDown={(e) => {
         if (e.isComposing || isImeProcessKey(e)) return;

@@ -46,6 +46,7 @@ const PATHS = {
   arrowDown: "M12 5v14 M6 13l6 6 6-6",
   collapseAll: "M7 4.5l5 5 5-5 M7 19.5l5-5 5 5",
   expandAll: "M7 9.5l5-5 5 5 M7 14.5l5 5 5-5",
+  list: "M8 6.5h12 M8 12h12 M8 17.5h12 M4 6.5h1 M4 12h1 M4 17.5h1",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -2,6 +2,8 @@
 export interface MoveNoteRequest {
   id: string;
   group: string;
+  /** Several notes at once (the picked ones); `id` is one of them. */
+  ids?: readonly string[];
   opener: HTMLElement | null;
 }
 

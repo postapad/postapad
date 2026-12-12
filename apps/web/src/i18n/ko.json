@@ -2695,5 +2695,11 @@
   "sort.modified.desc": "수정한 날짜, 최신 순",
   "sort.title": "이름",
   "sort.title.asc": "이름, 가나다 순",
-  "sort.title.desc": "이름, 가나다 역순"
+  "sort.title.desc": "이름, 가나다 역순",
+  "group.moveNotes": "{count}개 노트를 그룹으로 이동…",
+  "group.moveNotes.title": "{count}개 노트를 그룹으로 이동",
+  "sidebar.flat": "평면 목록",
+  "sidebar.flat.hint": "그룹에 있는 노트까지 모두 한 목록으로 보고, 각 줄에 그룹 이름을 표시해요",
+  "sidebar.search.all": "모든 노트에서 검색",
+  "sidebar.search.inGroup": "{group}에서 검색 중"
 }

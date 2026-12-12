@@ -5,6 +5,9 @@
 // group onto another group. Only the rows in view are in the DOM. In the trash, groups that were deleted
 // together are listed with "Restore group".
 import { NOTE_MIME } from "./note-drag";
+import { cancelSingleClick, singleClick } from "./click-gesture";
+import { moveMany } from "./multi-move";
+import { clearPicked, droppedIds, pickByClick, startDrag, usePicked } from "./multi-select";
 import { isImeProcessKey } from "../ime-key";
 import { StorageError, groupJoin, groupLeaf, groupParent, type GroupPath } from "@postapad/core";
 import type { ComponentChildren } from "preact";
@@ -307,6 +310,16 @@ export function Tree({
     return () => document.removeEventListener("pointerdown", away);
   }, [menu]);
 
+  // A drag that ends anywhere (dropped elsewhere, cancelled) clears the highlight of the block it was over.
+  useEffect(() => {
+    const clear = () => {
+      setDropPath(null);
+      setDragOver(null);
+    };
+    document.addEventListener("dragend", clear, true);
+    return () => document.removeEventListener("dragend", clear, true);
+  }, []);
+
   const run = async (fn: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -340,8 +353,18 @@ export function Tree({
   const expandAll = () => remember(new Set(data.groups));
   const noteDrop = (e: DragEvent, g: TreeRow) => {
     setDragOver(null);
-    const id = e.dataTransfer?.getData(NOTE_MIME);
-    if (!writable || !id || id.toUpperCase() === g.id!.toUpperCase()) return;
+    setDropPath(null);
+    const dropped = droppedIds(e);
+    const id = dropped[0];
+    if (!writable || !id) return;
+    if (dropped.length > 1) {
+      // Several notes dragged together: they all move into this note's group.
+      e.preventDefault();
+      e.stopPropagation();
+      void run(() => moveMany(dropped, (n) => ops.moveNote(n, g.parent)));
+      return;
+    }
+    if (id.toUpperCase() === g.id!.toUpperCase()) return;
     e.preventDefault();
     e.stopPropagation();
     const group = g.parent;
@@ -355,6 +378,8 @@ export function Tree({
       ops.setPrefs({ groupNoteOrder: { ...prefs.order, [group]: ids }, groupNoteSort: "manual" });
     });
   };
+  const picked = usePicked();
+  const noteOrder = useMemo(() => rows.filter((r) => r.kind === "note").map((r) => r.id!), [rows]);
   const focusRow = (path: GroupPath) => {
     setFocusPath(path);
     const i = rows.findIndex((r) => r.path === path);
@@ -478,19 +503,20 @@ export function Tree({
     setDropPath(null);
     if (!canAccept(e)) return;
     e.preventDefault();
-    const note = e.dataTransfer?.getData(NOTE_MIME);
+    const notes = droppedIds(e);
     const group = e.dataTransfer?.getData(GROUP_MIME);
-    if (note) void run(() => ops.moveNote(note, dest));
+    if (notes.length > 0) void run(() => moveMany(notes, (n) => ops.moveNote(n, dest)));
     else if (group && canMoveGroup(group, dest)) void run(() => moveGroup(group, dest));
   };
-  const dragTarget = (dest: GroupPath) => ({
+  const dragTarget = (dest: GroupPath, keep = false) => ({
     onDragOver: (e: DragEvent) => {
       if (!canAccept(e)) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       setDropPath(dest);
     },
-    onDragLeave: () => setDropPath((p) => (p === dest ? null : p)),
+    // Rows of the tree keep the highlight while the pointer moves between the rows of one block (the list clears it).
+    onDragLeave: () => (keep ? undefined : setDropPath((p) => (p === dest ? null : p))),
     onDrop: (e: DragEvent) => drop(e, dest),
   });
 
@@ -636,6 +662,12 @@ export function Tree({
           data-testid="group-list"
           style={{ height: `${rows.length * rowHeight}px` }}
           onKeyDown={onKeyDown}
+          onDragLeave={(e) => {
+            const to = (e as DragEvent).relatedTarget as Node | null;
+            if (to && e.currentTarget.contains(to)) return;
+            setDropPath(null);
+            setDragOver(null);
+          }}
           onFocusIn={(e) => {
             const li = (e.target as HTMLElement).closest<HTMLElement>("li[data-path]");
             if (li) setFocusPath(li.dataset.path!);
@@ -652,6 +684,8 @@ export function Tree({
                   data-testid="group-note"
                   data-low={g.low ? "true" : undefined}
                   data-drop={dragOver === g.path ? "true" : undefined}
+                  data-block={dropPath === g.parent ? "true" : undefined}
+                  data-multi={picked.has(g.id!.toUpperCase()) ? "true" : undefined}
                   data-path={g.path}
                   data-note-id={g.id}
                   data-selected={g.id === selectedId ? "true" : undefined}
@@ -662,31 +696,38 @@ export function Tree({
                   tabIndex={g.path === tabPath ? 0 : -1}
                   draggable={writable}
                   style={{ top: `${i * rowHeight}px`, height: `${rowHeight}px` }}
-                  onClick={() => {
-                    focusRow(g.path);
-                    ops.showNote(g.id!);
+                  onMouseDown={(e) => {
+                    if (e.shiftKey) e.preventDefault(); // Shift+click picks a range, it does not select text
                   }}
-                  onDblClick={() => {
-                    // Double click: the note moves into its own window (straight from the gesture).
+                  onClick={(e) => {
+                    focusRow(g.path);
+                    // Ctrl/Cmd+click and Shift+click pick notes (a move or a drag then takes them all); a plain click
+                    // opens the note after a moment, unless it is the first half of a double click.
+                    if (pickByClick(e, g.id!, noteOrder, selectedId)) return;
+                    singleClick(e, g.id!, () => ops.showNote(g.id!));
+                  }}
+                  onDblClick={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                    // Double click: the note moves into its own window (straight from the gesture); the click's
+                    // own opening is cancelled, so the note that is open stays.
+                    cancelSingleClick();
                     ops.detachNote(g.id!);
                   }}
                   onContextMenu={(e) => {
                     if (!ops.noteMenu) return;
                     e.preventDefault();
+                    if (!picked.has(g.id!.toUpperCase())) clearPicked();
                     openNoteMenu(g, e.clientX, e.clientY, e.currentTarget);
                   }}
-                  onDragStart={(e) => {
-                    e.dataTransfer?.setData(NOTE_MIME, g.id!);
-                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "linkMove";
-                  }}
+                  onDragStart={(e) => startDrag(e, g.id!)}
                   onDragOver={(e) => {
                     if (!writable || !e.dataTransfer?.types.includes(NOTE_MIME)) return;
                     e.preventDefault();
                     e.stopPropagation();
                     e.dataTransfer.dropEffect = "move";
                     setDragOver(g.path);
+                    setDropPath(g.parent); // the whole block of the group takes the drop
                   }}
-                  onDragLeave={() => setDragOver((p) => (p === g.path ? null : p))}
                   onDrop={(e) => noteDrop(e, g)}
                 >
                   <div
@@ -707,6 +748,7 @@ export function Tree({
                   class="group-row group-more-row"
                   role="treeitem"
                   data-testid="group-more-row"
+                  data-block={dropPath === g.parent ? "true" : undefined}
                   data-path={g.path}
                   aria-level={g.depth + 1}
                   aria-posinset={g.posinset}
@@ -718,6 +760,7 @@ export function Tree({
                     focusRow(g.path);
                     setOpenRow(g, !g.expanded);
                   }}
+                  {...dragTarget(g.parent, true)}
                 >
                   <div
                     class="group-row-inner"
@@ -749,6 +792,7 @@ export function Tree({
                 data-pin={g.pin}
                 data-path={g.path}
                 data-drop={dropPath === g.path ? "true" : undefined}
+                data-block={dropPath === g.path ? "true" : undefined}
                 aria-level={g.depth + 1}
                 aria-posinset={g.posinset}
                 aria-setsize={g.setsize}
@@ -778,7 +822,7 @@ export function Tree({
                   e.dataTransfer?.setData(GROUP_MIME, g.path);
                   if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
                 }}
-                {...dragTarget(g.path)}
+                {...dragTarget(g.path, true)}
               >
                 <div
                   class="group-row-inner"

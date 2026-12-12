@@ -5,6 +5,7 @@ import { t, useLang } from "../i18n";
 import { getBackend, moveNote } from "../notes/store";
 import { FormDialog, TargetField, groupErrorText } from "./dialogs";
 import { groupChoices, type GroupChoice } from "./groups";
+import { moveMany } from "./multi-move";
 import { onMoveNoteRequest, type MoveNoteRequest } from "./moveNote";
 import "./sidebar.css";
 
@@ -28,6 +29,7 @@ export function MoveNoteDialog() {
     return () => onMoveNoteRequest(null);
   }, []);
 
+  const many = req?.ids?.length ?? 1;
   const close = () => {
     const opener = req?.opener;
     setReq(null);
@@ -37,17 +39,22 @@ export function MoveNoteDialog() {
     <FormDialog
       open={req !== null}
       testid="move-note-dialog"
-      title={t("group.moveNote.title", "Move note to group")}
+      title={
+        many > 1
+          ? t("group.moveNotes.title", "Move {count} notes to group", { count: many })
+          : t("group.moveNote.title", "Move note to group")
+      }
       confirm={t("group.move.confirm", "Move")}
       error={error}
       onCancel={close}
       onSubmit={() => {
         if (!req) return;
-        if (target === req.group) {
+        if (many <= 1 && target === req.group) {
           close();
           return;
         }
-        moveNote(req.id, target).then(close, (err: unknown) => {
+        const ids = many > 1 ? [...req.ids!] : [req.id];
+        moveMany(ids, (id) => moveNote(id, target)).then(close, (err: unknown) => {
           console.warn("could not move the note", err);
           setError(groupErrorText(err));
         });
