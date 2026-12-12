@@ -2258,6 +2258,8 @@
   "settings.checkUpdatesOnStart.note": "Asks GitHub for a newer version each time the app starts. When off, nothing is sent until you choose Help > Check for updates. Updates are never downloaded or installed by themselves.",
   "settings.contrast": "High contrast",
   "settings.dashboardOnStart": "Open the dashboard on start",
+  "settings.discardNew": "Remove new notes you never typed into",
+  "settings.discardNew.note": "When you create a note in the main window, type nothing and open another note, the empty note is removed instead of piling up as Untitled. Notes opened in their own window, and notes with any text, history, attachments or links to them, are never removed this way. If you only typed spaces or line breaks, the note goes to the trash.",
   "settings.editor.formatted": "Formatted (live preview)",
   "settings.editor.full": "Rich text (no Markdown marks)",
   "settings.editor.markdown": "Markdown source",

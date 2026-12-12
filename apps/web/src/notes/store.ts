@@ -508,19 +508,50 @@ export interface CreateNoteOptions {
  * into the note, so it ends up in the trashed note and not in a copy). False when that window did not: nothing
  * changed, and a notice with Retry was shown.
  */
-export async function trashNote(id: string): Promise<boolean> {
+export async function trashNote(id: string, opts: { expectedRev?: string } = {}): Promise<boolean> {
   writableBackend();
   const r = await withNotesHandedOver(
     [id],
     async () => {
       await settle(id); // text typed just before is saved into the note, not left to become a copy
-      const sum = await writableBackend().trash(id);
+      const sum = await writableBackend().trash(
+        id,
+        opts.expectedRev === undefined ? {} : { expectedRev: opts.expectedRev },
+      );
       await refreshOne(sum.id);
       if (state.selectedId === id.toUpperCase()) publish({ selectedId: null });
     },
-    () => void trashNote(id).catch((err: unknown) => console.warn("trash failed", err)),
+    () => void trashNote(id, opts).catch((err: unknown) => console.warn("trash failed", err)),
   );
   return r.ok;
+}
+
+/**
+ * Takes back the creation of a note nobody has touched: deletes it for good (the one delete that skips the Trash,
+ * allowed only because the caller verified that the stored bytes are still exactly what `createNote` wrote, so the
+ * note never held anything of the user's). The note is trashed first, with `expectedRev`, and purged right after
+ * with the rev of that step: a write that lands in between makes either step fail with `conflict` and the note
+ * stays (in the Trash at worst). Returns false when another window kept the note or the rev no longer matched.
+ */
+export async function discardNewNote(id: string, expectedRev: string): Promise<boolean> {
+  const b = writableBackend();
+  let done = false;
+  const r = await withNotesHandedOver(
+    [id],
+    async () => {
+      await settle(id);
+      const trashed = await b.trash(id, { expectedRev });
+      await refreshOne(trashed.id);
+      if (state.selectedId === id.toUpperCase()) publish({ selectedId: null });
+      await b.purge(trashed.id, { expectedRev: trashed.rev });
+      entries.delete(trashed.id);
+      dropLinks(trashed.id);
+      done = true;
+      publish();
+    },
+    () => undefined,
+  );
+  return r.ok && done;
 }
 export async function restoreNote(id: string): Promise<void> {
   const sum = await writableBackend().restore(id);

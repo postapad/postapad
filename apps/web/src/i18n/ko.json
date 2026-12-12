@@ -2665,5 +2665,7 @@
   "sidebar.window.connecting": "메인 창에 연결하는 중…",
   "sidebar.window.waiting": "메인 창이 닫혔거나 새로 고치는 중이에요. 돌아오면 여기서 고른 노트가 그 창에 열려요.",
   "sidebar.reopen.text": "지난번에 사이드바가 별도 창에 있었어요.",
-  "sidebar.reopen.button": "사이드바 창 다시 열기"
+  "sidebar.reopen.button": "사이드바 창 다시 열기",
+  "settings.discardNew": "아무것도 입력하지 않은 새 노트 지우기",
+  "settings.discardNew.note": "메인 창에서 새 노트를 만들고 아무것도 입력하지 않은 채 다른 노트를 열면, 빈 노트가 '제목 없음'으로 쌓이지 않고 지워집니다. 별도 창에서 연 노트와, 글자·기록·첨부 파일이 있거나 다른 노트가 링크한 노트는 이렇게 지워지지 않습니다. 공백이나 줄바꿈만 입력했다면 휴지통으로 이동합니다."
 }

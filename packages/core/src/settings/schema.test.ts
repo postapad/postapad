@@ -162,6 +162,18 @@ describe("dashboard settings", () => {
   });
 });
 
+describe("discardUntouchedNewNotes", () => {
+  it("is on by default and normalized on its own", () => {
+    expect(normalizeSettings({}).discardUntouchedNewNotes).toBe(true);
+    expect(normalizeSettings({ discardUntouchedNewNotes: false }).discardUntouchedNewNotes).toBe(
+      false,
+    );
+    expect(normalizeSettings({ discardUntouchedNewNotes: "no" }).discardUntouchedNewNotes).toBe(
+      true,
+    );
+  });
+});
+
 describe("settings split", () => {
   it("splits content settings from device settings and joins back to the same object", async () => {
     const { PROFILE_SETTING_FIELDS, splitSettings, joinSettings } = await import("./schema");

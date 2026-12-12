@@ -54,6 +54,7 @@ describe("profile store names", () => {
     expect(n.groupExpanded).toBe("postapad:group-expanded");
     expect(n.windowKeyPrefix).toBe("postapad:window:");
     expect(n.blobSweep).toBe("postapad:blobSweep");
+    expect(n.newNotePrefix).toBe("postapad:new-note-");
     expect(n.settings).toBe("postapad:settings");
     expect(n.storageChannel).toBe("postapad:storage:postapad-notes");
   });

@@ -77,6 +77,8 @@ export interface ProfileStoreNames {
   blobSweep: string;
   /** Which notes the automatic title mode already asked about (device memory: note ids and numbers only). */
   aiTitleAsked: string;
+  /** Prefix of the per-window records of a new, untouched note (followed by the window's writer id); device memory. */
+  newNotePrefix: string;
   /** Content settings of this profile (the default profile keeps them inside the shared settings key). */
   settings: string;
   /** localStorage flag: this profile has a git backup, so the page may contact the GitHub API (read once at startup). */
@@ -133,6 +135,7 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
     windowKeyPrefix: `${ls}window:`,
     blobSweep: `${ls}blobSweep`,
     aiTitleAsked: `${ls}ai-title-asked`,
+    newNotePrefix: `${ls}new-note-`,
     settings: isDefault ? "postapad:settings" : `${ls}settings`,
     gitBackupFlag: `${ls}git-backup`,
     lsPrefix: ls,

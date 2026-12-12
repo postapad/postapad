@@ -310,6 +310,27 @@ export function SettingsDialog() {
                 />
               </div>
               <div class="settings-row">
+                <label for="settings-discard-new">
+                  {t("settings.discardNew", "Remove new notes you never typed into")}
+                </label>
+                <input
+                  id="settings-discard-new"
+                  data-testid="settings-discard-new"
+                  type="checkbox"
+                  aria-describedby="settings-discard-new-note"
+                  checked={s.discardUntouchedNewNotes}
+                  onChange={(e) =>
+                    void setSettings({ discardUntouchedNewNotes: e.currentTarget.checked })
+                  }
+                />
+              </div>
+              <p id="settings-discard-new-note" class="dialog-note settings-note">
+                {t(
+                  "settings.discardNew.note",
+                  "When you create a note in the main window, type nothing and open another note, the empty note is removed instead of piling up as Untitled. Notes opened in their own window, and notes with any text, history, attachments or links to them, are never removed this way. If you only typed spaces or line breaks, the note goes to the trash.",
+                )}
+              </p>
+              <div class="settings-row">
                 <label for="settings-reminders">
                   {t("settings.reminders", "Remind me of due dates")}
                 </label>

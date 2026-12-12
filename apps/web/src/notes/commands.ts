@@ -25,6 +25,7 @@ import {
   trashNote,
   unarchiveNote,
 } from "./store";
+import { startPruning, trackNewNote } from "./prune";
 import { cryptoRandom, pickRandom, randomCandidates } from "./random";
 
 export const NOTES_MENU = "notes";
@@ -155,6 +156,7 @@ function hintNewNoteChord(): void {
 }
 
 export function registerNoteCommands(): void {
+  startPruning();
   registerMenu({ id: NOTES_MENU, title: () => t("menu.notes", "Notes"), order: 25 });
 
   registerCommand({
@@ -165,7 +167,9 @@ export function registerNoteCommands(): void {
     shortcut: isAppWindow() ? "Mod+N" : isMac() ? "Ctrl+Alt+N" : "Alt+N",
     noForward: true, // a plugin frame may not trigger this shortcut
     run: async () => {
-      focusEditorWhenReady(await createNote());
+      const id = await createNote();
+      trackNewNote(id);
+      focusEditorWhenReady(id);
       hintNewNoteChord();
     },
     enabled: canWrite,
