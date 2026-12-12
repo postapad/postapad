@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import { SIDEBAR_WIDTH, clampSidebarWidth } from "@postapad/core";
+import { EDITOR_MIN_WIDTH, SIDEBAR_WIDTH, clampSidebarWidth } from "@postapad/core";
 import { getSettings, SettingsDialog, setSettings } from "../settings";
 import { ManageProfilesDialog } from "../profiles/ManageProfilesDialog";
 import { useCommandState } from "../commands/platform";
@@ -42,6 +42,13 @@ import "../windows/windows.css";
 
 const STEP = 16;
 
+/** A widened sidebar leaves the editor at least EDITOR_MIN_WIDTH of this window (never below the sidebar minimum). */
+function fitToWindow(w: number): number {
+  const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+  const room = Math.floor(window.innerWidth / zoom) - EDITOR_MIN_WIDTH;
+  return Math.max(SIDEBAR_WIDTH.min, Math.min(clampSidebarWidth(w), room));
+}
+
 export function Shell() {
   useLang();
   useCommandState(); // settings changes re-render the layout
@@ -69,7 +76,7 @@ export function Shell() {
   };
   const onPointerMove = (e: PointerEvent) => {
     const st = startRef.current;
-    if (st) setDrag(clampSidebarWidth(st.w + (e.clientX - st.x) / st.zoom)); // pointer px -> layout px
+    if (st) setDrag(fitToWindow(st.w + (e.clientX - st.x) / st.zoom)); // pointer px -> layout px
   };
   const onPointerUp = () => {
     if (startRef.current && drag !== null) setSettings({ sidebarWidth: drag });
@@ -90,7 +97,7 @@ export function Shell() {
               : null;
     if (next === null) return;
     e.preventDefault();
-    setSettings({ sidebarWidth: clampSidebarWidth(next) });
+    setSettings({ sidebarWidth: fitToWindow(next) });
   };
 
   // In a narrow window the sidebar is an overlay: opening a note (or pressing Esc inside it) puts it away. Not while

@@ -1305,3 +1305,8 @@ html:lang(ko) .dialog :is(label, h2, h3, button, .settings-note) {
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
+.settings-field-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}

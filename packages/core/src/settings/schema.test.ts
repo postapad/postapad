@@ -54,7 +54,7 @@ describe("schema", () => {
     expect(normalizeSettings({ uiScale: 1.25 }).uiScale).toBe(1.25);
     expect(normalizeSettings({ uiScale: 1.3 }).uiScale).toBe(1);
     expect(normalizeSettings({ uiScale: "2" }).uiScale).toBe(1);
-    expect(normalizeSettings({ sidebarWidth: 9999 }).sidebarWidth).toBe(520);
+    expect(normalizeSettings({ sidebarWidth: 9999 }).sidebarWidth).toBe(900);
     expect(normalizeSettings({ sidebarWidth: 10 }).sidebarWidth).toBe(180);
     expect(normalizeSettings({ sidebarWidth: NaN }).sidebarWidth).toBe(260);
     expect(normalizeSettings({ sidebarVisible: false }).sidebarVisible).toBe(false);

@@ -15,6 +15,16 @@ import {
   type GroupNoteSort,
   type NoteRowMode,
 } from "./group-prefs";
+import {
+  DEFAULT_NOTE_LIST_FIELDS,
+  DEFAULT_NOTE_LIST_PANES,
+  normalizeNoteListDual,
+  normalizeNoteListFields,
+  normalizeNoteListPanes,
+  type NoteListDual,
+  type NoteListField,
+  type NoteListPanes,
+} from "./note-list";
 
 export const SETTINGS_KEY = "postapad:settings";
 /** Raw text that could not be parsed is copied here instead of being deleted (never delete user data). */
@@ -30,7 +40,7 @@ export const UI_STYLES = ["classic", "cubical"] as const;
 export const FONT_SCALE = { min: 0.8, max: 2, default: 1 } as const;
 export const FONT_SCALE_STEPS = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 export const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const; // interface size steps
-export const SIDEBAR_WIDTH = { min: 180, max: 520, default: 260 } as const;
+export const SIDEBAR_WIDTH = { min: 180, max: 900, default: 260 } as const;
 /** Where the AI panel lives: under the editor, in a column at the right, or in a window of its own. */
 export const AI_PANEL_POSITIONS = ["bottom", "right", "window"] as const;
 /** The two places in the main window the AI panel can dock to (where it returns when its window closes). */
@@ -201,6 +211,15 @@ export interface Settings {
   groupNoteOrder: Record<string, string[]>;
   /** Sidebar note rows: one line, or with group and dates. */
   noteRowMode: NoteRowMode;
+  /** Which list each pane of the wide sidebar shows. */
+  noteListPanes: NoteListPanes;
+  /** The facts a row shows under its title in the panes that list every note. */
+  noteListFields: NoteListField[];
+  /** Two panes when the sidebar is wide (`auto`), or always one list (`off`). */
+  noteListDual: NoteListDual;
+  /** Sort of the right pane (the left pane uses `noteSort`). */
+  noteSortRight: NoteSort;
+  noteSortRightReverse: boolean;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
   editorMode: EditorModeSetting;
@@ -270,6 +289,11 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   groupLowNotes: [],
   groupNoteOrder: {},
   noteRowMode: "compact",
+  noteListPanes: { ...DEFAULT_NOTE_LIST_PANES },
+  noteListFields: [...DEFAULT_NOTE_LIST_FIELDS],
+  noteListDual: "auto",
+  noteSortRight: "modified",
+  noteSortRightReverse: false,
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
   listIndent: 0,
@@ -396,6 +420,12 @@ export function normalizeSettings(raw: RawSettings): Settings {
     groupLowNotes: normalizeNoteIdList(raw.groupLowNotes),
     groupNoteOrder: normalizeGroupOrder(raw.groupNoteOrder),
     noteRowMode: normalizeNoteRowMode(raw.noteRowMode),
+    noteListPanes: normalizeNoteListPanes(raw.noteListPanes),
+    noteListFields: normalizeNoteListFields(raw.noteListFields),
+    noteListDual: normalizeNoteListDual(raw.noteListDual),
+    noteSortRight: oneOf(NOTE_SORTS, raw.noteSortRight) ? raw.noteSortRight : d.noteSortRight,
+    noteSortRightReverse:
+      typeof raw.noteSortRightReverse === "boolean" ? raw.noteSortRightReverse : false,
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
     listIndent:
@@ -467,6 +497,11 @@ export const PROFILE_SETTING_FIELDS = [
   "groupLowNotes",
   "groupNoteOrder",
   "noteRowMode",
+  "noteListPanes",
+  "noteListFields",
+  "noteListDual",
+  "noteSortRight",
+  "noteSortRightReverse",
   "labels",
   "revisionHistory",
   "revisionNotes",

@@ -210,6 +210,7 @@ export function Tree({
   expanded,
   onExpanded,
   prefs = NO_PREFS,
+  pickOnClick = false,
 }: {
   /** What orders and folds the tree (the owner keeps it; changes go through `ops.setPrefs`). */
   prefs?: TreePrefs;
@@ -224,6 +225,8 @@ export function Tree({
   onExpanded: (next: Set<string>, live: readonly GroupPath[]) => void;
   /** The tree drops a filter whose group is gone (the owner of the filter does; the group window does not). */
   dropStaleFilter?: boolean;
+  /** A click on a group also shows its notes (the picker of the wide sidebar's group pane). */
+  pickOnClick?: boolean;
 }) {
   const [focusPath, setFocusPath] = useState<GroupPath | null>(null);
   const [menu, setMenuState] = useState<MenuState | null>(null);
@@ -805,6 +808,7 @@ export function Tree({
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest(".group-more")) return;
                   focusRow(g.path);
+                  if (pickOnClick) ops.setFilter(g.path);
                   if (g.hasChildren) setOpen(g.path, !g.expanded);
                 }}
                 onDblClick={(e) => {
@@ -1071,7 +1075,13 @@ export function Tree({
   );
 }
 
-export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
+export function GroupList({
+  view,
+  pickOnClick = false,
+}: {
+  view: "notes" | "archive" | "trash";
+  pickOnClick?: boolean;
+}) {
   useLang();
   const st = useNotes();
   const data = useGroupData(st.revision, st.ready);
@@ -1150,6 +1160,7 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
       expanded={expanded}
       onExpanded={setExpanded}
       prefs={prefs}
+      pickOnClick={pickOnClick}
     />
   );
 }
