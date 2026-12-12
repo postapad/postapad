@@ -1950,6 +1950,8 @@
   "update.badge": "업데이트 가능",
   "update.checking": "업데이트를 확인하는 중…",
   "update.desktopError": "업데이트를 확인하지 못했습니다. 인터넷 연결을 확인하거나 릴리스 페이지를 열어 보세요.",
+  "update.desktopRateLimited": "GitHub가 지금 업데이트 확인을 제한하고 있습니다. 잠시 후 다시 시도해 주세요.",
+  "update.desktopRateLimitedUntil": "GitHub가 지금 업데이트 확인을 제한하고 있습니다. {time} 이후에 다시 시도해 주세요.",
   "update.desktopHow": "브라우저에서 릴리스 페이지가 열립니다. 거기서 설치 프로그램을 내려받아 실행하세요. 노트는 저장소 폴더에 그대로 남습니다.",
   "update.desktopOff": "이 개발용 빌드에서는 업데이트 확인이 꺼져 있습니다.",
   "update.desktopWeb.available": "버전 {version}을 받을 수 있습니다({size}). 노트에는 영향이 없습니다.",

@@ -30,7 +30,7 @@ import { createPageDialogs, type Question } from "./page-dialogs";
 import { createKeyRegistry } from "./ai/keys";
 import { agyProviderEnabled, createAgyService } from "./ai/agy-service";
 import { AGY_CHECKED_VERSION, sweepRunDirs } from "./ai/agy";
-import { createUpdater, DEFAULT_FEED_URL } from "./update/checker";
+import { createUpdater, DEFAULT_FALLBACK_URL, DEFAULT_FEED_URL } from "./update/checker";
 import { createLogger } from "./log";
 import { createGithubGateway, githubRestTransport } from "./github/gateway";
 import { loopbackApiOrigin, withDevOrigin } from "./github/dev-origin";
@@ -594,6 +594,8 @@ function start(): void {
         // An unpacked app checks only against a test feed; without one its update check is off.
         feedUrl: app.isPackaged ? DEFAULT_FEED_URL : (process.env.POSTAPAD_UPDATE_FEED ?? null),
         allowLocalFeed: !app.isPackaged,
+        // Read only while the API is rate limited (one exact github.com path, see isAllowedFallbackUrl).
+        fallbackUrl: app.isPackaged ? DEFAULT_FALLBACK_URL : null,
         fetch: (url, init) => fetch(url, init),
         log,
         emit: (state) => {

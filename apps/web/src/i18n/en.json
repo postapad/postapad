@@ -2649,6 +2649,8 @@
   "update.badge": "Update available",
   "update.checking": "Checking for updates…",
   "update.desktopError": "Could not check for updates. Check your connection, or look at the releases page.",
+  "update.desktopRateLimited": "GitHub is limiting update checks right now. Try again in a while.",
+  "update.desktopRateLimitedUntil": "GitHub is limiting update checks right now. Try again in a while (after {time}).",
   "update.desktopHow": "The release page opens in your browser. Download and run the installer there; your notes stay in your vault folder.",
   "update.desktopOff": "Update checks are off in this development build.",
   "update.desktopWeb.available": "Version {version} is ready to download ({size}). Your notes are not affected.",

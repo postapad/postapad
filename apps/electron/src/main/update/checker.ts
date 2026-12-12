@@ -3,10 +3,15 @@
 // No installer is downloaded or installed here; "Download installer" opens the Release page in the default browser.
 import type { UpdateState } from "@postapad/core";
 import { plainContentLength } from "../http-length";
-import { parseReleaseList, pickUpdate, RELEASES_PAGE, type ReleaseInfo } from "./release";
+import { ATOM_FEED_URL, isAtomFeedUrl, parseAtomFeed, type ParsedFeed } from "./feed";
+import { parseReleaseList, pickUpdate, RELEASES_PAGE, type ParsedReleases, type ReleaseInfo } from "./release";
 
 export const DEFAULT_FEED_URL =
   "https://api.github.com/repos/postapad/postapad/releases?per_page=30";
+/** Used when the API is rate limited: the public feed of the same repository. */
+export const DEFAULT_FALLBACK_URL = ATOM_FEED_URL;
+/** Pause before the API is asked again when a rate limit named no reset time. */
+export const DEFAULT_BACKOFF_MS = 10 * 60_000;
 const ALLOWED_HOSTS = new Set(["api.github.com"]);
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 /** Largest response body accepted (30 releases with long notes stay far below). */
@@ -28,6 +33,15 @@ export function isAllowedFeedUrl(url: string, allowLocal: boolean): boolean {
   return (
     allowLocal && (u.protocol === "http:" || u.protocol === "https:") && LOCAL_HOSTS.has(u.hostname)
   );
+}
+
+/**
+ * Whether main may request `url` as the fallback feed: exactly https://github.com/postapad/postapad/releases.atom
+ * (the API host is not enough, and github.com is allowed for this one path only; I-10: the API refuses anonymous
+ * callers for an hour, the feed answers while it does). A loopback test server only when `allowLocal` is set.
+ */
+export function isAllowedFallbackUrl(url: string, allowLocal: boolean): boolean {
+  return isAtomFeedUrl(url) || (allowLocal && isAllowedFeedUrl(url, true) && !url.includes("//api."));
 }
 
 export type FetchLike = (
@@ -85,6 +99,10 @@ export interface UpdaterDeps {
   openExternal(url: string): Promise<void>;
   /** The web-layer check, run in parallel with every installer check (one setting covers both). */
   web?: { check(): Promise<unknown> };
+  /** Feed read while the API is rate limited; null/absent: no fallback. */
+  fallbackUrl?: string | null;
+  /** Clock in ms since the epoch (tests). */
+  now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   /** Per attempt. */
   timeoutMs?: number;
@@ -100,8 +118,10 @@ export interface Updater {
 type Outcome =
   | { kind: "ok"; body: string }
   | { kind: "no-releases" }
-  | { kind: "fail"; code: string; retry: boolean };
+  | { kind: "fail"; code: string; retry: boolean; resetAt?: number };
 
+const API_ACCEPT = "application/vnd.github+json";
+const ATOM_ACCEPT = "application/atom+xml";
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export function createUpdater(deps: UpdaterDeps): Updater {
@@ -118,7 +138,20 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     return s;
   };
 
-  async function attempt(url: string): Promise<Outcome> {
+  const now = deps.now ?? Date.now;
+  /** The API is not asked again before this time (ms since the epoch); 0: no limit known. */
+  let apiBlockedUntil = 0;
+
+  /** When a rate limit lifts, from `X-RateLimit-Reset` (epoch seconds) or `Retry-After` (seconds). */
+  function resetTime(h: { get(name: string): string | null }): number {
+    const reset = Number(h.get("x-ratelimit-reset"));
+    if (Number.isFinite(reset) && reset > 0) return reset * 1000;
+    const after = Number(h.get("retry-after"));
+    if (Number.isFinite(after) && after > 0) return now() + after * 1000;
+    return now() + DEFAULT_BACKOFF_MS;
+  }
+
+  async function attempt(url: string, accept: string): Promise<Outcome> {
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       ctl.abort();
@@ -128,16 +161,21 @@ export function createUpdater(deps: UpdaterDeps): Updater {
         signal: ctl.signal,
         redirect: "error",
         headers: {
-          Accept: "application/vnd.github+json",
+          Accept: accept,
           "X-GitHub-Api-Version": "2022-11-28",
           "User-Agent": "Postapad-desktop",
         },
       });
       // A repository without public releases (or not public yet) answers 404: nothing to offer.
-      if (res.status === 404) return { kind: "no-releases" };
+      if (res.status === 404)
+        return accept === ATOM_ACCEPT
+          ? { kind: "fail", code: "http-404", retry: false }
+          : { kind: "no-releases" };
       if (res.status === 403 || res.status === 429) {
         const limited = res.headers.get("x-ratelimit-remaining") === "0" || res.status === 429;
-        return { kind: "fail", code: limited ? "rate-limited" : "http-403", retry: false };
+        return limited
+          ? { kind: "fail", code: "rate-limited", retry: false, resetAt: resetTime(res.headers) }
+          : { kind: "fail", code: "http-403", retry: false };
       }
       if (res.status >= 500) return { kind: "fail", code: `http-${res.status}`, retry: true };
       if (res.status !== 200) return { kind: "fail", code: `http-${res.status}`, retry: false };
@@ -163,29 +201,68 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       return set({ state: "error", message: "feed-refused", releasesUrl: RELEASES_PAGE });
     }
     set({ state: "checking" });
+    const fallback = deps.fallbackUrl ?? null;
+    const canFallback = fallback !== null && isAllowedFallbackUrl(fallback, deps.allowLocalFeed);
     let out: Outcome = { kind: "fail", code: "network", retry: true };
-    for (let i = 0; i < attempts; i++) {
-      if (i > 0) await sleep(1000 * 2 ** (i - 1));
-      out = await attempt(url);
-      if (out.kind !== "fail" || !out.retry) break;
+    let limitedUntil: number | undefined;
+    if (now() < apiBlockedUntil) {
+      // The API said it is limited: do not ask it again before the reset.
+      out = { kind: "fail", code: "rate-limited", retry: false, resetAt: apiBlockedUntil };
+    } else {
+      for (let i = 0; i < attempts; i++) {
+        if (i > 0) await sleep(1000 * 2 ** (i - 1));
+        out = await attempt(url, API_ACCEPT);
+        if (out.kind !== "fail" || !out.retry) break;
+      }
+      if (out.kind === "fail" && out.code === "rate-limited" && out.resetAt !== undefined)
+        apiBlockedUntil = out.resetAt;
+    }
+    let viaFeed = false;
+    if (out.kind === "fail" && out.code === "rate-limited") {
+      limitedUntil = out.resetAt;
+      if (canFallback) {
+        deps.log.info("update-check-fallback", { reset: limitedUntil ?? null });
+        let alt: Outcome = { kind: "fail", code: "network", retry: true };
+        for (let i = 0; i < attempts; i++) {
+          if (i > 0) await sleep(1000 * 2 ** (i - 1));
+          alt = await attempt(fallback, ATOM_ACCEPT);
+          if (alt.kind !== "fail" || !alt.retry) break;
+        }
+        if (alt.kind === "ok") {
+          out = alt;
+          viaFeed = true;
+        }
+      }
     }
     if (out.kind === "fail") {
       deps.log.error("update-check-failed", { code: out.code });
-      return set({ state: "error", message: out.code, releasesUrl: RELEASES_PAGE });
+      return set({
+        state: "error",
+        message: out.code,
+        releasesUrl: RELEASES_PAGE,
+        ...(out.code === "rate-limited" && limitedUntil !== undefined
+          ? { resetAt: limitedUntil }
+          : {}),
+      });
     }
     if (out.kind === "no-releases") {
       offered = null;
       deps.log.info("update-check", { result: "no-releases" });
       return set({ state: "none" });
     }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(out.body);
-    } catch {
-      deps.log.error("update-check-failed", { code: "not-json" });
-      return set({ state: "error", message: "bad-response", releasesUrl: RELEASES_PAGE });
+    let parsed: ParsedReleases | ParsedFeed;
+    if (viaFeed) {
+      parsed = parseAtomFeed(out.body);
+    } else {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(out.body);
+      } catch {
+        deps.log.error("update-check-failed", { code: "not-json" });
+        return set({ state: "error", message: "bad-response", releasesUrl: RELEASES_PAGE });
+      }
+      parsed = parseReleaseList(raw);
     }
-    const parsed = parseReleaseList(raw);
     if (!parsed.ok) {
       deps.log.error("update-check-failed", { code: "bad-response", rule: parsed.rule });
       return set({ state: "error", message: "bad-response", releasesUrl: RELEASES_PAGE });

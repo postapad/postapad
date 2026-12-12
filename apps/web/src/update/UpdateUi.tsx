@@ -337,10 +337,21 @@ export function UpdateDialog() {
               </dl>
               {shell.phase === "error" && (
                 <p class="update-line update-line--error" data-testid="update-shell-error">
-                  {t(
-                    "update.desktopError",
-                    "Could not check for updates. Check your connection, or look at the releases page.",
-                  )}
+                  {shell.error === "rate-limited"
+                    ? shell.resetAt !== undefined
+                      ? t(
+                          "update.desktopRateLimitedUntil",
+                          "GitHub is limiting update checks right now. Try again in a while (after {time}).",
+                          { time: new Date(shell.resetAt).toLocaleTimeString() },
+                        )
+                      : t(
+                          "update.desktopRateLimited",
+                          "GitHub is limiting update checks right now. Try again in a while.",
+                        )
+                    : t(
+                        "update.desktopError",
+                        "Could not check for updates. Check your connection, or look at the releases page.",
+                      )}
                 </p>
               )}
               {shell.phase === "available" && shell.notes !== "" && (

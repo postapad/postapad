@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { UpdateState } from "@postapad/core";
 import {
   createUpdater,
+  DEFAULT_FALLBACK_URL,
   DEFAULT_FEED_URL,
+  isAllowedFallbackUrl,
   isAllowedFeedUrl,
   MAX_BODY_BYTES,
   type FetchLike,
@@ -383,5 +385,87 @@ describe("update checker", () => {
     const h = harness([{ body: "[]" }]);
     await Promise.all([h.updater.check(), h.updater.check()]);
     expect(h.calls).toHaveLength(1);
+  });
+});
+
+describe("rate-limit fallback", () => {
+  const limited = (reset?: number): Reply => ({
+    status: 403,
+    headers: {
+      "x-ratelimit-remaining": "0",
+      ...(reset === undefined ? {} : { "x-ratelimit-reset": String(reset) }),
+    },
+  });
+  const atom = (tag: string): Reply => ({
+    body: `<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://github.com/postapad/postapad/releases/tag/${tag}"/></entry></feed>`,
+  });
+  const NOW = 1_800_000_000_000;
+  const over = (): Partial<UpdaterDeps> => ({ fallbackUrl: DEFAULT_FALLBACK_URL, now: () => NOW });
+
+  it("allows github.com for the feed path only", () => {
+    expect(isAllowedFallbackUrl(DEFAULT_FALLBACK_URL, false)).toBe(true);
+    expect(isAllowedFallbackUrl("https://github.com/postapad/postapad/releases", false)).toBe(false);
+    expect(isAllowedFallbackUrl("https://api.github.com/x", true)).toBe(false);
+    expect(isAllowedFeedUrl(DEFAULT_FALLBACK_URL, false)).toBe(false);
+  });
+
+  it("reads the feed when the API is rate limited (403 and 429)", async () => {
+    for (const first of [limited(), { status: 429 }]) {
+      const h = harness([first, atom("v0.9.0")], over());
+      expect(await h.updater.check()).toEqual({
+        state: "available",
+        version: "0.9.0",
+        notes: "",
+        notesUrl: `${RELEASES_PAGE}/tag/v0.9.0`,
+      });
+      expect(h.calls.map((c) => c.url)).toEqual([DEFAULT_FEED_URL, DEFAULT_FALLBACK_URL]);
+      expect(h.calls[1]!.redirect).toBe("error");
+    }
+  });
+
+  it("does not use the fallback for other failures", async () => {
+    const h = harness([{ status: 403 }], over());
+    expect(await h.updater.check()).toMatchObject({ state: "error", message: "http-403" });
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("reports the limit with the reset time when the feed fails too", async () => {
+    const reset = NOW / 1000 + 600;
+    const h = harness([limited(reset), { status: 429 }], over());
+    expect(await h.updater.check()).toEqual({
+      state: "error",
+      message: "rate-limited",
+      releasesUrl: RELEASES_PAGE,
+      resetAt: reset * 1000,
+    });
+    const g = harness([limited(reset), { throws: true }, { throws: true }, { throws: true }], over());
+    expect(await g.updater.check()).toMatchObject({ message: "rate-limited" });
+  });
+
+  it("does not ask the API again before the reset, only the feed", async () => {
+    let t = NOW;
+    const reset = NOW / 1000 + 600;
+    const h = harness(
+      [limited(reset), atom("v0.9.0"), atom("v0.9.0"), { body: JSON.stringify([rel("v1.0.0")]) }],
+      { fallbackUrl: DEFAULT_FALLBACK_URL, now: () => t },
+    );
+    await h.updater.check();
+    t += 60_000;
+    await h.updater.check();
+    expect(h.calls.map((c) => c.url)).toEqual([
+      DEFAULT_FEED_URL,
+      DEFAULT_FALLBACK_URL,
+      DEFAULT_FALLBACK_URL,
+    ]);
+    t = reset * 1000 + 1;
+    expect(await h.updater.check()).toMatchObject({ state: "available", version: "1.0.0" });
+    expect(h.calls[3]!.url).toBe(DEFAULT_FEED_URL);
+  });
+
+  it("falls back to a default pause when the limit names no reset", async () => {
+    const h = harness([limited(), atom("v0.9.0")], over());
+    await h.updater.check();
+    const g = harness([limited(), { status: 503 }, { status: 503 }, { status: 503 }], over());
+    expect(await g.updater.check()).toMatchObject({ resetAt: NOW + 10 * 60_000 });
   });
 });
