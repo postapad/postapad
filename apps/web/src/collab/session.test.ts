@@ -11,6 +11,7 @@ import {
   decodeFrame,
   encodeFrame,
   newNoteDoc,
+  materialize,
   openNoteHub,
   type Identity,
   type StoredDoc,
@@ -724,7 +725,8 @@ describe("a window that takes over hosting", () => {
     });
     connectLocal(host, own, GUEST, "owner", 0);
     expect(own.isLive()).toBe(true);
-    expect(carryText(own.ydoc, undefined, replica.text())).toBe(true);
+    // Typed on top of what the hub opened with (here: the file the old host wrote).
+    expect(carryText(own.ydoc, `${FILE}a\nab\n`, replica.text())).toBe(true);
     await host.settle();
     expect(written.at(-1)).toBe(`${FILE}a\nab\nabc\n`);
     expect(copies).toEqual([]);
@@ -739,6 +741,76 @@ describe("a window that takes over hosting", () => {
     );
     const seen = await withCarriedState(store, other.encodeState()).get("vault-h", ID);
     expect(seen).toEqual(await store.get("vault-h", ID));
+  });
+
+  it("a guest that takes over while joining afresh carries the text its editor shows, merged with newer outside changes", async () => {
+    const r = await rig();
+    // A guest whose messages to the host can be held back (it is joining when the host goes away).
+    let paused = false;
+    const replica = await GuestReplica.open({
+      noteId: ID,
+      hub: "vault-h",
+      store: null,
+      events: { conflict: () => undefined },
+      newDoc: () => newNoteDoc(50),
+    });
+    r.host.connect(
+      200,
+      GUEST,
+      "editor",
+      { send: (channel, frame) => replica.handle(channel, frame.slice()) },
+      true,
+    );
+    replica.attach({
+      send: (channel, frame) => {
+        if (!paused) r.host.receive(200, channel, frame.slice());
+      },
+    });
+    expect(replica.isLive()).toBe(true);
+    paused = true;
+    append(replica.ydoc, "mine\n");
+    // The note's frontmatter changes so that the lineage ends: the guest starts joining afresh, on an empty doc.
+    const restarted = FILE.replace("title: T", "title: [");
+    expect(r.host.externalChange(restarted, () => "01JF00000000000000000000A9")).toBe(
+      "new-lineage",
+    );
+    expect(replica.text()).toBe(""); // what the guest must never carry
+    const shown = replica.shown();
+    expect(materialize(shown.doc)).toBe(`${FILE}mine\n`);
+    expect(shown.base).toBe(FILE);
+    // The host goes away; the file changed outside once more. The guest's new hub: another lineage, no merged state.
+    const file = restarted.replace("line1", "LINE1");
+    const hub = await openNoteHub({
+      store: withCarriedState(r.store, Y.encodeStateAsUpdate(shown.doc)),
+      hubId: "vault-h",
+      noteId: ID,
+      file,
+      newLineageId: () => "01JF00000000000000000000B3",
+      hub: { host: GUEST, clientId: 51 },
+    });
+    expect(hub.lineage.lineage).not.toBe(INFO.lineage);
+    const written: string[] = [];
+    const host = new HostSession({
+      hub,
+      hubId: "vault-h",
+      store: null,
+      write: (text) => {
+        written.push(text);
+        return Promise.resolve({ ok: true });
+      },
+      conflict: () => undefined,
+    });
+    const own = await GuestReplica.open({
+      noteId: ID,
+      hub: "vault-h",
+      store: null,
+      events: { conflict: () => undefined },
+      newDoc: () => newNoteDoc(52),
+    });
+    connectLocal(host, own, GUEST, "owner", 0);
+    expect(carryText(own.ydoc, shown.base, materialize(shown.doc))).toBe(true);
+    await host.settle();
+    expect(written.at(-1)).toBe(`${file}mine\n`); // the outside changes stay, the typed line is added
   });
 
   it("typing after the snapshot is merged onto the hub's text; an overlap is reported, not applied", () => {

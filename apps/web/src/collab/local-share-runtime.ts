@@ -8,6 +8,7 @@ import { CONFLICT_COPY_TITLE_PREFIX, StorageError, copyTitle, ulid } from "@post
 import {
   IndexedDbYDocStore,
   ORIGIN,
+  materialize,
   openNoteHub,
   readLineage,
   splitPrefix,
@@ -166,8 +167,8 @@ export interface LocalGuestHandle {
 
 /** What a guest that takes over hosting brings: its replica, read at the start and once more as its editor moves. */
 interface Carry {
-  /** The replica's state, text and lineage now (before the hub opens). */
-  state(): { update: Uint8Array; text: string; lineage: string | null };
+  /** The replica's state, text, fallback base and lineage now (before the hub opens). */
+  state(): { update: Uint8Array; text: string; base: string; lineage: string | null };
   text(): string;
   /** The editor leaves the replica. */
   release(): void;
@@ -249,8 +250,10 @@ export async function startHost(
     const disconnectOwn = connectLocal(host, own, self, "owner");
     const unfollow = followEditor(id, own);
     if (carried !== undefined && snap) {
+      // The hub took the replica's state: only what was typed since goes in. Else the offline fallback, from the
+      // replica's last caught-up text (a newer outside change in the hub is merged, never overwritten).
       const base =
-        snap.lineage !== null && snap.lineage === hub.lineage.lineage ? snap.text : undefined;
+        snap.lineage !== null && snap.lineage === hub.lineage.lineage ? snap.text : snap.base;
       if (!own.isLive() || !carryText(own.ydoc, base, carried)) await keepAsConflict(carried);
     }
     const peers = new Map<string, number>();
@@ -338,14 +341,18 @@ export async function startHost(
  * note is still the version it was typed on; already stored: nothing to do; otherwise kept as a `Conflict:` copy.
  */
 async function storeUnconfirmed(id: string, text: string, base: string | undefined): Promise<void> {
-  const r = await editLocks().whileEditable(id, async () => {
-    const rec = await readNote(id);
-    if (!rec) return false;
-    if (splitPrefix(rec.text).body === splitPrefix(text).body) return true;
-    if (base === undefined || rec.rev !== base) return false;
-    await saveText(id, text, base);
-    return true;
-  });
+  const r = await editLocks().whileEditable(
+    id,
+    async () => {
+      const rec = await readNote(id);
+      if (!rec) return false;
+      if (splitPrefix(rec.text).body === splitPrefix(text).body) return true;
+      if (base === undefined || rec.rev !== base) return false;
+      await saveText(id, text, base);
+      return true;
+    },
+    { quiet: true }, // never brings the window that edits the note to the front
+  );
   if (r.ok && r.value) return;
   if (!r.ok) {
     // Another window edits the note: never written under it; nothing to keep if its file has this text already.
@@ -383,7 +390,7 @@ export async function startGuest(
   const mirror = new GuestMirror({
     storage: pendingStorage(),
     key: pendingKey(id, WRITER_ID),
-    text: () => replica.text(),
+    text: () => materialize(replica.shown().doc), // the shown text, also while joining afresh
     base: () => getEntry(id)?.rev,
     live: () => replica.isLive(),
     flush,
@@ -424,12 +431,18 @@ export async function startGuest(
       closed = true;
       unwatch();
       const h = await startHost(id, epoch, {
-        state: () => ({
-          update: Y.encodeStateAsUpdate(replica.ydoc),
-          text: replica.text(),
-          lineage: readLineage(replica.ydoc)?.lineage ?? null,
-        }),
-        text: () => replica.text(),
+        // The document the editor shows: while the replica joins afresh (refused, lineage changed) the old one, never
+        // the new one that is still empty.
+        state: () => {
+          const { doc, base } = replica.shown();
+          return {
+            update: Y.encodeStateAsUpdate(doc),
+            text: materialize(doc),
+            base,
+            lineage: readLineage(doc)?.lineage ?? null,
+          };
+        },
+        text: () => materialize(replica.shown().doc),
         release: () => {
           unfollow?.();
           unfollow = null;
