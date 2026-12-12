@@ -390,7 +390,8 @@ test.describe("export", () => {
   test("Flagmark review writes the open note's body byte for byte", async ({ page }) => {
     const c = exportCase("flagmark-export");
     await seed(page, c);
-    await page.getByTestId("note-row").first().locator(".note-open").dblclick();
+    await page.getByTestId("note-row").first().locator(".note-open").click();
+    await expect(page.locator(".cm-content")).toContainText(/\S/);
     const [dl] = await Promise.all([
       page.waitForEvent("download"),
       openExport(page, "file.export.flagmark"),

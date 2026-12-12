@@ -14,6 +14,11 @@ test.beforeEach(async ({ page }) => {
   await page.getByTestId("note-row").first().waitFor();
   await page.getByTestId("note-row").filter({ hasText: "Alpha" }).locator(".note-open").click();
   await page.locator(".cm-content").waitFor();
+  await expect(page.getByTestId("note-row").filter({ hasText: "Alpha" })).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect(page.locator(".cm-content")).toContainText("apple banana apple");
 });
 
 for (const mode of ["Markdown", "Formatted"] as const) {
