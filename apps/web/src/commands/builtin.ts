@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { getSettings, setSettings, uiScaleAvailable } from "../settings";
 import { resetZoomIfBoardFocused } from "../board/store";
 import { stepScale } from "./keymap";
-import { registerCommand, registerMenu, registerMenuItems } from "./registry";
+import { getCommand, registerCommand, registerMenu, registerMenuItems } from "./registry";
 import { showToast } from "../shell/toast";
 import { reloadApp } from "../windows/save-all";
 import { isSettingsDialogOpen } from "../settings/ui";
@@ -56,6 +56,17 @@ export function registerBuiltinCommands(): void {
     fallThroughWhenDisabled: true,
     enabled: isPaletteMounted,
     run: () => openPalette("notes"),
+  });
+  // A window without the palette and without Print (the sidebar and group windows) swallows Ctrl/Cmd+P, so the browser
+  // never prints the whole app there. A note window has Print on that chord.
+  registerCommand({
+    id: "view.quickOpenAbsorb",
+    title: () => t("cmd.view.quickOpen", "Go to note…"),
+    shortcut: "Mod+P",
+    capture: true,
+    fallThroughWhenDisabled: true,
+    enabled: () => !isPaletteMounted() && getCommand("file.print") === undefined,
+    run: () => undefined,
   });
   registerCommand({
     id: "view.windowList",

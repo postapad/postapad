@@ -48,7 +48,7 @@ export function startNoteWindow(root: HTMLElement): void {
   registerEditorCommands();
   registerAttachmentCommands();
   registerLinkCommands();
-  registerPrintCommands();
+  registerPrintCommands(true);
   installShortcutLayer();
   installBackdropClose();
   startRaiseListener();
