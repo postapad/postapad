@@ -818,6 +818,7 @@
   "collab.live.offline": "Offline. Your changes are kept and sent when you're back.",
   "collab.live.pairFirst": "Pair a device first to share a note live.",
   "collab.live.saveCopy": "Save a copy",
+  "collab.live.sharedWindows": "This note is open in other windows of this device. Close them to share it live.",
   "collab.live.startFailed": "Live sharing could not start.",
   "collab.live.waiting": "Waiting for the shared note…",
   "collab.participantTyping": "{name} is typing",
@@ -2329,6 +2330,8 @@
   "settings.theme.system": "Follow system",
   "settings.title": "Settings",
   "settings.uiScale": "Interface size",
+  "settings.windowsShareNotes": "Edit one note in several windows at once",
+  "settings.windowsShareNotes.note": "On this device. Off: one window edits a note and the others show it read-only until you take it over. On: every window with the note open can edit it, and the changes appear in all of them.",
   "share.attachments": "Include attachments",
   "share.close": "Close",
   "share.counting": "Counting…",
@@ -2688,5 +2691,14 @@
   "window.reopen.text": "{n} note windows were open last time.",
   "window.showInMain": "Show in main window",
   "window.untitled": "Untitled note",
-  "window.waiting": "Opening the note…"
+  "window.waiting": "Opening the note…",
+  "windows.shared.close": "Close",
+  "windows.shared.close.main": "The main window stays open and leaves this note",
+  "windows.shared.close.note": "Close that window (its changes are kept)",
+  "windows.shared.kind.main": "Main window",
+  "windows.shared.kind.note": "Note window",
+  "windows.shared.list": "Other windows with this note",
+  "windows.shared.many": "Also open in {n} other windows",
+  "windows.shared.one": "Also open in 1 other window",
+  "windows.shared.show": "Show"
 }

@@ -228,6 +228,11 @@ export interface Settings {
   reminderShowText: boolean;
   /** Notes to edit per week (integer 1..MAX_DASHBOARD_GOAL); null = no goal. Per profile. */
   dashboardWeeklyGoal: number | null;
+  /**
+   * Several windows of this device may show and edit one note at the same time (they share it live); off: one
+   * window edits a note and the others show it read-only until they take it over. Device-wide; off by default.
+   */
+  windowsShareNotes: boolean;
 }
 
 /** Largest weekly goal accepted. */
@@ -267,6 +272,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   share: newShareSettings(),
   remoteAccess: newRemoteAccessSettings(),
   dashboardOnStart: false,
+  windowsShareNotes: false,
   reminders: false,
   reminderShowText: true,
   dashboardWeeklyGoal: null,
@@ -406,6 +412,8 @@ export function normalizeSettings(raw: RawSettings): Settings {
       typeof raw.reminderShowText === "boolean" ? raw.reminderShowText : d.reminderShowText,
     dashboardOnStart:
       typeof raw.dashboardOnStart === "boolean" ? raw.dashboardOnStart : d.dashboardOnStart,
+    windowsShareNotes:
+      typeof raw.windowsShareNotes === "boolean" ? raw.windowsShareNotes : d.windowsShareNotes,
     dashboardWeeklyGoal:
       isNum(raw.dashboardWeeklyGoal) &&
       Number.isInteger(raw.dashboardWeeklyGoal) &&

@@ -147,6 +147,9 @@ describe("dashboard settings", () => {
   it("normalizes each field on its own and keeps unknown keys on merge", () => {
     expect(normalizeSettings({ dashboardOnStart: true }).dashboardOnStart).toBe(true);
     expect(normalizeSettings({ dashboardOnStart: "yes" }).dashboardOnStart).toBe(false);
+    expect(normalizeSettings({}).windowsShareNotes).toBe(false);
+    expect(normalizeSettings({ windowsShareNotes: true }).windowsShareNotes).toBe(true);
+    expect(normalizeSettings({ windowsShareNotes: 1 }).windowsShareNotes).toBe(false);
     expect(normalizeSettings({ dashboardWeeklyGoal: 5 }).dashboardWeeklyGoal).toBe(5);
     expect(normalizeSettings({ dashboardWeeklyGoal: 10_000 }).dashboardWeeklyGoal).toBe(10_000);
     for (const bad of [0, -1, 10_001, 2.5, NaN, Infinity, "5", true, [], {}]) {

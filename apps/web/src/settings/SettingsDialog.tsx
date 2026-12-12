@@ -324,6 +324,25 @@ export function SettingsDialog() {
                 />
               </div>
               <div class="settings-row">
+                <label for="settings-windows-share">
+                  {t("settings.windowsShareNotes", "Edit one note in several windows at once")}
+                </label>
+                <input
+                  id="settings-windows-share"
+                  data-testid="settings-windows-share"
+                  type="checkbox"
+                  aria-describedby="settings-windows-share-note"
+                  checked={s.windowsShareNotes}
+                  onChange={(e) => void setSettings({ windowsShareNotes: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-windows-share-note" class="dialog-note settings-note">
+                {t(
+                  "settings.windowsShareNotes.note",
+                  "On this device. Off: one window edits a note and the others show it read-only until you take it over. On: every window with the note open can edit it, and the changes appear in all of them.",
+                )}
+              </p>
+              <div class="settings-row">
                 <label for="settings-reminders">
                   {t("settings.reminders", "Remind me of due dates")}
                 </label>

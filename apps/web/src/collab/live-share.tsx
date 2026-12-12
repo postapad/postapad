@@ -65,6 +65,7 @@ import {
   type ReplicaSink,
   type ReplicaView,
 } from "./session";
+import { isSharedBetweenWindows } from "./local-share";
 import "./live-share.css";
 
 // ---- shared state of this window ----
@@ -362,8 +363,19 @@ function shownNote(): string | null {
   return st.readOnly === "loading" || st.readOnly === "none-selected" ? null : st.id;
 }
 
+const sharedWindowsReason = (): string =>
+  t(
+    "collab.live.sharedWindows",
+    "This note is open in other windows of this device. Close them to share it live.",
+  );
+
 async function startHosting(noteId: string, choice: ShareLiveChoice): Promise<void> {
   if (hosted.has(noteId)) return;
+  // One hub per note: a note shared between the windows of this device already has one (collab/local-share.ts).
+  if (isSharedBetweenWindows(noteId)) {
+    showToast(sharedWindowsReason());
+    return;
+  }
   const me = await myIdentity();
   if (!me) {
     showToast(t("collab.live.pairFirst", "Pair a device first to share a note live."));
@@ -665,6 +677,10 @@ export function registerLiveShareCommands(): void {
       return canWrite() && id !== null && getEntry(id) !== undefined && !isHosting(id);
     },
     run: () => {
+      if (isSharedBetweenWindows(selectedId())) {
+        showToast(sharedWindowsReason());
+        return;
+      }
       dialogFor = selectedId();
       changed();
     },

@@ -1,0 +1,39 @@
+/* "Also open in N other windows" chip in the editor toolbar and its list of windows. */
+.shared-windows {
+  position: relative;
+  display: inline-flex;
+}
+
+.shared-windows-chip {
+  white-space: nowrap;
+}
+
+.shared-windows-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  min-width: 16rem;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+
+.shared-windows-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.25rem;
+}
+
+.shared-windows-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

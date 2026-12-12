@@ -133,6 +133,21 @@ export function setLiveNote(id: string, live: boolean): void {
 }
 export const isLiveNote = (id: string): boolean => liveNotes.has(id.toUpperCase());
 
+/**
+ * Notes this window edits as a guest of another window of this device that shares them (collab/local-share.ts). The
+ * edit lock is held by that window, whose hub writes the note; this window's editor is bound to a replica and stays
+ * editable without the lock. Always also a live note here (no save, no stored text put back).
+ */
+const localGuests = new Set<string>();
+export function setLocalGuest(id: string, on: boolean): void {
+  const key = id.toUpperCase();
+  if (on === localGuests.has(key)) return;
+  if (on) localGuests.add(key);
+  else localGuests.delete(key);
+  for (const fn of [...liveListeners]) fn();
+}
+export const isLocalGuest = (id: string): boolean => localGuests.has(id.toUpperCase());
+
 interface Known {
   rev: string;
   prefix: string;
@@ -365,6 +380,7 @@ export class NoteBinding {
   // ---- selection ----
 
   private readonly onLive = (): void => {
+    this.refreshReadOnly();
     this.onStore();
   };
 
@@ -632,8 +648,13 @@ export class NoteBinding {
     if (this.conflicts.has(id)) return "conflict";
     const lock = this.claim?.state() ?? "none";
     if (lock === "trying") return "loading";
-    if (lock === "elsewhere") return "other-window"; // another window edits this note (no second writer)
-    if (lock === "moved") return "moved";
+    // Only the main editor pane is bound to a live note's replica: another editor of it here (a sticker) would type
+    // into nothing (no save for a live note), so it is read-only while the note is live.
+    if (!this.primary && isLiveNote(id)) return "policy";
+    // A guest of the window that shares this note edits through that window's hub (no lock needed).
+    const guest = this.primary && localGuests.has(id.toUpperCase());
+    if (lock === "elsewhere" && !guest) return "other-window"; // another window edits this note (no second writer)
+    if (lock === "moved" && !guest) return "moved";
     const entry = getEntry(id);
     const trashed = rec ? rec.trashedAt !== null : entry ? entry.trashedAt !== null : false;
     if (trashed) return "trashed";

@@ -23,6 +23,7 @@ import { editLocks } from "./edit-lock-page";
 import type { Claim, TakeoverFailure } from "./edit-lock";
 import { takeoverMessage } from "../editor/EditorBanners";
 import { getPlatform } from "../platform";
+import { getSettings } from "../settings/store";
 import { keepOnTopSupported, openKeepOnTop } from "./pip";
 import { noteWindowName, noteWindowUrl, type NoteWindowTarget, type WindowBounds } from "./route";
 import { windowTitle } from "../profiles/view";
@@ -87,7 +88,8 @@ export function NoteWindow({ target }: { target: NoteWindowTarget }) {
     void (async () => {
       await l.ready;
       if (stopped()) return;
-      if (l.state() !== "held") {
+      // With "edit one note in several windows" on, this window joins the one that edits the note instead.
+      if (l.state() !== "held" && !getSettings().windowsShareNotes) {
         // Another window edits this note: it hands it over (what it holds is written first).
         setPhase("syncing");
         const res = await editLocks().takeOver(noteId);

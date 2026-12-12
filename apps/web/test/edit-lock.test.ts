@@ -376,6 +376,33 @@ describe("who takes a note back", () => {
     expect(b.state(ID)).toBe("held");
     expect(A.focusCalls).toBe(0);
   });
+
+  it("a guest of a note shared between windows takes it when it frees, also in the background", async () => {
+    const { A, B, a, b } = setup();
+    const held = a.claim(ID);
+    await held.ready;
+    B.focused = false;
+    b.setEager((id) => id === ID);
+    await b.claim(ID).ready;
+    held.release(); // the host window goes away
+    await settle();
+    expect(b.state(ID)).toBe("held");
+    expect(A.focusCalls).toBe(0);
+  });
+
+  it("turning the shared option on takes a note that freed while the window was in the back", async () => {
+    const { B, a, b } = setup();
+    const held = a.claim(ID);
+    await held.ready;
+    B.focused = false;
+    await b.claim(ID).ready;
+    held.release();
+    await settle();
+    expect(b.state(ID)).toBe("elsewhere");
+    b.setEager(() => true);
+    await settle();
+    expect(b.state(ID)).toBe("held");
+  });
 });
 
 describe("stale writes after a take over", () => {

@@ -1,0 +1,391 @@
+// The CRDT side of sharing a note between the windows of this device (docs/SYNC.md "Local windows"). Loaded only
+// when a second window shows a note while the option is on: a note in one window never loads it.
+//
+// The window that holds the note's edit lock is its host: it runs the note's hub (the file's only writer) and binds
+// its own editor to an in-process replica, as the host of a live share does. Every other window showing the note is a
+// local guest: its replica lives in memory only and is bound to its editor; it never writes the note.
+import { CONFLICT_COPY_TITLE_PREFIX, StorageError, copyTitle, ulid } from "@postapad/core";
+import {
+  IndexedDbYDocStore,
+  ORIGIN,
+  openNoteHub,
+  splitPrefix,
+  type IdbFactoryLike,
+  type Identity,
+  type YDocStore,
+} from "@postapad/sync";
+import type * as Y from "yjs";
+import { WRITER_ID } from "../storage/writer-liveness";
+import { pendingKey, type PendingStorage } from "../storage/save-scheduler";
+import { GuestMirror } from "./guest-mirror";
+import { t } from "../i18n";
+import { getBackend, getEntry, readNote, saveText, subscribeNotes } from "../notes/store";
+import { createCopy } from "../notes/recovery";
+import { activeProfileId } from "../profiles/active";
+import { showToast } from "../shell/toast";
+import { getBindingStatus, setLiveNote, setLocalGuest, subscribeBinding } from "../editor/binding";
+import { getActiveEditor } from "../editor/commands";
+import { saveNow } from "../editor/save-now";
+import type { EditorAdapter } from "../editor/adapter";
+import type { CollabSession } from "../editor/collab/types";
+import { deviceIdentity } from "../share/identity";
+import { defaultDeviceName } from "../share/pairing/default-name";
+import {
+  GuestReplica,
+  HostSession,
+  connectLocal,
+  newPeerId,
+  type CollabChannel,
+  type CollabLink,
+  type ReplicaSink,
+  type ReplicaView,
+} from "./session";
+
+function pendingStorage(): PendingStorage | null {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+let ydocs: YDocStore | null = null;
+function ydocStore(): YDocStore {
+  ydocs ??= new IndexedDbYDocStore(indexedDB as unknown as IdbFactoryLike);
+  return ydocs;
+}
+
+let me: Identity | null = null;
+/** Every window of this device edits as this device (one author). */
+async function myIdentity(): Promise<Identity> {
+  if (me) return me;
+  const id = await deviceIdentity()
+    .load()
+    .catch(() => null);
+  me = { deviceId: id?.deviceId ?? "this-device", name: defaultDeviceName() };
+  return me;
+}
+
+/** Text that could not go into the note (an outside change overlapping it): a `Conflict:` copy, never dropped. */
+async function keepAsConflict(text: string): Promise<boolean> {
+  try {
+    await createCopy(
+      getBackend(),
+      splitPrefix(text).body,
+      copyTitle(text, CONFLICT_COPY_TITLE_PREFIX),
+    );
+    showToast(
+      t(
+        "collab.live.conflictSaved",
+        "Some of your changes couldn't go into the shared note. They are kept as a Conflict: note.",
+      ),
+    );
+    return true;
+  } catch (e) {
+    console.warn("shared windows: could not keep a conflict copy", e);
+    showToast(t("collab.live.conflictFailed", "Your changes could not be kept as a copy."));
+    return false;
+  }
+}
+
+const shownNote = (): string | null => {
+  const st = getBindingStatus();
+  return st.readOnly === "loading" || st.readOnly === "none-selected" ? null : st.id;
+};
+
+/** Binds this window's editor to `replica` while it shows the note (its own undo; remote changes wait for IME). */
+function followEditor(noteId: string, replica: GuestReplica): () => void {
+  let bound: EditorAdapter | null = null;
+  let session: CollabSession | null = null;
+  let seq = 0;
+  const unbind = (): void => {
+    replica.setView(null);
+    const s = session;
+    session = null;
+    s?.detach();
+  };
+  const sync = (): void => {
+    const ed = getActiveEditor();
+    const want = shownNote()?.toUpperCase() === noteId ? ed : null;
+    if (want === bound) return;
+    const mine = ++seq;
+    unbind();
+    bound = want;
+    if (!want) return;
+    void import("../editor/collab/binding").then(({ collabBinder }) => {
+      if (mine !== seq) return;
+      const view: ReplicaView = {
+        bind: (doc: Y.Doc): ReplicaSink => {
+          session?.detach();
+          const s = want.attachCollab(collabBinder(doc, { access: "edit" }));
+          session = s;
+          return { receive: (u) => s.receive(u), defer: (fn) => s.defer(fn) };
+        },
+      };
+      replica.setView(view);
+    });
+  };
+  const off = subscribeBinding(sync);
+  sync();
+  return () => {
+    off();
+    seq++;
+    unbind();
+    bound = null;
+  };
+}
+
+export interface LocalHostHandle {
+  readonly epoch: number;
+  /** A guest window joins (or joins again): frames to it go over `link`. */
+  addGuest(window: string, link: CollabLink): void;
+  /** A frame from a guest window. */
+  receive(window: string, channel: CollabChannel, frame: Uint8Array): void;
+  removeGuest(window: string): void;
+  guests(): number;
+  /** Resolves once everything received so far is in the file (true) or could not be stored (false). */
+  settle(): Promise<boolean>;
+  /** Ends the hub (after its writes); this window's editor goes back to saving on its own. */
+  stop(): Promise<void>;
+}
+
+export interface LocalGuestHandle {
+  /** Joins the host window over `link` (again after a host change or a gap). */
+  join(link: CollabLink): void;
+  /** The host went away: local changes stay in the replica and go out on the next join. */
+  leave(): void;
+  handle(channel: CollabChannel, frame: Uint8Array): void;
+  /** This window now holds the note's lock: it runs the hub, with its replica (and editor) as the host's own. */
+  promote(epoch: number): Promise<LocalHostHandle>;
+  close(): Promise<void>;
+}
+
+/** Runs the note's hub in this window (it holds the edit lock). `replica`: a guest's replica that becomes the host's. */
+export async function startHost(
+  noteId: string,
+  epoch: number,
+  replica?: GuestReplica,
+  stopFollowing?: () => void,
+): Promise<LocalHostHandle> {
+  const id = noteId.toUpperCase();
+  const self = await myIdentity();
+  setLiveNote(id, true);
+  let started = false;
+  try {
+    await saveNow(); // what this window's editor still held is stored before the hub reads the file
+    const rec = await readNote(id);
+    if (!rec) throw new Error("note not found");
+    const hubId = activeProfileId();
+    const store = ydocStore();
+    const hub = await openNoteHub({
+      store,
+      hubId,
+      noteId: rec.id,
+      file: rec.text,
+      newLineageId: () => ulid(),
+      hub: { host: self },
+      keepCopy: keepAsConflict,
+    });
+    let rev = rec.rev;
+    let writes = 0;
+    let failed = false;
+    const host = new HostSession({
+      hub,
+      hubId,
+      store,
+      write: async (text) => {
+        writes++;
+        try {
+          rev = await saveText(rec.id, text, rev);
+          failed = false;
+          return { ok: true };
+        } catch (e) {
+          if (!(e instanceof StorageError) || e.code !== "conflict") {
+            failed = true;
+            throw e;
+          }
+          const cur = await readNote(rec.id);
+          if (!cur) throw e;
+          rev = cur.rev;
+          return { ok: false, file: cur.text };
+        } finally {
+          writes--;
+        }
+      },
+      conflict: keepAsConflict,
+      onError: (e) => console.warn("shared windows: the note could not be stored yet", e),
+    });
+    if (hub.unwritten()) void host.settle();
+    const own =
+      replica ??
+      (await GuestReplica.open({
+        noteId: rec.id,
+        hub: hubId,
+        store: null,
+        events: { conflict: (text) => void keepAsConflict(text) },
+      }));
+    const disconnectOwn = connectLocal(host, own, self, "owner");
+    const unfollow = stopFollowing ?? followEditor(id, own);
+    const peers = new Map<string, number>();
+    // The note changed outside the hub (a folder watcher, a sync tool): the hub takes it in, or starts over.
+    let checking = false;
+    const external = async (): Promise<void> => {
+      if (checking) return;
+      checking = true;
+      try {
+        for (let tries = 0; tries < 2; tries++) {
+          const e = getEntry(rec.id);
+          if (!e || e.rev === rev || writes > 0) return;
+          const cur = await readNote(rec.id);
+          if (!cur || cur.rev === rev || writes > 0) return;
+          if (host.externalChange(cur.text, () => ulid()) !== "flush-first") {
+            rev = cur.rev;
+            return;
+          }
+          await host.settle();
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    const offNotes = subscribeNotes(() => void external());
+    started = true;
+    let stopped = false;
+    return {
+      epoch,
+      addGuest(window, link) {
+        const old = peers.get(window);
+        if (old !== undefined) host.disconnect(old);
+        const peer = newPeerId();
+        peers.set(window, peer);
+        // Another window of this device: an editor like the host's own, not rate limited.
+        host.connect(peer, self, "editor", link, true);
+      },
+      receive(window, channel, frame) {
+        const peer = peers.get(window);
+        if (peer !== undefined) host.receive(peer, channel, frame);
+      },
+      removeGuest(window) {
+        const peer = peers.get(window);
+        if (peer === undefined) return;
+        peers.delete(window);
+        host.disconnect(peer);
+      },
+      guests: () => peers.size,
+      async settle() {
+        await host.settle();
+        return !failed;
+      },
+      async stop() {
+        if (stopped) return;
+        stopped = true;
+        offNotes();
+        for (const peer of peers.values()) host.disconnect(peer);
+        peers.clear();
+        unfollow();
+        disconnectOwn();
+        try {
+          await host.stop();
+        } finally {
+          await own.close();
+          setLiveNote(id, false); // the editor catches up with what the hub stored and saves on its own again
+        }
+      },
+    };
+  } finally {
+    if (!started) setLiveNote(id, false);
+  }
+}
+
+/**
+ * Shows the note as a guest of the window that hosts it. What it types is mirrored until the host confirmed it is
+ * stored (`flush`, guest-mirror.ts).
+ */
+export async function startGuest(
+  noteId: string,
+  flush: () => Promise<boolean>,
+): Promise<LocalGuestHandle> {
+  const id = noteId.toUpperCase();
+  setLiveNote(id, true); // the host's hub is the only writer; this window saves nothing of the note
+  const box: { mirror: GuestMirror | null } = { mirror: null };
+  const replica = await GuestReplica.open({
+    noteId: id,
+    hub: activeProfileId(),
+    store: null, // in memory only: the stored hub state of this device belongs to the host
+    events: {
+      conflict: (text) => void keepAsConflict(text),
+      state: (s) => {
+        if (s !== "live") return;
+        setLocalGuest(id, true);
+        watchDoc();
+        box.mirror?.resume();
+      },
+    },
+  });
+  const mirror = new GuestMirror({
+    storage: pendingStorage(),
+    key: pendingKey(id, WRITER_ID),
+    text: () => replica.text(),
+    base: () => getEntry(id)?.rev,
+    live: () => replica.isLive(),
+    flush,
+  });
+  box.mirror = mirror;
+  // Local changes of the replica (a carried-over replica is a new document: watched again on the next join).
+  let watched: Y.Doc | null = null;
+  const onUpdate = (_u: Uint8Array, origin: unknown): void => {
+    if (origin !== ORIGIN.remote) mirror.changed();
+  };
+  function watchDoc(): void {
+    const doc = replica.ydoc;
+    if (doc === watched) return;
+    watched?.off("update", onUpdate);
+    watched = doc;
+    doc.on("update", onUpdate);
+  }
+  watchDoc();
+  let unfollow: (() => void) | null = followEditor(id, replica);
+  let closed = false;
+  const unwatch = (): void => {
+    watched?.off("update", onUpdate);
+    watched = null;
+  };
+  return {
+    join(link) {
+      replica.detachLink();
+      replica.attach(link);
+    },
+    leave() {
+      replica.detachLink();
+    },
+    handle(channel, frame) {
+      replica.handle(channel, frame);
+    },
+    async promote(epoch) {
+      replica.detachLink();
+      const keep = unfollow ?? undefined;
+      unfollow = null;
+      closed = true;
+      unwatch();
+      const h = await startHost(id, epoch, replica, keep);
+      setLocalGuest(id, false); // holds the lock now
+      // The replica (with whatever the old host never received) is the new hub's own: once that is in the file the
+      // mirror entry is not needed any more.
+      if (await h.settle()) mirror.stored();
+      mirror.close();
+      return h;
+    },
+    async close() {
+      if (closed) return;
+      closed = true;
+      unwatch();
+      await mirror.confirm(); // an entry the host could not confirm stays for recovery
+      mirror.close();
+      unfollow?.();
+      unfollow = null;
+      await replica.close();
+      setLocalGuest(id, false);
+      setLiveNote(id, false);
+    },
+  };
+}
