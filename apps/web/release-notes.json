@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.122.1",
+    "date": "2026-12-12",
+    "en": "Clicking a note in the sidebar opens it right away again, so you can start typing at once. Double-clicking a note still opens it in its own window, and the note you had open stays open.",
+    "ko": "사이드바에서 노트를 클릭하면 다시 바로 열려서, 곧장 입력을 시작할 수 있어요. 노트를 더블클릭하면 예전처럼 새 창으로 열리고, 열어 두었던 노트도 그대로 남아 있어요."
+  },
+  {
     "version": "0.122.0",
     "date": "2026-12-12",
     "en": "A big round of sidebar, window and editor improvements.\n\nSidebar: widen it and the note list splits in two, with groups on the left and every note on the right. Groups can be folded all at once, pinned to the top, sorted, given an overview page, and notes can be picked several at a time and dragged into a group. Double-clicking a note opens it in its own window without closing the one you had open.\n\nWindows: Ctrl+P finds a note by title (type > for commands, Ctrl+Alt+P lists your open windows). One note can be edited in several windows at once (turn it on in Settings), and the toolbar shows how many windows have it open.\n\nEditor: Tab and Shift+Tab change a heading's level, typing ``` in Rich text mode makes a proper code block, and note-link chips copy as their link and open in a new window from the right-click menu. Linked notes shown inline can be edited right there, and Notes > Split into notes cuts a note at its headings.\n\nNotes and files: new notes you never typed into are removed when you open another note (you can turn this off), and there is a command to clean up empty notes. Attached images show under their file box, and large photos can be attached to a vault again.\n\nThe AI skills window keeps New skill and Deleted skills in a bar along the bottom.",
