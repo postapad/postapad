@@ -9,7 +9,12 @@ import { describe, expect, it } from "vitest";
 // none of them may feed one to a script, worker or module import. Add a file only after checking it the same way.
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
-const MAKES_OBJECT_URLS = ["io/download.ts", "viewer/Viewer.tsx", "viewer/save.ts"];
+const MAKES_OBJECT_URLS = [
+  "attachments/preview.ts",
+  "io/download.ts",
+  "viewer/Viewer.tsx",
+  "viewer/save.ts",
+];
 
 function* sources(dir: string): Generator<string> {
   for (const name of readdirSync(dir)) {

@@ -143,12 +143,20 @@ test("double-click, Enter and the context menu open the viewer window", async ({
   const chip = page.getByTestId("attachment-chip");
   await expect(chip).toHaveCount(1);
 
-  // Double-click: the popup ends on a blob URL of the image (the browser's own image viewer).
+  // Double-click: the viewer window shows the picture itself (it never navigates to a blob URL, which the desktop
+  // shell refuses).
+  const shown = async (p: import("@playwright/test").Page) => {
+    const img = p.getByTestId("viewer-image");
+    await expect(img).toBeVisible();
+    await expect
+      .poll(() => img.evaluate((e) => (e as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+    expect(p.url()).toContain("view=attachment");
+  };
   const popup1 = page.waitForEvent("popup");
   await chip.dblclick();
   const p1 = await popup1;
-  await p1.waitForURL(/^blob:/);
-  expect(await p1.evaluate(() => document.contentType)).toBe("image/png");
+  await shown(p1);
   await p1.close();
 
   // Enter on the focused chip.
@@ -156,7 +164,7 @@ test("double-click, Enter and the context menu open the viewer window", async ({
   const popup2 = page.waitForEvent("popup");
   await page.keyboard.press("Enter");
   const p2 = await popup2;
-  await p2.waitForURL(/^blob:/);
+  await shown(p2);
   await p2.close();
 
   // Context menu > Open.
@@ -164,7 +172,7 @@ test("double-click, Enter and the context menu open the viewer window", async ({
   await chip.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open" }).click();
   const p3 = await popup3;
-  await p3.waitForURL(/^blob:/);
+  await shown(p3);
   await p3.close();
   expect(context.pages()).toHaveLength(1);
 });
@@ -280,4 +288,58 @@ test("a 50 MB file attaches without freezing the page and is stored whole", asyn
   expect(gap).toBeLessThan(3000);
   // The stored size is the whole file (byte-exact content is checked on a smaller file above).
   expect(await names(page)).toEqual(["big.bin"]);
+});
+
+test("a file chip shows only its own menu on right-click, not the text menu too", async ({
+  page,
+}) => {
+  await start(page);
+  await attachViaMenu(page, { name: "pic.png", mimeType: "image/png", buffer: PNG });
+  const chip = page.getByTestId("attachment-chip");
+  await expect(chip).toHaveCount(1);
+  await chip.click({ button: "right" });
+  await expect(page.getByTestId("attachment-menu")).toBeVisible();
+  await expect(page.getByTestId("editor-ai-menu")).toHaveCount(0);
+});
+
+test("Formatted mode shows the chip alone; the bracket text appears only where the caret is", async ({
+  page,
+}) => {
+  await start(page);
+  await attachViaMenu(page, { name: "pic.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByTestId("attachment-chip")).toHaveCount(1);
+  // The caret ends on the embed line right after attaching: its text shows.
+  await expect(page.locator(".cm-content")).toContainText("![[pic.png]]");
+  // Move the caret away (to the start of the note): only the chip is left.
+  await page.evaluate(() =>
+    (window as unknown as { __postapadEditor: EditorHook }).__postapadEditor.setSelection(0),
+  );
+  await expect(page.locator(".cm-content")).not.toContainText("![[pic.png]]");
+  await expect(page.getByTestId("attachment-chip")).toHaveCount(1);
+  expect(await value(page)).toContain("![[pic.png]]"); // the saved text is unchanged
+  // Back onto the line: the text is there again.
+  await caretAtEnd(page);
+  await expect(page.locator(".cm-content")).toContainText("![[pic.png]]");
+});
+
+test("an image attachment shows its picture in the note; the setting turns it off; the text is unchanged", async ({
+  page,
+}) => {
+  await start(page);
+  await attachViaMenu(page, { name: "pic.png", mimeType: "image/png", buffer: PNG });
+  const shot = page.getByTestId("attachment-preview").locator("img");
+  await expect(shot).toBeVisible();
+  await expect
+    .poll(() => shot.evaluate((e) => (e as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  const text = await value(page);
+  expect(text).toContain("![[pic.png]]");
+
+  await page.keyboard.press("Control+Shift+P");
+  await page.getByRole("dialog").getByRole("combobox").fill("settings");
+  await page.keyboard.press("Enter");
+  await page.getByTestId("settings-image-preview").uncheck();
+  await expect(page.getByTestId("attachment-preview")).toHaveCount(0);
+  await expect(page.getByTestId("attachment-chip")).toHaveCount(1);
+  expect(await value(page)).toBe(text);
 });

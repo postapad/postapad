@@ -1,7 +1,10 @@
 // The attachment viewer window (`?view=attachment`). It reads the attachment from storage itself (it needs only the
 // note id and the name from the address), then:
-//  - raster images and PDFs: hands the bytes to the browser's own viewer through a blob URL of a type chosen here from
-//    the file name (never the stored one), by navigating this window to it;
+//  - raster images: shown in this page by an <img> over a blob URL of a type chosen here from the file name (never the
+//    stored one). The window is never navigated to the blob: the desktop app refuses that (its windows only ever
+//    show the app page), which left this window on "Opening…" for good;
+//  - PDFs: handed to the browser's own viewer by navigating this window to a blob URL (not on desktop, which offers
+//    "Save as…" instead);
 //  - everything else, SVG and HTML included (they can run script): shows the file's details and offers "Save as…".
 // Nothing the file contains is ever interpreted by the app: no innerHTML, no script, no frame.
 import { useEffect, useState } from "preact/hooks";
@@ -19,6 +22,7 @@ import "./viewer.css";
 type State =
   | { s: "loading" }
   | { s: "opening" }
+  | { s: "image"; url: string }
   | { s: "error"; message: string }
   | { s: "save"; bytes: Uint8Array; scripty: boolean; saved: boolean };
 
@@ -64,7 +68,12 @@ export function Viewer() {
         const type = viewerTypeOf(target.name);
         const kind = kindOf(target.name);
         const pdfOk = kind !== "pdf" || looksLikePdf(bytes.subarray(0, 1024));
-        if (type !== null && pdfOk) {
+        if (type !== null && kind === "image") {
+          const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+          setState({ s: "image", url });
+          return;
+        }
+        if (type !== null && pdfOk && !getPlatform().desktop) {
           setState({ s: "opening" });
           const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
           window.location.replace(url);
@@ -96,6 +105,20 @@ export function Viewer() {
       <main class="viewer-body">
         {(state.s === "loading" || state.s === "opening") && (
           <p role="status">{t("viewer.loading", "Opening…")}</p>
+        )}
+        {state.s === "image" && (
+          <img
+            class="viewer-image"
+            data-testid="viewer-image"
+            src={state.url}
+            alt={name}
+            onError={() =>
+              setState({
+                s: "error",
+                message: t("viewer.notImage", "This file is not a picture that can be shown."),
+              })
+            }
+          />
         )}
         {state.s === "error" && (
           <p role="alert" data-testid="viewer-error">

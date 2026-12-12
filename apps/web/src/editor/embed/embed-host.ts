@@ -2,6 +2,8 @@
 import type { StorageBackend } from "@postapad/core";
 import { getBindingStatus } from "../binding";
 import { getBackend } from "../../notes/store";
+import { canPreview, createImagePreview } from "../../attachments/preview";
+import { getSettings, subscribeSettings } from "../../settings/store";
 import type { ChipProvider, EmbedHost } from "./embed-widget";
 
 /** The open note's storage, or null before the notes store started. */
@@ -24,4 +26,14 @@ export const appEmbedHost: EmbedHost = {
   noteId: () => getBindingStatus().id,
   backend: currentBackend,
   chipFor: (name, size, type, binary) => chipProvider?.(name, size, type, binary) ?? null,
+  previewFor: (name) =>
+    getSettings().imagePreview && canPreview(name) ? createImagePreview : null,
+  onPreviewChange: (fn) => {
+    let on = getSettings().imagePreview;
+    return subscribeSettings((s) => {
+      if (s.imagePreview === on) return;
+      on = s.imagePreview;
+      fn();
+    });
+  },
 };

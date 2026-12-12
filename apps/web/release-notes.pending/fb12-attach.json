@@ -1,0 +1,5 @@
+{
+  "kind": "fix",
+  "en": "Attached images now show as a picture under their file box (you can turn this off in Settings), the file box no longer repeats the [[name]] text in Formatted view, and right-clicking a file box opens only its own menu. Opening an image in its own window now works in the desktop app, and large photos (a few MB and up) can be attached to a vault again instead of silently going missing.",
+  "ko": "첨부한 이미지가 파일 상자 아래에 그림으로 보입니다(설정에서 끌 수 있습니다). 서식 보기에서 파일 상자와 [[이름]] 글자가 함께 나오던 것을 고쳤고, 파일 상자를 오른쪽 클릭하면 그 상자의 메뉴만 열립니다. 데스크톱 앱에서 이미지를 별도 창으로 열 수 있고, 몇 MB 이상의 큰 사진도 보관함에 정상적으로 첨부됩니다."
+}

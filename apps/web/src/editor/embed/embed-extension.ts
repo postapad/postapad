@@ -1,8 +1,8 @@
 // Block embeds (docs/FORMAT.md §6.5) in the note editor, for the Formatted and Full modes (Markdown mode shows the
 // source only). Loaded through the editor's mode compartment, one field per editor instance.
 //
-// Formatted: the `![[name]]` line stays visible as text and the box is drawn below it. Full: the box replaces the
-// line. Either way the note text is never changed by drawing; the only edits made here are user actions (the box's
+// Formatted: the box replaces the `![[name]]` line, like the other chips; the raw text shows (with the box below it)
+// only while the selection touches that line. Full: the box always replaces the line. Either way the note text is never changed by drawing; the only edits made here are user actions (the box's
 // remove button), each one minimal change and one undo step. Typing inside the box edits the attachment, not the note.
 // IME rule (as in the other fields): while a composition is active the decorations are only mapped, never rebuilt.
 import { isolateHistory } from "@codemirror/commands";
@@ -19,7 +19,16 @@ export type EmbedMode = "formatted" | "full";
 interface EmbedValue {
   deco: DecorationSet;
   blocks: readonly EmbedBlock[];
+  /** Blocks (by lineFrom) whose line is replaced by the box; the others keep their text and the box sits below. */
+  replaced: ReadonlySet<number>;
 }
+
+const sameSet = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
+  a.size === b.size && [...a].every((x) => b.has(x));
+
+/** The position the box of `b` is drawn at. */
+const boxPos = (v: EmbedValue, b: EmbedBlock): number =>
+  v.replaced.has(b.lineFrom) ? b.lineFrom : b.lineTo;
 
 const srcLine = Decoration.line({ class: "cm-embed-src" });
 
@@ -29,7 +38,7 @@ function removeAt(mode: EmbedMode, field: StateField<EmbedValue>) {
     if (view.state.readOnly) return;
     const b = view.state
       .field(field, false)
-      ?.blocks.find((x) => (mode === "full" ? x.lineFrom : x.lineTo) === pos);
+      ?.blocks.find((x) => boxPos(view.state.field(field), x) === pos);
     if (!b) return;
     const state = view.state;
     const edit = removeLineEdit(viewText(state), b.lineFrom, b.lineTo);
@@ -53,35 +62,40 @@ function build(
   const blocks = blockEmbeds(viewText(state));
   const editable = !state.readOnly;
   const out: Range<Decoration>[] = [];
+  const replaced = new Set<number>();
   for (const b of blocks) {
     const widget = new EmbedWidget(b.name, editable, host, remove);
-    if (mode === "full") {
+    const touched = state.selection.ranges.some((r) => r.from <= b.lineTo && r.to >= b.lineFrom);
+    if (mode === "full" || !touched) {
+      replaced.add(b.lineFrom);
       out.push(Decoration.replace({ widget, block: true }).range(b.lineFrom, b.lineTo));
     } else {
       out.push(srcLine.range(b.lineFrom));
       out.push(Decoration.widget({ widget, block: true, side: 1 }).range(b.lineTo));
     }
   }
-  return { deco: Decoration.set(out, true), blocks };
+  return { deco: Decoration.set(out, true), blocks, replaced };
 }
 
 /** Moves the caret into a box from the line above (Down) or below (Up), when the key would leave that line. */
-function enter(mode: EmbedMode, field: StateField<EmbedValue>, dir: "up" | "down") {
+function enter(field: StateField<EmbedValue>, dir: "up" | "down") {
   return (view: EditorView): boolean => {
     const sel = view.state.selection.main;
     if (!sel.empty || view.composing) return false;
-    const blocks = view.state.field(field, false)?.blocks ?? [];
+    const v = view.state.field(field, false);
+    const blocks = v?.blocks ?? [];
     const line = view.state.doc.lineAt(sel.head);
     if (dir === "down") {
+      // A replaced line is entered from the line above; a line that shows its text is entered from itself.
       const b = blocks.find((x) =>
-        mode === "full" ? x.lineFrom === line.to + 1 : x.lineFrom === line.from,
+        v?.replaced.has(x.lineFrom) ? x.lineFrom === line.to + 1 : x.lineFrom === line.from,
       );
-      if (!b || view.moveVertically(sel, true).head <= line.to) return false;
-      return focusEmbedAt(view, mode === "full" ? b.lineFrom : b.lineTo, "start");
+      if (!v || !b || view.moveVertically(sel, true).head <= line.to) return false;
+      return focusEmbedAt(view, boxPos(v, b), "start");
     }
     const b = blocks.find((x) => x.lineTo + 1 === line.from);
-    if (!b || view.moveVertically(sel, false).head >= line.from) return false;
-    return focusEmbedAt(view, mode === "full" ? b.lineFrom : b.lineTo, "end");
+    if (!v || !b || view.moveVertically(sel, false).head >= line.from) return false;
+    return focusEmbedAt(view, boxPos(v, b), "end");
   };
 }
 
@@ -113,18 +127,24 @@ export function embedExtensions(mode: EmbedMode, ctx: PreviewCtx, host: EmbedHos
       if (ctx.composing || tr.isUserEvent("input.type.compose")) {
         if (!tr.docChanged) return v;
         // Map only. Block positions are re-read on the next rebuild (compositionend refreshes).
-        return { deco: v.deco.map(tr.changes), blocks: v.blocks };
+        return { ...v, deco: v.deco.map(tr.changes) };
       }
       const force = tr.effects.some((e) => e.is(refreshEffect));
-      if (!force && !tr.docChanged && tr.startState.readOnly === tr.state.readOnly) return v;
-      return build(tr.state, mode, host, remove);
+      const moved = mode === "formatted" && tr.selection !== undefined;
+      if (!force && !tr.docChanged && !moved && tr.startState.readOnly === tr.state.readOnly) {
+        return v;
+      }
+      const next = build(tr.state, mode, host, remove);
+      // Only the selection moved: keep the same decorations unless a line was revealed or hidden.
+      if (moved && !force && !tr.docChanged && sameSet(next.replaced, v.replaced)) return v;
+      return next;
     },
     provide: (f) => Prec.high(EditorView.decorations.from(f, (v) => v.deco)),
   });
   remove = removeAt(mode, field);
   const keys = [
-    { key: "ArrowDown", run: enter(mode, field, "down") },
-    { key: "ArrowUp", run: enter(mode, field, "up") },
+    { key: "ArrowDown", run: enter(field, "down") },
+    { key: "ArrowUp", run: enter(field, "up") },
     ...(mode === "full"
       ? [
           { key: "Backspace", run: guardJoin(field, "Backspace") },

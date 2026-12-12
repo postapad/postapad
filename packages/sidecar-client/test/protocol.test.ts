@@ -50,6 +50,16 @@ describe("validateParams", () => {
       ok("saveRevision", { noteId: ID, retention: { keepAllDays: 1, dailyDays: 2, cap: 3 } }),
     ).toBeNull();
   });
+  it("accepts a multi-megabyte attachment (one regular expression over it overflowed the stack)", () => {
+    const big = new Uint8Array(6 * 1024 * 1024 + 1).map((_, i) => (i * 131 + 17) & 255);
+    const text = encodeBase64(big);
+    expect(ok("putBlob", { noteId: ID, name: "photo.png", bytes: text })).toBeNull();
+    expect(decodeBase64(text)).toEqual(big);
+    for (const bad of ["AAA", "A=AA", "AAA=A", "AA==AAAA", "AA=A", "\u00c5AAA"]) {
+      expect(ok("putBlob", { noteId: ID, name: "a.png", bytes: bad })).not.toBeNull();
+    }
+    expect(ok("putBlob", { noteId: ID, name: "a.png", bytes: "" })).toBeNull();
+  });
   it("rejects unknown fields, missing fields and wrong types", () => {
     expect(ok("read", { id: ID, extra: 1 })).not.toBeNull();
     expect(ok("read", {})).not.toBeNull();

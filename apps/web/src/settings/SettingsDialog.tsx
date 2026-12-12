@@ -460,6 +460,25 @@ export function SettingsDialog() {
                   </button>
                 </p>
               )}
+              <div class="settings-row">
+                <label for="settings-image-preview">
+                  {t("settings.imagePreview", "Show pictures of attached images in notes")}
+                </label>
+                <input
+                  id="settings-image-preview"
+                  data-testid="settings-image-preview"
+                  type="checkbox"
+                  aria-describedby="settings-image-preview-note"
+                  checked={s.imagePreview}
+                  onChange={(e) => void setSettings({ imagePreview: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-image-preview-note" class="settings-note">
+                {t(
+                  "settings.imagePreview.note",
+                  "An attached image is shown under its file box in the Formatted and Document views. The note text and the saved file do not change.",
+                )}
+              </p>
             </section>
 
             {import.meta.env.VITE_DEMO !== "1" && <AiSettingsSection />}

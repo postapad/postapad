@@ -1188,6 +1188,18 @@ test(
       ],
       "listBlobs()",
     );
+    // A photo-sized file (several MB, every byte value, an odd length) comes back unchanged and is listed.
+    const photo = new Uint8Array(5 * 1024 * 1024 + 1).map((_, i) => (i * 131 + (i >> 8)) & 255);
+    same(
+      (await backend.putBlob(id, "photo.png", photo, { type: "image/png" })).size,
+      photo.length,
+      "large size",
+    );
+    check(bytesEqual(await backend.getBlob(id, "photo.png"), photo), "large attachment bytes");
+    check(
+      (await backend.listBlobs(id)).some((b) => b.name === "photo.png" && b.size === photo.length),
+      "large attachment is listed",
+    );
   },
 );
 
