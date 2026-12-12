@@ -101,12 +101,40 @@ async function recount(): Promise<void> {
   }
   const snap = await lm.query().catch(() => null);
   if (current !== c) return;
-  const names = [...(snap?.held ?? []), ...(snap?.pending ?? [])].map((l) => l.name);
+  // Only the windows' own shared view locks count (the exclusive requests below only wait for them to go).
+  const names = [...(snap?.held ?? []), ...(snap?.pending ?? [])]
+    .filter((l) => l.mode === "shared")
+    .map((l) => l.name);
   const next = windowsOfLocks(names, viewPrefix(c.noteId), self);
+  for (const w of next) watchGone(c, lm, viewLockName(c.noteId, w.kind, w.id));
   if (next.length !== others.length || next.some((w, i) => others[i]?.id !== w.id)) {
     others = next;
     notify();
   }
+}
+
+/**
+ * Waits for a listed window's view lock to be let go (it left the note, closed or crashed), then counts again: an
+ * exclusive request is granted only once the window's shared hold has ended, so the list never depends on when a
+ * message arrives. The request is given back at once; it ends with this window's own view of the note.
+ */
+const watches = new Map<string, AbortController>();
+function watchGone(c: Current, lm: LockManager, name: string): void {
+  if (watches.has(name)) return;
+  const ac = new AbortController();
+  watches.set(name, ac);
+  lm.request(name, { signal: ac.signal }, () => undefined)
+    .then(() => {
+      if (watches.get(name) === ac) watches.delete(name);
+      if (current === c) void recount();
+    })
+    .catch(() => {
+      if (watches.get(name) === ac) watches.delete(name);
+    });
+}
+function stopWatches(): void {
+  for (const ac of watches.values()) ac.abort();
+  watches.clear();
 }
 
 function holdViewLock(noteId: string): () => void {
@@ -332,6 +360,7 @@ async function stop(c: Current, urgent = false): Promise<void> {
   if (c.ended) return;
   c.ended = true;
   if (current === c) current = null;
+  stopWatches();
   others = [];
   notify();
   c.dropView();

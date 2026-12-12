@@ -11,7 +11,10 @@ import {
   decodeFrame,
   encodeFrame,
   newNoteDoc,
+  openNoteHub,
   type Identity,
+  type StoredDoc,
+  type YDocStore,
   type PolicyMessage,
   type Role,
 } from "@postapad/sync";
@@ -27,7 +30,9 @@ import {
   PART_MAX,
   PartJoiner,
   Pump,
+  carryText,
   connectLocal,
+  withCarriedState,
   decodeAwarenessFrame,
   decodePolicy,
   encodeAwarenessFrame,
@@ -86,7 +91,7 @@ class FakeView implements ReplicaView {
 
 interface Rig {
   host: HostSession;
-  store: MemoryYDocStore;
+  store: YDocStore;
   written: string[];
   hostConflicts: string[];
   owner: GuestReplica;
@@ -126,6 +131,7 @@ async function rig(
     /** The host's limits and rate-window clock (default: unlimited). */
     limits?: typeof HOST_HUB_LIMITS;
     now?: () => number;
+    store?: YDocStore;
   } = {},
 ): Promise<Rig> {
   const file = o.file ?? FILE;
@@ -137,7 +143,7 @@ async function rig(
   });
   const written: string[] = [];
   const hostConflicts: string[] = [];
-  const store = new MemoryYDocStore();
+  const store = o.store ?? new MemoryYDocStore();
   const host = new HostSession({
     hub,
     hubId: "vault-h",
@@ -619,6 +625,133 @@ describe("host and guests", () => {
     await r.host.stop();
     expect(r.written.at(-1)).toBe(`${FILE}last words\n`);
     expect(r.host.isConnected(0)).toBe(false);
+  });
+});
+
+describe("a window that takes over hosting", () => {
+  /** A store that stops taking writes once its page is gone (what was put before stays). */
+  class DyingStore extends MemoryYDocStore {
+    dead = false;
+    override put(record: StoredDoc): Promise<void> {
+      return this.dead ? Promise.resolve() : super.put(record);
+    }
+  }
+
+  /**
+   * The hosting window writes, its page ends before the state after that write is persisted, and it typed more that
+   * only a guest window received. The guest then opens the hub from the stored state, the file and its replica.
+   */
+  async function hostEndsAfterItsWrite() {
+    const store = new DyingStore();
+    let disk = FILE;
+    const r = await rig({
+      store,
+      write: (text) => {
+        disk = text;
+        store.dead = text.endsWith("ab\n"); // the page ends right after this write landed
+        return Promise.resolve({ ok: true });
+      },
+    });
+    const g = await r.join(GUEST);
+    append(r.owner.ydoc, "a\n");
+    await r.host.settle();
+    append(r.owner.ydoc, "ab\n");
+    await r.host.settle();
+    append(r.owner.ydoc, "abc\n"); // reaches the guest; never persisted, never written
+    expect(store.dead).toBe(true);
+    expect(disk).toBe(`${FILE}a\nab\n`);
+    expect(g.replica.text()).toBe(`${FILE}a\nab\nabc\n`);
+    return { store: store as YDocStore, disk, replica: g.replica };
+  }
+
+  it("the stored state names the write in flight; the new hub writes the rest, with no Conflict copy", async () => {
+    const { store, disk, replica } = await hostEndsAfterItsWrite();
+    const stored = await store.get("vault-h", ID);
+    expect(stored?.base).toBe(`${FILE}a\n`); // the persist after the last write never happened
+    expect(stored?.writing).toBe(disk);
+    const copies: string[] = [];
+    const hub = await openNoteHub({
+      store: withCarriedState(store, Y.encodeStateAsUpdate(replica.ydoc)),
+      hubId: "vault-h",
+      noteId: ID,
+      file: disk,
+      newLineageId: () => "01JF00000000000000000000B2",
+      hub: { host: GUEST, clientId: 7 },
+      keepCopy: (text) => {
+        copies.push(text);
+        return Promise.resolve(true);
+      },
+    });
+    expect(copies).toEqual([]);
+    expect(hub.lineage.lineage).toBe(INFO.lineage);
+    expect(hub.text()).toBe(`${FILE}a\nab\nabc\n`); // the text only the guest had is the hub's own
+    expect(hub.unwritten()).toBe(true); // and is written
+  });
+
+  it("without the carried state the hub still resumes from its own write, and the carried text goes in as an edit", async () => {
+    const { store, disk, replica } = await hostEndsAfterItsWrite();
+    const copies: string[] = [];
+    const hub = await openNoteHub({
+      store,
+      hubId: "vault-h",
+      noteId: ID,
+      file: disk,
+      newLineageId: () => "01JF00000000000000000000B2",
+      hub: { host: GUEST, clientId: 7 },
+      keepCopy: (text) => {
+        copies.push(text);
+        return Promise.resolve(true);
+      },
+    });
+    expect(copies).toEqual([]);
+    const written: string[] = [];
+    const host = new HostSession({
+      hub,
+      hubId: "vault-h",
+      store: null,
+      write: (text) => {
+        written.push(text);
+        return Promise.resolve({ ok: true });
+      },
+      conflict: (text) => copies.push(text),
+    });
+    const own = await GuestReplica.open({
+      noteId: ID,
+      hub: "vault-h",
+      store: null,
+      events: { conflict: (text) => copies.push(text) },
+      newDoc: () => newNoteDoc(30),
+    });
+    connectLocal(host, own, GUEST, "owner", 0);
+    expect(own.isLive()).toBe(true);
+    expect(carryText(own.ydoc, undefined, replica.text())).toBe(true);
+    await host.settle();
+    expect(written.at(-1)).toBe(`${FILE}a\nab\nabc\n`);
+    expect(copies).toEqual([]);
+  });
+
+  it("a replica of another lineage is not merged into the stored state", async () => {
+    const { store } = await hostEndsAfterItsWrite();
+    const other = NoteHub.open(
+      FILE,
+      { ...INFO, lineage: "01JF00000000000000000000C3" },
+      { host: HOST },
+    );
+    const seen = await withCarriedState(store, other.encodeState()).get("vault-h", ID);
+    expect(seen).toEqual(await store.get("vault-h", ID));
+  });
+
+  it("typing after the snapshot is merged onto the hub's text; an overlap is reported, not applied", () => {
+    const doc = newNoteDoc(40);
+    const hub = NoteHub.open(FILE, INFO, { host: HOST, clientId: 41 });
+    Y.applyUpdate(doc, hub.encodeState());
+    bodyOf(doc).insert(0, "from the hub\n");
+    expect(carryText(doc, FILE, `${FILE}typed\n`)).toBe(true);
+    expect(bodyOf(doc).toJSON()).toBe("from the hub\nline1\nline2\nline3\ntyped\n");
+    const before = bodyOf(doc).toJSON();
+    // Typed where the hub's line went in: an overlap.
+    expect(carryText(doc, FILE, FILE.replace("line1\n", "from me\nline1\n"))).toBe(false);
+    expect(bodyOf(doc).toJSON()).toBe(before);
   });
 });
 

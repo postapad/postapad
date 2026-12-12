@@ -124,12 +124,24 @@ export function subscribeBinding(fn: () => void): () => void {
  */
 const liveNotes = new Set<string>();
 const liveListeners = new Set<() => void>();
-export function setLiveNote(id: string, live: boolean): void {
+/** What a live note's hub last stored, handed to the binding as the note stops being live (see setLiveNote). */
+const handedBack = new Map<string, { rev: string; text: string }>();
+/**
+ * `stored` (when a note stops being live): the rev and text the hub last wrote, which the editor shows. The binding
+ * takes them as its base at once, so the next edit saves on top of them and the stored text is not reloaded.
+ */
+export function setLiveNote(
+  id: string,
+  live: boolean,
+  stored?: { rev: string; text: string },
+): void {
   const key = id.toUpperCase();
   if (live === liveNotes.has(key)) return;
   if (live) liveNotes.add(key);
   else liveNotes.delete(key);
+  if (!live && stored) handedBack.set(key, stored);
   for (const fn of [...liveListeners]) fn();
+  handedBack.delete(key);
 }
 export const isLiveNote = (id: string): boolean => liveNotes.has(id.toUpperCase());
 
@@ -380,6 +392,15 @@ export class NoteBinding {
   // ---- selection ----
 
   private readonly onLive = (): void => {
+    const id = this.id;
+    const back = id === null ? undefined : handedBack.get(id.toUpperCase());
+    if (id !== null && back && !isLiveNote(id)) {
+      const { prefix, body } = splitForEditor(back.text);
+      if (body === this.editorBody()) {
+        this.known.set(id, { rev: back.rev, prefix, body });
+        this.stamped.set(id, body);
+      }
+    }
     this.refreshReadOnly();
     this.onStore();
   };
