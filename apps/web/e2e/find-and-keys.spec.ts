@@ -14,6 +14,8 @@ test.beforeEach(async ({ page }) => {
   await page.getByTestId("note-row").first().waitFor();
   await page.getByTestId("note-row").filter({ hasText: "Alpha" }).locator(".note-open").click();
   await page.locator(".cm-content").waitFor();
+  // The editor turns editable a moment after it appears; a click before that loses its focus again.
+  await expect(page.locator(".cm-content")).toHaveAttribute("contenteditable", "true");
 });
 
 for (const mode of ["Markdown", "Formatted"] as const) {

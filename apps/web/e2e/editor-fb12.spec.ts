@@ -24,8 +24,10 @@ const content = (page: Page) => page.locator(".editor-host .cm-content");
 const ID = "01HZZZZZZZZZZZZZZZZZZZZZZZ";
 const LINK = `[[${ID}|see this]]`;
 
-test.beforeEach(async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test.beforeEach(async ({ page, context, browserName }) => {
+  // WebKit has no clipboard permission to grant; the copy test below runs on Chromium only.
+  if (browserName === "chromium")
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await stampsOff(page);
   await page.addInitScript(() => {
     (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
@@ -52,7 +54,9 @@ test("Tab and Shift+Tab change the heading level, one undo step each", async ({ 
 
 test("a selected note-link chip copies and cuts as its link text in Rich text mode", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", "needs the clipboard permission");
   await page.getByTestId("mode-full").click();
   await expect(page.getByTestId("mode-full")).toHaveAttribute("aria-pressed", "true");
   await setValue(page, `first ${LINK} end\nsecond\n`);

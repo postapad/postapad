@@ -59,7 +59,7 @@ describe("CJK emphasis", () => {
     for (const s of samples) expect(names(markdownParser, s), s).toEqual(names(stock, s));
   });
   it("isCjk", () => {
-    for (const c of ["한", "あ", "カ", "中", "ㄅ", "「", "（", "𠀀"])
+    for (const c of ["\u1112", "\u1161", "한", "あ", "カ", "中", "ㄅ", "「", "（", "𠀀"])
       expect(isCjk(c.codePointAt(0)!), c).toBe(true);
     for (const c of ["a", "1", ")", " ", "é", "*"]) expect(isCjk(c.codePointAt(0)!), c).toBe(false);
   });
