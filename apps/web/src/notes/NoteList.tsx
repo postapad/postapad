@@ -297,7 +297,7 @@ export function Row({
 }
 
 /** The facts a pane row shows under its title, in the order the settings give. */
-function FieldFacts({
+export function FieldFacts({
   e,
   fields,
   when,

@@ -1,6 +1,6 @@
 import { createFlattenVault, flattenBody, splitNoteSource } from "@postapad/core";
 import { describe, expect, it } from "vitest";
-import { parentAfterSplit, planSplit } from "./plan";
+import { movedAnchors, parentAfterSplit, planSplit, repointLinks } from "./plan";
 
 const P = "01J0000000000000000000000P";
 const A = "01J0000000000000000000000A";
@@ -60,3 +60,20 @@ describe("split plan", () => {
 function plan0(text: string): number {
   return planSplit(text, 2).candidates[0]!;
 }
+
+describe("repointing links to moved headings", () => {
+  it("changes only the id of anchor links to moved headings", () => {
+    const text = fm() + "## A\na\n### Sub\ns\n## B\nb\n";
+    const plan = planSplit(text, 2);
+    const moved = movedAnchors(text, plan, [A, B]);
+    expect([...moved]).toEqual([
+      ["A", A],
+      ["Sub", A],
+      ["B", B],
+    ]);
+    const other = `x [[${P}#B|see B]] and [[${P}#Sub]] and [[${P}]] and [[${P}#Gone|g]] end`;
+    const r = repointLinks(other, P, moved);
+    expect(r.count).toBe(2);
+    expect(r.text).toBe(`x [[${B}#B|see B]] and [[${A}#Sub]] and [[${P}]] and [[${P}#Gone|g]] end`);
+  });
+});

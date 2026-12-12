@@ -284,6 +284,18 @@
   gap: var(--space-1);
   padding: 0 var(--space-1) var(--space-1) var(--space-2);
 }
+.group-overview {
+  flex: none;
+  margin-left: var(--space-1);
+  color: var(--accent, var(--text-muted));
+  cursor: pointer;
+}
+.group-row:has(.group-overview) .group-label {
+  cursor: pointer;
+}
+.group-row:has(.group-overview) .group-label:hover {
+  text-decoration: underline;
+}
 .group-pin {
   flex: none;
   margin-left: var(--space-1);

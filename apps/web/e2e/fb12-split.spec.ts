@@ -115,3 +115,49 @@ test("the Inline notes toggle draws embeds as links and back without changing th
   await expect(page.getByTestId("note-embed-chip")).toHaveCount(0);
   expect(await value(page)).toBe(stored);
 });
+
+test("the Inline notes toggle has an icon", async ({ page }) => {
+  await page.getByTestId("mode-formatted").click();
+  await expect(
+    page.getByTestId("embed-display-toggle").locator("svg[data-icon=inlineNote]"),
+  ).toHaveCount(1);
+});
+
+test("split into a subgroup with the topics, then point the links to a moved heading at the new note", async ({
+  page,
+}) => {
+  await page.evaluate(
+    ([i, x]) => (globalThis as unknown as { __postapadTest: Hook }).__postapadTest.setText(i!, x!),
+    [parent, `---\nid: ${parent}\ntopics: [alpha]\n---\n${BODY}`],
+  );
+  const other = await newNote(page, `see [[${parent}#Two|the second part]] here\n`);
+  await expect.poll(() => value(page)).toContain("the second part");
+  // Back to the parent.
+  await page.getByTestId("note-row").filter({ hasText: "intro" }).first().click();
+  await expect.poll(() => value(page)).toContain("## One");
+  await openSplit(page);
+  await page.getByTestId("split-where-subgroup").check();
+  await page.getByTestId("split-topics").check();
+  await page.getByTestId("split-note-dialog").getByRole("button", { name: "Split" }).click();
+  await expect(page.getByTestId("split-note-dialog")).toBeHidden();
+  const kids = await hook(page, async (h) => (await h.stored()).filter((n) => n.group !== ""));
+  expect(kids).toHaveLength(2);
+  expect(new Set(kids.map((k) => k.group)).size).toBe(1);
+  expect(await textOf(page, kids[0]!.id)).toContain("topics:");
+
+  // The links that pointed at a moved heading are offered the new note, and only their id changes.
+  const dialog = page.getByTestId("split-repoint-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("split-repoint-note")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Point links" }).click();
+  await expect(dialog).toBeHidden();
+  const two = (await textOf(page, parent)).match(/!\[\[([0-9A-Z]{26})\|Two\]\]/)![1]!;
+  await expect.poll(() => textOf(page, other)).toContain(`see [[${two}#Two|the second part]] here`);
+});
+
+test("right-click on a heading offers Split into notes", async ({ page }) => {
+  await page.getByTestId("mode-formatted").click();
+  await page.locator(".cm-line", { hasText: "One" }).first().click({ button: "right" });
+  await page.getByTestId("editor-menu-split").click();
+  await expect(page.getByTestId("split-note-dialog")).toBeVisible();
+});

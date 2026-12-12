@@ -1,10 +1,15 @@
 // "Notes in this group": shown under the editor while the open note is a group's overview page. The note's own
 // text is the description; this lists the group's other notes. Rows are text nodes; a click opens the note.
 import { useState } from "preact/hooks";
-import { notesInGroup, groupLeaf } from "@postapad/core";
+import { notesInGroup, type NoteSort } from "@postapad/core";
 import { t, useLang } from "../i18n";
 import { allEntries, getEntry, openNote } from "./store";
-import { formatModified } from "./model";
+import { SortControl } from "../sidebar/SortControl";
+import { listSortOptions, naturalDesc } from "../sidebar/sort-options";
+import { setSettings } from "../settings";
+import { useSetting } from "../sidebar/group-prefs";
+import { sortEntries } from "./model";
+import { FieldFacts } from "./NoteList";
 import { overviewInfo } from "./overview";
 import { useNotes } from "./useNotes";
 import "./group-notes.css";
@@ -13,15 +18,24 @@ export function GroupNotesPanel() {
   useLang();
   const state = useNotes();
   const [subgroups, setSubgroups] = useState(false);
+  const sort = useSetting((x) => x.overviewNotesSort);
+  const reverse = useSetting((x) => x.overviewNotesSortReverse);
+  const fields = useSetting((x) => x.noteListFields);
   const info = overviewInfo(state.selectedId);
   if (!info || state.selectedId === null) return null;
-  const rows = notesInGroup(
-    allEntries().filter((e) => e.trashedAt === null && !e.archived),
-    info.group,
-    state.selectedId,
-    subgroups,
-  ).sort((a, b) => b.modified - a.modified);
-  const now = Date.now();
+  const rows = sortEntries(
+    notesInGroup(
+      allEntries().filter((e) => e.trashedAt === null && !e.archived),
+      info.group,
+      state.selectedId,
+      subgroups,
+    ),
+    sort,
+    undefined,
+    reverse,
+  );
+  // Every row is in the same group unless subgroups are included: then the group name tells them apart.
+  const shownFields = fields.filter((f) => f !== "group" || subgroups);
   const other = info.used ? null : getEntry(info.usedId);
   return (
     <section
@@ -34,6 +48,19 @@ export function GroupNotesPanel() {
         <span class="group-notes-count" data-testid="group-notes-count">
           {rows.length}
         </span>
+        <SortControl
+          testid="group-notes-sort"
+          label={t("sidebar.sort.label", "Sort by")}
+          options={listSortOptions()}
+          value={sort}
+          desc={naturalDesc(sort) !== reverse}
+          onChange={(key, desc) =>
+            void setSettings({
+              overviewNotesSort: key,
+              overviewNotesSortReverse: desc !== naturalDesc(key as NoteSort),
+            })
+          }
+        />
         <label class="group-notes-sub">
           <input
             type="checkbox"
@@ -70,10 +97,7 @@ export function GroupNotesPanel() {
                 <span class="group-notes-name">
                   {e.untitled ? t("sidebar.untitled", "Untitled") : e.title}
                 </span>
-                {subgroups && e.group !== info.group && (
-                  <span class="group-notes-where">{groupLeaf(e.group)}</span>
-                )}
-                <span class="group-notes-when">{formatModified(e.modified, now)}</span>
+                <FieldFacts e={e} fields={shownFields} when={e.modified} />
               </button>
             </li>
           ))}

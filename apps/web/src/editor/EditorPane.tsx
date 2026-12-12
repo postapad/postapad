@@ -442,6 +442,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
               type="button"
               class="btn btn--ghost btn--sm"
               aria-pressed={embedDisplay === "inline"}
+              aria-label={t("editor.embedDisplay", "Inline notes")}
               data-testid="embed-display-toggle"
               title={
                 embedDisplay === "inline"
@@ -455,7 +456,8 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
                 })
               }
             >
-              {t("editor.embedDisplay", "Inline notes")}
+              <Icon name="inlineNote" size="sm" />
+              <span class="sr-only">{t("editor.embedDisplay", "Inline notes")}</span>
             </button>
           )}
           {mode !== "markdown" && embedDisplay === "inline" && (

@@ -2797,5 +2797,14 @@
   "cmd.view.toggleNoteEmbedEdit": "연결된 노트를 본문에서 바로 고치기",
   "editor.embedEdit": "바로 고치기",
   "noteEmbed.edit.label": "펼친 노트",
-  "noteEmbed.edit.takeoverFailed": "여기로 편집을 가져오지 못했습니다."
+  "noteEmbed.edit.takeoverFailed": "여기로 편집을 가져오지 못했습니다.",
+  "settings.groupOverviewFirst": "그룹의 개요 노트를 맨 위에 표시",
+  "split.dialog.sameGroup": "같은 그룹에 두기",
+  "split.dialog.subgroup": "이 노트 이름의 새 하위 그룹에 두기",
+  "split.dialog.topics": "새 노트에 이 노트의 주제 복사",
+  "split.dialog.where": "새 노트 위치",
+  "split.repoint.confirm": "링크 바꾸기",
+  "split.repoint.done": "링크 {n}개를 새 노트로 바꿨습니다.",
+  "split.repoint.note": "이 노트들은 이제 새 노트에 있는 제목으로 링크하고 있습니다. 체크한 노트의 링크를 새 노트로 바꿉니다. 링크 글자는 그대로 둡니다.",
+  "split.repoint.title": "링크를 새 노트로 바꾸기"
 }

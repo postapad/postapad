@@ -2,12 +2,36 @@
 // leaves one embed (or link) line for each in the parent. Order (data safety): every new note is created first, then
 // the parent is saved against the revision that was read; when that fails, the new notes go to the Trash (never
 // deleted) and the parent is untouched. Undo restores the parent while it is still as this command left it.
-import { matchAttachment } from "@postapad/core";
+import {
+  formatDateTime,
+  groupJoin,
+  matchAttachment,
+  nameProblem,
+  noteTopics,
+  parseNote,
+  sanitizeTitle,
+  updateMetadata,
+} from "@postapad/core";
 import { t } from "../i18n";
 import { showToast } from "../shell/toast";
-import { parentAfterSplit, planSplit, type SplitPlan } from "../views/split/plan";
+import {
+  movedAnchors,
+  parentAfterSplit,
+  planSplit,
+  repointLinks,
+  type SplitPlan,
+} from "../views/split/plan";
+import { backlinksOf } from "./backlinks";
 import { withNotesHandedOver } from "./handover";
-import { createNote, getBackend, getEntry, readNote, saveText, trashNote } from "./store";
+import {
+  createNote,
+  flushPending,
+  getBackend,
+  getEntry,
+  readNote,
+  saveText,
+  trashNote,
+} from "./store";
 
 export type SplitMode = "inline" | "link";
 
@@ -19,10 +43,23 @@ export interface SplitRequest {
   readonly level: number;
   readonly picked: readonly number[];
   readonly mode: SplitMode;
+  /** Where the new notes go: the parent's group, or a subgroup named after the parent. */
+  readonly where?: SplitWhere;
+  /** Give the new notes the parent's topics. */
+  readonly topics?: boolean;
+}
+
+export type SplitWhere = "same" | "subgroup";
+
+/** The group a split puts its notes in: the parent's own, or a subgroup named after the parent's title. */
+export function splitGroup(parent: string, title: string, where: SplitWhere): string {
+  if (where === "same") return parent;
+  const name = sanitizeTitle(title);
+  return groupJoin(parent, nameProblem(name) === null ? name : "Notes");
 }
 
 export type SplitOutcome =
-  | { readonly ok: true; readonly ids: string[] }
+  | { readonly ok: true; readonly ids: string[]; readonly repoint: RepointPlan | null }
   | { readonly ok: false; readonly reason: "nothing" | "kept" | "failed" };
 
 /** Copies the attachments the part embeds from the parent to the new note (the parent keeps its own copies). */
@@ -56,11 +93,17 @@ async function discard(ids: readonly string[]): Promise<void> {
 export async function runSplit(req: SplitRequest): Promise<SplitOutcome> {
   const plan: SplitPlan = planSplit(req.text, req.level, req.picked);
   if (plan.children.length === 0) return { ok: false, reason: "nothing" };
-  const group = getEntry(req.id)?.group ?? "";
+  const entry = getEntry(req.id);
+  const group = splitGroup(
+    entry?.group ?? "",
+    entry && !entry.untitled ? entry.title : "",
+    req.where ?? "same",
+  );
+  const topics = req.topics === true ? [...noteTopics(parseNote(req.text).metadata.known)] : [];
   const made: string[] = [];
   try {
     for (const c of plan.children) {
-      const id = await createNote(c.body, { open: false, group, labels: c.labels });
+      const id = await createNote(c.body, { open: false, group, labels: c.labels, topics });
       made.push(id);
       await copyAttachments(req.id, id, c.attachments);
     }
@@ -89,7 +132,7 @@ export async function runSplit(req: SplitRequest): Promise<SplitOutcome> {
       },
       12000,
     );
-    return { ok: true, ids: made };
+    return { ok: true, ids: made, repoint: await planRepoint(req, plan, made) };
   } catch (err) {
     console.warn("split failed", err);
     await discard(made);
@@ -127,4 +170,74 @@ async function undoSplit(
           n: kept,
         }),
   );
+}
+
+/** Notes (not the split note, not the new ones) with `[[PARENT#Heading]]` links to a heading that moved. */
+export interface RepointPlan {
+  readonly parent: string;
+  readonly moved: ReadonlyMap<string, string>;
+  readonly notes: { id: string; title: string; count: number }[];
+}
+
+async function planRepoint(
+  req: SplitRequest,
+  plan: SplitPlan,
+  ids: readonly string[],
+): Promise<RepointPlan | null> {
+  try {
+    const moved = movedAnchors(req.text, plan, ids);
+    if (moved.size === 0) return null;
+    const skip = new Set([req.id.toUpperCase(), ...ids.map((i) => i.toUpperCase())]);
+    const sources = [...new Set(backlinksOf(req.id.toUpperCase()).map((b) => b.source))].filter(
+      (s) => !skip.has(s.toUpperCase()),
+    );
+    const notes: RepointPlan["notes"] = [];
+    for (const source of sources) {
+      const rec = await readNote(source);
+      if (!rec || rec.trashedAt != null || rec.readOnly != null) continue;
+      const { count } = repointLinks(rec.text, req.id, moved);
+      if (count > 0) {
+        const e = getEntry(rec.id);
+        notes.push({ id: rec.id, title: e && !e.untitled ? e.title : "", count });
+      }
+    }
+    return notes.length === 0 ? null : { parent: req.id, moved, notes };
+  } catch (err) {
+    console.warn("split: could not look for links to the moved headings", err);
+    return null;
+  }
+}
+
+/** Points the links of the chosen notes at the new notes. Each note is saved against the revision it was read at. */
+export async function applyRepoint(
+  plan: RepointPlan,
+  only: ReadonlySet<string>,
+): Promise<{ notes: number; links: number; skipped: number }> {
+  const result = { notes: 0, links: 0, skipped: 0 };
+  for (const n of plan.notes) {
+    if (!only.has(n.id)) continue;
+    try {
+      await flushPending(n.id);
+      const rec = await readNote(n.id);
+      if (!rec || rec.trashedAt != null || rec.readOnly != null) {
+        result.skipped++;
+        continue;
+      }
+      const r = repointLinks(rec.text, plan.parent, plan.moved);
+      if (r.count === 0) continue;
+      let next = r.text;
+      try {
+        next = updateMetadata(next, { updated: formatDateTime(new Date()) });
+      } catch {
+        // Invalid frontmatter: only the links are rewritten.
+      }
+      await saveText(rec.id, next, rec.rev);
+      result.notes++;
+      result.links += r.count;
+    } catch (err) {
+      console.warn("split: a note with links was not written", err);
+      result.skipped++;
+    }
+  }
+  return result;
 }

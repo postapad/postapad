@@ -7,8 +7,10 @@ import {
   findLinks,
   formatNoteLink,
   noteLocalLabels,
+  noteOutline,
   parseNote,
 } from "@postapad/core";
+import { linksOf } from "../../editor/links/link-texts";
 import { splitByHeadings, type Part } from "./model";
 
 /** One part that becomes a note. */
@@ -98,4 +100,62 @@ export function parentAfterSplit(
     );
   });
   return plan.head + out.join("");
+}
+
+/**
+ * The headings of the original note that moved into a new note, by anchor (NFC): `[[PARENT#anchor]]` found the
+ * section there, and now finds it in the new note with the id `ids[i]` (matching `plan.children`). The first heading
+ * of an anchor wins, like the section rule of an embed (FORMAT.md 6.6).
+ */
+export function movedAnchors(
+  original: string,
+  plan: SplitPlan,
+  ids: readonly string[],
+): Map<string, string> {
+  const owner: { from: number; to: number; id: string }[] = [];
+  let at = plan.head.length;
+  const byIndex = new Map(plan.children.map((c, i) => [c.index, ids[i]!] as const));
+  plan.parts.forEach((p, i) => {
+    const id = byIndex.get(i);
+    if (id !== undefined) owner.push({ from: at, to: at + p.text.length, id });
+    at += p.text.length;
+  });
+  const out = new Map<string, string>();
+  for (const h of noteOutline(original)) {
+    const key = h.anchor.normalize("NFC");
+    if (out.has(key)) continue;
+    const o = owner.find((x) => h.from >= x.from && h.from < x.to);
+    if (o) out.set(key, o.id);
+  }
+  return out;
+}
+
+/**
+ * Points the anchor links `[[PARENT#Heading]]` of `text` at the new notes the headings moved to. Only the id inside
+ * each rewritten link changes (anchor and text stay), the rest of the note stays byte for byte.
+ */
+export function repointLinks(
+  text: string,
+  parent: string,
+  moved: ReadonlyMap<string, string>,
+): { text: string; count: number } {
+  const key = parent.toUpperCase();
+  let out = text;
+  let count = 0;
+  const links = linksOf(text);
+  for (let i = links.length - 1; i >= 0; i--) {
+    const l = links[i]!;
+    if (l.target.kind !== "id" || l.target.id.toUpperCase() !== key || l.anchor === null) continue;
+    const to = moved.get(l.anchor.normalize("NFC"));
+    if (to === undefined) continue;
+    const raw = text.slice(l.from, l.to);
+    const m = /[0-9A-HJKMNP-TV-Z]{26}/i.exec(raw);
+    if (m === null) continue;
+    const hit = m[0];
+    if (hit.toUpperCase() !== key) continue;
+    const id = hit === hit.toLowerCase() ? to.toLowerCase() : to.toUpperCase();
+    out = out.slice(0, l.from + m.index) + id + out.slice(l.from + m.index + hit.length);
+    count++;
+  }
+  return { text: out, count };
 }
