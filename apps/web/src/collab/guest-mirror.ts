@@ -30,8 +30,33 @@ export class GuestMirror {
   private held = false;
   private asking: Promise<boolean> | null = null;
   private closed = false;
+  private base: string | undefined;
 
   constructor(private readonly d: GuestMirrorDeps) {}
+
+  /** The stored rev the mirrored text builds on (as recorded with it). */
+  entryBase(): string | undefined {
+    return this.base;
+  }
+
+  /**
+   * The window leaves the note while the entry still holds text no host confirmed (a host change in between):
+   * `settle` stores it now, rev-checked (or keeps it as a copy); only then is the entry removed. If `settle` fails the
+   * entry stays for the start-up recovery. The page's own later edits never meet it.
+   */
+  async settleNow(
+    settle: (text: string, base: string | undefined) => Promise<void>,
+  ): Promise<boolean> {
+    if (!this.held) return true;
+    try {
+      await settle(this.d.text(), this.base);
+    } catch (e) {
+      console.warn("shared windows: unconfirmed text kept for recovery", e);
+      return false;
+    }
+    this.remove();
+    return true;
+  }
 
   /** The entry holds text the host has not confirmed. */
   holds(): boolean {
@@ -88,10 +113,11 @@ export class GuestMirror {
   }
 
   private write(): void {
+    this.base = this.d.base();
     try {
       this.d.storage?.setItem(
         this.d.key,
-        encodePending(this.d.text(), this.d.now?.() ?? Date.now(), this.d.base()),
+        encodePending(this.d.text(), this.d.now?.() ?? Date.now(), this.base),
       );
       this.held = true;
     } catch (e) {

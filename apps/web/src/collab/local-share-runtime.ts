@@ -26,6 +26,7 @@ import { showToast } from "../shell/toast";
 import { getBindingStatus, setLiveNote, setLocalGuest, subscribeBinding } from "../editor/binding";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
+import { editLocks } from "../windows/edit-lock-page";
 import type { EditorAdapter } from "../editor/adapter";
 import type { CollabSession } from "../editor/collab/types";
 import { deviceIdentity } from "../share/identity";
@@ -164,8 +165,7 @@ export interface LocalGuestHandle {
 export async function startHost(
   noteId: string,
   epoch: number,
-  replica?: GuestReplica,
-  stopFollowing?: () => void,
+  carry?: { text(): string; release(): void },
 ): Promise<LocalHostHandle> {
   const id = noteId.toUpperCase();
   const self = await myIdentity();
@@ -187,6 +187,8 @@ export async function startHost(
       keepCopy: keepAsConflict,
     });
     let rev = rec.rev;
+    /** The text of `rev` (what the hub last wrote, or the file it started from). */
+    let storedText = rec.text;
     let writes = 0;
     let failed = false;
     const host = new HostSession({
@@ -197,6 +199,7 @@ export async function startHost(
         writes++;
         try {
           rev = await saveText(rec.id, text, rev);
+          storedText = text;
           failed = false;
           return { ok: true };
         } catch (e) {
@@ -216,16 +219,24 @@ export async function startHost(
       onError: (e) => console.warn("shared windows: the note could not be stored yet", e),
     });
     if (hub.unwritten()) void host.settle();
-    const own =
-      replica ??
-      (await GuestReplica.open({
-        noteId: rec.id,
-        hub: hubId,
-        store: null,
-        events: { conflict: (text) => void keepAsConflict(text) },
-      }));
+    const own = await GuestReplica.open({
+      noteId: rec.id,
+      hub: hubId,
+      store: null,
+      events: { conflict: (text) => void keepAsConflict(text) },
+    });
+    // A guest that takes over hosting brings its replica's text (with what the old host never received or wrote),
+    // read in the same step as its editor moves to the new replica, so nothing typed falls in between. Its replica
+    // holds other windows' items, which a hub never takes from a guest, so the text comes in as an outside change:
+    // rebased onto what the hub has, never a second writer, nothing dropped.
+    const carried = carry?.text();
+    carry?.release();
     const disconnectOwn = connectLocal(host, own, self, "owner");
-    const unfollow = stopFollowing ?? followEditor(id, own);
+    const unfollow = followEditor(id, own);
+    for (let tries = 0; carried !== undefined && tries < 3; tries++) {
+      if (host.externalChange(carried, () => ulid()) !== "flush-first") break;
+      await host.settle();
+    }
     const peers = new Map<string, number>();
     // The note changed outside the hub (a folder watcher, a sync tool): the hub takes it in, or starts over.
     let checking = false;
@@ -282,19 +293,49 @@ export async function startHost(
         offNotes();
         for (const peer of peers.values()) host.disconnect(peer);
         peers.clear();
-        unfollow();
-        disconnectOwn();
         try {
-          await host.stop();
+          // The editor stays bound while the hub writes, so what is typed meanwhile still goes in; written again
+          // until the file holds the editor's text.
+          for (let n = 0; n < 50 && own.text() !== storedText; n++) await host.settle();
         } finally {
-          await own.close();
-          setLiveNote(id, false); // the editor catches up with what the hub stored and saves on its own again
+          // One synchronous step (no keystroke can come in between): the editor leaves the replica and the
+          // binding takes the file's rev for the text it shows, so its next save builds on it and nothing is reloaded
+          // under the caret.
+          unfollow();
+          disconnectOwn();
+          setLiveNote(id, false, own.text() === storedText ? { rev, text: storedText } : undefined);
         }
+        await host.stop().catch((e: unknown) => {
+          console.warn("shared windows: the hub could not finish", e);
+        });
+        await own.close();
       },
     };
   } finally {
     if (!started) setLiveNote(id, false);
   }
+}
+
+/**
+ * A guest's text that no host confirmed: written in place only while no other window edits the note and the stored
+ * note is still the version it was typed on; already stored: nothing to do; otherwise kept as a `Conflict:` copy.
+ */
+async function storeUnconfirmed(id: string, text: string, base: string | undefined): Promise<void> {
+  const r = await editLocks().whileEditable(id, async () => {
+    const rec = await readNote(id);
+    if (!rec) return false;
+    if (splitPrefix(rec.text).body === splitPrefix(text).body) return true;
+    if (base === undefined || rec.rev !== base) return false;
+    await saveText(id, text, base);
+    return true;
+  });
+  if (r.ok && r.value) return;
+  if (!r.ok) {
+    // Another window edits the note: never written under it; nothing to keep if its file has this text already.
+    const rec = await readNote(id);
+    if (rec && splitPrefix(rec.text).body === splitPrefix(text).body) return;
+  }
+  if (!(await keepAsConflict(text))) throw new Error("could not keep the text");
 }
 
 /**
@@ -363,14 +404,19 @@ export async function startGuest(
     },
     async promote(epoch) {
       replica.detachLink();
-      const keep = unfollow ?? undefined;
-      unfollow = null;
       closed = true;
       unwatch();
-      const h = await startHost(id, epoch, replica, keep);
+      const h = await startHost(id, epoch, {
+        text: () => replica.text(),
+        release: () => {
+          unfollow?.();
+          unfollow = null;
+          void replica.close();
+        },
+      });
       setLocalGuest(id, false); // holds the lock now
-      // The replica (with whatever the old host never received) is the new hub's own: once that is in the file the
-      // mirror entry is not needed any more.
+      // The text (with whatever the old host never received) is in the new hub: once that is in the file the mirror
+      // entry is not needed any more.
       if (await h.settle()) mirror.stored();
       mirror.close();
       return h;
@@ -379,7 +425,10 @@ export async function startGuest(
       if (closed) return;
       closed = true;
       unwatch();
-      await mirror.confirm(); // an entry the host could not confirm stays for recovery
+      // Text no host confirmed (it went away while this window left): stored now, never left in this page's own
+      // mirror entry, which this page's next normal save of the note would replace.
+      if (!(await mirror.confirm()))
+        await mirror.settleNow((text, base) => storeUnconfirmed(id, text, base));
       mirror.close();
       unfollow?.();
       unfollow = null;

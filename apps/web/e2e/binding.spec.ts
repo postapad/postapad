@@ -329,6 +329,12 @@ test("a second tab is read-only only for the note the first tab holds, until the
   await expect(second.getByTestId("new-note")).not.toHaveAttribute("aria-disabled", "true");
   await second.getByTestId("new-note").click();
   await expect.poll(async () => (await ids(second)).length).toBe(2);
+  // Typed into, so it is not removed as an untouched new note when the tab moves on.
+  await expect(content(second)).toHaveAttribute("contenteditable", "true");
+  await content(second).click();
+  await type(second, "other");
+  const other = (await ids(second)).find((n) => n !== id)!;
+  await waitSaved(second, other, "other");
   await second.getByTestId("note-row").filter({ hasText: "mine" }).first().click();
   await expect(content(second)).toHaveAttribute("contenteditable", "false");
   // The first tab's last words reach storage; the second re-reads before it allows editing.

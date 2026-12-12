@@ -21,6 +21,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { ensureSyntaxTree } from "@codemirror/language";
 import type { Tree } from "@lezer/common";
 import { focusEffect, type PreviewCtx } from "../cm-extensions";
+import { remoteEdit } from "../collab/types";
 import { isolateHistory } from "@codemirror/commands";
 import {
   autoClosers,
@@ -269,8 +270,13 @@ export function fenceLeaveFilter(composing: () => boolean, field: FullField): Ex
   return EditorState.transactionFilter.of((tr) => {
     const p = fencePending(tr.startState);
     if (!p || composing() || tr.isUserEvent("input.type.compose") || fenceDecided(tr, p)) return tr;
+    // A change from the live session (another participant, session undo) is never extended here: the escape would
+    // exist only in this editor and never reach the shared document.
+    if (tr.annotation(remoteEdit)) return tr;
     const lost = tr.effects.some((e) => e.is(focusEffect) && !e.value);
     const modeOff = tr.reconfigured && tr.state.field(field, false) === undefined;
+    // Only this user's own edits and caret moves, a focus loss or a mode change decide the fence.
+    if (!lost && !modeOff && !tr.annotation(Transaction.userEvent)) return tr;
     if (!lost && !modeOff && fencePending(tr.state)) return tr;
     // Still on the line (it is no longer a fence: Backspace, undo): nothing to decide.
     const line = tr.changes.mapPos(p.line, -1);

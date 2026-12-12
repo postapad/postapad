@@ -156,6 +156,40 @@ async function hostOn(store: MemoryYDocStore, file: string) {
   return { host, written };
 }
 
+describe("leaving with text no host confirmed", () => {
+  it("is stored at once (with the text and the rev it was typed on), then the entry goes", async () => {
+    const s = new MemStorage();
+    const f = manualFlush();
+    const { m, set } = mirror(s, f.flush);
+    set("unconfirmed");
+    m.changed();
+    await tick();
+    f.asks[0]!(false); // the host went away
+    await tick();
+    const got: [string, string | undefined][] = [];
+    expect(
+      await m.settleNow((text, base) => {
+        got.push([text, base]);
+        return Promise.resolve();
+      }),
+    ).toBe(true);
+    expect(got).toEqual([["unconfirmed", "rev-1"]]);
+    expect(s.getItem(KEY)).toBeNull();
+  });
+
+  it("a store that fails leaves the entry for recovery", async () => {
+    const s = new MemStorage();
+    const f = manualFlush();
+    const { m } = mirror(s, f.flush);
+    m.changed();
+    await tick();
+    f.asks[0]!(false);
+    await tick();
+    expect(await m.settleNow(() => Promise.reject(new Error("full")))).toBe(false);
+    expect(entryText(s)).toBe("a");
+  });
+});
+
 describe("the host goes away before it received a guest's text", () => {
   it("the text stays mirrored, reaches the next host, and the entry goes once that host stored it", async () => {
     const store = new MemoryYDocStore();
