@@ -25,7 +25,7 @@ import {
   trashNote,
   unarchiveNote,
 } from "./store";
-import { startPruning, trackNewNote } from "./prune";
+import { cleanUpEmptyNotes, startPruning, trackNewNote } from "./prune";
 import { cryptoRandom, pickRandom, randomCandidates } from "./random";
 
 export const NOTES_MENU = "notes";
@@ -285,10 +285,20 @@ export function registerNoteCommands(): void {
     },
   });
 
+  registerCommand({
+    id: "notes.cleanUpEmpty",
+    title: () => t("cmd.notes.cleanUpEmpty", "Clean up empty notes"),
+    run: async () => {
+      await cleanUpEmptyNotes();
+    },
+    enabled: canWrite,
+  });
+
   registerMenuItems("file", ["file.newNote", "file.newNoteWindow", "file.save"]);
   registerMenuItems("edit", ["-", "edit.find", "notes.searchAll"]);
   registerMenuItems(NOTES_MENU, [
     "notes.random",
+    "notes.cleanUpEmpty",
     "-",
     "note.pin",
     "note.archive",

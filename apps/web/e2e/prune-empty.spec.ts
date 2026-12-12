@@ -187,3 +187,54 @@ test("the setting is in Settings with its explanation and can be turned off", as
     )
     .toBe(false);
 });
+
+async function palette(page: Page, text: string): Promise<void> {
+  await page.keyboard.press("Control+Shift+P");
+  await page.getByRole("dialog").getByRole("combobox").fill(text);
+  await page.keyboard.press("Enter");
+}
+
+test("Clean up empty notes moves empty notes to the trash and Undo brings them back", async ({
+  page,
+}) => {
+  await start(page, { discardUntouchedNewNotes: false });
+  await otherNote(page);
+  const empty = await newNote(page); // empty, kept on leaving because the setting is off
+  const typed = await newNote(page);
+  await page.locator(".editor-host .cm-content").click();
+  await page.keyboard.type("keep me", { delay: 20 });
+  await page.waitForTimeout(900);
+  await goToOther(page);
+  await palette(page, "clean up empty");
+  await expect(page.getByText(/Moved 1 empty notes? to the trash/)).toBeVisible();
+  expect(await state(page, empty)).toBe("trash");
+  expect(await state(page, typed)).toBe("live");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => state(page, empty)).toBe("live");
+});
+
+test("with the start-up setting on, empty notes are moved to the trash with a notice", async ({
+  page,
+}) => {
+  await start(page, { pruneEmptyNotes: true });
+  await otherNote(page);
+  const text = (id: string): string => `---\nid: ${id}\ncreated: 2026-12-12T10:00:00+09:00\n---\n`;
+  const emptyId = "01HZX00000000000000000BBBB";
+  const linkedId = "01HZX00000000000000000CCCC";
+  await hook(page, (h, a) => h.createRaw(a[0]!, ""), [text(emptyId)]);
+  await hook(page, (h, a) => h.createRaw(a[0]!, ""), [text(linkedId)]);
+  await hook(
+    page,
+    (h, a) => h.createRaw(`---\nid: 01HZX00000000000000000DDDD\n---\nsee [[${a[0]}]]\n`, ""),
+    [linkedId],
+  );
+  await page.reload();
+  await page.waitForFunction(
+    () =>
+      "__postapadTest" in globalThis &&
+      (globalThis as never as { __postapadTest: Hook }).__postapadTest.indexed(),
+  );
+  await expect(page.getByText(/Moved 1 empty notes? to the trash/)).toBeVisible();
+  expect(await state(page, emptyId)).toBe("trash");
+  expect(await state(page, linkedId)).toBe("live");
+});

@@ -331,6 +331,25 @@ export function SettingsDialog() {
                 )}
               </p>
               <div class="settings-row">
+                <label for="settings-prune-empty">
+                  {t("settings.pruneEmpty", "Move empty notes to the trash on start")}
+                </label>
+                <input
+                  id="settings-prune-empty"
+                  data-testid="settings-prune-empty"
+                  type="checkbox"
+                  aria-describedby="settings-prune-empty-note"
+                  checked={s.pruneEmptyNotes}
+                  onChange={(e) => void setSettings({ pruneEmptyNotes: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-prune-empty-note" class="dialog-note settings-note">
+                {t(
+                  "settings.pruneEmpty.note",
+                  "When Postapad starts, notes that never had any text, history, attachments or links to them are moved to the trash, and a notice lets you undo it. You can also run Notes > Clean up empty notes at any time.",
+                )}
+              </p>
+              <div class="settings-row">
                 <label for="settings-reminders">
                   {t("settings.reminders", "Remind me of due dates")}
                 </label>

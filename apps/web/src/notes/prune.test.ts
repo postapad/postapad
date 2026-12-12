@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryBackend, createNoteText } from "@postapad/core";
-import { decidePrune, liveFacts, pruneNote, trackNewNote, type PruneFacts } from "./prune";
+import {
+  decidePrune,
+  liveFacts,
+  pruneNote,
+  sweepEmptyNotes,
+  trackNewNote,
+  type PruneFacts,
+} from "./prune";
 import {
   createNote,
   getEntry,
@@ -209,5 +216,49 @@ describe("pruning in the store", () => {
     expect(await pruneNote(n.id, n.rev, facts)).toBe("keep");
     expect((await backend.read(n.id)).text).toContain("late text");
     expect(trashedIds()).toEqual([]);
+  });
+
+  describe("sweep", () => {
+    const blank = async (): Promise<string> => createNote("", { open: false });
+    const sweep = () => sweepEmptyNotes({ facts: liveFacts(backend) });
+
+    it("moves blank notes to the trash, never deletes them, and keeps everything else", async () => {
+      const empty = await blank();
+      const withText = await createNote("hello\n", { open: false });
+      const withFile = await blank();
+      await backend.putBlob(withFile, "x.txt", new Uint8Array([120]), { type: "text/plain" });
+      const linked = await blank();
+      await createNote(`see [[${linked}]]\n`, { open: false });
+      const titled = await createNote("", { open: false, title: "Plan" });
+      const moved = await sweep();
+      expect(moved).toEqual([empty]);
+      expect((await backend.read(empty)).trashedAt).not.toBeNull();
+      for (const id of [withText, withFile, linked, titled])
+        expect((await backend.read(id)).trashedAt).toBeNull();
+    });
+
+    it("keeps a blank note that has a snapshot with text", async () => {
+      const id = await blank();
+      const a = await backend.read(id);
+      const rev2 = await saveText(id, a.text + "a", a.rev);
+      await backend.saveRevision(id);
+      await saveText(id, a.text, rev2);
+      expect(await sweep()).toEqual([]);
+      expect((await backend.read(id)).trashedAt).toBeNull();
+    });
+
+    it("skips the open note and notes edited lately when asked", async () => {
+      const open = await createNote(); // selected
+      const fresh = await blank();
+      expect(await sweepEmptyNotes({ facts: liveFacts(backend), minAgeMs: 600_000 })).toEqual([]);
+      expect(await sweep()).toEqual([fresh]);
+      expect((await backend.read(open)).trashedAt).toBeNull();
+    });
+
+    it("leaves a note alone that the Trash already holds, and is safe to run twice", async () => {
+      const id = await blank();
+      expect(await sweep()).toEqual([id]);
+      expect(await sweep()).toEqual([]);
+    });
   });
 });

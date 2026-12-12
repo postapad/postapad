@@ -163,6 +163,11 @@ describe("dashboard settings", () => {
 });
 
 describe("discardUntouchedNewNotes", () => {
+  it("pruneEmptyNotes is off by default and normalized on its own", () => {
+    expect(normalizeSettings({}).pruneEmptyNotes).toBe(false);
+    expect(normalizeSettings({ pruneEmptyNotes: true }).pruneEmptyNotes).toBe(true);
+    expect(normalizeSettings({ pruneEmptyNotes: 1 }).pruneEmptyNotes).toBe(false);
+  });
   it("is on by default and normalized on its own", () => {
     expect(normalizeSettings({}).discardUntouchedNewNotes).toBe(true);
     expect(normalizeSettings({ discardUntouchedNewNotes: false }).discardUntouchedNewNotes).toBe(

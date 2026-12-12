@@ -9,7 +9,9 @@
 //
 // The decision is `decidePrune`, a function of facts read through `PruneFacts` so tests can feed every combination.
 import { isPristine, type StorageBackend } from "@postapad/core";
+import { t } from "../i18n";
 import { getSettings } from "../settings";
+import { showToast } from "../shell/toast";
 import { names } from "../profiles/active";
 import { getBindingStatus, isLiveNote } from "../editor/binding";
 import { noteLockName } from "../windows/route";
@@ -21,8 +23,10 @@ import {
   flushPending,
   getBackend,
   getEntry,
+  allEntries,
   getNotesState,
   readNote,
+  restoreNote,
   selectedId,
   subscribeNotes,
   trashNote,
@@ -241,5 +245,76 @@ export function startPruning(): void {
     if (!getNotesState().indexed) return;
     off();
     processLeftovers();
+  });
+  sweepAtStart();
+}
+
+// ---- the sweep: notes that never had content, found among all notes ----
+
+/** Notes the sweep leaves alone: the open note, the one just created here, and (at start) anything edited lately. */
+const START_MIN_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * Moves every note that never had content to the Trash (never a permanent delete: the sweep passes no created rev, so
+ * `decidePrune` can only answer `trash` or `keep`). Returns the ids moved. A note the open window shows, or edited in
+ * the last `minAgeMs`, is skipped.
+ */
+export async function sweepEmptyNotes(
+  opts: { minAgeMs?: number; facts?: PruneFacts } = {},
+): Promise<string[]> {
+  const facts = opts.facts ?? liveFacts();
+  const now = Date.now();
+  const open = selectedId()?.toUpperCase();
+  const moved: string[] = [];
+  for (const e of allEntries()) {
+    if (e.trashedAt !== null || !e.untitled || e.id === open || e.id === tracked?.id) continue;
+    if (opts.minAgeMs !== undefined && now - e.modified < opts.minAgeMs) continue;
+    try {
+      const rec = await readNote(e.id);
+      if (rec?.trashedAt !== null) continue;
+      if ((await decidePrune(facts, e.id, "")) !== "trash") continue;
+      if (await trashNote(e.id, { expectedRev: rec.rev })) moved.push(e.id);
+    } catch (err) {
+      console.warn("cleaning up an empty note stopped", err); // the note stays
+    }
+  }
+  return moved;
+}
+
+/** Runs the sweep and tells the user how many notes went to the Trash, with Undo. */
+export async function cleanUpEmptyNotes(opts: { minAgeMs?: number } = {}): Promise<number> {
+  if (!getNotesState().indexed) {
+    showToast(t("prune.notReady", "Postapad is still reading your notes. Try again in a moment."));
+    return 0;
+  }
+  const moved = await sweepEmptyNotes(opts);
+  if (moved.length === 0) {
+    if (opts.minAgeMs === undefined) showToast(t("prune.none", "No empty notes found."));
+    return 0;
+  }
+  showToast(
+    t("prune.moved", "Moved {count} empty notes to the trash", { count: String(moved.length) }),
+    {
+      label: t("toast.undo", "Undo"),
+      run: () =>
+        void Promise.all(moved.map((id) => restoreNote(id))).catch((err: unknown) =>
+          console.warn("restore failed", err),
+        ),
+    },
+    10000,
+  );
+  return moved.length;
+}
+
+/** At start, with `pruneEmptyNotes` on, once the notes are indexed (the link index must be complete). */
+export function sweepAtStart(): void {
+  const off = subscribeNotes(() => {
+    if (!getNotesState().indexed) return;
+    off();
+    if (getSettings().pruneEmptyNotes)
+      void cleanUpEmptyNotes({
+        // The e2e flag lets a test sweep a note it made a moment ago.
+        minAgeMs: (globalThis as { __postapadE2E?: boolean }).__postapadE2E ? 0 : START_MIN_AGE_MS,
+      });
   });
 }

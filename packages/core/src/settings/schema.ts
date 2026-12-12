@@ -220,6 +220,8 @@ export interface Settings {
    * (on by default; device-wide). Only a note with no content, history, attachments or links ever goes.
    */
   discardUntouchedNewNotes: boolean;
+  /** Move notes that never had any content to the Trash when the app starts (off by default; device-wide). */
+  pruneEmptyNotes: boolean;
   /** Remind of due dates on this device (off by default; the notified list is device-local, never in notes). */
   reminders: boolean;
   /** Show the item text in a reminder notification (off: a generic line). */
@@ -264,6 +266,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   remoteAccess: newRemoteAccessSettings(),
   dashboardOnStart: false,
   discardUntouchedNewNotes: true,
+  pruneEmptyNotes: false,
   reminders: false,
   reminderShowText: true,
   dashboardWeeklyGoal: null,
@@ -399,6 +402,8 @@ export function normalizeSettings(raw: RawSettings): Settings {
       typeof raw.reminderShowText === "boolean" ? raw.reminderShowText : d.reminderShowText,
     dashboardOnStart:
       typeof raw.dashboardOnStart === "boolean" ? raw.dashboardOnStart : d.dashboardOnStart,
+    pruneEmptyNotes:
+      typeof raw.pruneEmptyNotes === "boolean" ? raw.pruneEmptyNotes : d.pruneEmptyNotes,
     discardUntouchedNewNotes:
       typeof raw.discardUntouchedNewNotes === "boolean"
         ? raw.discardUntouchedNewNotes
