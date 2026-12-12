@@ -49,6 +49,10 @@ export function parseAtomFeed(xml: string): ParsedFeed {
     }
     const semver = parseReleaseTag(tag);
     if (!semver || semver.pre.length > 0) continue;
+    // The feed also lists bare tags (release-shell pushes the tag before the draft is published). Only a Release
+    // has the title release-shell sets, `Postapad <version>`.
+    const title = /<title>([^<]*)<\/title>/.exec(entry);
+    if (!title || title[1] !== `Postapad ${formatSemver(semver)}`) continue;
     releases.push({
       version: formatSemver(semver),
       semver,

@@ -12,6 +12,8 @@ export const DEFAULT_FEED_URL =
 export const DEFAULT_FALLBACK_URL = ATOM_FEED_URL;
 /** Pause before the API is asked again when a rate limit named no reset time. */
 export const DEFAULT_BACKOFF_MS = 10 * 60_000;
+/** Longest pause accepted from a rate-limit header. */
+const MAX_BACKOFF_MS = 60 * 60_000;
 const ALLOWED_HOSTS = new Set(["api.github.com"]);
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 /** Largest response body accepted (30 releases with long notes stay far below). */
@@ -145,9 +147,10 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   /** When a rate limit lifts, from `X-RateLimit-Reset` (epoch seconds) or `Retry-After` (seconds). */
   function resetTime(h: { get(name: string): string | null }): number {
     const reset = Number(h.get("x-ratelimit-reset"));
-    if (Number.isFinite(reset) && reset > 0) return reset * 1000;
+    const cap = now() + MAX_BACKOFF_MS;
+    if (Number.isFinite(reset) && reset > 0) return Math.min(reset * 1000, cap);
     const after = Number(h.get("retry-after"));
-    if (Number.isFinite(after) && after > 0) return now() + after * 1000;
+    if (Number.isFinite(after) && after > 0) return Math.min(now() + after * 1000, cap);
     return now() + DEFAULT_BACKOFF_MS;
   }
 
