@@ -80,7 +80,7 @@ async function openPrint(page: Page): Promise<void> {
   await expect(page.getByTestId("print-dialog")).toBeVisible();
 }
 
-test("File > Print… and Ctrl/Cmd+P open the dialog; Esc and a click outside close it", async ({
+test("File > Print… opens the dialog (Ctrl/Cmd+P is quick open); Esc and a click outside close it", async ({
   page,
 }) => {
   const dialog = page.getByTestId("print-dialog");
@@ -91,7 +91,10 @@ test("File > Print… and Ctrl/Cmd+P open the dialog; Esc and a click outside cl
   const mod = (await page.evaluate(() => /Mac/i.test(navigator.platform))) ? "Meta" : "Control";
   await page.locator(".editor-host .cm-content").click();
   await page.keyboard.press(`${mod}+p`);
-  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("command-palette")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await openPrint(page);
   // Keyboard: the radio group takes the arrows, Tab reaches the buttons.
   await page.getByTestId("print-linked-inline").focus();
   await page.keyboard.press("ArrowDown");

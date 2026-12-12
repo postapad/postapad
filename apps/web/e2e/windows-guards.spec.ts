@@ -79,6 +79,8 @@ test("a date picked in a sticker lands in that sticker's note, not in the main e
     .getByRole("button")
     .first()
     .click();
+  // A row click opens the note after a moment and closes the board; wait for it before showing the board.
+  await expect(page.locator(".editor-pane .cm-content")).toContainText("beta text");
   await page.getByTestId("board-toggle").click();
   await expect(page.getByTestId("board")).toBeVisible();
   const beta = await textOf(page, ids.Beta!);

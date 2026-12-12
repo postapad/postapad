@@ -23,7 +23,7 @@ import {
   shortcutSpecs,
 } from "../src/commands/registry";
 import { registerBuiltinCommands } from "../src/commands/builtin";
-import { listCommands } from "../src/commands/registry";
+import { getCommand, isEnabled, listCommands } from "../src/commands/registry";
 import { registerAiCommands } from "../src/ai/panel/commands";
 import { registerSkillCommands } from "../src/ai/skills/commands";
 import type { GateSource } from "../src/ai/gate";
@@ -205,7 +205,12 @@ describe("UI scale", () => {
   });
 });
 
-const PALETTE_COMMANDS = new Set(["view.commandPalette", "view.quickOpen", "view.windowList"]);
+const PALETTE_COMMANDS = new Set([
+  "view.commandPalette",
+  "view.quickOpen",
+  "view.quickOpenAbsorb",
+  "view.windowList",
+]);
 
 describe("registry and built-in commands", () => {
   beforeEach(() => resetRegistryForTests());
@@ -218,6 +223,13 @@ describe("registry and built-in commands", () => {
         expect(isReservedChord(s, false), `${c.id} ${s}`).toBe(false);
         expect(isReservedChord(s, true), `${c.id} ${s} (mac)`).toBe(false);
       }
+  });
+  it("Ctrl/Cmd+P is taken in a window with no palette and no Print, and left to Print in a note window", () => {
+    registerBuiltinCommands();
+    const absorb = getCommand("view.quickOpenAbsorb")!;
+    expect(isEnabled(absorb)).toBe(true); // sidebar and group windows: the browser never prints the app
+    registerCommand({ id: "file.print", title: () => "Print", run: () => undefined });
+    expect(isEnabled(absorb)).toBe(false); // a note window: Print binds the chord
   });
   it("with the AI gate open, AI and skills shortcuts neither collide nor use reserved chords", () => {
     const open: GateSource = { isAvailable: () => true, subscribe: () => () => undefined };

@@ -19,7 +19,7 @@ async function newNote(page: Page, body: string): Promise<string> {
 }
 
 const row = (page: Page, title: string) =>
-  page.getByTestId("note-row").filter({ hasText: title }).locator(".note-open");
+  page.getByTestId("note-row").filter({ hasText: title }).locator(".note-open").first(); // two panes may list a note
 
 async function expectSidebarOnly(page: Page) {
   await expect(page.locator(".shell")).toHaveAttribute("data-detached", "true");
@@ -62,8 +62,7 @@ test("double-clicking a note opens it in its own window and leaves only the side
 test("the toolbar button detaches the open note; picking it again shows it here", async ({
   page,
 }) => {
-  await newNote(page, "Epsilon\nbody");
-  await row(page, "Epsilon").click();
+  await newNote(page, "Epsilon\nbody"); // a new note is the open one; a row click would open it after a moment
   await expect(page.locator(".editor-pane .cm-content")).toContainText("Epsilon");
   const popup = page.waitForEvent("popup");
   await page.getByTestId("detach-note").click();
@@ -92,7 +91,7 @@ test("the sidebar button hides the sidebar on a wide window and brings back a si
   await toggle.click();
   await expect(page.getByTestId("sidebar")).toBeVisible();
 
-  await row(page, "Zeta").click();
+  await expect(page.locator(".editor-pane .cm-content")).toContainText("Zeta");
   const popup = page.waitForEvent("popup");
   await page.getByTestId("detach-note").click();
   const w = await popup;
