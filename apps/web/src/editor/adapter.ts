@@ -60,6 +60,8 @@ export interface EditorAdapter {
   setMode(mode: EditorMode): void;
   /** Formatted mode: width of one list nesting level in em, or null for the whitespace as typed (display only). */
   setListIndent(em: number | null): void;
+  /** Draw `$...$` / `$$...$$` as math (the mathRendering setting). Display only. */
+  setMath(on: boolean): void;
   setReadOnly(readOnly: boolean): void;
   /** The editor refuses edits (a locked note, or a live session's policy). */
   isReadOnly(): boolean;

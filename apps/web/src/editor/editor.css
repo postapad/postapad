@@ -764,3 +764,24 @@
     --toolbar-fade: 0px;
   }
 }
+
+/* Math (FORMAT.md 6.10): a formula drawn in place of its source; a click shows the source. */
+.cm-math {
+  cursor: text;
+}
+.cm-math-display.cm-math-block {
+  display: block;
+  text-align: center;
+  padding: 0.4em 0;
+  overflow-x: auto;
+}
+.cm-math-display:not(.cm-math-block) {
+  display: inline-block;
+  vertical-align: middle;
+}
+.cm-math .katex-display {
+  margin: 0;
+}
+.cm-math .katex-error {
+  color: var(--danger-text) !important;
+}

@@ -185,6 +185,7 @@ export class CmEditor implements EditorAdapter {
   private labelDefs: readonly LabelStyle[] = [];
   /** Formatted mode: width per list level in em, or null for the whitespace as typed. */
   private listIndent: number | null = null;
+  private math = true;
   private destroyed = false;
   private suggestionHost: SuggestionHost | null = null;
   private readonly changeCbs = new Set<(v: string) => void>();
@@ -399,7 +400,7 @@ export class CmEditor implements EditorAdapter {
         codeNoteExtension({ code: this.codeMode, language: this.codeLanguage }),
         codeHighlight(this.ctx, () => this.lockTo),
         labelsExtension(this.labelDefs),
-        previewOptionsExtension({ listIndent: this.listIndent !== null }),
+        previewOptionsExtension({ listIndent: this.listIndent !== null, math: this.math }),
         pasteLabelsExtension((state) => labelDefsOf(state).map((d) => d.name)), // with local labels
         dateChipExtension(() => this),
         suggestionExtension(
@@ -463,7 +464,18 @@ export class CmEditor implements EditorAdapter {
     if (em === null) this.view.dom.style.removeProperty("--md-list-indent");
     else this.view.dom.style.setProperty("--md-list-indent", `${String(em)}em`);
     if ((was === null) !== (em === null))
-      this.view.dispatch({ effects: setPreviewOptionsEffect.of({ listIndent: em !== null }) });
+      this.view.dispatch({
+        effects: setPreviewOptionsEffect.of({ listIndent: em !== null, math: this.math }),
+      });
+  }
+
+  /** Draw formulas written as `$...$` / `$$...$$` (display only; the text is never changed). */
+  setMath(on: boolean): void {
+    if (this.destroyed || on === this.math) return;
+    this.math = on;
+    this.view.dispatch({
+      effects: setPreviewOptionsEffect.of({ listIndent: this.listIndent !== null, math: on }),
+    });
   }
 
   noteLinkAtPoint(x: number, y: number, target: Element): LinkHit | null {

@@ -1,5 +1,6 @@
 // Deterministic Markdown -> LaTeX Beamer converter. Pure and DOM-free; the output never depends on the UI language
 // or the clock (docs/BEAMER.md). Frontmatter is ignored.
+import { matchInlineMath } from "../content/math";
 import { deriveTitle } from "../content/title";
 import { splitNoteSource } from "../format/parse";
 
@@ -304,26 +305,14 @@ function inline(s: string, ctx: Ctx, depth = 0): string {
       continue;
     }
     if (c === "$") {
-      const dbl = s[i + 1] === "$";
-      const open = dbl ? 2 : 1;
-      let end = -1;
-      for (let j = i + open; j < s.length && ctx.budget-- > 0; j++) {
-        if (s[j] === "\\") j++;
-        else if (s[j] === "$" && (!dbl || s[j + 1] === "$")) {
-          end = j;
-          break;
-        }
-      }
-      if (end > i + open) {
-        const m = s.slice(i + open, end).replace(/\n/g, " ");
-        const ok = dbl
-          ? true
-          : !isSpace(m[0]) && !isSpace(m[m.length - 1]) && !/\d/.test(s[end + 1] ?? "");
-        if (ok && safeMath(m)) {
-          emit(dbl ? `$$${m}$$` : `$${m}$`);
-          i = end + open;
-          continue;
-        }
+      // The shared math scanner (content/math.ts): the same spans the editor draws.
+      const sp = matchInlineMath(s, i);
+      const m = sp?.tex.replace(/\n/g, " ") ?? "";
+      if (sp && safeMath(m)) {
+        ctx.budget -= sp.to - i;
+        emit(sp.display ? `$$${m}$$` : `$${m}$`);
+        i = sp.to;
+        continue;
       }
       buf += "$";
       i++;

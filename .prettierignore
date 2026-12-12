@@ -24,3 +24,4 @@ target/
 
 # Vendored third-party font (unmodified, see its README.txt).
 apps/web/src/styles/fonts/
+apps/web/src/math/katex.css

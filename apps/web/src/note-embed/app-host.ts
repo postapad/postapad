@@ -3,6 +3,7 @@
 import type { NoteLinkTarget, Ulid } from "@postapad/core";
 import type { EmbedContent, NoteEmbedHost } from "../editor/note-embed/host";
 import { openLink, openOutside } from "../editor/open-link";
+import { getSettings } from "../settings/store";
 import { t } from "../i18n";
 import { getLabelDefs } from "../labels/store";
 import { canWrite, getEntry, openNote, selectedId, subscribeNotes } from "../notes";
@@ -98,6 +99,7 @@ export const appNoteEmbedHost: NoteEmbedHost = {
   },
   renderOptions(interactive = false) {
     return {
+      math: getSettings().mathRendering,
       ...(interactive ? { tasksClickable: true } : {}),
       labels: getLabelDefs().map((l) => l.name),
       linkState: (target: NoteLinkTarget) => resolveLink(target).state,

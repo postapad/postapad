@@ -40,6 +40,7 @@
     "@postapad/plugin-api": "*",
     "@postapad/sidecar-client": "*",
     "@postapad/sync": "*",
+    "katex": "0.16.47",
     "preact": "^10.24.0",
     "qrcode-generator": "2.0.4",
     "style-mod": "^4.1.5",

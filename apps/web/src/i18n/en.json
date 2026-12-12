@@ -2341,6 +2341,8 @@
   "settings.listIndent": "List indent in Formatted view",
   "settings.listIndent.em": "{n} characters per level",
   "settings.listIndent.typed": "As typed",
+  "settings.math": "Draw formulas written as $...$ as math",
+  "settings.math.note": "Text between $ signs, or between $$ lines, is drawn as a formula in the Formatted and Document views, in print and in embedded notes. The note text and the saved file do not change.",
   "settings.noteListDual": "Two note lists in a wide sidebar",
   "settings.noteListDual.auto": "When wide enough (560 px)",
   "settings.noteListDual.off": "Never",

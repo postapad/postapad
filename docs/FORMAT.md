@@ -626,6 +626,16 @@ A task line may carry a rule `🔁 every [N] day|week|month|year[s] [when done]`
 
 Version 1 gives no special meaning to any other syntax. In particular, other task-tool fields such as scheduled (`⏳`) and priority signs are text.
 
+### 6.10 Math (display convention)
+
+Postapad draws `$...$` and `$$...$$` as math. This is a display convention only: the stored text is the formula as written, nothing in the file marks it, and other readers show the dollar signs. A setting turns the drawing off.
+
+- Inline `$x$`: the opening `$` is not followed by whitespace; the closing `$` is not preceded by whitespace and not followed by an ASCII digit; the content is not empty and holds no blank line or backtick. So `$5 and $6` and `$5/$6` are text, `$x$이다` is math. `\$` is a literal dollar sign, inside and outside a formula. `$$` is not an inline opener.
+- Display: `$$x$$` inside a paragraph, or a block of two lines that hold only `$$` (at most 3 spaces of indent) with the formula between them and no blank line. A `$$` line that is never closed is text.
+- Never math: code spans and code blocks, HTML, link destinations, autolinks, bare addresses, note links and embeds, and the frontmatter.
+- The label, link and date rules of the other sections still read the text as it is, so a `[label]` written inside a formula counts as a label.
+- A formula the renderer cannot read is shown as its source. Links and raw HTML in a formula (`\href`, `\url`, `\html...`) are not followed.
+
 ## 7. Versioning
 
 - The format version is the frontmatter `postapad` key. This document is version **1**. A file without the key is read as version 1.
@@ -657,6 +667,7 @@ Version 1 gives no special meaning to any other syntax. In particular, other tas
 ## 9. Known limitations
 
 - Emphasis next to CJK text: GitHub and other CommonMark renderers do not bold `**…)**이자` (a closing `**` after punctuation and before a letter); Postapad's editor, print view and embed boxes do.
+- Math (§6.10): Other apps show `$...$` as text or draw it by their own, slightly different rules; Postapad's editor, print view and embed boxes draw it as math. A `[label]` inside a formula is still a label.
 - A Markdown file from another app that starts with a thematic break `---` and has another `---` line later is read as having frontmatter (the same rule other frontmatter tools use). If that block is not a YAML mapping it is treated as invalid frontmatter (§3.2): kept and shown, never adopted automatically.
 - When Postapad changes a multi-line value of a known key, comments inside that value are not kept.
 - A YAML document-end marker `...` does not close the frontmatter; a `...` line inside it makes the frontmatter invalid (§3.2).

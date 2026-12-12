@@ -17,6 +17,15 @@ export { isBlankText, isPristine } from "./pristine";
 export { isTableStart } from "./scan";
 export { isPunctuation } from "./punctuation";
 export { isCjk } from "./cjk";
+export {
+  MATH_FENCE_LINE,
+  MAX_INLINE_MATH,
+  findMath,
+  findMathBlockEnd,
+  inLinkContext,
+  matchInlineMath,
+  type MathSpan,
+} from "./math";
 export { deriveTitle, displayTitle, stripInlineMarkup, type DeriveTitleOptions } from "./title";
 export { STAMP_MARK, isStampTime, stripStamps, type StampSpan } from "./stamps";
 export { DUE_MARK, START_MARK, stripMarks, type DateKind, type DateMarkSpan } from "./date-marks";

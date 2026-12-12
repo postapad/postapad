@@ -2,6 +2,7 @@
 // innerHTML. No element loads anything (no img, no network). Outside links are never followed by the
 // browser: a click goes to the host, which opens them in a new tab.
 import { markdownToTree, type RenderAction, type RenderNode, type RenderOptions } from "./tree";
+import { typesetMath } from "../math/typeset";
 import "./render.css";
 
 const TAGS = new Set([
@@ -65,6 +66,8 @@ export function buildDom(
       if (action.kind === "note") e.setAttribute("role", "link");
     }
     parent.appendChild(e);
+    // Math: the source text stays until KaTeX (a lazy chunk) has drawn the formula.
+    if (e.hasAttribute("data-math")) typesetMath(e);
   };
   for (const n of nodes) add(frag, n);
   return frag;

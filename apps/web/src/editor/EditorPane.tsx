@@ -138,6 +138,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
   const mode = getSettings().editorMode;
   const showFrontmatter = getSettings().showFrontmatter;
   const listIndent = getSettings().listIndent;
+  const math = getSettings().mathRendering;
   const embedDisplay = getSettings().noteEmbedDisplay;
   const embedEdit = getSettings().noteEmbedEdit;
   const [, bumpProps] = useState(0);
@@ -304,6 +305,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
     () => editor?.setListIndent(listIndent === 0 ? null : listIndent),
     [editor, listIndent],
   );
+  useEffect(() => editor?.setMath(math), [editor, math]);
   // The frontmatter block is hidden unless the View option shows it (the properties panel edits it).
   useEffect(() => editor?.setPrefixHidden(!showFrontmatter), [editor, showFrontmatter]);
   useEffect(() => {

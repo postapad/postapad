@@ -672,6 +672,25 @@ export function SettingsDialog() {
                   "An attached image is shown under its file box in the Formatted and Document views. The note text and the saved file do not change.",
                 )}
               </p>
+              <div class="settings-row">
+                <label for="settings-math">
+                  {t("settings.math", "Draw formulas written as $...$ as math")}
+                </label>
+                <input
+                  id="settings-math"
+                  data-testid="settings-math"
+                  type="checkbox"
+                  aria-describedby="settings-math-note"
+                  checked={s.mathRendering}
+                  onChange={(e) => void setSettings({ mathRendering: e.currentTarget.checked })}
+                />
+              </div>
+              <p id="settings-math-note" class="settings-note">
+                {t(
+                  "settings.math.note",
+                  "Text between $ signs, or between $$ lines, is drawn as a formula in the Formatted and Document views, in print and in embedded notes. The note text and the saved file do not change.",
+                )}
+              </p>
             </section>
 
             {import.meta.env.VITE_DEMO !== "1" && <AiSettingsSection />}
