@@ -80,6 +80,8 @@ async function attachViaMenu(page: Page, file: { name: string; mimeType: string;
 test("attach through the Insert menu, the toolbar button and a drop; chips, exact bytes, no deletion", async ({
   page,
 }) => {
+  // About 10 s alone but near 30 s on a loaded CI WebKit: three attach paths with a 3 MB file.
+  test.slow();
   await start(page);
   const noise3 = noise(3 * 1024 * 1024);
 

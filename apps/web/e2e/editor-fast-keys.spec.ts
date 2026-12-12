@@ -29,6 +29,20 @@ const settle = (page: Page) =>
     () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
   );
 
+// Two frames, then the text, in one round trip: the one-at-a-time pass makes ~65 presses, and each extra round trip
+// costs far more on a loaded CI WebKit than the keystroke does.
+const settledValue = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string>((r) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            r((window as unknown as { __postapadEditor: Hook }).__postapadEditor.getValue()),
+          ),
+        ),
+      ),
+  );
+
 const MODES = ["markdown", "formatted", "full"] as const;
 
 test.beforeEach(async ({ page }) => {
@@ -56,10 +70,7 @@ async function backspaces(page: Page, text: string, n: number, slow: boolean): P
   const seen: string[] = [];
   for (let i = 0; i < n; i++) {
     await page.keyboard.press("Backspace");
-    if (slow) {
-      await settle(page);
-      seen.push(await value(page));
-    }
+    if (slow) seen.push(await settledValue(page));
   }
   await settle(page);
   if (!slow) seen.push(await value(page));
@@ -75,6 +86,9 @@ const DOCS = [
 for (const mode of MODES) {
   for (const [i, doc] of DOCS.entries()) {
     test(`${mode}: back-to-back Backspace equals one-at-a-time (doc ${i})`, async ({ page }) => {
+      // About 8 s alone but over 30 s on a loaded CI WebKit (no slowdown: same time before and after the
+      // hand-off change); it makes two passes of one round trip per key, so give it the longer limit.
+      test.slow();
       await useMode(page, mode);
       const n = doc.length + 2;
       const slow = await backspaces(page, doc, n, true);
