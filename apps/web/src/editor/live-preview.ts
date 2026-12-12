@@ -19,7 +19,7 @@
 //     smaller indent). Exported and saved text stays byte-exact; other Markdown renderers read it as CommonMark.
 //   * Empty selection list = editor not focused: everything renders.
 import type { Tree } from "@lezer/common";
-import { findLabelMatches, parseNote } from "@postapad/core";
+import { findLabelMatches, parseNote, splitNoteSource } from "@postapad/core";
 import { markdownParser } from "./markdown";
 import { labelExtentOf } from "./chip-model";
 import { pushNoteLinks } from "./links/link-chips";
@@ -50,7 +50,12 @@ export type InlineSpec =
    */
   | { type: "chiptext"; from: number; to: number; text: string; cls: string; title?: string }
   /** Line decoration (class) for the line starting at `at`. */
-  | { type: "line"; at: number; cls: string };
+  | { type: "line"; at: number; cls: string }
+  /**
+   * Replace [from, to) (a `$...$` / `$$...$$` span, or whole lines for a `$$` block) with the drawn formula `tex`.
+   * Display only: the stored text is the formula as written.
+   */
+  | { type: "math"; from: number; to: number; tex: string; display: boolean; block: boolean };
 
 /** Start offset of every line ("\n" separated). */
 export function lineStarts(text: string): number[] {
@@ -89,6 +94,8 @@ export interface PreviewOptions {
   listIndent?: boolean;
   /** Draw outside links (default on). Full mode draws its own (full/full-model.ts). */
   outsideLinks?: boolean;
+  /** Draw `$x$` / `$$x$$` as math (the mathRendering setting). */
+  math?: boolean;
 }
 
 /** Deepest list level with its own indent class (deeper levels share it). */
@@ -192,6 +199,7 @@ export function computeLivePreview(
     else out.push({ type: "mark", from: markFrom, to: markTo, cls: "cm-md-olmark" });
   };
   const quoteLines = new Set<number>();
+  const mathFrom = opts.math === true ? text.length - splitNoteSource(text).body.length : 0;
   tree.iterate({
     enter(n) {
       const name = n.name;
@@ -223,6 +231,26 @@ export function computeLivePreview(
           }
         });
         return true;
+      }
+      if (name === "InlineMath" || name === "BlockMath") {
+        // A formula is drawn in place of its source unless a selection touches it (edges included). Never in the
+        // frontmatter. A `$$` block is replaced as whole lines, so only one that starts its line is drawn.
+        if (opts.math !== true || n.from < mathFrom || touched(n.from, n.to)) return false;
+        const marks = n.node.getChildren("MathMark");
+        const a = marks[0]?.to ?? n.from;
+        const b = marks.length > 1 ? marks[marks.length - 1]!.from : n.to;
+        const block = name === "BlockMath";
+        const lineFrom = startOf(lineAt(starts, n.from));
+        if (block && !/^ {0,3}$/.test(text.slice(lineFrom, n.from))) return false;
+        out.push({
+          type: "math",
+          from: block ? lineFrom : n.from,
+          to: n.to,
+          tex: text.slice(a, b),
+          display: block || a - n.from === 2,
+          block,
+        });
+        return false;
       }
       const inlineKind = INLINE[name];
       if (inlineKind) {

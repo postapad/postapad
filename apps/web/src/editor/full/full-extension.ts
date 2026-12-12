@@ -17,7 +17,15 @@ import {
 } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
 import { ensureSyntaxTree } from "@codemirror/language";
-import { labelDefsOf, refreshEffect, setLabelsEffect, type PreviewCtx } from "../cm-extensions";
+import {
+  labelDefsOf,
+  previewOptionsOf,
+  refreshEffect,
+  setLabelsEffect,
+  setPreviewOptionsEffect,
+  type PreviewCtx,
+} from "../cm-extensions";
+import { leavesReveal, mathDeco, mathRevealField, revealMathEffect } from "../math-widget";
 import { viewText } from "../doc-text";
 import { fenceFreeze } from "../fence-typing";
 import { t } from "../../i18n";
@@ -112,7 +120,10 @@ function build(
   prev?: { value: FullValue; changes: ChangeDesc },
 ): FullValue {
   const tree = ensureSyntaxTree(state, state.doc.length, 200) ?? undefined;
-  const specs = computeFullPreview(viewText(state), tree, labelDefsOf(state), getLinkResolver());
+  const specs = computeFullPreview(viewText(state), tree, labelDefsOf(state), getLinkResolver(), {
+    ...(previewOptionsOf(state).math === true ? { math: true } : {}),
+    revealed: state.field(mathRevealField, false) ?? null,
+  });
   const editable = !state.readOnly;
   const out: Range<Decoration>[] = [];
   const tables: TableModel[] = [];
@@ -138,6 +149,10 @@ function build(
     else if (s.type === "rule") out.push(ruleDeco.range(s.from, s.to));
     else if (s.type === "image") out.push(imageDeco.range(s.from, s.to));
     else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
+    else if (s.type === "math")
+      out.push(
+        mathDeco(s.tex, state.sliceDoc(s.from, s.to), s.display, s.block).range(s.from, s.to),
+      );
     else if (s.type === "chiptext")
       out.push(
         Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls, s.title) }).range(
@@ -181,8 +196,18 @@ export function fullModeField(ctx: PreviewCtx): StateField<FullValue> {
         if (!tr.docChanged) return v;
         return { ...v, deco: v.deco.map(tr.changes), atomic: v.atomic.map(tr.changes) };
       }
+      // The formula being edited shows its source until the caret leaves it (math-widget.ts).
+      const reveal = tr.startState.field(mathRevealField, false) ?? null;
       const force =
-        fence.rebuild || tr.effects.some((e) => e.is(refreshEffect) || e.is(setLabelsEffect));
+        fence.rebuild ||
+        tr.effects.some(
+          (e) =>
+            e.is(refreshEffect) ||
+            e.is(setLabelsEffect) ||
+            e.is(setPreviewOptionsEffect) ||
+            e.is(revealMathEffect),
+        ) ||
+        (tr.selection !== undefined && leavesReveal(reveal, tr.newSelection.main));
       if (!force && !tr.docChanged && tr.startState.readOnly === tr.state.readOnly) return v;
       return build(tr.state, lookup, { value: v, changes: tr.changes });
     },
@@ -227,6 +252,7 @@ export function fullModeExtensions(field: StateField<FullValue>): Extension {
   const keys: ArrowKey[] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"];
   return [
     field,
+    mathRevealField,
     EditorView.editorAttributes.of({ class: FULL_MODE_CLASS }),
     Prec.high(keymap.of(keys.map((key) => ({ key, run: enterTable(field, key) })))),
   ];

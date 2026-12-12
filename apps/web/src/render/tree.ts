@@ -45,6 +45,8 @@ export interface RenderOptions {
   linkTitle?: (target: NoteLinkTarget) => string | null;
   /** Task checkboxes and label chips get a click action (the host writes the change back). Default: plain. */
   tasksClickable?: boolean;
+  /** Draw `$x$` / `$$x$$` as math (default off here; the app host passes the setting). */
+  math?: boolean;
 }
 
 interface Span {
@@ -60,6 +62,16 @@ const el = (
   extra?: Partial<Extract<RenderNode, { t: "el" }>>,
 ): RenderNode => ({ t: "el", tag, kids, ...(cls ? { cls } : {}), ...extra });
 const text = (v: string): RenderNode => ({ t: "text", v });
+
+/**
+ * A math span: the source stays as its text (shown until the formula is drawn, and when it cannot be); the DOM
+ * builder marks it with `data-math` / `data-tex` and render/typeset draws it.
+ */
+function mathNode(source: string, tex: string, display: boolean, block = false): RenderNode {
+  return el(block ? "p" : "span", [text(source)], block ? "pr-math pr-math-block" : "pr-math", {
+    attrs: { "data-math": display ? "display" : "inline", "data-tex": tex },
+  });
+}
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -246,6 +258,17 @@ export function markdownToTree(src: string, opts: RenderOptions = {}): RenderNod
         const a = marks[0]?.to ?? n.from;
         const b = marks.length > 1 ? marks[marks.length - 1]!.from : n.to;
         out.push(el("code", [text(src.slice(a, b))]));
+        return;
+      }
+      case "InlineMath": {
+        if (opts.math !== true) {
+          plain(out, n.from, n.to);
+          return;
+        }
+        const marks = n.node.getChildren("MathMark");
+        const a = marks[0]?.to ?? n.from;
+        const b = marks.length > 1 ? marks[marks.length - 1]!.from : n.to;
+        out.push(mathNode(src.slice(n.from, n.to), src.slice(a, b), a - n.from === 2));
         return;
       }
       case "Escape":
@@ -459,6 +482,17 @@ export function markdownToTree(src: string, opts: RenderOptions = {}): RenderNod
       case "CodeBlock": {
         const raw = codeOf(n);
         out.push(el("pre", [el("code", [text(raw)])], "pr-code"));
+        return;
+      }
+      case "BlockMath": {
+        if (opts.math !== true) {
+          out.push(el("p", [text(src.slice(n.from, n.to))]));
+          return;
+        }
+        const marks = n.node.getChildren("MathMark");
+        const a = marks[0]?.to ?? n.from;
+        const b = marks.length > 1 ? marks[marks.length - 1]!.from : n.to;
+        out.push(mathNode(src.slice(n.from, n.to), src.slice(a, b), true, true));
         return;
       }
       case "HorizontalRule":

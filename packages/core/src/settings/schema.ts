@@ -240,6 +240,8 @@ export interface Settings {
   embeds: boolean;
   /** Show an image attachment as a picture under its file chip (Formatted and Document modes). */
   imagePreview: boolean;
+  /** Draw `$x$` / `$$x$$` as math (display only; the note text never changes). */
+  mathRendering: boolean;
   /** Local revision history for every note of this vault (off by default; docs/STORAGE.md §3 Revisions). */
   revisionHistory: boolean;
   /** Notes that keep a revision history while `revisionHistory` is off (upper-case ids, no duplicates). */
@@ -338,6 +340,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   linkPreview: false,
   embeds: false,
   imagePreview: true,
+  mathRendering: true,
   revisionHistory: false,
   revisionNotes: [],
   tamperEvidentHistory: false,
@@ -486,6 +489,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
         : d.listIndent,
     linkPreview: typeof raw.linkPreview === "boolean" ? raw.linkPreview : d.linkPreview,
     embeds: typeof raw.embeds === "boolean" ? raw.embeds : d.embeds,
+    mathRendering: typeof raw.mathRendering === "boolean" ? raw.mathRendering : d.mathRendering,
     imagePreview: typeof raw.imagePreview === "boolean" ? raw.imagePreview : d.imagePreview,
     revisionHistory:
       typeof raw.revisionHistory === "boolean" ? raw.revisionHistory : d.revisionHistory,

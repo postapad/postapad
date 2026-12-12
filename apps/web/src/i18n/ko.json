@@ -1826,6 +1826,8 @@
   "settings.listIndent": "서식 보기의 목록 들여쓰기",
   "settings.listIndent.em": "단계마다 {n}글자",
   "settings.listIndent.typed": "입력한 그대로",
+  "settings.math": "$...$ 로 쓴 수식을 수식으로 그리기",
+  "settings.math.note": "$ 기호 사이의 글, 또는 $$ 줄 사이의 글이 서식 보기와 문서 보기, 인쇄, 포함된 노트에서 수식으로 그려집니다. 노트 본문과 저장된 파일은 바뀌지 않습니다.",
   "settings.noteListDual": "사이드바가 넓을 때 노트 목록 두 개",
   "settings.noteListDual.auto": "충분히 넓을 때 (560 px)",
   "settings.noteListDual.off": "사용 안 함",

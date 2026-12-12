@@ -6,6 +6,7 @@ import { Autolink, TaskList, parser } from "@lezer/markdown";
 import { GfmTable } from "./markdown-table";
 import { GfmStrikethrough } from "./markdown-strike";
 import { CjkEmphasis } from "./markdown-emphasis";
+import { MathSyntax } from "./markdown-math";
 
 export const markdownParser = parser.configure([
   GfmTable,
@@ -13,4 +14,5 @@ export const markdownParser = parser.configure([
   GfmStrikethrough,
   Autolink,
   CjkEmphasis,
+  MathSyntax,
 ]);

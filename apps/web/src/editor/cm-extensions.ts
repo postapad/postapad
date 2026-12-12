@@ -35,6 +35,7 @@ import {
 } from "./live-preview";
 import { localLabelsOfText, sameNames } from "../labels/local";
 import { markdownParser } from "./markdown";
+import { mathDeco } from "./math-widget";
 import { viewText } from "./doc-text";
 import { fenceFreeze } from "./fence-typing";
 import { TaskWidget } from "./task-widget";
@@ -152,6 +153,10 @@ export function buildDecorations(state: EditorState, sels: readonly SelRange[]):
     else if (s.type === "hide") out.push(hideDeco.range(s.from, s.to));
     else if (s.type === "bullet") out.push(bulletDeco.range(s.from, s.to));
     else if (s.type === "task") out.push(taskDeco(s.checked, interactive).range(s.from, s.to));
+    else if (s.type === "math")
+      out.push(
+        mathDeco(s.tex, state.sliceDoc(s.from, s.to), s.display, s.block).range(s.from, s.to),
+      );
     else if (s.type === "chiptext")
       out.push(
         Decoration.replace({ widget: new LinkTitleWidget(s.text, s.cls, s.title) }).range(
@@ -224,6 +229,9 @@ const previewOptionsState = StateField.define<PreviewOptions>({
     return v;
   },
 });
+/** The live preview's display options in `state` (empty before the field exists). */
+export const previewOptionsOf = (state: EditorState): PreviewOptions =>
+  state.field(previewOptionsState, false) ?? {};
 /** The display options as editor state, with their initial value (a document switch keeps them). */
 export const previewOptionsExtension = (initial: PreviewOptions): Extension =>
   previewOptionsState.init(() => initial);

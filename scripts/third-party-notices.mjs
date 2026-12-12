@@ -64,13 +64,21 @@ export function renderNotices({ packages, fontText }) {
     "Postapad third-party notices",
     "",
     "Postapad itself is MIT licensed. The web app bundles the open-source packages listed below",
-    "and the Pretendard font. Each section gives the package, its version, its licence and the",
+    "and the bundled fonts (Pretendard Variable, KaTeX math fonts). Each section gives the package, its version, its licence and the",
     "licence text shipped with it.",
   ];
   for (const p of sorted) {
     parts.push("", RULE, `${p.name} ${p.version} (${p.license})`, RULE, "", p.text.trim());
   }
-  parts.push("", RULE, "Pretendard Variable (bundled UI font)", RULE, "", fontText.trim(), "");
+  parts.push(
+    "",
+    RULE,
+    "Bundled fonts: Pretendard Variable (UI font), KaTeX math fonts",
+    RULE,
+    "",
+    fontText.trim(),
+    "",
+  );
   return parts.join("\n");
 }
 

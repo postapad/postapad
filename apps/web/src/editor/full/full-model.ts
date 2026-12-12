@@ -52,6 +52,7 @@ export function computeFullPreview(
   tree: Tree = markdownParser.parse(text),
   labels: readonly LabelStyle[] = [],
   links?: LinkResolver,
+  opts: { math?: boolean; revealed?: { from: number; to: number } | null } = {},
 ): FullSpec[] {
   const body = bodyStart(text);
   const starts = lineStarts(text);
@@ -232,8 +233,14 @@ export function computeFullPreview(
       if (at >= body) break;
       out.push({ type: "line", at, cls: META_LINE_CLASS });
     }
-  for (const s of computeLivePreview(text, [], tree, labels, links, { outsideLinks: false })) {
+  // Math is drawn whatever the caret does; the one formula being edited (clicked) shows its source.
+  const reveal = opts.revealed ?? null;
+  for (const s of computeLivePreview(text, [], tree, labels, links, {
+    outsideLinks: false,
+    ...(opts.math === true ? { math: true } : {}),
+  })) {
     if (!keep(s)) continue;
+    if (s.type === "math" && reveal && s.from <= reveal.to && s.to >= reveal.from) continue;
     // Replaced by this model: Formatted-mode line classes of collapsed lines, the rule's rendering.
     if (s.type === "line" && dropLines.has(s.at) && DROPPED_LINE.test(s.cls)) continue;
     if (s.type === "hide" && ruleHides.has(s.from)) continue;
@@ -265,7 +272,13 @@ export function computeFullPreview(
 export function atomicRanges(specs: readonly FullSpec[]): { from: number; to: number }[] {
   const r: { from: number; to: number }[] = [];
   for (const s of specs) {
-    if (s.type === "hide" || s.type === "bullet" || s.type === "task" || s.type === "chiptext")
+    if (
+      s.type === "hide" ||
+      s.type === "bullet" ||
+      s.type === "task" ||
+      s.type === "chiptext" ||
+      s.type === "math"
+    )
       r.push({ from: s.from, to: s.to });
     else if (s.type === "rule" || s.type === "image") r.push({ from: s.from, to: s.to });
     else if (s.type === "table") r.push({ from: s.model.from, to: s.model.to });

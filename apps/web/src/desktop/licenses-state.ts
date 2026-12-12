@@ -27,7 +27,7 @@ export async function openLicenses(
     const [rust, fonts] = await Promise.all([get("rust-licenses.txt"), get("font-licenses.txt")]);
     return `${rust}
 
-== Pretendard Variable (bundled UI font) ==
+== Bundled fonts: Pretendard Variable (UI font), KaTeX math fonts ==
 
 ${fonts}`;
   },

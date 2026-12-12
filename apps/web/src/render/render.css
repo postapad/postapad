@@ -105,3 +105,15 @@
 .pr-doc .pr-clickable {
   cursor: pointer;
 }
+
+/* Math (FORMAT.md 6.10): drawn by KaTeX into these elements; the source shows until then. */
+.pr-math-block {
+  overflow-x: auto;
+  text-align: center;
+}
+.pr-math .katex-display {
+  margin: 0;
+}
+.pr-math .katex-error {
+  color: var(--danger-text, #b3261e) !important;
+}

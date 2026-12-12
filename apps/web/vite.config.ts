@@ -37,7 +37,11 @@ const noHostingFile = (): Plugin => {
 
 export default defineConfig({
   base,
-  ...(demo ? { build: { outDir: "dist-demo" } } : {}),
+  build: {
+    // Fonts are never inlined as data: URIs (font-src is 'self'): KaTeX's smallest font is under the default limit.
+    assetsInlineLimit: (file: string) => (file.endsWith(".woff2") ? false : undefined),
+    ...(demo ? { outDir: "dist-demo" } : {}),
+  },
   plugins: [
     preact(),
     cspPlugin(demo),
