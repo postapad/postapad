@@ -76,6 +76,26 @@
       "displayTitle": "Work"
     },
     {
+      "file": "overview-only.md",
+      "purpose": "A frontmatter with only `overview: true` (no id, no closing newline): the key is still read, the note stays unadopted.",
+      "frontmatter": "valid",
+      "id": null,
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": false,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 15,
+        "close": 3,
+        "body": 0
+      },
+      "unknownKeys": [],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Untitled"
+    },
+    {
       "file": "korean.md",
       "purpose": "Korean title, topics and body (NFC), labels and a resolved label, task items.",
       "frontmatter": "valid",

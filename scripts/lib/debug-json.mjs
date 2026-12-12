@@ -74,6 +74,7 @@ export async function parseReport(text, labels = []) {
     "code",
     "pinned",
     "archived",
+    "overview",
     "source",
     "ai-chat",
     "postapad",

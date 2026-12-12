@@ -305,6 +305,7 @@ function keyLines(r, key) {
       ];
     case "pinned":
     case "archived":
+    case "overview":
       return [`${key}:${sp}${bool(r)}${eol}`];
     case "source":
       return [
@@ -359,6 +360,7 @@ const KNOWN_KEYS = [
   "code",
   "pinned",
   "archived",
+  "overview",
   "source",
   "ai-chat",
   "postapad",
@@ -935,6 +937,7 @@ function opValue(r, key) {
       return r.pick([true, false, "ts", "c++", "", null, "a b"]);
     case "pinned":
     case "archived":
+    case "overview":
       return r.pick([true, false, null, "yes", 1]);
     case "source":
       return r.pick(["x.txt", "한글: 1", "", null, "a\nb"]);

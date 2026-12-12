@@ -59,6 +59,7 @@ What a v1 reader must get from each fixture:
 | `local-labels-invalid.md` | `labels` with a non-string entry: an invalid value, so the note has no local labels. |
 | `overview.md` | `overview: true` (FORMAT.md 3.3, 5.2): the note is the overview page of its folder; an unknown key follows it. |
 | `overview-invalid.md` | `overview: "yes"`: not a boolean, so invalid; kept verbatim, behaves as absent. |
+| `overview-only.md` | Only `overview: true`, no closing newline: the key is read even without an id. |
 | `note-links.md` | Labels next to note links (FORMAT.md 6.2, 6.3): `[[name]]` is a note link, not a label, also inside strikethrough; a label inside other brackets or after an escaped `[` still counts. |
 | `title-link-text.md` | Derived title with a note link that has text (FORMAT.md 3.5, 6.3): the title shows the text, not `[[...]]`. |
 | `title-link-target.md` | Derived title with links without text: the title link's title, the id link's id in upper case; anchor dropped; text trimmed; inside a block quote. |
