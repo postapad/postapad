@@ -6,6 +6,7 @@
 // IME rule (as in Formatted mode): while a composition is active the decorations are only mapped through changes,
 // never rebuilt, and nothing moves the caret; compositionend makes the editor dispatch refreshEffect.
 import {
+  MapMode,
   Prec,
   RangeSetBuilder,
   type ChangeDesc,
@@ -93,6 +94,42 @@ class ImageWidget extends WidgetType {
   }
 }
 
+/** A line holding a lone `-` (after indentation and quote markers): a list being started, or a setext underline. */
+const LONE_DASH = /^[ \t]*(?:>[ \t]?)*[ \t]*-[ \t]*$/;
+
+/**
+ * Rich text (docs/FORMAT.md §2.4 E-6): the line start of a lone `-` the user is typing, while the caret stays on
+ * that line and the line is still a lone `-` (`-`, `- `). Under a paragraph line Markdown reads it as a setext
+ * underline; while it is set the full view draws that paragraph as a paragraph and the line as typed
+ * (computeFullPreview's typingDash), so starting a list does not hide the line, and Backspace removes one
+ * character. Leaving the line (or typing a character that makes it something else) ends it; the text is never
+ * changed, so a `-` left alone under a paragraph keeps its Markdown meaning. Derived from the transactions only.
+ */
+export const typingDashField = StateField.define<number | null>({
+  create: () => null,
+  update(v, tr) {
+    const sel = tr.state.selection;
+    if (sel.ranges.length > 1 || !sel.main.empty) return null;
+    const line = tr.state.doc.lineAt(sel.main.head);
+    if (!LONE_DASH.test(line.text)) return null;
+    if (v !== null) {
+      const at = tr.docChanged ? tr.changes.mapPos(v, -1, MapMode.TrackDel) : v;
+      if (at === line.from) return v === at ? v : at;
+    }
+    if (!tr.docChanged || !tr.isUserEvent("input.type")) return null;
+    // Typed on this line (the `-`, or a space after one).
+    let typedHere = false as boolean;
+    tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+      if (fromB >= line.from && toB <= line.to) typedHere = true;
+    });
+    return typedHere ? line.from : null;
+  },
+});
+
+/** The lone `-` being typed in `state` (Rich text), as its line start. */
+export const typingDash = (state: EditorState): number | null =>
+  state.field(typingDashField, false) ?? null;
+
 /** Decorations, caret-skipping ranges and table models of the full-mode view. */
 export interface FullValue {
   deco: DecorationSet;
@@ -131,6 +168,7 @@ function build(
   const specs = computeFullPreview(viewText(state), tree, labelDefsOf(state), getLinkResolver(), {
     ...(previewOptionsOf(state).math === true ? { math: true } : {}),
     revealed: state.field(mathRevealField, false) ?? null,
+    typingDash: typingDash(state),
   });
   const editable = !state.readOnly;
   const out: Range<Decoration>[] = [];
@@ -220,6 +258,7 @@ export function fullModeField(ctx: PreviewCtx): StateField<FullValue> {
       const reveal = tr.startState.field(mathRevealField, false) ?? null;
       const force =
         fence.rebuild ||
+        typingDash(tr.startState) !== typingDash(tr.state) ||
         tr.effects.some(
           (e) =>
             e.is(refreshEffect) ||
@@ -298,6 +337,7 @@ function enterTable(field: StateField<FullValue>, key: ArrowKey) {
 export function fullModeExtensions(field: StateField<FullValue>): Extension {
   const keys: ArrowKey[] = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"];
   return [
+    typingDashField,
     field,
     mathRevealField,
     EditorView.editorAttributes.of({ class: FULL_MODE_CLASS }),

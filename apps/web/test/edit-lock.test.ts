@@ -189,6 +189,18 @@ describe("edit lock handoff", () => {
     expect(a.state(ID)).toBe("held");
   });
 
+  it("lists the notes a window holds now, never those held elsewhere or let go", async () => {
+    const { a, b } = setup();
+    await a.claim(ID).ready;
+    await b.claim(ID).ready;
+    const other = b.claim(OTHER);
+    await other.ready;
+    expect(a.heldNotes()).toEqual([ID.toUpperCase()]);
+    expect(b.heldNotes()).toEqual([OTHER.toUpperCase()]);
+    other.release();
+    expect(b.heldNotes()).toEqual([]);
+  });
+
   it("the holder answers: the composition ends, then the editor is read-only, then it writes, then the requester takes it", async () => {
     const { a, b, sent } = setup();
     await a.claim(ID).ready;

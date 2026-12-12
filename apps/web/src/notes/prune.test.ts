@@ -99,6 +99,8 @@ describe("decidePrune", () => {
   });
 });
 
+const noRepo = async (): Promise<"none"> => "none";
+
 describe("pruning in the store", () => {
   let backend: MemoryBackend;
   beforeEach(async () => {
@@ -134,7 +136,7 @@ describe("pruning in the store", () => {
     return { id, rev: getEntry(id)?.rev ?? "" };
   }
   const prune = (n: { id: string; rev: string }) =>
-    pruneNote(n.id, n.rev, liveFacts(backend), () => false);
+    pruneNote(n.id, n.rev, liveFacts(backend, noRepo), () => false);
 
   it("deletes a new note nobody touched, for good", async () => {
     const n = await newNote();
@@ -205,20 +207,20 @@ describe("pruning in the store", () => {
 
   it("keeps a note the user came back to while it was being judged", async () => {
     const n = await newNote();
-    expect(await pruneNote(n.id, n.rev, liveFacts(backend), () => true)).toBe("keep");
+    expect(await pruneNote(n.id, n.rev, liveFacts(backend, noRepo), () => true)).toBe("keep");
     expect(await backend.read(n.id)).toBeTruthy();
     expect((await backend.read(n.id)).trashedAt).toBeNull();
     const w = await newNote();
     const cur = await backend.read(w.id);
     await saveText(w.id, cur.text + "  \n", cur.rev);
-    expect(await pruneNote(w.id, w.rev, liveFacts(backend), () => true)).toBe("keep");
+    expect(await pruneNote(w.id, w.rev, liveFacts(backend, noRepo), () => true)).toBe("keep");
     expect((await backend.read(w.id)).trashedAt).toBeNull();
   });
 
   it("puts a note back when the user returns between the trash step and the delete", async () => {
     const n = await newNote();
     let calls = 0;
-    const out = await pruneNote(n.id, n.rev, liveFacts(backend), () => ++calls > 1);
+    const out = await pruneNote(n.id, n.rev, liveFacts(backend, noRepo), () => ++calls > 1);
     expect(out).toBe("keep");
     expect(calls).toBeGreaterThan(1);
     const rec = await backend.read(n.id);
@@ -229,7 +231,7 @@ describe("pruning in the store", () => {
   it("keeps a note whose rev changed under the decision (another write wins)", async () => {
     const n = await newNote();
     const cur = await backend.read(n.id);
-    const facts = liveFacts(backend);
+    const facts = liveFacts(backend, noRepo);
     const inner = facts.history.bind(facts);
     // A write lands between the checks and the delete.
     facts.history = async (id) => {
@@ -244,7 +246,7 @@ describe("pruning in the store", () => {
 
   describe("sweep", () => {
     const blank = async (): Promise<string> => createNote("", { open: false });
-    const sweep = () => sweepEmptyNotes({ facts: liveFacts(backend) });
+    const sweep = () => sweepEmptyNotes({ facts: liveFacts(backend, noRepo) });
 
     it("moves blank notes to the trash, never deletes them, and keeps everything else", async () => {
       const empty = await blank();
@@ -284,5 +286,23 @@ describe("pruning in the store", () => {
       expect(await sweep()).toEqual([id]);
       expect(await sweep()).toEqual([]);
     });
+  });
+});
+
+describe("history facts with a git repository", () => {
+  const backend = { capabilities: { revisions: false } } as unknown as MemoryBackend;
+  it("counts a commit with content as history", async () => {
+    expect(await liveFacts(backend, async () => "content").history("x")).toBe("content");
+  });
+  it("counts blank commits as blank history and none as none", async () => {
+    expect(await liveFacts(backend, async () => "blank").history("x")).toBe("blank");
+    expect(await liveFacts(backend, async () => "none").history("x")).toBe("none");
+  });
+  it("keeps the note when the repository cannot be read", async () => {
+    const live = liveFacts(backend, async () => {
+      throw new Error("offline");
+    });
+    const f = facts({ history: (id) => live.history(id) });
+    expect(await decidePrune(f, ID, "r1")).toBe("keep");
   });
 });

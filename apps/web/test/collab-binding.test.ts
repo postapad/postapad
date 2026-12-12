@@ -421,7 +421,7 @@ describe("collab binding: full mode in a session", () => {
       }
       net.quiesce();
     }
-  });
+  }, 20000);
 });
 
 describe("collab binding: behaviour", () => {

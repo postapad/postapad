@@ -46,6 +46,12 @@ export type LocalMessage =
   | { t: "host"; from: string; epoch: number }
   /** The window that holds the note's edit lock, before it runs a hub: guests answer with "hello". */
   | { t: "holder"; from: string }
+  /**
+   * The window that holds the note's edit lock does not share it (an inline box edits it there, or it is shared live
+   * with other devices): sent as the answer to "hello" and when it starts holding. A guest that never joined stops
+   * waiting and shows the note as with the option off (read-only, Take over).
+   */
+  | { t: "solo"; from: string }
   /** The window stops showing the note (or goes away). */
   | { t: "bye"; from: string }
   /** A collab frame for one window. */
@@ -82,6 +88,7 @@ export function parseLocalMessage(raw: unknown): LocalMessage | null {
     case "bye":
     case "views":
     case "holder":
+    case "solo":
       return { t: o.t, from };
     case "host":
       return typeof o.epoch === "number" && Number.isSafeInteger(o.epoch)

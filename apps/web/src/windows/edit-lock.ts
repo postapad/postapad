@@ -241,6 +241,10 @@ export class EditLocks {
   }
   /** This window holds the note's lock. */
   holds = (noteId: string): boolean => this.state(noteId) === "held";
+  /** The notes whose lock this window holds now (upper-case ids). */
+  heldNotes(): string[] {
+    return [...this.entries.values()].filter((e) => e.state === "held").map((e) => e.id);
+  }
   /** This window holds the note and none of its editors has unsaved text, a write or a composition for it. */
   holdsUnchanged(noteId: string): boolean {
     const id = noteId.toUpperCase();

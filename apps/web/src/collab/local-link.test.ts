@@ -72,6 +72,10 @@ describe("local link messages", () => {
       from: "a",
       epoch: 2,
     });
+    expect(parseLocalMessage({ ns: "postapad", t: "solo", from: "a" })).toEqual({
+      t: "solo",
+      from: "a",
+    });
   });
 
   it("delivers messages for this window or for all, never its own", () => {

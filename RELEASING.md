@@ -79,6 +79,11 @@ the same rules as a vitest suite (`scripts/check-release-notes.test.ts`).
 5. The maintainer downloads the installers from the draft, checks them, and publishes the
    Release by hand. The in-app update check ignores drafts.
 
+The in-app update check falls back to the `releases.atom` feed when the GitHub API rate-limits,
+and that fallback only accepts entries whose Release title is exactly `Postapad <version>`, so
+never rename a desktop Release. A mac-x64 unit test once timed out on the Intel runner: rerun
+only the failed job (`gh run rerun <id> --failed`) before suspecting the code.
+
 None of the installers is code-signed. The macOS app is signed ad hoc (`identity: "-"`),
 which Apple silicon needs to run it at all; Gatekeeper still asks on first open.
 

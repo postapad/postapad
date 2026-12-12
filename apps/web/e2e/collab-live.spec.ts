@@ -27,6 +27,8 @@ interface LiveHook {
   guestLive(): boolean;
   holdGuestOutgoing(on: boolean): void;
   hostMode(noteId: string): string | null;
+  holdHostStart(on: boolean): void;
+  hostStartHeld(): boolean;
 }
 
 type Hooks = { __postapadTest: NotesHook; __postapadLiveTest: LiveHook };
@@ -217,6 +219,67 @@ test.describe("live note between paired devices", () => {
       .toBe(before + 1);
     await b.page.getByTestId("live-leave").click();
     await expect(b.page.getByTestId("live-guest")).toHaveCount(0);
+    expect(b.problems).toEqual([]);
+    await b.ctx.close();
+  });
+
+  test("what the owner types while sharing starts is kept, next to an outside change", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(150_000);
+    const relay = new FakeRelay();
+    await device(page, relay, false);
+    const b = await guestDevice(browser, relay);
+    await pair(page, b.page);
+
+    const id = await newNote(page, "# Typing\nfirst line\n");
+    const notesBefore = await page.evaluate(() =>
+      (globalThis as unknown as Hooks).__postapadTest.ids(),
+    );
+    // The hub start is held after the editor stopped saving the note, as on a slow device.
+    await page.evaluate(() =>
+      (globalThis as unknown as Hooks).__postapadLiveTest.holdHostStart(true),
+    );
+    await page.getByRole("menuitem", { name: "Notes" }).click();
+    await page.getByRole("menuitem", { name: /Share live/ }).click();
+    await page.getByTestId("share-mode-co-edit").check();
+    await page.getByTestId("share-who-link").check();
+    await page.getByTestId("share-start").click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => (globalThis as unknown as Hooks).__postapadLiveTest.hostStartHeld()),
+      )
+      .toBe(true);
+    // The owner keeps typing, and another writer changes the title line on disk meanwhile.
+    await typeAtEnd(page, hostEditor(page), "typed while starting");
+    await page.evaluate(
+      (i) =>
+        (globalThis as unknown as Hooks).__postapadTest.setBody(
+          i,
+          "# Typing outside\nfirst line\n",
+        ),
+      id,
+    );
+    await page.evaluate(() =>
+      (globalThis as unknown as Hooks).__postapadLiveTest.holdHostStart(false),
+    );
+    await expect(page.getByTestId("live-host-strip")).toBeVisible();
+
+    const want = "# Typing outside\nfirst line\ntyped while starting";
+    await expect.poll(() => hostText(page, id)).toContain(want);
+    await expect(hostEditor(page)).toContainText("typed while starting");
+    await expect(hostEditor(page)).toContainText("Typing outside");
+    await expect
+      .poll(() => page.evaluate((i) => (globalThis as unknown as Hooks).__postapadTest.text(i), id))
+      .toContain(want);
+    // Nothing overlapped: no Conflict copy.
+    expect(
+      await page.evaluate(() => (globalThis as unknown as Hooks).__postapadTest.ids()),
+    ).toEqual(notesBefore);
+
+    await join(b.page);
+    await expect(guestEditor(b.page)).toContainText("typed while starting");
     expect(b.problems).toEqual([]);
     await b.ctx.close();
   });

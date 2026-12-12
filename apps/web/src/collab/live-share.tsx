@@ -32,7 +32,7 @@ import {
 import { createCopy } from "../notes/recovery";
 import { activeProfileId } from "../profiles/active";
 import { showToast } from "../shell/toast";
-import { getBindingStatus, setLiveNote, subscribeBinding } from "../editor/binding";
+import { getBindingStatus, setLiveNote, shownBase, subscribeBinding } from "../editor/binding";
 import { getActiveEditor } from "../editor/commands";
 import { saveNow } from "../editor/save-now";
 import type { EditorAdapter } from "../editor/adapter";
@@ -58,6 +58,7 @@ import {
   GuestReplica,
   HOST_HUB_LIMITS,
   HostSession,
+  carryTyped,
   connectLocal,
   encodePolicy,
   sessionLink,
@@ -369,6 +370,9 @@ const sharedWindowsReason = (): string =>
     "This note is open in other windows of this device. Close them to share it live.",
   );
 
+/** Browser tests only: hosting waits here after the editor stopped saving, until the test lets it go on. */
+let startGate: { held(): Promise<void>; waiting: boolean; release(): void } | null = null;
+
 async function startHosting(noteId: string, choice: ShareLiveChoice): Promise<void> {
   if (hosted.has(noteId)) return;
   // One hub per note: a note shared between the windows of this device already has one (collab/local-share.ts).
@@ -393,6 +397,7 @@ async function startHosting(noteId: string, choice: ShareLiveChoice): Promise<vo
   let started = false;
   try {
     await saveNow();
+    if (import.meta.env.VITE_E2E && startGate) await startGate.held(); // browser tests: a slow hub start
     const rec = await readNote(noteId);
     if (!rec) throw new Error("note not found");
     const hubId = activeProfileId();
@@ -505,8 +510,10 @@ async function startHosting(noteId: string, choice: ShareLiveChoice): Promise<vo
         checking = false;
       }
     };
+    // The editor's base is what its binding last loaded or saved, not the file just read: an outside change it has not
+    // reloaded yet is in the hub's text and must not count as typed here.
     h.offs.push(
-      followEditor(h),
+      followEditor(h, shownBase(rec.id)),
       client.subscribe(changed),
       subscribeNotes(() => void external()),
     );
@@ -516,10 +523,29 @@ async function startHosting(noteId: string, choice: ShareLiveChoice): Promise<vo
   }
 }
 
-/** Binds the main editor to the host's replica while it shows the shared note; the policy banners follow it. */
-function followEditor(h: Hosted): () => void {
+/**
+ * Binds the main editor to the host's replica while it shows the shared note; the policy banners follow it.
+ *
+ * `base`: the stored text the editor's text of the note is based on (the binding's shownBase when hosting starts).
+ * The editor stopped saving the note before the hub was ready, and binding shows the replica's text in it: what was
+ * typed in between first goes into the replica as an edit of this device (carryTyped), so no keystroke typed while
+ * sharing starts is dropped. Only for the editor that showed the note from the start and kept showing it; an overlap
+ * with what the hub has (an outside change) is kept as a `Conflict:` copy, never written over it.
+ */
+function followEditor(h: Hosted, base: string | null): () => void {
   let bound: EditorAdapter | null = null;
   let seq = 0;
+  const first = shownNote() === h.noteId ? getActiveEditor() : null;
+  let carry: { ed: EditorAdapter; base: string } | null =
+    first && base !== null ? { ed: first, base } : null;
+  /** Puts what `ed` typed since `carry.base` into `doc` before the editor is bound to it (once). */
+  const carryTypedIn = (ed: EditorAdapter, doc: Y.Doc): void => {
+    const c = carry;
+    carry = null;
+    if (c?.ed !== ed) return;
+    const overlap = carryTyped(doc, c.base, ed.getValue());
+    if (overlap !== null) void keepAsConflict(overlap);
+  };
   const sync = (): void => {
     const ed = getActiveEditor();
     const want = shownNote() === h.noteId ? ed : null;
@@ -528,10 +554,18 @@ function followEditor(h: Hosted): () => void {
     h.replica.setView(null);
     h.editor.unbind();
     bound = want;
+    // Another editor, or the note left and shown again: its text is the binding's, not typed meanwhile.
+    if (!want || want !== carry?.ed) carry = null;
     setActivePolicy(want ? h.client : null);
     if (!want) return;
     void h.editor.view(want).then((v) => {
-      if (mine === seq) h.replica.setView(v);
+      if (mine !== seq) return;
+      h.replica.setView({
+        bind: (doc) => {
+          carryTypedIn(want, doc);
+          return v.bind(doc);
+        },
+      });
     });
   };
   editLocks().setRemote((id) =>
@@ -959,6 +993,25 @@ function GuestWindow({ j }: { j: Joined }) {
 
 if (import.meta.env.VITE_E2E) {
   (globalThis as { __postapadLiveTest?: unknown }).__postapadLiveTest = {
+    holdHostStart: (on: boolean): void => {
+      if (on) {
+        let open = (): void => undefined;
+        const gate = new Promise<void>((r) => (open = r));
+        const g = {
+          waiting: false,
+          held: () => {
+            g.waiting = true;
+            return gate;
+          },
+          release: open,
+        };
+        startGate = g;
+      } else {
+        startGate?.release();
+        startGate = null;
+      }
+    },
+    hostStartHeld: (): boolean => startGate?.waiting === true,
     hostText: (noteId: string): string | null => hosted.get(noteId)?.host.hub.text() ?? null,
     guestText: (): string | null => joined?.replica.text() ?? null,
     guestLive: (): boolean => joined?.replica.isLive() === true,

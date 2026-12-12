@@ -7,7 +7,7 @@ import { findNoteLinks } from "@postapad/core";
 import type { Span, TextChange } from "../full/edit-rules";
 import { isTableRow, textOffset } from "./link-chips";
 
-interface Drawn {
+export interface Drawn {
   from: number;
   to: number;
   textFrom: number;
@@ -15,7 +15,12 @@ interface Drawn {
 }
 
 /** The links of `text` between `from` and `to` (whole lines) whose opening and closing parts are hidden. */
-function drawnLinks(text: string, from: number, to: number, hidden: (r: Span) => boolean): Drawn[] {
+export function drawnLinks(
+  text: string,
+  from: number,
+  to: number,
+  hidden: (r: Span) => boolean,
+): Drawn[] {
   const ls = text.lastIndexOf("\n", from - 1) + 1;
   const le = text.indexOf("\n", to);
   const chunk = text.slice(ls, le < 0 ? text.length : le);

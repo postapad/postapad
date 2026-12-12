@@ -3,7 +3,7 @@
 // only mapped while a fence is pending. Korean text and CRLF notes included.
 import { describe, expect, it } from "vitest";
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
-import { history, isolateHistory, undo } from "@codemirror/commands";
+import { history, isolateHistory, redo, undo } from "@codemirror/commands";
 import type { DecorationSet } from "@codemirror/view";
 import type { Tree } from "@lezer/common";
 import { docText, documentFor, editToChanges, viewText } from "../src/editor/doc-text";
@@ -92,6 +92,11 @@ const undoOnce = (s: EditorState) => {
   undo({ state: s, dispatch: (tr) => (out = tr.state) });
   return out;
 };
+const redoOnce = (s: EditorState) => {
+  let out = s;
+  redo({ state: s, dispatch: (tr) => (out = tr.state) });
+  return out;
+};
 
 function nodes(text: string): string[] {
   const out: string[] = [];
@@ -111,23 +116,28 @@ describe("typing a code fence in rich text mode", () => {
     st = type(st, "코드 code");
     st = enter(st); // inside the block: a plain line break
     st = type(st, "```"); // E-7: joins the closing fence Enter inserted
-    expect(docText(st)).toBe("```\n코드 code\n```");
-    expect(st.selection.main.head).toBe(docText(st).length); // after the closing fence
+    expect(docText(st)).toBe("```\n코드 code\n```\n");
+    expect(st.selection.main.head).toBe(docText(st).length); // on a new line after the closing fence
+    expect(docText(type(st, "뒤"))).toBe("```\n코드 code\n```\n뒤"); // typed outside the block
     const n = nodes(docText(st));
     expect(n).toContain("FencedCode");
     expect(n).not.toContain("InlineCode");
     expect(n).not.toContain("Escape");
     // One undo step brings back the typed run on its own line.
     expect(docText(undoOnce(st))).toBe("```\n코드 code\n``\n```");
+    expect(docText(redoOnce(undoOnce(st)))).toBe("```\n코드 code\n```\n"); // and redo brings the new line back
+    const mid = type(enter(type(enter(type(full("앞\n\n뒤", 2), "```")), "x")), "```");
+    expect(docText(mid)).toBe("앞\n```\nx\n```\n\n뒤");
+    expect(docText(redoOnce(undoOnce(mid)))).toBe("앞\n```\nx\n```\n\n뒤");
   });
   it("keeps the info string, and works with tildes, quotes and CRLF", () => {
     const flow = (st: EditorState, open: string, close: string) =>
       docText(type(enter(type(enter(type(st, open)), "x = 1")), close));
-    expect(flow(full(""), "```js", "```")).toBe("```js\nx = 1\n```");
-    expect(flow(full(""), "```파이썬", "```")).toBe("```파이썬\nx = 1\n```");
-    expect(flow(full(""), "~~~", "~~~")).toBe("~~~\nx = 1\n~~~");
-    expect(flow(full("앞\r\n"), "```", "```")).toBe("앞\r\n```\r\nx = 1\r\n```");
-    expect(flow(full("> 인용\n> "), "```", "> ```")).toBe("> 인용\n> ```\n> x = 1\n> ```");
+    expect(flow(full(""), "```js", "```")).toBe("```js\nx = 1\n```\n");
+    expect(flow(full(""), "```파이썬", "```")).toBe("```파이썬\nx = 1\n```\n");
+    expect(flow(full(""), "~~~", "~~~")).toBe("~~~\nx = 1\n~~~\n");
+    expect(flow(full("앞\r\n"), "```", "```")).toBe("앞\r\n```\r\nx = 1\r\n```\r\n");
+    expect(flow(full("> 인용\n> "), "```", "> ```")).toBe("> 인용\n> ```\n> x = 1\n> ```\n> ");
   });
   it("Enter writes the same bytes in Markdown mode (E-5)", () => {
     for (const before of ["", "앞\r\n", "> "]) {
@@ -220,12 +230,37 @@ describe("E-7 typed closing fence (pure)", () => {
   it("joins only the closing fence Enter inserted", () => {
     const text = "```\ncode\n``\n```";
     const r = typedClosingFence(text, 11, 11, "`", [12]);
-    expect(r?.changes).toEqual([{ from: 8, to: 11, insert: "" }]);
-    expect(r?.cursor).toBe(12);
+    expect(r?.changes).toEqual([
+      { from: 8, to: 11, insert: "" },
+      { from: 15, to: 15, insert: "\n" },
+    ]);
+    expect(r?.cursor).toBe(13); // start of the new line after the closing fence
     expect(typedClosingFence(text, 11, 11, "`", [])).toBeNull(); // not tracked
     expect(typedClosingFence(text, 11, 11, "~", [12])).toBeNull();
     expect(typedClosingFence("```\ncode\n`\n```", 10, 10, "`", [11])).toBeNull(); // run too short
     expect(typedClosingFence("```\nx``\n```", 7, 7, "`", [8])).toBeNull(); // not a fence line
+  });
+  it("puts the caret on the line after the closing fence: an empty one, or a new one", () => {
+    // `|` marks the caret, right before the backtick that completes the run; the next line is the closer.
+    const at = (marked: string) => {
+      const from = marked.indexOf("|");
+      const text = marked.slice(0, from) + marked.slice(from + 1);
+      const r = typedClosingFence(text, from, from, "`", [text.indexOf("\n", from) + 1]);
+      if (!r) return null;
+      let out = text;
+      for (const c of [...r.changes].reverse())
+        out = out.slice(0, c.from) + c.insert + out.slice(c.to);
+      return out.slice(0, r.cursor) + "|" + out.slice(r.cursor);
+    };
+    // An empty next line takes the caret; nothing is inserted.
+    expect(at("```\nx\n``|\n```\n\n뒤")).toBe("```\nx\n```\n|\n뒤");
+    expect(at("```\nx\n``|\n```\n  \n뒤")).toBe("```\nx\n```\n  |\n뒤");
+    // A next line with text: a new line before it.
+    expect(at("```\nx\n``|\n```\n**뒤**")).toBe("```\nx\n```\n|\n**뒤**");
+    // Quote markers and list indentation carry over, so the new line stays in the quote or item.
+    expect(at("> ```\n> x\n> ``|\n> ```")).toBe("> ```\n> x\n> ```\n> |");
+    expect(at("> ```\n> x\n> ``|\n> ```\n>\n> 뒤")).toBe("> ```\n> x\n> ```\n>|\n> 뒤");
+    expect(at("- a\n  ```\n  x\n  ``|\n  ```\n- b")).toBe("- a\n  ```\n  x\n  ```\n  |\n- b");
   });
   it("the pure E-6 rule keeps the third backtick pending", () => {
     const r = typedInsert("``", 2, 2, "`");

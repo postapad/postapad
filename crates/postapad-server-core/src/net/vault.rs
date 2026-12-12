@@ -229,33 +229,86 @@ struct Live {
     state_dirty: bool,
     /// The lineage of the persisted state file, if any.
     saved_lineage: Option<String>,
-    /// The disk text and unwritten flag stored with the state file last time.
-    saved_meta: Option<(String, bool)>,
+    /// The meta stored with the state file last time.
+    saved_meta: Option<SavedMeta>,
 }
 
-const SAVED_MAGIC: &[u8; 4] = b"PXH1";
+const SAVED_MAGIC: &[u8; 4] = b"PXH2";
+/// The first version of the format: no `writing` text.
+const SAVED_MAGIC_V1: &[u8; 4] = b"PXH1";
+const FLAG_DIRTY: u8 = 1;
+const FLAG_WRITING: u8 = 2;
 
-/// A state file: magic, the unwritten flag, the disk text the hub knew (length-prefixed) and the
-/// encoded CRDT state (docs/SYNC.md 9).
-fn encode_saved(state: &[u8], disk: &str, dirty: bool) -> Vec<u8> {
-    let len = u32::try_from(disk.len()).unwrap_or(u32::MAX);
-    let mut out = Vec::with_capacity(state.len() + disk.len() + 9);
-    out.extend_from_slice(SAVED_MAGIC);
-    out.push(u8::from(dirty));
+/// What is stored with a hub's CRDT state besides the state itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SavedMeta {
+    /// The text the hub knew to be on disk.
+    disk: String,
+    /// The hub holds a change the file lacks.
+    dirty: bool,
+    /// The text of the file write that was about to start (or in flight) when this was stored.
+    writing: Option<String>,
+}
+
+fn put_text(out: &mut Vec<u8>, text: &str) {
+    let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
     out.extend_from_slice(&len.to_le_bytes());
-    out.extend_from_slice(disk.as_bytes());
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn take_text(rest: &[u8]) -> Option<(String, &[u8])> {
+    let (len, rest) = rest.split_at_checked(4)?;
+    let len = usize::try_from(u32::from_le_bytes(len.try_into().ok()?)).ok()?;
+    let (text, rest) = rest.split_at_checked(len)?;
+    Some((String::from_utf8(text.to_vec()).ok()?, rest))
+}
+
+/// A state file: magic, flags (unwritten, writing present), the disk text the hub knew, the
+/// text of the write about to start if any (both length-prefixed) and the encoded CRDT state
+/// (docs/SYNC.md 9).
+fn encode_saved(state: &[u8], meta: &SavedMeta) -> Vec<u8> {
+    let extra = meta.writing.as_ref().map_or(0, String::len);
+    let mut out = Vec::with_capacity(state.len() + meta.disk.len() + extra + 13);
+    out.extend_from_slice(SAVED_MAGIC);
+    out.push(
+        (if meta.dirty { FLAG_DIRTY } else { 0 })
+            | (if meta.writing.is_some() {
+                FLAG_WRITING
+            } else {
+                0
+            }),
+    );
+    put_text(&mut out, &meta.disk);
+    if let Some(w) = &meta.writing {
+        put_text(&mut out, w);
+    }
     out.extend_from_slice(state);
     out
 }
 
-/// Splits a state file into (state, disk text, unwritten flag); `None` when it is damaged.
-fn decode_saved(bytes: &[u8]) -> Option<(&[u8], String, bool)> {
-    let rest = bytes.strip_prefix(SAVED_MAGIC.as_slice())?;
+/// Splits a state file into (state, meta); `None` when it is damaged. A file of the first
+/// version has no `writing` text (the old behaviour).
+fn decode_saved(bytes: &[u8]) -> Option<(&[u8], SavedMeta)> {
+    let (v1, rest) = match bytes.strip_prefix(SAVED_MAGIC.as_slice()) {
+        Some(r) => (false, r),
+        None => (true, bytes.strip_prefix(SAVED_MAGIC_V1.as_slice())?),
+    };
     let (&flag, rest) = rest.split_first()?;
-    let (len, rest) = rest.split_at_checked(4)?;
-    let len = usize::try_from(u32::from_le_bytes(len.try_into().ok()?)).ok()?;
-    let (disk, state) = rest.split_at_checked(len)?;
-    Some((state, String::from_utf8(disk.to_vec()).ok()?, flag != 0))
+    let (disk, rest) = take_text(rest)?;
+    let (writing, state) = if !v1 && flag & FLAG_WRITING != 0 {
+        let (w, rest) = take_text(rest)?;
+        (Some(w), rest)
+    } else {
+        (None, rest)
+    };
+    Some((
+        state,
+        SavedMeta {
+            disk,
+            dirty: flag & FLAG_DIRTY != 0,
+            writing,
+        },
+    ))
 }
 
 struct Actor {
@@ -665,12 +718,18 @@ impl Actor {
         let mut saved_meta = None;
         let mut hub = None;
         if let Some((lineage, bytes)) = self.saved_state(note)
-            && let Some((state, disk, dirty)) = decode_saved(&bytes)
+            && let Some((state, meta)) = decode_saved(&bytes)
             && let Ok(mut h) = NoteHub::from_state(state, &text, &opts)
             && h.note_id() == note
         {
             saved_lineage = Some(lineage);
-            saved_meta = Some((disk.clone(), dirty));
+            // A file equal to the write that was about to start is the hub's own write that landed
+            // before its state was stored: that text is the disk text, not an outside change.
+            let disk = match &meta.writing {
+                Some(w) if *w == text => w.clone(),
+                _ => meta.disk.clone(),
+            };
+            saved_meta = Some(meta);
             // A state ahead of the file holds changes that never reached it: settle them first.
             match h.resume(&disk, &text) {
                 ResumeOutcome::Pending => hub = Some(h),
@@ -929,6 +988,9 @@ impl Actor {
                 text: w.text.clone(),
                 expected_rev: l.rev.clone(),
             });
+            // The text about to be written is stored first, so a stop between the write and the
+            // next persist is not mistaken for an outside change on reopen.
+            self.persist(note);
             let (res, events) = self.engine.call_direct(0, params);
             self.broadcast_events(&events);
             match res {
@@ -1034,7 +1096,11 @@ impl Actor {
         let Some(l) = self.live.get_mut(note) else {
             return;
         };
-        let meta = (l.hub.disk_text().to_string(), l.hub.unwritten());
+        let meta = SavedMeta {
+            disk: l.hub.disk_text().to_string(),
+            dirty: l.hub.unwritten(),
+            writing: l.hub.writing_text().map(str::to_string),
+        };
         if !l.state_dirty && l.saved_meta.as_ref() == Some(&meta) {
             return;
         }
@@ -1045,7 +1111,7 @@ impl Actor {
         if fs::create_dir_all(&self.ydocs).is_err()
             || data::atomic_write(
                 &self.ydocs.join(&name),
-                &encode_saved(&l.hub.encode_state(), &meta.0, meta.1),
+                &encode_saved(&l.hub.encode_state(), &meta),
             )
             .is_err()
         {
@@ -1187,19 +1253,53 @@ impl Actor {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_saved, encode_saved, iso_utc};
+    use super::{
+        Actor, BTreeMap, CreateParams, Instant, Params, SAVED_MAGIC_V1, SavedMeta, UlidGenerator,
+        VaultEngine, WriteParams, decode_saved, encode_saved, fill_random, iso_utc, ydoc_file_name,
+    };
+    use crate::data::DataDir;
+    use crate::net::Server;
+    use crate::policy::PolicyStore;
+    use postapad_sync::yrs::Text as _;
+
+    fn meta(disk: &str, dirty: bool, writing: Option<&str>) -> SavedMeta {
+        SavedMeta {
+            disk: disk.to_string(),
+            dirty,
+            writing: writing.map(str::to_string),
+        }
+    }
 
     #[test]
     fn a_state_file_keeps_the_disk_text_and_the_unwritten_flag() {
-        let bytes = encode_saved(&[1, 2, 3], "안녕\r\n🙂", true);
-        assert_eq!(
-            decode_saved(&bytes),
-            Some((&[1u8, 2, 3][..], "안녕\r\n🙂".to_string(), true))
-        );
-        let clean = encode_saved(&[], "", false);
-        assert_eq!(decode_saved(&clean), Some((&[][..], String::new(), false)));
+        let m = meta("안녕\r\n🙂", true, None);
+        let bytes = encode_saved(&[1, 2, 3], &m);
+        assert_eq!(decode_saved(&bytes), Some((&[1u8, 2, 3][..], m)));
+        let clean = encode_saved(&[], &meta("", false, None));
+        assert_eq!(decode_saved(&clean), Some((&[][..], meta("", false, None))));
         assert_eq!(decode_saved(&bytes[..6]), None);
         assert_eq!(decode_saved(b"nope"), None);
+    }
+
+    #[test]
+    fn a_state_file_keeps_the_text_of_the_write_about_to_start() {
+        let m = meta("old", true, Some("새 글\r\n"));
+        let bytes = encode_saved(&[9, 8], &m);
+        assert_eq!(decode_saved(&bytes), Some((&[9u8, 8][..], m)));
+        assert_eq!(decode_saved(&bytes[..8]), None);
+    }
+
+    #[test]
+    fn a_first_version_state_file_has_no_writing_text() {
+        let mut old = SAVED_MAGIC_V1.to_vec();
+        old.push(1);
+        old.extend_from_slice(&3u32.to_le_bytes());
+        old.extend_from_slice(b"abc");
+        old.extend_from_slice(&[7, 7]);
+        assert_eq!(
+            decode_saved(&old),
+            Some((&[7u8, 7][..], meta("abc", true, None)))
+        );
     }
 
     #[test]
@@ -1207,5 +1307,115 @@ mod tests {
         assert_eq!(iso_utc(0), "1970-01-01T00:00:00Z");
         assert_eq!(iso_utc(951_782_400_000), "2000-02-29T00:00:00Z");
         assert_eq!(iso_utc(1_733_616_000_123), "2024-12-08T00:00:00Z");
+    }
+
+    const NOTE: &str = "01JF0000000000000000000001";
+    const FILE: &str = "---\nid: 01JF0000000000000000000001\ntitle: T\n---\nline1\nline2\n";
+
+    fn actor(server: &Server) -> Actor {
+        let shared = server.shared.clone();
+        let policy_store = PolicyStore::new(shared.data.policy_path("main").unwrap());
+        let policy = policy_store.load().unwrap();
+        Actor {
+            engine: Box::new(VaultEngine::new(shared.data.open_vault("main").unwrap())),
+            vault_id: "main".into(),
+            policy_store,
+            policy,
+            ydocs: shared.data.state_dir("main").unwrap().join("ydocs"),
+            shared,
+            peers: BTreeMap::new(),
+            next_conn: 0,
+            live: BTreeMap::new(),
+            ulids: UlidGenerator::new(fill_random),
+            window_start: Instant::now(),
+            stopping: None,
+        }
+    }
+
+    fn note_files(data: &DataDir) -> usize {
+        fn walk(dir: &std::path::Path) -> usize {
+            std::fs::read_dir(dir).map_or(0, |d| {
+                d.flatten()
+                    .map(|e| {
+                        let p = e.path();
+                        if p.is_dir() {
+                            walk(&p)
+                        } else {
+                            usize::from(p.extension().is_some_and(|x| x == "md"))
+                        }
+                    })
+                    .sum()
+            })
+        }
+        walk(&data.vault_dir("main").unwrap())
+    }
+
+    /// The server stopped after the hub wrote a note file and before it stored the state that
+    /// records the write. The state is also ahead of that write by one more edit.
+    fn crash_after_write(with_writing: bool) -> (String, bool, usize) {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = DataDir::init(&tmp.path().canonicalize().unwrap()).unwrap();
+        drop(data.create_vault("main").unwrap());
+        let server =
+            Server::with_config(data.clone(), crate::config::ServerConfig::default()).unwrap();
+        let mut a = actor(&server);
+        let (created, _) = a.engine.call_direct(
+            0,
+            Params::Create(CreateParams {
+                text: FILE.into(),
+                group: None,
+            }),
+        );
+        created.unwrap();
+        assert!(a.open_hub(NOTE));
+        let l = a.live.get_mut(NOTE).unwrap();
+        let disk = l.hub.disk_text().to_string();
+        l.hub.local_edit(|d, t| d.body_ref().insert(t, 0, "A"));
+        let w = l.hub.take_write().unwrap();
+        l.hub.local_edit(|d, t| d.body_ref().insert(t, 0, "B"));
+        let saved = SavedMeta {
+            disk,
+            dirty: true,
+            writing: with_writing.then(|| w.text.clone()),
+        };
+        let name = ydoc_file_name(NOTE, &l.hub.lineage().lineage).unwrap();
+        let bytes = encode_saved(&l.hub.encode_state(), &saved);
+        let rev = a.read_note(NOTE).unwrap().1;
+        let (res, _) = a.engine.call_direct(
+            0,
+            Params::Write(WriteParams {
+                id: NOTE.into(),
+                text: w.text,
+                expected_rev: rev,
+            }),
+        );
+        res.unwrap();
+        std::fs::create_dir_all(&a.ydocs).unwrap();
+        std::fs::write(a.ydocs.join(name), bytes).unwrap();
+        drop(a);
+
+        let mut b = actor(&server);
+        assert!(b.open_hub(NOTE));
+        let l = b.live.get(NOTE).unwrap();
+        (
+            l.hub.text().to_string(),
+            l.hub.unwritten(),
+            note_files(&data),
+        )
+    }
+
+    #[test]
+    fn a_write_that_landed_before_its_state_was_stored_is_not_an_outside_change() {
+        let (text, unwritten, files) = crash_after_write(true);
+        assert!(text.contains("BAline1"), "{text}");
+        assert!(unwritten, "the later edit is still to be written");
+        assert_eq!(files, 1, "no Conflict copy");
+    }
+
+    #[test]
+    fn without_the_writing_text_the_same_stop_is_settled_as_before() {
+        // An old state file: the overlap with the file is kept as a copy (nothing is lost).
+        let (_, _, files) = crash_after_write(false);
+        assert_eq!(files, 2);
     }
 }

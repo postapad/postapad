@@ -9,6 +9,7 @@ import {
   StateField,
   type Extension,
   type Range,
+  type Transaction,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -260,7 +261,19 @@ export const focusField = StateField.define<boolean>({
 /** DOM-side state the editor state cannot see. One object per editor instance. */
 export interface PreviewCtx {
   composing: boolean;
+  /** A mouse selection is in progress (the button is down, see pointerSelectGate). */
+  selecting?: boolean;
 }
+
+/**
+ * Whether `tr` only moves the selection while the mouse button is down (the pointer's selection; the browser's own
+ * selection change, read back later, may come without the pointer's user event). Revealing markers then would
+ * move the text under the pointer: the next mouse move maps into the new layout and the selection jumps (a link chip
+ * showing its `[[...]]` source pushes the rest of its line along, and can wrap it). The decorations stay as they
+ * were drawn when the button went down; the release rebuilds them (pointerSelectGate).
+ */
+export const frozenBySelecting = (ctx: PreviewCtx, tr: Transaction): boolean =>
+  ctx.selecting === true && !tr.docChanged && !tr.reconfigured && tr.effects.length === 0;
 
 /**
  * The live-preview field. A StateField (not a ViewPlugin) so it may later carry block widgets.
@@ -276,6 +289,7 @@ export function previewField(ctx: PreviewCtx): StateField<DecorationSet> {
     create: (state) => buildDecorations(state, sels(state)),
     update(deco, tr) {
       if (ctx.composing || tr.isUserEvent("input.type.compose")) return deco.map(tr.changes);
+      if (frozenBySelecting(ctx, tr)) return deco;
       // An opening code fence being typed: map only, so the rest of the note does not flash as code.
       const fence = fenceFreeze(tr);
       if (fence.map) return deco.map(tr.changes);
@@ -386,6 +400,51 @@ export function pointerFocusGate(): { held: () => boolean; extension: Extension 
     },
   });
   return { held: () => held, extension };
+}
+
+/**
+ * A mouse selection in a focused editor (a drag, a Shift+click). While the button is down the decorations keep the
+ * layout the press was made on (frozenBySelecting); the release, after CodeMirror's own mouseup handler, draws the
+ * final selection. Keyboard selection and caret moves reveal as before.
+ */
+export function pointerSelectGate(ctx: PreviewCtx): Extension {
+  return EditorView.domEventHandlers({ mousedown: pointerSelectMouseDown(ctx) });
+}
+
+/** The mousedown handler of pointerSelectGate (exported for tests). */
+export function pointerSelectMouseDown(
+  ctx: PreviewCtx,
+): (e: MouseEvent, view: EditorView) => boolean {
+  let disarm: (() => void) | null = null;
+  return (e, view) => {
+    if (e.button !== 0) return false;
+    // A press while still "selecting" means the earlier release was missed: finish it, then arm afresh.
+    disarm?.();
+    ctx.selecting = true;
+    const start = view.state;
+    const win = view.dom.ownerDocument.defaultView ?? window;
+    const release = () => {
+      win.removeEventListener("mouseup", release);
+      win.removeEventListener("pointerup", release);
+      win.removeEventListener("pointercancel", release);
+      win.removeEventListener("dragend", release, true);
+      win.removeEventListener("blur", release);
+      if (disarm === release) disarm = null;
+      ctx.selecting = false;
+      // Nothing was held back when the selection is still the one the decorations were drawn for. A composition
+      // started meanwhile rebuilds on its own end.
+      const same = view.state.doc === start.doc && view.state.selection.eq(start.selection);
+      if (!same && !ctx.composing && !view.composing && view.dom.isConnected)
+        view.dispatch({ effects: refreshEffect.of(null) });
+    };
+    disarm = release;
+    win.addEventListener("mouseup", release); // bubble phase on window: after CodeMirror's document listener
+    win.addEventListener("pointerup", release);
+    win.addEventListener("pointercancel", release);
+    win.addEventListener("dragend", release, true); // a drag ends without a mouseup
+    win.addEventListener("blur", release);
+    return false;
+  };
 }
 
 // ---- base -----------------------------------------------------------------------------------------------------

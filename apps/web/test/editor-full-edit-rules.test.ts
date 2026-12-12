@@ -12,7 +12,8 @@ import type { Command } from "@codemirror/view";
 import { deleteCharBackward, deleteCharForward, history, undo } from "@codemirror/commands";
 import { docText, documentFor, editToChanges, viewText } from "../src/editor/doc-text";
 import { labelsExtension, markdownLanguage, type PreviewCtx } from "../src/editor/cm-extensions";
-import { fullModeExtensions, fullModeField } from "../src/editor/full/full-extension";
+import { fullModeExtensions, fullModeField, typingDash } from "../src/editor/full/full-extension";
+import { computeFullPreview } from "../src/editor/full/full-model";
 import {
   adjustDeletion,
   backspaceBlockPrefix,
@@ -437,5 +438,72 @@ describe("E-6 typed punctuation that would become syntax is escaped", () => {
   });
   it("a selection typed over keeps the rule", () => {
     expect(docText(type(select(full("a b c"), 2, 3), "*"))).toBe("a * c");
+  });
+});
+
+describe("E-6 a lone `-` typed under a paragraph (a list being started)", () => {
+  /** Line classes and hidden text of the full view of `st`, as its field draws them. */
+  const view = (st: EditorState) => {
+    const specs = computeFullPreview(viewText(st), undefined, [], undefined, {
+      typingDash: typingDash(st),
+    });
+    return {
+      heading: specs.some((x) => x.type === "line" && /^cm-md-(?:h2|setext)$/.test(x.cls)),
+      hidden: hiddenRanges(st, FIELD).map((r) => viewText(st).slice(r.from, r.to)),
+    };
+  };
+  for (const [name, before] of [
+    ["LF", "위 문단\n"],
+    ["CRLF", "위 문단\r\n"],
+    ["quote", "> 위 문단\n> "],
+  ] as const) {
+    it(`is not drawn as a setext heading while typed; Backspace removes one character (${name})`, () => {
+      let st = type(full(before, documentFor(before).doc.length), "-");
+      expect(docText(st)).toBe(before + "-"); // stored as typed
+      expect(typingDash(st)).not.toBeNull();
+      expect(view(st).heading).toBe(false);
+      expect(view(st).hidden.join("")).not.toContain("-"); // the typed line is shown
+      st = type(st, " ");
+      expect(docText(st)).toBe(before + "- ");
+      expect(view(st).heading).toBe(false);
+      expect(view(st).hidden.join("")).not.toContain("-");
+      st = backspace(st);
+      expect(docText(st)).toBe(before + "-");
+      expect(st.selection.main.head).toBe(st.doc.length);
+      st = backspace(st);
+      expect(docText(st)).toBe(before);
+      expect(typingDash(st)).toBeNull();
+    });
+  }
+  it("a list item typed on: no escape, no heading; `--` is still escaped", () => {
+    const st = type(full("위\n", 2), "- 항목");
+    expect(docText(st)).toBe("위\n- 항목");
+    expect(typingDash(st)).toBeNull();
+    expect(view(st).heading).toBe(false);
+    expect(docText(type(full("위\n", 2), "--"))).toBe("위\n\\--");
+  });
+  it("left alone, the `-` keeps its Markdown meaning (a setext underline); the text is unchanged", () => {
+    const st = select(type(full("위\n", 2), "- "), 0);
+    expect(docText(st)).toBe("위\n- ");
+    expect(typingDash(st)).toBeNull();
+    expect(view(st).heading).toBe(true);
+  });
+  it("is never set by a paste, and an existing `-` line is not changed by a caret move", () => {
+    const pasted = full("위\n", 2).update({
+      changes: { from: 2, insert: "-" },
+      selection: EditorSelection.cursor(3),
+      userEvent: "input.paste",
+    }).state;
+    expect(typingDash(pasted)).toBeNull();
+    expect(typingDash(select(full("위\n-\n아래", 0), 4))).toBeNull();
+  });
+  it("a composition is mapped only; the line is decided from the text afterwards", () => {
+    const ctx: PreviewCtx = { composing: true };
+    const st = full("위\n", 2, ctx).update({
+      changes: { from: 2, insert: "-" },
+      selection: EditorSelection.cursor(3),
+      userEvent: "input.type.compose",
+    }).state;
+    expect(docText(st)).toBe("위\n-");
   });
 });

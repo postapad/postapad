@@ -69,6 +69,7 @@ test("Ctrl+Alt+P lists the open windows", async ({ page }) => {
   await page.keyboard.press("Control+Alt+KeyP");
   const palette = page.getByTestId("command-palette");
   await expect(palette.locator("[data-window]")).toHaveCount(2);
+  await expect(palette.getByRole("combobox")).toBeFocused();
   await expect(palette.locator("[data-window^='note:']")).toContainText("Gamma");
   await page.keyboard.press("Escape");
   await expect(palette).toBeHidden();

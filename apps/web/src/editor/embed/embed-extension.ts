@@ -15,7 +15,7 @@ import {
   type Range,
 } from "@codemirror/state";
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
-import { refreshEffect, type PreviewCtx } from "../cm-extensions";
+import { frozenBySelecting, refreshEffect, type PreviewCtx } from "../cm-extensions";
 import { editToChanges, viewText } from "../doc-text";
 import { blockEmbeds, removeLineEdit, type EmbedBlock } from "./embed-model";
 import "./embed.css";
@@ -150,6 +150,7 @@ export function embedExtensions(mode: EmbedMode, ctx: PreviewCtx, host: EmbedHos
         // Map only (the keys read the block positions until the next rebuild; compositionend refreshes).
         return mapValue(v, tr.changes);
       }
+      if (frozenBySelecting(ctx, tr)) return v; // revealed on release (pointerSelectGate)
       const force = tr.effects.some((e) => e.is(refreshEffect));
       const moved = mode === "formatted" && tr.selection !== undefined;
       if (!force && !tr.docChanged && !moved && tr.startState.readOnly === tr.state.readOnly) {

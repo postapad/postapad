@@ -50,7 +50,7 @@ test.beforeEach(async ({ page, browserName }) => {
   await expect(page.locator(".cm-full")).toHaveCount(1);
 });
 
-test("``` Enter, code, ``` makes one closed code block; one undo brings the typed run back", async ({
+test("``` Enter, code, ``` makes one closed code block, the caret below it; one undo brings the typed run back", async ({
   page,
 }) => {
   await setValue(page, "앞 문단\n\n**굵게** 뒤\n");
@@ -62,9 +62,15 @@ test("``` Enter, code, ``` makes one closed code block; one undo brings the type
   await type(page, "let a = 1;");
   await page.keyboard.press("Enter");
   await type(page, "```");
-  await expect.poll(() => value(page)).toBe("앞 문단\n```js\nlet a = 1;\n```\n**굵게** 뒤\n");
+  await expect.poll(() => value(page)).toBe("앞 문단\n```js\nlet a = 1;\n```\n\n**굵게** 뒤\n");
   await expect(page.locator(".cm-md-codeblock-last")).toHaveCount(1);
   await expect(page.locator(".cm-line", { hasText: "굵게 뒤" })).toHaveCount(1); // still bold, markers hidden
+  // The caret is on a new line below the block: what is typed next is outside it.
+  await type(page, "다");
+  await expect.poll(() => value(page)).toBe("앞 문단\n```js\nlet a = 1;\n```\n다\n**굵게** 뒤\n");
+  // One undo removes the typed character, the next one brings the typed run back.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => value(page)).toBe("앞 문단\n```js\nlet a = 1;\n```\n\n**굵게** 뒤\n");
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => value(page)).toBe("앞 문단\n```js\nlet a = 1;\n``\n```\n**굵게** 뒤\n");
 });

@@ -1,17 +1,11 @@
 import { maybe } from "../optional-env";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { createCompositionTracker, formatShortcut } from "../commands/keymap";
 import { moveIndex, rankItems } from "../commands/palette";
 import { isMac, useCommandState } from "../commands/platform";
 import { isEnabled, listCommands, runCommand, shortcutSpecs } from "../commands/registry";
-import {
-  getPaletteMode,
-  isPaletteOpen,
-  setPaletteMounted,
-  setPaletteOpen,
-  usePaletteOpen,
-} from "../commands/ui";
+import { getPaletteMode, setPaletteMounted, setPaletteOpen, usePaletteOpen } from "../commands/ui";
 import { readUsage } from "../commands/usage";
 import { rankCandidates } from "../editor/links/candidates";
 import { allEntries } from "../notes";
@@ -93,7 +87,10 @@ export function CommandPalette() {
     );
   }, [open, query, rev, mode]);
 
-  useEffect(() => {
+  // A layout effect: the dialog is shown in the commit that renders its content. As a passive effect it ran after
+  // paint, and under load (WebKit) the list could be on screen and queryable while the dialog was still closed and
+  // the input unfocused, so an early Esc (or typing) went to the page body and the palette then opened anyway.
+  useLayoutEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
     if (open && !el.open) {
@@ -146,24 +143,26 @@ export function CommandPalette() {
     else if (row?.kind === "window") queueMicrotask(() => focusWindowRow(row.id));
   };
 
-  // Esc closes the palette also when the focus is not in the input (WebKit leaves it on the page body while another
-  // window of the app is open, and then sends the dialog no cancel). Listens for the life of the page.
+  // Fallback: an Escape the input or dialog did not handle (focus still on the page) closes the open palette.
   const finishRef = useRef(finish);
   finishRef.current = finish;
   useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || !isPaletteOpen()) return; // Esc ends a composition, it closes nothing
+    if (!open) return;
+    const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (composition.current.shouldIgnore(e)) return;
       e.preventDefault();
       finishRef.current(null);
     };
-    window.addEventListener("keydown", onEsc, true);
-    return () => window.removeEventListener("keydown", onEsc, true);
-  }, []);
+    window.addEventListener("keydown", onWindowKey); // bubble: after the dialog's own handler
+    return () => window.removeEventListener("keydown", onWindowKey);
+  }, [open]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     // Enter/arrows that belong to an IME composition must never act (Safari: keyCode 229 after compositionend).
     if (composition.current.shouldIgnore(e)) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (e.key === "Escape") finish(null);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       setActive((i) => moveIndex(i, e.key === "ArrowDown" ? 1 : -1, items.length));
     } else if (e.key === "Home" && items.length) setActive(0);
     else if (e.key === "End" && items.length) setActive(items.length - 1);

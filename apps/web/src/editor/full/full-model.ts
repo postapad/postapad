@@ -45,6 +45,8 @@ export function bodyStart(text: string): number {
 }
 
 const DROPPED_LINE = /^cm-md-(?:codeblock|setext|hr)/;
+/** Heading line classes, dropped for a setext heading whose `-` underline is still being typed. */
+const HEADING_LINE = /^cm-md-(?:h[1-6]|setext)$/;
 
 /** The full-mode view of `text`. Never depends on the selection, so the caret never reveals syntax. */
 export function computeFullPreview(
@@ -52,7 +54,16 @@ export function computeFullPreview(
   tree: Tree = markdownParser.parse(text),
   labels: readonly LabelStyle[] = [],
   links?: LinkResolver,
-  opts: { math?: boolean; revealed?: { from: number; to: number } | null } = {},
+  opts: {
+    math?: boolean;
+    revealed?: { from: number; to: number } | null;
+    /**
+     * Line start of a lone `-` the user is typing (E-6, full-extension.ts typingDashField): when it is the
+     * underline of a setext heading, that heading is drawn as its paragraph and the `-` line as typed, so a list
+     * being started under a paragraph does not turn the paragraph into a heading and hide the line.
+     */
+    typingDash?: number | null;
+  } = {},
 ): FullSpec[] {
   const body = bodyStart(text);
   const starts = lineStarts(text);
@@ -67,6 +78,8 @@ export function computeFullPreview(
   /** Line starts whose Formatted-mode line class is dropped here, and the rule ranges that replace a hide. */
   const dropLines = new Set<number>();
   const ruleHides = new Set<number>();
+  /** Line starts of a setext heading drawn as its paragraph (its `-` underline is being typed). */
+  const plainLines = new Set<number>();
   tree.iterate({
     from: body,
     leave(n) {
@@ -153,6 +166,16 @@ export function computeFullPreview(
         case "SetextHeading1":
         case "SetextHeading2": {
           const under = n.node.getChild("HeaderMark");
+          if (
+            under &&
+            n.name === "SetextHeading2" &&
+            starts[lineAt(starts, under.from)] === opts.typingDash
+          ) {
+            // Not a heading while its underline is being typed: paragraph lines, the `-` line shown as typed.
+            for (let l = lineAt(starts, n.from); l <= lineAt(starts, under.from); l++)
+              plainLines.add(starts[l]!);
+            return true;
+          }
           if (under) {
             // Collapse the underline line: from the end of the title line to the end of the underline line.
             const l = lineAt(starts, under.from);
@@ -244,6 +267,7 @@ export function computeFullPreview(
     // Replaced by this model: Formatted-mode line classes of collapsed lines, the rule's rendering.
     if (s.type === "line" && dropLines.has(s.at) && DROPPED_LINE.test(s.cls)) continue;
     if (s.type === "hide" && ruleHides.has(s.from)) continue;
+    if (s.type === "line" && plainLines.has(s.at) && HEADING_LINE.test(s.cls)) continue;
     out.push(s);
   }
   for (const s of extra) if (keep(s)) out.push(s);

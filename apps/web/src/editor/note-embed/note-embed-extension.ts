@@ -13,7 +13,13 @@ import {
   type Range,
 } from "@codemirror/state";
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
-import { focusEffect, focusField, refreshEffect, type PreviewCtx } from "../cm-extensions";
+import {
+  focusEffect,
+  focusField,
+  frozenBySelecting,
+  refreshEffect,
+  type PreviewCtx,
+} from "../cm-extensions";
 import { viewText } from "../doc-text";
 import { getNoteEmbedDisplay } from "./display";
 import { getNoteEmbedHost } from "./host";
@@ -102,6 +108,7 @@ export function noteEmbedExtensions(ctx: PreviewCtx): Extension {
         if (!tr.docChanged) return v;
         return { deco: v.deco.map(tr.changes), key: "" };
       }
+      if (frozenBySelecting(ctx, tr)) return v; // revealed on release (pointerSelectGate)
       const force = tr.effects.some((e) => e.is(refreshEffect) || e.is(focusEffect));
       if (!force && !tr.docChanged && !tr.selection && tr.startState.readOnly === tr.state.readOnly)
         return v;

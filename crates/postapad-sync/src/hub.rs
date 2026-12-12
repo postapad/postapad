@@ -317,6 +317,8 @@ pub struct NoteHub {
     disk_text: String,
     dirty: bool,
     in_flight: bool,
+    /// The text of the write in flight (`take_write`), `None` when none.
+    in_flight_text: Option<String>,
     authors_since: Vec<RevisionAuthor>,
     /// Lineage id and final state vector of the previous lineage.
     previous: Option<(String, Vec<u8>)>,
@@ -351,6 +353,7 @@ impl NoteHub {
             disk_text,
             dirty: false,
             in_flight: false,
+            in_flight_text: None,
             authors_since: Vec::new(),
             previous: None,
         }
@@ -909,6 +912,7 @@ impl NoteHub {
         }
         self.dirty = false;
         self.in_flight = true;
+        self.in_flight_text = Some(self.last_text.clone());
         Some(PendingWrite {
             text: self.last_text.clone(),
             authors: std::mem::take(&mut self.authors_since),
@@ -919,12 +923,14 @@ impl NoteHub {
     /// The write succeeded. A change made while it was in flight stays pending.
     pub fn written(&mut self, w: &PendingWrite) {
         self.in_flight = false;
+        self.in_flight_text = None;
         self.disk_text.clone_from(&w.text);
     }
 
     /// The write failed for a reason other than an external edit: it is pending again.
     pub fn write_failed(&mut self, w: &PendingWrite) {
         self.in_flight = false;
+        self.in_flight_text = None;
         self.dirty = true;
         for a in &w.authors {
             self.add_author(a.clone());
@@ -975,6 +981,14 @@ impl NoteHub {
         self.dirty || self.in_flight
     }
 
+    /// The text of the write in flight (`None` when none). Persist it with the state before the
+    /// write starts: a hub that ends between its write and the next persist leaves a file equal
+    /// to it, which a reopen then counts as the hub's own disk text, not an outside change (9).
+    #[must_use]
+    pub fn writing_text(&self) -> Option<&str> {
+        self.in_flight_text.as_deref()
+    }
+
     /// The text the hub knows to be on disk. Persist it with the state (9).
     #[must_use]
     pub fn disk_text(&self) -> &str {
@@ -1018,6 +1032,7 @@ impl NoteHub {
     /// remembers `base` as the disk text, so a later `resume` finds the overlap again.
     pub fn hold_unwritten(&mut self, base: &str) {
         self.in_flight = false;
+        self.in_flight_text = None;
         self.dirty = true;
         self.disk_text = base.to_string();
     }

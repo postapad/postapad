@@ -148,10 +148,9 @@ for (const mode of MODES) {
   }
 }
 
-// Known: in full mode a `-` typed right below a paragraph line stays pending as typed, which makes it a setext
-// underline: the paragraph shows as a heading, the typed line is hidden, and Backspace removes the line break with
-// the marker. Needs a decision on how a pending `-` renders (edit rule E-6).
-test.fixme("full: Backspace after `- ` typed right below a paragraph removes only the space", async ({
+// In full mode a `-` typed right below a paragraph line would be a setext underline: while it is being typed the
+// paragraph is not drawn as a heading, the typed line stays visible, and Backspace removes one character.
+test("full: Backspace after `- ` typed right below a paragraph removes only the space", async ({
   page,
 }) => {
   await useMode(page, "full");
@@ -159,9 +158,21 @@ test.fixme("full: Backspace after `- ` typed right below a paragraph removes onl
   await content(page).click();
   await select(page, 4);
   await page.keyboard.type("- ", { delay: 0 });
+  await settle(page);
+  expect(await value(page)).toBe("top\n- ");
+  await expect(page.locator(".cm-md-h2, .cm-md-setext")).toHaveCount(0);
+  await expect(page.locator(".cm-line", { hasText: "-" })).toHaveCount(1);
   await page.keyboard.press("Backspace");
   await settle(page);
   expect(await value(page)).toBe("top\n-");
+  await page.keyboard.press("Backspace");
+  await settle(page);
+  expect(await value(page)).toBe("top\n");
+  // A list item typed under the paragraph is a list item.
+  await page.keyboard.type("- item", { delay: 0 });
+  await settle(page);
+  expect(await value(page)).toBe("top\n- item");
+  await expect(page.locator(".cm-md-h2, .cm-md-setext")).toHaveCount(0);
 });
 
 async function compose(cdp: CDPSession, steps: readonly string[]) {

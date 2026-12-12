@@ -15,6 +15,7 @@ import { getSettings, subscribeSettings } from "../settings/store";
 import { getBindingStatus, isLiveNote, subscribeBinding } from "../editor/binding";
 import { saveNow } from "../editor/save-now";
 import { editLocks } from "../windows/edit-lock-page";
+import type { LockState } from "../windows/edit-lock";
 import { NOTE_LOCK_PREFIX, isNoteWindowSearch } from "../windows/route";
 import { WRITER_ID } from "../storage/writer-liveness";
 import { closeNote } from "../notes/store";
@@ -54,6 +55,13 @@ interface Current {
   epoch: number;
   /** The guest joined a host at least once (only such a guest takes over hosting when it gets the lock). */
   joined: boolean;
+  /**
+   * The holder answered "solo" (it edits the note without sharing it): no guest waits for it until this window's lock
+   * state changes or a window announces itself as holder or host.
+   */
+  solo: boolean;
+  /** The lock state onLock last saw. */
+  lockSeen: LockState | null;
   ended: boolean;
   /** Messages handled one after another (each may wait for the runtime). */
   queue: Promise<void>;
@@ -227,15 +235,29 @@ function onMessage(c: Current, m: LocalMessage): void {
         }
         // The note is shared live with other devices from this window: its hub is the only one; local windows stay
         // read-only (take over as with the option off).
-        if (!c.host && !c.guest && isLiveNote(c.noteId)) return;
+        if (!c.host && !c.guest && isLiveNote(c.noteId)) {
+          c.link.post({ t: "solo" });
+          return;
+        }
         const h = await ensureHost(c);
         h.addGuest(m.from, c.link.linkTo(m.from));
         c.link.post({ t: "host", epoch: h.epoch });
         return;
       }
+      case "solo": {
+        // The holder edits the note without sharing it: a guest that never joined stops waiting, so the note shows
+        // as with the option off (read-only, following what is stored, Take over). Never a joined guest or a host.
+        if (c.host || c.joined || !c.guest) return;
+        c.solo = true;
+        const g = await c.guest.catch(() => null);
+        c.guest = null;
+        await g?.close();
+        return;
+      }
       case "holder":
       case "host": {
         if (c.host) return; // a stale host message: this window hosts now
+        c.solo = false;
         const g = await ensureGuest(c);
         if (m.t === "holder") {
           c.link.post({ t: "hello" });
@@ -325,6 +347,8 @@ function start(noteId: string): void {
     hostWindow: null,
     epoch: 0,
     joined: false,
+    solo: false,
+    lockSeen: null,
     ended: false,
     queue: Promise.resolve(),
   };
@@ -389,6 +413,10 @@ function onLock(): void {
   const c = current;
   if (!c || c.ended) return;
   const state = editLocks().state(c.noteId);
+  if (state !== c.lockSeen) {
+    c.lockSeen = state;
+    c.solo = false; // the note was taken or handed on: whoever holds it now is asked again
+  }
   if (state === "held" && !c.host) {
     if (c.guest && !c.joined) {
       // Never joined a host (the holder did not share, e.g. a live share ran there) and took the note over: it edits
@@ -407,7 +435,7 @@ function onLock(): void {
         if (others.length === 0 && current === c) await stopHosting(c);
       });
     } else c.link.post({ t: "holder" });
-  } else if ((state === "elsewhere" || state === "moved") && !c.host && !c.guest) {
+  } else if ((state === "elsewhere" || state === "moved") && !c.host && !c.guest && !c.solo) {
     enqueue(c, async () => {
       await ensureGuest(c);
       c.link.post({ t: "hello" });
@@ -422,11 +450,41 @@ function sync(): void {
   const shown = shownNote();
   if (leaving !== null && shown !== leaving) leaving = null;
   const want = isSharingOn() && shown !== leaving ? shown : null;
-  if (current?.noteId === want) return;
-  const old = current;
-  if (old) void stop(old);
-  if (want) start(want);
-  else void recount();
+  if (current?.noteId !== want) {
+    const old = current;
+    if (old) void stop(old);
+    if (want) start(want);
+    else void recount();
+  }
+  syncSolo();
+}
+
+/**
+ * Notes this window holds the edit lock of without sharing them: an inline box (or another editor that is not the
+ * main one) edits them here. Their channel answers every "hello" with "solo", and says it once when it opens, so a
+ * window that waits to share the note shows it as with the option off instead of waiting for a host that never
+ * comes (its editor would not follow what is stored meanwhile).
+ */
+const soloLinks = new Map<string, LocalLink>();
+function syncSolo(): void {
+  const want = new Set(isSharingOn() ? editLocks().heldNotes() : []);
+  if (current) want.delete(current.noteId);
+  for (const [id, link] of soloLinks) {
+    if (want.has(id)) continue;
+    link.close();
+    soloLinks.delete(id);
+  }
+  for (const id of want) {
+    if (soloLinks.has(id)) continue;
+    const link: LocalLink = new LocalLink(openPort(id), self, {
+      message: (m) => {
+        if (m.t === "hello") link.post({ t: "solo" });
+      },
+      gap: () => undefined,
+    });
+    soloLinks.set(id, link);
+    link.post({ t: "solo" });
+  }
 }
 
 /** "Close" from another window: a note window stores everything and closes; the main window leaves the note. */
@@ -470,6 +528,7 @@ export function installLocalShare(): void {
   subscribeBinding(sync);
   subscribeSettings(sync);
   editLocks().subscribe(onLock);
+  editLocks().subscribe(syncSolo);
   window.addEventListener("focus", () => void recount());
   window.addEventListener("pagehide", () => {
     const c = current;

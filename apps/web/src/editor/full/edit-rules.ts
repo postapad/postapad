@@ -15,7 +15,10 @@
 //   E-5  commands: formatting.ts, identical in every mode (nothing here).
 //   E-6  typedInsert: a typed character that would create or alter Markdown syntax is inserted escaped; an opening
 //        code fence being typed stays pending (fence-typing.ts decides it).
-//   E-7  typedClosingFence: a closing fence typed right above the closing fence Enter inserted joins it.
+//   E-7  typedClosingFence: a closing fence typed right above the closing fence Enter inserted joins it; the
+//        caret goes to the line after the block.
+//   A lone `-` typed under a paragraph (a list being started, not yet a setext underline) is drawn by the view, not
+//   changed here: full-extension.ts typingDashField.
 import { TreeFragment, type SyntaxNode, type Tree } from "@lezer/common";
 import { findClusterBreak } from "@codemirror/state";
 import { markdownParser } from "../markdown";
@@ -743,8 +746,11 @@ export function typedInsert(
  * E-7. Inside a fenced code block whose closing fence Enter inserted (`closers`: the line starts of such fences),
  * the typed backtick or tilde that makes the caret's line a fence run at least as long as that closing fence,
  * with nothing after the caret, when the next line is that closing fence: instead of a second fence, the typed run
- * and the line break before it are removed and the caret goes to the end of the closing fence, so the block is
- * closed exactly once. Returns null when this does not apply.
+ * and the line break before it are removed, so the block is closed exactly once, and the caret goes to the start
+ * of the line after the closing fence, so what is typed next is outside the block. That line is the next one when
+ * it is empty (only blanks and the fence's quote markers); otherwise a line break is inserted after the closing
+ * fence, with the fence's indentation and quote markers (the new line stays in the same list item or quote).
+ * Returns null when this does not apply.
  */
 export function typedClosingFence(
   text: string,
@@ -768,11 +774,18 @@ export function typedClosingFence(
   const run = /^ {0,3}([`~]+)$/.exec(typed.slice(quote.length))?.[1] ?? "";
   if (run.length < close.len || !run.startsWith(ch) || run.replaceAll(ch, "") !== "") return null;
   const removed = from - (lineStart - 1);
-  return {
-    changes: [{ from: lineStart - 1, to: from, insert: "" }],
-    cursor: lineEndOf(text, next) - removed,
-    pending: null,
-  };
+  const changes: TextChange[] = [{ from: lineStart - 1, to: from, insert: "" }];
+  const closeEnd = lineEndOf(text, next);
+  const indent = closeLine.slice(0, close.runAt);
+  const bare = (s: string) => s.replace(/[ \t]/g, "");
+  if (closeEnd < text.length) {
+    const after = text.slice(closeEnd + 1, lineEndOf(text, closeEnd + 1));
+    if (bare(after) === bare(indent))
+      return { changes, cursor: lineEndOf(text, closeEnd + 1) - removed, pending: null };
+  }
+  const prefix = indent.endsWith(">") ? indent + " " : indent;
+  changes.push({ from: closeEnd, to: closeEnd, insert: "\n" + prefix });
+  return { changes, cursor: closeEnd + 1 + prefix.length - removed, pending: null };
 }
 
 /** `isHidden` for adjustDeletion from a list of hidden ranges. */

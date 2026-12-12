@@ -18,6 +18,7 @@ import { noteLockName } from "../windows/route";
 import { editLocks } from "../windows/edit-lock-page";
 import { WRITER_ID, whenWriterGone } from "../storage/writer-liveness";
 import { backlinksOf } from "./backlinks";
+import { liveRepoHistory, type RepoHistory } from "./prune-repo";
 import {
   discardNewNote,
   flushPending,
@@ -74,7 +75,10 @@ export async function decidePrune(
 }
 
 /** The facts from the app: the open store, the link index, the Web Locks of the note windows. */
-export function liveFacts(backend: StorageBackend = getBackend()): PruneFacts {
+export function liveFacts(
+  backend: StorageBackend = getBackend(),
+  repoHistory: (id: string) => Promise<RepoHistory> = liveRepoHistory,
+): PruneFacts {
   return {
     async read(id) {
       const rec = await readNote(id);
@@ -84,18 +88,21 @@ export function liveFacts(backend: StorageBackend = getBackend()): PruneFacts {
       if (!backend.capabilities.blobs) return false;
       return (await backend.listBlobs(id, { includeTrashed: true })).length > 0;
     },
-    // Gap: on a vault backed up to git, an older commit may hold text the note once had; only the local revision
-    // history is checked here (a note that was never typed into has no such commit content in practice, and the
-    // permanent delete needs the stored rev to be the one created).
+    // The local revisions and, on a vault backed up to git, the commits of the note's file: any of them with
+    // content means the note had text once. A repository that cannot be read throws, which keeps the note.
     async history(id) {
-      if (!backend.capabilities.revisions) return "none";
-      const { revisions } = await backend.listRevisions(id);
-      if (revisions.length === 0) return "none";
-      for (const r of revisions) {
-        const full = await backend.readRevision(id, r.id);
-        if (!isPristine(full.text)) return "content";
+      const repo = await repoHistory(id);
+      if (repo === "content") return "content";
+      let local: "none" | "blank" = "none";
+      if (backend.capabilities.revisions) {
+        const { revisions } = await backend.listRevisions(id);
+        if (revisions.length > 0) local = "blank";
+        for (const r of revisions) {
+          const full = await backend.readRevision(id, r.id);
+          if (!isPristine(full.text)) return "content";
+        }
       }
-      return "blank";
+      return repo === "blank" || local === "blank" ? "blank" : "none";
     },
     linked(id) {
       if (!getNotesState().indexed) return "unknown";

@@ -17,6 +17,7 @@ import {
   highlightActiveLine,
   highlightSpecialChars,
   placeholder,
+  type DecorationSet,
 } from "@codemirror/view";
 import { history, indentLess, indentMore, isolateHistory } from "@codemirror/commands";
 import type { EditorAdapter, EditorMode, Selection } from "./adapter";
@@ -30,6 +31,7 @@ import {
   focusEffect,
   labelDefsOf,
   pointerFocusGate,
+  pointerSelectGate,
   labelsExtension,
   previewField,
   previewOptionsExtension,
@@ -62,6 +64,7 @@ import { fullModeExtensions, fullModeField } from "./full/full-extension";
 import { chipObjects, isEditingChip } from "./chip-objects";
 import { linkClicks, type OpenLink } from "./links/link-clicks";
 import { linkChipClipboard } from "./links/link-clipboard";
+import { linkSelectionSnap } from "./links/link-select";
 import type { LinkHit } from "./full/full-links";
 import { linkHitAtPoint } from "./links/link-point";
 import {
@@ -334,6 +337,7 @@ export class CmEditor implements EditorAdapter {
         fenceTyping,
         this.preview,
         this.chipObjects(),
+        this.linkSelection((state) => state.field(this.preview, false)),
         this.resolveButton,
         EditorView.editorAttributes.of({ class: "cm-formatted" }),
         embedExtensions("formatted", this.ctx, appEmbedHost),
@@ -345,6 +349,7 @@ export class CmEditor implements EditorAdapter {
         fullModeExtensions(this.full),
         this.editRules,
         this.chipObjects(),
+        this.linkSelection((state) => state.field(this.full, false)?.deco),
         this.resolveButton,
         embedExtensions("full", this.ctx, appEmbedHost),
         noteEmbedExtensions(this.ctx),
@@ -364,6 +369,15 @@ export class CmEditor implements EditorAdapter {
       openLink: this.opts.onOpenLink,
       openLabel: this.opts.openLinkLabel,
     });
+  }
+
+  /** A drag or Shift+click across a drawn note-link chip ends on the side of its hidden parts the user sees. */
+  private linkSelection(decorations: (state: EditorState) => DecorationSet | undefined) {
+    return linkSelectionSnap(
+      decorations,
+      () => this.ctx.composing || maybe(this).view?.composing === true,
+      () => this.ctx.selecting === true,
+    );
   }
 
   /** Ctrl/Cmd+click opens a link and `[[` completes note titles, in every mode (a code note has neither). */
@@ -396,6 +410,7 @@ export class CmEditor implements EditorAdapter {
           this.langComp.of(this.math ? markdownLanguage : markdownLanguageNoMath),
         ),
         this.pointerFocus.extension,
+        pointerSelectGate(this.ctx),
         highlightSpecialChars(), // control characters inside a line stay visible as markers
         highlightActiveLine(),
         // Frontmatter protection (lockTo = end of the BOM + frontmatter). Edits at lockTo or later - the body -
