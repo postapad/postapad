@@ -595,6 +595,15 @@ export class GuestReplica {
     return materialize(this.doc);
   }
 
+  /**
+   * The document whose text this window has (the one its editor shows) and its fallback base: while joining afresh
+   * after a refusal or a lineage change that is the old replica, not the new one that is still empty.
+   */
+  shown(): { readonly doc: Y.Doc; readonly base: string } {
+    const c = this.carry;
+    return c ? { doc: c.old, base: c.base } : { doc: this.doc, base: this.base };
+  }
+
   isLive(): boolean {
     return this.live && this.link !== null;
   }
@@ -999,20 +1008,16 @@ export function withCarriedState(store: YDocStore, carried: Uint8Array): YDocSto
 
 /**
  * Puts the text a window carried over (`text`, typed from `base` on) into `doc`, the replica of its new hub, as an
- * edit of that window (sent to the hub and written like typing; not on the undo stack). `base` undefined: the hub
- * started without the carried state, and `text` is taken as it is. False: it overlaps what the hub has and was not
- * applied; the caller keeps it as a `Conflict:` copy.
+ * edit of that window (sent to the hub and written like typing; not on the undo stack), merged by lines with what
+ * the hub has (docs/SYNC.md 8). `base`: the snapshot the hub opened with when it took the replica's state, else the
+ * replica's fallback base (its text when it last caught up with a hub). False: it overlaps what the hub has and was
+ * not applied; the caller keeps it as a `Conflict:` copy.
  */
-export function carryText(doc: Y.Doc, base: string | undefined, text: string): boolean {
-  if (base === text) return true;
-  let target = text;
-  if (base !== undefined) {
-    const r = fallbackMerge({ base, local: text, remote: materialize(doc) });
-    if (r.kind === "unchanged") return true;
-    if (r.kind === "conflict") return false;
-    target = r.text;
-  }
-  return rebase(doc, target, ORIGIN.external).kind !== "new-lineage";
+export function carryText(doc: Y.Doc, base: string, text: string): boolean {
+  const r = fallbackMerge({ base, local: text, remote: materialize(doc) });
+  if (r.kind === "unchanged") return true;
+  if (r.kind === "conflict") return false;
+  return rebase(doc, r.text, ORIGIN.external).kind !== "new-lineage";
 }
 
 // ---- the host's own editor: an in-process participant ----

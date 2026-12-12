@@ -457,11 +457,13 @@ export class EditLocks {
 
   /**
    * Runs `fn` while no other window edits the note: at once when this window holds it, else while holding a free lock
-   * for the moment. A note another window edits is not touched (that window is asked to come to the front).
+   * for the moment. A note another window edits is not touched (that window is asked to come to the front, unless
+   * `quiet`).
    */
   async whileEditable<T>(
     noteId: string,
     fn: () => Promise<T>,
+    o: { quiet?: boolean } = {},
   ): Promise<{ ok: true; value: T } | { ok: false }> {
     const id = noteId.toUpperCase();
     const locks = this.deps.locks;
@@ -471,7 +473,8 @@ export class EditLocks {
       lock ? { value: await this.whileHeldFor(id, () => this.busyWhile(id, fn)) } : NOT_FREE,
     );
     if (r === NOT_FREE) {
-      this.deps.send({ type: "focus", noteId: id });
+      // `quiet`: a background step that must not raise the window that edits the note.
+      if (!o.quiet) this.deps.send({ type: "focus", noteId: id });
       return { ok: false };
     }
     return { ok: true, value: (r as { value: T }).value };
