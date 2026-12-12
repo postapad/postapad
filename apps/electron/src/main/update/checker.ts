@@ -45,7 +45,7 @@ export function isAllowedFeedUrl(url: string, allowLocal: boolean): boolean {
 
 /**
  * Whether main may request `url` as the fallback feed: exactly https://github.com/postapad/postapad/releases.atom
- * (the API host is not enough, and github.com is allowed for this one path only; I-10: the API refuses anonymous
+ * (the API host is not enough, and github.com is allowed for this one path only: the API refuses anonymous
  * callers for an hour, the feed answers while it does). A loopback test server only when `allowLocal` is set.
  */
 export function isAllowedFallbackUrl(url: string, allowLocal: boolean): boolean {
