@@ -9,12 +9,13 @@ import {
   IndexedDbYDocStore,
   ORIGIN,
   openNoteHub,
+  readLineage,
   splitPrefix,
   type IdbFactoryLike,
   type Identity,
   type YDocStore,
 } from "@postapad/sync";
-import type * as Y from "yjs";
+import * as Y from "yjs";
 import { WRITER_ID } from "../storage/writer-liveness";
 import { pendingKey, type PendingStorage } from "../storage/save-scheduler";
 import { GuestMirror } from "./guest-mirror";
@@ -34,7 +35,9 @@ import { defaultDeviceName } from "../share/pairing/default-name";
 import {
   GuestReplica,
   HostSession,
+  carryText,
   connectLocal,
+  withCarriedState,
   newPeerId,
   type CollabChannel,
   type CollabLink,
@@ -161,11 +164,20 @@ export interface LocalGuestHandle {
   close(): Promise<void>;
 }
 
-/** Runs the note's hub in this window (it holds the edit lock). `replica`: a guest's replica that becomes the host's. */
+/** What a guest that takes over hosting brings: its replica, read at the start and once more as its editor moves. */
+interface Carry {
+  /** The replica's state, text and lineage now (before the hub opens). */
+  state(): { update: Uint8Array; text: string; lineage: string | null };
+  text(): string;
+  /** The editor leaves the replica. */
+  release(): void;
+}
+
+/** Runs the note's hub in this window (it holds the edit lock). `carry`: a guest's replica that becomes the host's. */
 export async function startHost(
   noteId: string,
   epoch: number,
-  carry?: { text(): string; release(): void },
+  carry?: Carry,
 ): Promise<LocalHostHandle> {
   const id = noteId.toUpperCase();
   const self = await myIdentity();
@@ -177,8 +189,11 @@ export async function startHost(
     if (!rec) throw new Error("note not found");
     const hubId = activeProfileId();
     const store = ydocStore();
+    // A guest taking over: the hub opens with the replica's state merged into the stored one (same lineage), so the
+    // changes the window that hosted before never persisted are the hub's own, not text from outside.
+    const snap = carry?.state();
     const hub = await openNoteHub({
-      store,
+      store: snap ? withCarriedState(store, snap.update) : store,
       hubId,
       noteId: rec.id,
       file: rec.text,
@@ -225,17 +240,18 @@ export async function startHost(
       store: null,
       events: { conflict: (text) => void keepAsConflict(text) },
     });
-    // A guest that takes over hosting brings its replica's text (with what the old host never received or wrote),
-    // read in the same step as its editor moves to the new replica, so nothing typed falls in between. Its replica
-    // holds other windows' items, which a hub never takes from a guest, so the text comes in as an outside change:
-    // rebased onto what the hub has, never a second writer, nothing dropped.
+    // A guest that takes over hosting: its text is read again in the same step as its editor moves to the new
+    // replica, so nothing typed falls in between. What it typed since the snapshot the hub opened with (all of it
+    // when the hub could not take that state) goes in as an edit of this window: written by the hub like typing,
+    // never taken as the file's text.
     const carried = carry?.text();
     carry?.release();
     const disconnectOwn = connectLocal(host, own, self, "owner");
     const unfollow = followEditor(id, own);
-    for (let tries = 0; carried !== undefined && tries < 3; tries++) {
-      if (host.externalChange(carried, () => ulid()) !== "flush-first") break;
-      await host.settle();
+    if (carried !== undefined && snap) {
+      const base =
+        snap.lineage !== null && snap.lineage === hub.lineage.lineage ? snap.text : undefined;
+      if (!own.isLive() || !carryText(own.ydoc, base, carried)) await keepAsConflict(carried);
     }
     const peers = new Map<string, number>();
     // The note changed outside the hub (a folder watcher, a sync tool): the hub takes it in, or starts over.
@@ -251,6 +267,7 @@ export async function startHost(
           if (!cur || cur.rev === rev || writes > 0) return;
           if (host.externalChange(cur.text, () => ulid()) !== "flush-first") {
             rev = cur.rev;
+            storedText = cur.text;
             return;
           }
           await host.settle();
@@ -407,6 +424,11 @@ export async function startGuest(
       closed = true;
       unwatch();
       const h = await startHost(id, epoch, {
+        state: () => ({
+          update: Y.encodeStateAsUpdate(replica.ydoc),
+          text: replica.text(),
+          lineage: readLineage(replica.ydoc)?.lineage ?? null,
+        }),
         text: () => replica.text(),
         release: () => {
           unfollow?.();

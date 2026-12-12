@@ -247,6 +247,7 @@ export class NoteHub {
   private inFlight = false;
   private authorsSince = new Map<string, RevisionAuthor>();
   private previous: { lineage: string; stateVector: Uint8Array } | null = null;
+  private inFlightText: string | null = null;
 
   private constructor(doc: Y.Doc, info: LineageInfo, diskText: string, options: HubOptions) {
     this.doc = doc;
@@ -675,20 +676,32 @@ export class NoteHub {
     if (!this.dirty || this.inFlight) return null;
     this.dirty = false;
     this.inFlight = true;
+    this.inFlightText = this.lastText;
     const authors = [...this.authorsSince.values()];
     this.authorsSince = new Map();
     return { text: this.lastText, authors, base: this.diskText };
   }
 
+  /**
+   * The text of the write in flight (null when none). Persisted with the state before the write starts: a hub that
+   * ends between its write and the next persist leaves a file equal to it, which a reopen then counts as its own
+   * disk text, not as an outside change (docs/SYNC.md 9).
+   */
+  writingText(): string | null {
+    return this.inFlight ? this.inFlightText : null;
+  }
+
   /** The write succeeded. A change made while it was in flight stays pending. */
   written(w: PendingWrite): void {
     this.inFlight = false;
+    this.inFlightText = null;
     this.diskText = w.text;
   }
 
   /** The write failed for a reason other than an external edit: it is pending again. */
   writeFailed(w: PendingWrite): void {
     this.inFlight = false;
+    this.inFlightText = null;
     this.dirty = true;
     for (const a of w.authors) this.addAuthor(a);
   }
@@ -761,6 +774,7 @@ export class NoteHub {
    */
   holdUnwritten(base: string): void {
     this.inFlight = false;
+    this.inFlightText = null;
     this.dirty = true;
     this.diskText = base;
   }
@@ -1287,12 +1301,14 @@ function covered(
  * it holds a change the file lacks. Call after each output with `stateChanged` and after each write, in order.
  */
 export async function persistHub(hub: NoteHub, store: YDocStore, hubId: string): Promise<void> {
+  const writing = hub.writingText();
   await store.put({
     ...hub.lineage,
     hub: hubId,
     update: hub.encodeState(),
     base: hub.diskBase(),
     dirty: hub.unwritten(),
+    ...(writing !== null ? { writing } : {}),
   });
 }
 
@@ -1337,7 +1353,9 @@ export async function openNoteHub(o: OpenFromStoreOptions): Promise<NoteHub> {
     }
     if (hub !== null && hub.noteId === o.noteId) {
       // A state ahead of the file holds changes that never reached it: settle them first (docs/SYNC.md 9).
-      const r = hub.resume(stored.base, o.file);
+      // The hub's own write that landed after its last persist is its disk text, not an outside change.
+      const disk = stored.writing !== undefined && stored.writing === o.file ? o.file : stored.base;
+      const r = hub.resume(disk, o.file);
       if (r.kind === "conflict") {
         if (!o.keepCopy || !(await o.keepCopy(r.local).catch(() => false))) {
           throw new HubOpenRefused();

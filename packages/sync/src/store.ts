@@ -7,9 +7,10 @@ import type { GuestRecord } from "./lineage";
 
 /**
  * One persisted document: lineage, hub id, encoded state and the fallback base text. A hub's record keeps in `base`
- * the text it knew to be on disk, and in `dirty` whether its state holds a change the file lacks (docs/SYNC.md 9).
+ * the text it knew to be on disk, in `dirty` whether its state holds a change the file lacks, and in `writing` the
+ * text of a file write that had started (it may have landed after this record) (docs/SYNC.md 9).
  */
-export type StoredDoc = GuestRecord & { readonly dirty?: boolean };
+export type StoredDoc = GuestRecord & { readonly dirty?: boolean; readonly writing?: string };
 
 export interface YDocStore {
   get(hub: string, noteId: string): Promise<StoredDoc | null>;

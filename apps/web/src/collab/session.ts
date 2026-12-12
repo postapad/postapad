@@ -24,6 +24,8 @@ import {
   materialize,
   newNoteDoc,
   persistHub,
+  readLineage,
+  rebase,
   type HubOutput,
   type Identity,
   type LineageInfo,
@@ -422,6 +424,10 @@ export class HostSession {
       for (;;) {
         const w = hub.takeWrite();
         if (!w) break;
+        // The state names this write before it starts: if this page ends after the write landed but before the
+        // next persist, a reopen still knows the file holds the hub's own text (docs/SYNC.md 9).
+        this.persist();
+        await this.persisting;
         let r: { ok: true } | { ok: false; file: string };
         try {
           r = await this.d.write(w.text);
@@ -958,6 +964,55 @@ export class CollabEndpoint {
     }
     return host;
   }
+}
+
+// ---- a window that takes over hosting ----
+
+/**
+ * The store as a window that takes over hosting a note sees it: the note's record also holds `carried`, the state of
+ * the replica that window edited as a guest, when both are of one lineage. The window that hosted before may have
+ * ended before its last changes were persisted; the replica received them, so the reopened hub has them as its own
+ * state (CRDT union: nothing in either is dropped, nothing doubled) instead of meeting them as text from outside.
+ * Another lineage (or none) is left alone: the carried text then comes in with `carryText`.
+ */
+export function withCarriedState(store: YDocStore, carried: Uint8Array): YDocStore {
+  return {
+    get: async (hub, noteId) => {
+      const rec = await store.get(hub, noteId);
+      if (rec === null) return null;
+      const probe = new Y.Doc();
+      try {
+        Y.applyUpdate(probe, carried);
+        const info = readLineage(probe);
+        if (info?.noteId !== rec.noteId || info.lineage !== rec.lineage) return rec;
+        return { ...rec, update: Y.mergeUpdates([rec.update, carried]) };
+      } catch {
+        return rec; // a damaged state merges nothing; the text still comes in with carryText
+      } finally {
+        probe.destroy();
+      }
+    },
+    put: (record) => store.put(record),
+    delete: (hub, noteId) => store.delete(hub, noteId),
+  };
+}
+
+/**
+ * Puts the text a window carried over (`text`, typed from `base` on) into `doc`, the replica of its new hub, as an
+ * edit of that window (sent to the hub and written like typing; not on the undo stack). `base` undefined: the hub
+ * started without the carried state, and `text` is taken as it is. False: it overlaps what the hub has and was not
+ * applied; the caller keeps it as a `Conflict:` copy.
+ */
+export function carryText(doc: Y.Doc, base: string | undefined, text: string): boolean {
+  if (base === text) return true;
+  let target = text;
+  if (base !== undefined) {
+    const r = fallbackMerge({ base, local: text, remote: materialize(doc) });
+    if (r.kind === "unchanged") return true;
+    if (r.kind === "conflict") return false;
+    target = r.text;
+  }
+  return rebase(doc, target, ORIGIN.external).kind !== "new-lineage";
 }
 
 // ---- the host's own editor: an in-process participant ----
