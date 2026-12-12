@@ -244,3 +244,46 @@
   gap: var(--space-1);
   padding: 0 var(--space-2);
 }
+
+/* Sort control: icon buttons while the row is wide enough, a dropdown otherwise. */
+.sort-control {
+  flex: 1;
+  min-width: 0;
+}
+.sort-buttons {
+  display: flex;
+  gap: 2px;
+}
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 var(--space-1);
+  min-height: 1.75em;
+}
+.sort-dir {
+  margin-left: -2px;
+  opacity: 0.8;
+}
+.sort-control .sidebar-sort {
+  width: 100%;
+}
+.group-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) var(--space-1) var(--space-2);
+}
+.group-pin {
+  flex: none;
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+}
+.group-row--low .group-label {
+  opacity: 0.6;
+  font-style: italic;
+}
+.group-more-row .group-label {
+  color: var(--text-muted);
+}

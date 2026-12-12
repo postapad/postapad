@@ -12,12 +12,13 @@ import { openNoteInWindow } from "../windows/commands";
 import { windowsAvailable } from "../windows/registry";
 import { isSidebarWindow } from "../windows/sidebar-mode";
 import { requestShare } from "../share/request";
+import { applyPrefsPatch, currentTreePrefs, withLow } from "./group-prefs";
 import { requestMoveNote } from "./moveNote";
 import { onNoteMenuRequest, type NoteMenuRequest } from "./noteMenuRequest";
 import "./sidebar.css";
 
 const MENU_WIDTH = 220;
-const MENU_HEIGHT = 240;
+const MENU_HEIGHT = 270;
 
 export function NoteMenu() {
   useLang();
@@ -56,6 +57,8 @@ export function NoteMenu() {
   const rowBottom = req.opener?.closest<HTMLElement>(".note-row")?.getBoundingClientRect().bottom;
   const menuY = rowBottom !== undefined ? Math.max(req.y, rowBottom + 2) : req.y;
   const onBoard = positionStore().has(req.id);
+  const lowSet = currentTreePrefs().low;
+  const isLow = lowSet.has(req.id.toUpperCase());
   const items: [string, string, () => void, boolean, boolean][] = [
     [
       "note-menu-move",
@@ -76,6 +79,16 @@ export function NoteMenu() {
         void moveNote(req.id, "").catch((err: unknown) => console.warn("note action failed", err)),
       req.group !== "",
       true,
+    ],
+    // A folded note stays in its group but sits behind the group's "more" row (a view setting, not a note change).
+    [
+      "note-menu-low",
+      isLow
+        ? t("group.low.off", "Show normally in the group")
+        : t("group.low.on", "Low attention (fold away in the group)"),
+      () => applyPrefsPatch({ groupLowNotes: withLow(lowSet, req.id, !isLow) }),
+      req.group !== "",
+      false,
     ],
     // Sharing only reads the note, so it works in a read-only window too.
     [

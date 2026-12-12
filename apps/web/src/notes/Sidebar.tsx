@@ -2,7 +2,7 @@ import { isImeProcessKey } from "../ime-key";
 import { maybe } from "../optional-env";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
-import { NOTE_SORTS, type NoteSort } from "@postapad/core";
+import { type NoteSort } from "@postapad/core";
 import { getSettings } from "../settings";
 import { createCompositionTracker, keyName } from "../commands/keymap";
 import { isMac } from "../commands/platform";
@@ -44,6 +44,9 @@ import { requestMoveNote } from "../sidebar/moveNote";
 import { requestNoteMenu } from "../sidebar/noteMenuRequest";
 import { NoteMenu } from "../sidebar/NoteMenu";
 import { GroupFilterBar } from "../sidebar/GroupFilterBar";
+import { useSetting } from "../sidebar/group-prefs";
+import { SortControl } from "../sidebar/SortControl";
+import { listSortOptions, naturalDesc } from "../sidebar/sort-options";
 import { PurgeDialog } from "../sidebar/PurgeDialog";
 import { requestPurge } from "../sidebar/purgeRequest";
 import { NoteBadge, NoteStyleDialog, hasCustomStyle, requestNoteStyle } from "../note-style";
@@ -58,15 +61,6 @@ const viewLabel = (v: NoteView): string =>
     : v === "archive"
       ? t("sidebar.view.archive", "Archive")
       : t("sidebar.view.trash", "Trash");
-
-const sortLabel = (s: NoteSort): string =>
-  s === "modified"
-    ? t("sidebar.sort.modified", "Last modified")
-    : s === "created"
-      ? t("sidebar.sort.created", "Date created")
-      : s === "due"
-        ? t("sidebar.sort.due", "Due date")
-        : t("sidebar.sort.title", "Title");
 
 /** Search box: the query is committed only outside an IME composition (and once more when it ends). */
 function SearchBox() {
@@ -161,6 +155,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
   const dueDay = due ? dayOfTime(due.time, ctx.zone) : null;
   // Mutating actions are off until the notes are ready, and in a read-only second tab.
   const writable = canWrite();
+  const full = getSettings().noteRowMode === "full";
   const act = (fn: () => Promise<unknown>) => () =>
     writable
       ? void fn().catch((err: unknown) => console.warn("note action failed", err))
@@ -169,6 +164,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
     <li
       class="note-row"
       data-selected={selected ? "true" : undefined}
+      data-row-mode={full ? "full" : "compact"}
       data-testid="note-row"
       data-index={index}
       aria-setsize={count}
@@ -228,6 +224,23 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
               title={due.overdue ? t("sidebar.due.overdue", "Overdue") : t("sidebar.due", "Due")}
             >
               <DateIcon /> {formatDay(dueDay, getLang(), ctx)}
+            </span>
+          )}
+          {e.group === "" && !trashed && (
+            // Only for notes outside a group: hidden in the compact row until the list is wide or the row is
+            // hovered for a while (CSS); always shown in the full row.
+            <time
+              class="note-created"
+              data-testid="note-created"
+              dateTime={new Date(e.created).toISOString()}
+              title={t("sidebar.created", "Created")}
+            >
+              {formatModified(e.created, Date.now(), getLang())}
+            </time>
+          )}
+          {full && e.group !== "" && !trashed && (
+            <span class="note-group" data-testid="note-group" title={e.group}>
+              <Icon name="folder" size="sm" /> {e.group}
             </span>
           )}
         </span>
@@ -769,7 +782,8 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
   }, []);
   const list = visibleNotes();
   const counts = viewCounts();
-  const sort = getSettings().noteSort;
+  useSetting((x) => x.noteRowMode); // the rows read it
+  const { noteSort: sort, noteSortReverse: reverse } = getSettings();
   const searching = st.query.trim() !== "";
 
   return (
@@ -825,19 +839,16 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
           >
             <Icon name="pin" size="sm" /> {t("sidebar.pinnedOnly", "Pinned")}
           </button>
-          <select
-            class="sidebar-sort"
-            data-testid="note-sort"
-            aria-label={t("sidebar.sort.label", "Sort by")}
+          <SortControl
+            testid="note-sort"
+            label={t("sidebar.sort.label", "Sort by")}
+            options={listSortOptions()}
             value={sort}
-            onChange={(e) => setSort(e.currentTarget.value as NoteSort)}
-          >
-            {NOTE_SORTS.map((s) => (
-              <option key={s} value={s}>
-                {sortLabel(s)}
-              </option>
-            ))}
-          </select>
+            desc={naturalDesc(sort) !== reverse}
+            onChange={(key, desc) =>
+              setSort(key as NoteSort, desc !== naturalDesc(key as NoteSort))
+            }
+          />
         </div>
       </div>
       <TopicChips />

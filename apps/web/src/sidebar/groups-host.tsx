@@ -8,6 +8,7 @@ import { t, useLang } from "../i18n";
 import { IconButton } from "../icons/IconButton";
 import { HandoverRefused } from "../notes/handover";
 import {
+  createNote,
   createGroup,
   getNotesState,
   moveNote,
@@ -35,7 +36,8 @@ import {
   type GroupsSnapshot,
 } from "./groups-protocol";
 import type { GroupTreeData } from "./group-source";
-import { renameExpanded } from "./groups";
+import { renameExpanded, type TreePrefs } from "./groups";
+import { applyPrefsPatch, cleanPatch } from "./group-prefs";
 import { setExpanded } from "./expanded-store";
 import { showNoteInEditor } from "./showNote";
 import { isSidebarWindow } from "../windows/sidebar-mode";
@@ -142,6 +144,15 @@ async function runChange(c: GroupsOp): Promise<void> {
       return;
     case "move-note":
       return moveNote(c.noteId, c.dest);
+    case "new-note": {
+      // The note opens in this (the main) window, like a click on a note in the window's tree.
+      const id = await createNote("", { group: c.group });
+      showNoteInEditor(id);
+      return;
+    }
+    case "prefs":
+      applyPrefsPatch(cleanPatch(c.patch));
+      return;
   }
 }
 
@@ -288,9 +299,10 @@ export function useGroupsWindowHost(s: {
   writable: boolean;
   ready: boolean;
   expanded: ReadonlySet<string>;
+  prefs: TreePrefs;
 }): boolean {
   const { open: isOpen } = useGroupsWindowState();
-  const { data, filter, selectedId, writable, ready, expanded } = s;
+  const { data, filter, selectedId, writable, ready, expanded, prefs } = s;
   useEffect(() => {
     if (!ready || !data.loaded) {
       latest = null;
@@ -305,9 +317,15 @@ export function useGroupsWindowHost(s: {
       selectedId,
       writable,
       expanded: [...expanded],
+      prefs: {
+        sort: prefs.sort,
+        pins: { ...prefs.pins },
+        low: [...prefs.low],
+        order: Object.fromEntries(Object.entries(prefs.order).map(([k, v]) => [k, [...v]])),
+      },
     };
     sendSnapshot();
-  }, [data, filter, selectedId, writable, ready, expanded]);
+  }, [data, filter, selectedId, writable, ready, expanded, prefs]);
   useEffect(() => {
     if (!isOpen || filter === null || filter === "" || !data.loaded) return;
     if (filter === renamedFilter) {

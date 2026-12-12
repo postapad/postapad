@@ -2,10 +2,18 @@
 // (`localGroupActions`: the note store, as the sidebar always did) and the group window, which sends every action to
 // the main window and shows the snapshot it gets back (groups-window.tsx).
 import type { GroupPath } from "@postapad/core";
-import { createGroup, moveNote, renameGroup, setGroupFilter, trashGroup } from "../notes/store";
+import {
+  createGroup,
+  createNote,
+  moveNote,
+  renameGroup,
+  setGroupFilter,
+  trashGroup,
+} from "../notes/store";
 import { canDetach, detachNote } from "../windows/detach";
 import { requestNoteMenu, type NoteMenuRequest } from "./noteMenuRequest";
 import { showNoteInEditor } from "./showNote";
+import { applyPrefsPatch, type PrefsPatch } from "./group-prefs";
 import type { GroupRow, TreeNote } from "./groups";
 
 export interface GroupTreeData {
@@ -25,6 +33,10 @@ export interface GroupActions {
   renameGroup(from: GroupPath, to: GroupPath): Promise<void>;
   trashGroup(path: GroupPath): Promise<void>;
   moveNote(noteId: string, dest: GroupPath): Promise<void>;
+  /** Creates a note in the group and shows it in the editor. */
+  newNoteIn(path: GroupPath): Promise<void>;
+  /** Changes the tree's preferences (sort, pins, low-attention notes, manual order); the owner stores them. */
+  setPrefs(patch: PrefsPatch): void;
   /** Filters the note list by a group (`null`: no filter). */
   setFilter(path: GroupPath | null): void;
   /** Shows a note in the editor. */
@@ -42,6 +54,11 @@ export const localGroupActions: GroupActions = {
     await trashGroup(path);
   },
   moveNote,
+  newNoteIn: async (path) => {
+    const id = await createNote("", { group: path });
+    showNoteInEditor(id);
+  },
+  setPrefs: applyPrefsPatch,
   setFilter: setGroupFilter,
   showNote: showNoteInEditor,
   detachNote: (id) => {

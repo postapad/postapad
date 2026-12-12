@@ -10,6 +10,7 @@ import { StorageError, groupJoin, groupLeaf, groupParent, type GroupPath } from 
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
+import { toTime } from "../notes/model";
 import { Icon } from "../icons/Icon";
 import { IconButton } from "../icons/IconButton";
 import { canWrite, getBackend, restoreGroup } from "../notes/store";
@@ -20,20 +21,26 @@ import { setExpanded, useExpandedGroups } from "./expanded-store";
 import { GroupsDetachButton, GroupsInWindow, useGroupsWindowHost } from "./groups-host";
 import { revealOffset, visibleRange } from "../notes/virtual";
 import { useListMotion } from "../motion-content/motion";
-import { FormDialog, NameField, TargetField, groupErrorText } from "./dialogs";
+import { FormDialog, NameField, NumberField, TargetField, groupErrorText } from "./dialogs";
+import { GROUP_PIN, clampGroupPin, renameKeys, reorderIds, useTreePrefs } from "./group-prefs";
+import { SortControl } from "./SortControl";
+import { groupSortOptions, joinGroupSort, splitGroupSort } from "./sort-options";
 import { HandoverRefused } from "../notes/handover";
 import {
+  NO_PREFS,
   canMoveGroup,
   groupChoices,
   groupRows,
   movedPath,
   renameExpanded,
+  sortGroupNotes,
   treeKey,
   treeRows,
   trashedGroups,
   typeaheadIndex,
   type GroupRow,
   type TreeNote,
+  type TreePrefs,
   type TrashedGroup,
   type TreeRow,
 } from "./groups";
@@ -84,12 +91,15 @@ function useGroupData(revision: number, ready: boolean): Data {
           if (n.group === "") loose++;
           else {
             const list = notes.get(n.group) ?? [];
-            list.push({ id: n.id, title: n.title ?? t("sidebar.untitled", "Untitled") });
+            list.push({
+              id: n.id,
+              title: n.title ?? t("sidebar.untitled", "Untitled"),
+              created: toTime(n.metadata.created, n.modifiedAt),
+              modified: n.modifiedAt,
+            });
             notes.set(n.group, list);
           }
         }
-        for (const list of notes.values())
-          list.sort((a, b) => a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1));
         const trashed = trashedGroups(await b.list({ in: "trash" }));
         if (!stale) setData({ rows, groups, notes, loose, loaded: true, trashed });
       })().catch((err: unknown) => console.warn("could not read the groups", err));
@@ -169,7 +179,8 @@ function ConfirmDelete({
 type Dialog =
   | { kind: "create"; parent: GroupPath }
   | { kind: "rename"; path: GroupPath }
-  | { kind: "move"; path: GroupPath };
+  | { kind: "move"; path: GroupPath }
+  | { kind: "pin"; path: GroupPath };
 
 interface MenuState {
   path: GroupPath;
@@ -177,7 +188,9 @@ interface MenuState {
   y: number;
 }
 
-const MENU_HEIGHT = 190;
+const MENU_HEIGHT = 260;
+/** Menu items that change only this device's view (never a note or a group), so they work in a read-only window. */
+const ALWAYS_OK: ReadonlySet<string> = new Set(["group-show-notes", "group-pin", "group-unpin"]);
 
 /**
  * The tree. It reads its data and runs its actions through `ops`, so it shows in the sidebar (the note store) and in the
@@ -193,7 +206,10 @@ export function Tree({
   dropStaleFilter = true,
   expanded,
   onExpanded,
+  prefs = NO_PREFS,
 }: {
+  /** What orders and folds the tree (the owner keeps it; changes go through `ops.setPrefs`). */
+  prefs?: TreePrefs;
   data: GroupTreeData;
   filter: string | null;
   selectedId: string | null;
@@ -221,6 +237,10 @@ export function Tree({
   const [confirm, setConfirm] = useState<GroupRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dropPath, setDropPath] = useState<string | null>(null);
+  const [pinText, setPinText] = useState("");
+  /** Groups whose folded (low-attention) notes are shown. */
+  const [lowOpen, setLowOpen] = useState<ReadonlySet<string>>(new Set());
+  const [dragOver, setDragOver] = useState<string | null>(null);
   const [rowHeight, setRowHeight] = useState(DEFAULT_ROW_HEIGHT);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(200);
@@ -233,8 +253,8 @@ export function Tree({
   const typed = useRef({ text: "", at: 0 });
 
   const rows = useMemo(
-    () => treeRows(data.rows, expanded, data.notes),
-    [data.rows, expanded, data.notes],
+    () => treeRows(data.rows, expanded, data.notes, prefs, lowOpen),
+    [data.rows, expanded, data.notes, prefs, lowOpen],
   );
   // Cubical motion: opening a group slides its children in and the rows below glide down (closing: back up).
   useListMotion(treeList, rows, rowPath, rowHeight, "");
@@ -306,6 +326,35 @@ export function Tree({
     else next.delete(path);
     remember(next);
   };
+  const setLowOpenFor = (group: GroupPath, open: boolean) =>
+    setLowOpen((cur) => {
+      const next = new Set(cur);
+      if (open) next.add(group);
+      else next.delete(group);
+      return next;
+    });
+  /** Opens or closes a row: a group, or the "more" row that unfolds the low-attention notes. */
+  const setOpenRow = (row: TreeRow, open: boolean) =>
+    row.kind === "more" ? setLowOpenFor(row.parent, open) : setOpen(row.path, open);
+  const collapseAll = () => remember(new Set());
+  const expandAll = () => remember(new Set(data.groups));
+  const noteDrop = (e: DragEvent, g: TreeRow) => {
+    setDragOver(null);
+    const id = e.dataTransfer?.getData(NOTE_MIME);
+    if (!writable || !id || id.toUpperCase() === g.id!.toUpperCase()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const group = g.parent;
+    const shown = sortGroupNotes(data.notes.get(group) ?? [], prefs.sort, prefs.order[group]).map(
+      (n) => n.id,
+    );
+    const ids = reorderIds(shown, id, g.id!);
+    const inGroup = shown.some((x) => x.toUpperCase() === id.toUpperCase());
+    void run(async () => {
+      if (!inGroup) await ops.moveNote(id, group);
+      ops.setPrefs({ groupNoteOrder: { ...prefs.order, [group]: ids }, groupNoteSort: "manual" });
+    });
+  };
   const focusRow = (path: GroupPath) => {
     setFocusPath(path);
     const i = rows.findIndex((r) => r.path === path);
@@ -341,6 +390,7 @@ export function Tree({
     setFormError(null);
     if (d.kind === "create") setName("");
     else if (d.kind === "rename") setName(groupLeaf(d.path));
+    else if (d.kind === "pin") setPinText(String(prefs.pins[d.path] ?? GROUP_PIN.default));
     else setTarget(groupParent(d.path));
     setDlg(d);
   };
@@ -361,6 +411,11 @@ export function Tree({
     // `data.groups` still has the old paths until the groups are read again: prune against the new ones.
     const live = [...renameExpanded(new Set(data.groups), from, to)];
     return ops.renameGroup(from, to).then(() => {
+      const pins = renameKeys(prefs.pins, from, to);
+      const order = renameKeys(prefs.order, from, to);
+      if (JSON.stringify(pins) !== JSON.stringify(prefs.pins)) ops.setPrefs({ groupPins: pins });
+      if (JSON.stringify(order) !== JSON.stringify(prefs.order))
+        ops.setPrefs({ groupNoteOrder: order });
       if (filter !== null) {
         const [moved] = [...renameExpanded(new Set([filter]), from, to)];
         if (moved !== filter) ops.setFilter(moved ?? null);
@@ -373,6 +428,13 @@ export function Tree({
 
   const submit = () => {
     if (!dlg) return;
+    if (dlg.kind === "pin") {
+      const n = Number(pinText);
+      if (pinText.trim() === "" || !Number.isFinite(n)) return;
+      ops.setPrefs({ groupPins: { ...prefs.pins, [dlg.path]: clampGroupPin(n) } });
+      endDialog();
+      return;
+    }
     const bad = (v: string) => v.trim() === "" || /[\\/]/.test(v);
     const fail = (err: unknown) => {
       console.warn("group action failed", err);
@@ -446,7 +508,12 @@ export function Tree({
       if (row.kind === "note") {
         const r = li.getBoundingClientRect();
         openNoteMenu(row, r.left + 24, r.bottom, li);
-      } else openMenuAt(path);
+      } else if (row.kind === "group") openMenuAt(path);
+      return;
+    }
+    if (row.kind === "more" && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      setOpenRow(row, !row.expanded);
       return;
     }
     if (row.kind === "note" && (e.key === "Enter" || e.key === " ")) {
@@ -465,9 +532,9 @@ export function Tree({
     if (act) {
       e.preventDefault();
       if (act.type === "focus") focusRow(rows[act.index]!.path);
-      else if (act.type === "expand") setOpen(path, true);
-      else if (act.type === "collapse") setOpen(path, false);
-      else setOpen(path, !rows[index]!.expanded);
+      else if (act.type === "expand") setOpenRow(row, true);
+      else if (act.type === "collapse") setOpenRow(row, false);
+      else setOpenRow(row, !row.expanded);
       return;
     }
     if (e.key.length === 1 && e.key !== " ") {
@@ -530,7 +597,31 @@ export function Tree({
             startDialog({ kind: "create", parent: "" });
           }}
         />
+        <IconButton
+          icon="collapseAll"
+          size="sm"
+          label={t("group.collapseAll", "Collapse all groups")}
+          data-testid="group-collapse-all"
+          onClick={collapseAll}
+        />
+        <IconButton
+          icon="expandAll"
+          size="sm"
+          label={t("group.expandAll", "Expand all groups")}
+          data-testid="group-expand-all"
+          onClick={expandAll}
+        />
         {head}
+      </div>
+      <div class="group-tools">
+        <SortControl
+          testid="group-sort"
+          label={t("group.sort.label", "Order of notes in a group")}
+          options={groupSortOptions()}
+          value={splitGroupSort(prefs.sort).key}
+          desc={splitGroupSort(prefs.sort).desc}
+          onChange={(key, desc) => ops.setPrefs({ groupNoteSort: joinGroupSort(key, desc) })}
+        />
       </div>
       <div
         class="group-scroll"
@@ -556,9 +647,11 @@ export function Tree({
               return (
                 <li
                   key={g.path}
-                  class="group-row group-note"
+                  class={`group-row group-note${g.low ? " group-row--low" : ""}`}
                   role="treeitem"
                   data-testid="group-note"
+                  data-low={g.low ? "true" : undefined}
+                  data-drop={dragOver === g.path ? "true" : undefined}
                   data-path={g.path}
                   data-note-id={g.id}
                   data-selected={g.id === selectedId ? "true" : undefined}
@@ -586,6 +679,15 @@ export function Tree({
                     e.dataTransfer?.setData(NOTE_MIME, g.id!);
                     if (e.dataTransfer) e.dataTransfer.effectAllowed = "linkMove";
                   }}
+                  onDragOver={(e) => {
+                    if (!writable || !e.dataTransfer?.types.includes(NOTE_MIME)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = "move";
+                    setDragOver(g.path);
+                  }}
+                  onDragLeave={() => setDragOver((p) => (p === g.path ? null : p))}
+                  onDrop={(e) => noteDrop(e, g)}
                 >
                   <div
                     class="group-row-inner"
@@ -598,12 +700,53 @@ export function Tree({
                   </div>
                 </li>
               );
+            if (g.kind === "more")
+              return (
+                <li
+                  key={g.path}
+                  class="group-row group-more-row"
+                  role="treeitem"
+                  data-testid="group-more-row"
+                  data-path={g.path}
+                  aria-level={g.depth + 1}
+                  aria-posinset={g.posinset}
+                  aria-setsize={g.setsize}
+                  aria-expanded={g.expanded}
+                  tabIndex={g.path === tabPath ? 0 : -1}
+                  style={{ top: `${i * rowHeight}px`, height: `${rowHeight}px` }}
+                  onClick={() => {
+                    focusRow(g.path);
+                    setOpenRow(g, !g.expanded);
+                  }}
+                >
+                  <div
+                    class="group-row-inner"
+                    style={{ paddingLeft: `calc(var(--space-2) + ${g.depth} * 1em)` }}
+                  >
+                    <span
+                      class="group-twisty"
+                      data-open={g.expanded ? "true" : undefined}
+                      aria-hidden="true"
+                    >
+                      <Icon name="chevron" size="sm" />
+                    </span>
+                    <span class="group-name">
+                      <span class="group-label">
+                        {g.expanded
+                          ? t("group.more.hide", "Fold {count} away", { count: g.folded ?? 0 })
+                          : t("group.more", "{count} more", { count: g.folded ?? 0 })}
+                      </span>
+                    </span>
+                  </div>
+                </li>
+              );
             return (
               <li
                 key={g.path}
                 class="group-row"
                 role="treeitem"
                 data-testid="group-row"
+                data-pin={g.pin}
                 data-path={g.path}
                 data-drop={dropPath === g.path ? "true" : undefined}
                 aria-level={g.depth + 1}
@@ -650,6 +793,15 @@ export function Tree({
                   </span>
                   <span class="group-name" data-testid="group-name">
                     <span class="group-label">{g.name}</span>
+                    {g.pin !== undefined && (
+                      <span
+                        class="group-pin"
+                        data-testid="group-pin-mark"
+                        title={t("group.pinned", "Pinned, priority {n}", { n: g.pin })}
+                      >
+                        <Icon name="pin" size="sm" />
+                      </span>
+                    )}
                     <span
                       class="group-count"
                       data-testid="group-count"
@@ -727,6 +879,11 @@ export function Tree({
           {(
             [
               [
+                "group-new-note",
+                t("group.newNoteHere", "New note in this group"),
+                () => void run(() => ops.newNoteIn(menu.path)),
+              ],
+              [
                 "group-show-notes",
                 t("group.filter.show", "Show notes in this group"),
                 () => ops.setFilter(menu.path),
@@ -747,13 +904,34 @@ export function Tree({
                 () => startDialog({ kind: "move", path: menu.path }),
               ],
               [
+                "group-pin",
+                prefs.pins[menu.path] === undefined
+                  ? t("group.pin", "Pin to top…")
+                  : t("group.pin.change", "Change pin priority…"),
+                () => startDialog({ kind: "pin", path: menu.path }),
+              ],
+              ...(prefs.pins[menu.path] === undefined
+                ? []
+                : ([
+                    [
+                      "group-unpin",
+                      t("group.unpin", "Unpin"),
+                      () => {
+                        const rest = Object.fromEntries(
+                          Object.entries(prefs.pins).filter(([p]) => p !== menu.path),
+                        );
+                        ops.setPrefs({ groupPins: rest });
+                      },
+                    ],
+                  ] as const)),
+              [
                 "group-delete",
                 t("group.delete", "Delete group"),
                 () => {
                   if (menuRow) setConfirm(menuRow);
                 },
               ],
-            ] as const
+            ] as readonly (readonly [string, string, () => void])[]
           ).map(([id, text, go]) => (
             <button
               key={id}
@@ -761,10 +939,10 @@ export function Tree({
               role="menuitem"
               class="menu-item"
               data-testid={id}
-              aria-disabled={!writable && id !== "group-show-notes"}
+              aria-disabled={!writable && !ALWAYS_OK.has(id)}
               onClick={() => {
                 setMenu(null);
-                if (writable || id === "group-show-notes") go();
+                if (writable || ALWAYS_OK.has(id)) go();
               }}
             >
               <span class="menu-label">{text}</span>
@@ -792,6 +970,29 @@ export function Tree({
         onSubmit={submit}
       >
         <NameField label={t("group.name", "Name")} value={name} onInput={setName} />
+      </FormDialog>
+      <FormDialog
+        open={dlg?.kind === "pin"}
+        testid="group-pin-dialog"
+        title={t("group.pin.title", "Pin group {name}", {
+          name: dlg?.kind === "pin" ? dlg.path : "",
+        })}
+        confirm={t("group.pin.confirm", "Pin")}
+        error={null}
+        onCancel={endDialog}
+        onSubmit={submit}
+      >
+        <NumberField
+          label={t("group.pin.priority", "Priority")}
+          hint={t(
+            "group.pin.hint",
+            "A higher number sits higher: 900 puts the group at the very top.",
+          )}
+          value={pinText}
+          min={GROUP_PIN.min}
+          max={GROUP_PIN.max}
+          onInput={setPinText}
+        />
       </FormDialog>
       <FormDialog
         open={dlg?.kind === "move"}
@@ -831,6 +1032,7 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
   const st = useNotes();
   const data = useGroupData(st.revision, st.ready);
   const expanded = useExpandedGroups();
+  const prefs = useTreePrefs();
   const [error, setError] = useState<string | null>(null);
   const writable = canWrite();
   const windowOpen = useGroupsWindowHost({
@@ -840,6 +1042,7 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
     writable,
     ready: st.ready,
     expanded,
+    prefs,
   });
 
   if (view === "archive" || !st.ready) return null;
@@ -902,6 +1105,7 @@ export function GroupList({ view }: { view: "notes" | "archive" | "trash" }) {
       }
       expanded={expanded}
       onExpanded={setExpanded}
+      prefs={prefs}
     />
   );
 }

@@ -6,7 +6,10 @@ import {
   LIST_INDENTS,
   FILENAME_MODES,
   FONT_SCALE_STEPS,
+  GROUP_NOTE_SORTS,
+  NOTE_ROW_MODES,
   NOTE_SORTS,
+  type GroupNoteSort,
   THEME_MODES,
   UI_SCALES,
   UI_STYLES,
@@ -62,6 +65,21 @@ export const accentName = (a: AccentId): string => {
   }
 };
 const langName = (l: Lang): string => (l === "ko" ? "한국어" : "English");
+const groupSortName = (v: GroupNoteSort): string =>
+  v === "manual"
+    ? t("sort.manual", "Manual order (drag notes)")
+    : v === "title-asc"
+      ? t("sort.title.asc", "Name, A to Z")
+      : v === "title-desc"
+        ? t("sort.title.desc", "Name, Z to A")
+        : v === "modified-desc"
+          ? t("sort.modified.desc", "Modified, newest first")
+          : v === "modified-asc"
+            ? t("sort.modified.asc", "Modified, oldest first")
+            : v === "created-desc"
+              ? t("sort.created.desc", "Created, newest first")
+              : t("sort.created.asc", "Created, oldest first");
+
 const sortName = (v: NoteSort): string =>
   v === "modified"
     ? t("settings.sort.modified", "Last modified")
@@ -267,7 +285,27 @@ export function SettingsDialog() {
                 value={s.noteSort}
                 options={NOTE_SORTS}
                 name={sortName}
-                onPick={(v) => void setSettings({ noteSort: v })}
+                onPick={(v) => void setSettings({ noteSort: v, noteSortReverse: false })}
+              />
+              <SelectRow
+                id="settings-group-sort"
+                label={t("settings.groupNoteSort", "Sort notes inside a group")}
+                value={s.groupNoteSort}
+                options={GROUP_NOTE_SORTS}
+                name={groupSortName}
+                onPick={(v) => void setSettings({ groupNoteSort: v })}
+              />
+              <SelectRow
+                id="settings-row-mode"
+                label={t("settings.noteRowMode", "Note row")}
+                value={s.noteRowMode}
+                options={NOTE_ROW_MODES}
+                name={(v) =>
+                  v === "full"
+                    ? t("settings.noteRow.full", "Full (dates and group)")
+                    : t("settings.noteRow.compact", "Compact")
+                }
+                onPick={(v) => void setSettings({ noteRowMode: v })}
               />
               <SelectRow
                 id="settings-editor"

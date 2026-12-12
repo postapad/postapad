@@ -6,6 +6,15 @@ import { newAiSettings, normalizeAiSettings } from "../ai/config";
 import type { AiSettings } from "../ai/types";
 import { isUlid } from "../format/ulid";
 import { DEFAULT_LAYOUT, normalizeLayout, type Layout } from "../layout/layout";
+import {
+  normalizeGroupNoteSort,
+  normalizeGroupOrder,
+  normalizeGroupPins,
+  normalizeNoteIdList,
+  normalizeNoteRowMode,
+  type GroupNoteSort,
+  type NoteRowMode,
+} from "./group-prefs";
 
 export const SETTINGS_KEY = "postapad:settings";
 /** Raw text that could not be parsed is copied here instead of being deleted (never delete user data). */
@@ -180,6 +189,18 @@ export interface Settings {
   /** Which panes sit in which slot or in a window of their own, on this device. */
   layout: Layout;
   noteSort: NoteSort;
+  /** Flips the natural direction of `noteSort` in the flat note list (newest first / A to Z by default). */
+  noteSortReverse: boolean;
+  /** Order of the notes inside a group of the sidebar tree. */
+  groupNoteSort: GroupNoteSort;
+  /** Pinned groups: path -> priority (a higher number sits higher). */
+  groupPins: Record<string, number>;
+  /** Notes folded away in their group ("low attention"; upper-case ids). */
+  groupLowNotes: string[];
+  /** The user's own note order per group (used by the "manual" sort; upper-case ids). */
+  groupNoteOrder: Record<string, string[]>;
+  /** Sidebar note rows: one line, or with group and dates. */
+  noteRowMode: NoteRowMode;
   /** The defined label set (names unique after NFC, no brackets/newlines). */
   labels: LabelDef[];
   editorMode: EditorModeSetting;
@@ -243,6 +264,12 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   aiPanelWidth: AI_PANEL_WIDTH.default,
   layout: DEFAULT_LAYOUT,
   noteSort: "modified",
+  noteSortReverse: false,
+  groupNoteSort: "title-asc",
+  groupPins: {},
+  groupLowNotes: [],
+  groupNoteOrder: {},
+  noteRowMode: "compact",
   labels: DEFAULT_LABELS.map((l) => ({ ...l })),
   editorMode: "formatted",
   listIndent: 0,
@@ -363,6 +390,12 @@ export function normalizeSettings(raw: RawSettings): Settings {
     aiPanelWidth: isNum(raw.aiPanelWidth) ? clampAiPanelWidth(raw.aiPanelWidth) : d.aiPanelWidth,
     layout: normalizeLayout(raw.layout),
     noteSort: oneOf(NOTE_SORTS, raw.noteSort) ? raw.noteSort : d.noteSort,
+    noteSortReverse: typeof raw.noteSortReverse === "boolean" ? raw.noteSortReverse : false,
+    groupNoteSort: normalizeGroupNoteSort(raw.groupNoteSort),
+    groupPins: normalizeGroupPins(raw.groupPins),
+    groupLowNotes: normalizeNoteIdList(raw.groupLowNotes),
+    groupNoteOrder: normalizeGroupOrder(raw.groupNoteOrder),
+    noteRowMode: normalizeNoteRowMode(raw.noteRowMode),
     labels: normalizeLabels(raw.labels),
     editorMode: oneOf(EDITOR_MODES, raw.editorMode) ? raw.editorMode : d.editorMode,
     listIndent:
@@ -428,6 +461,12 @@ export function mergeIntoRawText(
 export const PROFILE_SETTING_FIELDS = [
   "filenameMode",
   "noteSort",
+  "noteSortReverse",
+  "groupNoteSort",
+  "groupPins",
+  "groupLowNotes",
+  "groupNoteOrder",
+  "noteRowMode",
   "labels",
   "revisionHistory",
   "revisionNotes",

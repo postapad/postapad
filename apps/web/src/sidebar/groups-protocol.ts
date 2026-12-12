@@ -1,7 +1,15 @@
 // The group view in a window of its own: the messages it trades with the main window over the windows channel. Pure
 // (unit-tested). The main window owns the notes and every write (one owner); the window shows a snapshot of the tree
 // and sends the user's clicks back as intents. Anything that is not valid is dropped on arrival.
-import { STORAGE_ERROR_CODES, type StorageErrorCode } from "@postapad/core";
+import {
+  GROUP_NOTE_SORTS,
+  STORAGE_ERROR_CODES,
+  normalizeGroupOrder,
+  normalizeGroupPins,
+  normalizeNoteIdList,
+  type GroupNoteSort,
+  type StorageErrorCode,
+} from "@postapad/core";
 
 export const GROUPS_PANE = "groups";
 export const GROUPS_WINDOW_SIZE = { w: 320, h: 600 } as const;
@@ -12,7 +20,14 @@ export interface GroupsSnapshot {
   rev: number;
   rows: { path: string; name: string; depth: number; count: number }[];
   groups: string[];
-  notes: [string, { id: string; title: string }[]][];
+  notes: [string, { id: string; title: string; created?: number; modified?: number }[]][];
+  /** How the tree is ordered and folded (the main window's settings). */
+  prefs: {
+    sort: GroupNoteSort;
+    pins: Record<string, number>;
+    low: string[];
+    order: Record<string, string[]>;
+  };
   loose: number;
   filter: string | null;
   selectedId: string | null;
@@ -26,7 +41,10 @@ export type GroupsOp =
   | { op: "create"; path: string }
   | { op: "rename"; from: string; to: string }
   | { op: "trash"; path: string }
-  | { op: "move-note"; noteId: string; dest: string };
+  | { op: "move-note"; noteId: string; dest: string }
+  | { op: "new-note"; group: string }
+  /** Only the fields present are changed; the main window normalizes them before it stores them. */
+  | { op: "prefs"; patch: Record<string, unknown> };
 
 export type GroupsMessage =
   /** Window → main: it is open (holds its lock) and wants a snapshot. */
@@ -53,6 +71,7 @@ export type GroupsMessage =
 
 const MAX_PATH = 1024;
 const MAX_ROWS = 200_000;
+const MAX_PATCH = 2_000_000;
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isPath = (v: unknown): v is string => isStr(v) && v.length <= MAX_PATH;
@@ -73,6 +92,12 @@ function parseOp(v: unknown): GroupsOp | null {
       return isStr(v.noteId) && v.noteId.length <= 64 && isPath(v.dest)
         ? { op: "move-note", noteId: v.noteId, dest: v.dest }
         : null;
+    case "new-note":
+      return isPath(v.group) ? { op: "new-note", group: v.group } : null;
+    case "prefs":
+      return isObj(v.patch) && JSON.stringify(v.patch).length <= MAX_PATCH
+        ? { op: "prefs", patch: v.patch }
+        : null;
     default:
       return null;
   }
@@ -85,6 +110,14 @@ function parseSnapshot(v: Record<string, unknown>): GroupsMessage | null {
   if (!Array.isArray(v.groups) || !v.groups.every(isPath)) return null;
   if (!Array.isArray(v.notes)) return null;
   if (!Array.isArray(v.expanded) || !v.expanded.every(isPath)) return null;
+  if (!isObj(v.prefs) || !(GROUP_NOTE_SORTS as readonly unknown[]).includes(v.prefs.sort))
+    return null;
+  const prefs: GroupsSnapshot["prefs"] = {
+    sort: v.prefs.sort as GroupNoteSort,
+    pins: normalizeGroupPins(v.prefs.pins),
+    low: normalizeNoteIdList(v.prefs.low),
+    order: normalizeGroupOrder(v.prefs.order),
+  };
   const rows: GroupsSnapshot["rows"] = [];
   for (const r of v.rows) {
     if (!isObj(r) || !isPath(r.path) || !isStr(r.name) || !isInt(r.depth) || !isInt(r.count))
@@ -94,10 +127,19 @@ function parseSnapshot(v: Record<string, unknown>): GroupsMessage | null {
   const notes: GroupsSnapshot["notes"] = [];
   for (const e of v.notes) {
     if (!Array.isArray(e) || e.length !== 2 || !isPath(e[0]) || !Array.isArray(e[1])) return null;
-    const list: { id: string; title: string }[] = [];
+    const list: { id: string; title: string; created?: number; modified?: number }[] = [];
     for (const n of e[1] as unknown[]) {
       if (!isObj(n) || !isStr(n.id) || !isStr(n.title)) return null;
-      list.push({ id: n.id, title: n.title });
+      list.push({
+        id: n.id,
+        title: n.title,
+        ...(typeof n.created === "number" && Number.isFinite(n.created)
+          ? { created: n.created }
+          : {}),
+        ...(typeof n.modified === "number" && Number.isFinite(n.modified)
+          ? { modified: n.modified }
+          : {}),
+      });
     }
     notes.push([e[0], list]);
   }
@@ -112,6 +154,7 @@ function parseSnapshot(v: Record<string, unknown>): GroupsMessage | null {
     selectedId: v.selectedId,
     writable: v.writable,
     expanded: v.expanded,
+    prefs,
   };
 }
 

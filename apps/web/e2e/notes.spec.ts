@@ -101,7 +101,7 @@ test("archive hides from the list, unarchive restores", async ({ page }) => {
 test("sort order is applied and survives a reload of the setting", async ({ page }) => {
   await newNote(page, "Banana");
   await newNote(page, "Apple");
-  await page.getByTestId("note-sort").selectOption("title");
+  await page.getByTestId("note-sort-title").click();
   await expect(page.getByTestId("note-title")).toHaveText(["Apple", "Banana"]);
   const stored = await page.evaluate(() => localStorage.getItem("postapad:settings"));
   expect(stored).toContain('"noteSort":"title"');

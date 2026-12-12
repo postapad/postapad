@@ -31,6 +31,7 @@ import {
   type GroupsSnapshot,
 } from "./groups-protocol";
 import { Tree } from "./GroupList";
+import { NO_PREFS, type TreePrefs } from "./groups";
 
 /** "connecting": no snapshot yet; "waiting": the main window went away (reload or close). */
 type Link = "connecting" | "live" | "waiting";
@@ -71,6 +72,8 @@ const actions: GroupActions = {
   renameGroup: (from, to) => change({ op: "rename", from, to }),
   trashGroup: (path) => change({ op: "trash", path }),
   moveNote: (noteId, dest) => change({ op: "move-note", noteId, dest }),
+  newNoteIn: (group) => change({ op: "new-note", group }),
+  setPrefs: (patch) => void change({ op: "prefs", patch: { ...patch } }).catch(() => undefined),
   setFilter: (path) => post({ kind: "filter", path }),
   showNote: (noteId) => {
     post({ kind: "show", noteId });
@@ -163,6 +166,18 @@ export function GroupsWindow() {
   useEffect(() => setLocal(null), [snap]);
   const fromSnap = useMemo(() => new Set(snap?.expanded ?? []), [snap]);
   const expanded = local ?? fromSnap;
+  const treePrefs = useMemo<TreePrefs>(
+    () =>
+      snap
+        ? {
+            sort: snap.prefs.sort,
+            pins: snap.prefs.pins,
+            low: new Set(snap.prefs.low),
+            order: snap.prefs.order,
+          }
+        : NO_PREFS,
+    [snap],
+  );
   const live = s.link === "live";
   const status =
     s.link === "connecting"
@@ -207,6 +222,7 @@ export function GroupsWindow() {
           ops={actions}
           dropStaleFilter={false}
           expanded={expanded}
+          prefs={treePrefs}
           onExpanded={(next) => {
             setLocal(next);
             post({ kind: "expand", paths: [...next] });

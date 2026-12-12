@@ -171,3 +171,45 @@ export function TargetField({
     </label>
   );
 }
+
+/** A whole number input that takes the focus when the dialog opens (the pin priority of a group). */
+export function NumberField({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  onInput,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  min: number;
+  max: number;
+  onInput: (v: string) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  return (
+    <label class="group-field">
+      <span>{label}</span>
+      <input
+        ref={ref}
+        type="number"
+        class="field"
+        data-testid="group-pin-input"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        step={1}
+        autocomplete="off"
+        value={value}
+        onInput={(e) => onInput(e.currentTarget.value)}
+      />
+      <small class="group-field-hint">{hint}</small>
+    </label>
+  );
+}
