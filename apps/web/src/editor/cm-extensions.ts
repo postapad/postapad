@@ -36,6 +36,7 @@ import {
 import { localLabelsOfText, sameNames } from "../labels/local";
 import { markdownParser } from "./markdown";
 import { viewText } from "./doc-text";
+import { fenceFreeze } from "./fence-typing";
 import { TaskWidget } from "./task-widget";
 import { getLinkResolver } from "./links/link-resolver";
 import { LinkTitleWidget } from "./links/link-widget";
@@ -260,13 +261,18 @@ export function previewField(ctx: PreviewCtx): StateField<DecorationSet> {
     create: (state) => buildDecorations(state, sels(state)),
     update(deco, tr) {
       if (ctx.composing || tr.isUserEvent("input.type.compose")) return deco.map(tr.changes);
-      const force = tr.effects.some(
-        (e) =>
-          e.is(refreshEffect) ||
-          e.is(focusEffect) ||
-          e.is(setLabelsEffect) ||
-          e.is(setPreviewOptionsEffect),
-      );
+      // An opening code fence being typed: map only, so the rest of the note does not flash as code.
+      const fence = fenceFreeze(tr);
+      if (fence.map) return deco.map(tr.changes);
+      const force =
+        fence.rebuild ||
+        tr.effects.some(
+          (e) =>
+            e.is(refreshEffect) ||
+            e.is(focusEffect) ||
+            e.is(setLabelsEffect) ||
+            e.is(setPreviewOptionsEffect),
+        );
       if (!force && !tr.docChanged && !tr.selection && tr.startState.readOnly === tr.state.readOnly)
         return deco;
       return buildDecorations(tr.state, sels(tr.state));

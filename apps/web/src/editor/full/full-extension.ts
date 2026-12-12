@@ -19,6 +19,7 @@ import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "
 import { ensureSyntaxTree } from "@codemirror/language";
 import { labelDefsOf, refreshEffect, setLabelsEffect, type PreviewCtx } from "../cm-extensions";
 import { viewText } from "../doc-text";
+import { fenceFreeze } from "../fence-typing";
 import { t } from "../../i18n";
 import { TaskWidget } from "../task-widget";
 import { atomicRanges, computeFullPreview } from "./full-model";
@@ -173,7 +174,15 @@ export function fullModeField(ctx: PreviewCtx): StateField<FullValue> {
         if (!tr.docChanged) return v;
         return { ...v, deco: v.deco.map(tr.changes), atomic: v.atomic.map(tr.changes) };
       }
-      const force = tr.effects.some((e) => e.is(refreshEffect) || e.is(setLabelsEffect));
+      // An opening code fence being typed (fence-typing.ts): map only, so the rest of the note does not flash as
+      // code; rebuilt once Enter or leaving the line decides on it.
+      const fence = fenceFreeze(tr);
+      if (fence.map) {
+        if (!tr.docChanged) return v;
+        return { ...v, deco: v.deco.map(tr.changes), atomic: v.atomic.map(tr.changes) };
+      }
+      const force =
+        fence.rebuild || tr.effects.some((e) => e.is(refreshEffect) || e.is(setLabelsEffect));
       if (!force && !tr.docChanged && tr.startState.readOnly === tr.state.readOnly) return v;
       return build(tr.state, lookup, { value: v, changes: tr.changes });
     },

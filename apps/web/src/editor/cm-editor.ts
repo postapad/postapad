@@ -68,6 +68,7 @@ import {
   type NoteLinkCompleteOptions,
 } from "./links/autocomplete";
 import { fullEditRules } from "./full/edit-rules-extension";
+import { fenceTyping } from "./fence-typing";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
 import { embedExtensions } from "./embed/embed-extension";
 import { appEmbedHost } from "./embed/embed-host";
@@ -309,6 +310,7 @@ export class CmEditor implements EditorAdapter {
     const links = this.linkExtensions(mode === "formatted" || mode === "full");
     if (mode === "formatted")
       return [
+        fenceTyping,
         this.preview,
         this.chipObjects(),
         this.resolveButton,
@@ -327,7 +329,7 @@ export class CmEditor implements EditorAdapter {
         noteEmbedExtensions(this.ctx),
         links,
       ];
-    return [links];
+    return [fenceTyping, links];
   }
 
   /**

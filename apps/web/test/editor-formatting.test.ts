@@ -167,6 +167,28 @@ describe("continueList", () => {
   });
 });
 
+describe("continueList closes a code fence (E-5)", () => {
+  it("Enter at the end of an unclosed opening fence adds the closing fence", () => {
+    expect(enter("```|")).toBe("```\n|\n```");
+    expect(enter("앞\n```js|")).toBe("앞\n```js\n|\n```");
+    expect(enter("~~~~ 파이썬|")).toBe("~~~~ 파이썬\n|\n~~~~");
+    expect(enter("  ```|\n뒤 문단")).toBe("  ```\n|\n  ```\n뒤 문단"); // runs to the end: unclosed
+  });
+  it("keeps quote markers and indentation", () => {
+    expect(enter("> ```|")).toBe("> ```\n> |\n> ```");
+    expect(enter("> > ```py|")).toBe("> > ```py\n> > |\n> > ```");
+    expect(enter(">```|")).toBe(">```\n> |\n>```");
+  });
+  it("only a line break when the fence is closed or the caret is not at its end", () => {
+    expect(enter("```|\ncode\n```")).toBe("```|\ncode\n```"); // already closed: CodeMirror's newline
+    expect(enter("``|`")).toBe("``|`");
+    expect(enter("```a`|")).toBe("```a`|"); // a backtick in the info string: not a fence
+    expect(enter("```\ncode\n```|")).toBe("```\ncode\n```|"); // a closing fence
+    expect(enter("```\n```|")).toBe("```\n```|"); // closes the block above
+    expect(enter("    ```|")).toBe("    ```|"); // indented code, not a fence
+  });
+});
+
 describe("activeFormats", () => {
   it("reports inline and line formats at the caret", () => {
     const f = activeFormats("- **굵게** text", { from: 5, to: 5 });
