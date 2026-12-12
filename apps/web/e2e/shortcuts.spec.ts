@@ -207,6 +207,9 @@ test("A in the list archives and unarchives; typing the letter in the editor doe
   await expect(page.getByTestId("note-row")).toHaveCount(3);
 
   await page.getByTestId("note-row").first().getByTestId("note-title").click();
+  // A click on a note acts after a moment (a double click may follow): wait until the note is open, or the editor
+  // below is still the empty one and typing into it would start a new note.
+  await expect(page.getByTestId("note-row").first()).toHaveAttribute("data-selected", "true");
   await page.locator(".cm-content").click();
   await page.keyboard.type("a Delete");
   await page.keyboard.press("Delete");
