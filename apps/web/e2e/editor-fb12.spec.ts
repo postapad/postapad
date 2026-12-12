@@ -75,3 +75,17 @@ test("a selected note-link chip copies and cuts as its link text in Rich text mo
   await page.keyboard.press("Control+z");
   await expect.poll(() => value(page)).toBe(`first ${LINK} end\nsecond${LINK}\n`);
 });
+
+for (const mode of ["formatted", "full"] as const) {
+  test(`bold closed right before a Korean particle is drawn bold in ${mode} mode`, async ({
+    page,
+  }) => {
+    await page.getByTestId(`mode-${mode}`).click();
+    await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute("aria-pressed", "true");
+    const text = "**대화형 정리 증명기(Interactive Theorem Prover, ITP)**이자\nnext";
+    await setValue(page, text);
+    await ed(page, (h, n) => h.setSelection(n as number), text.length); // caret away from the bold text
+    await expect(page.locator(".cm-md-strong").first()).toContainText("Interactive Theorem Prover");
+    expect(await value(page)).toBe(text); // display only: the stored text is unchanged
+  });
+}

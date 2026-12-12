@@ -335,7 +335,7 @@ A skill the user edited or added is one Markdown file per skill, `.postapad/skil
 
 ## 6. Body conventions
 
-The body is GitHub Flavored Markdown (CommonMark plus tables, task lists, strikethrough, autolinks). Postapad gives meaning to these constructs; all of them are ordinary Markdown in other apps.
+The body is GitHub Flavored Markdown (CommonMark plus tables, task lists, strikethrough, autolinks). Postapad gives meaning to these constructs; all of them are ordinary Markdown in other apps. (Informative: Postapad's editor draws `*` and `**` emphasis with a relaxed flanking rule next to Chinese, Japanese and Korean characters, so `**ITP(약어)**이자` is bold; `_` and `~~` follow GFM. This changes only how the text is drawn, never the stored text.)
 
 **Tables.** Which lines are a table follows GFM. A table starts at a line with a `|` followed by a delimiter row in the same block quote that has as many cells (pipes escaped with `\` do not split cells; a leading or trailing pipe adds none), is indented at most three spaces (a tab reaches column four, so a tab-indented delimiter row is not one), is not a setext underline (`---` alone), and has a `|` itself unless the header line starts with one. The table then takes every following line as a row, also one without a `|`, until a blank line, a line outside its block quote, or a line that starts another block: a heading, a code fence, an HTML block (also a single tag such as `<span>`), a thematic break, a list item (any marker, also `2.` or an empty `-`), a block quote, or indented code (four columns). A line typed right under a table therefore joins it unless a blank line separates them, as on GitHub. Postapad's editor draws tables by the same rule.
 
@@ -649,6 +649,7 @@ Version 1 gives no special meaning to any other syntax. In particular, other tas
 
 ## 9. Known limitations
 
+- Emphasis next to CJK text: GitHub and other CommonMark renderers do not bold `**…)**이자` (a closing `**` after punctuation and before a letter); Postapad's editor, print view and embed boxes do.
 - A Markdown file from another app that starts with a thematic break `---` and has another `---` line later is read as having frontmatter (the same rule other frontmatter tools use). If that block is not a YAML mapping it is treated as invalid frontmatter (§3.2): kept and shown, never adopted automatically.
 - When Postapad changes a multi-line value of a known key, comments inside that value are not kept.
 - A YAML document-end marker `...` does not close the frontmatter; a `...` line inside it makes the frontmatter invalid (§3.2).

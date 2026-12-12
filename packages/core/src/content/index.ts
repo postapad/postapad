@@ -15,6 +15,7 @@ export {
 export { markdownBody } from "./markdown-body";
 export { isTableStart } from "./scan";
 export { isPunctuation } from "./punctuation";
+export { isCjk } from "./cjk";
 export { deriveTitle, displayTitle, stripInlineMarkup, type DeriveTitleOptions } from "./title";
 export { STAMP_MARK, isStampTime, stripStamps, type StampSpan } from "./stamps";
 export { DUE_MARK, START_MARK, stripMarks, type DateKind, type DateMarkSpan } from "./date-marks";
