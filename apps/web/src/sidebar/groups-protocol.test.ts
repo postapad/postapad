@@ -17,12 +17,15 @@ const snap = (rev: number): GroupsSnapshot => ({
   selectedId: null,
   writable: true,
   expanded: ["A"],
+  prefs: { sort: "title-asc", pins: { A: 900 }, low: [], order: {} },
 });
 
 describe("parseGroupsMessage", () => {
   it("accepts every message of the protocol", () => {
     const ok: GroupsMessage[] = [
       { kind: "hello" },
+      { kind: "do", id: 3, change: { op: "new-note", group: "A" } },
+      { kind: "do", id: 4, change: { op: "prefs", patch: { groupNoteSort: "manual" } } },
       { kind: "show", noteId: "01ABC" },
       { kind: "filter", path: "A/B" },
       { kind: "filter", path: null },

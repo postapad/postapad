@@ -3,10 +3,9 @@ import { t, getLang } from "../../i18n";
 import { Icon } from "../../icons/Icon";
 import { getLabelDefs } from "../../labels/store";
 import { dashboardLabels } from "./labels";
-import { canWrite, openNote, setPinned } from "../../notes/store";
+import { canWrite, setPinned } from "../../notes/store";
 import type { NoteEntry } from "../../notes/model";
-import { setBoardVisible } from "../../board/store";
-import { closeViews } from "../store";
+import { showNoteInEditor } from "../../sidebar/showNote";
 import { EditsCell } from "./EditsCell";
 import { SelectCell } from "./SelectCell";
 import { fullDateTime, relativeTime } from "./format";
@@ -16,9 +15,7 @@ const MAX_CHIPS = 2;
 
 /** Opens the note and returns to the editor (the dashboard keeps its state for the next open). */
 export function openFromDashboard(id: string): void {
-  void openNote(id);
-  closeViews();
-  setBoardVisible(false);
+  showNoteInEditor(id); // closes the dashboard and any other overlay, and brings a sidebar-only main window back
 }
 
 const CONTROLS = 'button, input, select, textarea, a, label, [contenteditable], [role="button"]';

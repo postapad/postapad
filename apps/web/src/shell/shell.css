@@ -206,6 +206,10 @@ html:has(> body .shell) {
   min-height: 8em;
   overflow-y: auto;
 }
+/* The list's own width decides whether a row has room for the created date (see .note-created). */
+.note-list {
+  container-type: inline-size;
+}
 .note-list-items {
   position: relative;
   margin: 0;
@@ -262,6 +266,40 @@ html:has(> body .shell) {
   gap: var(--space-2);
   min-width: 0;
   white-space: nowrap;
+}
+/* Created date of a note outside any group: pushed to the right edge, shown only when the list is wide, the row is
+   hovered for a while, or the "full" row is chosen. */
+.note-created {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0s;
+}
+.note-row:hover .note-created {
+  opacity: 1;
+  transition-delay: 1.2s;
+}
+.note-row[data-row-mode="full"] .note-created {
+  opacity: 1;
+}
+@container (min-width: 22em) {
+  .note-created {
+    opacity: 1;
+  }
+}
+.note-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.sidebar-tools .sort-control {
+  flex: 1 1 8em;
 }
 .note-due {
   display: inline-flex;

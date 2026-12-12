@@ -1,8 +1,8 @@
 import { isImeProcessKey } from "../ime-key";
 import { maybe } from "../optional-env";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { getLang, t, useLang } from "../i18n";
-import { NOTE_SORTS, type NoteSort } from "@postapad/core";
+import { type NoteSort } from "@postapad/core";
 import { getSettings } from "../settings";
 import { createCompositionTracker, keyName } from "../commands/keymap";
 import { isMac } from "../commands/platform";
@@ -20,6 +20,7 @@ import {
   trashedIds,
   setPinned,
   setPinnedOnly,
+  setGroupFilter,
   setQuery,
   setSort,
   setView,
@@ -34,16 +35,21 @@ import { navigateIndex, revealOffset, visibleRange } from "./virtual";
 import { useListMotion } from "../motion-content/motion";
 import { TopicChips } from "../topics/TopicChips";
 import { ImportHost } from "../io";
-import { showNoteInEditor } from "../sidebar/showNote";
+import { openNoteOnDoubleClick, showNoteInEditor } from "../sidebar/showNote";
+import { cancelSingleClick, singleClick } from "../sidebar/click-gesture";
+import { clearPicked, isPicked, pickByClick, startDrag, usePicked } from "../sidebar/multi-select";
+import { useFlat, setFlat } from "../sidebar/flat-view";
 import { SidebarDetachButton } from "../windows/sidebar-host";
-import { canDetach, detachNote } from "../windows/detach";
-import { GroupList, NOTE_MIME } from "../sidebar/GroupList";
+import { GroupList } from "../sidebar/GroupList";
 import { hasNoteDrag } from "../sidebar/note-drag";
 import { MoveNoteDialog } from "../sidebar/MoveNoteDialog";
 import { requestMoveNote } from "../sidebar/moveNote";
 import { requestNoteMenu } from "../sidebar/noteMenuRequest";
 import { NoteMenu } from "../sidebar/NoteMenu";
 import { GroupFilterBar } from "../sidebar/GroupFilterBar";
+import { useSetting } from "../sidebar/group-prefs";
+import { SortControl } from "../sidebar/SortControl";
+import { listSortOptions, naturalDesc } from "../sidebar/sort-options";
 import { PurgeDialog } from "../sidebar/PurgeDialog";
 import { requestPurge } from "../sidebar/purgeRequest";
 import { NoteBadge, NoteStyleDialog, hasCustomStyle, requestNoteStyle } from "../note-style";
@@ -58,15 +64,6 @@ const viewLabel = (v: NoteView): string =>
     : v === "archive"
       ? t("sidebar.view.archive", "Archive")
       : t("sidebar.view.trash", "Trash");
-
-const sortLabel = (s: NoteSort): string =>
-  s === "modified"
-    ? t("sidebar.sort.modified", "Last modified")
-    : s === "created"
-      ? t("sidebar.sort.created", "Date created")
-      : s === "due"
-        ? t("sidebar.sort.due", "Due date")
-        : t("sidebar.sort.title", "Title");
 
 /** Search box: the query is committed only outside an IME composition (and once more when it ends). */
 function SearchBox() {
@@ -150,9 +147,15 @@ interface RowProps {
   count: number;
   top: number;
   height: number;
+  /** Ids of the listed notes in order (a Shift+click picks the range). */
+  order: readonly string[];
+  /** The note is one of the picked ones. */
+  picked: boolean;
+  /** The flat list: every row names its group. */
+  flat: boolean;
 }
 
-function Row({ e, selected, view, index, count, top, height }: RowProps) {
+function Row({ e, selected, view, index, count, top, height, order, picked, flat }: RowProps) {
   const title = e.untitled ? t("sidebar.untitled", "Untitled") : e.title;
   const when = e.trashedAt ?? e.modified;
   const trashed = view === "trash";
@@ -161,6 +164,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
   const dueDay = due ? dayOfTime(due.time, ctx.zone) : null;
   // Mutating actions are off until the notes are ready, and in a read-only second tab.
   const writable = canWrite();
+  const full = getSettings().noteRowMode === "full";
   const act = (fn: () => Promise<unknown>) => () =>
     writable
       ? void fn().catch((err: unknown) => console.warn("note action failed", err))
@@ -169,6 +173,8 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
     <li
       class="note-row"
       data-selected={selected ? "true" : undefined}
+      data-multi={picked ? "true" : undefined}
+      data-row-mode={full ? "full" : "compact"}
       data-testid="note-row"
       data-index={index}
       aria-setsize={count}
@@ -178,6 +184,7 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
       onContextMenu={(ev) => {
         if (trashed) return;
         ev.preventDefault();
+        if (!isPicked(e.id)) clearPicked();
         requestNoteMenu({
           id: e.id,
           group: e.group,
@@ -187,19 +194,26 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
           opener: ev.currentTarget.querySelector<HTMLElement>(".note-open"),
         });
       }}
-      onDragStart={(ev) => {
-        ev.dataTransfer?.setData(NOTE_MIME, e.id);
-        if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "linkMove";
-      }}
+      onDragStart={(ev) => startDrag(ev, e.id)}
     >
       <button
         type="button"
         class="note-open"
         aria-current={selected ? "true" : undefined}
-        onClick={() => showNoteInEditor(e.id)}
-        onDblClick={() => {
-          // Double click: the note moves into its own window (straight from the gesture, or the browser blocks it).
-          if (!trashed && canDetach(e.id)) detachNote(e.id);
+        onMouseDown={(ev) => {
+          if (ev.shiftKey) ev.preventDefault(); // Shift+click picks a range, it does not select text
+        }}
+        onClick={(ev) => {
+          // Ctrl/Cmd+click and Shift+click pick notes; a plain click opens the note after a moment, unless it is
+          // the first half of a double click (which gives the note its own window and leaves the open note alone).
+          if (pickByClick(ev, e.id, order, getNotesState().selectedId)) return;
+          singleClick(ev, e.id, () => showNoteInEditor(e.id));
+        }}
+        onDblClick={(ev) => {
+          if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+          cancelSingleClick();
+          // Straight from the gesture, or the browser blocks the window.
+          openNoteOnDoubleClick(e.id);
         }}
       >
         <span class="note-title" data-testid="note-title">
@@ -228,6 +242,23 @@ function Row({ e, selected, view, index, count, top, height }: RowProps) {
               title={due.overdue ? t("sidebar.due.overdue", "Overdue") : t("sidebar.due", "Due")}
             >
               <DateIcon /> {formatDay(dueDay, getLang(), ctx)}
+            </span>
+          )}
+          {e.group === "" && !trashed && (
+            // Only for notes outside a group: hidden in the compact row until the list is wide or the row is
+            // hovered for a while (CSS); always shown in the full row.
+            <time
+              class="note-created"
+              data-testid="note-created"
+              dateTime={new Date(e.created).toISOString()}
+              title={t("sidebar.created", "Created")}
+            >
+              {formatModified(e.created, Date.now(), getLang())}
+            </time>
+          )}
+          {(full || flat) && e.group !== "" && !trashed && (
+            <span class="note-group" data-testid="note-group" title={e.group}>
+              <Icon name="folder" size="sm" /> {e.group}
             </span>
           )}
         </span>
@@ -399,6 +430,9 @@ function NoteList({
     ro: null,
   });
   const count = list.length;
+  const picked = usePicked();
+  const flat = useFlat();
+  const order = useMemo(() => list.map(entryId), [list]);
 
   // Viewport size, and the row height whenever the first row's content changes size (font size, UI zoom).
   useLayoutEffect(() => {
@@ -514,6 +548,11 @@ function NoteList({
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && picked.size > 0 && !e.isComposing) {
+      e.preventDefault();
+      clearPicked();
+      return;
+    }
     if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const from = indexOf(e.target);
     if (from === null) return;
@@ -575,6 +614,9 @@ function NoteList({
               count={count}
               top={i * rowHeight}
               height={rowHeight}
+              order={order}
+              picked={picked.has(entry.id.toUpperCase())}
+              flat={flat}
             />
           );
         })}
@@ -769,8 +811,11 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
   }, []);
   const list = visibleNotes();
   const counts = viewCounts();
-  const sort = getSettings().noteSort;
+  useSetting((x) => x.noteRowMode); // the rows read it
+  const { noteSort: sort, noteSortReverse: reverse } = getSettings();
   const searching = st.query.trim() !== "";
+  const flat = useFlat();
+  const inGroup = st.groupFilter !== null && st.view === "notes";
 
   return (
     <>
@@ -825,24 +870,51 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
           >
             <Icon name="pin" size="sm" /> {t("sidebar.pinnedOnly", "Pinned")}
           </button>
-          <select
-            class="sidebar-sort"
-            data-testid="note-sort"
-            aria-label={t("sidebar.sort.label", "Sort by")}
-            value={sort}
-            onChange={(e) => setSort(e.currentTarget.value as NoteSort)}
+          <button
+            type="button"
+            class="view-tab flat-toggle"
+            data-testid="flat-toggle"
+            aria-pressed={flat}
+            title={t(
+              "sidebar.flat.hint",
+              "One list of all notes, grouped ones too, each row with its group name",
+            )}
+            onClick={() => setFlat(!flat)}
           >
-            {NOTE_SORTS.map((s) => (
-              <option key={s} value={s}>
-                {sortLabel(s)}
-              </option>
-            ))}
-          </select>
+            <Icon name="list" size="sm" /> {t("sidebar.flat", "Flat list")}
+          </button>
+          <SortControl
+            testid="note-sort"
+            label={t("sidebar.sort.label", "Sort by")}
+            options={listSortOptions()}
+            value={sort}
+            desc={naturalDesc(sort) !== reverse}
+            onChange={(key, desc) =>
+              setSort(key as NoteSort, desc !== naturalDesc(key as NoteSort))
+            }
+          />
         </div>
       </div>
       <TopicChips />
-      {groupsHere && <GroupList view={st.view} />}
+      {groupsHere && !flat && <GroupList view={st.view} />}
       <GroupFilterBar group={st.groupFilter} />
+      {searching && inGroup && (
+        <div class="search-scope" data-testid="search-scope" role="status">
+          <span class="search-scope-text">
+            {t("sidebar.search.inGroup", "Searching in {group}", {
+              group: st.groupFilter === "" ? t("group.root", "No group") : st.groupFilter!,
+            })}
+          </span>
+          <button
+            type="button"
+            class="view-tab"
+            data-testid="search-all"
+            onClick={() => setGroupFilter(null)}
+          >
+            {t("sidebar.search.all", "Search all notes")}
+          </button>
+        </div>
+      )}
       {st.view === "trash" && counts.trash > 0 && (
         <div class="trash-bar">
           <button

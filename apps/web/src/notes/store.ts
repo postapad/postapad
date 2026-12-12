@@ -166,8 +166,8 @@ export function setSearchLabelNames(names: readonly string[]): void {
 
 /** The visible list for the current view, query and (persisted) sort. Memoized per state revision. */
 export function visibleNotes(): NoteEntry[] {
-  const sort = getSettings().noteSort;
-  const key = `${state.revision}|${sort}`;
+  const { noteSort: sort, noteSortReverse: reverse } = getSettings();
+  const key = `${state.revision}|${sort}|${String(reverse)}`;
   if (cache?.key === key) return cache.list;
   const all = selectNotes(
     entries.values(),
@@ -176,6 +176,7 @@ export function visibleNotes(): NoteEntry[] {
     state.query,
     state.pinnedOnly,
     labelSet,
+    reverse,
   );
   const only = state.groupFilter;
   const list =
@@ -213,8 +214,8 @@ export function setPinnedOnly(pinnedOnly: boolean): void {
 export function setGroupFilter(group: string | null): void {
   if (group !== state.groupFilter) publish({ groupFilter: group });
 }
-export function setSort(sort: NoteSort): void {
-  setSettings({ noteSort: sort });
+export function setSort(sort: NoteSort, reverse = false): void {
+  setSettings({ noteSort: sort, noteSortReverse: reverse });
   publish();
 }
 

@@ -4,7 +4,7 @@
 import { setBoardVisible } from "../board/store";
 import { openNote } from "../notes/store";
 import { closeViews } from "../views/store";
-import { expandMain } from "../windows/detach";
+import { canDetach, detachNote, expandMain } from "../windows/detach";
 
 /** In the sidebar's own window the note opens in the main window instead (windows/sidebar-window.tsx). */
 let redirect: ((id: string) => boolean) | null = null;
@@ -18,4 +18,16 @@ export function showNoteInEditor(id: string): void {
   closeViews();
   setBoardVisible(false);
   void openNote(id);
+}
+
+/**
+ * Double click on a note: it gets its own window, without the single click's side effect (the note that was open
+ * stays). An overlay over the editor (dashboard, Labels, Board...) is dismissed first; where the note cannot move
+ * into a window of its own it opens in the main window instead.
+ */
+export function openNoteOnDoubleClick(id: string): void {
+  closeViews();
+  setBoardVisible(false);
+  if (canDetach(id) && detachNote(id)) return;
+  showNoteInEditor(id);
 }

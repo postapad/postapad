@@ -1,6 +1,13 @@
 // Pure model of the group list shown in the sidebar: live groups with their note counts, and the groups
 // that were deleted together (same path and the same `trashedAt`) so they can be restored as one.
-import { groupJoin, groupLeaf, groupParent, isInGroup, type GroupPath } from "@postapad/core";
+import {
+  groupJoin,
+  groupLeaf,
+  groupParent,
+  isInGroup,
+  type GroupNoteSort,
+  type GroupPath,
+} from "@postapad/core";
 import { names } from "../profiles/active";
 
 export interface GroupRow {
@@ -84,14 +91,89 @@ export const EXPANDED_KEY = names().groupExpanded;
 export interface TreeNote {
   id: string;
   title: string;
+  /** Epoch ms; absent in an older snapshot (the time sorts then keep the title order). */
+  created?: number;
+  modified?: number;
 }
+
+/** What orders and folds the tree: set by the user in the settings (the note files are untouched). */
+export interface TreePrefs {
+  sort: GroupNoteSort;
+  /** Pinned groups: path -> priority (a higher number sits higher). */
+  pins: Readonly<Record<string, number>>;
+  /** Upper-case ids of the notes folded away in their group. */
+  low: ReadonlySet<string>;
+  /** The user's own order per group (upper-case ids), used by the `manual` sort. */
+  order: Readonly<Record<string, string[]>>;
+}
+
+export const NO_PREFS: TreePrefs = { sort: "title-asc", pins: {}, low: new Set(), order: {} };
+
+const byTitle = (a: TreeNote, b: TreeNote): number =>
+  a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1);
+
+/** The notes of one group in the order `sort` asks for (a new array). Manual: listed ids first, the rest by title. */
+export function sortGroupNotes(
+  notes: readonly TreeNote[],
+  sort: GroupNoteSort,
+  manual: readonly string[] = [],
+): TreeNote[] {
+  const list = [...notes];
+  const time = (n: TreeNote, key: "created" | "modified"): number => n[key] ?? 0;
+  switch (sort) {
+    case "manual": {
+      const at = new Map(manual.map((id, i) => [id, i]));
+      return list.sort((a, b) => {
+        const x = at.get(a.id.toUpperCase());
+        const y = at.get(b.id.toUpperCase());
+        if (x !== undefined && y !== undefined) return x - y;
+        if (x !== undefined) return -1;
+        if (y !== undefined) return 1;
+        return byTitle(a, b);
+      });
+    }
+    case "title-desc":
+      return list.sort((a, b) => byTitle(b, a));
+    case "modified-desc":
+      return list.sort((a, b) => time(b, "modified") - time(a, "modified") || byTitle(a, b));
+    case "modified-asc":
+      return list.sort((a, b) => time(a, "modified") - time(b, "modified") || byTitle(a, b));
+    case "created-desc":
+      return list.sort((a, b) => time(b, "created") - time(a, "created") || byTitle(a, b));
+    case "created-asc":
+      return list.sort((a, b) => time(a, "created") - time(b, "created") || byTitle(a, b));
+    default:
+      return list.sort(byTitle);
+  }
+}
+
+/** Siblings with the pinned groups first (a higher priority first), the rest in their given order. */
+export function orderByPin(
+  paths: readonly string[],
+  pins: Readonly<Record<string, number>>,
+): string[] {
+  const pin = (p: string): number => pins[p] ?? 0;
+  return paths
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => pin(b.p) - pin(a.p) || a.i - b.i)
+    .map((x) => x.p);
+}
+
+/** Key of the "N more" row of a group (never equal to a group path or a note id). */
+export const moreKey = (group: GroupPath): string => `\u001fmore\u001f${group}`;
 
 /** Row key of a note in the tree (never equal to a group path). */
 export const noteKey = (id: string): string => `${id}`;
 
 export interface TreeRow extends GroupRow {
-  /** "group" for a group, "note" for a note listed under its group. */
-  kind: "group" | "note";
+  /** "group" for a group, "note" for a note listed under its group, "more" for the row that folds low-attention notes. */
+  kind: "group" | "note" | "more";
+  /** Group rows: the pin priority, when pinned. */
+  pin?: number;
+  /** Note rows: the note is folded away in its group ("low attention") and shown because the group's "more" row is open. */
+  low?: boolean;
+  /** "more" rows: how many notes are folded; `path` is `moreKey(group)`. */
+  folded?: number;
   /** Set on note rows. */
   id?: string;
   /** The group this row sits in (`""` for a top-level group). */
@@ -105,13 +187,16 @@ export interface TreeRow extends GroupRow {
 }
 
 /**
- * Rows in view: a group is listed when every group above it is expanded. An open group lists its subgroups,
- * then the notes that sit directly in it (`notes`, keyed by group path).
+ * Rows in view: a group is listed when every group above it is expanded. An open group lists its subgroups
+ * (pinned ones first), then the notes that sit directly in it (`notes`, keyed by group path) in the order of
+ * `prefs`. Low-attention notes are folded behind one "more" row until `lowOpen` has the group.
  */
 export function treeRows(
   rows: readonly GroupRow[],
   expanded: ReadonlySet<string>,
   notes: ReadonlyMap<GroupPath, readonly TreeNote[]> = new Map(),
+  prefs: TreePrefs = NO_PREFS,
+  lowOpen: ReadonlySet<string> = new Set(),
 ): TreeRow[] {
   const known = new Set(rows.map((r) => r.path));
   const byPath = new Map(rows.map((r) => [r.path, r]));
@@ -125,31 +210,62 @@ export function treeRows(
   const out: TreeRow[] = [];
   const emit = (path: string, parent: GroupPath, posinset: number, setsize: number) => {
     const r = byPath.get(path)!;
-    const subs = children.get(path) ?? [];
-    const own = notes.get(path) ?? [];
+    const subs = orderByPin(children.get(path) ?? [], prefs.pins);
+    const own = sortGroupNotes(notes.get(path) ?? [], prefs.sort, prefs.order[path]);
     const hasChildren = subs.length + own.length > 0;
     const isOpen = hasChildren && expanded.has(path);
-    out.push({ ...r, kind: "group", parent, hasChildren, expanded: isOpen, posinset, setsize });
+    const pin = prefs.pins[path];
+    out.push({
+      ...r,
+      kind: "group",
+      parent,
+      hasChildren,
+      expanded: isOpen,
+      posinset,
+      setsize,
+      ...(pin !== undefined ? { pin } : {}),
+    });
     if (!isOpen) return;
-    const total = subs.length + own.length;
-    subs.forEach((c, i) => emit(c, path, i + 1, total));
-    own.forEach((n, i) =>
+    const normal = own.filter((n) => !prefs.low.has(n.id.toUpperCase()));
+    const folded = own.filter((n) => prefs.low.has(n.id.toUpperCase()));
+    const open = lowOpen.has(path);
+    const total =
+      subs.length + normal.length + (folded.length > 0 ? 1 + (open ? folded.length : 0) : 0);
+    let at = 0;
+    subs.forEach((c) => emit(c, path, ++at, total));
+    const noteRow = (n: TreeNote, low: boolean): TreeRow => ({
+      kind: "note",
+      id: n.id,
+      path: noteKey(n.id),
+      name: n.title,
+      depth: r.depth + 1,
+      count: 0,
+      parent: path,
+      hasChildren: false,
+      expanded: false,
+      posinset: ++at,
+      setsize: total,
+      ...(low ? { low: true } : {}),
+    });
+    for (const n of normal) out.push(noteRow(n, false));
+    if (folded.length > 0) {
       out.push({
-        kind: "note",
-        id: n.id,
-        path: noteKey(n.id),
-        name: n.title,
+        kind: "more",
+        path: moreKey(path),
+        name: path,
         depth: r.depth + 1,
         count: 0,
         parent: path,
-        hasChildren: false,
-        expanded: false,
-        posinset: subs.length + i + 1,
+        hasChildren: true,
+        expanded: open,
+        posinset: ++at,
         setsize: total,
-      }),
-    );
+        folded: folded.length,
+      });
+      if (open) for (const n of folded) out.push(noteRow(n, true));
+    }
   };
-  roots.forEach((p, i) => emit(p, groupParent(p), i + 1, roots.length));
+  orderByPin(roots, prefs.pins).forEach((p, i) => emit(p, groupParent(p), i + 1, roots.length));
   return out;
 }
 

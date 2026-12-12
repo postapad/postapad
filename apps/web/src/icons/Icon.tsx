@@ -39,6 +39,14 @@ const PATHS = {
   start: "M6 20V4 M6 5h11l-2.5 3.5L17 12H6",
   back: "M19 12H5 M11 6l-6 6 6 6",
   popout: "M13.5 4.5h6v6 M19.5 4.5l-8 8 M17.5 14v5.5h-13v-13h5.5",
+  grip: "M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01",
+  sortName: "M4 17l3-9 3 9 M5.2 14h3.6 M14 8h6l-6 8h6",
+  clock: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M12 8v4.5l3 1.5",
+  arrowUp: "M12 19V5 M6 11l6-6 6 6",
+  arrowDown: "M12 5v14 M6 13l6 6 6-6",
+  collapseAll: "M7 4.5l5 5 5-5 M7 19.5l5-5 5 5",
+  expandAll: "M7 9.5l5-5 5 5 M7 14.5l5 5 5-5",
+  list: "M8 6.5h12 M8 12h12 M8 17.5h12 M4 6.5h1 M4 12h1 M4 17.5h1",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -236,7 +236,9 @@ function compare(
   b: NoteEntry,
   sort: NoteSort,
   names: ReadonlySet<string> | undefined,
+  reverse = false,
 ): number {
+  const sign = reverse ? -1 : 1;
   let d = 0;
   if (sort === "due") {
     const ka = dueKey(a, names);
@@ -244,28 +246,29 @@ function compare(
     if (ka !== kb) {
       if (ka === null) return 1;
       if (kb === null) return -1;
-      return ka < kb ? -1 : 1;
+      return (ka < kb ? -1 : 1) * sign;
     }
     d = b.modified - a.modified;
-  } else if (sort === "title") d = collator.compare(a.titleKey, b.titleKey);
-  else if (sort === "created") d = b.created - a.created;
-  else d = b.modified - a.modified;
+  } else if (sort === "title") d = collator.compare(a.titleKey, b.titleKey) * sign;
+  else if (sort === "created") d = (b.created - a.created) * sign;
+  else d = (b.modified - a.modified) * sign;
   if (d !== 0) return d;
   // Stable, total order: newest first, then by id.
   d = b.modified - a.modified;
   return d !== 0 ? d : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-/** Pinned notes first (not in the trash view), then by `sort`. Returns a new array. */
+/** Pinned notes first (not in the trash view), then by `sort` (`reverse` flips its natural direction). Returns a new array. */
 export function sortEntries(
   entries: readonly NoteEntry[],
   sort: NoteSort,
   names?: ReadonlySet<string>,
+  reverse = false,
 ): NoteEntry[] {
   return [...entries].sort((a, b) => {
     if (a.pinned !== b.pinned && a.trashedAt === null && b.trashedAt === null)
       return a.pinned ? -1 : 1;
-    return compare(a, b, sort, names);
+    return compare(a, b, sort, names, reverse);
   });
 }
 
@@ -292,6 +295,7 @@ export function selectNotes(
   query: string,
   pinnedOnly = false,
   labelNames?: ReadonlySet<string>,
+  reverse = false,
 ): NoteEntry[] {
   const { terms, filters } = parseSearchQuery(query);
   // `is:archived` looks into the archive even from the notes view.
@@ -308,7 +312,7 @@ export function selectNotes(
       (filters.length === 0 || matchesSearchFilters(filters, e, undefined, labelNames))
     )
       out.push(e);
-  const sorted = sortEntries(out, sort, labelNames);
+  const sorted = sortEntries(out, sort, labelNames, reverse);
   if (terms.length === 0) return sorted;
   const hits: NoteEntry[] = [];
   const rest: NoteEntry[] = [];

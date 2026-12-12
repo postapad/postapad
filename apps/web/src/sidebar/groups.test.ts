@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  NO_PREFS,
   canMoveGroup,
   groupChoices,
   groupRows,
@@ -8,10 +9,12 @@ import {
   pruneExpanded,
   renameExpanded,
   serializeExpanded,
+  sortGroupNotes,
   trashedGroups,
   treeKey,
   treeRows,
   typeaheadIndex,
+  type TreeNote,
 } from "./groups";
 
 describe("groupRows", () => {
@@ -182,5 +185,61 @@ describe("remembered expanded groups", () => {
     expect(renameExpanded(new Set(["a", "a/b", "ab"]), "a", "x/a")).toEqual(
       new Set(["x/a", "x/a/b", "ab"]),
     );
+  });
+});
+
+describe("note order, pins and low-attention notes", () => {
+  const A = "01AAAAAAAAAAAAAAAAAAAAAAAA";
+  const B = "01BBBBBBBBBBBBBBBBBBBBBBBB";
+  const C = "01CCCCCCCCCCCCCCCCCCCCCCCC";
+  const notes: TreeNote[] = [
+    { id: A, title: "Apple", created: 30, modified: 10 },
+    { id: B, title: "Banana", created: 10, modified: 30 },
+    { id: C, title: "Cherry", created: 20, modified: 20 },
+  ];
+  const ids = (l: readonly TreeNote[]) => l.map((n) => n.title[0]);
+
+  it("sorts by name, modified and created in both directions", () => {
+    expect(ids(sortGroupNotes(notes, "title-asc"))).toEqual(["A", "B", "C"]);
+    expect(ids(sortGroupNotes(notes, "title-desc"))).toEqual(["C", "B", "A"]);
+    expect(ids(sortGroupNotes(notes, "modified-desc"))).toEqual(["B", "C", "A"]);
+    expect(ids(sortGroupNotes(notes, "modified-asc"))).toEqual(["A", "C", "B"]);
+    expect(ids(sortGroupNotes(notes, "created-desc"))).toEqual(["A", "C", "B"]);
+    expect(ids(sortGroupNotes(notes, "created-asc"))).toEqual(["B", "C", "A"]);
+  });
+
+  it("follows the manual order, with unlisted notes after it", () => {
+    expect(ids(sortGroupNotes(notes, "manual", [C, A]))).toEqual(["C", "A", "B"]);
+  });
+
+  it("lists pinned groups first, a higher priority higher", () => {
+    const rows = groupRows(["a", "b", "c"], []);
+    const out = treeRows(rows, new Set(), new Map(), {
+      ...NO_PREFS,
+      pins: { b: 100, c: 900 },
+    });
+    expect(out.map((r) => [r.path, r.pin])).toEqual([
+      ["c", 900],
+      ["b", 100],
+      ["a", undefined],
+    ]);
+  });
+
+  it("folds low-attention notes behind a more row until it is opened", () => {
+    const rows = groupRows(["g"], [{ group: "g" }]);
+    const map = new Map([["g", notes]]);
+    const prefs = { ...NO_PREFS, low: new Set([B]) };
+    const closed = treeRows(rows, new Set(["g"]), map, prefs);
+    expect(closed.map((r) => r.kind)).toEqual(["group", "note", "note", "more"]);
+    expect(closed[3]!.folded).toBe(1);
+    const open = treeRows(rows, new Set(["g"]), map, prefs, new Set(["g"]));
+    expect(open.map((r) => [r.kind, r.low ?? false])).toEqual([
+      ["group", false],
+      ["note", false],
+      ["note", false],
+      ["more", false],
+      ["note", true],
+    ]);
+    expect(open[4]!.id).toBe(B);
   });
 });

@@ -244,3 +244,79 @@
   gap: var(--space-1);
   padding: 0 var(--space-2);
 }
+
+/* Sort control: icon buttons while the row is wide enough, a dropdown otherwise. */
+.sort-control {
+  flex: 1;
+  min-width: 0;
+}
+.sort-buttons {
+  display: flex;
+  gap: 2px;
+}
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 var(--space-1);
+  min-height: 1.75em;
+}
+.sort-dir {
+  margin-left: -2px;
+  opacity: 0.8;
+}
+.sort-control .sidebar-sort {
+  width: 100%;
+}
+.group-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) var(--space-1) var(--space-2);
+}
+.group-pin {
+  flex: none;
+  margin-left: var(--space-1);
+  color: var(--text-muted);
+}
+.group-row--low .group-label {
+  opacity: 0.6;
+  font-style: italic;
+}
+.group-more-row .group-label {
+  color: var(--text-muted);
+}
+
+/* A group's whole block (its title and the notes listed under it) takes a dropped note: all of it lights up. */
+.group-row[data-block="true"] {
+  background: var(--hover);
+}
+.group-row[data-block="true"][data-drop="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--hover));
+}
+/* Notes picked with Ctrl/Cmd+click or Shift+click. */
+.group-note[data-multi="true"],
+.note-row[data-multi="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, var(--hover));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.search-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.search-scope-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-row,
+.note-row {
+  user-select: none;
+}
