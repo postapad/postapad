@@ -79,6 +79,8 @@ export interface KnownMetadata {
   readonly code?: CodeMode;
   readonly pinned?: boolean;
   readonly archived?: boolean;
+  /** This note is the overview page of the folder it is in (§3.3, §5.2). */
+  readonly overview?: boolean;
   readonly source?: string;
   /** The AI chat this note was saved from (§3.3); compare with `sameUlid`. */
   readonly "ai-chat"?: Ulid;

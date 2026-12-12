@@ -20,6 +20,7 @@ import {
   restoreNote,
   selectedEntry,
   selectedId,
+  setOverview,
   setPinned,
   trashNote,
   unarchiveNote,
@@ -257,6 +258,15 @@ export function registerNoteCommands(): void {
     run: onSelected((id) => setPinned(id, !selectedEntry()!.pinned)),
     enabled: () => live() && !selectedEntry()!.readOnly,
   });
+  registerCommand({
+    id: "note.overview",
+    title: () =>
+      selectedEntry()?.overview
+        ? t("cmd.note.overviewOff", "Stop using note as group overview")
+        : t("cmd.note.overviewOn", "Use note as group overview"),
+    run: onSelected((id) => setOverview(id, !selectedEntry()!.overview)),
+    enabled: () => live() && !selectedEntry()!.readOnly && selectedEntry()!.group !== "",
+  });
 
   registerCommand({
     id: "notes.random",
@@ -286,6 +296,7 @@ export function registerNoteCommands(): void {
     "note.pin",
     "note.archive",
     "note.unarchive",
+    "note.overview",
     "-",
     "note.delete",
     "note.restore",

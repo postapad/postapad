@@ -173,6 +173,7 @@ pub fn parse_report(text: &str, labels: &[String]) -> Value {
     );
     put("pinned", k.pinned.map(|b| json!(b)));
     put("archived", k.archived.map(|b| json!(b)));
+    put("overview", k.overview.map(|b| json!(b)));
     put("source", k.source.as_ref().map(|s| json!(s)));
     put("ai-chat", k.ai_chat.as_ref().map(|s| json!(s)));
     put("postapad", k.postapad.map(|v| json!(v)));

@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "en": "A group can now have an overview page. Right-click a group and choose \"Create overview page\": you get a note named after the group, and whatever you write in it is the group's description. Under the note you see the other notes in that group, newest first, with an option to include subgroups. You can also mark any note as its group's overview from the note's menu. The page is an ordinary note file with one extra line, so it moves with the folder.",
+  "ko": "그룹에 개요 페이지를 만들 수 있어요. 그룹을 오른쪽 클릭해서 \"개요 페이지 만들기\"를 고르면 그룹 이름의 노트가 생기고, 거기에 적은 내용이 그룹 설명이 돼요. 노트 아래에는 그 그룹의 다른 노트가 최근 수정순으로 보이고, 하위 그룹까지 함께 볼 수도 있어요. 노트 메뉴에서 어떤 노트든 그룹의 개요 페이지로 지정할 수도 있어요. 개요 페이지는 줄 하나가 더 붙은 평범한 노트 파일이라 폴더를 옮겨도 그대로 따라가요."
+}

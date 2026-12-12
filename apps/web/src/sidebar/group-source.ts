@@ -12,6 +12,7 @@ import {
 } from "../notes/store";
 import { requestNoteMenu, type NoteMenuRequest } from "./noteMenuRequest";
 import { openNoteOnDoubleClick, showNoteInEditor } from "./showNote";
+import { createOverview, overviewForGroup } from "../notes/overview";
 import { applyPrefsPatch, type PrefsPatch } from "./group-prefs";
 import type { GroupRow, TreeNote } from "./groups";
 
@@ -38,6 +39,10 @@ export interface GroupActions {
   setPrefs(patch: PrefsPatch): void;
   /** Filters the note list by a group (`null`: no filter). */
   setFilter(path: GroupPath | null): void;
+  /** Opens the group's overview page, creating it first when the group has none. Absent in the group window. */
+  openOverview?: (path: GroupPath) => Promise<void>;
+  /** Whether the group has an overview page (what the menu item says). */
+  hasOverview?: (path: GroupPath) => boolean;
   /** Shows a note in the editor. */
   showNote(noteId: string): void;
   /** Double click on a note: it moves into its own window (straight from the gesture). */
@@ -57,6 +62,11 @@ export const localGroupActions: GroupActions = {
     const id = await createNote("", { group: path });
     showNoteInEditor(id);
   },
+  openOverview: async (path) => {
+    const id = overviewForGroup(path)?.id ?? (await createOverview(path));
+    showNoteInEditor(id);
+  },
+  hasOverview: (path) => overviewForGroup(path) !== null,
   setPrefs: applyPrefsPatch,
   setFilter: setGroupFilter,
   showNote: showNoteInEditor,

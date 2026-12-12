@@ -98,6 +98,7 @@ pub struct KnownMetadata {
     pub code: Option<CodeMode>,
     pub pinned: Option<bool>,
     pub archived: Option<bool>,
+    pub overview: Option<bool>,
     pub source: Option<String>,
     /// The AI chat the note was saved from (3.3), as written; see `ai_chat_id`.
     pub ai_chat: Option<String>,
@@ -368,10 +369,12 @@ fn validate_known(key: NoteKey, node: &YamlNode, known: &mut KnownMetadata) -> V
             }
             _ => Invalid,
         },
-        NoteKey::Pinned | NoteKey::Archived => match resolve_scalar(node) {
+        NoteKey::Pinned | NoteKey::Archived | NoteKey::Overview => match resolve_scalar(node) {
             Some(YamlScalarValue::Bool(b)) => {
                 if key == NoteKey::Pinned {
                     known.pinned = Some(b);
+                } else if key == NoteKey::Overview {
+                    known.overview = Some(b);
                 } else {
                     known.archived = Some(b);
                 }

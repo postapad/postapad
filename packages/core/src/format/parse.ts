@@ -191,7 +191,8 @@ function validateKnown(key: NoteKey, node: YamlNode): Validated {
       return INVALID;
     }
     case "pinned":
-    case "archived": {
+    case "archived":
+    case "overview": {
       const v = resolveScalar(node);
       return v?.type === "bool" ? { ok: true, value: v.value } : INVALID;
     }

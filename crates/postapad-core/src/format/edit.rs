@@ -151,7 +151,7 @@ fn bad<T>(key: NoteKey, message: &str) -> Result<T, EditError> {
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 /// The YAML text written after `key: ` for a value, or `None` when the key is to be removed:
-/// `None`, empty topics or labels, default color/shape, `code: false`, `pinned: false`, `archived: false`
+/// `None`, empty topics or labels, default color/shape, `code: false`, `pinned: false`, `archived: false`, `overview: false`
 /// (3.3).
 ///
 /// # Errors
@@ -224,7 +224,7 @@ pub fn format_metadata_value(
             MetaValue::Str(s) if !s.is_empty() => Ok(Some(format_yaml_string(s, false))),
             _ => bad(key, "not a boolean or language id"),
         },
-        NoteKey::Pinned | NoteKey::Archived => match v {
+        NoteKey::Pinned | NoteKey::Archived | NoteKey::Overview => match v {
             MetaValue::Bool(b) => Ok(b.then(|| "true".to_string())),
             _ => bad(key, "not a boolean"),
         },
@@ -419,6 +419,7 @@ fn known_value(note: &ParsedNote, key: NoteKey) -> Option<MetaValue> {
         }),
         NoteKey::Pinned => k.pinned.map(MetaValue::Bool),
         NoteKey::Archived => k.archived.map(MetaValue::Bool),
+        NoteKey::Overview => k.overview.map(MetaValue::Bool),
         NoteKey::Source => k.source.clone().map(MetaValue::Str),
         NoteKey::AiChat => k.ai_chat.clone().map(MetaValue::Str),
         NoteKey::Postapad => k.postapad.map(MetaValue::Int),

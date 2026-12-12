@@ -57,6 +57,8 @@ What a v1 reader must get from each fixture:
 | `local-labels.md` | Note-local labels (`labels`, FORMAT.md 3.3, 6.2) in a flow list: local, resolved local, a name that is also a vault label, and entries that define no label (edge space, empty, `]`, repeated). |
 | `local-labels-block-crlf.md` | Note-local labels in a block list with a comment, CRLF, one entry written in NFD. |
 | `local-labels-invalid.md` | `labels` with a non-string entry: an invalid value, so the note has no local labels. |
+| `overview.md` | `overview: true` (FORMAT.md 3.3, 5.2): the note is the overview page of its folder; an unknown key follows it. |
+| `overview-invalid.md` | `overview: "yes"`: not a boolean, so invalid; kept verbatim, behaves as absent. |
 | `note-links.md` | Labels next to note links (FORMAT.md 6.2, 6.3): `[[name]]` is a note link, not a label, also inside strikethrough; a label inside other brackets or after an escaped `[` still counts. |
 | `title-link-text.md` | Derived title with a note link that has text (FORMAT.md 3.5, 6.3): the title shows the text, not `[[...]]`. |
 | `title-link-target.md` | Derived title with links without text: the title link's title, the id link's id in upper case; anchor dropped; text trimmed; inside a block quote. |

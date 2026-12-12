@@ -64,7 +64,7 @@ function bad(key: string, message: string): never {
 /**
  * The YAML text written after `key: ` for a value, or `null` when the key is to be
  * removed: `null`, empty topics or labels, default color/shape, `code: false`,
- * `pinned: false`, `archived: false` (§3.3). Throws `MetadataEditError`
+ * `pinned: false`, `archived: false`, `overview: false` (§3.3). Throws `MetadataEditError`
  * (`invalid-value`) for a value of the wrong type.
  */
 export function formatMetadataValue<K extends NoteKey>(
@@ -115,6 +115,7 @@ export function formatMetadataValue<K extends NoteKey>(
       return formatYamlString(v);
     case "pinned":
     case "archived":
+    case "overview":
       if (typeof v !== "boolean") bad(key, "not a boolean");
       return v ? "true" : null;
     case "postapad":

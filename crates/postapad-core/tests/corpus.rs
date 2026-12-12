@@ -409,6 +409,7 @@ fn check_setremove(r: &Runner, file: &str) -> Check {
         (NoteKey::Code, MetaValue::str("ts")),
         (NoteKey::Pinned, MetaValue::Bool(true)),
         (NoteKey::Archived, MetaValue::Bool(true)),
+        (NoteKey::Overview, MetaValue::Bool(true)),
         (NoteKey::Source, MetaValue::str("x.txt")),
         (
             NoteKey::AiChat,
@@ -442,6 +443,7 @@ fn check_setremove(r: &Runner, file: &str) -> Check {
             },
             NoteKey::Pinned => re.metadata.known.pinned.map(MetaValue::Bool),
             NoteKey::Archived => re.metadata.known.archived.map(MetaValue::Bool),
+            NoteKey::Overview => re.metadata.known.overview.map(MetaValue::Bool),
             NoteKey::Source => re.metadata.known.source.clone().map(MetaValue::Str),
             NoteKey::AiChat => re.metadata.known.ai_chat.clone().map(MetaValue::Str),
             _ => None,

@@ -4,6 +4,7 @@ export type * from "./types";
 export * from "./topic-index";
 export * from "./topic-suggest";
 export * from "./groups";
+export * from "./group-overview";
 export * from "./errors";
 export * from "./memory";
 export {

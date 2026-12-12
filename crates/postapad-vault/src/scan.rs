@@ -60,6 +60,7 @@ fn metadata_json(k: &KnownMetadata) -> Value {
     );
     put("pinned", k.pinned.map(Value::from));
     put("archived", k.archived.map(Value::from));
+    put("overview", k.overview.map(Value::from));
     put("source", k.source.clone().map(Value::from));
     put("ai-chat", k.ai_chat.clone().map(Value::from));
     put("postapad", k.postapad.map(Value::from));

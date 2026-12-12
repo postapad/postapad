@@ -1,0 +1,73 @@
+/* Notes in this group: a band under the editor on a group's overview page. Colours from design tokens. */
+.group-notes {
+  flex: none;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.group-notes-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+.group-notes-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.group-notes-count,
+.group-notes-when,
+.group-notes-where {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.group-notes-sub {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+}
+.group-notes-notice,
+.group-notes-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+}
+.group-notes-list {
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+}
+.group-notes-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.group-notes-row:hover {
+  background: var(--hover, var(--surface-2, transparent));
+}
+.group-notes-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
