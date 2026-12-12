@@ -17,6 +17,7 @@ const snap = (rev: number): GroupsSnapshot => ({
   selectedId: null,
   writable: true,
   expanded: ["A"],
+  overviews: ["A"],
   prefs: { sort: "title-asc", pins: { A: 900 }, low: [], order: {} },
 });
 
@@ -26,6 +27,7 @@ describe("parseGroupsMessage", () => {
       { kind: "hello" },
       { kind: "do", id: 3, change: { op: "new-note", group: "A" } },
       { kind: "do", id: 4, change: { op: "prefs", patch: { groupNoteSort: "manual" } } },
+      { kind: "do", id: 5, change: { op: "overview", path: "A/B" } },
       { kind: "show", noteId: "01ABC" },
       { kind: "filter", path: "A/B" },
       { kind: "filter", path: null },

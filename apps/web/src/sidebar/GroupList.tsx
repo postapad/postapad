@@ -6,7 +6,16 @@
 // together are listed with "Restore group".
 import { NOTE_MIME } from "./note-drag";
 import { moveMany } from "./multi-move";
-import { clearPicked, droppedIds, pickByClick, startDrag, usePicked } from "./multi-select";
+import {
+  clearPicked,
+  droppedIds,
+  pickByClick,
+  pickExtendByKey,
+  pickToggleByKey,
+  pickedCount,
+  startDrag,
+  usePicked,
+} from "./multi-select";
 import { isImeProcessKey } from "../ime-key";
 import { StorageError, groupJoin, groupLeaf, groupParent, type GroupPath } from "@postapad/core";
 import type { ComponentChildren } from "preact";
@@ -31,6 +40,7 @@ import { HandoverRefused } from "../notes/handover";
 import {
   NO_PREFS,
   canMoveGroup,
+  flatRows,
   groupChoices,
   groupRows,
   movedPath,
@@ -210,6 +220,7 @@ export function Tree({
   onExpanded,
   prefs = NO_PREFS,
   pickOnClick = false,
+  flat = false,
 }: {
   /** What orders and folds the tree (the owner keeps it; changes go through `ops.setPrefs`). */
   prefs?: TreePrefs;
@@ -226,6 +237,8 @@ export function Tree({
   dropStaleFilter?: boolean;
   /** A click on a group also shows its notes (the picker of the wide sidebar's group pane). */
   pickOnClick?: boolean;
+  /** The flat list: every note in one list with its group name, no groups above it. */
+  flat?: boolean;
 }) {
   const [focusPath, setFocusPath] = useState<GroupPath | null>(null);
   const [menu, setMenuState] = useState<MenuState | null>(null);
@@ -258,8 +271,11 @@ export function Tree({
   const typed = useRef({ text: "", at: 0 });
 
   const rows = useMemo(
-    () => treeRows(data.rows, expanded, data.notes, prefs, lowOpen),
-    [data.rows, expanded, data.notes, prefs, lowOpen],
+    () =>
+      flat
+        ? flatRows(data.notes, prefs)
+        : treeRows(data.rows, expanded, data.notes, prefs, lowOpen),
+    [flat, data.rows, expanded, data.notes, prefs, lowOpen],
   );
   // Cubical motion: opening a group slides its children in and the rows below glide down (closing: back up).
   useListMotion(treeList, rows, rowPath, rowHeight, "");
@@ -359,8 +375,9 @@ export function Tree({
     const dropped = droppedIds(e);
     const id = dropped[0];
     if (!writable || !id) return;
-    if (dropped.length > 1) {
-      // Several notes dragged together: they all move into this note's group.
+    if (dropped.length > 1 || flat) {
+      // Several notes dragged together (or any drop in the flat list, which has no order to keep): they all move into
+      // this note's group.
       e.preventDefault();
       e.stopPropagation();
       void run(() => moveMany(dropped, (n) => ops.moveNote(n, g.parent)));
@@ -539,6 +556,27 @@ export function Tree({
       } else if (row.kind === "group") openMenuAt(path);
       return;
     }
+    // Keyboard-only multi-select: Shift+Up/Down extends from the anchor, Ctrl/Cmd+Space picks the row, Esc drops it.
+    if (e.key === "Escape" && pickedCount() > 0) {
+      e.preventDefault();
+      clearPicked();
+      return;
+    }
+    if (row.kind === "note" && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === " ") {
+      e.preventDefault();
+      pickToggleByKey(row.id!, selectedId);
+      return;
+    }
+    if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const to =
+          rows[Math.max(0, Math.min(rows.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)))]!;
+        if (row.kind === "note" && to.kind === "note") pickExtendByKey(noteOrder, row.id!, to.id!);
+        focusRow(to.path);
+        return;
+      }
+    }
     if (row.kind === "more" && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       setOpenRow(row, !row.expanded);
@@ -625,20 +663,24 @@ export function Tree({
             startDialog({ kind: "create", parent: "" });
           }}
         />
-        <IconButton
-          icon="collapseAll"
-          size="sm"
-          label={t("group.collapseAll", "Collapse all groups")}
-          data-testid="group-collapse-all"
-          onClick={collapseAll}
-        />
-        <IconButton
-          icon="expandAll"
-          size="sm"
-          label={t("group.expandAll", "Expand all groups")}
-          data-testid="group-expand-all"
-          onClick={expandAll}
-        />
+        {!flat && (
+          <IconButton
+            icon="collapseAll"
+            size="sm"
+            label={t("group.collapseAll", "Collapse all groups")}
+            data-testid="group-collapse-all"
+            onClick={collapseAll}
+          />
+        )}
+        {!flat && (
+          <IconButton
+            icon="expandAll"
+            size="sm"
+            label={t("group.expandAll", "Expand all groups")}
+            data-testid="group-expand-all"
+            onClick={expandAll}
+          />
+        )}
         {head}
       </div>
       <div class="group-tools">
@@ -738,6 +780,11 @@ export function Tree({
                     <span class="group-twisty" aria-hidden="true" />
                     <span class="group-name">
                       <span class="group-label">{g.name}</span>
+                      {g.groupName !== undefined && (
+                        <span class="group-note-group" data-testid="group-note-group">
+                          {g.groupName === "" ? t("group.root", "No group") : g.groupName}
+                        </span>
+                      )}
                     </span>
                   </div>
                 </li>

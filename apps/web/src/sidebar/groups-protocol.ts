@@ -34,6 +34,8 @@ export interface GroupsSnapshot {
   writable: boolean;
   /** The groups the sidebar tree has open; the window shows the same ones. */
   expanded: string[];
+  /** The groups that have an overview page (the group menu says "Open" instead of "Create"). */
+  overviews: string[];
 }
 
 /** A change the window asks the main window to make. */
@@ -43,6 +45,8 @@ export type GroupsOp =
   | { op: "trash"; path: string }
   | { op: "move-note"; noteId: string; dest: string }
   | { op: "new-note"; group: string }
+  /** Opens the group's overview page in the main window, creating it first when the group has none. */
+  | { op: "overview"; path: string }
   /** Only the fields present are changed; the main window normalizes them before it stores them. */
   | { op: "prefs"; patch: Record<string, unknown> };
 
@@ -85,6 +89,7 @@ function parseOp(v: unknown): GroupsOp | null {
   switch (v.op) {
     case "create":
     case "trash":
+    case "overview":
       return isPath(v.path) ? { op: v.op, path: v.path } : null;
     case "rename":
       return isPath(v.from) && isPath(v.to) ? { op: "rename", from: v.from, to: v.to } : null;
@@ -110,6 +115,7 @@ function parseSnapshot(v: Record<string, unknown>): GroupsMessage | null {
   if (!Array.isArray(v.groups) || !v.groups.every(isPath)) return null;
   if (!Array.isArray(v.notes)) return null;
   if (!Array.isArray(v.expanded) || !v.expanded.every(isPath)) return null;
+  if (!Array.isArray(v.overviews) || !v.overviews.every(isPath)) return null;
   if (!isObj(v.prefs) || !(GROUP_NOTE_SORTS as readonly unknown[]).includes(v.prefs.sort))
     return null;
   const prefs: GroupsSnapshot["prefs"] = {
@@ -154,6 +160,7 @@ function parseSnapshot(v: Record<string, unknown>): GroupsMessage | null {
     selectedId: v.selectedId,
     writable: v.writable,
     expanded: v.expanded,
+    overviews: v.overviews,
     prefs,
   };
 }

@@ -176,6 +176,8 @@ export interface TreeRow extends GroupRow {
   folded?: number;
   /** Set on note rows. */
   id?: string;
+  /** Flat list: the group the note sits in, shown on its row (`""`: no group). */
+  groupName?: string;
   /** The group this row sits in (`""` for a top-level group). */
   parent: GroupPath;
   /** The group has subgroups or notes of its own, so it can be opened. */
@@ -267,6 +269,45 @@ export function treeRows(
   };
   orderByPin(roots, prefs.pins).forEach((p, i) => emit(p, groupParent(p), i + 1, roots.length));
   return out;
+}
+
+/**
+ * The flat list: every note (grouped ones too) in one list in the order of `prefs`, each row naming its group. A
+ * "manual" order is per group, so across groups it falls back to the title.
+ */
+export function flatRows(
+  notes: ReadonlyMap<GroupPath, readonly TreeNote[]>,
+  prefs: TreePrefs = NO_PREFS,
+): TreeRow[] {
+  const all: { n: TreeNote; group: GroupPath }[] = [];
+  const groupOf = new Map<string, GroupPath>();
+  for (const [group, list] of notes)
+    for (const n of list) {
+      groupOf.set(n.id, group);
+      all.push({ n, group });
+    }
+  const sorted = sortGroupNotes(
+    all.map((x) => x.n),
+    prefs.sort,
+  );
+  return sorted.map((n, i) => {
+    const group = groupOf.get(n.id) ?? "";
+    return {
+      kind: "note",
+      id: n.id,
+      path: noteKey(n.id),
+      name: n.title,
+      depth: 0,
+      count: 0,
+      parent: group,
+      groupName: group,
+      hasChildren: false,
+      expanded: false,
+      posinset: i + 1,
+      setsize: sorted.length,
+      ...(prefs.low.has(n.id.toUpperCase()) ? { low: true } : {}),
+    };
+  });
 }
 
 export type TreeAction =

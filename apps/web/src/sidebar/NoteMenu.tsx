@@ -22,87 +22,25 @@ import "./sidebar.css";
 const MENU_WIDTH = 220;
 const MENU_HEIGHT = 270;
 
-export function NoteMenu() {
-  useLang();
-  const [req, setReq] = useState<NoteMenuRequest | null>(null);
-  const el = useRef<HTMLDivElement>(null);
+/**
+ * The groups window's menu: it has no notes of its own, so it shows only what the main window can do for it (move,
+ * remove from group, low attention), through these.
+ */
+export interface NoteMenuRemote {
+  writable: boolean;
+  low: ReadonlySet<string>;
+  moveNote: (id: string, dest: string) => Promise<unknown>;
+  setPrefs: (patch: { groupLowNotes: string[] }) => void;
+}
 
-  useEffect(() => {
-    onNoteMenuRequest(setReq);
-    return () => onNoteMenuRequest(null);
-  }, []);
-  useEffect(() => {
-    if (!req) return;
-    el.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    // While the menu is open the row's quick actions step aside (CSS), so the menu never covers them.
-    const row = req.opener?.closest<HTMLElement>(".note-row") ?? null;
-    row?.setAttribute("data-menu-open", "true");
-    const away = (e: Event) => {
-      if (!el.current?.contains(e.target as Node)) setReq(null);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      row?.removeAttribute("data-menu-open");
-    };
-  }, [req]);
-
-  if (!req) return null;
-  const writable = canWrite() && !req.readOnly;
-  const close = () => {
-    setReq(null);
-    req.opener?.focus();
-  };
-  // [test id, label, action, shown, needs a writable note]
-  const desktop = getPlatform().desktop;
-  // Opens at the pointer (a key press passes the row's lower edge instead), inside the window. The menu sits in
-  // the zoomed page, so the window's pixels are divided by the interface scale.
-  const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
-  const viewW = window.innerWidth / zoom;
-  const viewH = window.innerHeight / zoom;
-  const x = req.x / zoom;
-  const y = req.y / zoom;
-  // The picked notes when this one is among them: the menu then acts on all of them.
-  const ids = isPicked(req.id) && pickedCount() > 1 ? [...pickedIds()] : null;
+/** Items that need this window's own notes, the board and the shell (not in the groups window). */
+function localItems(
+  req: NoteMenuRequest,
+  ids: string[] | null,
+  desktop: ReturnType<typeof getPlatform>["desktop"],
+): [string, string, () => void, boolean, boolean][] {
   const onBoard = positionStore().has(req.id);
-  const lowSet = currentTreePrefs().low;
-  const isLow = lowSet.has(req.id.toUpperCase());
-  const items: [string, string, () => void, boolean, boolean][] = [
-    [
-      "note-menu-move",
-      ids
-        ? t("group.moveNotes", "Move {count} notes to group…", { count: ids.length })
-        : t("group.moveNote", "Move note to group…"),
-      () =>
-        requestMoveNote({
-          id: req.id,
-          group: req.group,
-          ...(ids ? { ids } : {}),
-          opener: req.opener,
-        }),
-      true,
-      true,
-    ],
-    [
-      "note-menu-ungroup",
-      t("group.removeFromGroup", "Remove from group"),
-      () =>
-        void moveMany(ids ?? [req.id], (id) => moveNote(id, "")).catch((err: unknown) =>
-          console.warn("note action failed", err),
-        ),
-      req.group !== "" || ids !== null,
-      true,
-    ],
-    // A folded note stays in its group but sits behind the group's "more" row (a view setting, not a note change).
-    [
-      "note-menu-low",
-      isLow
-        ? t("group.low.off", "Show normally in the group")
-        : t("group.low.on", "Low attention (fold away in the group)"),
-      () => applyPrefsPatch({ groupLowNotes: withLow(lowSet, req.id, !isLow) }),
-      req.group !== "" && !ids,
-      false,
-    ],
+  return [
     // The note becomes (or stops being) the overview page of the group it is in.
     [
       "note-menu-overview",
@@ -154,6 +92,92 @@ export function NoteMenu() {
           ],
         ] as [string, string, () => void, boolean, boolean][])
       : []),
+  ];
+}
+
+export function NoteMenu({ remote }: { remote?: NoteMenuRemote } = {}) {
+  useLang();
+  const [req, setReq] = useState<NoteMenuRequest | null>(null);
+  const el = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    onNoteMenuRequest(setReq);
+    return () => onNoteMenuRequest(null);
+  }, []);
+  useEffect(() => {
+    if (!req) return;
+    el.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    // While the menu is open the row's quick actions step aside (CSS), so the menu never covers them.
+    const row = req.opener?.closest<HTMLElement>(".note-row") ?? null;
+    row?.setAttribute("data-menu-open", "true");
+    const away = (e: Event) => {
+      if (!el.current?.contains(e.target as Node)) setReq(null);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      row?.removeAttribute("data-menu-open");
+    };
+  }, [req]);
+
+  if (!req) return null;
+  const writable = (remote ? remote.writable : canWrite()) && !req.readOnly;
+  const close = () => {
+    setReq(null);
+    req.opener?.focus();
+  };
+  // [test id, label, action, shown, needs a writable note]
+  const desktop = getPlatform().desktop;
+  // Opens at the pointer (a key press passes the row's lower edge instead), inside the window. The menu sits in
+  // the zoomed page, so the window's pixels are divided by the interface scale.
+  const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+  const viewW = window.innerWidth / zoom;
+  const viewH = window.innerHeight / zoom;
+  const x = req.x / zoom;
+  const y = req.y / zoom;
+  // The picked notes when this one is among them: the menu then acts on all of them.
+  const ids = isPicked(req.id) && pickedCount() > 1 ? [...pickedIds()] : null;
+  const lowSet = remote ? remote.low : currentTreePrefs().low;
+  const moveOne = remote ? remote.moveNote : moveNote;
+  const setPrefs = remote ? remote.setPrefs : applyPrefsPatch;
+  const isLow = lowSet.has(req.id.toUpperCase());
+  const items: [string, string, () => void, boolean, boolean][] = [
+    [
+      "note-menu-move",
+      ids
+        ? t("group.moveNotes", "Move {count} notes to group…", { count: ids.length })
+        : t("group.moveNote", "Move note to group…"),
+      () =>
+        requestMoveNote({
+          id: req.id,
+          group: req.group,
+          ...(ids ? { ids } : {}),
+          opener: req.opener,
+        }),
+      true,
+      true,
+    ],
+    [
+      "note-menu-ungroup",
+      t("group.removeFromGroup", "Remove from group"),
+      () =>
+        void moveMany(ids ?? [req.id], (id) => moveOne(id, "")).catch((err: unknown) =>
+          console.warn("note action failed", err),
+        ),
+      req.group !== "" || ids !== null,
+      true,
+    ],
+    // A folded note stays in its group but sits behind the group's "more" row (a view setting, not a note change).
+    [
+      "note-menu-low",
+      isLow
+        ? t("group.low.off", "Show normally in the group")
+        : t("group.low.on", "Low attention (fold away in the group)"),
+      () => setPrefs({ groupLowNotes: withLow(lowSet, req.id, !isLow) }),
+      req.group !== "" && !ids,
+      false,
+    ],
+    ...(remote ? [] : localItems(req, ids, desktop)),
   ];
   return (
     <div

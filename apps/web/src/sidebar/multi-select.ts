@@ -77,6 +77,22 @@ export function pickByClick(
   return false;
 }
 
+/**
+ * Ctrl/Cmd+Space on the focused row: picks or unpicks it (the open note joins the selection first, as with a click).
+ */
+export function pickToggleByKey(id: string, open: string | null): void {
+  if (picked.size === 0 && open !== null && norm(open) !== norm(id)) togglePicked(open);
+  togglePicked(id);
+}
+
+/**
+ * Shift+ArrowUp/Down: the selection grows (or shrinks back) from its anchor to `to`, the row the focus moves to. With
+ * nothing picked yet the anchor is the row the key was pressed on (`from`).
+ */
+export function pickExtendByKey(order: readonly string[], from: string, to: string): void {
+  pickRange(order, to, from);
+}
+
 /** The notes a drag of `id` carries: the whole selection when `id` is in it, else just `id`. */
 export function startDrag(e: DragEvent, id: string): void {
   if (!e.dataTransfer) return;
