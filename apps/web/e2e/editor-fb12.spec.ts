@@ -1,0 +1,77 @@
+import type { Page } from "@playwright/test";
+import { expect, stampsOff, test } from "./fixtures";
+
+// Tab / Shift+Tab on a heading line change its level; a note-link chip selected as a whole copies and cuts as its
+// stored text.
+
+interface Hook {
+  getValue(): string;
+  setValue(text: string): void;
+  setSelection(from: number, to?: number): void;
+}
+const ed = <T>(page: Page, fn: (h: Hook, a: unknown) => T, arg?: unknown) =>
+  page.evaluate(
+    ([src, a]) =>
+      new Function("h", "a", `return (${src})(h, a)`)(
+        (window as unknown as { __postapadEditor: Hook }).__postapadEditor,
+        a,
+      ) as T,
+    [fn.toString(), arg] as [string, unknown],
+  );
+const value = (page: Page) => ed(page, (h) => h.getValue());
+const setValue = (page: Page, text: string) => ed(page, (h, a) => h.setValue(a as string), text);
+const content = (page: Page) => page.locator(".editor-host .cm-content");
+const ID = "01HZZZZZZZZZZZZZZZZZZZZZZZ";
+const LINK = `[[${ID}|see this]]`;
+
+test.beforeEach(async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await stampsOff(page);
+  await page.addInitScript(() => {
+    (window as unknown as { __postapadE2E: boolean }).__postapadE2E = true;
+  });
+  await page.goto("/");
+  await expect(content(page)).toBeVisible();
+  await page.waitForFunction(() => "__postapadEditor" in window);
+  await page.getByTestId("new-note").click();
+  await expect(content(page)).toHaveAttribute("contenteditable", "true");
+});
+
+test("Tab and Shift+Tab change the heading level, one undo step each", async ({ page }) => {
+  await setValue(page, "## x\nbody");
+  await ed(page, (h) => h.setSelection(4));
+  await content(page).focus();
+  await page.keyboard.press("Tab");
+  await expect.poll(() => value(page)).toBe("### x\nbody");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(() => value(page)).toBe("# x\nbody");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => value(page)).toBe("## x\nbody");
+});
+
+test("a selected note-link chip copies and cuts as its link text in Rich text mode", async ({
+  page,
+}) => {
+  await page.getByTestId("mode-full").click();
+  await expect(page.getByTestId("mode-full")).toHaveAttribute("aria-pressed", "true");
+  await setValue(page, `first ${LINK} end\nsecond\n`);
+  const chip = page.locator(".cm-md-notelink").first();
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await page.keyboard.press("Control+c");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(LINK);
+  expect(await value(page)).toBe(`first ${LINK} end\nsecond\n`);
+  // paste elsewhere: end of the second line
+  await ed(page, (h) =>
+    h.setSelection(`first ${"[[01HZZZZZZZZZZZZZZZZZZZZZZZ|see this]]"} end\nsecond`.length),
+  );
+  await page.keyboard.press("Control+v");
+  await expect.poll(() => value(page)).toBe(`first ${LINK} end\nsecond${LINK}\n`);
+  // cut the first chip: removed as one edit
+  await chip.click();
+  await page.keyboard.press("Control+x");
+  await expect.poll(() => value(page)).toBe(`first  end\nsecond${LINK}\n`);
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => value(page)).toBe(`first ${LINK} end\nsecond${LINK}\n`);
+});
