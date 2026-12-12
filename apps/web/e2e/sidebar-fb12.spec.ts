@@ -33,10 +33,28 @@ test("a double click opens the note's own window and leaves the open note alone"
   ]);
   await row(page, "Alpha").locator(".note-open").click();
   await expect(row(page, "Alpha")).toHaveAttribute("data-selected", "true");
+  // Record which row is the open one over time: the first click opens Beta, then Alpha is put back.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __seen: string[] }).__seen = seen;
+    const note = () =>
+      document.querySelector('.note-row[data-selected="true"] .note-title')?.textContent?.trim() ??
+      "";
+    new MutationObserver(() => {
+      const n = note();
+      if (n && seen[seen.length - 1] !== n) seen.push(n);
+    }).observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-selected"],
+    });
+  });
   const popup = context.waitForEvent("page");
   await row(page, "Beta").locator(".note-open").dblclick();
   const win = await popup;
-  await page.waitForTimeout(400); // the open note is put back once the first click's open has finished
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __seen: string[] }).__seen.join(">")))
+    .toBe("Beta>Alpha");
   await expect(row(page, "Alpha")).toHaveAttribute("data-selected", "true");
   await expect(row(page, "Beta")).not.toHaveAttribute("data-selected", "true");
   await win.close();
