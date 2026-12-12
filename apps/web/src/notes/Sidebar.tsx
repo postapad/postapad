@@ -300,7 +300,7 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
               )}
               onClick={() => setFlat(!flat)}
             >
-              <Icon name="list" size="sm" /> {t("sidebar.flat", "Flat list")}
+              <Icon name="list" size="sm" /> {t("sidebar.hideGroups", "Hide groups")}
             </button>
           )}
           {!dual && (

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.123.3",
+    "date": "2026-12-13",
+    "en": "The \"Flat list\" button at the top of the sidebar is now called \"Hide groups\", which says what it does: it hides the group tree and lists all your notes together, each with its group name.",
+    "ko": "사이드바 위쪽의 \"평면 목록\" 버튼 이름이 \"그룹 가리기\"로 바뀌었습니다. 누르면 그룹 목록이 가려지고, 모든 노트가 한 목록에 그룹 이름과 함께 표시됩니다."
+  },
+  {
     "version": "0.123.2",
     "date": "2026-12-12",
     "en": "When a note opens in a second window, what you type in the first window during the hand-off is now always saved, even if sharing fails to start, you take over editing, or you switch to another note right away. Windows waiting on a note you shared live with another device can edit it again as soon as that share ends.\n\nRedoing a typed dash under a paragraph no longer turns that paragraph into a heading right away.",
