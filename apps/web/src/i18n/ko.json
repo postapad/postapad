@@ -400,7 +400,7 @@
   "ai.skills.invalid": "읽을 수 없는 스킬 파일은 그대로 두었습니다: {ids}",
   "ai.skills.needName": "스킬 제목을 입력하세요.",
   "ai.skills.needPrompt": "지침을 비워 둘 수 없습니다.",
-  "ai.skills.new": "새 스킬...",
+  "ai.skills.new": "새 스킬",
   "ai.skills.note": "스킬은 AI가 한 종류의 작업에서 따르는 지침입니다. 수정한 내용은 이 기기에서 기본 제공 지침을 대신하며, 되돌리면 기본값이 다시 적용되고 수정본은 휴지통으로 이동합니다.",
   "ai.skills.out.edit": "글 수정",
   "ai.skills.out.labels": "라벨 제안",

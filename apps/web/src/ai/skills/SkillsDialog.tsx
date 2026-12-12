@@ -248,11 +248,13 @@ function SkillsDialogBody() {
                 {skillLabel(e)} <span class="skills-tag">{sourceText(e)}</span>
               </button>
             ))}
+          </div>
+          <div class="skills-bottom">
             <button type="button" data-testid="skill-new" onClick={startNew}>
-              {t("ai.skills.new", "New skill...")}
+              {t("ai.skills.new", "New skill")}
             </button>
             <button type="button" data-testid="skills-removed-open" onClick={openRemoved}>
-              {t("ai.skills.removed", "Removed skills")}
+              {t("ai.skills.removed", "Deleted skills")}
             </button>
           </div>
           <div class="skills-edit">

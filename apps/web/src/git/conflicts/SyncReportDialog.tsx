@@ -34,7 +34,7 @@ function heading(kind: SyncReportKind): string {
     case "trash-applied":
       return t(
         "gitreport.kind.trashApplied",
-        "Skills deleted on another device were moved to Removed skills (restore them in the AI skills dialog)",
+        "Skills deleted on another device were moved to Deleted skills (restore them in the AI skills dialog)",
       );
     case "purge-skipped-live":
       return t(
