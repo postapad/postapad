@@ -100,7 +100,13 @@ export type UpdateState =
     }
   | { readonly state: "downloading"; readonly percent: number }
   | { readonly state: "ready"; readonly version: string }
-  | { readonly state: "error"; readonly message: string; readonly releasesUrl: string };
+  | {
+      readonly state: "error";
+      readonly message: string;
+      readonly releasesUrl: string;
+      /** `message` "rate-limited" only: when GitHub lifts the limit (ms since the epoch), if it said. */
+      readonly resetAt?: number;
+    };
 
 export type SaveKind = "zip" | "md" | "pdf" | "json" | "tex" | "age";
 /** Why a web-layer check or download failed. */

@@ -21,7 +21,13 @@ export const START_CHECKED_KEY = "postapad:update-start-checked";
 /** Maps the shell's state into the dialog's store. Unknown or malformed states are ignored. */
 export function applyShellState(raw: unknown): void {
   if (typeof raw !== "object" || raw === null) return;
-  const s = raw as { state?: unknown; version?: unknown; notes?: unknown };
+  const s = raw as {
+    state?: unknown;
+    version?: unknown;
+    notes?: unknown;
+    message?: unknown;
+    resetAt?: unknown;
+  };
   switch (s.state as ShellUpdateState["state"]) {
     case "checking":
       setShellState({ phase: "checking" });
@@ -43,7 +49,15 @@ export function applyShellState(raw: unknown): void {
       setUpdateState({ lastChecked: Date.now() });
       return;
     case "error":
-      setShellState({ phase: "error", next: "", notes: "" });
+      setShellState({
+        phase: "error",
+        next: "",
+        notes: "",
+        error: s.message === "rate-limited" ? "rate-limited" : "",
+        ...(typeof s.resetAt === "number" && Number.isFinite(s.resetAt)
+          ? { resetAt: s.resetAt }
+          : { resetAt: undefined }),
+      });
       return;
     default:
       return; // idle, and states this version does not use (no in-app download)

@@ -34,6 +34,10 @@ export interface ShellUpdate {
   next: string;
   /** Plain-text notes of the offered release (shown as text, never as HTML). */
   notes: string;
+  /** Why the check failed, when the shell said ("rate-limited" has its own message); "" otherwise. */
+  error?: string;
+  /** Rate limit only: when GitHub lifts it (ms since the epoch), when known. */
+  resetAt?: number;
 }
 
 export interface UpdateState {
