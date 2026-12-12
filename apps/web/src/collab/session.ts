@@ -38,6 +38,7 @@ import {
   type YDocStore,
 } from "@postapad/sync";
 import type { GuestStore } from "./guest-store";
+import { joinNote, splitForEditor } from "../editor/note-split";
 
 export type CollabChannel = "sync" | "awareness" | "policy";
 export const COLLAB_CHANNELS: readonly CollabChannel[] = ["sync", "awareness", "policy"];
@@ -1018,6 +1019,21 @@ export function carryText(doc: Y.Doc, base: string, text: string): boolean {
   if (r.kind === "unchanged") return true;
   if (r.kind === "conflict") return false;
   return rebase(doc, r.text, ORIGIN.external).kind !== "new-lineage";
+}
+
+/**
+ * What an editor typed on top of `base` goes into `doc` before the editor is bound to it (carryText). `base` must be
+ * the stored text the editor's text was loaded or saved as, never the file as it is now: an outside change the
+ * editor has not reloaded would otherwise count as typed here and be undone. Only the body counts (the editor's
+ * prefix is locked; metadata changes come from the store). Returns the typed text when it overlaps what `doc` has
+ * (not applied: the caller keeps it as a `Conflict:` copy), else null.
+ */
+export function carryTyped(doc: Y.Doc, base: string, editorText: string): string | null {
+  const { prefix, body } = splitForEditor(base);
+  const now = splitForEditor(editorText).body;
+  if (now === body) return null;
+  const typed = joinNote(prefix, now);
+  return carryText(doc, base, typed) ? null : typed;
 }
 
 // ---- the host's own editor: an in-process participant ----
