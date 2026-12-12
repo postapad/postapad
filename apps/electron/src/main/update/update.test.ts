@@ -397,7 +397,7 @@ describe("rate-limit fallback", () => {
     },
   });
   const atom = (tag: string): Reply => ({
-    body: `<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://github.com/postapad/postapad/releases/tag/${tag}"/></entry></feed>`,
+    body: `<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://github.com/postapad/postapad/releases/tag/${tag}"/><title>Postapad ${tag.slice(1)}</title></entry></feed>`,
   });
   const NOW = 1_800_000_000_000;
   const over = (): Partial<UpdaterDeps> => ({ fallbackUrl: DEFAULT_FALLBACK_URL, now: () => NOW });
@@ -467,5 +467,10 @@ describe("rate-limit fallback", () => {
     await h.updater.check();
     const g = harness([limited(), { status: 503 }, { status: 503 }, { status: 503 }], over());
     expect(await g.updater.check()).toMatchObject({ resetAt: NOW + 10 * 60_000 });
+  });
+
+  it("clamps a far-away reset to one hour", async () => {
+    const h = harness([limited(NOW / 1000 + 86_400), { status: 429 }], over());
+    expect(await h.updater.check()).toMatchObject({ resetAt: NOW + 60 * 60_000 });
   });
 });

@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { ATOM_FEED_URL, isAtomFeedUrl, parseAtomFeed } from "./feed";
 import { pickUpdate, RELEASES_PAGE } from "./release";
 
-const entry = (tag: string, href?: string) => `<entry>
+const entry = (tag: string, href?: string, title?: string) => `<entry>
     <id>tag:github.com,2008:Repository/1/${tag}</id>
     <updated>2026-12-01T00:00:00Z</updated>
     <link rel="alternate" type="text/html" href="${href ?? `https://github.com/postapad/postapad/releases/tag/${tag}`}"/>
-    <title>Postapad ${tag}</title>
+    <title>${title ?? `Postapad ${tag.slice(1)}`}</title>
     <content type="html">&lt;script&gt;alert(1)&lt;/script&gt;</content>
   </entry>`;
 const feed = (...entries: string[]) =>
@@ -33,6 +33,13 @@ describe("releases.atom parser", () => {
       ),
     );
     expect(r.ok && r.releases.map((x) => x.tag)).toEqual(["v0.5.0"]);
+  });
+
+  it("skips a bare tag and a title that is not the Release title", () => {
+    const r = parseAtomFeed(
+      feed(entry("v1.0.0", undefined, "v1.0.0"), entry("v1.1.0", undefined, "Postapad 9.9.9"), entry("v1.2.0")),
+    );
+    expect(r.ok && r.releases.map((x) => x.tag)).toEqual(["v1.2.0"]);
   });
 
   it("fails closed on a document that is not an Atom feed or is malformed", () => {
