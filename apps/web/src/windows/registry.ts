@@ -9,7 +9,6 @@ import { openNote } from "../notes/store";
 import { onWindowsMessage, postWindows } from "./channel";
 import { expandMain } from "./detach";
 import { raiseThisWindow } from "./raise";
-import { getSettings } from "../settings/store";
 import {
   DEFAULT_WINDOW,
   WINDOW_KEY_PREFIX,
