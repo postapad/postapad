@@ -263,6 +263,16 @@ fn take_text(rest: &[u8]) -> Option<(String, &[u8])> {
     Some((String::from_utf8(text.to_vec()).ok()?, rest))
 }
 
+/// The text a reopened hub takes as the disk text: a file equal to the stored `writing` text is the hub's own
+/// write that landed before its state was stored, so it is the disk text; otherwise the stored `disk`. Twin of
+/// `resumeDiskText` in packages/sync; both run fixtures/sync/writing.json.
+fn resume_disk_text<'a>(disk: &'a str, writing: Option<&str>, file: &'a str) -> &'a str {
+    match writing {
+        Some(w) if w == file => file,
+        _ => disk,
+    }
+}
+
 /// A state file: magic, flags (unwritten, writing present), the disk text the hub knew, the
 /// text of the write about to start if any (both length-prefixed) and the encoded CRDT state
 /// (docs/SYNC.md 9).
@@ -725,10 +735,7 @@ impl Actor {
             saved_lineage = Some(lineage);
             // A file equal to the write that was about to start is the hub's own write that landed
             // before its state was stored: that text is the disk text, not an outside change.
-            let disk = match &meta.writing {
-                Some(w) if *w == text => w.clone(),
-                _ => meta.disk.clone(),
-            };
+            let disk = resume_disk_text(&meta.disk, meta.writing.as_deref(), &text).to_string();
             saved_meta = Some(meta);
             // A state ahead of the file holds changes that never reached it: settle them first.
             match h.resume(&disk, &text) {
@@ -1287,6 +1294,30 @@ mod tests {
         let bytes = encode_saved(&[9, 8], &m);
         assert_eq!(decode_saved(&bytes), Some((&[9u8, 8][..], m)));
         assert_eq!(decode_saved(&bytes[..8]), None);
+    }
+
+    #[test]
+    fn the_writing_rule_matches_the_shared_corpus() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/sync/writing.json"
+        );
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        for c in cases {
+            let s = |k: &str| c[k].as_str().unwrap().to_string();
+            let writing = c["writing"].as_str();
+            let disk = super::resume_disk_text(&s("base"), writing, &s("file")).to_string();
+            assert_eq!(disk, s("disk"), "{}", c["id"]);
+            assert_eq!(
+                disk != s("file"),
+                c["outsideEdit"].as_bool().unwrap(),
+                "{}",
+                c["id"]
+            );
+        }
     }
 
     #[test]

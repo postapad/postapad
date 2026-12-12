@@ -9,7 +9,7 @@ import {
   type TransactionSpec,
 } from "@codemirror/state";
 import type { Command } from "@codemirror/view";
-import { deleteCharBackward, deleteCharForward, history, undo } from "@codemirror/commands";
+import { deleteCharBackward, deleteCharForward, history, redo, undo } from "@codemirror/commands";
 import { docText, documentFor, editToChanges, viewText } from "../src/editor/doc-text";
 import { labelsExtension, markdownLanguage, type PreviewCtx } from "../src/editor/cm-extensions";
 import { fullModeExtensions, fullModeField, typingDash } from "../src/editor/full/full-extension";
@@ -475,6 +475,21 @@ describe("E-6 a lone `-` typed under a paragraph (a list being started)", () => 
       expect(typingDash(st)).toBeNull();
     });
   }
+  it("undo then redo of the typed `-` keeps it drawn as typed, not as a setext heading", () => {
+    const before = "위 문단\n";
+    let st = type(full(before, documentFor(before).doc.length), "-");
+    const run = (s: EditorState, cmd: typeof undo): EditorState => {
+      let out = s;
+      cmd({ state: s, dispatch: (tr) => (out = tr.state) });
+      return out;
+    };
+    st = run(st, undo);
+    expect(docText(st)).toBe(before);
+    st = run(st, redo);
+    expect(docText(st)).toBe(before + "-");
+    expect(typingDash(st)).not.toBeNull();
+    expect(view(st).heading).toBe(false);
+  });
   it("a list item typed on: no escape, no heading; `--` is still escaped", () => {
     const st = type(full("위\n", 2), "- 항목");
     expect(docText(st)).toBe("위\n- 항목");

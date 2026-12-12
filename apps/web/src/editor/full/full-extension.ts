@@ -116,7 +116,8 @@ export const typingDashField = StateField.define<number | null>({
       const at = tr.docChanged ? tr.changes.mapPos(v, -1, MapMode.TrackDel) : v;
       if (at === line.from) return v === at ? v : at;
     }
-    if (!tr.docChanged || !tr.isUserEvent("input.type")) return null;
+    // Redo brings the typed `-` back as the same typing; undo needs nothing (it removes it, or leaves the line set).
+    if (!tr.docChanged || !(tr.isUserEvent("input.type") || tr.isUserEvent("redo"))) return null;
     // Typed on this line (the `-`, or a space after one).
     let typedHere = false as boolean;
     tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {

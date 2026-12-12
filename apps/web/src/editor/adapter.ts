@@ -130,6 +130,8 @@ export interface EditorAdapter {
    * the session; `detach()` ends it and gives the editor a fresh history.
    */
   attachCollab(binder: CollabBinder): CollabSession;
+  /** A live session is bound (attachCollab): the editor shows the live document, not the binding's text. */
+  hasCollab(): boolean;
   undo(): void;
   redo(): void;
   /** Called after every document change with the stored text. Returns an unsubscribe function. */

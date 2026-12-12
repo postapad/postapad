@@ -879,6 +879,11 @@ export class CmEditor implements EditorAdapter {
     });
   }
 
+  hasCollab(): boolean {
+    // The listener is connected while the session binds (its first text is shown before attachCollab returns).
+    return this.collab !== null || this.collabListener !== null;
+  }
+
   undo(): void {
     this.view.focus();
     undoView(this.view); // the session's undo while one is bound

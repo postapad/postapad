@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { MemoryYDocStore, bodyOf, newNoteDoc, openNoteHub, type Identity } from "@postapad/sync";
 import {
   LocalLink,
+  helloAnswer,
+  holderAfterLive,
   parseLocalMessage,
   windowsOfLocks,
   type LocalMessage,
@@ -295,4 +297,28 @@ describe("a host window and two guest windows", () => {
       expect(second.written.at(-1)).toBe(final);
     },
   );
+});
+
+describe("the holder's answers", () => {
+  const none = { holds: false, hosting: false, guest: false, live: false };
+
+  it("a hello is answered by the holder: host, or solo while a live share runs there", () => {
+    expect(helloAnswer(none)).toBeNull();
+    expect(helloAnswer({ ...none, holds: true })).toBe("host");
+    expect(helloAnswer({ ...none, holds: true, live: true })).toBe("solo"); // a live share's hub is the only one
+    // Its own hub (live too) or a guest that got the lock answers as host.
+    expect(helloAnswer({ ...none, holds: true, hosting: true, live: true })).toBe("host");
+    expect(helloAnswer({ ...none, hosting: true, live: true })).toBe("host");
+    expect(helloAnswer({ ...none, holds: true, guest: true, live: true })).toBe("host");
+  });
+
+  it("the live share ended: a window that said solo says holder, so waiting windows join it", () => {
+    const after = { ...none, holds: true, saidSolo: true };
+    expect(holderAfterLive(after)).toBe(true);
+    expect(holderAfterLive({ ...after, live: true })).toBe(false); // still shared live
+    expect(holderAfterLive({ ...after, saidSolo: false })).toBe(false); // nobody was told solo
+    expect(holderAfterLive({ ...after, holds: false })).toBe(false); // the lock moved: the others see that themselves
+    expect(holderAfterLive({ ...after, hosting: true })).toBe(false); // hosting already announced itself
+    expect(holderAfterLive({ ...after, guest: true })).toBe(false);
+  });
 });

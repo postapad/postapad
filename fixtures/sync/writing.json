@@ -1,0 +1,13 @@
+{
+  "description": "Which text a reopened hub treats as the disk text (docs/SYNC.md 9). `writing` is the text of the write that was about to start when the state was stored (null = none stored). A file equal to `writing` is the hub's own write, not an outside edit. `disk` is the result; the file is an outside edit when `disk` differs from `file`.",
+  "cases": [
+    { "id": "file-equals-writing", "base": "old\n", "writing": "new\n", "file": "new\n", "disk": "new\n", "outsideEdit": false },
+    { "id": "file-equals-writing-korean-crlf", "base": "옛 글\r\n", "writing": "새 글\r\n", "file": "새 글\r\n", "disk": "새 글\r\n", "outsideEdit": false },
+    { "id": "file-equals-base", "base": "old\n", "writing": "new\n", "file": "old\n", "disk": "old\n", "outsideEdit": false },
+    { "id": "file-equals-base-no-writing", "base": "old\n", "writing": null, "file": "old\n", "disk": "old\n", "outsideEdit": false },
+    { "id": "file-differs-from-both", "base": "old\n", "writing": "new\n", "file": "other\n", "disk": "old\n", "outsideEdit": true },
+    { "id": "writing-absent-file-equals-would-be-writing", "base": "old\n", "writing": null, "file": "new\n", "disk": "old\n", "outsideEdit": true },
+    { "id": "writing-empty-file-empty", "base": "old\n", "writing": "", "file": "", "disk": "", "outsideEdit": false },
+    { "id": "writing-differs-by-one-unit", "base": "old\n", "writing": "new\n", "file": "new", "disk": "old\n", "outsideEdit": true }
+  ]
+}

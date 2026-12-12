@@ -12,7 +12,7 @@
 // This module stays small and loads nothing of the CRDT stack; local-share-runtime.ts is loaded only once a second
 // window shows the note.
 import { getSettings, subscribeSettings } from "../settings/store";
-import { getBindingStatus, isLiveNote, subscribeBinding } from "../editor/binding";
+import { getBindingStatus, isLiveNote, subscribeBinding, subscribeLive } from "../editor/binding";
 import { saveNow } from "../editor/save-now";
 import { editLocks } from "../windows/edit-lock-page";
 import type { LockState } from "../windows/edit-lock";
@@ -23,6 +23,8 @@ import { openView } from "../views/store";
 import { getPlatform } from "../platform";
 import {
   LocalLink,
+  helloAnswer,
+  holderAfterLive,
   windowsOfLocks,
   type LocalMessage,
   type LocalWindowKind,
@@ -60,6 +62,8 @@ interface Current {
    * state changes or a window announces itself as holder or host.
    */
   solo: boolean;
+  /** This window answered "solo" because a live share ran here: it says "holder" once that share ends. */
+  saidSolo: boolean;
   /** The lock state onLock last saw. */
   lockSeen: LockState | null;
   ended: boolean;
@@ -208,6 +212,30 @@ function ensureGuest(c: Current): Promise<LocalGuestHandle> {
 }
 
 const holds = (noteId: string): boolean => editLocks().state(noteId) === "held";
+const holderState = (c: Current) => ({
+  holds: holds(c.noteId),
+  hosting: c.host !== null,
+  guest: c.guest !== null,
+  live: isLiveNote(c.noteId),
+});
+
+/**
+ * A note stopped (or started) being live here. When this window told the others "solo" for the note because a live
+ * share ran here and that share ended, it says "holder": the windows that stopped waiting join it now instead of
+ * staying read-only until their own lock changes.
+ */
+function onLiveChange(): void {
+  const c = current;
+  if (!c || c.ended || !c.saidSolo || isLiveNote(c.noteId)) return;
+  // After the messages already queued (a "hello" being answered may still start a hub here).
+  enqueue(c, () => {
+    if (current === c && !c.ended && holderAfterLive({ ...holderState(c), saidSolo: c.saidSolo })) {
+      c.saidSolo = false;
+      c.link.post({ t: "holder" });
+    }
+    return Promise.resolve();
+  });
+}
 
 function onMessage(c: Current, m: LocalMessage): void {
   if (current !== c || c.ended) return;
@@ -230,12 +258,12 @@ function onMessage(c: Current, m: LocalMessage): void {
     if (current !== c || c.ended) return;
     switch (m.t) {
       case "hello": {
-        if (!holds(c.noteId) && !c.host) {
-          return;
-        }
+        const answer = helloAnswer(holderState(c));
+        if (answer === null) return;
         // The note is shared live with other devices from this window: its hub is the only one; local windows stay
-        // read-only (take over as with the option off).
-        if (!c.host && !c.guest && isLiveNote(c.noteId)) {
+        // read-only (take over as with the option off) until that share ends (onLiveChange).
+        if (answer === "solo") {
+          c.saidSolo = true;
           c.link.post({ t: "solo" });
           return;
         }
@@ -348,6 +376,7 @@ function start(noteId: string): void {
     epoch: 0,
     joined: false,
     solo: false,
+    saidSolo: false,
     lockSeen: null,
     ended: false,
     queue: Promise.resolve(),
@@ -416,6 +445,7 @@ function onLock(): void {
   if (state !== c.lockSeen) {
     c.lockSeen = state;
     c.solo = false; // the note was taken or handed on: whoever holds it now is asked again
+    c.saidSolo = false; // and the other windows see the change themselves
   }
   if (state === "held" && !c.host) {
     if (c.guest && !c.joined) {
@@ -529,6 +559,7 @@ export function installLocalShare(): void {
   subscribeSettings(sync);
   editLocks().subscribe(onLock);
   editLocks().subscribe(syncSolo);
+  subscribeLive(onLiveChange);
   window.addEventListener("focus", () => void recount());
   window.addEventListener("pagehide", () => {
     const c = current;

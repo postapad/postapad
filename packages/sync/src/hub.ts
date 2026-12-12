@@ -1339,6 +1339,15 @@ export class HubOpenRefused extends Error {
 }
 
 /**
+ * The text a reopened hub takes as the disk text: a file equal to the stored `writing` text is the hub's own
+ * write that landed before its state was stored, so it is the disk text; otherwise the stored `base`. Twin of
+ * `resume_disk_text` in the Rust server; both run fixtures/sync/writing.json.
+ */
+export function resumeDiskText(base: string, writing: string | null, file: string): string {
+  return writing !== null && writing === file ? file : base;
+}
+
+/**
  * Opens the hub of a note: from the persisted state when there is one that matches the file or can be rebased
  * onto it, else on a new lineage created from the file (docs/SYNC.md 7.3).
  */
@@ -1354,7 +1363,7 @@ export async function openNoteHub(o: OpenFromStoreOptions): Promise<NoteHub> {
     if (hub !== null && hub.noteId === o.noteId) {
       // A state ahead of the file holds changes that never reached it: settle them first (docs/SYNC.md 9).
       // The hub's own write that landed after its last persist is its disk text, not an outside change.
-      const disk = stored.writing !== undefined && stored.writing === o.file ? o.file : stored.base;
+      const disk = resumeDiskText(stored.base, stored.writing ?? null, o.file);
       const r = hub.resume(disk, o.file);
       if (r.kind === "conflict") {
         if (!o.keepCopy || !(await o.keepCopy(r.local).catch(() => false))) {

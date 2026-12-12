@@ -12,6 +12,7 @@ fixtures/sync/
   hostile-updates.json bytes the hub must refuse before decoding them
   ref-budget.json      the hub's budget on the ids an update names outside itself
   resume.json          a hub reopened from saved state
+  writing.json         which text a reopened hub takes as the disk text
   frames.json          golden bytes of `sync` channel frames
   scenarios/*.json     multi-replica scenarios (file name = scenario id)
 ```
@@ -36,6 +37,10 @@ Each case: the fallback merge (SYNC.md section 8 steps 2–4) of `base`, `local`
 ## `resume.json`
 
 Each case: a hub is opened on a lineage created from `state` (the text of its saved CRDT state). `saved` is the on-disk text it knew when the state was saved, `file` the file now. `resume(saved, file)` gives `result` (`external`, `pending`, `merged`, `conflict`). Afterwards the hub's text is `text` and `unwritten` says whether it holds a change the file lacks. For `conflict` the hub is unchanged and the text to keep as a `Conflict:` copy is `state`.
+
+## `writing.json`
+
+Each case: a reopened hub's saved `base` (the disk text it knew), the stored `writing` text (`null` = none) and the `file` now. The text taken as the disk text (`resumeDiskText` / `resume_disk_text`) is `disk`; `outsideEdit` is true when it differs from `file`.
 
 ## `frames.json`
 

@@ -72,6 +72,37 @@ export type LocalMessage =
   | { t: "show"; from: string; to: string }
   | { t: "close"; from: string; to: string };
 
+/** What a window knows about its part in sharing the note it shows, for the answers below. */
+export interface HolderState {
+  /** It holds the note's edit lock. */
+  readonly holds: boolean;
+  /** It runs the note's hub for other windows (or is starting it). */
+  readonly hosting: boolean;
+  /** It is a guest of another window's hub (or waits to be one). */
+  readonly guest: boolean;
+  /** The note is live here (a live share with other devices, or this window's own hub). */
+  readonly live: boolean;
+}
+
+/**
+ * The answer to a "hello": "host" (it runs the hub, starting it if needed), "solo" (it holds the note while a live
+ * share with other devices runs here: that hub is the only one), or nothing (it does not hold the note).
+ */
+export function helloAnswer(s: HolderState): "host" | "solo" | null {
+  if (!s.holds && !s.hosting) return null;
+  if (!s.hosting && !s.guest && s.live) return "solo";
+  return "host";
+}
+
+/**
+ * A window that answered "solo" while a live share ran here sees the note stop being live: when it still holds the
+ * note unshared it says "holder", so the windows that stopped waiting for a host join it (they never see a lock
+ * change of their own, the lock stayed here).
+ */
+export function holderAfterLive(s: HolderState & { readonly saidSolo: boolean }): boolean {
+  return s.saidSolo && !s.live && s.holds && !s.hosting && !s.guest;
+}
+
 const NS = "postapad";
 const CHANNELS: readonly CollabChannel[] = ["sync", "awareness", "policy"];
 

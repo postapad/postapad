@@ -152,6 +152,11 @@ export function setLiveNote(
   handedBack.delete(key);
 }
 export const isLiveNote = (id: string): boolean => liveNotes.has(id.toUpperCase());
+/** Called when a note starts or stops being live here (or a local guest's state changes). */
+export function subscribeLive(fn: () => void): () => void {
+  liveListeners.add(fn);
+  return () => liveListeners.delete(fn);
+}
 
 /**
  * Notes this window edits as a guest of another window of this device that shares them (collab/local-share.ts). The
@@ -228,6 +233,12 @@ export class NoteBinding {
   private savingMissing = false;
   /** Notes whose absence from the index is being checked with a direct read. */
   private readonly confirming = new Set<string>();
+  /**
+   * Notes whose edits onEdit dropped: typed while the note was live here and the editor was not bound to its
+   * document (a hub still starting). Cleared once the editor is bound to it (the session carries the text) or shows
+   * the note afresh; keepUnboundTyping saves only such text.
+   */
+  private readonly unbound = new Set<string>();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private readonly later = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly offs: (() => void)[] = [];
@@ -412,9 +423,35 @@ export class NoteBinding {
         this.stamped.set(id, body);
       }
     }
+    // What was typed while the note was live but never reached a live document (its hub did not start, or this
+    // window stopped waiting for one) is saved now, not at the next keystroke. Before onStore: a pending save keeps
+    // a newer stored text from being loaded over it.
+    if (id !== null && !isLiveNote(id)) this.keepUnboundTyping(id);
     this.refreshReadOnly();
     this.onStore();
   };
+
+  /**
+   * Text typed into the editor while note `id` was live and the editor was not bound to its document: onEdit
+   * ignored it, and no session carries it any more. Saved as this binding's own edit, on the version it was typed
+   * on: a newer stored text is merged or kept as a conflict, never overwritten. Only text onEdit dropped
+   * (`unbound`), only in the window that holds the note and not as a local guest (a guest's text is its mirror's,
+   * guest-mirror.ts). A save already pending for the note is replaced, on the same base, as onEdit would. True when
+   * a save was scheduled.
+   */
+  private keepUnboundTyping(id: string): boolean {
+    if (!this.unbound.delete(id)) return false; // asked once: the next dropped edit marks it again
+    if (this.applying || this.disposed || id !== this.id || this.editor.hasCollab()) return false;
+    if (localGuests.has(id.toUpperCase()) || editLocks().state(id) !== "held") return false;
+    const k = this.known.get(id);
+    if (!k) return false;
+    const body = this.editorBody();
+    if (body === k.body && !this.scheduler.hasPending(id)) return false;
+    this.parts.set(id, { prefix: k.prefix, body });
+    this.scheduler.schedule(id, joinNote(k.prefix, body));
+    void this.scheduler.flush(id);
+    return true;
+  }
 
   private onStore(): void {
     if (this.disposed) return;
@@ -545,16 +582,19 @@ export class NoteBinding {
         await this.flushNow(prev);
         if (seq !== this.seq) return;
       }
+      // A live note whose hub was still starting: what was typed meanwhile is not in its document yet, and the
+      // session stops carrying it once the editor leaves the note. Taken here, with no await before the status
+      // change below (the session cannot also carry it in between), and written before the note's lock is let go.
+      const gap = prev !== null && isLiveNote(prev) && this.keepUnboundTyping(prev);
+      const previous = this.claim;
       if (id === null) {
-        this.claim?.release();
         this.claim = null;
         this.lastLock = "none";
         this.show(null, "", "", "none-selected");
+        await this.releaseAfter(gap ? prev : null, previous);
         return;
       }
-      const previous = this.claim;
       this.claim = editLocks().claim(id); // before the old one is let go: the same note keeps its lock
-      previous?.release();
       this.setStatus({
         readOnly: "loading",
         takeoverFailed: null,
@@ -564,6 +604,8 @@ export class NoteBinding {
         resolveFailed: false,
         missing: this.missing.has(id) ? "notice" : null,
       });
+      await this.releaseAfter(gap ? prev : null, previous);
+      if (seq !== this.seq) return;
       this.lastLock = await this.claim.ready;
       const rec = await readNote(id);
       if (seq !== this.seq) return;
@@ -598,6 +640,15 @@ export class NoteBinding {
     }
   }
 
+  /** Lets the left note's claim go, after the text taken from it (`flush`) is written. */
+  private async releaseAfter(flush: string | null, claim: Claim | null): Promise<void> {
+    try {
+      if (flush !== null) await this.flushNow(flush);
+    } finally {
+      claim?.release();
+    }
+  }
+
   private show(
     rec: NoteRecord | null,
     text: string,
@@ -605,6 +656,7 @@ export class NoteBinding {
     reason: ReadOnlyReason | null,
   ): void {
     this.id = rec ? rec.id : null;
+    if (rec) this.unbound.delete(rec.id); // shown afresh: nothing dropped is in the editor any more
     this.applying = true;
     try {
       const locked = editorPrefix(prefix);
@@ -793,7 +845,13 @@ export class NoteBinding {
 
   private onEdit(value: string): void {
     const id = this.id;
-    if (this.applying || id === null || this.disposed || isLiveNote(id)) return;
+    if (this.applying || id === null || this.disposed) return;
+    if (isLiveNote(id)) {
+      // The live document's to write. Typed while the editor is not bound to it yet: kept in mind (keepUnboundTyping).
+      if (this.editor.hasCollab()) this.unbound.delete(id);
+      else this.unbound.add(id);
+      return;
+    }
     const k = this.known.get(id);
     if (!k) return;
     userEdited.add(id.toUpperCase());
@@ -936,7 +994,8 @@ export class NoteBinding {
       // Only metadata (or nothing) changed elsewhere: put the edit on top of it.
       const prefix = ends ? this.stampFor(id, theirs.prefix, mine.body) : theirs.prefix;
       const merged = joinNote(prefix, mine.body);
-      const rev = await saveText(id, merged, rec.rev); // a second conflict throws and is retried
+      // Stored as it is already (a live session's hub wrote the same text): nothing to write.
+      const rev = merged === rec.text ? rec.rev : await saveText(id, merged, rec.rev); // a second conflict throws and is retried
       this.known.set(id, { rev, prefix, body: mine.body });
       this.parts.set(id, { prefix: theirs.prefix, body: mine.body });
       this.stampDone(id, mine.body, ends);

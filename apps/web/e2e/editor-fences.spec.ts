@@ -75,6 +75,28 @@ test("``` Enter, code, ``` makes one closed code block, the caret below it; one 
   await expect.poll(() => value(page)).toBe("앞 문단\n```js\nlet a = 1;\n``\n```\n**굵게** 뒤\n");
 });
 
+test("undo then redo of the typed closing fence brings the block back with its new line", async ({
+  page,
+}) => {
+  await setValue(page, "앞 문단\n\n**굵게** 뒤\n");
+  await content(page).click();
+  await select(page, 5);
+  await type(page, "```js");
+  await page.keyboard.press("Enter");
+  await type(page, "let a = 1;");
+  await page.keyboard.press("Enter");
+  await type(page, "```");
+  const closed = "앞 문단\n```js\nlet a = 1;\n```\n\n**굵게** 뒤\n";
+  await expect.poll(() => value(page)).toBe(closed);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => value(page)).toBe("앞 문단\n```js\nlet a = 1;\n``\n```\n**굵게** 뒤\n");
+  await page.keyboard.press("ControlOrMeta+Shift+Z");
+  await expect.poll(() => value(page)).toBe(closed);
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+y");
+  await expect.poll(() => value(page)).toBe(closed);
+});
+
 test("a fence left undecided is stored escaped and drawn as backticks", async ({ page }) => {
   await setValue(page, "앞\n\n뒤 ``x``\n");
   await content(page).click();

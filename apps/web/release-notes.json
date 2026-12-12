@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.123.2",
+    "date": "2026-12-12",
+    "en": "When a note opens in a second window, what you type in the first window during the hand-off is now always saved, even if sharing fails to start, you take over editing, or you switch to another note right away. Windows waiting on a note you shared live with another device can edit it again as soon as that share ends.\n\nRedoing a typed dash under a paragraph no longer turns that paragraph into a heading right away.",
+    "ko": "노트를 두 번째 창에서 여는 동안 첫 창에 입력한 내용이 이제 항상 저장됩니다. 공유가 시작되지 못하거나, 편집을 넘겨받거나, 바로 다른 노트로 옮겨 가도 마찬가지입니다. 다른 기기와 실시간 공유 중인 노트를 기다리던 창은 그 공유가 끝나는 즉시 다시 편집할 수 있습니다.\n\n문단 아래에 입력한 대시를 다시 실행해도 그 문단이 바로 제목으로 바뀌지 않습니다."
+  },
+  {
     "version": "0.123.1",
     "date": "2026-12-12",
     "en": "Selecting text across a note link with the mouse (dragging, or Shift+click) now selects exactly what you pointed at. Before, the link turned into its raw text mid-selection and the selection jumped into the lines around it. The link shows its raw text once you let go of the button, and copying gives exactly the selected text.\n\nWhat you typed while a live share was starting could disappear. Every keystroke now stays. A note window for a note you're editing in an inline box now shows your changes as you make them, and you can take over editing there.\n\nIn Rich text, typing \"- \" under a paragraph to start a list no longer turns the paragraph into a heading and hides what you typed, and Backspace there removes one character again. After you type the closing ``` of a code block, the cursor now moves to a new line below the block, so the next thing you type is outside it.\n\nAn empty note is no longer cleaned up when its backup in git holds earlier text, and the command palette now takes the keyboard the moment it appears, so Esc always closes it.",

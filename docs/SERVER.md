@@ -171,7 +171,7 @@ The storage codes of SIDECAR.md, plus:
 
 Each hub keeps its CRDT state outside the vault, in the server's data directory (`state/<vault>/ydocs/<noteId>.<lineage>.bin`). It is a cache: losing it costs only a new lineage when the note is next opened (SYNC.md section 9).
 
-The file also holds the text the hub knew to be on disk, whether it has a change the file lacks, and (Rust-only, not part of any shared format) the text of the file write about to start. The hub stores the state with that text before each write, so a stop between the write and the next state file is not read as an outside change: when the note is opened and the file equals that text, it is the hub's own disk text. A state file without it (older server) opens as before.
+The file also holds the text the hub knew to be on disk, whether it has a change the file lacks, and (Rust-only, not part of any shared format) the text of the file write about to start. The hub stores the state with that text before each write, so a stop between the write and the next state file is not read as an outside change: when the note is opened and the file equals that text, it is the hub's own disk text. A state file without it (older server) opens as before. The file format is `PXH2`; an older server that reads a `PXH2` file treats it as damaged and starts a new lineage (downgrade only, accepted before release). The rule is pinned by `fixtures/sync/writing.json`, which the TypeScript and Rust hubs both run.
 
 ## 7. Limits and configuration
 

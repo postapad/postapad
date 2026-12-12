@@ -18,6 +18,7 @@ import {
   materializeText,
   newNoteDoc,
   NoteHub,
+  resumeDiskText,
   prefix0Of,
   readFm,
   rebase,
@@ -374,4 +375,24 @@ describe("fixtures/sync/frames.json", () => {
     const hex = [...encodeFrame(x.frame)].map((b) => b.toString(16).padStart(2, "0")).join(" ");
     expect(hex).toBe(x.hex);
   });
+});
+
+describe("sync/writing", () => {
+  const corpus = load("writing.json") as {
+    cases: {
+      id: string;
+      base: string;
+      writing: string | null;
+      file: string;
+      disk: string;
+      outsideEdit: boolean;
+    }[];
+  };
+  for (const c of corpus.cases) {
+    it(c.id, () => {
+      const disk = resumeDiskText(c.base, c.writing, c.file);
+      expect(disk).toBe(c.disk);
+      expect(disk !== c.file).toBe(c.outsideEdit);
+    });
+  }
 });
