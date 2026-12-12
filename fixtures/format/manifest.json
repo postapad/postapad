@@ -53,6 +53,34 @@
       "output": "edit/basic-set-archived.out.md"
     },
     {
+      "id": "basic-set-overview",
+      "purpose": "New key `overview` inserted after the closest preceding present key in canonical order (`pinned`).",
+      "spec": "3.4",
+      "input": "basic.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "overview",
+          "value": true
+        }
+      ],
+      "output": "edit/basic-set-overview.out.md"
+    },
+    {
+      "id": "overview-remove",
+      "purpose": "`overview` is removed when set to false; only its line goes, the unknown key after it stays.",
+      "spec": "3.3",
+      "input": "overview.md",
+      "ops": [
+        {
+          "op": "set",
+          "key": "overview",
+          "value": false
+        }
+      ],
+      "output": "edit/overview-remove.out.md"
+    },
+    {
       "id": "basic-set-color-default",
       "purpose": "Setting the default color removes the key.",
       "spec": "3.3",

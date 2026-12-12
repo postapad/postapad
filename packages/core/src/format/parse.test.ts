@@ -58,6 +58,18 @@ describe("frontmatter recognition (§3.1)", () => {
   });
 });
 
+describe("overview key (§3.3)", () => {
+  it("reads a boolean, treats a string as invalid and keeps both byte-exact", () => {
+    const ok = "---\nid: 01JFD3Q8ZK7W2N5V9XGMRT4B7D\noverview: true\nx: 1\n---\n# T\n";
+    const bad = '---\noverview: "yes"\n---\n';
+    expect(parseNote(ok).metadata.known.overview).toBe(true);
+    expect(parseNote(bad).metadata.known.overview).toBeUndefined();
+    expect(parseNote(bad).metadata.invalidKeys).toEqual(["overview"]);
+    expect(serializeNote(parseNote(ok).source)).toBe(ok);
+    expect(serializeNote(parseNote(bad).source)).toBe(bad);
+  });
+});
+
 describe("metadata typing (§3.3, §7)", () => {
   it("treats wrong-typed values as absent and lists them", () => {
     const n = parseNote(

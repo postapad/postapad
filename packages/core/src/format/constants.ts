@@ -10,7 +10,7 @@ export const FORMAT_VERSION = 1;
  * database's summaries, the desktop engine's scan index) derive them again when it differs. Kept equal to
  * `PARSER_VERSION` of the Rust twin.
  */
-export const PARSER_VERSION = 3;
+export const PARSER_VERSION = 4;
 
 /** Frontmatter delimiter line content, without trailing spaces/tabs or line ending (§3.1). */
 export const FRONTMATTER_DELIMITER = "---";
@@ -36,6 +36,7 @@ export const NOTE_KEYS = [
   "code",
   "pinned",
   "archived",
+  "overview",
   "source",
   "ai-chat",
   "postapad",

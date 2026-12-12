@@ -59,6 +59,8 @@ export interface NoteEntry {
   color: NoteColor;
   shape: NoteShape;
   archived: boolean;
+  /** The note is the overview page of its group (frontmatter `overview: true`). */
+  overview: boolean;
   /** `topicKey` of each topic (for the `topic:` operator). */
   topics: readonly string[];
   /** The topics as written in the note (trimmed, first spelling of each), parallel to `topics`. */
@@ -115,6 +117,7 @@ export function entryFromSummary(sum: NoteSummary): NoteEntry {
     color: noteColor(known),
     shape: noteShape(known),
     archived: known.archived === true,
+    overview: known.overview === true,
     topics: noteTopics(known).map(topicKey),
     topicLabels: noteTopics(known),
     labelCandidates: null,

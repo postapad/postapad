@@ -194,7 +194,7 @@
       "additionalProperties": false,
       "properties": {
         "op": { "const": "set" },
-        "key": { "enum": ["pinned", "archived"] },
+        "key": { "enum": ["pinned", "archived", "overview"] },
         "value": { "type": "boolean" }
       }
     },
@@ -216,6 +216,7 @@
             "code",
             "pinned",
             "archived",
+            "overview",
             "source",
             "ai-chat"
           ]
@@ -255,6 +256,7 @@
             "code": { "type": ["boolean", "string"] },
             "pinned": { "type": "boolean" },
             "archived": { "type": "boolean" },
+            "overview": { "type": "boolean" },
             "source": { "type": "string" },
             "ai-chat": { "type": "string" }
           }

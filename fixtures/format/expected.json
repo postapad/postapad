@@ -30,6 +30,52 @@
       ]
     },
     {
+      "file": "overview.md",
+      "purpose": "`overview: true` marks the note as its folder's overview page (FORMAT.md 3.3, 5.2); known key, kept in place with an unknown key after it.",
+      "frontmatter": "valid",
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B7D",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 152,
+        "close": 4,
+        "body": 33
+      },
+      "unknownKeys": [
+        "group"
+      ],
+      "invalidKeys": [],
+      "readOnly": null,
+      "displayTitle": "Work"
+    },
+    {
+      "file": "overview-invalid.md",
+      "purpose": "`overview: \"yes\"` is a string, not a boolean: invalid value, kept verbatim, behaves as absent.",
+      "frontmatter": "valid",
+      "id": "01JFD3Q8ZK7W2N5V9XGMRT4B7D",
+      "bom": false,
+      "lineEnding": "lf",
+      "finalNewline": true,
+      "segments": {
+        "bom": 0,
+        "open": 4,
+        "yaml": 152,
+        "close": 4,
+        "body": 42
+      },
+      "unknownKeys": [
+        "note"
+      ],
+      "invalidKeys": [
+        "overview"
+      ],
+      "readOnly": null,
+      "displayTitle": "Work"
+    },
+    {
       "file": "korean.md",
       "purpose": "Korean title, topics and body (NFC), labels and a resolved label, task items.",
       "frontmatter": "valid",

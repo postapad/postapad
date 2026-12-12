@@ -145,6 +145,7 @@ All keys are optional for a reader. Values of the wrong type are **invalid value
 | `code` | `false`, `true` or a language id string | Whole note shown as code (a code note, §6). `true` = monospace without highlighting; a string such as `python` = with that language (Postapad highlights `javascript`, `typescript`, `python`, `json`, `css`, `html`, `markdown`, `rust`, `shell`, `sql`, `yaml`, `java`, `c`, `cpp` and common short names such as `js`, `py`, `sh`; any other id is kept and shown without highlighting); an empty string counts as `false`. | When set; removed when `false` |
 | `pinned` | boolean | Pinned note. | When `true`; removed when `false` |
 | `archived` | boolean | Archived (hidden from the normal list, not deleted). | When `true`; removed when `false` |
+| `overview` | boolean | The note is the overview page of the group (folder) it sits in (§5.2). Its title and body describe the group; a reader may list the group's other notes under it. Meaningful only in a note inside a folder: in a file at the vault root it is kept and ignored. | When `true`; removed when `false` |
 | `source` | string | Original file name when the note was created from a dropped or imported file. Base name only, no folder. | On import |
 | `ai-chat` | ULID string | The AI chat the note was saved from. Chats are kept on the device that had them and are not part of the vault, so the chat may be missing; the note is complete without it. A ULID as for `id` (§4), compared case-insensitively. | When a chat is saved as a note |
 | `postapad` | positive integer | Format version of this file (§7). | On creation or first edit |
@@ -162,7 +163,7 @@ Postapad never stores a `group` key: the group is the folder (§5). A `group` ke
 ### 3.4 Writing rules
 
 - **New frontmatter** (new note, or first edit of a note without one) is written in this canonical key order, with only the keys that have a value:
-  `id`, `created`, `updated`, `title`, `topics`, `labels`, `start`, `due`, `color`, `shape`, `code`, `pinned`, `archived`, `source`, `ai-chat`, `postapad`.
+  `id`, `created`, `updated`, `title`, `topics`, `labels`, `start`, `due`, `color`, `shape`, `code`, `pinned`, `archived`, `overview`, `source`, `ai-chat`, `postapad`.
   A new note gets at least `id`, `created`, `updated`, `postapad`. The body follows the closing `---` line directly (no blank line is added) and is written verbatim (§2.2).
 - **Existing frontmatter is edited in place**, never regenerated:
   - changing a value replaces only that key's line(s);
@@ -247,6 +248,8 @@ In the browser, where there is no real folder, Postapad stores the same logical 
 ### 5.2 Groups
 
 A note's group is the folder path from the vault root to the file, with `/` as separator (for example `work/meetings`). A file at the vault root has no group. Groups nest. Moving a file to another folder changes its group and nothing else.
+
+**Overview page.** A note with `overview: true` (§3.3) in a folder is that group's overview page; the mapping is the folder, so it follows a renamed or moved folder and needs no side file. If several notes of one folder carry the key, the one with the lowest `id` (compared case-insensitively) is the overview and the others are ordinary notes; no file is rewritten to resolve it. A note at the vault root with the key has no group and is ignored. A value that is not a boolean is an invalid value (§3.3): the note is not an overview and the key is kept as written. Adding the key is a new optional key, so it does not change the format version (§7).
 
 ### 5.3 File names
 
@@ -644,7 +647,7 @@ Version 1 gives no special meaning to any other syntax. In particular, other tas
 - `![[name]]` (with `!` and a file name) is not a link: it shows the note's attached file `attachments/<note id>/<name>` inside the note. Keep it as written; deleting the line does not delete the file. To edit the embedded text, edit that file.
 - `![[ID|text]]` (with `!` and a note id) on a line of its own shows the note with that `id` (or, with `#heading`, that section) here, as if its text were written in this place (§6.6). Its text is not in this file: to change it, edit the note with that id. To read the whole document, read the embedded notes in place of these lines.
 - ` 📅 2026-12-10` and ` 🛫 2026-12-07` at the end of a line give it a due and a start date (§6.7); the keys `due` and `start` do so for a whole note. A date without a time is a whole day in the reader's time zone. Keep them when editing; to change a date, change only its text, and keep a ` ✅ …` stamp after them.
-- The folder a file is in is its group; there is no group key.
+- The folder a file is in is its group; there is no group key. `overview: true` marks the note as that folder's overview page; keep it as written.
 - `.postapad/labels.json` lists the label names (§5.4). When editing it, keep members you do not understand and the order of entries; never delete it to "fix" it.
 
 ## 9. Known limitations

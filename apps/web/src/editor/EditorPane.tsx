@@ -11,6 +11,7 @@ import { isPropertiesVisible, subscribeProperties, toggleProperties } from "../p
 import { NoteBinding, getBindingStatus } from "./binding";
 import { EditorBanners } from "./EditorBanners";
 import { LinkStrip } from "../embeds/LinkStrip";
+import { GroupNotesPanel } from "../notes/GroupNotesPanel";
 import { RevisionNotices } from "../revisions";
 import { ConflictBar } from "../git/conflicts";
 import { BackToBoard } from "../board";
@@ -446,6 +447,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
         )}
       </div>
       <LinkStrip />
+      <GroupNotesPanel />
     </div>
   );
 }

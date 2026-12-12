@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
 import { boardAvailable } from "../board/device";
 import { addToBoard, positionStore, removeFromBoard } from "../board/store";
-import { canWrite, moveNote } from "../notes/store";
+import { canWrite, getEntry, moveNote, setOverview } from "../notes/store";
 import { getPlatform } from "../platform";
 import { revealNote, revealTitle } from "../desktop/reveal";
 import { openNoteInWindow } from "../windows/commands";
@@ -89,6 +89,19 @@ export function NoteMenu() {
       () => applyPrefsPatch({ groupLowNotes: withLow(lowSet, req.id, !isLow) }),
       req.group !== "",
       false,
+    ],
+    // The note becomes (or stops being) the overview page of the group it is in.
+    [
+      "note-menu-overview",
+      getEntry(req.id)?.overview === true
+        ? t("cmd.note.overviewOff", "Stop using note as group overview")
+        : t("cmd.note.overviewOn", "Use note as group overview"),
+      () =>
+        void setOverview(req.id, getEntry(req.id)?.overview !== true).catch((err: unknown) =>
+          console.warn("note action failed", err),
+        ),
+      req.group !== "",
+      true,
     ],
     // Sharing only reads the note, so it works in a read-only window too.
     [

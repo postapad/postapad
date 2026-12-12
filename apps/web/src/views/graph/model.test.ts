@@ -20,6 +20,7 @@ function entry(id: string, over: Partial<NoteEntry> = {}): NoteEntry {
     color: "yellow",
     shape: "square",
     archived: false,
+    overview: false,
     topics: [],
     topicLabels: [],
     labelCandidates: null,

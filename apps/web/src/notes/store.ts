@@ -482,6 +482,7 @@ export async function createNote(body = "", opts: CreateNoteOptions = {}): Promi
       created: now,
       updated: now,
       ...(opts.title !== undefined ? { title: opts.title } : {}),
+      ...(opts.overview ? { overview: true } : {}),
       ...(opts.aiChat !== undefined ? { "ai-chat": opts.aiChat as Ulid } : {}),
     },
     body,
@@ -500,6 +501,8 @@ export interface CreateNoteOptions {
   aiChat?: string;
   /** The group the note starts in. */
   group?: GroupPath;
+  /** Mark the note as its group's overview page (the `overview` key). */
+  overview?: boolean;
   /** Show the new note (default). False keeps the current note open. */
   open?: boolean;
 }
@@ -792,6 +795,9 @@ export async function patchMetadata(
 }
 export const archiveNote = (id: string) => patchMetadata(id, { archived: true });
 export const unarchiveNote = (id: string) => patchMetadata(id, { archived: null });
+/** Marks the note as its group's overview page, or removes the mark (only the `overview` line changes). */
+export const setOverview = (id: string, on: boolean) =>
+  patchMetadata(id, { overview: on ? true : null });
 export const setPinned = (id: string, pinned: boolean) =>
   patchMetadata(id, { pinned: pinned ? true : null });
 /** Colour and/or shape in one write; the default value removes its key (FORMAT.md section 3.3). */

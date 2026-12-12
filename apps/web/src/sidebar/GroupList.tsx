@@ -883,6 +883,17 @@ export function Tree({
                 t("group.newNoteHere", "New note in this group"),
                 () => void run(() => ops.newNoteIn(menu.path)),
               ],
+              ...(ops.openOverview
+                ? ([
+                    [
+                      "group-overview",
+                      ops.hasOverview?.(menu.path)
+                        ? t("group.overview.open", "Open overview page")
+                        : t("group.overview.create", "Create overview page"),
+                      () => void run(() => ops.openOverview!(menu.path)),
+                    ],
+                  ] as const)
+                : []),
               [
                 "group-show-notes",
                 t("group.filter.show", "Show notes in this group"),

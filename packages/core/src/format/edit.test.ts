@@ -53,6 +53,12 @@ describe("updateMetadata: existing frontmatter (§3.4)", () => {
   });
 
   it("inserts a new key after the closest preceding canonical key", () => {
+    expect(setMetadataValue(BASIC, "overview", true)).toBe(
+      BASIC.replace("pinned: true\n", "pinned: true\noverview: true\n"),
+    );
+    expect(setMetadataValue(setMetadataValue(BASIC, "overview", true), "overview", false)).toBe(
+      BASIC,
+    );
     expect(setMetadataValue(BASIC, "archived", true)).toBe(
       BASIC.replace("pinned: true\n", "pinned: true\narchived: true\n"),
     );

@@ -7,7 +7,7 @@ pub const FORMAT_VERSION: i64 = 1;
 /// (`postapad-vault` `facts_of`): the sidecar's scan index is discarded when this value differs, so a
 /// changed parser never trusts facts cached by an older one. Not the crate version, which is not
 /// bumped on every parser change.
-pub const PARSER_VERSION: u32 = 3;
+pub const PARSER_VERSION: u32 = 4;
 /// Frontmatter delimiter line content.
 pub const FRONTMATTER_DELIMITER: &str = "---";
 /// UTF-8 byte order mark as text; kept if present, never added.
@@ -31,6 +31,7 @@ pub enum NoteKey {
     Code,
     Pinned,
     Archived,
+    Overview,
     Source,
     AiChat,
     Postapad,
@@ -38,7 +39,7 @@ pub enum NoteKey {
 
 impl NoteKey {
     /// Known keys in canonical write order (section 3.4).
-    pub const ALL: [NoteKey; 16] = [
+    pub const ALL: [NoteKey; 17] = [
         NoteKey::Id,
         NoteKey::Created,
         NoteKey::Updated,
@@ -52,6 +53,7 @@ impl NoteKey {
         NoteKey::Code,
         NoteKey::Pinned,
         NoteKey::Archived,
+        NoteKey::Overview,
         NoteKey::Source,
         NoteKey::AiChat,
         NoteKey::Postapad,
@@ -74,6 +76,7 @@ impl NoteKey {
             NoteKey::Code => "code",
             NoteKey::Pinned => "pinned",
             NoteKey::Archived => "archived",
+            NoteKey::Overview => "overview",
             NoteKey::Source => "source",
             NoteKey::AiChat => "ai-chat",
             NoteKey::Postapad => "postapad",
