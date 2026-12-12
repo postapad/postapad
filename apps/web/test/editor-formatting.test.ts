@@ -4,6 +4,7 @@ import {
   activeFormats,
   applyFormat,
   continueList,
+  headingLevelEdit,
   inlineSpans,
   type FormatEdit,
   type FormatKind,
@@ -229,5 +230,31 @@ describe("formatting inside quotes", () => {
     const { text, from, to } = parse("> a `co|de` b");
     expect(activeFormats(text, { from, to }).has("code")).toBe(true);
     expect(activeFormats(text, { from, to }).has("quote")).toBe(true);
+  });
+});
+
+describe("heading level with Tab / Shift+Tab", () => {
+  const lvl = (marked: string, outdent: boolean): string => {
+    const { text, from, to } = parse(marked);
+    const r = headingLevelEdit(text, { from, to }, outdent);
+    return r === null ? "<none>" : show(text, r.edit, marked);
+  };
+  it("Tab adds a #, up to six", () => {
+    expect(lvl("# ti|tle", false)).toBe("## ti|tle");
+    expect(lvl("##### a|", false)).toBe("###### a|");
+    expect(lvl("###### a|", false)).toBe("###### a|");
+    expect(lvl("#|", false)).toBe("##|");
+  });
+  it("Shift+Tab removes a #, then the heading", () => {
+    expect(lvl("## ti|tle", true)).toBe("# ti|tle");
+    expect(lvl("# ti|tle", true)).toBe("ti|tle");
+    expect(lvl("#|", true)).toBe("|");
+    expect(lvl("|# 제목", true)).toBe("|제목");
+  });
+  it("leaves other lines, selections and fenced code to the normal rules", () => {
+    expect(lvl("plain|", false)).toBe("<none>");
+    expect(lvl("#tag|", false)).toBe("<none>");
+    expect(lvl("[[# a]]", false)).toBe("<none>");
+    expect(lvl("```\n# a|\n```", false)).toBe("<none>");
   });
 });

@@ -14,6 +14,8 @@ import {
 import { showToast } from "../shell/toast";
 import type { LinkHit } from "./full/full-links";
 import { followingLink } from "./link-trail";
+import { openNoteInWindow } from "../windows/commands";
+import { windowsAvailable } from "../windows/registry";
 
 export interface OpenLinkOptions {
   /** Opened from the open note's editor: the note it leaves goes on the trail of links (the breadcrumb). */
@@ -25,6 +27,23 @@ export function openOutside(url: string): boolean {
   if (!isOpenableUrl(url)) return false;
   void getPlatform().openExternal(url);
   return true;
+}
+
+/**
+ * Open a note link in its own window (call straight from the click, so the browser allows the pop-up). A link that
+ * does not resolve to exactly one note, an outside link, or no window support falls back to the plain open, which
+ * says why a link does not open.
+ */
+export function openLinkInWindow(hit: LinkHit): void {
+  if (hit.kind === "note" && windowsAvailable()) {
+    const found = resolveLink(hit.target);
+    const key = found.state === "ok" ? found.keys[0] : undefined;
+    if (key) {
+      openNoteInWindow(key);
+      return;
+    }
+  }
+  openLink(hit);
 }
 
 export function openLink(hit: LinkHit, opts: OpenLinkOptions = {}): void {

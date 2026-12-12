@@ -2665,5 +2665,8 @@
   "sidebar.window.connecting": "메인 창에 연결하는 중…",
   "sidebar.window.waiting": "메인 창이 닫혔거나 새로 고치는 중이에요. 돌아오면 여기서 고른 노트가 그 창에 열려요.",
   "sidebar.reopen.text": "지난번에 사이드바가 별도 창에 있었어요.",
-  "sidebar.reopen.button": "사이드바 창 다시 열기"
+  "sidebar.reopen.button": "사이드바 창 다시 열기",
+  "cmd.debug.keystrokes": "키 입력 표시 켜기/끄기 (디버그)",
+  "cmd.debug.keystrokes.hint": "페이지가 받는 키와 입력 이벤트를 화면에 보여 줘요. 빠지는 키를 찾을 때 쓰세요. 글자 키는 표시하지 않아요.",
+  "link.openWindow": "새 창에서 열기"
 }

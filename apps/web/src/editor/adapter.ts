@@ -5,6 +5,7 @@
 import { EDITOR_MODES as MODES, type EditorModeSetting } from "@postapad/core";
 import type { AiTextEdit } from "@postapad/core";
 import type { FormatEdit } from "./formatting";
+import type { LinkHit } from "./full/full-links";
 import type { InlineSuggestion, SuggestionHost } from "./suggestion-extension";
 import type { CollabBinder, CollabSession } from "./collab/types";
 
@@ -90,6 +91,8 @@ export interface EditorAdapter {
    * continuation or indent.
    */
   isLinkListOpen(): boolean;
+  /** The note link drawn under a point (a right click on its chip), or null. */
+  noteLinkAtPoint(x: number, y: number, target: Element): LinkHit | null;
   /**
    * Inline suggestions (not-yet-applied AI edits drawn as decorations; the text is unchanged until an accept). The
    * host decides what to show for the current text; null shows nothing.

@@ -65,6 +65,7 @@ import { registerPrintCommands } from "./print/commands";
 import { Shell } from "./shell/Shell";
 import { startWindowRegistry } from "./windows/registry";
 import { registerWindowCommands } from "./windows/commands";
+import { registerDebugCommands } from "./debug/keystroke-overlay";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { registerAiCommands, startAiPanelDetach } from "./ai/panel";
 import { startPwa } from "./pwa";
@@ -252,6 +253,7 @@ function startMain(): void {
     startAutoTitles();
     registerLinkCommands();
     registerWindowCommands();
+    registerDebugCommands();
     registerPaneCommands();
     registerSettingsCommands();
     registerAiCommands();
