@@ -18,7 +18,13 @@ import { Breadcrumb } from "./Breadcrumb";
 import { watchToolbarSplit } from "./toolbar-split";
 import { LinkTrail } from "./LinkTrail";
 import type { EditorAdapter, EditorMode } from "./adapter";
-import { formatTitle, getActiveEditor, setActiveEditor, setEditorMode } from "./commands";
+import {
+  formatTitle,
+  getActiveEditor,
+  getFormatTarget,
+  setActiveEditor,
+  setEditorMode,
+} from "./commands";
 import { activeFormats, type FormatKind } from "./formatting";
 import { FORMAT_SHORTCUTS } from "./keys";
 import { runFormat, createTypingKeyHandler } from "./typing-keys";
@@ -27,6 +33,8 @@ import { registerBeforeReload } from "../update";
 import { linkCompleteOptions, resolveLinkState, runInsertLink } from "./links/app-links";
 import { setLinkResolver } from "./links/link-resolver";
 import { setNoteEmbedDisplay } from "./note-embed/display";
+import { setInlineEditFactory, setNoteEmbedEdit } from "./note-embed/inline-edit";
+import { mountInlineEditor } from "../note-embed/inline-editor";
 import { setNoteEmbedHost } from "./note-embed/host";
 import { appNoteEmbedHost } from "../note-embed/app-host";
 import { allEntries, canWrite, getNotesState, selectedId, subscribeNotes } from "../notes";
@@ -129,6 +137,7 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
   const showFrontmatter = getSettings().showFrontmatter;
   const listIndent = getSettings().listIndent;
   const embedDisplay = getSettings().noteEmbedDisplay;
+  const embedEdit = getSettings().noteEmbedEdit;
   const [, bumpProps] = useState(0);
   useEffect(() => subscribeProperties(() => bumpProps((n) => n + 1)), []);
   const propsShown = isPropertiesVisible();
@@ -215,10 +224,16 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
   }, []);
 
   // "Show inline / as links": the editor draws block note embeds as boxes or as one-line links (view only).
+  // "Edit inline": boxes become editors of the embedded notes (each saved to its own note).
   useEffect(() => {
     setNoteEmbedDisplay(embedDisplay);
+    setNoteEmbedEdit(embedEdit);
     editor?.refresh();
-  }, [editor, embedDisplay]);
+  }, [editor, embedDisplay, embedEdit]);
+  useEffect(() => {
+    setInlineEditFactory(mountInlineEditor);
+    return () => setInlineEditFactory(undefined);
+  }, []);
 
   // Link chips show what each link points at: draw them again when the notes change (never mid-composition).
   useEffect(() => {
@@ -366,7 +381,11 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
                     disabled={!editor || codeNote}
                     data-testid={`fmt-${kind}`}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => editor && void runFormat(editor, kind)}
+                    onClick={() => {
+                      // An embedded note edited inline that has the focus is formatted, else this editor.
+                      const target = getFormatTarget() ?? editor;
+                      if (target) void runFormat(target, kind);
+                    }}
                   >
                     <Icon name={icon} />
                   </button>
@@ -433,6 +452,23 @@ function EditorSurface({ hollow }: { hollow: boolean }) {
               }
             >
               {t("editor.embedDisplay", "Inline notes")}
+            </button>
+          )}
+          {mode !== "markdown" && embedDisplay === "inline" && (
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              aria-pressed={embedEdit}
+              data-testid="embed-edit-toggle"
+              title={
+                embedEdit
+                  ? t("cmd.view.embedEditOff", "Show linked notes read-only")
+                  : t("cmd.view.embedEditOn", "Edit linked notes where they are shown")
+              }
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void setSettings({ noteEmbedEdit: !embedEdit })}
+            >
+              {t("editor.embedEdit", "Edit inline")}
             </button>
           )}
           <DetachButton />

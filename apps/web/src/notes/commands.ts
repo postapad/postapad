@@ -304,7 +304,16 @@ export function registerNoteCommands(): void {
 
   registerMenuItems("file", ["file.newNote", "file.newNoteWindow", "file.save"]);
   registerMenuItems("edit", ["-", "edit.find", "notes.searchAll"]);
-  registerMenuItems(MENU.view, ["-", "view.toggleNoteEmbeds"]);
+  registerCommand({
+    id: "view.toggleNoteEmbedEdit",
+    title: () => t("cmd.view.toggleNoteEmbedEdit", "Edit linked notes inline"),
+    checked: () => getSettings().noteEmbedEdit,
+    // Only boxes can be edited: with linked notes shown as links there is nothing to edit.
+    enabled: () => getSettings().noteEmbedDisplay === "inline",
+    run: () => void setSettings({ noteEmbedEdit: !getSettings().noteEmbedEdit }),
+  });
+
+  registerMenuItems(MENU.view, ["-", "view.toggleNoteEmbeds", "view.toggleNoteEmbedEdit"]);
   registerMenuItems(NOTES_MENU, [
     "notes.random",
     "-",

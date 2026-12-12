@@ -63,3 +63,31 @@
   outline: 2px solid var(--focus-ring, currentColor);
   outline-offset: -2px;
 }
+
+/* "Edit inline": the box holds an editor of the embedded note. The gap above and below is padding on the outer
+   wrapper (a block widget's vertical margin would desync the editor's height map). */
+.cm-noteembed-editwrap {
+  padding: var(--space-1) 0;
+}
+.cm-noteembed.cm-noteembed-edit {
+  margin: 0;
+  cursor: auto;
+}
+.cm-noteembed-edit[data-readonly] .cm-noteembed-status,
+.cm-noteembed-edit[data-state="no-heading"] .cm-noteembed-status,
+.cm-noteembed-edit[data-state="failed"] .cm-noteembed-status {
+  color: var(--danger-text);
+}
+.cm-noteembed-editbody {
+  padding: 0 var(--space-1);
+  cursor: text;
+}
+.cm-noteembed-editbody .cm-editor {
+  background: transparent;
+}
+.cm-noteembed-editbody .cm-editor.cm-focused {
+  outline: none;
+}
+.cm-noteembed-edit:focus-within {
+  border-left-color: var(--focus, var(--accent));
+}

@@ -26,8 +26,8 @@ const REASON_TEXT: Record<EmbedSkipReason, () => string> = {
   "too-many": () => t("noteEmbed.reason.tooMany", "Not shown: this note embeds too many notes."),
 };
 
-/** One drawn box (one per widget DOM). */
-class Box {
+/** One drawn box (one per widget DOM). Also the fallback of an inline editor that cannot edit its note. */
+export class Box {
   readonly dom: HTMLElement;
   private readonly title: HTMLElement;
   private readonly status: HTMLElement;

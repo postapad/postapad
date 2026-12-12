@@ -203,6 +203,12 @@ export interface Settings {
    * shows a one-line link. A view setting of this device only; the note text is never changed.
    */
   noteEmbedDisplay: "inline" | "link";
+  /**
+   * With `noteEmbedDisplay` "inline": a block note embed is drawn as an editor of the embedded note itself, and what is
+   * typed there is saved to that note (never into the note that embeds it). Off: a read-only box. View setting of this
+   * device only.
+   */
+  noteEmbedEdit: boolean;
   /** Show the raw YAML frontmatter block in the editor (off: it is hidden and edited in the properties panel). */
   showFrontmatter: boolean;
   /** Write the time next to a checkbox or label when it is checked or resolved (docs/FORMAT.md 6.4). On by default. */
@@ -257,6 +263,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   revisionNotes: [],
   tamperEvidentHistory: false,
   noteEmbedDisplay: "inline",
+  noteEmbedEdit: false,
   showFrontmatter: false,
   resolveStamps: true,
   checkUpdatesOnStart: false,
@@ -385,6 +392,7 @@ export function normalizeSettings(raw: RawSettings): Settings {
         ? raw.tamperEvidentHistory
         : d.tamperEvidentHistory,
     noteEmbedDisplay: raw.noteEmbedDisplay === "link" ? "link" : "inline",
+    noteEmbedEdit: raw.noteEmbedEdit === true,
     showFrontmatter:
       typeof raw.showFrontmatter === "boolean" ? raw.showFrontmatter : d.showFrontmatter,
     resolveStamps: typeof raw.resolveStamps === "boolean" ? raw.resolveStamps : d.resolveStamps,

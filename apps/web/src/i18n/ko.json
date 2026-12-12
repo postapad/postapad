@@ -2685,5 +2685,11 @@
   "split.noParts": "나눌 부분을 하나 이상 고르세요.",
   "split.undo.changed": "그 사이 노트가 바뀌어 나누기를 되돌리지 않았습니다.",
   "split.undo.done": "나누기를 되돌렸습니다.",
-  "split.undo.kept": "나누기를 되돌렸습니다. 새 노트 {n}개는 고쳐져 있어 그대로 두었습니다."
+  "split.undo.kept": "나누기를 되돌렸습니다. 새 노트 {n}개는 고쳐져 있어 그대로 두었습니다.",
+  "cmd.view.embedEditOff": "연결된 노트를 읽기 전용으로 보기",
+  "cmd.view.embedEditOn": "연결된 노트를 보이는 자리에서 바로 고치기",
+  "cmd.view.toggleNoteEmbedEdit": "연결된 노트를 본문에서 바로 고치기",
+  "editor.embedEdit": "바로 고치기",
+  "noteEmbed.edit.label": "펼친 노트",
+  "noteEmbed.edit.takeoverFailed": "여기로 편집을 가져오지 못했습니다."
 }

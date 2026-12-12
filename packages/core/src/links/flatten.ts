@@ -92,6 +92,18 @@ function longestBacktickRun(s: string): number {
 
 /** The text of the first top-level heading titled `anchor` and its section, or `null` (FORMAT.md §6.6). */
 export function noteSection(body: string, anchor: string): string | null {
+  const r = noteSectionRange(body, anchor);
+  return r === null ? null : body.slice(r.from, r.to);
+}
+
+/**
+ * Where the section of `anchor` is in `body` (UTF-16 offsets, `to` exclusive): from the start of its heading line to
+ * the start of the next top-level heading of the same or a higher level, or the end. `null` when no heading matches.
+ */
+export function noteSectionRange(
+  body: string,
+  anchor: string,
+): { readonly from: number; readonly to: number } | null {
   const lines = scanBody(body);
   const { headings } = topLevelBlocks(lines);
   const want = topicKey(anchor);
@@ -105,7 +117,7 @@ export function noteSection(body: string, anchor: string): string | null {
         break;
       }
     }
-    return body.slice(lines[h.line]!.start, end);
+    return { from: lines[h.line]!.start, to: end };
   }
   return null;
 }

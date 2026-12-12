@@ -68,7 +68,9 @@ import { fullEditRules } from "./full/edit-rules-extension";
 import { TABLE_CELL_CLASS, TABLE_WRAP_CLASS } from "./full/table-widget";
 import { embedExtensions } from "./embed/embed-extension";
 import { appEmbedHost } from "./embed/embed-host";
-import { noteEmbedExtensions } from "./note-embed/note-embed-extension";
+import { nestedNoteEditor, noteEmbedExtensions } from "./note-embed/note-embed-extension";
+import { inInnerEditor } from "./note-embed/inline-edit";
+import { sectionBounds, sectionExtension } from "./note-embed/section-range";
 import { EMBED_CLASS } from "./embed/embed-widget";
 import {
   refreshSuggestionEffect,
@@ -98,6 +100,10 @@ export interface CmEditorOptions {
   isMac?: () => boolean;
   /** `[[` autocomplete: the app's notes. Without it there is no autocomplete. */
   linkComplete?: NoteLinkCompleteOptions;
+  /**
+   * An editor drawn inside a note embed of another editor ("edit inline"): its own note embeds stay read-only boxes.
+   */
+  nested?: boolean;
 }
 
 const COMPOSITION_FALLBACK_MS = 300;
@@ -147,6 +153,9 @@ export class CmEditor implements EditorAdapter {
   private readonly labelComp = new Compartment();
   /** The editor history, or the session undo while a live session is bound (collab/). */
   private readonly historyComp = new Compartment();
+  /** An inner editor showing one section of its note (setSection). */
+  private readonly sectionComp = new Compartment();
+  private section: string | null = null;
   private collab: CollabSession | null = null;
   private collabListener: CollabListener | null = null;
   /** Waits COMPOSITION_FALLBACK_MS after the editor lost focus (or the page was hidden) in the middle of a composition. */
@@ -204,28 +213,35 @@ export class CmEditor implements EditorAdapter {
       on(
         this.view.dom,
         "keydown",
-        (e) => !inTableCell(e.target) && !inEmbed(e.target) && handler(e, this),
+        (e) =>
+          !inTableCell(e.target) &&
+          !inEmbed(e.target) &&
+          !inInnerEditor(e.target, this.view.dom) &&
+          handler(e, this),
         true,
       );
     }
     // An address pasted over a selection makes the selection a link (the same edit as Insert link).
     on(this.view.dom, "paste", (e) => this.pasteLink(e), true);
-    on(content, "compositionstart", () => {
+    // A composition inside an inner editor (a note embed edited inline) is that editor's, not this one's.
+    on(content, "compositionstart", (e) => {
+      if (inInnerEditor(e.target, this.view.dom)) return;
       this.cancelBlurRelease();
       this.compositionReleased = false;
       this.ctx.composing = true;
     });
     // A composition that goes on after focus came back or while the editor is visible needs no fallback. One the
     // fallback already released holds the live session's remote edits again.
-    on(content, "compositionupdate", () => {
-      if (!this.view.hasFocus) return;
+    on(content, "compositionupdate", (e) => {
+      if (inInnerEditor(e.target, this.view.dom) || !this.view.hasFocus) return;
       this.cancelBlurRelease();
       if (this.compositionReleased) {
         this.compositionReleased = false;
         this.ctx.composing = true;
       }
     });
-    on(content, "compositionend", () => {
+    on(content, "compositionend", (e) => {
+      if (inInnerEditor(e.target, this.view.dom)) return;
       this.cancelBlurRelease();
       this.compositionReleased = false;
       this.ctx.composing = false;
@@ -287,6 +303,7 @@ export class CmEditor implements EditorAdapter {
   private pasteLink(e: ClipboardEvent): void {
     if (this.destroyed || this.isReadOnly() || this.codeMode || this.ctx.composing) return;
     if (this.view.composing || inTableCell(e.target) || inEmbed(e.target)) return;
+    if (inInnerEditor(e.target, this.view.dom)) return;
     const sel = this.view.state.selection;
     if (sel.ranges.length !== 1 || sel.main.empty) return;
     const url = (e.clipboardData?.getData("text/plain") ?? "").trim();
@@ -367,6 +384,8 @@ export class CmEditor implements EditorAdapter {
         // pass unchanged.
         EditorState.transactionFilter.of((tr) => lockFilter(tr, this.lockTo, this.shownTo > 0)),
         hiddenPrefixField,
+        this.sectionComp.of(this.sectionExtensions()),
+        nestedNoteEditor.of(this.opts.nested === true),
         codeNoteExtension({ code: this.codeMode, language: this.codeLanguage }),
         codeHighlight(this.ctx, () => this.lockTo),
         labelsExtension(this.labelDefs),
@@ -623,6 +642,27 @@ export class CmEditor implements EditorAdapter {
     this.lockTo = view.length;
     this.hideTo = hideEnd(prefix, view);
     if (!this.isComposing()) this.view.dispatch({ effects: codeHighlightRefresh.of(null) }); // body start moved
+  }
+
+  private sectionExtensions() {
+    return this.section === null ? [] : sectionExtension(this.ctx, this.section, () => this.lockTo);
+  }
+
+  /**
+   * Show only the section of `anchor` (a heading title); everything else is hidden and cannot be changed. null shows
+   * the whole note again. For an inner editor of an embed `![[ID#Heading]]`.
+   */
+  setSection(anchor: string | null): void {
+    if (anchor === this.section || this.destroyed) return;
+    this.section = anchor;
+    this.view.dispatch({ effects: this.sectionComp.reconfigure(this.sectionExtensions()) });
+  }
+
+  /** False while a section is shown (setSection) whose heading is not in the text. */
+  hasSection(): boolean {
+    return (
+      this.section === null || sectionBounds(this.getLineView(), this.lockTo, this.section) !== null
+    );
   }
 
   setPrefixHidden(hidden: boolean): void {
