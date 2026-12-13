@@ -99,25 +99,17 @@ test("a note picked in either pane opens and is highlighted in both", async ({ p
 test("each pane sorts on its own and remembers it", async ({ page }) => {
   await open(page, { sidebarWidth: 800, noteSort: "modified" });
   const titles = (pane: ReturnType<typeof right>) => pane.locator(".note-title").allTextContents();
-  await right(page).getByTestId("note-sort-right-title").click();
-  await expect(right(page).getByTestId("note-sort-right-title")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await right(page).getByTestId("note-sort-right-button").click();
+  await page.getByTestId("note-sort-right-title-asc").click();
+  await expect(right(page).getByTestId("note-sort-right")).toHaveAttribute("data-key", "title");
   expect((await titles(right(page))).map((s) => s.trim())).toEqual([
     "Roadmap",
     "Shopping ideas",
     "Weekly plan",
   ]);
-  await expect(left(page).getByTestId("note-sort-modified")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(left(page).getByTestId("note-sort")).toHaveAttribute("data-key", "modified");
   await page.reload();
-  await expect(right(page).getByTestId("note-sort-right-title")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(right(page).getByTestId("note-sort-right")).toHaveAttribute("data-key", "title");
 });
 
 test("F6 moves the focus between the panes; panes are named", async ({ page }) => {

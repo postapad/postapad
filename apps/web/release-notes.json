@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.125.0",
+    "date": "2026-12-13",
+    "en": "The top of the sidebar is tidier and stays the same when you make the sidebar wider or narrower. Search, a new note and the Notes / Archive / Trash tabs come first, and Pinned and Hide groups sit on a row of their own. Each note list has one sort button right above it, with every order spelled out in its menu.\n\nThe groups heading has just three buttons: a new group, the order of notes in a group, and a ⋯ menu with Collapse all, Expand all and opening the groups in their own window. With two lists side by side, the groups no longer cut a row in half. On phones the sidebar is a little wider and its buttons are easier to tap.",
+    "ko": "사이드바 위쪽이 더 깔끔해졌고, 사이드바 너비를 바꿔도 배치가 그대로 유지됩니다. 검색, 새 노트, 노트·보관함·휴지통 탭이 맨 위에 있고, 고정과 그룹 가리기는 자기 줄에 따로 있습니다. 노트 목록마다 바로 위에 정렬 버튼이 하나 있고, 메뉴에서 모든 정렬 방식을 이름으로 고를 수 있습니다.\n\n그룹 제목 옆 버튼은 새 그룹, 그룹 안 노트 순서, ⋯ 메뉴 세 개로 줄었습니다. ⋯ 메뉴에서 모두 접기, 모두 펼치기, 그룹을 별도 창으로 열기를 할 수 있습니다. 목록 두 개를 나란히 볼 때 그룹 목록이 반쯤 잘리던 문제도 고쳤습니다. 휴대폰에서는 사이드바가 조금 넓어지고 버튼을 누르기 쉬워졌습니다."
+  },
+  {
     "version": "0.124.0",
     "date": "2026-12-13",
     "en": "Settings now open in a wider window with categories on the left, so each setting is easier to find.",

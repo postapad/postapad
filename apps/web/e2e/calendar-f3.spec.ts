@@ -63,7 +63,8 @@ test.describe("sidebar and views nav", () => {
     await expect(soon).not.toHaveAttribute("data-overdue", "true");
     await expect(row("Alpha").getByTestId("note-due")).toHaveCount(0);
 
-    await page.getByTestId("note-sort-due").click();
+    await page.getByTestId("note-sort-button").click();
+    await page.getByTestId("note-sort-due-asc").click();
     await expect(page.getByTestId("note-title")).toHaveText([
       "Late task",
       "Late note",

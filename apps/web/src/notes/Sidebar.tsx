@@ -128,7 +128,10 @@ function SearchBox() {
 function SearchHelp({ anchor, onClose }: { anchor: HTMLElement | null; onClose: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const rows: readonly [string, string][] = [
-    ["label:중요", t("sidebar.search.help.label", "Notes with the label [name]")],
+    [
+      t("sidebar.search.help.labelExample", "label:important"),
+      t("sidebar.search.help.label", "Notes with the label [name]"),
+    ],
     ["topic:home", t("sidebar.search.help.topic", "Notes with the topic")],
     ["color:red", t("sidebar.search.help.color", "Notes with that colour")],
     [
@@ -148,17 +151,20 @@ function SearchHelp({ anchor, onClose }: { anchor: HTMLElement | null; onClose: 
     ["start:today", t("sidebar.search.help.start", "Same words for the start date")],
     ["has:due", t("sidebar.search.help.hasDue", "Notes with a due date (or has:start)")],
   ];
-  // Placed under the button (fixed, so the sidebar's own scrolling never clips it), inside the window.
+  // Placed under the search field (fixed, so the sidebar's own scrolling never clips it), inside the window.
   useLayoutEffect(() => {
     const pop = el.current;
     if (!pop || !anchor) return;
     const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
-    const bar = anchor.parentElement ?? anchor;
-    const left = Math.max(8, bar.getBoundingClientRect().left + 8);
-    const top = anchor.getBoundingClientRect().bottom + 4;
+    const field = anchor.parentElement ?? anchor; // the search field around the "?"
+    const left = Math.max(8, field.getBoundingClientRect().left);
+    const top = field.getBoundingClientRect().bottom + 4;
     pop.style.left = `${left / zoom}px`;
     pop.style.top = `${top / zoom}px`;
     pop.style.maxHeight = `${Math.max(120, window.innerHeight - top - 8) / zoom}px`;
+    // Inside the sidebar when it has room for a readable popover; else its own width (it then covers the editor).
+    const side = anchor.closest(".sidebar")?.getBoundingClientRect();
+    pop.style.maxWidth = side && side.width >= 240 ? `${(side.right - left - 8) / zoom}px` : "";
   }, [anchor]);
   useEffect(() => {
     const away = (e: Event) => {
@@ -234,24 +240,42 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
   const layout = useDualLayout(marker);
   const dual = layout !== "single";
 
+  const pinnedToggle = (
+    <button
+      type="button"
+      class="filter-toggle pinned-filter"
+      data-testid="pinned-filter"
+      aria-pressed={st.pinnedOnly}
+      aria-label={t("sidebar.pinnedOnly", "Pinned")}
+      title={t("sidebar.pinnedOnly", "Pinned")}
+      onClick={() => setPinnedOnly(!st.pinnedOnly)}
+    >
+      <Icon name="pin" size="sm" />{" "}
+      <span class="filter-label">{t("sidebar.pinnedOnly", "Pinned")}</span>
+    </button>
+  );
+
   return (
     <>
       <span class="dual-marker" ref={marker} hidden />
       <div class="sidebar-head">
-        <SearchBox />
-        <button
-          type="button"
-          class="view-tab search-help-toggle"
-          data-testid="search-help-toggle"
-          ref={helpBtn}
-          aria-expanded={helpOpen}
-          aria-haspopup="dialog"
-          aria-label={t("sidebar.search.help.toggle", "Search operators")}
-          title={t("sidebar.search.help.toggle", "Search operators")}
-          onClick={() => setHelpOpen(!helpOpen)}
-        >
-          ?
-        </button>
+        {/* The "?" sits inside the search field's end, so the field keeps its width at every sidebar width. */}
+        <div class="sidebar-search-wrap">
+          <SearchBox />
+          <button
+            type="button"
+            class="search-help-toggle"
+            data-testid="search-help-toggle"
+            ref={helpBtn}
+            aria-expanded={helpOpen}
+            aria-haspopup="dialog"
+            aria-label={t("sidebar.search.help.toggle", "Search operators")}
+            title={t("sidebar.search.help.toggle", "Search operators")}
+            onClick={() => setHelpOpen(!helpOpen)}
+          >
+            ?
+          </button>
+        </div>
         <IconButton
           icon="plus"
           label={t("cmd.file.newNote", "New note")}
@@ -262,6 +286,8 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
         <SidebarDetachButton />
       </div>
       {helpOpen && <SearchHelp anchor={helpBtn.current} onClose={() => setHelpOpen(false)} />}
+      {/* Fixed rows, the same order at every width: the views; the filters (beside the views when the sidebar is
+          wide enough for two lists); topics; groups; the list's own head (its count and sort) right above it. */}
       <div class="sidebar-bar">
         <div class="sidebar-views" role="group" aria-label={t("sidebar.views", "Show")}>
           {VIEWS.map((v) => (
@@ -278,45 +304,28 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
             </button>
           ))}
         </div>
-        <div class="sidebar-tools">
+        {dual && <div class="sidebar-filters">{pinnedToggle}</div>}
+      </div>
+      {!dual && (
+        <div class="sidebar-filters">
+          {pinnedToggle}
           <button
             type="button"
-            class="view-tab pinned-filter"
-            data-testid="pinned-filter"
-            aria-pressed={st.pinnedOnly}
-            onClick={() => setPinnedOnly(!st.pinnedOnly)}
+            class="filter-toggle flat-toggle"
+            data-testid="flat-toggle"
+            aria-pressed={flat}
+            aria-label={t("sidebar.hideGroups", "Hide groups")}
+            title={t(
+              "sidebar.flat.hint",
+              "One list of all notes, grouped ones too, each row with its group name",
+            )}
+            onClick={() => setFlat(!flat)}
           >
-            <Icon name="pin" size="sm" /> {t("sidebar.pinnedOnly", "Pinned")}
+            <Icon name="list" size="sm" />{" "}
+            <span class="filter-label">{t("sidebar.hideGroups", "Hide groups")}</span>
           </button>
-          {!dual && (
-            <button
-              type="button"
-              class="view-tab flat-toggle"
-              data-testid="flat-toggle"
-              aria-pressed={flat}
-              title={t(
-                "sidebar.flat.hint",
-                "One list of all notes, grouped ones too, each row with its group name",
-              )}
-              onClick={() => setFlat(!flat)}
-            >
-              <Icon name="list" size="sm" /> {t("sidebar.hideGroups", "Hide groups")}
-            </button>
-          )}
-          {!dual && (
-            <SortControl
-              testid="note-sort"
-              label={t("sidebar.sort.label", "Sort by")}
-              options={listSortOptions()}
-              value={sort}
-              desc={naturalDesc(sort) !== reverse}
-              onChange={(key, desc) =>
-                setSort(key as NoteSort, desc !== naturalDesc(key as NoteSort))
-              }
-            />
-          )}
         </div>
-      </div>
+      )}
       <TopicChips />
       {!dual && groupsHere && !flat && <GroupList view={st.view} />}
       {!dual && <GroupFilterBar group={st.groupFilter} />}
@@ -361,6 +370,25 @@ export function Sidebar({ groupsHere = true }: { groupsHere?: boolean }) {
         <p class="sidebar-status" role="status" data-testid="search-indexing">
           {t("sidebar.search.indexing", "Still reading notes; more results may appear.")}
         </p>
+      )}
+      {!dual && st.ready && (
+        <div class="list-head" data-testid="list-head">
+          <span class="list-count" data-testid="list-count">
+            {list.length === 1
+              ? t("sidebar.list.one", "1 note")
+              : t("sidebar.list.count", "{count} notes", { count: list.length })}
+          </span>
+          <SortControl
+            testid="note-sort"
+            label={t("sidebar.sort.label", "Sort by")}
+            options={listSortOptions()}
+            value={sort}
+            desc={naturalDesc(sort) !== reverse}
+            onChange={(key, desc) =>
+              setSort(key as NoteSort, desc !== naturalDesc(key as NoteSort))
+            }
+          />
+        </div>
       )}
       {dual ? (
         <DualPanes layout={layout} st={st} groupsHere={groupsHere} />

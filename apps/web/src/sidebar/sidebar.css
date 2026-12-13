@@ -1,10 +1,12 @@
 .group-section {
   padding: 0 0 var(--space-2);
 }
+/* "Groups" + new group, the order of notes in a group and the "⋯" menu: three buttons at every width. */
 .group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 2px;
   padding-right: var(--space-1);
 }
 .group-head[data-drop="true"] {
@@ -16,6 +18,9 @@
   min-width: 0;
   margin: 0;
   padding: 0 var(--space-2);
+  overflow: hidden;
+  white-space: nowrap; /* one line: "그룹" never breaks between its syllables */
+  text-overflow: ellipsis;
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
@@ -254,35 +259,27 @@
   padding: 0 var(--space-2);
 }
 
-/* Sort control: icon buttons while the row is wide enough, a dropdown otherwise. */
+/* Sort control: one button (the current order's icon and direction) that opens the menu of orders. */
 .sort-control {
-  flex: 1;
-  min-width: 0;
-}
-.sort-buttons {
-  display: flex;
-  gap: 2px;
-}
-.sort-button {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  flex: none;
+}
+.sort-trigger.btn {
   gap: 0;
-  padding: 0 var(--space-1);
-  min-height: 1.75em;
+  width: auto;
+  padding-inline: 4px;
 }
 .sort-dir {
   margin-left: -2px;
   opacity: 0.8;
 }
-.sort-control .sidebar-sort {
-  width: 100%;
-}
-.group-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-1) var(--space-1) var(--space-2);
+/* A small caret says the button opens a menu (it is not a one-click direction flip). */
+.sort-trigger .sort-caret {
+  width: 10px;
+  height: 10px;
+  margin-left: 1px;
+  opacity: 0.6;
+  transform: rotate(90deg);
 }
 .group-overview {
   flex: none;
@@ -377,23 +374,34 @@
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
 }
+.dual-count {
+  flex: 1;
+}
+/* The same look as the "Groups" heading beside it (and no capitals, which Korean does not have). */
 .dual-title {
   flex: none;
   margin: 0;
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
-.dual-head .sort-control {
-  flex: 1 1 8em;
-  min-width: 0;
+/* The group tree takes what it needs, up to about half of the pane; its own list scrolls past that. (A percentage
+   max-height on the scroller resolved against the section, not the pane, and cut the second group in half.) */
+.dual-pane > .group-section > .group-head {
+  min-height: var(--control-h-sm);
+  padding-top: var(--space-1); /* in line with the other pane's head */
+}
+.dual-pane > .group-section {
   display: flex;
-  justify-content: flex-end;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 50%;
 }
 .dual-pane .group-scroll {
-  max-height: 32%;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
 }
 .dual-pane .note-list {
   min-height: 6em;

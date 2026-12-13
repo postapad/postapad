@@ -154,16 +154,6 @@
   max-height: none;
 }
 
-/* The pane menu button in a pane's head, and its pop-up (placed by script next to the button). */
-.pane-menu-wrap {
-  display: inline-flex;
-  flex: none;
-}
-.pane-menu {
-  position: fixed;
-  min-width: 12em;
-}
-
 /* The line between two stacked panes as a control: a thin focusable strip over the line (arrow keys resize). */
 .pane-sep {
   position: absolute;

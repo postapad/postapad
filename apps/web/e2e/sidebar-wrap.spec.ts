@@ -22,7 +22,7 @@ for (const style of ["classic", "cubical"] as const) {
     await expect(page.locator("html")).toHaveAttribute("lang", "ko");
     await expect(page.getByTestId("sidebar")).toBeVisible();
     const buttons = page.locator(
-      ".sidebar-views .view-tab, .views-nav .view-tab, .pinned-filter, .sidebar-head .view-tab",
+      ".sidebar-views .view-tab, .views-nav .view-tab, .filter-toggle, .group-heading",
     );
     expect(await buttons.count()).toBeGreaterThan(4);
     const bad = await buttons.evaluateAll((els) =>

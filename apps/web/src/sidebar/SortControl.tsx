@@ -1,14 +1,14 @@
-// Sort control of a note list: a group of icon buttons (tooltips; pressing the active one flips its direction) when
-// the row is wide enough, a dropdown with every choice when it is narrow.
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+// Sort control of a note list: one small button (the current order's icon and direction) that opens a menu with every
+// order spelled out ("Modified, newest first"). It has the same size at every width and in every language.
 import { Icon, type IconName } from "../icons/Icon";
+import { MenuButton, type MenuEntry } from "../shell/menu-button";
 
 export interface SortOption {
   key: string;
   icon: IconName;
-  /** Short name (also the dropdown's text, followed by the direction). */
+  /** Short name (the entry of a one-direction order). */
   label: string;
-  /** Tooltip of the ascending / descending state. */
+  /** The entry text of the ascending / descending order. */
   asc: string;
   desc: string;
   /** False: one direction only (a manual order). */
@@ -16,9 +16,6 @@ export interface SortOption {
   /** The direction a first press picks (dates: newest first). */
   startDesc: boolean;
 }
-
-/** Room one button needs, in em. */
-const BUTTON_EM = 2.3;
 
 export function SortControl({
   options,
@@ -36,95 +33,51 @@ export function SortControl({
   testid: string;
   onChange: (key: string, desc: boolean) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [wide, setWide] = useState(true);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver !== "function") return;
-    const measure = () => {
-      const em = parseFloat(getComputedStyle(el).fontSize) || 14;
-      setWide(el.clientWidth >= options.length * BUTTON_EM * em);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [options.length]);
-  const pick = (o: SortOption) => {
-    if (o.key !== value) onChange(o.key, o.startDesc);
-    else if (o.directional) onChange(o.key, !desc);
-  };
   const current = options.find((o) => o.key === value) ?? options[0]!;
+  const now = current.directional ? (desc ? current.desc : current.asc) : current.label;
+  // The order a menu entry stands for: each direction of an order is an entry of its own, the start direction first.
+  const entries: MenuEntry[] = options.flatMap((o, i) => {
+    if (!o.directional)
+      return [
+        {
+          id: `${testid}-${o.key}`,
+          label: o.label,
+          icon: o.icon,
+          checked: o.key === current.key,
+          sepBefore: i > 0,
+          run: () => onChange(o.key, false),
+        },
+      ];
+    const dirs = o.startDesc ? [true, false] : [false, true];
+    return dirs.map((d, j) => ({
+      id: `${testid}-${o.key}-${d ? "desc" : "asc"}`,
+      label: d ? o.desc : o.asc,
+      icon: o.icon,
+      checked: o.key === current.key && d === desc,
+      sepBefore: i > 0 && j === 0,
+      run: () => onChange(o.key, d),
+    }));
+  });
   return (
-    <div
+    <span
       class="sort-control"
       data-testid={testid}
-      data-mode={wide ? "buttons" : "select"}
-      ref={box}
+      data-key={current.key}
+      data-dir={current.directional ? (desc ? "desc" : "asc") : undefined}
     >
-      {wide ? (
-        <div class="sort-buttons" role="group" aria-label={label}>
-          {options.map((o) => {
-            const active = o.key === current.key;
-            const tip =
-              active && o.directional
-                ? desc
-                  ? o.desc
-                  : o.asc
-                : o.directional
-                  ? o.startDesc
-                    ? o.desc
-                    : o.asc
-                  : o.label;
-            return (
-              <button
-                key={o.key}
-                type="button"
-                class="view-tab sort-button"
-                data-testid={`${testid}-${o.key}`}
-                data-dir={active && o.directional ? (desc ? "desc" : "asc") : undefined}
-                aria-pressed={active}
-                aria-label={tip}
-                title={tip}
-                onClick={() => pick(o)}
-              >
-                <Icon name={o.icon} size="sm" />
-                {active && o.directional && (
-                  <Icon name={desc ? "arrowDown" : "arrowUp"} size="sm" class="sort-dir" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <select
-          class="sidebar-sort"
-          data-testid={`${testid}-select`}
-          aria-label={label}
-          value={`${current.key}:${current.directional && desc ? "desc" : "asc"}`}
-          onChange={(e) => {
-            const [k, d] = e.currentTarget.value.split(":");
-            onChange(k!, d === "desc");
-          }}
-        >
-          {options.flatMap((o) =>
-            o.directional
-              ? [
-                  <option key={`${o.key}:asc`} value={`${o.key}:asc`}>
-                    {o.asc}
-                  </option>,
-                  <option key={`${o.key}:desc`} value={`${o.key}:desc`}>
-                    {o.desc}
-                  </option>,
-                ]
-              : [
-                  <option key={o.key} value={`${o.key}:asc`}>
-                    {o.label}
-                  </option>,
-                ],
-          )}
-        </select>
-      )}
-    </div>
+      <MenuButton
+        entries={entries}
+        label={`${label}: ${now}`}
+        testid={`${testid}-button`}
+        menuTestid={`${testid}-menu`}
+        class="sort-trigger"
+      >
+        <Icon name={current.icon} size="sm" />
+        {current.directional && (
+          <Icon name={desc ? "arrowDown" : "arrowUp"} size="sm" class="sort-dir" />
+        )}
+        <Icon name="chevron" size="sm" class="sort-caret" />
+      </MenuButton>
+    </span>
   );
 }

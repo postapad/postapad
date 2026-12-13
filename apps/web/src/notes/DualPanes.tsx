@@ -74,35 +74,52 @@ function Pane({
   const reverse = side === "left" ? s.noteSortReverse : s.noteSortRightReverse;
   const label = kindLabel(kind);
   const headId = `pane-head-${side}`;
+  // A group pane with the tree in it: the tree's heading heads the pane, and the notes below get their own head.
+  const ownHead = !(kind === "group" && groupsHere && st.view === "notes");
+  const sortControl = kind !== "recent" && (
+    <SortControl
+      testid={side === "left" ? "note-sort" : "note-sort-right"}
+      label={t("sidebar.sort.label", "Sort by")}
+      options={listSortOptions()}
+      value={sort}
+      desc={naturalDesc(sort) !== reverse}
+      onChange={(key, desc) => {
+        const rev = desc !== naturalDesc(key as NoteSort);
+        if (side === "left") setSort(key as NoteSort, rev);
+        else setSettings({ noteSortRight: key, noteSortRightReverse: rev });
+      }}
+    />
+  );
   return (
     <section
       class={`dual-pane dual-pane--${side}`}
       data-testid={`pane-${side}`}
       data-kind={kind}
-      aria-labelledby={headId}
+      aria-labelledby={ownHead ? headId : undefined}
+      aria-label={ownHead ? undefined : label}
       tabIndex={-1}
     >
-      <div class="dual-head">
-        <h2 class="dual-title" id={headId}>
-          {label}
-        </h2>
-        {kind !== "recent" && (
-          <SortControl
-            testid={side === "left" ? "note-sort" : "note-sort-right"}
-            label={t("sidebar.sort.label", "Sort by")}
-            options={listSortOptions()}
-            value={sort}
-            desc={naturalDesc(sort) !== reverse}
-            onChange={(key, desc) => {
-              const rev = desc !== naturalDesc(key as NoteSort);
-              if (side === "left") setSort(key as NoteSort, rev);
-              else setSettings({ noteSortRight: key, noteSortRightReverse: rev });
-            }}
-          />
-        )}
-      </div>
+      {ownHead && (
+        <div class="dual-head">
+          <h2 class="dual-title" id={headId}>
+            {label}
+          </h2>
+          {st.ready && <span class="list-count dual-count">{list.length}</span>}
+          {sortControl}
+        </div>
+      )}
       {kind === "group" && groupsHere && <GroupList view={st.view} pickOnClick />}
       {kind === "group" && <GroupFilterBar group={st.groupFilter} />}
+      {!ownHead && st.ready && (
+        <div class="list-head" data-testid={`list-head-${side}`}>
+          <span class="list-count">
+            {list.length === 1
+              ? t("sidebar.list.one", "1 note")
+              : t("sidebar.list.count", "{count} notes", { count: list.length })}
+          </span>
+          {sortControl}
+        </div>
+      )}
       {!st.ready ? null : list.length === 0 ? (
         <EmptyState
           view={st.view}

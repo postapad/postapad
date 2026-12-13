@@ -29,7 +29,8 @@ import { useNotes } from "../notes/useNotes";
 import { localGroupActions, type GroupActions, type GroupTreeData } from "./group-source";
 import { PaneMenuButton } from "../shell/pane-menu";
 import { setExpanded, useExpandedGroups } from "./expanded-store";
-import { GroupsDetachButton, GroupsInWindow, useGroupsWindowHost } from "./groups-host";
+import { GroupsInWindow, useGroupsWindowHost } from "./groups-host";
+import type { MenuEntry } from "../shell/menu-button";
 import { revealOffset, visibleRange } from "../notes/virtual";
 import { useListMotion } from "../motion-content/motion";
 import { FormDialog, NameField, NumberField, TargetField, groupErrorText } from "./dialogs";
@@ -207,7 +208,8 @@ const ALWAYS_OK: ReadonlySet<string> = new Set(["group-show-notes", "group-pin",
 
 /**
  * The tree. It reads its data and runs its actions through `ops`, so it shows in the sidebar (the note store) and in the
- * group window (the main window's snapshot) alike. `head` adds a button to the heading (open in a window / bring back).
+ * group window (the main window's snapshot) alike. `menu` puts the heading's "⋯" menu (the owner adds its entries to
+ * the tree's own: collapse and expand all), `head` adds buttons before it.
  */
 export function Tree({
   data,
@@ -216,6 +218,7 @@ export function Tree({
   ops,
   writable,
   head,
+  menu: menuSlot,
   dropStaleFilter = true,
   expanded,
   onExpanded,
@@ -231,6 +234,8 @@ export function Tree({
   ops: GroupActions;
   writable: boolean;
   head?: ComponentChildren;
+  /** The heading's "⋯" menu, given the tree's own entries (none in the flat list). */
+  menu?: (own: MenuEntry[]) => ComponentChildren;
   /** The groups that are open, and what to do when the user opens or closes one (the owner keeps them). */
   expanded: ReadonlySet<string>;
   onExpanded: (next: Set<string>, live: readonly GroupPath[]) => void;
@@ -668,34 +673,34 @@ export function Tree({
           }}
         />
         {!flat && (
-          <IconButton
-            icon="collapseAll"
-            size="sm"
-            label={t("group.collapseAll", "Collapse all groups")}
-            data-testid="group-collapse-all"
-            onClick={collapseAll}
-          />
-        )}
-        {!flat && (
-          <IconButton
-            icon="expandAll"
-            size="sm"
-            label={t("group.expandAll", "Expand all groups")}
-            data-testid="group-expand-all"
-            onClick={expandAll}
+          <SortControl
+            testid="group-sort"
+            label={t("group.sort.label", "Order of notes in a group")}
+            options={groupSortOptions()}
+            value={splitGroupSort(prefs.sort).key}
+            desc={splitGroupSort(prefs.sort).desc}
+            onChange={(key, desc) => ops.setPrefs({ groupNoteSort: joinGroupSort(key, desc) })}
           />
         )}
         {head}
-      </div>
-      <div class="group-tools">
-        <SortControl
-          testid="group-sort"
-          label={t("group.sort.label", "Order of notes in a group")}
-          options={groupSortOptions()}
-          value={splitGroupSort(prefs.sort).key}
-          desc={splitGroupSort(prefs.sort).desc}
-          onChange={(key, desc) => ops.setPrefs({ groupNoteSort: joinGroupSort(key, desc) })}
-        />
+        {menuSlot?.(
+          flat
+            ? []
+            : [
+                {
+                  id: "group-collapse-all",
+                  icon: "collapseAll",
+                  label: t("group.collapseAll", "Collapse all groups"),
+                  run: collapseAll,
+                },
+                {
+                  id: "group-expand-all",
+                  icon: "expandAll",
+                  label: t("group.expandAll", "Expand all groups"),
+                  run: expandAll,
+                },
+              ],
+        )}
       </div>
       <div
         class="group-scroll"
@@ -1230,12 +1235,7 @@ export function GroupList({
       selectedId={st.selectedId}
       ops={localGroupActions}
       writable={writable}
-      head={
-        <>
-          <GroupsDetachButton />
-          <PaneMenuButton pane="groups" />
-        </>
-      }
+      menu={(own) => <PaneMenuButton pane="groups" extra={own} />}
       expanded={expanded}
       onExpanded={setExpanded}
       prefs={prefs}

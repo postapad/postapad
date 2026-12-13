@@ -34,6 +34,7 @@ import {
 import { Tree } from "./GroupList";
 import { IconButton } from "../icons/IconButton";
 import { createFlatChoice } from "./flat-view";
+import { MenuButton } from "../shell/menu-button";
 import { MoveNoteDialog, type MoveNoteSource } from "./MoveNoteDialog";
 import { NoteMenu, type NoteMenuRemote } from "./NoteMenu";
 import { requestNoteMenu } from "./noteMenuRequest";
@@ -268,6 +269,16 @@ export function GroupsWindow() {
               aria-pressed={flat}
               onClick={() => flatChoice.set(!flat)}
             />
+          }
+          menu={(own) =>
+            own.length > 0 && (
+              <MenuButton
+                entries={own}
+                label={t("group.menu.more", "More group actions")}
+                testid="groups-more"
+                menuTestid="groups-more-menu"
+              />
+            )
           }
         />
       </div>

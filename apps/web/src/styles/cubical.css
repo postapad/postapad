@@ -218,8 +218,7 @@
     select,
     textarea
   ),
-:root[data-style="cubical"] .sidebar-search,
-:root[data-style="cubical"] .sidebar-sort {
+:root[data-style="cubical"] .sidebar-search {
   border: 1px solid var(--field-border, var(--border-control));
   border-radius: var(--radius-md);
   background-color: var(--field-bg, var(--surface));
@@ -240,8 +239,7 @@
     select,
     textarea
   ):hover:not(:disabled, :focus-visible),
-:root[data-style="cubical"] .sidebar-search:hover:not(:focus-visible),
-:root[data-style="cubical"] .sidebar-sort:hover:not(:focus-visible) {
+:root[data-style="cubical"] .sidebar-search:hover:not(:focus-visible) {
   background-color: var(--field-bg-hover, var(--surface));
 }
 :root[data-style="cubical"] :is(input, textarea)::placeholder {
@@ -263,10 +261,12 @@
 }
 :root[data-style="cubical"] .sidebar-search {
   min-height: var(--control-h);
-  padding: 4px 12px;
+  padding: 4px 34px 4px 12px; /* room for the "?" inside the end */
 }
-:root[data-style="cubical"] .sidebar-sort {
-  min-height: var(--control-h-sm);
+:root[data-style="cubical"] .search-help-toggle {
+  right: 7px;
+  width: 24px;
+  height: 24px;
 }
 :root[data-style="cubical"]
   :is(
@@ -274,8 +274,7 @@
     select,
     textarea
   ):focus-visible,
-:root[data-style="cubical"] .sidebar-search:focus-visible,
-:root[data-style="cubical"] .sidebar-sort:focus-visible {
+:root[data-style="cubical"] .sidebar-search:focus-visible {
   outline: none;
   border-color: var(--focus);
   background-color: var(--field-bg-focus, var(--surface));
@@ -367,7 +366,8 @@
 :root[data-style="cubical"] .view-tab[aria-pressed="true"] {
   font-weight: var(--fw-medium);
   color: var(--text);
-  background: var(--surface);
+  /* Raised over the track in both themes (dark --surface is darker than the --surface-3 track: it looked sunk). */
+  background: var(--surface-raised);
   box-shadow: var(--shadow-sm);
 }
 
@@ -442,6 +442,16 @@
 :root[data-style="cubical"] .group-section {
   padding: 0 8px var(--space-2);
 }
+/* The buttons at the end of the groups heading, the list head and the pane heads share one 8px edge. */
+:root[data-style="cubical"] .group-head {
+  padding-right: 0;
+}
+:root[data-style="cubical"] :is(.list-head, .dual-head) {
+  padding-inline: 8px;
+}
+:root[data-style="cubical"] .dual-title {
+  font-weight: var(--fw-medium);
+}
 :root[data-style="cubical"] .group-row {
   min-height: var(--control-h-sm);
   border-radius: var(--radius-md);
@@ -458,6 +468,7 @@
   background: var(--active);
 }
 :root[data-style="cubical"] .group-heading {
+  padding-left: 0; /* the section already has 8px: the heading lines up with the rows above (8px) */
   font-size: var(--fs-xs);
   font-weight: var(--fw-medium);
   color: var(--text-muted);

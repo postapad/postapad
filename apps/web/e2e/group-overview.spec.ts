@@ -82,10 +82,12 @@ test("the group shows an overview icon, its name opens the overview, and the lis
   // Sort by name, both directions.
   const names = () =>
     page.getByTestId("group-notes-row").locator(".group-notes-name").allTextContents();
-  await page.getByTestId("group-notes-sort-title").click();
-  expect(await names()).toEqual(["Alpha", "Beta"]);
-  await page.getByTestId("group-notes-sort-title").click();
-  expect(await names()).toEqual(["Beta", "Alpha"]);
+  await page.getByTestId("group-notes-sort-button").click();
+  await page.getByTestId("group-notes-sort-title-asc").click();
+  await expect.poll(names).toEqual(["Alpha", "Beta"]);
+  await page.getByTestId("group-notes-sort-button").click();
+  await page.getByTestId("group-notes-sort-title-desc").click();
+  await expect.poll(names).toEqual(["Beta", "Alpha"]);
   await expect(
     page.getByTestId("group-notes-row").first().getByTestId("note-modified"),
   ).toBeVisible();

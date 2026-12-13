@@ -22,6 +22,18 @@ const groupPaths = (page: Page) =>
   page
     .getByTestId("group-row")
     .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.path));
+/** Runs an entry of the "⋯" menu of the groups heading. */
+async function groupMenu(page: Page, entry: string): Promise<void> {
+  await page.getByTestId("pane-menu-groups").click();
+  await page.getByTestId(entry).click();
+}
+
+/** Picks an order in a sort menu (`<testid>-<key>-<asc|desc>`, or `<testid>-manual`). */
+async function sortBy(page: Page, testid: string, entry: string): Promise<void> {
+  await page.getByTestId(`${testid}-button`).click();
+  await page.getByTestId(`${testid}-${entry}`).click();
+}
+
 const noteTitles = (page: Page) =>
   page.getByTestId("group-note").evaluateAll((els) => els.map((e) => e.textContent?.trim()));
 
@@ -33,15 +45,15 @@ test("collapse all and expand all, remembered", async ({ page }) => {
   ]);
   const rows = page.getByTestId("group-row");
   await expect(rows).toHaveCount(2); // the groups are read
-  await page.getByTestId("group-expand-all").click();
+  await groupMenu(page, "group-expand-all");
   await expect(rows).toHaveCount(3);
-  await page.getByTestId("group-collapse-all").click();
+  await groupMenu(page, "group-collapse-all");
   await expect(rows).toHaveCount(2);
-  await page.getByTestId("group-expand-all").click();
+  await groupMenu(page, "group-expand-all");
   await expect(rows).toHaveCount(3);
   await page.reload();
   await expect(rows).toHaveCount(3);
-  await page.getByTestId("group-collapse-all").click();
+  await groupMenu(page, "group-collapse-all");
   await page.reload();
   await expect(rows).toHaveCount(2);
 });
@@ -64,9 +76,9 @@ test("notes inside a group follow the sort, and a drag sets a manual order", asy
   ]);
   await page.getByTestId("group-row").first().click();
   await expect.poll(() => noteTitles(page)).toEqual(["Apple", "Banana", "Cherry"]);
-  await page.getByTestId("group-sort-title").click(); // pressing the active one flips it
+  await sortBy(page, "group-sort", "title-desc");
   await expect.poll(() => noteTitles(page)).toEqual(["Cherry", "Banana", "Apple"]);
-  await page.getByTestId("group-sort-manual").click();
+  await sortBy(page, "group-sort", "manual");
   const notes = page.getByTestId("group-note");
   await expect.poll(() => noteTitles(page)).toEqual(["Apple", "Banana", "Cherry"]);
   await dragTo(notes.nth(2), notes.nth(0)); // Cherry before Apple
@@ -74,7 +86,7 @@ test("notes inside a group follow the sort, and a drag sets a manual order", asy
   const stored = await page.evaluate(() => localStorage.getItem("postapad:settings"));
   expect(stored).toContain('"groupNoteSort":"manual"');
   await page.reload();
-  await expect(page.getByTestId("group-sort-manual")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("group-sort")).toHaveAttribute("data-key", "manual");
 });
 
 test("a pinned group goes to the top, the higher number first", async ({ page }) => {
@@ -117,23 +129,26 @@ test("a low-attention note folds behind a more row", async ({ page }) => {
   await expect(page.getByTestId("group-more-row")).toBeVisible(); // remembered, and the group is still open
 });
 
-test("the sort control is a button group, and a dropdown when narrow", async ({ page }) => {
+test("the sort control is one button that opens a menu of every order", async ({ page }) => {
   await seed(page, [["g", "One"]]);
-  await expect(page.getByTestId("note-sort")).toHaveAttribute("data-mode", "buttons");
-  await expect(page.getByTestId("group-sort")).toHaveAttribute("data-mode", "buttons");
-  await expect(page.getByTestId("note-sort-title")).toHaveAttribute("title", /Name/);
-  // Newest first is the start; pressing the active button flips it.
-  await expect(page.getByTestId("note-sort-modified")).toHaveAttribute("data-dir", "desc");
-  await page.getByTestId("note-sort-modified").click();
-  await expect(page.getByTestId("note-sort-modified")).toHaveAttribute("data-dir", "asc");
-  // Big text leaves no room for the buttons.
-  await page.evaluate(() => {
-    const raw = JSON.parse(localStorage.getItem("postapad:settings") ?? "{}") as object;
-    localStorage.setItem("postapad:settings", JSON.stringify({ ...raw, fontScale: 2 }));
-  });
-  await page.reload();
-  await expect(page.getByTestId("note-sort")).toHaveAttribute("data-mode", "select");
-  await page.getByTestId("note-sort-select").selectOption("title:desc");
+  const button = page.getByTestId("note-sort-button");
+  // Newest first is the start; the button names the order it shows.
+  await expect(page.getByTestId("note-sort")).toHaveAttribute("data-key", "modified");
+  await expect(page.getByTestId("note-sort")).toHaveAttribute("data-dir", "desc");
+  await expect(button).toHaveAttribute("aria-label", /Modified, newest first/);
+  await button.click();
+  const menu = page.getByTestId("note-sort-menu");
+  await expect(menu.getByRole("menuitemradio", { checked: true })).toHaveText(
+    /Modified, newest first/,
+  );
+  // The keys move in the menu; Escape closes it and gives the focus back to the button.
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("note-sort-modified-asc")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await sortBy(page, "note-sort", "title-desc");
+  await expect(page.getByTestId("note-sort")).toHaveAttribute("data-dir", "desc");
   const stored = await page.evaluate(() => localStorage.getItem("postapad:settings"));
   expect(stored).toContain('"noteSort":"title"');
   expect(stored).toContain('"noteSortReverse":true');

@@ -38,6 +38,8 @@ html:has(> body .shell) {
 .sidebar {
   display: flex;
   flex-direction: column;
+  /* The top rows read the sidebar's own width (narrow: views without the counts of the other views). */
+  container: sidebar / inline-size;
 }
 .sidebar-head {
   display: flex;
@@ -45,11 +47,18 @@ html:has(> body .shell) {
   gap: var(--space-1);
   padding: var(--space-2);
 }
-.sidebar-search {
+.sidebar-search-wrap {
+  position: relative;
+  display: flex;
   flex: 1;
   min-width: 0;
+}
+.sidebar-search {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   box-sizing: border-box;
-  padding: 4px 8px;
+  padding: 4px 30px 4px 8px; /* room for the "?" inside the end */
   font: inherit;
   color: inherit;
   background: var(--surface);
@@ -96,34 +105,108 @@ html:has(> body .shell) {
   background: var(--hover);
   border-radius: var(--radius-sm);
 }
-/* The "?" (and the other toggles of the sidebar) show when they are pressed or their popover is open. */
+/* The "?" of the search operators: a small round button inside the end of the search field. */
+.search-help-toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+[dir="rtl"] .search-help-toggle {
+  right: auto;
+  left: 4px;
+}
+.search-help-toggle:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.search-help-toggle:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 0;
+}
 .search-help-toggle[aria-expanded="true"] {
   color: var(--text);
   background: var(--hover);
   box-shadow: inset 0 0 0 1px var(--border-strong, var(--border));
 }
+/* The views alone on their row (with the filters at its end when the sidebar shows two lists). */
 .sidebar-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
+  gap: var(--space-2);
   padding: 0 var(--space-2) var(--space-2);
 }
 .sidebar-views {
   display: flex;
   gap: 2px;
 }
-/* Pin filter + sort stay together at the right edge: beside the view tabs when they fit, else on their own row,
-   still right-aligned. They never split or land on the left. */
-.sidebar-tools {
+/* Pinned + Hide groups: one row of their own, always starting at the left; never moved by the width. */
+.sidebar-filters {
   display: flex;
-  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap; /* only at the minimum sidebar width, where even the pair is wider than the bar */
   gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+}
+.sidebar-bar .sidebar-filters {
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+}
+/* A narrow sidebar keeps every row on one line: only the open view shows its count, the tabs are tighter, the
+   filters show their icons (name in the tooltip), the sort buttons drop their caret, and the "open the sidebar in a
+   window" button leaves the head (Window > Open sidebar in its own window still does it). `:root:root` outranks
+   the style files. */
+@container sidebar (max-width: 239px) {
+  .sidebar-views .view-tab:not([aria-pressed="true"]) .view-count {
+    display: none;
+  }
+  :root:root .sidebar-views .view-tab {
+    padding-inline: 4px;
+    font-size: var(--fs-sm);
+  }
+  :root:root .filter-toggle {
+    padding-inline: 7px;
+  }
+  .filter-toggle .filter-label,
+  .sort-trigger .sort-caret,
+  .sidebar-head [data-testid="sidebar-detach"] {
+    display: none;
+  }
+  :root:root .sidebar-search {
+    padding-left: 8px;
+  }
+}
+/* The head above the note list: how many notes it shows, and its sort (the button sorts the list right under it). */
+.list-head {
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: var(--control-h-sm);
+  padding: 2px var(--space-1) 2px var(--space-2);
+}
+.list-count {
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 .view-tab {
   font: inherit;
@@ -135,14 +218,31 @@ html:has(> body .shell) {
   padding: 2px 6px;
   cursor: pointer;
 }
-.pinned-filter {
+/* On/off filters of the list (Pinned, Hide groups): one look, a pill that fills when it is on. */
+.filter-toggle {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: none;
   border: 1px solid var(--border);
   border-radius: var(--radius-full, 999px);
+  cursor: pointer;
 }
-.pinned-filter[aria-pressed="true"] {
+.filter-toggle:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.filter-toggle:focus-visible {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 1px;
+}
+.filter-toggle[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent-text);
   background: var(--accent-soft-strong, var(--hover));
@@ -184,19 +284,21 @@ html:has(> body .shell) {
   font-weight: 600;
   background: var(--hover);
 }
-.sidebar-sort {
+/* A button that opens a menu next to it (shell/menu-button.tsx); the menu is placed by script, fixed. */
+.menu-button-wrap {
+  display: inline-flex;
   flex: none;
-  max-width: 100%;
-  min-width: 8.5em; /* the current value ("수정한 날짜") never clips, whatever the font */
-  min-height: var(--control-h-sm);
-  box-sizing: border-box;
-  padding: 2px 4px;
-  font: inherit;
-  font-size: var(--fs-sm);
-  color: inherit;
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+}
+.menu-pop.menu-button-pop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  min-width: 12em;
+}
+/* An entry without an icon in a menu where others have one keeps its text in line with theirs. */
+.menu-icon-space {
+  flex: none;
+  width: 14px;
 }
 /* Virtualized list (notes/Sidebar.tsx): the scroller holds a list as tall as all rows; only rows near the
    viewport are rendered, each absolutely positioned at its index (top/height set inline from JS). */
@@ -298,9 +400,6 @@ html:has(> body .shell) {
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
-.sidebar-tools .sort-control {
-  flex: 1 1 8em;
-}
 .note-due {
   display: inline-flex;
   align-items: center;
@@ -364,6 +463,42 @@ html:has(> body .shell) {
    took most of a phone drawer row and hid the title). Pointer devices keep the compact buttons and never see it. */
 .note-actions .note-more {
   display: none;
+}
+/* Touch: the controls at the top of the sidebar and the group rows are 44px targets. `:root:root` outranks the
+   style files (cubical sizes these controls with more specific rules). */
+@media (pointer: coarse) {
+  :root:root .sidebar-search {
+    min-height: 44px;
+    padding-right: 46px;
+  }
+  :root:root .search-help-toggle {
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+  :root:root
+    .sidebar
+    :is(
+      .sidebar-head .btn--icon,
+      .sidebar-views .view-tab,
+      .filter-toggle,
+      .topic-chips-toggle,
+      .group-head .btn,
+      .list-head .btn,
+      .dual-head .btn,
+      .group-row-inner,
+      .group-root
+    ) {
+    min-height: 44px;
+  }
+  :root:root .sidebar .group-root {
+    align-items: center;
+  }
+  :root:root
+    .sidebar
+    :is(.sidebar-head .btn--icon, .group-head .btn, .list-head .btn, .dual-head .btn) {
+    min-width: 44px;
+  }
 }
 @media (pointer: coarse) {
   .note-actions > .btn:not(.note-more, .note-restore, .note-purge) {
@@ -1380,7 +1515,8 @@ html:lang(ko) .dialog :is(label, span, h2, h3, h4, button, .settings-note) {
     position: absolute;
     z-index: calc(var(--z-menu) - 1);
     inset: 0 auto 0 0;
-    width: min(var(--sidebar-w, 260px), 86vw);
+    /* At least 300px as a drawer (a phone has the room; the desktop default 260 was cramped there). */
+    width: min(max(var(--sidebar-w, 260px), 300px), 86vw);
     max-width: none;
     background: var(--surface-2);
     border-right: 1px solid var(--border);

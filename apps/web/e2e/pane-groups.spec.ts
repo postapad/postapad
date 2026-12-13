@@ -30,7 +30,8 @@ async function seed(page: Page): Promise<void> {
 
 async function detach(page: Page): Promise<Page> {
   const popup = page.waitForEvent("popup");
-  await page.getByTestId("groups-detach").click();
+  await page.getByTestId("pane-menu-groups").click();
+  await page.getByTestId("pane-menu-pane.groups.window").click();
   const w = await popup;
   await expect(w.getByTestId("groups-window")).toHaveAttribute("data-state", "live");
   await expect(page.getByTestId("group-list")).toHaveCount(0); // the tree left the sidebar
@@ -175,7 +176,11 @@ test("after a restart the Reopen bar offers the groups window at its last place;
 test("a narrow window has no detach entry and keeps the tree in the sidebar", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   await seed(page);
-  await expect(page.getByTestId("groups-detach")).toHaveCount(0);
+  // The groups menu keeps only the tree's own entries there.
+  await page.getByTestId("pane-menu-groups").click();
+  await expect(page.getByTestId("group-expand-all")).toBeVisible();
+  await expect(page.getByTestId("pane-menu-pane.groups.window")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("group-list")).toHaveCount(1);
 });
 

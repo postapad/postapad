@@ -27,7 +27,8 @@ async function open(page: Page): Promise<Page> {
   });
   await expect(page.getByTestId("group-row")).toHaveCount(2);
   const popup = page.waitForEvent("popup");
-  await page.getByTestId("groups-detach").click();
+  await page.getByTestId("pane-menu-groups").click();
+  await page.getByTestId("pane-menu-pane.groups.window").click();
   const w = await popup;
   await expect(w.getByTestId("groups-window")).toHaveAttribute("data-state", "live");
   return w;

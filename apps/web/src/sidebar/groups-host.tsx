@@ -5,7 +5,6 @@
 import { PANE_WINDOWS_SHELL_API, StorageError, groupKey, withPaneWindow } from "@postapad/core";
 import { useEffect, useState } from "preact/hooks";
 import { t, useLang } from "../i18n";
-import { IconButton } from "../icons/IconButton";
 import { HandoverRefused } from "../notes/handover";
 import {
   createNote,
@@ -362,24 +361,6 @@ export function useGroupsWindowHost(s: {
 }
 
 /** The button in the tree's heading: open the groups in a window. Hidden where windows are not available. */
-export function GroupsDetachButton() {
-  useLang();
-  useGroupsWindowState();
-  if (!groupsWindowAvailable()) return null;
-  const label = t("groups.window.open", "Open groups in their own window");
-  return (
-    <IconButton
-      icon="popout"
-      size="sm"
-      label={label}
-      data-testid="groups-detach"
-      onClick={() => {
-        openGroupsWindow(); // synchronous: the browser lets a click open a window only straight away
-      }}
-    />
-  );
-}
-
 /** Shown in the sidebar while the tree is in its window. */
 export function GroupsInWindow() {
   useLang();
