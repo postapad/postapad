@@ -473,6 +473,15 @@
     animation-delay: 80ms;
   }
 
+  /* Search results appear at once: no settle-in while typing. */
+  :root[data-style="cubical"]
+    .settings-dialog
+    .settings-layout[data-searching]
+    .settings-panel
+    > section {
+    animation: none;
+  }
+
   /* A new update badge pulses once; the profile chip eases on hover. */
   :root[data-style="cubical"] .update-badge {
     animation: cubical-pulse 900ms ease-out 1 backwards;

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.127.0",
+    "date": "2026-12-13",
+    "en": "Settings has a search box above the categories. Type a word and you see the matching settings from every category at once, with the words marked; each category shows how many it has. Esc empties the box, and Ctrl+F inside Settings jumps to it.",
+    "ko": "설정 창의 카테고리 위에 검색창이 생겼어요. 단어를 입력하면 모든 카테고리에서 맞는 설정을 한꺼번에 보여 주고, 찾은 단어를 표시해요. 카테고리마다 몇 개를 찾았는지도 나와요. Esc를 누르면 검색창이 비워지고, 설정 창에서 Ctrl+F를 누르면 검색창으로 바로 가요."
+  },
+  {
     "version": "0.126.0",
     "date": "2026-12-13",
     "en": "Ctrl+P (Cmd+P on a Mac) prints the open note again, in the main window too. To jump to a note by its title, press Ctrl+Shift+F (Cmd+Shift+F). In the command palette (Ctrl+Shift+P), delete the > at the start and it searches your notes instead.",

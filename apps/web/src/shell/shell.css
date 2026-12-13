@@ -940,17 +940,37 @@ html:has(> body .shell) {
   border-top: 1px solid var(--border);
 }
 /* The rail grows with the text size so a label never runs out of it; long labels wrap instead of overflowing. */
-.settings-cats {
-  position: relative;
+.settings-side {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 2px;
   width: clamp(180px, calc(200px * var(--font-scale)), 320px);
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+/* The search box sits above the category list and filters every category at once. */
+.settings-search {
+  flex: none;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  margin: 8px 8px 0;
+}
+@media (pointer: coarse) {
+  .settings-search {
+    min-height: 44px;
+  }
+}
+.settings-cats {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
   padding: 8px;
   overflow-x: hidden;
   overflow-y: auto;
-  border-right: 1px solid var(--border);
 }
 .settings-cat {
   position: relative;
@@ -997,6 +1017,49 @@ html:has(> body .shell) {
 .settings-layout > .settings-panels {
   flex: 1 1 auto;
   min-width: 0;
+}
+/* While searching: every category with a match is shown on the right, one after another, with only the matching
+   settings; the category list shows how many matched (right-aligned) and fades the ones without. No tab is
+   selected then (aria-selected is false on all). */
+.settings-layout[data-searching] .settings-cat {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.settings-cat[data-nomatch] {
+  color: var(--text-muted);
+}
+.settings-cat-count {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.settings-layout[data-searching] [data-search-miss] {
+  display: none !important; /* beats the display of rows and sections, whatever their class */
+}
+.settings-layout[data-searching] .settings-panel:not([hidden]) ~ .settings-panel:not([hidden]) {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+/* Each shown section heads its results like a category title, also when the section before it is hidden. */
+.settings-layout[data-searching] .settings-panel > section:not([data-search-miss]) > h3 {
+  margin: 4px 0 8px;
+  padding-top: 0;
+  font-size: calc(15px * var(--font-scale));
+  font-weight: 600;
+  color: var(--text);
+  border-top: 0;
+}
+.settings-search-empty {
+  margin: 8px 0;
+  color: var(--text-muted);
+}
+/* Amber, not the accent: it must show with the black-and-white accent and in dark mode. The text keeps its own
+   colour (a muted note or a disabled label stays muted). */
+::highlight(settings-search-hit) {
+  background-color: color-mix(in srgb, var(--amber-500) 45%, transparent);
 }
 .settings-panel[hidden] {
   display: none;
@@ -1058,13 +1121,20 @@ label.settings-row {
   .settings-layout {
     flex-direction: column;
   }
+  .settings-side {
+    width: auto;
+    border-right: 0;
+  }
+  /* Room under the box, so its focus ring clears the tab row. */
+  .settings-search {
+    margin: 10px 12px 6px;
+  }
   .settings-cats {
+    flex: none;
     flex-direction: row;
     gap: 0;
-    width: auto;
     padding: 0 8px;
     overflow: auto hidden;
-    border-right: 0;
     border-bottom: 1px solid var(--border);
     scrollbar-width: none;
   }

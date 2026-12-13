@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { LANGS, setLang, t, useLang, type Lang } from "../i18n";
 import {
   ACCENT_IDS,
@@ -43,6 +43,9 @@ import { DevicesSettingsSection, SharingSettingsSection } from "../share/pairing
 import { PluginsSection } from "../plugins/ui/PluginsSection";
 import { RemoteAccessSection, remoteAccessApi } from "./sections/RemoteAccess";
 import { ledgerSupported } from "../revisions/ledger-check";
+import { createCompositionTracker } from "../commands/keymap";
+import { applySettingsSearch, clearSettingsSearch } from "./search-dom";
+import { queryTerms } from "./search";
 
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 
@@ -190,6 +193,10 @@ let lastCat: CatId = "general";
 
 const isNarrow = (): boolean =>
   typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
+
+const sameHits = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean =>
+  a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+const NO_HITS: ReadonlyMap<string, number> = new Map();
 
 /** Native modal dialog (focus trap, Esc, inert background from the browser). Every control is a native form
  * control, so Tab / arrow keys / Space work without extra code. Changes apply and persist at once. */
@@ -784,6 +791,86 @@ export function SettingsDialog() {
   const panelsRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
 
+  // Search: filters every category at once. `query` is the box; `applied` is what the panels show (it follows the
+  // box, also during an IME composition: Korean keeps the last syllable composing until the next key).
+  const searchRef = useRef<HTMLInputElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const composition = useRef(createCompositionTracker());
+  const [query, setQuery] = useState("");
+  const [applied, setApplied] = useState("");
+  // Matches per category and the query they were counted for (one render behind a new query).
+  const [found, setFound] = useState({ q: "", hits: NO_HITS });
+  const searching = open && queryTerms(applied).length > 0;
+  const hits = found.hits;
+  const total = [...hits.values()].reduce((a, b) => a + b, 0);
+  const noMatch = searching && found.q !== "" && total === 0;
+  const labelKey = shown.map((c) => `${c.id}=${c.label}`).join("\n");
+  const clearSearch = () => {
+    setQuery("");
+    setApplied("");
+  };
+  /** A category picked from the list. While searching, one with matches scrolls its results into view (and
+   * becomes the category shown after the search); one without ends the search and opens. */
+  const pickCat = (id: CatId) => {
+    if (searching && (hits.get(id) ?? 0) > 0) {
+      setCat(id);
+      document.getElementById(`settings-panel-${id}`)?.scrollIntoView({ block: "start" });
+      return;
+    }
+    if (query !== "" || applied !== "") clearSearch();
+    setCat(id);
+  };
+  useEffect(() => {
+    const el = searchRef.current;
+    if (!open || !el) return;
+    const start = () => composition.current.start();
+    const end = () => {
+      composition.current.end();
+      setApplied(el.value);
+    };
+    // Preact binds `onCompositionEnd` under a name the browser never fires; use the real event names.
+    el.addEventListener("compositionstart", start);
+    el.addEventListener("compositionend", end);
+    return () => {
+      el.removeEventListener("compositionstart", start);
+      el.removeEventListener("compositionend", end);
+    };
+  }, [open]);
+  // Mark what matches before paint; re-apply when a section's content changes (lists load, a section re-renders).
+  useLayoutEffect(() => {
+    const root = panelsRef.current;
+    if (!searching || !root) {
+      clearSettingsSearch(root);
+      setFound((cur) => (cur.hits === NO_HITS ? cur : { q: "", hits: NO_HITS }));
+      return;
+    }
+    const labels = new Map<string, string>(shown.map((c) => [c.id, c.label]));
+    const run = () => {
+      const next = applySettingsSearch(root, applied, labels);
+      setFound((cur) =>
+        cur.q === applied && sameHits(cur.hits, next) ? cur : { q: applied, hits: next },
+      );
+    };
+    run();
+    // The status line lives in the same container; its own text changes need no new search.
+    const mo = new MutationObserver((records) => {
+      const status = statusRef.current;
+      if (records.every((r) => status?.contains(r.target))) return;
+      run();
+    });
+    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [searching, applied, labelKey]);
+  useEffect(() => {
+    if (panelsRef.current) panelsRef.current.scrollTop = 0;
+  }, [applied]);
+  useEffect(() => {
+    if (open) return;
+    clearSearch();
+    clearSettingsSearch(null);
+  }, [open]);
+  useEffect(() => () => clearSettingsSearch(null), []);
+
   // Narrow windows: the tab row scrolls sideways; fade the edge that has more tabs and keep the chosen tab in view.
   const [fade, setFade] = useState<"none" | "start" | "end" | "both">("none");
   useEffect(() => {
@@ -796,7 +883,10 @@ export function SettingsDialog() {
       setFade(start && end ? "both" : start ? "start" : end ? "end" : "none");
     };
     if (narrow) {
-      const tab = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      // While searching, the first category with matches; otherwise the chosen one.
+      const tab = el.querySelector<HTMLElement>(
+        searching ? ".settings-cat:not([data-nomatch])" : '[aria-selected="true"]',
+      );
       if (tab) el.scrollLeft = tab.offsetLeft - (el.clientWidth - tab.offsetWidth) / 2;
     }
     update();
@@ -806,7 +896,7 @@ export function SettingsDialog() {
       el.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };
-  }, [open, narrow, current]);
+  }, [open, narrow, current, searching, found]);
 
   const scrollTo = useRef<string | null>(null);
   useEffect(() => {
@@ -829,9 +919,9 @@ export function SettingsDialog() {
     }
     if (!open && el.open) el.close();
   }, [open]);
-  // A new category starts at the top of the right panel.
+  // A new category starts at the top of the right panel (not while searching: a pick there scrolls to its results).
   useEffect(() => {
-    if (panelsRef.current) panelsRef.current.scrollTop = 0;
+    if (panelsRef.current && !searching) panelsRef.current.scrollTop = 0;
   }, [current]);
   // Reopen after a reload: show the category that holds the target, then scroll to it.
   useEffect(() => {
@@ -854,7 +944,8 @@ export function SettingsDialog() {
 
   const onTabKey = (e: KeyboardEvent) => {
     if (e.isComposing) return;
-    const idx = shown.findIndex((c) => c.id === current);
+    const focusedId = (e.target as HTMLElement).getAttribute("data-cat-id");
+    const idx = shown.findIndex((c) => c.id === (searching ? focusedId : current));
     const prev = narrow ? "ArrowLeft" : "ArrowUp";
     const next = narrow ? "ArrowRight" : "ArrowDown";
     let to = -1;
@@ -865,14 +956,15 @@ export function SettingsDialog() {
     else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       const id = (e.target as HTMLElement).getAttribute("data-cat-id") as CatId | null;
-      if (id) setCat(id);
+      if (id) pickCat(id);
       return;
     }
     if (to < 0) return;
     e.preventDefault();
     const c = shown[to];
     if (!c) return;
-    setCat(c.id);
+    // While searching the arrows only move the focus; Enter or Space picks.
+    if (!searching) setCat(c.id);
     tabsRef.current?.querySelector<HTMLElement>(`[data-cat-id="${c.id}"]`)?.focus();
   };
 
@@ -883,51 +975,122 @@ export function SettingsDialog() {
       data-testid="settings-dialog"
       aria-labelledby="settings-title"
       onClose={() => setSettingsDialogOpen(false)}
+      onKeyDown={(e) => {
+        // Esc anywhere in Settings empties a search first (back in the box); with no search it closes as usual.
+        if (e.key === "Escape" && query !== "" && !composition.current.shouldIgnore(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          clearSearch();
+          searchRef.current?.focus();
+          return;
+        }
+        // Ctrl+F / Cmd+F in Settings goes to the settings search box.
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          !e.altKey &&
+          !e.shiftKey &&
+          e.key.toLowerCase() === "f" &&
+          !composition.current.shouldIgnore(e)
+        ) {
+          e.preventDefault();
+          searchRef.current?.focus();
+          searchRef.current?.select();
+        }
+      }}
     >
       {open && (
         <div class="dialog-body">
           <h2 id="settings-title" tabIndex={-1} autofocus>
             {t("settings.title", "Settings")}
           </h2>
-          <div class="settings-layout">
-            <div
-              ref={tabsRef}
-              class="settings-cats"
-              role="tablist"
-              aria-orientation={narrow ? "horizontal" : "vertical"}
-              data-fade={fade}
-              aria-label={t("settings.title", "Settings")}
-              onKeyDown={onTabKey}
-            >
-              {shown.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="tab"
-                  class="settings-cat"
-                  id={`settings-tab-${c.id}`}
-                  data-cat-id={c.id}
-                  data-testid={`settings-cat-${c.id}`}
-                  aria-selected={c.id === current}
-                  aria-controls={`settings-panel-${c.id}`}
-                  tabIndex={c.id === current ? 0 : -1}
-                  onClick={() => setCat(c.id)}
-                >
-                  {c.label}
-                </button>
-              ))}
+          <div class="settings-layout" data-searching={searching ? "" : undefined}>
+            <div class="settings-side">
+              <input
+                ref={searchRef}
+                type="search"
+                class="settings-search"
+                data-testid="settings-search"
+                aria-label={t("settings.search.label", "Search settings")}
+                placeholder={t("settings.search.label", "Search settings")}
+                autocomplete="off"
+                spellcheck={false}
+                value={query}
+                onInput={(e) => {
+                  const v = e.currentTarget.value;
+                  setQuery(v);
+                  setApplied(v);
+                }}
+              />
+              <div
+                ref={tabsRef}
+                class="settings-cats"
+                role="tablist"
+                aria-orientation={narrow ? "horizontal" : "vertical"}
+                data-fade={fade}
+                aria-label={t("settings.title", "Settings")}
+                onKeyDown={onTabKey}
+              >
+                {shown.map((c) => {
+                  const n = hits.get(c.id) ?? 0;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="tab"
+                      class="settings-cat"
+                      id={`settings-tab-${c.id}`}
+                      data-cat-id={c.id}
+                      data-testid={`settings-cat-${c.id}`}
+                      data-nomatch={searching && n === 0 ? "" : undefined}
+                      aria-label={
+                        searching
+                          ? t("settings.search.tab", "{label}: {n} found", {
+                              label: c.label,
+                              n: String(n),
+                            })
+                          : undefined
+                      }
+                      aria-selected={!searching && c.id === current}
+                      aria-controls={`settings-panel-${c.id}`}
+                      tabIndex={c.id === current ? 0 : -1}
+                      onClick={() => pickCat(c.id)}
+                    >
+                      {c.label}
+                      {searching && n > 0 && (
+                        <span class="settings-cat-count" data-testid={`settings-cat-count-${c.id}`}>
+                          {n}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div ref={panelsRef} class="dialog-scroll settings-panels">
+              <p
+                ref={statusRef}
+                class={noMatch ? "settings-search-empty" : "sr-only"}
+                role="status"
+                data-testid="settings-search-status"
+              >
+                {!searching || found.q === ""
+                  ? ""
+                  : total === 0
+                    ? t("settings.search.none", "No settings match “{q}”.", { q: found.q.trim() })
+                    : t("settings.search.count", "Settings found: {n}", { n: String(total) })}
+              </p>
               {shown.map((c) => (
                 <div
                   key={c.id}
                   class="settings-panel"
-                  role="tabpanel"
+                  // While searching, several categories show at once: each is a labelled region, not a tab panel.
+                  role={searching ? "region" : "tabpanel"}
                   id={`settings-panel-${c.id}`}
                   data-testid={`settings-panel-${c.id}`}
                   data-cat={c.id}
-                  aria-labelledby={`settings-tab-${c.id}`}
-                  hidden={c.id !== current}
+                  aria-label={searching ? c.label : undefined}
+                  aria-labelledby={searching ? undefined : `settings-tab-${c.id}`}
+                  hidden={searching ? (hits.get(c.id) ?? 0) === 0 : c.id !== current}
                 >
                   {c.body}
                 </div>
