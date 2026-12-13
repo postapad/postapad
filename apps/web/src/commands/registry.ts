@@ -19,6 +19,8 @@ export interface Command {
   capture?: boolean;
   /** Shortcut is shown but handled elsewhere (e.g. by the editor), so no global binding is made. */
   displayOnly?: boolean;
+  /** Only a key binding (e.g. one that swallows a browser chord): never listed in the command palette. */
+  keyOnly?: boolean;
   /** While disabled, the key is not taken and falls through to the page (e.g. Alt+Enter with no suggestion). Others keep swallowing it. */
   fallThroughWhenDisabled?: boolean;
   /**

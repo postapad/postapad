@@ -57,13 +57,14 @@ export function registerBuiltinCommands(): void {
     enabled: isPaletteMounted,
     run: () => openPalette("notes"),
   });
-  // A window without Print (the sidebar and group windows) swallows Ctrl/Cmd+P, so the browser never prints the whole
+  // A window without Print (the sidebar and group windows, the demo) swallows Ctrl/Cmd+P, so the browser never prints the whole
   // app there. The main window and note windows have Print on that chord.
   registerCommand({
     id: "view.printAbsorb",
     title: () => t("cmd.file.print", "Print…"),
     shortcut: "Mod+P",
     capture: true,
+    keyOnly: true, // a "Print…" row that does nothing must not show up in the palette
     fallThroughWhenDisabled: true,
     enabled: () => getCommand("file.print") === undefined,
     run: () => undefined,

@@ -73,7 +73,7 @@ export function CommandPalette() {
     if (mode === "commands")
       return rankItems(
         listCommands()
-          .filter((c) => c.id !== PALETTE_COMMAND && isEnabled(c))
+          .filter((c) => c.id !== PALETTE_COMMAND && c.keyOnly !== true && isEnabled(c))
           .map((c) => ({
             id: c.id,
             title: c.title(),

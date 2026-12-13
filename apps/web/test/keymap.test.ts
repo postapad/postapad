@@ -228,6 +228,7 @@ describe("registry and built-in commands", () => {
     registerBuiltinCommands();
     const absorb = getCommand("view.printAbsorb")!;
     expect(isEnabled(absorb)).toBe(true); // sidebar and group windows: the browser never prints the app
+    expect(absorb.keyOnly).toBe(true); // never a dead "Print…" row in the palette (the demo has no Print)
     registerCommand({ id: "file.print", title: () => "Print", run: () => undefined });
     expect(isEnabled(absorb)).toBe(false); // the main window and note windows: Print binds the chord
   });
