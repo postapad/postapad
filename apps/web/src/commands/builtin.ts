@@ -51,21 +51,21 @@ export function registerBuiltinCommands(): void {
     id: "view.quickOpen",
     title: () => t("cmd.view.quickOpen", "Go to note…"),
     description: () => t("cmd.view.quickOpen.hint", "Find a note by title; type > for commands"),
-    shortcut: "Mod+P",
-    capture: true, // also from the editor and dialogs: the browser's own print would print the whole app
+    shortcut: "Mod+Shift+F",
+    capture: true, // also from the editor and dialogs
     fallThroughWhenDisabled: true,
     enabled: isPaletteMounted,
     run: () => openPalette("notes"),
   });
-  // A window without the palette and without Print (the sidebar and group windows) swallows Ctrl/Cmd+P, so the browser
-  // never prints the whole app there. A note window has Print on that chord.
+  // A window without Print (the sidebar and group windows) swallows Ctrl/Cmd+P, so the browser never prints the whole
+  // app there. The main window and note windows have Print on that chord.
   registerCommand({
-    id: "view.quickOpenAbsorb",
-    title: () => t("cmd.view.quickOpen", "Go to note…"),
+    id: "view.printAbsorb",
+    title: () => t("cmd.file.print", "Print…"),
     shortcut: "Mod+P",
     capture: true,
     fallThroughWhenDisabled: true,
-    enabled: () => !isPaletteMounted() && getCommand("file.print") === undefined,
+    enabled: () => getCommand("file.print") === undefined,
     run: () => undefined,
   });
   registerCommand({

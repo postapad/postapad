@@ -196,7 +196,6 @@ export function registerNoteCommands(): void {
   registerCommand({
     id: "notes.searchAll",
     title: () => t("cmd.notes.searchAll", "Search all notes"),
-    shortcut: "Mod+Shift+F",
     run: () => {
       if (!getSettings().sidebarVisible) void setSettings({ sidebarVisible: true });
       requestNoteSearchFocus();

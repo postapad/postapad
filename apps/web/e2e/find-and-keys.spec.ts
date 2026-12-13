@@ -1,4 +1,4 @@
-// Find in note (Ctrl+F), search all notes (Ctrl+Shift+F), new note in a new window (Ctrl+Alt+N) and Ctrl+D (own window).
+// Find in note (Ctrl+F), go to note (Ctrl+Shift+F), new note in a new window (Ctrl+Alt+N) and Ctrl+D (own window).
 import { ulid } from "@postapad/core";
 import { expect, test } from "./fixtures";
 import { seedNotes } from "./support/seed";
@@ -41,10 +41,12 @@ for (const mode of ["Markdown", "Formatted"] as const) {
   });
 }
 
-test("Ctrl+Shift+F focuses the sidebar search box", async ({ page }) => {
+test("Ctrl+Shift+F opens note search", async ({ page }) => {
   await page.locator(".cm-content").click();
   await page.keyboard.press("Control+Shift+KeyF");
-  await expect(page.getByTestId("note-search")).toBeFocused();
+  const palette = page.getByTestId("command-palette");
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await expect(palette.getByRole("combobox")).toHaveValue("");
 });
 
 test("Ctrl+Alt+N opens a new note in a new window, Ctrl+D moves the note to its own window", async ({

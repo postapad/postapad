@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-// Quick open (Ctrl+P), the ">" switch to commands, the window finder (Ctrl+Alt+P), the dashboard search button,
+// Quick open (Ctrl+Shift+F), the ">" switch to commands, Ctrl+P printing, the window finder (Ctrl+Alt+P), the dashboard search button,
 // Ctrl+N inside a note window and the "reuse one window" setting.
 
 type Hook = { setBody(id: string, body: string): Promise<void>; ids(): string[] };
@@ -36,10 +36,11 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => "__postapadTest" in globalThis);
 });
 
-test("Ctrl+P finds a note by title and > switches to commands", async ({ page }) => {
+test("Ctrl+Shift+F finds a note by title and > switches to commands", async ({ page }) => {
   await newNote(page, "Alpha note\nbody");
   await newNote(page, "Beta note\nbody");
-  await page.keyboard.press("Control+KeyP");
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+Shift+KeyF");
   const palette = page.getByTestId("command-palette");
   await expect(palette).toBeVisible();
   const box = palette.getByRole("combobox");
@@ -59,6 +60,28 @@ test("the command palette shortcut opens with > typed", async ({ page }) => {
   const box = page.getByTestId("command-palette").getByRole("combobox");
   await expect(box).toHaveValue(">");
   await expect(page.getByTestId("command-palette").locator("[data-command]").first()).toBeVisible();
+});
+
+test("deleting the > of the command palette turns it into note search", async ({ page }) => {
+  await newNote(page, "Alpha note\nbody");
+  await page.keyboard.press("Control+Shift+KeyP");
+  const palette = page.getByTestId("command-palette");
+  const box = palette.getByRole("combobox");
+  await expect(box).toHaveValue(">");
+  await page.keyboard.press("Backspace");
+  await expect(box).toHaveValue("");
+  await expect(palette.locator("[data-note]").first()).toBeVisible();
+  await expect(palette.locator("[data-command]")).toHaveCount(0);
+  await page.keyboard.type("alpha");
+  await expect(palette.locator("[data-note]")).toHaveCount(1);
+});
+
+test("Ctrl+P prints the open note in the main window", async ({ page }) => {
+  await newNote(page, "Print me\nbody");
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("Control+KeyP");
+  await expect(page.getByTestId("print-dialog")).toBeVisible();
+  await expect(page.getByTestId("command-palette")).toBeHidden();
 });
 
 test("Ctrl+Alt+P lists the open windows", async ({ page }) => {

@@ -27,10 +27,10 @@ interface Row {
 const NOTE_LIMIT = 50;
 
 /**
- * Quick open and command palette in one native modal <dialog>, like VS Code: Mod+P lists notes; a leading ">"
+ * Quick open and command palette in one native modal <dialog>, like VS Code: Mod+Shift+F lists notes; a leading ">"
  * switches to commands (Mod+Shift+P, and Mod+K outside the editor, open it with the ">" already typed); Mod+Alt+P
- * lists the open windows of this profile. A palette opened as the command palette stays one even when the ">" is
- * deleted.
+ * lists the open windows of this profile. Clearing the input of the command palette (Backspace over the ">") turns
+ * it into note search; text typed over a selected ">" keeps it a command search.
  */
 export function CommandPalette() {
   const rev = useCommandState();
@@ -41,6 +41,8 @@ export function CommandPalette() {
   const composition = useRef(createCompositionTracker());
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // Opened as the command palette and the input not emptied since: commands even without the ">".
+  const [commandsKept, setCommandsKept] = useState(false);
   const mac = isMac();
   useEffect(() => {
     setPaletteMounted(true);
@@ -51,7 +53,7 @@ export function CommandPalette() {
   const mode: "notes" | "commands" | "windows" =
     openMode === "windows"
       ? "windows"
-      : openMode === "commands" || query.startsWith(">")
+      : query.startsWith(">") || (openMode === "commands" && commandsKept)
         ? "commands"
         : "notes";
 
@@ -97,15 +99,17 @@ export function CommandPalette() {
       const a = document.activeElement;
       returnFocus.current = a instanceof HTMLElement && a !== document.body ? a : null;
       setQuery(openMode === "commands" ? ">" : "");
+      setCommandsKept(openMode === "commands");
       setActive(0);
       lastMode.current = openMode;
       composition.current.end();
       el.showModal();
       inputRef.current?.focus();
     } else if (open && openMode !== lastMode.current) {
-      // Opened again in another mode while showing (Mod+P, then Mod+Shift+P): the list switches.
+      // Opened again in another mode while showing (Mod+Shift+F, then Mod+Shift+P): the list switches.
       lastMode.current = openMode;
       setQuery(openMode === "commands" ? ">" : "");
+      setCommandsKept(openMode === "commands");
       setActive(0);
     }
     if (!open && el.open) el.close();
@@ -213,7 +217,9 @@ export function CommandPalette() {
             aria-label={placeholder}
             value={query}
             onInput={(e) => {
-              setQuery(e.currentTarget.value);
+              const v = e.currentTarget.value;
+              setQuery(v);
+              if (v === "") setCommandsKept(false);
               setActive(0);
             }}
             onBlur={() => composition.current.end()}

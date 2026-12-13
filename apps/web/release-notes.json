@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.126.0",
+    "date": "2026-12-13",
+    "en": "Ctrl+P (Cmd+P on a Mac) prints the open note again, in the main window too. To jump to a note by its title, press Ctrl+Shift+F (Cmd+Shift+F). In the command palette (Ctrl+Shift+P), delete the > at the start and it searches your notes instead.",
+    "ko": "Ctrl+P(Mac은 Cmd+P)는 다시 열린 노트를 인쇄합니다. 메인 창에서도 마찬가지입니다. 제목으로 노트를 찾아 이동하려면 Ctrl+Shift+F(Cmd+Shift+F)를 누르세요. 명령 팔레트(Ctrl+Shift+P)에서 맨 앞의 >를 지우면 노트 찾기로 바뀝니다."
+  },
+  {
     "version": "0.125.0",
     "date": "2026-12-13",
     "en": "The top of the sidebar is tidier and stays the same when you make the sidebar wider or narrower. Search, a new note and the Notes / Archive / Trash tabs come first, and Pinned and Hide groups sit on a row of their own. Each note list has one sort button right above it, with every order spelled out in its menu.\n\nThe groups heading has just three buttons: a new group, the order of notes in a group, and a ⋯ menu with Collapse all, Expand all and opening the groups in their own window. With two lists side by side, the groups no longer cut a row in half. On phones the sidebar is a little wider and its buttons are easier to tap.",

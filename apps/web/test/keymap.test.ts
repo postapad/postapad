@@ -205,10 +205,10 @@ describe("UI scale", () => {
   });
 });
 
-const PALETTE_COMMANDS = new Set([
+const CHORD_OWNERS = new Set([
   "view.commandPalette",
   "view.quickOpen",
-  "view.quickOpenAbsorb",
+  "view.printAbsorb",
   "view.windowList",
 ]);
 
@@ -219,17 +219,17 @@ describe("registry and built-in commands", () => {
     registerBuiltinCommands();
     for (const c of listCommands())
       for (const s of shortcutSpecs(c)) {
-        if (PALETTE_COMMANDS.has(c.id)) continue; // reserved for exactly these commands
+        if (CHORD_OWNERS.has(c.id)) continue; // reserved for exactly these commands
         expect(isReservedChord(s, false), `${c.id} ${s}`).toBe(false);
         expect(isReservedChord(s, true), `${c.id} ${s} (mac)`).toBe(false);
       }
   });
-  it("Ctrl/Cmd+P is taken in a window with no palette and no Print, and left to Print in a note window", () => {
+  it("Ctrl/Cmd+P is taken in a window without Print, and left to Print where it is registered", () => {
     registerBuiltinCommands();
-    const absorb = getCommand("view.quickOpenAbsorb")!;
+    const absorb = getCommand("view.printAbsorb")!;
     expect(isEnabled(absorb)).toBe(true); // sidebar and group windows: the browser never prints the app
     registerCommand({ id: "file.print", title: () => "Print", run: () => undefined });
-    expect(isEnabled(absorb)).toBe(false); // a note window: Print binds the chord
+    expect(isEnabled(absorb)).toBe(false); // the main window and note windows: Print binds the chord
   });
   it("with the AI gate open, AI and skills shortcuts neither collide nor use reserved chords", () => {
     const open: GateSource = { isAvailable: () => true, subscribe: () => () => undefined };
@@ -247,7 +247,7 @@ describe("registry and built-in commands", () => {
     const seen = new Map<string, string>();
     for (const c of listCommands())
       for (const s of shortcutSpecs(c)) {
-        if (PALETTE_COMMANDS.has(c.id)) continue;
+        if (CHORD_OWNERS.has(c.id)) continue;
         expect(isReservedChord(s, false), `${c.id} ${s}`).toBe(false);
         expect(isReservedChord(s, true), `${c.id} ${s} (mac)`).toBe(false);
         const k = JSON.stringify(parseShortcut(s));
@@ -279,7 +279,7 @@ describe("registry and built-in commands", () => {
     const seen = new Map<string, string>();
     for (const c of listCommands())
       for (const s of shortcutSpecs(c)) {
-        if (PALETTE_COMMANDS.has(c.id)) continue; // reserved for exactly these commands
+        if (CHORD_OWNERS.has(c.id)) continue; // reserved for exactly these commands
         const k = JSON.stringify(parseShortcut(s));
         expect(seen.get(k), `${c.id} duplicates ${seen.get(k)}`).toBeUndefined();
         seen.set(k, c.id);

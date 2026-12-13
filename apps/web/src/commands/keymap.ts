@@ -230,7 +230,8 @@ export const RESERVED_CHORDS: readonly string[] = [
   "Ctrl+Space", // input-source switch
   "Mod+Space",
   "Shift+Space", // IME toggle in many setups
-  "Mod+P", // quick open
+  "Mod+P", // print
+  "Mod+Shift+F", // quick open
   "Mod+Alt+P", // window finder
   "Mod+Shift+P", // command palette
   "Mod+K", // command palette outside the editor, Insert link inside it
