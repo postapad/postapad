@@ -506,11 +506,11 @@ A WebSocket that the app opens and relays for the plugin, under the existing `ne
 | event `net.socket.message` | `{ socket, data }` |
 | event `net.socket.closed` | `{ socket, code, reason, clean }` |
 
-- `url`: `wss://` on a granted `https` origin, or `ws://` only for `localhost` / `127.0.0.1` granted as `http`; a path and query are allowed, user info and fragments are not. The origin is checked against the manifest and the grant, and the app's Content Security Policy `connect-src` lists the granted origins with `wss:` (and `ws:` for localhost) at the next start, the same two checks as `net.fetch`; the desktop shell applies its third check.
+- `url`: `wss://` on a granted `https` origin, or `ws://` only for `localhost` / `127.0.0.1` granted as `http`; a path and query are allowed, user info and fragments are not. The origin is checked against the manifest and the grant, and the socket opens in the plugin's net frame, whose own policy lists the granted origins with `wss:` (and `ws:` for localhost), the same checks as `net.fetch`; the desktop shell applies its third check. A granted origin works at once, with no restart.
 - No custom headers or cookies; the browser sets `Origin` to the app's origin. Tokens go in a message, never in the URL.
 - Caps: 4 open sockets per plugin; incoming messages at most 1 MiB (larger closes the socket with 1009); at most 256 undelivered incoming messages per socket (more closes it with 1008); rates: `open` burst 3 then 1 per 5 s, `send` burst 20 then 10 per second, `close` burst 10 then 5 per second.
-- A socket belongs to the frame that opened it and is closed when that frame goes away or the plugin is disabled. The app never reconnects on its own.
-- Errors: `permission`, `invalid` (bad URL or origin not granted), `unavailable` (origin granted but not active until reload), `rate-limited`, `not-found` (unknown socket), `too-large`.
+- A socket belongs to the frame that opened it and is closed when that frame goes away, when the plugin is disabled or uninstalled, or when its origin is removed or replaced. The app never reconnects on its own.
+- Errors: `permission`, `invalid` (bad URL or origin not granted), `unavailable` (no network, or the net frame could not start), `rate-limited`, `not-found` (unknown socket), `too-large`.
 
 ### 13.6 The fake host
 
