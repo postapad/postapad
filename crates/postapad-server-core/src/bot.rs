@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::config::{ConfigError, ServerConfig};
+use crate::net::{Server, limits};
 use crate::{Error, Result};
 
 pub use postapad_bot_core;
@@ -75,12 +76,26 @@ fn client_ip(config: &ServerConfig, headers: &HeaderMap, peer: Option<SocketAddr
     peer.to_string()
 }
 
-/// The `/v1/inbox/` routes of `host`, to merge into the server's router. Serve the result with
-/// `into_make_service_with_connect_info::<SocketAddr>()` so the per-address limits see the client.
-pub fn router(config: &ServerConfig, host: Host) -> Router {
-    let config = config.clone();
+/// The `/v1/inbox/` routes of `host`, to merge into `server`'s router. Serve the result with
+/// `into_make_service_with_connect_info::<SocketAddr>()` so the per-address limits see the client. Every open
+/// live socket counts against the same per-address and total connection limits as the server's own links.
+pub fn router(server: &Server, host: Host) -> Router {
+    let config = server.config().clone();
     let client_ip: postapad_bot_core::ClientIp = Arc::new(move |h, p| client_ip(&config, h, p));
-    postapad_bot_core::router(host, RouterOptions { client_ip })
+    let shared = server.shared().clone();
+    let socket_slot: postapad_bot_core::SocketSlot = Arc::new(move |headers, peer| {
+        // Without a connecting address (not served with connect info) the socket cannot be attributed.
+        let ip = shared.client_ip(peer?.ip(), headers);
+        let slot = limits::take_slot(&shared, ip)?;
+        Some(Box::new(slot) as Box<dyn std::any::Any + Send>)
+    });
+    postapad_bot_core::router(
+        host,
+        RouterOptions {
+            client_ip,
+            socket_slot: Some(socket_slot),
+        },
+    )
 }
 
 /// A running bot host: the Telegram polling and the maintenance timer.

@@ -134,6 +134,8 @@ function readTheme(): Theme {
 
 export class PluginLoader {
   private readonly active = new Map<string, Active>();
+  /** Plugins being loaded, with the user-origin changes that arrived before they became active. */
+  private readonly loading = new Map<string, UserOriginChange[]>();
   private readonly status = new Map<string, PluginStatus>();
   private readonly listeners = new Set<() => void>();
   private offRegistry: (() => void) | null = null;
@@ -217,8 +219,11 @@ export class PluginLoader {
     for (const id of [...this.active.keys()]) {
       const p = plugins.find((x) => x.id === id);
       // Updated (version or manifest changed) or disabled: stop; an enabled one is started again below.
-      if (!p || !p.enabled || p.version !== this.active.get(id)!.plugin.version)
+      if (!p || !p.enabled || p.version !== this.active.get(id)!.plugin.version) {
+        // Turning a plugin off is the user's act: when it is enabled again it may ask for an origin again.
+        if (!p?.enabled) this.deps.broker.forgetDeclined(id);
         this.deactivate(id);
+      }
     }
     for (const id of [...this.status.keys()]) if (!ids.has(id)) this.status.delete(id);
     for (const p of plugins) {
@@ -245,34 +250,50 @@ export class PluginLoader {
       this.status.set(id, { state: "needs-consent" });
       return;
     }
-    // Origins the user chose for the plugin's slots count as granted ones while the plugin may use `net`.
-    if (access.permissions.has("net")) {
-      for (const slot of plugin.manifest.netUser) {
-        const origin = await this.deps.registry.userOrigins.get(id, slot.id);
-        if (origin !== null) access.net.add(origin);
+    // A user origin may change while the plugin loads (the reads below are asynchronous): changes that arrive
+    // meanwhile are queued and applied once the plugin is active, so it never runs with a stale origin set.
+    const queued: UserOriginChange[] = [];
+    this.loading.set(id, queued);
+    try {
+      // Origins the user chose for the plugin's slots count as granted ones while the plugin may use `net`.
+      if (access.permissions.has("net")) {
+        for (const slot of plugin.manifest.netUser) {
+          const origin = await this.deps.registry.userOrigins.get(id, slot.id);
+          if (origin !== null) access.net.add(origin);
+        }
       }
+      const bundle = await this.deps.registry.readBundle(id);
+      if (gen !== this.generation) return;
+      if (!bundle.ok) {
+        this.status.set(id, {
+          state: "damaged",
+          reason: bundle.reason === "missing-code" ? "missing-code" : "integrity",
+        });
+        return;
+      }
+      const a: Active = {
+        plugin: bundle.plugin,
+        access,
+        main: bundle.main,
+        files: bundle.files,
+        off: [],
+        frames: new Set(),
+        background: null,
+      };
+      this.active.set(id, a);
+      this.register(a);
+      this.status.set(id, { state: "active" });
+      // From here on `onUserOrigin` reaches the plugin directly; the changes that were missed are applied now.
+      this.loading.delete(id);
+      if (access.permissions.has("net")) {
+        for (const c of queued) {
+          if (plugin.manifest.netUser.some((s) => s.id === c.slot))
+            await this.applyUserOrigin(a, c);
+        }
+      }
+    } finally {
+      if (this.loading.get(id) === queued) this.loading.delete(id);
     }
-    const bundle = await this.deps.registry.readBundle(id);
-    if (gen !== this.generation) return;
-    if (!bundle.ok) {
-      this.status.set(id, {
-        state: "damaged",
-        reason: bundle.reason === "missing-code" ? "missing-code" : "integrity",
-      });
-      return;
-    }
-    const a: Active = {
-      plugin: bundle.plugin,
-      access,
-      main: bundle.main,
-      files: bundle.files,
-      off: [],
-      frames: new Set(),
-      background: null,
-    };
-    this.active.set(id, a);
-    this.register(a);
-    this.status.set(id, { state: "active" });
   }
 
   private deactivate(id: string): void {
@@ -306,6 +327,11 @@ export class PluginLoader {
   private onUserOrigin(c: UserOriginChange): void {
     // The user acted on this slot: the plugin may ask again after an earlier decline.
     this.deps.broker.forgetDeclined(c.pluginId, c.slot);
+    const pending = this.loading.get(c.pluginId);
+    if (pending) {
+      pending.push(c);
+      return;
+    }
     const a = this.active.get(c.pluginId);
     if (!a?.access.permissions.has("net")) return;
     if (!a.plugin.manifest.netUser.some((s) => s.id === c.slot)) return;

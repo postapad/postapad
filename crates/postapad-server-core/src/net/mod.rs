@@ -13,7 +13,8 @@
 
 mod conn;
 mod info;
-mod limits;
+pub(crate) mod limits;
+
 pub mod rpc;
 mod vault;
 
@@ -266,6 +267,12 @@ impl Server {
     #[must_use]
     pub fn fingerprint(&self) -> &str {
         &self.shared.fingerprint
+    }
+
+    /// The state shared by every connection (the inbox counts its sockets in the same limits).
+    #[cfg(feature = "bot")]
+    pub(crate) fn shared(&self) -> &Arc<Shared> {
+        &self.shared
     }
 
     #[must_use]

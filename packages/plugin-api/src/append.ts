@@ -80,10 +80,15 @@ export function appendBodyLength(text: string): number {
 
 /**
  * Whether an append of `tail` (separator and block) to a note whose body was `beforeBodyLength` characters long (see
- * `appendBodyLength`) has been written: the body is exactly that much longer and ends with the tail. The frontmatter
- * is ignored, because a save may add or reformat its `updated` line; an earlier identical block does not count.
+ * `appendBodyLength`) has been written: the text ends with the tail and what comes before it has a body of exactly
+ * that length. The frontmatter is ignored, because a save may add or reformat its `updated` line; an earlier identical
+ * block does not count.
+ *
+ * The body is measured on the text without the tail, never on the whole text: a note whose first line is `---` but
+ * whose frontmatter was never closed has no frontmatter until the appended block brings a `---` line, and measuring
+ * after the write would then cut the block's own start off the body.
  */
 export function appendWritten(text: string, beforeBodyLength: number, tail: string): boolean {
-  const body = bodyOf(text);
-  return body.length === beforeBodyLength + tail.length && body.endsWith(tail);
+  if (!text.endsWith(tail)) return false;
+  return bodyOf(text.slice(0, text.length - tail.length)).length === beforeBodyLength;
 }

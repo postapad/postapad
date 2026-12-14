@@ -380,7 +380,7 @@ fn serve(common: &Common) -> Result<()> {
             use postapad_server_core::bot;
             let host = bot::postapad_bot_core::Host::new(cfg)
                 .map_err(|e| anyhow!("cannot start the messenger inbox: {e}"))?;
-            let routes = bot::router(server.config(), host.clone());
+            let routes = bot::router(&server, host.clone());
             let tasks = bot::run(&host);
             eprintln!("messenger inbox on: /v1/inbox/ (Telegram bot)");
             let r = server.serve_with(listener, routes).await;

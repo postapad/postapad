@@ -199,7 +199,13 @@ pub async fn serve(
     let sweeper = tokio::spawn(postapad_bot_core::run_sweeper(host.clone(), rx));
     let proxies = settings.trusted_proxies;
     let client_ip: ClientIp = Arc::new(move |h, p| client_ip(&proxies, h, p));
-    let app = postapad_bot_core::router(host, RouterOptions { client_ip });
+    let app = postapad_bot_core::router(
+        host,
+        RouterOptions {
+            client_ip,
+            socket_slot: None,
+        },
+    );
     let result = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

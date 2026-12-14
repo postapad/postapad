@@ -46,8 +46,8 @@ net = [
 client = ["net", "dep:futures-util", "dep:tokio-tungstenite"]
 
 # The messenger inbox: mounts the bot host's `/v1/inbox/` router (docs/INBOX.md) next to the server's own
-# routes. Independent of `net`.
-bot = ["dep:postapad-bot-core", "dep:axum", "dep:tokio"]
+# routes; its live sockets count in the `net` connection limits, so it needs `net`.
+bot = ["net", "dep:postapad-bot-core", "dep:axum", "dep:tokio"]
 
 [dev-dependencies]
 tempfile = "3"

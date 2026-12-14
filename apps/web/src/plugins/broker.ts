@@ -275,7 +275,7 @@ export class Broker {
   readonly snapshots: SnapshotService;
   /** Open sockets per plugin id, over all of its frames. */
   readonly openSockets = new Map<string, number>();
-  /** Plugin id + slot of the origin questions the user declined: not asked again until the user acts or the app restarts. */
+  /** Plugin id + slot of the origin questions the user declined: not asked again until the user acts (Settings, turning the plugin off and on) or the app restarts. A plugin restart does not clear it. */
   readonly declined = new Set<string>();
 
   constructor(private readonly deps: BrokerDeps) {
@@ -285,8 +285,7 @@ export class Broker {
   private readonly sessions = new Set<Session>();
 
   session(plugin: PluginIdentity): BrokerSession {
-    // Starting a plugin (enabling it, opening its view) is the user's doing: it may ask again.
-    this.forgetDeclined(plugin.manifest.id);
+    // A new session (a restarted plugin, another frame) keeps the declines: only the user's own acts clear them.
     const s = new Session(this.deps, this.snapshots, plugin, this.openSockets, this.declined, (x) =>
       this.sessions.delete(x),
     );
