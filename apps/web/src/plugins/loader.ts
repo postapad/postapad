@@ -220,8 +220,6 @@ export class PluginLoader {
       const p = plugins.find((x) => x.id === id);
       // Updated (version or manifest changed) or disabled: stop; an enabled one is started again below.
       if (!p || !p.enabled || p.version !== this.active.get(id)!.plugin.version) {
-        // Turning a plugin off is the user's act: when it is enabled again it may ask for an origin again.
-        if (!p?.enabled) this.deps.broker.forgetDeclined(id);
         this.deactivate(id);
       }
     }
@@ -254,6 +252,7 @@ export class PluginLoader {
     // meanwhile are queued and applied once the plugin is active, so it never runs with a stale origin set.
     const queued: UserOriginChange[] = [];
     this.loading.set(id, queued);
+    const base = new Set(access.net);
     try {
       // Origins the user chose for the plugin's slots count as granted ones while the plugin may use `net`.
       if (access.permissions.has("net")) {
@@ -283,14 +282,29 @@ export class PluginLoader {
       this.active.set(id, a);
       this.register(a);
       this.status.set(id, { state: "active" });
-      // From here on `onUserOrigin` reaches the plugin directly; the changes that were missed are applied now.
-      this.loading.delete(id);
+      // Changes that arrived during the load are not replayed in order: the origin set is rebuilt from what is stored
+      // (the single source of truth) until no change arrives during a rebuild, and only then do changes go straight
+      // to the active plugin.
       if (access.permissions.has("net")) {
-        for (const c of queued) {
-          if (plugin.manifest.netUser.some((s) => s.id === c.slot))
-            await this.applyUserOrigin(a, c);
+        let seen = 0;
+        while (queued.length !== seen) {
+          seen = queued.length;
+          const stored = await this.deps.registry.userOrigins.list(id);
+          const want = new Set(base);
+          for (const slot of plugin.manifest.netUser) {
+            const origin = stored[slot.id];
+            if (origin !== undefined) want.add(origin);
+          }
+          for (const o of [...access.net]) {
+            if (want.has(o)) continue;
+            access.net.delete(o);
+            this.deps.broker.revokeOrigin(id, o);
+          }
+          for (const o of want) access.net.add(o);
         }
+        this.changed();
       }
+      this.loading.delete(id);
     } finally {
       if (this.loading.get(id) === queued) this.loading.delete(id);
     }
@@ -308,6 +322,8 @@ export class PluginLoader {
 
   /** Turns a plugin off (the registry stops it through `sync`). */
   async disable(id: string): Promise<void> {
+    // Turning a plugin off is the user's act: when it is enabled again it may ask for an origin again.
+    this.deps.broker.forgetDeclined(id);
     await this.deps.registry.disable(id);
   }
 

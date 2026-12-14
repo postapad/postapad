@@ -24,6 +24,7 @@ import {
   appendToText,
   normalizeUserOrigin,
   appendBodyLength,
+  appendHasFrontmatter,
   appendWritten,
   estimateSize,
   MAX_MESSAGE_BYTES,
@@ -645,7 +646,11 @@ class Session implements BrokerSession {
         begin: async () => {
           try {
             const old = (await read()).text;
-            return { before: appendBodyLength(old), tail: add(old).slice(old.length) };
+            return {
+              before: appendBodyLength(old),
+              open: !appendHasFrontmatter(old),
+              tail: add(old).slice(old.length),
+            };
           } catch (e) {
             throw failure(e);
           }
@@ -654,7 +659,11 @@ class Session implements BrokerSession {
           try {
             // What is about to be written is recorded first: the note may have changed since `begin`.
             const plan = (old: string, next: string): Promise<void> =>
-              commit({ before: appendBodyLength(old), tail: next.slice(old.length) });
+              commit({
+                before: appendBodyLength(old),
+                open: !appendHasFrontmatter(old),
+                tail: next.slice(old.length),
+              });
             const viaEditor = await this.deps.appendInEditor?.(id, add, plan);
             if (viaEditor) return viaEditor;
             let rev = "";
@@ -690,7 +699,12 @@ class Session implements BrokerSession {
         recover: async (pending) => {
           try {
             const now = await read();
-            return appendWritten(now.text, pending.before as number, pending.tail as string)
+            return appendWritten(
+              now.text,
+              pending.before as number,
+              pending.tail as string,
+              typeof pending.open === "boolean" ? !pending.open : undefined,
+            )
               ? { status: "ok", rev: now.rev }
               : null;
           } catch {

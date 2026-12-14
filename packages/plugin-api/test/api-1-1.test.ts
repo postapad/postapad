@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   appendParts,
   appendBodyLength,
+  appendHasFrontmatter,
   appendToText,
   appendWritten,
   checkPluginRequest,
@@ -118,6 +119,21 @@ describe("append recovery", () => {
     const twice = once + tail;
     expect(appendWritten(twice, before, tail)).toBe(false);
   });
+
+  it.each(["\n", "\r\n"])(
+    "does not take a note that only ends like the append for a written one (eol %j)",
+    (eol) => {
+      const old = ["---", "id: x", "---", "abcdefgh", ""].join(eol);
+      const add = ["---", "abcdefgh"].join(eol);
+      const before = appendBodyLength(old);
+      const had = appendHasFrontmatter(old);
+      const tail = appendToText(old, add).slice(old.length);
+      // The save has not happened: the note is the old one, which happens to end with the tail's text.
+      expect(old.endsWith(tail)).toBe(true);
+      expect(appendWritten(old, before, tail, had)).toBe(false);
+      expect(appendWritten(appendToText(old, add), before, tail, had)).toBe(true);
+    },
+  );
 
   it("leaves a closed frontmatter alone when the block has a --- line", () => {
     const old = "---\nid: x\n---\nbody\n";
