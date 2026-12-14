@@ -332,7 +332,7 @@ export function PluginsSection() {
 
   const toggle = async (p: StoredPlugin, on: boolean): Promise<void> => {
     if (!on) {
-      await rt.registry.disable(p.id);
+      await rt.loader.disable(p.id);
       return;
     }
     const r = await rt.registry.enable(p.id);

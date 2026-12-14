@@ -155,12 +155,14 @@ export function socketOrigin(url: string): string | null {
 /**
  * The origin a user typed for a `netUser` slot, in the form `net` lists it, or null when it is not acceptable: a path,
  * query, fragment, user info, wildcard, or a plain `http` / `ws` address that is not `localhost` / `127.0.0.1`.
- * `wss://` stands for `https://`, and `ws://` on loopback for `http://`.
+ * `wss://` stands for `https://`, and `ws://` on loopback for `http://`. Scheme and host come back in lower case.
  */
 export function normalizeUserOrigin(input: unknown): string | null {
   if (typeof input !== "string" || input.length > 300) return null;
-  const m = /^(https|wss|http|ws):\/\/([A-Za-z0-9.-]+(?::\d{1,5})?)$/.exec(input.trim());
+  const m = /^(https|wss|http|ws):\/\/([A-Za-z0-9.-]+(?::\d{1,5})?)$/i.exec(input.trim());
   if (!m) return null;
-  const scheme = m[1] === "https" || m[1] === "wss" ? "https" : "http";
+  // Scheme and host are case-insensitive; the stored and compared form is lower case.
+  const wire = m[1]!.toLowerCase();
+  const scheme = wire === "https" || wire === "wss" ? "https" : "http";
   return originOf(`${scheme}://${m[2]!.toLowerCase()}`);
 }

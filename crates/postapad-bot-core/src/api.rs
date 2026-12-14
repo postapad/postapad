@@ -1,5 +1,6 @@
 //! The `/v1/inbox/` HTTP API (`docs/INBOX.md` section 4) as an axum router.
 
+use std::any::Any;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -23,10 +24,17 @@ const BODY_LIMIT: usize = 64 * 1024;
 /// forwarded address).
 pub type ClientIp = Arc<dyn Fn(&HeaderMap, Option<SocketAddr>) -> String + Send + Sync>;
 
-/// How the router finds the client address.
+/// Takes a slot for one open live socket from the embedding server's own connection limits. `None`: the server
+/// is at a limit, and the socket is refused. The returned value is held until the socket closes.
+pub type SocketSlot =
+    Arc<dyn Fn(&HeaderMap, Option<SocketAddr>) -> Option<Box<dyn Any + Send>> + Send + Sync>;
+
+/// How the router finds the client address, and which limits an open live socket counts against.
 #[derive(Clone)]
 pub struct RouterOptions {
     pub client_ip: ClientIp,
+    /// Asked once per live socket before the upgrade. `None`: no limit beyond the unauthenticated-socket cap.
+    pub socket_slot: Option<SocketSlot>,
 }
 
 impl Default for RouterOptions {
@@ -35,6 +43,7 @@ impl Default for RouterOptions {
             client_ip: Arc::new(|_, peer| {
                 peer.map_or_else(|| "unknown".to_owned(), |a| a.ip().to_string())
             }),
+            socket_slot: None,
         }
     }
 }
@@ -103,11 +112,28 @@ async fn stream_upgrade(
             retry_after: Some(10),
         }));
     };
+    // The socket also counts against the server's own connection limits for as long as it is open.
+    let slot = match &app.opts.socket_slot {
+        Some(take) => match take(&headers, peer) {
+            Some(slot) => Some(slot),
+            None => {
+                return cors(error_response(&ApiError {
+                    status: 429,
+                    code: "rate-limited",
+                    retry_after: Some(10),
+                }));
+            }
+        },
+        None => None,
+    };
     upgrade
         .protocols([ws::SUBPROTOCOL])
         .max_message_size(ws::CLIENT_FRAME_MAX)
         .max_frame_size(ws::CLIENT_FRAME_MAX)
-        .on_upgrade(move |socket| ws::serve(app.host, socket, guard))
+        .on_upgrade(move |socket| async move {
+            let _slot = slot;
+            ws::serve(app.host, socket, guard).await;
+        })
 }
 
 fn cors(mut resp: Response) -> Response {

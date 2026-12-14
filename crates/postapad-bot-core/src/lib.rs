@@ -20,7 +20,7 @@ pub mod telegram;
 pub mod util;
 mod ws;
 
-pub use api::{ClientIp, RouterOptions, router};
+pub use api::{ClientIp, RouterOptions, SocketSlot, router};
 pub use config::{BotConfig, Clock, ManualClock, SystemClock, Timing};
 pub use host::{ApiError, Host};
 pub use poller::{run_poller, run_sweeper};

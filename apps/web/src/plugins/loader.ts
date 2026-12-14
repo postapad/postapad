@@ -134,6 +134,8 @@ function readTheme(): Theme {
 
 export class PluginLoader {
   private readonly active = new Map<string, Active>();
+  /** Plugins being loaded, with the user-origin changes that arrived before they became active. */
+  private readonly loading = new Map<string, UserOriginChange[]>();
   private readonly status = new Map<string, PluginStatus>();
   private readonly listeners = new Set<() => void>();
   private offRegistry: (() => void) | null = null;
@@ -217,8 +219,9 @@ export class PluginLoader {
     for (const id of [...this.active.keys()]) {
       const p = plugins.find((x) => x.id === id);
       // Updated (version or manifest changed) or disabled: stop; an enabled one is started again below.
-      if (!p || !p.enabled || p.version !== this.active.get(id)!.plugin.version)
+      if (!p || !p.enabled || p.version !== this.active.get(id)!.plugin.version) {
         this.deactivate(id);
+      }
     }
     for (const id of [...this.status.keys()]) if (!ids.has(id)) this.status.delete(id);
     for (const p of plugins) {
@@ -245,34 +248,66 @@ export class PluginLoader {
       this.status.set(id, { state: "needs-consent" });
       return;
     }
-    // Origins the user chose for the plugin's slots count as granted ones while the plugin may use `net`.
-    if (access.permissions.has("net")) {
-      for (const slot of plugin.manifest.netUser) {
-        const origin = await this.deps.registry.userOrigins.get(id, slot.id);
-        if (origin !== null) access.net.add(origin);
+    // A user origin may change while the plugin loads (the reads below are asynchronous): changes that arrive
+    // meanwhile are queued and applied once the plugin is active, so it never runs with a stale origin set.
+    const queued: UserOriginChange[] = [];
+    this.loading.set(id, queued);
+    const base = new Set(access.net);
+    try {
+      // Origins the user chose for the plugin's slots count as granted ones while the plugin may use `net`.
+      if (access.permissions.has("net")) {
+        for (const slot of plugin.manifest.netUser) {
+          const origin = await this.deps.registry.userOrigins.get(id, slot.id);
+          if (origin !== null) access.net.add(origin);
+        }
       }
+      const bundle = await this.deps.registry.readBundle(id);
+      if (gen !== this.generation) return;
+      if (!bundle.ok) {
+        this.status.set(id, {
+          state: "damaged",
+          reason: bundle.reason === "missing-code" ? "missing-code" : "integrity",
+        });
+        return;
+      }
+      const a: Active = {
+        plugin: bundle.plugin,
+        access,
+        main: bundle.main,
+        files: bundle.files,
+        off: [],
+        frames: new Set(),
+        background: null,
+      };
+      this.active.set(id, a);
+      this.register(a);
+      this.status.set(id, { state: "active" });
+      // Changes that arrived during the load are not replayed in order: the origin set is rebuilt from what is stored
+      // (the single source of truth) until no change arrives during a rebuild, and only then do changes go straight
+      // to the active plugin.
+      if (access.permissions.has("net")) {
+        let seen = 0;
+        while (queued.length !== seen) {
+          seen = queued.length;
+          const stored = await this.deps.registry.userOrigins.list(id);
+          const want = new Set(base);
+          for (const slot of plugin.manifest.netUser) {
+            const origin = stored[slot.id];
+            if (origin !== undefined) want.add(origin);
+          }
+          for (const o of [...access.net]) {
+            if (want.has(o)) continue;
+            access.net.delete(o);
+            this.deps.broker.revokeOrigin(id, o);
+          }
+          for (const o of want) access.net.add(o);
+        }
+        this.changed();
+      }
+      this.loading.delete(id);
+    } finally {
+      if (this.loading.get(id) === queued) this.loading.delete(id);
     }
-    const bundle = await this.deps.registry.readBundle(id);
-    if (gen !== this.generation) return;
-    if (!bundle.ok) {
-      this.status.set(id, {
-        state: "damaged",
-        reason: bundle.reason === "missing-code" ? "missing-code" : "integrity",
-      });
-      return;
-    }
-    const a: Active = {
-      plugin: bundle.plugin,
-      access,
-      main: bundle.main,
-      files: bundle.files,
-      off: [],
-      frames: new Set(),
-      background: null,
-    };
-    this.active.set(id, a);
-    this.register(a);
-    this.status.set(id, { state: "active" });
   }
 
   private deactivate(id: string): void {
@@ -287,6 +322,8 @@ export class PluginLoader {
 
   /** Turns a plugin off (the registry stops it through `sync`). */
   async disable(id: string): Promise<void> {
+    // Turning a plugin off is the user's act: when it is enabled again it may ask for an origin again.
+    this.deps.broker.forgetDeclined(id);
     await this.deps.registry.disable(id);
   }
 
@@ -306,6 +343,11 @@ export class PluginLoader {
   private onUserOrigin(c: UserOriginChange): void {
     // The user acted on this slot: the plugin may ask again after an earlier decline.
     this.deps.broker.forgetDeclined(c.pluginId, c.slot);
+    const pending = this.loading.get(c.pluginId);
+    if (pending) {
+      pending.push(c);
+      return;
+    }
     const a = this.active.get(c.pluginId);
     if (!a?.access.permissions.has("net")) return;
     if (!a.plugin.manifest.netUser.some((s) => s.id === c.slot)) return;

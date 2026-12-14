@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   appendParts,
   appendBodyLength,
+  appendHasFrontmatter,
   appendToText,
   appendWritten,
   checkPluginRequest,
@@ -93,6 +94,55 @@ describe("append recovery", () => {
     expect(
       appendWritten(next.replace("id: x", "id: x\nupdated: 1"), appendBodyLength(next), tail),
     ).toBe(false);
+  });
+
+  it("recognises its own write when the frontmatter was never closed and the block has a --- line", () => {
+    const old = "---\nid: x\ntitle: open\n";
+    const add = "intro\n---\nmore";
+    const before = appendBodyLength(old);
+    const next = appendToText(old, add);
+    const tail = next.slice(old.length);
+    expect(next.startsWith(old)).toBe(true);
+    expect(appendWritten(old, before, tail)).toBe(false);
+    expect(appendWritten(next, before, tail)).toBe(true);
+  });
+
+  it("does not take a retry's second copy for the first write (unclosed frontmatter)", () => {
+    const old = "---\nid: x\nbody without a closing line\n";
+    const add = "---\nblock";
+    const before = appendBodyLength(old);
+    const once = appendToText(old, add);
+    const tail = once.slice(old.length);
+    // Partial write: the first attempt landed, so the retry finds it and writes nothing more.
+    expect(appendWritten(once, before, tail)).toBe(true);
+    // A blind retry would have produced two copies, which is not "written once".
+    const twice = once + tail;
+    expect(appendWritten(twice, before, tail)).toBe(false);
+  });
+
+  it.each(["\n", "\r\n"])(
+    "does not take a note that only ends like the append for a written one (eol %j)",
+    (eol) => {
+      const old = ["---", "id: x", "---", "abcdefgh", ""].join(eol);
+      const add = ["---", "abcdefgh"].join(eol);
+      const before = appendBodyLength(old);
+      const had = appendHasFrontmatter(old);
+      const tail = appendToText(old, add).slice(old.length);
+      // The save has not happened: the note is the old one, which happens to end with the tail's text.
+      expect(old.endsWith(tail)).toBe(true);
+      expect(appendWritten(old, before, tail, had)).toBe(false);
+      expect(appendWritten(appendToText(old, add), before, tail, had)).toBe(true);
+    },
+  );
+
+  it("leaves a closed frontmatter alone when the block has a --- line", () => {
+    const old = "---\nid: x\n---\nbody\n";
+    const before = appendBodyLength(old);
+    const next = appendToText(old, "a\n---\nb");
+    const tail = next.slice(old.length);
+    expect(next).toBe("---\nid: x\n---\nbody\n\na\n---\nb\n");
+    expect(appendWritten(next, before, tail)).toBe(true);
+    expect(appendWritten(next + tail, before, tail)).toBe(false);
   });
 });
 
@@ -518,6 +568,12 @@ describe("user-chosen origins", () => {
 
   it("normalizes what the user types and refuses the rest", () => {
     expect(normalizeUserOrigin("https://Inbox.Example.com")).toBe("https://inbox.example.com");
+    expect(normalizeUserOrigin("HTTPS://Example.com")).toBe("https://example.com");
+    expect(normalizeUserOrigin("WSS://Inbox.Example.COM:8443")).toBe(
+      "https://inbox.example.com:8443",
+    );
+    expect(normalizeUserOrigin("HTTP://LocalHost:8080")).toBe("http://localhost:8080");
+    expect(normalizeUserOrigin("HTTP://Inbox.Example.com")).toBeNull();
     expect(normalizeUserOrigin("https://inbox.example.com:443")).toBe("https://inbox.example.com");
     expect(normalizeUserOrigin("wss://inbox.example.com:8443")).toBe(
       "https://inbox.example.com:8443",
@@ -565,13 +621,13 @@ describe("user-chosen origins", () => {
       client.call("net.requestOrigin", { slot: "host", origin: "https://declined.example.com" }),
     ).rejects.toMatchObject({ code: "declined" });
     expect(host.userOrigin("host")).toBeNull();
-    const r = await client
-      .call("net.requestOrigin", {
-        slot: "host",
-        origin: "HTTPS://Inbox.Example.com",
-      })
-      .catch(() => null);
-    expect(r).toBeNull(); // the scheme must be lower case, as typed in a field, not guessed
+    // Scheme and host typed in upper case are stored in lower case, so the origin works when it is used.
+    const r = await client.call("net.requestOrigin", {
+      slot: "host",
+      origin: "HTTPS://Inbox.Example.com",
+    });
+    expect(r).toEqual({ origin: "https://inbox.example.com" });
+    expect(host.userOrigin("host")).toBe("https://inbox.example.com");
     const ok = await client.call("net.requestOrigin", {
       slot: "host",
       origin: "https://inbox.example.com",

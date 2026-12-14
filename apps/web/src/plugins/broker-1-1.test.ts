@@ -181,6 +181,46 @@ describe("notes.append", () => {
     expect(vault.notes.get(A)!.text.match(/\nx\n/g)).toHaveLength(1);
   });
 
+  it("treats the block as body text when the frontmatter was never closed, and recovers its own write once", async () => {
+    const old = `---\nid: ${A}\ntitle: never closed\n`;
+    const { session, vault, db } = setup({ [A]: old });
+    const add = "intro\n---\nmore";
+    const keyed = new KeyedCalls(db.data);
+    // The first call dies after the write: the key stays pending.
+    await expect(
+      keyed.run("inbox-plugin", "k3", {
+        begin: () => ({
+          before: appendBodyLength(old),
+          tail: appendToText(old, add).slice(old.length),
+        }),
+        write: () => {
+          vault.notes.get(A)!.text = appendToText(old, add);
+          return Promise.reject(new Error("crash"));
+        },
+        recover: () => Promise.resolve(null),
+      }),
+    ).rejects.toThrow("crash");
+    const written = vault.notes.get(A)!.text;
+    const r = (await session.handle("notes.append", { noteId: A, text: add, key: "k3" })) as {
+      repeated?: boolean;
+    };
+    expect(r.repeated).toBe(true);
+    expect(vault.notes.get(A)!.text).toBe(written);
+    expect(vault.saves()).toBe(0);
+  });
+
+  it("writes once for one key when the note has unclosed frontmatter and the block has a --- line", async () => {
+    const old = `---\nid: ${A}\nopen\n`;
+    const { session, vault } = setup({ [A]: old });
+    const p = { noteId: A, text: "a\n---\nb", key: "k4" };
+    const first = (await session.handle("notes.append", p)) as { status: string };
+    const again = (await session.handle("notes.append", p)) as { repeated?: boolean };
+    expect(first.status).toBe("ok");
+    expect(again.repeated).toBe(true);
+    expect(vault.notes.get(A)!.text).toBe(appendToText(old, p.text));
+    expect(vault.saves()).toBe(1);
+  });
+
   it("writes again with the same key after a refusal", async () => {
     const { session, vault } = setup({ [A]: note("a\n") });
     vault.write.saveText = () => Promise.reject(new StorageError("read-only", "ro"));
@@ -760,6 +800,24 @@ describe("user-chosen origins", () => {
       code: "declined",
     });
     expect(asked).toHaveLength(2);
+  });
+
+  it("keeps the declines when the plugin restarts (a new session)", async () => {
+    asked.length = 0;
+    const { session, broker, manifest } = make(() => false);
+    await expect(request(session, "https://a.example.com")).rejects.toMatchObject({
+      code: "declined",
+    });
+    expect(asked).toHaveLength(1);
+    const restarted = broker.session({
+      manifest,
+      permissions: new Set(["notes.read", "notes.create", "notes.append", "storage", "net"]),
+      net: new Set<string>(),
+    });
+    await expect(request(restarted, "https://b.example.com")).rejects.toMatchObject({
+      code: "declined",
+    });
+    expect(asked).toHaveLength(1);
   });
 
   it("keeps an origin that another slot still holds when one slot is revoked", async () => {

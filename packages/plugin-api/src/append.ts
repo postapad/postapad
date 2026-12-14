@@ -78,12 +78,31 @@ export function appendBodyLength(text: string): number {
   return bodyOf(text).length;
 }
 
+/** Whether the note starts with a closed frontmatter block: the state `appendWritten` must find again before the tail. */
+export function appendHasFrontmatter(text: string): boolean {
+  return bodyOf(text) !== text;
+}
+
 /**
  * Whether an append of `tail` (separator and block) to a note whose body was `beforeBodyLength` characters long (see
- * `appendBodyLength`) has been written: the body is exactly that much longer and ends with the tail. The frontmatter
- * is ignored, because a save may add or reformat its `updated` line; an earlier identical block does not count.
+ * `appendBodyLength`) has been written: the text ends with the tail and what comes before it has a body of exactly
+ * that length. The frontmatter is ignored, because a save may add or reformat its `updated` line; an earlier identical
+ * block does not count.
+ *
+ * The body is measured on the text without the tail, never on the whole text: a note whose first line is `---` but
+ * whose frontmatter was never closed has no frontmatter until the appended block brings a `---` line, and measuring
+ * after the write would then cut the block's own start off the body. `hadFrontmatter` (`appendHasFrontmatter` of the
+ * note before the append) must match on the text before the tail, so a note that ends with the tail's text by
+ * itself (its closing `---` line followed by a body equal to the block) is not taken for a finished append.
  */
-export function appendWritten(text: string, beforeBodyLength: number, tail: string): boolean {
-  const body = bodyOf(text);
-  return body.length === beforeBodyLength + tail.length && body.endsWith(tail);
+export function appendWritten(
+  text: string,
+  beforeBodyLength: number,
+  tail: string,
+  hadFrontmatter?: boolean,
+): boolean {
+  if (!text.endsWith(tail)) return false;
+  const head = text.slice(0, text.length - tail.length);
+  if (hadFrontmatter !== undefined && appendHasFrontmatter(head) !== hadFrontmatter) return false;
+  return bodyOf(head).length === beforeBodyLength;
 }

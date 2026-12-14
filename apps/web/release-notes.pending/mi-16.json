@@ -1,0 +1,5 @@
+{
+  "kind": "fix",
+  "en": "Plugins: appending a block that contains a --- line to a note with an unclosed header is now recognised on retry and written once; a plugin's declined origin prompts stay quiet across a plugin restart; an origin typed in capital letters now works; an origin granted while a plugin starts is no longer missed.",
+  "ko": "플러그인: 닫히지 않은 머리글이 있는 노트에 --- 줄이 든 블록을 덧붙인 뒤 재시도해도 한 번만 기록됩니다. 거절한 서버 주소 확인창은 플러그인을 다시 시작해도 다시 뜨지 않고, 대문자로 입력한 주소도 동작하며, 플러그인이 시작되는 동안 허용한 주소도 놓치지 않습니다."
+}
