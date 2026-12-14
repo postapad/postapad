@@ -149,7 +149,7 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   // Members of the nested window object, as documented in docs/DESKTOP.md section 6.
   // Plugins: a network declaration and a confirmed download; nothing that runs or installs code (section 17).
   expect(r.pluginsFrozen).toBe(true);
-  expect(r.pluginsKeys).toEqual(["declareNet", "downloadFromUrl"]);
+  expect(r.pluginsKeys).toEqual(["declareNet", "downloadFromUrl", "narrowNet", "requestNet"]);
   // Remote access: the embedded server's switch and the owner methods; no address or path crosses.
   expect(r.remoteFrozen).toBe(true);
   expect(r.remoteKeys).toEqual(["admin", "onState", "peer", "start", "state", "stop"]);
