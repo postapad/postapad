@@ -2529,7 +2529,6 @@
   "plugins.perm.items.write": "노트의 할 일과 라벨 바꾸기",
   "plugins.perm.ledger.head": "기록 장부의 최신 항목 읽기, 앵커 기록 추가",
   "plugins.perm.net": "아래 웹사이트에 연결하기",
-  "plugins.perm.netReload": "네트워크 접근은 앱을 다시 불러온 뒤 적용됩니다.",
   "plugins.perm.new": "새로 요청",
   "plugins.perm.none": "특별한 권한 없음",
   "plugins.perm.notes.create": "새 노트 만들기(새 그룹, 또는 플러그인이 지정한 그룹에)",
@@ -2832,7 +2831,7 @@
   "plugins.origin.title": "이 서버에 연결할까요?",
   "plugins.origin.body": "플러그인 {plugin}이(가) {label}에 연결하려고 해요:",
   "plugins.origin.replaces": "{origin} 대신 이 주소를 써요.",
-  "plugins.origin.note": "연결하면 그 서버와 데이터를 주고받을 수 있어요. 앱을 다시 시작하면 적용돼요.",
+  "plugins.origin.note": "연결하면 그 서버와 데이터를 주고받을 수 있어요.",
   "plugins.origin.accept": "허용",
   "plugins.origin.remove": "제거",
   "plugins.perm.netUser": "내가 고르는 서버에 연결: {label}"

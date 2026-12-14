@@ -58,6 +58,65 @@ describe("UserOrigins", () => {
   });
 });
 
+describe("changes made in another tab", () => {
+  // Two tabs of one profile: separate instances over one database and a shared channel.
+  function tabs() {
+    const db = memoryPluginDb();
+    const ports: { onmessage: ((e: MessageEvent) => void)[] }[] = [];
+    const channel = () => {
+      const port: { onmessage: ((e: MessageEvent) => void)[] } = { onmessage: [] };
+      ports.push(port);
+      return {
+        postMessage: (m: unknown) => {
+          // A channel never delivers to the object that sent the message.
+          for (const other of ports) {
+            if (other === port) continue;
+            for (const fn of other.onmessage) fn({ data: structuredClone(m) } as MessageEvent);
+          }
+        },
+        addEventListener: (_t: "message", fn: (e: MessageEvent) => void) => port.onmessage.push(fn),
+      };
+    };
+    return { a: new UserOrigins(db.data, channel()), b: new UserOrigins(db.data, channel()) };
+  }
+
+  it("reaches the other tab with the origin it had before, and not the tab that made it", async () => {
+    const { a, b } = tabs();
+    const seenA: UserOriginChange[] = [];
+    const seenB: UserOriginChange[] = [];
+    a.subscribe((c) => seenA.push(c));
+    b.subscribe((c) => seenB.push(c));
+    await a.set("p", "host", "https://one.example.com");
+    await vi.waitFor(() => expect(seenB).toHaveLength(1));
+    await a.set("p", "host", "https://two.example.com");
+    await vi.waitFor(() => expect(seenB).toHaveLength(2));
+    await a.remove("p", "host");
+    await vi.waitFor(() => expect(seenB).toHaveLength(3));
+    expect(seenB.map((c) => [c.previous, c.current])).toEqual([
+      [null, "https://one.example.com"],
+      ["https://one.example.com", "https://two.example.com"],
+      ["https://two.example.com", null],
+    ]);
+    expect(seenA).toHaveLength(3); // its own three changes, each once
+  });
+
+  it("reads the value from storage and ignores a malformed notice", async () => {
+    const { a, b } = tabs();
+    const seenB: UserOriginChange[] = [];
+    b.subscribe((c) => seenB.push(c));
+    await a.set("p", "host", "https://one.example.com");
+    await vi.waitFor(() => expect(seenB).toHaveLength(1));
+    await (b as unknown as { onRemote(d: unknown): Promise<void> }).onRemote({ pluginId: 5 });
+    await (b as unknown as { onRemote(d: unknown): Promise<void> }).onRemote(null);
+    // A notice about a slot that did not change tells nobody.
+    await (b as unknown as { onRemote(d: unknown): Promise<void> }).onRemote({
+      pluginId: "p",
+      slot: "host",
+    });
+    expect(seenB).toHaveLength(1);
+  });
+});
+
 describe("the connect lock list and the desktop declaration", () => {
   it("carry a user origin, with its socket form, at the next start", async () => {
     const store = new Map<string, string>();

@@ -57,11 +57,21 @@ const CONNECT = {
   remember: true,
 };
 
+const NET_REQ = {
+  origin: "https://b.example",
+  plugin: "Weather",
+  label: "Forecasts",
+  replaces: null,
+  kind: "slot",
+};
+
 interface RigOptions {
   /** The opener of a window (null: the main window). */
   openerOf?: (id: number) => number | null;
   /** The plugin package download main would make after asking the user. */
   download?: (windowId: number, url: unknown) => Promise<unknown>;
+  /** The user's answer to main's grant dialog (default: yes). */
+  askNet?: (windowId: number, req: unknown) => Promise<boolean>;
 }
 
 /** Every effect a handler can have; a refused call must leave all of them untouched. */
@@ -124,6 +134,10 @@ function rig(opts: RigOptions = {}) {
         if (res === "ok") calls.push(`plugins.declare ${JSON.stringify(a[3])}`);
         return res;
       },
+    },
+    askNet: (windowId: number, req: unknown) => {
+      calls.push(`plugins.askNet ${windowId} ${JSON.stringify(req)}`);
+      return opts.askNet ? opts.askNet(windowId, req) : Promise.resolve(true);
     },
     download: (windowId: number, url: unknown) => {
       calls.push(`plugins.download ${windowId} ${String(url)}`);
@@ -208,9 +222,15 @@ interface FakeEvent {
 }
 
 function event(
-  opts: { url?: string; subframe?: boolean; windowId?: number; noFrame?: boolean } = {},
+  opts: {
+    url?: string;
+    subframe?: boolean;
+    windowId?: number;
+    noFrame?: boolean;
+    frameId?: number;
+  } = {},
 ): FakeEvent {
-  const top = { url: opts.url ?? "app://postapad/", processId: 1, routingId: 1 };
+  const top = { url: opts.url ?? "app://postapad/", processId: 1, routingId: opts.frameId ?? 1 };
   const sent: FakeEvent["sent"] = [];
   return {
     senderFrame: opts.noFrame
@@ -476,6 +496,22 @@ const MALFORMED: Record<string, unknown[][]> = {
     [Array.from({ length: 101 }, (_, i) => `https://a${String(i)}.example`)],
     [["https://a.example"], "extra"],
   ],
+  [CHANNELS.pluginsRequestNet]: [
+    [],
+    ["https://a.example"],
+    [{ ...NET_REQ, origin: "http://a.example" }],
+    [{ ...NET_REQ, kind: "x" }],
+    [{ ...NET_REQ, extra: 1 }],
+    [{ ...NET_REQ, plugin: "" }],
+    [NET_REQ, "extra"],
+  ],
+  [CHANNELS.pluginsNarrowNet]: [
+    [],
+    ["https://a.example"],
+    [["http://example.com"]],
+    [["https://a.example/path"]],
+    [["https://a.example"], "extra"],
+  ],
   [CHANNELS.pluginsDownload]: [
     [],
     [1],
@@ -538,6 +574,8 @@ const VALID: Record<string, unknown[]> = {
   [CHANNELS.dialogReady]: [],
   [CHANNELS.dialogAnswer]: [1, 0],
   [CHANNELS.pluginsDeclareNet]: [["https://a.example", "http://127.0.0.1:8080"]],
+  [CHANNELS.pluginsRequestNet]: [NET_REQ],
+  [CHANNELS.pluginsNarrowNet]: [["https://a.example"]],
   [CHANNELS.pluginsDownload]: ["https://a.example/p-1.0.0.postapad-plugin"],
   [CHANNELS.remoteState]: [],
   [CHANNELS.remoteStart]: [{ bind: "loopback", port: 8787 }],
@@ -690,9 +728,13 @@ describe("IPC argument validation", () => {
         CHANNELS.aiKeysRemove,
         CHANNELS.aiAgyRun,
         CHANNELS.pluginsDeclareNet,
+        CHANNELS.pluginsRequestNet,
+        CHANNELS.pluginsNarrowNet,
       ].some((c) => c === channel)
     )
       await call(CHANNELS.boot, event(), []);
+    if (channel === CHANNELS.pluginsRequestNet || channel === CHANNELS.pluginsNarrowNet)
+      await call(CHANNELS.pluginsDeclareNet, event(), [["https://z.example"]]);
     if (channel === CHANNELS.aiConfigure || channel === CHANNELS.aiKeysSet)
       await call(CHANNELS.aiDeclare, event(), [["https://api.example.com"]]);
     if (channel === CHANNELS.aiKeysSet)
@@ -742,17 +784,124 @@ describe("plugin channels", () => {
     expect(r.calls.filter((c) => c.startsWith("plugins.declare"))).toHaveLength(2);
   });
 
-  it("admits exactly the declared origins, for the booted frame's fetches only", async () => {
+  it("admits exactly the declared origins, for the net frame under the booted frame only", async () => {
     await call(CHANNELS.boot, event(), []);
     await declare();
-    const req = (url: string, frame = "1:1", resourceType = "xhr", webContentsId = KNOWN_WINDOW) =>
-      r.net.admits({ url, resourceType, webContentsId, frame });
+    const NETF = "app://postapad/plugin-net.html";
+    const req = (
+      url: string,
+      o: { parent?: string; resourceType?: string; wc?: number; frameUrl?: string } = {},
+    ) =>
+      r.net.admits({
+        url,
+        resourceType: o.resourceType ?? "xhr",
+        webContentsId: o.wc ?? KNOWN_WINDOW,
+        frame: "1:5",
+        parent: o.parent ?? "1:1",
+        frameUrl: o.frameUrl ?? NETF,
+      });
     expect(req("https://a.example/v1/x?q=1")).toBe(true);
     expect(req("https://b.example/")).toBe(false);
-    expect(req("https://a.example/", "1:2")).toBe(false); // a subframe (a plugin or an embed frame)
-    expect(req("https://a.example/", "1:1", "subFrame")).toBe(false);
-    expect(req("https://a.example/", "1:1", "script")).toBe(false);
-    expect(req("https://a.example/", "1:1", "xhr", 99)).toBe(false);
+    expect(req("https://a.example/", { parent: "1:2" })).toBe(false);
+    expect(req("https://a.example/", { frameUrl: "about:srcdoc" })).toBe(false); // a plugin frame
+    expect(req("https://a.example/", { resourceType: "subFrame" })).toBe(false);
+    expect(req("https://a.example/", { resourceType: "script" })).toBe(false);
+    expect(req("https://a.example/", { wc: 99 })).toBe(false);
+  });
+
+  it("asks the user first, grants only on yes, and only for the page that asked", async () => {
+    const ask = () => call(CHANNELS.pluginsRequestNet, event(), [NET_REQ]);
+    const admits = () =>
+      r.net.admits({
+        url: "https://b.example/",
+        resourceType: "xhr",
+        webContentsId: KNOWN_WINDOW,
+        frame: "1:5",
+        parent: "1:1",
+        frameUrl: "app://postapad/plugin-net.html",
+      });
+    await call(CHANNELS.boot, event(), []);
+    expect(await ask()).toEqual({ ok: false, error: "not-started" }); // not declared yet
+    expect(r.calls.some((c) => c.startsWith("plugins.askNet"))).toBe(false); // and no dialog was shown
+    await declare();
+    expect(admits()).toBe(false);
+    expect(await ask()).toEqual({ ok: true, value: "granted" });
+    expect(admits()).toBe(true);
+    expect(r.calls.some((c) => c.startsWith("plugins.askNet"))).toBe(true);
+    // The dialog's no grants nothing.
+    r = rig({ askNet: () => Promise.resolve(false) });
+    await call(CHANNELS.boot, event(), []);
+    await declare();
+    expect(await ask()).toEqual({ ok: true, value: "denied" });
+    expect(admits()).toBe(false);
+  });
+
+  it("refuses a grant whose page reloaded while the dialog was open", async () => {
+    let answer: (v: boolean) => void = () => undefined;
+    r = rig({
+      askNet: () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await call(CHANNELS.boot, event(), []);
+    await declare();
+    const pending = call(CHANNELS.pluginsRequestNet, event(), [NET_REQ]);
+    // A second question of the window while one is open.
+    expect(await call(CHANNELS.pluginsRequestNet, event(), [NET_REQ])).toEqual({
+      ok: true,
+      value: "busy",
+    });
+    await call(CHANNELS.boot, event({ frameId: 2 }), []); // the page loaded again
+    answer(true);
+    expect(await pending).toEqual({ ok: false, error: "not-started" });
+  });
+
+  it("refuses a grant for a page that started again with the same frame keys", async () => {
+    let answer: (v: boolean) => void = () => undefined;
+    r = rig({
+      askNet: () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await call(CHANNELS.boot, event(), []);
+    await declare();
+    const pending = call(CHANNELS.pluginsRequestNet, event(), [NET_REQ]);
+    await call(CHANNELS.boot, event(), []); // a reload that keeps the frame's keys, and declares again
+    await declare();
+    answer(true);
+    expect(await pending).toEqual({ ok: false, error: "not-started" });
+  });
+
+  it("narrows the declaration and refuses other windows for both calls", async () => {
+    await call(CHANNELS.boot, event(), []);
+    await declare();
+    expect(await call(CHANNELS.pluginsNarrowNet, event(), [[]])).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(
+      r.net.admits({
+        url: "https://a.example/",
+        resourceType: "xhr",
+        webContentsId: KNOWN_WINDOW,
+        frame: "1:5",
+        parent: "1:1",
+        frameUrl: "app://postapad/plugin-net.html",
+      }),
+    ).toBe(false);
+    r = rig({ openerOf: () => 1 });
+    await call(CHANNELS.boot, event(), []);
+    expect(await call(CHANNELS.pluginsRequestNet, event(), [NET_REQ])).toEqual({
+      ok: false,
+      error: "not-main-window",
+    });
+    expect(await call(CHANNELS.pluginsNarrowNet, event(), [[]])).toEqual({
+      ok: false,
+      error: "not-started",
+    });
+    expect(r.calls).toEqual([]);
   });
 
   it("refuses a declaration or a download from a window other than the main window", async () => {

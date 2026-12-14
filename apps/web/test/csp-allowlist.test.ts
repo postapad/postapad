@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CSP_DIRECTIVES,
-  CSP_FRAMES_OFF,
-  CSP_FRAMES_PLUGINS,
+  framesOffPolicy,
+  framesPluginsPolicy,
   CSP_HEADER_ONLY,
   CSP_HEADER_OVERRIDES,
   CSP_PLUGINS_OFF,
@@ -14,6 +14,14 @@ import {
   PLUGIN_BOOT_HASH,
   PLUGIN_HOST_DIRECTIVES,
   pluginHostCsp,
+  NET_FRAME_DIRECTIVES,
+  NET_FRAME_FILE,
+  NET_FRAME_PATH,
+  netFrameCspHeader,
+  netFrameCspMeta,
+  netFrameLockPolicy,
+  netFramePage,
+  shellCspDigestInput,
 } from "../csp";
 import { cspMetaDemo } from "../csp-demo";
 import { PLUGIN_BOOT_SCRIPT, PLUGIN_HOST_DOCUMENT } from "../src/plugins/sandbox/host-document";
@@ -142,7 +150,7 @@ describe("CSP allowlist", () => {
     expect(meta).toHaveLength(Object.keys(ALLOWED).length);
     expect(cspHeader()).toContain("frame-ancestors 'none'");
     expect(cspMeta()).not.toContain("frame-ancestors");
-    expect(CSP_FRAMES_OFF).toBe("frame-src 'none'");
+    expect(framesOffPolicy()).toBe("frame-src 'none'");
   });
 
   it("has no hash source but the plugin boot script", () => {
@@ -166,8 +174,8 @@ describe("CSP allowlist", () => {
 
   it("takes the plugin sources out again in safe mode and keeps app pages out of plugin frames", () => {
     expect(CSP_PLUGINS_OFF).toBe("script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'");
-    expect(CSP_FRAMES_PLUGINS).toBe(`frame-src ${EMBED_FRAME_ORIGINS.join(" ")}`);
-    expect(CSP_FRAMES_PLUGINS).not.toContain("'self'");
+    expect(framesPluginsPolicy()).toBe(`frame-src ${EMBED_FRAME_ORIGINS.join(" ")}`);
+    expect(framesPluginsPolicy()).not.toContain("'self'");
   });
 });
 
@@ -285,5 +293,47 @@ describe("plugin host document policy", () => {
     expect(doc.split("<script").length).toBe(2);
     expect(doc).toContain(`<script>${PLUGIN_BOOT_SCRIPT}</script>`);
     expect(pluginHostCsp()).not.toContain('"');
+  });
+});
+
+describe("net frame policy", () => {
+  it("runs no script and has no 'self' in connect-src", () => {
+    expect(NET_FRAME_DIRECTIVES["script-src"]).toEqual(["'none'"]);
+    expect(NET_FRAME_DIRECTIVES["default-src"]).toEqual(["'none'"]);
+    for (const s of NET_FRAME_DIRECTIVES["connect-src"]!) expect(s).not.toBe("'self'");
+    expect(netFrameCspMeta()).toContain("connect-src https: wss: http://localhost:*");
+    for (const d of ["frame-src", "object-src", "base-uri", "form-action"])
+      expect(NET_FRAME_DIRECTIVES[d], d).toEqual(["'none'"]);
+  });
+
+  it("adds frame-ancestors only to the header, and the page carries the meta policy", () => {
+    expect(netFrameCspMeta()).not.toContain("frame-ancestors");
+    expect(netFrameCspHeader()).toBe(`${netFrameCspMeta()}; frame-ancestors 'self'`);
+    const page = netFramePage();
+    expect(page).toContain(`content="${netFrameCspMeta()}"`);
+    expect(page).toContain('data-postapad="net-frame"');
+    expect(page).not.toContain("<script");
+    expect(NET_FRAME_PATH).toBe(`/${NET_FRAME_FILE}`);
+  });
+
+  it("locks the frame to the exact origins and refuses an empty list", () => {
+    expect(netFrameLockPolicy(["https://a.example", "wss://a.example"])).toBe(
+      "connect-src https://a.example wss://a.example",
+    );
+    expect(() => netFrameLockPolicy([])).toThrow();
+  });
+
+  it("admits the net frame URL in the frame locks only when given", () => {
+    const url = "https://app.example/plugin-net.html";
+    expect(framesOffPolicy(null)).toBe("frame-src 'none'");
+    expect(framesOffPolicy(url)).toBe(`frame-src ${url}`);
+    expect(framesPluginsPolicy(url)).toBe(`frame-src ${EMBED_FRAME_ORIGINS.join(" ")} ${url}`);
+    expect(framesPluginsPolicy(url)).not.toContain("'self'");
+  });
+
+  it("hashes both headers into the shell digest input", () => {
+    const input = shellCspDigestInput();
+    expect(input).toContain(cspHeader());
+    expect(input).toContain(netFrameCspHeader());
   });
 });

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-14",
+    "en": "The desktop app now asks before a plugin connects to a new address, and an address you allow works right away, without restarting the app.",
+    "ko": "데스크톱 앱이 플러그인이 새 주소에 연결하기 전에 먼저 물어보고, 허용한 주소는 앱을 다시 시작하지 않아도 바로 동작해요."
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-14",
     "en": "Plugins on the desktop app can now keep a live connection to a website you allowed for them.",

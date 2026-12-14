@@ -7,6 +7,7 @@ import {
   type PluginManifest,
 } from "@postapad/plugin-api";
 import { Broker, vaultRevision, type BrokerDeps, type VaultSource } from "./broker";
+import { NetGateError } from "../net/plugin-net-frame";
 import { memoryPluginDb } from "./idb";
 import { KeyedCalls } from "./keyed";
 import { UserOrigins } from "./user-origins";
@@ -88,7 +89,6 @@ function setup(
     openNote: (id, line) => {
       opened.push({ id, line });
     },
-    netActive: () => true,
     setTimer: (fn) => {
       timers.push(fn);
       return () => undefined;
@@ -454,11 +454,11 @@ describe("net.fetch", () => {
     });
   });
 
-  it("is unavailable until the app reloaded with the origin admitted", async () => {
+  it("answers with the failure the network gate names", async () => {
     const { session } = setup(
       { [A]: TASKS },
       ["net"],
-      { fetch: () => Promise.resolve(response("")), netActive: () => false },
+      { fetch: () => Promise.reject(new NetGateError("unavailable", "x")) },
       ["https://a.example"],
     );
     await expect(session.handle("net.fetch", { url: "https://a.example/x" })).rejects.toMatchObject(
@@ -508,7 +508,7 @@ describe("net.fetch", () => {
     const big = setup(
       { [A]: TASKS },
       ["net"],
-      { fetch: () => Promise.resolve(response("x".repeat(4 * 1024 * 1024))) },
+      { fetch: () => Promise.reject(new NetGateError("too-large", "x")) },
       ["https://a.example"],
     );
     await expect(

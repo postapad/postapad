@@ -353,7 +353,7 @@ export function PluginsSection() {
   };
 
   const doConfirm = async (c: Confirm): Promise<void> => {
-    if (c.kind === "uninstall") await rt.registry.uninstall(c.id);
+    if (c.kind === "uninstall") await rt.loader.uninstall(c.id);
     else {
       await rt.registry.userOrigins.removeAll(c.id);
       await rt.storage.clear(c.id);
@@ -510,14 +510,6 @@ export function PluginsSection() {
             netUser={panel.prepared.manifest.netUser}
             fresh={panel.prepared.installed ? panel.prepared.consent : { permissions: [], net: [] }}
           />
-          {panel.prepared.manifest.permissions.includes("net") && (
-            <p class="settings-note">
-              {t(
-                "plugins.perm.netReload",
-                "Network access takes effect after the app is reloaded.",
-              )}
-            </p>
-          )}
           {!panel.prepared.signedByPostapad && (
             <p class="settings-note" data-testid="plugin-unverified">
               {t(

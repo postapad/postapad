@@ -50,7 +50,8 @@ class Clock implements SessionClock {
   }
 }
 
-const pause = () => new Promise<void>((r) => setTimeout(r, 0));
+// setImmediate, not setTimeout(0): a timer is clamped to 1 ms (about 15 ms on some Windows hosts), which made a settle loop of thousands of yields time out under load.
+const pause = () => new Promise<void>((r) => setImmediate(r));
 
 /** Yields to promises and moves the clock a little until `done()` holds. */
 async function settle(

@@ -155,22 +155,14 @@ describe("connect lock and plugin network grants", () => {
       ...(plugins ? { plugins: { declareNet: () => Promise.resolve() } } : {}),
     });
 
-  it("admits the granted origins on the web", async () => {
+  it("never admits a plugin origin: plugin traffic goes through the net frame, not the page", async () => {
     granted();
     const { startConnectLock } = await import("../src/net/connect-lock");
     startConnectLock("web");
-    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example wss://a.example");
-  });
-
-  it("admits them on the desktop only when the shell has plugin support (its filter admits the same)", async () => {
-    granted();
-    const { startConnectLock } = await import("../src/net/connect-lock");
-    desktop(true);
-    startConnectLock("desktop");
-    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example wss://a.example");
+    expect(metas()[0]!.content).toBe("connect-src 'self'");
     resetConnectLockForTests();
     appended = [];
-    desktop(false);
+    desktop(true);
     startConnectLock("desktop");
     expect(metas()[0]!.content).toBe("connect-src 'self'");
   });

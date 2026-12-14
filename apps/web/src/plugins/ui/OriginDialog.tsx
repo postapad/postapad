@@ -51,12 +51,7 @@ export function OriginDialog() {
               })}
             </p>
           )}
-          <p>
-            {t(
-              "plugins.origin.note",
-              "It can then send and receive data there. It takes effect after the app restarts.",
-            )}
-          </p>
+          <p>{t("plugins.origin.note", "It can then send and receive data there.")}</p>
           <div class="dialog-actions">
             <button
               type="button"

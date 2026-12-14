@@ -100,6 +100,20 @@ describe("navigation", () => {
     expect(isFrameNavigationAllowed("https://www.youtube-nocookie.com/embed/x")).toBe(true);
     expect(isFrameNavigationAllowed("https://player.vimeo.com/video/1")).toBe(true);
     expect(isFrameNavigationAllowed("https://evil.example/")).toBe(false);
+    // The net frame: only when a main window's top app page starts it.
+    const NETF = "app://postapad/plugin-net.html";
+    const top = { url: "app://postapad/", top: true };
+    expect(isFrameNavigationAllowed(NETF, top, true)).toBe(true);
+    expect(isFrameNavigationAllowed(NETF, top, false)).toBe(false); // another window
+    expect(isFrameNavigationAllowed(NETF)).toBe(false);
+    expect(isFrameNavigationAllowed(NETF, null, true)).toBe(false);
+    expect(isFrameNavigationAllowed(NETF, { url: "about:srcdoc", top: false }, true)).toBe(false); // a plugin frame
+    expect(isFrameNavigationAllowed(NETF, { url: NETF, top: false }, true)).toBe(false);
+    expect(isFrameNavigationAllowed(NETF, { url: "https://evil.example/", top: true }, true)).toBe(
+      false,
+    );
+    expect(isFrameNavigationAllowed(`${NETF}?x=1`, top, true)).toBe(false);
+    expect(isFrameNavigationAllowed("app://postapad/index.html", top, true)).toBe(false);
     expect(isFrameNavigationAllowed("http://player.vimeo.com/video/1")).toBe(false);
   });
 });
@@ -237,6 +251,16 @@ describe("permissions and network", () => {
     const frame = (url: string) => shouldCancelRequest({ ...base, url, resourceType: "subFrame" });
     expect(frame("app://postapad/")).toBe(true);
     expect(frame("app://postapad/index.html")).toBe(true);
+    // ... but the net frame, and only from the app page, the frame itself or an unknown frame, never a plugin frame.
+    const NETF = "app://postapad/plugin-net.html";
+    const netFrame = (f: { url: string; top: boolean } | null) =>
+      shouldCancelRequest({ ...base, url: NETF, resourceType: "subFrame", frame: f });
+    expect(netFrame({ url: "app://postapad/", top: true })).toBe(false);
+    expect(netFrame({ url: NETF, top: false })).toBe(false);
+    expect(netFrame(null)).toBe(false);
+    expect(netFrame({ url: "about:srcdoc", top: false })).toBe(true);
+    expect(netFrame({ url: "https://www.youtube-nocookie.com/embed/x", top: false })).toBe(true);
+    expect(frame(`${NETF}?x=1`)).toBe(true);
     // A plugin's net origin is not admitted here: only main's plugin filter (plugins.ts) lets those through.
     expect(shouldCancelRequest({ ...base, url: "https://a.example/x" })).toBe(true);
     expect(shouldCancelRequest({ ...base, url: "http://127.0.0.1:8080/x" })).toBe(true);

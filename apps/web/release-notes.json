@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.129.0",
+    "date": "2026-12-14",
+    "en": "Plugins: a server address you allow for a plugin now works right away, with no restart, in every open window of the same profile. Removing it stops the plugin's connections at once. Plugin network traffic now goes through its own locked frame, so the app page itself can never reach those servers.",
+    "ko": "플러그인: 플러그인에 허용한 서버 주소가 앱을 다시 시작하지 않아도 바로 동작하고, 같은 프로필의 열린 창 어디서나 적용됩니다. 주소를 지우면 플러그인의 연결이 곧바로 끊깁니다. 플러그인의 네트워크 통신은 잠긴 전용 프레임을 거치므로 앱 화면 자체는 그 서버에 접근할 수 없습니다."
+  },
+  {
     "version": "0.128.2",
     "date": "2026-12-14",
     "en": "Plugins: appending a block that contains a --- line to a note with an unclosed header is now recognised on retry and written once; a plugin's declined origin prompts stay quiet across a plugin restart; an origin typed in capital letters now works; an origin granted while a plugin starts is no longer missed.",

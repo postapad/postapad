@@ -11,6 +11,7 @@ import {
 } from "@postapad/plugin-api";
 import { Broker, type BrokerDeps, type SocketLike, type VaultSource } from "./broker";
 import { memoryPluginDb } from "./idb";
+import { NetGateError } from "../net/plugin-net-frame";
 import { KeyedCalls } from "./keyed";
 import { UserOrigins } from "./user-origins";
 import { PluginStorage } from "./storage";
@@ -95,7 +96,6 @@ function setup(
     userOrigins: new UserOrigins(db.data),
     confirmOrigin: () => Promise.resolve(true),
     openNote: () => undefined,
-    netActive: () => true,
     openSocket: (url) => {
       const s = new FakeSocket(url);
       sockets.push(s);
@@ -403,7 +403,9 @@ describe("net.socket", () => {
       code: "invalid",
     });
     await expect(open(session, "ws://hub.example.com/")).rejects.toMatchObject({ code: "invalid" });
-    const inactive = setup({}, undefined, { netActive: () => false });
+    const inactive = setup({}, undefined, {
+      openSocket: () => Promise.reject(new NetGateError("unavailable", "x")),
+    });
     await expect(open(inactive.session)).rejects.toMatchObject({ code: "unavailable" });
     const none = setup({}, undefined, { openSocket: undefined });
     await expect(open(none.session)).rejects.toMatchObject({ code: "unavailable" });
@@ -782,6 +784,60 @@ describe("user-chosen origins", () => {
     await expect(
       session.handle("net.fetch", { url: "https://inbox.example.com/x" }),
     ).rejects.toMatchObject({ code: "permission" });
+  });
+
+  it("answers a grant only once the network is ready for it, and ends requests to a replaced origin", async () => {
+    asked.length = 0;
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const { session } = make(() => true, {
+      netReady: (o) => {
+        order.push(`ready ${o}`);
+        return new Promise<void>((r) => (release = r));
+      },
+      netRevoked: (o) => order.push(`revoked ${o}`),
+    });
+    let answered = false;
+    const first = request(session, "https://a.example.com").then(() => (answered = true));
+    await vi.waitFor(() => expect(order).toEqual(["ready https://a.example.com"]));
+    expect(answered).toBe(false);
+    release();
+    await first;
+    const second = request(session, "https://b.example.com").then(() => undefined);
+    await vi.waitFor(() => expect(order.at(-1)).toBe("ready https://b.example.com"));
+    release();
+    await second;
+    expect(order).toContain("revoked https://a.example.com");
+  });
+
+  it("grants an origin that is stored already (another tab) and waits for the network", async () => {
+    asked.length = 0;
+    const ready: string[] = [];
+    const { session, deps } = make(() => true, {
+      netReady: (o) => {
+        ready.push(o);
+        return Promise.resolve();
+      },
+    });
+    await deps.userOrigins.set("inbox-plugin", "host", "https://a.example.com");
+    expect(await request(session, "https://a.example.com")).toEqual({
+      origin: "https://a.example.com",
+    });
+    expect(asked).toEqual([]); // no dialog: the user chose it already
+    expect(ready).toEqual(["https://a.example.com"]);
+    // The plugin's own calls now reach it.
+    await expect(
+      session.handle("net.fetch", { url: "https://a.example.com/x" }),
+    ).rejects.toMatchObject({ code: "unavailable" }); // no fetch dependency in this setup, but not "permission"
+  });
+
+  it("turns a gate failure of the readiness wait into the plugin's failure", async () => {
+    const { session } = make(() => true, {
+      netReady: () => Promise.reject(new NetGateError("unavailable", "frame")),
+    });
+    await expect(request(session, "https://a.example.com")).rejects.toMatchObject({
+      code: "unavailable",
+    });
   });
 
   it("does not ask again after a decline until the user acts", async () => {

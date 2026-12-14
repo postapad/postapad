@@ -3,7 +3,7 @@
 // At startup, before any feature runs, a second policy `connect-src 'self' <admitted origins>` is added; a
 // document enforces every policy it has, so only origins named in both can be reached. With AI and git backup off
 // nothing but the own origin is admitted. A policy cannot be removed or widened: an endpoint added later needs a reload
-// (needsReloadFor tells the settings UI). Every opt-in feature adds its origins through one registry, so there
+// (needsReloadFor tells the settings UI). Plugins do not use this lock: they go through the net frame. Every opt-in feature adds its origins through one registry, so there
 // is never a second, competing lock.
 import { aiConnectOrigins, webSearchOrigins, type AiPlatform } from "@postapad/core";
 import { detectDesktop } from "../platform";
@@ -11,7 +11,6 @@ import { getSettings, subscribeSettings } from "../settings/store";
 import { gitOriginWanted } from "../git/origin-flag";
 import { GITHUB_API_ORIGIN } from "./github";
 import { enabledRelayOrigins } from "./relay/origins";
-import { pluginConnectOrigins } from "../plugins/net-origins";
 import { shellAllowsRelay } from "../platform/shell-features";
 import { remoteServerUrls } from "../storage/remote-vaults";
 import { serverConnectOrigins } from "./server/origins";
@@ -90,11 +89,8 @@ export function startConnectLock(platform?: AiPlatform): void {
   registerConnectOrigins("server", () =>
     shellAllowsRelay() ? serverConnectOrigins(remoteServerUrls()) : [],
   );
-  // Plugins with the `net` permission: the origins the user granted to enabled plugins (a startup memory, like git's).
-  // The page makes these requests on the desktop too, where the shell's request filter admits the same origins once
-  // the page declares them (plugins/desktop-net.ts); a shell without plugin support admits none, so none here either.
-  const pluginsHere = kind === "web" || detectDesktop(globalThis)?.plugins !== undefined;
-  registerConnectOrigins("plugins", () => (pluginsHere ? pluginConnectOrigins() : []));
+  // Plugins are not registered here: their requests are made by the net frame (net/plugin-net-frame.ts), whose own
+  // policy lists the granted origins, so the page itself never reaches a plugin origin.
   lockConnect();
   subscribeSettings(() => listeners.forEach((fn) => fn()));
 }

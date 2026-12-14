@@ -4,6 +4,7 @@ import {
   CHANNELS,
   MIN_SHELL,
   CAMERA_SHELL_API,
+  NET_FRAME_SHELL_API,
   PANE_WINDOWS_SHELL_API,
   RELAY_SHELL_API,
   REMOTE_ACCESS_SHELL_API,
@@ -15,8 +16,9 @@ import {
 type Key = keyof typeof CHANNELS;
 
 describe("desktop API contract", () => {
-  it("is at SHELL_API 10 (optional dialogs, ai and github groups, agy check/confirm, github getBlobs, pane windows, web search origin, relay connections, camera and remote access), and the web build needs at least MIN_SHELL 4", () => {
-    expect(SHELL_API).toBe(10);
+  it("is at SHELL_API 11 (plugin net frame, optional dialogs, ai and github groups, agy check/confirm, github getBlobs, pane windows, web search origin, relay connections, camera and remote access), and the web build needs at least MIN_SHELL 4", () => {
+    expect(SHELL_API).toBe(11);
+    expect(NET_FRAME_SHELL_API).toBe(11);
     expect(REMOTE_ACCESS_SHELL_API).toBe(10);
     expect(MIN_SHELL).toBe(4);
     expect(MIN_SHELL).toBeLessThanOrEqual(SHELL_API);
@@ -98,6 +100,8 @@ describe("desktop API contract", () => {
     expect(Object.fromEntries(plugins)).toEqual({
       "pp:plugins:declare-net": "invoke",
       "pp:plugins:download": "invoke",
+      "pp:plugins:request-net": "invoke",
+      "pp:plugins:narrow-net": "invoke",
     });
   });
 });

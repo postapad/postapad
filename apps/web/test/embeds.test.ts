@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CSP_DIRECTIVES, CSP_FRAMES_OFF, EMBED_FRAME_ORIGINS, cspHeader, cspMeta } from "../csp";
+import { CSP_DIRECTIVES, framesOffPolicy, EMBED_FRAME_ORIGINS, cspHeader, cspMeta } from "../csp";
 import { embedFor, parseStart } from "../src/embeds/providers";
 import { MAX_LINK_ITEMS, linkItems } from "../src/embeds/links";
 
@@ -71,7 +71,7 @@ describe("embed allowlist", () => {
     expect(cspMeta()).toContain(`frame-src 'self' ${EMBED_FRAME_ORIGINS.join(" ")}`);
     expect(cspHeader()).toContain("frame-src 'self'");
     // The startup lock blocks every frame; connect-src is own-origin plus the opt-in AI endpoints (see the CSP test).
-    expect(CSP_FRAMES_OFF).toBe("frame-src 'none'");
+    expect(framesOffPolicy()).toBe("frame-src 'none'");
     expect(CSP_DIRECTIVES["connect-src"]?.[0]).toBe("'self'");
   });
 });

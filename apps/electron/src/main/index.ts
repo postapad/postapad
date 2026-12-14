@@ -53,10 +53,12 @@ import {
   downloadPackage,
   downloadQuestion,
   frameKeyOf,
+  frameParentKeyOf,
+  netQuestion,
   startUrl,
   type PluginNet,
 } from "./plugins";
-import { cspHeader } from "../../../web/csp";
+import { shellCspDigestInput } from "../../../web/csp";
 import { createReloadCoordinator, type ReloadCoordinator } from "./web-layer/coordinator";
 import { DEFAULT_WEB_FEED } from "./web-layer/download";
 import { trustedKeys } from "./web-layer/keys";
@@ -316,7 +318,12 @@ function start(): void {
   /** Popup window id -> the window that opened it (AI: a popup reaches at most its opener's declared origins). */
   const openers = new Map<number, number>();
   app.on("web-contents-created", (_e, contents) => {
-    installGuards(contents, log, () => windowOptions(null));
+    installGuards(
+      contents,
+      log,
+      () => windowOptions(null),
+      () => contents.id === mainWindow?.webContents.id,
+    );
     // Emitted while the popup is created, before its page can send anything.
     contents.on("did-create-window", (child) => {
       const childId = child.webContents.id;
@@ -433,7 +440,7 @@ function start(): void {
       embedded,
       shell: {
         shellApi: SHELL_API,
-        cspSha256: createHash("sha256").update(cspHeader()).digest("hex"),
+        cspSha256: createHash("sha256").update(shellCspDigestInput()).digest("hex"),
         keys: trustedKeys({
           packaged: app.isPackaged,
           env: process.env,
@@ -657,6 +664,26 @@ function start(): void {
         net: pluginNet,
         // Main's own fetch (no session, so no cookies or saved sign-ins). An unpackaged app also takes a loopback
         // http server, for the desktop tests.
+        // A grant after the page loaded: always the OS dialog, which the page cannot answer or fake.
+        askNet: async (windowId, req) => {
+          if (testConfirm === "ok" || testConfirm === "cancel") {
+            appendFileSync(
+              join(userData, "test-confirm.jsonl"),
+              JSON.stringify({ type: "plugin-net", origin: req.origin, kind: req.kind }) + "\n",
+            );
+            return testConfirm === "ok";
+          }
+          const q = netQuestion(req);
+          const response = await nativeBox(windowId, {
+            type: "question",
+            message: q.message,
+            detail: q.detail,
+            buttons: ["Allow", "Cancel"],
+            defaultId: 1,
+            cancelId: 1,
+          });
+          return response === 0;
+        },
         download: (windowId, url) =>
           downloadPackage(url, {
             fetch: (u, init) => fetch(u, init),
@@ -892,6 +919,7 @@ function installGuards(
   contents: WebContents,
   log: ReturnType<typeof createLogger>,
   optionsFor: () => BrowserWindowConstructorOptions,
+  isMainWindow: () => boolean,
 ): void {
   const blockTopNavigation = (event: { preventDefault(): void }, url: string): void => {
     if (isNavigationAllowed(url)) return;
@@ -902,7 +930,7 @@ function installGuards(
   contents.on("will-redirect", blockTopNavigation);
   contents.on("will-frame-navigate", (event) => {
     if (event.isMainFrame) return; // covered above
-    if (!isFrameNavigationAllowed(event.url)) {
+    if (!isFrameNavigationAllowed(event.url, requestFrameOf(event.initiator), isMainWindow())) {
       event.preventDefault();
       log.error("navigation-blocked", { scheme: schemeOf(event.url), frame: true });
     }
@@ -998,6 +1026,8 @@ function installSession(
         resourceType: details.resourceType,
         webContentsId: details.webContentsId,
         frame: frameKeyOf(details.frame),
+        parent: frameParentKeyOf(details.frame),
+        frameUrl: requestFrameOf(details.frame)?.url ?? null,
       })
     ) {
       callback({ cancel: false });

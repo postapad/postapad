@@ -2,7 +2,7 @@
 // (keeps data; a plugin whose permissions grew stays off until the user approves them), enable, disable, uninstall
 // (code gone, data kept) and the integrity-checked read of a bundle for the loader. Records and code live in the plugin
 // database (`idb.ts`); grants in `permissions.ts`.
-import { UserOrigins } from "./user-origins";
+import { UserOrigins, type OriginChannel } from "./user-origins";
 import {
   checkApiCompatibility,
   checkInstallIdentity,
@@ -85,8 +85,9 @@ export class PluginRegistry {
     private readonly db: PluginDb,
     readonly grants: PluginGrants = new PluginGrants(db),
     private readonly now: () => number = Date.now,
+    originsChannel: OriginChannel | null = null,
   ) {
-    this.userOrigins = new UserOrigins(db.data);
+    this.userOrigins = new UserOrigins(db.data, originsChannel);
   }
 
   subscribe(fn: () => void): () => void {

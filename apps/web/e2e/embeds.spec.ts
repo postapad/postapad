@@ -79,7 +79,11 @@ test("defaults: no cards, no frames, frames blocked by CSP, no external request"
   const all: string[] = [];
   context.on("request", (r) => all.push(r.url()));
   await openNoteWithLinks(page);
-  await expect(framesOffMeta(page)).toHaveAttribute("content", "frame-src 'none'");
+  // With embeds off the only frame the page may open is the app's own locked plugin network frame.
+  await expect(framesOffMeta(page)).toHaveAttribute(
+    "content",
+    `frame-src ${new URL(page.url()).origin}/plugin-net.html`,
+  );
   // Give the strip time to appear if it wrongly would (it reads the saved note).
   await page.waitForTimeout(500);
   await expect(page.getByTestId("link-strip")).toHaveCount(0);

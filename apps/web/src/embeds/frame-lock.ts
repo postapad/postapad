@@ -4,13 +4,19 @@
 // can load, whatever the app code does. A policy cannot be removed again: turning embeds on in a session that
 // started with them off needs a reload (the UI says so). Turning them off adds the lock at once.
 import { safeModeTrigger, type SafeModeInput } from "@postapad/plugin-api";
-import { CSP_FRAMES_OFF, CSP_FRAMES_PLUGINS, CSP_PLUGINS_OFF } from "../../csp";
+import { CSP_PLUGINS_OFF, NET_FRAME_FILE, framesOffPolicy, framesPluginsPolicy } from "../../csp";
 import { getSettings, subscribeSettings } from "../settings/store";
 
 let locked = false;
 let pluginFramesLocked = false;
 let pluginsOff = false;
+// Whether this document may run plugins, so their net frame (csp.ts NET_FRAME_FILE) stays loadable under the locks.
+let netFrameAllowed = false;
 const listeners = new Set<() => void>();
+
+function netFrameUrl(): string | null {
+  return netFrameAllowed ? `${location.origin}${import.meta.env.BASE_URL}${NET_FRAME_FILE}` : null;
+}
 
 function addPolicy(content: string, name: string): void {
   const meta = document.createElement("meta");
@@ -23,7 +29,7 @@ function addPolicy(content: string, name: string): void {
 /** Adds the frames-off policy to this document (once; it stays until the page unloads). */
 export function lockFrames(): void {
   if (locked || typeof document === "undefined") return;
-  addPolicy(CSP_FRAMES_OFF, "frames-off");
+  addPolicy(framesOffPolicy(netFrameUrl()), "frames-off");
   locked = true;
   listeners.forEach((fn) => fn());
 }
@@ -37,7 +43,7 @@ export function lockFrames(): void {
 export function lockFramesForPlugins(): void {
   if (pluginFramesLocked || typeof document === "undefined") return;
   pluginFramesLocked = true;
-  if (!locked) addPolicy(CSP_FRAMES_PLUGINS, "frames-plugins");
+  if (!locked) addPolicy(framesPluginsPolicy(netFrameUrl()), "frames-plugins");
 }
 
 /** Takes the plugin sources out of the policy for good (safe mode): no plugin frame can boot in this document. */
@@ -68,8 +74,12 @@ export function subscribeFrameLock(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** Call first thing at startup, before anything can create a frame. */
-export function startFrameLock(): void {
+/**
+ * Call at startup, before anything can create a frame, and after startPluginLock: `pluginsMayRun` is false in safe
+ * mode, the demo and windows that run no plugins, which get no net frame path in frame-src.
+ */
+export function startFrameLock(pluginsMayRun = false): void {
+  netFrameAllowed = pluginsMayRun;
   if (!getSettings().embeds) lockFrames();
   subscribeSettings((s) => {
     if (!s.embeds) lockFrames();

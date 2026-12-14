@@ -119,6 +119,8 @@ export async function activate(port) {
 
   commands.navigate = () => { location.href = new URL("/index.html", document.baseURI).href; };
   commands.reload = () => { location.reload(); };
+  // The net page is the one frame source the page admits (for its own net frame); a plugin that goes there is stopped.
+  commands.navigateNet = () => { location.href = new URL("/plugin-net.html", document.baseURI).href; };
 
   await report("safe", {
     preHello,
@@ -601,12 +603,17 @@ test("a child of a plugin frame has its own opaque origin: the plugin cannot rea
   expect(await page.evaluate((n) => window.__postapadPluginTest!.errors(n), i)).toEqual([]);
 });
 
-for (const how of ["navigate", "reload"] as const) {
+for (const how of ["navigate", "navigateNet", "reload"] as const) {
   test(`a plugin that replaces its frame's document (${how}) is stopped and never gets a port again`, async ({
     page,
     allowProblems,
   }) => {
     allowProblems(); // navigate: the parent's frame-src refuses /index.html (a violation, by design)
+    const outside: string[] = [];
+    page.on("request", (r) => {
+      if (!/^(https?:\/\/(localhost|127\.0\.0\.1)[:/]|data:|blob:|about:)/.test(r.url()))
+        outside.push(r.url());
+    });
     await openApp(page);
     const i = await startReady(page);
     void page.evaluate(([n, h]) => window.__postapadPluginTest!.run(n!, h!), [i, how] as const);
@@ -615,6 +622,7 @@ for (const how of ["navigate", "reload"] as const) {
       .toBe("navigated");
     expect(await page.evaluate((n) => window.__postapadPluginTest!.attached(n), i)).toBe(false);
     expect(page.frames().some((f) => f.url().endsWith("/index.html"))).toBe(false);
+    expect(outside).toEqual([]); // nothing left the app's origin
   });
 }
 
