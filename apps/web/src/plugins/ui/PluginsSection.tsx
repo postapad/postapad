@@ -21,7 +21,12 @@ export function permissionText(p: Permission): string {
     case "items.write":
       return t("plugins.perm.items.write", "Change tasks and labels in your notes");
     case "notes.create":
-      return t("plugins.perm.notes.create", "Create new notes (always in a new group)");
+      return t(
+        "plugins.perm.notes.create",
+        "Create new notes (in a new group, or in a group it names)",
+      );
+    case "notes.append":
+      return t("plugins.perm.notes.append", "Add text at the end of your existing notes");
     case "storage":
       return t("plugins.perm.storage", "Keep its own data on this device");
     case "editor.activity":
@@ -109,10 +114,13 @@ function SignatureText({ postapad, signed }: { postapad: boolean; signed: boolea
 function PermissionList({
   permissions,
   net,
+  netUser,
   fresh,
 }: {
   permissions: readonly Permission[];
   net: readonly string[];
+  /** Slots for servers the user chooses (API 1.1). */
+  netUser: readonly { id: string; label: string }[];
   fresh: { permissions: readonly Permission[]; net: readonly string[] };
 }) {
   const shown = permissions.filter((p) => p !== "storage" || permissions.length === 1);
@@ -138,6 +146,13 @@ function PermissionList({
                   {fresh.net.includes(o) && (
                     <strong class="plugin-new"> {t("plugins.perm.new", "new")}</strong>
                   )}
+                </li>
+              ))}
+              {netUser.map((slot) => (
+                <li key={slot.id} data-testid={`plugin-net-user-${slot.id}`}>
+                  {t("plugins.perm.netUser", "Connects to a server you choose: {label}", {
+                    label: slot.label,
+                  })}
                 </li>
               ))}
             </ul>
@@ -334,7 +349,10 @@ export function PluginsSection() {
 
   const doConfirm = async (c: Confirm): Promise<void> => {
     if (c.kind === "uninstall") await rt.registry.uninstall(c.id);
-    else await rt.storage.clear(c.id);
+    else {
+      await rt.registry.userOrigins.removeAll(c.id);
+      await rt.storage.clear(c.id);
+    }
     setConfirm(null);
     await refresh();
   };
@@ -484,6 +502,7 @@ export function PluginsSection() {
           <PermissionList
             permissions={panel.prepared.manifest.permissions}
             net={panel.prepared.manifest.net}
+            netUser={panel.prepared.manifest.netUser}
             fresh={panel.prepared.installed ? panel.prepared.consent : { permissions: [], net: [] }}
           />
           {panel.prepared.manifest.permissions.includes("net") && (
@@ -585,6 +604,7 @@ export function PluginsSection() {
           <PermissionList
             permissions={panel.plugin.manifest.permissions}
             net={panel.plugin.manifest.net}
+            netUser={panel.plugin.manifest.netUser}
             fresh={panel.consent}
           />
           <div class="dialog-actions">
@@ -695,6 +715,46 @@ export function PluginsSection() {
   );
 }
 
+/** The servers the user chose for the plugin's slots, each with a Remove button (it takes effect at once). */
+function UserOriginList({ plugin, rt }: { plugin: StoredPlugin; rt: PluginRuntime }) {
+  const [origins, setOrigins] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const life = { live: true };
+    const load = (): void => {
+      void rt.registry.userOrigins.list(plugin.id).then((o) => {
+        if (life.live) setOrigins(o);
+      });
+    };
+    load();
+    const off = rt.registry.userOrigins.subscribe((c) => {
+      if (c.pluginId === plugin.id) load();
+    });
+    return () => {
+      life.live = false;
+      off();
+    };
+  }, [plugin.id, rt]);
+  const chosen = plugin.manifest.netUser.filter((slot) => origins[slot.id] !== undefined);
+  if (chosen.length === 0) return null;
+  return (
+    <ul class="plugin-perms" data-testid="plugin-user-origins">
+      {chosen.map((slot) => (
+        <li key={slot.id} data-testid={`plugin-user-origin-${slot.id}`}>
+          {slot.label}: <code>{origins[slot.id]}</code>{" "}
+          <button
+            type="button"
+            class="btn btn--sm"
+            data-testid={`plugin-user-origin-remove-${slot.id}`}
+            onClick={() => void rt.registry.userOrigins.remove(plugin.id, slot.id)}
+          >
+            {t("plugins.origin.remove", "Remove")}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** What the installed plugin may do now, and a way to approve what is still missing. */
 function PluginPermissions({
   plugin,
@@ -727,8 +787,10 @@ function PluginPermissions({
       <PermissionList
         permissions={plugin.manifest.permissions}
         net={plugin.manifest.net}
+        netUser={plugin.manifest.netUser}
         fresh={fresh}
       />
+      {plugin.manifest.netUser.length > 0 && <UserOriginList plugin={plugin} rt={rt} />}
       {needs && (
         <button
           type="button"

@@ -2532,7 +2532,7 @@
   "plugins.perm.netReload": "네트워크 접근은 앱을 다시 불러온 뒤 적용됩니다.",
   "plugins.perm.new": "새로 요청",
   "plugins.perm.none": "특별한 권한 없음",
-  "plugins.perm.notes.create": "새 노트 만들기(항상 새 그룹에)",
+  "plugins.perm.notes.create": "새 노트 만들기(새 그룹, 또는 플러그인이 지정한 그룹에)",
   "plugins.perm.notes.read": "모든 노트의 제목, 할 일, 라벨 읽기",
   "plugins.perm.notes.read.text": "노트의 전체 내용 읽기",
   "plugins.perm.sensitive": "(민감함)",
@@ -2824,5 +2824,16 @@
   "split.repoint.confirm": "링크 바꾸기",
   "split.repoint.done": "링크 {n}개를 새 노트로 바꿨습니다.",
   "split.repoint.note": "이 노트들은 이제 새 노트에 있는 제목으로 링크하고 있습니다. 체크한 노트의 링크를 새 노트로 바꿉니다. 링크 글자는 그대로 둡니다.",
-  "split.repoint.title": "링크를 새 노트로 바꾸기"
+  "split.repoint.title": "링크를 새 노트로 바꾸기",
+  "plugins.group.title": "새 그룹을 만들까요?",
+  "plugins.group.body": "플러그인 {plugin}이(가) 그룹 {group}을(를) 만들고 노트를 넣으려고 해요.",
+  "plugins.group.accept": "그룹 만들기",
+  "plugins.perm.notes.append": "기존 노트 끝에 글 덧붙이기",
+  "plugins.origin.title": "이 서버에 연결할까요?",
+  "plugins.origin.body": "플러그인 {plugin}이(가) {label}에 연결하려고 해요:",
+  "plugins.origin.replaces": "{origin} 대신 이 주소를 써요.",
+  "plugins.origin.note": "연결하면 그 서버와 데이터를 주고받을 수 있어요. 앱을 다시 시작하면 적용돼요.",
+  "plugins.origin.accept": "허용",
+  "plugins.origin.remove": "제거",
+  "plugins.perm.netUser": "내가 고르는 서버에 연결: {label}"
 }

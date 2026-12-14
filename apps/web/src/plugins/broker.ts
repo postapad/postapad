@@ -21,10 +21,19 @@ import {
   type SnapshotNoteInput,
 } from "@postapad/core";
 import {
+  appendToText,
+  normalizeUserOrigin,
+  appendWritten,
   estimateSize,
   MAX_MESSAGE_BYTES,
   originOf,
   RpcFailure,
+  socketOrigin,
+  SOCKET_MAX_MESSAGE,
+  SOCKET_MAX_OPEN,
+  SOCKET_MAX_QUEUE,
+  utf8Length,
+  type AppendResult,
   type ApplyResult,
   type HostEvents,
   type ItemOp,
@@ -32,12 +41,14 @@ import {
   type NetRequest,
   type NetResponse,
   type NewNote,
+  type NewNoteBody,
   type Permission,
   type PluginManifest,
   type PluginToHost,
   type SnapshotPage,
 } from "@postapad/plugin-api";
 import { writeBack, type WriteDeps, type WriteResult } from "../views/writeback";
+import type { KeyedCalls, KeyedOps } from "./keyed";
 import type { PluginStorage } from "./storage";
 
 // ---------------------------------------------------------------------------------------------
@@ -140,6 +151,28 @@ export interface EditorActivity {
   subscribe(fn: (state: { typing: boolean; noteId: string | null }) => void): () => void;
 }
 
+/** What the broker needs of a WebSocket (the browser's, or a test's). */
+export interface SocketLike {
+  readonly protocol: string;
+  binaryType: string;
+  onopen: (() => void) | null;
+  onmessage: ((e: { data: unknown }) => void) | null;
+  onclose: ((e: { code: number; reason: string; wasClean: boolean }) => void) | null;
+  onerror: (() => void) | null;
+  send(data: string | Uint8Array): void;
+  close(code?: number, reason?: string): void;
+}
+
+/** `notes.create` with a target group, as the app carries it out. */
+export interface TargetedCreate {
+  /** Group path, or null for the vault root. */
+  group: string | null;
+  createGroup: boolean;
+  notes: readonly NewNoteBody[];
+  /** One new note id per note (chosen before the write, so an interrupted call can be checked and repeated). */
+  ids: readonly string[];
+}
+
 export interface BrokerDeps {
   vault: VaultSource;
   /** Flush, read with rev, save with the expected rev (`writeBack`'s dependencies). */
@@ -152,6 +185,44 @@ export interface BrokerDeps {
     plugin: PluginManifest,
     notes: readonly NewNote[],
   ): Promise<{ group: string; ids: string[] }>;
+  /**
+   * Creates notes in a target group: an existing one, or the vault root. A new group only after the app's own dialog
+   * (`RpcFailure` `declined` when refused, `not-found` when `createGroup` is off, `invalid` for a bad path).
+   */
+  createNotesIn(
+    plugin: PluginManifest,
+    request: TargetedCreate,
+  ): Promise<{ group: string | null; ids: string[] }>;
+  /** A new note id. */
+  newId(): string;
+  /** The origins users chose for plugins (kept per device). */
+  userOrigins: {
+    get(pluginId: string, slot: string): Promise<string | null>;
+    set(pluginId: string, slot: string, origin: string): Promise<void>;
+  };
+  /** The app's own dialog for `net.requestOrigin`; true when the user allows the origin. */
+  confirmOrigin(request: {
+    plugin: PluginManifest;
+    slot: { id: string; label: string };
+    origin: string;
+    replaces: string | null;
+  }): Promise<boolean>;
+  /** Idempotency keys of note writes. */
+  keyed: KeyedCalls;
+  /**
+   * Appends to a note that is open in the editor, as one undo step of the editor. Resolves null when the note is not
+   * open there (the broker then saves it through the guarded save path).
+   */
+  appendInEditor?(
+    noteId: string,
+    add: (old: string) => string,
+    /** Called with the text before and after, before anything is changed (the keyed call records what it will write). */
+    beforeApply: (old: string, next: string) => Promise<void>,
+  ): Promise<{ status: "ok" | "read-only" | "failed"; rev?: string } | null>;
+  /** Opens a WebSocket (`net.socket`). Without it `net.socket.open` answers `unavailable`. */
+  openSocket?(url: string, protocols: readonly string[]): SocketLike | Promise<SocketLike>;
+  /** Waits one task so that other work can run (the socket queue's pacing); tests pass their own. */
+  yieldTask?(): Promise<void>;
   /** Opens a note in the app, at a 0-based line of its body when given. */
   openNote(id: string, line: number | null): void | Promise<void>;
   editor?: EditorActivity;
@@ -200,13 +271,26 @@ export interface BrokerSession {
 
 export class Broker {
   readonly snapshots: SnapshotService;
+  /** Open sockets per plugin id, over all of its frames. */
+  readonly openSockets = new Map<string, number>();
 
   constructor(private readonly deps: BrokerDeps) {
     this.snapshots = new SnapshotService(deps.vault);
   }
 
+  private readonly sessions = new Set<Session>();
+
   session(plugin: PluginIdentity): BrokerSession {
-    return new Session(this.deps, this.snapshots, plugin);
+    const s = new Session(this.deps, this.snapshots, plugin, this.openSockets, (x) =>
+      this.sessions.delete(x),
+    );
+    this.sessions.add(s);
+    return s;
+  }
+
+  /** The plugin may no longer reach `origin`: its open sockets to it close now. */
+  revokeOrigin(pluginId: string, origin: string): void {
+    for (const s of [...this.sessions]) s.closeSocketsTo(pluginId, origin);
   }
 }
 
@@ -227,7 +311,12 @@ class Session implements BrokerSession {
     private readonly deps: BrokerDeps,
     private readonly snapshots: SnapshotService,
     private readonly plugin: PluginIdentity,
+    private readonly openSockets: Map<string, number>,
+    private readonly onDispose: (s: Session) => void,
   ) {}
+
+  private readonly sockets = new Map<number, BrokeredSocket>();
+  private socketSeq = 0;
 
   attach(emit: Emit): void {
     this.emit = emit;
@@ -235,6 +324,7 @@ class Session implements BrokerSession {
 
   dispose(): void {
     this.disposed = true;
+    this.onDispose(this);
     this.offVault?.();
     this.offVault = null;
     this.cancelTimer?.();
@@ -243,6 +333,7 @@ class Session implements BrokerSession {
     this.offEditor = null;
     this.pinned = null;
     this.sent = null;
+    for (const sock of [...this.sockets.values()]) this.endSocket(sock, 1001, "going away");
   }
 
   async handle(
@@ -262,26 +353,28 @@ class Session implements BrokerSession {
         return {};
       case "notes.getText":
         return this.getText(String(p.id));
-      case "notes.create": {
-        const notes = p.notes as NewNote[];
-        try {
-          return await this.deps.createNotes(this.plugin.manifest, notes);
-        } catch (e) {
-          throw failure(e);
-        }
-      }
+      case "notes.create":
+        return this.createNotes(p as PluginToHost["notes.create"]["params"]);
+      case "notes.append":
+        return this.append(p as PluginToHost["notes.append"]["params"]);
       case "items.apply":
         return this.apply(p as PluginToHost["items.apply"]["params"]);
       case "storage.get":
-        return { value: await this.deps.storage.get(id, String(p.key)) };
+        return { value: await this.deps.storage.getIn(scopeOf(p), id, String(p.key)) };
       case "storage.set":
-        await this.deps.storage.set(id, String(p.key), p.value as JsonValue);
+        await this.deps.storage.setIn(scopeOf(p), id, String(p.key), p.value as JsonValue);
         return {};
       case "storage.delete":
-        await this.deps.storage.delete(id, String(p.key));
+        await this.deps.storage.deleteIn(scopeOf(p), id, String(p.key));
         return {};
       case "storage.list":
-        return { keys: await this.deps.storage.list(id, (p.prefix as string | undefined) ?? "") };
+        return {
+          keys: await this.deps.storage.listIn(
+            scopeOf(p),
+            id,
+            (p.prefix as string | undefined) ?? "",
+          ),
+        };
       case "editor.subscribe":
         return this.editorSubscribe();
       case "editor.unsubscribe":
@@ -311,6 +404,16 @@ class Session implements BrokerSession {
       }
       case "net.fetch":
         return this.netFetch(p as unknown as NetRequest);
+      case "net.requestOrigin":
+        return this.requestOrigin(p as PluginToHost["net.requestOrigin"]["params"]);
+      case "net.userOrigin":
+        return { origin: await this.deps.userOrigins.get(id, String(p.slot)) };
+      case "net.socket.open":
+        return this.socketOpen(p as PluginToHost["net.socket.open"]["params"]);
+      case "net.socket.send":
+        return this.socketSend(p as PluginToHost["net.socket.send"]["params"]);
+      case "net.socket.close":
+        return this.socketClose(p as PluginToHost["net.socket.close"]["params"]);
       case "ui.openNote":
         return this.openNote(p.id as string, typeof p.fp === "string" ? p.fp : null);
     }
@@ -485,6 +588,289 @@ class Session implements BrokerSession {
     return final;
   }
 
+  private async createNotes(
+    p: PluginToHost["notes.create"]["params"],
+  ): Promise<{ group: string | null; ids: string[]; repeated?: boolean }> {
+    const plugin = this.plugin.manifest;
+    if ((p as { group?: string | null }).group === undefined) {
+      // The old form (a new group per call) cannot be repeated safely after a crash; the params check refuses a `key`.
+      return this.deps.createNotes(plugin, p.notes as NewNote[]);
+    }
+    const req = p as Extract<PluginToHost["notes.create"]["params"], { group: string | null }>;
+    const notes = req.notes;
+    return this.run(req.key, {
+      begin: () => ({ ids: notes.map(() => this.deps.newId()) }),
+      write: (pending) =>
+        this.deps.createNotesIn(plugin, {
+          group: req.group,
+          createGroup: req.createGroup === true,
+          notes,
+          ids: pending.ids as string[],
+        }),
+      recover: async (pending) => {
+        await this.deps.vault.ready?.();
+        const have = new Set(this.deps.vault.list().map((n) => n.id));
+        const ids = pending.ids as string[];
+        return ids.every((i) => have.has(i)) ? { group: req.group, ids } : null;
+      },
+    });
+  }
+
+  private async append(p: PluginToHost["notes.append"]["params"]): Promise<AppendResult> {
+    const id = p.noteId.toUpperCase();
+    if (!this.deps.vault.list().some((n) => n.id === id)) throw new RpcFailure("not-found", id);
+    const add = (old: string): string => appendToText(old, p.text);
+    const read = async (): Promise<{ text: string; rev: string }> => {
+      await this.deps.write.flush?.(id);
+      return this.deps.write.getText(id);
+    };
+    return this.run<AppendResult>(
+      p.key,
+      {
+        begin: async () => {
+          try {
+            const old = (await read()).text;
+            return { before: old.length, tail: add(old).slice(old.length) };
+          } catch (e) {
+            throw failure(e);
+          }
+        },
+        write: async (pending, commit) => {
+          try {
+            // What is about to be written is recorded first: the note may have changed since `begin`.
+            const plan = (old: string, next: string): Promise<void> =>
+              commit({ before: old.length, tail: next.slice(old.length) });
+            const viaEditor = await this.deps.appendInEditor?.(id, add, plan);
+            if (viaEditor) return viaEditor;
+            let rev = "";
+            let seen = "";
+            const result = await writeBack(
+              {
+                flush: (nid) => this.deps.write.flush?.(nid) ?? Promise.resolve(),
+                getText: async (nid) => {
+                  const r = await this.deps.write.getText(nid);
+                  seen = r.text;
+                  return r;
+                },
+                saveText: async (nid, text, expected) => {
+                  await plan(seen, text);
+                  rev = await this.deps.write.saveText(nid, text, expected);
+                  return rev;
+                },
+              },
+              id,
+              add,
+            );
+            if (result === "ok") return { status: "ok", rev };
+            if (result === "stale") throw new RpcFailure("not-found", id);
+            if (result === "read-only") return { status: "read-only" };
+            return {
+              status: "failed",
+              reason: result === "conflict" ? "the note kept changing" : "save failed",
+            };
+          } catch (e) {
+            throw failure(e);
+          }
+        },
+        recover: async (pending) => {
+          try {
+            const now = await read();
+            return appendWritten(now.text, pending.before as number, pending.tail as string)
+              ? { status: "ok", rev: now.rev }
+              : null;
+          } catch {
+            return null;
+          }
+        },
+      },
+      (r) => r.status === "ok",
+    );
+  }
+
+  private run<T extends object>(
+    key: string | undefined,
+    ops: KeyedOps<T>,
+    remember?: (result: T) => boolean,
+  ): Promise<T & { repeated?: true }> {
+    return this.deps.keyed.run(this.plugin.manifest.id, key, ops, remember);
+  }
+
+  // ---- user-chosen origins
+
+  private async requestOrigin(
+    p: PluginToHost["net.requestOrigin"]["params"],
+  ): Promise<{ origin: string }> {
+    const manifest = this.plugin.manifest;
+    const slot = manifest.netUser.find((x) => x.id === p.slot);
+    if (!slot) throw new RpcFailure("invalid", "no such slot");
+    const origin = normalizeUserOrigin(p.origin);
+    if (!origin) throw new RpcFailure("invalid", "origin is not acceptable");
+    const current = await this.deps.userOrigins.get(manifest.id, slot.id);
+    if (current === origin) return { origin };
+    // Only the app's own dialog can allow it: the plugin never answers for the user.
+    const ok = await this.deps.confirmOrigin({ plugin: manifest, slot, origin, replaces: current });
+    if (!ok) throw new RpcFailure("declined", "the user declined the origin");
+    await this.deps.userOrigins.set(manifest.id, slot.id, origin);
+    // Live: the origin is granted to this plugin's calls at once (the connect lock admits it at the next start).
+    const net = this.plugin.net as Set<string>;
+    if (current !== null) {
+      net.delete(current);
+      this.closeSocketsTo(manifest.id, current);
+    }
+    net.add(origin);
+    return { origin };
+  }
+
+  /** Closes this frame's sockets to `origin` (the plugin lost the right to reach it). */
+  closeSocketsTo(pluginId: string, origin: string): void {
+    if (pluginId !== this.plugin.manifest.id) return;
+    for (const s of [...this.sockets.values()]) {
+      if (s.origin === origin) this.endSocket(s, 1001, "origin removed");
+    }
+  }
+
+  // ---- sockets
+
+  private async socketOpen(
+    p: PluginToHost["net.socket.open"]["params"],
+  ): Promise<{ socket: number }> {
+    const origin = socketOrigin(p.url);
+    if (!origin || !this.plugin.net.has(origin))
+      throw new RpcFailure("invalid", "origin not granted");
+    if (!this.deps.netActive(origin)) throw new RpcFailure("unavailable", "active after reload");
+    if (!this.deps.openSocket) throw new RpcFailure("unavailable", "no network");
+    const pluginId = this.plugin.manifest.id;
+    if ((this.openSockets.get(pluginId) ?? 0) >= SOCKET_MAX_OPEN) {
+      throw new RpcFailure("rate-limited", "too many open sockets");
+    }
+    // The slot is taken before the open may wait (for the desktop shell's declaration), so a burst cannot pass the cap.
+    this.openSockets.set(pluginId, (this.openSockets.get(pluginId) ?? 0) + 1);
+    const release = (): void => {
+      const left = (this.openSockets.get(pluginId) ?? 1) - 1;
+      if (left > 0) this.openSockets.set(pluginId, left);
+      else this.openSockets.delete(pluginId);
+    };
+    let ws: SocketLike;
+    try {
+      ws = await this.deps.openSocket(p.url, p.protocols ?? []);
+    } catch {
+      release();
+      throw new RpcFailure("failed", "the socket could not be opened");
+    }
+    if (this.disposed) {
+      closeReal(ws, "going away");
+      release();
+      throw new RpcFailure("closed", "the frame went away");
+    }
+    ws.binaryType = "arraybuffer";
+    const sock: BrokeredSocket = {
+      id: ++this.socketSeq,
+      ws,
+      queue: [],
+      pumping: false,
+      closed: false,
+      origin,
+      release,
+    };
+    this.sockets.set(sock.id, sock);
+    ws.onopen = () => {
+      this.emit?.("net.socket.opened", { socket: sock.id, protocol: ws.protocol });
+    };
+    ws.onmessage = (e) => {
+      this.socketIncoming(sock, e.data);
+    };
+    ws.onerror = () => undefined; // the close event that follows carries the outcome
+    ws.onclose = (e) => {
+      this.finishSocket(sock, e.code, e.reason, e.wasClean);
+    };
+    return { socket: sock.id };
+  }
+
+  private liveSocket(id: number): BrokeredSocket {
+    const s = this.sockets.get(id);
+    if (!s || s.closed) throw new RpcFailure("not-found", "no such socket");
+    return s;
+  }
+
+  private socketSend(p: PluginToHost["net.socket.send"]["params"]): Record<string, never> {
+    const s = this.liveSocket(p.socket);
+    try {
+      s.ws.send(p.data);
+    } catch {
+      throw new RpcFailure("failed", "the socket is not open");
+    }
+    return {};
+  }
+
+  private socketClose(p: PluginToHost["net.socket.close"]["params"]): Record<string, never> {
+    const s = this.liveSocket(p.socket);
+    try {
+      s.ws.close(p.code ?? 1000, p.reason ?? "");
+    } catch {
+      throw new RpcFailure("invalid", "the close code or reason is not accepted");
+    }
+    return {};
+  }
+
+  /**
+   * An incoming message goes into the socket's queue; one task at a time drains it to the frame, so a server that
+   * floods cannot fill the frame's port: past 256 queued messages the socket is closed with 1008, and a message over
+   * 1 MiB closes it with 1009. The order is the queue's, never a timer's.
+   */
+  private socketIncoming(s: BrokeredSocket, raw: unknown): void {
+    if (s.closed) return;
+    let data: string | Uint8Array;
+    if (typeof raw === "string") data = raw;
+    else if (raw instanceof ArrayBuffer) data = new Uint8Array(raw);
+    else return; // a Blob cannot arrive: binaryType is "arraybuffer"
+    const size = typeof data === "string" ? utf8Length(data) : data.byteLength;
+    if (size > SOCKET_MAX_MESSAGE) {
+      this.endSocket(s, 1009, "message too big");
+      return;
+    }
+    if (s.queue.length >= SOCKET_MAX_QUEUE) {
+      this.endSocket(s, 1008, "too many messages");
+      return;
+    }
+    s.queue.push(data);
+    void this.pumpSocket(s);
+  }
+
+  private async pumpSocket(s: BrokeredSocket): Promise<void> {
+    if (s.pumping) return;
+    s.pumping = true;
+    try {
+      while (s.queue.length > 0 && !s.closed) {
+        const data = s.queue.shift()!;
+        this.emit?.("net.socket.message", { socket: s.id, data });
+        await (this.deps.yieldTask ?? yieldTask)();
+      }
+    } finally {
+      s.pumping = false;
+    }
+  }
+
+  /** The app ends a socket: the close is told to the frame by the socket's own close event. */
+  private endSocket(s: BrokeredSocket, code: number, reason: string): void {
+    if (s.closed) return;
+    s.queue.length = 0;
+    // A browser accepts only 1000 and 3000-4999 here, so the real socket gets 1000; the frame is told the reason code
+    // (1001, 1008, 1009) that the spec names.
+    closeReal(s.ws, reason);
+    // The frame hears of it at once and not only when the browser has finished the closing handshake.
+    this.finishSocket(s, code, reason, false);
+  }
+
+  private finishSocket(s: BrokeredSocket, code: number, reason: string, clean: boolean): void {
+    if (s.closed) return;
+    s.closed = true;
+    s.queue.length = 0;
+    s.ws.onopen = s.ws.onmessage = s.ws.onclose = s.ws.onerror = null;
+    this.sockets.delete(s.id);
+    s.release();
+    this.emit?.("net.socket.closed", { socket: s.id, code, reason, clean });
+  }
+
   // ---- editor, ui, network
 
   private editorSubscribe(): { typing: boolean; noteId: string | null } {
@@ -564,6 +950,42 @@ class Session implements BrokerSession {
       clearTimeout(timer);
     }
   }
+}
+
+interface BrokeredSocket {
+  id: number;
+  ws: SocketLike;
+  queue: (string | Uint8Array)[];
+  pumping: boolean;
+  closed: boolean;
+  /** The granted origin the socket connects to. */
+  origin: string;
+  /** Gives the plugin's socket slot back. */
+  release(): void;
+}
+
+/** Closes a real socket with a code a browser accepts. */
+function closeReal(ws: SocketLike, reason: string): void {
+  try {
+    ws.close(1000, reason.slice(0, 100));
+  } catch {
+    /* already closing */
+  }
+}
+
+const scopeOf = (p: Record<string, unknown>): "vault" | "device" | undefined =>
+  p.scope === "device" ? "device" : p.scope === "vault" ? "vault" : undefined;
+
+/** Lets other work run: one message-channel round trip (no timer clamping, no ordering by time). */
+function yieldTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => {
+      ch.port1.close();
+      resolve();
+    };
+    ch.port2.postMessage(0);
+  });
 }
 
 /** Reads a response body, failing with `too-large` past `max` bytes (the rest is not read). */

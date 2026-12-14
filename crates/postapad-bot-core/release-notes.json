@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-14",
+    "en": "First version of the bot host for the messenger inbox: Telegram polling, pairing, sealed message queue and the inbox API. Not used by the apps yet.",
+    "ko": "메신저 받은 편지함용 봇 호스트의 첫 버전입니다. 텔레그램 폴링, 기기 연결, 암호화된 메시지 대기열, 받은 편지함 API를 다룹니다. 아직 앱에서는 사용하지 않습니다."
+  }
+]

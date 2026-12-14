@@ -32,7 +32,7 @@ describe("FakeHost", () => {
       locale: "ko",
     });
     expect(hello).toMatchObject({
-      api: "1.0",
+      api: "1.1",
       pluginId: "kanban-test",
       locale: "ko",
       surface: { kind: "view", id: "board", placement: "side" },
@@ -47,7 +47,7 @@ describe("FakeHost", () => {
       code: "invalid",
     });
     await expect(client.hello("2.0")).rejects.toMatchObject({ code: "unsupported" });
-    const old = new FakeHost({ manifest: validManifest({ api: "1.1" }) });
+    const old = new FakeHost({ manifest: validManifest({ api: "1.1" }), hostApi: "1.0" });
     await expect(old.client().hello()).rejects.toMatchObject({ code: "unsupported" });
   });
 

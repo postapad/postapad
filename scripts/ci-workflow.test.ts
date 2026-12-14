@@ -139,6 +139,7 @@ describe("pins, permissions, timeouts", () => {
       "release-server.yml:release": ["contents", "packages"],
       "release-relay.yml:release": ["contents"],
       "release-relay.yml:publish-image": ["packages"],
+      "release-telegram.yml:release": ["contents", "packages"],
     };
     for (const { f, n, b } of allJobs()) {
       const w = [...b.matchAll(/^ {6}([\w-]+): write$/gm)].map((m) => m[1]);

@@ -1,9 +1,9 @@
 // Plugin manifest (`manifest.json`, manifestVersion 1): types and a pure validator
 // (docs/PLUGINS.md section 3).
 
-import { isNetOrigin, isPermission, type Permission } from "./permissions";
+import { isNetOrigin, isPermission, PERMISSION_INFO, type Permission } from "./permissions";
 import { hasControlChars, isPlainObject, toBase64, utf8Length } from "./util";
-import { MANIFEST_VERSION, parseApiVersion } from "./version";
+import { isAvailableIn, MANIFEST_VERSION, parseApiVersion } from "./version";
 
 /** Size caps of a plugin package. */
 export const LIMITS = {
@@ -104,6 +104,16 @@ export interface Contributions {
   skills: SkillContribution[];
 }
 
+/** A place for one network origin that the user, not the manifest, chooses. */
+export interface NetUserSlot {
+  /** Lower-case id (`host`), at most 32 characters. */
+  id: string;
+  /** What the user is asked for, in the manifest's own words (1-64 characters). */
+  label: string;
+}
+
+export const NET_USER_SLOTS_MAX = 4;
+
 export interface PluginManifest {
   manifestVersion: 1;
   id: string;
@@ -116,6 +126,8 @@ export interface PluginManifest {
   main: string;
   permissions: Permission[];
   net: string[];
+  /** Named slots for a network origin the user chooses (API 1.1); see `net.requestOrigin`. */
+  netUser: NetUserSlot[];
   contributes: Contributions;
   /** Path → `sha256-<base64>` of the file bytes. */
   files: Record<string, string>;
@@ -143,6 +155,7 @@ const TOP_KEYS = [
   "main",
   "permissions",
   "net",
+  "netUser",
   "contributes",
   "files",
 ] as const;
@@ -428,7 +441,16 @@ export function validateManifest(value: unknown): ManifestResult {
       value.permissions.forEach((p: unknown, i) => {
         if (!isPermission(p)) c.error(`permissions[${i}]`, "unknown permission");
         else if (permissions.includes(p)) c.error(`permissions[${i}]`, "duplicate permission");
-        else permissions.push(p);
+        else {
+          permissions.push(p);
+          if (
+            typeof value.api === "string" &&
+            parseApiVersion(value.api) &&
+            !isAvailableIn(PERMISSION_INFO[p].since, value.api)
+          ) {
+            c.error(`permissions[${i}]`, `needs api ${PERMISSION_INFO[p].since} or newer`);
+          }
+        }
       });
     }
   }
@@ -446,11 +468,34 @@ export function validateManifest(value: unknown): ManifestResult {
       });
     }
   }
-  if (net.length > 0 && !permissions.includes("net")) {
+  const netUser: NetUserSlot[] = [];
+  if (value.netUser !== undefined) {
+    if (!Array.isArray(value.netUser) || value.netUser.length > NET_USER_SLOTS_MAX) {
+      c.error("netUser", `must be an array of at most ${NET_USER_SLOTS_MAX} slots`);
+    } else {
+      if (typeof value.api === "string" && !isAvailableIn("1.1", value.api))
+        c.error("netUser", "needs api 1.1 or newer");
+      value.netUser.forEach((slot: unknown, i) => {
+        const ok =
+          isPlainObject(slot) &&
+          Object.keys(slot).every((k) => k === "id" || k === "label") &&
+          typeof slot.id === "string" &&
+          /^[a-z][a-z0-9-]{0,31}$/.test(slot.id) &&
+          typeof slot.label === "string" &&
+          slot.label.length >= 1 &&
+          slot.label.length <= 64 &&
+          !hasControlChars(slot.label);
+        if (!ok) c.error(`netUser[${i}]`, "must be { id, label } with a lower-case id");
+        else if (netUser.some((x) => x.id === slot.id)) c.error(`netUser[${i}]`, "duplicate id");
+        else netUser.push({ id: slot.id as string, label: slot.label as string });
+      });
+    }
+  }
+  if ((net.length > 0 || netUser.length > 0) && !permissions.includes("net")) {
     c.error("net", "origins need the `net` permission");
   }
-  if (permissions.includes("net") && net.length === 0) {
-    c.error("permissions", "`net` needs at least one origin in `net`");
+  if (permissions.includes("net") && net.length === 0 && netUser.length === 0) {
+    c.error("permissions", "`net` needs at least one origin in `net` or a slot in `netUser`");
   }
 
   checkContributions(c, value.contributes, files);
@@ -490,6 +535,7 @@ export function validateManifest(value: unknown): ManifestResult {
       main: v.main,
       permissions,
       net,
+      netUser,
       contributes,
       files: { ...v.files },
     },

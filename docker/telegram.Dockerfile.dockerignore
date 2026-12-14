@@ -1,0 +1,10 @@
+target
+node_modules
+.git
+apps
+packages
+fixtures
+scripts
+docs
+**/node_modules
+**/dist

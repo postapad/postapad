@@ -1,10 +1,12 @@
 // Permission model (docs/PLUGINS.md section 4).
+import { hasControlChars } from "./util";
 
 export const PERMISSIONS = [
   "notes.read",
   "notes.read.text",
   "items.write",
   "notes.create",
+  "notes.append",
   "storage",
   "editor.activity",
   "ai",
@@ -30,6 +32,7 @@ export const PERMISSION_INFO: Readonly<Record<Permission, PermissionInfo>> = {
   "notes.read.text": { implicit: false, sensitive: true, needsReload: false, since: "1.0" },
   "items.write": { implicit: false, sensitive: false, needsReload: false, since: "1.0" },
   "notes.create": { implicit: false, sensitive: false, needsReload: false, since: "1.0" },
+  "notes.append": { implicit: false, sensitive: false, needsReload: false, since: "1.1" },
   storage: { implicit: true, sensitive: false, needsReload: false, since: "1.0" },
   "editor.activity": { implicit: false, sensitive: false, needsReload: false, since: "1.0" },
   ai: { implicit: false, sensitive: false, needsReload: false, since: "1.0" },
@@ -131,4 +134,33 @@ export function effectivePermissions(
     ? new Set(requested.net.filter((o) => grantedNet.has(o)))
     : new Set<string>();
   return { permissions, net };
+}
+
+/**
+ * The `net` origin that a socket URL needs: `wss://host[:port]` on `https://host[:port]`, and `ws://` only for
+ * `localhost` / `127.0.0.1` on `http://`. A path and query are allowed, user info and fragments are not. Null when the
+ * URL is not usable.
+ */
+export function socketOrigin(url: string): string | null {
+  if (url.length > 4096 || /\s/.test(url) || hasControlChars(url)) return null;
+  const m = /^(wss|ws):(\/\/[^/?#@]+(?:[/?][^#]*)?)$/.exec(url);
+  if (!m) return null;
+  const origin = originOf(`${m[1] === "wss" ? "https" : "http"}:${m[2]!}`);
+  // Plain ws is only for a local server, whatever the grant says.
+  if (origin && m[1] === "ws" && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+    return null;
+  return origin;
+}
+
+/**
+ * The origin a user typed for a `netUser` slot, in the form `net` lists it, or null when it is not acceptable: a path,
+ * query, fragment, user info, wildcard, or a plain `http` / `ws` address that is not `localhost` / `127.0.0.1`.
+ * `wss://` stands for `https://`, and `ws://` on loopback for `http://`.
+ */
+export function normalizeUserOrigin(input: unknown): string | null {
+  if (typeof input !== "string" || input.length > 300) return null;
+  const m = /^(https|wss|http|ws):\/\/([A-Za-z0-9.-]+(?::\d{1,5})?)$/.exec(input.trim());
+  if (!m) return null;
+  const scheme = m[1] === "https" || m[1] === "wss" ? "https" : "http";
+  return originOf(`${scheme}://${m[2]!.toLowerCase()}`);
 }

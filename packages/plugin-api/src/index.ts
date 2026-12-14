@@ -6,8 +6,16 @@ export * from "./version";
 export * from "./permissions";
 export * from "./manifest";
 export * from "./data";
+export * from "./append";
 export * from "./rpc";
 export * from "./endpoint";
 export * from "./keys";
 export * from "./safe-mode";
-export { estimateSize, isJsonValue, isNoteDate, isNoteId, type JsonValue } from "./util";
+export {
+  estimateSize,
+  isJsonValue,
+  isNoteDate,
+  isNoteId,
+  utf8Length,
+  type JsonValue,
+} from "./util";

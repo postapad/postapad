@@ -2,6 +2,7 @@
 // (keeps data; a plugin whose permissions grew stays off until the user approves them), enable, disable, uninstall
 // (code gone, data kept) and the integrity-checked read of a bundle for the loader. Records and code live in the plugin
 // database (`idb.ts`); grants in `permissions.ts`.
+import { UserOrigins } from "./user-origins";
 import {
   checkApiCompatibility,
   checkInstallIdentity,
@@ -77,12 +78,16 @@ const ownerKey = (id: string): string => dataKey(OWNER_MARK, id);
 
 export class PluginRegistry {
   private readonly listeners = new Set<() => void>();
+  /** The origins users chose for plugins (`netUser` slots). */
+  readonly userOrigins: UserOrigins;
 
   constructor(
     private readonly db: PluginDb,
     readonly grants: PluginGrants = new PluginGrants(db),
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.userOrigins = new UserOrigins(db.data);
+  }
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -201,6 +206,8 @@ export class PluginRegistry {
     await this.db.plugins.delete(id);
     await this.db.code.delete(id);
     await this.grants.remove(id);
+    // The plugin loses every origin the user chose for it with the plugin.
+    await this.userOrigins.removeAll(id);
     this.changed();
     return true;
   }

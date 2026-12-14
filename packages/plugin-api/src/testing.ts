@@ -11,9 +11,16 @@ import type {
   NotesDelta,
   SnapshotPage,
 } from "./data";
+import { appendToText } from "./append";
 import { createPortPair, PluginClient, RpcEndpoint, RpcFailure, type RpcPort } from "./endpoint";
 import { validateManifest, type PluginManifest } from "./manifest";
-import { effectivePermissions, originOf, type Permission } from "./permissions";
+import {
+  effectivePermissions,
+  normalizeUserOrigin,
+  originOf,
+  socketOrigin,
+  type Permission,
+} from "./permissions";
 import {
   checkPluginEvent,
   checkPluginRequest,
@@ -22,19 +29,24 @@ import {
   permissionList,
   PLUGIN_EVENTS,
   RateLimiter,
+  SOCKET_MAX_MESSAGE,
+  SOCKET_MAX_OPEN,
+  SOCKET_MAX_QUEUE,
   STORAGE_QUOTA_BYTES,
   type HelloResult,
   type HostEvents,
   type HostToPlugin,
   type NetRequest,
   type NetResponse,
+  type AppendResult,
   type NewNote,
+  type NewNoteBody,
   type PluginToHost,
   type RpcErrorCode,
   type Surface,
   type Theme,
 } from "./rpc";
-import { estimateSize, type JsonValue } from "./util";
+import { estimateSize, utf8Length, type JsonValue } from "./util";
 import { checkApiCompatibility, PLUGIN_API } from "./version";
 
 export interface FakeItem {
@@ -94,7 +106,55 @@ export interface FakeHostOptions {
   /** Ledger head; null (default) means the ledger is off. */
   ledgerHead?: { seq: number; hash: string } | null;
   storageQuota?: number;
+  /** Initial contents of the device store (`scope: "device"`). */
+  deviceStorage?: Record<string, JsonValue>;
+  /** Quota of the device store in bytes (default 256 KiB). */
+  deviceQuota?: number;
+  /** Groups that exist besides the groups of the notes. */
+  groups?: string[];
+  /** The answer to the app's dialog for a new group (`notes.create` with `createGroup`); default: declined. */
+  groupDialog?: (request: { group: string; pluginId: string }) => boolean;
+  /** Scripted WebSocket servers by granted origin (`https://host`, or `http://localhost:port`). */
+  sockets?: Record<string, FakeSocketServer>;
+  /** Granted origins that are not active until the app reloads: `net.socket.open` answers `unavailable`. */
+  inactiveNet?: string[];
+  /** Origins the user already chose, by `netUser` slot id. */
+  userOrigins?: Record<string, string>;
+  /** The answer to the app's dialog for `net.requestOrigin`; default: declined. */
+  originDialog?: (request: { slot: string; origin: string; pluginId: string }) => boolean;
 }
+
+/** The server end of one fake socket, handed to a `FakeSocketServer`. */
+export interface FakeSocketConnection {
+  readonly url: string;
+  readonly protocols: readonly string[];
+  /** Sends a message to the plugin. More than 1 MiB closes the socket with 1009. */
+  send(data: string | Uint8Array): void;
+  /** Closes the socket from the server side. */
+  close(code?: number, reason?: string): void;
+}
+
+export interface FakeSocketServer {
+  /** Returns the protocol the server picks (default: none); `false` refuses the connection (closed with 1006). */
+  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- a callback may return nothing
+  onOpen?(conn: FakeSocketConnection): string | false | void;
+  onMessage?(conn: FakeSocketConnection, data: string | Uint8Array): void;
+  onClose?(conn: FakeSocketConnection, code: number, reason: string): void;
+}
+
+interface FakeSocket {
+  id: number;
+  origin: string;
+  conn: FakeSocketConnection;
+  server: FakeSocketServer;
+  open: boolean;
+  /** Messages sent to the plugin that its port has not delivered yet. */
+  queued: number;
+}
+
+const DEVICE_QUOTA_BYTES = 256 * 1024;
+const KEY_MEMORY = 1000;
+const KEY_DAYS_MS = 30 * 24 * 3600 * 1000;
 
 export interface CallRecord {
   method: string;
@@ -125,12 +185,24 @@ export class FakeHost {
   readonly rejectedEvents: { event: string; code: RpcErrorCode }[] = [];
   readonly opened: { id: string; fp?: string }[] = [];
   readonly created: { group: string; notes: NewNote[] }[] = [];
+  /** Notes written with `notes.create` into a target group. */
+  readonly createdIn: { group: string | null; notes: NewNoteBody[]; ids: string[] }[] = [];
+  /** Appends the host wrote (not the repeated keyed ones). */
+  readonly appended: { noteId: string; text: string }[] = [];
+  /** Groups created after the user accepted the dialog. */
+  readonly groupsCreated: string[] = [];
   readonly anchors: PluginToHost["ledger.anchor"]["params"][] = [];
   readonly aiJobs: PluginToHost["ai.submit"]["params"][] = [];
 
   private readonly options: FakeHostOptions;
   private readonly notes = new Map<string, NoteState>();
   private readonly storage = new Map<string, JsonValue>();
+  private readonly deviceStore = new Map<string, JsonValue>();
+  private readonly userOrigins = new Map<string, string>();
+  private readonly inactive = new Set<string>();
+  private readonly keyed = new Map<string, { at: number; result: object }>();
+  private readonly sockets = new Map<number, FakeSocket>();
+  private socketSeq = 0;
   private readonly limiter: RateLimiter;
   private readonly snapshots = new Map<string, { page: number; pages: SnapshotPage[] }>();
   private endpoint: RpcEndpoint | null = null;
@@ -162,10 +234,19 @@ export class FakeHost {
     this.limiter = new RateLimiter(options.now ?? Date.now);
     for (const n of options.notes ?? []) this.notes.set(n.id.toUpperCase(), this.toState(n));
     for (const [k, v] of Object.entries(options.storage ?? {})) this.storage.set(k, v);
+    for (const [k, v] of Object.entries(options.deviceStorage ?? {})) this.deviceStore.set(k, v);
+    for (const o of options.inactiveNet ?? []) this.inactive.add(o);
+    for (const [slot, origin] of Object.entries(options.userOrigins ?? {})) {
+      if (this.manifest.netUser.some((x) => x.id === slot) && this.permissions.has("net")) {
+        this.userOrigins.set(slot, origin);
+        (this.net as Set<string>).add(origin);
+      }
+    }
   }
 
   /** Plugin-side port of a new connection (for a custom SDK). One connection at a time. */
   connect(): RpcPort {
+    this.closeSockets();
     this.endpoint?.close();
     this.helloDone = false;
     this.notesSubscribed = false;
@@ -186,6 +267,7 @@ export class FakeHost {
   }
 
   close(): void {
+    this.closeSockets();
     this.endpoint?.close();
     this.endpoint = null;
   }
@@ -269,6 +351,42 @@ export class FakeHost {
     return Object.fromEntries(this.storage);
   }
 
+  /** The device store (`scope: "device"`). */
+  deviceData(): Record<string, JsonValue> {
+    return Object.fromEntries(this.deviceStore);
+  }
+
+  /** The text of a note as the host holds it. */
+  noteText(id: string): string {
+    return this.state(id).text;
+  }
+
+  /** The user's origin for a slot, as the app would hold it. */
+  userOrigin(slot: string): string | null {
+    return this.userOrigins.get(slot) ?? null;
+  }
+
+  /** The user removed the origin of a slot (Settings > Plugins): it is revoked at once and its sockets close. */
+  removeUserOrigin(slot: string): void {
+    const origin = this.userOrigins.get(slot);
+    if (!origin) return;
+    this.userOrigins.delete(slot);
+    (this.net as Set<string>).delete(origin);
+    for (const s of this.sockets.values()) {
+      if (s.open && s.origin === origin) this.socketEnd(s, 1001, "origin removed", false, false);
+    }
+  }
+
+  /** The app reloaded: origins the user chose are admitted by the connect lock now. */
+  reload(): void {
+    this.inactive.clear();
+  }
+
+  /** Ids of the sockets that are open now. */
+  openSockets(): number[] {
+    return [...this.sockets.values()].filter((x) => x.open).map((x) => x.id);
+  }
+
   get revision(): string {
     return `v${this.vaultRev}`;
   }
@@ -340,19 +458,21 @@ export class FakeHost {
         return { id: s.summary.id, rev: s.summary.rev, text: s.text };
       }
       case "notes.create":
-        return this.createNotes(p.notes as NewNote[]);
+        return this.createWithKey(p as PluginToHost["notes.create"]["params"]);
+      case "notes.append":
+        return this.appendWithKey(p as PluginToHost["notes.append"]["params"]);
       case "items.apply":
         return this.apply(p as PluginToHost["items.apply"]["params"]);
       case "storage.get":
-        return { value: this.storage.get(p.key as string) ?? null };
+        return { value: this.store(p).get(p.key as string) ?? null };
       case "storage.set":
-        return this.storageSet(p.key as string, p.value as JsonValue);
+        return this.storageSet(p, p.key as string, p.value as JsonValue);
       case "storage.delete":
-        this.storage.delete(p.key as string);
+        this.store(p).delete(p.key as string);
         return {};
       case "storage.list": {
         const prefix = (p.prefix as string | undefined) ?? "";
-        return { keys: [...this.storage.keys()].filter((k) => k.startsWith(prefix)).sort() };
+        return { keys: [...this.store(p).keys()].filter((k) => k.startsWith(prefix)).sort() };
       }
       case "editor.subscribe":
         this.editorSubscribed = true;
@@ -379,6 +499,16 @@ export class FakeHost {
       }
       case "net.fetch":
         return this.netFetch(p as unknown as NetRequest);
+      case "net.requestOrigin":
+        return this.requestOrigin(p as PluginToHost["net.requestOrigin"]["params"]);
+      case "net.userOrigin":
+        return { origin: this.userOrigins.get(p.slot as string) ?? null };
+      case "net.socket.open":
+        return this.socketOpen(p as PluginToHost["net.socket.open"]["params"]);
+      case "net.socket.send":
+        return this.socketSend(p as PluginToHost["net.socket.send"]["params"]);
+      case "net.socket.close":
+        return this.socketClose(p as PluginToHost["net.socket.close"]["params"]);
       case "ui.openNote":
         this.state(p.id as string);
         this.opened.push(
@@ -462,13 +592,227 @@ export class FakeHost {
     return { group, ids };
   }
 
-  private storageSet(key: string, value: JsonValue): Record<string, never> {
-    const quota = this.options.storageQuota ?? STORAGE_QUOTA_BYTES;
+  private store(p: Record<string, unknown>): Map<string, JsonValue> {
+    return p.scope === "device" ? this.deviceStore : this.storage;
+  }
+
+  private storageSet(
+    p: Record<string, unknown>,
+    key: string,
+    value: JsonValue,
+  ): Record<string, never> {
+    const store = this.store(p);
+    const quota =
+      p.scope === "device"
+        ? (this.options.deviceQuota ?? DEVICE_QUOTA_BYTES)
+        : (this.options.storageQuota ?? STORAGE_QUOTA_BYTES);
     let used = 0;
-    for (const [k, v] of this.storage) if (k !== key) used += estimateSize(k) + estimateSize(v);
+    for (const [k, v] of store) if (k !== key) used += estimateSize(k) + estimateSize(v);
     if (used + estimateSize(key) + estimateSize(value) > quota) throw new RpcFailure("quota");
-    this.storage.set(key, value);
+    store.set(key, value);
     return {};
+  }
+
+  // -- keyed writes ----------------------------------------------------------------------------
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  /** Runs `write` once per `key` (the last 1000 keys for 30 days); a repeat returns the first result. */
+  private once<T extends object>(key: string | undefined, write: () => T): T & { repeated?: true } {
+    if (key === undefined) return write();
+    const now = this.now();
+    for (const [k, v] of this.keyed) if (now - v.at > KEY_DAYS_MS) this.keyed.delete(k);
+    const hit = this.keyed.get(key);
+    if (hit) return { ...(hit.result as T), repeated: true };
+    const result = write();
+    this.keyed.set(key, { at: now, result });
+    while (this.keyed.size > KEY_MEMORY) this.keyed.delete(this.keyed.keys().next().value!);
+    return result;
+  }
+
+  private appendWithKey(p: PluginToHost["notes.append"]["params"]): AppendResult {
+    const s = this.state(p.noteId);
+    return this.once<AppendResult>(p.key, () => {
+      if (this.options.readOnly) return { status: "read-only" };
+      s.text = appendToText(s.text, p.text);
+      s.summary.rev = bumpRev(s.summary.rev);
+      this.appended.push({ noteId: s.summary.id, text: p.text });
+      this.changed([s.summary.id], []);
+      return { status: "ok", rev: s.summary.rev };
+    });
+  }
+
+  private createWithKey(p: PluginToHost["notes.create"]["params"]): {
+    group: string | null;
+    ids: string[];
+    repeated?: boolean;
+  } {
+    if ((p as { group?: string | null }).group === undefined) {
+      return this.once(p.key, () => this.createNotes(p.notes as NewNote[]));
+    }
+    const target = p as Extract<typeof p, { group: string | null }>;
+    return this.once(p.key, () =>
+      this.createIn(target.group, target.notes, target.createGroup === true),
+    );
+  }
+
+  private createIn(
+    group: string | null,
+    notes: NewNoteBody[],
+    createGroup: boolean,
+  ): { group: string | null; ids: string[] } {
+    if (group !== null && !this.groupExists(group)) {
+      if (!createGroup) throw new RpcFailure("not-found", "no such group");
+      const ok = this.options.groupDialog?.({ group, pluginId: this.manifest.id }) ?? false;
+      if (!ok) throw new RpcFailure("declined", "the user declined the new group");
+      this.groupsCreated.push(group);
+    }
+    const ids = notes.map((n) => {
+      const id = fakeUlid(++this.idSeq);
+      const head = `---\nid: ${id}\ncreated: 2026-01-01 00:00\n${n.title === null ? "" : `title: ${JSON.stringify(n.title)}\n`}---\n`;
+      this.notes.set(
+        id,
+        this.toState({
+          id,
+          ...(n.title === null ? {} : { title: n.title }),
+          group: group ?? "",
+          text: head + n.body,
+        }),
+      );
+      return id;
+    });
+    this.createdIn.push({ group, notes, ids });
+    this.changed(ids, []);
+    return { group, ids };
+  }
+
+  private groupExists(path: string): boolean {
+    const all = [...(this.options.groups ?? []), ...this.groupsCreated];
+    for (const n of this.notes.values()) all.push(n.summary.group);
+    return all.some((g) => g === path || g.startsWith(`${path}/`));
+  }
+
+  private requestOrigin(p: PluginToHost["net.requestOrigin"]["params"]): { origin: string } {
+    if (!this.manifest.netUser.some((x) => x.id === p.slot))
+      throw new RpcFailure("invalid", "no such slot");
+    const origin = normalizeUserOrigin(p.origin);
+    if (!origin) throw new RpcFailure("invalid", "origin is not acceptable");
+    const old = this.userOrigins.get(p.slot);
+    if (old === origin) return { origin };
+    const ok = this.options.originDialog?.({ slot: p.slot, origin, pluginId: this.manifest.id });
+    if (!ok) throw new RpcFailure("declined", "the user declined the origin");
+    if (old) this.removeUserOrigin(p.slot);
+    this.userOrigins.set(p.slot, origin);
+    (this.net as Set<string>).add(origin);
+    // The connect lock admits it at the next start, like every granted origin.
+    this.inactive.add(origin);
+    return { origin };
+  }
+
+  // -- sockets -----------------------------------------------------------------------------------
+
+  private socketOpen(p: PluginToHost["net.socket.open"]["params"]): { socket: number } {
+    const origin = socketOrigin(p.url);
+    if (!origin || !this.net.has(origin)) throw new RpcFailure("invalid", "origin not granted");
+    if (this.inactive.has(origin)) throw new RpcFailure("unavailable", "active after reload");
+    const server = this.options.sockets?.[origin];
+    if (!server) throw new RpcFailure("unavailable", "no network in this test");
+    if (this.openSockets().length >= SOCKET_MAX_OPEN)
+      throw new RpcFailure("rate-limited", "too many open sockets");
+    const id = ++this.socketSeq;
+    const sock: FakeSocket = {
+      id,
+      origin,
+      server,
+      open: true,
+      queued: 0,
+      conn: {
+        url: p.url,
+        protocols: p.protocols ?? [],
+        send: (data) => {
+          this.socketIncoming(sock, data);
+        },
+        close: (code = 1000, reason = "") => {
+          this.socketEnd(sock, code, reason, true, true);
+        },
+      },
+    };
+    this.sockets.set(id, sock);
+    // Opened (or refused) after the answer to `open`, as a real socket is.
+    void Promise.resolve().then(() => {
+      if (!sock.open) return;
+      const chosen = server.onOpen?.(sock.conn);
+      if (chosen === false) {
+        this.socketEnd(sock, 1006, "", false, false);
+        return;
+      }
+      this.emit("net.socket.opened", { socket: id, protocol: chosen ?? "" });
+    });
+    return { socket: id };
+  }
+
+  private liveSocket(id: number): FakeSocket {
+    const s = this.sockets.get(id);
+    if (!s?.open) throw new RpcFailure("not-found", "no such socket");
+    return s;
+  }
+
+  private socketSend(p: PluginToHost["net.socket.send"]["params"]): Record<string, never> {
+    const s = this.liveSocket(p.socket);
+    s.server.onMessage?.(s.conn, p.data);
+    return {};
+  }
+
+  private socketClose(p: PluginToHost["net.socket.close"]["params"]): Record<string, never> {
+    const s = this.liveSocket(p.socket);
+    this.socketEnd(s, p.code ?? 1000, p.reason ?? "", true, false);
+    return {};
+  }
+
+  private socketIncoming(s: FakeSocket, data: string | Uint8Array): void {
+    if (!s.open) return;
+    const size = typeof data === "string" ? utf8Length(data) : data.byteLength;
+    if (size > SOCKET_MAX_MESSAGE) {
+      this.socketEnd(s, 1009, "message too big", false, true);
+      return;
+    }
+    if (s.queued >= SOCKET_MAX_QUEUE) {
+      this.socketEnd(s, 1008, "too many messages", false, true);
+      return;
+    }
+    s.queued++;
+    this.emit("net.socket.message", { socket: s.id, data });
+    // The port delivers in a later microtask; the message is no longer queued once it has.
+    void Promise.resolve()
+      .then(() => Promise.resolve())
+      .then(() => {
+        s.queued--;
+      });
+  }
+
+  /** Ends a socket: tells the plugin, and the server unless it ended it. */
+  private socketEnd(
+    s: FakeSocket,
+    code: number,
+    reason: string,
+    clean: boolean,
+    byServer: boolean,
+  ): void {
+    if (!s.open) return;
+    s.open = false;
+    if (!byServer) s.server.onClose?.(s.conn, code, reason);
+    this.emit("net.socket.closed", { socket: s.id, code, reason, clean });
+  }
+
+  private closeSockets(): void {
+    for (const s of this.sockets.values()) {
+      if (s.open) {
+        s.open = false;
+        s.server.onClose?.(s.conn, 1001, "going away");
+      }
+    }
   }
 
   private async netFetch(req: NetRequest): Promise<NetResponse> {

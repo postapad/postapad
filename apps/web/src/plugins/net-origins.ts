@@ -27,3 +27,17 @@ export function setPluginNetOrigins(origins: readonly string[]): void {
     /* storage unavailable: the lock then stays closed, which is the safe side */
   }
 }
+
+/**
+ * What the connect lock admits for the granted origins: each origin itself (for `net.fetch`) and, for `net.socket`, the
+ * WebSocket form of it (`wss:` for an https origin, `ws:` for a local http origin). `https:` does not cover `wss:` in the
+ * CSP scheme-matching rules, so the socket origin is listed itself. Both come from the same grant.
+ */
+export function pluginConnectOrigins(): string[] {
+  const out = new Set<string>();
+  for (const o of pluginNetOrigins()) {
+    out.add(o);
+    out.add(o.replace(/^https:/, "wss:").replace(/^http:/, "ws:"));
+  }
+  return [...out].sort();
+}

@@ -6,6 +6,8 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::missing_errors_doc)]
 
+#[cfg(feature = "bot")]
+pub mod bot;
 pub mod config;
 pub mod data;
 pub mod invites;

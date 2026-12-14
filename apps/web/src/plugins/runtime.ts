@@ -1,19 +1,34 @@
 // Starts the plugin runtime in the main window: the safe-mode decision, the plugin database, the broker with the app's
 // services behind it, and the loader. Everything here is wiring; the rules are in the modules it connects.
 import { planImport, withNewId, type ImportItem } from "../io/importPlan";
-import { formatDateTime, resolveCollision, ulid, type StorageBackend } from "@postapad/core";
-import type { NewNote, PluginManifest } from "@postapad/plugin-api";
+import {
+  checkGroupPath,
+  createNoteText,
+  formatDateTime,
+  noteBody,
+  resolveCollision,
+  ulid,
+  type StorageBackend,
+  type Ulid,
+} from "@postapad/core";
+import { RpcFailure, type NewNote, type PluginManifest } from "@postapad/plugin-api";
 import { lockPlugins, pluginsLocked } from "../embeds/frame-lock";
 import { requestReveal } from "../editor/reveal";
-import { t } from "../i18n";
+import { getActiveEditor } from "../editor/commands";
+import { getBindingStatus } from "../editor/binding";
+import { webSecretStore } from "../ai/panel/host";
+import { getLang, t } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { stampNow } from "../labels/stamp";
 import { needsReloadFor } from "../net/connect-lock";
 import { networkFetch } from "../net/network";
+import { openPluginSocket } from "../net/plugin-socket";
 import {
   allEntries,
+  flushPending,
   getBackend,
   getNotesState,
+  getText,
   openNote,
   refreshNotes,
   runBulk,
@@ -23,7 +38,7 @@ import {
 import { names } from "../profiles/active";
 import { showToast } from "../shell/toast";
 import { closeViews, isViewExpanded, noteWriteDeps } from "../views/store";
-import { Broker, type BrokerDeps, type EditorActivity } from "./broker";
+import { Broker, type BrokerDeps, type EditorActivity, type TargetedCreate } from "./broker";
 import { idbPluginDb, memoryPluginDb, type PluginDb } from "./idb";
 import { seedFromApp } from "./bundled";
 import { ledgerHeadOf } from "./ledger-head";
@@ -40,6 +55,9 @@ import {
   readBootCounter,
   showSafeModeBanner,
 } from "./safe-mode";
+import { askNewGroup } from "./group-confirm";
+import { askOrigin } from "./origin-confirm";
+import { KeyedCalls } from "./keyed";
 import { PluginStorage } from "./storage";
 
 export interface PluginRuntime {
@@ -160,7 +178,89 @@ async function createNotesFor(
   return { group, ids };
 }
 
-function brokerDeps(storage: PluginStorage): BrokerDeps {
+/** Notes from a plugin go into a group that exists (or the vault root); a new group only after the user agrees. */
+async function createNotesInFor(
+  plugin: PluginManifest,
+  req: TargetedCreate,
+): Promise<{ group: string | null; ids: string[] }> {
+  const b: StorageBackend = getBackend();
+  let group: string | null = null;
+  if (req.group !== null) {
+    try {
+      group = checkGroupPath(req.group, false);
+    } catch {
+      throw new RpcFailure("invalid", "group is not a valid group path");
+    }
+    const known = (await b.listGroups()).some((g) => g === group || g.startsWith(`${group}/`));
+    if (!known) {
+      if (!req.createGroup) throw new RpcFailure("not-found", "no such group");
+      const ok = await askNewGroup({ plugin: plugin.name[getLang()] ?? plugin.name.en, group });
+      if (!ok) throw new RpcFailure("declined", "the user declined the new group");
+    }
+  }
+  const now = formatDateTime();
+  // A repeat after a partly failed call writes only the notes whose ids are not there yet.
+  const have = new Set(allEntries().map((e) => e.id));
+  const todo = req.notes.map((n, i) => ({ n, id: req.ids[i]! })).filter((x) => !have.has(x.id));
+  const ids: string[] = [];
+  await runBulk(async () => {
+    const results = await b.createMany(
+      todo.map(({ n, id }) => ({
+        text: createNoteText(
+          {
+            id: id as Ulid,
+            created: now,
+            updated: now,
+            ...(n.title !== null ? { title: n.title } : {}),
+          },
+          // The body goes in as it is: it is never read as frontmatter.
+          n.body,
+        ),
+        ...(group !== null ? { group } : {}),
+      })),
+      { chunkSize: 200 },
+    );
+    for (const r of results) if (r.ok) ids.push(r.note.id);
+  });
+  await refreshNotes(ids);
+  // A plain Error, not an RpcFailure: the keyed call then stays pending, and the repeat writes what is still missing.
+  if (ids.length !== todo.length) throw new Error("some notes were not saved");
+  return { group, ids: [...req.ids] };
+}
+
+/** Appends to the note in the open editor as one undo step; null when the note is not open there. */
+async function appendInEditorFor(
+  noteId: string,
+  add: (old: string) => string,
+  beforeApply: (old: string, next: string) => Promise<void>,
+): Promise<{ status: "ok" | "read-only" | "failed"; rev?: string } | null> {
+  const ed = getActiveEditor();
+  if (!ed || getBindingStatus().id?.toUpperCase() !== noteId) return null;
+  if (ed.isReadOnly()) return { status: "read-only" };
+  await ed.commitComposition();
+  const old = ed.getValue();
+  const next = add(old);
+  await beforeApply(old, next);
+  const start = old.length - noteBody(old).length;
+  const edits = [
+    {
+      from: old.length - start,
+      to: old.length - start,
+      insert: next.slice(old.length),
+      expected: "",
+    },
+  ];
+  if (!ed.applyBodyEdits(start, edits, next)) return { status: "failed" };
+  // The editor saves what it holds; the rev is the one of that save.
+  await flushPending(noteId);
+  return { status: "ok", rev: (await getText(noteId)).rev };
+}
+
+function brokerDeps(
+  storage: PluginStorage,
+  keyed: KeyedCalls,
+  registry: PluginRegistry,
+): BrokerDeps {
   return {
     vault: {
       list: () =>
@@ -183,6 +283,23 @@ function brokerDeps(storage: PluginStorage): BrokerDeps {
     stamp: stampNow,
     storage,
     createNotes: createNotesFor,
+    createNotesIn: createNotesInFor,
+    newId: () => ulid(),
+    keyed,
+    userOrigins: registry.userOrigins,
+    confirmOrigin: (r) =>
+      askOrigin({
+        plugin: r.plugin.name[getLang()] ?? r.plugin.name.en,
+        label: r.slot.label,
+        origin: r.origin,
+        replaces: r.replaces,
+      }),
+    appendInEditor: appendInEditorFor,
+    // Like `fetch` on the desktop, a socket waits until the shell has the page's declaration of origins.
+    openSocket: async (url, protocols) => {
+      await whenDesktopPluginNetDeclared();
+      return openPluginSocket(url, protocols);
+    },
     ledger: { head: () => ledgerHeadOf(getBackend()) },
     openNote: async (id, line) => {
       // `line` counts lines of the note body, the same way the roll-up views ask the editor to reveal one.
@@ -231,8 +348,11 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
   }
   const registry = new PluginRegistry(db);
   await seedFromApp(registry, db).catch(() => undefined); // bundled first-party plugins; never blocks starting
-  const storage = new PluginStorage(db.data);
-  const broker = new Broker(brokerDeps(storage));
+  // The device store of plugins is sealed at rest like the remembered AI keys.
+  const storage = new PluginStorage(db.data, undefined, { secrets: webSecretStore() });
+  const broker = new Broker(
+    brokerDeps(storage, new KeyedCalls(db.data, Date.now, names().pluginsDb), registry),
+  );
   const loader = new PluginLoader({
     registry,
     broker,

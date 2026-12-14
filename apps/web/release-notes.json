@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.128.0",
+    "date": "2026-12-14",
+    "en": "Plugins can now add a note to a group you choose, or add text to the end of a note you already have, without changing what you wrote. A plugin that wants a group that does not exist yet asks you first. Plugins also get a place to keep their keys and tokens on this device only, and can hold a live connection to a website you allowed. A plugin whose server is different for everyone can ask you for its address, and connects only after you confirm the exact address.",
+    "ko": "플러그인이 내가 고른 그룹에 노트를 만들거나, 이미 있는 노트의 맨 끝에 글을 덧붙일 수 있어요. 덧붙여도 원래 쓴 내용은 바뀌지 않아요. 아직 없는 그룹이 필요하면 플러그인이 먼저 물어봐요. 플러그인의 키와 토큰은 이 기기에만 보관할 수 있고, 허용한 웹사이트와 실시간 연결을 유지할 수도 있어요. 서버 주소가 사람마다 다른 플러그인은 주소를 물어볼 수 있고, 정확한 주소를 확인해 허용한 뒤에만 연결해요."
+  },
+  {
     "version": "0.127.0",
     "date": "2026-12-13",
     "en": "Settings has a search box above the categories. Type a word and you see the matching settings from every category at once, with the words marked; each category shows how many it has. Esc empties the box, and Ctrl+F inside Settings jumps to it.",

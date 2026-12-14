@@ -1,0 +1,25 @@
+[package]
+name = "postapad-telegram"
+description = "Standalone Telegram bot host of the messenger inbox: the bot-core router and Telegram polling in one small server, with no vault code"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "postapad-telegram"
+path = "src/main.rs"
+
+[dependencies]
+postapad-bot-core = { path = "../postapad-bot-core" }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml = "0.9"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

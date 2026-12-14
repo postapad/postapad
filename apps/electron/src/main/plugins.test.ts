@@ -102,7 +102,14 @@ describe("createPluginNet", () => {
     expect(net.admits(req("http://a.example/"))).toBe(false);
     expect(net.admits(req("https://b.a.example/"))).toBe(false);
     expect(net.admits(req("https://user:pw@a.example/"))).toBe(false);
-    expect(net.admits(req("wss://a.example/"))).toBe(false);
+    // A WebSocket: wss on a declared https origin, ws only on a declared loopback origin.
+    expect(net.admits(req("wss://a.example/live?x=1", { type: "webSocket" }))).toBe(true);
+    expect(net.admits(req("ws://127.0.0.1:8080/s", { type: "webSocket" }))).toBe(true);
+    expect(net.admits(req("ws://a.example/", { type: "webSocket" }))).toBe(false);
+    expect(net.admits(req("wss://b.example/", { type: "webSocket" }))).toBe(false);
+    expect(net.admits(req("ws://127.0.0.1:9/", { type: "webSocket" }))).toBe(false);
+    expect(net.admits(req("wss://u:p@a.example/", { type: "webSocket" }))).toBe(false);
+    expect(net.admits(req("wss://a.example/"))).toBe(false); // not a socket request type
     for (const type of [
       "mainFrame",
       "subFrame",

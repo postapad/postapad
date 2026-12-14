@@ -2,7 +2,7 @@
 // events and permissions; a major bump may remove or change them.
 
 /** The API version this package describes and a host built from it speaks. */
-export const PLUGIN_API = "1.0";
+export const PLUGIN_API = "1.1";
 
 /** The only manifest format version defined so far. */
 export const MANIFEST_VERSION = 1;

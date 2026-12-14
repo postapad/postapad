@@ -159,7 +159,7 @@ describe("connect lock and plugin network grants", () => {
     granted();
     const { startConnectLock } = await import("../src/net/connect-lock");
     startConnectLock("web");
-    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example");
+    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example wss://a.example");
   });
 
   it("admits them on the desktop only when the shell has plugin support (its filter admits the same)", async () => {
@@ -167,7 +167,7 @@ describe("connect lock and plugin network grants", () => {
     const { startConnectLock } = await import("../src/net/connect-lock");
     desktop(true);
     startConnectLock("desktop");
-    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example");
+    expect(metas()[0]!.content).toBe("connect-src 'self' https://a.example wss://a.example");
     resetConnectLockForTests();
     appended = [];
     desktop(false);

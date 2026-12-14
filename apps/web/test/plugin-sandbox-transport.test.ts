@@ -91,7 +91,7 @@ describe("plugin connection: handshake and gate", () => {
     const { client, conn } = setup({ onReady });
     const hello = await client.hello();
     expect(hello).toEqual({
-      api: "1.0",
+      api: "1.1",
       pluginId: "probe-test",
       version: "1.2.3",
       locale: "ko",

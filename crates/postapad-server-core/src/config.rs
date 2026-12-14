@@ -35,6 +35,10 @@ struct RawConfig {
     #[serde(default)]
     policy: RawPolicy,
     relay: Option<RawRelay>,
+    /// The `[bot]` table belongs to the `bot` feature (`bot::parse_config`); here it is only accepted.
+    #[serde(default)]
+    #[allow(dead_code)]
+    bot: Option<toml::Table>,
 }
 
 #[derive(Debug, Deserialize, Default)]

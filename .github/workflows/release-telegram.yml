@@ -1,0 +1,141 @@
+name: Release Telegram bot host
+
+# A tag telegram-v<version> builds the bot host image and a Linux binary, pushes the image to the GitHub
+# container registry and publishes a GitHub Release that is not marked Latest (the Latest release belongs
+# to the app). A manual run is a dry run: it builds and smoke-tests the image and keeps the binary as an
+# artifact; nothing is pushed.
+on:
+  push:
+    tags: ["telegram-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-telegram-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    # Fail fast: the tag must equal the crate version and point at a commit that main contains.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Check tag, version and main
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' crates/postapad-telegram/Cargo.toml | head -n 1)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "Dry run on ${REF_NAME}: bot host version ${version}, no tag checks."
+            exit 0
+          fi
+          if [ "$REF_NAME" != "telegram-v${version}" ]; then
+            echo "::error::Tag ${REF_NAME} does not match crates/postapad-telegram/Cargo.toml version telegram-v${version}."
+            exit 1
+          fi
+          # "ahead" or "identical" means main contains the tagged commit.
+          status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...main" --jq .status)"
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::Tagged commit is not on main (compare status: ${status})."
+            exit 1
+          fi
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - name: Build the image
+        run: docker build -f docker/telegram.Dockerfile -t postapad-telegram:build .
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          docker run --rm postapad-telegram:build --version
+          # a config with a token starts and answers the inbox info route (Telegram is not contacted
+          # successfully: the token is fake, the host just keeps retrying)
+          printf '[server]\nbind = "0.0.0.0:8788"\n[bot]\ntoken = "0:smoke"\nusername = "smoke_bot"\nstate_path = "/data/state.json"\n' > smoke.toml
+          chmod 644 smoke.toml
+          docker run -d --name smoke -v "$PWD/smoke.toml:/config/telegram.toml:ro" postapad-telegram:build
+          for i in $(seq 1 20); do
+            if docker exec smoke postapad-telegram healthcheck; then ok=1; break; fi
+            sleep 1
+          done
+          docker rm -f smoke
+          test "${ok:-0}" = 1
+      - name: Collect the binary and the image
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          id="$(docker create postapad-telegram:build)"
+          docker cp "${id}:/usr/local/bin/postapad-telegram" out/postapad-telegram
+          docker rm "${id}"
+          (cd out && tar -czf postapad-telegram-linux-x86_64.tar.gz postapad-telegram && rm postapad-telegram)
+          docker save postapad-telegram:build | gzip > out/image.tar.gz
+          (cd out && sha256sum postapad-telegram-linux-x86_64.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postapad-telegram
+          path: out
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    # The only job with write access: pushes the image and creates one GitHub Release.
+    needs: [verify, build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: telegram-release
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: postapad-telegram
+          path: out
+      - name: Push the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${OWNER,,}/postapad-telegram"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          gunzip -c out/image.tar.gz | docker load
+          docker tag postapad-telegram:build "${image}:${VERSION}"
+          docker tag postapad-telegram:build "${image}:latest"
+          docker push "${image}:${VERSION}"
+          docker push "${image}:latest"
+      - name: Publish the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          cat out/SHA256SUMS.txt
+          # --latest=false: the app's Release stays the Latest one.
+          gh release create "$TAG" --latest=false --verify-tag \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Postapad Telegram bot host ${VERSION}" \
+            --notes "Postapad Telegram bot host ${VERSION}. Container image: ghcr.io/postapad/postapad-telegram:${VERSION}. Setup guide: https://github.com/postapad/postapad-telegram" \
+            out/postapad-telegram-linux-x86_64.tar.gz out/SHA256SUMS.txt

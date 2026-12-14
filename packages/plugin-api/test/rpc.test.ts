@@ -101,7 +101,10 @@ describe("checkPluginRequest", () => {
   it("gives every method a permission decision and a rate limit", () => {
     for (const [name, spec] of Object.entries(PLUGIN_METHODS)) {
       expect(spec.rate.burst, name).toBeGreaterThan(0);
-      expect(spec.since, name).toBe("1.0");
+      expect(["1.0", "1.1"], name).toContain(spec.since);
+    }
+    for (const m of ["notes.append", "net.socket.open", "net.socket.send", "net.socket.close"]) {
+      expect(PLUGIN_METHODS[m as keyof typeof PLUGIN_METHODS].since, m).toBe("1.1");
     }
     expect(PLUGIN_METHODS["ui.openNote"].permission).toBeNull();
     expect(PLUGIN_METHODS["ledger.anchor"].permission).toBe("ledger.head");

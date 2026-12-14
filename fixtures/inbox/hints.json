@@ -1,0 +1,840 @@
+{
+  "contract": "docs/INBOX.md section 7 (hint resolution version 1)",
+  "notes": [
+    {
+      "id": "01KD0000000000000000000001",
+      "title": "Shopping",
+      "group": null,
+      "archived": false
+    },
+    {
+      "id": "01KD0000000000000000000002",
+      "title": "Weekly sync",
+      "group": "work/meetings",
+      "archived": false
+    },
+    {
+      "id": "01KD0000000000000000000003",
+      "title": "Weekly sync",
+      "group": "home",
+      "archived": false
+    },
+    {
+      "id": "01KD0000000000000000000004",
+      "title": "주간 회의",
+      "group": "업무/회의",
+      "archived": false
+    },
+    {
+      "id": "01KD0000000000000000000005",
+      "title": "Old plans",
+      "group": null,
+      "archived": true
+    },
+    {
+      "id": "01KD0000000000000000000006",
+      "title": "Garden",
+      "group": "home",
+      "archived": false
+    },
+    {
+      "id": "01KD0000000000000000000007",
+      "title": "café",
+      "group": null,
+      "archived": false
+    },
+    {
+      "id": "01KD0000000000000000000008",
+      "title": "Reading list",
+      "group": null,
+      "archived": false
+    },
+    {
+      "id": "01KD0000000000000000000009",
+      "title": "Ideas",
+      "group": "home",
+      "archived": true
+    },
+    {
+      "id": "01KD0000000000000000000010",
+      "title": "Ideas",
+      "group": "work",
+      "archived": false
+    }
+  ],
+  "groups": [
+    "projects/empty"
+  ],
+  "cases": [
+    {
+      "id": "plain",
+      "input": {
+        "command": {
+          "kind": "plain",
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "none"
+      }
+    },
+    {
+      "id": "add-exact",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "Shopping"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000001"
+      }
+    },
+    {
+      "id": "add-ambiguous",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "Weekly sync"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "ambiguous",
+        "candidates": [
+          "01KD0000000000000000000002",
+          "01KD0000000000000000000003"
+        ]
+      }
+    },
+    {
+      "id": "add-group-exact",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "work/meetings",
+            "note": "Weekly sync"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000002"
+      }
+    },
+    {
+      "id": "add-group-exact-other",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "home",
+            "note": "Weekly sync"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000003"
+      }
+    },
+    {
+      "id": "add-root-exact",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "",
+            "note": "Shopping"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000001"
+      }
+    },
+    {
+      "id": "add-root-only-elsewhere",
+      "note": "Exact titles outside the named group are candidates, never placed.",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "",
+            "note": "Weekly sync"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "similar",
+        "candidates": [
+          "01KD0000000000000000000002",
+          "01KD0000000000000000000003"
+        ]
+      }
+    },
+    {
+      "id": "add-case-differs",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "shopping"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "similar",
+        "candidates": [
+          "01KD0000000000000000000001"
+        ]
+      }
+    },
+    {
+      "id": "add-id",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "01KD0000000000000000000006"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000006"
+      }
+    },
+    {
+      "id": "add-id-lower-case",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "01kd0000000000000000000006"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000006"
+      }
+    },
+    {
+      "id": "add-id-ignores-group",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "work",
+            "note": "01KD0000000000000000000006"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000006"
+      }
+    },
+    {
+      "id": "add-id-archived",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "01KD0000000000000000000005"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "archived",
+        "candidates": [
+          "01KD0000000000000000000005"
+        ]
+      }
+    },
+    {
+      "id": "add-id-unknown",
+      "note": "An id that matches no note is tried as a title.",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "01KD0000000000000000000099"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "missing",
+        "candidates": []
+      }
+    },
+    {
+      "id": "add-title-archived",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "Old plans"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "archived",
+        "candidates": [
+          "01KD0000000000000000000005"
+        ]
+      }
+    },
+    {
+      "id": "add-active-beats-archived",
+      "note": "An archived note with the same title is not a candidate when an active one matches.",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "Ideas"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000010"
+      }
+    },
+    {
+      "id": "add-group-archived-only",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "home",
+            "note": "Ideas"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "archived",
+        "candidates": [
+          "01KD0000000000000000000009"
+        ]
+      }
+    },
+    {
+      "id": "add-missing",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "Nothing here"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "missing",
+        "candidates": []
+      }
+    },
+    {
+      "id": "add-korean",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "주간 회의"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000004"
+      }
+    },
+    {
+      "id": "add-nfd-title",
+      "note": "Titles are compared after NFC normalization.",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "café"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000007"
+      }
+    },
+    {
+      "id": "add-missing-group",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "nowhere",
+            "note": "Shopping"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "similar",
+        "candidates": [
+          "01KD0000000000000000000001"
+        ]
+      }
+    },
+    {
+      "id": "add-missing-group-missing-title",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": "nowhere",
+            "note": "Nothing"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "missing",
+        "candidates": []
+      }
+    },
+    {
+      "id": "new-no-group",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": null,
+          "title": null,
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "create",
+        "group": null,
+        "title": null
+      }
+    },
+    {
+      "id": "new-title",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": null,
+          "title": "Tea",
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "create",
+        "group": null,
+        "title": "Tea"
+      }
+    },
+    {
+      "id": "new-known-group",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": "work/meetings",
+          "title": "Weekly",
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "create",
+        "group": "work/meetings",
+        "title": "Weekly"
+      }
+    },
+    {
+      "id": "new-ancestor-group",
+      "note": "A group that only holds other groups exists.",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": "work",
+          "title": "X",
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "create",
+        "group": "work",
+        "title": "X"
+      }
+    },
+    {
+      "id": "new-empty-group",
+      "note": "A group with no notes, known from the group list.",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": "projects/empty",
+          "title": "X",
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "create",
+        "group": "projects/empty",
+        "title": "X"
+      }
+    },
+    {
+      "id": "new-korean-group",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": "업무/회의",
+          "title": null,
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "create",
+        "group": "업무/회의",
+        "title": null
+      }
+    },
+    {
+      "id": "new-group-case-differs",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": "Work/Meetings",
+          "title": "X",
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "similar-group",
+        "groups": [
+          "work/meetings"
+        ]
+      }
+    },
+    {
+      "id": "new-missing-group",
+      "input": {
+        "command": {
+          "kind": "new",
+          "group": "travel",
+          "title": "X",
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "missing-group",
+        "groups": [
+          "travel"
+        ]
+      }
+    },
+    {
+      "id": "reply-ref-note",
+      "input": {
+        "command": {
+          "kind": "reply",
+          "target": null,
+          "body": "x",
+          "ref": {
+            "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+            "note": "01KD0000000000000000000008"
+          }
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000008"
+      }
+    },
+    {
+      "id": "reply-ref-note-archived",
+      "input": {
+        "command": {
+          "kind": "reply",
+          "target": null,
+          "body": "x",
+          "ref": {
+            "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+            "note": "01KD0000000000000000000005"
+          }
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "archived",
+        "candidates": [
+          "01KD0000000000000000000005"
+        ]
+      }
+    },
+    {
+      "id": "reply-ref-note-gone-placed-map",
+      "input": {
+        "command": {
+          "kind": "reply",
+          "target": null,
+          "body": "x",
+          "ref": {
+            "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+            "note": "01KD0000000000000000000099"
+          }
+        },
+        "placed": {
+          "01KCFX3Z8Q7W2N4R6T8V0Y2B4D": "01KD0000000000000000000006"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000006"
+      }
+    },
+    {
+      "id": "reply-placed-map",
+      "input": {
+        "command": {
+          "kind": "reply",
+          "target": null,
+          "body": "x",
+          "ref": {
+            "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+            "note": null
+          }
+        },
+        "placed": {
+          "01KCFX3Z8Q7W2N4R6T8V0Y2B4D": "01KD0000000000000000000006"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000006"
+      }
+    },
+    {
+      "id": "reply-target",
+      "input": {
+        "command": {
+          "kind": "reply",
+          "target": {
+            "group": null,
+            "note": "Shopping"
+          },
+          "body": "x",
+          "ref": {
+            "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+            "note": null
+          }
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000001"
+      }
+    },
+    {
+      "id": "reply-target-no-ref",
+      "input": {
+        "command": {
+          "kind": "reply",
+          "target": {
+            "group": "",
+            "note": "Shopping"
+          },
+          "body": "x"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000001"
+      }
+    },
+    {
+      "id": "reply-unknown",
+      "input": {
+        "command": {
+          "kind": "reply",
+          "target": null,
+          "body": "x",
+          "ref": {
+            "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+            "note": null
+          }
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "reply-unknown",
+        "candidates": []
+      }
+    },
+    {
+      "id": "choice-note",
+      "input": {
+        "command": {
+          "kind": "plain",
+          "body": "x"
+        },
+        "choice": {
+          "kind": "note",
+          "id": "01KD0000000000000000000006"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000006"
+      }
+    },
+    {
+      "id": "choice-note-gone",
+      "input": {
+        "command": {
+          "kind": "plain",
+          "body": "x"
+        },
+        "choice": {
+          "kind": "note",
+          "id": "01KD0000000000000000000099"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "missing",
+        "candidates": []
+      }
+    },
+    {
+      "id": "choice-new-beats-command",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "Shopping"
+          },
+          "body": "x"
+        },
+        "choice": {
+          "kind": "new"
+        }
+      },
+      "expect": {
+        "action": "create",
+        "group": null,
+        "title": null
+      }
+    },
+    {
+      "id": "choice-inbox-beats-command",
+      "input": {
+        "command": {
+          "kind": "add",
+          "target": {
+            "group": null,
+            "note": "Shopping"
+          },
+          "body": "x"
+        },
+        "choice": {
+          "kind": "inbox"
+        }
+      },
+      "expect": {
+        "action": "ask",
+        "reason": "none"
+      }
+    },
+    {
+      "id": "choice-same-as",
+      "input": {
+        "command": {
+          "kind": "plain",
+          "body": "x"
+        },
+        "choice": {
+          "kind": "same-as",
+          "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+          "note": null
+        },
+        "placed": {
+          "01KCFX3Z8Q7W2N4R6T8V0Y2B4D": "01KD0000000000000000000001"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000001"
+      }
+    },
+    {
+      "id": "choice-same-as-note",
+      "input": {
+        "command": {
+          "kind": "plain",
+          "body": "x"
+        },
+        "choice": {
+          "kind": "same-as",
+          "message": "01KCFX3Z8Q7W2N4R6T8V0Y2B4D",
+          "note": "01KD0000000000000000000008"
+        }
+      },
+      "expect": {
+        "action": "append",
+        "note": "01KD0000000000000000000008"
+      }
+    }
+  ]
+}

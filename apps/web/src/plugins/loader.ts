@@ -23,6 +23,7 @@ import { compatibility, type PluginRegistry } from "./registry";
 import { accessFor, consentNeeded, type PluginAccess } from "./permissions";
 import type { StoredPlugin } from "./idb";
 import type { Broker } from "./broker";
+import type { UserOriginChange } from "./user-origins";
 import { createPluginFrame, PluginsLockedError, type PluginFrame } from "./sandbox/frame";
 import type { StopReason } from "./sandbox/transport";
 import { pluginsLocked } from "../embeds/frame-lock";
@@ -136,6 +137,7 @@ export class PluginLoader {
   private readonly status = new Map<string, PluginStatus>();
   private readonly listeners = new Set<() => void>();
   private offRegistry: (() => void) | null = null;
+  private offUserOrigins: (() => void) | null = null;
   private offLang: (() => void) | null = null;
   private themeObserver: MutationObserver | null = null;
   private generation = 0;
@@ -171,6 +173,9 @@ export class PluginLoader {
     this.offRegistry ??= this.deps.registry.subscribe(() => {
       void this.sync();
     });
+    this.offUserOrigins ??= this.deps.registry.userOrigins.subscribe((c) => {
+      this.onUserOrigin(c);
+    });
     this.offLang ??= subscribeLang(() => {
       this.broadcast("locale", { locale: getLang() });
     });
@@ -191,6 +196,8 @@ export class PluginLoader {
     this.generation++;
     this.offRegistry?.();
     this.offRegistry = null;
+    this.offUserOrigins?.();
+    this.offUserOrigins = null;
     this.offLang?.();
     this.offLang = null;
     this.themeObserver?.disconnect();
@@ -238,6 +245,13 @@ export class PluginLoader {
       this.status.set(id, { state: "needs-consent" });
       return;
     }
+    // Origins the user chose for the plugin's slots count as granted ones while the plugin may use `net`.
+    if (access.permissions.has("net")) {
+      for (const slot of plugin.manifest.netUser) {
+        const origin = await this.deps.registry.userOrigins.get(id, slot.id);
+        if (origin !== null) access.net.add(origin);
+      }
+    }
     const bundle = await this.deps.registry.readBundle(id);
     if (gen !== this.generation) return;
     if (!bundle.ok) {
@@ -282,6 +296,23 @@ export class PluginLoader {
     if (!a) return;
     a.background = null;
     this.status.set(id, { state: "active" });
+    this.changed();
+  }
+
+  /**
+   * A user origin was set, replaced or removed: the running plugin's granted origins follow at once, what the old origin
+   * allowed is revoked (open sockets close), and the connect lock's list is rewritten for the next start.
+   */
+  private onUserOrigin(c: UserOriginChange): void {
+    const a = this.active.get(c.pluginId);
+    if (!a?.access.permissions.has("net")) return;
+    if (!a.plugin.manifest.netUser.some((s) => s.id === c.slot)) return;
+    if (c.previous !== null) {
+      // A fixed origin of the manifest stays granted even when the user once chose the same one.
+      if (!a.plugin.manifest.net.includes(c.previous)) a.access.net.delete(c.previous);
+      this.deps.broker.revokeOrigin(c.pluginId, c.previous);
+    }
+    if (c.current !== null) a.access.net.add(c.current);
     this.changed();
   }
 

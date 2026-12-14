@@ -185,7 +185,7 @@ test("a plugin boots in an opaque-origin frame, handshakes first and cannot reac
   const safe = (await storage(page, i)).safe!;
   expect(safe.preHello).toMatchObject({ ok: false, code: "invalid" });
   expect(safe.hello).toMatchObject({
-    api: "1.0",
+    api: "1.1",
     pluginId: "e2e-probe",
     permissions: ["storage"],
     surface: { kind: "view", id: "probe", placement: "side" },

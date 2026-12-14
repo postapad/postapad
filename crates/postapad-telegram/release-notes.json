@@ -1,0 +1,8 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-14",
+    "en": "First version of the Telegram bot host for the messenger inbox. Run it on your own computer or server; it keeps messages sealed until your Postapad app collects them.",
+    "ko": "메신저 받은편지함용 텔레그램 봇 호스트의 첫 버전입니다. 내 컴퓨터나 서버에서 실행하며, Postapad 앱이 가져가기 전까지 메시지를 봉인된 상태로 보관합니다."
+  }
+]

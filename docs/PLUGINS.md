@@ -1,11 +1,11 @@
 # Postapad plugin API
 
-Status: API `1.0`, manifest version 1. Draft until the first release that loads plugins: it may still change, but every change lands here and in `packages/plugin-api` together.
+Status: API `1.1`, manifest version 1. Draft until the first release that loads plugins: it may still change, but every change lands here and in `packages/plugin-api` together.
 Audience: plugin authors, the app's plugin runtime, the desktop shell, and the `plugins` repository.
 
 The machine-readable half of this document is the `@postapad/plugin-api` package (`packages/plugin-api`): manifest types and validator, permission model, RPC message schema, item operations, version and safe-mode rules, and an in-memory fake host for unit tests. Where this text and the package disagree, the package's tests decide and this text is fixed.
 
-Contents: 1 Model · 2 Plugin kinds · 3 Manifest · 4 Permissions · 5 RPC · 6 Data access · 7 Sandbox · 8 Versioning · 9 Safe mode · 10 Storage · 11 Packages and installation · 12 Testing with the fake host · 13 Security summary
+Contents (API 1.1 additions are marked "1.1" and collected in section 5.7): 1 Model · 2 Plugin kinds · 3 Manifest · 4 Permissions · 5 RPC · 6 Data access · 7 Sandbox · 8 Versioning · 9 Safe mode · 10 Storage · 11 Packages and installation · 12 Testing with the fake host · 13 Security summary
 
 ## 1. Model
 
@@ -65,7 +65,8 @@ UI contributions need no permission; the install dialog lists them.
 | `publisher`, `license` | Non-empty text, at most 64 characters (`license` should be an SPDX id). |
 | `main` | A `.js` or `.mjs` file listed in `files`; loaded as an ES module. |
 | `permissions` | Known permission names (section 4), no duplicates. Optional, default `[]`. |
-| `net` | Network origins (section 4). Present exactly when `permissions` has `net`. At most 20. |
+| `net` | Network origins (section 4). Present when `permissions` has `net`, unless `netUser` gives the plugin its servers. At most 20. |
+| `netUser` (1.1) | Up to 4 slots `{ id, label }` for a network origin that the user chooses (5.7). `id`: lower case letters, digits and `-`, at most 32 characters; `label`: 1–64 characters. Needs `permissions` to have `net` and `api` 1.1 or later. |
 | `contributes` | Optional; each list optional, at most 50 entries, local ids unique per kind. |
 | `files` | Every file of the bundle except `manifest.json`, `signature` and `LICENSE`: relative path → `sha256-<base64>` of the exact bytes (Subresource Integrity form). 1–200 entries. |
 
@@ -98,7 +99,8 @@ Asked once at install; asked again on update only when the list grows.
 | `notes.read` | Snapshot of note summaries, items and links; change stream of the same | yes |
 | `notes.read.text` | Full text of one note on request (`notes.getText`) | yes, sensitive |
 | `items.write` | Guarded item operations (`items.apply`) | yes |
-| `notes.create` | Create notes, always in a new group, through the app's import plan | yes |
+| `notes.create` | Create notes through the app's import plan: in a new group (1.0 form), or (1.1) in an existing group, the vault root, or a new group the user confirms | yes |
+| `notes.append` (1.1) | Add text at the end of existing notes; never changes existing text | yes |
 | `storage` | The plugin's own data store (section 10) | no (implicit, listed) |
 | `editor.activity` | Typing on/off and the id of the current note; never text | yes |
 | `ai` | Submit a job to the user's configured AI provider; the result appears in the AI panel as a suggestion the user accepts or rejects; the plugin learns only the outcome and never sees keys | yes |
@@ -132,7 +134,7 @@ The host creates a `MessageChannel` per frame and hands one port to the frame on
 
 | Code | Meaning |
 | --- | --- |
-| `unsupported` | Method or event unknown to this host. Plugins use it for feature detection. |
+| `unsupported` | Method or event unknown to this host. Plugins use it for feature detection (a 1.0 host answers it for every 1.1 method). |
 | `permission` | The plugin lacks the permission (message names it). |
 | `invalid` | Envelope or params failed validation, or `plugin.hello` was not called first. |
 | `too-large` | Message over 4 MiB, or a response too large to send. |
@@ -140,6 +142,7 @@ The host creates a `MessageChannel` per frame and hands one port to the frame on
 | `not-found` | Note, cursor or contribution does not exist (any more). |
 | `quota` | Plugin storage quota exceeded. |
 | `unavailable` | Not possible now (feature off, origin granted but not active until reload, ledger off). |
+| `declined` (1.1) | The user declined a dialog the app showed for the call (a new group for `notes.create`). |
 | `failed` | Anything else; the message is for logs only. |
 | `closed` | The port closed before an answer. |
 
@@ -163,17 +166,23 @@ The first request of every plugin is `plugin.hello { api }` with the API version
 | `notes.snapshot` | `notes.read` | `{ cursor?, limit? (1–5000) }` → `{ rev, notes, items, links, cursor }` |
 | `notes.subscribe` / `notes.unsubscribe` | `notes.read` | `{}` → `{ rev }` / `{}`; deltas arrive as `notes.changed` |
 | `notes.getText` | `notes.read.text` | `{ id }` → `{ id, rev, text }` |
-| `notes.create` | `notes.create` | `{ notes: [{ name, text }] }` (1–1000) → `{ group, ids }` |
+| `notes.create` | `notes.create` | `{ notes: [{ name, text }], key? }` (1–1000) → `{ group, ids }`; 1.1 adds the target form (5.7) |
+| `notes.append` (1.1) | `notes.append` | `{ noteId, text, key? }` → `{ status, rev?, repeated?, reason? }` (5.7) |
 | `items.apply` | `items.write` | `{ noteId, noteRev, ops }` → `{ status, rev? , reason? }` (section 6) |
-| `storage.get` | `storage` | `{ key }` → `{ value }` (null when absent) |
-| `storage.set` | `storage` | `{ key, value }` (JSON data) → `{}` |
-| `storage.delete` | `storage` | `{ key }` → `{}` |
-| `storage.list` | `storage` | `{ prefix? }` → `{ keys }` (sorted) |
+| `storage.get` | `storage` | `{ key, scope? }` → `{ value }` (null when absent) |
+| `storage.set` | `storage` | `{ key, value, scope? }` (JSON data) → `{}` |
+| `storage.delete` | `storage` | `{ key, scope? }` → `{}` |
+| `storage.list` | `storage` | `{ prefix?, scope? }` → `{ keys }` (sorted) |
 | `editor.subscribe` / `editor.unsubscribe` | `editor.activity` | `{}` → `{ typing, noteId }` / `{}` |
 | `ai.submit` | `ai` | `{ skill \| prompt, noteIds (≤ 50) }` → `{ outcome: "accepted" \| "rejected" \| "cancelled" }` |
 | `ledger.head` | `ledger.head` | `{}` → `{ head: { seq, hash } \| null }` (null: history ledger off) |
 | `ledger.anchor` | `ledger.head` | `{ seq, hash, kind, proof (≤ 64 KiB) }` → `{ recorded: true }` |
 | `net.fetch` | `net` | `{ url, method?, headers?, body? }` → `{ status, headers, body: Uint8Array }` |
+| `net.requestOrigin` (1.1) | `net` | `{ slot, origin }` → `{ origin }` (5.7) |
+| `net.userOrigin` (1.1) | `net` | `{ slot }` → `{ origin }` (null when none) |
+| `net.socket.open` (1.1) | `net` | `{ url, protocols? }` → `{ socket }` (5.7) |
+| `net.socket.send` (1.1) | `net` | `{ socket, data }` (string or `Uint8Array`, at most 64 KiB) → `{}` |
+| `net.socket.close` (1.1) | `net` | `{ socket, code?, reason? }` → `{}` |
 | `ui.openNote` | — | `{ id, fp? }` → `{}`; opens the note in the app (at the item, when given) |
 
 Storage keys are 1–256 characters without control characters. Note ids are the notes' ULIDs.
@@ -199,10 +208,24 @@ The host validates every result: plugin output is untrusted (file and note names
 | host → plugin | `editor.activity` | `{ typing }` |
 | host → plugin | `editor.note` | `{ noteId }` |
 | host → plugin | `visibility` | `{ visible }` |
+| host → plugin | `net.socket.opened` (1.1) | `{ socket, protocol }` |
+| host → plugin | `net.socket.message` (1.1) | `{ socket, data }` (string or `Uint8Array`) |
+| host → plugin | `net.socket.closed` (1.1) | `{ socket, code, reason, clean }` |
 | plugin → host | `keys.forward` | `{ key, code, ctrlKey, altKey, shiftKey, metaKey }` |
 | plugin → host | `plugin.error` | `{ message }` (counted by the liveness watchdog, logged) |
 
 `keys.forward` carries only shortcuts the plugin did not handle: a key with Ctrl, Alt or Meta, or Escape, or F1–F12. The host runs it through its command registry, so global shortcuts keep working while a plugin has focus. Plain typing is never forwarded. Unknown or invalid plugin events are dropped.
+
+### 5.7 API 1.1
+
+API `1.1` only adds; nothing in 1.0 changes meaning. A plugin that needs these declares `"api": "1.1"` (a manifest that asks for `notes.append` must). On a 1.0 host the new methods answer `unsupported`. The wire contract with test vectors is in [INBOX.md](INBOX.md) (section 13); this is the summary.
+
+- **`notes.append { noteId, text, key? }`** (permission `notes.append`; burst 10, 2 per second). `text` is 1–262,144 characters without NUL. The host reads the note through its guarded save path and writes `old + separator + block` as **one change and one undo step** (in the open editor when the note is open there). The separator is a line break if the note does not end with one, then an empty line unless the body is empty or already ends with one; the block is `text` with its line breaks converted to the note's line ending (the first one in the file, LF if none) and a final line break. No byte of the existing note changes (apart from the `updated` key every save maintains), and the empty line keeps a `---` first line of the block from turning the last paragraph into a heading. No `noteRev`: appends do not depend on the note's content, and the host retries its own save on a revision conflict. `status` is `ok` (with `rev`), `read-only` or `failed`; a missing note is error `not-found`. `appendToText` in the package is the exact rule.
+- **`notes.create` with a target** — call-level `group`, `createGroup?`, `key?`. With `group` present the entries are `{ title, body }` (`title`: 1–200 characters or `null` to derive it from the body). `group` is `null` (the vault root) or a group path. The body is written exactly as given after a frontmatter the host writes (LF; `id`, `created`, and `title` when given); it is **never read as frontmatter**, so a body that starts with `---` stays body text. A group that does not exist answers `not-found`, unless `createGroup: true`: then the app asks the user in its own dialog (naming the plugin and the group path), and a refusal answers `declined`. An existing group never asks. Result `{ group, ids }`. Without `group` the 1.0 behaviour (a new group per call) stays.
+- **Idempotency `key`** on `notes.append` and `notes.create` (on `notes.create` only together with `group`: the old form picks its ids itself and cannot be checked after a crash, so a `key` without `group` answers `invalid`): 1–128 characters of `A-Z a-z 0-9 : . _ -`. The host remembers the result of the last 1000 keyed calls per plugin on this device for 30 days. A call with a remembered key returns the first result with `repeated: true` and writes nothing, also after a crash at any point: the host records the key as pending (with the note ids it will use) before writing, and on a repeat checks whether the write happened before doing it again. A refusal (`read-only`, `failed`, `declined`, `not-found`) does not use the key up, and a create that only partly succeeded stays pending, so the repeat writes the notes still missing. Calls with one key never run at the same time, also across tabs and windows.
+- **Device scope**: `storage.get/set/delete/list` accept `scope: "vault" | "device"` (default `vault`). The device store lives in the app's own storage on this device, sealed at rest like remembered AI keys, and is never part of the vault, sync, exports or debug information. Quota 256 KiB per plugin; "Remove plugin data" removes it. Keep keys and tokens there.
+- **User-chosen origins** (`netUser`): a plugin whose server differs per user declares named slots, and the install dialog lists them as "connects to a server you choose". `net.requestOrigin { slot, origin }` asks for one origin per slot. The app refuses (`invalid`) an undeclared slot and any origin with a path, query, fragment, user info or wildcard, or `http://` / `ws://` on a host other than `localhost` / `127.0.0.1` (`wss://` means `https://`; `ws://` on loopback means `http://`). It then shows its own dialog with the plugin's name, the slot's label and the exact origin, so a plugin cannot confirm for itself; a refusal answers `declined`. On accept the origin is stored per device for that plugin and slot and counts as a granted `net` origin for `net.fetch` and `net.socket`. As with every granted origin, the connect lock, the Content Security Policy and the desktop shell's declaration are fixed at startup, so calls answer `unavailable` until the app restarts. Asking for the origin that is already stored asks nothing; a different one asks again and replaces the old one. `net.userOrigin { slot }` returns the stored origin or `null`. Settings > Plugins lists each chosen origin with a Remove button. Removing it, replacing it, or uninstalling the plugin revokes it at once and closes the plugin's open sockets to it.
+- **`net.socket`**: a WebSocket that the app opens and relays, under the `net` permission and its origins. `url` is `wss://` on a granted `https` origin, or `ws://` only for `localhost` / `127.0.0.1` granted as `http`; a path and query are allowed, user info and fragments are not. The origin is checked against the manifest and the grant; the app's Content Security Policy lists the granted origins with `wss:` (and `ws:` for localhost) at the next start, the same two checks as `net.fetch`. No custom headers or cookies; tokens go in a message, never in the URL. Caps: 4 open sockets per plugin; incoming messages at most 1 MiB (larger closes the socket with 1009); at most 256 undelivered incoming messages per socket (more closes it with 1008); `open` burst 3 then 1 per 5 s, `send` burst 20 then 10 per second, `close` burst 10 then 5 per second. A socket belongs to the frame that opened it and is closed when that frame goes away or the plugin is disabled; the app never reconnects on its own. Errors: `permission`, `invalid` (bad URL or origin not granted), `unavailable` (origin granted but not active until reload, or no network), `rate-limited` (also a fifth open socket), `not-found` (unknown socket), `too-large`.
 
 ## 6. Data access
 
@@ -273,7 +296,7 @@ The app performs the write through its normal guarded save path: flush pending e
 
 ## 8. Versioning
 
-- The host speaks `PLUGIN_API = "1.0"`. A manifest `api: "1.2"` means: needs major 1 and minor 2 or later. A host with another major disables the plugin with a notice ("Needs a newer Postapad" / "Needs a plugin update") and keeps its data.
+- The host speaks `PLUGIN_API = "1.1"`. A manifest `api: "1.2"` means: needs major 1 and minor 2 or later. A host with another major disables the plugin with a notice ("Needs a newer Postapad" / "Needs a plugin update") and keeps its data.
 - Minor versions only add methods, events, fields and permissions. A method a host does not know answers `unsupported`, so a plugin can detect features and degrade.
 - `manifestVersion` changes only when the manifest format itself changes incompatibly.
 - `@postapad/plugin-api` follows the API: its exported `PLUGIN_API` is the API it describes. The `plugins` repository pins a released version of it.
@@ -296,7 +319,7 @@ Safe mode starts the app with **no sandboxed plugins at all** (first-party inclu
 ## 10. Storage
 
 - **Code**: installed bundles are kept in the app's own storage on each device, not in the vault: a synced vault never carries executable code to another device.
-- **Data**: `storage.*` keeps JSON values per plugin, with a default quota of 5 MiB (`quota` error beyond it). In a folder vault the data file lives under `.postapad/plugins/<id>/` and syncs with the vault, so board layouts follow the user; in the browser it lives in the app's own storage. Plugin data never goes into notes.
+- **Data**: `storage.*` keeps JSON values per plugin, with a default quota of 5 MiB (`quota` error beyond it). With `scope: "device"` (1.1) the data is kept sealed on this device only, never with the vault, with a quota of 256 KiB (section 5.7). In a folder vault the data file lives under `.postapad/plugins/<id>/` and syncs with the vault, so board layouts follow the user; in the browser it lives in the app's own storage. Plugin data never goes into notes.
 - **Uninstall** removes the code; data stays until the user chooses "Remove plugin data". The app remembers whose data it is (the signer of the uninstalled plugin). A plugin of another publisher, or an unsigned one against signed data, that takes the same id later is not given that data: installing it asks the user to delete the old data first, and only then installs. Nothing is deleted without that explicit choice, and notes are never touched.
 - **Older versions**: a package older than the installed copy of the same plugin installs only after the user confirms the dialog's "install the older version" box.
 
@@ -344,7 +367,7 @@ await client.call("items.apply", {
 expect(host.note(snap.notes[0].id).items[0].checked).toBe(true);
 ```
 
-Options cover granted permissions and origins, read-only mode, page size, a clock for rate limits, a fake `fetch`, AI outcomes, the ledger head and the storage quota. The host records `calls`, accepted and rejected plugin `events`, opened notes, created notes, anchors and AI jobs, and can drive the plugin (`runCommand`, `runImport`, `runExport`, `ping`, `emit`, `editNote`, `removeNote`, `setTyping`, `setCurrentNote`).
+1.1 adds `notes.append` on the fake notes, `notes.create` with a target group (a scripted answer for the group dialog: `groupDialog`), keyed-call memory, a device store, and a scriptable fake WebSocket server per granted origin (`sockets`; `inactiveNet` marks origins that wait for a reload). Options cover granted permissions and origins, read-only mode, page size, a clock for rate limits, a fake `fetch`, AI outcomes, the ledger head and the storage quota. The host records `calls`, accepted and rejected plugin `events`, opened notes, created notes, anchors and AI jobs, and can drive the plugin (`runCommand`, `runImport`, `runExport`, `ping`, `emit`, `editNote`, `removeNote`, `setTyping`, `setCurrentNote`).
 
 ## 13. Security summary
 

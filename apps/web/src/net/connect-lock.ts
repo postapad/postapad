@@ -11,7 +11,7 @@ import { getSettings, subscribeSettings } from "../settings/store";
 import { gitOriginWanted } from "../git/origin-flag";
 import { GITHUB_API_ORIGIN } from "./github";
 import { enabledRelayOrigins } from "./relay/origins";
-import { pluginNetOrigins } from "../plugins/net-origins";
+import { pluginConnectOrigins } from "../plugins/net-origins";
 import { shellAllowsRelay } from "../platform/shell-features";
 import { remoteServerUrls } from "../storage/remote-vaults";
 import { serverConnectOrigins } from "./server/origins";
@@ -94,7 +94,7 @@ export function startConnectLock(platform?: AiPlatform): void {
   // The page makes these requests on the desktop too, where the shell's request filter admits the same origins once
   // the page declares them (plugins/desktop-net.ts); a shell without plugin support admits none, so none here either.
   const pluginsHere = kind === "web" || detectDesktop(globalThis)?.plugins !== undefined;
-  registerConnectOrigins("plugins", () => (pluginsHere ? pluginNetOrigins() : []));
+  registerConnectOrigins("plugins", () => (pluginsHere ? pluginConnectOrigins() : []));
   lockConnect();
   subscribeSettings(() => listeners.forEach((fn) => fn()));
 }

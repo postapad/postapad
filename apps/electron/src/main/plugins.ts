@@ -54,6 +54,8 @@ export function validateNetOrigins(value: unknown): string[] | null {
 
 /** Request types a page's `fetch` (and its CORS preflight) can have in the request filter. */
 const FETCH_TYPES = new Set(["xhr", "other"]);
+/** Request type of a page's WebSocket (plugin `net.socket`). */
+const SOCKET_TYPE = "webSocket";
 
 export type DeclareNetResult =
   "ok" | "invalid" | "already-declared" | "not-started" | "not-main-window";
@@ -88,11 +90,18 @@ export interface PluginNet {
 }
 
 /** The origin of a URL the way a declaration names it (lower case, default port dropped), or null. */
-function requestOrigin(url: string): string | null {
+function requestOrigin(url: string, socket = false): string | null {
   try {
     const u = new URL(url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
     if (u.username !== "" || u.password !== "") return null;
+    if (socket) {
+      // A socket reaches the granted origin of its scheme: wss on https, and ws only on a loopback http origin.
+      if (u.protocol === "wss:") return `https://${u.host}`;
+      if (u.protocol === "ws:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1"))
+        return `http://${u.host}`;
+      return null;
+    }
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
     return u.origin;
   } catch {
     return null;
@@ -117,11 +126,12 @@ export function createPluginNet(): PluginNet {
       return "ok";
     },
     admits(req) {
-      if (!FETCH_TYPES.has(req.resourceType)) return false;
+      const socket = req.resourceType === SOCKET_TYPE;
+      if (!socket && !FETCH_TYPES.has(req.resourceType)) return false;
       if (req.webContentsId === undefined || req.frame === null) return false;
       const page = pages.get(req.webContentsId);
       if (!page?.origins || page.frame !== req.frame) return false;
-      const origin = requestOrigin(req.url);
+      const origin = requestOrigin(req.url, socket);
       return origin !== null && page.origins.has(origin);
     },
     forget(owner) {

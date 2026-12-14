@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-12-14",
+    "en": "Plugins on the desktop app can now keep a live connection to a website you allowed for them.",
+    "ko": "데스크톱 앱에서도 플러그인이 허용한 웹사이트와 실시간 연결을 유지할 수 있어요."
+  },
+  {
     "version": "0.7.3",
     "date": "2026-12-12",
     "en": "When GitHub limits update checks, the desktop app now still finds new versions, and says so plainly if it cannot.",

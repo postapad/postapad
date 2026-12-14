@@ -18,6 +18,8 @@ import { LabelsDialog } from "../labels";
 import { SkillsDialog } from "../ai/skills";
 import { ToastHost } from "./toast";
 import { AboutDialog } from "../about/AboutDialog";
+import { GroupDialog } from "../plugins/ui/GroupDialog";
+import { OriginDialog } from "../plugins/ui/OriginDialog";
 import { PairingDialog } from "../share/pairing/PairingDialog";
 import { ShortcutDialog } from "./ShortcutDialog";
 import { ShareDialog } from "../share/ShareDialog";
@@ -203,6 +205,8 @@ export function Shell() {
       </div>
       <ShortcutDialog />
       <AboutDialog />
+      <GroupDialog />
+      <OriginDialog />
       <ShareDialog />
       <LiveShareHost />
       <UpdateDialog />

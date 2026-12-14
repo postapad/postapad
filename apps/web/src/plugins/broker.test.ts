@@ -8,6 +8,8 @@ import {
 } from "@postapad/plugin-api";
 import { Broker, vaultRevision, type BrokerDeps, type VaultSource } from "./broker";
 import { memoryPluginDb } from "./idb";
+import { KeyedCalls } from "./keyed";
+import { UserOrigins } from "./user-origins";
 import { PluginStorage } from "./storage";
 
 const A = "01JF8Z6Q3W5X7Y9A1B2C3D4E5A";
@@ -60,6 +62,8 @@ function makeVault(initial: Record<string, string>) {
   };
 }
 
+let idSeq = 0;
+
 function setup(
   initial: Record<string, string>,
   perms: Permission[] = ["notes.read", "notes.read.text", "items.write", "storage", "net"],
@@ -76,6 +80,11 @@ function setup(
     stamp: () => null,
     storage: new PluginStorage(db.data),
     createNotes: () => Promise.resolve({ group: "g", ids: [] }),
+    createNotesIn: (_p, r) => Promise.resolve({ group: r.group, ids: [...r.ids] }),
+    newId: () => `01TESTID${String(++idSeq).padStart(18, "0")}`,
+    keyed: new KeyedCalls(db.data),
+    userOrigins: new UserOrigins(db.data),
+    confirmOrigin: () => Promise.resolve(true),
     openNote: (id, line) => {
       opened.push({ id, line });
     },

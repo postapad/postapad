@@ -39,6 +39,8 @@ jobs:
           retention-days: 14
       # The same binary with the server (`postapad serve`), for the remote backend's conformance run.
       - run: cargo build -p postapad-cli --features server --locked
+      # The standalone Telegram bot host (release-telegram.yml builds the same crate into its image).
+      - run: cargo build -p postapad-telegram --locked
       # The sidecar conformance and session tests and the remote backend's conformance run drive this
       # binary; the web unit job leaves them out.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

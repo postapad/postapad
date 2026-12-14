@@ -4,16 +4,21 @@ import { fileHash, type JsonValue, type Permission } from "@postapad/plugin-api"
 import { seedFromApp } from "./bundled";
 import { idbPluginDb } from "./idb";
 import { names } from "../profiles/active";
+import { getText, openNote } from "../notes/store";
 import { getPluginRuntime } from "./runtime";
 
 const PLUGIN_ID = "e2e-runtime";
 
 export interface RuntimeTestOptions {
   permissions?: Permission[];
-  /** Local id of a command the plugin handles (it is declared in the manifest). */
-  command?: string;
+  /** Local id(s) of the commands the plugin handles (they are declared in the manifest). */
+  command?: string | string[];
+  /** API version the manifest declares (default 1.0). */
+  api?: string;
   /** Origins for the `net` permission (add "net" to `permissions` too). */
   net?: string[];
+  /** Slots for origins the user chooses (needs api 1.1 and the `net` permission). */
+  netUser?: { id: string; label: string }[];
 }
 
 async function runtime() {
@@ -38,14 +43,17 @@ export function installPluginRuntimeTestHook(): void {
         name: { en: "Runtime probe" },
         description: { en: "Browser-test plugin" },
         version: "1.0.0",
-        api: "1.0",
+        api: o.api ?? "1.0",
         publisher: "e2e",
         license: "MIT",
         main: "main.js",
         permissions: ["storage", ...(o.permissions ?? [])],
         net: o.net ?? [],
+        ...(o.netUser ? { netUser: o.netUser } : {}),
         contributes: o.command
-          ? { commands: [{ id: o.command, title: { en: "Probe command" } }] }
+          ? {
+              commands: [o.command].flat().map((id) => ({ id, title: { en: `Probe ${id}` } })),
+            }
           : {},
         files: { "main.js": await fileHash(main) },
       };
@@ -79,6 +87,11 @@ export function installPluginRuntimeTestHook(): void {
     reseed: async (): Promise<Record<string, string>> => {
       const rt = await runtime();
       return Object.fromEntries(await seedFromApp(rt.registry, idbPluginDb(names().pluginsDb)));
+    },
+    /** The stored text of a note (what is saved, not what the editor shows). */
+    noteText: async (id: string): Promise<string> => (await getText(id)).text,
+    openNote: async (id: string): Promise<void> => {
+      await openNote(id);
     },
     runCommand: async (id: string, local: string): Promise<void> => {
       await (await runtime()).loader.runCommand(id, local);

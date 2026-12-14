@@ -9,13 +9,15 @@ import {
   type SnapshotPage,
 } from "./data";
 import type { SlotName, ViewPlacement } from "./manifest";
-import { isPermission, originOf, type Permission } from "./permissions";
+import { isAppendText, isIdempotencyKey } from "./append";
+import { isPermission, originOf, socketOrigin, type Permission } from "./permissions";
 import {
   estimateSize,
   hasControlChars,
   isJsonValue,
   isNoteId,
   isPlainObject,
+  utf8Length,
   type JsonValue,
 } from "./util";
 import { isAvailableIn, PLUGIN_API } from "./version";
@@ -40,6 +42,8 @@ export type RpcErrorCode =
   /** Temporarily not possible (feature off, net origin granted but not active until reload, …). */
   | "unavailable"
   | "failed"
+  /** The user declined a dialog the app showed for the call (a new group for `notes.create`). */
+  | "declined"
   /** The port closed before an answer arrived. */
   | "closed";
 
@@ -71,6 +75,7 @@ const ERROR_CODES: readonly string[] = [
   "quota",
   "unavailable",
   "failed",
+  "declined",
   "closed",
 ];
 const NAME_RE = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)*$/;
@@ -170,6 +175,24 @@ export interface NewNote {
   text: string;
 }
 
+/** A note of `notes.create` with a target group: the body is written as given and never read as frontmatter. */
+export interface NewNoteBody {
+  /** 1-200 characters, or null to derive the display title from the body. */
+  title: string | null;
+  body: string;
+}
+
+/** Where a plugin's `storage.*` call goes: the 1.0 store (`vault`, the default) or this device only. */
+export type StorageScope = "vault" | "device";
+
+export interface AppendResult {
+  status: "ok" | "read-only" | "failed";
+  rev?: string;
+  /** True when the call repeated an earlier call with the same `key`. */
+  repeated?: boolean;
+  reason?: string;
+}
+
 export interface NetRequest {
   url: string;
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD";
@@ -201,15 +224,27 @@ export interface PluginToHost {
   "notes.subscribe": { params: Empty; result: { rev: string } };
   "notes.unsubscribe": { params: Empty; result: Empty };
   "notes.getText": { params: { id: string }; result: { id: string; rev: string; text: string } };
-  "notes.create": { params: { notes: NewNote[] }; result: { group: string; ids: string[] } };
+  "notes.create": {
+    params:
+      | { notes: NewNote[]; key?: string }
+      | { notes: NewNoteBody[]; group: string | null; createGroup?: boolean; key?: string };
+    result: { group: string | null; ids: string[]; repeated?: boolean };
+  };
+  "notes.append": {
+    params: { noteId: string; text: string; key?: string };
+    result: AppendResult;
+  };
   "items.apply": {
     params: { noteId: string; noteRev: string; ops: ItemOp[] };
     result: ApplyResult;
   };
-  "storage.get": { params: { key: string }; result: { value: JsonValue | null } };
-  "storage.set": { params: { key: string; value: JsonValue }; result: Empty };
-  "storage.delete": { params: { key: string }; result: Empty };
-  "storage.list": { params: { prefix?: string }; result: { keys: string[] } };
+  "storage.get": {
+    params: { key: string; scope?: StorageScope };
+    result: { value: JsonValue | null };
+  };
+  "storage.set": { params: { key: string; value: JsonValue; scope?: StorageScope }; result: Empty };
+  "storage.delete": { params: { key: string; scope?: StorageScope }; result: Empty };
+  "storage.list": { params: { prefix?: string; scope?: StorageScope }; result: { keys: string[] } };
   "editor.subscribe": { params: Empty; result: { typing: boolean; noteId: string | null } };
   "editor.unsubscribe": { params: Empty; result: Empty };
   "ai.submit": {
@@ -222,6 +257,14 @@ export interface PluginToHost {
     result: { recorded: true };
   };
   "net.fetch": { params: NetRequest; result: NetResponse };
+  "net.socket.open": { params: { url: string; protocols?: string[] }; result: { socket: number } };
+  "net.socket.send": { params: { socket: number; data: string | Uint8Array }; result: Empty };
+  "net.requestOrigin": { params: { slot: string; origin: string }; result: { origin: string } };
+  "net.userOrigin": { params: { slot: string }; result: { origin: string | null } };
+  "net.socket.close": {
+    params: { socket: number; code?: number; reason?: string };
+    result: Empty;
+  };
   "ui.openNote": { params: { id: string; fp?: string }; result: Empty };
 }
 
@@ -247,6 +290,9 @@ export interface HostEvents {
   "editor.activity": { typing: boolean };
   "editor.note": { noteId: string | null };
   visibility: { visible: boolean };
+  "net.socket.opened": { socket: number; protocol: string };
+  "net.socket.message": { socket: number; data: string | Uint8Array };
+  "net.socket.closed": { socket: number; code: number; reason: string; clean: boolean };
 }
 
 /** Events a plugin sends (no answer). */
@@ -289,6 +335,42 @@ function shortText(v: unknown, max: number): boolean {
 
 function isStorageKey(v: unknown): boolean {
   return shortText(v, 256);
+}
+
+function scopeProblem(scope: unknown): string | null {
+  return scope === undefined || scope === "vault" || scope === "device"
+    ? null
+    : 'scope must be "vault" or "device"';
+}
+
+/** Shape of a group path: `/`-separated, no empty, `.` or `..` part, no backslash. The vault's own rules apply on top. */
+function isGroupPath(v: unknown): v is string {
+  return (
+    typeof v === "string" &&
+    v.length >= 1 &&
+    v.length <= 1024 &&
+    !hasControlChars(v) &&
+    !v.includes("\\") &&
+    v.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+  );
+}
+
+const SOCKET_PROTOCOL = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,64}$/;
+/** Largest `net.socket.send` payload, in bytes. */
+export const SOCKET_MAX_SEND = 64 * 1024;
+/** Largest incoming socket message, in bytes; a larger one closes the socket with 1009. */
+export const SOCKET_MAX_MESSAGE = 1024 * 1024;
+/** Open sockets per plugin. */
+export const SOCKET_MAX_OPEN = 4;
+/** Undelivered incoming messages per socket; more closes the socket with 1008. */
+export const SOCKET_MAX_QUEUE = 256;
+
+function isSlotId(v: unknown): v is string {
+  return typeof v === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(v);
+}
+
+function isSocketId(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_ID;
 }
 
 const FORBIDDEN_HEADERS =
@@ -345,11 +427,36 @@ export const PLUGIN_METHODS: Readonly<Record<keyof PluginToHost, MethodSpec>> = 
     permission: "notes.create",
     since: "1.0",
     rate: { burst: 5, perSecond: 0.5 },
-    check: obj(["notes"], (p) => {
+    check: obj(["notes", "group", "createGroup", "key"], (p) => {
+      if (p.key !== undefined && !isIdempotencyKey(p.key)) return "key is invalid";
       if (!Array.isArray(p.notes) || p.notes.length === 0 || p.notes.length > 1000) {
         return "notes must have 1-1000 entries";
       }
+      // `group` present (also null, the vault root) selects the {title, body} form.
+      const targeted = "group" in p && p.group !== undefined;
+      if (!targeted && p.createGroup !== undefined) return "createGroup needs group";
+      // A key makes a call repeatable after a crash; that needs note ids fixed up front, which only the target form has.
+      if (!targeted && p.key !== undefined) return "key needs group";
+      if (targeted) {
+        if (p.group !== null && !isGroupPath(p.group)) return "group is invalid";
+        if (p.createGroup !== undefined && typeof p.createGroup !== "boolean")
+          return "createGroup must be a boolean";
+      }
       for (const n of p.notes) {
+        if (targeted) {
+          if (!isPlainObject(n) || Object.keys(n).some((k) => k !== "title" && k !== "body")) {
+            return "each note is {title, body}";
+          }
+          if (
+            n.title !== null &&
+            !(typeof n.title === "string" && n.title.length >= 1 && n.title.length <= 200)
+          ) {
+            return "title is invalid";
+          }
+          if (typeof n.title === "string" && hasControlChars(n.title)) return "title is invalid";
+          if (typeof n.body !== "string" || n.body.includes("\u0000")) return "body is invalid";
+          continue;
+        }
         if (!isPlainObject(n) || Object.keys(n).some((k) => k !== "name" && k !== "text")) {
           return "each note is {name, text}";
         }
@@ -357,6 +464,16 @@ export const PLUGIN_METHODS: Readonly<Record<keyof PluginToHost, MethodSpec>> = 
         if (typeof n.text !== "string") return "text must be a string";
       }
       return null;
+    }),
+  },
+  "notes.append": {
+    permission: "notes.append",
+    since: "1.1",
+    rate: { burst: 10, perSecond: 2 },
+    check: obj(["noteId", "text", "key"], (p) => {
+      if (!isNoteId(p.noteId)) return "noteId is invalid";
+      if (!isAppendText(p.text)) return "text must be 1-262144 characters without NUL";
+      return p.key === undefined || isIdempotencyKey(p.key) ? null : "key is invalid";
     }),
   },
   "items.apply": {
@@ -369,14 +486,17 @@ export const PLUGIN_METHODS: Readonly<Record<keyof PluginToHost, MethodSpec>> = 
     permission: "storage",
     since: "1.0",
     rate: FAST,
-    check: obj(["key"], (p) => (isStorageKey(p.key) ? null : "key is invalid")),
+    check: obj(["key", "scope"], (p) =>
+      !isStorageKey(p.key) ? "key is invalid" : scopeProblem(p.scope),
+    ),
   },
   "storage.set": {
     permission: "storage",
     since: "1.0",
     rate: FAST,
-    check: obj(["key", "value"], (p) => {
+    check: obj(["key", "value", "scope"], (p) => {
       if (!isStorageKey(p.key)) return "key is invalid";
+      if (scopeProblem(p.scope)) return scopeProblem(p.scope);
       return "value" in p && isJsonValue(p.value) ? null : "value must be JSON data";
     }),
   },
@@ -384,16 +504,18 @@ export const PLUGIN_METHODS: Readonly<Record<keyof PluginToHost, MethodSpec>> = 
     permission: "storage",
     since: "1.0",
     rate: FAST,
-    check: obj(["key"], (p) => (isStorageKey(p.key) ? null : "key is invalid")),
+    check: obj(["key", "scope"], (p) =>
+      !isStorageKey(p.key) ? "key is invalid" : scopeProblem(p.scope),
+    ),
   },
   "storage.list": {
     permission: "storage",
     since: "1.0",
     rate: { burst: 20, perSecond: 5 },
-    check: obj(["prefix"], (p) =>
-      p.prefix === undefined || (typeof p.prefix === "string" && p.prefix.length <= 256)
-        ? null
-        : "prefix is invalid",
+    check: obj(["prefix", "scope"], (p) =>
+      p.prefix !== undefined && !(typeof p.prefix === "string" && p.prefix.length <= 256)
+        ? "prefix is invalid"
+        : scopeProblem(p.scope),
     ),
   },
   "editor.subscribe": {
@@ -470,6 +592,71 @@ export const PLUGIN_METHODS: Readonly<Record<keyof PluginToHost, MethodSpec>> = 
       if (p.body !== undefined && typeof p.body !== "string" && !(p.body instanceof Uint8Array)) {
         return "body must be a string or Uint8Array";
       }
+      return null;
+    }),
+  },
+  "net.requestOrigin": {
+    permission: "net",
+    since: "1.1",
+    rate: { burst: 3, perSecond: 0.1 },
+    check: obj(["slot", "origin"], (p) => {
+      if (!isSlotId(p.slot)) return "slot is invalid";
+      return typeof p.origin === "string" && p.origin.length <= 300 ? null : "origin is invalid";
+    }),
+  },
+  "net.userOrigin": {
+    permission: "net",
+    since: "1.1",
+    rate: { burst: 10, perSecond: 2 },
+    check: obj(["slot"], (p) => (isSlotId(p.slot) ? null : "slot is invalid")),
+  },
+  "net.socket.open": {
+    permission: "net",
+    since: "1.1",
+    rate: { burst: 3, perSecond: 0.2 },
+    check: obj(["url", "protocols"], (p) => {
+      if (typeof p.url !== "string" || !socketOrigin(p.url)) return "url is invalid";
+      if (p.protocols !== undefined) {
+        if (!Array.isArray(p.protocols) || p.protocols.length > 5) return "protocols are invalid";
+        if (!p.protocols.every((x) => typeof x === "string" && SOCKET_PROTOCOL.test(x)))
+          return "protocols are invalid";
+      }
+      return null;
+    }),
+  },
+  "net.socket.send": {
+    permission: "net",
+    since: "1.1",
+    rate: { burst: 20, perSecond: 10 },
+    check: obj(["socket", "data"], (p) => {
+      if (!isSocketId(p.socket)) return "socket is invalid";
+      if (typeof p.data === "string") {
+        return p.data.length * 3 > SOCKET_MAX_SEND && utf8Length(p.data) > SOCKET_MAX_SEND
+          ? "data is at most 64 KiB"
+          : null;
+      }
+      if (p.data instanceof Uint8Array)
+        return p.data.byteLength > SOCKET_MAX_SEND ? "data is at most 64 KiB" : null;
+      return "data must be a string or Uint8Array";
+    }),
+  },
+  "net.socket.close": {
+    permission: "net",
+    since: "1.1",
+    rate: { burst: 10, perSecond: 5 },
+    check: obj(["socket", "code", "reason"], (p) => {
+      if (!isSocketId(p.socket)) return "socket is invalid";
+      if (
+        p.code !== undefined &&
+        !(
+          Number.isInteger(p.code) &&
+          (p.code === 1000 || ((p.code as number) >= 3000 && (p.code as number) <= 4999))
+        )
+      ) {
+        return "code must be 1000 or 3000-4999";
+      }
+      if (p.reason !== undefined && !(typeof p.reason === "string" && utf8Length(p.reason) <= 123))
+        return "reason is at most 123 bytes";
       return null;
     }),
   },

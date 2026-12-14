@@ -1,0 +1,847 @@
+{
+  "contract": "docs/INBOX.md section 6 (command grammar version 1)",
+  "botUsername": "PostapadTestBot",
+  "cases": [
+    {
+      "id": "plain-simple",
+      "input": {
+        "text": "Buy milk"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "Buy milk"
+      }
+    },
+    {
+      "id": "plain-korean",
+      "input": {
+        "text": "우유 사기\n두부도"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "우유 사기\n두부도"
+      }
+    },
+    {
+      "id": "plain-crlf",
+      "input": {
+        "text": "line one\r\nline two\r\n"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "line one\r\nline two\r\n"
+      }
+    },
+    {
+      "id": "plain-dashes",
+      "input": {
+        "text": "---\ntitle: not frontmatter\n---\nbody"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "---\ntitle: not frontmatter\n---\nbody"
+      }
+    },
+    {
+      "id": "add-basic",
+      "input": {
+        "text": "/add Shopping\nmilk"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Shopping"
+        },
+        "body": "milk"
+      },
+      "canonical": "/add Shopping"
+    },
+    {
+      "id": "add-korean",
+      "input": {
+        "text": "/add 주간 회의\n우유 사기"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "주간 회의"
+        },
+        "body": "우유 사기"
+      },
+      "canonical": "/add 주간 회의"
+    },
+    {
+      "id": "add-crlf",
+      "input": {
+        "text": "/add Shopping\r\nmilk\r\neggs"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Shopping"
+        },
+        "body": "milk\r\neggs"
+      },
+      "canonical": "/add Shopping"
+    },
+    {
+      "id": "add-dashes-in-body",
+      "input": {
+        "text": "/add Log\n---\ntitle: x\n---\nbody"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Log"
+        },
+        "body": "---\ntitle: x\n---\nbody"
+      },
+      "canonical": "/add Log"
+    },
+    {
+      "id": "add-group",
+      "input": {
+        "text": "/add work/meetings/ Weekly sync\nAction items"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": "work/meetings",
+          "note": "Weekly sync"
+        },
+        "body": "Action items"
+      },
+      "canonical": "/add work/meetings/ Weekly sync"
+    },
+    {
+      "id": "add-root",
+      "input": {
+        "text": "/add / Inbox\nx"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": "",
+          "note": "Inbox"
+        },
+        "body": "x"
+      },
+      "canonical": "/add / Inbox"
+    },
+    {
+      "id": "add-id",
+      "input": {
+        "text": "/add 01KCFY0A1B2C3D4E5F6G7H8J9K\ntext"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "01KCFY0A1B2C3D4E5F6G7H8J9K"
+        },
+        "body": "text"
+      },
+      "canonical": "/add 01KCFY0A1B2C3D4E5F6G7H8J9K"
+    },
+    {
+      "id": "add-slash-in-title",
+      "input": {
+        "text": "/add Q3/Q4 plan\nx"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Q3/Q4 plan"
+        },
+        "body": "x"
+      },
+      "canonical": "/add Q3/Q4 plan",
+      "note": "A slash not followed by a space is part of the title."
+    },
+    {
+      "id": "add-title-with-delimiter",
+      "input": {
+        "text": "/add and/ or\nx"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": "and",
+          "note": "or"
+        },
+        "body": "x"
+      },
+      "canonical": "/add and/ or",
+      "note": "The first slash followed by a space ends the group."
+    },
+    {
+      "id": "add-upper-case-and-spaces",
+      "input": {
+        "text": "/ADD   Shopping  \nmilk"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Shopping"
+        },
+        "body": "milk"
+      },
+      "canonical": "/add Shopping"
+    },
+    {
+      "id": "add-tab",
+      "input": {
+        "text": "/add\tShopping\nmilk"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Shopping"
+        },
+        "body": "milk"
+      },
+      "canonical": "/add Shopping"
+    },
+    {
+      "id": "add-bot-name",
+      "input": {
+        "text": "/add@PostapadTestBot Shopping\nmilk"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Shopping"
+        },
+        "body": "milk"
+      },
+      "canonical": "/add Shopping"
+    },
+    {
+      "id": "add-bot-name-case",
+      "input": {
+        "text": "/add@postapadtestbot Shopping\nmilk"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Shopping"
+        },
+        "body": "milk"
+      },
+      "canonical": "/add Shopping"
+    },
+    {
+      "id": "add-other-bot",
+      "input": {
+        "text": "/add@OtherBot Shopping\nmilk"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "/add@OtherBot Shopping\nmilk"
+      }
+    },
+    {
+      "id": "add-no-body",
+      "input": {
+        "text": "/add Shopping"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "add-crlf-no-body",
+      "input": {
+        "text": "/add Shopping\r\n"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "add-blank-body",
+      "input": {
+        "text": "/add Shopping\n  \n\t"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "add-missing-target",
+      "input": {
+        "text": "/add\nmilk"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "milk",
+        "notice": "missing-target"
+      }
+    },
+    {
+      "id": "add-missing-target-spaces",
+      "input": {
+        "text": "/add   \nmilk"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "milk",
+        "notice": "missing-target"
+      }
+    },
+    {
+      "id": "add-group-without-note",
+      "input": {
+        "text": "/add work/\nmilk"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "milk",
+        "notice": "missing-target"
+      }
+    },
+    {
+      "id": "add-empty-segment",
+      "input": {
+        "text": "/add work//meetings/ Weekly\nx"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "x",
+        "notice": "bad-group"
+      }
+    },
+    {
+      "id": "add-dot-dot",
+      "input": {
+        "text": "/add ../ Weekly\nx"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "x",
+        "notice": "bad-group"
+      }
+    },
+    {
+      "id": "add-missing-target-no-body",
+      "input": {
+        "text": "/add"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "new-bare",
+      "input": {
+        "text": "/new\nIdea about tea"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": null,
+        "body": "Idea about tea"
+      },
+      "canonical": "/new"
+    },
+    {
+      "id": "new-title",
+      "input": {
+        "text": "/new Tea notes\nGreen tea"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": "Tea notes",
+        "body": "Green tea"
+      },
+      "canonical": "/new Tea notes"
+    },
+    {
+      "id": "new-title-only",
+      "input": {
+        "text": "/new Tea notes"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": "Tea notes",
+        "body": ""
+      },
+      "canonical": "/new Tea notes"
+    },
+    {
+      "id": "new-title-crlf",
+      "input": {
+        "text": "/new Tea\r\nGreen"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": "Tea",
+        "body": "Green"
+      },
+      "canonical": "/new Tea"
+    },
+    {
+      "id": "new-group-title",
+      "input": {
+        "text": "/new work/meetings/ Weekly sync\nAgenda"
+      },
+      "expect": {
+        "kind": "new",
+        "group": "work/meetings",
+        "title": "Weekly sync",
+        "body": "Agenda"
+      },
+      "canonical": "/new work/meetings/ Weekly sync"
+    },
+    {
+      "id": "new-group-only",
+      "input": {
+        "text": "/new work/\nAgenda"
+      },
+      "expect": {
+        "kind": "new",
+        "group": "work",
+        "title": null,
+        "body": "Agenda"
+      },
+      "canonical": "/new work/"
+    },
+    {
+      "id": "new-root-explicit",
+      "input": {
+        "text": "/new / and/ or\nx"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": "and/ or",
+        "body": "x"
+      },
+      "canonical": "/new / and/ or",
+      "note": "A leading slash and space means no group, so the title may contain a slash and a space."
+    },
+    {
+      "id": "new-root-explicit-plain-title",
+      "input": {
+        "text": "/new / Tea\nx"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": "Tea",
+        "body": "x"
+      },
+      "canonical": "/new Tea"
+    },
+    {
+      "id": "new-korean-crlf-dashes",
+      "input": {
+        "text": "/new 업무/회의/ 주간 회의\r\n안건\r\n---\r\n메모"
+      },
+      "expect": {
+        "kind": "new",
+        "group": "업무/회의",
+        "title": "주간 회의",
+        "body": "안건\r\n---\r\n메모"
+      },
+      "canonical": "/new 업무/회의/ 주간 회의"
+    },
+    {
+      "id": "new-group-with-spaces",
+      "input": {
+        "text": "/new My Projects/ Garden/ Beds\nx"
+      },
+      "expect": {
+        "kind": "new",
+        "group": "My Projects",
+        "title": "Garden/ Beds",
+        "body": "x"
+      },
+      "canonical": "/new My Projects/ Garden/ Beds"
+    },
+    {
+      "id": "new-segment-trim",
+      "input": {
+        "text": "/new work /meetings/ x\nb"
+      },
+      "expect": {
+        "kind": "new",
+        "group": "work/meetings",
+        "title": "x",
+        "body": "b"
+      },
+      "canonical": "/new work/meetings/ x",
+      "note": "Spaces around each group segment are removed."
+    },
+    {
+      "id": "new-title-with-slash",
+      "input": {
+        "text": "/new Q3/Q4 plan\nx"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": "Q3/Q4 plan",
+        "body": "x"
+      },
+      "canonical": "/new Q3/Q4 plan"
+    },
+    {
+      "id": "new-title-ends-with-slash-needs-root",
+      "input": {
+        "text": "/new / a/\nx"
+      },
+      "expect": {
+        "kind": "new",
+        "group": null,
+        "title": "a/",
+        "body": "x"
+      },
+      "canonical": "/new / a/"
+    },
+    {
+      "id": "new-empty",
+      "input": {
+        "text": "/new"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "new-group-only-no-body",
+      "input": {
+        "text": "/new work/"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "new-bad-group",
+      "input": {
+        "text": "/new a//b/ T\nbody"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "body",
+        "notice": "bad-group"
+      }
+    },
+    {
+      "id": "new-bad-group-no-body",
+      "input": {
+        "text": "/new a//b/ T"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "pair",
+      "input": {
+        "text": "/pair ab12-cd34"
+      },
+      "expect": {
+        "kind": "pair",
+        "code": "AB12CD34"
+      }
+    },
+    {
+      "id": "pair-crockford-letters",
+      "input": {
+        "text": "/pair oi1l 2345"
+      },
+      "expect": {
+        "kind": "pair",
+        "code": "01112345"
+      }
+    },
+    {
+      "id": "pair-short",
+      "input": {
+        "text": "/pair 1234"
+      },
+      "expect": {
+        "kind": "pair",
+        "code": null
+      }
+    },
+    {
+      "id": "pair-letter-u",
+      "input": {
+        "text": "/pair ABCD-EFGU"
+      },
+      "expect": {
+        "kind": "pair",
+        "code": null
+      }
+    },
+    {
+      "id": "pair-missing",
+      "input": {
+        "text": "/pair"
+      },
+      "expect": {
+        "kind": "pair",
+        "code": null
+      }
+    },
+    {
+      "id": "pair-body-ignored",
+      "input": {
+        "text": "/pair AB12-CD34\nhello"
+      },
+      "expect": {
+        "kind": "pair",
+        "code": "AB12CD34"
+      }
+    },
+    {
+      "id": "unpair",
+      "input": {
+        "text": "/unpair"
+      },
+      "expect": {
+        "kind": "unpair",
+        "arg": null
+      }
+    },
+    {
+      "id": "unpair-arg",
+      "input": {
+        "text": "/unpair  Laptop "
+      },
+      "expect": {
+        "kind": "unpair",
+        "arg": "Laptop"
+      }
+    },
+    {
+      "id": "start",
+      "input": {
+        "text": "/start"
+      },
+      "expect": {
+        "kind": "help"
+      }
+    },
+    {
+      "id": "help-arg",
+      "input": {
+        "text": "/help me"
+      },
+      "expect": {
+        "kind": "help"
+      }
+    },
+    {
+      "id": "unknown-command",
+      "input": {
+        "text": "/todo buy milk"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "/todo buy milk"
+      }
+    },
+    {
+      "id": "path-like",
+      "input": {
+        "text": "/usr/bin is a folder"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "/usr/bin is a folder"
+      }
+    },
+    {
+      "id": "slash-only",
+      "input": {
+        "text": "/"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "/"
+      }
+    },
+    {
+      "id": "leading-space",
+      "input": {
+        "text": " /add Shopping\nmilk"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": " /add Shopping\nmilk"
+      }
+    },
+    {
+      "id": "hyphen-after-name",
+      "input": {
+        "text": "/add-on thing"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "/add-on thing"
+      }
+    },
+    {
+      "id": "name-too-long",
+      "input": {
+        "text": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa x"
+      },
+      "expect": {
+        "kind": "plain",
+        "body": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa x"
+      }
+    },
+    {
+      "id": "empty-text",
+      "input": {
+        "text": ""
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "whitespace-text",
+      "input": {
+        "text": " \n\t"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    },
+    {
+      "id": "reply-add",
+      "input": {
+        "text": "eggs too",
+        "replyCode": "/add Shopping"
+      },
+      "expect": {
+        "kind": "reply",
+        "target": {
+          "group": null,
+          "note": "Shopping"
+        },
+        "body": "eggs too"
+      }
+    },
+    {
+      "id": "reply-new-group-title",
+      "input": {
+        "text": "more",
+        "replyCode": "/new work/ Weekly"
+      },
+      "expect": {
+        "kind": "reply",
+        "target": {
+          "group": "work",
+          "note": "Weekly"
+        },
+        "body": "more"
+      }
+    },
+    {
+      "id": "reply-new-title",
+      "input": {
+        "text": "more",
+        "replyCode": "/new Tea notes"
+      },
+      "expect": {
+        "kind": "reply",
+        "target": {
+          "group": "",
+          "note": "Tea notes"
+        },
+        "body": "more"
+      }
+    },
+    {
+      "id": "reply-new-no-title",
+      "input": {
+        "text": "more",
+        "replyCode": "/new work/"
+      },
+      "expect": {
+        "kind": "reply",
+        "target": null,
+        "body": "more"
+      }
+    },
+    {
+      "id": "reply-no-code",
+      "input": {
+        "text": "more",
+        "replyCode": null
+      },
+      "expect": {
+        "kind": "reply",
+        "target": null,
+        "body": "more"
+      },
+      "note": "A reply to a bot message without a target line: the host may still add a ref."
+    },
+    {
+      "id": "reply-command-wins",
+      "input": {
+        "text": "/add Other\nx",
+        "replyCode": "/add Shopping"
+      },
+      "expect": {
+        "kind": "add",
+        "target": {
+          "group": null,
+          "note": "Other"
+        },
+        "body": "x"
+      },
+      "canonical": "/add Other"
+    },
+    {
+      "id": "reply-code-not-a-target",
+      "input": {
+        "text": "more",
+        "replyCode": "hello"
+      },
+      "expect": {
+        "kind": "reply",
+        "target": null,
+        "body": "more"
+      }
+    },
+    {
+      "id": "reply-blank",
+      "input": {
+        "text": "  ",
+        "replyCode": "/add Shopping"
+      },
+      "expect": {
+        "kind": "error",
+        "code": "empty"
+      }
+    }
+  ]
+}
