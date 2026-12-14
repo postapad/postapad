@@ -285,7 +285,11 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(ROOT)) return;
-  if (request.mode === "navigate") {
+  if (request.mode === "navigate" && url.pathname === ROOT + "plugin-net.html") {
+    // The net frame page (csp.ts NET_FRAME_FILE): from the cache, and never the offline app-shell fallback, which would
+    // run the app inside its own hidden frame. A miss is a network error, not the shell.
+    event.respondWith(cacheFirst(request));
+  } else if (request.mode === "navigate") {
     event.respondWith(networkFirstNavigation(request));
   } else {
     event.respondWith(cacheFirst(request));

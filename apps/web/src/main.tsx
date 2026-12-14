@@ -92,10 +92,20 @@ import { registerProfileCommands } from "./profiles/commands";
 import { rediscoverProfileEntries } from "./profiles/registry-store";
 import { watchMainWindowTitle } from "./profiles/view";
 
-// First: while embeds are off, a second CSP blocks every frame before anything could create one.
-startFrameLock();
-// Safe mode (`?safe-mode`): the plugin script sources leave the CSP before any plugin frame could exist.
-startPluginLock({ search: window.location.search });
+// Framed boot guard: the app never runs inside a frame. If a host or the service worker ever served the app shell at
+// the net frame path, the app would otherwise start inside its own hidden network frame.
+// The demo build is the one legitimate embed (the project site shows it in an iframe) and has no net frame.
+const framed = window.top !== window && import.meta.env.VITE_DEMO !== "1";
+if (framed) throw new Error("the app does not start inside a frame");
+// First: safe mode (`?safe-mode`) takes the plugin script sources out of the CSP before any plugin frame could exist;
+// it is decided before the frame lock, which needs to know whether plugins may run (their net frame stays loadable).
+const safeMode = startPluginLock({ search: window.location.search });
+// Then, while embeds are off, a second CSP blocks every frame (but the net frame) before anything could create one.
+startFrameLock(
+  !safeMode &&
+    import.meta.env.VITE_DEMO !== "1" &&
+    !new URLSearchParams(window.location.search).has("view"),
+);
 // Likewise the network: a second CSP admits only the own origin and the opted-in endpoints before any request.
 // The enabled relays (Settings > Sharing) are the only relay addresses the lock admits; none exist until the user adds one.
 // Browser tests (VITE_E2E=1 builds) may also name a test relay in the address (?linkRelay=ws://127.0.0.1:port).

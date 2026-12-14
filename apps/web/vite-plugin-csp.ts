@@ -1,5 +1,5 @@
 import type { Plugin } from "vite";
-import { cspMeta } from "./csp.ts";
+import { NET_FRAME_FILE, cspMeta, netFramePage } from "./csp.ts";
 import { cspMetaDemo } from "./csp-demo.ts";
 
 /**
@@ -19,6 +19,12 @@ export function cspPlugin(demo = false): Plugin {
         if (charset.test(html)) return html.replace(charset, (tag) => `${tag}\n    ${meta}`);
         return html.replace(/<head>/i, `<head>\n    ${meta}`);
       },
+    },
+    // The net frame page (plugin network traffic, csp.ts NET_FRAME_DIRECTIVES) is an ordinary build file, so the
+    // release manifest and the service worker precache pick it up. The demo runs no plugins and has none.
+    generateBundle() {
+      if (demo) return;
+      this.emitFile({ type: "asset", fileName: NET_FRAME_FILE, source: netFramePage() });
     },
   };
 }

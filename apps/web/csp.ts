@@ -66,11 +66,10 @@ export const CSP_DIRECTIVES: Record<string, string[]> = {
   // startup (src/net/connect-lock.ts) that narrows this to 'self' plus the origins of the providers (and the web search
   // server) configured at that moment (and the GitHub API origin on the web, only while a git repository is connected); policies only ever
   // tighten, so with both off nothing external can load. The relay sources (RELAY_CONNECT_SOURCES) are narrowed by the same
-  // lock to the enabled relays; the desktop page holds the relay connection itself. Plugins with the `net` permission use the same sources: the
-  // origins the user granted to enabled plugins join the connect lock at startup (src/plugins/net-origins.ts). The
-  // desktop header uses this list too, because the desktop page makes the plugins' brokered requests itself; there the
-  // lock admits only the plugin origins and the enabled relays (AI and GitHub requests go through main), and main's request filter lets
-  // through only the origins the main window declared for its plugins at load (apps/electron/src/main/plugins.ts).
+  // lock to the enabled relays; the desktop page holds the relay connection itself. Plugins with the `net` permission no longer use these sources: their
+  // requests go through the net frame (NET_FRAME_DIRECTIVES), whose own policy lists the granted origins, so the page
+  // itself never reaches a plugin origin. The desktop header uses this list too; there the lock admits only the enabled
+  // relays (AI and GitHub requests go through main).
   "connect-src": ["'self'", ...AI_CONNECT_SOURCES, ...RELAY_CONNECT_SOURCES],
   // Reason: the offline service worker (/sw.js) is registered from the app origin. blob: for the classic workers a
   // plugin may start inside its sandboxed frame (inherited by the srcdoc document, see script-src); no network.
@@ -99,9 +98,14 @@ export const CSP_HEADER_OVERRIDES: Record<string, string[]> = {};
 /**
  * Extra policy the app adds as a second <meta> at startup while embeds are off (src/embeds/frame-lock.ts).
  * Every policy must allow a load, so this blocks every frame however the main policy reads. A page cannot
- * remove a policy: turning embeds on takes effect after a reload.
+ * remove a policy: turning embeds on in a session that started with them off takes effect after a reload.
+ * Reason for `netFrameUrl`: while plugins may run, their network traffic goes through one hidden same-origin frame
+ * (NET_FRAME_FILE), so exactly that URL is admitted; a path source matches that file only (no query, no redirect).
+ * Safe mode, the demo and windows that run no plugins pass null and get `frame-src 'none'`.
  */
-export const CSP_FRAMES_OFF = "frame-src 'none'";
+export function framesOffPolicy(netFrameUrl: string | null = null): string {
+  return `frame-src ${netFrameUrl ?? "'none'"}`;
+}
 
 /**
  * Extra policy added at startup in safe mode (src/embeds/frame-lock.ts): takes the plugin sources out of script-src
@@ -111,10 +115,13 @@ export const CSP_FRAMES_OFF = "frame-src 'none'";
 export const CSP_PLUGINS_OFF = "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'";
 
 /**
- * Added while plugin frames run and video embeds are on (with embeds off, CSP_FRAMES_OFF already blocks every URL):
- * drops 'self' from frame-src, so a plugin that navigates its own frame cannot load an app page into it.
+ * Added while plugin frames run and video embeds are on (with embeds off, framesOffPolicy already blocks every URL
+ * but the net frame): drops 'self' from frame-src, so a plugin that navigates its own frame cannot load an app page
+ * into it. Admits the embed players and, when given, the net frame URL (see framesOffPolicy).
  */
-export const CSP_FRAMES_PLUGINS = `frame-src ${EMBED_FRAME_ORIGINS.join(" ")}`;
+export function framesPluginsPolicy(netFrameUrl: string | null = null): string {
+  return `frame-src ${[...EMBED_FRAME_ORIGINS, ...(netFrameUrl ? [netFrameUrl] : [])].join(" ")}`;
+}
 
 /**
  * Policy of the plugin host document (the srcdoc of every plugin frame), on top of the app policy it inherits.
@@ -166,4 +173,64 @@ export function cspMeta(): string {
 /** Policy string for an HTTP response header (Electron app:// handler). */
 export function cspHeader(): string {
   return serialize({ ...CSP_DIRECTIVES, ...CSP_HEADER_ONLY, ...CSP_HEADER_OVERRIDES });
+}
+
+/** File name of the net frame page in the build output (next to index.html). */
+export const NET_FRAME_FILE = "plugin-net.html";
+/** Path of the net frame page at the site root (production is served at the root). */
+export const NET_FRAME_PATH = `/${NET_FRAME_FILE}`;
+
+/**
+ * Base policy of the net frame, a hidden same-origin, script-less page that makes the plugins' network requests
+ * (docs/PLUGINS.md). The app inserts a second policy (netFrameLockPolicy) listing exactly the granted origins, so
+ * a new grant needs a new frame, not a reload. Reasons: `default-src 'none'` and `script-src 'none'`, the page
+ * runs nothing (a plugin that navigates its frame here gets an inert page); connect-src is the scheme-wide ceiling
+ * only (https and wss for user-chosen hosts, loopback http/ws for local servers), never used without the lock;
+ * no frames, objects, base or forms.
+ */
+export const NET_FRAME_DIRECTIVES: Record<string, string[]> = {
+  "default-src": ["'none'"],
+  "script-src": ["'none'"],
+  "connect-src": [
+    "https:",
+    "wss:",
+    ...AI_CONNECT_SOURCES.slice(1),
+    ...RELAY_CONNECT_SOURCES.slice(1),
+  ],
+  "frame-src": ["'none'"],
+  "object-src": ["'none'"],
+  "base-uri": ["'none'"],
+  "form-action": ["'none'"],
+};
+
+/** Policy string for the net frame document's <meta> tag. */
+export function netFrameCspMeta(): string {
+  return serialize(NET_FRAME_DIRECTIVES);
+}
+
+/** Policy string for the net frame's response header (Electron): the app page may embed it, nothing else may. */
+export function netFrameCspHeader(): string {
+  return serialize({ ...NET_FRAME_DIRECTIVES, "frame-ancestors": ["'self'"] });
+}
+
+/** The net frame page: no script at all. */
+export function netFramePage(): string {
+  return `<!doctype html><html data-postapad="net-frame"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${netFrameCspMeta()}"></head><body></body></html>\n`;
+}
+
+/**
+ * Second policy the app inserts into a loaded net frame: exactly the granted origins (an exact list, no scheme
+ * source). Never called with an empty list (`'none'` would be useless: no frame is made then).
+ */
+export function netFrameLockPolicy(origins: readonly string[]): string {
+  if (origins.length === 0) throw new Error("netFrameLockPolicy needs at least one origin");
+  return `connect-src ${origins.join(" ")}`;
+}
+
+/**
+ * What the shell CSP digest covers: the page header and the net frame header, so a web layer that relies on the net
+ * frame never runs on a shell that lacks it.
+ */
+export function shellCspDigestInput(): string {
+  return `${cspHeader()}\n${netFrameCspHeader()}`;
 }

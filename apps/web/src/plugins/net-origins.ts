@@ -34,8 +34,13 @@ export function setPluginNetOrigins(origins: readonly string[]): void {
  * CSP scheme-matching rules, so the socket origin is listed itself. Both come from the same grant.
  */
 export function pluginConnectOrigins(): string[] {
+  return connectFormsOf(pluginNetOrigins());
+}
+
+/** Each origin itself and its WebSocket form (`wss:` for https, `ws:` for local http), sorted and without duplicates. */
+export function connectFormsOf(origins: readonly string[]): string[] {
   const out = new Set<string>();
-  for (const o of pluginNetOrigins()) {
+  for (const o of origins) {
     out.add(o);
     out.add(o.replace(/^https:/, "wss:").replace(/^http:/, "ws:"));
   }
