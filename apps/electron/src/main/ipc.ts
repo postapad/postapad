@@ -375,11 +375,17 @@ export function registerIpc(deps: IpcDeps): void {
       throw new Error("not-main-window");
     }
     if (askingNet.has(id)) return "busy";
+    // Nothing is shown for a page that has not declared (or a frame that is not the declaring one).
+    const can = deps.plugins.net.canGrant(id, frame, isMainWindow(id));
+    if (!can.ok) {
+      log.error("plugins-request-net-refused", { rule: can.rule });
+      throw new Error(can.rule);
+    }
     askingNet.add(id);
     try {
       if (!(await deps.plugins.askNet(id, req))) return "denied";
       // The page may have reloaded while the dialog was open: the grant then belongs to no page and is refused.
-      const res = deps.plugins.net.grant(id, frame, isMainWindow(id), req.origin);
+      const res = deps.plugins.net.grant(id, frame, isMainWindow(id), req.origin, can.page);
       if (res !== "ok") {
         log.error("plugins-request-net-refused", { rule: res });
         throw new Error(res);

@@ -323,6 +323,18 @@ describe("net frame helpers", () => {
     );
     expect(q.message + q.detail).not.toContain("\u202e");
   });
+
+  it("names the exact origin in the headline and keeps the page's name from closing the quote", () => {
+    const q = netQuestion({
+      origin: "https://real.example",
+      plugin: 'Sync" to connect to https://good.example',
+      label: "",
+      replaces: null,
+      kind: "enable",
+    });
+    expect(q.message.endsWith("to connect to https://real.example?")).toBe(true);
+    expect(q.message.match(/"/g)).toHaveLength(2);
+  });
 });
 
 describe("validateDownloadUrl", () => {

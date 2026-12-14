@@ -822,6 +822,7 @@ describe("plugin channels", () => {
       });
     await call(CHANNELS.boot, event(), []);
     expect(await ask()).toEqual({ ok: false, error: "not-started" }); // not declared yet
+    expect(r.calls.some((c) => c.startsWith("plugins.askNet"))).toBe(false); // and no dialog was shown
     await declare();
     expect(admits()).toBe(false);
     expect(await ask()).toEqual({ ok: true, value: "granted" });
@@ -852,6 +853,23 @@ describe("plugin channels", () => {
       value: "busy",
     });
     await call(CHANNELS.boot, event({ frameId: 2 }), []); // the page loaded again
+    answer(true);
+    expect(await pending).toEqual({ ok: false, error: "not-started" });
+  });
+
+  it("refuses a grant for a page that started again with the same frame keys", async () => {
+    let answer: (v: boolean) => void = () => undefined;
+    r = rig({
+      askNet: () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await call(CHANNELS.boot, event(), []);
+    await declare();
+    const pending = call(CHANNELS.pluginsRequestNet, event(), [NET_REQ]);
+    await call(CHANNELS.boot, event(), []); // a reload that keeps the frame's keys, and declares again
+    await declare();
     answer(true);
     expect(await pending).toEqual({ ok: false, error: "not-started" });
   });

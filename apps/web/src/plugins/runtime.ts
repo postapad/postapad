@@ -313,6 +313,11 @@ function brokerDeps(
           label: localized(r.slot.label),
           replaces: r.replaces,
           kind: "slot",
+        }).then((outcome) => {
+          // No question reached the user (busy, a failed call): not a decline, so the plugin may ask again.
+          if (outcome === "busy" || outcome === "error")
+            throw new RpcFailure("unavailable", "the desktop shell could not ask");
+          return outcome === "granted";
         });
       return askOrigin({
         plugin,
@@ -404,6 +409,7 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
     ),
     origins: granted,
     pageOrigin: location.origin,
+    path: `${import.meta.env.BASE_URL}${NET_FRAME_FILE}`,
   });
   const broker = new Broker(
     brokerDeps(

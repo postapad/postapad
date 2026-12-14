@@ -236,72 +236,93 @@ test("a plugin frame that navigates itself to about:blank is removed and its plu
   forgive(d, (p) => p.startsWith("csp: frame-src"));
 });
 
-test("a granted plugin origin is reachable after a reload, from the main window only", async ({
-  desktop: d,
-}) => {
-  const srv = await loopback((_req, res) => {
-    res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
-    res.end("hello from the plugin host");
-  });
-  try {
-    const target = `${srv.origin}/hello`;
-    const id = await installProbe(
-      d.page,
-      `const r = await call("net.fetch", { url: ${JSON.stringify(target)} });
-       return { status: r.status, body: new TextDecoder().decode(r.body) };`,
-      { net: [srv.origin] },
-    );
-    // A new grant takes effect after a reload (the page's lock and main's admission are fixed at load).
-    expect(await runProbe(d.page, id)).toEqual({ error: "unavailable" });
-    expect(srv.hits).toEqual([]);
-    await expect
-      .poll(() => d.page.evaluate(() => localStorage.getItem("postapad:plugin-net")))
-      .toBe(JSON.stringify([srv.origin]));
+test.describe("a granted plugin origin, live", () => {
+  // The test confirm answers main's own question about the new origin (the OS dialog in a real run).
+  test.use({ extraEnv: { POSTAPAD_TEST_CONFIRM: "ok" } });
 
-    await d.page.reload();
-    await expect(d.page.getByTestId("new-note")).toBeVisible({ timeout: 30_000 });
-    await pluginsHook(d.page);
-    await expect
-      .poll(() => d.page.evaluate((i) => window.__postapadPlugins!.status(i), id))
-      .toBe("active");
-    expect(await runProbe(d.page, id)).toEqual({ status: 200, body: "hello from the plugin host" });
-    expect(srv.hits).toEqual(["/hello"]);
-
-    // Another window of the app may admit the origin in its own policy, but main takes the plugin declaration from
-    // the main window only: that window's request is cancelled before it leaves the machine.
-    const opened = d.app.waitForEvent("window");
-    await d.page.evaluate(() => {
-      window.open("/?view=pane&pane=groups", "_blank", "width=400,height=600");
+  test("is reachable at once through the net frame only, from the main window only", async ({
+    desktop: d,
+  }) => {
+    const srv = await loopback((_req, res) => {
+      res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+      res.end("hello from the plugin host");
     });
-    const second = await opened;
-    await second.waitForLoadState("load");
-    const declared = await second.evaluate(async (origin) => {
-      const w = window as unknown as {
-        postapadDesktop: { plugins: { declareNet(o: string[]): Promise<void> } };
-      };
-      try {
-        await w.postapadDesktop.plugins.declareNet([origin]);
-        return "accepted";
-      } catch (e) {
-        return String(e);
-      }
-    }, srv.origin);
-    expect(declared).toContain("not-main-window");
-    const outcome = await second.evaluate(async (url) => {
-      try {
-        await fetch(url, { credentials: "omit" });
-        return "reached";
-      } catch {
-        return "refused";
-      }
-    }, `${srv.origin}/from-another-window`);
-    expect(outcome).toBe("refused");
-    expect(srv.hits).toEqual(["/hello"]);
-    await second.close();
-  } finally {
-    srv.server.close();
-    forgive(d, (p) => p.includes(srv.origin));
-  }
+    try {
+      const target = `${srv.origin}/hello`;
+      const id = await installProbe(
+        d.page,
+        `const r = await call("net.fetch", { url: ${JSON.stringify(target)} });
+         return { status: r.status, body: new TextDecoder().decode(r.body) };`,
+        { net: [srv.origin] },
+      );
+      // The plugin was enabled after the page loaded: main asked (the test confirm says yes) and admits the origin for
+      // the net frame; no reload is needed.
+      await expect
+        .poll(() => runProbe(d.page, id), { timeout: 30_000 })
+        .toEqual({ status: 200, body: "hello from the plugin host" });
+      expect(srv.hits).toContain("/hello");
+      const asked = readFileSync(join(d.userData, "test-confirm.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as { type: string; origin?: string; kind?: string });
+      expect(asked).toContainEqual({ type: "plugin-net", origin: srv.origin, kind: "enable" });
+
+      // The request came from the hidden net frame (a child of the page), not from the page itself.
+      const frameUrls = await d.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().flatMap((w) =>
+          w.webContents.mainFrame.framesInSubtree.map((f) => f.url),
+        ),
+      );
+      expect(frameUrls.some((u) => u.endsWith("/plugin-net.html"))).toBe(true);
+      // The page's own fetch to the same origin is cancelled (main admits the net frame only) and blocked by its policy.
+      const before = srv.hits.length;
+      const own = await d.page.evaluate(
+        (u) =>
+          fetch(u, { credentials: "omit" }).then(
+            () => "reached",
+            () => "refused",
+          ),
+        `${srv.origin}/from-the-page`,
+      );
+      expect(own).toBe("refused");
+      expect(srv.hits.length).toBe(before);
+
+      // Another window of the app may admit the origin in its own policy, but main takes the plugin declaration from
+      // the main window only: that window's request is cancelled before it leaves the machine.
+      const opened = d.app.waitForEvent("window");
+      await d.page.evaluate(() => {
+        window.open("/?view=pane&pane=groups", "_blank", "width=400,height=600");
+      });
+      const second = await opened;
+      await second.waitForLoadState("load");
+      const declared = await second.evaluate(async (origin) => {
+        const w = window as unknown as {
+          postapadDesktop: { plugins: { declareNet(o: string[]): Promise<void> } };
+        };
+        try {
+          await w.postapadDesktop.plugins.declareNet([origin]);
+          return "accepted";
+        } catch (e) {
+          return String(e);
+        }
+      }, srv.origin);
+      expect(declared).toContain("not-main-window");
+      const outcome = await second.evaluate(async (url) => {
+        try {
+          await fetch(url, { credentials: "omit" });
+          return "reached";
+        } catch {
+          return "refused";
+        }
+      }, `${srv.origin}/from-another-window`);
+      expect(outcome).toBe("refused");
+      expect(srv.hits).not.toContain("/from-another-window");
+      await second.close();
+    } finally {
+      srv.server.close();
+      forgive(d, (p) => p.includes(srv.origin));
+    }
+  });
 });
 
 test.describe("plugin packages from a URL", () => {

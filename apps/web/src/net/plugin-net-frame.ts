@@ -401,6 +401,9 @@ export function domNetFrameFactory(doc: Document, src: string): NetFrameFactory 
       if (!w) throw new Error("net frame has no window");
       return w as Window & typeof globalThis;
     };
+    // Taken when the lock is added: a document that replaced the locked one later has no say in what is called.
+    let lockedFetch: ((url: string, init: RequestInit) => Promise<Response>) | null = null;
+    let LockedSocket: (new (url: string, protocols: string[]) => WebSocket) | null = null;
     return {
       loaded,
       inspect: () => ({
@@ -414,10 +417,15 @@ export function domNetFrameFactory(doc: Document, src: string): NetFrameFactory 
         meta.httpEquiv = "Content-Security-Policy";
         meta.content = policy;
         w.document.head.append(meta);
+        lockedFetch = w.fetch.bind(w);
+        LockedSocket = w.WebSocket;
       },
-      fetch: (url, init) => win().fetch(url, init),
-      openSocket: (url, protocols) =>
-        new (win().WebSocket)(url, [...protocols]) as unknown as SocketLike,
+      fetch: (url, init) =>
+        lockedFetch ? lockedFetch(url, init) : Promise.reject(new Error("net frame is not locked")),
+      openSocket: (url, protocols) => {
+        if (!LockedSocket) throw new Error("net frame is not locked");
+        return new LockedSocket(url, [...protocols]) as unknown as SocketLike;
+      },
       remove: () => frame.remove(),
     };
   };

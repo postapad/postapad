@@ -66,7 +66,7 @@ describe("desktop net on a shell with live grants", () => {
       replaces: null,
       kind: "slot",
     };
-    expect(await requestDesktopNet(req)).toBe(true);
+    expect(await requestDesktopNet(req)).toBe("granted");
     expect(s.requested).toEqual([req]);
     await desktopNetReady(B);
   });
@@ -84,7 +84,7 @@ describe("desktop net on a shell with live grants", () => {
           replaces: null,
           kind: "slot",
         }),
-      ).toBe(false);
+      ).toBe(answer);
       await expect(desktopNetReady(B)).rejects.toMatchObject({ code: "unavailable" });
     }
   });
@@ -126,6 +126,50 @@ describe("desktop net on a shell with live grants", () => {
   });
 });
 
+describe("enable questions", () => {
+  it("are put one at a time, one dialog per origin", async () => {
+    const open: string[] = [];
+    let release: () => void = () => undefined;
+    let most = 0;
+    const requested: string[] = [];
+    const api = {
+      declareNet: () => Promise.resolve(),
+      downloadFromUrl: () => Promise.resolve({ ok: false, error: "cancelled" }),
+      requestNet: async (r: DesktopNetRequest) => {
+        open.push(r.origin);
+        most = Math.max(most, open.length);
+        requested.push(r.origin);
+        await new Promise<void>((res) => (release = res));
+        open.pop();
+        return "granted" as const;
+      },
+    } as unknown as DesktopPlugins;
+    await declareDesktopPluginNet(api);
+    askDesktopNetFor([
+      { origin: A, plugin: "P" },
+      { origin: B, plugin: "P" },
+    ]);
+    await vi.waitFor(() => expect(requested).toEqual([A]));
+    release();
+    await vi.waitFor(() => expect(requested).toEqual([A, B]));
+    release();
+    await vi.waitFor(() => expect(open).toEqual([]));
+    expect(most).toBe(1);
+    await desktopNetReady(B);
+  });
+
+  it("are not asked again after a no, but are after an unanswered question", async () => {
+    const denied = shell("denied");
+    await declareDesktopPluginNet(denied.api);
+    askDesktopNetFor([{ origin: A, plugin: "P" }]);
+    await vi.waitFor(() => expect(denied.requested).toHaveLength(1));
+    await Promise.resolve();
+    askDesktopNetFor([{ origin: A, plugin: "P" }]); // a later change of the plugins
+    await Promise.resolve();
+    expect(denied.requested).toHaveLength(1);
+  });
+});
+
 describe("desktop net on a shell without live grants", () => {
   it("keeps the declaration at load and takes no part afterwards", async () => {
     setPluginNetOrigins([A]);
@@ -136,7 +180,7 @@ describe("desktop net on a shell without live grants", () => {
     await desktopNetReady(B); // no member to ask: the old path lets the request go on
     expect(
       await requestDesktopNet({ origin: B, plugin: "P", label: "", replaces: null, kind: "slot" }),
-    ).toBe(false);
+    ).toBe("error");
     askDesktopNetFor([{ origin: B, plugin: "P" }]);
     revokeDesktopNet(A);
   });

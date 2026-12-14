@@ -2,7 +2,7 @@
 // list the connect lock admitted). The shell's request filter then lets the page's own requests reach exactly those
 // origins until the page loads again. Brokered plugin requests wait for this declaration, so their order against it
 // is explicit rather than a matter of timing.
-import type { DesktopNetRequest, DesktopPlugins } from "@postapad/core";
+import type { DesktopNetAnswer, DesktopNetRequest, DesktopPlugins } from "@postapad/core";
 import { NetGateError } from "../net/plugin-net-frame";
 import { pluginNetOrigins } from "./net-origins";
 
@@ -33,23 +33,39 @@ export function declareDesktopPluginNet(plugins: DesktopPlugins): Promise<void> 
 /** The shell filters the net frame and takes grants while the page runs (SHELL_API 11); older shells declare once. */
 export const desktopNetLive = (): boolean => shell?.requestNet !== undefined;
 
+/** What the page learns from a question to main: the shell's answer, or `error` when the call itself failed. */
+export type DesktopNetOutcome = DesktopNetAnswer | "error";
+
+/** Questions to main run one at a time, in order: each origin gets its own dialog, and main is never `busy` with us. */
+let questions: Promise<unknown> = Promise.resolve();
+
 /**
- * Asks main (an OS dialog) to admit an origin for the net frame. True only on `granted`. Without live support it
- * resolves false: the caller then uses the page's own dialog and the origin works after the next start.
+ * Asks main (an OS dialog) to admit an origin for the net frame, after the questions already put. Resolves `granted`
+ * only after the user said yes, `denied` after a no. Without live support it resolves `error` (the caller then uses the
+ * page's own dialog and the origin works after the next start).
  */
-export async function requestDesktopNet(req: DesktopNetRequest): Promise<boolean> {
-  if (!shell?.requestNet) return false;
-  await declaration;
-  try {
-    const answer = await shell.requestNet(req);
-    if (answer === "granted") admitted.add(req.origin);
-    return answer === "granted";
-  } catch {
-    return false;
-  }
+export function requestDesktopNet(req: DesktopNetRequest): Promise<DesktopNetOutcome> {
+  const ask = async (): Promise<DesktopNetOutcome> => {
+    if (!shell?.requestNet) return "error";
+    await declaration;
+    try {
+      const answer = await shell.requestNet(req);
+      if (answer === "granted") admitted.add(req.origin);
+      return answer;
+    } catch {
+      return "error";
+    }
+  };
+  const result = questions.then(ask, ask);
+  questions = result;
+  return result;
 }
 
-/** An origin that a running plugin holds but main does not admit yet: put it to the user once (`enable`). */
+/**
+ * An origin of a plugin enabled mid-session that main does not admit yet: put to the user once, one question after the
+ * other. A no is remembered until the page reloads (like a declined slot); only a question that got no answer (`busy`,
+ * a failed call) is asked again, at the next change.
+ */
 export function askDesktopNetFor(grants: readonly { origin: string; plugin: string }[]): void {
   if (!desktopNetLive()) return;
   for (const g of grants) {
@@ -61,9 +77,8 @@ export function askDesktopNetFor(grants: readonly { origin: string; plugin: stri
       label: "",
       replaces: null,
       kind: "enable",
-    }).then((ok) => {
-      // Not answered at all (busy, or the page was not started): ask again at the next change.
-      if (!ok && !admitted.has(g.origin)) asked.delete(g.origin);
+    }).then((outcome) => {
+      if (outcome === "busy" || outcome === "error") asked.delete(g.origin);
     });
   }
 }

@@ -112,7 +112,23 @@ export interface PluginNet {
    * Adds one origin after main's dialog said yes. Only the declaring top frame of the main window; the page must have
    * declared (a page that has not stays at "not-started": nothing is granted before the load-time declaration).
    */
-  grant(owner: number, frame: string | null, isMainWindow: boolean, origin: string): GrantNetResult;
+  grant(
+    owner: number,
+    frame: string | null,
+    isMainWindow: boolean,
+    origin: string,
+    /** The `page` of `canGrant` taken before the dialog: a page that started since gets nothing. */
+    page?: number,
+  ): GrantNetResult;
+  /**
+   * Whether this frame may be granted something now (checked before main shows its dialog). `page` numbers the
+   * document that declared, so a grant can be tied to it even when a reload keeps the frame's keys.
+   */
+  canGrant(
+    owner: number,
+    frame: string | null,
+    isMainWindow: boolean,
+  ): { ok: true; page: number } | { ok: false; rule: GrantNetResult };
   /** Takes origins out: keeps only those of the current list that `origins` also names (never adds). */
   narrow(
     owner: number,
@@ -155,11 +171,22 @@ export function isNetFrameUrl(url: string): boolean {
 }
 
 export function createPluginNet(): PluginNet {
-  const pages = new Map<number, { frame: string; origins: ReadonlySet<string> | null }>();
+  const pages = new Map<
+    number,
+    { frame: string; origins: ReadonlySet<string> | null; page: number }
+  >();
+  let pageCount = 0;
   return {
     pageStarted(owner, frame) {
       if (frame === null) pages.delete(owner);
-      else pages.set(owner, { frame, origins: null });
+      else pages.set(owner, { frame, origins: null, page: ++pageCount });
+    },
+    canGrant(owner, frame, isMainWindow) {
+      const page = pages.get(owner);
+      if (!page || frame === null || page.frame !== frame || page.origins === null)
+        return { ok: false, rule: "not-started" };
+      if (!isMainWindow) return { ok: false, rule: "not-main-window" };
+      return { ok: true, page: page.page };
     },
     declare(owner, frame, isMainWindow, origins) {
       const page = pages.get(owner);
@@ -171,10 +198,11 @@ export function createPluginNet(): PluginNet {
       page.origins = new Set(list);
       return "ok";
     },
-    grant(owner, frame, isMainWindow, origin) {
+    grant(owner, frame, isMainWindow, origin, pageNumber) {
       const page = pages.get(owner);
       if (!page || frame === null || page.frame !== frame || page.origins === null)
         return "not-started";
+      if (pageNumber !== undefined && page.page !== pageNumber) return "not-started";
       if (!isMainWindow) return "not-main-window";
       const list = validateNetOrigins([origin]);
       if (list === null || list.length !== 1) return "invalid";
@@ -248,8 +276,11 @@ const CONTROL = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g;
  */
 export function netQuestion(req: DesktopNetRequest): { message: string; detail: string } {
   const clean = (t: string): string => t.replace(CONTROL, " ").trim();
-  const name = clean(req.plugin);
-  const what = req.kind === "enable" ? "reach" : "reach this address";
+  // The name is the page's word: no quotes (they could close the headline early) and short, and the exact origin is
+  // in the headline itself, so the name cannot point at another address.
+  const name = clean(req.plugin)
+    .replace(/["\u201c\u201d]/g, "'")
+    .slice(0, 64);
   const lines = [
     req.origin,
     "",
@@ -259,7 +290,7 @@ export function netQuestion(req: DesktopNetRequest): { message: string; detail: 
     "The plugin can send and receive data with this address until you remove it in the plugin's settings. Allow only if you trust it.",
   ].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== ""));
   return {
-    message: `Allow the plugin "${name}" to ${what}?`,
+    message: `Allow the plugin "${name}" to connect to ${req.origin}?`,
     detail: lines.join("\n"),
   };
 }
