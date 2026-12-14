@@ -188,8 +188,8 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   );
   expect(r.dialogsFrozen).toBe(true);
   expect(r.dialogsKeys).toEqual(["answer", "onAsk"]);
-  // SHELL_API = 10 in packages/core, as documented in docs/DESKTOP.md section 6.
-  expect(r.shellApi).toBe(10);
+  // SHELL_API = 11 in packages/core, as documented in docs/DESKTOP.md section 6.
+  expect(r.shellApi).toBe(11);
 });
 
 test("navigation away from the app is blocked", async () => {

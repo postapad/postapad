@@ -236,66 +236,6 @@ test("a plugin frame that navigates itself to about:blank is removed and its plu
   forgive(d, (p) => p.startsWith("csp: frame-src"));
 });
 
-// TEMP-DIAG: evidence for a net frame that stays unavailable on CI.
-async function diagnoseNetFrame(d: Desktop): Promise<void> {
-  const out: Record<string, unknown> = { problems: d.problems };
-  try {
-    const dir = join(d.userData, "logs");
-    out.mainLog = readFileSync(join(dir, "main.log"), "utf8").split("\n").slice(-60);
-  } catch (e) {
-    out.mainLog = String(e);
-  }
-  try {
-    out.confirm = readFileSync(join(d.userData, "test-confirm.jsonl"), "utf8");
-  } catch (e) {
-    out.confirm = String(e);
-  }
-  out.frames = await d.app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().flatMap((w) =>
-      w.webContents.mainFrame.framesInSubtree.map((f) => f.url),
-    ),
-  );
-  out.page = await d.page.evaluate(async () => {
-    const r: Record<string, unknown> = {};
-    r.iframes = [...document.querySelectorAll("iframe")].map((f) => f.dataset.postapad ?? f.src);
-    try {
-      const res = await fetch("/plugin-net.html");
-      r.fetchNet = {
-        status: res.status,
-        csp: res.headers.get("content-security-policy"),
-        body: (await res.text()).slice(0, 200),
-      };
-    } catch (e) {
-      r.fetchNet = String(e);
-    }
-    r.pageCsp = [...document.querySelectorAll("meta[http-equiv]")].map(
-      (m) => (m as HTMLMetaElement).content,
-    );
-    r.manual = await new Promise((resolve) => {
-      const f = document.createElement("iframe");
-      f.hidden = true;
-      f.src = location.origin + "/plugin-net.html";
-      f.addEventListener("load", () => {
-        try {
-          const w = f.contentWindow!;
-          resolve({
-            loaded: true,
-            origin: w.origin,
-            marker: w.document.documentElement.dataset.postapad,
-            path: w.location.pathname,
-          });
-        } catch (e) {
-          resolve({ loaded: true, err: String(e) });
-        }
-      });
-      f.addEventListener("error", () => resolve("error event"));
-      document.body.append(f);
-    });
-    return r;
-  });
-  console.log("NETDIAG " + JSON.stringify(out));
-}
-
 test.describe("a granted plugin origin, live", () => {
   // The test confirm answers main's own question about the new origin (the OS dialog in a real run).
   test.use({ extraEnv: { POSTAPAD_TEST_CONFIRM: "ok" } });
@@ -317,14 +257,9 @@ test.describe("a granted plugin origin, live", () => {
       );
       // The plugin was enabled after the page loaded: main asked (the test confirm says yes) and admits the origin for
       // the net frame; no reload is needed.
-      try {
-        await expect
-          .poll(() => runProbe(d.page, id), { timeout: 30_000 })
-          .toEqual({ status: 200, body: "hello from the plugin host" });
-      } catch (e) {
-        await diagnoseNetFrame(d);
-        throw e;
-      }
+      await expect
+        .poll(() => runProbe(d.page, id), { timeout: 30_000 })
+        .toEqual({ status: 200, body: "hello from the plugin host" });
       expect(srv.hits).toContain("/hello");
       const asked = readFileSync(join(d.userData, "test-confirm.jsonl"), "utf8")
         .trim()
