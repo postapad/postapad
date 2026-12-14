@@ -135,6 +135,16 @@ describe("append recovery", () => {
     },
   );
 
+  it("does not count a lone line break appended to a frontmatter-only note as written before it is", () => {
+    const old = "---\nid: x\n---\n";
+    const before = appendBodyLength(old);
+    const had = appendHasFrontmatter(old);
+    const next = appendToText(old, "\n");
+    const tail = next.slice(old.length);
+    expect(appendWritten(old, before, tail, had)).toBe(false);
+    expect(appendWritten(next, before, tail, had)).toBe(true);
+  });
+
   it("leaves a closed frontmatter alone when the block has a --- line", () => {
     const old = "---\nid: x\n---\nbody\n";
     const before = appendBodyLength(old);

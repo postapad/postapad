@@ -7,12 +7,14 @@ import {
   formatDateTime,
   noteBody,
   resolveCollision,
+  storageChannelName,
   ulid,
   type StorageBackend,
   type Ulid,
 } from "@postapad/core";
 import { RpcFailure, type NewNote, type PluginManifest } from "@postapad/plugin-api";
 import { lockPlugins, pluginsLocked } from "../embeds/frame-lock";
+import { NET_FRAME_FILE } from "../../csp";
 import { requestReveal } from "../editor/reveal";
 import { getActiveEditor } from "../editor/commands";
 import { getBindingStatus } from "../editor/binding";
@@ -20,9 +22,7 @@ import { webSecretStore } from "../ai/panel/host";
 import { getLang, t } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { stampNow } from "../labels/stamp";
-import { needsReloadFor } from "../net/connect-lock";
-import { networkFetch } from "../net/network";
-import { openPluginSocket } from "../net/plugin-socket";
+import { domNetFrameFactory, NetGate } from "../net/plugin-net-frame";
 import {
   allEntries,
   flushPending,
@@ -260,6 +260,9 @@ function brokerDeps(
   storage: PluginStorage,
   keyed: KeyedCalls,
   registry: PluginRegistry,
+  gate: NetGate,
+  /** Origins granted to running plugins now (the loader exists after the broker). */
+  granted: () => readonly string[],
 ): BrokerDeps {
   return {
     vault: {
@@ -298,7 +301,7 @@ function brokerDeps(
     // Like `fetch` on the desktop, a socket waits until the shell has the page's declaration of origins.
     openSocket: async (url, protocols) => {
       await whenDesktopPluginNetDeclared();
-      return openPluginSocket(url, protocols);
+      return gate.openSocket(url, protocols);
     },
     ledger: { head: () => ledgerHeadOf(getBackend()) },
     openNote: async (id, line) => {
@@ -309,11 +312,16 @@ function brokerDeps(
     },
     editor: editorActivity(),
     // On the desktop a request waits until the shell has the page's declaration (main.tsx); on the web it is resolved.
-    fetch: async (url, init) => {
+    fetch: async (url, init, maxBytes) => {
       await whenDesktopPluginNetDeclared();
-      return networkFetch(url, init);
+      return gate.fetch(url, init, maxBytes);
     },
-    netActive: (origin) => !needsReloadFor(origin),
+    netReady: (origin) => gate.ensure(origin),
+    // Requests in flight to the origin end now; unless another running plugin still holds it.
+    netRevoked: (origin) => {
+      if (granted().includes(origin)) gate.refresh();
+      else gate.revoke(origin);
+    },
   };
 }
 
@@ -346,12 +354,35 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
   } catch {
     db = memoryPluginDb(); // no IndexedDB: plugins live for this session only
   }
-  const registry = new PluginRegistry(db);
+  // Other tabs of this profile tell this one when a user origin changes, so a grant or revoke there is live here too.
+  const originsChannel =
+    typeof BroadcastChannel === "function"
+      ? new BroadcastChannel(`${storageChannelName(names().pluginsDb)}:origins`)
+      : null;
+  const registry = new PluginRegistry(db, undefined, undefined, originsChannel);
   await seedFromApp(registry, db).catch(() => undefined); // bundled first-party plugins; never blocks starting
   // The device store of plugins is sealed at rest like the remembered AI keys.
   const storage = new PluginStorage(db.data, undefined, { secrets: webSecretStore() });
+  // Plugin traffic goes through a locked net frame, never through the page (net/plugin-net-frame.ts). Only here, where
+  // plugins may run, does the gate exist.
+  let loaderRef: PluginLoader | null = null;
+  const granted = (): readonly string[] => loaderRef?.netOrigins() ?? [];
+  const gate = new NetGate({
+    factory: domNetFrameFactory(
+      document,
+      `${location.origin}${import.meta.env.BASE_URL}${NET_FRAME_FILE}`,
+    ),
+    origins: granted,
+    pageOrigin: location.origin,
+  });
   const broker = new Broker(
-    brokerDeps(storage, new KeyedCalls(db.data, Date.now, names().pluginsDb), registry),
+    brokerDeps(
+      storage,
+      new KeyedCalls(db.data, Date.now, names().pluginsDb),
+      registry,
+      gate,
+      granted,
+    ),
   );
   const loader = new PluginLoader({
     registry,
@@ -359,12 +390,14 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
     createNotes: createNotesFor,
     notify: (message) => showToast(message),
   });
+  loaderRef = loader;
   runtime = { registry, loader, storage };
   runtimeListeners.forEach((fn) => fn());
   try {
     await loader.start();
     loader.subscribe(() => {
       setPluginNetOrigins(loader.netOrigins());
+      gate.refresh();
     });
     setPluginNetOrigins(loader.netOrigins());
   } catch {

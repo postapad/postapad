@@ -50,6 +50,7 @@ import {
   type PluginToHost,
   type SnapshotPage,
 } from "@postapad/plugin-api";
+import { NetGateError } from "../net/plugin-net-frame";
 import { writeBack, type WriteDeps, type WriteResult } from "../views/writeback";
 import type { KeyedCalls, KeyedOps } from "./keyed";
 import type { PluginStorage } from "./storage";
@@ -222,7 +223,10 @@ export interface BrokerDeps {
     /** Called with the text before and after, before anything is changed (the keyed call records what it will write). */
     beforeApply: (old: string, next: string) => Promise<void>,
   ): Promise<{ status: "ok" | "read-only" | "failed"; rev?: string } | null>;
-  /** Opens a WebSocket (`net.socket`). Without it `net.socket.open` answers `unavailable`. */
+  /**
+   * Opens a WebSocket (`net.socket`) through the network gate. Without it `net.socket.open` answers `unavailable`. A
+   * `NetGateError` becomes the matching failure.
+   */
   openSocket?(url: string, protocols: readonly string[]): SocketLike | Promise<SocketLike>;
   /** Waits one task so that other work can run (the socket queue's pacing); tests pass their own. */
   yieldTask?(): Promise<void>;
@@ -238,10 +242,15 @@ export interface BrokerDeps {
     /** Absent while the app cannot record anchors: `ledger.anchor` then answers `unavailable`. */
     anchor?(plugin: PluginManifest, a: PluginToHost["ledger.anchor"]["params"]): Promise<void>;
   };
-  /** `fetch` for brokered requests (the app's network module). Without it `net.fetch` answers `unavailable`. */
-  fetch?(url: string, init: RequestInit): Promise<Response>;
-  /** The origin was admitted by the connect lock at startup (a newer grant needs a reload first). */
-  netActive(origin: string): boolean;
+  /**
+   * `fetch` for brokered requests, through the network gate, which reads the body (at most `maxBytes`) and answers with
+   * a whole response. Without it `net.fetch` answers `unavailable`. A `NetGateError` becomes the matching failure.
+   */
+  fetch?(url: string, init: RequestInit, maxBytes: number): Promise<Response>;
+  /** Resolves when a network frame that admits the (just granted) origin is ready; rejects with a `NetGateError`. */
+  netReady?(origin: string): Promise<void>;
+  /** The plugin lost the right to reach the origin: requests in flight to it end (the app checks no other plugin holds it). */
+  netRevoked?(origin: string): void;
   /** Delay before a burst of vault changes is turned into one delta (ms). */
   debounceMs?: number;
   /** Timer (tests). */
@@ -306,6 +315,7 @@ export class Broker {
   /** The plugin may no longer reach `origin`: its open sockets to it close now. */
   revokeOrigin(pluginId: string, origin: string): void {
     for (const s of [...this.sessions]) s.closeSocketsTo(pluginId, origin);
+    this.deps.netRevoked?.(origin);
   }
 }
 
@@ -735,7 +745,12 @@ class Session implements BrokerSession {
     const origin = normalizeUserOrigin(p.origin);
     if (!origin) throw new RpcFailure("invalid", "origin is not acceptable");
     const current = await this.deps.userOrigins.get(manifest.id, slot.id);
-    if (current === origin) return { origin };
+    if (current === origin) {
+      // Stored already (another tab may have granted it): this frame's plugin gets it now, and the network is ready.
+      (this.plugin.net as Set<string>).add(origin);
+      await this.netReady(origin);
+      return { origin };
+    }
     const declinedKey = `${manifest.id}\0${slot.id}`;
     // After a decline the dialog stays closed until the user acts (settings, enabling) or the app restarts.
     if (this.declined.has(declinedKey))
@@ -747,14 +762,26 @@ class Session implements BrokerSession {
       throw new RpcFailure("declined", "the user declined the origin");
     }
     await this.deps.userOrigins.set(manifest.id, slot.id, origin);
-    // Live: the origin is granted to this plugin's calls at once (the connect lock admits it at the next start).
+    // Live: the origin is granted to this plugin's calls at once, and the answer waits until the network is ready for it.
     const net = this.plugin.net as Set<string>;
     if (current !== null && !(await this.held(current, slot.id))) {
       net.delete(current);
       this.closeSocketsTo(manifest.id, current);
+      this.deps.netRevoked?.(current);
     }
     net.add(origin);
+    await this.netReady(origin);
     return { origin };
+  }
+
+  /** Waits for the network gate to be ready for a granted origin. */
+  private async netReady(origin: string): Promise<void> {
+    if (!this.deps.netReady) return;
+    try {
+      await this.deps.netReady(origin);
+    } catch (e) {
+      throw gateFailure(e);
+    }
   }
 
   /** Whether the manifest or another slot of this plugin still holds `origin`. */
@@ -787,7 +814,6 @@ class Session implements BrokerSession {
     const origin = socketOrigin(p.url);
     if (!origin || !this.plugin.net.has(origin))
       throw new RpcFailure("invalid", "origin not granted");
-    if (!this.deps.netActive(origin)) throw new RpcFailure("unavailable", "active after reload");
     if (!this.deps.openSocket) throw new RpcFailure("unavailable", "no network");
     const pluginId = this.plugin.manifest.id;
     if ((this.openSockets.get(pluginId) ?? 0) >= SOCKET_MAX_OPEN) {
@@ -803,8 +829,9 @@ class Session implements BrokerSession {
     let ws: SocketLike;
     try {
       ws = await this.deps.openSocket(p.url, p.protocols ?? []);
-    } catch {
+    } catch (e) {
       release();
+      if (e instanceof NetGateError) throw gateFailure(e);
       throw new RpcFailure("failed", "the socket could not be opened");
     }
     if (this.disposed) {
@@ -955,8 +982,6 @@ class Session implements BrokerSession {
     if (!origin || !this.plugin.net.has(origin)) {
       throw new RpcFailure("permission", "origin not granted");
     }
-    // Granted but not admitted by the app's connect lock yet: it takes effect after the app reloads.
-    if (!this.deps.netActive(origin)) throw new RpcFailure("unavailable", "active after reload");
     if (!this.deps.fetch) throw new RpcFailure("unavailable", "no network");
     const method = req.method ?? "GET";
     const controller = new AbortController();
@@ -970,24 +995,29 @@ class Session implements BrokerSession {
           : typeof req.body === "string"
             ? req.body
             : req.body.slice();
-      const res = await this.deps.fetch(req.url, {
-        method,
-        headers: req.headers ?? {},
-        ...(body !== undefined ? { body } : {}),
-        credentials: "omit",
-        cache: "no-store",
-        // "error": a redirect is never followed, so a request (and its body) is never sent to a hop whose origin was
-        // not checked. A browser hides the target of a manual redirect, so the hop cannot be checked in between.
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        signal: controller.signal,
-      });
+      const res = await this.deps.fetch(
+        req.url,
+        {
+          method,
+          headers: req.headers ?? {},
+          ...(body !== undefined ? { body } : {}),
+          credentials: "omit",
+          cache: "no-store",
+          // "error": a redirect is never followed, so a request (and its body) is never sent to a hop whose origin was
+          // not checked. A browser hides the target of a manual redirect, so the hop cannot be checked in between.
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          signal: controller.signal,
+        },
+        NET_MAX_BODY,
+      );
       // Defence in depth: a response that still came from another origin is refused.
       if (res.url && originOf(res.url) !== origin) {
         void res.body?.cancel();
         throw new RpcFailure("failed", "redirected to another origin");
       }
-      const bytes = await readCapped(res, NET_MAX_BODY);
+      // The gate has read the body already (capped at NET_MAX_BODY) and made it a whole response of this realm.
+      const bytes = new Uint8Array(await res.arrayBuffer());
       const headers: Record<string, string> = {};
       res.headers.forEach((v, k) => {
         if (!/^set-cookie2?$/i.test(k)) headers[k] = v;
@@ -995,6 +1025,7 @@ class Session implements BrokerSession {
       return { status: res.status, headers, body: bytes };
     } catch (e) {
       if (e instanceof RpcFailure) throw e;
+      if (e instanceof NetGateError) throw gateFailure(e);
       throw new RpcFailure("failed", controller.signal.aborted ? "timeout" : "network error");
     } finally {
       clearTimeout(timer);
@@ -1038,34 +1069,12 @@ function yieldTask(): Promise<void> {
   });
 }
 
-/** Reads a response body, failing with `too-large` past `max` bytes (the rest is not read). */
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
-  const declared = Number(res.headers.get("content-length") ?? "0");
-  if (declared > max) {
-    void res.body?.cancel();
-    throw new RpcFailure("too-large", "response too large");
+/** A refusal of the network gate as the failure the plugin sees. */
+function gateFailure(e: unknown): RpcFailure {
+  if (e instanceof NetGateError) {
+    return new RpcFailure(e.code, e.code === "unavailable" ? "no network" : e.message);
   }
-  if (!res.body) return new Uint8Array(0);
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      void reader.cancel();
-      throw new RpcFailure("too-large", "response too large");
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
-  }
-  return out;
+  return new RpcFailure("failed", "network error");
 }
 
 /** An unexpected error as an RPC error (the message is for logs only). */

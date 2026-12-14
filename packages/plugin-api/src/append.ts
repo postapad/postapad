@@ -103,6 +103,13 @@ export function appendWritten(
 ): boolean {
   if (!text.endsWith(tail)) return false;
   const head = text.slice(0, text.length - tail.length);
+  // A head that does not end with a line break needed a separator first, so a real tail starts with a line break and
+  // has more after it. A lone line break after a head like that is the old note's own final line break (a frontmatter
+  // only note), not an append.
+  if (head !== "" && !/(\r\n|\n|\r)$/.test(head)) {
+    const lead = /^(\r\n|\n|\r)/.exec(tail);
+    if (!lead || tail.length === lead[0].length) return false;
+  }
   if (hadFrontmatter !== undefined && appendHasFrontmatter(head) !== hadFrontmatter) return false;
   return bodyOf(head).length === beforeBodyLength;
 }

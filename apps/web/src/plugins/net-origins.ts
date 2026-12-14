@@ -1,7 +1,9 @@
-// A synchronous memory of "these origins are granted to enabled plugins", so the connect lock (net/connect-lock.ts) can
-// admit them at startup, before any storage can be read. It only widens what the page may contact; the grant itself,
-// and the check of every request against the manifest and the grant, stay in the plugin runtime (two independent
-// checks). Safe mode admits nothing.
+// A synchronous memory of "these origins are granted to enabled plugins", written whenever the grants change. The
+// desktop shell's request filter is told this list once as the page starts (desktop-net.ts); the web page does not use
+// it for its connect lock any more: plugin requests are made by the net frame (net/plugin-net-frame.ts), whose own
+// policy is rebuilt live from the loader's grants. It only widens what a page may contact; the grant itself, and the
+// check of every request against the manifest and the grant, stay in the plugin runtime (independent checks). Safe
+// mode admits nothing.
 import { isNetOrigin } from "@postapad/plugin-api";
 import { pluginsLocked } from "../embeds/frame-lock";
 import { names } from "../profiles/active";

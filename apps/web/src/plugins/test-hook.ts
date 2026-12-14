@@ -93,6 +93,10 @@ export function installPluginRuntimeTestHook(): void {
     openNote: async (id: string): Promise<void> => {
       await openNote(id);
     },
+    /** What Settings > Plugins > Remove does for a chosen server address. */
+    removeUserOrigin: async (id: string, slot: string): Promise<void> => {
+      await (await runtime()).registry.userOrigins.remove(id, slot);
+    },
     runCommand: async (id: string, local: string): Promise<void> => {
       await (await runtime()).loader.runCommand(id, local);
     },
