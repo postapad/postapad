@@ -259,6 +259,19 @@ test("a plugin frame that navigates itself to the net page never gets it", async
   await d.page
     .evaluate((i) => window.__postapadPlugins!.runCommand(i, "probe"), id)
     .catch(() => undefined);
+  // Positive signal first, so the test cannot pass before the navigation was attempted: main logged the refusal (the
+  // navigation gate, or the request filter on the app: request), or the page's guard stopped the plugin on the second load.
+  await expect
+    .poll(
+      async () =>
+        mainLog(d).some(
+          (r) =>
+            (r.event === "navigation-blocked" && r.frame === true) ||
+            (r.event === "request-blocked" && r.scheme === "app"),
+        ) || (await d.page.evaluate((i) => window.__postapadPlugins!.status(i), id)) === "stopped",
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   // Whichever layer stops it (main, or the page's guard on a second load), the plugin frame never shows the net page
   // and no frame of the page is a plugin frame sitting on it.
   await expect
