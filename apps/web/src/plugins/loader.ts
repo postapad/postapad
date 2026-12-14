@@ -393,6 +393,15 @@ export class PluginLoader {
     return [...all].sort();
   }
 
+  /** Each granted origin with the name of a running plugin that holds it (for the desktop shell's question). */
+  netGrants(): { origin: string; plugin: string }[] {
+    const out = new Map<string, string>();
+    for (const a of this.active.values()) {
+      for (const o of a.access.net) if (!out.has(o)) out.set(o, localized(a.plugin.manifest.name));
+    }
+    return [...out].map(([origin, plugin]) => ({ origin, plugin }));
+  }
+
   // ---- contributions
 
   private register(a: Active): void {

@@ -12,7 +12,13 @@ import {
   type StorageBackend,
   type Ulid,
 } from "@postapad/core";
-import { RpcFailure, type NewNote, type PluginManifest } from "@postapad/plugin-api";
+import {
+  originOf,
+  RpcFailure,
+  socketOrigin,
+  type NewNote,
+  type PluginManifest,
+} from "@postapad/plugin-api";
 import { lockPlugins, pluginsLocked } from "../embeds/frame-lock";
 import { NET_FRAME_FILE } from "../../csp";
 import { requestReveal } from "../editor/reveal";
@@ -44,7 +50,13 @@ import { seedFromApp } from "./bundled";
 import { ledgerHeadOf } from "./ledger-head";
 import { localized, PluginLoader } from "./loader";
 import { setPluginNetOrigins } from "./net-origins";
-import { whenDesktopPluginNetDeclared } from "./desktop-net";
+import {
+  askDesktopNetFor,
+  desktopNetLive,
+  desktopNetReady,
+  requestDesktopNet,
+  revokeDesktopNet,
+} from "./desktop-net";
 import { PluginRegistry } from "./registry";
 import {
   clearBootCounter,
@@ -290,17 +302,29 @@ function brokerDeps(
     newId: () => ulid(),
     keyed,
     userOrigins: registry.userOrigins,
-    confirmOrigin: (r) =>
-      askOrigin({
-        plugin: r.plugin.name[getLang()] ?? r.plugin.name.en,
+    confirmOrigin: (r) => {
+      const plugin = r.plugin.name[getLang()] ?? r.plugin.name.en;
+      // A shell that takes grants while the page runs asks the user itself (one question, shown by main); the others
+      // get the app's own dialog and the address works after the next start.
+      if (desktopNetLive())
+        return requestDesktopNet({
+          origin: r.origin,
+          plugin,
+          label: localized(r.slot.label),
+          replaces: r.replaces,
+          kind: "slot",
+        });
+      return askOrigin({
+        plugin,
         label: localized(r.slot.label),
         origin: r.origin,
         replaces: r.replaces,
-      }),
+      });
+    },
     appendInEditor: appendInEditorFor,
     // Like `fetch` on the desktop, a socket waits until the shell has the page's declaration of origins.
     openSocket: async (url, protocols) => {
-      await whenDesktopPluginNetDeclared();
+      await desktopNetReady(socketOrigin(url) ?? url);
       return gate.openSocket(url, protocols);
     },
     ledger: { head: () => ledgerHeadOf(getBackend()) },
@@ -313,14 +337,20 @@ function brokerDeps(
     editor: editorActivity(),
     // On the desktop a request waits until the shell has the page's declaration (main.tsx); on the web it is resolved.
     fetch: async (url, init, maxBytes) => {
-      await whenDesktopPluginNetDeclared();
+      await desktopNetReady(originOf(url) ?? url);
       return gate.fetch(url, init, maxBytes);
     },
-    netReady: (origin) => gate.ensure(origin),
+    netReady: async (origin) => {
+      await desktopNetReady(origin);
+      await gate.ensure(origin);
+    },
     // Requests in flight to the origin end now; unless another running plugin still holds it.
     netRevoked: (origin) => {
       if (granted().includes(origin)) gate.refresh();
-      else gate.revoke(origin);
+      else {
+        gate.revoke(origin);
+        revokeDesktopNet(origin);
+      }
     },
   };
 }
@@ -398,6 +428,8 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
     loader.subscribe(() => {
       setPluginNetOrigins(loader.netOrigins());
       gate.refresh();
+      // A plugin enabled or installed mid-session brings manifest origins main does not admit yet.
+      askDesktopNetFor(loader.netGrants());
     });
     setPluginNetOrigins(loader.netOrigins());
   } catch {
