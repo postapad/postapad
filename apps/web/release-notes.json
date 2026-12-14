@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.128.1",
+    "date": "2026-12-14",
+    "en": "A plugin that adds text to a note no longer adds it twice if the app was interrupted while saving. After you decline a server a plugin asks for, it does not keep asking until you change it in Settings or restart. Two plugin settings that point to the same server no longer cut each other off when you remove one. Plugins can also show the name of a server setting in your language.",
+    "ko": "플러그인이 노트에 글을 덧붙이다가 앱이 중간에 멈춰도, 같은 글이 두 번 들어가지 않아요. 플러그인이 요청한 서버를 거절하면, 설정에서 바꾸거나 앱을 다시 켜기 전에는 같은 질문을 계속 하지 않아요. 같은 서버를 가리키는 플러그인 설정이 두 개일 때 하나를 지워도 다른 하나의 연결은 그대로 남아요. 플러그인이 서버 설정의 이름을 내 언어로 보여줄 수도 있어요."
+  },
+  {
     "version": "0.128.0",
     "date": "2026-12-14",
     "en": "Plugins can now add a note to a group you choose, or add text to the end of a note you already have, without changing what you wrote. A plugin that wants a group that does not exist yet asks you first. Plugins also get a place to keep their keys and tokens on this device only, and can hold a live connection to a website you allowed. A plugin whose server is different for everyone can ask you for its address, and connects only after you confirm the exact address.",

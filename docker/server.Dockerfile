@@ -10,7 +10,7 @@ RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates ./crates
-RUN cargo build --release --locked -p postapad-cli --features server \
+RUN cargo build --release --locked -p postapad-cli --features server,bot \
     && mkdir -p /out/data \
     && cp target/release/postapad /out/postapad
 

@@ -276,6 +276,7 @@ pub struct Env {
     pub clock: ManualClock,
     pub addr: SocketAddr,
     pub stop: watch::Sender<bool>,
+    poller: Option<tokio::task::JoinHandle<()>>,
     pub dir: tempfile::TempDir,
 }
 
@@ -325,7 +326,7 @@ impl Env {
             &cfg.api_base,
             &cfg.token,
         ));
-        tokio::spawn(run_poller(host.clone(), api, rx));
+        let poller = tokio::spawn(run_poller(host.clone(), api, rx));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let app = router(host.clone(), RouterOptions::default());
@@ -343,7 +344,17 @@ impl Env {
             clock,
             addr,
             stop,
+            poller: Some(poller),
             dir,
+        }
+    }
+
+    /// Stops the poller and waits until it has ended, so a restart on the same state and the same fake
+    /// Telegram never has two hosts reading updates.
+    pub async fn shutdown(&mut self) {
+        let _ = self.stop.send(true);
+        if let Some(p) = self.poller.take() {
+            let _ = p.await;
         }
     }
 

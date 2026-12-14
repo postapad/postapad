@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   appendParts,
+  appendBodyLength,
   appendToText,
+  appendWritten,
   checkPluginRequest,
   isIdempotencyKey,
   normalizeUserOrigin,
@@ -71,6 +73,26 @@ describe("append text", () => {
 
   it("keeps Korean text intact", () => {
     expect(appendToText("메모\n", "안녕하세요 \u{1F600}")).toBe("메모\n\n안녕하세요 \u{1F600}\n");
+  });
+});
+
+describe("append recovery", () => {
+  it("counts only the body, so a frontmatter change does not matter", () => {
+    const old = "---\nid: x\n---\nbody\n";
+    const next = appendToText(old, "more");
+    const tail = next.slice(old.length);
+    const before = appendBodyLength(old);
+    expect(appendWritten(old, before, tail)).toBe(false);
+    expect(appendWritten(next, before, tail)).toBe(true);
+    expect(appendWritten(next.replace("id: x", "id: x\nupdated: 2026-12-14"), before, tail)).toBe(
+      true,
+    );
+    // An earlier identical block does not count.
+    const twice = appendToText(next, "more");
+    expect(appendWritten(twice, appendBodyLength(next), twice.slice(next.length))).toBe(true);
+    expect(
+      appendWritten(next.replace("id: x", "id: x\nupdated: 1"), appendBodyLength(next), tail),
+    ).toBe(false);
   });
 });
 
@@ -478,6 +500,16 @@ describe("user-chosen origins", () => {
       ]),
     ).toThrow(/duplicate/);
     expect(bad([{ id: "a", label: "x", extra: 1 }])).toThrow(/netUser/);
+    // A localized label needs `en`, valid language tags and the length limit.
+    expect(bad([{ id: "a", label: { ko: "서버" } }])).toThrow(/en/);
+    expect(bad([{ id: "a", label: { en: "x".repeat(65) } }])).toThrow(/64/);
+    expect(bad([{ id: "a", label: { en: "x", "not a tag": "y" } }])).toThrow(/language/);
+    expect(
+      () =>
+        new FakeHost({
+          manifest: slotManifest({ netUser: [{ id: "a", label: { en: "Server", ko: "서버" } }] }),
+        }),
+    ).not.toThrow();
     expect(() => new FakeHost({ manifest: slotManifest({ api: "1.0" }) })).toThrow(/api 1\.1/);
     expect(() => new FakeHost({ manifest: slotManifest({ permissions: ["storage"] }) })).toThrow(
       /net/,
@@ -568,6 +600,23 @@ describe("user-chosen origins", () => {
       client.call("net.socket.open", { url: "wss://inbox.example.com/live" }),
     ).rejects.toMatchObject({ code: "invalid" });
     expect(socket).toBeGreaterThan(0);
+  });
+
+  it("keeps an origin that another slot still holds", async () => {
+    const { host } = await startFakePlugin({
+      manifest: slotManifest({
+        netUser: [
+          { id: "a", label: "A" },
+          { id: "b", label: { en: "B", ko: "비" } },
+        ],
+      }),
+      userOrigins: { a: "https://same.example.com", b: "https://same.example.com" },
+      originDialog: () => true,
+    });
+    host.removeUserOrigin("a");
+    expect(host.net.has("https://same.example.com")).toBe(true);
+    host.removeUserOrigin("b");
+    expect(host.net.has("https://same.example.com")).toBe(false);
   });
 
   it("replaces the origin of a slot only after a new dialog", async () => {

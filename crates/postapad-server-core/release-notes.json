@@ -2,7 +2,7 @@
   {
     "version": "0.1.0",
     "date": "2026-12-08",
-    "en": "First version of the server core: configuration, data directory, members and roles. Not used by the apps yet.",
-    "ko": "서버 코어의 첫 버전입니다. 설정, 데이터 폴더, 구성원과 역할을 다룹니다. 아직 앱에서는 사용하지 않습니다."
+    "en": "First version of the server core: configuration, data directory, members and roles. Not used by the apps yet. The server can also run the Telegram inbox.",
+    "ko": "서버 코어의 첫 버전입니다. 설정, 데이터 폴더, 구성원과 역할을 다룹니다. 아직 앱에서는 사용하지 않습니다. 서버가 텔레그램 받은 편지함도 실행할 수 있습니다."
   }
 ]

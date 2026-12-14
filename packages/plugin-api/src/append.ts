@@ -73,10 +73,17 @@ export function endsWithAppend(text: string, before: string, add: string): boole
   return text === appendToText(before, add);
 }
 
+/** Length of the note's body (the text after the frontmatter): what `appendWritten` counts, so a save that only changes the frontmatter does not matter. */
+export function appendBodyLength(text: string): number {
+  return bodyOf(text).length;
+}
+
 /**
- * Whether an append of `tail` (separator and block) to a note that was `beforeLength` characters long has been written:
- * the note is exactly that much longer and ends with the tail. An earlier identical block does not count.
+ * Whether an append of `tail` (separator and block) to a note whose body was `beforeBodyLength` characters long (see
+ * `appendBodyLength`) has been written: the body is exactly that much longer and ends with the tail. The frontmatter
+ * is ignored, because a save may add or reformat its `updated` line; an earlier identical block does not count.
  */
-export function appendWritten(text: string, beforeLength: number, tail: string): boolean {
-  return text.length === beforeLength + tail.length && text.endsWith(tail);
+export function appendWritten(text: string, beforeBodyLength: number, tail: string): boolean {
+  const body = bodyOf(text);
+  return body.length === beforeBodyLength + tail.length && body.endsWith(tail);
 }

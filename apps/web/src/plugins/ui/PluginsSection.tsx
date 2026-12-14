@@ -2,7 +2,12 @@
 // a package file. A plugin never runs before the user has approved what it asks for. Uninstalling keeps a plugin's data
 // until "Remove plugin data" is used; data of uninstalled plugins stays listed so it can still be removed.
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { PERMISSION_INFO, pendingConsent, type Permission } from "@postapad/plugin-api";
+import {
+  PERMISSION_INFO,
+  pendingConsent,
+  type LocalizedString,
+  type Permission,
+} from "@postapad/plugin-api";
 import { t, useLang } from "../../i18n";
 import type { StoredPlugin } from "../idb";
 import { localized } from "../loader";
@@ -120,7 +125,7 @@ function PermissionList({
   permissions: readonly Permission[];
   net: readonly string[];
   /** Slots for servers the user chooses (API 1.1). */
-  netUser: readonly { id: string; label: string }[];
+  netUser: readonly { id: string; label: string | LocalizedString }[];
   fresh: { permissions: readonly Permission[]; net: readonly string[] };
 }) {
   const shown = permissions.filter((p) => p !== "storage" || permissions.length === 1);
@@ -151,7 +156,7 @@ function PermissionList({
               {netUser.map((slot) => (
                 <li key={slot.id} data-testid={`plugin-net-user-${slot.id}`}>
                   {t("plugins.perm.netUser", "Connects to a server you choose: {label}", {
-                    label: slot.label,
+                    label: localized(slot.label),
                   })}
                 </li>
               ))}
@@ -740,7 +745,7 @@ function UserOriginList({ plugin, rt }: { plugin: StoredPlugin; rt: PluginRuntim
     <ul class="plugin-perms" data-testid="plugin-user-origins">
       {chosen.map((slot) => (
         <li key={slot.id} data-testid={`plugin-user-origin-${slot.id}`}>
-          {slot.label}: <code>{origins[slot.id]}</code>{" "}
+          {localized(slot.label)}: <code>{origins[slot.id]}</code>{" "}
           <button
             type="button"
             class="btn btn--sm"

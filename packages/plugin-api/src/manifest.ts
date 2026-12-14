@@ -108,8 +108,8 @@ export interface Contributions {
 export interface NetUserSlot {
   /** Lower-case id (`host`), at most 32 characters. */
   id: string;
-  /** What the user is asked for, in the manifest's own words (1-64 characters). */
-  label: string;
+  /** What the user is asked for, in the manifest's own words (1-64 characters): a string, or a map keyed by language with `en`. */
+  label: string | LocalizedString;
 }
 
 export const NET_USER_SLOTS_MAX = 4;
@@ -480,14 +480,21 @@ export function validateManifest(value: unknown): ManifestResult {
           isPlainObject(slot) &&
           Object.keys(slot).every((k) => k === "id" || k === "label") &&
           typeof slot.id === "string" &&
-          /^[a-z][a-z0-9-]{0,31}$/.test(slot.id) &&
-          typeof slot.label === "string" &&
-          slot.label.length >= 1 &&
-          slot.label.length <= 64 &&
-          !hasControlChars(slot.label);
-        if (!ok) c.error(`netUser[${i}]`, "must be { id, label } with a lower-case id");
-        else if (netUser.some((x) => x.id === slot.id)) c.error(`netUser[${i}]`, "duplicate id");
-        else netUser.push({ id: slot.id as string, label: slot.label as string });
+          /^[a-z][a-z0-9-]{0,31}$/.test(slot.id);
+        if (!ok) {
+          c.error(`netUser[${i}]`, "must be { id, label } with a lower-case id");
+          return;
+        }
+        const label = slot.label;
+        if (typeof label === "string") {
+          if (!checkText(c, `netUser[${i}].label`, label, 64)) return;
+        } else if (!checkLocalized(c, `netUser[${i}].label`, label, 64)) return;
+        if (netUser.some((x) => x.id === slot.id)) c.error(`netUser[${i}]`, "duplicate id");
+        else
+          netUser.push({
+            id: slot.id as string,
+            label: typeof label === "string" ? label : { ...(label as LocalizedString) },
+          });
       });
     }
   }

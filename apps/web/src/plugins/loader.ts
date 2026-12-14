@@ -75,8 +75,8 @@ interface Active {
   background: Promise<PluginFrame> | null;
 }
 
-export const localized = (s: LocalizedString, lang: string = getLang()): string =>
-  s[lang] ?? s[lang.split("-")[0]!] ?? s.en;
+export const localized = (s: string | LocalizedString, lang: string = getLang()): string =>
+  typeof s === "string" ? s : (s[lang] ?? s[lang.split("-")[0]!] ?? s.en);
 
 const BACKGROUND_READY_MS = 10_000;
 
@@ -304,13 +304,25 @@ export class PluginLoader {
    * allowed is revoked (open sockets close), and the connect lock's list is rewritten for the next start.
    */
   private onUserOrigin(c: UserOriginChange): void {
+    // The user acted on this slot: the plugin may ask again after an earlier decline.
+    this.deps.broker.forgetDeclined(c.pluginId, c.slot);
     const a = this.active.get(c.pluginId);
     if (!a?.access.permissions.has("net")) return;
     if (!a.plugin.manifest.netUser.some((s) => s.id === c.slot)) return;
+    void this.applyUserOrigin(a, c);
+  }
+
+  private async applyUserOrigin(a: Active, c: UserOriginChange): Promise<void> {
     if (c.previous !== null) {
-      // A fixed origin of the manifest stays granted even when the user once chose the same one.
-      if (!a.plugin.manifest.net.includes(c.previous)) a.access.net.delete(c.previous);
-      this.deps.broker.revokeOrigin(c.pluginId, c.previous);
+      // A fixed origin of the manifest, or the origin of another slot, stays granted.
+      const others = Object.entries(await this.deps.registry.userOrigins.list(c.pluginId));
+      const held =
+        a.plugin.manifest.net.includes(c.previous) ||
+        others.some(([slot, origin]) => slot !== c.slot && origin === c.previous);
+      if (!held) {
+        a.access.net.delete(c.previous);
+        this.deps.broker.revokeOrigin(c.pluginId, c.previous);
+      }
     }
     if (c.current !== null) a.access.net.add(c.current);
     this.changed();

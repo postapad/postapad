@@ -165,6 +165,7 @@ pub async fn run_poller<A: BotApi>(host: Host, api: Arc<A>, mut shutdown: watch:
 pub async fn run_sweeper(host: Host, mut shutdown: watch::Receiver<bool>) {
     let every = host.timing().sweep;
     while pause(every, &mut shutdown).await {
-        host.sweep();
+        // The index write waits on disk; keep it off the async workers.
+        let _ = host.blocking(Host::sweep).await;
     }
 }

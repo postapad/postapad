@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { StorageError } from "@postapad/core";
 import {
+  appendBodyLength,
   appendToText,
   RpcFailure,
   type Permission,
@@ -118,7 +119,7 @@ function setup(
     events.push({ event, data });
     return true;
   });
-  return { vault, session, broker, events, sockets, created, deps, db };
+  return { vault, session, broker, events, sockets, created, deps, db, manifest };
 }
 
 const note = (body: string, eol = "\n"): string => ["---", `id: ${A}`, "---", body].join(eol);
@@ -163,7 +164,7 @@ describe("notes.append", () => {
     await expect(
       keyed.run("inbox-plugin", "k1", {
         begin: () => ({
-          before: vault.notes.get(A)!.text.length,
+          before: appendBodyLength(vault.notes.get(A)!.text),
           tail: appendToText(vault.notes.get(A)!.text, "x").slice(vault.notes.get(A)!.text.length),
         }),
         write: () => {
@@ -429,6 +430,70 @@ describe("net.socket", () => {
   });
 });
 
+describe("keyed append recovery after a frontmatter change", () => {
+  // The crash came after the write, and the save also added an `updated` line.
+  const crashed = async (text: string) => {
+    const s = setup({ [A]: note("a\n") });
+    const old = s.vault.notes.get(A)!.text;
+    const keyed = new KeyedCalls(s.db.data);
+    await expect(
+      keyed.run("inbox-plugin", "k20", {
+        begin: () => ({
+          before: appendBodyLength(old),
+          tail: appendToText(old, text).slice(old.length),
+        }),
+        write: () => {
+          const written = appendToText(old, text);
+          s.vault.notes.get(A)!.text = written.replace(
+            `id: ${A}`,
+            `id: ${A}\nupdated: 2026-12-14T10:00:00Z`,
+          );
+          return Promise.reject(new Error("crash"));
+        },
+        recover: () => Promise.resolve(null),
+      }),
+    ).rejects.toThrow("crash");
+    return s;
+  };
+
+  it("does not write twice when the save changed the frontmatter", async () => {
+    const { session, vault } = await crashed("x");
+    const r = (await session.handle("notes.append", { noteId: A, text: "x", key: "k20" })) as {
+      repeated?: boolean;
+    };
+    expect(r.repeated).toBe(true);
+    expect(vault.notes.get(A)!.text.match(/\nx\n/g)).toHaveLength(1);
+  });
+
+  it("still writes an identical append when nothing was written", async () => {
+    const s = setup({ [A]: note("a\nx\n") });
+    const old = s.vault.notes.get(A)!.text;
+    const keyed = new KeyedCalls(s.db.data);
+    await expect(
+      keyed.run("inbox-plugin", "k21", {
+        begin: () => ({
+          before: appendBodyLength(old),
+          tail: appendToText(old, "x").slice(old.length),
+        }),
+        write: () => {
+          // Only the frontmatter changed (the user touched the note), nothing was appended.
+          s.vault.notes.get(A)!.text = old.replace(
+            `id: ${A}`,
+            `id: ${A}\nupdated: 2026-12-14T10:00:00Z`,
+          );
+          return Promise.reject(new Error("crash"));
+        },
+        recover: () => Promise.resolve(null),
+      }),
+    ).rejects.toThrow();
+    const r = (await s.session.handle("notes.append", { noteId: A, text: "x", key: "k21" })) as {
+      repeated?: boolean;
+    };
+    expect(r.repeated).toBeUndefined();
+    expect(s.vault.notes.get(A)!.text.match(/\nx\n/g)).toHaveLength(2);
+  });
+});
+
 describe("review fixes", () => {
   it("writes a repeated identical append after a crash that wrote nothing", async () => {
     const { session, vault, db } = setup({ [A]: note("a\n") });
@@ -438,7 +503,10 @@ describe("review fixes", () => {
     const keyed = new KeyedCalls(db.data);
     await expect(
       keyed.run("inbox-plugin", "k9", {
-        begin: () => ({ before: old.length, tail: appendToText(old, "milk").slice(old.length) }),
+        begin: () => ({
+          before: appendBodyLength(old),
+          tail: appendToText(old, "milk").slice(old.length),
+        }),
         write: () => Promise.reject(new Error("crash before writing")),
         recover: () => Promise.resolve(null),
       }),
@@ -603,7 +671,7 @@ describe("review fixes", () => {
 });
 
 describe("user-chosen origins", () => {
-  const asked: { origin: string; replaces: string | null; label: string }[] = [];
+  const asked: { origin: string; replaces: string | null; label: unknown }[] = [];
   const make = (answer: () => boolean, extra: Partial<BrokerDeps> = {}) =>
     setup({}, undefined, {
       confirmOrigin: (r) => {
@@ -638,7 +706,7 @@ describe("user-chosen origins", () => {
     asked.length = 0;
     let yes = false;
     const fetched: string[] = [];
-    const { session, deps } = make(() => yes, {
+    const { session, deps, broker } = make(() => yes, {
       fetch: (url) => {
         fetched.push(url);
         return Promise.resolve(new Response("ok"));
@@ -651,6 +719,8 @@ describe("user-chosen origins", () => {
       session.handle("net.fetch", { url: "https://inbox.example.com/x" }),
     ).rejects.toMatchObject({ code: "permission" });
     yes = true;
+    // The user acts (Settings), so the plugin may ask again.
+    broker.forgetDeclined("inbox-plugin", "host");
     expect(await call()).toEqual({ origin: "https://inbox.example.com" });
     expect(asked.at(-1)).toEqual({
       origin: "https://inbox.example.com",
@@ -672,6 +742,51 @@ describe("user-chosen origins", () => {
     await expect(
       session.handle("net.fetch", { url: "https://inbox.example.com/x" }),
     ).rejects.toMatchObject({ code: "permission" });
+  });
+
+  it("does not ask again after a decline until the user acts", async () => {
+    asked.length = 0;
+    const { session, broker } = make(() => false);
+    await expect(request(session, "https://a.example.com")).rejects.toMatchObject({
+      code: "declined",
+    });
+    expect(asked).toHaveLength(1);
+    await expect(request(session, "https://b.example.com")).rejects.toMatchObject({
+      code: "declined",
+    });
+    expect(asked).toHaveLength(1);
+    broker.forgetDeclined("inbox-plugin", "host");
+    await expect(request(session, "https://b.example.com")).rejects.toMatchObject({
+      code: "declined",
+    });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("keeps an origin that another slot still holds when one slot is revoked", async () => {
+    const { session, manifest, deps, sockets } = make(() => true);
+    (manifest.netUser as { id: string; label: string }[]).push({ id: "second", label: "Second" });
+    await request(session, "https://inbox.example.com");
+    await request(session, "https://inbox.example.com", "second");
+    await session.handle("net.socket.open", { url: "wss://inbox.example.com/live" });
+    // Slot "host" moves on: the origin stays for "second".
+    await request(session, "https://other.example.com");
+    expect(sockets[0]!.closedWith).toBeNull();
+    expect(await deps.userOrigins.get("inbox-plugin", "second")).toBe("https://inbox.example.com");
+    await session.handle("net.socket.open", { url: "wss://inbox.example.com/live" });
+    // Once the last slot moves on, it is revoked.
+    await request(session, "https://third.example.com", "second");
+    expect(sockets[0]!.closedWith).toBe(1000);
+  });
+
+  it("shows a localized label", async () => {
+    asked.length = 0;
+    const { session, manifest } = make(() => true);
+    (manifest.netUser as { id: string; label: unknown }[])[0]!.label = {
+      en: "Inbox host",
+      ko: "받은함 서버",
+    };
+    await request(session, "https://inbox.example.com");
+    expect(asked[0]!.label).toEqual({ en: "Inbox host", ko: "받은함 서버" });
   });
 
   it("closes the sockets to an origin that is revoked", async () => {

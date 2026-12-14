@@ -371,6 +371,9 @@ export class FakeHost {
     const origin = this.userOrigins.get(slot);
     if (!origin) return;
     this.userOrigins.delete(slot);
+    // Another slot (or a fixed origin of the manifest) may still hold the same origin.
+    if ([...this.userOrigins.values()].includes(origin) || this.manifest.net.includes(origin))
+      return;
     (this.net as Set<string>).delete(origin);
     for (const s of this.sockets.values()) {
       if (s.open && s.origin === origin) this.socketEnd(s, 1001, "origin removed", false, false);
@@ -702,7 +705,9 @@ export class FakeHost {
     const old = this.userOrigins.get(p.slot);
     if (old === origin) return { origin };
     const ok = this.options.originDialog?.({ slot: p.slot, origin, pluginId: this.manifest.id });
-    if (!ok) throw new RpcFailure("declined", "the user declined the origin");
+    if (!ok) {
+      throw new RpcFailure("declined", "the user declined the origin");
+    }
     if (old) this.removeUserOrigin(p.slot);
     this.userOrigins.set(p.slot, origin);
     (this.net as Set<string>).add(origin);

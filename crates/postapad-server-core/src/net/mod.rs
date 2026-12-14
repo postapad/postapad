@@ -399,7 +399,20 @@ impl Server {
     /// # Errors
     /// None so far: accept errors are retried. The `Result` leaves room for a listener that can fail.
     pub async fn serve(self, listener: tokio::net::TcpListener) -> std::io::Result<()> {
-        let router = self.router();
+        self.serve_with(listener, Router::new()).await
+    }
+
+    /// Like [`Server::serve`], with the routes of `extra` (for example the messenger inbox) merged into the
+    /// server's own router behind the same listener and limits. `extra` must not repeat a route of the server.
+    ///
+    /// # Errors
+    /// As [`Server::serve`].
+    pub async fn serve_with(
+        self,
+        listener: tokio::net::TcpListener,
+        extra: Router,
+    ) -> std::io::Result<()> {
+        let router = self.router().merge(extra);
         loop {
             let Ok((stream, peer)) = listener.accept().await else {
                 // Out of file descriptors and the like: back off instead of spinning.

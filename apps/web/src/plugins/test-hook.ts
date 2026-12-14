@@ -18,7 +18,7 @@ export interface RuntimeTestOptions {
   /** Origins for the `net` permission (add "net" to `permissions` too). */
   net?: string[];
   /** Slots for origins the user chooses (needs api 1.1 and the `net` permission). */
-  netUser?: { id: string; label: string }[];
+  netUser?: { id: string; label: string | Record<string, string> }[];
 }
 
 async function runtime() {

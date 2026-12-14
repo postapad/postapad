@@ -124,6 +124,8 @@ pub fn parse_config(
             "config: no bot token (set bot.token or POSTAPAD_BOT_TOKEN)".to_owned(),
         ));
     }
+    bot.validate()
+        .map_err(|m| ConfigError(format!("config: {m}")))?;
     if bot.state_path.is_none() {
         bot.state_path = Some(state_dir.join("state.json"));
     }
@@ -266,6 +268,13 @@ mod tests {
         );
         let s = parse_config("[bot]\ntoken = \"a\"\n", Some(" b "), dir).unwrap();
         assert_eq!(s.bot.token, "b");
+        let plain = "[bot]\ntoken = \"a\"\napi_base = \"http://api.telegram.org\"\n";
+        assert!(
+            parse_config(plain, None, dir)
+                .unwrap_err()
+                .to_string()
+                .contains("https://")
+        );
         assert!(parse_config("[server]\nbogus = 1\n[bot]\ntoken=\"a\"\n", None, dir).is_err());
         assert!(!format!("{s:?}").contains("\"b\""));
     }

@@ -336,7 +336,26 @@ fn print_invite(c: &Created, out: &mut impl Write) -> std::io::Result<()> {
     )
 }
 
+/// The `[bot]` table of the server config, with the inbox state next to the config file by default.
+#[cfg(feature = "bot")]
+fn load_bot(
+    data: &DataDir,
+    explicit: Option<&Path>,
+) -> Result<Option<postapad_server_core::bot::postapad_bot_core::BotConfig>> {
+    let path = explicit.map_or_else(|| data.config_path(), Path::to_path_buf);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(None);
+    };
+    let mut bot = postapad_server_core::bot::parse_config(&text).map_err(|e| anyhow!("{e}"))?;
+    if let Some(b) = bot.as_mut().filter(|b| b.state_path.is_none()) {
+        b.state_path = Some(path.with_file_name("inbox-state.json"));
+    }
+    Ok(bot)
+}
+
 fn serve(common: &Common) -> Result<()> {
+    #[cfg(feature = "bot")]
+    let bot_cfg = load_bot(&data_dir(common.data.as_deref())?, common.config.as_deref())?;
     let server = open_server(common)?;
     let bind: SocketAddr = server.config().bind;
     let loopback = server.config().is_loopback();
@@ -355,6 +374,18 @@ fn serve(common: &Common) -> Result<()> {
             eprintln!(
                 "note: not a loopback address; reach it only through TLS (a reverse proxy or Tailscale)"
             );
+        }
+        #[cfg(feature = "bot")]
+        if let Some(cfg) = bot_cfg {
+            use postapad_server_core::bot;
+            let host = bot::postapad_bot_core::Host::new(cfg)
+                .map_err(|e| anyhow!("cannot start the messenger inbox: {e}"))?;
+            let routes = bot::router(server.config(), host.clone());
+            let tasks = bot::run(&host);
+            eprintln!("messenger inbox on: /v1/inbox/ (Telegram bot)");
+            let r = server.serve_with(listener, routes).await;
+            tasks.shutdown().await;
+            return r.context("the server stopped");
         }
         server.serve(listener).await.context("the server stopped")
     })
@@ -409,6 +440,23 @@ fn run_inner(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "bot")]
+    #[test]
+    fn the_bot_table_is_read_with_a_default_state_file_and_checked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = DataDir::init(&tmp.path().join("d")).unwrap();
+        assert!(load_bot(&data, None).unwrap().is_none());
+        std::fs::write(data.config_path(), "[bot]\ntoken = \"1:x\"\n").unwrap();
+        let b = load_bot(&data, None).unwrap().unwrap();
+        assert!(b.state_path.unwrap().ends_with("inbox-state.json"));
+        std::fs::write(
+            data.config_path(),
+            "[bot]\ntoken = \"1:x\"\napi_base = \"http://example.org\"\n",
+        )
+        .unwrap();
+        assert!(load_bot(&data, None).is_err());
+    }
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(ToString::to_string).collect()

@@ -33,6 +33,10 @@ fn bot_table_is_read_and_the_server_config_still_parses() {
             .is_none()
     );
     assert!(bot::parse_config("[bot]\ntoken = \"\"\n").is_err());
+    let plain = "[bot]\ntoken = \"1:x\"\napi_base = \"http://api.telegram.org\"\n";
+    assert!(bot::parse_config(plain).is_err());
+    let local = "[bot]\ntoken = \"1:x\"\napi_base = \"http://127.0.0.1:9\"\n";
+    assert!(bot::parse_config(local).unwrap().is_some());
 }
 
 #[tokio::test]

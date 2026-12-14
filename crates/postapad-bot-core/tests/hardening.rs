@@ -123,7 +123,7 @@ async fn a_bad_state_file_is_moved_aside_and_the_host_starts() {
 
 #[tokio::test]
 async fn a_missing_envelope_file_drops_only_that_message() {
-    let env = Env::start().await;
+    let mut env = Env::start().await;
     env.pair(USER, None, KEY_A, "laptop", TOK_A).await;
     env.fake.say(USER, None, "one");
     env.fake.say(USER, None, "two");
@@ -139,7 +139,7 @@ async fn a_missing_envelope_file_drops_only_that_message() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     env.fake.wait_sent(3).await;
-    let _ = env.stop.send(true);
+    env.shutdown().await;
     let Env {
         fake, dir, clock, ..
     } = env;
@@ -178,9 +178,9 @@ async fn allowlist_applies_to_messages_and_api_use() {
     let fake = support::FakeTelegram::start().await;
     let cfg = support::config(&fake, dir.path());
     let clock = postapad_bot_core::ManualClock::new(1_765_704_600_000);
-    let env = Env::boot(fake, dir, cfg, clock.clone()).await;
+    let mut env = Env::boot(fake, dir, cfg, clock.clone()).await;
     env.pair(USER, None, KEY_A, "laptop", TOK_A).await;
-    let _ = env.stop.send(true);
+    env.shutdown().await;
     // The operator restricts the bot to someone else; the paired user is out.
     let Env { fake, dir, .. } = env;
     let mut cfg = support::config(&fake, dir.path());
@@ -219,6 +219,36 @@ async fn unknown_tokens_do_not_grow_the_rate_limit_table() {
         assert_eq!(r.status, 401);
     }
     assert_eq!(env.host.limit_entries(), 0);
+}
+
+#[test]
+fn a_full_limit_table_drops_the_oldest_and_keeps_active_limits() {
+    let clock = postapad_bot_core::ManualClock::new(1_765_704_600_000);
+    let host = postapad_bot_core::Host::with_parts(
+        postapad_bot_core::BotConfig::default(),
+        std::sync::Arc::new(clock.clone()),
+        support::fast_timing(),
+    )
+    .unwrap();
+    // One busy address uses up its 10 `/info` tokens.
+    for _ in 0..10 {
+        host.info("busy").unwrap();
+        clock.advance(1);
+    }
+    assert!(host.info("busy").is_err());
+    // Many other addresses fill the table.
+    for i in 0..20_000 {
+        host.info(&format!("a{i}")).unwrap();
+        clock.advance(1);
+    }
+    assert!(host.limit_entries() <= 20_000);
+    // The table was not reset: a recent address is still limited, and the table keeps most entries.
+    let recent = "a19999";
+    for _ in 0..9 {
+        host.info(recent).unwrap();
+    }
+    assert!(host.info(recent).is_err());
+    assert!(host.limit_entries() > 10_000);
 }
 
 type Ws =

@@ -127,7 +127,27 @@ fn clean_name(s: &str) -> Option<String> {
     (!name.is_empty() && name.chars().count() <= 64).then_some(name)
 }
 
+/// The keys of the least recently used tenth of a full limit table (a full table never resets the limits
+/// of the keys that are still active).
+fn oldest(by_age: &mut [(u64, String)]) -> Vec<String> {
+    by_age.sort_unstable();
+    by_age
+        .iter()
+        .take((MAX_LIMIT_ENTRIES / 10).max(1))
+        .map(|(_, k)| k.clone())
+        .collect()
+}
+
 impl Host {
+    /// Waits until every change made so far is on disk (the writer thread applies batches in order). Call
+    /// it from a blocking context; for a clean stop and for tests that restart on the same state.
+    ///
+    /// # Errors
+    /// The state could not be written.
+    pub fn flush(&self) -> ApiResult<()> {
+        self.mutate(|_, _| ())
+    }
+
     /// Opens a host with the system clock and default timing.
     ///
     /// # Errors
@@ -145,6 +165,8 @@ impl Host {
         clock: Arc<dyn Clock>,
         timing: Timing,
     ) -> std::io::Result<Host> {
+        cfg.validate()
+            .map_err(|m| std::io::Error::new(std::io::ErrorKind::InvalidInput, m))?;
         let (store, mut state) = match cfg.state_path.as_deref() {
             Some(p) => {
                 let (s, st) = crate::store::Store::open(p)?;
@@ -343,7 +365,11 @@ impl Host {
         if rt.buckets.len() >= MAX_LIMIT_ENTRIES {
             rt.buckets.retain(|_, (_, t)| *t + 600_000 > now);
             if rt.buckets.len() >= MAX_LIMIT_ENTRIES {
-                rt.buckets.clear();
+                let mut by_age: Vec<(u64, String)> =
+                    rt.buckets.iter().map(|(k, v)| (v.1, k.clone())).collect();
+                for k in oldest(&mut by_age) {
+                    rt.buckets.remove(&k);
+                }
             }
         }
         let e = rt.buckets.entry(key.to_owned()).or_insert((cap, now));
@@ -373,7 +399,14 @@ impl Host {
             rt.windows
                 .retain(|_, v| v.last().is_some_and(|t| *t + window_ms > now));
             if rt.windows.len() >= MAX_LIMIT_ENTRIES {
-                rt.windows.clear();
+                let mut by_age: Vec<(u64, String)> = rt
+                    .windows
+                    .iter()
+                    .map(|(k, v)| (v.last().copied().unwrap_or(0), k.clone()))
+                    .collect();
+                for k in oldest(&mut by_age) {
+                    rt.windows.remove(&k);
+                }
             }
         }
         let hits = rt.windows.entry(key.to_owned()).or_default();

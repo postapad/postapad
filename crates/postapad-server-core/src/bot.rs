@@ -27,7 +27,7 @@ struct Doc {
 /// Reads the `[bot]` table of a `server.toml`. `None`: the server runs without a bot.
 ///
 /// # Errors
-/// The text is not valid TOML, or `bot.token` is empty.
+/// The text is not valid TOML, `bot.token` is empty, or `bot.api_base` is plain http to a non-loopback host.
 pub fn parse_config(text: &str) -> Result<Option<BotConfig>> {
     let doc: Doc = toml::from_str(text)
         .map_err(|e| Error::Config(ConfigError::Parse(e.message().to_string())))?;
@@ -36,7 +36,11 @@ pub fn parse_config(text: &str) -> Result<Option<BotConfig>> {
             "bot.token",
             "the Telegram bot token must not be empty",
         ))),
-        other => Ok(other),
+        Some(b) => b
+            .validate()
+            .map(|()| Some(b))
+            .map_err(|m| Error::Config(ConfigError::Invalid("bot.api_base", m))),
+        None => Ok(None),
     }
 }
 

@@ -5,8 +5,8 @@ mod support;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use postapad_bot_core::envelope;
 use postapad_bot_core::util::token_hash;
+use postapad_bot_core::{Host, envelope};
 use serde_json::{Value, json};
 use support::{Env, Reply, http};
 use tokio_tungstenite::tungstenite::Message;
@@ -334,7 +334,7 @@ async fn limits_and_filters() {
 
 #[tokio::test]
 async fn state_survives_a_restart() {
-    let env = Env::start().await;
+    let mut env = Env::start().await;
     env.pair(USER, None, KEY_A, "laptop", TOK_A).await;
     env.fake.say(USER, None, "keep me");
     let before = wait_messages(&env, TOK_A, 1).await;
@@ -345,8 +345,10 @@ async fn state_survives_a_restart() {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    // The offset in memory is set before its write finishes; restart only on what is on disk.
+    env.host.blocking(Host::flush).await.unwrap().unwrap();
     let offset = env.host.next_offset();
-    let _ = env.stop.send(true);
+    env.shutdown().await;
     let Env {
         fake, dir, clock, ..
     } = env;

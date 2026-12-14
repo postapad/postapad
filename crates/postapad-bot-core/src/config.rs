@@ -30,6 +30,42 @@ pub struct BotConfig {
     pub poll_timeout_secs: u32,
 }
 
+impl BotConfig {
+    /// Checks the settings that must not be wrong when they are loaded.
+    ///
+    /// # Errors
+    /// `api_base` is not `https://`, and not `http://` to a loopback address either (the bot token would
+    /// travel in clear text).
+    pub fn validate(&self) -> Result<(), &'static str> {
+        const MSG: &str = "bot.api_base must start with https:// (plain http:// is allowed only for localhost, 127.x.x.x or [::1])";
+        let base = self.api_base.trim();
+        if base.len() >= 8 && base[..8].eq_ignore_ascii_case("https://") {
+            return Ok(());
+        }
+        let Some(rest) = base
+            .get(..7)
+            .filter(|p| p.eq_ignore_ascii_case("http://"))
+            .map(|_| &base[7..])
+        else {
+            return Err(MSG);
+        };
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if authority.contains('@') {
+            return Err(MSG);
+        }
+        let host = if let Some(v6) = authority.strip_prefix('[') {
+            v6.split(']').next().unwrap_or("")
+        } else {
+            authority.split(':').next().unwrap_or("")
+        };
+        let loopback = host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback());
+        if loopback { Ok(()) } else { Err(MSG) }
+    }
+}
+
 impl Default for BotConfig {
     fn default() -> Self {
         BotConfig {
@@ -123,6 +159,44 @@ impl Default for Timing {
             backoff_max: Duration::from_secs(60),
             reply_attempts: 4,
             sweep: Duration::from_secs(60),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BotConfig;
+
+    fn base(s: &str) -> Result<(), &'static str> {
+        BotConfig {
+            api_base: s.to_owned(),
+            ..BotConfig::default()
+        }
+        .validate()
+    }
+
+    #[test]
+    fn plain_http_only_for_loopback() {
+        for ok in [
+            "https://api.telegram.org",
+            "https://example.org:8443/x",
+            "http://localhost:8081",
+            "http://127.0.0.1:9",
+            "http://127.1.2.3",
+            "http://[::1]:80/bot",
+        ] {
+            assert!(base(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://api.telegram.org",
+            "http://10.0.0.5:80",
+            "http://localhost@evil.example",
+            "http://localhost.evil.example",
+            "ftp://localhost",
+            "api.telegram.org",
+            "",
+        ] {
+            assert!(base(bad).is_err(), "{bad}");
         }
     }
 }

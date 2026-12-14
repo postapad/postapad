@@ -28,6 +28,8 @@ tokio = { version = "=1.54.1", optional = true, features = ["net", "rt-multi-thr
 # `postapad serve`, `serve init`, `serve invite`: runs the Postapad server; and `$serve` in
 # `postapad sidecar` (the desktop's embedded server for remote access).
 server = ["dep:anyhow", "dep:postapad-server-core", "dep:serde", "dep:tokio"]
+# `postapad serve` also runs the messenger inbox (a Telegram bot host) when `server.toml` has a `[bot]` table.
+bot = ["server", "postapad-server-core/bot"]
 
 [dev-dependencies]
 tempfile = "3"

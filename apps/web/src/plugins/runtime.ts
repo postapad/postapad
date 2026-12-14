@@ -42,7 +42,7 @@ import { Broker, type BrokerDeps, type EditorActivity, type TargetedCreate } fro
 import { idbPluginDb, memoryPluginDb, type PluginDb } from "./idb";
 import { seedFromApp } from "./bundled";
 import { ledgerHeadOf } from "./ledger-head";
-import { PluginLoader } from "./loader";
+import { localized, PluginLoader } from "./loader";
 import { setPluginNetOrigins } from "./net-origins";
 import { whenDesktopPluginNetDeclared } from "./desktop-net";
 import { PluginRegistry } from "./registry";
@@ -290,7 +290,7 @@ function brokerDeps(
     confirmOrigin: (r) =>
       askOrigin({
         plugin: r.plugin.name[getLang()] ?? r.plugin.name.en,
-        label: r.slot.label,
+        label: localized(r.slot.label),
         origin: r.origin,
         replaces: r.replaces,
       }),

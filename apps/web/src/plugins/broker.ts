@@ -23,6 +23,7 @@ import {
 import {
   appendToText,
   normalizeUserOrigin,
+  appendBodyLength,
   appendWritten,
   estimateSize,
   MAX_MESSAGE_BYTES,
@@ -38,6 +39,7 @@ import {
   type HostEvents,
   type ItemOp,
   type JsonValue,
+  type LocalizedString,
   type NetRequest,
   type NetResponse,
   type NewNote,
@@ -203,7 +205,7 @@ export interface BrokerDeps {
   /** The app's own dialog for `net.requestOrigin`; true when the user allows the origin. */
   confirmOrigin(request: {
     plugin: PluginManifest;
-    slot: { id: string; label: string };
+    slot: { id: string; label: string | LocalizedString };
     origin: string;
     replaces: string | null;
   }): Promise<boolean>;
@@ -273,6 +275,8 @@ export class Broker {
   readonly snapshots: SnapshotService;
   /** Open sockets per plugin id, over all of its frames. */
   readonly openSockets = new Map<string, number>();
+  /** Plugin id + slot of the origin questions the user declined: not asked again until the user acts or the app restarts. */
+  readonly declined = new Set<string>();
 
   constructor(private readonly deps: BrokerDeps) {
     this.snapshots = new SnapshotService(deps.vault);
@@ -281,11 +285,22 @@ export class Broker {
   private readonly sessions = new Set<Session>();
 
   session(plugin: PluginIdentity): BrokerSession {
-    const s = new Session(this.deps, this.snapshots, plugin, this.openSockets, (x) =>
+    // Starting a plugin (enabling it, opening its view) is the user's doing: it may ask again.
+    this.forgetDeclined(plugin.manifest.id);
+    const s = new Session(this.deps, this.snapshots, plugin, this.openSockets, this.declined, (x) =>
       this.sessions.delete(x),
     );
     this.sessions.add(s);
     return s;
+  }
+
+  /** The user acted on the plugin's origin (all slots, or one): the plugin may ask again. */
+  forgetDeclined(pluginId: string, slot?: string): void {
+    for (const k of [...this.declined]) {
+      if (slot === undefined ? k.startsWith(`${pluginId}\0`) : k === `${pluginId}\0${slot}`) {
+        this.declined.delete(k);
+      }
+    }
   }
 
   /** The plugin may no longer reach `origin`: its open sockets to it close now. */
@@ -312,6 +327,7 @@ class Session implements BrokerSession {
     private readonly snapshots: SnapshotService,
     private readonly plugin: PluginIdentity,
     private readonly openSockets: Map<string, number>,
+    private readonly declined: Set<string>,
     private readonly onDispose: (s: Session) => void,
   ) {}
 
@@ -630,7 +646,7 @@ class Session implements BrokerSession {
         begin: async () => {
           try {
             const old = (await read()).text;
-            return { before: old.length, tail: add(old).slice(old.length) };
+            return { before: appendBodyLength(old), tail: add(old).slice(old.length) };
           } catch (e) {
             throw failure(e);
           }
@@ -639,7 +655,7 @@ class Session implements BrokerSession {
           try {
             // What is about to be written is recorded first: the note may have changed since `begin`.
             const plan = (old: string, next: string): Promise<void> =>
-              commit({ before: old.length, tail: next.slice(old.length) });
+              commit({ before: appendBodyLength(old), tail: next.slice(old.length) });
             const viaEditor = await this.deps.appendInEditor?.(id, add, plan);
             if (viaEditor) return viaEditor;
             let rev = "";
@@ -707,18 +723,39 @@ class Session implements BrokerSession {
     if (!origin) throw new RpcFailure("invalid", "origin is not acceptable");
     const current = await this.deps.userOrigins.get(manifest.id, slot.id);
     if (current === origin) return { origin };
+    const declinedKey = `${manifest.id}\0${slot.id}`;
+    // After a decline the dialog stays closed until the user acts (settings, enabling) or the app restarts.
+    if (this.declined.has(declinedKey))
+      throw new RpcFailure("declined", "the user declined the origin");
     // Only the app's own dialog can allow it: the plugin never answers for the user.
     const ok = await this.deps.confirmOrigin({ plugin: manifest, slot, origin, replaces: current });
-    if (!ok) throw new RpcFailure("declined", "the user declined the origin");
+    if (!ok) {
+      this.declined.add(declinedKey);
+      throw new RpcFailure("declined", "the user declined the origin");
+    }
     await this.deps.userOrigins.set(manifest.id, slot.id, origin);
     // Live: the origin is granted to this plugin's calls at once (the connect lock admits it at the next start).
     const net = this.plugin.net as Set<string>;
-    if (current !== null) {
+    if (current !== null && !(await this.held(current, slot.id))) {
       net.delete(current);
       this.closeSocketsTo(manifest.id, current);
     }
     net.add(origin);
     return { origin };
+  }
+
+  /** Whether the manifest or another slot of this plugin still holds `origin`. */
+  private async held(origin: string, exceptSlot: string): Promise<boolean> {
+    const manifest = this.plugin.manifest;
+    if (manifest.net.includes(origin)) return true;
+    for (const other of manifest.netUser) {
+      if (
+        other.id !== exceptSlot &&
+        (await this.deps.userOrigins.get(manifest.id, other.id)) === origin
+      )
+        return true;
+    }
+    return false;
   }
 
   /** Closes this frame's sockets to `origin` (the plugin lost the right to reach it). */
