@@ -149,7 +149,7 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   // Members of the nested window object, as documented in docs/DESKTOP.md section 6.
   // Plugins: a network declaration and a confirmed download; nothing that runs or installs code (section 17).
   expect(r.pluginsFrozen).toBe(true);
-  expect(r.pluginsKeys).toEqual(["declareNet", "downloadFromUrl"]);
+  expect(r.pluginsKeys).toEqual(["declareNet", "downloadFromUrl", "narrowNet", "requestNet"]);
   // Remote access: the embedded server's switch and the owner methods; no address or path crosses.
   expect(r.remoteFrozen).toBe(true);
   expect(r.remoteKeys).toEqual(["admin", "onState", "peer", "start", "state", "stop"]);
@@ -188,8 +188,8 @@ test("page has no Node and a frozen, narrow desktop API", async () => {
   );
   expect(r.dialogsFrozen).toBe(true);
   expect(r.dialogsKeys).toEqual(["answer", "onAsk"]);
-  // SHELL_API = 10 in packages/core, as documented in docs/DESKTOP.md section 6.
-  expect(r.shellApi).toBe(10);
+  // SHELL_API = 11 in packages/core, as documented in docs/DESKTOP.md section 6.
+  expect(r.shellApi).toBe(11);
 });
 
 test("navigation away from the app is blocked", async () => {

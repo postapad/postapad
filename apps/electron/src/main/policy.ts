@@ -129,6 +129,8 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
 export interface RequestFrame {
   url: string;
   top: boolean;
+  /** True when the frame's parent is a top frame showing the app page (read from the parent frame). */
+  parentIsApp?: boolean;
 }
 
 /**
@@ -139,7 +141,10 @@ export function requestFrameOf(frame: unknown): RequestFrame | null {
   try {
     const f = frame as { url?: unknown; parent?: unknown } | null | undefined;
     if (!f || typeof f.url !== "string") return null;
-    return { url: f.url, top: f.parent === null };
+    const p = f.parent as { url?: unknown; parent?: unknown } | null | undefined;
+    const parentIsApp =
+      !!p && typeof p.url === "string" && p.parent === null && isNavigationAllowed(p.url);
+    return { url: f.url, top: f.parent === null, ...(parentIsApp ? { parentIsApp } : {}) };
   } catch {
     return null;
   }
@@ -179,13 +184,16 @@ export function shouldCancelRequest(req: {
   // app's start-up code. (The app:// handler cannot tell documents apart: no fetch metadata for this scheme.)
   if (u.protocol === "app:" && req.resourceType === "mainFrame") return u.pathname !== "/";
   // No app file is a frame's document except the net frame. The navigation rule (initiator = a main window's top
-  // frame) is the authority; here the request must also not come from a known plugin or embed frame. Electron may
-  // report the parent (the top app page) or the new frame itself (already at the net frame URL) for a subframe load,
-  // or nothing: all three pass, anything else (about:srcdoc, an https frame) does not.
+  // frame) is the authority; here the request must also not come from a known plugin or embed frame. On CI Electron
+  // reports the new frame itself (still its empty initial document, url "") with the app page as its parent: that and
+  // the app page itself, the frame at the net frame URL, or no frame at all pass. Anything else (about:srcdoc, an
+  // https frame, an empty frame under a non-app parent) does not.
   if (u.protocol === "app:" && req.resourceType === "subFrame") {
     if (!isNetFrameUrl(req.url)) return true;
     const f = req.frame;
-    return !(f === null || f === undefined || isAppDocumentFrame(f) || isNetFrameUrl(f.url));
+    if (f === null || f === undefined) return false;
+    if (isAppDocumentFrame(f) || isNetFrameUrl(f.url)) return false;
+    return !(!f.top && f.url === "" && f.parentIsApp === true);
   }
   if (u.protocol !== "https:") return false;
   if (req.resourceType === "mainFrame") return true;

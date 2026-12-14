@@ -221,6 +221,19 @@ describe("permissions and network", () => {
         url: "about:srcdoc",
         top: false,
       });
+      expect(requestFrameOf({ url: "", parent: { url: "app://postapad/", parent: null } })).toEqual(
+        {
+          url: "",
+          top: false,
+          parentIsApp: true,
+        },
+      );
+      expect(
+        requestFrameOf({ url: "", parent: { url: "https://x.example/", parent: null } }),
+      ).toEqual({
+        url: "",
+        top: false,
+      });
       expect(requestFrameOf(null)).toBeNull();
       expect(requestFrameOf(undefined)).toBeNull();
       expect(requestFrameOf({})).toBeNull();
@@ -253,11 +266,16 @@ describe("permissions and network", () => {
     expect(frame("app://postapad/index.html")).toBe(true);
     // ... but the net frame, and only from the app page, the frame itself or an unknown frame, never a plugin frame.
     const NETF = "app://postapad/plugin-net.html";
-    const netFrame = (f: { url: string; top: boolean } | null) =>
+    const netFrame = (f: { url: string; top: boolean; parentIsApp?: boolean } | null) =>
       shouldCancelRequest({ ...base, url: NETF, resourceType: "subFrame", frame: f });
     expect(netFrame({ url: "app://postapad/", top: true })).toBe(false);
     expect(netFrame({ url: NETF, top: false })).toBe(false);
     expect(netFrame(null)).toBe(false);
+    // The new frame while it is still its empty initial document, under the app page.
+    expect(netFrame({ url: "", top: false, parentIsApp: true })).toBe(false);
+    expect(netFrame({ url: "", top: false, parentIsApp: false })).toBe(true);
+    expect(netFrame({ url: "", top: false })).toBe(true);
+    expect(netFrame({ url: "about:srcdoc", top: false, parentIsApp: true })).toBe(true);
     expect(netFrame({ url: "about:srcdoc", top: false })).toBe(true);
     expect(netFrame({ url: "https://www.youtube-nocookie.com/embed/x", top: false })).toBe(true);
     expect(frame(`${NETF}?x=1`)).toBe(true);
