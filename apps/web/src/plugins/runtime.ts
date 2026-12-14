@@ -431,8 +431,13 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
   runtimeListeners.forEach((fn) => fn());
   try {
     await loader.start();
+    let known = new Set(loader.netOrigins());
     loader.subscribe(() => {
-      setPluginNetOrigins(loader.netOrigins());
+      const now = loader.netOrigins();
+      // Disable, uninstall or an origin change: main stops admitting what no plugin holds any more.
+      for (const o of known) if (!now.includes(o)) revokeDesktopNet(o);
+      known = new Set(now);
+      setPluginNetOrigins(now);
       gate.refresh();
       // A plugin enabled or installed mid-session brings manifest origins main does not admit yet.
       askDesktopNetFor(loader.netGrants());

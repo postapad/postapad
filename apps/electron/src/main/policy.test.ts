@@ -234,6 +234,45 @@ describe("permissions and network", () => {
         url: "",
         top: false,
       });
+      // Parents that must not count as the app page: a nested app page, a plugin frame, the net frame, another path.
+      const noApp = { url: "", top: false };
+      expect(
+        requestFrameOf({
+          url: "",
+          parent: { url: "app://postapad/", parent: { url: "app://postapad/", parent: null } },
+        }),
+      ).toEqual(noApp);
+      expect(
+        requestFrameOf({
+          url: "",
+          parent: { url: "about:srcdoc", parent: { url: "app://postapad/", parent: null } },
+        }),
+      ).toEqual(noApp);
+      expect(requestFrameOf({ url: "", parent: { url: "about:srcdoc", parent: null } })).toEqual(
+        noApp,
+      );
+      expect(
+        requestFrameOf({
+          url: "",
+          parent: { url: "app://postapad/plugin-net.html", parent: null },
+        }),
+      ).toEqual(noApp);
+      expect(
+        requestFrameOf({ url: "", parent: { url: "app://postapad/index.html", parent: null } }),
+      ).toEqual(noApp);
+      // A parent whose getters throw leaves the frame known (not null), without an app parent.
+      const goneParent = {
+        url: "",
+        get parent(): unknown {
+          return {
+            get url(): string {
+              throw new Error("Render frame was disposed");
+            },
+            parent: null,
+          };
+        },
+      };
+      expect(requestFrameOf(goneParent)).toEqual({ url: "", top: false });
       expect(requestFrameOf(null)).toBeNull();
       expect(requestFrameOf(undefined)).toBeNull();
       expect(requestFrameOf({})).toBeNull();
@@ -279,6 +318,13 @@ describe("permissions and network", () => {
     expect(netFrame({ url: "about:srcdoc", top: false })).toBe(true);
     expect(netFrame({ url: "https://www.youtube-nocookie.com/embed/x", top: false })).toBe(true);
     expect(frame(`${NETF}?x=1`)).toBe(true);
+    // Only the exact net frame URL passes, even from an empty frame under the app page.
+    const fromEmpty = { url: "", top: false, parentIsApp: true };
+    for (const url of ["app://postapad/", "app://postapad/index.html"]) {
+      expect(
+        shouldCancelRequest({ ...base, url, resourceType: "subFrame", frame: fromEmpty }),
+      ).toBe(true);
+    }
     // A plugin's net origin is not admitted here: only main's plugin filter (plugins.ts) lets those through.
     expect(shouldCancelRequest({ ...base, url: "https://a.example/x" })).toBe(true);
     expect(shouldCancelRequest({ ...base, url: "http://127.0.0.1:8080/x" })).toBe(true);

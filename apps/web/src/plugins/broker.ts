@@ -342,6 +342,12 @@ class Session implements BrokerSession {
   ) {}
 
   private readonly sockets = new Map<number, BrokeredSocket>();
+  /** Fetches of this frame in flight, so a revoke can end the ones to its origin. */
+  private readonly fetches = new Set<{
+    origin: string;
+    controller: AbortController;
+    revoked: boolean;
+  }>();
   private socketSeq = 0;
 
   attach(emit: Emit): void {
@@ -801,6 +807,13 @@ class Session implements BrokerSession {
   /** Closes this frame's sockets to `origin` (the plugin lost the right to reach it). */
   closeSocketsTo(pluginId: string, origin: string): void {
     if (pluginId !== this.plugin.manifest.id) return;
+    // Fetches of this frame still waiting for the origin end too (their response is never delivered).
+    for (const f of [...this.fetches]) {
+      if (f.origin === origin) {
+        f.revoked = true;
+        f.controller.abort();
+      }
+    }
     for (const s of [...this.sockets.values()]) {
       if (s.origin === origin) this.endSocket(s, 1001, "origin removed");
     }
@@ -838,6 +851,13 @@ class Session implements BrokerSession {
       closeReal(ws, "going away");
       release();
       throw new RpcFailure("closed", "the frame went away");
+    }
+    // The open waited (declaration, frame load): the origin may have been revoked meanwhile, before this socket was
+    // registered for `closeSocketsTo` to find.
+    if (!this.plugin.net.has(origin)) {
+      closeReal(ws, "origin removed");
+      release();
+      throw new RpcFailure("permission", "origin not granted");
     }
     ws.binaryType = "arraybuffer";
     const sock: BrokeredSocket = {
@@ -985,6 +1005,8 @@ class Session implements BrokerSession {
     if (!this.deps.fetch) throw new RpcFailure("unavailable", "no network");
     const method = req.method ?? "GET";
     const controller = new AbortController();
+    const inflight = { origin, controller, revoked: false };
+    this.fetches.add(inflight);
     const timer = setTimeout(() => {
       controller.abort();
     }, NET_TIMEOUT_MS);
@@ -1011,6 +1033,11 @@ class Session implements BrokerSession {
         },
         NET_MAX_BODY,
       );
+      // The origin was revoked while the request was out (a gate that cannot abort it, or a late answer): drop it.
+      if (inflight.revoked || !this.plugin.net.has(origin)) {
+        void res.body?.cancel();
+        throw new RpcFailure("permission", "origin not granted");
+      }
       // Defence in depth: a response that still came from another origin is refused.
       if (res.url && originOf(res.url) !== origin) {
         void res.body?.cancel();
@@ -1025,10 +1052,12 @@ class Session implements BrokerSession {
       return { status: res.status, headers, body: bytes };
     } catch (e) {
       if (e instanceof RpcFailure) throw e;
+      if (inflight.revoked) throw new RpcFailure("permission", "origin not granted");
       if (e instanceof NetGateError) throw gateFailure(e);
       throw new RpcFailure("failed", controller.signal.aborted ? "timeout" : "network error");
     } finally {
       clearTimeout(timer);
+      this.fetches.delete(inflight);
     }
   }
 }
