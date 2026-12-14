@@ -24,6 +24,7 @@ import {
   appendToText,
   normalizeUserOrigin,
   appendBodyLength,
+  appendHasFrontmatter,
   appendWritten,
   estimateSize,
   MAX_MESSAGE_BYTES,
@@ -275,7 +276,7 @@ export class Broker {
   readonly snapshots: SnapshotService;
   /** Open sockets per plugin id, over all of its frames. */
   readonly openSockets = new Map<string, number>();
-  /** Plugin id + slot of the origin questions the user declined: not asked again until the user acts or the app restarts. */
+  /** Plugin id + slot of the origin questions the user declined: not asked again until the user acts (Settings, turning the plugin off and on) or the app restarts. A plugin restart does not clear it. */
   readonly declined = new Set<string>();
 
   constructor(private readonly deps: BrokerDeps) {
@@ -285,8 +286,7 @@ export class Broker {
   private readonly sessions = new Set<Session>();
 
   session(plugin: PluginIdentity): BrokerSession {
-    // Starting a plugin (enabling it, opening its view) is the user's doing: it may ask again.
-    this.forgetDeclined(plugin.manifest.id);
+    // A new session (a restarted plugin, another frame) keeps the declines: only the user's own acts clear them.
     const s = new Session(this.deps, this.snapshots, plugin, this.openSockets, this.declined, (x) =>
       this.sessions.delete(x),
     );
@@ -646,7 +646,11 @@ class Session implements BrokerSession {
         begin: async () => {
           try {
             const old = (await read()).text;
-            return { before: appendBodyLength(old), tail: add(old).slice(old.length) };
+            return {
+              before: appendBodyLength(old),
+              open: !appendHasFrontmatter(old),
+              tail: add(old).slice(old.length),
+            };
           } catch (e) {
             throw failure(e);
           }
@@ -655,7 +659,11 @@ class Session implements BrokerSession {
           try {
             // What is about to be written is recorded first: the note may have changed since `begin`.
             const plan = (old: string, next: string): Promise<void> =>
-              commit({ before: appendBodyLength(old), tail: next.slice(old.length) });
+              commit({
+                before: appendBodyLength(old),
+                open: !appendHasFrontmatter(old),
+                tail: next.slice(old.length),
+              });
             const viaEditor = await this.deps.appendInEditor?.(id, add, plan);
             if (viaEditor) return viaEditor;
             let rev = "";
@@ -691,7 +699,12 @@ class Session implements BrokerSession {
         recover: async (pending) => {
           try {
             const now = await read();
-            return appendWritten(now.text, pending.before as number, pending.tail as string)
+            return appendWritten(
+              now.text,
+              pending.before as number,
+              pending.tail as string,
+              typeof pending.open === "boolean" ? !pending.open : undefined,
+            )
               ? { status: "ok", rev: now.rev }
               : null;
           } catch {

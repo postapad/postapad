@@ -371,7 +371,7 @@ A note found by a ref or the placement map that is archived gives `ask archived`
 - **Resume**: on reconnect the client sends `after` = the highest `seq` it saw in this run (0 at start). Frames may repeat; the client drops message ids it already has.
 - **Reconnect**: backoff 1 s, doubling to at most 5 min, with ±20 % jitter; reset after the link stayed `ready` for 60 s. `4401` stops reconnecting until the user acts.
 - **Close codes**: `4400` bad frame, `4401` unauthorized (bad token, or the device was removed), `4408` no auth in time, `4409` replaced by a newer connection of the same device (one per device), `4429` rate limited, `1001` host shutting down, `1009` frame too large.
-- **Caps**: client frames at most 4 KiB and 10 per 10 s; host frames at most 128 KiB.
+- **Caps**: client frames at most 4 KiB and 10 per 10 s; host frames at most 128 KiB. A server that embeds the inbox also counts each open stream in its own per-address and total connection limits; a stream over a limit is refused with `429 rate-limited` before the upgrade.
 
 Pull mode uses `GET /messages` on plugin start, on a timer (default every 5 minutes), and on "Fetch now". Live mode adds the stream; pull still runs at start.
 

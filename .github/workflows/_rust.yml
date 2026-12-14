@@ -30,6 +30,9 @@ jobs:
       # The session secure link over the real Noise implementation (optional `crypto` feature).
       - run: cargo clippy -p postapad-protocol --all-targets --features crypto --locked -- -D warnings
       - run: cargo test -p postapad-protocol --features crypto --locked
+      # The messenger inbox in the server (`bot` feature; docker/server.Dockerfile builds it).
+      - run: cargo clippy -p postapad-cli --features bot --all-targets --locked -- -D warnings
+      - run: cargo test -p postapad-server-core --features bot --locked
       - run: cargo build -p postapad-cli --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
