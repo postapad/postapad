@@ -408,6 +408,37 @@ test.describe("send to a paired device", () => {
     expect(b.problems).toEqual([]);
     await b.ctx.close();
   });
+  test("a relay that refuses the forwarder ends the send with a clear message and Retry", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const relay = new FakeRelay({ forward: true, forwardError: "quota-exceeded" });
+    await device(page, relay);
+    const b = await secondDevice(browser, relay);
+    await pair(page, b.page);
+    for (const p of [page, b.page])
+      await p.evaluate(() =>
+        (globalThis as unknown as Hooks).__postapadSessionTest.disableDirect(),
+      );
+    await newNote(page, "# Far\naway\n");
+    await openReceive(b.page);
+    await sendAll(page);
+
+    const asked = (p: Page) => p.getByTestId("session-question-0").count();
+    await expect
+      .poll(async () => (await asked(page)) + (await asked(b.page)), { timeout: 45_000 })
+      .toBeGreaterThan(0);
+    const first = (await asked(page)) > 0 ? page : b.page;
+    await first.getByTestId("session-question-yes-0").click();
+    // The relay refuses the first forwarded frame, so the session ends before the other side is asked.
+    await expect(page.getByTestId("share-send")).toHaveAttribute("data-status", "failed", {
+      timeout: 60_000,
+    });
+    await expect(page.getByTestId("share-send-status")).toContainText("data allowance");
+    await expect(page.getByTestId("share-send-retry")).toBeVisible();
+    await b.ctx.close();
+  });
 });
 
 test("the IndexedDB transfer store keeps the transfer store contract", async ({ page }) => {

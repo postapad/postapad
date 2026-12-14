@@ -148,6 +148,9 @@ test("a pane's header menu moves it, reorders it and closes it", async ({ page }
   // The menu is keyboard operable: Escape closes it and gives the focus back to its button.
   await page.getByTestId("pane-menu-outline").click();
   await expect(page.getByTestId("pane-menu-list-outline")).toBeVisible();
+  // The menu bar's own F10 handler stays out of it: the focus is in the pane menu, not on a top-level menu.
+  await expect(page.locator('[role="menuitem"][data-top]:focus')).toHaveCount(0);
+  await expect(page.getByTestId("pane-menu-list-outline").locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("pane-menu-list-outline")).toHaveCount(0);
   await expect(page.getByTestId("pane-menu-outline")).toBeFocused();
@@ -159,6 +162,21 @@ test("a pane's header menu moves it, reorders it and closes it", async ({ page }
   await page.getByTestId("pane-menu-outline").click();
   await page.getByTestId("pane-menu-pane.outline.close").click();
   await expect(page.getByTestId("outline-panel")).toHaveCount(0);
+});
+
+test("a pane's menu opens from the keyboard with Shift+F10 and on a right-click", async ({
+  page,
+}) => {
+  await seed(page);
+  await openOutline(page);
+  await page.getByTestId("pane-menu-outline").focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByTestId("pane-menu-list-outline")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("pane-menu-list-outline")).toHaveCount(0);
+  await expect(page.getByTestId("pane-menu-outline")).toBeFocused();
+  await page.getByTestId("pane-menu-outline").click({ button: "right" });
+  await expect(page.getByTestId("pane-menu-list-outline")).toBeVisible();
 });
 
 test("a pane can be moved up and down among the panes of its slot", async ({ page }) => {

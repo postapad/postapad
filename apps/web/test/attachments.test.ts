@@ -1,4 +1,7 @@
 // Attachment kinds (what may be opened in the browser) and the viewer address.
+// Modules are imported statically: a dynamic import inside a test counts against the test timeout, and the first
+// load of a large module graph takes seconds on a busy machine.
+import { MemoryBackend } from "@postapad/core";
 import { describe, expect, it } from "vitest";
 import {
   badgeLabel,
@@ -6,8 +9,11 @@ import {
   formatSize,
   kindOf,
   looksLikePdf,
+  shouldShowChip,
   viewerTypeOf,
 } from "../src/attachments/kinds";
+import { uniqueNameFor } from "../src/attachments/attach";
+import { TEXT_MAX_BYTES } from "../src/editor/embed/embed-policy";
 import { isViewerSearch, parseViewerSearch, viewerUrl } from "../src/viewer/route";
 
 const ID = "01JFD3Q8ZK7W2N5V9XGMRT4B6C";
@@ -97,14 +103,11 @@ describe("viewer address", () => {
 
 describe("which attachments are chips without being read", () => {
   it("makes binary formats, SVG and HTML chips by name", async () => {
-    const { shouldShowChip } = await import("../src/attachments/kinds");
     for (const n of ["a.png", "a.pdf", "a.zip", "a.mp4", "a.docx", "a.svg", "a.HTML", "a.htm"]) {
       expect(shouldShowChip(n, 10, "text/plain"), n).toBe(true);
     }
   });
   it("uses the stored media type and the size for names that could be text", async () => {
-    const { shouldShowChip } = await import("../src/attachments/kinds");
-    const { TEXT_MAX_BYTES } = await import("../src/editor/embed/embed-policy");
     expect(shouldShowChip("n.txt", 100, "text/plain")).toBe(false);
     expect(shouldShowChip("data", 100, "")).toBe(false);
     expect(shouldShowChip("data", 100, "image/png")).toBe(true);
@@ -116,8 +119,6 @@ describe("which attachments are chips without being read", () => {
 
 describe("attachment names and the trash", () => {
   it("never reuses the name of a trashed attachment", async () => {
-    const { MemoryBackend } = await import("@postapad/core");
-    const { uniqueNameFor } = await import("../src/attachments/attach");
     const b = new MemoryBackend();
     await b.create(`---\nid: ${ID}\n---\nx\n`);
     await b.putBlob(ID, "a.png", new Uint8Array([1]));

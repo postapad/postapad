@@ -903,6 +903,26 @@ describe("user-chosen origins", () => {
     expect(asked[0]!.label).toEqual({ en: "Inbox host", ko: "받은함 서버" });
   });
 
+  it("ends a fetch in flight to a revoked origin and never delivers its response", async () => {
+    let finish: (r: Response) => void = () => undefined;
+    let signal: AbortSignal | undefined;
+    const { session, broker } = make(() => true, {
+      fetch: (_url, init) => {
+        signal = init.signal ?? undefined;
+        return new Promise<Response>((r) => (finish = r));
+      },
+    });
+    await request(session, "https://inbox.example.com");
+    const pending = session.handle("net.fetch", { url: "https://inbox.example.com/x" });
+    const settled = expect(pending).rejects.toMatchObject({ code: "permission" });
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    broker.revokeOrigin("inbox-plugin", "https://inbox.example.com");
+    expect(signal!.aborted).toBe(true);
+    // Even a gate that ignored the abort and answered late delivers nothing.
+    finish(new Response("late"));
+    await settled;
+  });
+
   it("closes the sockets to an origin that is revoked", async () => {
     const { session, broker, sockets, events } = make(() => true);
     await request(session, "https://inbox.example.com");

@@ -77,7 +77,15 @@ export function MenuBar() {
   // F10 focuses the menu bar (not on Mac, never while composing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "F10" && !e.isComposing && !mac && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (
+        e.key === "F10" &&
+        !e.shiftKey &&
+        !e.isComposing &&
+        !mac &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey
+      ) {
         e.preventDefault();
         rootRef.current?.querySelector<HTMLElement>('[role="menuitem"][data-top]')?.focus();
       }

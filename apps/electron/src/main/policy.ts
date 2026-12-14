@@ -141,10 +141,18 @@ export function requestFrameOf(frame: unknown): RequestFrame | null {
   try {
     const f = frame as { url?: unknown; parent?: unknown } | null | undefined;
     if (!f || typeof f.url !== "string") return null;
-    const p = f.parent as { url?: unknown; parent?: unknown } | null | undefined;
-    const parentIsApp =
-      !!p && typeof p.url === "string" && p.parent === null && isNavigationAllowed(p.url);
-    return { url: f.url, top: f.parent === null, ...(parentIsApp ? { parentIsApp } : {}) };
+    const top = f.parent === null;
+    // The parent is read on its own: a parent that is gone (its getters throw) must not make the frame unknown (null
+    // passes the net frame rule); the frame stays known and simply has no app parent.
+    let parentIsApp = false;
+    try {
+      const p = f.parent as { url?: unknown; parent?: unknown } | null | undefined;
+      parentIsApp =
+        !!p && typeof p.url === "string" && p.parent === null && isNavigationAllowed(p.url);
+    } catch {
+      parentIsApp = false;
+    }
+    return { url: f.url, top, ...(parentIsApp ? { parentIsApp } : {}) };
   } catch {
     return null;
   }

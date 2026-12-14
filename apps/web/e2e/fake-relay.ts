@@ -19,6 +19,8 @@ type Msg = Record<string, unknown> & { t: string; id?: string };
 export interface FakeRelayOptions {
   /** Offer the binary forwarder (relay-forward links). Default false. */
   forward?: boolean;
+  /** Answer every binary frame with this error (and carry nothing), like a relay whose forwarder quota is used up. */
+  forwardError?: "quota-exceeded" | "forward-disabled";
   /** Token mode: `hello` must carry this token, else the relay answers auth-required / auth-failed and closes. */
   token?: string;
   /** ICE servers advertised in `welcome`. Default none. */
@@ -191,6 +193,10 @@ export class FakeRelay {
   private binary(c: Conn, buf: Buffer): void {
     if (this.o.forward !== true || buf.length < 22 || buf[0] !== 1) return;
     this.binaryFrames++;
+    if (this.o.forwardError) {
+      this.send(c, { t: "error", code: this.o.forwardError });
+      return;
+    }
     const to = this.conns.get(buf.readUInt32BE(17));
     if (!to) return;
     const hash = buf.subarray(1, 17);

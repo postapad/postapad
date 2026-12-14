@@ -236,6 +236,53 @@ test("a plugin frame that navigates itself to about:blank is removed and its plu
   forgive(d, (p) => p.startsWith("csp: frame-src"));
 });
 
+test("a plugin frame that navigates itself to the net page never gets it", async ({
+  desktop: d,
+}) => {
+  const frameUrls = () =>
+    d.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().flatMap((w) =>
+        w.webContents.mainFrame.framesInSubtree
+          .filter((f) => f !== w.webContents.mainFrame)
+          .map((f) => f.url),
+      ),
+    );
+  // The plugin host CSP lets a plugin's own navigation name the net page; main (the request filter, because the frame is
+  // about:srcdoc, and the navigation gate, because the initiator is not a top frame) is what refuses it.
+  const id = await installProbe(
+    d.page,
+    `globalThis.runs = (globalThis.runs || 0) + 1;
+     if (globalThis.runs > 1) location.href = "app://postapad/plugin-net.html";
+     return "sent " + globalThis.runs;`,
+  );
+  expect(await runProbe(d.page, id)).toBe("sent 1");
+  await d.page
+    .evaluate((i) => window.__postapadPlugins!.runCommand(i, "probe"), id)
+    .catch(() => undefined);
+  // Positive signal first, so the test cannot pass before the navigation was attempted: main logged the refusal (the
+  // navigation gate, or the request filter on the app: request), or the page's guard stopped the plugin on the second load.
+  await expect
+    .poll(
+      async () =>
+        mainLog(d).some(
+          (r) =>
+            (r.event === "navigation-blocked" && r.frame === true) ||
+            (r.event === "request-blocked" && r.scheme === "app"),
+        ) || (await d.page.evaluate((i) => window.__postapadPlugins!.status(i), id)) === "stopped",
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  // Whichever layer stops it (main, or the page's guard on a second load), the plugin frame never shows the net page
+  // and no frame of the page is a plugin frame sitting on it.
+  await expect
+    .poll(async () => (await frameUrls()).some((u) => u.endsWith("/plugin-net.html")), {
+      timeout: 5_000,
+    })
+    .toBe(false);
+  expect(await frameUrls()).not.toContain("about:blank");
+  forgive(d, (p) => p.startsWith("csp: frame-src"));
+});
+
 test.describe("a granted plugin origin, live", () => {
   // The test confirm answers main's own question about the new origin (the OS dialog in a real run).
   test.use({ extraEnv: { POSTAPAD_TEST_CONFIRM: "ok" } });

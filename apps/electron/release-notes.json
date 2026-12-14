@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.9.2",
+    "date": "2026-12-14",
+    "en": "Hardened the desktop network filter so a frame whose parent is already gone is never treated as unknown.",
+    "ko": "부모 프레임이 이미 사라진 프레임을 알 수 없는 프레임으로 취급하지 않도록 데스크톱 네트워크 필터를 강화했습니다."
+  },
+  {
     "version": "0.9.1",
     "date": "2026-12-14",
     "en": "Plugins on the desktop app can reach an address you allowed again: the hidden network frame was being blocked while it loaded.",

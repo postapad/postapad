@@ -32,6 +32,9 @@ export interface ForwardLinkOptions {
   signal?: AbortSignal;
 }
 
+/** The room of the last frame each relay client sent: a relay error carries no room, so it is blamed on that one. */
+const lastSent = new WeakMap<RelayClient, RoomId>();
+
 /** One live forward link per (client, room, peer): a newer link closes the older one, so no frames reach the old one. */
 const live = new WeakMap<RelayClient, Map<string, () => void>>();
 
@@ -119,6 +122,13 @@ export async function openForwardLink(o: ForwardLinkOptions): Promise<Link> {
         if (f.payload.length > LINK_FRAME_MAX) return;
         const payload = f.payload.slice();
         for (const l of [...bytesListeners]) l(payload);
+      } else if (e.type === "error") {
+        // The relay refused the forwarder (docs/PROTOCOL.md section 4): the link cannot work, so end it with the code.
+        if (
+          (e.code === "forward-disabled" || e.code === "quota-exceeded") &&
+          lastSent.get(o.client) === o.room
+        )
+          finish(e.code);
       } else if (e.type === "state") {
         if (e.state === "closed") finish("relay closed");
       } else if (e.type === "peer") {
@@ -135,6 +145,7 @@ export async function openForwardLink(o: ForwardLinkOptions): Promise<Link> {
     send(bytes) {
       if (bytes.length > LINK_FRAME_MAX) throw new RangeError("link frame over 16384 bytes");
       if (closed || bytes.length === 0 || bytes.length > cap) return;
+      lastSent.set(o.client, o.room);
       // Dropped silently while the relay socket is down; the session resends.
       o.client.sendBinary(encodeForwardFrame({ roomHash: hash, peer: o.peer, payload: bytes }));
     },

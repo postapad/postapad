@@ -87,6 +87,24 @@ function sendStatusText(job: SendJobView): string {
             "No connection to {device} could be made. Try again on the same network, or use a relay that passes data along.",
             { device },
           );
+        case "forward-disabled":
+          return t(
+            "share.device.forwardDisabled",
+            "The relay does not pass data along, and no direct connection to {device} could be made. Try again on the same network, or use another relay.",
+            { device },
+          );
+        case "quota-exceeded":
+          return t(
+            "share.device.quotaExceeded",
+            "The relay's data allowance is used up for now, so nothing could be passed along to {device}. Try again later or use another relay.",
+            { device },
+          );
+        case "unreachable":
+          return t(
+            "share.device.unreachable",
+            "{device} answers, but no connection for sending could be opened. Try again on the same network, or use a relay that passes data along.",
+            { device },
+          );
         case "no-relay":
           return t("share.device.noRelay", "Turn on a relay in Settings > Sharing first.");
         case "rejected":
@@ -563,6 +581,23 @@ export function ShareDialog() {
             .map((q, i) => (
               <ForwardQuestion key={q.key} q={q} index={i} />
             ))}
+          {job.status === "failed" &&
+            (job.error === "unreachable" ||
+              job.error === "quota-exceeded" ||
+              job.error === "forward-disabled" ||
+              job.error === "no-path") && (
+              <button
+                type="button"
+                class="btn btn--sm"
+                data-testid="share-send-retry"
+                onClick={() => {
+                  setJobId(null);
+                  void save();
+                }}
+              >
+                {t("share.device.retry", "Retry")}
+              </button>
+            )}
           {jobActive && (
             <button
               type="button"

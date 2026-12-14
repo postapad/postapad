@@ -180,4 +180,84 @@ describe("share sessions and relay seats", () => {
     expect(second.joins.map((j) => [j.room, j.resume, j.joinId])).toEqual(claims);
     m.stop();
   });
+
+  it("cancels a send that failed, whether its handle came before or after the failure", async () => {
+    const c = testCrypto();
+    const clock = new Clock();
+    const m = new ShareSessions({
+      identity: { loadKeys: () => Promise.resolve(null) },
+      devices: {
+        list: () => Promise.resolve([]),
+        markSeen: () => Promise.resolve(),
+        subscribe: () => () => undefined,
+      },
+      crypto: () => Promise.resolve(c),
+      relays: () => [],
+      connect: () => {
+        throw new Error("no relay");
+      },
+      openDirect: () => Promise.reject(new Error("no")),
+      openForward: () => Promise.reject(new Error("no")),
+      store: new MemoryTransferStore(),
+      sha256: async (d: Uint8Array) =>
+        new Uint8Array(await webcrypto.subtle.digest("SHA-256", d.slice())),
+      clock,
+      randomBytes: (k: number) => webcrypto.getRandomValues(new Uint8Array(k)),
+      now: () => clock.now(),
+      receiveAlways: () => false,
+    });
+    interface Internals {
+      jobs: Map<number, unknown>;
+      startJob(job: unknown, ds: unknown): void;
+      finishJob(job: unknown, status: string, error: string | null): void;
+    }
+    const x = m as unknown as Internals;
+    const mkJob = (id: number) => ({
+      id,
+      deviceId: "dev",
+      name: "n",
+      bytes: new Uint8Array(3),
+      size: 3,
+      status: "waiting",
+      error: null,
+      done: 0,
+      total: 0,
+      handle: null as unknown,
+      on: null as unknown,
+    });
+    const run = async (failBeforeHandle: boolean): Promise<number> => {
+      let cancels = 0;
+      let resolveSend: (h: unknown) => void = () => undefined;
+      const handle = {
+        done: new Promise<void>(() => undefined),
+        cancel: () => {
+          cancels++;
+        },
+      };
+      const ds = {
+        endpoint: {
+          send: () =>
+            new Promise((r) => {
+              resolveSend = r;
+            }),
+        },
+      };
+      const job = mkJob(failBeforeHandle ? 1 : 2);
+      x.jobs.set(job.id, job);
+      x.startJob(job, ds);
+      if (!failBeforeHandle) {
+        resolveSend(handle);
+        await settle();
+      }
+      x.finishJob(job, "failed", "unreachable");
+      if (failBeforeHandle) {
+        resolveSend(handle);
+        await settle();
+      }
+      return cancels;
+    };
+    expect(await run(true)).toBe(1);
+    expect(await run(false)).toBe(1);
+    m.stop();
+  });
 });

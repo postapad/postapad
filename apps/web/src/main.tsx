@@ -1,6 +1,7 @@
 // Import order matters: tokens and base styles first, then the appearance module (sets <html data-*> before the
 // first render), then the app. theme-boot.js has already set the attributes before the bundle runs (no flash).
-// The demo build first replaces the browser stores of the page (no-op in a normal build).
+// The framed-boot guard runs first. The demo build then replaces the browser stores of the page (no-op in a normal build).
+import "./boot-guard";
 import "./demo/boot";
 import "./styles/fonts/pretendard.css";
 import "./styles/tokens.css";
@@ -92,11 +93,6 @@ import { registerProfileCommands } from "./profiles/commands";
 import { rediscoverProfileEntries } from "./profiles/registry-store";
 import { watchMainWindowTitle } from "./profiles/view";
 
-// Framed boot guard: the app never runs inside a frame. If a host or the service worker ever served the app shell at
-// the net frame path, the app would otherwise start inside its own hidden network frame.
-// The demo build is the one legitimate embed (the project site shows it in an iframe) and has no net frame.
-const framed = window.top !== window && import.meta.env.VITE_DEMO !== "1";
-if (framed) throw new Error("the app does not start inside a frame");
 // First: safe mode (`?safe-mode`) takes the plugin script sources out of the CSP before any plugin frame could exist;
 // it is decided before the frame lock, which needs to know whether plugins may run (their net frame stays loadable).
 const safeMode = startPluginLock({ search: window.location.search });

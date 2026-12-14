@@ -98,6 +98,29 @@ describe("forward link", () => {
     expect(c.listeners).toBe(0);
   });
 
+  it.each(["forward-disabled", "quota-exceeded"] as const)(
+    "closes the link of the room the relay refused with its %s error, and no other room's",
+    async (code) => {
+      const c = new FakeClient(welcome(true));
+      const link = await openForwardLink({ client: asClient(c), room: ROOM, peer: 7 });
+      const other = await openForwardLink({
+        client: asClient(c),
+        room: "other-room",
+        peer: 8,
+      });
+      const reasons: string[] = [];
+      const otherReasons: string[] = [];
+      link.onClose((r) => reasons.push(r));
+      other.onClose((r) => otherReasons.push(r));
+      link.send(new Uint8Array([1]));
+      c.emit({ type: "error", code: "rate-limited", fatal: false });
+      expect(reasons).toEqual([]);
+      c.emit({ type: "error", code, fatal: false });
+      expect(reasons).toEqual([code]);
+      expect(otherReasons).toEqual([]);
+    },
+  );
+
   it("stops waiting as soon as its session ends, leaving no listener on the shared client", async () => {
     const c = new FakeClient(welcome(true));
     c.currentState = "reconnecting";

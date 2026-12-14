@@ -1,7 +1,8 @@
-// Desktop only: tells the shell, once as the page starts, which origins this page admits for its plugins (the same
-// list the connect lock admitted). The shell's request filter then lets the page's own requests reach exactly those
-// origins until the page loads again. Brokered plugin requests wait for this declaration, so their order against it
-// is explicit rather than a matter of timing.
+// Desktop only: tells the shell, once as the page starts, which origins the plugin net frame may reach (the origins
+// plugins declare or the user granted before this start). The shell's request filter then lets that frame's requests
+// reach exactly those origins, plus later grants and minus later revokes, until the page loads again. The page's own
+// requests never reach them (its connect lock does not list plugin origins). Brokered plugin requests wait for this
+// declaration, so their order against it is explicit rather than a matter of timing.
 import type { DesktopNetAnswer, DesktopNetRequest, DesktopPlugins } from "@postapad/core";
 import { NetGateError } from "../net/plugin-net-frame";
 import { pluginNetOrigins } from "./net-origins";

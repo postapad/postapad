@@ -81,7 +81,10 @@ export type SendFailure =
   | "canceled"
   | "no-path"
   | "no-relay"
-  | "unknown-device";
+  | "unknown-device"
+  | "forward-disabled"
+  | "quota-exceeded"
+  | "unreachable";
 
 export interface SendJobView {
   readonly id: number;
@@ -782,6 +785,10 @@ export class ShareSessions {
     ds.onChange(() => {
       this.publish();
     });
+    ds.onRefusal((reason) => {
+      // Only sends fail; the session stays (a live note works on signals) and keeps retrying a data link.
+      for (const job of this.activeJobs(deviceId)) this.finishJob(job, "failed", reason);
+    });
     ds.onEnd((reason) => {
       this.sessionEnded(live, reason);
     });
@@ -868,7 +875,11 @@ export class ShareSessions {
     this.publish();
     ds.endpoint.send(job.bytes, { name: job.name }).then(
       (handle) => {
-        if (job.on !== ds) return;
+        if (job.on !== ds) {
+          // The job failed or was stopped meanwhile: this send must not deliver the bundle later.
+          handle.cancel();
+          return;
+        }
         job.handle = handle;
         handle.done.then(
           () => {
@@ -913,6 +924,8 @@ export class ShareSessions {
     job.status = status;
     job.error = error;
     job.on = null;
+    // A failed send stops for good: a data link that opens later must not deliver it after the user saw "failed".
+    if (status === "failed") job.handle?.cancel();
     job.handle = null;
     job.bytes = new Uint8Array(0);
     // Nothing left for this device and nobody listening here: end the session, so the rooms can be left.

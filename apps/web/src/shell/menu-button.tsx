@@ -111,6 +111,18 @@ export function MenuButton({
         aria-expanded={open}
         data-testid={testid}
         onClick={() => setOpen(!open)}
+        // Right-click, the Menu key and Shift+F10 on the button open its menu too (the browser sends a contextmenu event).
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.isComposing || isImeProcessKey(e)) return;
+          if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
       >
         {children ?? <Icon name={icon} size="sm" />}
       </button>

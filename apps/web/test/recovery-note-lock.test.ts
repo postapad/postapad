@@ -17,6 +17,24 @@ const fakeLocks = {
   whileHeldFor: vi.fn(<T>(_id: string, fn: () => Promise<T>): Promise<T> => fn()),
 };
 vi.mock("../src/windows/edit-lock-page", () => ({ editLocks: () => fakeLocks }));
+// whileFree only needs the lock manager and the edit locks. The heavy neighbours of notes/session (note store,
+// backends, recovery, platform) are stubbed so the module loads without their import graph; that load used to run
+// past the hook timeout on a busy machine.
+vi.mock("../src/notes/store", () => ({
+  getBackend: vi.fn(),
+  refreshAccess: vi.fn(),
+  refreshNotes: vi.fn(),
+  setWriteCheck: vi.fn(),
+  startNotes: vi.fn(),
+}));
+vi.mock("../src/notes/backend", () => ({ setBackendHooks: vi.fn() }));
+vi.mock("../src/notes/recovery", () => ({ recoverNotes: vi.fn() }));
+vi.mock("../src/platform", () => ({ getPlatform: vi.fn() }));
+vi.mock("../src/collab/remote-status", () => ({
+  remoteBlocksWrites: vi.fn(() => false),
+  subscribeRemoteStatus: vi.fn(),
+}));
+vi.mock("../src/profiles/active", () => ({ names: () => ({ vaultLock: "postapad:vault" }) }));
 
 /** Just enough of the lock manager: exclusive locks per name with the page (client) that holds them. */
 class Locks {

@@ -51,8 +51,10 @@ class Clock implements SessionClock {
   }
 }
 
+// setImmediate, not setTimeout(0): a timer is clamped to 1 ms (about 15 ms on some Windows hosts), so the old loop took
+// seconds per call on a busy machine and the tests ran past their timeout.
 const settle = async (): Promise<void> => {
-  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
 };
 
 const enc = new TextEncoder();

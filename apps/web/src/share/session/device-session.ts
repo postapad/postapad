@@ -38,6 +38,12 @@ export type DeviceSessionEnd =
   /** The session never opened. */
   | "timeout";
 
+/**
+ * Why no data link could be had, reported while the session stays alive on its relay-signal link (live notes keep
+ * working there): the relay refused to forward (forwarder off, quota used up), or data links kept failing.
+ */
+export type DataLinkRefusal = "forward-disabled" | "quota-exceeded" | "unreachable";
+
 export const LINK_CHANNEL = "link";
 /** A session that has not opened by then ends with `timeout`. */
 export const SESSION_OPEN_TIMEOUT_MS = 45_000;
@@ -47,11 +53,13 @@ const RELINK_MIN_MS = 1_000;
 const RELINK_MAX_MS = 30_000;
 /**
  * A data link that closed before carrying the session is tried again after this long, doubling with each such failure
- * in a row up to UPGRADE_RETRY_MAX_MS. It is never a reason to give up: on a shaky network the relay connections of
- * either device can be down through several handshakes in a row, and that says nothing about whether a path exists.
+ * in a row up to UPGRADE_RETRY_MAX_MS. Transient failures only stretch the wait; a bounded run of them
+ * (MAX_DATA_LINK_FAILURES) reports `unreachable`, so the user is not left on "Connecting" for good.
  */
 const UPGRADE_RETRY_MS = 2_000;
 const UPGRADE_RETRY_MAX_MS = 30_000;
+/** This many data links in a row that never carried the session (about 90 s with the backoff) report `unreachable`. */
+export const MAX_DATA_LINK_FAILURES = 6;
 
 // Control messages on the `link` channel.
 const CTL_RTC = 1;
@@ -59,6 +67,10 @@ const CTL_FORWARD = 2;
 const CTL_FORWARD_DECLINED = 3;
 const CTL_WANT_LINK = 4;
 const CTL_NO_PATH = 5;
+/** Payload: one byte, the REFUSALS index. Tells the other device why no data link can be had (the session goes on). */
+const CTL_ENDED = 6;
+const REFUSALS = ["forward-disabled", "quota-exceeded", "unreachable"] as const;
+type Refusal = DataLinkRefusal;
 
 export interface DeviceSessionDeps {
   crypto: Pick<
@@ -116,6 +128,7 @@ export class DeviceSession {
   private readonly changeListeners = new Set<() => void>();
   private readonly endListeners = new Set<(reason: DeviceSessionEnd) => void>();
   private readonly openListeners = new Set<() => void>();
+  private readonly refusalListeners = new Set<(reason: DataLinkRefusal) => void>();
   private ended: DeviceSessionEnd | null = null;
   private opened = false;
   private dataWanted: boolean;
@@ -233,7 +246,18 @@ export class DeviceSession {
 
   /** This side now has something to send. */
   wantData(): void {
-    if (this.dataWanted || this.ended) return;
+    if (this.ended) return;
+    if (this.dataWanted) {
+      // A new send on a session that already gave up on data links: count afresh (so `unreachable` is reported
+      // again if it fails again) and try now instead of after the long pause.
+      if (this.opened && this.dataLinkFailures > 0) {
+        this.dataLinkFailures = 0;
+        this.cancelUpgradeRetry?.();
+        this.cancelUpgradeRetry = null;
+        this.requestUpgrade(); // does nothing unless the session is on its signal link
+      }
+      return;
+    }
     this.dataWanted = true;
     if (!this.opened) {
       if (!this.initiator) this.nudge(this.d.randomBytes(8));
@@ -255,8 +279,11 @@ export class DeviceSession {
       return;
     }
     const data = link.kind !== "relay-signal";
-    link.onClose(() => {
-      if (this.isEnded() || !this.initiator) return;
+    link.onClose((reason) => {
+      if (this.isEnded()) return;
+      if (data && (reason === "forward-disabled" || reason === "quota-exceeded"))
+        this.refused(reason, true);
+      if (!this.initiator) return;
       const now = this.session.linkKind;
       if (now === null) this.scheduleRelink();
       // A data link that never carried the session (its handshake failed): try again after a pause.
@@ -289,8 +316,22 @@ export class DeviceSession {
     }, delay);
   }
 
+  /** Reports a refusal to listeners (the send jobs fail) and tells the other device; the session itself goes on. */
+  private refused(reason: Refusal, tell: boolean): void {
+    if (tell) this.send(control(CTL_ENDED, 0, Uint8Array.of(REFUSALS.indexOf(reason))));
+    for (const l of [...this.refusalListeners]) l(reason);
+  }
+
+  /** Called when no data link can be had (see `DataLinkRefusal`). The session stays open and keeps retrying. */
+  onRefusal(listener: (reason: DataLinkRefusal) => void): Off {
+    this.refusalListeners.add(listener);
+    return () => this.refusalListeners.delete(listener);
+  }
+
   private dataLinkFailed(): void {
     this.dataLinkFailures++;
+    // Once per run of failures; the retries go on with the capped backoff (a live note may still work on signals).
+    if (this.dataLinkFailures === MAX_DATA_LINK_FAILURES) this.refused("unreachable", true);
     if (this.cancelUpgradeRetry) return;
     const delay = Math.min(
       UPGRADE_RETRY_MAX_MS,
@@ -458,6 +499,11 @@ export class DeviceSession {
           await this.openForward();
         })();
         return;
+      case CTL_ENDED: {
+        const why: Refusal | undefined = REFUSALS[m[5] ?? -1];
+        if (why) this.refused(why, false);
+        return;
+      }
       case CTL_FORWARD_DECLINED:
       case CTL_NO_PATH:
         this.end("no-path");

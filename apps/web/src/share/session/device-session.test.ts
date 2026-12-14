@@ -1,8 +1,8 @@
 // Two device sessions with the real crypto build over in-memory signal pipes and links: the handshake on relay
 // signals, the move to a direct link (negotiated inside the session), the forwarder fallback asked once per side,
 // `no-path` endings, the transfer endpoint closing with the session, and a resume on a new session.
-import { webcrypto } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { createHash, webcrypto } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   MemoryTransferStore,
   TransferError,
@@ -18,7 +18,7 @@ import {
 } from "@postapad/protocol";
 import type { RtcSignaling } from "../../net/rtc";
 import { testCrypto } from "../pairing/test-support";
-import { DeviceSession, type DeviceSessionEnd } from "./device-session";
+import { DeviceSession, type DataLinkRefusal, type DeviceSessionEnd } from "./device-session";
 import { SIGNAL_LINK_FRAME_MAX, decodeNudge, type SignalPipe } from "./signal-link";
 
 class Clock implements SessionClock {
@@ -101,8 +101,23 @@ function broker(kind: LinkKind, onPair?: (p: MemoryLinkPair) => void) {
   };
 }
 
-const sha256 = async (d: Uint8Array) =>
-  new Uint8Array(await webcrypto.subtle.digest("SHA-256", d.slice()));
+// SubtleCrypto.digest finishes on the libuv thread pool, so under load it lands after any number of event-loop turns
+// while the fake clock keeps advancing in settle(). Compute the digest synchronously (it resolves on a microtask)
+// so the order of events never depends on machine speed.
+const digestSync = (d: Uint8Array): Uint8Array =>
+  new Uint8Array(createHash("sha256").update(d).digest());
+const sha256 = async (d: Uint8Array) => digestSync(d);
+beforeAll(() => {
+  vi.spyOn(globalThis.crypto.subtle, "digest").mockImplementation(
+    async (_alg, data) =>
+      digestSync(
+        data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+      ).slice().buffer,
+  );
+});
+afterAll(() => vi.restoreAllMocks());
 
 /** A store that stops answering chunk writes after `n` of them (a page that is about to reload). */
 function stalling(store: TransferStore, n: number): TransferStore {
@@ -125,6 +140,7 @@ interface Side {
   offers: number;
   completed: CompletedTransfer[];
   ended: DeviceSessionEnd[];
+  refused: DataLinkRefusal[];
 }
 
 interface RigOptions {
@@ -135,6 +151,8 @@ interface RigOptions {
   forwardFails?: number;
   /** These forward opens (0-based, per side) fail, the relay connection being gone at that moment. */
   forwardFailAt?: number[];
+  /** Wraps each forward link a side opens (to make the relay refuse it later). */
+  wrapForward?: (l: Link) => Link;
   /** Answers to "continue through the relay?" for side a and side b. */
   confirm?: [boolean, boolean];
   /** Which side sends: the Noise initiator or the responder. */
@@ -183,6 +201,7 @@ function rig(o: RigOptions) {
       offers: 0,
       completed: [],
       ended: [],
+      refused: [],
     };
     s.ds = new DeviceSession({
       crypto: c,
@@ -204,7 +223,7 @@ function rig(o: RigOptions) {
               open: () =>
                 failsLeft[side]-- > 0 || (o.forwardFailAt ?? []).includes(opens[side]++)
                   ? Promise.reject(new Error("not connected"))
-                  : Promise.resolve(fwd(side)),
+                  : Promise.resolve(o.wrapForward ? o.wrapForward(fwd(side)) : fwd(side)),
             }
           : o.forward === "waits"
             ? {
@@ -237,6 +256,7 @@ function rig(o: RigOptions) {
       wantsData: side === "a",
     });
     s.ds.onEnd((r) => s.ended.push(r));
+    s.ds.onRefusal((r) => s.refused.push(r));
     return s;
   };
   const a = make("a");
@@ -333,6 +353,73 @@ describe("device sessions", () => {
     expect(b.ended).toEqual([]);
     expect(a.ds.path).toBe("relayed");
   }, 30_000);
+
+  it("reports unreachable to both sides after a bounded run of failed data links, and keeps the session and retrying", async () => {
+    const { a, b, clock } = rig({
+      direct: "fail",
+      forward: "ok",
+      forwardFails: 500,
+      sender: "initiator",
+    });
+    await settle(clock, () => a.refused.length > 0 && b.refused.length > 0, 3000, 2000);
+    expect(a.refused).toEqual(["unreachable"]);
+    expect(b.refused).toEqual(["unreachable"]);
+    // More failures do not report again; the session stays open and the forward question is not asked again.
+    for (let i = 0; i < 60; i++) {
+      clock.advance(5_000);
+      await pause();
+    }
+    expect(a.refused).toEqual(["unreachable"]);
+    expect([a.ended, b.ended]).toEqual([[], []]);
+    expect(a.ds.endReason).toBeNull();
+    expect(a.asked + b.asked).toBeLessThanOrEqual(2);
+    // A retry (a new send on the same session) counts afresh and is told again when it fails again.
+    a.ds.wantData();
+    await settle(clock, () => a.refused.length === 2 && b.refused.length === 2, 3000, 2000);
+    expect(a.refused).toEqual(["unreachable", "unreachable"]);
+    expect(a.ds.endReason).toBeNull();
+  }, 30_000);
+
+  it("reports the relay's refusal to both sides, tells the peer, and keeps the session open", async () => {
+    const hooks: ((reason: string) => void)[] = [];
+    const { a, b, clock } = rig({
+      direct: "fail",
+      forward: "ok",
+      sender: "initiator",
+      wrapForward: (l) => {
+        const closers = new Set<(r: string) => void>();
+        hooks.push((r) => {
+          for (const f of [...closers]) f(r);
+        });
+        return {
+          ...l,
+          kind: l.kind,
+          send: (x) => {
+            l.send(x);
+          },
+          onBytes: (f) => l.onBytes(f),
+          onClose: (f) => {
+            closers.add(f);
+            const off = l.onClose(f);
+            return () => {
+              closers.delete(f);
+              off();
+            };
+          },
+          close: () => {
+            l.close();
+          },
+        };
+      },
+    });
+    await settle(clock, () => a.ds.path === "relayed" && b.ds.path === "relayed");
+    hooks[0]!("quota-exceeded");
+    await settle(clock, () => a.refused.length > 0 && b.refused.length > 0);
+    expect(a.refused).toEqual(["quota-exceeded"]);
+    expect(b.refused).toEqual(["quota-exceeded"]);
+    expect([a.ended, b.ended]).toEqual([[], []]);
+    expect([a.ds.endReason, b.ds.endReason]).toEqual([null, null]);
+  });
 
   it("stops a forward open that waits for the relay connection as soon as the session ends", async () => {
     const { a, b, clock, waits } = rig({ direct: "fail", forward: "waits", sender: "initiator" });

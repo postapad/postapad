@@ -89,10 +89,10 @@ export const CSP_HEADER_ONLY: Record<string, string[]> = {
   "frame-ancestors": ["'none'"],
 };
 
-// Directives the Electron header would change. None: connect-src keeps the plugin network sources and the relay
-// WebSocket sources (see its reason; the page itself holds the sharing connection, whose end-to-end keys never leave
-// the renderer); the desktop page never calls GitHub or an AI provider itself (main does), which the connect lock and
-// main's request filter enforce.
+// Directives the Electron header would change. None: connect-src keeps the relay WebSocket sources (see its reason;
+// the page itself holds the sharing connection, whose end-to-end keys never leave the renderer); plugin traffic goes
+// through the net frame, not the page, and the desktop page never calls GitHub or an AI provider itself (main does),
+// which the connect lock and main's request filter enforce.
 export const CSP_HEADER_OVERRIDES: Record<string, string[]> = {};
 
 /**

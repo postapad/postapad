@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.130.0",
+    "date": "2026-12-14",
+    "en": "When sending notes to another device, Postapad no longer says \"Connecting\" forever if the other device can't be reached. After a few tries it tells you it can't reach the device, and says so plainly when the relay won't pass data along or its data allowance is used up. A Retry button starts the send again. A plugin that loses access to a website no longer gets a late answer from it, and turning a plugin off or uninstalling it now also closes that access on the desktop app right away. The menu in a panel's header now also opens with a right-click, the Menu key or Shift+F10.",
+    "ko": "다른 기기로 노트를 보낼 때 상대 기기에 닿지 않아도 \"연결 중\"만 계속 표시되던 문제를 고쳤어요. 몇 번 시도한 뒤에는 기기에 닿지 않는다고 알려 주고, 릴레이가 데이터를 전달해 주지 않거나 사용량이 다 찬 경우에도 그렇게 알려 줘요. \"다시 시도\" 버튼으로 다시 보낼 수 있어요. 플러그인이 웹사이트 접근 권한을 잃으면 그 사이트의 뒤늦은 응답을 받지 않으며, 플러그인을 끄거나 삭제하면 데스크톱 앱에서도 접근이 바로 닫힙니다. 패널 머리글의 메뉴를 오른쪽 클릭, 메뉴 키, Shift+F10으로도 열 수 있습니다."
+  },
+  {
     "version": "0.129.0",
     "date": "2026-12-14",
     "en": "Plugins: a server address you allow for a plugin now works right away, with no restart, in every open window of the same profile. Removing it stops the plugin's connections at once. Plugin network traffic now goes through its own locked frame, so the app page itself can never reach those servers.",

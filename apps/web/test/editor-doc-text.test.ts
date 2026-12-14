@@ -414,16 +414,26 @@ describe("fuzz", () => {
     expect(ed.text, `seed ${seed}`).toBe(prefix + bodies[bodies.length - 1]!);
   }
 
-  const seeds = (from: number) => Array.from({ length: 400 }, (_, i) => from + i);
-  it("LF / CRLF documents", () => {
-    for (const s of seeds(1)) run(s, ["\n", "\r\n"], false);
+  // 400 seeds per group, run as chunks of 50 so no single test is long: the work is pure CPU, and one big loop ran
+  // past the test timeout on a machine busy with other suites.
+  const CHUNK = 50;
+  const chunks = (from: number) => Array.from({ length: 400 / CHUNK }, (_, i) => from + i * CHUNK);
+  const seedsOf = (start: number) => Array.from({ length: CHUNK }, (_, i) => start + i);
+  describe.each(chunks(1))("LF / CRLF documents from seed %i", (start) => {
+    it("keeps text, lines and history", () => {
+      for (const s of seedsOf(start)) run(s, ["\n", "\r\n"], false);
+    });
   });
-  it("documents with lone CRs", () => {
-    for (const s of seeds(1001)) run(s, ["\n", "\r\n", "\r"], false);
+  describe.each(chunks(1001))("documents with lone CRs from seed %i", (start) => {
+    it("keeps text, lines and history", () => {
+      for (const s of seedsOf(start)) run(s, ["\n", "\r\n", "\r"], false);
+    });
   });
-  it("prefix replaced outside the history between body edits", () => {
-    for (const s of seeds(2001)) run(s, ["\n", "\r\n"], true);
-    for (const s of seeds(3001)) run(s, ["\n", "\r\n", "\r"], true);
+  describe.each(chunks(2001))("prefix replaced outside the history, from seed %i", (start) => {
+    it("keeps text, lines and history", () => {
+      for (const s of seedsOf(start)) run(s, ["\n", "\r\n"], true);
+      for (const s of seedsOf(start + 1000)) run(s, ["\n", "\r\n", "\r"], true);
+    });
   });
 
   /**
@@ -431,52 +441,55 @@ describe("fuzz", () => {
    * that no change removed keeps its bytes (or its LF becomes CRLF by the merge guard), and undoing everything
    * gives back the start bytes.
    */
-  it("multi-change transactions keep the bytes of every untouched break", () => {
-    for (const seed of seeds(4001)) {
-      const r = rng(seed);
-      const piece = (max: number) => {
-        let s = "";
-        const n = Math.floor(r() * max);
-        for (let i = 0; i < n; i++)
-          s += r() < 0.4 ? pick(r, ["\n", "\r\n", "\r"]) : pick(r, ["a", "한", ""]);
-        return s;
-      };
-      const start = piece(12) + piece(12);
-      const ed = editor(start);
-      for (let step = 0; step < 20; step++) {
-        const before = ed.state;
-        const len = before.doc.length;
-        const changes = [];
-        for (let at = 0, n = 1 + Math.floor(r() * 3); n > 0 && at <= len; n--) {
-          const from = at + Math.floor(r() * (len - at + 1));
-          const to = Math.min(len, from + Math.floor(r() * 4));
-          changes.push({ from, to, insert: piece(4) });
-          at = to + 1;
+  it.each(chunks(4001))(
+    "multi-change transactions keep the bytes of every untouched break, from seed %i",
+    (start) => {
+      for (const seed of seedsOf(start)) {
+        const r = rng(seed);
+        const piece = (max: number) => {
+          let s = "";
+          const n = Math.floor(r() * max);
+          for (let i = 0; i < n; i++)
+            s += r() < 0.4 ? pick(r, ["\n", "\r\n", "\r"]) : pick(r, ["a", "한", ""]);
+          return s;
+        };
+        const start = piece(12) + piece(12);
+        const ed = editor(start);
+        for (let step = 0; step < 20; step++) {
+          const before = ed.state;
+          const len = before.doc.length;
+          const changes = [];
+          for (let at = 0, n = 1 + Math.floor(r() * 3); n > 0 && at <= len; n--) {
+            const from = at + Math.floor(r() * (len - at + 1));
+            const to = Math.min(len, from + Math.floor(r() * 4));
+            changes.push({ from, to, insert: piece(4) });
+            at = to + 1;
+          }
+          const tr = before.update({
+            changes,
+            userEvent: pick(r, ["input.type", "delete.backward", "input.type.compose"]),
+          });
+          const where = `seed ${seed}, step ${step}`;
+          const old = lineEndings(before);
+          const now = lineEndings(tr.state);
+          expect(now.length, where).toBe(tr.state.doc.lines - 1);
+          expect(toLineView(docText(tr.state)), where).toBe(viewText(tr.state));
+          const removed: [number, number][] = [];
+          tr.changes.iterChanges((a, b) => removed.push([a, b]));
+          old.forEach((e, i) => {
+            const p = before.doc.line(i + 1).to;
+            if (removed.some(([a, b]) => a <= p && p < b)) return;
+            const line = tr.state.doc.lineAt(tr.changes.mapPos(p, 1));
+            const got = now[line.number - 1];
+            const guarded =
+              e === "\n" && got === "\r\n" && line.length === 0 && now[line.number - 2] === "\r";
+            expect(got === e || guarded, `${where}, break ${i}`).toBe(true);
+          });
+          ed.state = tr.state;
         }
-        const tr = before.update({
-          changes,
-          userEvent: pick(r, ["input.type", "delete.backward", "input.type.compose"]),
-        });
-        const where = `seed ${seed}, step ${step}`;
-        const old = lineEndings(before);
-        const now = lineEndings(tr.state);
-        expect(now.length, where).toBe(tr.state.doc.lines - 1);
-        expect(toLineView(docText(tr.state)), where).toBe(viewText(tr.state));
-        const removed: [number, number][] = [];
-        tr.changes.iterChanges((a, b) => removed.push([a, b]));
-        old.forEach((e, i) => {
-          const p = before.doc.line(i + 1).to;
-          if (removed.some(([a, b]) => a <= p && p < b)) return;
-          const line = tr.state.doc.lineAt(tr.changes.mapPos(p, 1));
-          const got = now[line.number - 1];
-          const guarded =
-            e === "\n" && got === "\r\n" && line.length === 0 && now[line.number - 2] === "\r";
-          expect(got === e || guarded, `${where}, break ${i}`).toBe(true);
-        });
-        ed.state = tr.state;
+        while (ed.undo());
+        expect(ed.text, `seed ${seed}`).toBe(start);
       }
-      while (ed.undo());
-      expect(ed.text, `seed ${seed}`).toBe(start);
-    }
-  });
+    },
+  );
 });
