@@ -532,11 +532,17 @@ async fn next(ws: &mut Ws) -> Result<Value, u16> {
     }
 }
 
+/// The next frame of `kind`. Host pings that arrive meanwhile are answered like a live client would, so a slow
+/// machine cannot let the heartbeat count them as missed and close the stream; a wait for `ping` itself is the
+/// caller's to answer (or not).
 async fn next_of(ws: &mut Ws, kind: &str) -> Value {
     loop {
         let v = next(ws).await.unwrap_or_else(|c| panic!("closed with {c}"));
         if v["type"] == kind {
             return v;
+        }
+        if v["type"] == "ping" {
+            send(ws, json!({"type": "pong", "t": v["t"]})).await;
         }
     }
 }

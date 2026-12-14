@@ -2,6 +2,7 @@
 // first-byte and idle timeouts (AI_NETWORK). Lives in net/ because it is the only AI module that may use fetch.
 // Timers only bound a wait; they never order work. Messages are static text (never the request, so never the key).
 import { optionalGlobal } from "../optional-env";
+import { t } from "../i18n";
 import {
   AI_NETWORK,
   AiError,
@@ -90,16 +91,20 @@ export function createAiFetchTransport(deps: AiTransportDeps = {}): AiHttpTransp
       cleanup();
       if (isAborted()) throw new AiError("aborted", "Cancelled.");
       if (didTimeOut()) {
-        throw new AiError("timeout", "The provider did not respond in time.", {
-          wait: { which: "first-byte", ms: firstByteMs },
-        });
+        throw new AiError(
+          "timeout",
+          t("ai.error.noReply", "The provider did not respond in time."),
+          {
+            wait: { which: "first-byte", ms: firstByteMs },
+          },
+        );
       }
       if (e instanceof TypeError) {
         throw isOnline()
           ? new AiError("blocked", BLOCKED_HINT)
-          : new AiError("network", "No network connection.");
+          : new AiError("network", t("ai.error.noNetwork", "No network connection."));
       }
-      throw new AiError("network", "The request failed.");
+      throw new AiError("network", t("ai.error.requestFailed", "The request failed."));
     }
     clearTimer();
 
@@ -135,12 +140,18 @@ export function createAiFetchTransport(deps: AiTransportDeps = {}): AiHttpTransp
         if (e instanceof AiError) throw e;
         if (signal.aborted) throw new AiError("aborted", "Cancelled.");
         if (didTimeOut()) {
-          throw new AiError("timeout", "The provider stopped sending data.", {
-            afterOutput: gotChunk,
-            wait: { which: "idle", ms: idleMs },
-          });
+          throw new AiError(
+            "timeout",
+            t("ai.error.stoppedSending", "The provider stopped sending data."),
+            {
+              afterOutput: gotChunk,
+              wait: { which: "idle", ms: idleMs },
+            },
+          );
         }
-        throw new AiError("network", "The connection was interrupted.", { afterOutput: gotChunk });
+        throw new AiError("network", t("ai.error.interrupted", "The connection was interrupted."), {
+          afterOutput: gotChunk,
+        });
       } finally {
         cleanup();
         // Releases the connection when the consumer stops early (cancel, error).

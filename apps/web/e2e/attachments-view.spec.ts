@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { dragTo } from "./drag";
 import { expect, test } from "./fixtures";
 
 // The Attachments view: lists every stored file with its note, size and total; search and filters; Open/Save/Insert;
@@ -50,7 +51,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => "__postapadEditor" in window && "__postapadTest" in window);
 });
 
-test("lists, filters, inserts, drags and deletes attachments", async ({ page, browserName }) => {
+test("lists, filters, inserts, drags and deletes attachments", async ({ page }) => {
   // Note one: one embedded file and one that no line shows.
   await page.getByTestId("new-note").click();
   await expect(page.locator(".editor-host .cm-content")).toHaveAttribute("contenteditable", "true");
@@ -113,16 +114,8 @@ test("lists, filters, inserts, drags and deletes attachments", async ({ page, br
   // Dragging a row into the editor inserts the embed after the line at the drop point.
   const line = page.locator(".editor-host .cm-line").filter({ hasText: "alpha" });
   const box = (await line.boundingBox())!;
-  if (browserName === "webkit") {
-    // Playwright's WebKit does not run native drag and drop with custom drag data: insert by the button instead.
-    await rowOf(page, "loose.txt").first().getByTestId("attachment-insert").click();
-    await expect.poll(() => value(page)).toContain("![[loose.txt]]");
-  } else {
-    await rowOf(page, "loose.txt")
-      .first()
-      .dragTo(line, { targetPosition: { x: 60, y: box.height / 2 } });
-    await expect.poll(() => value(page)).toMatch(/alpha\n!\[\[loose\.txt\]\]\nbeta/);
-  }
+  await dragTo(rowOf(page, "loose.txt").first(), line, { x: 60, y: box.height / 2 });
+  await expect.poll(() => value(page)).toMatch(/alpha\n!\[\[loose\.txt\]\]\nbeta/);
   await expect.poll(() => blobNames(page, 1)).toEqual(["kept.txt", "loose.txt"]);
 
   // Delete: confirm, then it is listed under Deleted and still stored; Restore brings it back.

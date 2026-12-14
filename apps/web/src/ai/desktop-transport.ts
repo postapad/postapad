@@ -259,13 +259,21 @@ export function createDesktopTransport(
           if (!pending.has(id)) return;
           stop(
             gotHead
-              ? new AiError("timeout", "The provider stopped sending data.", {
-                  afterOutput: gotChunk,
-                  wait: { which: "idle", ms: idleMs },
-                })
-              : new AiError("timeout", "The provider did not respond in time.", {
-                  wait: { which: "first-byte", ms: firstByteMs },
-                }),
+              ? new AiError(
+                  "timeout",
+                  t("ai.error.stoppedSending", "The provider stopped sending data."),
+                  {
+                    afterOutput: gotChunk,
+                    wait: { which: "idle", ms: idleMs },
+                  },
+                )
+              : new AiError(
+                  "timeout",
+                  t("ai.error.noReply", "The provider did not respond in time."),
+                  {
+                    wait: { which: "first-byte", ms: firstByteMs },
+                  },
+                ),
           );
         }, ms);
       };

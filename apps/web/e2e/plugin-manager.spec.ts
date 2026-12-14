@@ -191,11 +191,11 @@ test("install from a file asks for consent, turns on, and uninstall keeps the da
   // Turn off and on again.
   await section.getByTestId(`plugin-enabled-${ID}`).uncheck();
   await expect(row).toHaveAttribute("data-state", "off");
-  // The list redraws after each change; a click that lands in the middle of a redraw is lost, so click again.
-  await expect(async () => {
-    await section.getByTestId(`plugin-enabled-${ID}`).check();
-    await expect(row).toHaveAttribute("data-state", "active", { timeout: 1500 });
-  }).toPass({ timeout: 15000 });
+  // click(), not check(): the box is redrawn from the latest stored list, and a redraw that was already reading
+  // before the click can put the box back for a moment. The newest redraw wins, so the state ends up "active".
+  await section.getByTestId(`plugin-enabled-${ID}`).click();
+  await expect(row).toHaveAttribute("data-state", "active");
+  await expect(section.getByTestId(`plugin-enabled-${ID}`)).toBeChecked();
 
   // Uninstall asks first and keeps the data.
   await section.getByTestId(`plugin-uninstall-${ID}`).click();

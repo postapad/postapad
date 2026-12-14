@@ -104,14 +104,12 @@ test("a note link opens that note in the app", async ({ page }) => {
   await page.keyboard.type("body of B", { delay: 20 });
   await expect(page.getByTestId("note-title").first()).toHaveText("Target B");
   await page.getByTestId("new-note").click();
-  await expect(content(page)).toHaveAttribute("contenteditable", "true");
   await expect(page.getByTestId("note-title")).toHaveCount(2);
-  // The new note loads its (empty) text asynchronously; set ours until it sticks.
-  await expect(async () => {
-    await setValue(page, "see [[Target B]] here");
-    await page.waitForTimeout(200);
-    expect(await value(page)).toBe("see [[Target B]] here");
-  }).toPass();
+  // The editor shows the new (empty) note once its text is loaded; until then it still holds note B's text.
+  await expect.poll(() => value(page)).toBe("");
+  await expect(content(page)).toHaveAttribute("contenteditable", "true");
+  await setValue(page, "see [[Target B]] here");
+  await expect.poll(() => value(page)).toBe("see [[Target B]] here");
   const before = page.url();
   await clickText(page, "Target B");
   await expect.poll(() => value(page)).toBe("# Target B\nbody of B");

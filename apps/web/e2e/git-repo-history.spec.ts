@@ -49,7 +49,13 @@ async function syncNow(page: Page, fake: ReturnType<typeof makeFake>) {
 
 async function palette(page: Page, query: string) {
   await page.keyboard.press("Control+Shift+P");
-  await page.getByRole("dialog").getByRole("combobox").fill(query);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").fill(query);
+  // Enter runs the highlighted row of the list as rendered: wait until the list shows the filtered result.
+  // The first word of the query is in the row's title; the unfiltered list starts with other commands.
+  await expect(dialog.getByRole("option", { selected: true })).toContainText(
+    new RegExp(query.split(" ")[0]!, "i"),
+  );
   await page.keyboard.press("Enter");
 }
 

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { dragTo } from "./drag";
 import { expect, test } from "./fixtures";
 
 // Dragging a note from the sidebar into the editor inserts a link to it at the drop point: in Formatted and
@@ -40,9 +41,6 @@ async function newNote(page: Page, body: string): Promise<string> {
   return id.toUpperCase();
 }
 
-// Playwright's WebKit does not run the native drag-and-drop sequence with custom drag data.
-const WEBKIT_DND = "native drag and drop is not simulated in WebKit";
-
 let alpha = "";
 
 test.beforeEach(async ({ page }) => {
@@ -60,9 +58,7 @@ test.beforeEach(async ({ page }) => {
 for (const mode of ["formatted", "full"] as const) {
   test(`${mode} view: dropping a sidebar note links it at the drop point, one undo step`, async ({
     page,
-    browserName,
   }) => {
-    test.skip(browserName === "webkit", WEBKIT_DND);
     await page.getByTestId(`mode-${mode}`).click();
     await setValue(page, "# Beta\nfirst line\nsecond line\n");
     const line = content(page).locator(".cm-line").filter({ hasText: "first line" });
@@ -75,7 +71,7 @@ for (const mode of ["formatted", "full"] as const) {
       const box = el.getBoundingClientRect();
       return { x: Math.min(text.right - box.left + 8, box.width - 2), y: box.height / 2 };
     });
-    await row(page, "Alpha").dragTo(line, { targetPosition: at });
+    await dragTo(row(page, "Alpha"), line, at);
     await expect
       .poll(() => value(page))
       .toBe(`# Beta\nfirst line[[${alpha}|Alpha]]\nsecond line\n`);
@@ -84,10 +80,9 @@ for (const mode of ["formatted", "full"] as const) {
   });
 }
 
-test("a note dropped on itself is refused with a message", async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", WEBKIT_DND);
+test("a note dropped on itself is refused with a message", async ({ page }) => {
   const line = content(page).locator(".cm-line").first();
-  await row(page, "Beta").dragTo(line);
+  await dragTo(row(page, "Beta"), line);
   await expect(page.getByText("A note cannot link to itself")).toBeVisible();
   await expect.poll(() => value(page)).toBe("# Beta\n");
 });

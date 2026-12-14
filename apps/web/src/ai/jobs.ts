@@ -242,13 +242,19 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
           // A cut-off answer is never offered as a change to the note: it would read as complete.
           if (result.stop === "max-tokens") {
             update(id, notes);
-            throw new AiError("bad-response", "The answer was cut off at the length limit.");
+            throw new AiError(
+              "bad-response",
+              t("ai.error.cutOff", "The answer was cut off at the length limit."),
+            );
           }
           let draft;
           try {
             draft = parse(result);
           } catch {
-            throw new AiError("bad-response", "The answer could not be read as a suggestion.");
+            throw new AiError(
+              "bad-response",
+              t("ai.error.unreadableSuggestion", "The answer could not be read as a suggestion."),
+            );
           }
           suggestion = draft ? suggestionFromDraft(draft, id) : null;
         }

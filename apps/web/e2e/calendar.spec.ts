@@ -62,7 +62,7 @@ test("ticking a task in the day list writes the note; hide done removes done ite
     .getByTestId("cal-entry")
     .filter({ hasText: "water plants" })
     .getByTestId("cal-toggle")
-    .check();
+    .click(); // not check(): the box is redrawn from the scanned note, which can reset it before the write lands
   await expect(
     page.getByTestId("cal-day-list").getByTestId("cal-entry").filter({ hasText: "water plants" }),
   ).toHaveAttribute("data-done", "true");

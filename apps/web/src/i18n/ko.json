@@ -2838,5 +2838,13 @@
   "plugins.origin.note": "연결하면 그 서버와 데이터를 주고받을 수 있어요.",
   "plugins.origin.accept": "허용",
   "plugins.origin.remove": "제거",
-  "plugins.perm.netUser": "내가 고르는 서버에 연결: {label}"
+  "plugins.perm.netUser": "내가 고르는 서버에 연결: {label}",
+  "ai.error.cutOff": "답변이 길이 제한에서 잘렸습니다.",
+  "ai.error.interrupted": "연결이 끊어졌습니다.",
+  "ai.error.kindUnsupported": "이 환경에서는 이 제공자 종류를 지원하지 않습니다.",
+  "ai.error.noNetwork": "네트워크 연결이 없습니다.",
+  "ai.error.noReply": "제공자가 제때 응답하지 않았습니다.",
+  "ai.error.requestFailed": "요청이 실패했습니다.",
+  "ai.error.stoppedSending": "제공자가 데이터 보내기를 멈췄습니다.",
+  "ai.error.unreadableSuggestion": "답변을 제안으로 읽을 수 없습니다."
 }

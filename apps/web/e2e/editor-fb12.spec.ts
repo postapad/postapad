@@ -8,6 +8,7 @@ interface Hook {
   getValue(): string;
   setValue(text: string): void;
   setSelection(from: number, to?: number): void;
+  getSelection(): { from: number; to: number };
 }
 const ed = <T>(page: Page, fn: (h: Hook, a: unknown) => T, arg?: unknown) =>
   page.evaluate(
@@ -41,8 +42,9 @@ test.beforeEach(async ({ page, context, browserName }) => {
 
 test("Tab and Shift+Tab change the heading level, one undo step each", async ({ page }) => {
   await setValue(page, "## x\nbody");
+  await content(page).focus(); // focus first: in WebKit a native focus() after a programmatic selection moves the caret
   await ed(page, (h) => h.setSelection(4));
-  await content(page).focus();
+  await expect.poll(() => ed(page, (h) => h.getSelection())).toEqual({ from: 4, to: 4 });
   await page.keyboard.press("Tab");
   await expect.poll(() => value(page)).toBe("### x\nbody");
   await page.keyboard.press("Shift+Tab");

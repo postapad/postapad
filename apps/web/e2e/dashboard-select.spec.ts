@@ -18,11 +18,13 @@ const hook = <T>(page: Page, fn: (h: Hook, a: string[]) => Promise<T> | T, args:
   );
 
 async function newNote(page: Page, body: string): Promise<void> {
-  const before = await page.locator("[data-testid=note-row]").count();
+  const known = await hook(page, (h) => h.ids());
   await page.getByTestId("new-note").click();
-  await expect(page.getByTestId("note-row")).toHaveCount(before + 1);
-  const ids = await hook(page, (h) => h.ids());
-  await hook(page, (h, a) => h.setBody(a[0]!, a[1]!), [ids[ids.length - 1]!, body]);
+  // The new note is the id that was not there before (not "the last one"), once the store lists it.
+  await expect.poll(async () => (await hook(page, (h) => h.ids())).length).toBe(known.length + 1);
+  const created = (await hook(page, (h) => h.ids())).find((i) => !known.includes(i))!;
+  await expect(page.getByTestId("note-row")).toHaveCount(known.length + 1);
+  await hook(page, (h, a) => h.setBody(a[0]!, a[1]!), [created, body]);
 }
 
 test.beforeEach(async ({ page }) => {

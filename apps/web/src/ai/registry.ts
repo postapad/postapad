@@ -59,7 +59,11 @@ export function createProviderRegistry(
       const cached = live.get(providerId);
       if (cached && sameConfig(cached.config, config)) return cached;
       const factory = factories.get(config.kind);
-      if (!factory) throw new AiError("unsupported", "This provider type is not supported here.");
+      if (!factory)
+        throw new AiError(
+          "unsupported",
+          t("ai.error.kindUnsupported", "This provider type is not supported here."),
+        );
       const made = factory(config, deps);
       live.set(providerId, made);
       return made;

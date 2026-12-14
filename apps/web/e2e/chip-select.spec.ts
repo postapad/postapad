@@ -137,8 +137,9 @@ test("a drag ending at the edge of a link chip takes the whole link", async ({ p
 });
 
 test("keyboard selection still shows the link source at once", async ({ page }) => {
+  await content(page).focus(); // focus first: in WebKit a native focus() after a programmatic selection moves the caret
   await ed(page, (h) => h.setSelection(2));
-  await content(page).focus();
+  await expect.poll(() => selection(page)).toEqual({ from: 2, to: 2 });
   await expect(page.locator(".cm-md-notelink-raw")).toHaveCount(0);
   await page.keyboard.press("Shift+End");
   await expect(page.locator(".cm-md-notelink-raw")).toHaveCount(1);

@@ -141,7 +141,6 @@ test("the frontmatter is locked: typing, Backspace and Delete cannot reach it", 
   await page.keyboard.press("Delete");
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Backspace");
-  await page.waitForTimeout(800);
   await waitSaved(page, id, ""); // select all + Delete empties the body only
   const now = await stored(page, id);
   expect(now.slice(0, now.length - body(now).length)).toBe(full.slice(0, full.length - 3));
