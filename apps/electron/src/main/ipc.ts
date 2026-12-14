@@ -17,6 +17,8 @@ import {
   type DesktopBoot,
   type DesktopInfo,
   type DesktopOs,
+  type DesktopNetAnswer,
+  type DesktopNetRequest,
   type DesktopPluginDownload,
   type RemoteAccessConfig,
   type RemoteAccessState,
@@ -34,7 +36,7 @@ import { validateSyncStateCall, type GitSyncStateService } from "./github/state-
 import { validateConnectRequest, validateRequestCall } from "./github/ops";
 import type { Logger } from "./log";
 import type { PageDialogs } from "./page-dialogs";
-import { frameKeyOf, validateNetOrigins, type PluginNet } from "./plugins";
+import { frameKeyOf, validateNetOrigins, validateNetRequest, type PluginNet } from "./plugins";
 import { registerAiIpc, type AgyService } from "./ai/ipc";
 import type { AiFetch } from "./ai/proxy";
 import type { KeyRegistry } from "./ai/keys";
@@ -85,6 +87,8 @@ export interface IpcDeps {
   /** Plugin support: the main window's network grants and package downloads (asks the user first). */
   plugins: {
     net: PluginNet;
+    /** Asks the user in an OS dialog about one origin the page wants granted now; true for yes. */
+    askNet(windowId: number, req: DesktopNetRequest): Promise<boolean>;
     download(windowId: number, url: unknown): Promise<DesktopPluginDownload>;
   };
   /** The open vault's embedded server (`sidecar/remote-access.ts`). */
@@ -357,6 +361,47 @@ export function registerIpc(deps: IpcDeps): void {
     if (res === "invalid") return reject(CHANNELS.pluginsDeclareNet, "origins");
     // Not malformed: a second declaration, a page that has not booted, or another window. Nothing changes.
     log.error("plugins-declare-refused", { rule: res });
+    throw new Error(res);
+  });
+  // A grant after the page loaded: main asks the user itself (an OS dialog), and only then widens its own filter.
+  const askingNet = new Set<number>();
+  handle(CHANNELS.pluginsRequestNet, async (e, ...a): Promise<DesktopNetAnswer> => {
+    const req = validateNetRequest(oneArg(CHANNELS.pluginsRequestNet, a));
+    if (req === null) return reject(CHANNELS.pluginsRequestNet, "request");
+    const id = e.sender.id;
+    const frame = frameKeyOf(e.senderFrame);
+    if (!isMainWindow(id)) {
+      log.error("plugins-request-net-refused", { rule: "not-main-window" });
+      throw new Error("not-main-window");
+    }
+    if (askingNet.has(id)) return "busy";
+    askingNet.add(id);
+    try {
+      if (!(await deps.plugins.askNet(id, req))) return "denied";
+      // The page may have reloaded while the dialog was open: the grant then belongs to no page and is refused.
+      const res = deps.plugins.net.grant(id, frame, isMainWindow(id), req.origin);
+      if (res !== "ok") {
+        log.error("plugins-request-net-refused", { rule: res });
+        throw new Error(res);
+      }
+      log.info("plugin-net-granted", { kind: req.kind });
+      return "granted";
+    } finally {
+      askingNet.delete(id);
+    }
+  });
+  handle(CHANNELS.pluginsNarrowNet, (e, ...a) => {
+    const origins = validateNetOrigins(oneArg(CHANNELS.pluginsNarrowNet, a));
+    if (origins === null) return reject(CHANNELS.pluginsNarrowNet, "origins");
+    const res = deps.plugins.net.narrow(
+      e.sender.id,
+      frameKeyOf(e.senderFrame),
+      isMainWindow(e.sender.id),
+      origins,
+    );
+    if (res === "ok") return;
+    if (res === "invalid") return reject(CHANNELS.pluginsNarrowNet, "origins");
+    log.error("plugins-narrow-net-refused", { rule: res });
     throw new Error(res);
   });
   const downloading = new Set<number>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cspHeader } from "../../../web/csp";
+import { cspHeader, netFrameCspHeader } from "../../../web/csp";
 import {
   isAppOrigin,
   mimeFor,
@@ -105,6 +105,17 @@ describe("mime and headers", () => {
     expect(mimeFor("a.svg")).toBe("image/svg+xml");
     expect(mimeFor("a.bin")).toBe("application/octet-stream");
     expect(mimeFor("noext")).toBe("application/octet-stream");
+  });
+
+  it("only the net frame page gets the net frame policy, the rest keep the page policy", () => {
+    const net = responseHeaders("text/html; charset=utf-8", "plugin-net.html");
+    expect(net["Content-Security-Policy"]).toBe(netFrameCspHeader());
+    expect(net["Content-Security-Policy"]).toContain("script-src 'none'");
+    expect(net["Content-Security-Policy"]).toContain("frame-ancestors 'self'");
+    for (const f of ["index.html", "a/plugin-net.html", "plugin-net.html.js", undefined])
+      expect(responseHeaders("text/html", f)["Content-Security-Policy"], String(f)).toBe(
+        cspHeader(),
+      );
   });
 
   it("every response carries the CSP from the web module", () => {

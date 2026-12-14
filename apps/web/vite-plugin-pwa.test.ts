@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { cspHeader } from "./csp";
+import { shellCspDigestInput } from "./csp";
 import { parseReleaseInfo } from "./src/update/notes";
 import { parsePackageList } from "./src/update/packages";
 import { MIN_SHELL } from "../../packages/core/src/platform/desktop-api.ts";
@@ -60,7 +60,7 @@ describe("release.json schema 2", () => {
     expect(rel.minShell).toBe(MIN_SHELL);
     expect(MIN_SHELL).toBeGreaterThanOrEqual(4);
     expect(Number.isInteger(rel.shellApi)).toBe(true);
-    expect(rel.cspSha256).toBe(sha(cspHeader()));
+    expect(rel.cspSha256).toBe(sha(shellCspDigestInput()));
     expect(rel.size).toBeGreaterThan(0);
     expect(Array.isArray(rel.notes)).toBe(true);
   });

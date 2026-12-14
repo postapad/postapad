@@ -1,5 +1,5 @@
 // Pure routing for the privileged app://postapad origin. No Electron or Node imports: unit-tested on its own.
-import { cspHeader } from "../../../web/csp";
+import { cspHeader, NET_FRAME_FILE, netFrameCspHeader } from "../../../web/csp";
 
 export const APP_HOST = "postapad";
 
@@ -46,10 +46,13 @@ export function mimeFor(path: string): string {
   return MIME[ext] ?? "application/octet-stream";
 }
 
-/** Headers of every app:// response, errors included. */
-export function responseHeaders(mime: string): Record<string, string> {
+/**
+ * Headers of every app:// response, errors included. The net frame document (`file`: its path in the layer) gets its
+ * own, narrower policy; every other response carries the page's.
+ */
+export function responseHeaders(mime: string, file?: string): Record<string, string> {
   return {
-    "Content-Security-Policy": cspHeader(),
+    "Content-Security-Policy": file === NET_FRAME_FILE ? netFrameCspHeader() : cspHeader(),
     "Content-Type": mime,
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-cache",
@@ -210,7 +213,7 @@ export async function serveLayered<L extends ReadableLayer>(
   retryAfterRollback = true,
 ): Promise<ServedResponse> {
   const { route, from } = routeLayered(method, url, fetchDest, deps.current(), deps.fallbacks());
-  const headers = responseHeaders(route.mime);
+  const headers = responseHeaders(route.mime, route.file);
   const notFound = (): ServedResponse => ({
     status: 404,
     headers: responseHeaders(TEXT),

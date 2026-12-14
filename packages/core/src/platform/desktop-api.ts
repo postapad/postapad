@@ -13,7 +13,11 @@ export const DESKTOP_GLOBAL = "postapadDesktop";
 // scanning on an older shell.
 // From 10 the shell has the `remoteAccess` group (the embedded server, off by default); the web app checks
 // `shellApi >= REMOTE_ACCESS_SHELL_API` and the group's presence, and hides the Remote access page without them.
-export const SHELL_API = 10;
+// From 11 the shell has the plugin net frame: its CSP header for `/plugin-net.html`, a request filter that admits plugin
+// traffic from that child frame only, and `plugins.requestNet` / `narrowNet`; the web app checks the members' presence.
+export const SHELL_API = 11;
+/** First SHELL_API whose shell serves and filters the plugin net frame (`plugins.requestNet`, `narrowNet`). */
+export const NET_FRAME_SHELL_API = 11;
 /** First SHELL_API whose shell has the `remoteAccess` group (the desktop's embedded server). */
 export const REMOTE_ACCESS_SHELL_API = 10;
 /** First SHELL_API whose shell lets the page connect to a sharing relay (CSP header and network filter admit wss:). */
@@ -357,6 +361,23 @@ export type DesktopPluginDownload =
   | { readonly ok: true; readonly bytes: Uint8Array; readonly name: string }
   | { readonly ok: false; readonly error: DesktopPluginDownloadError };
 
+/** What the page asks main to grant while it runs: one origin, for which plugin and why (shown in main's dialog). */
+export interface DesktopNetRequest {
+  /** The origin as `URL.origin` writes it (https, or http on loopback). */
+  readonly origin: string;
+  /** The plugin's name, as the page shows it. */
+  readonly plugin: string;
+  /** The plugin's own words for the slot (may be empty). */
+  readonly label: string;
+  /** The origin this one replaces in the same slot, or null. */
+  readonly replaces: string | null;
+  /** `slot`: a user origin slot of the plugin; `enable`: an origin of the manifest of a plugin just enabled or installed. */
+  readonly kind: "slot" | "enable";
+}
+
+/** Main's answer to `requestNet`: `granted` only after the user said yes in an OS dialog. */
+export type DesktopNetAnswer = "granted" | "denied" | "busy";
+
 /**
  * The `plugins` group (optional: older shells lack it, and the web app feature-detects it). Plugin frames never reach
  * it: the preload is attached to the top frame only, and main accepts these calls from the main window's page only.
@@ -368,6 +389,14 @@ export interface DesktopPlugins {
    * and refuses a second declaration. Rejects `not-main-window` in any other window.
    */
   declareNet(origins: readonly string[]): Promise<void>;
+  /**
+   * Widens the declaration while the page runs (SHELL_API 11, optional: shells below SHELL_API 11 have the group without it, so feature-detect the member). Main shows an OS dialog
+   * naming the origin, and only a yes (`granted`) lets the plugin net frame reach it; `busy` while another question of
+   * this window is open. Rejects `not-main-window`, and `not-started` when the page has not declared (or reloaded).
+   */
+  requestNet?(req: DesktopNetRequest): Promise<DesktopNetAnswer>;
+  /** Takes origins out of the declaration now (keeps only those of the current list that `origins` names). */
+  narrowNet?(origins: readonly string[]): Promise<void>;
   /**
    * Main asks the user (an OS dialog naming the address), then downloads the package over https without cookies,
    * with a size cap and a time limit. The bytes are not trusted: the page checks them like a file the user picked.
@@ -712,6 +741,8 @@ export const CHANNELS = {
   dialogReady: "pp:dialog:ready",
   dialogAnswer: "pp:dialog:answer",
   pluginsDeclareNet: "pp:plugins:declare-net",
+  pluginsRequestNet: "pp:plugins:request-net",
+  pluginsNarrowNet: "pp:plugins:narrow-net",
   pluginsDownload: "pp:plugins:download",
   remoteState: "pp:remote:state",
   remoteStart: "pp:remote:start",
@@ -793,6 +824,8 @@ export const CHANNEL_KINDS: {
   dialogReady: "send",
   dialogAnswer: "send",
   pluginsDeclareNet: "invoke",
+  pluginsRequestNet: "invoke",
+  pluginsNarrowNet: "invoke",
   pluginsDownload: "invoke",
   remoteState: "invoke",
   remoteStart: "invoke",

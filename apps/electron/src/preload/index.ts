@@ -101,6 +101,15 @@ const dialogs: DesktopDialogs = {
 // Plugins: a fresh array of strings and a string are all that cross into main; the reply is plain data.
 const plugins: DesktopPlugins = {
   declareNet: (origins) => invoke(CHANNELS.pluginsDeclareNet, Array.from(origins, String)),
+  requestNet: (req) =>
+    invoke(CHANNELS.pluginsRequestNet, {
+      origin: String(req.origin),
+      plugin: String(req.plugin),
+      label: String(req.label),
+      replaces: req.replaces === null ? null : String(req.replaces),
+      kind: String(req.kind),
+    }),
+  narrowNet: (origins) => invoke(CHANNELS.pluginsNarrowNet, Array.from(origins, String)),
   downloadFromUrl: (url) => invoke(CHANNELS.pluginsDownload, String(url)),
 };
 
