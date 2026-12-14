@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // Direct file import: the Vite config runs in plain Node, which cannot load the core index (extensionless imports).
 import { MIN_SHELL, SHELL_API } from "../../packages/core/src/platform/desktop-api.ts";
 import type { Plugin } from "vite";
-import { cspHeader } from "./csp.ts";
+import { shellCspDigestInput } from "./csp.ts";
 // @ts-expect-error plain .mjs script without type declarations (runs in Node only)
 import { runtimePackageList } from "../../scripts/lib/package-inventory.mjs";
 
@@ -216,7 +216,7 @@ export function pwaPlugin(base: string, demo = false): Plugin {
             size,
             minShell: MIN_SHELL,
             shellApi: SHELL_API,
-            cspSha256: sha(cspHeader()),
+            cspSha256: sha(shellCspDigestInput()),
             files: Object.fromEntries(
               Object.keys(files)
                 .sort()

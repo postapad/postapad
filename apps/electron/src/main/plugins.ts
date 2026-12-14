@@ -3,13 +3,16 @@
 // - Safe mode: `--safe-mode` on the command line opens the app page with the web app's own safe-mode address, so the
 //   page itself takes the plugin sources out of its policy before anything can create a plugin frame. Main never
 //   hands argv to a page.
-// - Network grants: the main window's page declares, once per page load, the origins granted to enabled plugins (the
-//   same list its connect lock admits). The request filter lets that page's top-frame fetches reach exactly those
-//   origins; everything else stays cancelled as before.
+// - Network grants: the main window's page declares, once per page load, the origins granted to enabled plugins.
+//   Plugin traffic leaves the page through its net frame (a hidden, script-less child frame, `/plugin-net.html`); the
+//   request filter admits a fetch or socket only from that frame, to a granted origin. After the declaration the list
+//   grows only through `grant`, which main calls after its own OS dialog said yes, and shrinks through `narrow`.
 // - Packages from a URL: main asks the user, then downloads over https with no cookies, a size cap and a time limit.
 //   The bytes go back to the page, which verifies them like a file the user picked.
 import { isNetOrigin, LIMITS, SAFE_MODE_FLAG, SAFE_MODE_QUERY } from "@postapad/plugin-api";
-import type { DesktopPluginDownload } from "@postapad/core";
+import type { DesktopPluginDownload, DesktopNetRequest } from "@postapad/core";
+import { NET_FRAME_PATH } from "../../../web/csp";
+import { APP_HOST, isAppOrigin } from "./routing";
 
 // ---- Safe mode ------------------------------------------------------------------------------------------------
 
@@ -35,6 +38,15 @@ export function frameKeyOf(frame: unknown): string | null {
   }
 }
 
+/** The key of a frame's parent frame (same format as `frameKeyOf`), or null for a top frame or an unknown frame. */
+export function frameParentKeyOf(frame: unknown): string | null {
+  try {
+    return frameKeyOf((frame as { parent?: unknown } | null | undefined)?.parent ?? null);
+  } catch {
+    return null;
+  }
+}
+
 /** At most this many origins in one declaration (the page keeps no more either). */
 export const MAX_DECLARED_ORIGINS = 100;
 
@@ -52,13 +64,16 @@ export function validateNetOrigins(value: unknown): string[] | null {
   return [...out];
 }
 
-/** Request types a page's `fetch` (and its CORS preflight) can have in the request filter. */
+/** Request types a net frame's `fetch` (and its CORS preflight) can have in the request filter. */
 const FETCH_TYPES = new Set(["xhr", "other"]);
 /** Request type of a page's WebSocket (plugin `net.socket`). */
 const SOCKET_TYPE = "webSocket";
 
 export type DeclareNetResult =
   "ok" | "invalid" | "already-declared" | "not-started" | "not-main-window";
+
+export type GrantNetResult = "ok" | "invalid" | "not-started" | "not-main-window";
+export type NarrowNetResult = GrantNetResult;
 
 export interface PluginNetRequest {
   url: string;
@@ -67,6 +82,10 @@ export interface PluginNetRequest {
   webContentsId: number | undefined;
   /** The requesting frame as `processId:routingId`, or null when unknown (navigated, destroyed, browser-made). */
   frame: string | null;
+  /** That frame's parent (same format), or null when it is a top frame or unknown. */
+  parent: string | null;
+  /** That frame's document URL, or null when unknown. */
+  frameUrl: string | null;
 }
 
 export interface PluginNet {
@@ -83,8 +102,24 @@ export interface PluginNet {
     isMainWindow: boolean,
     origins: unknown,
   ): DeclareNetResult;
-  /** True when the request filter must let this request through: a fetch of the declaring page to a declared origin. */
+  /**
+   * True when the request filter must let this request through: a fetch or socket of the net frame (a child of the
+   * declaring top frame, document `/plugin-net.html` on the app origin) to a declared origin. A top-frame request of
+   * the page itself is never admitted.
+   */
   admits(req: PluginNetRequest): boolean;
+  /**
+   * Adds one origin after main's dialog said yes. Only the declaring top frame of the main window; the page must have
+   * declared (a page that has not stays at "not-started": nothing is granted before the load-time declaration).
+   */
+  grant(owner: number, frame: string | null, isMainWindow: boolean, origin: string): GrantNetResult;
+  /** Takes origins out: keeps only those of the current list that `origins` also names (never adds). */
+  narrow(
+    owner: number,
+    frame: string | null,
+    isMainWindow: boolean,
+    origins: unknown,
+  ): NarrowNetResult;
   /** The window or its renderer is gone. */
   forget(owner: number): void;
 }
@@ -108,6 +143,17 @@ function requestOrigin(url: string, socket = false): string | null {
   }
 }
 
+/** True for the net frame's document: `app://postapad/plugin-net.html`, no query (a fragment cannot matter). */
+export function isNetFrameUrl(url: string): boolean {
+  if (!isAppOrigin(url)) return false;
+  try {
+    const u = new URL(url);
+    return u.host === APP_HOST && u.pathname === NET_FRAME_PATH && u.search === "";
+  } catch {
+    return false;
+  }
+}
+
 export function createPluginNet(): PluginNet {
   const pages = new Map<number, { frame: string; origins: ReadonlySet<string> | null }>();
   return {
@@ -125,18 +171,96 @@ export function createPluginNet(): PluginNet {
       page.origins = new Set(list);
       return "ok";
     },
+    grant(owner, frame, isMainWindow, origin) {
+      const page = pages.get(owner);
+      if (!page || frame === null || page.frame !== frame || page.origins === null)
+        return "not-started";
+      if (!isMainWindow) return "not-main-window";
+      const list = validateNetOrigins([origin]);
+      if (list === null || list.length !== 1) return "invalid";
+      page.origins = new Set([...page.origins, ...list]);
+      return "ok";
+    },
+    narrow(owner, frame, isMainWindow, origins) {
+      const page = pages.get(owner);
+      if (!page || frame === null || page.frame !== frame || page.origins === null)
+        return "not-started";
+      if (!isMainWindow) return "not-main-window";
+      const list = validateNetOrigins(origins);
+      if (list === null) return "invalid";
+      const keep = new Set(list);
+      page.origins = new Set([...page.origins].filter((o) => keep.has(o)));
+      return "ok";
+    },
     admits(req) {
       const socket = req.resourceType === SOCKET_TYPE;
       if (!socket && !FETCH_TYPES.has(req.resourceType)) return false;
-      if (req.webContentsId === undefined || req.frame === null) return false;
+      if (req.webContentsId === undefined || req.frame === null || req.parent === null)
+        return false;
       const page = pages.get(req.webContentsId);
-      if (!page?.origins || page.frame !== req.frame) return false;
+      if (!page?.origins || page.frame !== req.parent) return false;
+      if (req.frameUrl === null || !isNetFrameUrl(req.frameUrl)) return false;
       const origin = requestOrigin(req.url, socket);
       return origin !== null && page.origins.has(origin);
     },
     forget(owner) {
       pages.delete(owner);
     },
+  };
+}
+
+// ---- A grant made after the page loaded ------------------------------------------------------------------------
+
+/** Why the page asks (one slot of a plugin, or a plugin's manifest origins when it is enabled or installed). */
+export const NET_REQUEST_KINDS = ["slot", "enable"] as const;
+
+const MAX_LABEL = 100;
+
+/** A request as main accepts it: exact keys, a valid origin, short plain strings, `replaces` an origin or null. */
+export function validateNetRequest(value: unknown): DesktopNetRequest | null {
+  if (typeof value !== "object" || value === null) return null;
+  const o = value as Record<string, unknown>;
+  const keys = Object.keys(o);
+  const want = ["origin", "plugin", "label", "replaces", "kind"];
+  if (keys.length !== want.length || !want.every((k) => keys.includes(k))) return null;
+  const origin = validateNetOrigins([o.origin]);
+  if (origin?.length !== 1) return null;
+  const { plugin, label, replaces, kind } = o;
+  if (typeof plugin !== "string" || plugin.length < 1 || plugin.length > MAX_LABEL) return null;
+  if (typeof label !== "string" || label.length > MAX_LABEL) return null;
+  if (kind !== "slot" && kind !== "enable") return null;
+  let rep: string | null = null;
+  if (replaces !== null) {
+    const r = validateNetOrigins([replaces]);
+    if (r?.length !== 1) return null;
+    rep = r[0] ?? null;
+  }
+  return { origin: origin[0] ?? "", plugin, label, replaces: rep, kind };
+}
+
+// eslint-disable-next-line no-control-regex -- stripping control characters is the point
+const CONTROL = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * What main shows before a grant (plain text; the OS dialog never renders HTML). The origin is written exactly, in
+ * its own line; the plugin's name and label are the page's words and are shown as such, control and bidi characters
+ * removed so they cannot reorder or hide the origin.
+ */
+export function netQuestion(req: DesktopNetRequest): { message: string; detail: string } {
+  const clean = (t: string): string => t.replace(CONTROL, " ").trim();
+  const name = clean(req.plugin);
+  const what = req.kind === "enable" ? "reach" : "reach this address";
+  const lines = [
+    req.origin,
+    "",
+    req.label === "" ? "" : `Purpose given by the plugin: ${clean(req.label)}`,
+    req.replaces === null ? "" : `This replaces: ${req.replaces}`,
+    "",
+    "The plugin can send and receive data with this address until you remove it in the plugin's settings. Allow only if you trust it.",
+  ].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== ""));
+  return {
+    message: `Allow the plugin "${name}" to ${what}?`,
+    detail: lines.join("\n"),
   };
 }
 

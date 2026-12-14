@@ -1,5 +1,6 @@
 // Pure decision functions for the shell's guards. No Electron imports: unit-tested on their own.
 import { EMBED_FRAME_ORIGINS } from "../../../web/csp";
+import { isNetFrameUrl } from "./plugins";
 import { isAppOrigin } from "./routing";
 import type { BackendRequest, SaveFileRequest, SaveKind } from "@postapad/core";
 
@@ -47,12 +48,20 @@ export function isNavigationAllowed(url: string): boolean {
 }
 
 /**
- * Subframe navigation: a plugin frame's own `srcdoc` document, or an https embed origin. Nothing else, the app's own
- * pages included: a plugin may navigate its sandboxed frame, and an app page loaded there would run the app's code
- * next to the plugin (the page's CSP refuses that too; this is the second layer).
+ * Subframe navigation: a plugin frame's own `srcdoc` document, an https embed origin, or the net frame
+ * (`app://postapad/plugin-net.html`) when the page's top frame starts it in a main window (`initiator`, with
+ * `mainWindow` from main's own bookkeeping). Nothing else, the app's own pages included: a plugin may navigate its
+ * sandboxed frame, and an app page loaded there would run the app's code next to the plugin (the page's CSP refuses
+ * that too; this is the second layer). A plugin frame that navigates itself to the net frame stays blocked: its
+ * initiator is not a top frame.
  */
-export function isFrameNavigationAllowed(url: string): boolean {
+export function isFrameNavigationAllowed(
+  url: string,
+  initiator: RequestFrame | null = null,
+  mainWindow = false,
+): boolean {
   if (url === "about:srcdoc") return true;
+  if (isNetFrameUrl(url)) return mainWindow && isAppDocumentFrame(initiator);
   try {
     const u = new URL(url);
     return u.protocol === "https:" && (EMBED_FRAME_ORIGINS as readonly string[]).includes(u.origin);
@@ -169,8 +178,15 @@ export function shouldCancelRequest(req: {
   // history step (no will-navigate for those), would be an app-origin page with the desktop API but without the
   // app's start-up code. (The app:// handler cannot tell documents apart: no fetch metadata for this scheme.)
   if (u.protocol === "app:" && req.resourceType === "mainFrame") return u.pathname !== "/";
-  // No app file is ever a frame's document (plugin frames are srcdoc documents, embeds are https players).
-  if (u.protocol === "app:" && req.resourceType === "subFrame") return true;
+  // No app file is a frame's document except the net frame. The navigation rule (initiator = a main window's top
+  // frame) is the authority; here the request must also not come from a known plugin or embed frame. Electron may
+  // report the parent (the top app page) or the new frame itself (already at the net frame URL) for a subframe load,
+  // or nothing: all three pass, anything else (about:srcdoc, an https frame) does not.
+  if (u.protocol === "app:" && req.resourceType === "subFrame") {
+    if (!isNetFrameUrl(req.url)) return true;
+    const f = req.frame;
+    return !(f === null || f === undefined || isAppDocumentFrame(f) || isNetFrameUrl(f.url));
+  }
   if (u.protocol !== "https:") return false;
   if (req.resourceType === "mainFrame") return true;
   const embeds = EMBED_FRAME_ORIGINS as readonly string[];

@@ -459,7 +459,11 @@ describe("the renderer cannot read the desktop token", () => {
       },
       dialogs: { ready: () => undefined, answer: () => false },
       remoteAccess: {} as never,
-      plugins: { net: createPluginNet(), download: () => Promise.reject(new Error("unused")) },
+      plugins: {
+        net: createPluginNet(),
+        askNet: () => Promise.resolve(false),
+        download: () => Promise.reject(new Error("unused")),
+      },
       filesReady: () => undefined,
       github: r.github,
       syncState: {} as never,

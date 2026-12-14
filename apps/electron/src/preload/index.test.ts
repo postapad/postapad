@@ -173,9 +173,14 @@ describe("preload plugins", () => {
     return api.plugins;
   };
 
-  it("is exposed and frozen, with exactly its two members", () => {
+  it("is exposed and frozen, with exactly its four members", () => {
     expect(Object.isFrozen(plugins())).toBe(true);
-    expect(Object.keys(plugins()).sort()).toEqual(["declareNet", "downloadFromUrl"]);
+    expect(Object.keys(plugins()).sort()).toEqual([
+      "declareNet",
+      "downloadFromUrl",
+      "narrowNet",
+      "requestNet",
+    ]);
   });
 
   it("sends fresh strings on its own channels", async () => {
@@ -188,5 +193,29 @@ describe("preload plugins", () => {
       { channel: CHANNELS.pluginsDownload, args: ["https://a.example/p"] },
     ]);
     expect(typeof (h.invoked[0]?.args[0] as unknown[])[1]).toBe("string");
+  });
+
+  it("sends a grant request as a fresh plain object and narrowing as fresh strings", async () => {
+    h.invoked.length = 0;
+    const s = (v: string) => ({ toString: () => v }) as unknown as string;
+    const req = {
+      origin: s("https://a.example"),
+      plugin: s("P"),
+      label: s("L"),
+      replaces: null,
+      kind: s("slot") as "slot",
+      extra: "dropped",
+    };
+    await plugins().requestNet?.(req);
+    await plugins().narrowNet?.([s("https://a.example")]);
+    expect(h.invoked).toEqual([
+      {
+        channel: CHANNELS.pluginsRequestNet,
+        args: [
+          { origin: "https://a.example", plugin: "P", label: "L", replaces: null, kind: "slot" },
+        ],
+      },
+      { channel: CHANNELS.pluginsNarrowNet, args: [["https://a.example"]] },
+    ]);
   });
 });
