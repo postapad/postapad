@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.130.1",
+    "date": "2026-12-14",
+    "en": "AI error messages for timeouts, network problems, bad answers and unsupported providers now appear in your language.",
+    "ko": "AI 응답 시간 초과, 네트워크 문제, 잘못된 답변, 지원하지 않는 제공자에 대한 오류 메시지를 이제 한국어로 보여 줍니다."
+  },
+  {
     "version": "0.130.0",
     "date": "2026-12-14",
     "en": "When sending notes to another device, Postapad no longer says \"Connecting\" forever if the other device can't be reached. After a few tries it tells you it can't reach the device, and says so plainly when the relay won't pass data along or its data allowance is used up. A Retry button starts the send again. A plugin that loses access to a website no longer gets a late answer from it, and turning a plugin off or uninstalling it now also closes that access on the desktop app right away. The menu in a panel's header now also opens with a right-click, the Menu key or Shift+F10.",
