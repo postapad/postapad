@@ -106,6 +106,14 @@ jobs:
       packages: write
     steps:
       - uses: postapad/.github/actions/checkout-sha256@02e3712ecda27c030bbbb5f9003c7a9fbd8091c0 # shared sha256 checkout
+      # Before anything is pushed: a tag without a release-notes entry stops here, not after the image is out.
+      - name: Write the release notes
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/release-telegram-notes.mjs "$VERSION" > notes.md
+          test -s notes.md
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: postapad-telegram
@@ -137,5 +145,5 @@ jobs:
           gh release create "$TAG" --latest=false --verify-tag \
             --repo "$GITHUB_REPOSITORY" \
             --title "Postapad Telegram bot host ${VERSION}" \
-            --notes "Postapad Telegram bot host ${VERSION}. Container image: ghcr.io/postapad/postapad-telegram:${VERSION}. Setup guide: https://github.com/postapad/postapad-telegram" \
+            --notes-file notes.md \
             out/postapad-telegram-linux-x86_64.tar.gz out/SHA256SUMS.txt
