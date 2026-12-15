@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.130.2",
+    "date": "2026-12-16",
+    "en": "Installing, turning on or removing a plugin now always tells you when something goes wrong, instead of doing nothing. In the browser, plugins that need a server you choose (like a chat inbox) are now desktop-only, and a plugin you turn on or approve while the page is open reaches the network only after you reload, so a page can never open up plugin network access while it is running.",
+    "ko": "플러그인을 설치하거나 켜거나 지울 때 문제가 생기면 아무 반응 없이 넘어가지 않고 항상 알려 줍니다. 브라우저에서는 직접 고른 서버에 연결해야 하는 플러그인(채팅 받은함 같은 것)을 쓸 수 없어요. 데스크톱 앱에서만 쓸 수 있고, 페이지가 열려 있는 동안 켜거나 승인한 플러그인은 새로고침한 뒤에야 네트워크를 쓸 수 있어서, 실행 중에 플러그인의 네트워크 접근이 늘어나는 일이 없어요."
+  },
+  {
     "version": "0.130.1",
     "date": "2026-12-14",
     "en": "AI error messages for timeouts, network problems, bad answers and unsupported providers now appear in your language.",

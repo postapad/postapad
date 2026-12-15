@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { memoryPluginDb } from "./idb";
-import { PluginRegistry } from "./registry";
+import { PluginRegistry, unavailableHere } from "./registry";
 import { buildPackage } from "./helpers.test-util";
 
 const setup = () => {
@@ -73,6 +73,37 @@ describe("PluginRegistry enable, update, uninstall", () => {
     await registry.disable("test-plugin");
     expect((await registry.get("test-plugin"))?.enabled).toBe(false);
     expect(await registry.enable("nope")).toBe("not-found");
+  });
+
+  it("does not enable a plugin that needs a server the user chooses in a browser tab", async () => {
+    const { registry } = setup();
+    const r = await registry.install(
+      await buildPackage({
+        api: "1.1",
+        permissions: ["net"],
+        netUser: [{ id: "host", label: "Inbox host" }],
+      }),
+    );
+    if (!r.ok) throw new Error("install");
+    await registry.grants.grantAll(r.plugin.manifest);
+    expect(await registry.enable("test-plugin", undefined, false)).toBe("unavailable");
+    expect((await registry.get("test-plugin"))?.enabled).toBe(false);
+    expect(await registry.enable("test-plugin", undefined, true)).toBe("ok");
+  });
+
+  it("treats the telegram inbox manifest (net, one user slot, no fixed origins) as desktop-only", async () => {
+    const { registry } = setup();
+    const r = await registry.install(
+      await buildPackage({
+        id: "telegram-inbox",
+        api: "1.1",
+        permissions: ["net", "notes.read", "notes.create", "notes.append", "storage"],
+        netUser: [{ id: "host", label: "Inbox host" }],
+      }),
+    );
+    if (!r.ok) throw new Error("install");
+    expect(unavailableHere(r.plugin.manifest, false)).toBe(true);
+    expect(unavailableHere(r.plugin.manifest, true)).toBe(false);
   });
 
   it("does not enable a plugin built for another API major", async () => {

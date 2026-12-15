@@ -744,6 +744,29 @@ describe("user-chosen origins", () => {
     expect(asked).toEqual([]);
   });
 
+  it("in a browser tab stores the origin but does not grant it until a reload", async () => {
+    const fetched: string[] = [];
+    const { session, deps } = make(() => true, {
+      originsApplyOnReload: true,
+      fetch: (url) => {
+        fetched.push(url);
+        return Promise.resolve(new Response("ok"));
+      },
+    });
+    await expect(request(session, "https://inbox.example.com")).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(await deps.userOrigins.get("inbox-plugin", "host")).toBe("https://inbox.example.com");
+    // Asking again for the stored origin does not widen anything either.
+    await expect(request(session, "https://inbox.example.com")).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    await expect(
+      session.handle("net.fetch", { url: "https://inbox.example.com/x" }),
+    ).rejects.toMatchObject({ code: "permission" });
+    expect(fetched).toEqual([]);
+  });
+
   it("stores nothing when the user declines, and grants the origin when the user allows it", async () => {
     asked.length = 0;
     let yes = false;

@@ -2312,6 +2312,7 @@
   "pair.title": "기기 페어링",
   "pair.working": "페어링하는 중…",
   "settings.section.devices": "페어링된 기기",
+  "settings.section.failed": "설정의 이 부분을 표시하지 못했습니다: {why}",
   "settings.section.sharing": "공유",
   "share.device.keep": "유지",
   "share.device.lastSeen": "마지막 연결 {when}",
@@ -2509,6 +2510,7 @@
   "plugins.err.sigUnsupported": "서명된 패키지이지만 이 브라우저는 서명을 확인할 수 없어 설치하지 않았습니다.",
   "plugins.err.signer": "같은 이름의 플러그인이 다른 배포자로 설치되어 있습니다. 바꾸려면 먼저 삭제하세요.",
   "plugins.err.tooLarge": "플러그인 패키지가 너무 큽니다.",
+  "plugins.err.unexpected": "플러그인 작업 중 문제가 생겼습니다: {why}",
   "plugins.fact.contents": "추가되는 것",
   "plugins.fact.nothing": "눈에 보이는 것 없음",
   "plugins.fact.publisher": "배포자",
@@ -2675,6 +2677,7 @@
   "remoteAccess.ttl.1d": "1일",
   "remoteAccess.ttl.1h": "1시간",
   "settings.section.remote": "원격 접속",
+  "settings.section.retry": "다시 시도",
   "pair.conflict.failed": "기기를 바꾸지 못했어요.",
   "pair.conflict.keep": "기존 기기 유지",
   "pair.conflict.kept": "이미 연결된 기기(유지됨):",
@@ -2846,5 +2849,9 @@
   "ai.error.noReply": "제공자가 제때 응답하지 않았습니다.",
   "ai.error.requestFailed": "요청이 실패했습니다.",
   "ai.error.stoppedSending": "제공자가 데이터 보내기를 멈췄습니다.",
-  "ai.error.unreadableSuggestion": "답변을 제안으로 읽을 수 없습니다."
+  "ai.error.unreadableSuggestion": "답변을 제안으로 읽을 수 없습니다.",
+  "plugins.desktopOnly": "이 플러그인은 사용자가 고른 서버에 연결해야 하는데, 실행 중에 그걸 허용할 수 있는 건 데스크톱 앱뿐이에요. 브라우저에서는 쓸 수 없어요.",
+  "plugins.origin.reload": "적용하려면 새로고침하세요. 페이지를 새로고침한 뒤부터 이 주소를 사용해요.",
+  "plugins.status.desktopOnly": "브라우저에서는 사용할 수 없음",
+  "plugins.reloadToApply": "적용하려면 새로고침하세요. 페이지를 새로고침한 뒤부터 이 플러그인의 네트워크 접근이 시작돼요."
 }

@@ -11,7 +11,13 @@ import {
 import { t, useLang } from "../../i18n";
 import type { StoredPlugin } from "../idb";
 import { localized } from "../loader";
-import { getPluginRuntime, subscribePluginRuntime, type PluginRuntime } from "../runtime";
+import { unavailableHere } from "../registry";
+import {
+  getPluginRuntime,
+  originsAwaitReload,
+  subscribePluginRuntime,
+  type PluginRuntime,
+} from "../runtime";
 import { pluginsLocked } from "../../embeds/frame-lock";
 import { MAX_PACKAGE_BYTES } from "./package";
 import { preparePackage, type PrepareFailure, type Prepared } from "./prepare";
@@ -95,6 +101,12 @@ export function failureText(f: PrepareFailure): string {
       );
   }
 }
+
+const desktopOnlyText = (): string =>
+  t(
+    "plugins.desktopOnly",
+    "This plugin needs a server you choose, which only the desktop app can allow while it runs. It is not available in the browser.",
+  );
 
 const sizeText = (n: number): string =>
   n < 1024
@@ -261,6 +273,15 @@ export function PluginsSection() {
     );
   }
 
+  // Any step of a plugin action can fail (storage, a broken package, a plugin that will not start): say so, never stay silent.
+  const fail = (e: unknown): void => {
+    setMessage(
+      t("plugins.err.unexpected", "Something went wrong with the plugin: {why}", {
+        why: e instanceof Error && e.message ? e.message : String(e),
+      }),
+    );
+  };
+
   const onFile = async (file: File | undefined): Promise<void> => {
     if (!file) return;
     setMessage(null);
@@ -280,6 +301,8 @@ export function PluginsSection() {
       setOkDiscard(false);
       if (r.ok) setPanel({ kind: "install", prepared: r.prepared });
       else setMessage(failureText(r.failure));
+    } catch (e) {
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -304,16 +327,20 @@ export function PluginsSection() {
       await rt.registry.grants.grantAll(r.plugin.manifest);
       const e = await rt.registry.enable(r.plugin.id);
       setMessage(
-        e === "ok"
-          ? t("plugins.installed", "{name} is installed and on.", {
-              name: localized(r.plugin.manifest.name),
-            })
-          : t("plugins.installedOff", "{name} is installed but could not be turned on ({why}).", {
-              name: localized(r.plugin.manifest.name),
-              why: e,
-            }),
+        e === "unavailable"
+          ? `${localized(r.plugin.manifest.name)}: ${desktopOnlyText()}`
+          : e === "ok"
+            ? t("plugins.installed", "{name} is installed and on.", {
+                name: localized(r.plugin.manifest.name),
+              })
+            : t("plugins.installedOff", "{name} is installed but could not be turned on ({why}).", {
+                name: localized(r.plugin.manifest.name),
+                why: e,
+              }),
       );
       setPanel(null);
+    } catch (e) {
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -325,22 +352,29 @@ export function PluginsSection() {
       await rt.registry.grants.grantAll(plugin.manifest);
       await rt.registry.enable(plugin.id);
       setPanel(null);
+    } catch (e) {
+      fail(e);
     } finally {
       setBusy(false);
     }
   };
 
   const toggle = async (p: StoredPlugin, on: boolean): Promise<void> => {
-    if (!on) {
-      await rt.loader.disable(p.id);
-      return;
+    try {
+      if (!on) {
+        await rt.loader.disable(p.id);
+        return;
+      }
+      const r = await rt.registry.enable(p.id);
+      if (r === "needs-consent") await openReview(p);
+      else if (r === "unavailable") setMessage(desktopOnlyText());
+      else if (r === "incompatible")
+        setMessage(
+          t("plugins.err.incompatible", "This plugin needs a different version of Postapad."),
+        );
+    } catch (e) {
+      fail(e);
     }
-    const r = await rt.registry.enable(p.id);
-    if (r === "needs-consent") await openReview(p);
-    else if (r === "incompatible")
-      setMessage(
-        t("plugins.err.incompatible", "This plugin needs a different version of Postapad."),
-      );
   };
 
   const openReview = async (p: StoredPlugin): Promise<void> => {
@@ -353,10 +387,14 @@ export function PluginsSection() {
   };
 
   const doConfirm = async (c: Confirm): Promise<void> => {
-    if (c.kind === "uninstall") await rt.loader.uninstall(c.id);
-    else {
-      await rt.registry.userOrigins.removeAll(c.id);
-      await rt.storage.clear(c.id);
+    try {
+      if (c.kind === "uninstall") await rt.loader.uninstall(c.id);
+      else {
+        await rt.registry.userOrigins.removeAll(c.id);
+        await rt.storage.clear(c.id);
+      }
+    } catch (e) {
+      fail(e);
     }
     setConfirm(null);
     await refresh();
@@ -371,6 +409,8 @@ export function PluginsSection() {
         return t("plugins.status.off", "Off");
       case "needs-consent":
         return t("plugins.status.consent", "Waiting for your approval");
+      case "unavailable":
+        return t("plugins.status.desktopOnly", "Not available in the browser");
       case "incompatible":
         return t("plugins.status.incompatible", "Needs a different version of Postapad");
       case "damaged":
@@ -424,7 +464,7 @@ export function PluginsSection() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        void onFile(e.dataTransfer?.files[0]);
+        void onFile(e.dataTransfer?.files[0]).catch(fail);
       }}
     >
       <h3 id="settings-plugins">{t("settings.section.plugins", "Plugins")}</h3>
@@ -445,9 +485,11 @@ export function PluginsSection() {
           disabled={busy}
           onChange={(e) => {
             const input = e.currentTarget;
-            void onFile(input.files?.[0]).then(() => {
-              input.value = "";
-            });
+            void onFile(input.files?.[0])
+              .catch(fail)
+              .then(() => {
+                input.value = "";
+              });
           }}
         />
       </div>
@@ -634,6 +676,7 @@ export function PluginsSection() {
       <ul class="plugin-list">
         {view.plugins.map((p) => {
           const status = rt.loader.statusOf(p.id);
+          const desktopOnly = unavailableHere(p.manifest);
           return (
             <li
               key={p.id}
@@ -648,6 +691,19 @@ export function PluginsSection() {
                 </span>
               </div>
               <p class="settings-note">{localized(p.manifest.description)}</p>
+              {!desktopOnly && originsAwaitReload(p.id) && (
+                <p class="settings-note" data-testid={`plugin-reload-${p.id}`}>
+                  {t(
+                    "plugins.reloadToApply",
+                    "Reload to apply: its network access starts after you reload the page.",
+                  )}
+                </p>
+              )}
+              {desktopOnly && (
+                <p class="settings-note" data-testid={`plugin-desktop-only-${p.id}`}>
+                  {desktopOnlyText()}
+                </p>
+              )}
               <p class="settings-note">
                 {p.manifest.publisher} ·{" "}
                 <SignatureText postapad={p.signedByPostapad} signed={p.signerKey !== null} />
@@ -658,7 +714,8 @@ export function PluginsSection() {
                   id={`plugin-enabled-${p.id}`}
                   data-testid={`plugin-enabled-${p.id}`}
                   type="checkbox"
-                  checked={p.enabled}
+                  checked={p.enabled && !desktopOnly}
+                  disabled={desktopOnly}
                   onChange={(e) => void toggle(p, e.currentTarget.checked)}
                 />
               </div>

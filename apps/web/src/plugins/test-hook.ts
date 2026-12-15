@@ -97,6 +97,13 @@ export function installPluginRuntimeTestHook(): void {
     removeUserOrigin: async (id: string, slot: string): Promise<void> => {
       await (await runtime()).registry.userOrigins.remove(id, slot);
     },
+    /** Makes the plugin list throw while it renders (tests the Settings section fallback). */
+    breakRender: async (): Promise<void> => {
+      const rt = await runtime();
+      rt.loader.statusOf = () => {
+        throw new Error("render is broken");
+      };
+    },
     runCommand: async (id: string, local: string): Promise<void> => {
       await (await runtime()).loader.runCommand(id, local);
     },

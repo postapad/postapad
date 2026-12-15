@@ -52,6 +52,9 @@ function fakeDocument(): Document {
   } as unknown as Document;
 }
 
+/** The last-checked time that watchUpdates set at page load in the latest setup(). */
+let loadedChecked: number | null = null;
+
 interface Harness {
   check: typeof import("./check");
   state: typeof import("./state");
@@ -61,7 +64,10 @@ interface Harness {
   fromWorker(source: FakeWorker, data: unknown): void;
 }
 
-async function setup(update: (reg: Harness["reg"]) => Promise<void>): Promise<Harness> {
+async function setup(
+  update: (reg: Harness["reg"]) => Promise<void>,
+  onLine = true,
+): Promise<Harness> {
   vi.resetModules();
   const state = await import("./state");
   const check = await import("./check");
@@ -75,10 +81,13 @@ async function setup(update: (reg: Harness["reg"]) => Promise<void>): Promise<Ha
   vi.stubGlobal("document", fakeDocument());
   vi.stubGlobal("MessageChannel", FakeChannel);
   vi.stubGlobal("navigator", {
+    onLine,
     serviceWorker: Object.assign(events, { controller: new FakeWorker(null, 0) }),
   });
   check.watchUpdates(reg as unknown as ServiceWorkerRegistration);
+  const atLoad = state.getUpdateState().lastChecked;
   state.setUpdateState({ lastChecked: null });
+  loadedChecked = atLoad;
   const phases: UpdatePhase[] = [];
   state.subscribeUpdateState(() => {
     const p = state.getUpdateState().phase;
@@ -252,6 +261,13 @@ describe("web update check order", () => {
     await h.check.checkForUpdates();
     expect(h.phases).toEqual(["idle", "checking", "current"]);
     expect(h.state.getUpdateState().lastChecked).toBe(Date.now());
+  });
+
+  it("page load while offline does not count as a check; online it does", async () => {
+    await setup(async () => undefined, false);
+    expect(loadedChecked).toBeNull();
+    await setup(async () => undefined, true);
+    expect(loadedChecked).toBe(Date.now());
   });
 
   it("offline: an error, and the last-checked time stays where it was", async () => {

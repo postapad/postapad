@@ -11,6 +11,8 @@ export interface OriginRequest {
   origin: string;
   /** The origin it replaces, when there is one. */
   replaces: string | null;
+  /** The answer applies after a reload (a browser tab never widens plugin network access while the page runs). */
+  reload?: boolean;
 }
 
 interface Pending {

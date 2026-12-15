@@ -37,18 +37,6 @@ export async function activate(port) {
       const again = await call("notes.append", p);
       await keep("appendedTwice", { first: first.status, repeated: again.repeated === true });
     },
-    async origin() {
-      const out = {};
-      const ask = async (name, origin) => {
-        try { out[name] = (await call("net.requestOrigin", { slot: "host", origin })).origin; }
-        catch (e) { out[name] = code(e); }
-      };
-      await ask("path", "https://inbox.example.com/api");
-      await ask("insecure", "http://inbox.example.com");
-      await ask("accepted", "https://inbox.example.com");
-      out.current = (await call("net.userOrigin", { slot: "host" })).origin;
-      await keep("origin", out);
-    },
     async device() {
       try {
         await call("storage.set", { key: "token", value: "secret-1", scope: "device" });
@@ -88,7 +76,6 @@ interface Hook {
       command?: string | string[];
       permissions?: string[];
       api?: string;
-      netUser?: { id: string; label: string }[];
     },
   ): Promise<string>;
   enable(id: string): Promise<string>;
@@ -108,9 +95,8 @@ async function start(page: Page): Promise<string> {
     (src) =>
       (window as unknown as W).__postapadPlugins.install(src, {
         api: "1.1",
-        command: ["create", "append", "appendTwice", "device", "origin"],
-        netUser: [{ id: "host", label: "Inbox host" }],
-        permissions: ["notes.create", "notes.append", "net"],
+        command: ["create", "append", "appendTwice", "device"],
+        permissions: ["notes.create", "notes.append"],
       }),
     PLUGIN,
   );
@@ -209,38 +195,4 @@ test("the device store keeps a value apart from the vault store", async ({ page 
     id,
   );
   expect(plain).toBe("null");
-});
-
-test("a server the user chooses: refused shapes, the app's dialog, and the origin is kept", async ({
-  page,
-}) => {
-  const id = await start(page);
-  const done = run(page, id, "origin");
-  const dialog = page.getByTestId("plugin-origin-dialog");
-  await expect(dialog).toBeVisible();
-  // Only the accepted shape reaches the dialog, with the exact origin.
-  await expect(page.getByTestId("plugin-origin-value")).toHaveText("https://inbox.example.com");
-  await expect(dialog).toContainText("Inbox host");
-  await page.getByTestId("plugin-origin-accept").click();
-  await done;
-  expect(await data(page, id, "origin")).toEqual({
-    path: "invalid",
-    insecure: "invalid",
-    accepted: "https://inbox.example.com",
-    current: "https://inbox.example.com",
-  });
-});
-
-test("declining the server dialog stores nothing", async ({ page }) => {
-  const id = await start(page);
-  const done = run(page, id, "origin");
-  await expect(page.getByTestId("plugin-origin-dialog")).toBeVisible();
-  await page.getByTestId("plugin-origin-decline").click();
-  await done;
-  expect(await data(page, id, "origin")).toEqual({
-    path: "invalid",
-    insecure: "invalid",
-    accepted: "declined",
-    current: null,
-  });
 });

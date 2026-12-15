@@ -204,6 +204,11 @@ export interface BrokerDeps {
     get(pluginId: string, slot: string): Promise<string | null>;
     set(pluginId: string, slot: string, origin: string): Promise<void>;
   };
+  /**
+   * A browser tab: a chosen origin is stored but never widens the network policy while the page runs; it applies after
+   * a reload. `net.requestOrigin` then answers `unavailable` once the origin is stored. Off on the desktop app.
+   */
+  originsApplyOnReload?: boolean;
   /** The app's own dialog for `net.requestOrigin`; true when the user allows the origin. */
   confirmOrigin(request: {
     plugin: PluginManifest;
@@ -751,6 +756,10 @@ class Session implements BrokerSession {
     const origin = normalizeUserOrigin(p.origin);
     if (!origin) throw new RpcFailure("invalid", "origin is not acceptable");
     const current = await this.deps.userOrigins.get(manifest.id, slot.id);
+    if (current === origin && this.deps.originsApplyOnReload) {
+      if (this.plugin.net.has(origin)) return { origin };
+      throw new RpcFailure("unavailable", "reload to apply");
+    }
     if (current === origin) {
       // Stored already (another tab may have granted it): this frame's plugin gets it now, and the network is ready.
       (this.plugin.net as Set<string>).add(origin);
@@ -768,6 +777,8 @@ class Session implements BrokerSession {
       throw new RpcFailure("declined", "the user declined the origin");
     }
     await this.deps.userOrigins.set(manifest.id, slot.id, origin);
+    // A browser tab never widens plugin network access while the page runs: the stored origin applies after a reload.
+    if (this.deps.originsApplyOnReload) throw new RpcFailure("unavailable", "reload to apply");
     // Live: the origin is granted to this plugin's calls at once, and the answer waits until the network is ready for it.
     const net = this.plugin.net as Set<string>;
     if (current !== null && !(await this.held(current, slot.id))) {

@@ -9,6 +9,7 @@ export interface PackageOptions {
   version?: string;
   permissions?: string[];
   net?: string[];
+  netUser?: { id: string; label: string }[];
   api?: string;
   mainSource?: string;
   contributes?: Record<string, unknown>;
@@ -30,6 +31,7 @@ export async function buildPackage(o: PackageOptions = {}): Promise<InstallInput
     main: "main.js",
     permissions: o.permissions ?? ["notes.read", "storage"],
     net: o.net ?? [],
+    ...(o.netUser ? { netUser: o.netUser } : {}),
     contributes: o.contributes ?? {},
     files: { "main.js": await fileHash(main) },
   };

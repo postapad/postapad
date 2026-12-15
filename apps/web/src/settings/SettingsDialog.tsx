@@ -41,6 +41,7 @@ import "../shell/dialogs-cubical.css";
 import { GitBackupSection } from "../git/BackupSection";
 import { DevicesSettingsSection, SharingSettingsSection } from "../share/pairing/SharingSettings";
 import { PluginsSection } from "../plugins/ui/PluginsSection";
+import { SectionBoundary } from "./SectionBoundary";
 import { RemoteAccessSection, remoteAccessApi } from "./sections/RemoteAccess";
 import { ledgerSupported } from "../revisions/ledger-check";
 import { createCompositionTracker } from "../commands/keymap";
@@ -767,7 +768,11 @@ export function SettingsDialog() {
           {
             id: "plugins" as const,
             label: t("settings.section.plugins", "Plugins"),
-            body: <PluginsSection />,
+            body: (
+              <SectionBoundary>
+                <PluginsSection />
+              </SectionBoundary>
+            ),
           },
         ]),
   ];

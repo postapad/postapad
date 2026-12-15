@@ -17,9 +17,10 @@ import { h } from "preact";
 import { registerCommand, registerMenuItems } from "../commands/registry";
 import { getLang, subscribeLang, t } from "../i18n";
 import { registerView, type ViewContext } from "../views/registry";
+import { detectDesktop } from "../platform";
 import { openView } from "../views/store";
 import type { WriteResult } from "../views/writeback";
-import { compatibility, type PluginRegistry } from "./registry";
+import { compatibility, unavailableHere, type PluginRegistry } from "./registry";
 import { accessFor, consentNeeded, type PluginAccess } from "./permissions";
 import type { StoredPlugin } from "./idb";
 import type { Broker } from "./broker";
@@ -35,6 +36,8 @@ export type PluginStatus =
   | { state: "off" }
   | { state: "incompatible"; reason: "host-too-old" | "host-too-new" | "malformed" }
   | { state: "needs-consent" }
+  /** The plugin needs the desktop app and this is a browser tab. Nothing runs. */
+  | { state: "unavailable"; reason: "desktop-only" }
   /** The stored code does not match its hashes, or is missing. Nothing runs. */
   | { state: "damaged"; reason: "integrity" | "missing-code" }
   /** A frame of the plugin ended without the host asking for it. */
@@ -62,6 +65,8 @@ export interface LoaderDeps {
   /** CSS custom property names to hand plugins (read from the app's style sheets when omitted). */
   themeTokens?(): Record<string, string>;
   hostApi?: string;
+  /** Whether this is the desktop app (default: detected). A plugin that needs it never runs in a browser tab. */
+  desktop?: boolean;
 }
 
 interface Active {
@@ -247,6 +252,10 @@ export class PluginLoader {
       this.status.set(id, { state: "incompatible", reason: compat });
       return;
     }
+    if (unavailableHere(plugin.manifest, this.deps.desktop)) {
+      this.status.set(id, { state: "unavailable", reason: "desktop-only" });
+      return;
+    }
     const access = accessFor(plugin.manifest, await this.deps.registry.grants.get(id));
     if (consentNeeded(access.consent)) {
       this.status.set(id, { state: "needs-consent" });
@@ -360,6 +369,9 @@ export class PluginLoader {
   private onUserOrigin(c: UserOriginChange): void {
     // The user acted on this slot: the plugin may ask again after an earlier decline.
     this.deps.broker.forgetDeclined(c.pluginId, c.slot);
+    // A browser tab never widens plugin network access while the page runs, whoever changed the origin (this tab or
+    // another): what is stored applies at the next load.
+    if (!(this.deps.desktop ?? detectDesktop(globalThis) !== null)) return;
     const pending = this.loading.get(c.pluginId);
     if (pending) {
       pending.push(c);
@@ -391,6 +403,11 @@ export class PluginLoader {
     const all = new Set<string>();
     for (const a of this.active.values()) for (const o of a.access.net) all.add(o);
     return [...all].sort();
+  }
+
+  /** The origins one running plugin holds now. */
+  netOriginsOf(id: string): string[] {
+    return [...(this.active.get(id)?.access.net ?? [])].sort();
   }
 
   /** Each granted origin with the name of a running plugin that holds it (for the desktop shell's question). */

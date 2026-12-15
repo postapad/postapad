@@ -2,6 +2,7 @@
 // (keeps data; a plugin whose permissions grew stays off until the user approves them), enable, disable, uninstall
 // (code gone, data kept) and the integrity-checked read of a bundle for the loader. Records and code live in the plugin
 // database (`idb.ts`); grants in `permissions.ts`.
+import { detectDesktop } from "../platform";
 import { UserOrigins, type OriginChannel } from "./user-origins";
 import {
   checkApiCompatibility,
@@ -54,13 +55,26 @@ export type InstallResult =
     }
   | { ok: false; refusal: Refusal };
 
-export type EnableResult = "ok" | "not-found" | "needs-consent" | "incompatible";
+export type EnableResult = "ok" | "not-found" | "needs-consent" | "incompatible" | "unavailable";
 
 export type BundleResult =
   | { ok: true; plugin: StoredPlugin; files: Map<string, Uint8Array>; main: Uint8Array }
   | { ok: false; reason: "not-found" | "missing-code" | "integrity"; issues?: BundleIssue[] };
 
 /** Whether this host can run the manifest's API version; the reason when it cannot. */
+/**
+ * True when the plugin cannot run in a browser tab: it needs a server the user chooses (`netUser`, which also means
+ * `net.socket` for the plugins that use one). On the web a new origin would have to widen the page's network policy
+ * while the page runs, which no page script may do, so these plugins are desktop-only.
+ */
+export const needsDesktop = (manifest: PluginManifest): boolean => manifest.netUser.length > 0;
+
+/** True when the plugin cannot run here: it needs the desktop app and this is a browser tab. */
+export const unavailableHere = (
+  manifest: PluginManifest,
+  desktop: boolean = detectDesktop(globalThis) !== null,
+): boolean => !desktop && needsDesktop(manifest);
+
 export function compatibility(
   manifest: PluginManifest,
   hostApi?: string,
@@ -173,10 +187,15 @@ export class PluginRegistry {
   }
 
   /** Turns a plugin on. Refused while the manifest asks for something the user has not approved. */
-  async enable(id: string, hostApi?: string): Promise<EnableResult> {
+  async enable(
+    id: string,
+    hostApi?: string,
+    desktop: boolean = detectDesktop(globalThis) !== null,
+  ): Promise<EnableResult> {
     const plugin = await this.db.plugins.get(id);
     if (!plugin) return "not-found";
     if (compatibility(plugin.manifest, hostApi) !== "ok") return "incompatible";
+    if (unavailableHere(plugin.manifest, desktop)) return "unavailable";
     const access = accessFor(plugin.manifest, await this.grants.get(id));
     if (consentNeeded(access.consent)) return "needs-consent";
     if (!plugin.enabled) {

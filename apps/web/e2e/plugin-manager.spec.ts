@@ -268,3 +268,76 @@ test("a signed package shows its signature state; a broken signature or a non-pa
     "Signed, publisher not verified",
   );
 });
+
+test("a failure while reading or installing a package is shown, never silent", async ({
+  page,
+  allowProblems,
+}) => {
+  // Other plugin-list loaders also hit the broken storage and report it; only that injected error is tolerated.
+  const problems = allowProblems();
+  const section = await openSettings(page);
+  const message = section.getByTestId("plugins-message");
+  const file = section.getByTestId("plugin-install-file");
+
+  // Storage fails while the package is being checked: the file picker must still answer.
+  await page.evaluate(() => {
+    const w = window as unknown as { __realTx?: IDBDatabase["transaction"] };
+    w.__realTx = IDBDatabase.prototype.transaction;
+    const real = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (
+      this: IDBDatabase,
+      ...a: Parameters<typeof real>
+    ) {
+      // Only the plugin database fails, so nothing else in the page trips over it.
+      if (/plugin/i.test(this.name)) throw new Error("storage is broken");
+      return real.apply(this, a);
+    };
+  });
+  await file.setInputFiles(buildPackage());
+  await expect(message).toContainText("Something went wrong with the plugin");
+  await expect(message).toContainText("storage is broken");
+  await expect(section.getByTestId("plugin-consent")).toHaveCount(0);
+
+  // Storage works again: the same file opens normally (the input was reset, and nothing is stuck busy).
+  await page.evaluate(() => {
+    const w = window as unknown as { __realTx: IDBDatabase["transaction"] };
+    IDBDatabase.prototype.transaction = w.__realTx;
+  });
+  await file.setInputFiles(buildPackage());
+  await expect(section.getByTestId("plugin-consent")).toContainText("Fixture plugin");
+
+  // Storage fails at the Allow step: the message is shown there too.
+  await page.evaluate(() => {
+    const real = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (
+      this: IDBDatabase,
+      ...a: Parameters<typeof real>
+    ) {
+      // Only the plugin database fails, so nothing else in the page trips over it.
+      if (/plugin/i.test(this.name)) throw new Error("storage is broken");
+      return real.apply(this, a);
+    };
+  });
+  await section.getByTestId("plugin-consent-allow").click();
+  await expect(message).toContainText("Something went wrong with the plugin");
+  expect(problems.csp).toEqual([]);
+  expect(problems.pageErrors.every((m) => m.includes("storage is broken"))).toBe(true);
+});
+
+test("a render error in the Plugins section shows a message and the rail keeps working", async ({
+  page,
+}) => {
+  await openSettings(page);
+  // Make the next render of the plugin list throw: the section's own fallback appears, Settings does not freeze.
+  await page.evaluate(() => {
+    return (
+      window as unknown as { __postapadPlugins: { breakRender(): Promise<void> } }
+    ).__postapadPlugins.breakRender();
+  });
+  await page.getByTestId("settings-cat-general").click();
+  await expect(page.getByTestId("settings-panel-general")).toBeVisible();
+  await page.getByTestId("settings-cat-plugins").click();
+  await expect(page.getByTestId("settings-section-error")).toContainText("could not be shown");
+  await page.getByTestId("settings-cat-general").click();
+  await expect(page.getByTestId("settings-panel-general")).toBeVisible();
+});

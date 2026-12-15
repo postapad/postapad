@@ -28,6 +28,8 @@ import { webSecretStore } from "../ai/panel/host";
 import { getLang, t } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { stampNow } from "../labels/stamp";
+import { shrinkCeiling, startOrigins, webGranted } from "./start-origins";
+import { detectDesktop } from "../platform";
 import { domNetFrameFactory, NetGate } from "../net/plugin-net-frame";
 import {
   allEntries,
@@ -302,6 +304,7 @@ function brokerDeps(
     newId: () => ulid(),
     keyed,
     userOrigins: registry.userOrigins,
+    originsApplyOnReload: detectDesktop(globalThis) === null,
     confirmOrigin: (r) => {
       const plugin = r.plugin.name[getLang()] ?? r.plugin.name.en;
       // A shell that takes grants while the page runs asks the user itself (one question, shown by main); the others
@@ -324,6 +327,7 @@ function brokerDeps(
         label: localized(r.slot.label),
         origin: r.origin,
         replaces: r.replaces,
+        reload: detectDesktop(globalThis) === null,
       });
     },
     appendInEditor: appendInEditorFor,
@@ -364,6 +368,17 @@ function brokerDeps(
  * Decides what plugins do at this start and, unless safe mode is on, starts them. Call before the shell renders (the
  * boot counter goes up here), and `markBooted` once it has. Resolves when the plugins are registered.
  */
+/** Browser tab only: the origins in force when the page started (null until the plugins have started). */
+let webCeiling: Set<string> | null = null;
+
+/** True when the plugin holds an origin that only a reload brings in (browser tab; never on the desktop app). */
+export function originsAwaitReload(pluginId: string): boolean {
+  const ceiling = webCeiling;
+  const rt = runtime;
+  if (ceiling === null || rt === null) return false;
+  return rt.loader.netOriginsOf(pluginId).some((o) => !ceiling.has(o));
+}
+
 export async function startPlugins(): Promise<PluginRuntime | null> {
   if (pluginsLocked()) {
     showSafeModeBanner();
@@ -401,7 +416,14 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
   // Plugin traffic goes through a locked net frame, never through the page (net/plugin-net-frame.ts). Only here, where
   // plugins may run, does the gate exist.
   let loaderRef: PluginLoader | null = null;
-  const granted = (): readonly string[] => loaderRef?.netOrigins() ?? [];
+  // A browser tab fixes the origin list at page start: the gate and its frame may only narrow while the page runs, so
+  // a plugin installed, enabled or approved later gets no new origin until a reload. The desktop app stays live.
+  const live = detectDesktop(globalThis) !== null;
+  const granted = (): readonly string[] => {
+    const now = loaderRef?.netOrigins() ?? [];
+    if (live) return now;
+    return webGranted(now, webCeiling);
+  };
   const gate = new NetGate({
     factory: domNetFrameFactory(
       document,
@@ -430,6 +452,17 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
   runtime = { registry, loader, storage };
   runtimeListeners.forEach((fn) => fn());
   try {
+    if (!live) {
+      // Fixed before any plugin activates (so start order never matters) and only ever smaller afterwards: an origin a
+      // plugin lost (disable, uninstall, revoke) does not come back until a reload.
+      webCeiling = await startOrigins(registry);
+      let held = new Set<string>();
+      loader.subscribe(() => {
+        const now = new Set(loader.netOrigins());
+        if (webCeiling) shrinkCeiling(webCeiling, held, now);
+        held = now;
+      });
+    }
     await loader.start();
     let known = new Set(loader.netOrigins());
     loader.subscribe(() => {

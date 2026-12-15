@@ -1,6 +1,7 @@
-// A server address the user grants to a plugin works at once, without a restart: plugin traffic goes through the net
-// frame whose own policy lists exactly the granted origins, and the page itself still cannot reach them. Chromium only
-// (the routing of web sockets and the offline check are verified there).
+// Plugin traffic goes through the net frame whose own policy lists exactly the granted origins, and the page itself
+// cannot reach them. In a browser tab nothing widens that list while the page runs: a plugin that needs a server the
+// user chooses is not available there (the desktop app takes such grants live). Chromium only (the routing of web
+// sockets and the offline check are verified there).
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
@@ -19,10 +20,6 @@ export async function activate(port) {
   const code = (e) => (e && e.code) || "failed";
   let sock = 0;
   const run = {
-    async origin() {
-      try { await keep("origin", (await call("net.requestOrigin", { slot: "host", origin: "${ORIGIN}" })).origin); }
-      catch (e) { await keep("origin", code(e)); }
-    },
     async fetch() {
       try {
         const r = await call("net.fetch", { url: "${ORIGIN}/x" });
@@ -68,7 +65,6 @@ interface Hook {
   status(id: string): Promise<string>;
   data(id: string, key: string): Promise<unknown>;
   runCommand(id: string, local: string): Promise<void>;
-  removeUserOrigin(id: string, slot: string): Promise<void>;
 }
 type W = { __postapadPlugins: Hook };
 
@@ -85,16 +81,27 @@ const run = (page: Page, id: string, command: string) =>
 const data = (page: Page, id: string, key: string) =>
   page.evaluate(([i, k]) => (window as unknown as W).__postapadPlugins.data(i!, k!), [id, key]);
 
+/** Installs and enables the plugin, then reloads: in a browser tab a plugin's origins start with the page. */
 async function install(page: Page): Promise<string> {
+  const id = await installOnly(page);
+  await page.reload();
+  await page.getByTestId("menu-help").waitFor();
+  await page.waitForFunction(() => !!(window as unknown as Partial<W>).__postapadPlugins);
+  await waitActive(page, id);
+  return id;
+}
+
+/** Installs and enables it in this page, without a reload. */
+async function installOnly(page: Page): Promise<string> {
   const id = await page.evaluate(
-    (src) =>
-      (window as unknown as W).__postapadPlugins.install(src, {
+    ([src, origin]) =>
+      (window as unknown as W).__postapadPlugins.install(src!, {
         api: "1.1",
-        command: ["origin", "fetch", "socket", "send"],
-        netUser: [{ id: "host", label: "Live host" }],
+        command: ["fetch", "socket", "send"],
+        net: [origin!],
         permissions: ["net"],
       }),
-    PLUGIN,
+    [PLUGIN, ORIGIN],
   );
   expect(await page.evaluate((i) => (window as unknown as W).__postapadPlugins.enable(i), id)).toBe(
     "ok",
@@ -123,29 +130,19 @@ async function fakeServer(context: BrowserContext, requests: string[] = []): Pro
   });
 }
 
-async function grant(page: Page, id: string): Promise<void> {
-  const done = run(page, id, "origin");
-  await expect(page.getByTestId("plugin-origin-dialog")).toBeVisible();
-  await page.getByTestId("plugin-origin-accept").click();
-  await done;
-  expect(await data(page, id, "origin")).toBe(ORIGIN);
-}
-
 const netFrames = (page: Page) => page.frames().filter((f) => f.url().endsWith("/plugin-net.html"));
 
 test.beforeEach(({ browserName }) => {
   test.skip(browserName !== "chromium", "Chromium only");
 });
 
-test("a granted origin works at once: fetch and socket, with no reload", async ({
+test("a manifest origin works: fetch and socket, through a net frame that lists only it", async ({
   page,
   context,
 }) => {
   await fakeServer(context);
   await ready(page);
   const id = await install(page);
-  expect(netFrames(page)).toHaveLength(0); // nothing granted, no net frame
-  await grant(page, id);
   await run(page, id, "fetch");
   expect(await data(page, id, "fetch")).toEqual({ status: 200, text: "live" });
   await run(page, id, "socket");
@@ -173,7 +170,7 @@ test("the page itself cannot reach a granted plugin origin", async ({
   await fakeServer(context, requests);
   await ready(page);
   const id = await install(page);
-  await grant(page, id);
+  await run(page, id, "fetch");
   const outcome = await page.evaluate(
     (u) =>
       fetch(u).then(
@@ -188,53 +185,48 @@ test("the page itself cannot reach a granted plugin origin", async ({
   await expect.poll(() => problems.csp.some((v) => v.startsWith("connect-src"))).toBe(true);
 });
 
-test("removing the origin closes the socket and refuses the next fetch", async ({
+test("a plugin enabled while the page is open cannot reach the network until a reload", async ({
   page,
   context,
 }) => {
-  await fakeServer(context);
+  const requests: string[] = [];
+  await fakeServer(context, requests);
   await ready(page);
-  const id = await install(page);
-  await grant(page, id);
-  await run(page, id, "socket");
-  await expect.poll(() => data(page, id, "socket")).toBe("open");
-  await page.evaluate(
-    (i) => (window as unknown as W).__postapadPlugins.removeUserOrigin(i, "host"),
-    id,
-  );
-  await expect.poll(() => data(page, id, "closed")).not.toBeNull();
+  const id = await installOnly(page);
+  await waitActive(page, id);
   await run(page, id, "fetch");
-  expect(await data(page, id, "fetch")).toEqual({ error: "permission" });
-  // Nothing is granted any more: the frame goes once its socket is gone.
-  await expect.poll(() => netFrames(page).length).toBe(0);
+  expect(await data(page, id, "fetch")).toEqual({ error: "unavailable" });
+  expect(requests).toEqual([]);
+  expect(netFrames(page)).toHaveLength(0);
+  await page.reload();
+  await page.getByTestId("menu-help").waitFor();
+  await page.waitForFunction(() => !!(window as unknown as Partial<W>).__postapadPlugins);
+  await waitActive(page, id);
+  await run(page, id, "fetch");
+  expect(await data(page, id, "fetch")).toEqual({ status: 200, text: "live" });
 });
 
-test("a grant in one tab is live in another, and a revoke closes the other tab's socket", async ({
+test("a plugin that needs a server the user chooses is not available in the browser", async ({
   page,
-  context,
 }) => {
-  await fakeServer(context);
   await ready(page);
-  const id = await install(page);
-  const other = await context.newPage();
-  await ready(other);
-  await waitActive(other, id);
-  await grant(page, id);
-  // The other tab never asked: it gets the grant through the notice.
-  await expect
-    .poll(async () => {
-      await run(other, id, "fetch");
-      return data(other, id, "fetch");
-    })
-    .toEqual({ status: 200, text: "live" });
-  await run(other, id, "socket");
-  await expect.poll(() => data(other, id, "socket")).toBe("open");
-  await page.evaluate(
-    (i) => (window as unknown as W).__postapadPlugins.removeUserOrigin(i, "host"),
-    id,
+  const id = await page.evaluate(
+    (src) =>
+      (window as unknown as W).__postapadPlugins.install(src, {
+        api: "1.1",
+        command: ["fetch"],
+        netUser: [{ id: "host", label: "Live host" }],
+        permissions: ["net"],
+      }),
+    PLUGIN,
   );
-  await expect.poll(() => data(other, id, "closed")).not.toBeNull();
-  await other.close();
+  expect(await page.evaluate((i) => (window as unknown as W).__postapadPlugins.enable(i), id)).toBe(
+    "unavailable",
+  );
+  expect(
+    await page.evaluate((i) => (window as unknown as W).__postapadPlugins.status(i), id),
+  ).not.toBe("active");
+  expect(netFrames(page)).toHaveLength(0);
 });
 
 test("safe mode refuses the net page path in a frame", async ({ page, allowProblems }) => {

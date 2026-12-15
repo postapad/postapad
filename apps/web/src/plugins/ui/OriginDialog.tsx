@@ -52,6 +52,14 @@ export function OriginDialog() {
             </p>
           )}
           <p>{t("plugins.origin.note", "It can then send and receive data there.")}</p>
+          {request.reload === true && (
+            <p data-testid="plugin-origin-reload">
+              {t(
+                "plugins.origin.reload",
+                "Reload to apply: the address is used after you reload the page.",
+              )}
+            </p>
+          )}
           <div class="dialog-actions">
             <button
               type="button"

@@ -1,7 +1,7 @@
 // User origins and the loader: a grant that lands while a plugin loads, the origin set built before the plugin runs,
 // live changes applied one after another, and uninstalling.
 import { describe, expect, it, vi } from "vitest";
-import { PluginLoader } from "./loader";
+import { PluginLoader, type LoaderDeps } from "./loader";
 import type { Broker } from "./broker";
 import type { PluginRegistry } from "./registry";
 import type { UserOriginChange } from "./user-origins";
@@ -33,7 +33,7 @@ const deferred = (): Deferred => {
   return { promise, resolve };
 };
 
-function setup() {
+function setup(opts: { desktop?: boolean } = {}) {
   const listeners = new Set<(c: UserOriginChange) => void>();
   const stored: Record<string, string> = {};
   const bundleReads: Deferred[] = [];
@@ -101,11 +101,13 @@ function setup() {
     forgetDeclined: (id: string) => forgotten.push(id),
     revokeOrigin: (_id: string, o: string) => revoked.push(o),
   } as unknown as Broker;
-  const loader = new PluginLoader({
+  const deps: LoaderDeps = {
     registry,
     broker,
     createNotes: () => Promise.resolve({ group: "g", ids: [] }),
-  });
+    desktop: opts.desktop ?? true,
+  };
+  const loader = new PluginLoader(deps);
   const grant = (slot: string, origin: string | null) => {
     const previous = stored[slot] ?? null;
     if (origin === null) Reflect.deleteProperty(stored, slot);
@@ -114,6 +116,7 @@ function setup() {
   };
   return {
     loader,
+    deps,
     grant,
     revoked,
     forgotten,
@@ -238,5 +241,33 @@ describe("uninstall", () => {
     expect(await s.loader.uninstall("inbox-plugin")).toBe(true);
     expect(s.forgotten).toEqual(["inbox-plugin"]);
     expect(s.uninstalled).toEqual(["inbox-plugin"]);
+  });
+});
+
+describe("a plugin that needs the desktop app", () => {
+  it("never runs in a browser tab: it is unavailable, holds no origin and reads no bundle", async () => {
+    const s = setup({ desktop: false });
+    await s.loader.start();
+    expect(s.loader.statusOf("inbox-plugin")).toEqual({
+      state: "unavailable",
+      reason: "desktop-only",
+    });
+    expect(s.loader.netOrigins()).toEqual([]);
+    expect(s.bundleReads).toHaveLength(0);
+  });
+
+  it("an origin granted after the app stops being the desktop app widens nothing", async () => {
+    const s = setup({ desktop: true });
+    const started = s.nextBundleRead();
+    const done = s.loader.start();
+    await started;
+    s.bundleReads[0]!.resolve();
+    await done;
+    expect(s.loader.statusOf("inbox-plugin")).toEqual({ state: "active" });
+    s.deps.desktop = false; // a browser tab: the change below may come from another tab
+    s.grant("host", "https://inbox.example.com");
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(s.loader.netOriginsOf("inbox-plugin")).toEqual([]);
+    expect(s.loader.netOrigins()).toEqual([]);
   });
 });
