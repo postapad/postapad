@@ -1,9 +1,9 @@
 # Postapad messenger inbox
 
 Version 1 (protocol `1`, envelope `1`, command grammar `1`). Draft until the first release that ships the inbox; every change lands here, in `fixtures/inbox/` and in every implementation together.
-Audience: the bot host (Rust: a bot core shared by `postapad-server` with its bot feature on and by a standalone bot-only server), the first-party plugin `telegram-inbox`, and the app's plugin runtime (plugin API 1.1, section 13).
+Audience: the bot host (Rust: a bot core shared by `postapad-server` with its bot feature on and by a standalone bot-only server), the first-party plugin `telegram-inbox`, and the app's plugin runtime (plugin API 1.1, section 13). Direct mode (section 17) concerns the plugin only.
 
-Contents: 1 Model · 2 Telegram side · 3 Devices, keys and tokens · 4 HTTP API · 5 Sealed envelope · 6 Command grammar · 7 Hint resolution · 8 Live stream · 9 Ask mode and note-list cache · 10 Retention, caps and rate limits · 11 Retries and idempotency · 12 Bot replies and language · 13 Plugin API 1.1 · 14 Security notes · 15 Test vectors · 16 Versioning
+Contents: 1 Model · 2 Telegram side · 3 Devices, keys and tokens · 4 HTTP API · 5 Sealed envelope · 6 Command grammar · 7 Hint resolution · 8 Live stream · 9 Ask mode and note-list cache · 10 Retention, caps and rate limits · 11 Retries and idempotency · 12 Bot replies and language · 13 Plugin API 1.1 · 14 Security notes · 15 Test vectors · 16 Versioning · 17 Direct mode
 
 Sources of truth:
 
@@ -31,6 +31,8 @@ Telegram ──(Bot API, long polling)──► bot host ──(HTTPS, this API)
 - **Telegram user**: a Telegram account that paired at least one device. One host may serve several Telegram users (a family, a team); each sees only their own messages.
 - **Device**: one installation of the plugin (one app on one machine or browser profile) with its own key pair and token.
 - **Message**: one Telegram text message the host accepted, sealed to the devices of its sender and queued until a device places or discards it.
+
+**Direct mode** (section 17) leaves the bot host out: the plugin in the desktop app reads the user's bot from the Telegram Bot API itself, with the bot token kept on that device. It serves one device and one Telegram account per bot. Messages wait at Telegram (about a day) instead of on a host, and are fetched only while the app's Inbox is open. The grammar (6), hint resolution (7) and note-write keys (11) are the same in both modes. The user picks the mode in the plugin's settings.
 
 Trust: Telegram bot chats are not end-to-end encrypted, so Telegram and the bot host see message plaintext. The host keeps it only in memory while it parses and seals; at rest it keeps sealed envelopes, so a leaked disk or backup of the host does not reveal messages. The host never sees notes: every note write happens in the app, through the plugin API. Message targets (section 6) are hints that the app resolves against the user's notes (section 7).
 
@@ -520,10 +522,10 @@ A WebSocket that the app opens and relays for the plugin, under the existing `ne
 
 - The bot host sees plaintext while it parses and seals; this is an explicit, opt-in exception, limited to Telegram and the user's own machine. It keeps only sealed envelopes at rest. A dump of the host's state (queue, pairings, reply map, settings, duplicate filter) contains no message text; only the optional note-list cache holds plaintext titles.
 - The host's knowledge of notes is limited to: titles and ids the user typed into a message (in memory only), note ids from acks and the reply map, and the opt-in cache.
-- The Telegram bot token, the allowlist and pairings live in the host's config and state, never in the vault or the plugin.
+- The Telegram bot token, the allowlist and pairings live in the host's config and state, never in the vault or the plugin. In direct mode (17.2) the token is in the plugin's device-scoped storage on one device and only in the path of requests to `api.telegram.org`; a waiting message's text is kept in that same store (sealed at rest by the app, not by an envelope).
 - A stolen device token lets its holder fetch envelopes it cannot open and ack (delete) them; it cannot read messages without the device's private key. Unpair the device to stop it.
 - Codes are single use, short-lived and rate limited; a pairing binds whoever sent the code, and both sides show the result (the bot names the device, the plugin names the Telegram account), so a wrong binding is visible at once.
-- Plugin permissions: `net` (the one host origin), `notes.read` (title lookup), `notes.create`, `notes.append`, `storage`. The install dialog lists them as usual. With the plugin not installed, the app makes no request and has no inbox CSP entry.
+- Plugin permissions: `net` (the one host origin, and `https://api.telegram.org` for direct mode), `notes.read` (title lookup), `notes.create`, `notes.append`, `storage`. The install dialog lists them as usual. With the plugin not installed, the app makes no request and has no inbox CSP entry.
 
 ## 15. Test vectors
 
@@ -542,3 +544,191 @@ The age libraries draw their own randomness, so implementations built on them ch
 - `protocol` (in `info` and the `/v1/` path), the envelope version byte, the message `v` and the command grammar are versioned separately. Adding response fields, stream frame types, reply strings or error codes is not a version change; clients ignore what they do not know.
 - A new envelope or message version is read by new plugins first: a host writes it only when every paired device of the user reported support (a future `POST /pair` field), so no device receives an envelope it cannot open.
 - Changes land in this file, the fixtures, the host and the plugin together.
+
+## 17. Direct mode
+
+In direct mode the plugin reads the user's bot itself, from the desktop app, with the user's bot token. There is no bot host, no sealed envelope, no device token and no host API (sections 3, 4, 5, 8, 9 and 10 do not apply). The command grammar (6), hint resolution (7), idempotency keys (11) and reply strings (12) are the same. The plugin settings offer **Bot host** (sections 1-16) or **Direct**; one mode per device at a time.
+
+```
+Telegram ──(Bot API, getUpdates long polling, HTTPS)──► plugin "telegram-inbox" (desktop app) ──(plugin API)──► notes
+```
+
+| | Bot host | Direct |
+| --- | --- | --- |
+| Who reads Telegram | the host, always on | the plugin, only while a plugin frame runs (17.5) |
+| Messages wait | 30 days, sealed, on the host | about 24 hours at Telegram **(unverified)**, then a local inbox on this device |
+| Devices per bot | up to 10 per Telegram user | one device per bot |
+| Telegram users per bot | several (pairings) | one owner |
+| Ask mode, note-list cache | phase 2 | not offered |
+| Where the bot token lives | host config | this device's plugin storage (device scope) |
+
+Direct mode is desktop-only, like the plugin (it is not available in a browser tab).
+
+### 17.1 Transport
+
+- The manifest lists `"net": ["https://api.telegram.org"]` next to the existing `netUser` slot `host`. The manifest rules already allow both together (`validateManifest` asks only for at least one origin in `net` or one slot in `netUser`; [PLUGINS.md](PLUGINS.md) section 3), so **no plugin API change** is needed. The plugin update that adds the origin grows the requested network list, so the app asks the user once at update time; a user who declines keeps host mode and sees `net-off` in direct mode. Host mode never calls this origin.
+- Every call is `POST https://api.telegram.org/bot<token>/<method>` through `net.fetch`, with a JSON body and only the header `Content-Type: application/json`. No other request header is set (Telegram's preflight allows only `content-type`).
+- Methods: `getMe`, `getUpdates`, `sendMessage`, `getWebhookInfo`, and `deleteWebhook` (only after the user confirms, 17.5). Answers are `{ok: true, result}` or `{ok: false, error_code, description, parameters?: {retry_after}}`; the plugin reads `error_code` and `parameters.retry_after` and never shows `description`.
+- `getUpdates {offset, limit: 100, timeout: 15}`. The plugin API's `net.fetch` gives up after 20 s, so the long-poll timeout stays well under it. `allowed_updates` is not sent: Telegram remembers it per bot, and a bot host that later takes the bot back must not inherit a narrower list. Update types other than `message` are dropped.
+- The plugin API rate for `net.fetch` (burst 10, then 2 per second) covers one long poll plus replies.
+- Backoff on network errors, `5xx` and timeouts: 1 s doubling to 5 min, ±20 % jitter, reset after a successful call. `429`: wait `retry_after` seconds. `401` or `404` from any method: the token is not valid (state `bad-token` before the first success, `revoked` after); polling stops until the user acts.
+
+**CORS, checked 2026-12-16 with curl, no real token, `Origin: app://postapad`:**
+
+| Request | Answer |
+| --- | --- |
+| `OPTIONS /bot<well-formed fake token>/getUpdates` with `Access-Control-Request-Method: POST`, `-Headers: content-type` | `204`, `Access-Control-Allow-Origin: *`, `Allow-Methods: GET, POST, OPTIONS`, `Allow-Headers: content-type`, `Max-Age: 86400` |
+| `OPTIONS /bot0/getMe` | `404` (a preflight that fails) |
+| `OPTIONS /bot123:abc/getUpdates` | `501` (a preflight that fails) |
+| `POST` / `GET` with a fake token | `401` or `404` JSON, with `Access-Control-Allow-Origin: *`; `Expose-Headers` lists only `Content-Length, Content-Type, Date, Server, Connection` |
+
+So a browser-context fetch works: the plugin's request runs in the app's net frame (`credentials: "omit"`, no redirects, no cookies), the preflight for a JSON POST passes, and error answers are readable. This is the same preflighted path that host mode already uses (it sends `Authorization` and JSON). Two consequences: a token that is not of the right shape makes the preflight fail, which looks like "no network", so the plugin checks the shape before any request (17.2); and `Retry-After` is not readable, so the plugin uses `parameters.retry_after` from the body.
+
+### 17.2 Token and local state
+
+The token is entered in the plugin's settings page. It is trimmed and must match `^[0-9]{3,20}:[A-Za-z0-9_-]{30,100}$` (`bad-token-shape` otherwise, and no request is made). It is then checked with `getMe` before it is saved.
+
+Everything below is in device-scoped plugin storage (13.4): sealed at rest by the app, never in the vault, sync, exports or debug information, removed with "Remove plugin data". No new secret store is needed.
+
+| Key | Content |
+| --- | --- |
+| `prefs.mode` | `host` or `direct`. A device paired with a host keeps `host`; a new install starts with no mode and the settings page asks. |
+| `direct.token` | the bot token |
+| `direct.bot` | `{id, username}` from `getMe` |
+| `direct.owner` | `{userId, chatId, name, username}` of the one Telegram account bound to this device (17.3), or absent |
+| `direct.pairing` | `{code, expires, wrong}` while a pairing code is shown |
+| `direct.offset` | the next `getUpdates` offset (an integer) |
+| `direct.poller` | `{frame, at}`: which plugin frame reads Telegram now (17.5) |
+| `direct.replies` | reply map: bot message id → `{message, note}`; at most 200 entries, 30 days |
+| `direct.msg.<local id>` | one waiting message each (17.4), so two frames never overwrite each other's list |
+| `placements` | the existing placement map, shared with host mode (ids never collide) |
+
+The token appears only in the path of requests to `https://api.telegram.org`. Never in UI text (the settings page shows "Token saved for @<bot>" and offers Replace and Remove, never the token), an error message, a `plugin.error` event, a thrown error's text, another storage key, or a request to any other origin. The app side already keeps it out of logs: the broker's `net.fetch` errors carry no URL, the desktop shell logs only the scheme of a blocked request, and console messages of plugin and net frames are not copied into the app's log.
+
+If the device is lost, the token is still valid on it. The settings page says so: revoke the token in @BotFather (`/revoke`).
+
+### 17.3 Owner
+
+The bot's username is public, so a code binds the bot to one Telegram account:
+
+1. After a token passes `getMe` (and the webhook check, 17.5), the settings page shows "Send `/pair XXXX-XXXX` to @<bot>": a fresh code in the section 3.2 format (8 Crockford base32 characters from `crypto.getRandomValues`), valid 10 minutes, single use. The plugin reads Telegram while the code is shown.
+2. A `/pair` message in a private chat is parsed per 6.6. A match binds `from.id` and `chat.id` as the owner, voids the code, and replies `pair-ok` naming the device. A wrong or missing code replies `pair-bad-code` and counts; after 5 wrong codes the code is void (`pair-rate-limited`) and the user makes a new one.
+3. The settings page then shows the bot and the Telegram account: "Linked: @<bot> ↔ <name> (@<username>)".
+
+Rules:
+
+- Only private chats count. Updates from other chats, edited messages and other update types are confirmed and dropped without a reply.
+- With no owner bound, every update is confirmed and dropped; only `/start`, `/help` (reply `help`) and `/pair` (step 2) get a reply. Messages sent before the device is linked are not kept, and the settings page says so.
+- With an owner bound, updates from anyone else are dropped without a reply, except `/pair`, which gets `pair-not-allowed`. There is no allowlist beyond the owner; several Telegram users on one bot need a bot host.
+- "Unlink account" clears `direct.owner`; "Link again" shows a new code. A `/pair` from the owner with a valid new code links the same account again.
+- `/unpair` from the owner gets the new reply `unpair-direct` (17.7) and changes nothing: the link is removed in Postapad.
+
+### 17.4 Processing an update
+
+All work runs on the plugin's single write queue (one writer; the order never depends on timers). For each update of a `getUpdates` answer, in order:
+
+1. Drop or answer it per 17.3. A message of the owner without text gets `not-text`.
+2. Parse `message.text` per section 6, with `botUsername` = `direct.bot.username`. A reply to one of the bot's own messages (`reply_to_message.from.id` equals `direct.bot.id`) reads the first `code` entity of the replied message as in 6.5, and adds `ref: {message, note}` from `direct.replies`, or no `ref` when the bot message is not there. `pair`, `unpair`, `help` and `error empty` are answered (12, 17.7) and not stored.
+3. A stored kind becomes a local message in the 5.2 shape with `id` = **local id** `tg:<bot id>:<chat id>:<message id>` (Telegram's `message_id` is unique and never reused within one chat), `received` = now, `sent` = `message.date`, `lang` = `from.language_code`, `text`, `command`, and `choice: null`. A local id already in `placements` is skipped (it was placed or discarded already).
+4. Resolve it per section 7. With auto-place on and the result `append` or `create`, write the note with `key: "inbox:<local id>"` (13.3), then record the placement. Otherwise write `direct.msg.<local id>` and the message shows in the Inbox view with the 7 choices. Either way the message is now durable on this device.
+5. Reply (17.7). A failed reply is retried up to 3 times with backoff, then given up: a lost reply never loses a message.
+
+After the last update of the answer, the plugin stores `direct.offset` = last `update_id` + 1. Telegram deletes the updates below that offset only when the next `getUpdates` call sends it. So an update is removed from Telegram only after this device wrote its note or its waiting entry. A crash before the offset is stored makes Telegram send the same updates again: a repeated note write returns `repeated` through the key, a waiting entry is rewritten with the same content, and step 3 skips placed ones. Only the reply can be sent twice.
+
+Later placement of a waiting message from the Inbox view: write with the same key, record the placement, set `note` in its `direct.replies` entry, then delete `direct.msg.<local id>`. "Discard" records the local id in `placements` with `note: null` and deletes the entry. There are no claims, releases or acks in direct mode.
+
+The local inbox holds at most 100 messages and 128 KiB of message JSON (the device store has 256 KiB per plugin). When a message does not fit, or `storage.set` answers `quota`, the plugin stops before it: later updates of the answer are not processed, the offset stays at that update, it replies `queue-full` once per update while this frame runs, and it stops reading Telegram until a message is placed or discarded. The view says the inbox is full.
+
+### 17.5 One reader per bot
+
+Telegram gives a bot's updates to one reader at a time: a second `getUpdates` ends the first with `409`, and `getUpdates` answers `409` while the bot has a webhook **(unverified)**. Confirming an offset deletes those updates for every reader. So direct mode is **one device per bot**, and a bot used in direct mode cannot be served by a bot host at the same time.
+
+- **Inside this app.** Several plugin frames can run at once (the Inbox view in more than one window, the settings page, the "Fetch now" frame). Only one reads Telegram: before each `getUpdates` a frame writes `direct.poller = {frame: <random id of the frame>, at: <now>}` when the stored value is absent, its own, or older than 60 s, then reads it back, and polls only if it holds it. It deletes the value when it closes (best effort; a value left behind runs out after 60 s). This only decides which frame polls. Correctness does not depend on it: each frame stores an offset only for updates it made durable itself, note writes are keyed, and waiting entries are one key per message.
+- **`409` from `getUpdates`.** If `direct.poller` now names another frame of this app, stop quietly. Otherwise call `getWebhookInfo`. A non-empty `url` → state `webhook`; else → state `conflict`. Either way polling stops until the user presses "Try again" or a new plugin frame starts. It never polls in a loop against another reader.
+- **Webhook.** In state `webhook` (also found by `getWebhookInfo` right after the token check), the settings page offers "Remove webhook" behind a confirmation that names the bot and says a bot host that uses it stops receiving messages. Then `deleteWebhook {drop_pending_updates: false}`.
+- **When nothing reads.** The plugin reads Telegram only while one of its frames runs: the Inbox view is open (in a pane, the side slot, or from its top-bar button), the settings page is open while a code is shown, or "Fetch now" runs. When the app is closed or the Inbox is not open, Telegram keeps the messages for about 24 hours **(unverified)** and then deletes them. The bot does not answer meanwhile, which tells the sender that nothing was picked up yet. The settings page and the view's empty state say this in plain words (17.8). Keeping messages longer is what a bot host is for.
+
+### 17.6 Switching modes
+
+- Host → Direct: the host pairing and its queued messages stay on the host and show again after switching back. If the host still lists messages for this device, the switch asks first ("N messages are waiting on your bot host. They stay there until you switch back."). The user must stop the host from using the same bot. Otherwise direct mode shows `conflict` or `webhook`.
+- Direct → Host: the plugin stops reading Telegram. Waiting local messages stay in the view and can still be placed. Token, bot, owner and offset are kept until "Remove token".
+- "Remove token" deletes `direct.token`, `direct.bot`, `direct.owner`, `direct.pairing`, `direct.offset` and `direct.poller`; waiting messages and maps stay.
+
+### 17.7 Bot replies
+
+- `sendMessage {chat_id, text, entities?, reply_parameters: {message_id, allow_sending_without_reply: true}, link_preview_options: {is_disabled: true}}`. The canonical target line (6.4) is a `code` entity, with `offset` and `length` in UTF-16 code units (a JavaScript string's length). No `parse_mode`.
+- Language per 12, with the app's UI language (`en` or `ko`, else `en`) as the default instead of the host's `default_language`. The strings are the section 12 table, kept as one table in the plugin. When a reply goes out for a stored message, its `message_id` goes into `direct.replies`.
+- `saved` / `saved-target` are sent as in host mode, after step 4 of 17.4 (the note or the waiting entry is written).
+- New key, direct mode only:
+
+| Key | When | en | ko |
+| --- | --- | --- | --- |
+| `unpair-direct` | `/unpair` in direct mode | This bot is linked to one Postapad app. Unlink it in the Telegram inbox settings there. | 이 봇은 Postapad 앱 하나와 연결되어 있습니다. 그 앱의 텔레그램 받은 편지함 설정에서 연결을 해제하세요. |
+
+### 17.8 Settings page
+
+The plugin's settings page (opened from Settings > Plugins) starts with the mode choice, then shows the state of that mode. Direct mode states:
+
+| State | Shows | Actions |
+| --- | --- | --- |
+| `no-token` | token field (no autocomplete, not a password field) and how to get a token from @BotFather | Connect |
+| `checking` | Checking the token… | — |
+| `bad-token-shape`, `bad-token` | the error | Connect |
+| `net-off` | Postapad may not reach api.telegram.org | (Settings > Plugins) |
+| `webhook` | the bot sends its messages to a webhook | Remove webhook, Try again |
+| `pairing` | `/pair` code, bot name, time left | New code, Cancel |
+| `linked` | bot, Telegram account, last fetch, local inbox count | Unlink account, Replace token, Remove token |
+| `conflict` | another program reads this bot | Try again |
+| `offline` | cannot reach Telegram, next try | Try again now |
+| `revoked` | Telegram no longer accepts the token | Replace token, Remove token |
+
+Strings (en / ko). The implementer may shorten them, but must keep the meaning:
+
+| Key | en | ko |
+| --- | --- | --- |
+| `modeTitle` | Connection | 연결 방식 |
+| `modeHost` | Bot host: a server you run reads your bot, keeps messages for 30 days and serves several devices. | 봇 호스트: 직접 운영하는 서버가 봇을 읽고, 메시지를 30일 동안 보관하며, 여러 기기에 전달합니다. |
+| `modeDirect` | Direct: this computer reads your bot itself. One device per bot; no server needed. | 직접 연결: 이 컴퓨터가 봇을 직접 읽습니다. 봇 하나에 기기 하나, 서버가 필요 없습니다. |
+| `directWhen` | Messages come in only while the Inbox is open in Postapad on this computer. Telegram keeps messages that were not picked up for about 24 hours, then deletes them. To keep them longer, use a bot host. | 이 컴퓨터의 Postapad에서 받은 편지함이 열려 있을 때만 메시지를 받습니다. 텔레그램은 가져가지 않은 메시지를 약 24시간 보관한 뒤 지웁니다. 더 오래 보관하려면 봇 호스트를 쓰세요. |
+| `tokenLabel` | Bot token from @BotFather | @BotFather에서 받은 봇 토큰 |
+| `tokenSaved` | Token saved for @{bot} | @{bot} 토큰이 저장되어 있습니다 |
+| `errBadTokenShape` | This does not look like a bot token. Copy the whole token from @BotFather. | 봇 토큰 형식이 아닙니다. @BotFather에서 토큰 전체를 복사하세요. |
+| `errBadToken` | Telegram did not accept this token. | 텔레그램이 이 토큰을 받아들이지 않았습니다. |
+| `netOff` | Postapad is not allowed to reach api.telegram.org. Allow it for this plugin in Settings > Plugins. | Postapad가 api.telegram.org에 접속하도록 허용되어 있지 않습니다. 설정 > 플러그인에서 이 플러그인에 허용하세요. |
+| `pairPrompt` | Send this to @{bot} in Telegram: | 텔레그램에서 @{bot}에게 이것을 보내세요: |
+| `pairBefore` | Messages sent before linking are not kept. | 연결하기 전에 보낸 메시지는 보관되지 않습니다. |
+| `linked` | Linked: @{bot} ↔ {name} | 연결됨: @{bot} ↔ {name} |
+| `webhook` | This bot sends its messages to a web address (a webhook), for example a bot host. Direct mode cannot read them while it is set. | 이 봇은 메시지를 웹 주소(웹훅)로 보냅니다. 봇 호스트일 수 있습니다. 웹훅이 설정되어 있으면 직접 연결로 읽을 수 없습니다. |
+| `webhookConfirm` | Remove the webhook of @{bot}? A bot host that uses it stops receiving messages. | @{bot}의 웹훅을 지울까요? 웹훅을 쓰는 봇 호스트는 메시지를 더 받지 못합니다. |
+| `conflict` | Another program is reading this bot: another device in direct mode, or a bot host. Only one can read a bot at a time. | 다른 프로그램이 이 봇을 읽고 있습니다. 직접 연결한 다른 기기이거나 봇 호스트입니다. 봇 하나는 한 곳에서만 읽을 수 있습니다. |
+| `revoked` | Telegram no longer accepts this token. It may have been revoked in @BotFather. | 텔레그램이 이 토큰을 더 받지 않습니다. @BotFather에서 토큰을 폐기했을 수 있습니다. |
+| `lostDevice` | If you lose this computer, revoke the token in @BotFather (/revoke). | 이 컴퓨터를 잃어버리면 @BotFather에서 토큰을 폐기하세요(/revoke). |
+| `full` | Your inbox on this computer is full. Place or discard messages to receive more. | 이 컴퓨터의 받은 편지함이 가득 찼습니다. 메시지를 넣거나 버려야 더 받을 수 있습니다. |
+| `switchAsk` | {n} messages are waiting on your bot host. They stay there until you switch back. | 봇 호스트에 메시지 {n}개가 기다리고 있습니다. 다시 전환할 때까지 그곳에 남습니다. |
+
+### 17.9 Tests
+
+- **Command grammar (one corpus, two implementations).** The plugin gets a JavaScript parser of section 6, including the canonical line (6.4) and the reply code line (6.5). It runs every case of `fixtures/inbox/commands.json`, copied unchanged into the plugin's test fixtures next to `hints.json` and `envelopes.json`, as the Rust bot core does. A grammar change lands in this file, the fixture, the bot core and the plugin together.
+- **Hint resolution.** It is unchanged and already shared through `hints.json`. Direct mode adds ids of the form `tg:…` in `placed` and `ref.message`. They are plain strings to the resolver.
+- **Direct-mode cases** (plugin only, since nothing in Rust implements direct mode): hand-written cases in the plugin's test fixtures (`direct-updates.json`). Each case gives a state (`bot`, `owner`, `pairing`, `placements`) and an update list, and expects: what is dropped, the replies (key and code line), the notes written (with key), the waiting entries, and the stored offset. They cover every rule of 17.3 and 17.4, `409` with and without a webhook, `429` with `retry_after`, `401`, quota full, and a crash replayed at each step.
+- A fake Telegram in the plugin tests plays the Bot API answers through the fake host's `fetch` option ([PLUGINS.md](PLUGINS.md) section 12). The live smoke test against a real bot also checks the **(unverified)** facts of this section.
+
+### 17.10 Acceptance criteria
+
+Numbered `DM-n` for the implementation and its review.
+
+- **DM-1** The settings page offers Bot host and Direct. A paired host device stays on Bot host after the update. Host mode makes no request to `api.telegram.org`.
+- **DM-2** The manifest has `net: ["https://api.telegram.org"]` and the `host` slot; it passes the plugin repo's checks. Declining the new origin leaves host mode working and shows `net-off` in direct mode.
+- **DM-3** A token of the wrong shape makes no request. A valid one is checked with `getMe`, saved only in device storage, and never shown again.
+- **DM-4** Tests prove that the token appears in no UI text, error text, `plugin.error` event, storage key other than `direct.token`, or request to another origin.
+- **DM-5** Pairing per 17.3: code format, 10-minute life, single use, void after 5 wrong codes, `pair-ok` names the device, and the settings page names the linked account.
+- **DM-6** Updates from non-owners, non-private chats, edited messages and other update types are dropped without a reply, except `/start`, `/help` and `/pair` as in 17.3.
+- **DM-7** The JavaScript parser passes every case of `commands.json`, including canonical lines and reply codes.
+- **DM-8** Order per 17.4. The offset is stored only after every earlier update of the answer has its note or waiting entry written. A test that crashes at each step and replays gives no lost message and no duplicate note.
+- **DM-9** Note writes use `inbox:tg:<bot id>:<chat id>:<message id>`. Placing or discarding a waiting message deletes its entry and records it in `placements`. A replayed update with a placed id is skipped.
+- **DM-10** `409` leads to `conflict` or `webhook` after `getWebhookInfo`; polling stops until the user acts. Two frames of the same app never show `conflict` for each other. "Remove webhook" runs only after the confirmation.
+- **DM-11** `getUpdates` uses `timeout` 15 and no `allowed_updates`. Backoff and `retry_after` follow 17.1. `401` gives `revoked`.
+- **DM-12** Replies follow 17.7: code entity offsets in UTF-16, language per `language_code`, `unpair-direct`. A failed reply never blocks the offset.
+- **DM-13** A full local inbox (100 messages or 128 KiB, or a `quota` answer) stops before the message that does not fit, keeps it at Telegram, and shows `full`.
+- **DM-14** The settings page and the view's empty state show `directWhen` in direct mode. All new strings exist in en and ko.
+- **DM-15** Switching modes and "Remove token" behave per 17.6, and no waiting message is lost.
