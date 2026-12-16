@@ -4,6 +4,9 @@ import { openSettingsCategory } from "./support/settings";
 
 const SHOTS = process.env.SHOTS ?? "";
 
+// Each scenario hovers every menu title several times; on a shared CI machine WebKit needs about a minute for that.
+test.describe.configure({ timeout: 120_000 });
+
 type Box = { x: number; y: number; w: number; h: number };
 
 /** Rect of the visible highlight for a menu title: the glide pill in Cubical, the title's own box in Classic. */
@@ -18,6 +21,10 @@ async function rects(page: Page, index: number): Promise<{ item: Box; mark: Box 
           )!;
     const r = t.getBoundingClientRect();
     const pill = document.querySelector<HTMLElement>(".menubar > .glide-pill");
+    // The glide is a CSS transition. On a busy CI machine headless WebKit can leave it pending (never started)
+    // until some other frame is produced, so the pill sits at its previous place although its target is right.
+    // The test checks where the pill is placed, not how it gets there: jump every transition to its end.
+    pill?.getAnimations().forEach((a) => a.finish());
     const p = pill && pill.dataset.on === "true" ? pill.getBoundingClientRect() : null;
     const b = (q: DOMRect): { x: number; y: number; w: number; h: number } => ({
       x: q.left,
