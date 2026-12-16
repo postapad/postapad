@@ -49,3 +49,19 @@
   gap: 6px;
   align-items: center;
 }
+
+/* A plugin view's button in the top bar, next to the board button. */
+.plugin-toolbar-btn {
+  flex: none;
+}
+.plugin-toolbar-btn[aria-pressed="true"] {
+  background: var(--accent-soft-strong);
+  color: var(--accent-text);
+}
+.plugin-settings-frame > iframe {
+  display: block;
+  width: 100%;
+  height: min(60vh, 520px);
+  min-height: 280px;
+  border: 0;
+}

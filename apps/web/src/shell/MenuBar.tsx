@@ -14,6 +14,7 @@ import { formatShortcut } from "../commands/keymap";
 import { isMac, useCommandState } from "../commands/platform";
 import { UpdateBadge } from "../update";
 import { BoardButton } from "../board";
+import { PluginToolbarButtons } from "../plugins/ui/PluginToolbarButtons";
 import { CalendarButton } from "../views/calendar/CalendarButton";
 import { ProfileChip } from "../profiles/ProfileChip";
 import { getPlatform } from "../platform";
@@ -317,6 +318,7 @@ export function MenuBar() {
       <UpdateBadge />
       <CalendarButton />
       <BoardButton />
+      <PluginToolbarButtons />
       {!getPlatform().desktop && import.meta.env.VITE_DEMO !== "1" && <ProfileChip />}
     </div>
   );

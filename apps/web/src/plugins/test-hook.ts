@@ -19,6 +19,10 @@ export interface RuntimeTestOptions {
   net?: string[];
   /** Slots for origins the user chooses (needs api 1.1 and the `net` permission). */
   netUser?: { id: string; label: string | Record<string, string> }[];
+  /** Views the manifest declares (API 1.2 adds `toolbar`). */
+  views?: { id: string; title: string; placement: string[]; toolbar?: boolean }[];
+  /** A settings page (API 1.2); the title is optional. */
+  settings?: { title?: string };
 }
 
 async function runtime() {
@@ -50,11 +54,26 @@ export function installPluginRuntimeTestHook(): void {
         permissions: ["storage", ...(o.permissions ?? [])],
         net: o.net ?? [],
         ...(o.netUser ? { netUser: o.netUser } : {}),
-        contributes: o.command
-          ? {
-              commands: [o.command].flat().map((id) => ({ id, title: { en: `Probe ${id}` } })),
-            }
-          : {},
+        contributes: {
+          ...(o.command
+            ? {
+                commands: [o.command].flat().map((id) => ({ id, title: { en: `Probe ${id}` } })),
+              }
+            : {}),
+          ...(o.views
+            ? {
+                views: o.views.map((v) => ({
+                  id: v.id,
+                  title: { en: v.title },
+                  placement: v.placement,
+                  ...(v.toolbar === undefined ? {} : { toolbar: v.toolbar }),
+                })),
+              }
+            : {}),
+          ...(o.settings
+            ? { settings: o.settings.title ? { title: { en: o.settings.title } } : {} }
+            : {}),
+        },
         files: { "main.js": await fileHash(main) },
       };
       const r = await rt.registry.install({

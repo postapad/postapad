@@ -184,6 +184,8 @@ export class FakeHost {
   /** Plugin events the host dropped as invalid or unknown. */
   readonly rejectedEvents: { event: string; code: RpcErrorCode }[] = [];
   readonly opened: { id: string; fp?: string }[] = [];
+  /** Times the plugin asked the app to open its settings page (`settings.open`, API 1.2). */
+  settingsOpened = 0;
   readonly created: { group: string; notes: NewNote[] }[] = [];
   /** Notes written with `notes.create` into a target group. */
   readonly createdIn: { group: string | null; notes: NewNoteBody[]; ids: string[] }[] = [];
@@ -512,6 +514,9 @@ export class FakeHost {
         return this.socketSend(p as PluginToHost["net.socket.send"]["params"]);
       case "net.socket.close":
         return this.socketClose(p as PluginToHost["net.socket.close"]["params"]);
+      case "settings.open":
+        this.settingsOpened += 1;
+        return {};
       case "ui.openNote":
         this.state(p.id as string);
         this.opened.push(

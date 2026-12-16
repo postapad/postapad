@@ -32,7 +32,7 @@ describe("FakeHost", () => {
       locale: "ko",
     });
     expect(hello).toMatchObject({
-      api: "1.1",
+      api: "1.2",
       pluginId: "kanban-test",
       locale: "ko",
       surface: { kind: "view", id: "board", placement: "side" },

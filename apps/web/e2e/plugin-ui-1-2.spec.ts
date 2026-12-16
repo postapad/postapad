@@ -1,0 +1,131 @@
+// Plugin API 1.2 through the real runtime: a plugin's settings page inside Settings > Plugins (opened from its row and by
+// the plugin's own `settings.open`), and a plugin view as a top-bar button next to the board button.
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { openSettingsCategory } from "./support/settings";
+
+const PLUGIN = String.raw`
+export async function activate(port) {
+  let next = 1;
+  const pending = new Map();
+  const call = (method, params) => new Promise((resolve, reject) => {
+    const id = next++;
+    pending.set(id, { resolve, reject });
+    port.postMessage({ id, method, params });
+  });
+  port.onmessage = (m) => {
+    const d = m.data;
+    if (d && typeof d.method === "string") {
+      port.postMessage({ id: d.id, result: {} });
+      return;
+    }
+    if (d && typeof d.id === "number" && pending.has(d.id)) {
+      const p = pending.get(d.id);
+      pending.delete(d.id);
+      if ("error" in d) p.reject(d.error); else p.resolve(d.result);
+    }
+  };
+  const hello = await call("plugin.hello", { api: "1.2" });
+  const kind = hello.surface.kind;
+  if (kind === "view" || kind === "settings") {
+    const out = document.createElement("p");
+    out.id = "kind";
+    out.textContent = "surface:" + kind;
+    document.body.append(out);
+  }
+  if (kind === "view") {
+    const b = document.createElement("button");
+    b.id = "open-settings";
+    b.textContent = "Open settings";
+    b.addEventListener("click", () => { call("settings.open", {}); });
+    document.body.append(b);
+  }
+}
+`;
+
+interface Hook {
+  install(source: string, o?: Record<string, unknown>): Promise<string>;
+  enable(id: string): Promise<string>;
+  status(id: string): Promise<string>;
+}
+type W = { __postapadPlugins: Hook };
+
+async function start(page: Page): Promise<string> {
+  await page.goto("/");
+  await page.getByTestId("menu-help").waitFor();
+  await page.waitForFunction(() => !!(window as unknown as Partial<W>).__postapadPlugins);
+  const id = await page.evaluate(
+    (src) =>
+      (window as unknown as W).__postapadPlugins.install(src, {
+        api: "1.2",
+        views: [{ id: "inbox", title: "Probe inbox", placement: ["side"], toolbar: true }],
+        settings: { title: "Probe setup" },
+      }),
+    PLUGIN,
+  );
+  expect(await page.evaluate((i) => (window as unknown as W).__postapadPlugins.enable(i), id)).toBe(
+    "ok",
+  );
+  await expect
+    .poll(() => page.evaluate((i) => (window as unknown as W).__postapadPlugins.status(i), id))
+    .toBe("active");
+  return id;
+}
+
+test("a toolbar view has a top-bar button beside the board button that opens and closes it", async ({
+  page,
+}) => {
+  const id = await start(page);
+  const button = page.getByTestId(`plugin-toolbar-plugin.${id}.inbox`);
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute("aria-label", "Probe inbox");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  const board = page.getByTestId("board-toggle");
+  if (await board.isVisible()) {
+    const [a, b] = await Promise.all([board.boundingBox(), button.boundingBox()]);
+    expect(b!.x).toBeGreaterThan(a!.x);
+    expect(Math.abs(b!.y - a!.y)).toBeLessThan(20);
+  }
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  const frame = page.frameLocator("iframe.plugin-frame");
+  await expect(frame.locator("#kind")).toHaveText("surface:view");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("iframe.plugin-frame")).toHaveCount(0);
+});
+
+test("Settings > Plugins shows a Settings button with the plugin's page, and a toggle for the top-bar button", async ({
+  page,
+}) => {
+  const id = await start(page);
+  await page.keyboard.press("Control+Shift+P");
+  await page.getByRole("dialog").getByRole("combobox").fill("settings");
+  await page.keyboard.press("Enter");
+  await openSettingsCategory(page, "plugins");
+  const dialog = page.getByTestId("settings-dialog");
+  const toggle = dialog.getByTestId(`plugin-toolbar-toggle-plugin.${id}.inbox`);
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await expect(page.getByTestId(`plugin-toolbar-plugin.${id}.inbox`)).toHaveCount(0);
+  await toggle.check();
+  await expect(page.getByTestId(`plugin-toolbar-plugin.${id}.inbox`)).toBeVisible();
+
+  await dialog.getByTestId(`plugin-settings-${id}`).click();
+  const frame = dialog.frameLocator("iframe.plugin-frame");
+  await expect(frame.locator("#kind")).toHaveText("surface:settings");
+  await dialog.getByTestId("plugin-settings-back").click();
+  await expect(dialog.getByTestId(`plugin-row-${id}`)).toBeVisible();
+});
+
+test("settings.open from a view opens Settings on the plugin's page", async ({ page }) => {
+  const id = await start(page);
+  await page.getByTestId(`plugin-toolbar-plugin.${id}.inbox`).click();
+  await page.frameLocator("iframe.plugin-frame").locator("#open-settings").click();
+  const dialog = page.getByTestId("settings-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("plugin-settings-page")).toBeVisible();
+  await expect(dialog.frameLocator("iframe.plugin-frame").locator("#kind")).toHaveText(
+    "surface:settings",
+  );
+});

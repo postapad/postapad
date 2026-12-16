@@ -48,6 +48,8 @@ const PATHS = {
   arrowDown: "M12 5v14 M6 13l6 6 6-6",
   collapseAll: "M7 4.5l5 5 5-5 M7 19.5l5-5 5 5",
   expandAll: "M7 9.5l5-5 5 5 M7 14.5l5 5 5-5",
+  plugin:
+    "M9 4.5h6v3.5a1.5 1.5 0 0 0 3 0V4.5h2.5V10h-2.5a1.5 1.5 0 0 0 0 3h2.5v6.5H4.5V13H8a1.5 1.5 0 0 0 0-3H4.5V4.5z",
   list: "M8 6.5h12 M8 12h12 M8 17.5h12 M4 6.5h1 M4 12h1 M4 17.5h1",
 } as const;
 

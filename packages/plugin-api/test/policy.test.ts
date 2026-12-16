@@ -25,7 +25,7 @@ describe("API versioning", () => {
   });
 
   it("needs the same major and a host minor at least the required one", () => {
-    expect(PLUGIN_API).toBe("1.1");
+    expect(PLUGIN_API).toBe("1.2");
     expect(checkApiCompatibility("1.0", "1.0")).toEqual({ ok: true });
     expect(checkApiCompatibility("1.0", "1.3")).toEqual({ ok: true });
     expect(checkApiCompatibility("1.2", "1.3")).toEqual({ ok: true });

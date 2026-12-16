@@ -1,11 +1,11 @@
 # Postapad plugin API
 
-Status: API `1.1`, manifest version 1. Draft until the first release that loads plugins: it may still change, but every change lands here and in `packages/plugin-api` together.
+Status: API `1.2`, manifest version 1. Draft until the first release that loads plugins: it may still change, but every change lands here and in `packages/plugin-api` together.
 Audience: plugin authors, the app's plugin runtime, the desktop shell, and the `plugins` repository.
 
 The machine-readable half of this document is the `@postapad/plugin-api` package (`packages/plugin-api`): manifest types and validator, permission model, RPC message schema, item operations, version and safe-mode rules, and an in-memory fake host for unit tests. Where this text and the package disagree, the package's tests decide and this text is fixed.
 
-Contents (API 1.1 additions are marked "1.1" and collected in section 5.7): 1 Model · 2 Plugin kinds · 3 Manifest · 4 Permissions · 5 RPC · 6 Data access · 7 Sandbox · 8 Versioning · 9 Safe mode · 10 Storage · 11 Packages and installation · 12 Testing with the fake host · 13 Security summary
+Contents (API 1.1 additions are marked "1.1" and collected in section 5.7; API 1.2 in section 5.8): 1 Model · 2 Plugin kinds · 3 Manifest · 4 Permissions · 5 RPC · 6 Data access · 7 Sandbox · 8 Versioning · 9 Safe mode · 10 Storage · 11 Packages and installation · 12 Testing with the fake host · 13 Security summary
 
 ## 1. Model
 
@@ -74,12 +74,13 @@ Contribution entries:
 
 | Kind | Fields |
 | --- | --- |
-| views | `id`, `title`, `placement`: non-empty subset of `side`, `pane` |
+| views | `id`, `title`, `placement`: non-empty subset of `side`, `pane`; `toolbar?` (1.2): `true` asks for a top-bar button (5.8) |
 | commands | `id`, `title`, optional `menu`: one of `file`, `edit`, `view`, `notes`, `insert`, `help` |
 | importers | `id`, `title`, `extensions`: 1–20 lower-case extensions with the dot (`".enex"`) |
 | exporters | `id`, `title`, `extension` |
 | slots | `id`, `slot`: `sidebar.bottom` (a 128 px strip under the note list), `title` |
 | skills | `id`, `title`, `file`: a `.md` file listed in `files`, one file per skill, at most 64 KiB |
+| settings (1.2) | One object, not a list: `{ title? }`, `title` a localized string of at most 60 characters. Gives the plugin a settings page in Settings > Plugins (5.8) |
 
 - **Local ids** match `[A-Za-z][A-Za-z0-9._-]{0,63}`. The host registers them as `plugin.<pluginId>.<localId>`, so plugins never collide with each other or with built-in commands.
 - **File paths** are relative, `/`-separated, segments of `[A-Za-z0-9._-]`, no empty, `.` or `..` segment, at most 200 characters, and no two paths that differ only by letter case.
@@ -183,6 +184,7 @@ The first request of every plugin is `plugin.hello { api }` with the API version
 | `net.socket.open` (1.1) | `net` | `{ url, protocols? }` → `{ socket }` (5.7) |
 | `net.socket.send` (1.1) | `net` | `{ socket, data }` (string or `Uint8Array`, at most 64 KiB) → `{}` |
 | `net.socket.close` (1.1) | `net` | `{ socket, code?, reason? }` → `{}` |
+| `settings.open` (1.2) | — | `{}` → `{}`; opens Settings at the plugin's own page (5.8) |
 | `ui.openNote` | — | `{ id, fp? }` → `{}`; opens the note in the app (at the item, when given) |
 
 Storage keys are 1–256 characters without control characters. Note ids are the notes' ULIDs.
@@ -226,6 +228,15 @@ API `1.1` only adds; nothing in 1.0 changes meaning. A plugin that needs these d
 - **Device scope**: `storage.get/set/delete/list` accept `scope: "vault" | "device"` (default `vault`). The device store lives in the app's own storage on this device, sealed at rest like remembered AI keys, and is never part of the vault, sync, exports or debug information. Quota 256 KiB per plugin; "Remove plugin data" removes it. Keep keys and tokens there.
 - **User-chosen origins** (`netUser`): a plugin whose server differs per user declares named slots, and the install dialog lists them as "connects to a server you choose". `net.requestOrigin { slot, origin }` asks for one origin per slot. The app refuses (`invalid`) an undeclared slot and any origin with a path, query, fragment, user info or wildcard, or `http://` / `ws://` on a host other than `localhost` / `127.0.0.1` (`wss://` means `https://`; `ws://` on loopback means `http://`). Scheme and host are case-insensitive and are stored in lower case (`HTTPS://Example.com` becomes `https://example.com`). It then asks the user in its own dialog (an in-app dialog on the web, an OS dialog on the desktop app) with the plugin's name, the slot's label and the exact origin, so a plugin cannot confirm for itself; a refusal answers `declined`, and the app then answers `declined` for the same plugin and slot without a dialog until the user acts (changes or removes the origin in Settings > Plugins, or turns the plugin off and on again) or the app restarts; restarting the plugin alone does not clear it. On accept the origin is stored per device for that plugin and slot and counts as a granted `net` origin for `net.fetch` and `net.socket`. **Web: not available.** A browser tab never widens plugin network access while the page runs, so a plugin with `netUser` slots shows as "not available in the browser" (with the reason, en and ko) in Settings > Plugins, and cannot be turned on there (`enable` answers `unavailable`; a stored one stays off). Should a call reach `net.requestOrigin` anyway, the origin is stored, the dialog says "Reload to apply", the call answers `unavailable`, and the origin counts only after a reload, whether the change came from this tab or another. **Desktop:** a granted origin works at once, with no restart: the net frame for the new list is ready before the call is answered, and the user's yes in the shell's own OS dialog comes first. Shells older than API 11 keep the old behaviour, where calls answer `unavailable` until the app restarts. Asking for the origin that is already stored asks nothing; a different one asks again and replaces the old one. `net.userOrigin { slot }` returns the stored origin or `null`. Settings > Plugins lists each chosen origin with a Remove button. Removing it, replacing it, or uninstalling the plugin revokes it at once and closes the plugin's open sockets to it, unless another slot of the plugin (or its manifest's `net`) still holds the same origin.
 - **`net.socket`**: a WebSocket that the app opens and relays, under the `net` permission and its origins. `url` is `wss://` on a granted `https` origin, or `ws://` only for `localhost` / `127.0.0.1` granted as `http`; a path and query are allowed, user info and fragments are not. The origin is checked against the manifest and the grant; the socket opens in the plugin's net frame, whose own policy lists the granted origins with `wss:` (and `ws:` for localhost), so the browser checks the origin as well as the app, as for `net.fetch`. No custom headers or cookies; tokens go in a message, never in the URL. Caps: 4 open sockets per plugin; incoming messages at most 1 MiB (larger closes the socket with 1009); at most 256 undelivered incoming messages per socket (more closes it with 1008); `open` burst 3 then 1 per 5 s, `send` burst 20 then 10 per second, `close` burst 10 then 5 per second. A socket belongs to the frame that opened it and is closed when that frame goes away, when the plugin is disabled or uninstalled, or when its origin is removed or replaced; the app never reconnects on its own. Errors: `permission`, `invalid` (bad URL or origin not granted), `unavailable` (no network, or the net frame could not start), `rate-limited` (also a fifth open socket), `not-found` (unknown socket), `too-large`.
+
+### 5.8 API 1.2
+
+API `1.2` only adds; a 1.0 or 1.1 manifest and plugin behave exactly as before. A manifest that uses the new fields must declare `"api": "1.2"` (the validator refuses `contributes.settings` and `views[].toolbar` below that). On an older host the new method answers `unsupported`.
+
+- **Settings page**: `contributes.settings: { title? }`. In Settings > Plugins, every turned-on plugin that has it gets a "Settings" button in its row. Pressing it replaces the list with the plugin's settings page and a Back button. The page is a frame like a view's, with the same sandbox, CSP and permissions, and its handshake reports the surface `{ kind: "settings" }` (the plugin draws its own form there; its values go in its own `storage`, `net.userOrigin` and so on). The heading is `title`, or "Plugin settings" without one. A plugin that is not running has no button.
+- **`settings.open`** (no permission; no params; burst 3, 1 per second) → `{}`. The plugin asks the app to open the Settings dialog on Plugins at its own settings page, for example from a view that is not set up yet ("Open settings"). The user stays in control: it only opens a dialog. Answers `unavailable` when the plugin declares no `contributes.settings`.
+- **Top-bar button**: `views[].toolbar: true`. The app shows an icon button for that view in the top bar, next to the sticky-notes button. A click opens the view in its first `placement` (`side` or `pane`) and closes it when it is open; the button has `aria-pressed` while the view is open, and the view's title as name and tooltip. The icon is the app's generic plugin glyph. The user can hide the button per view in Settings > Plugins ("Show … in the top bar", default on, kept on this device); the view stays reachable from the Views menu either way. Only views of running plugins get a button.
+- `PLUGIN_API` is `"1.2"`; the fake host (`@postapad/plugin-api/testing`) answers `settings.open` and counts the calls in `settingsOpened`.
 
 ## 6. Data access
 
@@ -296,7 +307,7 @@ The app performs the write through its normal guarded save path: flush pending e
 
 ## 8. Versioning
 
-- The host speaks `PLUGIN_API = "1.1"`. A manifest `api: "1.2"` means: needs major 1 and minor 2 or later. A host with another major disables the plugin with a notice ("Needs a newer Postapad" / "Needs a plugin update") and keeps its data.
+- The host speaks `PLUGIN_API = "1.2"`. A manifest `api: "1.2"` means: needs major 1 and minor 2 or later. A host with another major disables the plugin with a notice ("Needs a newer Postapad" / "Needs a plugin update") and keeps its data.
 - Minor versions only add methods, events, fields and permissions. A method a host does not know answers `unsupported`, so a plugin can detect features and degrade.
 - `manifestVersion` changes only when the manifest format itself changes incompatibly.
 - `@postapad/plugin-api` follows the API: its exported `PLUGIN_API` is the API it describes. The `plugins` repository pins a released version of it.
