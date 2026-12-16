@@ -19,6 +19,7 @@ import { CalendarButton } from "../views/calendar/CalendarButton";
 import { ProfileChip } from "../profiles/ProfileChip";
 import { getPlatform } from "../platform";
 import { getSettings } from "../settings";
+import { attachMenuScroll } from "./menuScroll";
 
 /** WAI-ARIA menubar over the command registry. Click or Enter/Down opens, Left/Right switch, Esc closes. */
 export function MenuBar() {
@@ -60,19 +61,31 @@ export function MenuBar() {
     const pop = rootRef.current?.querySelector<HTMLElement>(`.menu-pop[data-menu="${open}"]`);
     const slot = pop?.parentElement;
     if (!pop || !slot) return;
-    pop.style.left = "";
-    pop.style.maxHeight = "";
-    if (window.matchMedia("(max-width: 700px)").matches) return;
-    const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
-    const edge = 8;
-    const vw = document.documentElement.clientWidth;
-    const slotLeft = slot.getBoundingClientRect().left;
-    const width = pop.offsetWidth * zoom;
-    let shift = Math.min(0, vw - edge - (slotLeft + width));
-    shift = Math.max(shift, edge - slotLeft);
-    if (shift !== 0) pop.style.left = `${shift / zoom}px`;
-    const room = (window.innerHeight - slot.getBoundingClientRect().bottom - edge) / zoom;
-    if (room > 120) pop.style.maxHeight = `${room}px`;
+    const place = () => {
+      pop.style.left = "";
+      pop.style.maxHeight = "";
+      if (window.matchMedia("(max-width: 700px)").matches) return;
+      const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+      const edge = 8;
+      const vw = document.documentElement.clientWidth;
+      const slotLeft = slot.getBoundingClientRect().left;
+      const width = pop.offsetWidth * zoom;
+      let shift = Math.min(0, vw - edge - (slotLeft + width));
+      shift = Math.max(shift, edge - slotLeft);
+      if (shift !== 0) pop.style.left = `${shift / zoom}px`;
+      const room = (window.innerHeight - slot.getBoundingClientRect().bottom - edge) / zoom;
+      if (room > 120) pop.style.maxHeight = `${room}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+
+  // Scroll hints (strips with a triangle at the edges of a menu that overflows) follow the open menu.
+  useEffect(() => {
+    if (!open) return;
+    const pop = rootRef.current?.querySelector<HTMLElement>(`.menu-pop[data-menu="${open}"]`);
+    return pop ? attachMenuScroll(pop) : undefined;
   }, [open]);
 
   // F10 focuses the menu bar (not on Mac, never while composing).
@@ -274,6 +287,9 @@ export function MenuBar() {
               </button>
               {open === m.id && (
                 <div role="menu" class="menu-pop" data-menu={m.id} aria-label={m.title()}>
+                  <div class="menu-scroll-strip" data-scroll-strip="up" aria-hidden="true">
+                    <span>▲</span>
+                  </div>
                   {entries.map((entry, i) => {
                     const sub = entry.submenu;
                     if (sub) {
@@ -309,6 +325,9 @@ export function MenuBar() {
                     if (!c) return <div role="separator" class="menu-sep" key={`s${i}`} />;
                     return renderItem(c, index, m.id, hasChecks);
                   })}
+                  <div class="menu-scroll-strip" data-scroll-strip="down" aria-hidden="true">
+                    <span>▼</span>
+                  </div>
                 </div>
               )}
             </div>

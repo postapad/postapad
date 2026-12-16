@@ -804,7 +804,6 @@ html:has(> body .shell) {
 .menu-pop {
   scrollbar-width: thin;
 }
-.menu-pop::after,
 .menubar[data-phone-open="true"]::after {
   content: "";
   display: block;
@@ -818,7 +817,6 @@ html:has(> body .shell) {
   background: linear-gradient(to bottom, transparent, var(--menu-bg, var(--surface-raised)));
 }
 @supports (animation-timeline: scroll()) {
-  .menu-pop,
   .menubar[data-phone-open="true"] {
     animation: scroll-cue linear both;
     animation-timeline: scroll(self block);
@@ -834,6 +832,54 @@ html:has(> body .shell) {
       --scroll-cue: 0;
     }
   }
+}
+/* Menu scroll hints: strips that overlay the first/last visible items while more is hidden above/below.
+   MenuBar's attachMenuScroll sets data-more-up / data-more-down; hovering a strip scrolls the list. */
+.menu-pop {
+  scroll-padding: 24px 0; /* keyboard focus never lands under a strip */
+}
+.menu-scroll-strip {
+  display: none;
+  position: sticky;
+  z-index: 1;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 0.7em;
+  line-height: 1;
+  cursor: default;
+  user-select: none;
+  backdrop-filter: blur(2px);
+}
+.menu-scroll-strip[data-scroll-strip="up"] {
+  top: 0;
+  margin-bottom: -22px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--surface-raised) 94%, transparent) 40%,
+    transparent
+  );
+}
+.menu-scroll-strip[data-scroll-strip="down"] {
+  bottom: 0;
+  margin-top: -22px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--surface-raised) 94%, transparent) 40%,
+    transparent
+  );
+}
+.menu-pop[data-more-up] > .menu-scroll-strip[data-scroll-strip="up"],
+.menu-pop[data-more-down] > .menu-scroll-strip[data-scroll-strip="down"] {
+  display: flex;
+}
+.menu-scroll-strip:hover {
+  color: var(--text);
+}
+:root[data-contrast="high"] .menu-scroll-strip {
+  color: var(--text);
 }
 .menu-item {
   display: flex;
