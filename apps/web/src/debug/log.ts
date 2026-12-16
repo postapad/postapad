@@ -116,6 +116,10 @@ function add(e: LogEntry): void {
 }
 
 /** Records an entry when `lvl` is enabled. Data is redacted here, once, before it is kept or sent. */
+// What a debug window opened from this one reads at start (see startReceiving).
+(globalThis as { __postapadDebugEntries?: () => LogEntry[] }).__postapadDebugEntries = () =>
+  receiver ? [] : buffer.toArray().slice(-SNAPSHOT_SIZE);
+
 export function record(lvl: Level, cat: string, msg: string, data?: Record<string, unknown>): void {
   if (!levelEnabled(lvl, getLogLevel())) return;
   const clean = data ? (redactData(data) as Record<string, unknown>) : undefined;
@@ -167,6 +171,22 @@ export function subscribeLog(fn: () => void): () => void {
 /** The debug window: also takes the other windows' entries, and asks them for what they have already recorded. */
 export function startReceiving(): void {
   receiver = true;
+  // The window that opened this one hands over its entries directly: a broadcast sent right after the channel
+  // is created can be dropped by WebKit, which left the debug window empty.
+  try {
+    const read = (globalThis.opener as { __postapadDebugEntries?: () => unknown[] } | null)
+      ?.__postapadDebugEntries;
+    if (typeof read === "function") {
+      for (const x of read()) {
+        const e = parseEntry(x);
+        if (e) add(e);
+      }
+      ensureChannel();
+      return;
+    }
+  } catch {
+    /* no readable opener: ask over the channel */
+  }
   ensureChannel()?.postMessage({ type: "hello", from: WINDOW_ID } satisfies ChannelMsg);
 }
 

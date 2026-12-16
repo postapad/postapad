@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.131.1",
+    "date": "2026-12-16",
+    "en": "The debug log window no longer opens empty now and then: it takes what the main window has already recorded straight from it when it opens.",
+    "ko": "디버그 로그 창이 가끔 비어 있는 채로 열리던 문제를 고쳤습니다. 이제 창을 열 때 메인 창이 이미 기록한 내용을 바로 가져옵니다."
+  },
+  {
     "version": "0.131.0",
     "date": "2026-12-16",
     "en": "There is now a debug log. Help > Debug log (or Ctrl+Alt+Shift+L) opens a window that lists what the app does as you use it: clicks, key chords, commands, dialogs, settings changes, plugin installs, storage, updates and errors. You can filter by level and category, search, pause, copy and export it. It stays on your device and never records what you type, your notes or your keys. The detail level is under Settings > Advanced. If a part of the screen fails to draw, the app now shows a message with a Reload button instead of freezing.",
