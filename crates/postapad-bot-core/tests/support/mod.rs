@@ -292,8 +292,10 @@ pub fn config(fake: &FakeTelegram, dir: &std::path::Path) -> BotConfig {
 
 pub fn fast_timing() -> Timing {
     Timing {
-        heartbeat: Duration::from_millis(250),
-        auth_timeout: Duration::from_millis(300),
+        // Stream timers are long here: a loaded machine must not close a stream under a test that is not about
+        // timers. Tests of the heartbeat and the auth deadline use `short_stream_timing`.
+        heartbeat: Duration::from_secs(60),
+        auth_timeout: Duration::from_secs(60),
         backoff_base: Duration::from_millis(5),
         backoff_max: Duration::from_millis(40),
         reply_attempts: 4,
@@ -301,7 +303,23 @@ pub fn fast_timing() -> Timing {
     }
 }
 
+/// `fast_timing` with a short heartbeat and auth deadline, for the tests that wait for those timers to fire.
+pub fn short_stream_timing() -> Timing {
+    Timing {
+        heartbeat: Duration::from_millis(250),
+        auth_timeout: Duration::from_millis(300),
+        ..fast_timing()
+    }
+}
+
 impl Env {
+    pub async fn start_with_timing(timing: Timing) -> Env {
+        let fake = FakeTelegram::start().await;
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = config(&fake, dir.path());
+        Env::boot_timed(fake, dir, cfg, ManualClock::new(1_765_704_600_000), timing).await
+    }
+
     pub async fn start() -> Env {
         Env::start_with(|_| {}).await
     }
@@ -320,7 +338,17 @@ impl Env {
         cfg: BotConfig,
         clock: ManualClock,
     ) -> Env {
-        let host = Host::with_parts(cfg.clone(), Arc::new(clock.clone()), fast_timing()).unwrap();
+        Env::boot_timed(fake, dir, cfg, clock, fast_timing()).await
+    }
+
+    pub async fn boot_timed(
+        fake: FakeTelegram,
+        dir: tempfile::TempDir,
+        cfg: BotConfig,
+        clock: ManualClock,
+        timing: Timing,
+    ) -> Env {
+        let host = Host::with_parts(cfg.clone(), Arc::new(clock.clone()), timing).unwrap();
         let (stop, rx) = watch::channel(false);
         let api = Arc::new(postapad_bot_core::HttpBotApi::new(
             &cfg.api_base,
@@ -363,14 +391,15 @@ impl Env {
     }
 
     /// A GET for a polling loop. The test clock never moves by itself, so the per-token rate limit would never
-    /// refill; a 429 here only means "advance the clock and ask again", never a lost message.
+    /// refill; every poll moves it on by one refill interval, so polling never uses up the bucket that the
+    /// calls after the wait (a stream auth, say) need, and a 429 never ends a wait.
     pub async fn get_polling(&self, path: &str, token: &str) -> Reply {
         loop {
             let r = self.get(path, token).await;
+            self.clock.advance(1000);
             if r.status != 429 {
                 return r;
             }
-            self.clock.advance(1000);
         }
     }
 

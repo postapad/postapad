@@ -596,17 +596,7 @@ async fn stream_auth_backlog_resume_and_live_frames() {
     .await;
     assert_eq!(next_of(&mut ws, "gone").await["ids"][0], id.as_str());
 
-    // Heartbeat: the host pings; answering keeps the stream open, silence closes it.
-    let ping = next_of(&mut ws, "ping").await;
-    send(&mut ws, json!({"type": "pong", "t": ping["t"]})).await;
-    let mut closed = None;
-    for _ in 0..50 {
-        if let Err(code) = next(&mut ws).await {
-            closed = Some(code);
-            break;
-        }
-    }
-    assert!(closed.is_some(), "silent stream was not closed");
+    drop(ws);
 
     // A second connection of the same device replaces the first.
     let mut first = connect(&env).await;
@@ -624,6 +614,33 @@ async fn stream_auth_backlog_resume_and_live_frames() {
 }
 
 #[tokio::test]
+async fn a_silent_stream_is_closed_by_the_heartbeat() {
+    let env = Env::start_with_timing(support::short_stream_timing()).await;
+    env.pair(USER, None, KEY_A, "laptop", TOK_A).await;
+    let mut ws = connect(&env).await;
+    send(&mut ws, json!({"type": "auth", "token": TOK_A})).await;
+    next_of(&mut ws, "ready").await;
+    // The host pings; answering keeps the stream open, silence closes it.
+    let ping = next_of(&mut ws, "ping").await;
+    send(&mut ws, json!({"type": "pong", "t": ping["t"]})).await;
+    let mut closed = None;
+    for _ in 0..50 {
+        if let Err(code) = next(&mut ws).await {
+            closed = Some(code);
+            break;
+        }
+    }
+    assert!(closed.is_some(), "silent stream was not closed");
+}
+
+#[tokio::test]
+async fn a_stream_without_auth_is_closed_at_the_deadline() {
+    let env = Env::start_with_timing(support::short_stream_timing()).await;
+    let mut ws = connect(&env).await;
+    assert_eq!(next(&mut ws).await.unwrap_err(), 4408);
+}
+
+#[tokio::test]
 async fn stream_rejects_bad_clients() {
     let env = Env::start().await;
     env.pair(USER, None, KEY_A, "laptop", TOK_A).await;
@@ -631,9 +648,6 @@ async fn stream_rejects_bad_clients() {
     let mut ws = connect(&env).await;
     send(&mut ws, json!({"type": "auth", "token": "wrong"})).await;
     assert_eq!(next(&mut ws).await.unwrap_err(), 4401);
-
-    let mut ws = connect(&env).await;
-    assert_eq!(next(&mut ws).await.unwrap_err(), 4408);
 
     let mut ws = connect(&env).await;
     ws.send(Message::text("not json")).await.unwrap();

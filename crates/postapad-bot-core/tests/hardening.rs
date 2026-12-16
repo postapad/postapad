@@ -280,6 +280,27 @@ async fn next(ws: &mut Ws) -> Result<Value, u16> {
 }
 
 #[tokio::test]
+async fn idle_unauthenticated_sockets_are_closed_at_the_deadline() {
+    let env = Env::start_with_timing(support::short_stream_timing()).await;
+    let mut held = Vec::new();
+    for _ in 0..postapad_bot_core::host::MAX_PREAUTH_PER_IP {
+        held.push(connect(&env).await.unwrap());
+    }
+    // Idle ones are closed by the auth deadline (4408) and free their slots.
+    for ws in &mut held {
+        assert_eq!(next(ws).await.unwrap_err(), 4408);
+    }
+    for _ in 0..200 {
+        if env.host.preauth_count() == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(env.host.preauth_count(), 0);
+    assert!(connect(&env).await.is_ok());
+}
+
+#[tokio::test]
 async fn unauthenticated_sockets_are_capped() {
     let env = Env::start_with(|_| {}).await;
     let mut held = Vec::new();
@@ -288,10 +309,8 @@ async fn unauthenticated_sockets_are_capped() {
     }
     // The next one from the same address is refused before the upgrade.
     assert!(connect(&env).await.is_err());
-    // Idle ones are closed by the auth deadline (4408) and free their slots.
-    for ws in &mut held {
-        assert_eq!(next(ws).await.unwrap_err(), 4408);
-    }
+    // Closing them frees their slots.
+    drop(held);
     for _ in 0..200 {
         if env.host.preauth_count() == 0 {
             break;
