@@ -36,7 +36,12 @@ import { openDebugWindow } from "../debug/commands";
 import { turnRemindersOn } from "../reminders";
 import { takeReopenSettings } from "./reopen";
 import { openAiParams } from "../ai/params/state";
-import { setSettingsDialogOpen, takeRequestedSettingsCategory, useSettingsDialogOpen } from "./ui";
+import {
+  setSettingsDialogOpen,
+  subscribeSettingsCategoryRequest,
+  takeRequestedSettingsCategory,
+  useSettingsDialogOpen,
+} from "./ui";
 import { uiScaleAvailable } from "./apply";
 import { framesLocked, subscribeFrameLock } from "../embeds/frame-lock";
 import { getPlatform } from "../platform";
@@ -945,8 +950,12 @@ export function SettingsDialog() {
   // Something asked for a category (a plugin view's "Open settings"): show it when the dialog opens.
   useEffect(() => {
     if (!open) return;
-    const want = takeRequestedSettingsCategory();
-    if (want !== null) setCat(want as CatId);
+    const apply = () => {
+      const want = takeRequestedSettingsCategory();
+      if (want !== null) setCat(want as CatId);
+    };
+    apply();
+    return subscribeSettingsCategoryRequest(apply);
   }, [open]);
 
   const scrollTo = useRef<string | null>(null);

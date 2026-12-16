@@ -849,9 +849,12 @@ function PluginSettingsPage({ rt, plugin }: { rt: PluginRuntime; plugin: StoredP
   const host = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const state = rt.loader.statusOf(plugin.id).state;
+  const running = state === "active";
   useEffect(() => {
     const el = host.current;
-    if (!el) return;
+    if (!el || !running) return;
+    let leaving = false;
     let frame: { close(): void } | null = null;
     try {
       frame = rt.loader.openFrame(
@@ -861,6 +864,8 @@ function PluginSettingsPage({ rt, plugin }: { rt: PluginRuntime; plugin: StoredP
         {
           onStop: (reason) => {
             if (reason !== "closed") setFailed(true);
+            // Closed from outside (the plugin was turned off): there is nothing to show any more.
+            else if (!leaving) showPluginSettings(null);
           },
         },
         settingsTitle(plugin),
@@ -869,8 +874,12 @@ function PluginSettingsPage({ rt, plugin }: { rt: PluginRuntime; plugin: StoredP
     } catch {
       setFailed(true);
     }
-    return () => frame?.close();
-  }, [rt, plugin.id, attempt]);
+    return () => {
+      leaving = true;
+      frame?.close();
+    };
+  }, [rt, plugin.id, attempt, running]);
+  const stopped = failed || state === "stopped";
   return (
     <section
       aria-labelledby="settings-plugin-page"
@@ -890,7 +899,7 @@ function PluginSettingsPage({ rt, plugin }: { rt: PluginRuntime; plugin: StoredP
           {localized(plugin.manifest.name)} · {settingsTitle(plugin)}
         </h3>
       </div>
-      {failed && (
+      {stopped ? (
         <p class="settings-note" role="alert" data-testid="plugin-settings-stopped">
           {t("plugins.view.stopped", "This plugin stopped.")}{" "}
           <button
@@ -898,14 +907,19 @@ function PluginSettingsPage({ rt, plugin }: { rt: PluginRuntime; plugin: StoredP
             class="btn btn--sm"
             onClick={() => {
               rt.loader.restart(plugin.id);
+              setFailed(false);
               setAttempt((n) => n + 1);
             }}
           >
             {t("plugins.view.restart", "Restart")}
           </button>
         </p>
-      )}
-      <div ref={host} class="plugin-settings-frame" />
+      ) : !running ? (
+        <p class="settings-note" data-testid="plugin-settings-off">
+          {t("plugins.settings.off", "This plugin is turned off.")}
+        </p>
+      ) : null}
+      <div ref={host} class="plugin-settings-frame" hidden={!running || stopped} />
     </section>
   );
 }

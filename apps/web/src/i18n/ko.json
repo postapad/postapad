@@ -2886,5 +2886,6 @@
   "plugins.settings.back": "뒤로",
   "plugins.settings.open": "설정",
   "plugins.settings.page": "플러그인 설정",
-  "plugins.toolbar.show": "{view}을(를) 위쪽 막대에 표시"
+  "plugins.toolbar.show": "{view}을(를) 위쪽 막대에 표시",
+  "plugins.settings.off": "이 플러그인이 꺼져 있습니다."
 }

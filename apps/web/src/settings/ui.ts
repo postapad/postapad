@@ -21,13 +21,28 @@ export function useSettingsDialogOpen(): boolean {
   return v;
 }
 
-// A category another part of the app wants the dialog to show when it opens (read once by the dialog).
+export function subscribeSettingsDialogOpen(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+// A category another part of the app wants the dialog to show (a plugin's "Open settings"). The dialog applies it when
+// it opens, or at once when it is already open; it is dropped when the dialog closes without taking it.
 let requestedCategory: string | null = null;
+const requestListeners = new Set<() => void>();
 export function requestSettingsCategory(id: string): void {
   requestedCategory = id;
+  requestListeners.forEach((fn) => fn());
 }
 export function takeRequestedSettingsCategory(): string | null {
   const id = requestedCategory;
   requestedCategory = null;
   return id;
+}
+export function clearRequestedSettingsCategory(): void {
+  requestedCategory = null;
+}
+export function subscribeSettingsCategoryRequest(fn: () => void): () => void {
+  requestListeners.add(fn);
+  return () => void requestListeners.delete(fn);
 }

@@ -1913,6 +1913,7 @@
   "plugins.safeMode.start": "Start in safe mode",
   "plugins.settings.back": "Back",
   "plugins.settings.intro": "Plugins add views, commands and importers. Each one runs in a locked box and can only do what you approve here. Install a plugin from a file you trust.",
+  "plugins.settings.off": "This plugin is turned off.",
   "plugins.settings.open": "Settings",
   "plugins.settings.page": "Plugin settings",
   "plugins.settings.safe": "Plugins are turned off in safe mode. Restart normally to manage them.",
