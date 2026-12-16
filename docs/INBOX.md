@@ -664,6 +664,7 @@ Telegram gives a bot's updates to one reader at a time: a second `getUpdates` en
 | Key | When | en | ko |
 | --- | --- | --- | --- |
 | `unpair-direct` | `/unpair` in direct mode | This bot is linked to one Postapad app. Unlink it in the Telegram inbox settings there. | 이 봇은 Postapad 앱 하나와 연결되어 있습니다. 그 앱의 텔레그램 받은 편지함 설정에서 연결을 해제하세요. |
+| `pair-limit-direct` | `/pair` from a user who sent 5 wrong codes for the current code | Make a new code in Postapad and send it again. | Postapad에서 새 코드를 만들어 다시 보내세요. |
 
 ### 17.8 Settings page
 
