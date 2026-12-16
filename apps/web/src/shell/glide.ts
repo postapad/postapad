@@ -25,10 +25,23 @@ function put(el: HTMLElement, parent: Element, target: Element): void {
   const tr = target.getBoundingClientRect();
   const wasOn = el.dataset.on === "true";
   if (!wasOn) el.dataset.ready = "false"; // first placement jumps; later ones glide
-  el.style.setProperty("--g-x", `${tr.left - pr.left + parent.scrollLeft}px`);
-  el.style.setProperty("--g-y", `${tr.top - pr.top + parent.scrollTop}px`);
-  el.style.setProperty("--g-w", `${tr.width}px`);
-  el.style.setProperty("--g-h", `${tr.height}px`);
+  // Rects are in screen pixels, but the pill's CSS lengths are in the page's own pixels: with the UI size above 100%
+  // (CSS zoom on the page) one is the other times the zoom, so a pill placed from raw rects drifts further the
+  // farther right the title is. The ratio of a rect to the same box's layout size is that zoom.
+  const k =
+    parent instanceof HTMLElement && parent.offsetWidth > 0 ? pr.width / parent.offsetWidth : 1;
+  const scale = k > 0 && Number.isFinite(k) ? k : 1;
+  // Absolute children are placed from the padding box, so the parent's border is not part of the offset.
+  el.style.setProperty(
+    "--g-x",
+    `${(tr.left - pr.left) / scale - parent.clientLeft + parent.scrollLeft}px`,
+  );
+  el.style.setProperty(
+    "--g-y",
+    `${(tr.top - pr.top) / scale - parent.clientTop + parent.scrollTop}px`,
+  );
+  el.style.setProperty("--g-w", `${tr.width / scale}px`);
+  el.style.setProperty("--g-h", `${tr.height / scale}px`);
   el.dataset.on = "true";
   if (!wasOn) requestAnimationFrame(() => (el.dataset.ready = "true"));
 }
@@ -40,11 +53,26 @@ function off(el: HTMLElement | null): void {
 export function installGlide(): void {
   let hover: Element | null = null;
   let frame = 0;
+  // The pill is placed from measured rects, so it must be re-placed whenever a title or the bar changes size
+  // (fonts finishing, a language switch, UI font size, zoom, window resize), not only on pointer and key events.
+  let watched: Element | null = null;
+  const renders = new MutationObserver(() => schedule());
+  const sizes = new ResizeObserver(() => schedule());
   const settleMenubar = (): void => {
     frame = 0;
     const bar = document.querySelector(".menubar");
     if (!bar || !wantsMotion()) return;
+    sizes.observe(bar);
+    if (bar !== watched) {
+      watched = bar;
+      renders.disconnect();
+      renders.observe(bar, { childList: true, subtree: true });
+    }
+    for (const top of bar.querySelectorAll(".menu-top")) sizes.observe(top);
     const pill = ensure(bar, "span", "glide-pill");
+    // A re-render (language switch) can replace the title the pointer rests on, so ask the DOM what is
+    // hovered now rather than trusting the element remembered from the last pointer event.
+    if (hover && !hover.isConnected) hover = bar.querySelector(".menu-top:hover");
     const target =
       hover ??
       bar.querySelector('.menu-top[aria-expanded="true"]') ??
@@ -55,6 +83,8 @@ export function installGlide(): void {
   const schedule = (): void => {
     if (!frame) frame = requestAnimationFrame(settleMenubar);
   };
+  void document.fonts.ready.then(schedule);
+  document.fonts.addEventListener("loadingdone", schedule);
   const inBar = (e: Event): Element | null =>
     e.target instanceof Element && e.target.closest(".menubar") ? e.target : null;
 

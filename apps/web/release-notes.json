@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.130.3",
+    "date": "2026-12-16",
+    "en": "Settings > Plugins works again on devices that installed plugins with an older version of Postapad: the list no longer breaks, so Install from file shows its confirmation and the settings categories keep responding. The highlight on the top menu bar now stays on the menu it belongs to, including when the interface size is above 100% (it used to drift further right with each menu), and after you change the language, the font size or the window size.",
+    "ko": "예전 버전의 Postapad에서 플러그인을 설치한 기기에서 설정 > 플러그인이 다시 동작합니다. 목록이 더 이상 깨지지 않아서 '파일에서 설치'의 확인 창이 뜨고 설정 카테고리도 계속 눌립니다. 인터페이스 크기를 100%보다 크게 쓸 때 상단 메뉴 바의 강조 표시가 오른쪽 메뉴로 갈수록 밀리던 문제를 고쳤습니다. 언어, 글꼴 크기, 창 크기를 바꿔도 강조 표시가 해당 메뉴 위치에 그대로 맞춰집니다."
+  },
+  {
     "version": "0.130.2",
     "date": "2026-12-16",
     "en": "Installing, turning on or removing a plugin now always tells you when something goes wrong, instead of doing nothing. In the browser, plugins that need a server you choose (like a chat inbox) are now desktop-only, and a plugin you turn on or approve while the page is open reaches the network only after you reload, so a page can never open up plugin network access while it is running.",

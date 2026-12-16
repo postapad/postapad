@@ -42,6 +42,31 @@ export interface PluginDb {
   data: Kv<unknown>;
 }
 
+/**
+ * Records written by an older web version lack manifest fields that later versions always have (API 1.1 added
+ * `netUser`). Every read of the `plugins` store goes through this, so the rest of the app sees a complete manifest.
+ * The stored record is not rewritten here; it is only completed in memory.
+ */
+export function completeStoredPlugin(p: StoredPlugin): StoredPlugin {
+  if (Array.isArray((p.manifest as Partial<PluginManifest>).netUser)) return p;
+  return { ...p, manifest: { ...p.manifest, netUser: [] } };
+}
+
+function completingKv(kv: Kv<StoredPlugin>): Kv<StoredPlugin> {
+  return {
+    ...kv,
+    get: async (k) => {
+      const p = await kv.get(k);
+      return p && completeStoredPlugin(p);
+    },
+    entries: async (prefix) =>
+      (await kv.entries(prefix)).map(([k, p]): [string, StoredPlugin] => [
+        k,
+        completeStoredPlugin(p),
+      ]),
+  };
+}
+
 const STORES = ["plugins", "code", "grants", "data"] as const;
 
 export const dataKey = (pluginId: string, key: string): string => `${pluginId}\u0000${key}`;
@@ -71,7 +96,7 @@ export function memoryPluginDb(): PluginDb {
       },
     };
   };
-  return { plugins: kv(), code: kv(), grants: kv(), data: kv() };
+  return { plugins: completingKv(kv()), code: kv(), grants: kv(), data: kv() };
 }
 
 function request<T>(r: IDBRequest<T>): Promise<T> {
@@ -153,7 +178,7 @@ export function idbPluginDb(name: string, factory: IDBFactory = indexedDB): Plug
     },
   });
   return {
-    plugins: kv("plugins"),
+    plugins: completingKv(kv("plugins")),
     code: kv("code"),
     grants: kv("grants"),
     data: kv("data"),
