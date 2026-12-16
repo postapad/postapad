@@ -16,6 +16,9 @@ import {
   type Theme,
 } from "@postapad/plugin-api";
 import { h } from "preact";
+import { isSettingsDialogOpen } from "../settings/ui";
+import { getPluginSettingsTarget, settingsOpenDecision } from "./settings-nav";
+import { pruneToolbarOff } from "./toolbar";
 import { registerCommand, registerMenuItems } from "../commands/registry";
 import { getLang, subscribeLang, t } from "../i18n";
 import { registerView, type ViewContext } from "../views/registry";
@@ -383,7 +386,9 @@ export class PluginLoader {
   /** Removes a plugin; its declined origin prompts are forgotten with it, so a later install may ask again. */
   async uninstall(id: string): Promise<boolean> {
     this.deps.broker.forgetDeclined(id);
-    return this.deps.registry.uninstall(id);
+    const done = await this.deps.registry.uninstall(id);
+    if (done) pruneToolbarOff(id);
+    return done;
   }
 
   /** The user restarts a plugin that stopped: its frames are created again the next time they are needed. */
@@ -605,6 +610,15 @@ export class PluginLoader {
       theme: () => this.theme(),
       ...(this.deps.hostApi ? { hostApi: this.deps.hostApi } : {}),
       handle: async (method, params) => {
+        if (method === "settings.open") {
+          const what = settingsOpenDecision({
+            surface: surface.kind,
+            focused: document.activeElement === frame.element,
+            alreadyShown: isSettingsDialogOpen() && getPluginSettingsTarget() === pluginId,
+          });
+          if (what === "declined") throw new RpcFailure("declined", "settings.open needs a click");
+          if (what === "noop") return {};
+        }
         const result = await session.handle(method, params);
         if (method === "items.apply") {
           hooks.report?.((result as { status: WriteResult }).status);

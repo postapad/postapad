@@ -16,6 +16,14 @@ export async function activate(port) {
   port.onmessage = (m) => {
     const d = m.data;
     if (d && typeof d.method === "string") {
+      if (d.method === "command.run") {
+        // A background frame asks for the settings page without any click: the app must decline.
+        call("settings.open", {}).then(
+          () => call("storage.set", { key: "bg", value: "opened" }),
+          (e) => call("storage.set", { key: "bg", value: e && e.code }),
+        ).then(() => port.postMessage({ id: d.id, result: {} }));
+        return;
+      }
       port.postMessage({ id: d.id, result: {} });
       return;
     }
@@ -47,6 +55,9 @@ interface Hook {
   install(source: string, o?: Record<string, unknown>): Promise<string>;
   enable(id: string): Promise<string>;
   status(id: string): Promise<string>;
+  disable(id: string): Promise<boolean>;
+  runCommand(id: string, local: string): Promise<void>;
+  data(id: string, key: string): Promise<unknown>;
 }
 type W = { __postapadPlugins: Hook };
 
@@ -60,6 +71,7 @@ async function start(page: Page): Promise<string> {
         api: "1.2",
         views: [{ id: "inbox", title: "Probe inbox", placement: ["side"], toolbar: true }],
         settings: { title: "Probe setup" },
+        command: "bg",
       }),
     PLUGIN,
   );
@@ -128,4 +140,42 @@ test("settings.open from a view opens Settings on the plugin's page", async ({ p
   await expect(dialog.frameLocator("iframe.plugin-frame").locator("#kind")).toHaveText(
     "surface:settings",
   );
+});
+
+test("settings.open from a background frame is declined and opens nothing", async ({ page }) => {
+  const id = await start(page);
+  await page.evaluate((i) => (window as unknown as W).__postapadPlugins.runCommand(i, "bg"), id);
+  await expect
+    .poll(() => page.evaluate((i) => (window as unknown as W).__postapadPlugins.data(i, "bg"), id))
+    .toBe("declined");
+  await expect(page.getByTestId("settings-dialog")).toBeHidden();
+});
+
+test("the settings frame is torn down when the dialog closes and when the plugin is turned off", async ({
+  page,
+}) => {
+  const id = await start(page);
+  const frames = page.locator(`iframe.plugin-frame[data-plugin="${id}"]`);
+  const openPage = async () => {
+    await page.keyboard.press("Control+Shift+P");
+    await page.getByRole("dialog").getByRole("combobox").fill("settings");
+    await page.keyboard.press("Enter");
+    await openSettingsCategory(page, "plugins");
+    await page.getByTestId("settings-dialog").getByTestId(`plugin-settings-${id}`).click();
+    await expect(frames).toHaveCount(1);
+  };
+  await openPage();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("settings-dialog")).toBeHidden();
+  await expect(frames).toHaveCount(0);
+  // The next ordinary visit starts on the list, not on the plugin's page.
+  await page.keyboard.press("Control+,");
+  await expect(page.getByTestId("settings-dialog")).toBeVisible();
+  await expect(page.getByTestId("plugin-settings-page")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await openPage();
+  await page.evaluate((i) => (window as unknown as W).__postapadPlugins.disable(i), id);
+  await expect(frames).toHaveCount(0);
+  await expect(page.getByTestId("plugin-settings-page")).toHaveCount(0);
 });

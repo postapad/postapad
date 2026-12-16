@@ -22,6 +22,20 @@ export const subscribePluginToolbar = (fn: () => void): (() => void) => {
   return () => listeners.delete(fn);
 };
 
+/** Forgets the hidden views of a plugin that was uninstalled. */
+export function pruneToolbarOff(pluginId: string): void {
+  const prefix = `plugin.${pluginId}.`;
+  const keep = [...off].filter((k) => !k.startsWith(prefix));
+  if (keep.length === off.size) return;
+  off = new Set(keep);
+  try {
+    optionalGlobal.localStorage?.setItem(KEY, JSON.stringify(keep));
+  } catch {
+    // storage unavailable
+  }
+  listeners.forEach((fn) => fn());
+}
+
 /** Whether the view (`plugin.<pluginId>.<viewId>`) has its top-bar button. */
 export const isToolbarShown = (viewKey: string): boolean => !off.has(viewKey);
 
