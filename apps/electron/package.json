@@ -1,6 +1,6 @@
 {
   "name": "@postapad/electron",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "private": true,
   "license": "MIT",
   "main": "dist/main/index.cjs",

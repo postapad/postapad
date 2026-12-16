@@ -2,6 +2,7 @@
 // activation except registration: a command, view, slot, importer or exporter is a name and a title until it is used,
 // and only then does a sandboxed frame start (a view's frame when the view opens, one hidden frame for commands,
 // importers and exporters). A plugin that stops is marked, never restarted on its own.
+import { log } from "../debug/log";
 import {
   LIMITS,
   namespacedId,
@@ -250,6 +251,7 @@ export class PluginLoader {
     const compat = compatibility(plugin.manifest, this.deps.hostApi);
     if (compat !== "ok") {
       this.status.set(id, { state: "incompatible", reason: compat });
+      log.warn("plugin", "not started", { id, why: "incompatible" });
       return;
     }
     if (unavailableHere(plugin.manifest, this.deps.desktop)) {
@@ -259,6 +261,7 @@ export class PluginLoader {
     const access = accessFor(plugin.manifest, await this.deps.registry.grants.get(id));
     if (consentNeeded(access.consent)) {
       this.status.set(id, { state: "needs-consent" });
+      log.info("plugin", "not started", { id, why: "needs-consent" });
       return;
     }
     // A user origin may change while the plugin loads (the reads below are asynchronous): changes that arrive
@@ -272,6 +275,7 @@ export class PluginLoader {
       const bundle = await this.deps.registry.readBundle(id);
       if (gen !== this.generation) return;
       if (!bundle.ok) {
+        log.error("plugin", "not started", { id, why: "damaged", reason: bundle.reason });
         this.status.set(id, {
           state: "damaged",
           reason: bundle.reason === "missing-code" ? "missing-code" : "integrity",
@@ -301,6 +305,7 @@ export class PluginLoader {
       this.active.set(id, a);
       this.register(a);
       this.status.set(id, { state: "active" });
+      log.info("plugin", "active", { id, version: plugin.version });
       if (access.permissions.has("net")) this.changed();
     } finally {
       if (this.loading.get(id) === queued) this.loading.delete(id);

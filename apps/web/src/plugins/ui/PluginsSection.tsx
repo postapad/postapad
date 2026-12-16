@@ -1,6 +1,8 @@
 // Settings > Plugins: the installed plugins (on/off, what each may do, uninstall, remove its data) and installing one from
 // a package file. A plugin never runs before the user has approved what it asks for. Uninstalling keeps a plugin's data
 // until "Remove plugin data" is used; data of uninstalled plugins stays listed so it can still be removed.
+import { fileSummary } from "../../debug/log-core";
+import { log } from "../../debug/log";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import {
   PERMISSION_INFO,
@@ -283,7 +285,11 @@ export function PluginsSection() {
   };
 
   const onFile = async (file: File | undefined): Promise<void> => {
-    if (!file) return;
+    if (!file) {
+      log.info("plugin", "install: no file chosen");
+      return;
+    }
+    log.info("plugin", "install: file picked", { file: fileSummary(file.name), size: file.size });
     setMessage(null);
     if (file.size > MAX_PACKAGE_BYTES) {
       setMessage(failureText({ kind: "package", reason: "too-large" }));
@@ -299,9 +305,15 @@ export function PluginsSection() {
       });
       setOkOlder(false);
       setOkDiscard(false);
-      if (r.ok) setPanel({ kind: "install", prepared: r.prepared });
-      else setMessage(failureText(r.failure));
+      if (r.ok) {
+        log.info("plugin", "install: consent shown", { id: r.prepared.manifest.id });
+        setPanel({ kind: "install", prepared: r.prepared });
+      } else {
+        log.warn("plugin", "install: failed", { failure: r.failure.kind });
+        setMessage(failureText(r.failure));
+      }
     } catch (e) {
+      log.error("plugin", "install: error while reading the file", { error: e });
       fail(e);
     } finally {
       setBusy(false);
@@ -309,6 +321,7 @@ export function PluginsSection() {
   };
 
   const allowInstall = async (p: Prepared): Promise<void> => {
+    log.info("plugin", "install: allow", { id: p.manifest.id });
     setBusy(true);
     try {
       const r = await rt.registry.install({
@@ -325,6 +338,7 @@ export function PluginsSection() {
         return;
       }
       await rt.registry.grants.grantAll(r.plugin.manifest);
+      log.info("plugin", "install: granted", { id: r.plugin.id });
       const e = await rt.registry.enable(r.plugin.id);
       setMessage(
         e === "unavailable"

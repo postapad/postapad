@@ -1,5 +1,6 @@
 // Everything the install dialog needs, decided before anything is stored: unpack, validate the manifest, check every
 // file hash, verify the signature, check who may use the id, and work out what the user still has to approve.
+import { log } from "../../debug/log";
 import {
   checkInstallIdentity,
   parseManifest,
@@ -55,19 +56,30 @@ export interface PrepareDeps {
 
 export async function preparePackage(bytes: Uint8Array, deps: PrepareDeps): Promise<PrepareResult> {
   let pkg: PluginPackage;
+  log.info("plugin", "install: read package", { bytes: bytes.length });
   try {
     pkg = await readPackage(bytes);
   } catch (e) {
+    log.error("plugin", "install: package unreadable", {
+      reason: e instanceof PackageError ? e.reason : "corrupt",
+      error: e,
+    });
     if (e instanceof PackageError)
       return { ok: false, failure: { kind: "package", reason: e.reason } };
     return { ok: false, failure: { kind: "package", reason: "corrupt" } };
   }
   const parsed = parseManifest(pkg.manifest);
+  log.info("plugin", "install: manifest", { ok: parsed.ok, files: pkg.files.size });
   if (!parsed.ok) return { ok: false, failure: { kind: "manifest", issues: parsed.errors } };
   const manifest = parsed.manifest;
   const issues = await verifyBundle(manifest, pkg.files);
+  log.info("plugin", "install: verify files", { ok: issues.length === 0, issues: issues.length });
   if (issues.length > 0) return { ok: false, failure: { kind: "bundle", issues } };
   const sig = await checkSignature(pkg.manifest, pkg.signature);
+  log.info("plugin", "install: signature", {
+    ok: sig.ok,
+    ...(sig.ok ? { signedByPostapad: sig.signedByPostapad } : { reason: sig.reason }),
+  });
   if (!sig.ok) return { ok: false, failure: { kind: "signature", reason: sig.reason } };
   const installed = await deps.installedPlugin(manifest.id);
   const identity = checkInstallIdentity({
@@ -81,6 +93,12 @@ export async function preparePackage(bytes: Uint8Array, deps: PrepareDeps): Prom
   const retainedData = await deps.retainedDataConflict(manifest.id, sig.signerKey);
   const downgrade = !!installed && compareVersions(installed.version, manifest.version) > 0;
   const consent = pendingConsent({ permissions: manifest.permissions, net: manifest.net }, grant);
+  log.info("plugin", "install: prepared", {
+    id: manifest.id,
+    version: manifest.version,
+    downgrade,
+    retainedData,
+  });
   return {
     ok: true,
     prepared: {

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-12-16",
+    "en": "Warnings and errors from the app's windows are now written to the desktop log file too, and the debug log window can be opened as a window of its own.",
+    "ko": "앱 창에서 생긴 경고와 오류가 이제 데스크톱 로그 파일에도 기록되고, 디버그 로그 창을 별도 창으로 열 수 있습니다."
+  },
+  {
     "version": "0.9.2",
     "date": "2026-12-14",
     "en": "Hardened the desktop network filter so a frame whose parent is already gone is never treated as unknown.",

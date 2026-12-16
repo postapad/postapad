@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.131.0",
+    "date": "2026-12-16",
+    "en": "There is now a debug log. Help > Debug log (or Ctrl+Alt+Shift+L) opens a window that lists what the app does as you use it: clicks, key chords, commands, dialogs, settings changes, plugin installs, storage, updates and errors. You can filter by level and category, search, pause, copy and export it. It stays on your device and never records what you type, your notes or your keys. The detail level is under Settings > Advanced. If a part of the screen fails to draw, the app now shows a message with a Reload button instead of freezing.",
+    "ko": "디버그 로그가 생겼습니다. 도움말 > 디버그 로그(또는 Ctrl+Alt+Shift+L)를 열면 클릭, 단축키, 명령, 대화상자, 설정 변경, 플러그인 설치, 저장소, 업데이트, 오류까지 앱이 하는 일을 순서대로 보여 주는 창이 열립니다. 수준과 분류로 거르고, 검색하고, 일시정지하고, 복사하거나 내보낼 수 있습니다. 로그는 내 기기에만 있고, 입력한 글이나 노트, 키는 기록하지 않습니다. 자세한 정도는 설정 > 고급에서 고릅니다. 화면 일부를 그리다 실패하면 멈추는 대신 다시 불러오기 버튼이 있는 안내가 나옵니다."
+  },
+  {
     "version": "0.130.3",
     "date": "2026-12-16",
     "en": "Settings > Plugins works again on devices that installed plugins with an older version of Postapad: the list no longer breaks, so Install from file shows its confirmation and the settings categories keep responding. The highlight on the top menu bar now stays on the menu it belongs to, including when the interface size is above 100% (it used to drift further right with each menu), and after you change the language, the font size or the window size.",

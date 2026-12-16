@@ -36,7 +36,7 @@ export function installShortcutLayer(win: Window = window): () => void {
     deferred = null;
     if (timer) clearTimeout(timer);
     setTimeout(() => {
-      if (!composition.composing) void runCommand(id);
+      if (!composition.composing) void runCommand(id, "shortcut");
     }, AFTER_COMMIT_MS);
   };
   const defer = (id: string) => {
@@ -80,7 +80,7 @@ export function installShortcutLayer(win: Window = window): () => void {
     if (forwarded && getCommand(hit.id)?.noForward) return; // a plugin frame may not reach this command
     e.preventDefault();
     if (phase === "capture") e.stopPropagation();
-    void runCommand(hit.id);
+    void runCommand(hit.id, "shortcut");
   };
   const onCapture = handler("capture");
   const onBubble = handler("bubble");

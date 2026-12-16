@@ -88,12 +88,12 @@ test("the category list works from the keyboard", async ({ page }) => {
   await expect(dialog.getByTestId("settings-cat-appearance")).toBeFocused();
   await expect(dialog.getByTestId("settings-panel-appearance")).toBeVisible();
   await page.keyboard.press("End");
-  await expect(dialog.getByTestId("settings-cat-plugins")).toBeFocused();
-  await expect(dialog.getByTestId("settings-panel-plugins")).toBeVisible();
+  await expect(dialog.getByTestId("settings-cat-advanced")).toBeFocused();
+  await expect(dialog.getByTestId("settings-panel-advanced")).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(dialog.getByTestId("settings-cat-general")).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect(dialog.getByTestId("settings-cat-plugins")).toBeFocused();
+  await expect(dialog.getByTestId("settings-cat-advanced")).toBeFocused();
   await page.keyboard.press("Home");
   await expect(dialog.getByTestId("settings-cat-general")).toBeFocused();
   await expect(dialog.getByTestId("settings-panel-general")).toBeVisible();

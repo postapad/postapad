@@ -2,6 +2,7 @@
 // (keeps data; a plugin whose permissions grew stays off until the user approves them), enable, disable, uninstall
 // (code gone, data kept) and the integrity-checked read of a bundle for the loader. Records and code live in the plugin
 // database (`idb.ts`); grants in `permissions.ts`.
+import { log } from "../debug/log";
 import { detectDesktop } from "../platform";
 import { UserOrigins, type OriginChannel } from "./user-origins";
 import {
@@ -139,6 +140,22 @@ export class PluginRegistry {
    * on/off state unless it now asks for permissions the user has not approved.
    */
   async install(input: InstallInput): Promise<InstallResult> {
+    log.info("plugin", "install: store", {
+      files: input.files.size,
+      signedByPostapad: input.signedByPostapad,
+    });
+    const r = await this.installInner(input);
+    if (r.ok)
+      log.info("plugin", "install: stored", {
+        id: r.plugin.id,
+        version: r.plugin.version,
+        replaced: r.replaced !== null,
+      });
+    else log.warn("plugin", "install: refused", { kind: r.refusal.kind });
+    return r;
+  }
+
+  private async installInner(input: InstallInput): Promise<InstallResult> {
     const parsed = parseManifest(input.manifest);
     if (!parsed.ok) return { ok: false, refusal: { kind: "manifest", issues: parsed.errors } };
     const manifest = parsed.manifest;
@@ -192,6 +209,16 @@ export class PluginRegistry {
     hostApi?: string,
     desktop: boolean = detectDesktop(globalThis) !== null,
   ): Promise<EnableResult> {
+    const result = await this.enableInner(id, hostApi, desktop);
+    log.info("plugin", "enable", { id, result });
+    return result;
+  }
+
+  private async enableInner(
+    id: string,
+    hostApi?: string,
+    desktop: boolean = detectDesktop(globalThis) !== null,
+  ): Promise<EnableResult> {
     const plugin = await this.db.plugins.get(id);
     if (!plugin) return "not-found";
     if (compatibility(plugin.manifest, hostApi) !== "ok") return "incompatible";
@@ -206,6 +233,7 @@ export class PluginRegistry {
   }
 
   async disable(id: string): Promise<boolean> {
+    log.info("plugin", "disable", { id });
     const plugin = await this.db.plugins.get(id);
     if (!plugin) return false;
     if (plugin.enabled) {
@@ -220,6 +248,7 @@ export class PluginRegistry {
    * as the signer's: a plugin of another publisher that takes the same id later does not get it (see `install`).
    */
   async uninstall(id: string): Promise<boolean> {
+    log.info("plugin", "uninstall", { id });
     const plugin = await this.db.plugins.get(id);
     if (!plugin) return false;
     await this.db.data.put(ownerKey(id), { signerKey: plugin.signerKey });

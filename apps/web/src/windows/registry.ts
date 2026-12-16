@@ -4,6 +4,7 @@
 // A note window holds the Web Lock `postapad:note-<id>` for as long as it lives, so the lock itself is the truth about
 // "open": the main window learns of a new window from a message and then waits for that lock; the wait ends exactly
 // when the window is gone (closed, crashed or the browser quit). Nothing is polled and no timer orders anything.
+import { log } from "../debug/log";
 import { getSettings } from "../settings/store";
 import { openNote } from "../notes/store";
 import { onWindowsMessage, postWindows } from "./channel";
@@ -190,6 +191,7 @@ export function openNoteWindow(noteId: string, at?: WindowBounds): boolean {
   const features = `popup=yes,left=${Math.round(size.x)},top=${Math.round(size.y)},width=${Math.round(size.w)},height=${Math.round(size.h)}`;
   const name = another ? `${noteWindowName(id)}-${String(Date.now())}` : noteWindowName(id);
   const w = window.open(noteWindowUrl(base, { noteId: id }), name, features);
+  log.info("window", "open note window", { noteId: id, opened: w !== null });
   if (!w) return false;
   if (!another) handles.set(id, w);
   return true;

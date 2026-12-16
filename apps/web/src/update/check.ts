@@ -3,6 +3,7 @@
 // Release info comes from the waiting worker's own cache (same origin, no network request from the page). Version/commit never live in bundled JS: the running version is read from the
 // index.html meta tag.
 import { maybe } from "../optional-env";
+import { log } from "../debug/log";
 import { compareVersions, notesBetween, parseReleaseInfo, parseVersion } from "./notes";
 import {
   CHECK_EVERY_MS,
@@ -311,6 +312,7 @@ export async function checkAll(): Promise<void> {
 
 /** Asks the server now and opens the dialog with the answer. */
 export async function checkForUpdates(): Promise<void> {
+  log.info("update", "check for updates");
   if (hasWebUpdate(getUpdateState().phase)) {
     setUpdateState({ dialogOpen: true });
     return;
@@ -325,11 +327,13 @@ export async function checkForUpdates(): Promise<void> {
   setUpdateState({ phase: "checking", dialogOpen: true });
   try {
     await reg.update();
-  } catch {
+  } catch (err) {
+    log.warn("update", "check failed", { error: err });
     // Offline or server unreachable: say so, and keep the time of the last check that reached the server.
     if (getUpdateState().phase === "checking") setUpdateState({ phase: "error" });
     return;
   }
+  log.info("update", "check reached the server");
   setUpdateState({ lastChecked: Date.now() });
   const worker = newWorker(reg);
   // A worker that waits while a newer one installs needs its own watch as well.
@@ -345,6 +349,7 @@ export async function checkForUpdates(): Promise<void> {
 
 /** "Download": the waiting worker fetches the new release's files; its progress arrives as messages. */
 export function downloadUpdate(): void {
+  log.info("update", "download update");
   const waiting = registration?.waiting;
   if (!waiting || getUpdateState().phase !== "available") return;
   setUpdateState({ phase: "downloading", progress: null, downloadFailed: false });
@@ -358,6 +363,7 @@ export function downloadUpdate(): void {
  * reload onto the new release.
  */
 export async function applyUpdate(): Promise<void> {
+  log.info("update", "apply update");
   const waiting = registration?.waiting ?? null;
   if (getUpdateState().phase !== "ready") return;
   setUpdateState({ phase: "applying" });

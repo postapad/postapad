@@ -6,6 +6,7 @@
 import { MemoryBackend, type StorageBackend } from "@postapad/core";
 import { IdbBackend, NewerDatabaseError, StorageFullError } from "../storage/idb-backend";
 import { openDesktopBackend } from "../desktop/backend";
+import { logStorage } from "../debug/storage-log";
 import { getPlatform } from "../platform";
 import { readRemoteChoice } from "../collab/remote-status";
 
@@ -30,7 +31,13 @@ export function setBackendHooks(next: BackendHooks): void {
   hooks = next;
 }
 
+/** The backend of this window, with every operation logged (see debug/storage-log.ts). */
 export async function createBackend(): Promise<StorageBackend> {
+  const b = await openBackend();
+  return b instanceof MemoryBackend ? b : logStorage(b);
+}
+
+async function openBackend(): Promise<StorageBackend> {
   // The demo build keeps its notes in memory, filled with sample notes (dropped from a normal build).
   if (import.meta.env.VITE_DEMO === "1")
     return (await import("../demo/backend")).createDemoBackend();

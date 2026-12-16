@@ -1,6 +1,7 @@
 // Job store (J-1..J-5): the main window is the only writer; other windows render a read-only mirror. Order is `seq`,
 // never timing-based. Starting a job is always a caller's explicit action; nothing runs by itself except the next
 // queued job of a provider once its previous job ended.
+import { log } from "../debug/log";
 import {
   AiError,
   type AiChainStageInfo,
@@ -196,6 +197,15 @@ export function createJobStore(opts: JobStoreOptions): JobStore {
   const subs = listeners();
 
   const update = (id: string, patch: Partial<AiJob>): void => {
+    if (patch.state) {
+      const j = jobs.find((x) => x.id === id);
+      log.info("ai", "job " + patch.state, {
+        id,
+        skill: j?.skillId,
+        provider: j?.providerId,
+        errorKind: (patch.error as { kind?: string } | null | undefined)?.kind,
+      });
+    }
     jobs = jobs.map((j) => (j.id === id ? { ...j, ...patch } : j));
     subs.emit();
   };

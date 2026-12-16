@@ -67,6 +67,9 @@ import { Shell } from "./shell/Shell";
 import { startWindowRegistry } from "./windows/registry";
 import { registerWindowCommands } from "./windows/commands";
 import { registerDebugCommands } from "./debug/keystroke-overlay";
+import { registerDebugLogCommands } from "./debug/commands";
+import { ErrorBoundary } from "./debug/ErrorBoundary";
+import { startInstrumentation } from "./debug/instrument";
 import { registerSettingsCommands, startSettingsEffects } from "./settings";
 import { registerAiCommands, startAiPanelDetach } from "./ai/panel";
 import { startPwa } from "./pwa";
@@ -93,7 +96,12 @@ import { registerProfileCommands } from "./profiles/commands";
 import { rediscoverProfileEntries } from "./profiles/registry-store";
 import { watchMainWindowTitle } from "./profiles/view";
 
-// First: safe mode (`?safe-mode`) takes the plugin script sources out of the CSP before any plugin frame could exist;
+// Before anything else can fail: the debug log (its window records nothing about itself but errors).
+{
+  const view = new URLSearchParams(window.location.search).get("view");
+  startInstrumentation(view ?? "main", view !== "debug");
+}
+// Then: safe mode (`?safe-mode`) takes the plugin script sources out of the CSP before any plugin frame could exist;
 // it is decided before the frame lock, which needs to know whether plugins may run (their net frame stays loadable).
 const safeMode = startPluginLock({ search: window.location.search });
 // Then, while embeds are off, a second CSP blocks every frame (but the net frame) before anything could create one.
@@ -143,7 +151,8 @@ function boot(): void {
     isViewerSearch(window.location.search) ||
     isNoteWindowSearch(window.location.search) ||
     isAiPanelWindowSearch(window.location.search) ||
-    isPaneWindowSearch(window.location.search)
+    isPaneWindowSearch(window.location.search) ||
+    new URLSearchParams(window.location.search).get("view") === "debug"
   )
     lockPlugins();
   if (isViewerSearch(window.location.search)) {
@@ -168,6 +177,12 @@ function boot(): void {
     // The sidebar in its own window: the note list with its own note session (no vault lock); picks open in main.
     import("./windows/sidebar-window").then(
       (m) => m.startSidebarWindow(document.getElementById("app")!),
+      showStartFailure,
+    );
+  } else if (new URLSearchParams(window.location.search).get("view") === "debug") {
+    // The debug log: a live list of what every window of the session recorded.
+    import("./debug/DebugWindow").then(
+      (m) => m.startDebugWindow(document.getElementById("app")!),
       showStartFailure,
     );
   } else if (isPaneWindowSearch(window.location.search)) {
@@ -260,6 +275,7 @@ function startMain(): void {
     registerLinkCommands();
     registerWindowCommands();
     registerDebugCommands();
+    registerDebugLogCommands();
     registerPaneCommands();
     registerSettingsCommands();
     registerAiCommands();
@@ -279,7 +295,12 @@ function startMain(): void {
 
     // counts this boot for safe mode; plugins register while the shell renders
     void startPlugins().then(() => watchPluginInterop());
-    render(<Shell />, document.getElementById("app")!);
+    render(
+      <ErrorBoundary where="main">
+        <Shell />
+      </ErrorBoundary>,
+      document.getElementById("app")!,
+    );
     reportBooted(platform.desktop); // the shell is on screen; vault data is not needed for this
     markBooted();
     // The demo build opens its scene and tells the page around it (dropped from a normal build).

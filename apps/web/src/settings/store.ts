@@ -17,6 +17,7 @@ import {
   type RawSettings,
   type Settings,
 } from "@postapad/core";
+import { log } from "../debug/log";
 import { isDefaultProfile, names } from "../profiles/active";
 
 type Listener = (s: Settings) => void;
@@ -142,6 +143,15 @@ export function setSettings(input: Partial<Record<string, unknown>>): Settings {
         : clean;
     patch = { ...patch, share };
   }
+  // The debug log: which settings changed and to what (objects only by name; secrets and text are masked by the log).
+  log.info("settings", "set", {
+    changes: Object.fromEntries(
+      Object.entries(patch).map(([k, v]) => [
+        k,
+        v !== null && typeof v === "object" ? "[object]" : v,
+      ]),
+    ),
+  });
   const ls = storage();
   const before = readRawAll(ls);
   const write = (key: string, p: Partial<Record<string, unknown>>): void => {

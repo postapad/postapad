@@ -325,6 +325,12 @@ Lifecycle details are in SIDECAR.md sections 2, 5, 9 and 10. Main's side:
 - Sidecar stderr lines are already redacted by the sidecar; main still applies the path replacements above before writing them.
 - The "Debug information" view of the web app may show these logs to the user; it never sends them anywhere.
 
+- Renderer console warnings and errors of an app window's main frame (never a plugin or embed frame; an uncaught error is a console error in Chromium) are written to `main.log` as `renderer-warning` / `renderer-error` with the error class, source file name and line only, never the message text, and counted per window (the first 50 pass, then one in 20). Main reads them from the `console-message` event; there is no preload API for it.
+
+### Debug log window
+
+Help > Debug log (Ctrl+Alt+Shift+L) opens `app://postapad/?view=debug` (allowed by `decideWindowOpen` as the `debug` window kind). Every window of the session records into an in-memory ring buffer (20,000 entries) and shares it live over the BroadcastChannel `postapad:debug`; the debug window lists them with level, category and text filters, pause, clear, copy and export as `.jsonl`. The level (error, warn, info, debug, trace; default info) is Settings > Advanced and is stored in the localStorage key `postapad:debug-level`. Clicks, keys, focus, drag and form events are logged in the capture phase with a target descriptor (tag, role, `data-testid`, ancestors' testids, a short label only for test-id controls outside the user's text). Typed characters, note text, secrets and file paths beyond the base name are never recorded and nothing is sent anywhere.
+
 ## 13. Network
 
 - Default: **no request leaves the machine.** The renderer is limited by the CSP (no remote images or fonts; the connect lock leaves `connect-src 'self'` until the user enables a sharing relay or grants a plugin a network origin, section 4). Main makes requests only for an update check the user started (or opted into at start-up), and for the download the user then asks for.

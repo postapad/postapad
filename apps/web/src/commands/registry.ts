@@ -2,6 +2,7 @@
 // Titles are functions so t() is evaluated at render time and follows the UI language.
 import type { KeyBinding } from "./keymap";
 import { noteCommandUse } from "./usage";
+import { log } from "../debug/log";
 import { isHiddenInDemo, isHiddenMenuInDemo } from "../demo/flags";
 
 export interface Command {
@@ -174,15 +175,25 @@ export function activeKeyBindings(): KeyBinding[] {
   });
 }
 
+/** Where a command came from, for the debug log. */
+export type CommandSource = "menu" | "shortcut" | "palette" | "other";
+
 /** Run a command by id if it exists and is enabled. A failing command is logged, never thrown. */
-export async function runCommand(id: string): Promise<boolean> {
+export async function runCommand(id: string, source: CommandSource = "other"): Promise<boolean> {
   const c = commands.get(id);
-  if (!c || !isEnabled(c)) return false;
+  if (!c || !isEnabled(c)) {
+    log.info("command", "not run", { id, source, why: c ? "disabled" : "unknown" });
+    return false;
+  }
+  const t0 = performance.now();
+  log.info("command", "run", { id, source });
   try {
     await c.run();
     noteCommandUse(id);
+    log.debug("command", "done", { id, ms: Math.round(performance.now() - t0) });
     return true;
   } catch (err) {
+    log.error("command", "failed", { id, source, error: err });
     console.warn(`command ${id} failed`, err);
     return false;
   }

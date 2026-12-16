@@ -165,7 +165,7 @@ export function MenuBar() {
     setOpen(null);
     setPhoneOpen(false);
     rootRef.current?.querySelector<HTMLElement>(`[data-top="${id}"]`)?.focus();
-    void runCommand(c.id);
+    void runCommand(c.id, "menu");
   };
 
   const renderItem = (c: Command, index: number, id: string, hasChecks = false) => {
@@ -183,6 +183,7 @@ export function MenuBar() {
         class="menu-item"
         title={c.description?.()}
         data-testid={`cmd-${c.id}`}
+        data-command={c.id}
         tabIndex={-1}
         onClick={() => enabled && activate(c, id)}
         onKeyDown={(e) => itemKeys(e, index, id)}

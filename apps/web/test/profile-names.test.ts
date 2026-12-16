@@ -39,6 +39,10 @@ const DEVICE_WIDE = new Set([
   "postapad-e2e", // relay client name of the E2E link hook
   "postapad-web", // relay client name (and the generator prefix of a share file): not a store name
   "postapad-web ", // generator string before the version
+  "postapad:debug-level", // the debug log level of this device
+  "postapad:debug", // BroadcastChannel of the debug log: the log is per window and device, not per profile
+  "postapad-debug-log", // window name of the debug window
+  "postapad-debug-", // file name of the exported debug log
 ]);
 
 function sources(dir: string, out: string[] = []): string[] {

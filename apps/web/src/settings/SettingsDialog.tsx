@@ -29,6 +29,10 @@ import {
   type UiStyle,
 } from "@postapad/core";
 import { getSettings, setSettings, subscribeSettings } from "./store";
+import { levelName } from "../debug/level-names";
+import { getLogLevel, setLogLevel } from "../debug/log";
+import { LEVELS } from "../debug/log-core";
+import { openDebugWindow } from "../debug/commands";
 import { turnRemindersOn } from "../reminders";
 import { takeReopenSettings } from "./reopen";
 import { openAiParams } from "../ai/params/state";
@@ -187,7 +191,8 @@ type CatId =
   | "git"
   | "sharing"
   | "remote"
-  | "plugins";
+  | "plugins"
+  | "advanced";
 const NARROW_QUERY = "(max-width: 640px)";
 /** The category last shown, kept for the page session only (never persisted). */
 let lastCat: CatId = "general";
@@ -775,6 +780,40 @@ export function SettingsDialog() {
             ),
           },
         ]),
+    {
+      id: "advanced" as const,
+      label: t("settings.cat.advanced", "Advanced"),
+      body: (
+        <section aria-labelledby="settings-cat-h-advanced">
+          <h3 id="settings-cat-h-advanced">{t("settings.cat.advanced", "Advanced")}</h3>
+          <SelectRow
+            id="settings-debug-level"
+            label={t("settings.debugLevel", "Debug log level")}
+            value={getLogLevel()}
+            options={LEVELS}
+            name={levelName}
+            onPick={(v) => {
+              setLogLevel(v);
+              setN((n) => n + 1);
+            }}
+          />
+          <p class="settings-note">
+            {t(
+              "settings.debugLevel.note",
+              "What the debug log records. Info is the default; Trace records every action and interaction. The log stays in memory and is never sent anywhere.",
+            )}{" "}
+            <button
+              type="button"
+              class="btn btn--sm"
+              data-testid="settings-debug-open"
+              onClick={() => void openDebugWindow()}
+            >
+              {t("settings.debugLevel.open", "Open the debug log")}
+            </button>
+          </p>
+        </section>
+      ),
+    },
   ];
   const shown = cats.filter((c) => c.body !== null);
 
@@ -1046,6 +1085,7 @@ export function SettingsDialog() {
                       id={`settings-tab-${c.id}`}
                       data-cat-id={c.id}
                       data-testid={`settings-cat-${c.id}`}
+                      data-debug-label={`settings-cat-${c.id}`}
                       data-nomatch={searching && n === 0 ? "" : undefined}
                       aria-label={
                         searching

@@ -142,7 +142,7 @@ export function CommandPalette() {
     returnFocus.current = null;
     if (back?.isConnected) back.focus();
     // Run after the dialog is closed so the command can open its own dialog or move focus.
-    if (row?.kind === "command") queueMicrotask(() => void runCommand(row.id));
+    if (row?.kind === "command") queueMicrotask(() => void runCommand(row.id, "palette"));
     else if (row?.kind === "note") queueMicrotask(() => showNoteInEditor(row.id));
     else if (row?.kind === "window") queueMicrotask(() => focusWindowRow(row.id));
   };
