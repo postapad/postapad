@@ -36,7 +36,7 @@ fn open(item: &Value, identity: &str) -> Value {
 
 async fn wait_messages(env: &Env, token: &str, n: usize) -> Vec<Value> {
     for _ in 0..1000 {
-        let r = env.get("/v1/inbox/messages", token).await;
+        let r = env.get_polling("/v1/inbox/messages", token).await;
         if r.status == 200 && items(&r).len() >= n {
             return items(&r);
         }

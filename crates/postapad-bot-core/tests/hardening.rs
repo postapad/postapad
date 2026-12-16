@@ -128,7 +128,7 @@ async fn a_missing_envelope_file_drops_only_that_message() {
     env.fake.say(USER, None, "one");
     env.fake.say(USER, None, "two");
     for _ in 0..500 {
-        if env.get("/v1/inbox/messages", TOK_A).await.body["messages"]
+        if env.get_polling("/v1/inbox/messages", TOK_A).await.body["messages"]
             .as_array()
             .unwrap()
             .len()

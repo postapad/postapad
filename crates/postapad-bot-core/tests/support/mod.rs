@@ -362,6 +362,18 @@ impl Env {
         http(self.addr, "GET", path, Some(token), None).await
     }
 
+    /// A GET for a polling loop. The test clock never moves by itself, so the per-token rate limit would never
+    /// refill; a 429 here only means "advance the clock and ask again", never a lost message.
+    pub async fn get_polling(&self, path: &str, token: &str) -> Reply {
+        loop {
+            let r = self.get(path, token).await;
+            if r.status != 429 {
+                return r;
+            }
+            self.clock.advance(1000);
+        }
+    }
+
     pub async fn post(&self, path: &str, token: &str, body: Value) -> Reply {
         http(self.addr, "POST", path, Some(token), Some(body)).await
     }
