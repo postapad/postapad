@@ -60,19 +60,24 @@ export function MenuBar() {
     const pop = rootRef.current?.querySelector<HTMLElement>(`.menu-pop[data-menu="${open}"]`);
     const slot = pop?.parentElement;
     if (!pop || !slot) return;
-    pop.style.left = "";
-    pop.style.maxHeight = "";
-    if (window.matchMedia("(max-width: 700px)").matches) return;
-    const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
-    const edge = 8;
-    const vw = document.documentElement.clientWidth;
-    const slotLeft = slot.getBoundingClientRect().left;
-    const width = pop.offsetWidth * zoom;
-    let shift = Math.min(0, vw - edge - (slotLeft + width));
-    shift = Math.max(shift, edge - slotLeft);
-    if (shift !== 0) pop.style.left = `${shift / zoom}px`;
-    const room = (window.innerHeight - slot.getBoundingClientRect().bottom - edge) / zoom;
-    if (room > 120) pop.style.maxHeight = `${room}px`;
+    const place = () => {
+      pop.style.left = "";
+      pop.style.maxHeight = "";
+      if (window.matchMedia("(max-width: 700px)").matches) return;
+      const zoom = parseFloat(document.documentElement.style.getPropertyValue("--ui-scale")) || 1;
+      const edge = 8;
+      const vw = document.documentElement.clientWidth;
+      const slotLeft = slot.getBoundingClientRect().left;
+      const width = pop.offsetWidth * zoom;
+      let shift = Math.min(0, vw - edge - (slotLeft + width));
+      shift = Math.max(shift, edge - slotLeft);
+      if (shift !== 0) pop.style.left = `${shift / zoom}px`;
+      const room = (window.innerHeight - slot.getBoundingClientRect().bottom - edge) / zoom;
+      if (room > 120) pop.style.maxHeight = `${room}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open]);
 
   // Scroll hints (strips with a triangle at the edges of a menu that overflows) follow the open menu.

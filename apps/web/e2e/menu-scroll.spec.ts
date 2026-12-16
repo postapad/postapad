@@ -39,5 +39,12 @@ test("an overflowing menu shows scroll hints and scrolls on hover", async ({ pag
   await page.setViewportSize({ width: 1100, height: 1400 });
   await page.getByTestId(`menu-${id}`).click();
   await expect(pop).toBeVisible();
+  await expect(down).toBeHidden();
+  // Shrinking the window while it is open re-fits the menu and brings the hint back.
+  await page.setViewportSize({ width: 1100, height: 300 });
+  await expect(down).toBeVisible();
+  await page.mouse.move(600, 150);
+  await page.setViewportSize({ width: 1100, height: 1400 });
+  await expect(down).toBeHidden();
   await expect(page.locator(".menu-scroll-strip:visible")).toHaveCount(0);
 });
