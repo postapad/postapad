@@ -60,6 +60,14 @@ export interface ViewContribution {
   id: string;
   title: LocalizedString;
   placement: ViewPlacement[];
+  /** API 1.2: the app shows a top-bar button for this view that opens and closes it. */
+  toolbar?: boolean;
+}
+
+/** API 1.2: a settings page the plugin draws itself, opened from Settings > Plugins. */
+export interface SettingsContribution {
+  /** Heading of the page; the plugin's name when missing. */
+  title?: LocalizedString;
 }
 
 export interface CommandContribution {
@@ -102,6 +110,8 @@ export interface Contributions {
   exporters: ExporterContribution[];
   slots: SlotContribution[];
   skills: SkillContribution[];
+  /** API 1.2; absent when the plugin has no settings page. */
+  settings?: SettingsContribution;
 }
 
 /** A place for one network origin that the user, not the manifest, chooses. */
@@ -167,6 +177,7 @@ const CONTRIBUTION_KEYS = [
   "exporters",
   "slots",
   "skills",
+  "settings",
 ] as const;
 
 export const PLUGIN_ID_RE = /^[a-z][a-z0-9-]{2,39}$/;
@@ -297,7 +308,11 @@ function checkList(
   });
 }
 
-function checkContributions(c: Collector, value: unknown, files: Set<string>): void {
+function newerThan12(api: unknown): boolean {
+  return typeof api === "string" && parseApiVersion(api) !== null && isAvailableIn("1.2", api);
+}
+
+function checkContributions(c: Collector, value: unknown, files: Set<string>, api: unknown): void {
   if (value === undefined) return;
   if (!isPlainObject(value)) {
     c.error("contributes", "must be an object");
@@ -305,8 +320,12 @@ function checkContributions(c: Collector, value: unknown, files: Set<string>): v
   }
   unknownKeys(c, "contributes", value, CONTRIBUTION_KEYS);
   checkList(c, "contributes.views", value.views, (v, p) => {
-    unknownKeys(c, p, v, ["id", "title", "placement"]);
+    unknownKeys(c, p, v, ["id", "title", "placement", "toolbar"]);
     checkLocalized(c, `${p}.title`, v.title, 60);
+    if (v.toolbar !== undefined) {
+      if (typeof v.toolbar !== "boolean") c.error(`${p}.toolbar`, "must be true or false");
+      else if (!newerThan12(api)) c.error(`${p}.toolbar`, "needs api 1.2 or newer");
+    }
     const placement = v.placement;
     if (
       !Array.isArray(placement) ||
@@ -351,6 +370,15 @@ function checkContributions(c: Collector, value: unknown, files: Set<string>): v
       c.error(`${p}.slot`, `must be one of ${SLOTS.join(", ")}`);
     }
   });
+  if (value.settings !== undefined) {
+    const s = value.settings;
+    if (!isPlainObject(s)) c.error("contributes.settings", "must be an object");
+    else {
+      unknownKeys(c, "contributes.settings", s, ["title"]);
+      if (!newerThan12(api)) c.error("contributes.settings", "needs api 1.2 or newer");
+      if (s.title !== undefined) checkLocalized(c, "contributes.settings.title", s.title, 60);
+    }
+  }
   const usedSkillFiles = new Set<string>();
   checkList(c, "contributes.skills", value.skills, (v, p) => {
     unknownKeys(c, p, v, ["id", "title", "file"]);
@@ -373,6 +401,7 @@ function normalizeContributions(value: unknown): Contributions {
     exporters: list<ExporterContribution>(v.exporters),
     slots: list<SlotContribution>(v.slots),
     skills: list<SkillContribution>(v.skills),
+    ...(isPlainObject(v.settings) ? { settings: v.settings } : {}),
   };
 }
 
@@ -505,7 +534,7 @@ export function validateManifest(value: unknown): ManifestResult {
     c.error("permissions", "`net` needs at least one origin in `net` or a slot in `netUser`");
   }
 
-  checkContributions(c, value.contributes, files);
+  checkContributions(c, value.contributes, files, value.api);
   const contributes = normalizeContributions(value.contributes);
   if (contributes.importers.length > 0 && !permissions.includes("notes.create")) {
     c.error("contributes.importers", "importers need the `notes.create` permission");

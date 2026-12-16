@@ -5,6 +5,7 @@ import { fileSummary } from "../../debug/log-core";
 import { log } from "../../debug/log";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import {
+  namespacedId,
   PERMISSION_INFO,
   pendingConsent,
   type LocalizedString,
@@ -21,6 +22,12 @@ import {
   type PluginRuntime,
 } from "../runtime";
 import { pluginsLocked } from "../../embeds/frame-lock";
+import {
+  getPluginSettingsTarget,
+  showPluginSettings,
+  subscribePluginSettings,
+} from "../settings-nav";
+import { isToolbarShown, setToolbarShown, subscribePluginToolbar } from "../toolbar";
 import { MAX_PACKAGE_BYTES } from "./package";
 import { preparePackage, type PrepareFailure, type Prepared } from "./prepare";
 import "./plugins-ui.css";
@@ -231,6 +238,13 @@ export function PluginsSection() {
     return off;
   }, []);
   const rt = getPluginRuntime();
+  // Which plugin's settings page is shown instead of the list (a plugin row's Settings button or `settings.open`).
+  const [settingsOf, setSettingsOf] = useState<string | null>(getPluginSettingsTarget());
+  useEffect(() => subscribePluginSettings(() => setSettingsOf(getPluginSettingsTarget())), []);
+  useEffect(() => {
+    const off = subscribePluginToolbar(() => setStarted((n) => n + 1));
+    return off;
+  }, []);
   const [view, setView] = useState<View>({ plugins: [], used: {}, orphans: [] });
   const [panel, setPanel] = useState<Panel | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -470,6 +484,12 @@ export function PluginsSection() {
       </span>
     );
   };
+
+  const settingsPlugin =
+    settingsOf === null ? undefined : view.plugins.find((p) => p.id === settingsOf);
+  if (settingsPlugin?.manifest.contributes.settings) {
+    return <PluginSettingsPage rt={rt} plugin={settingsPlugin} />;
+  }
 
   return (
     <section
@@ -733,6 +753,41 @@ export function PluginsSection() {
                   onChange={(e) => void toggle(p, e.currentTarget.checked)}
                 />
               </div>
+              {p.manifest.contributes.settings && status.state === "active" && (
+                <div class="settings-row">
+                  <span>{settingsTitle(p)}</span>
+                  <button
+                    type="button"
+                    class="btn btn--sm"
+                    data-testid={`plugin-settings-${p.id}`}
+                    onClick={() => showPluginSettings(p.id)}
+                  >
+                    {t("plugins.settings.open", "Settings")}
+                  </button>
+                </div>
+              )}
+              {p.manifest.contributes.views
+                .filter((v) => v.toolbar === true)
+                .map((v) => {
+                  const key = namespacedId(p.id, v.id);
+                  const inputId = `plugin-toolbar-${key}`;
+                  return (
+                    <div class="settings-row" key={key}>
+                      <label for={inputId}>
+                        {t("plugins.toolbar.show", "Show {view} in the top bar", {
+                          view: localized(v.title),
+                        })}
+                      </label>
+                      <input
+                        id={inputId}
+                        data-testid={`plugin-toolbar-toggle-${key}`}
+                        type="checkbox"
+                        checked={isToolbarShown(key)}
+                        onChange={(e) => setToolbarShown(key, e.currentTarget.checked)}
+                      />
+                    </div>
+                  );
+                })}
               <PluginPermissions plugin={p} rt={rt} onReview={() => void openReview(p)} />
               <div class="plugin-actions">
                 {dataRow(p.id, false)}
@@ -779,6 +834,78 @@ export function PluginsSection() {
           </ul>
         </div>
       )}
+    </section>
+  );
+}
+
+const settingsTitle = (p: StoredPlugin): string => {
+  const s = p.manifest.contributes.settings?.title;
+  return s ? localized(s) : t("plugins.settings.page", "Plugin settings");
+};
+
+/** A plugin's own settings page (its `settings` frame) inside Settings > Plugins, with a Back button. */
+function PluginSettingsPage({ rt, plugin }: { rt: PluginRuntime; plugin: StoredPlugin }) {
+  useLang();
+  const host = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let frame: { close(): void } | null = null;
+    try {
+      frame = rt.loader.openFrame(
+        plugin.id,
+        { kind: "settings" },
+        el,
+        {
+          onStop: (reason) => {
+            if (reason !== "closed") setFailed(true);
+          },
+        },
+        settingsTitle(plugin),
+      );
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+    return () => frame?.close();
+  }, [rt, plugin.id, attempt]);
+  return (
+    <section
+      aria-labelledby="settings-plugin-page"
+      data-testid="plugin-settings-page"
+      data-plugin={plugin.id}
+    >
+      <div class="plugin-head">
+        <button
+          type="button"
+          class="btn btn--sm"
+          data-testid="plugin-settings-back"
+          onClick={() => showPluginSettings(null)}
+        >
+          {t("plugins.settings.back", "Back")}
+        </button>{" "}
+        <h3 id="settings-plugin-page">
+          {localized(plugin.manifest.name)} · {settingsTitle(plugin)}
+        </h3>
+      </div>
+      {failed && (
+        <p class="settings-note" role="alert" data-testid="plugin-settings-stopped">
+          {t("plugins.view.stopped", "This plugin stopped.")}{" "}
+          <button
+            type="button"
+            class="btn btn--sm"
+            onClick={() => {
+              rt.loader.restart(plugin.id);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {t("plugins.view.restart", "Restart")}
+          </button>
+        </p>
+      )}
+      <div ref={host} class="plugin-settings-frame" />
     </section>
   );
 }

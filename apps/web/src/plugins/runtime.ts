@@ -52,6 +52,7 @@ import { seedFromApp } from "./bundled";
 import { ledgerHeadOf } from "./ledger-head";
 import { localized, PluginLoader } from "./loader";
 import { setPluginNetOrigins } from "./net-origins";
+import { openPluginSettings } from "./settings-nav";
 import {
   askDesktopNetFor,
   desktopNetLive,
@@ -343,6 +344,7 @@ function brokerDeps(
       await openNote(id);
       if (isViewExpanded()) closeViews();
     },
+    openSettings: (pluginId) => openPluginSettings(pluginId),
     editor: editorActivity(),
     // On the desktop a request waits until the shell has the page's declaration (main.tsx); on the web it is resolved.
     fetch: async (url, init, maxBytes) => {

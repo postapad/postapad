@@ -1354,6 +1354,7 @@ html:lang(ko) .dialog :is(label, span, h2, h3, h4, button, .settings-note) {
   .update-badge,
   .calendar-toggle,
   .board-toggle,
+  .plugin-toolbar-btn,
   .menubar-wrap button,
   .menubar-wrap a,
   .menubar-wrap input,

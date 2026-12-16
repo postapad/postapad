@@ -145,6 +145,8 @@ export function isEvent(m: RpcMessage): m is EventMessage {
 export type Surface =
   | { kind: "view"; id: string; placement: ViewPlacement }
   | { kind: "slot"; id: string; slot: SlotName }
+  /** API 1.2: the plugin's settings page inside Settings > Plugins. */
+  | { kind: "settings" }
   /** No visible surface (commands, importers, exporters only). */
   | { kind: "background" };
 
@@ -266,6 +268,7 @@ export interface PluginToHost {
     result: Empty;
   };
   "ui.openNote": { params: { id: string; fp?: string }; result: Empty };
+  "settings.open": { params: Empty; result: Empty };
 }
 
 /** Requests the host sends to a plugin. */
@@ -668,6 +671,12 @@ export const PLUGIN_METHODS: Readonly<Record<keyof PluginToHost, MethodSpec>> = 
       if (!isNoteId(p.id)) return "id is invalid";
       return p.fp === undefined || shortText(p.fp, 128) ? null : "fp is invalid";
     }),
+  },
+  "settings.open": {
+    permission: null,
+    since: "1.2",
+    rate: { burst: 3, perSecond: 1 },
+    check: obj([]),
   },
 };
 

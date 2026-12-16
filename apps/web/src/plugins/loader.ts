@@ -12,6 +12,7 @@ import {
   type NewNote,
   type PluginManifest,
   type Surface,
+  type ViewPlacement,
   type Theme,
 } from "@postapad/plugin-api";
 import { h } from "preact";
@@ -108,6 +109,15 @@ export interface SlotInfo {
   slot: string;
   title: string;
 }
+/** A view of an active plugin that asks for a top-bar button (manifest `toolbar`, API 1.2). */
+export interface ToolbarViewInfo {
+  pluginId: string;
+  viewId: string;
+  /** The view's id in the app's view registry (`plugin.<pluginId>.<viewId>`). */
+  id: string;
+  title: string;
+  placement: readonly ViewPlacement[];
+}
 export interface SkillInfo {
   pluginId: string;
   pluginName: string;
@@ -176,6 +186,24 @@ export class PluginLoader {
   listExporters = (): readonly ExporterInfo[] => this.exporters;
   listSlots = (): readonly SlotInfo[] => this.slots;
   listSkills = (): readonly SkillInfo[] => this.skills;
+  /** Views of the active plugins that want a top-bar button. */
+  listToolbarViews(): ToolbarViewInfo[] {
+    const out: ToolbarViewInfo[] = [];
+    for (const a of this.active.values()) {
+      const m = a.plugin.manifest;
+      for (const v of m.contributes.views) {
+        if (v.toolbar !== true) continue;
+        out.push({
+          pluginId: m.id,
+          viewId: v.id,
+          id: namespacedId(m.id, v.id),
+          title: localized(v.title),
+          placement: v.placement,
+        });
+      }
+    }
+    return out;
+  }
 
   // ---- lifecycle
 
@@ -556,6 +584,9 @@ export class PluginLoader {
     const a = this.active.get(pluginId);
     if (!a) throw new Error(`plugin ${pluginId} is not active`);
     const manifest = a.plugin.manifest;
+    if (surface.kind === "settings" && !manifest.contributes.settings) {
+      throw new Error(`plugin ${pluginId} has no settings page`);
+    }
     const session = this.deps.broker.session({
       manifest,
       permissions: a.access.permissions,

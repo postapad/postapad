@@ -65,6 +65,8 @@ export interface ProfileStoreNames {
   boardLayout: string;
   boardOpen: string;
   viewsHideResolved: string;
+  /** Plugin views whose top-bar button the user hid (a JSON list of view ids). */
+  pluginToolbarOff: string;
   /** Device-local reminder state: when reminders were last checked and which were shown. */
   remindersState: string;
   /** Web Lock held by the one window that schedules reminders. */
@@ -129,6 +131,7 @@ export function profileStoreNames(profileId: string): ProfileStoreNames {
     boardLayout: `${ls}board:layout`,
     boardOpen: `${ls}board:open`,
     viewsHideResolved: `${ls}views-hide-resolved`,
+    pluginToolbarOff: `${ls}plugin-toolbar-off`,
     remindersState: `${ls}reminders`,
     remindersLock: `${ls}reminders`,
     remindersTag: isDefault ? "postapad-reminders" : `postapad-p-${id}-reminders`,

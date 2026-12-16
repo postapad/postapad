@@ -237,6 +237,8 @@ export interface BrokerDeps {
   yieldTask?(): Promise<void>;
   /** Opens a note in the app, at a 0-based line of its body when given. */
   openNote(id: string, line: number | null): void | Promise<void>;
+  /** Opens Settings > Plugins at the plugin's own settings page (`settings.open`). Without it the call answers `unavailable`. */
+  openSettings?(pluginId: string): void | Promise<void>;
   editor?: EditorActivity;
   ai?(
     plugin: PluginManifest,
@@ -451,6 +453,13 @@ class Session implements BrokerSession {
         return this.socketSend(p as PluginToHost["net.socket.send"]["params"]);
       case "net.socket.close":
         return this.socketClose(p as PluginToHost["net.socket.close"]["params"]);
+      case "settings.open": {
+        if (!this.plugin.manifest.contributes.settings || !this.deps.openSettings) {
+          throw new RpcFailure("unavailable", "the plugin has no settings page");
+        }
+        await this.deps.openSettings(id);
+        return {};
+      }
       case "ui.openNote":
         return this.openNote(p.id as string, typeof p.fp === "string" ? p.fp : null);
     }

@@ -20,3 +20,14 @@ export function useSettingsDialogOpen(): boolean {
   }, []);
   return v;
 }
+
+// A category another part of the app wants the dialog to show when it opens (read once by the dialog).
+let requestedCategory: string | null = null;
+export function requestSettingsCategory(id: string): void {
+  requestedCategory = id;
+}
+export function takeRequestedSettingsCategory(): string | null {
+  const id = requestedCategory;
+  requestedCategory = null;
+  return id;
+}

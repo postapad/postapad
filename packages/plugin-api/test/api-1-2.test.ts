@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { checkPluginRequest, validateManifest, PLUGIN_API } from "../src/index";
+import { startFakePlugin } from "../src/testing";
+import { validManifest } from "./helpers";
+
+function contributes(extra: Record<string, unknown>) {
+  const base = validManifest().contributes as Record<string, unknown>;
+  return { ...base, ...extra };
+}
+
+const toolbarView = [{ id: "board", title: { en: "Board" }, placement: ["side"], toolbar: true }];
+
+function paths(m: Record<string, unknown>): string[] {
+  const r = validateManifest(m);
+  return r.ok ? [] : r.errors.map((e) => e.path);
+}
+
+describe("API 1.2", () => {
+  it("is the host version", () => {
+    expect(PLUGIN_API).toBe("1.2");
+  });
+
+  it("accepts toolbar views and a settings page from api 1.2", () => {
+    const m = validManifest({
+      api: "1.2",
+      contributes: contributes({ views: toolbarView, settings: { title: { en: "Inbox" } } }),
+    });
+    const r = validateManifest(m);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.manifest.contributes.views[0]?.toolbar).toBe(true);
+      expect(r.manifest.contributes.settings?.title?.en).toBe("Inbox");
+    }
+    const bare = validateManifest(
+      validManifest({ api: "1.2", contributes: contributes({ settings: {} }) }),
+    );
+    expect(bare.ok).toBe(true);
+  });
+
+  it("refuses the new fields below 1.2 and leaves old manifests alone", () => {
+    for (const api of ["1.0", "1.1"]) {
+      expect(
+        paths(validManifest({ api, contributes: contributes({ views: toolbarView }) })),
+      ).toContain("contributes.views[0].toolbar");
+      expect(paths(validManifest({ api, contributes: contributes({ settings: {} }) }))).toContain(
+        "contributes.settings",
+      );
+      expect(validateManifest(validManifest({ api })).ok).toBe(true);
+    }
+    const r = validateManifest(validManifest({ api: "1.1" }));
+    expect(r.ok && r.manifest.contributes.settings).toBeFalsy();
+  });
+
+  it("rejects malformed values", () => {
+    const bad = (extra: Record<string, unknown>) =>
+      paths(validManifest({ api: "1.2", contributes: contributes(extra) }));
+    expect(bad({ views: [{ ...toolbarView[0], toolbar: "yes" }] })).toContain(
+      "contributes.views[0].toolbar",
+    );
+    expect(bad({ settings: "x" })).toContain("contributes.settings");
+    expect(bad({ settings: { title: {} } }).length).toBeGreaterThan(0);
+  });
+
+  it("settings.open takes no params and needs 1.2", () => {
+    expect(checkPluginRequest("settings.open", {}, { permissions: new Set() }).ok).toBe(true);
+    expect(checkPluginRequest("settings.open", { x: 1 }, { permissions: new Set() }).ok).toBe(
+      false,
+    );
+    expect(
+      checkPluginRequest("settings.open", {}, { permissions: new Set(), hostApi: "1.1" }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "unsupported" },
+    });
+  });
+
+  it("the fake host counts settings.open", async () => {
+    const { host, client } = await startFakePlugin({
+      manifest: validManifest({ api: "1.2", contributes: contributes({ settings: {} }) }),
+    });
+    await client.call("settings.open", {});
+    expect(host.settingsOpened).toBe(1);
+  });
+});
