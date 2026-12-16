@@ -612,7 +612,7 @@ If the device is lost, the token is still valid on it. The settings page says so
 The bot's username is public, so a code binds the bot to one Telegram account:
 
 1. After a token passes `getMe` (and the webhook check, 17.5), the settings page shows "Send `/pair XXXX-XXXX` to @<bot>": a fresh code in the section 3.2 format (8 Crockford base32 characters from `crypto.getRandomValues`), valid 10 minutes, single use. The plugin reads Telegram while the code is shown.
-2. A `/pair` message in a private chat is parsed per 6.6. A match binds `from.id` and `chat.id` as the owner, voids the code, and replies `pair-ok` naming the device. A wrong or missing code replies `pair-bad-code` and counts; after 5 wrong codes the code is void (`pair-rate-limited`) and the user makes a new one.
+2. A `/pair` message in a private chat is parsed per 6.6. A match binds `from.id` and `chat.id` as the owner, voids the code, and replies `pair-ok` naming the device. A wrong or missing code replies `pair-bad-code` and is counted per Telegram user id; after 5 wrong attempts that user is ignored (`pair-rate-limited` once) until the code is renewed. Wrong attempts never void the code for anyone else.
 3. The settings page then shows the bot and the Telegram account: "Linked: @<bot> ↔ <name> (@<username>)".
 
 Rules:
@@ -721,7 +721,7 @@ Numbered `DM-n` for the implementation and its review.
 - **DM-2** The manifest has `net: ["https://api.telegram.org"]` and the `host` slot; it passes the plugin repo's checks. Declining the new origin leaves host mode working and shows `net-off` in direct mode.
 - **DM-3** A token of the wrong shape makes no request. A valid one is checked with `getMe`, saved only in device storage, and never shown again.
 - **DM-4** Tests prove that the token appears in no UI text, error text, `plugin.error` event, storage key other than `direct.token`, or request to another origin.
-- **DM-5** Pairing per 17.3: code format, 10-minute life, single use, void after 5 wrong codes, `pair-ok` names the device, and the settings page names the linked account.
+- **DM-5** Pairing per 17.3: code format, 10-minute life, single use, a user is ignored after 5 wrong attempts until the code is renewed (the code stays valid for others), `pair-ok` names the device, and the settings page names the linked account.
 - **DM-6** Updates from non-owners, non-private chats, edited messages and other update types are dropped without a reply, except `/start`, `/help` and `/pair` as in 17.3.
 - **DM-7** The JavaScript parser passes every case of `commands.json`, including canonical lines and reply codes.
 - **DM-8** Order per 17.4. The offset is stored only after every earlier update of the answer has its note or waiting entry written. A test that crashes at each step and replays gives no lost message and no duplicate note.
