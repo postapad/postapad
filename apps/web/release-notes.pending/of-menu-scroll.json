@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "Long menus in the top bar now show a small arrow strip at the edge when more items are hidden. Hover it and the list scrolls by itself.",
-  "ko": "상단 메뉴가 길어서 넘칠 때, 가려진 항목이 있는 쪽 끝에 작은 화살표 띠가 나타납니다. 그 위에 마우스를 올리면 목록이 알아서 스크롤됩니다."
-}

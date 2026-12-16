@@ -1,5 +1,0 @@
-{
-  "kind": "feature",
-  "en": "Plugins can now have their own settings page: in Settings > Plugins, a plugin that offers one gets a Settings button that opens it right there, with a Back button. A plugin's view can also have a button in the top bar, next to the sticky-notes button; you can turn that button on or off per view in Settings > Plugins.",
-  "ko": "플러그인이 자기 설정 화면을 가질 수 있어요. 설정 > 플러그인에서 설정 화면이 있는 플러그인에 '설정' 버튼이 생기고, 누르면 그 자리에서 열리며 '뒤로' 버튼으로 돌아올 수 있어요. 플러그인의 보기는 포스트잇 버튼 옆, 맨 위 막대에 버튼을 둘 수도 있고, 설정 > 플러그인에서 보기마다 켜고 끌 수 있어요."
-}

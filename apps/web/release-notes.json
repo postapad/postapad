@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.132.0",
+    "date": "2026-12-16",
+    "en": "Plugins can now have their own settings page: in Settings > Plugins, a plugin that offers one gets a Settings button that opens it right there, with a Back button. A plugin's view can also have a button in the top bar, next to the sticky-notes button; you can turn that button on or off per view in Settings > Plugins. Long menus in the top bar now show a small arrow strip at the edge when more items are hidden. Hover it and the list scrolls by itself.",
+    "ko": "플러그인이 자기 설정 화면을 가질 수 있어요. 설정 > 플러그인에서 설정 화면이 있는 플러그인에 '설정' 버튼이 생기고, 누르면 그 자리에서 열리며 '뒤로' 버튼으로 돌아올 수 있어요. 플러그인의 보기는 포스트잇 버튼 옆, 맨 위 막대에 버튼을 둘 수도 있고, 설정 > 플러그인에서 보기마다 켜고 끌 수 있어요. 상단 메뉴가 길어서 넘칠 때, 가려진 항목이 있는 쪽 끝에 작은 화살표 띠가 나타납니다. 그 위에 마우스를 올리면 목록이 알아서 스크롤됩니다."
+  },
+  {
     "version": "0.131.1",
     "date": "2026-12-16",
     "en": "The debug log window no longer opens empty now and then: it takes what the main window has already recorded straight from it when it opens.",
