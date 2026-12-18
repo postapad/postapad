@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.132.1",
+    "date": "2026-12-19",
+    "en": "Plugin settings now show a short message instead of failing silently when the plugin data cannot be read. The debug log no longer records AltGr symbols or the text of a chosen dropdown option.",
+    "ko": "플러그인 데이터를 읽을 수 없을 때 플러그인 설정이 조용히 실패하는 대신 짧은 안내를 보여 줍니다. 디버그 로그는 AltGr로 입력한 기호나 선택한 드롭다운 항목의 글자를 더 이상 기록하지 않습니다."
+  },
+  {
     "version": "0.132.0",
     "date": "2026-12-16",
     "en": "Plugins can now have their own settings page: in Settings > Plugins, a plugin that offers one gets a Settings button that opens it right there, with a Back button. A plugin's view can also have a button in the top bar, next to the sticky-notes button; you can turn that button on or off per view in Settings > Plugins. Long menus in the top bar now show a small arrow strip at the edge when more items are hidden. Hover it and the list scrolls by itself.",
