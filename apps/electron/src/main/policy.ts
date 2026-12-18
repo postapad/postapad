@@ -267,6 +267,30 @@ export function validateRequestEnvelope(value: unknown): BackendRequest | null {
   return { id, method, params };
 }
 
+/** The start-up screen main loads before the vault is open (index.ts `STARTING_URL`): a static data: page. */
+export const STARTING_PAGE_PREFIX = "data:text/html;charset=utf-8,";
+
+/**
+ * What main does with the preload's one boot message. The sandboxed preload also runs on the start-up screen,
+ * which is not the app origin: it gets the same refusal (`null`, nothing declared) as any foreign page, but this
+ * expected case is not logged as a rejected sender.
+ */
+export function bootDecision(s: {
+  senderUrl: string;
+  isTopFrame: boolean;
+  knownWindow: boolean;
+  argCount: number;
+}): "accept" | "startup-page" | "reject" {
+  if (s.argCount !== 0) return "reject";
+  // An empty URL is a frame that has not committed yet: treated as the app page, as before.
+  const url = s.senderUrl === "" ? "app://postapad/" : s.senderUrl;
+  if (isTrustedSender({ senderUrl: url, isTopFrame: s.isTopFrame, knownWindow: s.knownWindow }))
+    return "accept";
+  if (s.knownWindow && s.isTopFrame && s.senderUrl.startsWith(STARTING_PAGE_PREFIX))
+    return "startup-page";
+  return "reject";
+}
+
 /** Sender check for every IPC handler: the top frame of a window main created, on the app origin. */
 export function isTrustedSender(s: {
   senderUrl: string;

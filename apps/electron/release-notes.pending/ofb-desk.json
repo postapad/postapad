@@ -1,0 +1,5 @@
+{
+  "kind": "fix",
+  "en": "The start-up screen no longer writes a false \"rejected sender\" error to the log on every launch.",
+  "ko": "시작 화면이 실행할 때마다 로그에 \"거부된 발신자\" 오류를 잘못 남기던 문제를 고쳤습니다."
+}

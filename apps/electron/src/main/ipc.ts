@@ -46,6 +46,7 @@ import type { Updater } from "./update/checker";
 import { TOKEN_RE } from "./web-layer/coordinator";
 import { isReleaseId } from "./web-layer/manifest";
 import {
+  bootDecision,
   isTrustedSender,
   validateOpenExternal,
   validateRequestEnvelope,
@@ -165,7 +166,18 @@ export function registerIpc(deps: IpcDeps): void {
     args.length === 1 ? args[0] : reject(channel, "one-argument");
 
   ipcMain.on(CHANNELS.boot, (e, ...args: unknown[]) => {
-    const ok = trusted(e, CHANNELS.boot, true) && args.length === 0;
+    const frame = e.senderFrame;
+    const decision =
+      frame === null
+        ? "reject"
+        : bootDecision({
+            senderUrl: frame.url,
+            isTopFrame: frame === e.sender.mainFrame,
+            knownWindow: windows.has(e.sender.id),
+            argCount: args.length,
+          });
+    if (decision === "reject") log.error("ipc-rejected", { channel: CHANNELS.boot });
+    const ok = decision === "accept";
     // The preload sends this once per document, before any page script: it marks the page load for the AI origin
     // declaration (in the page's own ordered message stream, unlike the navigation events). Top frame only.
     if (e.senderFrame !== null && e.senderFrame === e.sender.mainFrame) {

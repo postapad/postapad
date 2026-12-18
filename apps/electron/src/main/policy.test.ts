@@ -5,6 +5,7 @@ import {
   isFrameNavigationAllowed,
   isNavigationAllowed,
   isPermissionAllowed,
+  bootDecision,
   isTrustedSender,
   requestFrameOf,
   shouldCancelRequest,
@@ -415,6 +416,21 @@ describe("argument validation", () => {
     ]) {
       expect(validateRequestEnvelope(v)).toBeNull();
     }
+  });
+  it("boot decision: the app page is served, the start-up screen is refused quietly, everything else is rejected", () => {
+    const good = { senderUrl: "app://postapad/", isTopFrame: true, knownWindow: true, argCount: 0 };
+    const start = { ...good, senderUrl: "data:text/html;charset=utf-8,%3C!doctype%20html%3E" };
+    expect(bootDecision(good)).toBe("accept");
+    expect(bootDecision({ ...good, senderUrl: "" })).toBe("accept");
+    expect(bootDecision(start)).toBe("startup-page");
+    expect(bootDecision({ ...start, isTopFrame: false })).toBe("reject");
+    expect(bootDecision({ ...start, knownWindow: false })).toBe("reject");
+    expect(bootDecision({ ...start, argCount: 1 })).toBe("reject");
+    expect(bootDecision({ ...good, argCount: 1 })).toBe("reject");
+    expect(bootDecision({ ...good, isTopFrame: false })).toBe("reject");
+    expect(bootDecision({ ...good, knownWindow: false })).toBe("reject");
+    expect(bootDecision({ ...good, senderUrl: "https://example.com/" })).toBe("reject");
+    expect(bootDecision({ ...good, senderUrl: "data:text/html,x" })).toBe("reject");
   });
   it("sender check", () => {
     const good = { senderUrl: "app://postapad/", isTopFrame: true, knownWindow: true };
