@@ -37,42 +37,36 @@ test("opening a 1500-note vault shows an accessible progress bar, then the list"
     const app = await launch(small);
     const page = await app.firstWindow();
     await expect(page.getByTestId("new-note")).toBeVisible({ timeout: 60_000 });
-    // The recorder is an init script: it starts in every document of this window before the page's own scripts,
-    // so the document that follows the vault switch is observed from its first node. (An observer started with
-    // evaluate() lives only in the current document and is gone after the reload.) What it saw is kept in
-    // sessionStorage, which survives the reload; the progress bar is "seen" if any mutation batch had it.
-    await page.addInitScript(() => {
-      const KEY = "openingSeen";
-      type Seen = { max: number; min: string | null; hasNow: boolean; text: string };
-      const seen = (): void => {
+    // The recorder is an init script on the whole context: it starts in every document of every window before the
+    // page's own scripts, so the document that follows the vault switch is observed from its first node. What it
+    // sees is sent to this test process through an exposed function, which survives reloads and does not depend on
+    // storage of the start-up (data:) page or the app origin. The best observation (largest max) is kept.
+    type Seen = { max: number; min: string | null; hasNow: boolean; text: string };
+    let seen: Seen | null = null;
+    await app.context().exposeFunction("__postapadOpeningSeen", (s: Seen) => {
+      if (!seen || s.max >= seen.max) seen = s;
+    });
+    await app.context().addInitScript(() => {
+      const send = (): void => {
         const bar = document.querySelector('[data-testid="opening-bar"] [role="progressbar"]');
         if (!bar) return;
-        let prev: Seen | null = null;
-        try {
-          prev = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Seen | null;
-        } catch {
-          prev = null;
-        }
         const text = document.querySelector('[data-testid="opening-text"]')?.textContent ?? "";
-        const max = Number(bar.getAttribute("aria-valuemax"));
-        // Keep the best observation of the bar (the largest max), so a later partial render cannot hide it.
-        if (prev && prev.max > max) return;
-        sessionStorage.setItem(
-          KEY,
-          JSON.stringify({
-            max,
-            min: bar.getAttribute("aria-valuemin"),
-            hasNow: bar.getAttribute("aria-valuenow") !== null,
-            text,
-          } satisfies Seen),
-        );
+        const report = (globalThis as unknown as Record<string, unknown>).__postapadOpeningSeen as
+          ((s: unknown) => Promise<void>) | undefined;
+        void report?.({
+          max: Number(bar.getAttribute("aria-valuemax")),
+          min: bar.getAttribute("aria-valuemin"),
+          hasNow: bar.getAttribute("aria-valuenow") !== null,
+          text,
+        });
       };
-      new MutationObserver(seen).observe(document, {
+      new MutationObserver(send).observe(document, {
         subtree: true,
         childList: true,
         attributes: true,
       });
     });
+    // exposeFunction applies to documents loaded after this point; the vault switch reloads the window.
     const bigName = basename(big);
     await page.evaluate(async (name) => {
       const api = (
@@ -91,20 +85,12 @@ test("opening a 1500-note vault shows an accessible progress bar, then the list"
     }, bigName);
     // The window reloads on the new vault, then the list appears.
     await expect(page.getByTestId("note-row").first()).toBeVisible({ timeout: 180_000 });
-    const seen = await page.evaluate(
-      () =>
-        JSON.parse(sessionStorage.getItem("openingSeen") ?? "null") as {
-          max: number;
-          min: string;
-          hasNow: boolean;
-          text: string;
-        } | null,
-    );
-    expect(seen).not.toBeNull();
-    expect(seen!.max).toBeGreaterThanOrEqual(COUNT);
-    expect(seen!.min).toBe("0");
-    expect(seen!.hasNow).toBe(true);
-    expect(seen!.text).toMatch(/^Indexing vault… \d+ \/ \d+$/);
+    const got = seen as Seen | null;
+    expect(got).not.toBeNull();
+    expect(got!.max).toBeGreaterThanOrEqual(COUNT);
+    expect(got!.min).toBe("0");
+    expect(got!.hasNow).toBe(true);
+    expect(got!.text).toMatch(/^Indexing vault… \d+ \/ \d+$/);
     // It asked once, as the plain question for the vault used here before (not a warning).
     const asked = readFileSync(join(userData, "test-confirm.jsonl"), "utf8").trim().split("\n");
     expect(asked.map((l) => JSON.parse(l) as unknown)).toEqual([
