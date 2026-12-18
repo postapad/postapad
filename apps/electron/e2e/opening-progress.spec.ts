@@ -6,7 +6,7 @@ import { generateNotes } from "../../../fixtures/perf/generate";
 import { appDir } from "./support/desktop";
 
 // Switching to a large vault that has never been indexed shows "Indexing vault… n / N" with a progress bar,
-// and then the list. The bar is recorded by an observer in the page because the window reloads when the vault changes.
+// and then the list. The bar is recorded by an init-script observer because the window reloads when the vault changes.
 const COUNT = 1500;
 
 test("opening a 1500-note vault shows an accessible progress bar, then the list", async () => {
@@ -37,26 +37,37 @@ test("opening a 1500-note vault shows an accessible progress bar, then the list"
     const app = await launch(small);
     const page = await app.firstWindow();
     await expect(page.getByTestId("new-note")).toBeVisible({ timeout: 60_000 });
-    await page.evaluate(() => {
+    // The recorder is an init script: it starts in every document of this window before the page's own scripts,
+    // so the document that follows the vault switch is observed from its first node. (An observer started with
+    // evaluate() lives only in the current document and is gone after the reload.) What it saw is kept in
+    // sessionStorage, which survives the reload; the progress bar is "seen" if any mutation batch had it.
+    await page.addInitScript(() => {
+      const KEY = "openingSeen";
+      type Seen = { max: number; min: string | null; hasNow: boolean; text: string };
       const seen = (): void => {
         const bar = document.querySelector('[data-testid="opening-bar"] [role="progressbar"]');
         if (!bar) return;
+        let prev: Seen | null = null;
+        try {
+          prev = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Seen | null;
+        } catch {
+          prev = null;
+        }
         const text = document.querySelector('[data-testid="opening-text"]')?.textContent ?? "";
-        const prev = JSON.parse(sessionStorage.getItem("openingSeen") ?? "null") as {
-          max: number;
-        } | null;
+        const max = Number(bar.getAttribute("aria-valuemax"));
+        // Keep the best observation of the bar (the largest max), so a later partial render cannot hide it.
+        if (prev && prev.max > max) return;
         sessionStorage.setItem(
-          "openingSeen",
+          KEY,
           JSON.stringify({
-            max: Number(bar.getAttribute("aria-valuemax")),
+            max,
             min: bar.getAttribute("aria-valuemin"),
             hasNow: bar.getAttribute("aria-valuenow") !== null,
             text,
-            prev: prev?.max ?? 0,
-          }),
+          } satisfies Seen),
         );
       };
-      new MutationObserver(seen).observe(document.body, {
+      new MutationObserver(seen).observe(document, {
         subtree: true,
         childList: true,
         attributes: true,
