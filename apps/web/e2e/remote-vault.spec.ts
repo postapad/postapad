@@ -109,7 +109,7 @@ async function connect(page: Page, s: Server, code: string, vault: string): Prom
   await page.getByTestId("connect-confirmed").check();
   await page.getByTestId("connect-join").click();
   await expect(page.getByTestId("connect-done")).toBeVisible();
-  await page.getByTestId(`connect-open-${vault}`).click();
+  await page.getByTestId(`connect-open-0`).click();
   await expect(page.getByTestId("profile-chip-name")).toHaveText(vault);
 }
 
@@ -160,8 +160,8 @@ test("join, edit, lose the server, see the offline banner, reconnect", async ({
     // Leaving: forget the vault on this device. The note stays on the server.
     await page.getByTestId("profile-chip").click();
     await page.getByTestId("cmd-remote-connect").click();
-    await page.getByTestId(`connect-forget-${vault}`).click();
-    await page.getByTestId(`connect-forget-confirm-${vault}`).click();
+    await page.getByTestId(`connect-forget-0`).click();
+    await page.getByTestId(`connect-forget-confirm-0`).click();
     await expect(page.getByTestId("profile-chip-name")).not.toHaveText(vault);
     expect(problems.csp).toEqual([]);
   } finally {

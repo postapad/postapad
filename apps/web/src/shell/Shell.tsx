@@ -5,6 +5,7 @@ import { getSettings, SettingsDialog, setSettings } from "../settings";
 import { ManageProfilesDialog } from "../profiles/ManageProfilesDialog";
 import { useCommandState } from "../commands/platform";
 import { Sidebar } from "../notes/Sidebar";
+import { ErrorBoundary } from "../debug/ErrorBoundary";
 import { ViewsPane } from "../views";
 import { DatePicker } from "../dates";
 import { BoardPane } from "../board";
@@ -129,7 +130,9 @@ export function Shell() {
       style={{ "--sidebar-w": `${width}px` }}
     >
       <header class="shell-top">
-        <MenuBar />
+        <ErrorBoundary where="menubar">
+          <MenuBar />
+        </ErrorBoundary>
       </header>
       <PublicRepoBar />
       <ReopenBar />
@@ -151,7 +154,9 @@ export function Shell() {
                 if (e.key === "Escape" && !e.defaultPrevented) closeOverlay();
               }}
             >
-              <Sidebar groupsHere={groupsLeft} />
+              <ErrorBoundary where="sidebar">
+                <Sidebar groupsHere={groupsLeft} />
+              </ErrorBoundary>
               <PaneStack
                 slot="left"
                 layout={layout}
@@ -183,12 +188,18 @@ export function Shell() {
           <ViewBar />
           <div class="editor-split">
             <div class="editor-stage">
-              <EditorPane />
-              <BoardPane />
+              <ErrorBoundary where="editor">
+                <EditorPane />
+                <BoardPane />
+              </ErrorBoundary>
             </div>
-            <ViewsPane />
+            <ErrorBoundary where="views">
+              <ViewsPane />
+            </ErrorBoundary>
           </div>
-          <AiPanel at="bottom" />
+          <ErrorBoundary where="ai-bottom">
+            <AiPanel at="bottom" />
+          </ErrorBoundary>
           <PaneStack
             slot="bottom"
             layout={layout}
@@ -200,7 +211,9 @@ export function Shell() {
         </main>
         <PaneStack slot="right" layout={layout} className="right-dock" testid="right-dock">
           {renderPanes(panesIn(layout, "right"))}
-          <AiPanel at="right" />
+          <ErrorBoundary where="ai-right">
+            <AiPanel at="right" />
+          </ErrorBoundary>
         </PaneStack>
       </div>
       <ShortcutDialog />

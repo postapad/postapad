@@ -114,6 +114,8 @@ describe("keyClass", () => {
     expect(keyClass({ key: "한" })).toBe("char");
     expect(keyClass({ key: "7" })).toBe("char");
     expect(keyClass({ key: "€", ctrlKey: true, altKey: true })).toBe("char");
+    expect(keyClass({ key: "[", ctrlKey: true, altKey: true })).toBe("char"); // AltGr+8 on a German keyboard
+    expect(keyClass({ key: "\\", ctrlKey: true, altKey: true })).toBe("char");
   });
   it("logs named keys and command chords in full", () => {
     expect(keyClass({ key: "Enter" })).toBe("Enter");
@@ -123,6 +125,7 @@ describe("keyClass", () => {
       "Ctrl+Alt+Shift+L",
     );
     expect(keyClass({ key: " " })).toBe("Space");
+    expect(keyClass({ key: "[", ctrlKey: true })).toBe("Ctrl+[");
   });
   it("calls composing keys ime", () => {
     expect(keyClass({ key: "ㅎ", isComposing: true })).toBe("ime");

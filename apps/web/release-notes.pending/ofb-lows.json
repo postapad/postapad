@@ -1,0 +1,5 @@
+{
+  "kind": "fix",
+  "en": "Plugin settings now show a short message instead of failing silently when the plugin data cannot be read. The debug log no longer records AltGr symbols or the text of a chosen dropdown option.",
+  "ko": "플러그인 데이터를 읽을 수 없을 때 플러그인 설정이 조용히 실패하는 대신 짧은 안내를 보여 줍니다. 디버그 로그는 AltGr로 입력한 기호나 선택한 드롭다운 항목의 글자를 더 이상 기록하지 않습니다."
+}

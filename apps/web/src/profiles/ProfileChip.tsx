@@ -169,7 +169,7 @@ export function ProfileChip({ answersShortcut = true }: { answersShortcut?: bool
             </div>
           ))}
           {vaults.length > 0 && <div role="separator" class="menu-sep" />}
-          {vaults.map((v) => {
+          {vaults.map((v, i) => {
             const here = onRemote && remote.url === v.url && remote.vault === v.vault;
             return (
               <button
@@ -178,7 +178,7 @@ export function ProfileChip({ answersShortcut = true }: { answersShortcut?: bool
                 role="menuitemradio"
                 aria-checked={here}
                 class="menu-item"
-                data-testid={`remote-item-${v.vault}`}
+                data-testid={`remote-item-${String(i)}`}
                 tabIndex={-1}
                 onClick={() => choose(() => void (here ? undefined : switchToRemoteVault(v)))}
               >

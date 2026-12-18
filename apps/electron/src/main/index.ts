@@ -31,7 +31,7 @@ import { createKeyRegistry } from "./ai/keys";
 import { agyProviderEnabled, createAgyService } from "./ai/agy-service";
 import { AGY_CHECKED_VERSION, sweepRunDirs } from "./ai/agy";
 import { createUpdater, DEFAULT_FALLBACK_URL, DEFAULT_FEED_URL } from "./update/checker";
-import { consoleRecord, createConsoleLimiter } from "./console-forward";
+import { consoleRecord, createConsoleLimiter, fromMainFrame } from "./console-forward";
 import { createLogger } from "./log";
 import { createGithubGateway, githubRestTransport } from "./github/gateway";
 import { loopbackApiOrigin, withDevOrigin } from "./github/dev-origin";
@@ -327,15 +327,18 @@ function start(): void {
       () => contents.id === mainWindow?.webContents.id,
     );
     // Warnings and errors of the page (an uncaught error is one) go to main.log, to debug what a window did.
-    if (contents.getType() === "window")
+    if (contents.getType() === "window") {
+      const id = contents.id;
+      contents.once("destroyed", () => consoleLimiter.forget(id));
       contents.on("console-message", (e) => {
         // The main frame of an app window only: a plugin or embed frame can say anything.
-        if (e.frame.parent !== null || !consoleLimiter.allow(contents.id)) return;
+        if (!fromMainFrame(e.frame) || !consoleLimiter.allow(contents.id)) return;
         const r = consoleRecord(e.level, e.message, e.sourceId, e.lineNumber);
         if (!r) return;
         if (r.event === "renderer-error") log.error(r.event, r.fields);
         else log.info(r.event, r.fields);
       });
+    }
     // Emitted while the popup is created, before its page can send anything.
     contents.on("did-create-window", (child) => {
       const childId = child.webContents.id;

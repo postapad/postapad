@@ -165,7 +165,7 @@ export function PairedHome({ ownName }: { ownName: string }) {
       )}
       {list.length > 0 && (
         <ul class="connect-vaults" data-testid="connect-paired-vaults">
-          {list.map((r) => {
+          {list.map((r, i) => {
             const here =
               status.active && isActiveRemote({ url: peerUrl(r.deviceId), vault: r.vault });
             return (
@@ -180,7 +180,7 @@ export function PairedHome({ ownName }: { ownName: string }) {
                   <button
                     type="button"
                     class="btn btn--sm"
-                    data-testid={`connect-paired-open-${r.vault}`}
+                    data-testid={`connect-paired-open-${String(i)}`}
                     onClick={() => void open(r)}
                   >
                     {t("remote.open", "Open")}
@@ -189,7 +189,7 @@ export function PairedHome({ ownName }: { ownName: string }) {
                 <button
                   type="button"
                   class="btn btn--sm"
-                  data-testid={`connect-paired-forget-${r.vault}`}
+                  data-testid={`connect-paired-forget-${String(i)}`}
                   onClick={() => {
                     forgetPeerVault(r.deviceId, r.vault);
                     if (here) void leaveRemoteVault();

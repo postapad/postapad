@@ -91,7 +91,7 @@ const rows: Row[] = [
       if (type === "file") Object.assign(d, fileData((el as HTMLInputElement).files));
       else if (type === "checkbox" || type === "radio")
         d.checked = (el as HTMLInputElement).checked;
-      else if (el?.tagName === "SELECT") d.selected = el.value.length <= 40 ? el.value : "[long]";
+      else if (el?.tagName === "SELECT") d.selectedIndex = (el as HTMLSelectElement).selectedIndex;
       else d.len = el?.value.length;
       return d;
     },

@@ -138,11 +138,11 @@ function JoinedList() {
     <section class="profiles-section" data-testid="connect-joined">
       <h3>{t("remote.joined", "Vaults on your servers")}</h3>
       <ul class="connect-vaults">
-        {list.map((r) => {
+        {list.map((r, i) => {
           const key = `${r.url}|${r.vault}`;
           const here = status.active && isActiveRemote(r);
           return (
-            <li class="connect-vault" key={key} data-testid={`connect-vault-${r.vault}`}>
+            <li class="connect-vault" key={key} data-testid={`connect-vault-${String(i)}`}>
               <span class="connect-vault-name">{vaultLabel(r)}</span>
               {forgetting === key ? (
                 <>
@@ -155,7 +155,7 @@ function JoinedList() {
                   <button
                     type="button"
                     class="btn btn--sm btn--danger"
-                    data-testid={`connect-forget-confirm-${r.vault}`}
+                    data-testid={`connect-forget-confirm-${String(i)}`}
                     onClick={() => void forgetVault(r)}
                   >
                     {t("remote.forget.confirm", "Forget")}
@@ -170,7 +170,7 @@ function JoinedList() {
                     <button
                       type="button"
                       class="btn btn--sm"
-                      data-testid={`connect-open-${r.vault}`}
+                      data-testid={`connect-open-${String(i)}`}
                       onClick={() => void switchToRemoteVault(r)}
                     >
                       {t("remote.open", "Open")}
@@ -179,7 +179,7 @@ function JoinedList() {
                   <button
                     type="button"
                     class="btn btn--sm"
-                    data-testid={`connect-forget-${r.vault}`}
+                    data-testid={`connect-forget-${String(i)}`}
                     onClick={() => setForgetting(key)}
                   >
                     {t("remote.forget", "Forget on this device…")}
@@ -326,13 +326,13 @@ function Body({ flow, s }: { flow: ConnectFlow; s: ConnectState }) {
           {t("remote.done", "Joined. You can open the vault now; it is also in the profile menu.")}
         </p>
         <ul class="connect-vaults">
-          {s.joined.map((r) => (
+          {s.joined.map((r, i) => (
             <li class="connect-vault" key={r.vault}>
               <span class="connect-vault-name">{vaultLabel(r)}</span>
               <button
                 type="button"
                 class="btn btn--sm btn--primary"
-                data-testid={`connect-open-${r.vault}`}
+                data-testid={`connect-open-${String(i)}`}
                 onClick={() => void switchToRemoteVault(r)}
               >
                 {t("remote.open", "Open")}

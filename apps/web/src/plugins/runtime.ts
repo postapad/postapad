@@ -28,7 +28,7 @@ import { webSecretStore } from "../ai/panel/host";
 import { getLang, t } from "../i18n";
 import { getLabelDefs, subscribeLabels } from "../labels/store";
 import { stampNow } from "../labels/stamp";
-import { shrinkCeiling, startOrigins, webGranted } from "./start-origins";
+import { shrinkCeiling, startOrigins, trimCeiling, webGranted } from "./start-origins";
 import { detectDesktop } from "../platform";
 import { domNetFrameFactory, NetGate } from "../net/plugin-net-frame";
 import {
@@ -466,6 +466,7 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
       });
     }
     await loader.start();
+    if (webCeiling) trimCeiling(webCeiling, loader.netOrigins());
     let known = new Set(loader.netOrigins());
     loader.subscribe(() => {
       const now = loader.netOrigins();

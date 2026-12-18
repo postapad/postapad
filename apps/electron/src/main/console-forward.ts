@@ -23,6 +23,11 @@ export function consoleRecord(
   };
 }
 
+/** Whether a console message came from the window's main frame (a missing frame, e.g. one that went away, is not). */
+export function fromMainFrame(frame: { parent: unknown } | null | undefined): boolean {
+  return frame != null && frame.parent === null;
+}
+
 /**
  * A per-window flood guard that counts instead of timing: the first `first` messages of a window pass, after that one in
  * `every`. Order never depends on a clock.

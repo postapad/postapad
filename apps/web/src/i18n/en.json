@@ -1900,6 +1900,7 @@
   "plugins.perm.sensitive": "(sensitive)",
   "plugins.perm.storage": "Keep its own data on this device",
   "plugins.perm.summary": "Permissions",
+  "plugins.perm.loadFailed": "The plugin data could not be read.",
   "plugins.perm.title": "This plugin will be able to",
   "plugins.reloadToApply": "Reload to apply: its network access starts after you reload the page.",
   "plugins.review.allow": "Allow and turn on",

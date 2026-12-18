@@ -25,8 +25,9 @@ import { registerView, type ViewContext } from "../views/registry";
 import { detectDesktop } from "../platform";
 import { openView } from "../views/store";
 import type { WriteResult } from "../views/writeback";
-import { compatibility, unavailableHere, type PluginRegistry } from "./registry";
-import { accessFor, consentNeeded, type PluginAccess } from "./permissions";
+import type { PluginRegistry } from "./registry";
+import { checkStart } from "./start-origins";
+import type { PluginAccess } from "./permissions";
 import type { StoredPlugin } from "./idb";
 import type { Broker } from "./broker";
 import type { UserOriginChange } from "./user-origins";
@@ -279,22 +280,27 @@ export class PluginLoader {
 
   private async activate(plugin: StoredPlugin, gen: number): Promise<void> {
     const id = plugin.id;
-    const compat = compatibility(plugin.manifest, this.deps.hostApi);
-    if (compat !== "ok") {
-      this.status.set(id, { state: "incompatible", reason: compat });
+    const check = checkStart(
+      plugin.manifest,
+      await this.deps.registry.grants.get(id),
+      this.deps.hostApi,
+      this.deps.desktop,
+    );
+    if (check.kind === "incompatible") {
+      this.status.set(id, { state: "incompatible", reason: check.reason });
       log.warn("plugin", "not started", { id, why: "incompatible" });
       return;
     }
-    if (unavailableHere(plugin.manifest, this.deps.desktop)) {
+    if (check.kind === "unavailable") {
       this.status.set(id, { state: "unavailable", reason: "desktop-only" });
       return;
     }
-    const access = accessFor(plugin.manifest, await this.deps.registry.grants.get(id));
-    if (consentNeeded(access.consent)) {
+    if (check.kind === "needs-consent") {
       this.status.set(id, { state: "needs-consent" });
       log.info("plugin", "not started", { id, why: "needs-consent" });
       return;
     }
+    const access = check.access;
     // A user origin may change while the plugin loads (the reads below are asynchronous): changes that arrive
     // meanwhile are queued. The origin set is rebuilt from what is stored (the single source of truth) until no change
     // arrives during a rebuild, and only then does the plugin become active, in the same step, so it never runs with a

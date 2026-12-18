@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { consoleRecord, createConsoleLimiter, errorClassOf } from "./console-forward";
+import {
+  consoleRecord,
+  createConsoleLimiter,
+  errorClassOf,
+  fromMainFrame,
+} from "./console-forward";
 
 describe("consoleRecord", () => {
   it("keeps warnings and errors only", () => {
@@ -22,6 +27,15 @@ describe("consoleRecord", () => {
     expect(r?.fields).toEqual({ class: "TypeError", source: "a.js", line: 9 });
     expect(JSON.stringify(r)).not.toContain("diary");
     expect(errorClassOf("plain words from a plugin")).toBe("console");
+  });
+});
+
+describe("fromMainFrame", () => {
+  it("is true for a top frame only, and false for a missing one", () => {
+    expect(fromMainFrame({ parent: null })).toBe(true);
+    expect(fromMainFrame({ parent: {} })).toBe(false);
+    expect(fromMainFrame(null)).toBe(false);
+    expect(fromMainFrame(undefined)).toBe(false);
   });
 });
 

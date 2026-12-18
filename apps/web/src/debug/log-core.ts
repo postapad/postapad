@@ -188,7 +188,9 @@ export function keyClass(e: KeyLike): string {
   if (named) return `${mods}${e.key === " " ? "Space" : e.key}`;
   if ((e.ctrlKey || e.metaKey) && /^[A-Za-z0-9]$/.test(e.key))
     return `${mods}${e.key.toUpperCase()}`;
-  if ((e.ctrlKey || e.metaKey) && /^[-=+,./\\;'[\]`?]$/.test(e.key)) return `${mods}${e.key}`;
+  // Ctrl+Alt is AltGr on Windows: the symbols it types ("[", "\\", ...) are text, not a command.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[-=+,./\\;'[\]`?]$/.test(e.key))
+    return `${mods}${e.key}`;
   if (e.key === " ") return `${mods}Space`;
   return "char";
 }

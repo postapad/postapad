@@ -260,8 +260,14 @@ export function PluginsSection() {
   const refresh = useCallback(async () => {
     if (!rt) return;
     const mine = ++refreshes.current;
-    const next = await load(rt);
-    if (mine === refreshes.current) setView(next);
+    try {
+      const next = await load(rt);
+      if (mine === refreshes.current) setView(next);
+    } catch {
+      if (mine === refreshes.current) {
+        setMessage(t("plugins.perm.loadFailed", "The plugin data could not be read."));
+      }
+    }
   }, [rt]);
   useEffect(() => {
     if (!rt) return;
@@ -927,12 +933,20 @@ function PluginSettingsPage({ rt, plugin }: { rt: PluginRuntime; plugin: StoredP
 /** The servers the user chose for the plugin's slots, each with a Remove button (it takes effect at once). */
 function UserOriginList({ plugin, rt }: { plugin: StoredPlugin; rt: PluginRuntime }) {
   const [origins, setOrigins] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const life = { live: true };
     const load = (): void => {
-      void rt.registry.userOrigins.list(plugin.id).then((o) => {
-        if (life.live) setOrigins(o);
-      });
+      rt.registry.userOrigins.list(plugin.id).then(
+        (o) => {
+          if (!life.live) return;
+          setFailed(false);
+          setOrigins(o);
+        },
+        () => {
+          if (life.live) setFailed(true);
+        },
+      );
     };
     load();
     const off = rt.registry.userOrigins.subscribe((c) => {
@@ -944,6 +958,13 @@ function UserOriginList({ plugin, rt }: { plugin: StoredPlugin; rt: PluginRuntim
     };
   }, [plugin.id, rt]);
   const chosen = plugin.manifest.netUser.filter((slot) => origins[slot.id] !== undefined);
+  if (failed) {
+    return (
+      <p class="plugin-perms" role="alert" data-testid="plugin-user-origins-error">
+        {t("plugins.perm.loadFailed", "The plugin data could not be read.")}
+      </p>
+    );
+  }
   if (chosen.length === 0) return null;
   return (
     <ul class="plugin-perms" data-testid="plugin-user-origins">
@@ -975,15 +996,23 @@ function PluginPermissions({
   onReview: () => void;
 }) {
   const [fresh, setFresh] = useState<Prepared["consent"]>({ permissions: [], net: [] });
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const life = { live: true };
     void (async () => {
-      const grant = await rt.registry.grants.get(plugin.id);
-      const c = pendingConsent(
-        { permissions: plugin.manifest.permissions, net: plugin.manifest.net },
-        grant,
-      );
-      if (life.live) setFresh(c);
+      try {
+        const grant = await rt.registry.grants.get(plugin.id);
+        const c = pendingConsent(
+          { permissions: plugin.manifest.permissions, net: plugin.manifest.net },
+          grant,
+        );
+        if (life.live) {
+          setFailed(false);
+          setFresh(c);
+        }
+      } catch {
+        if (life.live) setFailed(true);
+      }
     })();
     return () => {
       life.live = false;
@@ -999,6 +1028,11 @@ function PluginPermissions({
         netUser={plugin.manifest.netUser}
         fresh={fresh}
       />
+      {failed && (
+        <p class="plugin-perms" role="alert" data-testid={`plugin-perms-error-${plugin.id}`}>
+          {t("plugins.perm.loadFailed", "The plugin data could not be read.")}
+        </p>
+      )}
       {plugin.manifest.netUser.length > 0 && <UserOriginList plugin={plugin} rt={rt} />}
       {needs && (
         <button

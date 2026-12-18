@@ -2543,6 +2543,7 @@
   "plugins.perm.sensitive": "(민감함)",
   "plugins.perm.storage": "이 기기에 자체 데이터 보관",
   "plugins.perm.summary": "권한",
+  "plugins.perm.loadFailed": "플러그인 데이터를 읽을 수 없습니다.",
   "plugins.perm.title": "이 플러그인이 할 수 있는 일",
   "plugins.review.allow": "허용하고 켜기",
   "plugins.review.button": "확인하고 허용",
