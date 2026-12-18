@@ -466,6 +466,8 @@ export async function startPlugins(): Promise<PluginRuntime | null> {
       });
     }
     await loader.start();
+    // Only once every sync has finished: a registry change during start-up leaves a second sync still activating.
+    await loader.idle();
     if (webCeiling) trimCeiling(webCeiling, loader.netOrigins());
     let known = new Set(loader.netOrigins());
     loader.subscribe(() => {

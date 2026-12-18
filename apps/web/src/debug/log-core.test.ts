@@ -116,14 +116,14 @@ describe("keyClass", () => {
     expect(keyClass({ key: "€", ctrlKey: true, altKey: true })).toBe("char");
     expect(keyClass({ key: "[", ctrlKey: true, altKey: true })).toBe("char"); // AltGr+8 on a German keyboard
     expect(keyClass({ key: "\\", ctrlKey: true, altKey: true })).toBe("char");
+    expect(keyClass({ key: "q", ctrlKey: true, altKey: true })).toBe("char"); // AltGr+Q types a letter on some layouts
+    expect(keyClass({ key: "5", ctrlKey: true, altKey: true })).toBe("char");
   });
   it("logs named keys and command chords in full", () => {
     expect(keyClass({ key: "Enter" })).toBe("Enter");
     expect(keyClass({ key: "ArrowLeft", shiftKey: true })).toBe("Shift+ArrowLeft");
     expect(keyClass({ key: "b", ctrlKey: true })).toBe("Ctrl+B");
-    expect(keyClass({ key: "l", ctrlKey: true, altKey: true, shiftKey: true })).toBe(
-      "Ctrl+Alt+Shift+L",
-    );
+    expect(keyClass({ key: "ArrowUp", ctrlKey: true, altKey: true })).toBe("Ctrl+Alt+ArrowUp");
     expect(keyClass({ key: " " })).toBe("Space");
     expect(keyClass({ key: "[", ctrlKey: true })).toBe("Ctrl+[");
   });

@@ -196,6 +196,32 @@ describe("origin grants while a plugin loads", () => {
   });
 });
 
+describe("idle", () => {
+  it("waits for a second sync that was started while the first one was still running", async () => {
+    const s = setup();
+    const firstBundle = s.nextBundleRead();
+    const done = s.loader.start();
+    await firstBundle;
+    const secondBundle = s.nextBundleRead();
+    s.resync(); // a registry change during start-up: this sync supersedes the first
+    await secondBundle;
+    s.bundleReads[0]!.resolve();
+    await done; // the first sync returns early, the second is still activating
+    let idle = false;
+    void s.loader.idle().then(() => (idle = true));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    expect(s.loader.statusOf("inbox-plugin")).not.toEqual({ state: "active" });
+    s.bundleReads[1]!.resolve();
+    await s.loader.idle();
+    expect(s.loader.statusOf("inbox-plugin")).toEqual({ state: "active" });
+  });
+  it("resolves at once when nothing is running", async () => {
+    await expect(setup().loader.idle()).resolves.toBeUndefined();
+  });
+});
+
 describe("live origin changes", () => {
   const activate = async (s: ReturnType<typeof setup>) => {
     const started = s.nextBundleRead();
