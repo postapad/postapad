@@ -167,6 +167,9 @@ export class PluginLoader {
   private offLang: (() => void) | null = null;
   private themeObserver: MutationObserver | null = null;
   private generation = 0;
+  /** Syncs that have started and not finished (a registry change can start one while another is still running). */
+  private syncing = 0;
+  private idleWaiters: (() => void)[] = [];
   private importers: ImporterInfo[] = [];
   private exporters: ExporterInfo[] = [];
   private slots: SlotInfo[] = [];
@@ -254,6 +257,25 @@ export class PluginLoader {
 
   /** Brings the running set in line with the registry: new and updated plugins start, disabled ones stop. */
   private async sync(): Promise<void> {
+    this.syncing++;
+    try {
+      await this.syncOnce();
+    } finally {
+      if (--this.syncing === 0) {
+        const waiting = this.idleWaiters;
+        this.idleWaiters = [];
+        for (const done of waiting) done();
+      }
+    }
+  }
+
+  /** Resolves once no sync is running any more (immediately when none is). */
+  idle(): Promise<void> {
+    if (this.syncing === 0) return Promise.resolve();
+    return new Promise((resolve) => this.idleWaiters.push(resolve));
+  }
+
+  private async syncOnce(): Promise<void> {
     const gen = ++this.generation;
     const plugins = await this.deps.registry.list();
     if (gen !== this.generation || pluginsLocked()) return;

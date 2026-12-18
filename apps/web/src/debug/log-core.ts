@@ -186,6 +186,8 @@ export function keyClass(e: KeyLike): string {
   const named = Array.from(e.key).length !== 1;
   const mods = `${e.ctrlKey ? "Ctrl+" : ""}${e.metaKey ? "Meta+" : ""}${e.altKey ? "Alt+" : ""}${e.shiftKey ? "Shift+" : ""}`;
   if (named) return `${mods}${e.key === " " ? "Space" : e.key}`;
+  // Ctrl+Alt is AltGr on Windows: whatever single character it types is text, not a command.
+  if (e.ctrlKey && e.altKey) return "char";
   if ((e.ctrlKey || e.metaKey) && /^[A-Za-z0-9]$/.test(e.key))
     return `${mods}${e.key.toUpperCase()}`;
   // Ctrl+Alt is AltGr on Windows: the symbols it types ("[", "\\", ...) are text, not a command.
