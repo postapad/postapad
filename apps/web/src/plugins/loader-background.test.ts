@@ -183,7 +183,7 @@ describe("background frame", () => {
 
   it("follows the network origin: closes when the last one is removed, starts again when one comes back", async () => {
     const s = setup({ slot: true });
-    s.loader.start();
+    await s.loader.start();
     await s.loader.idle();
     expect(s.surfaces).toEqual([]); // no origin yet
     await s.grant("https://a.example.com");
