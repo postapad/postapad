@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.133.1",
+    "date": "2026-12-19",
+    "en": "Internal test fix only: the check that Settings reopens after a reload no longer races the app's start. Nothing changes in the app.",
+    "ko": "내부 테스트 수정입니다. 새로고침 뒤 설정이 다시 열리는지 확인하는 테스트가 앱 시작과 겹쳐 가끔 실패하던 문제를 고쳤습니다. 앱 동작은 달라지지 않습니다."
+  },
+  {
     "version": "0.133.0",
     "date": "2026-12-19",
     "en": "Plugins can now pick the icon of their top-bar button from a short list of built-in icons, or draw a simple one of their own. The debug log also starts recording dialogs and menus as soon as you raise its level, and its window stays smooth while a lot is being logged. Plugins can now ask to keep a hidden background frame running while they are on and allowed to reach the network, so a plugin can keep fetching when none of its views is open. Plugins also see empty groups in the notes snapshot.",

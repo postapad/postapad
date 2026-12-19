@@ -101,6 +101,9 @@ test("the category list works from the keyboard", async ({ page }) => {
 
 test("a reload from Settings reopens on the category that asked for it", async ({ page }) => {
   await page.goto("/");
+  // The app reads the mark once, when it starts. Set it only after this page's app has started, or the first
+  // page would take it (a slow start used to do exactly that) and the reload would find nothing.
+  await expect(page.getByTestId("settings-dialog")).toBeAttached();
   await page.evaluate(() => sessionStorage.setItem("postapad:reopen-settings", "settings-git"));
   await page.reload();
   const dialog = page.getByTestId("settings-dialog");
