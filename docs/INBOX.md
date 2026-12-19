@@ -32,7 +32,7 @@ Telegram ──(Bot API, long polling)──► bot host ──(HTTPS, this API)
 - **Device**: one installation of the plugin (one app on one machine or browser profile) with its own key pair and token.
 - **Message**: one Telegram text message the host accepted, sealed to the devices of its sender and queued until a device places or discards it.
 
-**Direct mode** (section 17) leaves the bot host out: the plugin in the desktop app reads the user's bot from the Telegram Bot API itself, with the bot token kept on that device. It serves one device and one Telegram account per bot. Messages wait at Telegram (about a day) instead of on a host, and are fetched only while the app's Inbox is open. The grammar (6), hint resolution (7) and note-write keys (11) are the same in both modes. The user picks the mode in the plugin's settings.
+**Direct mode** (section 17) leaves the bot host out: the plugin in the desktop app reads the user's bot from the Telegram Bot API itself, with the bot token kept on that device. It serves one device and one Telegram account per bot. Messages wait at Telegram (about a day) instead of on a host, and are fetched while the app runs, also when the Inbox is not open (the plugin's background frame). The grammar (6), hint resolution (7) and note-write keys (11) are the same in both modes. The user picks the mode in the plugin's settings.
 
 Trust: Telegram bot chats are not end-to-end encrypted, so Telegram and the bot host see message plaintext. The host keeps it only in memory while it parses and seals; at rest it keeps sealed envelopes, so a leaked disk or backup of the host does not reveal messages. The host never sees notes: every note write happens in the app, through the plugin API. Message targets (section 6) are hints that the app resolves against the user's notes (section 7).
 
@@ -555,7 +555,7 @@ Telegram ──(Bot API, getUpdates long polling, HTTPS)──► plugin "telegr
 
 | | Bot host | Direct |
 | --- | --- | --- |
-| Who reads Telegram | the host, always on | the plugin, only while a plugin frame runs (17.5) |
+| Who reads Telegram | the host, always on | the plugin, while a plugin frame runs: the app keeps a hidden one open (17.5) |
 | Messages wait | 30 days, sealed, on the host | about 24 hours at Telegram **(unverified)**, then a local inbox on this device |
 | Devices per bot | up to 10 per Telegram user | one device per bot |
 | Telegram users per bot | several (pairings) | one owner |
@@ -646,7 +646,7 @@ Telegram gives a bot's updates to one reader at a time: a second `getUpdates` en
 - **Inside this app.** Several plugin frames can run at once (the Inbox view in more than one window, the settings page, the "Fetch now" frame). Only one reads Telegram: before each `getUpdates` a frame writes `direct.poller = {frame: <random id of the frame>, at: <now>}` when the stored value is absent, its own, or older than 60 s, then reads it back, and polls only if it holds it. It deletes the value when it closes (best effort; a value left behind runs out after 60 s). This only decides which frame polls. Correctness does not depend on it: each frame stores an offset only for updates it made durable itself, note writes are keyed, and waiting entries are one key per message.
 - **`409` from `getUpdates`.** If `direct.poller` now names another frame of this app, stop quietly. Otherwise call `getWebhookInfo`. A non-empty `url` → state `webhook`; else → state `conflict`. Either way polling stops until the user presses "Try again" or a new plugin frame starts. It never polls in a loop against another reader.
 - **Webhook.** In state `webhook` (also found by `getWebhookInfo` right after the token check), the settings page offers "Remove webhook" behind a confirmation that names the bot and says a bot host that uses it stops receiving messages. Then `deleteWebhook {drop_pending_updates: false}`.
-- **When nothing reads.** The plugin reads Telegram only while one of its frames runs: the Inbox view is open (in a pane, the side slot, or from its top-bar button), the settings page is open while a code is shown, or "Fetch now" runs. When the app is closed or the Inbox is not open, Telegram keeps the messages for about 24 hours **(unverified)** and then deletes them. The bot does not answer meanwhile, which tells the sender that nothing was picked up yet. The settings page and the view's empty state say this in plain words (17.8). Keeping messages longer is what a bot host is for.
+- **When nothing reads.** The plugin reads Telegram only while one of its frames runs. The manifest asks for the app's hidden background frame (`contributes.background`, plugin API 1.2), which the app keeps open while the plugin is on and its Telegram origin is granted; in direct mode it polls like the view does, under the same lease, so messages also arrive while the Inbox view is closed. The view, the settings page (while a code is shown) and "Fetch now" are frames too. A view that is open shows what the background frame stored. When the app is closed, the plugin is off or its network access is gone, Telegram keeps the messages for about 24 hours **(unverified)** and then deletes them. The bot does not answer meanwhile, which tells the sender that nothing was picked up yet. The settings page and the view's empty state say this in plain words (17.8). Keeping messages longer is what a bot host is for.
 
 ### 17.6 Switching modes
 
@@ -690,7 +690,7 @@ Strings (en / ko). The implementer may shorten them, but must keep the meaning:
 | `modeTitle` | Connection | 연결 방식 |
 | `modeHost` | Bot host: a server you run reads your bot, keeps messages for 30 days and serves several devices. | 봇 호스트: 직접 운영하는 서버가 봇을 읽고, 메시지를 30일 동안 보관하며, 여러 기기에 전달합니다. |
 | `modeDirect` | Direct: this computer reads your bot itself. One device per bot; no server needed. | 직접 연결: 이 컴퓨터가 봇을 직접 읽습니다. 봇 하나에 기기 하나, 서버가 필요 없습니다. |
-| `directWhen` | Messages come in only while the Inbox is open in Postapad on this computer. Telegram keeps messages that were not picked up for about 24 hours, then deletes them. To keep them longer, use a bot host. | 이 컴퓨터의 Postapad에서 받은 편지함이 열려 있을 때만 메시지를 받습니다. 텔레그램은 가져가지 않은 메시지를 약 24시간 보관한 뒤 지웁니다. 더 오래 보관하려면 봇 호스트를 쓰세요. |
+| `directWhen` | Messages come in while Postapad is running on this computer; the Inbox does not have to be open. Telegram keeps messages that were not picked up for about 24 hours, then deletes them. To keep them longer, use a bot host. | 이 컴퓨터에서 Postapad가 실행 중이면 받은 편지함을 열지 않아도 메시지를 받습니다. 텔레그램은 가져가지 않은 메시지를 약 24시간 보관한 뒤 지웁니다. 더 오래 보관하려면 봇 호스트를 쓰세요. |
 | `tokenLabel` | Bot token from @BotFather | @BotFather에서 받은 봇 토큰 |
 | `tokenSaved` | Token saved for @{bot} | @{bot} 토큰이 저장되어 있습니다 |
 | `errBadTokenShape` | This does not look like a bot token. Copy the whole token from @BotFather. | 봇 토큰 형식이 아닙니다. @BotFather에서 토큰 전체를 복사하세요. |
