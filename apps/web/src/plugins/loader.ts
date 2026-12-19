@@ -84,6 +84,8 @@ interface Active {
   off: (() => void)[];
   frames: Set<PluginFrame>;
   background: Promise<PluginFrame> | null;
+  /** The frame behind `background` (also while it is still starting). */
+  backgroundFrame: PluginFrame | null;
   /** Origins the manifest and the grant give the plugin, whatever the user chose for its slots. */
   base: ReadonlySet<string>;
   /** Live origin rebuilds run one after another. */
@@ -358,6 +360,7 @@ export class PluginLoader {
         off: [],
         frames: new Set(),
         background: null,
+        backgroundFrame: null,
         base,
         rebuild: Promise.resolve(),
       };
@@ -424,7 +427,10 @@ export class PluginLoader {
   restart(id: string): void {
     const a = this.active.get(id);
     if (!a) return;
+    const old = a.backgroundFrame;
     a.background = null;
+    a.backgroundFrame = null;
+    old?.close(); // no second frame beside the new one
     this.status.set(id, { state: "active" });
     this.syncBackground(a);
     this.changed();
@@ -441,14 +447,17 @@ export class PluginLoader {
     if (this.active.get(id) !== a || a.plugin.manifest.contributes.background !== true) return;
     if (a.access.permissions.has("net") && a.access.net.size > 0) {
       if (a.background || this.status.get(id)?.state !== "active") return;
-      this.background(id).catch(() => undefined); // a failed start shows as the frame's stop; `restart` tries again
-    } else if (a.background) {
-      const running = a.background;
+      // A failed start is shown as the plugin stopped (see `background`); only `restart` tries again.
+      this.background(id).catch((e: unknown) => {
+        if (!(e instanceof RpcFailure && e.code === "closed")) {
+          log.warn("plugin", "background frame did not run", { id, why: String(e) });
+        }
+      });
+    } else if (a.backgroundFrame) {
+      const old = a.backgroundFrame;
       a.background = null;
-      running.then(
-        (f) => f.close(),
-        () => undefined,
-      );
+      a.backgroundFrame = null;
+      old.close();
     }
   }
 
@@ -686,7 +695,10 @@ export class PluginLoader {
       onStop: (reason) => {
         session.dispose();
         a.frames.delete(frame);
-        if (a.background && surface.kind === "background") a.background = null;
+        if (surface.kind === "background" && a.backgroundFrame === frame) {
+          a.background = null;
+          a.backgroundFrame = null;
+        }
         if (reason !== "closed" && this.active.get(pluginId) === a) {
           this.status.set(pluginId, { state: "stopped", reason });
           this.changed();
@@ -731,6 +743,11 @@ export class PluginLoader {
       document.body.append(holder);
       const timer = setTimeout(() => {
         frame.close();
+        // No hello in time: the plugin counts as stopped, so the user sees it and can restart it.
+        if (this.active.get(pluginId) === a) {
+          this.status.set(pluginId, { state: "stopped", reason: "failed" });
+          this.changed();
+        }
         reject(new RpcFailure("unavailable", "the plugin did not start"));
       }, BACKGROUND_READY_MS);
       const frame = this.openFrame(pluginId, { kind: "background" }, holder, {
@@ -744,10 +761,14 @@ export class PluginLoader {
           reject(new RpcFailure("closed", reason));
         },
       });
+      a.backgroundFrame = frame;
     });
     a.background = promise;
     promise.catch(() => {
-      if (a.background === promise) a.background = null;
+      if (a.background === promise) {
+        a.background = null;
+        a.backgroundFrame = null;
+      }
     });
     return promise;
   }

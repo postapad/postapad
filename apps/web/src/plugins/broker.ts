@@ -97,11 +97,11 @@ export class SnapshotService {
     await this.source.ready?.();
     const list = this.source.list();
     const labels = this.source.labelNames();
-    const empty = emptyGroupsOf((await this.source.groups?.()) ?? [], list);
-    const rev = vaultRevision(list, labels, empty);
+    const groups = (await this.source.groups?.()) ?? [];
+    const rev = vaultRevision(list, labels, emptyGroupsOf(groups, list));
     if (this.cached?.rev === rev) return this.cached;
     if (this.building?.rev === rev) return this.building.promise;
-    const promise = this.build(rev, list, labels, empty).then((s) => {
+    const promise = this.build(rev, list, labels, groups).then((s) => {
       this.cached = s;
       if (this.building?.promise === promise) this.building = null;
       return s;
@@ -117,7 +117,7 @@ export class SnapshotService {
     rev: string,
     list: readonly { id: string; group: string; rev: string }[],
     labels: readonly string[],
-    emptyGroups: readonly string[],
+    groups: readonly string[],
   ): Promise<NotesSnapshot> {
     const inputs: SnapshotNoteInput[] = [];
     const live = new Set<string>();
@@ -143,7 +143,8 @@ export class SnapshotService {
       }
     }
     for (const id of this.texts.keys()) if (!live.has(id)) this.texts.delete(id);
-    return { ...buildSnapshot(rev, inputs, labels), emptyGroups };
+    // "Empty" means no readable note, as PLUGINS.md says: a group whose notes were all left out above counts as empty.
+    return { ...buildSnapshot(rev, inputs, labels), emptyGroups: emptyGroupsOf(groups, inputs) };
   }
 }
 
