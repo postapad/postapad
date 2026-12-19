@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.134.0",
+    "date": "2026-12-19",
+    "en": "On the desktop app, if you cancel the question asking whether a plugin may connect to a website, the plugin now says so in Settings > Plugins, with an Allow network access button that asks again. Before, it stayed turned on but silently did nothing.",
+    "ko": "데스크톱 앱에서 플러그인이 웹사이트에 연결해도 되는지 묻는 창을 취소하면, 이제 설정 > 플러그인에 그 사실과 다시 묻는 '네트워크 접근 허용' 버튼이 표시돼요. 전에는 플러그인이 켜진 채로 아무 말 없이 동작하지 않았어요."
+  },
+  {
     "version": "0.133.1",
     "date": "2026-12-19",
     "en": "Internal test fix only: the check that Settings reopens after a reload no longer races the app's start. Nothing changes in the app.",

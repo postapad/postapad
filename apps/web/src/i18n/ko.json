@@ -2884,6 +2884,8 @@
   "plugins.origin.reload": "적용하려면 새로고침하세요. 페이지를 새로고침한 뒤부터 이 주소를 사용해요.",
   "plugins.status.desktopOnly": "브라우저에서는 사용할 수 없음",
   "plugins.reloadToApply": "적용하려면 새로고침하세요. 페이지를 새로고침한 뒤부터 이 플러그인의 네트워크 접근이 시작돼요.",
+  "plugins.net.denied": "네트워크 접근을 허용하지 않아서 이 플러그인은 연결할 수 없어요. 계속하려면 허용해 주세요.",
+  "plugins.net.allow": "네트워크 접근 허용",
   "plugins.settings.back": "뒤로",
   "plugins.settings.open": "설정",
   "plugins.settings.page": "플러그인 설정",

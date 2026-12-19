@@ -4,6 +4,7 @@
 // requests never reach them (its connect lock does not list plugin origins). Brokered plugin requests wait for this
 // declaration, so their order against it is explicit rather than a matter of timing.
 import type { DesktopNetAnswer, DesktopNetRequest, DesktopPlugins } from "@postapad/core";
+import { log } from "../debug/log";
 import { NetGateError } from "../net/plugin-net-frame";
 import { pluginNetOrigins } from "./net-origins";
 
@@ -13,6 +14,36 @@ let shell: DesktopPlugins | null = null;
 let admitted = new Set<string>();
 /** Origins already put to the user as an `enable` question this page load (a yes or a no is final until reload). */
 const asked = new Set<string>();
+/** Origins whose `enable` question the user answered with a no this page load (the plugin stays on but cannot connect). */
+const denied = new Set<string>();
+/** Origins with a question open now (from the hint's button): one in flight per origin. */
+const inFlight = new Set<string>();
+const listeners = new Set<() => void>();
+const changed = (): void => listeners.forEach((fn) => fn());
+
+/** Calls `fn` whenever the denied or in-flight state changes. Returns an unsubscribe function. */
+export function subscribeDesktopNetDenied(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+/** Of `origins`, those the user declined and that are not being asked again now. */
+export function deniedDesktopNet(origins: readonly string[]): string[] {
+  return origins.filter((o) => denied.has(o));
+}
+
+/** True while a question for one of `origins` is open (the hint's button waits for it). */
+export const desktopNetAsking = (origins: readonly string[]): boolean =>
+  origins.some((o) => inFlight.has(o));
+
+/** Notes how a question ended: a no marks the origin, a yes clears it, `busy` / `error` change nothing. */
+function settle(origin: string, outcome: DesktopNetOutcome): void {
+  log.info("plugin", "net question answered", { outcome });
+  if (outcome === "denied") denied.add(origin);
+  else if (outcome === "granted") denied.delete(origin);
+  else asked.delete(origin);
+  changed();
+}
 
 /**
  * Call once at startup, right after the connect lock (main.tsx). Later calls return the first declaration. A refusal
@@ -78,8 +109,29 @@ export function askDesktopNetFor(grants: readonly { origin: string; plugin: stri
       label: "",
       replaces: null,
       kind: "enable",
+    }).then((outcome) => settle(g.origin, outcome));
+  }
+}
+
+/**
+ * The hint's button: asks again for the declined origins among `grants`, one question at a time per origin (no new
+ * question while one is open). A yes admits the origin and clears the hint; a no keeps it.
+ */
+export function askDesktopNetAgain(grants: readonly { origin: string; plugin: string }[]): void {
+  if (!desktopNetLive()) return;
+  for (const g of grants) {
+    if (!denied.has(g.origin) || inFlight.has(g.origin)) continue;
+    inFlight.add(g.origin);
+    changed();
+    void requestDesktopNet({
+      origin: g.origin,
+      plugin: g.plugin,
+      label: "",
+      replaces: null,
+      kind: "enable",
     }).then((outcome) => {
-      if (outcome === "busy" || outcome === "error") asked.delete(g.origin);
+      inFlight.delete(g.origin);
+      settle(g.origin, outcome);
     });
   }
 }
@@ -87,6 +139,7 @@ export function askDesktopNetFor(grants: readonly { origin: string; plugin: stri
 /** The plugin lost the origin: main stops admitting it now (it keeps the others). */
 export function revokeDesktopNet(origin: string): void {
   asked.delete(origin);
+  if (denied.delete(origin)) changed();
   if (!shell?.narrowNet || !admitted.delete(origin)) return;
   void shell.narrowNet([...admitted]).catch(() => undefined);
 }
@@ -111,4 +164,7 @@ export function resetDesktopPluginNetForTests(): void {
   shell = null;
   admitted = new Set();
   asked.clear();
+  denied.clear();
+  inFlight.clear();
+  listeners.clear();
 }

@@ -14,6 +14,12 @@ import {
 import { t, useLang } from "../../i18n";
 import type { StoredPlugin } from "../idb";
 import { localized } from "../loader";
+import {
+  askDesktopNetAgain,
+  deniedDesktopNet,
+  desktopNetAsking,
+  subscribeDesktopNetDenied,
+} from "../desktop-net";
 import { unavailableHere } from "../registry";
 import {
   getPluginRuntime,
@@ -228,6 +234,37 @@ async function load(rt: PluginRuntime): Promise<View> {
   return { plugins, used, orphans: owners.filter((id) => !known.has(id)) };
 }
 
+/** A plugin whose network question the user declined stays on but cannot connect: say so, and offer the question again. */
+function NetDeniedHint(props: {
+  pluginId: string;
+  name: string;
+  rt: NonNullable<ReturnType<typeof getPluginRuntime>>;
+}) {
+  const origins = props.rt.loader.netOriginsOf(props.pluginId);
+  const denied = deniedDesktopNet(origins);
+  if (denied.length === 0) return null;
+  const asking = desktopNetAsking(denied);
+  return (
+    <div class="settings-row" data-testid={`plugin-net-denied-${props.pluginId}`}>
+      <span class="settings-note">
+        {t(
+          "plugins.net.denied",
+          "Network access was not allowed, so this plugin cannot connect. Allow it to continue.",
+        )}
+      </span>
+      <button
+        type="button"
+        class="btn btn--sm"
+        data-testid={`plugin-net-allow-${props.pluginId}`}
+        disabled={asking}
+        onClick={() => askDesktopNetAgain(denied.map((origin) => ({ origin, plugin: props.name })))}
+      >
+        {t("plugins.net.allow", "Allow network access")}
+      </button>
+    </div>
+  );
+}
+
 export function PluginsSection() {
   useLang();
   const [, setStarted] = useState(0);
@@ -245,6 +282,7 @@ export function PluginsSection() {
     const off = subscribePluginToolbar(() => setStarted((n) => n + 1));
     return off;
   }, []);
+  useEffect(() => subscribeDesktopNetDenied(() => setStarted((n) => n + 1)), []);
   const [view, setView] = useState<View>({ plugins: [], used: {}, orphans: [] });
   const [panel, setPanel] = useState<Panel | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -738,6 +776,9 @@ export function PluginsSection() {
                     "Reload to apply: its network access starts after you reload the page.",
                   )}
                 </p>
+              )}
+              {!desktopOnly && status.state === "active" && (
+                <NetDeniedHint pluginId={p.id} name={localized(p.manifest.name)} rt={rt} />
               )}
               {desktopOnly && (
                 <p class="settings-note" data-testid={`plugin-desktop-only-${p.id}`}>

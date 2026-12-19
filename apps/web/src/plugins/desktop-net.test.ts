@@ -3,7 +3,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopNetAnswer, DesktopNetRequest, DesktopPlugins } from "@postapad/core";
 import {
+  askDesktopNetAgain,
   askDesktopNetFor,
+  deniedDesktopNet,
+  desktopNetAsking,
+  subscribeDesktopNetDenied,
   declareDesktopPluginNet,
   desktopNetLive,
   desktopNetReady,
@@ -183,5 +187,80 @@ describe("desktop net on a shell without live grants", () => {
     ).toBe("error");
     askDesktopNetFor([{ origin: B, plugin: "P" }]);
     revokeDesktopNet(A);
+  });
+});
+
+describe("the hint after a declined question", () => {
+  /** A shell whose answers are taken from a queue; each question waits for `release` when `hold` is set. */
+  function queued(answers: (DesktopNetAnswer | "throw")[]) {
+    const requested: DesktopNetRequest[] = [];
+    const api: DesktopPlugins = {
+      declareNet: () => Promise.resolve(),
+      downloadFromUrl: () => Promise.resolve({ ok: false, error: "cancelled" }),
+      requestNet: (r) => {
+        requested.push(r);
+        const a = answers.shift() ?? "denied";
+        return a === "throw" ? Promise.reject(new Error("x")) : Promise.resolve(a);
+      },
+      narrowNet: () => Promise.resolve(),
+    };
+    return { api, requested };
+  }
+  const grant = [{ origin: A, plugin: "P" }];
+
+  it("marks a no, and a later yes clears it", async () => {
+    const s = queued(["denied", "granted"]);
+    await declareDesktopPluginNet(s.api);
+    const seen = vi.fn();
+    subscribeDesktopNetDenied(seen);
+    askDesktopNetFor(grant);
+    await vi.waitFor(() => expect(deniedDesktopNet([A])).toEqual([A]));
+    expect(deniedDesktopNet([B])).toEqual([]);
+    askDesktopNetAgain(grant);
+    expect(desktopNetAsking([A])).toBe(true);
+    await vi.waitFor(() => expect(deniedDesktopNet([A])).toEqual([]));
+    expect(desktopNetAsking([A])).toBe(false);
+    expect(s.requested).toHaveLength(2);
+    expect(seen).toHaveBeenCalled();
+    await desktopNetReady(A);
+  });
+
+  it("keeps the mark after a second no and puts one question at a time", async () => {
+    const s = queued(["denied", "denied"]);
+    await declareDesktopPluginNet(s.api);
+    askDesktopNetFor(grant);
+    await vi.waitFor(() => expect(deniedDesktopNet([A])).toEqual([A]));
+    askDesktopNetAgain(grant);
+    askDesktopNetAgain(grant); // one is open: no second question
+    await vi.waitFor(() => expect(desktopNetAsking([A])).toBe(false));
+    expect(s.requested).toHaveLength(2);
+    expect(deniedDesktopNet([A])).toEqual([A]);
+  });
+
+  it("does not mark busy or a failed call as a no", async () => {
+    const s = queued(["busy", "throw"]);
+    await declareDesktopPluginNet(s.api);
+    askDesktopNetFor(grant);
+    await vi.waitFor(() => expect(s.requested).toHaveLength(1));
+    await Promise.resolve();
+    expect(deniedDesktopNet([A])).toEqual([]);
+    askDesktopNetFor(grant); // asked again at the next change, ends in error
+    await vi.waitFor(() => expect(s.requested).toHaveLength(2));
+    await Promise.resolve();
+    expect(deniedDesktopNet([A])).toEqual([]);
+    askDesktopNetAgain(grant); // nothing declined: no question
+    expect(s.requested).toHaveLength(2);
+  });
+
+  it("clears when the plugin loses the origin (disabled or removed)", async () => {
+    const s = queued(["denied"]);
+    await declareDesktopPluginNet(s.api);
+    askDesktopNetFor(grant);
+    await vi.waitFor(() => expect(deniedDesktopNet([A])).toEqual([A]));
+    const seen = vi.fn();
+    subscribeDesktopNetDenied(seen);
+    revokeDesktopNet(A);
+    expect(deniedDesktopNet([A])).toEqual([]);
+    expect(seen).toHaveBeenCalledTimes(1);
   });
 });

@@ -452,6 +452,7 @@ export class PluginLoader {
     if (a.access.permissions.has("net") && a.access.net.size > 0) {
       if (a.background || this.status.get(id)?.state !== "active") return;
       // A failed start is shown as the plugin stopped (see `background`); only `restart` tries again.
+      log.info("plugin", "background frame start", { id });
       this.background(id).catch((e: unknown) => {
         if (!(e instanceof RpcFailure && e.code === "closed")) {
           log.warn("plugin", "background frame did not run", { id, why: String(e) });
@@ -461,6 +462,7 @@ export class PluginLoader {
       const old = a.backgroundFrame;
       a.background = null;
       a.backgroundFrame = null;
+      log.info("plugin", "background frame stop", { id });
       old.close();
     }
   }
