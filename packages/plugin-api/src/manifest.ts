@@ -56,12 +56,62 @@ export type SlotName = (typeof SLOTS)[number];
 /** UI string by language tag; `en` is required. */
 export type LocalizedString = { en: string } & Partial<Record<string, string>>;
 
+/** Icons a plugin may name for its top-bar button; all exist in the app's built-in icon set. */
+export const TOOLBAR_ICON_NAMES = [
+  "plugin",
+  "board",
+  "calendar",
+  "folder",
+  "label",
+  "pin",
+  "pencil",
+  "search",
+  "clock",
+  "list",
+  "overview",
+  "link",
+  "code",
+  "palette",
+  "paperclip",
+  "archive",
+  "check",
+  "download",
+  "settings",
+  "bullet",
+  "task",
+  "quote",
+] as const;
+export type ToolbarIconName = (typeof TOOLBAR_ICON_NAMES)[number];
+
+/** A top-bar icon: a built-in name, or stroke path data drawn on a 24 x 24 grid. */
+export type ToolbarIcon = ToolbarIconName | { path: string };
+
+/** Longest path data accepted for a top-bar icon. */
+export const TOOLBAR_ICON_PATH_MAX = 400;
+const ICON_PATH_RE = /^[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE+\-., \t\r\n]*$/;
+
+/** Whether `v` is a valid top-bar icon value (a built-in name or `{ path }` with plain path data only). */
+export function isToolbarIcon(v: unknown): v is ToolbarIcon {
+  if (typeof v === "string") return (TOOLBAR_ICON_NAMES as readonly string[]).includes(v);
+  if (!isPlainObject(v)) return false;
+  const keys = Object.keys(v);
+  return (
+    keys.length === 1 &&
+    keys[0] === "path" &&
+    typeof v.path === "string" &&
+    v.path.length <= TOOLBAR_ICON_PATH_MAX &&
+    ICON_PATH_RE.test(v.path)
+  );
+}
+
 export interface ViewContribution {
   id: string;
   title: LocalizedString;
   placement: ViewPlacement[];
   /** API 1.2: the app shows a top-bar button for this view that opens and closes it. */
   toolbar?: boolean;
+  /** API 1.2: the icon of the top-bar button (with `toolbar: true`); the generic plugin glyph when missing. */
+  icon?: ToolbarIcon;
 }
 
 /** API 1.2: a settings page the plugin draws itself, opened from Settings > Plugins. */
@@ -326,11 +376,20 @@ function checkContributions(c: Collector, value: unknown, files: Set<string>, ap
   }
   unknownKeys(c, "contributes", value, CONTRIBUTION_KEYS);
   checkList(c, "contributes.views", value.views, (v, p) => {
-    unknownKeys(c, p, v, ["id", "title", "placement", "toolbar"]);
+    unknownKeys(c, p, v, ["id", "title", "placement", "toolbar", "icon"]);
     checkLocalized(c, `${p}.title`, v.title, 60);
     if (v.toolbar !== undefined) {
       if (typeof v.toolbar !== "boolean") c.error(`${p}.toolbar`, "must be true or false");
       else if (!newerThan12(api)) c.error(`${p}.toolbar`, "needs api 1.2 or newer");
+    }
+    if (v.icon !== undefined) {
+      if (!isToolbarIcon(v.icon))
+        c.error(
+          `${p}.icon`,
+          `must be one of ${TOOLBAR_ICON_NAMES.join(", ")}, or { "path": "<svg path data, at most ${TOOLBAR_ICON_PATH_MAX} characters>" }`,
+        );
+      else if (!newerThan12(api)) c.error(`${p}.icon`, "needs api 1.2 or newer");
+      else if (v.toolbar !== true) c.error(`${p}.icon`, "needs toolbar: true");
     }
     const placement = v.placement;
     if (

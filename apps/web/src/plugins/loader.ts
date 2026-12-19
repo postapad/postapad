@@ -12,6 +12,7 @@ import {
   type NewNote,
   type PluginManifest,
   type Surface,
+  type ToolbarIcon,
   type ViewPlacement,
   type Theme,
 } from "@postapad/plugin-api";
@@ -123,6 +124,8 @@ export interface ToolbarViewInfo {
   id: string;
   title: string;
   placement: readonly ViewPlacement[];
+  /** The top-bar icon the manifest asks for (validated); the generic plugin glyph when missing. */
+  icon?: ToolbarIcon;
 }
 export interface SkillInfo {
   pluginId: string;
@@ -208,6 +211,7 @@ export class PluginLoader {
           id: namespacedId(m.id, v.id),
           title: localized(v.title),
           placement: v.placement,
+          ...(v.icon ? { icon: v.icon } : {}),
         });
       }
     }

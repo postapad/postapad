@@ -64,12 +64,27 @@ export function setLogLevel(next: Level): void {
   } catch {
     /* storage unavailable: the level stays for this page */
   }
+  levelChanged();
   record("info", "settings", "debug log level", { level: next });
 }
 
 /** Another window changed the level: follow it. */
 export function followLevel(stored: string | null): void {
   level = normalizeLevel(stored);
+  levelChanged();
+}
+
+const levelListeners = new Set<(next: Level) => void>();
+
+/** Calls `fn` after every change of the level (own or from another window). Returns the unsubscribe. */
+export function onLevelChange(fn: (next: Level) => void): () => void {
+  levelListeners.add(fn);
+  return () => levelListeners.delete(fn);
+}
+
+function levelChanged(): void {
+  const next = getLogLevel();
+  levelListeners.forEach((fn) => fn(next));
 }
 
 const notify = (): void => {
@@ -109,7 +124,14 @@ function ensureChannel(): BroadcastChannel | null {
   return channel;
 }
 
+const seqs = new WeakMap<LogEntry, number>();
+let nextSeq = 0;
+
+/** Position of an entry in the order it was added to this window's buffer (never reused; 0 = not added here). */
+export const entrySeq = (e: LogEntry): number => seqs.get(e) ?? 0;
+
 function add(e: LogEntry): void {
+  seqs.set(e, ++nextSeq);
   buffer.push(e);
   seen++;
   if (listeners.size) notify();

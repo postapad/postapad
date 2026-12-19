@@ -12,7 +12,7 @@ import {
   type ElementLike,
   type Level,
 } from "./log-core";
-import { DEBUG_LEVEL_KEY, followLevel, getLogLevel, log, record } from "./log";
+import { DEBUG_LEVEL_KEY, followLevel, getLogLevel, log, onLevelChange, record } from "./log";
 
 let started = false;
 
@@ -137,7 +137,13 @@ export function startInstrumentation(windowKind: string, listen = true): void {
     );
   }
 
-  if (listen && levelEnabled("debug", getLogLevel())) watchSurfaces();
+  if (listen) {
+    // Dialogs and menus are watched from the moment the level allows it, also when it is raised later.
+    if (levelEnabled("debug", getLogLevel())) watchSurfaces();
+    onLevelChange((next) => {
+      if (levelEnabled("debug", next)) watchSurfaces();
+    });
+  }
 
   addEventListener("error", (e) => {
     log.error("error", "window.onerror", {
@@ -189,10 +195,13 @@ export function startInstrumentation(windowKind: string, listen = true): void {
 
 /** The editor and the note views: never watched. */
 const USER_VIEWS = ".cm-editor, .editor-host, .note-list, [data-private]";
+let surfacesWatched = false;
 const SURFACE = "dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]";
 
 /** Dialogs and menus opening and closing, seen from the DOM (so every dialog of the app is covered, new ones too). */
 function watchSurfaces(): void {
+  if (surfacesWatched) return;
+  surfacesWatched = true;
   const note = (what: string, el: Element): void => {
     log.info("ui.surface", what, { target: describeTarget(el) });
   };

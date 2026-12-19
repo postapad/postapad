@@ -62,13 +62,13 @@ describe("validateManifest", () => {
   it("warns about unknown keys at every level but still accepts", () => {
     const m = validManifest({ homepage: "https://example.org" });
     (m.contributes as Record<string, unknown>).panels = [];
-    (m.contributes as { views: Record<string, unknown>[] }).views[0]!.icon = "assets/icon.svg";
+    (m.contributes as { views: Record<string, unknown>[] }).views[0]!.badge = "assets/icon.svg";
     const r = validateManifest(m);
     expect(r.ok).toBe(true);
     expect(r.warnings.map((w) => w.path)).toEqual([
       "homepage",
       "contributes.panels",
-      "contributes.views[0].icon",
+      "contributes.views[0].badge",
     ]);
     if (r.ok) expect("homepage" in r.manifest).toBe(false);
   });

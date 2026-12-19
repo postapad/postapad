@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "en": "Plugins can now pick the icon of their top-bar button from a short list of built-in icons, or draw a simple one of their own. The debug log also starts recording dialogs and menus as soon as you raise its level, and its window stays smooth while a lot is being logged.",
+  "ko": "플러그인이 상단 바 버튼의 아이콘을 기본 아이콘 목록에서 고르거나 간단한 모양을 직접 그릴 수 있어요. 디버그 로그는 수준을 올리면 바로 대화 상자와 메뉴도 기록하고, 기록이 많아도 로그 창이 부드럽게 움직여요."
+}

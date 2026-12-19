@@ -260,18 +260,33 @@ export interface EntryFilter {
   text?: string;
 }
 
-const entryText = (e: LogEntry): string =>
-  `${e.cat} ${e.msg} ${e.data ? JSON.stringify(e.data) : ""}`.toLowerCase();
+const texts = new WeakMap<LogEntry, string>();
+/** The searchable text of an entry, built once per entry. */
+const entryText = (e: LogEntry): string => {
+  let t = texts.get(e);
+  if (t === undefined) {
+    t = `${e.cat} ${e.msg} ${e.data ? JSON.stringify(e.data) : ""}`.toLowerCase();
+    texts.set(e, t);
+  }
+  return t;
+};
+
+/** Whether one entry passes the filter (`f.text` already trimmed and lower-cased by the caller via `normalizeQuery`). */
+export function entryMatches(e: LogEntry, f: EntryFilter, q: string): boolean {
+  return (
+    levelEnabled(e.level, f.level) &&
+    !f.hiddenCats?.has(e.cat) &&
+    (q === "" || entryText(e).includes(q))
+  );
+}
+
+export const normalizeQuery = (text: string | undefined): string =>
+  (text ?? "").trim().toLowerCase();
 
 /** Entries at `level` or more important, in shown categories, containing the search text. */
 export function filterEntries(entries: readonly LogEntry[], f: EntryFilter): LogEntry[] {
-  const q = (f.text ?? "").trim().toLowerCase();
-  return entries.filter(
-    (e) =>
-      levelEnabled(e.level, f.level) &&
-      !f.hiddenCats?.has(e.cat) &&
-      (q === "" || entryText(e).includes(q)),
-  );
+  const q = normalizeQuery(f.text);
+  return entries.filter((e) => entryMatches(e, f, q));
 }
 
 /** One JSON object per line (the export file). */
