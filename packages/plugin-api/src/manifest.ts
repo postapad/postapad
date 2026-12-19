@@ -112,6 +112,11 @@ export interface Contributions {
   skills: SkillContribution[];
   /** API 1.2; absent when the plugin has no settings page. */
   settings?: SettingsContribution;
+  /**
+   * API 1.2: `true` asks the app to keep the plugin's hidden `background` frame running while the plugin is enabled
+   * and granted its network origins (it needs the `net` permission), not only when a command needs it. Absent: false.
+   */
+  background?: boolean;
 }
 
 /** A place for one network origin that the user, not the manifest, chooses. */
@@ -178,6 +183,7 @@ const CONTRIBUTION_KEYS = [
   "slots",
   "skills",
   "settings",
+  "background",
 ] as const;
 
 export const PLUGIN_ID_RE = /^[a-z][a-z0-9-]{2,39}$/;
@@ -379,6 +385,13 @@ function checkContributions(c: Collector, value: unknown, files: Set<string>, ap
       if (s.title !== undefined) checkLocalized(c, "contributes.settings.title", s.title, 60);
     }
   }
+  if (value.background !== undefined) {
+    if (typeof value.background !== "boolean")
+      c.error("contributes.background", "must be true or false");
+    else if (value.background) {
+      if (!newerThan12(api)) c.error("contributes.background", "needs api 1.2 or newer");
+    }
+  }
   const usedSkillFiles = new Set<string>();
   checkList(c, "contributes.skills", value.skills, (v, p) => {
     unknownKeys(c, p, v, ["id", "title", "file"]);
@@ -402,6 +415,7 @@ function normalizeContributions(value: unknown): Contributions {
     slots: list<SlotContribution>(v.slots),
     skills: list<SkillContribution>(v.skills),
     ...(isPlainObject(v.settings) ? { settings: v.settings } : {}),
+    ...(v.background === true ? { background: true } : {}),
   };
 }
 
@@ -536,6 +550,9 @@ export function validateManifest(value: unknown): ManifestResult {
 
   checkContributions(c, value.contributes, files, value.api);
   const contributes = normalizeContributions(value.contributes);
+  if (contributes.background && !permissions.includes("net")) {
+    c.error("contributes.background", "needs the net permission");
+  }
   if (contributes.importers.length > 0 && !permissions.includes("notes.create")) {
     c.error("contributes.importers", "importers need the `notes.create` permission");
   }

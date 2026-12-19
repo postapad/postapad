@@ -56,6 +56,8 @@ export interface NotesSnapshot {
   readonly notes: readonly SnapshotNoteSummary[];
   readonly items: readonly NoteItem[];
   readonly links: readonly SnapshotLink[];
+  /** Existing groups with no readable note in them or below (sorted); a group that holds notes is known from them. */
+  readonly emptyGroups: readonly string[];
 }
 
 export interface NotesSnapshotPage extends NotesSnapshot {
@@ -66,6 +68,8 @@ export interface NotesSnapshotPage extends NotesSnapshot {
 export interface NotesSnapshotDelta {
   readonly rev: string;
   readonly fromRev: string;
+  /** The empty groups now (the whole list, not a change). */
+  readonly emptyGroups: readonly string[];
   /** Changed or new notes, each with all its items and outgoing links. */
   readonly notes: readonly SnapshotNoteSummary[];
   readonly items: readonly NoteItem[];
@@ -85,6 +89,7 @@ export function buildSnapshot(
   rev: string,
   notes: readonly SnapshotNoteInput[],
   labelSet: LabelSet = [],
+  groups: readonly string[] = [],
 ): NotesSnapshot {
   const summaries: SnapshotNoteSummary[] = [];
   const items: NoteItem[] = [];
@@ -142,7 +147,24 @@ export function buildSnapshot(
       links.push({ from: id, to });
     }
   }
-  return { rev, notes: summaries, items, links };
+  return { rev, notes: summaries, items, links, emptyGroups: emptyGroupsOf(groups, notes) };
+}
+
+/** The `groups` that no note sits in or below, sorted and without duplicates (the top level, "", is never one). */
+export function emptyGroupsOf(
+  groups: readonly string[],
+  notes: readonly { readonly group: string }[],
+): string[] {
+  const used = new Set<string>();
+  for (const n of notes) {
+    let g = n.group;
+    while (g !== "" && !used.has(g)) {
+      used.add(g);
+      const i = g.lastIndexOf("/");
+      g = i < 0 ? "" : g.slice(0, i);
+    }
+  }
+  return [...new Set(groups)].filter((g) => g !== "" && !used.has(g)).sort();
 }
 
 /** The cursor of the page that starts at note `start` of the snapshot at `rev`. */
@@ -176,6 +198,7 @@ export function snapshotPage(
     notes,
     items: snapshot.items.filter((i) => ids.has(i.noteId)),
     links: snapshot.links.filter((l) => ids.has(l.from)),
+    emptyGroups: snapshot.emptyGroups,
     cursor: end < snapshot.notes.length ? cursorOf(snapshot.rev, end) : null,
   };
 }
@@ -210,6 +233,7 @@ export function snapshotDelta(before: NotesSnapshot, after: NotesSnapshot): Note
   return {
     rev: after.rev,
     fromRev: before.rev,
+    emptyGroups: after.emptyGroups,
     notes: after.notes.filter((n) => changed.has(n.id)),
     items: after.items.filter((i) => changed.has(i.noteId)),
     links: after.links.filter((l) => changed.has(l.from)),

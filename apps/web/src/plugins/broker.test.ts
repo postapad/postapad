@@ -22,6 +22,7 @@ const note = (id: string, body: string, extra = ""): string =>
 /** An in-memory vault: text and a counter revision per note, with the write path `writeBack` uses. */
 function makeVault(initial: Record<string, string>) {
   const notes = new Map(Object.entries(initial).map(([id, text]) => [id, { text, rev: 1 }]));
+  const groups: string[] = [];
   const listeners = new Set<() => void>();
   const fire = () => listeners.forEach((fn) => fn());
   const source: VaultSource = {
@@ -32,6 +33,7 @@ function makeVault(initial: Record<string, string>) {
       return Promise.resolve({ text: n.text, rev: String(n.rev) });
     },
     labelNames: () => ["todo", "done"],
+    groups: () => Promise.resolve(["", "Empty", "Empty/Inner", ...groups]),
     subscribe: (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -51,6 +53,7 @@ function makeVault(initial: Record<string, string>) {
   };
   return {
     notes,
+    groups,
     source,
     write,
     /** Another writer changes a note behind the plugin's back. */
@@ -201,6 +204,24 @@ describe("notes.snapshot", () => {
     };
     expect(page.notes.length).toBeLessThan(3);
     expect(page.cursor).not.toBeNull();
+  });
+});
+
+describe("empty groups", () => {
+  it("are in every page of the snapshot and change its revision", async () => {
+    const { session, vault } = setup({ [A]: TASKS });
+    const first = (await session.handle("notes.snapshot", {})) as {
+      rev: string;
+      emptyGroups: string[];
+    };
+    expect(first.emptyGroups).toEqual(["Empty", "Empty/Inner"]);
+    vault.groups.push("Later");
+    const second = (await session.handle("notes.snapshot", {})) as {
+      rev: string;
+      emptyGroups: string[];
+    };
+    expect(second.emptyGroups).toEqual(["Empty", "Empty/Inner", "Later"]);
+    expect(second.rev).not.toBe(first.rev);
   });
 });
 

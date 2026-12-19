@@ -287,6 +287,7 @@ function brokerDeps(
           .map((e) => ({ id: e.id, group: e.group, rev: e.rev })),
       getText: noteWriteDeps.getText,
       labelNames: () => getLabelDefs().map((l) => l.name),
+      groups: () => getBackend().listGroups(),
       ready: notesReady,
       subscribe: (fn) => {
         const a = subscribeNotes(fn);

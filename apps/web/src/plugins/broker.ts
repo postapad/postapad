@@ -11,6 +11,7 @@
 import {
   applyItemOps,
   buildSnapshot,
+  emptyGroupsOf,
   sha256,
   snapshotDelta,
   snapshotPage,
@@ -65,6 +66,8 @@ export interface VaultSource {
   getText(id: string): Promise<{ text: string; rev: string }>;
   /** The vault's defined label names. */
   labelNames(): string[];
+  /** Every group path of the vault (empty ones included). Omitted: no group is known beyond the notes' own. */
+  groups?(): Promise<readonly string[]>;
   /** Resolves once the vault's notes are listed (omitted: always ready). */
   ready?(): Promise<void>;
   /** Something about the notes changed (called often; the service coalesces). */
@@ -75,9 +78,10 @@ export interface VaultSource {
 export function vaultRevision(
   notes: readonly { id: string; rev: string }[],
   labels: readonly string[],
+  groups: readonly string[] = [],
 ): string {
   const rows = notes.map((n) => `${n.id}:${n.rev}`).sort();
-  const text = `${rows.join("\n")}\n--\n${labels.join("\n")}`;
+  const text = `${rows.join("\n")}\n--\n${labels.join("\n")}${groups.length ? `\n--\n${groups.join("\n")}` : ""}`;
   return toHex(sha256(utf8Bytes(text))).slice(0, 24);
 }
 
@@ -93,10 +97,11 @@ export class SnapshotService {
     await this.source.ready?.();
     const list = this.source.list();
     const labels = this.source.labelNames();
-    const rev = vaultRevision(list, labels);
+    const empty = emptyGroupsOf((await this.source.groups?.()) ?? [], list);
+    const rev = vaultRevision(list, labels, empty);
     if (this.cached?.rev === rev) return this.cached;
     if (this.building?.rev === rev) return this.building.promise;
-    const promise = this.build(rev, list, labels).then((s) => {
+    const promise = this.build(rev, list, labels, empty).then((s) => {
       this.cached = s;
       if (this.building?.promise === promise) this.building = null;
       return s;
@@ -112,6 +117,7 @@ export class SnapshotService {
     rev: string,
     list: readonly { id: string; group: string; rev: string }[],
     labels: readonly string[],
+    emptyGroups: readonly string[],
   ): Promise<NotesSnapshot> {
     const inputs: SnapshotNoteInput[] = [];
     const live = new Set<string>();
@@ -137,7 +143,7 @@ export class SnapshotService {
       }
     }
     for (const id of this.texts.keys()) if (!live.has(id)) this.texts.delete(id);
-    return buildSnapshot(rev, inputs, labels);
+    return { ...buildSnapshot(rev, inputs, labels), emptyGroups };
   }
 }
 
@@ -545,7 +551,10 @@ class Session implements BrokerSession {
     const now = await this.snapshots.current();
     if (this.isClosed() || now.rev === base.rev) return;
     const delta = snapshotDelta(base, now);
-    const empty = delta.notes.length === 0 && delta.removed.length === 0;
+    const empty =
+      delta.notes.length === 0 &&
+      delta.removed.length === 0 &&
+      delta.emptyGroups.join("\n") === base.emptyGroups.join("\n");
     // A delta too big for one message is sent in halves; one that still cannot be sent leaves the old base, so the
     // plugin sees a gap in `fromRev` and takes a new snapshot.
     if (empty || this.emitDelta(delta)) this.sent = now;
@@ -561,6 +570,7 @@ class Session implements BrokerSession {
       return {
         rev: delta.rev,
         fromRev: delta.fromRev,
+        emptyGroups: delta.emptyGroups,
         notes,
         items: delta.items.filter((i) => ids.has(i.noteId)),
         links: delta.links.filter((l) => ids.has(l.from)),

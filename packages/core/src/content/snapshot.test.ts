@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { sha256, toHex, utf8Bytes } from "./sha256";
-import { buildSnapshot, snapshotDelta, snapshotPage, type SnapshotNoteInput } from "./snapshot";
+import {
+  buildSnapshot,
+  emptyGroupsOf,
+  snapshotDelta,
+  snapshotPage,
+  type SnapshotNoteInput,
+} from "./snapshot";
 
 const A = "01JF8Z6Q3W5X7Y9A1B2C3D4E5A";
 const B = "01JF8Z6Q3W5X7Y9A1B2C3D4E5B";
@@ -133,6 +139,27 @@ describe("buildSnapshot", () => {
   });
 });
 
+describe("empty groups", () => {
+  it("lists groups that hold no note in them or below, sorted", () => {
+    const snap = buildSnapshot(
+      "v1",
+      notes,
+      [],
+      ["", "work", "work/sub", "work/empty", "archive", "archive/x"],
+    );
+    expect(snap.emptyGroups).toEqual(["archive", "archive/x", "work/empty"]);
+    expect(buildSnapshot("v1", notes).emptyGroups).toEqual([]);
+    expect(emptyGroupsOf(["a", "a", "b/c"], [{ group: "b/c/d" }])).toEqual(["a"]);
+  });
+
+  it("goes on every page and into the delta", () => {
+    const before = buildSnapshot("v1", notes, [], ["gone-soon"]);
+    const after = buildSnapshot("v2", notes, [], ["gone-soon", "fresh"]);
+    expect(snapshotPage(before, null, 1)?.emptyGroups).toEqual(["gone-soon"]);
+    expect(snapshotDelta(before, after).emptyGroups).toEqual(["fresh", "gone-soon"]);
+  });
+});
+
 describe("snapshotPage", () => {
   const snap = buildSnapshot("v7", notes, ["todo"]);
 
@@ -159,7 +186,14 @@ describe("snapshotPage", () => {
   it("clamps the limit and serves an empty vault in one page", () => {
     expect(snapshotPage(snap, null, 0)!.notes).toHaveLength(1);
     const empty = snapshotPage(buildSnapshot("v1", []), null);
-    expect(empty).toEqual({ rev: "v1", notes: [], items: [], links: [], cursor: null });
+    expect(empty).toEqual({
+      rev: "v1",
+      notes: [],
+      items: [],
+      links: [],
+      emptyGroups: [],
+      cursor: null,
+    });
   });
 });
 

@@ -64,6 +64,11 @@ export interface SnapshotPage {
   notes: NoteSummary[];
   items: Item[];
   links: NoteLink[];
+  /**
+   * API 1.2: groups that exist but hold no readable note, in them or below, sorted. Groups with notes are known
+   * from `notes[].group`. The same list is on every page.
+   */
+  emptyGroups: string[];
   /** Pass to the next `notes.snapshot` call; null on the last page. */
   cursor: string | null;
 }
@@ -72,6 +77,8 @@ export interface SnapshotPage {
 export interface NotesDelta {
   rev: string;
   fromRev: string;
+  /** API 1.2: the empty groups now (the whole list; a delta can carry only a change here). */
+  emptyGroups: string[];
   notes: NoteSummary[];
   items: Item[];
   links: NoteLink[];

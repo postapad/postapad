@@ -74,6 +74,7 @@ export {
 export {
   SNAPSHOT_PAGE_MAX,
   buildSnapshot,
+  emptyGroupsOf,
   snapshotDelta,
   snapshotPage,
   type NotesSnapshot,

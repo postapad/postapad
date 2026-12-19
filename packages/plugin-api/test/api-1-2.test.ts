@@ -61,6 +61,30 @@ describe("API 1.2", () => {
     expect(bad({ settings: { title: {} } }).length).toBeGreaterThan(0);
   });
 
+  it("accepts contributes.background from api 1.2 when the plugin has the net permission", () => {
+    const withNet = { permissions: ["net"], net: ["https://api.example.com"] };
+    const ok = validateManifest(
+      validManifest({ api: "1.2", ...withNet, contributes: contributes({ background: true }) }),
+    );
+    expect(ok.ok && ok.manifest.contributes.background).toBe(true);
+    const off = validateManifest(
+      validManifest({ api: "1.2", contributes: contributes({ background: false }) }),
+    );
+    expect(off.ok && off.manifest.contributes.background).toBeFalsy();
+    // Below 1.2, without `net`, or with a value that is not a boolean: refused.
+    expect(
+      paths(
+        validManifest({ api: "1.1", ...withNet, contributes: contributes({ background: true }) }),
+      ),
+    ).toContain("contributes.background");
+    expect(
+      paths(validManifest({ api: "1.2", contributes: contributes({ background: true }) })),
+    ).toContain("contributes.background");
+    expect(
+      paths(validManifest({ api: "1.2", ...withNet, contributes: contributes({ background: 1 }) })),
+    ).toContain("contributes.background");
+  });
+
   it("settings.open takes no params and needs 1.2", () => {
     expect(checkPluginRequest("settings.open", {}, { permissions: new Set() }).ok).toBe(true);
     expect(checkPluginRequest("settings.open", { x: 1 }, { permissions: new Set() }).ok).toBe(

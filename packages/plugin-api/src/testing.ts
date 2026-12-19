@@ -86,6 +86,8 @@ export interface FakeHostOptions {
   /** Granted network origins; default: everything the manifest asks for. */
   grantedNet?: string[];
   notes?: FakeNote[];
+  /** Groups that hold no note (the snapshot's `emptyGroups`). */
+  emptyGroups?: string[];
   storage?: Record<string, JsonValue>;
   locale?: string;
   theme?: Theme;
@@ -571,6 +573,7 @@ export class FakeHost {
           notes: chunk.map((s) => ({ ...s.summary })),
           items: chunk.flatMap((s) => s.items.map((it) => ({ ...it }))),
           links: chunk.flatMap((s) => links(s)),
+          emptyGroups: [...(this.options.emptyGroups ?? [])],
           cursor: last ? null : `${key}:${pages.length + 1}`,
         });
       }
@@ -945,6 +948,7 @@ export class FakeHost {
     const delta: NotesDelta = {
       rev: this.revision,
       fromRev: `v${this.vaultRev - 1}`,
+      emptyGroups: [...(this.options.emptyGroups ?? [])],
       notes: states.map((s) => ({ ...s.summary })),
       items: states.flatMap((s) => s.items.map((i) => ({ ...i }))),
       links: states.flatMap((s) => links(s)),

@@ -365,6 +365,7 @@ export class PluginLoader {
       this.register(a);
       this.status.set(id, { state: "active" });
       log.info("plugin", "active", { id, version: plugin.version });
+      this.syncBackground(a);
       if (access.permissions.has("net")) this.changed();
     } finally {
       if (this.loading.get(id) === queued) this.loading.delete(id);
@@ -425,7 +426,30 @@ export class PluginLoader {
     if (!a) return;
     a.background = null;
     this.status.set(id, { state: "active" });
+    this.syncBackground(a);
     this.changed();
+  }
+
+  /**
+   * A plugin that asks for it (`contributes.background`) keeps its hidden frame running while it is active and may reach
+   * at least one network origin (granted, or one the user chose). The frame is closed again when the last origin goes;
+   * turning the plugin off or unloading it closes it with the other frames. A plugin that stopped is not started again
+   * on its own: only `restart` does.
+   */
+  private syncBackground(a: Active): void {
+    const id = a.plugin.id;
+    if (this.active.get(id) !== a || a.plugin.manifest.contributes.background !== true) return;
+    if (a.access.permissions.has("net") && a.access.net.size > 0) {
+      if (a.background || this.status.get(id)?.state !== "active") return;
+      this.background(id).catch(() => undefined); // a failed start shows as the frame's stop; `restart` tries again
+    } else if (a.background) {
+      const running = a.background;
+      a.background = null;
+      running.then(
+        (f) => f.close(),
+        () => undefined,
+      );
+    }
   }
 
   /**
@@ -459,7 +483,10 @@ export class PluginLoader {
       .then(async () => {
         if (this.active.get(id) !== a) return;
         await this.rebuildOrigins(a.plugin.manifest, a.access, a.base);
-        if (this.active.get(id) === a) this.changed();
+        if (this.active.get(id) === a) {
+          this.syncBackground(a);
+          this.changed();
+        }
       })
       .catch(() => undefined);
   }
