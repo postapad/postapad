@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.133.0",
+    "date": "2026-12-19",
+    "en": "Plugins can now pick the icon of their top-bar button from a short list of built-in icons, or draw a simple one of their own. The debug log also starts recording dialogs and menus as soon as you raise its level, and its window stays smooth while a lot is being logged. Plugins can now ask to keep a hidden background frame running while they are on and allowed to reach the network, so a plugin can keep fetching when none of its views is open. Plugins also see empty groups in the notes snapshot.",
+    "ko": "플러그인이 상단 바 버튼의 아이콘을 기본 아이콘 목록에서 고르거나 간단한 모양을 직접 그릴 수 있어요. 디버그 로그는 수준을 올리면 바로 대화 상자와 메뉴도 기록하고, 기록이 많아도 로그 창이 부드럽게 움직여요. 플러그인이 켜져 있고 네트워크 접근이 허용되어 있으면 보이지 않는 백그라운드 프레임을 계속 실행하도록 요청할 수 있습니다. 그래서 뷰가 열려 있지 않아도 플러그인이 계속 가져올 수 있습니다. 또한 플러그인이 노트 스냅샷에서 빈 그룹도 볼 수 있습니다."
+  },
+  {
     "version": "0.132.1",
     "date": "2026-12-19",
     "en": "Plugin settings now show a short message instead of failing silently when the plugin data cannot be read. The debug log no longer records AltGr symbols or the text of a chosen dropdown option.",
