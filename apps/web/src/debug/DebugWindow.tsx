@@ -10,10 +10,11 @@ import { reportBooted } from "../desktop/update";
 import { t, useLang } from "../i18n";
 import { getPlatform } from "../platform";
 import { startSettingsEffects } from "../settings";
-import { clearLog, getEntries, getLogLevel, startReceiving, subscribeLog } from "./log";
+import { clearLog, entrySeq, getEntries, getLogLevel, startReceiving, subscribeLog } from "./log";
 import {
   LEVELS,
-  filterEntries,
+  entryMatches,
+  normalizeQuery,
   formatEntry,
   formatTime,
   isLevel,
@@ -48,6 +49,44 @@ function useLogEntries(paused: boolean): LogEntry[] {
   return frozen.current ?? getEntries();
 }
 
+interface FilterCache {
+  level: Level;
+  hidden: ReadonlySet<string>;
+  q: string;
+  /** Seq of the newest entry already looked at. */
+  last: number;
+  shown: LogEntry[];
+  cats: Set<string>;
+}
+
+/** The filtered list and the category set, extended with the new entries only (the buffer only appends and drops its oldest). */
+function useFiltered(all: LogEntry[], level: Level, hidden: ReadonlySet<string>, text: string) {
+  const cache = useRef<FilterCache | null>(null);
+  const q = normalizeQuery(text);
+  let c = cache.current;
+  if (c?.level !== level || c.hidden !== hidden || c.q !== q || all.length === 0) {
+    c = { level, hidden, q, last: 0, shown: [], cats: new Set() };
+  }
+  const filter = { level, hiddenCats: hidden };
+  let from = all.length;
+  while (from > 0 && entrySeq(all[from - 1]!) > c.last) from--;
+  for (const e of all.slice(from)) {
+    c.cats.add(e.cat);
+    if (entryMatches(e, filter, q)) c.shown.push(e);
+  }
+  const newest = all.at(-1);
+  if (newest && all[0]) {
+    c.last = Math.max(c.last, entrySeq(newest));
+    // Entries the ring has dropped leave the list too.
+    const oldest = entrySeq(all[0]);
+    let drop = 0;
+    while (drop < c.shown.length && entrySeq(c.shown[drop]!) < oldest) drop++;
+    if (drop) c.shown.splice(0, drop);
+  }
+  cache.current = c;
+  return c;
+}
+
 export function DebugWindow() {
   useLang();
   const [level, setLevel] = useState<Level>("trace");
@@ -61,8 +100,9 @@ export function DebugWindow() {
   useEffect(() => {
     document.title = t("debug.title", "Debug log");
   });
-  const cats = [...new Set(all.map((e) => e.cat))].sort();
-  const shown = filterEntries(all, { level, hiddenCats: hidden, text });
+  const filtered = useFiltered(all, level, hidden, text);
+  const cats = [...filtered.cats].sort();
+  const shown = filtered.shown;
   const rows = shown.slice(-MAX_ROWS);
   useEffect(() => {
     const el = listRef.current;
@@ -192,12 +232,8 @@ export function DebugWindow() {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
       >
-        {rows.map((e, i) => (
-          <div
-            key={`${String(e.t)}-${String(i)}`}
-            class={`debug-row debug-${e.level}`}
-            data-testid="debug-row"
-          >
+        {rows.map((e) => (
+          <div key={entrySeq(e)} class={`debug-row debug-${e.level}`} data-testid="debug-row">
             <span class="debug-time">{formatTime(e.t)}</span>
             <span class="debug-lvl">{e.level}</span>
             <span class="debug-cat">{e.cat}</span>

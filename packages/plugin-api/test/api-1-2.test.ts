@@ -81,4 +81,37 @@ describe("API 1.2", () => {
     await client.call("settings.open", {});
     expect(host.settingsOpened).toBe(1);
   });
+
+  it("checks the top-bar icon strictly", () => {
+    const view = (icon: unknown, extra: Record<string, unknown> = {}) =>
+      paths(
+        validManifest({
+          api: "1.2",
+          contributes: contributes({ views: [{ ...toolbarView[0], icon, ...extra }] }),
+        }),
+      );
+    expect(view("calendar")).toEqual([]);
+    expect(view({ path: "M4 4h16v16H4z M8 12l3 3 5-6" })).toEqual([]);
+    for (const bad of [
+      "nope",
+      "https://example.com/i.svg",
+      { path: "<svg onload=x>" },
+      { path: "M0 0 L1 1 url(http://x)" },
+      { path: "L1 1" },
+      { path: "M" + "1".repeat(400) },
+      { path: "M0 0", extra: 1 },
+      { href: "x" },
+      42,
+    ])
+      expect(view(bad)).toContain("contributes.views[0].icon");
+    expect(view("calendar", { toolbar: undefined })).toContain("contributes.views[0].icon");
+    expect(
+      paths(
+        validManifest({
+          api: "1.1",
+          contributes: contributes({ views: [{ ...toolbarView[0], icon: "pin" }] }),
+        }),
+      ),
+    ).toContain("contributes.views[0].icon");
+  });
 });

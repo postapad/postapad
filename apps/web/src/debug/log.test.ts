@@ -1,5 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearLog, getEntries, log, record, resetLogForTests, setLogLevel } from "./log";
+import {
+  clearLog,
+  entrySeq,
+  followLevel,
+  getEntries,
+  log,
+  onLevelChange,
+  record,
+  resetLogForTests,
+  setLogLevel,
+} from "./log";
 
 beforeEach(() => {
   resetLogForTests(5);
@@ -39,5 +49,26 @@ describe("the logger", () => {
     expect(e).toMatchObject({ level: "warn", cat: "cat", msg: "msg" });
     expect(typeof e.t).toBe("number");
     expect(typeof e.w).toBe("string");
+  });
+});
+
+describe("level changes and entry order", () => {
+  it("tells listeners after the level is set here or followed from another window", () => {
+    const seen: string[] = [];
+    const off = onLevelChange((l) => seen.push(l));
+    setLogLevel("debug");
+    followLevel("trace");
+    off();
+    setLogLevel("info");
+    expect(seen).toEqual(["debug", "trace"]);
+  });
+  it("numbers entries in the order they were added, never reusing a number", () => {
+    log.info("t", "a");
+    log.info("t", "b");
+    const [a, b] = getEntries();
+    expect(entrySeq(b!)).toBeGreaterThan(entrySeq(a!));
+    clearLog();
+    log.info("t", "c");
+    expect(entrySeq(getEntries()[0]!)).toBeGreaterThan(entrySeq(b!));
   });
 });

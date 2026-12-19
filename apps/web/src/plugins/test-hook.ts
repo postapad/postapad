@@ -20,7 +20,7 @@ export interface RuntimeTestOptions {
   /** Slots for origins the user chooses (needs api 1.1 and the `net` permission). */
   netUser?: { id: string; label: string | Record<string, string> }[];
   /** Views the manifest declares (API 1.2 adds `toolbar`). */
-  views?: { id: string; title: string; placement: string[]; toolbar?: boolean }[];
+  views?: { id: string; title: string; placement: string[]; toolbar?: boolean; icon?: unknown }[];
   /** A settings page (API 1.2); the title is optional. */
   settings?: { title?: string };
 }
@@ -67,6 +67,7 @@ export function installPluginRuntimeTestHook(): void {
                   title: { en: v.title },
                   placement: v.placement,
                   ...(v.toolbar === undefined ? {} : { toolbar: v.toolbar }),
+                  ...(v.icon === undefined ? {} : { icon: v.icon }),
                 })),
               }
             : {}),

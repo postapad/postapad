@@ -61,19 +61,19 @@ interface Hook {
 }
 type W = { __postapadPlugins: Hook };
 
-async function start(page: Page): Promise<string> {
+async function start(page: Page, icon?: unknown): Promise<string> {
   await page.goto("/");
   await page.getByTestId("menu-help").waitFor();
   await page.waitForFunction(() => !!(window as unknown as Partial<W>).__postapadPlugins);
   const id = await page.evaluate(
-    (src) =>
+    ([src, icon]) =>
       (window as unknown as W).__postapadPlugins.install(src, {
         api: "1.2",
-        views: [{ id: "inbox", title: "Probe inbox", placement: ["side"], toolbar: true }],
+        views: [{ id: "inbox", title: "Probe inbox", placement: ["side"], toolbar: true, icon }],
         settings: { title: "Probe setup" },
         command: "bg",
       }),
-    PLUGIN,
+    [PLUGIN, icon] as const,
   );
   expect(await page.evaluate((i) => (window as unknown as W).__postapadPlugins.enable(i), id)).toBe(
     "ok",
@@ -178,4 +178,17 @@ test("the settings frame is torn down when the dialog closes and when the plugin
   await page.evaluate((i) => (window as unknown as W).__postapadPlugins.disable(i), id);
   await expect(frames).toHaveCount(0);
   await expect(page.getByTestId("plugin-settings-page")).toHaveCount(0);
+});
+
+test("a toolbar view draws the built-in icon its manifest names", async ({ page }) => {
+  const id = await start(page, "calendar");
+  const glyph = page.getByTestId(`plugin-toolbar-plugin.${id}.inbox`).locator("svg");
+  await expect(glyph).toHaveAttribute("data-icon", "calendar");
+});
+
+test("a toolbar view draws manifest path data as a plain path", async ({ page }) => {
+  const id = await start(page, { path: "M4 4h16v16H4z" });
+  const svg = page.getByTestId(`plugin-toolbar-plugin.${id}.inbox`).locator("svg");
+  await expect(svg.locator("path")).toHaveAttribute("d", "M4 4h16v16H4z");
+  await expect(svg.locator("*")).toHaveCount(1);
 });
