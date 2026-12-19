@@ -23,6 +23,8 @@ export interface RuntimeTestOptions {
   views?: { id: string; title: string; placement: string[]; toolbar?: boolean }[];
   /** A settings page (API 1.2); the title is optional. */
   settings?: { title?: string };
+  /** Keep the hidden background frame open while the plugin runs (API 1.2; needs `net` and an origin). */
+  background?: boolean;
 }
 
 async function runtime() {
@@ -73,6 +75,7 @@ export function installPluginRuntimeTestHook(): void {
           ...(o.settings
             ? { settings: o.settings.title ? { title: { en: o.settings.title } } : {} }
             : {}),
+          ...(o.background ? { background: true } : {}),
         },
         files: { "main.js": await fileHash(main) },
       };

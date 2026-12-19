@@ -34,7 +34,16 @@ export async function activate(port) {
 
 interface Hook {
   running(): boolean;
-  install(source: string, o?: { command?: string; permissions?: string[] }): Promise<string>;
+  install(
+    source: string,
+    o?: {
+      command?: string;
+      permissions?: string[];
+      api?: string;
+      net?: string[];
+      background?: boolean;
+    },
+  ): Promise<string>;
   enable(id: string): Promise<string>;
   disable(id: string): Promise<boolean>;
   status(id: string): Promise<string>;
@@ -76,6 +85,31 @@ test("a plugin installs, is enabled after consent, runs a command in its hidden 
   await expect
     .poll(() => page.evaluate((i) => window.__postapadPlugins!.status(i), id))
     .toBe("off");
+  await expect(page.locator("iframe.plugin-frame")).toHaveCount(0);
+});
+
+test("a plugin that asks for a background frame has it from the start, and it goes when the plugin is turned off", async ({
+  page,
+}) => {
+  await openApp(page);
+  await page.waitForFunction(() => !!window.__postapadPlugins);
+  const id = await page.evaluate(
+    (src) =>
+      window.__postapadPlugins!.install(src, {
+        api: "1.2",
+        permissions: ["net"],
+        net: ["https://api.example.com"],
+        background: true,
+      }),
+    PLUGIN,
+  );
+  expect(await page.evaluate((i) => window.__postapadPlugins!.enable(i), id)).toBe("ok");
+  // No command ran and no view is open: the hidden frame is there anyway and has said hello.
+  await expect(page.locator("iframe.plugin-frame")).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate((i) => window.__postapadPlugins!.data(i, "hello"), id))
+    .toBe("yes");
+  await page.evaluate((i) => window.__postapadPlugins!.disable(i), id);
   await expect(page.locator("iframe.plugin-frame")).toHaveCount(0);
 });
 
